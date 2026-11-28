@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicIsize, Ordering};
 
 use tcs_xtce::buffer::Buffer;
-use tcs_xtce_dynamic::Mission;
+use tcs_dynxtce::Mission;
 
 mod common;
 

@@ -9,8 +9,8 @@ use std::fs::File;
 use std::path::PathBuf;
 
 use tcs_xtce::buffer::Buffer;
-use tcs_xtce_dynamic::interp::{self, Decoded, Plan, Workspace};
-use tcs_xtce_dynamic::{AlarmLevel, Mission};
+use tcs_dynxtce::interp::{self, Decoded, Plan, Workspace};
+use tcs_dynxtce::{AlarmLevel, Mission};
 
 /// Gives a file of the demo mission.
 ///
@@ -86,8 +86,8 @@ fn line(
 /// differ, then ` | derived: ...`, each left out when there are none.
 fn alarm_text(
     m: &Mission,
-    scratch: &tcs_xtce_dynamic::Scratch,
-    mon: &mut tcs_xtce_dynamic::Monitor,
+    scratch: &tcs_dynxtce::Scratch,
+    mon: &mut tcs_dynxtce::Monitor,
     t: f64,
 ) -> String {
     let levels = |out: &mut String, n: &str, l: Option<AlarmLevel>| {

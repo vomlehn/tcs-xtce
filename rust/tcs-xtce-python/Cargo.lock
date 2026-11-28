@@ -165,20 +165,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
 
 [[package]]
-name = "tcs-xtce"
-version = "0.8.0"
-dependencies = [
- "tcsxtce",
-]
-
-[[package]]
-name = "tcs-xtce-dynamic"
+name = "tcs-dynxtce"
 version = "0.1.0"
 dependencies = [
  "num-bigint",
  "num-traits",
  "tcs-xtce",
  "tcs-xtce-model",
+]
+
+[[package]]
+name = "tcs-xtce"
+version = "0.8.0"
+dependencies = [
+ "tcsxtce",
 ]
 
 [[package]]
@@ -196,8 +196,8 @@ name = "tcs-xtce-python"
 version = "0.8.0"
 dependencies = [
  "pyo3",
+ "tcs-dynxtce",
  "tcs-xtce",
- "tcs-xtce-dynamic",
 ]
 
 [[package]]

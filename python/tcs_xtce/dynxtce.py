@@ -1,7 +1,7 @@
 """The tcs-xtce run-time codec: reads XTCE documents while a program runs
 and packs and unpacks their packets, with no code generated for them.
 
-This is the Rust codec, tcs-xtce-dynamic, through the extension module
+This is the Rust codec, tcs-dynxtce, through the extension module
 ``tcs_xtce._native``; it does nothing the Rust codec doesn't.  See
 docs/runtime-codec-design.rst.
 
@@ -36,19 +36,19 @@ the data doesn't decode or encode; an exception a function raises is
 raised from the call of the codec that called it.
 """
 
-from ._native import dynamic as _dynamic
+from ._native import dynxtce as _dynxtce
 
-Mission = _dynamic.Mission
-Store = _dynamic.Store
-Scratch = _dynamic.Scratch
-Monitor = _dynamic.Monitor
-Deframer = _dynamic.Deframer
-Space = _dynamic.Space
-Node = _dynamic.Node
-Slot = _dynamic.Slot
-PacketError = _dynamic.PacketError
-UnsupportedError = _dynamic.UnsupportedError
-SetError = _dynamic.SetError
+Mission = _dynxtce.Mission
+Store = _dynxtce.Store
+Scratch = _dynxtce.Scratch
+Monitor = _dynxtce.Monitor
+Deframer = _dynxtce.Deframer
+Space = _dynxtce.Space
+Node = _dynxtce.Node
+Slot = _dynxtce.Slot
+PacketError = _dynxtce.PacketError
+UnsupportedError = _dynxtce.UnsupportedError
+SetError = _dynxtce.SetError
 
 __all__ = ["Deframer", "Mission", "Monitor", "Node", "PacketError", "Scratch",
            "SetError", "Slot", "Space", "Store", "UnsupportedError"]

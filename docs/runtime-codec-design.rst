@@ -2,7 +2,7 @@
 tcs-xtce Run-time Codec Design
 ==============================
 
-Status: being implemented. The crate ``tcs-xtce-dynamic`` reads and
+Status: being implemented. The crate ``tcs-dynxtce`` reads and
 resolves a mission and looks its names up, as `Looking names up`_
 describes. Its interpreter (``interp``) decodes, classifies, encodes
 and describes packets by running their items through the tcsxtce
@@ -38,9 +38,9 @@ agrees with the generated codecs on every packet. ``Mission::pack`` and
   the generated code's ``hooks`` module takes, so that it can carry what
   it needs, as a C function and its context or a Python callable does.
   Where the runtime takes a plain function pointer, the codec passes an
-  adapter that calls the closure installed for that one call; ``Mission::algorithms``
-  lists them, and a packet that needs one not set fails with
-  ``NoAlgorithm``. They are set after the mission is read, not before
+  adapter that calls the closure installed for that one call;
+  ``Mission::algorithms`` lists them, and a packet that needs one not
+  set fails with ``NoAlgorithm``. They are set after the mission is read, not before
   it resolves.
 - ``Mission::alarms`` gives the alarm level of each field of the packet
   last unpacked into a scratch, as the generated code's ``alarms()``
@@ -127,7 +127,7 @@ Goals
 Where it fits
 =============
 
-The run-time codec is a crate of its own, ``tcs-xtce-dynamic``, one of
+The run-time codec is a crate of its own, ``tcs-dynxtce``, one of
 those that `tcs-xtce in Rust <rust-migration-design.html>`__ adds. It
 reads XML, so it is a software tool, in the sense of
 ``categories.toml``, and not operational code like ``tcsxtce``. Flight
@@ -471,13 +471,14 @@ The run-time codec is written once, in Rust, and other languages reach
 it through interfaces to that one implementation, not through ports of
 it:
 
-- **C**: ``libtcs-dynxtce`` (``make c-dynamic``), built from the
+- **C**: ``libtcs-dynxtce`` (``make c-dynxtce``), built from the
   crate ``rust/tcs-dynxtce-c``: functions with C linkage over
   opaque handles -- ``tcs_dynxtce_mission``, ``tcs_dynxtce_store``,
-  ``tcs_dynxtce_scratch``, ``tcs_dynxtce_monitor`` and ``tcs_dynxtce_deframer`` -- each
-  with a function to free it, return codes and ``tcs_dynxtce_last_error``
-  for the message. ``tcs_dynxtce_space``, ``tcs_dynxtce_node``, ``tcs_dynxtce_slot``
-  and ``tcs_dynxtce_slots`` are plain structs, checked against the mission on
+  ``tcs_dynxtce_scratch``, ``tcs_dynxtce_monitor`` and
+  ``tcs_dynxtce_deframer`` -- each with a function to free it, return
+  codes and ``tcs_dynxtce_last_error`` for the message.
+  ``tcs_dynxtce_space``, ``tcs_dynxtce_node``, ``tcs_dynxtce_slot`` and
+  ``tcs_dynxtce_slots`` are plain structs, checked against the mission on
   every call, and every lookup takes a base SpaceSystem, as in Rust. A
   function the application supplies takes a ``void *`` context and,
   optionally, a function that frees it. A stream keeps its mission
@@ -490,20 +491,20 @@ it:
 - **C++**: ``include/tcs-dynxtce.hpp``, a header-only wrapper over
   the C API in namespace ``tcs::dynxtce``, with classes that free their
   handles when destroyed, as ``tcs-xtce-document.hpp`` wraps the
-  document; a failure is thrown as ``tcs::dynxtce::Error``, and the functions
-  an application supplies are any callable. ``tests/cpp_test.cpp``
+  document; a failure is thrown as ``tcs::dynxtce::Error``, and the
+  functions an application supplies are any callable. ``tests/cpp_test.cpp``
   supplies the demo's algorithms as lambdas and packs and unpacks every
   vector through it.
-- **Python**: ``tcs_xtce.dynamic``, part of the ``tcs_xtce`` Python
-  package, from the submodule ``dynamic`` of its PyO3 extension module
-  ``tcs_xtce._native`` (``rust/tcs-xtce-python/src/dynamic.rs``), as
+- **Python**: ``tcs_xtce.dynxtce``, part of the ``tcs_xtce`` Python
+  package, from the submodule ``dynxtce`` of its PyO3 extension module
+  ``tcs_xtce._native`` (``rust/tcs-xtce-python/src/dynxtce.rs``), as
   `tcs-xtce in Rust <rust-migration-design.html>`__ proposes for all of
   tcs-xtce's Python. It calls the Rust directly, not through the C API.
   Values are Python's own, the functions a mission's algorithms need are
   any callable (an exception one raises is raised from the codec's call
   that called it), and failures are raised as ``LookupError``,
   ``PacketError``, ``UnsupportedError`` and ``SetError``.
-  ``python/tests/test_dynamic.py`` supplies the demo's algorithms in
+  ``python/tests/test_dynxtce.py`` supplies the demo's algorithms in
   Python and checks every vector's bytes and alarm levels.
 
 Every language gets the same operations, and its answers are the Rust

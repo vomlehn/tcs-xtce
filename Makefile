@@ -153,7 +153,7 @@ $(PYO3_GEN): $(XSD) $(GEN_SRC)
 # macOS alike.
 $(NATIVE): $(PYO3_GEN) $(RUST_GEN) $(wildcard rust/tcs-xtce-python/src/*.rs \
            rust/tcs-xtce-python/Cargo.toml rust/src/*.rs rust/tcsxtce/src/*.rs \
-           rust/tcs-xtce-dynamic/src/*.rs rust/tcs-xtce-model/src/*.rs \
+           rust/tcs-dynxtce/src/*.rs rust/tcs-xtce-model/src/*.rs \
            rust/tcs-xtce-model/src/*/*.rs)
 	cd rust/tcs-xtce-python && $(CARGO) build --release
 	cp rust/tcs-xtce-python/target/release/$(NATIVE_LIB) $@
@@ -196,7 +196,7 @@ python: $(PY_GEN) $(PKT_PY) $(NATIVE)
 EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
 
 .PHONY: test
-test: test-rust test-cpp test-c-dynamic test-python cross-check \
+test: test-rust test-cpp test-c-dynxtce test-python cross-check \
       packet-check \
       stream-check digest-check float-check bnum-check ccsds-check examples \
       model-check test-editor line-width doc-headers html-check \
@@ -225,14 +225,14 @@ test-generator: $(PY_GEN)
 test-rust: rust $(SAMPLES)
 	cd rust && $(CARGO) test --release
 	cd rust && $(CARGO) test --release -p tcs-xtce-model
-	cd rust && $(CARGO) test --release -p tcs-xtce-dynamic
+	cd rust && $(CARGO) test --release -p tcs-dynxtce
 
 
 # The C interface to the run-time codec: rust/tcs-dynxtce-c builds
 # libtcs-dynxtce, whose header cbindgen makes from its source.
 DYN_C       := rust/tcs-dynxtce-c
 DYN_HEADER  := $(DYN_C)/include/tcs-dynxtce.h
-DYN_BUILD   := build/dynamic
+DYN_BUILD   := build/dynxtce
 CBINDGEN    ?= cbindgen
 CC          ?= cc
 
@@ -244,9 +244,9 @@ c-header:
 		--crate tcs-dynxtce-c --output include/tcs-dynxtce.h
 	$(PYTHON) -I $(DYN_C)/doxygen.py $(DYN_HEADER)
 
-# Builds libtcs-dynxtce.a and .so into build/dynamic.
-.PHONY: c-dynamic
-c-dynamic:
+# Builds libtcs-dynxtce.a and .so into build/dynxtce.
+.PHONY: c-dynxtce
+c-dynxtce:
 	cd rust && $(CARGO) build --release -p tcs-dynxtce-c
 	mkdir -p $(DYN_BUILD)
 	cp rust/target/release/libtcs_dynxtce_c.a \
@@ -256,8 +256,8 @@ c-dynamic:
 
 # Checks that the header is the one cbindgen makes, then runs the C and
 # C++ tests on the demo mission.
-.PHONY: test-c-dynamic
-test-c-dynamic: c-dynamic
+.PHONY: test-c-dynxtce
+test-c-dynxtce: c-dynxtce
 	mkdir -p $(DYN_BUILD)
 	cd $(DYN_C) && $(CBINDGEN) --quiet --config cbindgen.toml \
 		--crate tcs-dynxtce-c --output ../../$(DYN_BUILD)/check.h

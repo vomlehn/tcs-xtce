@@ -2,7 +2,7 @@
 //! the same as the generated codecs' tests supply in
 //! `examples/packet_tool.rs`.
 
-use tcs_xtce_dynamic::{Algorithm, Mission};
+use tcs_dynxtce::{Algorithm, Mission};
 
 /// Gives seconds as whole milliseconds.
 ///

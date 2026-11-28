@@ -4,7 +4,7 @@
 use std::fs::File;
 use std::path::PathBuf;
 
-use tcs_xtce_dynamic::{Error, Mission};
+use tcs_dynxtce::{Error, Mission};
 
 /// Reads the demo mission.
 ///

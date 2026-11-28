@@ -5,7 +5,7 @@
 use std::fs::File;
 use std::path::PathBuf;
 
-use tcs_xtce_dynamic::{Algorithm, Mission};
+use tcs_dynxtce::{Algorithm, Mission};
 
 /// Gives a file of the demo mission.
 ///

@@ -1,4 +1,4 @@
-/* The C interface to tcs-xtce-dynamic, the tcs-xtce run-time codec, which
+/* The C interface to tcs-dynxtce, the tcs-xtce run-time codec, which
  * reads OMG XTCE documents while a program runs and packs and unpacks
  * their packets.  See docs/runtime-codec-design.rst. */
 

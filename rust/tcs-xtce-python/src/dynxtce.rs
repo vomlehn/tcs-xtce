@@ -1,5 +1,5 @@
-//! `tcs_xtce._native.dynamic`: the run-time codec, tcs-xtce-dynamic, for
-//! Python, which `tcs_xtce.dynamic` gives. A thin layer that does nothing
+//! `tcs_xtce._native.dynxtce`: the run-time codec, tcs-dynxtce, for
+//! Python, which `tcs_xtce.dynxtce` gives. A thin layer that does nothing
 //! the Rust codec doesn't: values pass as Python's own, the functions a
 //! mission's algorithms need are any Python callable, and failures are
 //! raised.
@@ -11,23 +11,23 @@ use pyo3::exceptions::{PyException, PyLookupError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyList};
 
-use tcs_xtce_dynamic as xd;
+use tcs_dynxtce as xd;
 use xd::{Algorithm, Datum};
 
 create_exception!(
-    dynamic,
+    dynxtce,
     PacketError,
     PyException,
     "A packet that doesn't decode or encode."
 );
 create_exception!(
-    dynamic,
+    dynxtce,
     UnsupportedError,
     PacketError,
     "A packet that uses what the codec doesn't run yet."
 );
 create_exception!(
-    dynamic,
+    dynxtce,
     SetError,
     PyValueError,
     "A value that can't be given to a slot."
@@ -105,7 +105,7 @@ fn lookup_error(e: xd::LookupError) -> PyErr {
 }
 
 /// A SpaceSystem of a mission.
-#[pyclass(frozen, eq, hash, module = "tcs_xtce.dynamic")]
+#[pyclass(frozen, eq, hash, module = "tcs_xtce.dynxtce")]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Space {
     /// The mission's number.
@@ -115,7 +115,7 @@ pub struct Space {
 }
 
 /// A container or meta-command of a mission.
-#[pyclass(frozen, eq, hash, module = "tcs_xtce.dynamic")]
+#[pyclass(frozen, eq, hash, module = "tcs_xtce.dynxtce")]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Node {
     /// The mission's number.
@@ -125,7 +125,7 @@ pub struct Node {
 }
 
 /// One scalar value of a mission.
-#[pyclass(frozen, eq, hash, module = "tcs_xtce.dynamic")]
+#[pyclass(frozen, eq, hash, module = "tcs_xtce.dynxtce")]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Slot {
     /// The mission's number.
@@ -180,7 +180,7 @@ fn py_slot(h: xd::SlotId) -> Slot {
 const FOREIGN: &str = "a handle of another mission";
 
 /// A mission, read and resolved, and what it is asked.
-#[pyclass(unsendable, module = "tcs_xtce.dynamic")]
+#[pyclass(unsendable, module = "tcs_xtce.dynxtce")]
 pub struct Mission {
     /// The mission.
     m: xd::Mission,
@@ -441,7 +441,7 @@ fn to_py(py: Python<'_>, d: Datum<'_>) -> PyResult<Py<PyAny>> {
 }
 
 /// The current value of every slot of a mission.
-#[pyclass(unsendable, module = "tcs_xtce.dynamic")]
+#[pyclass(unsendable, module = "tcs_xtce.dynxtce")]
 pub struct Store {
     /// The store.
     s: xd::Store,
@@ -452,21 +452,21 @@ pub struct Store {
 }
 
 /// A packet decoded and not yet committed.
-#[pyclass(unsendable, module = "tcs_xtce.dynamic")]
+#[pyclass(unsendable, module = "tcs_xtce.dynxtce")]
 pub struct Scratch {
     /// The scratch.
     s: xd::Scratch,
 }
 
 /// The alarm state that change ranges and minimum violations count.
-#[pyclass(unsendable, module = "tcs_xtce.dynamic")]
+#[pyclass(unsendable, module = "tcs_xtce.dynxtce")]
 pub struct Monitor {
     /// The monitor.
     m: xd::Monitor,
 }
 
 /// A stream's frame synchronizer, which keeps its mission alive.
-#[pyclass(unsendable, module = "tcs_xtce.dynamic")]
+#[pyclass(unsendable, module = "tcs_xtce.dynxtce")]
 pub struct Deframer {
     /// The synchronizer, which borrows the mission below.
     d: Option<xd::Deframer<'static>>,
@@ -897,7 +897,7 @@ impl Mission {
     }
 
     /// Supplies the function for one of the mission's algorithms. It is
-    /// called with Python values, as `tcs_xtce.dynamic` describes; an
+    /// called with Python values, as `tcs_xtce.dynxtce` describes; an
     /// exception it raises is raised from the call of the codec that
     /// called it.
     ///
@@ -1426,7 +1426,7 @@ impl Store {
     }
 }
 
-/// Makes the module `tcs_xtce._native.dynamic`.
+/// Makes the module `tcs_xtce._native.dynxtce`.
 ///
 /// # Arguments
 ///
@@ -1440,7 +1440,7 @@ impl Store {
 ///
 /// Fails if a class can't be added.
 pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
-    let m = PyModule::new(py, "dynamic")?;
+    let m = PyModule::new(py, "dynxtce")?;
     m.add_class::<Mission>()?;
     m.add_class::<Store>()?;
     m.add_class::<Scratch>()?;

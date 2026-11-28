@@ -1,4 +1,4 @@
-/* The C++ interface to tcs-xtce-dynamic, the tcs-xtce run-time codec: a
+/* The C++ interface to tcs-dynxtce, the tcs-xtce run-time codec: a
  * header-only layer over the C interface, tcs-dynxtce.h, that does
  * nothing the C interface doesn't.  Its classes free what they hold when
  * they are destroyed, failures are thrown as tcs::dynxtce::Error, and the

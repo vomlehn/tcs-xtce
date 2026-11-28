@@ -6,7 +6,7 @@ use std::fs::File;
 use std::path::PathBuf;
 
 use tcs_xtce::buffer::Buffer;
-use tcs_xtce_dynamic::{Algorithm, Datum, Mission, RunError, SetError};
+use tcs_dynxtce::{Algorithm, Datum, Mission, RunError, SetError};
 
 mod common;
 
@@ -306,7 +306,7 @@ fn integers_of_more_than_512_bits_unpack_and_pack() {
     assert_eq!(m.pack(packet, &store, &mut out).unwrap(), &data[..]);
     // 2^998 fits 1000 signed bits; 2^999 doesn't.
     let one = num_bigint::BigInt::from(1);
-    let fits = tcs_xtce_dynamic::from_big(&(&one << 998)).unwrap();
+    let fits = tcs_dynxtce::from_big(&(&one << 998)).unwrap();
     store.set(big, Datum::Big(&fits)).unwrap();
     let packed = m.pack(packet, &store, &mut out).unwrap().to_vec();
     m.unpack(packet, &packed, &mut scratch).unwrap();
@@ -315,8 +315,8 @@ fn integers_of_more_than_512_bits_unpack_and_pack() {
     let Some(Datum::Big(got)) = other.get(big) else {
         panic!("{:?}", other.get(big))
     };
-    assert_eq!(tcs_xtce_dynamic::to_big(got), &one << 998);
-    let over = tcs_xtce_dynamic::from_big(&(&one << 999)).unwrap();
+    assert_eq!(tcs_dynxtce::to_big(got), &one << 998);
+    let over = tcs_dynxtce::from_big(&(&one << 999)).unwrap();
     store.set(big, Datum::Big(&over)).unwrap();
     assert!(m.pack(packet, &store, &mut out).is_err());
 }

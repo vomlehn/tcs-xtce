@@ -1,5 +1,5 @@
 [package]
-name = "tcs-xtce-dynamic"
+name = "tcs-dynxtce"
 version = "0.1.0"
 edition = "2021"
 description = """\

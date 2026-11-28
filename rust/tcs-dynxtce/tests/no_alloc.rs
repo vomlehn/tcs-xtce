@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tcs_xtce::buffer::Buffer;
-use tcs_xtce_dynamic::Mission;
+use tcs_dynxtce::Mission;
 
 /// Counts the allocations the test makes.
 struct Counting;
@@ -67,7 +67,7 @@ fn packets_unpack_and_pack_without_allocating() {
     let tc = m.meta_command(top, "/Demo/CCSDSCommand").unwrap();
     let hk = m.container(top, "/Demo/Housekeeping").unwrap();
     let vectors = std::fs::read_to_string(mission_file("vectors.txt")).unwrap();
-    let packets: Vec<(tcs_xtce_dynamic::NodeId, Vec<u8>, String)> = vectors
+    let packets: Vec<(tcs_dynxtce::NodeId, Vec<u8>, String)> = vectors
         .lines()
         .filter_map(|v| {
             let (code, note) = v.split_once('#').unwrap_or((v, ""));

@@ -48,6 +48,6 @@ members = [
 	".",
 	"tcsxtce",
 	"tcs-xtce-model",
-	"tcs-xtce-dynamic",
+	"tcs-dynxtce",
 	"tcs-dynxtce-c",
 ]

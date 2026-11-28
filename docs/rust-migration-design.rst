@@ -90,7 +90,7 @@ The Rust workspace in ``rust/`` grows from two crates to seven:
 ``tcs-xtce-compiler``
     New: the emitters, the size report and the ``tcs-xtce`` program,
     which reads XTCE and writes code, as ``python -m tcs_xtce`` does now.
-``tcs-xtce-dynamic``
+``tcs-dynxtce``
     New: the run-time codec, on the model; see `the run-time codec
     design <runtime-codec-design.html>`__.
 ``tcsxtce-c``

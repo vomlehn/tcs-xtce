@@ -1,4 +1,4 @@
-//! The C interface to tcs-xtce-dynamic, the run-time codec: a thin layer
+//! The C interface to tcs-dynxtce, the run-time codec: a thin layer
 //! that holds the Rust codec's objects behind opaque pointers and its
 //! handles as plain structs, and does nothing the Rust codec doesn't.
 //!
@@ -29,7 +29,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
 
 use tcs_xtce::buffer::Buffer;
-use tcs_xtce_dynamic::{
+use tcs_dynxtce::{
     AlarmLevel, Algorithm, Datum, Deframer, Mission, NodeId, Scratch, SlotId,
     Slots, SpaceSystemId, Store,
 };
@@ -166,7 +166,7 @@ pub struct tcs_dynxtce_scratch {
 /// The alarm state that change ranges and minimum violations count.
 pub struct tcs_dynxtce_monitor {
     /// The monitor.
-    m: tcs_xtce_dynamic::Monitor,
+    m: tcs_dynxtce::Monitor,
 }
 
 /// A stream's frame synchronizer.
@@ -1823,8 +1823,8 @@ pub unsafe extern "C" fn tcs_dynxtce_scratch_free(s: *mut tcs_dynxtce_scratch) {
 /// # Returns
 ///
 /// Its status, as an `int`.
-fn run_error(e: tcs_xtce_dynamic::RunError) -> c_int {
-    use tcs_xtce_dynamic::RunError as E;
+fn run_error(e: tcs_dynxtce::RunError) -> c_int {
+    use tcs_dynxtce::RunError as E;
     let status = match &e {
         E::Packet(_) => tcs_dynxtce_status::Packet,
         E::Unsupported(_) => tcs_dynxtce_status::Unsupported,
@@ -2181,7 +2181,7 @@ unsafe fn put(
                     )
                 }
             },
-            tcs_dynxtce_kind::Big => match tcs_xtce_dynamic::from_le_bytes(b) {
+            tcs_dynxtce_kind::Big => match tcs_dynxtce::from_le_bytes(b) {
                 Some(w) => {
                     wide = w;
                     Datum::Big(&wide)
