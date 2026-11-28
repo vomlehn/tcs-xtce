@@ -1,6 +1,6 @@
 [package]
 name = "tcs-dynxtce-c"
-version = "0.1.0"
+version = "0.8.0"
 edition = "2021"
 description = """\
     A software tool: the C interface to tcs-dynxtce, the run-time \

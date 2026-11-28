@@ -511,6 +511,14 @@ random packets.
 
 ## Incompatible changes
 
+**0.8.0: tcsxtce's frame and string types take a lifetime.** In the
+Rust runtime, `ByteOrder`, `StringSpec`, `FrameSpec` and `FrameSync` now
+borrow what they describe for a lifetime rather than for `'static`, so
+that the run-time codec, tcs-dynxtce, can free a mission's memory. Code
+that names one of them gives it a lifetime, `'static` for a constant;
+code that `tcs-xtce` generated has to be generated again. C, C++ and
+Python are unchanged.
+
 **tcsccsds 0.3.0: tcs-ccsds is renamed tcsccsds.** Its time codes run
 aboard and in the operations center, so it takes an operational name, as
 tcsxtce did: the crate `tcs-ccsds` is now `tcsccsds`, the Python package

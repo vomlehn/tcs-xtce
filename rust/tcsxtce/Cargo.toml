@@ -1,6 +1,6 @@
 [package]
 name = "tcsxtce"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 description = """\
     Flight software: the runtime for the packet codecs tcs-xtce generates \

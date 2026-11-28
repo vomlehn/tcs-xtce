@@ -31,7 +31,7 @@ include = [
 [dependencies]
 # The packet runtime, which flies: buffer, fixed, packet and value are its,
 # and are re-exported here so that ground code finds them where it did.
-tcsxtce = { path = "tcsxtce", version = "=0.7.0" }
+tcsxtce = { path = "tcsxtce", version = "=0.8.0" }
 [dev-dependencies]
 # The examples that check tcsxtce-bnum.h against bnum print with bnum's own
 # formatting.

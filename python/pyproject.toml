@@ -17,7 +17,7 @@ build-backend = "setuptools.build_meta"
 name = "tcsxtce"
 # The same as the tcsxtce crate's, in rust/tcsxtce/Cargo.toml, which
 # make python-dist checks.
-version = "0.7.0"
+version = "0.8.0"
 description = """\
     The packet runtime that the code tcs-xtce generates from XTCE runs on, \
     aboard and in the mission operations center, and the XTCE digest\

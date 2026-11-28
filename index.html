@@ -908,6 +908,15 @@ examples</a>: what each example shows, and how to build and run it.</li>
 crates.io</a>: <code>cargo add tcs-xtce</code>.</li>
 </ul>
 <h1 id="incompatible-changes">Incompatible changes</h1>
+<p><strong>0.8.0: tcsxtce’s frame and string types take a
+lifetime.</strong> In the Rust runtime, <code>ByteOrder</code>,
+<code>StringSpec</code>, <code>FrameSpec</code> and
+<code>FrameSync</code> now borrow what they describe for a lifetime
+rather than for <code>'static</code>, so that the run-time codec,
+tcs-dynxtce, can free a mission’s memory. Code that names one of them
+gives it a lifetime, <code>'static</code> for a constant; code that
+<code>tcs-xtce</code> generated has to be generated again. C, C++ and
+Python are unchanged.</p>
 <p><strong>tcsccsds 0.3.0: tcs-ccsds is renamed tcsccsds.</strong> Its
 time codes run aboard and in the operations center, so it takes an
 operational name, as tcsxtce did: the crate <code>tcs-ccsds</code> is

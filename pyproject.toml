@@ -43,7 +43,7 @@ license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-APACHE", "LICENSE-MIT"]
 # The runtime generated Python code imports, of the same minor version,
 # which is what the compiler generates for.
-dependencies = ["tcsxtce ~= 0.7.0"]
+dependencies = ["tcsxtce ~= 0.8.0"]
 authors = [{ name = "David VomLehn" }]
 keywords = ["xtce", "ccsds", "telemetry", "omg", "spacecraft"]
 classifiers = [

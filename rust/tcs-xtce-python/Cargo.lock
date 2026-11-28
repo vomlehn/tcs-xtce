@@ -166,7 +166,7 @@ checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
 
 [[package]]
 name = "tcs-dynxtce"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "num-bigint",
  "num-traits",
@@ -202,7 +202,7 @@ dependencies = [
 
 [[package]]
 name = "tcsxtce"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "bnum",
 ]
