@@ -5,8 +5,8 @@
 use std::fs::File;
 use std::path::PathBuf;
 
-use tcs_xtce::buffer::Buffer;
 use tcs_dynxtce::{Algorithm, Datum, Mission, RunError, SetError};
+use tcs_xtce::buffer::Buffer;
 
 mod common;
 

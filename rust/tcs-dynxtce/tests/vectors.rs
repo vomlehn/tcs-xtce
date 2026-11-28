@@ -8,9 +8,9 @@ mod common;
 use std::fs::File;
 use std::path::PathBuf;
 
-use tcs_xtce::buffer::Buffer;
 use tcs_dynxtce::interp::{self, Decoded, Plan, Workspace};
 use tcs_dynxtce::{AlarmLevel, Mission};
+use tcs_xtce::buffer::Buffer;
 
 /// Gives a file of the demo mission.
 ///

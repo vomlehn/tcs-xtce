@@ -28,11 +28,11 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
 
-use tcs_xtce::buffer::Buffer;
 use tcs_dynxtce::{
     AlarmLevel, Algorithm, Datum, Deframer, Mission, NodeId, Scratch, SlotId,
     Slots, SpaceSystemId, Store,
 };
+use tcs_xtce::buffer::Buffer;
 
 /// What a function of the interface gives back.
 #[repr(C)]

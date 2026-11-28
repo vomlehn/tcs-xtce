@@ -13,8 +13,8 @@ use std::fs::File;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use tcs_xtce::buffer::Buffer;
 use tcs_dynxtce::Mission;
+use tcs_xtce::buffer::Buffer;
 
 /// Counts the allocations the test makes.
 struct Counting;
