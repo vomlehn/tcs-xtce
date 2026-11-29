@@ -809,6 +809,22 @@ int main(int argc, char **argv)
                 return 1;
         docs[0] = doc;
         check(tcs_dynxtce_mission_read(docs, &len, 1, &m) == 0, "read");
+        {
+                /* --resolve-open values, known and not. */
+                tcs_dynxtce_mission *r = NULL;
+                check(tcs_dynxtce_mission_read_resolved(
+                              docs, &len, 1, "overlap:refuse", &r) == 0 &&
+                              r != NULL,
+                      "read resolved");
+                tcs_dynxtce_mission_free(r);
+                r = NULL;
+                check(tcs_dynxtce_mission_read_resolved(docs, &len, 1,
+                                                        "overlap:maybe", &r) ==
+                                      TCS_DYNXTCE_STATUS_ARGUMENT &&
+                              strstr(tcs_dynxtce_last_error(),
+                                     "no resolution") != NULL,
+                      "an unknown resolution");
+        }
         free(doc);
         set_algorithms(m);
         run_vectors(m, argv[1]);

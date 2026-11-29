@@ -14,11 +14,11 @@ import math
 import textwrap
 from typing import Optional
 
-from .common import (doc_header, HOOK_DOCS, written, checks_hooks, items_hooks,
-                     terms_hooks, notes, stream_capacity, stream_doc, Ref, c_op,
-                     fast_order, field_range, flt, header_lines, inputs,
-                     int_enc, stream_fn, invertible, leaf_calibrators,
-                     math_value, size_args, str_cap, string_spec, binary_cap)
+from .common import (
+    check_unused, doc_header, HOOK_DOCS, written, checks_hooks, items_hooks,
+    terms_hooks, notes, stream_capacity, stream_doc, Ref, c_op, fast_order,
+    field_range, flt, header_lines, inputs, int_enc, stream_fn, invertible,
+    leaf_calibrators, math_value, size_args, str_cap, string_spec, binary_cap)
 from .compile import snake
 from .model import (
     term_indexes, term_locals, term_paths, walk, Index, AggregateEnc, AllOf,
@@ -38,9 +38,11 @@ ENC = {"Unsigned": "XTCE_PK_UNSIGNED",
 CHARSETS = {"UTF-8": "XTCE_PK_UTF8", "US-ASCII": "XTCE_PK_ASCII",
             "ISO-8859-1": "XTCE_PK_LATIN1",
             "Windows-1252": "XTCE_PK_WINDOWS1252", "UTF-16": "XTCE_PK_UTF16",
-            "UTF-16BE": "XTCE_PK_UTF16BE", "UTF-16LE": "XTCE_PK_UTF16LE",
-            "UTF-32": "XTCE_PK_UTF32", "UTF-32BE": "XTCE_PK_UTF32BE",
-            "UTF-32LE": "XTCE_PK_UTF32LE"}
+            "UTF-16/LE": "XTCE_PK_UTF16_BOM_LE", "UTF-16BE": "XTCE_PK_UTF16BE",
+            "UTF-16LE": "XTCE_PK_UTF16LE", "UTF-32": "XTCE_PK_UTF32",
+            "UTF-32/LE": "XTCE_PK_UTF32_BOM_LE", "UTF-32BE": "XTCE_PK_UTF32BE",
+            "UTF-32LE": "XTCE_PK_UTF32LE", "UTF-16/J": "XTCE_PK_UTF16_JAVA",
+            "UTF-32/J": "XTCE_PK_UTF32_JAVA"}
 FLOATS = {"IEEE754": "XTCE_PK_IEEE", "MILSTD_1750A": "XTCE_PK_MIL1750A",
           "DEC": "XTCE_PK_DEC", "IBM": "XTCE_PK_IBM", "TI": "XTCE_PK_TI"}
 
@@ -1069,6 +1071,10 @@ class CEmitter:
             self.line(f"XTCE_PK_TRY(xtce_pk_read_uint(r, {e.bits}, "
                       f"{bool_lit(e.little_endian)}, {f}, &raw));", depth)
             return
+        if e.order in ("le-yamcs", "le-spp"):
+            self.line(f"XTCE_PK_TRY(xtce_pk_read_{e.order[3:]}(r, {e.bits}, "
+                      f"{f}, &raw));", depth)
+            return
         args = self.order_args(e, depth)
         if wide:
             self.line(f"XTCE_PK_TRY(xtce_pk_read_ordered(r, {e.bits}, {args}, "
@@ -1077,7 +1083,8 @@ class CEmitter:
             self.line(f"XTCE_PK_TRY(xtce_pk_read_ordered64(r, {e.bits}, "
                       f"{args}, {f}, &raw));", depth)
 
-    def write_raw(self, e, depth: int, hi: str = "0") -> None:
+    def write_raw(self, e, depth: int, hi: str = "0",
+                  f: str = '"value"') -> None:
         """Writes the statement writing ``raw`` as the raw value of an
         integer or float encoding.
 
@@ -1086,10 +1093,19 @@ class CEmitter:
             depth: The indentation level.
             hi:    The expression for the bits above the low 64 of a
                    float's raw value.
+            f:     The C string literal naming the field, for errors.
         """
         if fast_order(e):
             self.line(f"XTCE_PK_TRY(xtce_pk_write_uint(w, {e.bits}, "
                       f"{bool_lit(e.little_endian)}, raw));", depth)
+            return
+        if e.order == "le-yamcs":
+            self.line(f"XTCE_PK_TRY(xtce_pk_write_yamcs(w, {e.bits}, raw));",
+                      depth)
+            return
+        if e.order == "le-spp":
+            self.line(f"XTCE_PK_TRY(xtce_pk_write_spp(w, {e.bits}, raw, {f}));",
+                      depth)
             return
         args = self.order_args(e, depth)
         self.line(f"XTCE_PK_TRY(xtce_pk_write_ordered(w, {e.bits}, {args}, "
@@ -1245,12 +1261,12 @@ class CEmitter:
             if e.fmt == "IEEE754" and e.bits in (32, 64):
                 self.line(f"uint64_t raw = xtce_pk_float_to_raw(y, {e.bits});",
                           d)
-                self.write_raw(e, d)
+                self.write_raw(e, d, f=f)
             else:
                 self.line("uint64_t raw, hi;", d)
                 self.line(f"XTCE_PK_TRY(xtce_pk_float_encode({FLOATS[e.fmt]}, "
                           f"{e.bits}, y, {f}, w->err, &hi, &raw));", d)
-                self.write_raw(e, d, "hi")
+                self.write_raw(e, d, "hi", f)
             self.line("}", depth)
         elif isinstance(e, IntEnc):
             bits, enc = e.bits, ENC[int_enc(vt)]
@@ -1280,7 +1296,7 @@ class CEmitter:
                 self.line(f"XTCE_PK_TRY(xtce_pk_bcd_encode(raw, {bits}, "
                           f"{bool_lit(e.encoding == 'packedBCD')}, {f}, "
                           "w->err, &raw));", d)
-            self.write_raw(e, d)
+            self.write_raw(e, d, f=f)
             self.line("}", depth)
         elif isinstance(e, BinaryEnc) and vt.kind == "string":
             # Exactly the field's bytes, like binary values.
@@ -1795,7 +1811,10 @@ class CEmitter:
         if it.span is not None:
             off += " - (int64_t)span_bits"
         seek = "seek_ahead" if it.ahead else "seek"
-        if it.from_start is None:
+        if it.from_start is None and it.ahead:
+            self.line(f"XTCE_PK_TRY(xtce_pk_{side}_seek_ahead({obj}, "
+                      f"{obj}->pos, {off}, {f}));", depth)
+        elif it.from_start is None:
             self.line(f"XTCE_PK_TRY(xtce_pk_{side}_skip({obj}, {off}, {f}));",
                       depth)
         else:
@@ -2376,6 +2395,8 @@ class CEmitter:
                   depth)
         self.line("xtce_pk_reader* r = &r_;", depth)
         self.line("(void)r;", depth)
+        if check_unused(self.m):
+            self.line("xtce_pk_read_set_check_unused(r, true);", depth)
 
     def define(self, n: Node) -> None:
         """Writes the definitions of a packet's functions: _decode,
@@ -2404,7 +2425,7 @@ class CEmitter:
             self.read_items(node.items, 1, node.key)
         self.finish(n, 1)
         self.construct(n, "out", 1)
-        self.line("*used = xtce_pk_read_used(r);", 1)
+        self.used(n, 1)
         self.line("return 0;", 1)
         self.line("}")
         self.line()
@@ -3332,6 +3353,21 @@ class CEmitter:
         self.line("return 0;", 1)
         self.line("}")
 
+    def used(self, n: Node, depth: int) -> None:
+        """Writes the statement setting ``*used`` to the bytes a decoded
+        packet took, checking the bits after its last entry with
+        ``--resolve-open unused-bits:check``.
+
+        Args:
+            n:     The packet's node.
+            depth: The indentation level.
+        """
+        if check_unused(self.m):
+            self.line("XTCE_PK_TRY(xtce_pk_read_used_checked(r, "
+                      f"{cstr(n.key)}, used));", depth)
+        else:
+            self.line("*used = xtce_pk_read_used(r);", depth)
+
     def dispatch(self, k: Kind, n: Node, depth: int) -> None:
         """Writes the statements that, after a container's entries are
         read, read those of the first child whose criteria hold,
@@ -3372,7 +3408,7 @@ class CEmitter:
             self.line("(void)o;", depth + 1)
             self.construct(n, "o", depth + 1)
             self.line("}", depth)
-            self.line("*used = xtce_pk_read_used(r);", depth)
+            self.used(n, depth)
             self.line("return 0;", depth)
 
 

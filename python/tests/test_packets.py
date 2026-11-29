@@ -428,19 +428,100 @@ class EncodingTests(unittest.TestCase):
     def test_bit_and_byte_orders(self):
         buf = ManagedBuffer(16)
         w = BitWriter(buf)
-        # Least significant bit first, little endian: C bit fields.
+        # Least significant bit first, little endian, in CCSDS bit
+        # numbering: each field's first bit sent is its least significant.
         w.uint_bits(3, True, "le", 0b101)
         w.uint_bits(13, True, "le", 0x1ABC)
         w.uint_bits(12, False, "le", 0xFFD)
         w.uint(4, 0xA)
         w.uint_bits(32, False, (2, 3, 0, 1), 0x0A0B0C0D)
-        self.assertEqual(buf.getvalue().hex(), "e5d5fdfa0b0a0d0c")
+        self.assertEqual(buf.getvalue().hex(), "a7abfdfa0b0a0d0c")
         r = BitReader(buf.getvalue())
         self.assertEqual(r.uint_bits(3, True, "le", "a"), 0b101)
         self.assertEqual(r.uint_bits(13, True, "le", "b"), 0x1ABC)
         self.assertEqual(r.uint_bits(12, False, "le", "c"), 0xFFD)
         self.assertEqual(r.uint(4, "d"), 0xA)
         self.assertEqual(r.uint_bits(32, False, (2, 3, 0, 1), "e"), 0x0A0B0C0D)
+
+    @staticmethod
+    def oracle_bit(v: int, n: int, t: int, lsb: bool, order) -> int:
+        """The bit at position ``t`` of a field, by the rule XTCE and the
+        CCSDS Green Book give, worked out bit by bit apart from the
+        runtime's group-at-a-time code.
+
+        Args:
+            v:     The value.
+            n:     The field's size in bits.
+            t:     The position in the field, 0 first.
+            lsb:   Whether each group's first bit is its least significant.
+            order: ``"be"``, ``"le"`` or a tuple of byte significances.
+
+        Returns:
+            The bit, 0 or 1.
+        """
+        j, i, groups = t // 8, t % 8, (n + 7) // 8
+        m = 8 if j + 1 < groups or n % 8 == 0 else n % 8
+        if order == "be":
+            low = 0 if j + 1 == groups else n - 8 * (j + 1)
+        elif order == "le":
+            low = 8 * j
+        else:
+            low = 8 * order[j]
+        return (v >> (low + (i if lsb else m - 1 - i))) & 1
+
+    def order_case(self, v: int, n: int, p: int, lsb: bool, order) -> None:
+        """Checks one field against ``oracle_bit``: written between ones at
+        bit ``p``, then read back.
+
+        Args:
+            v:     The value; only its low ``n`` bits count.
+            n:     The field's size in bits.
+            p:     Where it starts, in bits.
+            lsb:   Whether each group's first bit is its least significant.
+            order: ``"be"``, ``"le"`` or a tuple of byte significances.
+        """
+        v &= (1 << n) - 1
+        buf = ManagedBuffer(64)
+        w = BitWriter(buf)
+        w.uint(p, (1 << p) - 1)
+        w.uint_bits(n, lsb, order, v)
+        w.uint(8, 0xFF)
+        total = p + n + 8
+        want = bytearray((total + 7) // 8)
+        for k in range(total):
+            bit = (1 if k < p or k >= p + n
+                   else self.oracle_bit(v, n, k - p, lsb, order))
+            want[k // 8] |= bit << (7 - k % 8)
+        what = f"{n} bits at {p}, lsb {lsb}, {order}"
+        self.assertEqual(buf.getvalue(), bytes(want), what)
+        r = BitReader(buf.getvalue())
+        r.seek(0, p, "f")
+        self.assertEqual(r.uint_bits(n, lsb, order, "f"), v, what)
+
+    def test_every_bit_and_byte_order(self):
+        """Every bit and byte order XTCE allows, for sizes 1 to 200 at every
+        start within two bytes: big endian and most significant bit first
+        at any size, and the other orders, and byte order lists, for whole
+        bytes or a byte or less."""
+        rng = random.Random(3)
+        for n in range(1, 201):
+            for p in range(16):
+                v = rng.getrandbits(n)
+                self.order_case(v, n, p, False, "be")
+                if n <= 8 or n % 8 == 0:
+                    for lsb, order in ((True, "be"), (False, "le"),
+                                       (True, "le")):
+                        self.order_case(v, n, p, lsb, order)
+                if n % 8 == 0 and n > 8:
+                    sig = list(range(n // 8))
+                    rng.shuffle(sig)
+                    for lsb in (False, True):
+                        self.order_case(v, n, p, lsb, tuple(sig))
+        # The Green Book's example: 24 bits, least significant bit first,
+        # bytes most significant first: each byte reversed in the stream.
+        buf = ManagedBuffer(4)
+        BitWriter(buf).uint_bits(24, True, (2, 1, 0), 0x010203)
+        self.assertEqual(buf.getvalue().hex(), "8040c0")
 
     def test_bcd(self):
         self.assertEqual(bcd_decode(0x1234, 16, True, "x"), 1234)
@@ -484,16 +565,28 @@ class EncodingTests(unittest.TestCase):
     def test_charsets(self):
         for cs, s, wire in (
                 ("ISO-8859-1", "Grüße", "4772fcdf65"),
-                ("Windows-1252", "€ž", "809e"), ("UTF-16", "Aé", "004100e9"),
-                ("UTF-16LE", "😀", "3dd800de"), ("UTF-32BE", "a", "00000061"),
+                ("Windows-1252", "€ž", "809e"),
+                # XTCE's UTF-16 and UTF-32 start with a byte order mark.
+                ("UTF-16", "Aé", "feff004100e9"),
+                ("UTF-16/LE", "Aé", "fffe4100e900"),
+                ("UTF-32", "a", "0000feff00000061"),
+                ("UTF-32/LE", "a", "fffe000061000000"),
+                ("UTF-16LE", "😀", "3dd800de"),
+                ("UTF-32BE", "a", "00000061"),
                 ("US-ASCII", "ok", "6f6b")):
             self.assertEqual(encode_text(s, cs, "f").hex(), wire)
             self.assertEqual(decode_text(bytes.fromhex(wire), cs, "f"), s)
-        # A byte order mark picks the byte order of UTF-16.
-        self.assertEqual(decode_text(bytes.fromhex("fffe4100"), "UTF-16", "f"),
-                         "A")
+        # The mark picks the byte order, whichever is written.
+        for cs in ("UTF-16", "UTF-16/LE"):
+            self.assertEqual(decode_text(bytes.fromhex("fffe4100"), cs, "f"),
+                             "A")
+            self.assertEqual(decode_text(bytes.fromhex("feff0041"), cs, "f"),
+                             "A")
+        # Without the mark, XTCE's UTF-16 and UTF-32 aren't valid.
         for cs, wire in (("Windows-1252", "81"), ("UTF-16BE", "d800"),
-                         ("US-ASCII", "80"), ("UTF-32BE", "00110000")):
+                         ("US-ASCII", "80"), ("UTF-32BE", "00110000"),
+                         ("UTF-16", "0041"), ("UTF-16", ""),
+                         ("UTF-32", "00000061")):
             with self.assertRaises(PacketError) as cm:
                 decode_text(bytes.fromhex(wire), cs, "f")
             self.assertEqual(cm.exception.kind, "InvalidString")

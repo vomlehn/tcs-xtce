@@ -306,6 +306,15 @@ The interface
         pub fn read_from<I, R>(readers: I) -> Result<Mission, Error>
         where I: IntoIterator<Item = R>, R: std::io::Read;
         pub fn from_documents(docs: &[Document]) -> Result<Mission, Error>;
+        // The same, resolving what XTCE leaves open as --resolve-open
+        // does (Resolutions::parse reads its values; the manual's "Where
+        // XTCE is undefined, ambiguous or contradictory" lists them)
+        pub fn read_from_with<I, R>(readers: I, resolve: &Resolutions)
+            -> Result<Mission, Error>
+        where I: IntoIterator<Item = R>, R: std::io::Read;
+        pub fn from_documents_with(docs: &[Document],
+            dialect: Option<&str>, resolve: &Resolutions)
+            -> Result<Mission, Error>;
 
         // Look up, by XTCE path from a base SpaceSystem
         pub fn top(&self) -> SpaceSystemId;

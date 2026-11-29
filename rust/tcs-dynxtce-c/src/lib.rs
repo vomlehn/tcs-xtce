@@ -29,8 +29,8 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
 
 use tcs_dynxtce::{
-    AlarmLevel, Algorithm, Datum, Deframer, Mission, NodeId, Scratch, SlotId,
-    Slots, SpaceSystemId, Store, Type,
+    AlarmLevel, Algorithm, Datum, Deframer, Mission, NodeId, Resolutions,
+    Scratch, SlotId, Slots, SpaceSystemId, Store, Type,
 };
 use tcs_xtce::buffer::Buffer;
 
@@ -335,6 +335,69 @@ pub unsafe extern "C" fn tcs_dynxtce_mission_read(
             .map(|i| unsafe { bytes(*docs.add(i), *lens.add(i)) })
             .collect();
         match Mission::read_from(readers) {
+            Ok(m) => {
+                let b = Box::new(tcs_dynxtce_mission { m: Rc::new(m) });
+                unsafe { *out = Box::into_raw(b) };
+                0
+            }
+            Err(e) => fail(tcs_dynxtce_status::Read, e),
+        }
+    })
+}
+
+/// Reads and resolves a mission from documents in memory, resolving what
+/// XTCE leaves open as `--resolve-open` does.
+///
+/// # Arguments
+///
+/// * `docs`    - Each document's text.
+/// * `lens`    - Each one's bytes.
+/// * `n`       - How many documents, in the order they build on one
+///               another.
+/// * `resolve` - A `--resolve-open` value: a comma-separated list of
+///               `issue:resolution`, or NULL for the defaults.
+/// * `out`     - Where the mission goes, to free with
+///               `tcs_dynxtce_mission_free`.
+///
+/// # Returns
+///
+/// 0, `TCS_DYNXTCE_STATUS_ARGUMENT` for a resolution that isn't known, or
+/// `TCS_DYNXTCE_STATUS_READ`.
+///
+/// # Safety
+///
+/// `docs` and `lens` hold `n` entries, each document `lens[i]` bytes;
+/// `resolve` is NULL or a NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_mission_read_resolved(
+    docs: *const *const u8,
+    lens: *const usize,
+    n: usize,
+    resolve: *const c_char,
+    out: *mut *mut tcs_dynxtce_mission,
+) -> c_int {
+    guard(|| {
+        if out.is_null() || (n > 0 && (docs.is_null() || lens.is_null())) {
+            return fail(tcs_dynxtce_status::Argument, "a NULL argument");
+        }
+        let text = if resolve.is_null() {
+            ""
+        } else {
+            match unsafe { std::ffi::CStr::from_ptr(resolve) }.to_str() {
+                Ok(t) => t,
+                Err(_) => {
+                    return fail(tcs_dynxtce_status::Argument, "not UTF-8")
+                }
+            }
+        };
+        let r = match Resolutions::parse([text]) {
+            Ok(r) => r,
+            Err(e) => return fail(tcs_dynxtce_status::Argument, e),
+        };
+        let readers: Vec<&[u8]> = (0..n)
+            .map(|i| unsafe { bytes(*docs.add(i), *lens.add(i)) })
+            .collect();
+        match Mission::read_from_with(readers, &r) {
             Ok(m) => {
                 let b = Box::new(tcs_dynxtce_mission { m: Rc::new(m) });
                 unsafe { *out = Box::into_raw(b) };

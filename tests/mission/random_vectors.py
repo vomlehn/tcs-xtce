@@ -452,9 +452,13 @@ def encodings(rng) -> bytes:
     body += (text(rng, "aüßÀ", "latin-1", n) + bytes(8))[:8]
     ansi = text(rng, "a€5ž", "cp1252", rng.randrange(7))
     body += (ansi + b"\n") if rng.random() < 0.9 else b"\x81\n"
-    wide = text(rng, "aé😀", "utf-16-be", rng.randrange(4))
+    # XTCE's UTF-16 starts with a byte order mark, mostly big endian, now
+    # and then little endian, and rarely missing, which fails.
+    wide = b"\xfe\xff" + text(rng, "aé😀", "utf-16-be", rng.randrange(4))
     if rng.random() < 0.1:
         wide = b"\xff\xfe" + text(rng, "aé", "utf-16-le", 2)
+    elif rng.random() < 0.05:
+        wide = text(rng, "aé", "utf-16-be", 2)
     body += bytes([len(wide)]) + wide
     name = text(rng, "Zoë", "utf-16-le", rng.randrange(5))
     body += (name + bytes(8))[:8]

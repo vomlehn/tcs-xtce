@@ -801,26 +801,46 @@ booleans).</p>
 </div>
 <div class="section" id="bit-and-byte-order">
 <h2><a class="toc-backref" href="#toc-entry-14">Bit and byte order</a></h2>
-<p>XTCE says only that <tt class="docutils literal">bitOrder</tt> describes &quot;the bit ordering of the
-encoded value&quot; and that a byte order list views the value's bytes as
-memory, first byte at address 0. Neither defines a field that isn't
-whole bytes, or how the two combine. tcs-xtce uses one rule for every
-integer and float encoding: take the field's bits in groups of 8 from its
-start, read each group in the bit order (the first bit most significant
-for <tt class="docutils literal">mostSignificantBitFirst</tt>, least significant otherwise, with the
-bits of each byte numbered the same way), and combine the groups in the
-byte order. The rule has three properties that make it the right one to
-pick:</p>
+<p>XTCE itself says only that <tt class="docutils literal">bitOrder</tt> describes &quot;the bit ordering of
+the encoded value&quot; and that a byte order list views the value's bytes as
+memory, first byte at address 0. Its CCSDS Element Description, CCSDS
+660.1-G-2, says more: <tt class="docutils literal">bitOrder</tt> says &quot;whether the Most Significant Bit
+(MSB) or Least Significant Bit (LSB) is the first bit in the stream&quot;, and
+for a <tt class="docutils literal">leastSignificantBitFirst</tt> value with bytes most significant
+first, &quot;Within each byte in this construction, the bits are ordered from
+low-bit first to high-bit.&quot; tcs-xtce follows XTCE and the Element
+Description first, then Yamcs where they are silent, and refuses what
+none of them defines. So every field occupies the container bits its
+location gives, numbered from the first sent, the most significant of
+each octet; its bits are taken in groups of 8 from its start, each group
+read in the bit order, and the groups combined in the byte order.</p>
+<p>Neither document places the short group of a value of more than a byte
+that isn't whole bytes, unless it is big endian and most significant bit
+first, a plain bit string. Yamcs, the only implementation that defines
+one, lays such little-endian values out as C bit fields on a
+little-endian machine, numbering each octet's bits from its least
+significant end, which moves the value off the bits its location gives;
+it ignores <tt class="docutils literal">bitOrder</tt>. So the compiler refuses those values, in
+<tt class="docutils literal">byte_order</tt>.</p>
+<p>Decoding a test document with every order, at sizes of 1 to 32 bits
+starting on and off byte boundaries, with Yamcs 5.14.1 and
+space_packet_parser 6.2.0 (November 2026) gives, for the values tcs-xtce
+accepts:</p>
 <ul class="simple">
-<li>the defaults (most significant bit and byte first) give the plain
-big-endian bit string, so nothing that worked before changes;</li>
-<li>whole little-endian bytes are ordinary little-endian values, however
-the field is aligned;</li>
-<li>least significant bit and byte first together give exactly the layout
-of C bit fields on little-endian machines, which is what documents
-describing such structures (like the cFS headers in
-<tt class="docutils literal">tests/external</tt>) mean.</li>
+<li>big endian, most significant bit first: the same values in all three;</li>
+<li>little endian, most significant bit first: the same values in tcs-xtce
+and space_packet_parser; Yamcs agrees only on whole bytes that start on
+a byte boundary, since its C bit-field layout moves a byte or less, or
+bytes that start off a boundary, away from the first bits in the stream
+that the Element Description's byte order gives;</li>
+<li><tt class="docutils literal">leastSignificantBitFirst</tt>: tcs-xtce alone follows the Element
+Description, as the other two ignore <tt class="docutils literal">bitOrder</tt>.</li>
 </ul>
+<p>Before 0.8.0 tcs-xtce numbered each octet's bits from the least
+significant for <tt class="docutils literal">leastSignificantBitFirst</tt> fields, Yamcs's layout for
+little-endian ones, which made such fields with
+<tt class="docutils literal">leastSignificantByteFirst</tt> C bit fields. The Element Description's
+&quot;first bit in the stream&quot; rules that out.</p>
 <p>The runtimes keep the existing <tt class="docutils literal">uint_order</tt> for the common cases and
 call the general <tt class="docutils literal">uint_bits</tt> only for the others, so ordinary packets
 pay nothing for it.</p>

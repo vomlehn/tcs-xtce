@@ -407,21 +407,33 @@ ul.auto-toc {
 <li><a class="reference internal" href="#known-limitations" id="toc-entry-30">Known limitations</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#integers-of-any-size" id="toc-entry-31">Integers of any size</a></li>
-<li><a class="reference internal" href="#ccsds-time-codes-tcsccsds" id="toc-entry-32">CCSDS time codes (tcsccsds)</a></li>
-<li><a class="reference internal" href="#xtce-digest" id="toc-entry-33">xtce-digest</a></li>
-<li><a class="reference internal" href="#examples" id="toc-entry-34">Examples</a><ul>
-<li><a class="reference internal" href="#housekeeping" id="toc-entry-35"><tt class="docutils literal">housekeeping</tt></a></li>
-<li><a class="reference internal" href="#simple-string" id="toc-entry-36"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></li>
-<li><a class="reference internal" href="#to-from" id="toc-entry-37"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></li>
-<li><a class="reference internal" href="#variable-array" id="toc-entry-38"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></li>
-<li><a class="reference internal" href="#enum-labels" id="toc-entry-39"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></li>
-<li><a class="reference internal" href="#split-mission" id="toc-entry-40"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></li>
+<li><a class="reference internal" href="#where-xtce-is-undefined-ambiguous-or-contradictory" id="toc-entry-31">Where XTCE is undefined, ambiguous or contradictory</a><ul>
+<li><a class="reference internal" href="#undefined" id="toc-entry-32">Undefined</a></li>
+<li><a class="reference internal" href="#ambiguous" id="toc-entry-33">Ambiguous</a></li>
+<li><a class="reference internal" href="#contradictory" id="toc-entry-34">Contradictory</a></li>
+<li><a class="reference internal" href="#resolving-open-issues-resolve-open" id="toc-entry-35">Resolving open issues: --resolve-open</a></li>
+<li><a class="reference internal" href="#what-the-ccsds-documents-say" id="toc-entry-36">What the CCSDS documents say</a></li>
+<li><a class="reference internal" href="#yamcs" id="toc-entry-37">Yamcs</a></li>
+<li><a class="reference internal" href="#space-packet-parser" id="toc-entry-38">space_packet_parser</a></li>
+<li><a class="reference internal" href="#other-xtce-parsers" id="toc-entry-39">Other XTCE parsers</a></li>
+<li><a class="reference internal" href="#how-the-implementations-compare" id="toc-entry-40">How the implementations compare</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#testing" id="toc-entry-41">Testing</a></li>
-<li><a class="reference internal" href="#license" id="toc-entry-42">License</a></li>
-<li><a class="reference internal" href="#see-also" id="toc-entry-43">See Also</a></li>
+<li><a class="reference internal" href="#integers-of-any-size" id="toc-entry-41">Integers of any size</a></li>
+<li><a class="reference internal" href="#ccsds-time-codes-tcsccsds" id="toc-entry-42">CCSDS time codes (tcsccsds)</a></li>
+<li><a class="reference internal" href="#xtce-digest" id="toc-entry-43">xtce-digest</a></li>
+<li><a class="reference internal" href="#examples" id="toc-entry-44">Examples</a><ul>
+<li><a class="reference internal" href="#housekeeping" id="toc-entry-45"><tt class="docutils literal">housekeeping</tt></a></li>
+<li><a class="reference internal" href="#simple-string" id="toc-entry-46"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></li>
+<li><a class="reference internal" href="#to-from" id="toc-entry-47"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></li>
+<li><a class="reference internal" href="#variable-array" id="toc-entry-48"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></li>
+<li><a class="reference internal" href="#enum-labels" id="toc-entry-49"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></li>
+<li><a class="reference internal" href="#split-mission" id="toc-entry-50"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#testing" id="toc-entry-51">Testing</a></li>
+<li><a class="reference internal" href="#license" id="toc-entry-52">License</a></li>
+<li><a class="reference internal" href="#see-also" id="toc-entry-53">See Also</a></li>
 </ul>
 </div>
 <div class="section" id="summary">
@@ -1355,6 +1367,13 @@ is in the loop.</td>
 <td>Read the documents as the ground system named does where XTCE
 leaves a meaning open, unless they say otherwise (see Dialects)</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">ISSUE:RESOLUTION[,...]</span></tt></td>
+<td>Resolve what XTCE leaves undefined, ambiguous or contradictory
+another way than the default, such as
+<tt class="docutils literal"><span class="pre">--resolve-open=bit-order:ignore,little-endian:yamcs</span></tt>; it may be
+given more than once, and a later resolution of an issue wins (see
+<a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>)</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">--size-report</span></tt></td>
 <td>Write a size report instead of code (see <a class="reference internal" href="#size-report">Size report</a>), to
 <tt class="docutils literal">OUTPUT</tt> or standard output</td>
@@ -2189,6 +2208,11 @@ doesn't match the data it checks</td>
 <td>No function is registered for a custom algorithm the packet needs
 (see &quot;Custom algorithms&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>)</td>
 </tr>
+<tr><td><tt class="docutils literal">Unused</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:check</span></tt>, bits that no entry
+occupies (padding, a gap a location leaves, or the bits after the
+last entry in its byte) aren't zero</td>
+</tr>
 <tr><td><tt class="docutils literal">NoSpace</tt></td>
 <td>C/C++ only: the output buffer is smaller than the packet</td>
 </tr>
@@ -2483,32 +2507,49 @@ reads in VAX order; the order of their 16-bit halves in memory is a
 byte order list (<tt class="docutils literal">2,3,0,1</tt> for F_floating), as the demo's <tt class="docutils literal">VaxF</tt>
 shows.</dd>
 <dt>Bit and byte order</dt>
-<dd><tt class="docutils literal">bitOrder</tt> and <tt class="docutils literal">byteOrder</tt> apply to integer and float encodings of
-any size. A field's bits are taken in groups of 8 from its start (the
-last group may be shorter). With <tt class="docutils literal">mostSignificantBitFirst</tt> (the
-default), bits are numbered from the most significant bit of each byte
-and a group's first bit is its most significant; with
-<tt class="docutils literal">leastSignificantBitFirst</tt>, they are numbered from the least
-significant bit of each byte and a group's first bit is its least
-significant. <tt class="docutils literal">mostSignificantByteFirst</tt> (the default) makes the first
-group the most significant, <tt class="docutils literal">leastSignificantByteFirst</tt> the least,
-and a byte order list (<tt class="docutils literal">3,2,1,0</tt> style, whole bytes only) gives each
-byte's significance, 0 being the least. So
-<tt class="docutils literal">leastSignificantBitFirst</tt> with <tt class="docutils literal">leastSignificantByteFirst</tt> lays
-fields out as C bit fields do on a little-endian machine: the demo's
-<tt class="docutils literal">BitA</tt> and <tt class="docutils literal">BitB</tt> are a 3-bit and a 13-bit field sharing a 16-bit
-word. Fields that share a byte should use the same bit order, as the
-two orders number its bits differently. String and binary encodings are
-bytes, which have no byte order: <tt class="docutils literal">leastSignificantByteFirst</tt> on a
-<tt class="docutils literal"><span class="pre">UTF-16</span></tt> or <tt class="docutils literal"><span class="pre">UTF-32</span></tt> string makes it <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> or <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt>.
-A <tt class="docutils literal">leastSignificantBitFirst</tt> string or binary value is read by the
-same rule: each of its bytes is a group of 8 bits, numbered from the
-least significant bit of each byte of the packet, its first bit the
-least significant, and a string's size tag is an integer in that bit
-order. On a byte boundary that is the bytes as they are; anywhere else
-it is what an 8-bit <tt class="docutils literal">leastSignificantBitFirst</tt> integer there would
-read. The demo's <tt class="docutils literal">LsbBytes</tt> starts <tt class="docutils literal">LsbName</tt>, <tt class="docutils literal">LsbBlob</tt> and the
-4-bit size tag of <tt class="docutils literal">LsbTagged</tt> 4 bits into a byte.</dd>
+<dd><p class="first">tcs-xtce follows XTCE and its CCSDS Element Description (CCSDS
+660.1-G-2) where they say how bits are laid out, then Yamcs where
+they are silent, and refuses what neither defines. A container's bit 0
+is the first bit sent, the most significant of its first octet (as in
+CCSDS 133.0-B-2, 1.6.3, and Yamcs), and a field takes the container
+bits its location gives. Its bits are taken in groups of 8 from its
+start, the last perhaps shorter. <tt class="docutils literal">bitOrder</tt> says &quot;whether the Most
+Significant Bit (MSB) or Least Significant Bit (LSB) is the first bit
+in the stream&quot; of each group (CCSDS 660.1-G-2, 4.3.2.2.5.2): with
+<tt class="docutils literal">mostSignificantBitFirst</tt>, the default, a group's first bit is its
+most significant, and with <tt class="docutils literal">leastSignificantBitFirst</tt> its least, so
+an 8-bit field holding 1 on an octet boundary is the octet <tt class="docutils literal">80</tt>.
+<tt class="docutils literal">byteOrder</tt> orders the groups: <tt class="docutils literal">mostSignificantByteFirst</tt>, the
+default, makes the first the most significant,
+<tt class="docutils literal">leastSignificantByteFirst</tt> the least, and a byte order list
+(<tt class="docutils literal">3,2,1,0</tt> style, whole bytes only) gives each byte's significance, 0
+being the least, the first in the list the first in the stream. As in
+the Element Description's own example, a 24-bit
+<tt class="docutils literal">leastSignificantBitFirst</tt> value with the list <tt class="docutils literal">2,1,0</tt> holding
+<tt class="docutils literal">0x010203</tt> is <tt class="docutils literal">80 40 C0</tt>.</p>
+<p>Neither says how a value of more than a byte that isn't whole bytes is
+laid out in any other order than big endian and most significant bit
+first, and Yamcs's layout for such little-endian values (that of C bit
+fields on a little-endian machine) moves them off the bits their
+location gives, so tcs-xtce refuses them: a 12-bit
+<tt class="docutils literal">leastSignificantByteFirst</tt> value, or a 13-bit
+<tt class="docutils literal">leastSignificantBitFirst</tt> one, is unsupported. A value of a byte or
+less is one group, so its byte order changes nothing; a 3-bit
+<tt class="docutils literal">leastSignificantBitFirst</tt> field holding 6 is sent as <tt class="docutils literal">011</tt>. Fields of either
+bit order may share an octet, since both number its bits the same way.</p>
+<p class="last">Yamcs (5.14) and space_packet_parser (6.2) ignore <tt class="docutils literal">bitOrder</tt>, so they
+read <tt class="docutils literal">leastSignificantBitFirst</tt> fields of more than one bit
+differently, and Yamcs reads a little-endian field that isn't whole
+bytes starting on a byte boundary differently too (see <a class="reference internal" href="#where-xtce-is-undefined-ambiguous-or-contradictory">Where XTCE
+is undefined, ambiguous or contradictory</a>). String and binary
+encodings are bytes: a
+<tt class="docutils literal">leastSignificantBitFirst</tt> string or binary value is a group of 8
+bits per byte, first bit least significant, wherever it starts, and a
+string's size tag is an integer in that bit order (more than a byte and
+not whole bytes, it is refused). The demo's <tt class="docutils literal">LsbBytes</tt> starts
+<tt class="docutils literal">LsbName</tt>, <tt class="docutils literal">LsbBlob</tt> and the 4-bit size tag of <tt class="docutils literal">LsbTagged</tt> 4 bits
+into a byte.</p>
+</dd>
 <dt>Calibrators</dt>
 <dd><p class="first"><tt class="docutils literal">PolynomialCalibrator</tt>, <tt class="docutils literal">SplineCalibrator</tt> and
 <tt class="docutils literal">MathOperationCalibrator</tt>, as the <tt class="docutils literal">DefaultCalibrator</tt> of an integer
@@ -2588,11 +2629,17 @@ it, as the generated code keeps only the calibrated value.</p>
 <dd><p class="first">Every character set of XTCE: <tt class="docutils literal"><span class="pre">UTF-8</span></tt>, <tt class="docutils literal"><span class="pre">US-ASCII</span></tt>, <tt class="docutils literal"><span class="pre">ISO-8859-1</span></tt>,
 <tt class="docutils literal"><span class="pre">Windows-1252</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16BE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-32</span></tt>,
 <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt>. Generated fields hold UTF-8, and
-decoding and encoding convert. <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> are read big
-endian unless they start with a byte order mark, and written big endian
-without one. Decoding fails with <tt class="docutils literal">InvalidString</tt> for bytes that aren't
-valid in the character set (an unpaired surrogate, a byte
-Windows-1252 leaves undefined, a byte above 127 in US-ASCII), and
+decoding and encoding convert. XTCE's <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt>
+&quot;must be prepended with a Byte Order Mark&quot;: they are written with one,
+big endian (or little endian, with <tt class="docutils literal">leastSignificantByteFirst</tt>), and
+read in the byte order it gives, and decoding fails with
+<tt class="docutils literal">InvalidString</tt> without it. The mark counts in the string's size.
+<tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> and the other named byte orders have no mark; a
+<tt class="docutils literal">byteOrder</tt> that contradicts one draws a warning, as CCSDS 660.1-G-2
+asks, and the character set's order is used. Decoding fails with
+<tt class="docutils literal">InvalidString</tt> for bytes that aren't valid in the character set (an
+unpaired surrogate, a byte Windows-1252 leaves undefined, a byte above
+127 in US-ASCII), and
 encoding for a character the character set can't hold. The supported
 layouts are:</p>
 <ul class="simple">
@@ -2843,8 +2890,9 @@ the base meta-command's container: through a <tt class="docutils literal">BaseCo
 it, or, as Yamcs reads it, with no <tt class="docutils literal">BaseContainer</tt> at all. The container
 may hold <tt class="docutils literal">ArgumentRefEntry</tt>, <tt class="docutils literal">ArrayArgumentRefEntry</tt>,
 <tt class="docutils literal">ParameterRefEntry</tt>, <tt class="docutils literal">ArrayParameterRefEntry</tt> and
-<tt class="docutils literal">FixedValueEntry</tt> (of any size), with <tt class="docutils literal">IncludeCondition</tt> as in
-telemetry. Argument assignments act like <tt class="docutils literal">==</tt> restriction criteria:
+<tt class="docutils literal">FixedValueEntry</tt> (of any size; as XTCE says, a value larger than
+its size has its most significant unnecessary bits dropped, so <tt class="docutils literal">A5</tt>
+in 4 bits is <tt class="docutils literal">5</tt>), with <tt class="docutils literal">IncludeCondition</tt> as in telemetry. Argument assignments act like <tt class="docutils literal">==</tt> restriction criteria:
 they fix the value when encoding and select the command when decoding.
 The <tt class="docutils literal">RestrictionCriteria</tt> of a <tt class="docutils literal">CommandContainer</tt>'s
 <tt class="docutils literal">BaseContainer</tt> (which XTCE gives on parameters in the command) act
@@ -3392,8 +3440,432 @@ field and the data to agree.</li>
 </ul>
 </div>
 </div>
+<div class="section" id="where-xtce-is-undefined-ambiguous-or-contradictory">
+<h1><a class="toc-backref" href="#toc-entry-31">Where XTCE is undefined, ambiguous or contradictory</a></h1>
+<p>These sections are about how XTCE lays out a packet's bits, where its
+documents fall short in three ways:</p>
+<ul class="simple">
+<li><strong>undefined</strong>: XTCE says nothing, so a tool must choose;</li>
+<li><strong>ambiguous</strong>: XTCE says something that can be read more than one way,
+and the readings give different bits;</li>
+<li><strong>contradictory</strong>: two statements, or the schema and the text, say
+different things.</li>
+</ul>
+<p>The tools that read XTCE differ in all three. tcs-xtce follows, in order:</p>
+<ol class="arabic simple">
+<li>the XTCE specification (OMG XTCE 1.3 and its schema) and the CCSDS
+documents about XTCE, notably its Element Description, CCSDS
+660.1-G-2;</li>
+<li>where those are silent, what Yamcs does;</li>
+<li>otherwise, it refuses the document.</li>
+</ol>
+<p>Where all of them are silent but every implementation and CCSDS's own
+conventions agree (bit 0 is the first bit sent, unused bits are zero),
+tcs-xtce follows them. The first three sections list the points and what
+tcs-xtce does; the sections after them say what other sources say or do
+about each, starting with the CCSDS documents. Quotations are from the
+XTCE 1.3 schema's annotations unless noted.</p>
+<div class="section" id="undefined">
+<h2><a class="toc-backref" href="#toc-entry-32">Undefined</a></h2>
+<ol class="arabic simple">
+<li><strong>Where bit 0 is.</strong> &quot;Each container starts at bit 0&quot;, but XTCE doesn't
+say which bit of the first octet that is. tcs-xtce: the first bit sent,
+the most significant bit of the first octet, as CCSDS and Yamcs have
+it.</li>
+<li><strong>Fields of different bit order in one octet.</strong> tcs-xtce numbers every
+octet's bits one way, so they may share one.</li>
+<li><tt class="docutils literal">byteOrder</tt> <strong>for sizes that aren't whole bytes.</strong> XTCE describes big
+and little endian, and byte lists &quot;viewed as representing memory&quot;, for
+whole bytes. tcs-xtce: a value of a byte or less has no byte order; a
+larger one that isn't whole bytes must be big endian and most
+significant bit first, and is refused otherwise, as nothing places its
+shorter group (Yamcs's layout moves it off the bits its location
+gives).</li>
+<li><strong>Bit and byte order on strings and binary.</strong> Both attributes are on
+every encoding, but XTCE doesn't say what they mean for bytes or a
+size tag. tcs-xtce: <tt class="docutils literal">leastSignificantBitFirst</tt> makes each byte, and
+the size tag, least significant bit first; <tt class="docutils literal">leastSignificantByteFirst</tt>
+makes <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> little endian after their byte order
+mark.</li>
+<li><strong>Binary values that aren't whole bytes.</strong> XTCE allows any
+<tt class="docutils literal">SizeInBits</tt> but doesn't say how the bits map to bytes. tcs-xtce
+refuses them.</li>
+<li><strong>The value of bits no entry occupies</strong>: gaps, padding to a
+container's <tt class="docutils literal">SizeInBits</tt>, and the bits that round a packet up to
+whole octets. tcs-xtce writes zeros, as CCSDS requires and Yamcs does,
+and doesn't check them when decoding.</li>
+<li><strong>Containers that don't end on an octet boundary.</strong> XTCE doesn't say
+whether they are padded. tcs-xtce pads at the end with zeros, as
+CCSDS's whole octets need.</li>
+<li><strong>Overlapping entries.</strong> Negative offsets &quot;are implementation
+dependent - these should be flagged as likely errors&quot;. tcs-xtce writes
+entries in order, so a later one overwrites.</li>
+<li><strong>A value outside any container.</strong> XTCE has no such thing;
+tcs-dynxtce encodes one as a container holding only it, from bit 0,
+padded with zeros to whole octets.</li>
+<li><strong>How a</strong> <tt class="docutils literal">FixedValueEntry</tt> <strong>is ordered.</strong> It has no encoding, so
+no bit or byte order. tcs-xtce writes it big endian, most significant
+bit first, and doesn't check it when decoding.</li>
+</ol>
+</div>
+<div class="section" id="ambiguous">
+<h2><a class="toc-backref" href="#toc-entry-33">Ambiguous</a></h2>
+<ol class="arabic simple">
+<li><strong>What</strong> <tt class="docutils literal">bitOrder</tt> <strong>means.</strong> XTCE: it &quot;Describes the bit ordering of
+the encoded value&quot;, which could mean the order bits are sent in, or
+the order they are numbered within each octet (the layout of C bit
+fields). The Element Description settles it: which bit &quot;is the first
+bit in the stream&quot;. tcs-xtce follows that, for each group of 8 bits
+of the value.</li>
+<li><tt class="docutils literal">bitOrder</tt> <strong>and</strong> <tt class="docutils literal">byteOrder</tt> <strong>together.</strong> The Element Description
+says both &quot;Within each byte in this construction, the bits are ordered
+from low-bit first to high-bit&quot; and &quot;The bit ordering applies to the
+entire construction&quot;, which could also mean the whole value reversed.
+tcs-xtce takes the first, which its example shows: the bit order
+applies within each byte.</li>
+<li><tt class="docutils literal">FixedValueEntry</tt> <strong>values.</strong> &quot;The value provided should be in
+network byte order&quot;, and &quot;If the value is larger, the most significant
+unnecessary bits are dropped&quot;, but for a size that isn't whole bytes
+it isn't said which bits of the hexadecimal value those are. tcs-xtce
+reads the value as a big-endian number and keeps its low
+<tt class="docutils literal">sizeInBits</tt> bits, so <tt class="docutils literal">A5</tt> in 4 bits is <tt class="docutils literal">5</tt>; a value with fewer
+bits than its size gets leading zeros.</li>
+<li><strong>Array and aggregate layout.</strong> &quot;The last dimension is assumed to be
+the least significant&quot;, and aggregate members &quot;are assued to be added
+sequentially&quot;, but neither says normatively that there is no padding
+between them. tcs-xtce packs them with none, as every implementation
+does.</li>
+</ol>
+</div>
+<div class="section" id="contradictory">
+<h2><a class="toc-backref" href="#toc-entry-34">Contradictory</a></h2>
+<ol class="arabic simple">
+<li><strong>A character set's own byte order and</strong> <tt class="docutils literal">byteOrder</tt>. <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt>
+and the like have a byte order, and so may their encoding's
+<tt class="docutils literal">byteOrder</tt>, which the Element Description says &quot;may conflict with
+the byteOrder attribute which should elicit at least a warning&quot;.
+Likewise &quot;With UTF-16, encoded bits must be prepended with a Byte Order
+Mark&quot;, whose mark says the order too. tcs-xtce: a contrary
+<tt class="docutils literal">byteOrder</tt> draws a warning and the character set's order is used;
+<tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> are written with their mark, in the order
+<tt class="docutils literal">byteOrder</tt> gives, read in the order the mark gives, and refused
+without one.</li>
+<li><strong>A container's</strong> <tt class="docutils literal">BinaryEncoding</tt>. The schema gives it the content of
+<tt class="docutils literal">BinaryDataEncoding</tt>, <tt class="docutils literal">bitOrder</tt> and byte order included; the
+Element Description says &quot;The <a class="reference external" href="mailto:Container/BinaryEncoding/&#64;bitOrder">Container/BinaryEncoding/&#64;bitOrder</a> and
+BinaryEncoding/ByteOrderList should be ignored.&quot; tcs-xtce ignores
+them.</li>
+<li><strong>The form of a byte order list.</strong> XTCE 1.1 has a <tt class="docutils literal">ByteOrderList</tt>
+element; XTCE 1.2 and 1.3 a <tt class="docutils literal">byteOrder</tt> attribute holding the list.
+The Element Description says the element &quot;has been reworked in XTCE
+1.2 to be a text-based attribute&quot; but its example still uses the
+element. tcs-xtce reads the attribute, as XTCE 1.3 has it.</li>
+<li><strong>The character sets.</strong> The specification's text says a string
+encoding &quot;specifies the bit order, the encoding (UTF-8 or UTF-16)&quot;;
+the schema has ten character sets. tcs-xtce supports the schema's
+ten.</li>
+<li><strong>A location example.</strong> The Element Description puts a parameter &quot;44
+bits past the end of&quot; a 16-bit one at bit &quot;50 = 44 + 16&quot; (5.3.2.2.2,
+table 5-1). tcs-xtce does the arithmetic: 60.</li>
+</ol>
+</div>
+<div class="section" id="resolving-open-issues-resolve-open">
+<h2><a class="toc-backref" href="#toc-entry-35">Resolving open issues: --resolve-open</a></h2>
+<p>Each point above has a default resolution, the one its entry describes,
+which follows the order at the start of this section. <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+chooses another, for instance to give the same bits as another
+implementation (each implementation's section below ends with the
+resolutions that copy it):</p>
+<pre class="code sh literal-block">
+python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>--resolve-open<span class="operator">=</span>bit-order:ignore,little-endian:yamcs<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>mission.xtce<span class="whitespace"> </span>mission.h
+</pre>
+<p>Its value is a comma-separated list of <tt class="docutils literal">issue:resolution</tt> items. The
+option may be given more than once; the items add up, and a later
+resolution of an issue replaces an earlier one. An unknown issue or
+resolution is an error that lists the known ones. The generated code has
+the resolutions built in, and its header comment names those that aren't
+the defaults. The run-time codec takes the same values: in Rust,
+<tt class="docutils literal"><span class="pre">Mission::read_from_with</span></tt> or <tt class="docutils literal"><span class="pre">Mission::from_documents_with</span></tt> with
+<tt class="docutils literal"><span class="pre">Resolutions::parse</span></tt>; in C, <tt class="docutils literal">tcs_dynxtce_mission_read_resolved</tt>; in
+Python, <tt class="docutils literal">Mission(docs, <span class="pre">resolve_open=[...])</span></tt>. <tt class="docutils literal"><span class="pre">--dialect</span></tt> is separate:
+it reads constructs a ground system adds to XTCE, and sets none of these.</p>
+<p>The issues, each with its resolutions, the default first:</p>
+<table border="1" class="docutils">
+<colgroup>
+<col width="18%" />
+<col width="18%" />
+<col width="64%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">Issue</th>
+<th class="head">Resolution</th>
+<th class="head">Meaning</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td><tt class="docutils literal"><span class="pre">bit-order</span></tt></td>
+<td><tt class="docutils literal">xtce</tt></td>
+<td><tt class="docutils literal">bitOrder</tt> says which bit of each group of 8 is sent first, as
+the Element Description has it (ambiguous 1 and 2).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">ignore</tt></td>
+<td><tt class="docutils literal">bitOrder</tt> changes nothing, as in Yamcs and space_packet_parser:
+every field is most significant bit first.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">little-endian</span></tt></td>
+<td><tt class="docutils literal">xtce</tt></td>
+<td>A <tt class="docutils literal">leastSignificantByteFirst</tt> value's groups of 8 bits are sent
+in the order the byte order gives; one of more than a byte that
+isn't whole bytes is refused (undefined 3).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Every <tt class="docutils literal">leastSignificantByteFirst</tt> value is laid out as Yamcs
+does, as a C bit field on a little-endian machine: its bit <tt class="docutils literal">i</tt>
+is bit <tt class="docutils literal">p + i</tt> of the packet, counted from the least significant
+end of each byte. <tt class="docutils literal">bitOrder</tt> doesn't apply to them, and they are
+at most 64 bits.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">spp</tt></td>
+<td>Every <tt class="docutils literal">leastSignificantByteFirst</tt> value is read as
+space_packet_parser reads it: as a big-endian bit string, then its
+bytes, padded to whole bytes, reversed. That is <tt class="docutils literal">xtce</tt>'s layout
+for a byte or less and for whole bytes, and otherwise gives values
+that may need more bits than the field; space_packet_parser can't
+encode, so encoding fails with <tt class="docutils literal">OutOfRange</tt> for a value no bits
+read as. <tt class="docutils literal">bitOrder</tt> doesn't apply, and values are at most 64
+bits.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">byte-order-mark</span></tt></td>
+<td><tt class="docutils literal">xtce</tt></td>
+<td><tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> are written with a byte order mark, and
+refused without one (contradictory 1).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>As Java, and so Yamcs, has them: <tt class="docutils literal"><span class="pre">UTF-16</span></tt> is written with the
+mark <tt class="docutils literal">FE FF</tt>, <tt class="docutils literal"><span class="pre">UTF-32</span></tt> with none, both big endian whatever
+<tt class="docutils literal">byteOrder</tt> says, and either is read in the order a mark gives,
+or big endian without one.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">none</tt></td>
+<td>No mark is written or looked for: <tt class="docutils literal"><span class="pre">UTF-16</span></tt> is <tt class="docutils literal"><span class="pre">UTF-16BE</span></tt>, or
+<tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> with <tt class="docutils literal">leastSignificantByteFirst</tt>, and so for
+<tt class="docutils literal"><span class="pre">UTF-32</span></tt>, as space_packet_parser reads them.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">charset-byte-order</span></tt></td>
+<td><tt class="docutils literal">charset</tt></td>
+<td>A character set such as <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> whose byte order contradicts
+<tt class="docutils literal">byteOrder</tt> keeps its own, with a warning (contradictory 1).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">byte-order</span></tt></td>
+<td><tt class="docutils literal">byteOrder</tt> wins, with a warning.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>The document is refused.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">fixed-value-short</span></tt></td>
+<td><tt class="docutils literal">pad</tt></td>
+<td>A <tt class="docutils literal">FixedValueEntry</tt> whose <tt class="docutils literal">binaryValue</tt> has fewer bits than its
+<tt class="docutils literal">sizeInBits</tt> gets leading zeros (ambiguous 3).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>It is refused, as Yamcs refuses it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">container-size</span></tt></td>
+<td><tt class="docutils literal">pad</tt></td>
+<td>A command container's <tt class="docutils literal">BinaryEncoding</tt> <tt class="docutils literal">SizeInBits</tt> pads the
+command to that size (undefined 6).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">none</tt></td>
+<td>It doesn't, as in Yamcs, which doesn't read a container's
+<tt class="docutils literal">BinaryEncoding</tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">unused-bits</span></tt></td>
+<td><tt class="docutils literal">ignore</tt></td>
+<td>Decoding doesn't look at bits that no entry occupies (undefined
+6).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">check</tt></td>
+<td>Decoding fails with <tt class="docutils literal">Unused</tt> unless padding, gaps that locations
+leave and the bits after the last entry in its byte are zero, as
+CCSDS's spare bits are. Data a transform algorithm makes is not
+checked.</td>
+</tr>
+<tr><td><tt class="docutils literal">overlap</tt></td>
+<td><tt class="docutils literal">overwrite</tt></td>
+<td>An entry placed back over bits already placed overwrites them when
+encoding, and reads them again when decoding (undefined 8).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>Placing an entry before the end of the one before it fails with
+<tt class="docutils literal">BadPosition</tt>.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section" id="what-the-ccsds-documents-say">
+<h2><a class="toc-backref" href="#toc-entry-36">What the CCSDS documents say</a></h2>
+<p>CCSDS 133.0-B-2, Space Packet Protocol (June 2020), defines conventions
+XTCE leaves undefined. Section 1.6.3: &quot;The first bit in the field to be
+transmitted (i.e., the most left justified when drawing a figure) is
+defined to be 'Bit 0'&quot;, and &quot;When the field is used to express a binary
+value (such as a counter), the Most Significant Bit (MSB) shall be the
+first transmitted bit of the field&quot;; eight-bit words are octets, numbered
+from zero; and &quot;By CCSDS convention, all 'spare' bits shall be
+permanently set to '0'.&quot; Section 4.1.4.3.3: &quot;the User Data Field shall
+consist of an integral number of octets.&quot;</p>
+<p>CCSDS 660.0-B-2, XTCE Version 1.2 (February 2020), adopts OMG XTCE 1.2
+and adds nothing on these points.</p>
+<p>CCSDS 660.1-G-2, XTCE Element Description (August 2021), a Green Book, is
+the only source that explains them:</p>
+<ul class="simple">
+<li><tt class="docutils literal">bitOrder</tt> (4.3.2.2.5.2): &quot;The bitOrder attribute is used to specify
+whether the Most Significant Bit (MSB) or Least Significant Bit (LSB) is
+the first bit in the stream. The default is mostSignificantBitFirst.&quot;
+This resolves ambiguity 1.</li>
+<li>Byte order (4.3.2.2.5.4): &quot;the first Byte element in the list
+corresponds to the first item in the stream&quot;, with an example of a
+24-bit <tt class="docutils literal">leastSignificantBitFirst</tt> value whose most significant byte
+is sent first: &quot;Within each byte in this construction, the bits are
+ordered from low-bit first to high-bit.&quot; and &quot;The bit ordering applies
+to the entire construction.&quot; (ambiguity 2). It calls the list an
+attribute where its example uses the element (contradiction 3), and
+says nothing of sizes that aren't whole bytes.</li>
+<li>Character sets (4.3.2.2.5.5.2): &quot;Where the byte order is applicable, it
+may conflict with the byteOrder attribute which should elicit at least
+a warning in any implementation.&quot; (contradiction 1). And
+(4.3.2.4.2.7.2): &quot;some have byte order marks or other meta data that
+should be accounted for in the size.&quot;</li>
+<li>A container's <tt class="docutils literal">BinaryEncoding</tt> (4.3.4.7): &quot;The
+<a class="reference external" href="mailto:Container/BinaryEncoding/&#64;bitOrder">Container/BinaryEncoding/&#64;bitOrder</a> and BinaryEncoding/ByteOrderList
+should be ignored.&quot; (contradiction 2).</li>
+<li>Packing (4.3.4.8.2, 4.3.4.8.10.2.2): entries &quot;are assumed to be
+'packed' together based on their bit widths&quot;, &quot;placed 'back to back'
+without gap.&quot;</li>
+<li>Its location example adds 44 and 16 to make 50 (5.3.2.2.2, table 5-1;
+contradiction 5).</li>
+</ul>
+<p>It doesn't address the value of unused bits, whether strings and binary
+must be byte aligned, or which bits a <tt class="docutils literal">FixedValueEntry</tt> drops.</p>
+<p>CCSDS 660.2-G-2, the XTCE Informational Report (February 2021), says
+nothing on these points.</p>
+</div>
+<div class="section" id="yamcs">
+<h2><a class="toc-backref" href="#toc-entry-37">Yamcs</a></h2>
+<p>Yamcs's XTCE loader and packet processing, read in its source and run on
+a test document (Yamcs 5.14.1, November 2026):</p>
+<ul class="simple">
+<li><tt class="docutils literal">bitOrder</tt> is never read; <tt class="docutils literal">leastSignificantBitFirst</tt> changes
+nothing.</li>
+<li><tt class="docutils literal">byteOrder</tt> is read only on integer and float encodings, and only as
+<tt class="docutils literal">mostSignificantByteFirst</tt> or <tt class="docutils literal">leastSignificantByteFirst</tt>; a byte
+order list, in either form, is refused (&quot;Unsupported byteOrder&quot;).</li>
+<li>A little-endian field is laid out as a C bit field on a little-endian
+machine: its bit <tt class="docutils literal">i</tt> is bit <tt class="docutils literal">p + i</tt> of the packet counted from the
+least significant end of each byte. Its manual says the same, for
+values of at most 4 bytes (&quot;Little Endian Parameter Encoding&quot;). Only
+whole bytes starting on a byte boundary come out as the Element
+Description's byte order gives.</li>
+<li>A big-endian and a little-endian field that share a byte overwrite
+each other's bits.</li>
+<li>Integers are at most 64 bits; <tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt> are refused.
+Floats are IEEE 754 of 32 or 64 bits, or MIL-STD-1750A of 32 or 48;
+decoding a 48-bit MIL-STD-1750A value reads 64 bits.</li>
+<li>Strings and binary must start on a byte boundary and be whole bytes;
+a terminator is one byte. A string's size tag is written big endian
+but read in whatever byte order the field before it left.</li>
+<li>Contradiction 1: <tt class="docutils literal">byteOrder</tt> is never read on strings, so the
+character set alone decides, through Java: <tt class="docutils literal"><span class="pre">UTF-16</span></tt> is written with
+the mark <tt class="docutils literal">FE FF</tt> and read with or without one (big endian without);
+<tt class="docutils literal"><span class="pre">UTF-32</span></tt> is written with no mark. Any character set name Java knows
+is accepted (contradiction 4).</li>
+<li>Contradiction 2: &quot;BinaryEncoding not supported in the container
+definitions&quot; (its manual).</li>
+<li>A <tt class="docutils literal">FixedValueEntry</tt> keeps the low <tt class="docutils literal">sizeInBits</tt> bits of its value;
+a value with fewer bits than its size is refused. It is never checked
+when decoding, and a telemetry container holding one fails when
+processed.</li>
+<li>A command is written into a zeroed buffer, so gaps and the bits that
+round it up to whole octets are zero; it isn't padded to a container's
+<tt class="docutils literal">SizeInBits</tt>.</li>
+<li><tt class="docutils literal">RelativeTimeParameterType</tt> is skipped.</li>
+</ul>
+<p>To lay out and read packets as Yamcs does, give both of:</p>
+<pre class="literal-block">
+--resolve-open=bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs
+--resolve-open=fixed-value-short:refuse,container-size:none
+</pre>
+<p>With it, tcs-xtce gives the values Yamcs gave for every packet of
+<tt class="docutils literal">tests/interop</tt> (see <a class="reference internal" href="#how-the-implementations-compare">How the implementations compare</a>). It doesn't
+copy Yamcs's errors (the 48-bit MIL-STD-1750A value, the byte order of a
+size tag, fields of both byte orders in one byte) or refuse what Yamcs
+refuses that tcs-xtce supports, such as integers of more than 64 bits,
+<tt class="docutils literal">BCD</tt>, byte order lists and strings off a byte boundary.</p>
+</div>
+<div class="section" id="space-packet-parser">
+<h2><a class="toc-backref" href="#toc-entry-38">space_packet_parser</a></h2>
+<p>LASP's space_packet_parser (6.2.0, November 2026), a Python decoder, read
+in its source and run on the same test document:</p>
+<ul class="simple">
+<li>It decodes only; it can't encode packets.</li>
+<li><tt class="docutils literal">bitOrder</tt> is ignored.</li>
+<li>A <tt class="docutils literal">leastSignificantByteFirst</tt> integer is read as a big-endian bit
+string and its bytes reversed, padded to whole bytes. For values of a
+byte or less, and whole bytes anywhere, that gives the same values as
+tcs-xtce.</li>
+<li>Contradiction 1: <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> need a byte order, from
+<tt class="docutils literal">byteOrder</tt> or the character set's name, and a byte order mark isn't
+detected.</li>
+</ul>
+<p>To read packets as space_packet_parser does, give both of:</p>
+<pre class="literal-block">
+--resolve-open=bit-order:ignore,little-endian:spp,byte-order-mark:none
+--resolve-open=charset-byte-order:byte-order
+</pre>
+<p>With it, tcs-xtce gives the values space_packet_parser gave for every
+packet of <tt class="docutils literal">tests/interop</tt>.</p>
+</div>
+<div class="section" id="other-xtce-parsers">
+<h2><a class="toc-backref" href="#toc-entry-39">Other XTCE parsers</a></h2>
+<p>XTCE Tools (xtcetools) and OpenC3 COSMOS also read XTCE; tcs-xtce hasn't
+been compared with them.</p>
+</div>
+<div class="section" id="how-the-implementations-compare">
+<h2><a class="toc-backref" href="#toc-entry-40">How the implementations compare</a></h2>
+<p>A test document with every byte and bit order, at sizes of 1 to 32 bits
+starting on and off byte boundaries, decoded with all three, gives for
+the values tcs-xtce accepts:</p>
+<ul class="simple">
+<li>big endian, most significant bit first: the same values from all
+three;</li>
+<li>little endian, most significant bit first: the same values from
+tcs-xtce and space_packet_parser; Yamcs agrees only for whole bytes on
+a byte boundary;</li>
+<li><tt class="docutils literal">leastSignificantBitFirst</tt>: tcs-xtce alone follows the Element
+Description, since the others ignore <tt class="docutils literal">bitOrder</tt>.</li>
+</ul>
+<p>With the resolutions each implementation's section lists, tcs-xtce gives
+the same values as that implementation for every packet of both
+documents. The documents, packets and values are in <tt class="docutils literal">tests/interop</tt>,
+which <tt class="docutils literal">python/tests/test_resolve_open.py</tt> checks against the generated
+Python codecs and the run-time codec; <tt class="docutils literal">tests/interop/tools</tt> has the
+programs that ran Yamcs and space_packet_parser on them.</p>
+</div>
+</div>
 <div class="section" id="integers-of-any-size">
-<h1><a class="toc-backref" href="#toc-entry-31">Integers of any size</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-41">Integers of any size</a></h1>
 <p>Rust has integers of up to 128 bits, and C and C++ of up to 64. For
 wider ones, the Rust runtime uses the <a class="reference external" href="https://docs.rs/bnum">bnum</a>
 crate, and the C and C++ runtime its own header-only library that
@@ -3461,7 +3933,7 @@ value doesn't fit (<tt class="docutils literal"><span class="pre">I8::from_le_sl
 though the bytes are -251), where the library gives none.</p>
 </div>
 <div class="section" id="ccsds-time-codes-tcsccsds">
-<h1><a class="toc-backref" href="#toc-entry-32">CCSDS time codes (tcsccsds)</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-42">CCSDS time codes (tcsccsds)</a></h1>
 <div class="admonition warning">
 <p class="first admonition-title">Warning</p>
 <p class="last">tcsccsds is an alpha release. It is not fully tested, it is not
@@ -3611,7 +4083,7 @@ on random cases from <tt class="docutils literal">tests/ccsds_cases.py</tt> they
 other.</p>
 </div>
 <div class="section" id="xtce-digest">
-<h1><a class="toc-backref" href="#toc-entry-33">xtce-digest</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-43">xtce-digest</a></h1>
 <p><tt class="docutils literal"><span class="pre">xtce-digest</span></tt> prints an MD5 digest of what each XTCE document given to
 it means, so that a change to a mission database that would change the
 generated data structures and methods can be noticed, and an edit that
@@ -3740,7 +4212,7 @@ tcs-xtce ignores them. An attribute given its default value explicitly
 also changes the digest, though the meaning is the same.</p>
 </div>
 <div class="section" id="examples">
-<h1><a class="toc-backref" href="#toc-entry-34">Examples</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-44">Examples</a></h1>
 <p><tt class="docutils literal">examples/</tt> holds self-contained examples. Every example supports all
 four languages <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> generates: C, C++, Rust and Python 3, one for
 each <tt class="docutils literal"><span class="pre">--lang</span></tt> value. <tt class="docutils literal">make examples</tt> fails if an example is missing
@@ -3791,7 +4263,7 @@ thread to another, each after its length.</li>
 </ul>
 <p>Each is summarized below; its README has the details.</p>
 <div class="section" id="housekeeping">
-<h2><a class="toc-backref" href="#toc-entry-35"><tt class="docutils literal">housekeeping</tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-45"><tt class="docutils literal">housekeeping</tt></a></h2>
 <p><tt class="docutils literal">examples/housekeeping/housekeeping.xtce</tt> describes a container,
 <tt class="docutils literal">Status</tt>:</p>
 <pre class="literal-block">
@@ -3828,7 +4300,7 @@ encode Status{heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=n
 more.</p>
 </div>
 <div class="section" id="simple-string">
-<h2><a class="toc-backref" href="#toc-entry-36"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-46"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/simple-string/simple_string.xtce</span></tt> describes a container,
 <tt class="docutils literal">SimpleString</tt>, holding one parameter, <tt class="docutils literal">Text</tt>. <tt class="docutils literal">Text</tt> is a string
 that always occupies 64 bits and ends at a NUL byte, so it holds up to
@@ -3870,7 +4342,7 @@ buffers reused without reallocation: true
 for more.</p>
 </div>
 <div class="section" id="to-from">
-<h2><a class="toc-backref" href="#toc-entry-37"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-47"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/to-from/to_from.xtce</span></tt> describes a container, <tt class="docutils literal">Word</tt>,
 holding one parameter, <tt class="docutils literal">Text</tt>. <tt class="docutils literal">Text</tt> is a string of varying length
 with a 32-bit size tag before it. The tag and the string together occupy
@@ -3910,7 +4382,7 @@ same bytes, and runs all 16 pairs of reader and writer.</p>
 <p>See the <a class="reference external" href="../examples/to-from/index.html">to-from README</a> for more.</p>
 </div>
 <div class="section" id="variable-array">
-<h2><a class="toc-backref" href="#toc-entry-38"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-48"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/variable-array/variable_array.xtce</span></tt> describes a container,
 <tt class="docutils literal">Paragraph</tt>, holding a two-dimensional array whose dimensions both vary:
 an array of lines, each an array of words. A count before each array gives
@@ -3974,7 +4446,7 @@ cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est la
 for more.</p>
 </div>
 <div class="section" id="enum-labels">
-<h2><a class="toc-backref" href="#toc-entry-39"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-49"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/enum-labels/modes.xtce</span></tt> describes a probe's <tt class="docutils literal">Status</tt>, whose
 <tt class="docutils literal">Mode</tt> is an enumeration (<tt class="docutils literal">SAFE</tt>, <tt class="docutils literal">IDLE</tt>, <tt class="docutils literal">SCIENCE</tt>,
 <tt class="docutils literal">DOWNLINK</tt>, and <tt class="docutils literal">TEST</tt> for the values 16 to 31). Everything that
@@ -4008,7 +4480,7 @@ decode 2850 -&gt; Status{mode=40, battery=80, target=none, station=none} | alarm
 more.</p>
 </div>
 <div class="section" id="split-mission">
-<h2><a class="toc-backref" href="#toc-entry-40"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-50"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/split-mission</span></tt> describes a rover's PUS telemetry in three
 documents, as Yamcs's PUS example lays them out: <tt class="docutils literal">dt.xtce</tt> holds data
 types, <tt class="docutils literal">pus.xtce</tt> the CCSDS primary header and PUS telemetry secondary
@@ -4039,7 +4511,7 @@ for more.</p>
 </div>
 </div>
 <div class="section" id="testing">
-<h1><a class="toc-backref" href="#toc-entry-41">Testing</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-51">Testing</a></h1>
 <p><tt class="docutils literal">make test</tt> runs:</p>
 <ul class="simple">
 <li>the unit tests of every language (<tt class="docutils literal">cargo test</tt>, <tt class="docutils literal">cpp/tests</tt>,
@@ -4140,7 +4612,7 @@ diff.</p>
 <a class="reference external" href="tcs-xtcee.html#testing">tcs-xtcee manual</a>.</p>
 </div>
 <div class="section" id="license">
-<h1><a class="toc-backref" href="#toc-entry-42">License</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-52">License</a></h1>
 <p>tcs-xtce -- the generator, the Rust crate, the C/C++ library and the Python
 package -- is licensed under either of the Apache License, Version 2.0
 (<tt class="docutils literal"><span class="pre">LICENSE-APACHE</span></tt>, or <a class="reference external" href="http://www.apache.org/licenses/LICENSE-2.0">http://www.apache.org/licenses/LICENSE-2.0</a>) or the MIT
@@ -4152,7 +4624,7 @@ for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
 dual licensed as above, without any additional terms or conditions.</p>
 </div>
 <div class="section" id="see-also">
-<h1><a class="toc-backref" href="#toc-entry-43">See Also</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-53">See Also</a></h1>
 <dl class="docutils">
 <dt><a class="reference external" href="https://www.omg.org/spec/XTCE/">XTCE, the OMG specification</a></dt>
 <dd>The Object Management Group's XML Telemetric and Command Exchange

@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xtce:SpaceSystem xmlns:xtce="http://www.omg.org/spec/XTCE/20180204" name="Orders">
+  <xtce:TelemetryMetaData>
+    <xtce:ParameterTypeSet>
+      <xtce:IntegerParameterType name="U3BeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="3" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U13BeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="13" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U12BeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="12" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U4BeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="4" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U8BeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="8" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U16BeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="16" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U5BeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="5" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U11BeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="11" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U3BeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="3" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U13BeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="13" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U12BeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="12" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U4BeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="4" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U8BeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="8" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U16BeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="16" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U5BeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="5" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U11BeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="11" encoding="unsigned" byteOrder="mostSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U3LeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="3" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U13LeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="13" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U12LeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="12" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U4LeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="4" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U8LeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="8" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U16LeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="16" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U5LeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="5" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U11LeMsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="11" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="mostSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U3LeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="3" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U13LeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="13" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U12LeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="12" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U4LeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="4" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U8LeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="8" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U16LeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="16" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U5LeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="5" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U11LeLsb" signed="false">
+        <xtce:UnitSet/>
+        <xtce:IntegerDataEncoding sizeInBits="11" encoding="unsigned" byteOrder="leastSignificantByteFirst" bitOrder="leastSignificantBitFirst"/>
+      </xtce:IntegerParameterType>
+    </xtce:ParameterTypeSet>
+    <xtce:ParameterSet>
+      <xtce:Parameter name="BeMsbF0" parameterTypeRef="U3BeMsb"/>
+      <xtce:Parameter name="BeMsbF1" parameterTypeRef="U13BeMsb"/>
+      <xtce:Parameter name="BeMsbF2" parameterTypeRef="U12BeMsb"/>
+      <xtce:Parameter name="BeMsbF3" parameterTypeRef="U4BeMsb"/>
+      <xtce:Parameter name="BeMsbF4" parameterTypeRef="U8BeMsb"/>
+      <xtce:Parameter name="BeMsbF5" parameterTypeRef="U16BeMsb"/>
+      <xtce:Parameter name="BeMsbF6" parameterTypeRef="U5BeMsb"/>
+      <xtce:Parameter name="BeMsbF7" parameterTypeRef="U11BeMsb"/>
+      <xtce:Parameter name="BeLsbF0" parameterTypeRef="U3BeLsb"/>
+      <xtce:Parameter name="BeLsbF1" parameterTypeRef="U13BeLsb"/>
+      <xtce:Parameter name="BeLsbF2" parameterTypeRef="U12BeLsb"/>
+      <xtce:Parameter name="BeLsbF3" parameterTypeRef="U4BeLsb"/>
+      <xtce:Parameter name="BeLsbF4" parameterTypeRef="U8BeLsb"/>
+      <xtce:Parameter name="BeLsbF5" parameterTypeRef="U16BeLsb"/>
+      <xtce:Parameter name="BeLsbF6" parameterTypeRef="U5BeLsb"/>
+      <xtce:Parameter name="BeLsbF7" parameterTypeRef="U11BeLsb"/>
+      <xtce:Parameter name="LeMsbF0" parameterTypeRef="U3LeMsb"/>
+      <xtce:Parameter name="LeMsbF1" parameterTypeRef="U13LeMsb"/>
+      <xtce:Parameter name="LeMsbF2" parameterTypeRef="U12LeMsb"/>
+      <xtce:Parameter name="LeMsbF3" parameterTypeRef="U4LeMsb"/>
+      <xtce:Parameter name="LeMsbF4" parameterTypeRef="U8LeMsb"/>
+      <xtce:Parameter name="LeMsbF5" parameterTypeRef="U16LeMsb"/>
+      <xtce:Parameter name="LeMsbF6" parameterTypeRef="U5LeMsb"/>
+      <xtce:Parameter name="LeMsbF7" parameterTypeRef="U11LeMsb"/>
+      <xtce:Parameter name="LeLsbF0" parameterTypeRef="U3LeLsb"/>
+      <xtce:Parameter name="LeLsbF1" parameterTypeRef="U13LeLsb"/>
+      <xtce:Parameter name="LeLsbF2" parameterTypeRef="U12LeLsb"/>
+      <xtce:Parameter name="LeLsbF3" parameterTypeRef="U4LeLsb"/>
+      <xtce:Parameter name="LeLsbF4" parameterTypeRef="U8LeLsb"/>
+      <xtce:Parameter name="LeLsbF5" parameterTypeRef="U16LeLsb"/>
+      <xtce:Parameter name="LeLsbF6" parameterTypeRef="U5LeLsb"/>
+      <xtce:Parameter name="LeLsbF7" parameterTypeRef="U11LeLsb"/>
+    </xtce:ParameterSet>
+    <xtce:ContainerSet>
+      <xtce:SequenceContainer name="BeMsb">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="BeMsbF0"/>
+          <xtce:ParameterRefEntry parameterRef="BeMsbF1"/>
+          <xtce:ParameterRefEntry parameterRef="BeMsbF2"/>
+          <xtce:ParameterRefEntry parameterRef="BeMsbF3"/>
+          <xtce:ParameterRefEntry parameterRef="BeMsbF4"/>
+          <xtce:ParameterRefEntry parameterRef="BeMsbF5"/>
+          <xtce:ParameterRefEntry parameterRef="BeMsbF6"/>
+          <xtce:ParameterRefEntry parameterRef="BeMsbF7"/>
+        </xtce:EntryList>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="BeLsb">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="BeLsbF0"/>
+          <xtce:ParameterRefEntry parameterRef="BeLsbF1"/>
+          <xtce:ParameterRefEntry parameterRef="BeLsbF2"/>
+          <xtce:ParameterRefEntry parameterRef="BeLsbF3"/>
+          <xtce:ParameterRefEntry parameterRef="BeLsbF4"/>
+          <xtce:ParameterRefEntry parameterRef="BeLsbF5"/>
+          <xtce:ParameterRefEntry parameterRef="BeLsbF6"/>
+          <xtce:ParameterRefEntry parameterRef="BeLsbF7"/>
+        </xtce:EntryList>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="LeMsb">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="LeMsbF0"/>
+          <xtce:ParameterRefEntry parameterRef="LeMsbF1"/>
+          <xtce:ParameterRefEntry parameterRef="LeMsbF2"/>
+          <xtce:ParameterRefEntry parameterRef="LeMsbF3"/>
+          <xtce:ParameterRefEntry parameterRef="LeMsbF4"/>
+          <xtce:ParameterRefEntry parameterRef="LeMsbF5"/>
+          <xtce:ParameterRefEntry parameterRef="LeMsbF6"/>
+          <xtce:ParameterRefEntry parameterRef="LeMsbF7"/>
+        </xtce:EntryList>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="LeLsb">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="LeLsbF0"/>
+          <xtce:ParameterRefEntry parameterRef="LeLsbF1"/>
+          <xtce:ParameterRefEntry parameterRef="LeLsbF2"/>
+          <xtce:ParameterRefEntry parameterRef="LeLsbF3"/>
+          <xtce:ParameterRefEntry parameterRef="LeLsbF4"/>
+          <xtce:ParameterRefEntry parameterRef="LeLsbF5"/>
+          <xtce:ParameterRefEntry parameterRef="LeLsbF6"/>
+          <xtce:ParameterRefEntry parameterRef="LeLsbF7"/>
+        </xtce:EntryList>
+      </xtce:SequenceContainer>
+    </xtce:ContainerSet>
+  </xtce:TelemetryMetaData>
+</xtce:SpaceSystem>

@@ -64,6 +64,9 @@ pub enum PacketError {
     BadChecksum { field: &'static str },
     /// No function is registered for the custom algorithm `name`.
     NoAlgorithm { name: &'static str },
+    /// Bits that no entry occupies, before `field` or at the end of the
+    /// packet, aren't zero, with `--resolve-open unused-bits:check`.
+    Unused { field: &'static str },
 }
 
 impl PacketError {
@@ -90,6 +93,7 @@ impl PacketError {
             Self::InvalidValue { .. } => "InvalidValue",
             Self::BadChecksum { .. } => "BadChecksum",
             Self::NoAlgorithm { .. } => "NoAlgorithm",
+            Self::Unused { .. } => "Unused",
         }
     }
 }
@@ -145,6 +149,12 @@ impl fmt::Display for PacketError {
             }
             Self::BadChecksum { field } => {
                 write!(f, "{field} does not match the data it checks")
+            }
+            Self::Unused { field } => {
+                write!(
+                    f,
+                    "bits that no entry occupies, at {field}, aren't zero"
+                )
             }
             Self::NoAlgorithm { name } => write!(
                 f,
@@ -540,8 +550,9 @@ fn position(base: usize, offset: i64, field: &'static str) -> Result<usize> {
 pub struct BitReader<'a> {
     data: &'a [u8],
     pos: usize,
-    end: usize, // the furthest bit read
-    lsb: bool,  // strings and binary data are least significant bit first
+    end: usize,         // the furthest bit read
+    lsb: bool, // strings and binary data are least significant bit first
+    check_unused: bool, // bits no entry occupies must be zero
 }
 
 impl<'a> BitReader<'a> {
@@ -560,7 +571,67 @@ impl<'a> BitReader<'a> {
             pos: 0,
             end: 0,
             lsb: false,
+            check_unused: false,
         }
+    }
+
+    /// Checks the bits that no entry occupies, for `--resolve-open
+    /// unused-bits:check`: padding, gaps that locations leave, and the
+    /// bits after the last entry in its byte must be zero.
+    ///
+    /// # Arguments
+    ///
+    /// * `check` - Whether to check them.
+    pub fn set_check_unused(&mut self, check: bool) {
+        self.check_unused = check;
+    }
+
+    /// Checks that bits no entry occupies are zero, when asked to.
+    ///
+    /// # Arguments
+    ///
+    /// * `from`  - The first of them, in bits.
+    /// * `to`    - The bit after the last of them.
+    /// * `field` - What they are before, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `Unused` if one is not zero.
+    fn unused(
+        &self,
+        from: usize,
+        to: usize,
+        field: &'static str,
+    ) -> Result<()> {
+        if !self.check_unused {
+            return Ok(());
+        }
+        for k in from..to.min(self.data.len() * 8) {
+            if (self.data[k / 8] >> (7 - k % 8)) & 1 != 0 {
+                return Err(PacketError::Unused { field });
+            }
+        }
+        Ok(())
+    }
+
+    /// The bytes of the packet read so far, as [`BitReader::used`] gives,
+    /// after checking, when asked to, that the bits after the last entry
+    /// in its byte are zero.
+    ///
+    /// # Arguments
+    ///
+    /// * `field` - The packet's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// `Unused` if one of those bits is not zero.
+    pub fn used_checked(&self, field: &'static str) -> Result<usize> {
+        self.unused(self.end, self.end.div_ceil(8) * 8, field)?;
+        Ok(self.used())
     }
 
     /// Current position in bits from the start of the packet.
@@ -575,13 +646,27 @@ impl<'a> BitReader<'a> {
 
     /// Moves to `offset` bits from `start`.  Bits skipped over count as
     /// part of the packet, as the writer fills them.
+    ///
+    /// # Arguments
+    ///
+    /// * `start`  - The position the offset is from, in bits.
+    /// * `offset` - The offset in bits, negative to move back.
+    /// * `field`  - The entry's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `BadPosition` if the new position is before the packet start, and
+    /// `Unused` if bits skipped over aren't zero when
+    /// [`BitReader::set_check_unused`] asks.
     pub fn seek(
         &mut self,
         start: usize,
         offset: i64,
         field: &'static str,
     ) -> Result<()> {
-        self.pos = position(start, offset, field)?;
+        let p = position(start, offset, field)?;
+        self.unused(self.end.max(self.pos), p, field)?;
+        self.pos = p;
         self.end = self.end.max(self.pos);
         Ok(())
     }
@@ -611,6 +696,7 @@ impl<'a> BitReader<'a> {
         if p < self.pos {
             return Err(PacketError::BadPosition { field });
         }
+        self.unused(self.end.max(self.pos), p, field)?;
         self.pos = p;
         self.end = self.end.max(p);
         Ok(())
@@ -631,6 +717,7 @@ impl<'a> BitReader<'a> {
     pub fn seek_end(&mut self, back: usize, field: &'static str) -> Result<()> {
         match (self.data.len() * 8).checked_sub(back) {
             Some(p) if p >= self.pos => {
+                self.unused(self.end.max(self.pos), p, field)?;
                 self.pos = p;
                 self.end = self.end.max(p);
                 Ok(())
@@ -702,6 +789,59 @@ impl<'a> BitReader<'a> {
         Ok(v)
     }
 
+    /// Reads a little-endian field as Yamcs lays one out, for
+    /// `--resolve-open little-endian:yamcs`: bit `i` of the value is bit
+    /// `p + i` of the packet counted from the least significant end of
+    /// each byte, as C bit fields are on a little-endian machine.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, 1 to 64.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's value.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first.
+    pub fn uint_yamcs(
+        &mut self,
+        bits: u32,
+        field: &'static str,
+    ) -> Result<u64> {
+        self.need(bits as usize, field)?;
+        let mut v = 0u64;
+        for i in 0..bits as usize {
+            let k = self.pos + i;
+            v |= u64::from((self.data[k / 8] >> (k % 8)) & 1) << i;
+        }
+        self.pos += bits as usize;
+        self.end = self.end.max(self.pos);
+        Ok(v)
+    }
+
+    /// Reads a little-endian field as space_packet_parser reads one, for
+    /// `--resolve-open little-endian:spp`: the field as a big-endian bit
+    /// string, then its bytes, padded to whole bytes, reversed.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, 1 to 64.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's value, which may need more than `bits` bits.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first.
+    pub fn uint_spp(&mut self, bits: u32, field: &'static str) -> Result<u64> {
+        Ok(swap_bytes_padded(self.uint(bits, field)?, bits))
+    }
+
     /// Reads an unsigned field, little endian when `le` (whole bytes only).
     pub fn uint_order(
         &mut self,
@@ -715,18 +855,17 @@ impl<'a> BitReader<'a> {
 
     /// Reads an unsigned field of up to 128 bits in any bit and byte order.
     ///
-    /// The field's bits are taken in groups of 8 (the last may be shorter).
-    /// Within a group, `lsb` false numbers the bits of each byte from the
-    /// most significant (the usual order), and the group's first bit is its
-    /// most significant; `lsb` true numbers them from the least significant,
-    /// and the group's first bit is its least significant.  `order` combines
-    /// the groups.
+    /// The field's bits are taken in groups of 8 (the last may be shorter),
+    /// numbered as CCSDS numbers them: from the most significant bit of each
+    /// byte, the first bit sent first.  Within a group, `lsb` false makes the
+    /// group's first bit its most significant, and `lsb` true its least
+    /// significant.  `order` combines the groups.
     ///
     /// # Arguments
     ///
     /// * `bits`  - The field's size in bits, 1 to 128.
-    /// * `lsb`   - Whether bits are numbered from each byte's least
-    ///             significant bit.
+    /// * `lsb`   - Whether each group's first bit is its least
+    ///             significant.
     /// * `order` - The order in which the groups combine.
     /// * `field` - The field's name, for errors.
     ///
@@ -755,7 +894,7 @@ impl<'a> BitReader<'a> {
             for i in 0..n as usize {
                 let byte = self.data[(q + i) / 8];
                 if lsb {
-                    g |= ((byte >> ((q + i) % 8)) & 1) << i;
+                    g |= ((byte >> (7 - (q + i) % 8)) & 1) << i;
                 } else {
                     g = (g << 1) | ((byte >> (7 - (q + i) % 8)) & 1);
                 }
@@ -776,8 +915,8 @@ impl<'a> BitReader<'a> {
     /// # Arguments
     ///
     /// * `bits`  - The field's size in bits, at most `8 * N`.
-    /// * `lsb`   - Whether bits are numbered from each byte's least
-    ///             significant bit.
+    /// * `lsb`   - Whether each group's first bit is its least
+    ///             significant.
     /// * `order` - The order in which the 8-bit groups combine.
     /// * `field` - The field's name, for errors.
     ///
@@ -802,11 +941,7 @@ impl<'a> BitReader<'a> {
             let n = (bits - done).min(8);
             let at = group_shift(bits, done, n, j, order);
             for i in 0..n as usize {
-                let bit = if lsb {
-                    (self.data[(q + i) / 8] >> ((q + i) % 8)) & 1
-                } else {
-                    (self.data[(q + i) / 8] >> (7 - (q + i) % 8)) & 1
-                };
+                let bit = (self.data[(q + i) / 8] >> (7 - (q + i) % 8)) & 1;
                 // The group's first bit is its least significant when lsb.
                 let k = at + if lsb { i as u32 } else { n - 1 - i as u32 };
                 out[k as usize / 8] |= bit << (k % 8);
@@ -845,9 +980,11 @@ impl<'a> BitReader<'a> {
     ///
     /// # Errors
     ///
-    /// `Truncated` if the packet ends first.
+    /// `Truncated` if the packet ends first, and `Unused` if the padding
+    /// isn't zero when [`BitReader::set_check_unused`] asks.
     pub fn pad(&mut self, bits: usize, field: &'static str) -> Result<()> {
         self.need(bits, field)?;
+        self.unused(self.pos, self.pos + bits, field)?;
         self.pos += bits;
         self.end = self.end.max(self.pos);
         Ok(())
@@ -1191,8 +1328,8 @@ impl<'a> BitReader<'a> {
 
     /// Reads the bytes of strings and binary data, and their size tags,
     /// least significant bit first when `lsb`: each byte is a group of 8
-    /// bits read as [`BitReader::uint_bits`] reads one.  On a byte
-    /// boundary that is the bytes as they are.
+    /// bits read as [`BitReader::uint_bits`] reads one, so its first bit
+    /// is its least significant, wherever it starts.
     pub fn set_lsb(&mut self, lsb: bool) {
         self.lsb = lsb;
     }
@@ -1283,7 +1420,7 @@ impl<'a> BitReader<'a> {
         field: &'static str,
     ) -> Result<()> {
         self.need(n.checked_mul(8).unwrap_or(usize::MAX), field)?;
-        if self.pos % 8 == 0 {
+        if self.pos % 8 == 0 && !self.lsb {
             let start = self.pos / 8;
             out.append(&self.data[start..start + n], field)?;
             self.pos += n * 8;
@@ -1532,6 +1669,54 @@ impl<'a> BitWriter<'a> {
         }
     }
 
+    /// Writes a little-endian field as Yamcs lays one out, as
+    /// [`BitReader::uint_yamcs`] reads it.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The field's size in bits, 1 to 64.
+    /// * `v`    - The value; only its low `bits` bits are written.
+    pub fn uint_yamcs(&mut self, bits: u32, v: u64) {
+        let end = (self.pos + bits as usize).div_ceil(8);
+        if self.buf.len() < end {
+            self.buf.resize(end);
+        }
+        let data = self.buf.as_mut_bytes();
+        for i in 0..bits as usize {
+            let k = self.pos + i;
+            let bit = ((v >> i) & 1) as u8;
+            data[k / 8] = (data[k / 8] & !(1 << (k % 8))) | (bit << (k % 8));
+        }
+        self.pos += bits as usize;
+    }
+
+    /// Writes a little-endian field as space_packet_parser would read it,
+    /// as [`BitReader::uint_spp`] reads it. space_packet_parser can't
+    /// encode, so this is the inverse of its reading, where there is one.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, 1 to 64.
+    /// * `v`     - The value.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `OutOfRange` if no `bits` bits read as `v`.
+    pub fn uint_spp(
+        &mut self,
+        bits: u32,
+        v: u64,
+        field: &'static str,
+    ) -> Result<()> {
+        let w = swap_bytes_padded(v, bits);
+        if bits < 64 && (w >> bits != 0 || v >> (bits.div_ceil(8) * 8) != 0) {
+            return Err(PacketError::OutOfRange { field });
+        }
+        self.uint(bits, w);
+        Ok(())
+    }
+
     /// Writes the low `bits` bits of `v`, big endian, or little endian
     /// (whole bytes only) when `le`.
     ///
@@ -1563,8 +1748,8 @@ impl<'a> BitWriter<'a> {
     /// # Arguments
     ///
     /// * `bits`  - The field's size in bits, 0 to 128.
-    /// * `lsb`   - Whether bits are numbered from each byte's least
-    ///             significant bit.
+    /// * `lsb`   - Whether each group's first bit is its least
+    ///             significant.
     /// * `order` - The order in which the 8-bit groups combine.
     /// * `v`     - The value; only its low `bits` bits are written.
     pub fn uint_bits(
@@ -1597,7 +1782,7 @@ impl<'a> BitWriter<'a> {
                 } else {
                     (g >> (n as usize - 1 - i)) & 1
                 };
-                let shift = if lsb { (q + i) % 8 } else { 7 - (q + i) % 8 };
+                let shift = 7 - (q + i) % 8;
                 let b = &mut data[(q + i) / 8];
                 *b = (*b & !(1 << shift)) | (bit << shift);
             }
@@ -1612,8 +1797,8 @@ impl<'a> BitWriter<'a> {
     /// # Arguments
     ///
     /// * `bits`  - The field's size in bits, at most `8 * v.len()`.
-    /// * `lsb`   - Whether bits are numbered from each byte's least
-    ///             significant bit.
+    /// * `lsb`   - Whether each group's first bit is its least
+    ///             significant.
     /// * `order` - The order in which the 8-bit groups combine.
     /// * `v`     - The value's bytes, least significant first; only its
     ///             low `bits` bits are written.
@@ -1630,7 +1815,7 @@ impl<'a> BitWriter<'a> {
             for i in 0..n as usize {
                 let k = at + if lsb { i as u32 } else { n - 1 - i as u32 };
                 let bit = (v[k as usize / 8] >> (k % 8)) & 1;
-                let shift = if lsb { (q + i) % 8 } else { 7 - (q + i) % 8 };
+                let shift = 7 - (q + i) % 8;
                 let b = &mut data[(q + i) / 8];
                 *b = (*b & !(1 << shift)) | (bit << shift);
             }
@@ -1651,7 +1836,7 @@ impl<'a> BitWriter<'a> {
         if data.is_empty() {
             return;
         }
-        if self.pos % 8 != 0 {
+        if self.pos % 8 != 0 || self.lsb {
             for &b in data {
                 self.byte(b);
             }
@@ -2122,6 +2307,27 @@ pub enum ByteOrder<'a> {
     /// constant; a program that reads a mission when it runs can borrow
     /// the list from it.
     List(&'a [u8]),
+}
+
+/// Reverses the bytes of a value of `bits` bits, padded to whole bytes,
+/// as space_packet_parser does to read a little-endian value.
+///
+/// # Arguments
+///
+/// * `v`    - The value, in the low `8 * ceil(bits / 8)` bits.
+/// * `bits` - Its size in bits, 1 to 64.
+///
+/// # Returns
+///
+/// The value with those bytes in the other order.
+fn swap_bytes_padded(v: u64, bits: u32) -> u64 {
+    let n = bits.div_ceil(8) as usize;
+    let b = v.to_le_bytes();
+    let mut out = 0u64;
+    for &x in &b[..n] {
+        out = (out << 8) | u64::from(x);
+    }
+    out
 }
 
 /// Combines groups of bits into one value.
@@ -4431,20 +4637,43 @@ pub fn size_source(
 
 // --- strings -----------------------------------------------------------------
 
-/// A character set of XTCE's `StringDataEncoding`.  UTF-16 and UTF-32
-/// without a byte order are read big endian unless they start with a byte
-/// order mark, and written big endian without one.
+/// A character set of XTCE's `StringDataEncoding`.  XTCE's UTF-16 and
+/// UTF-32 start with a byte order mark and are read in the byte order it
+/// gives; they are written big endian, or little endian for the `BomLe`
+/// ones (a `leastSignificantByteFirst` byte order).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Charset {
+    /// UTF-8.
     Utf8,
+    /// US-ASCII.
     Ascii,
+    /// ISO-8859-1.
     Latin1,
+    /// Windows-1252.
     Windows1252,
+    /// UTF-16, with a byte order mark, written big endian.
     Utf16,
+    /// UTF-16, with a byte order mark, written little endian.
+    Utf16BomLe,
+    /// UTF-16BE.
     Utf16Be,
+    /// UTF-16LE.
     Utf16Le,
+    /// UTF-32, with a byte order mark, written big endian.
     Utf32,
+    /// UTF-32, with a byte order mark, written little endian.
+    Utf32BomLe,
+    /// UTF-16 as Java reads and writes it, for `--resolve-open
+    /// byte-order-mark:yamcs`: written big endian after a byte order mark,
+    /// read in the order a mark gives, or big endian without one.
+    Utf16Java,
+    /// UTF-32 as Java reads and writes it: written big endian with no
+    /// byte order mark, read in the order a mark gives, or big endian
+    /// without one.
+    Utf32Java,
+    /// UTF-32BE.
     Utf32Be,
+    /// UTF-32LE.
     Utf32Le,
 }
 
@@ -4456,10 +4685,67 @@ impl Charset {
     /// 1, 2 or 4.
     pub fn unit(self) -> usize {
         match self {
-            Charset::Utf16 | Charset::Utf16Be | Charset::Utf16Le => 2,
-            Charset::Utf32 | Charset::Utf32Be | Charset::Utf32Le => 4,
+            Charset::Utf16
+            | Charset::Utf16BomLe
+            | Charset::Utf16Java
+            | Charset::Utf16Be
+            | Charset::Utf16Le => 2,
+            Charset::Utf32
+            | Charset::Utf32BomLe
+            | Charset::Utf32Java
+            | Charset::Utf32Be
+            | Charset::Utf32Le => 4,
             _ => 1,
         }
+    }
+
+    /// Tells whether text in the set must start with a byte order mark.
+    ///
+    /// # Returns
+    ///
+    /// Whether it must: XTCE's UTF-16 and UTF-32.
+    pub fn has_bom(self) -> bool {
+        matches!(
+            self,
+            Charset::Utf16
+                | Charset::Utf16BomLe
+                | Charset::Utf32
+                | Charset::Utf32BomLe
+        )
+    }
+
+    /// Tells whether text in the set may start with a byte order mark,
+    /// which then gives its byte order, as Java's UTF-16 and UTF-32 may.
+    ///
+    /// # Returns
+    ///
+    /// Whether it may, though it need not.
+    pub fn optional_bom(self) -> bool {
+        matches!(self, Charset::Utf16Java | Charset::Utf32Java)
+    }
+
+    /// Tells whether text in the set is written with a byte order mark.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub fn writes_bom(self) -> bool {
+        self.has_bom() || self == Charset::Utf16Java
+    }
+
+    /// Tells whether text in the set is written little endian.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub fn little(self) -> bool {
+        matches!(
+            self,
+            Charset::Utf16Le
+                | Charset::Utf16BomLe
+                | Charset::Utf32Le
+                | Charset::Utf32BomLe
+        )
     }
 }
 
@@ -4691,8 +4977,9 @@ fn push_char<S: ByteSink>(
     out.append(c.encode_utf8(&mut buf).as_bytes(), field)
 }
 
-/// Converts a string's bytes in its character set to UTF-8.  UTF-16 and
-/// UTF-32 without a byte order honour a byte order mark.
+/// Converts a string's bytes in its character set to UTF-8.  XTCE's
+/// UTF-16 and UTF-32 must start with a byte order mark, which gives the
+/// byte order of the rest.
 ///
 /// # Arguments
 ///
@@ -4703,8 +4990,9 @@ fn push_char<S: ByteSink>(
 ///
 /// # Errors
 ///
-/// `InvalidString` if the bytes are not valid in `cs`, and `TooLong` if
-/// `out` cannot hold the UTF-8.
+/// `InvalidString` if the bytes are not valid in `cs`, or a UTF-16 or
+/// UTF-32 string has no byte order mark, and `TooLong` if `out` cannot
+/// hold the UTF-8.
 fn decode_text<S: ByteSink>(
     cs: Charset,
     b: &[u8],
@@ -4747,14 +5035,21 @@ fn decode_text<S: ByteSink>(
             }
             Ok(())
         }
-        Charset::Utf16 | Charset::Utf16Be | Charset::Utf16Le => {
-            let (mut b, mut le) = (b, cs == Charset::Utf16Le);
-            if cs == Charset::Utf16 && b.len() >= 2 {
-                if b[..2] == [0xfe, 0xff] {
+        Charset::Utf16
+        | Charset::Utf16BomLe
+        | Charset::Utf16Java
+        | Charset::Utf16Be
+        | Charset::Utf16Le => {
+            let (mut b, mut le) = (b, cs.little());
+            if cs.has_bom() || cs.optional_bom() {
+                if b.starts_with(&[0xfe, 0xff]) {
+                    le = false;
                     b = &b[2..];
-                } else if b[..2] == [0xff, 0xfe] {
-                    b = &b[2..];
+                } else if b.starts_with(&[0xff, 0xfe]) {
                     le = true;
+                    b = &b[2..];
+                } else if cs.has_bom() {
+                    return Err(bad);
                 }
             }
             if b.len() % 2 != 0 {
@@ -4773,13 +5068,16 @@ fn decode_text<S: ByteSink>(
             Ok(())
         }
         _ => {
-            let (mut b, mut le) = (b, cs == Charset::Utf32Le);
-            if cs == Charset::Utf32 && b.len() >= 4 {
-                if b[..4] == [0, 0, 0xfe, 0xff] {
+            let (mut b, mut le) = (b, cs.little());
+            if cs.has_bom() || cs.optional_bom() {
+                if b.starts_with(&[0, 0, 0xfe, 0xff]) {
+                    le = false;
                     b = &b[4..];
-                } else if b[..4] == [0xff, 0xfe, 0, 0] {
-                    b = &b[4..];
+                } else if b.starts_with(&[0xff, 0xfe, 0, 0]) {
                     le = true;
+                    b = &b[4..];
+                } else if cs.has_bom() {
+                    return Err(bad);
                 }
             }
             if b.len() % 4 != 0 {
@@ -4830,8 +5128,8 @@ fn byte_of(cs: Charset, c: char) -> Option<u8> {
 ///
 /// # Arguments
 ///
-/// * `cs`    - The character set; UTF-16 and UTF-32 are big endian unless
-///             little endian is named, with no byte order mark.
+/// * `cs`    - The character set; XTCE's UTF-16 and UTF-32 start with a
+///             byte order mark.
 /// * `s`     - The string.
 /// * `f`     - Called with each byte, in order.
 /// * `field` - The field's name, for errors.
@@ -4865,11 +5163,16 @@ fn wire_bytes(
                 put(&[b]);
             }
         }
-        Charset::Utf16 | Charset::Utf16Be | Charset::Utf16Le => {
+        Charset::Utf16
+        | Charset::Utf16BomLe
+        | Charset::Utf16Java
+        | Charset::Utf16Be
+        | Charset::Utf16Le => {
             let mut buf = [0u16; 2];
-            for c in s.chars() {
+            let bom = cs.writes_bom().then_some('\u{feff}');
+            for c in bom.into_iter().chain(s.chars()) {
                 for &u in c.encode_utf16(&mut buf).iter() {
-                    put(&if cs == Charset::Utf16Le {
+                    put(&if cs.little() {
                         u.to_le_bytes()
                     } else {
                         u.to_be_bytes()
@@ -4878,9 +5181,10 @@ fn wire_bytes(
             }
         }
         _ => {
-            for c in s.chars() {
+            let bom = cs.writes_bom().then_some('\u{feff}');
+            for c in bom.into_iter().chain(s.chars()) {
                 let u = c as u32;
-                put(&if cs == Charset::Utf32Le {
+                put(&if cs.little() {
                     u.to_le_bytes()
                 } else {
                     u.to_be_bytes()
@@ -6340,15 +6644,157 @@ mod tests {
         }
     }
 
+    /// The bit at position `t` of a field, by the rule XTCE and the CCSDS
+    /// Green Book give, worked out bit by bit apart from the runtime's
+    /// group-at-a-time code.
+    ///
+    /// # Arguments
+    ///
+    /// * `v`     - The value.
+    /// * `n`     - The field's size in bits.
+    /// * `t`     - The position in the field, 0 first.
+    /// * `lsb`   - Whether each group's first bit is its least significant.
+    /// * `order` - The order in which the groups combine.
+    ///
+    /// # Returns
+    ///
+    /// The bit, 0 or 1.
+    fn oracle_bit(v: u128, n: u32, t: u32, lsb: bool, order: ByteOrder) -> u8 {
+        let (j, i, groups) = (t / 8, t % 8, n.div_ceil(8));
+        let m = if j + 1 < groups || n % 8 == 0 {
+            8
+        } else {
+            n % 8
+        };
+        let low = match order {
+            ByteOrder::Big if j + 1 == groups => 0,
+            ByteOrder::Big => n - 8 * (j + 1),
+            ByteOrder::Little => 8 * j,
+            ByteOrder::List(l) => 8 * u32::from(l[j as usize]),
+        };
+        ((v >> (low + if lsb { i } else { m - 1 - i })) & 1) as u8
+    }
+
+    /// Checks one field against `oracle_bit`: written between ones at bit
+    /// `p`, then read back.
+    ///
+    /// # Arguments
+    ///
+    /// * `v`     - The value; only its low `n` bits count.
+    /// * `n`     - The field's size in bits, 1 to 128.
+    /// * `p`     - Where it starts, in bits.
+    /// * `lsb`   - Whether each group's first bit is its least significant.
+    /// * `order` - The order in which the groups combine.
+    fn order_case(v: u128, n: u32, p: usize, lsb: bool, order: ByteOrder) {
+        let v = if n == 128 { v } else { v & ((1u128 << n) - 1) };
+        let mut buf = Buffer::with_capacity(32);
+        let mut w = BitWriter::new(&mut buf);
+        for _ in 0..p {
+            w.uint(1, 1);
+        }
+        w.uint_bits(n, lsb, order, v);
+        w.uint(8, 0xff);
+        let total = p + n as usize + 8;
+        let mut want = vec![0u8; total.div_ceil(8)];
+        for k in 0..total {
+            let bit = if k < p || k >= p + n as usize {
+                1
+            } else {
+                oracle_bit(v, n, (k - p) as u32, lsb, order)
+            };
+            want[k / 8] |= bit << (7 - k % 8);
+        }
+        let what = format!("{n} bits at {p}, lsb {lsb}, {order:?}");
+        assert_eq!(buf.as_bytes(), &want[..], "{what}");
+        let mut r = BitReader::new(buf.as_bytes());
+        r.seek(0, p as i64, "f").unwrap();
+        assert_eq!(r.uint_bits(n, lsb, order, "f"), Ok(v), "{what}");
+    }
+
+    /// Every bit and byte order XTCE allows, for sizes 1 to 128 at every
+    /// start within two bytes: big endian and most significant bit first
+    /// at any size, and the other orders, and byte order lists, for whole
+    /// bytes or a byte or less.
+    #[test]
+    fn every_bit_and_byte_order() {
+        let lists: [&[u8]; 5] =
+            [&[0, 1], &[1, 2, 0], &[2, 3, 0, 1], &[4, 0, 3, 1, 2], &[]];
+        let mut seed = 0x9e37_79b9_7f4a_7c15_f39c_c060_5ced_c834u128;
+        for n in 1..=128u32 {
+            for p in 0..16 {
+                seed = seed
+                    .wrapping_mul(0x2360_ed05_1fc6_5da4_4385_df64_9fcc_f645)
+                    .wrapping_add(0x5851_f42d_4c95_7f2d_1405_7b7e_f767_814f);
+                let v = seed;
+                order_case(v, n, p, false, ByteOrder::Big);
+                if n <= 8 || n % 8 == 0 {
+                    order_case(v, n, p, true, ByteOrder::Big);
+                    order_case(v, n, p, false, ByteOrder::Little);
+                    order_case(v, n, p, true, ByteOrder::Little);
+                }
+                if let Some(l) = lists.get((n / 8).wrapping_sub(2) as usize) {
+                    if n % 8 == 0 && !l.is_empty() {
+                        order_case(v, n, p, false, ByteOrder::List(l));
+                        order_case(v, n, p, true, ByteOrder::List(l));
+                    }
+                }
+            }
+        }
+        // The Green Book's example: 24 bits, least significant bit first,
+        // bytes most significant first: each byte reversed in the stream.
+        let mut buf = Buffer::with_capacity(4);
+        let mut w = BitWriter::new(&mut buf);
+        w.uint_bits(24, true, ByteOrder::List(&[2, 1, 0]), 0x01_0203);
+        assert_eq!(buf.as_bytes(), &[0x80, 0x40, 0xc0]);
+    }
+
+    /// Yamcs's and space_packet_parser's little-endian layouts, for
+    /// `--resolve-open little-endian`, give the values those tools gave
+    /// for tests/interop's orders.xtce (Yamcs 5.14.1 and
+    /// space_packet_parser 6.2.0).
+    #[test]
+    fn yamcs_and_spp_little_endian() {
+        const SIZES: [u32; 8] = [3, 13, 12, 4, 8, 16, 5, 11];
+        let data = [0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01];
+        let yamcs = [0x1, 0x460, 0x745, 0x6, 0x89, 0xcdab, 0xf, 0xf];
+        let spp = [0x0, 0x2301, 0x5604, 0x7, 0x89, 0xcdab, 0x1d, 0x107];
+        let mut r = BitReader::new(&data);
+        for (n, v) in SIZES.iter().zip(yamcs) {
+            assert_eq!(r.uint_yamcs(*n, "f"), Ok(v), "{n}");
+        }
+        let mut buf = Buffer::with_capacity(9);
+        let mut w = BitWriter::new(&mut buf);
+        for (n, v) in SIZES.iter().zip(yamcs) {
+            w.uint_yamcs(*n, v);
+        }
+        assert_eq!(buf.as_bytes(), &data);
+        let mut r = BitReader::new(&data);
+        for (n, v) in SIZES.iter().zip(spp) {
+            assert_eq!(r.uint_spp(*n, "f"), Ok(v), "{n}");
+        }
+        // 13 bits read as 0x2301 (0x0123 swapped), but none as 0x00ff,
+        // whose bytes swapped need 16 bits.
+        let mut buf = Buffer::with_capacity(4);
+        let mut w = BitWriter::new(&mut buf);
+        assert_eq!(w.uint_spp(13, 0x2301, "f"), Ok(()));
+        assert_eq!(
+            w.uint_spp(13, 0x00ff, "f"),
+            Err(PacketError::OutOfRange { field: "f" })
+        );
+        let mut r = BitReader::new(buf.as_bytes());
+        assert_eq!(r.uint_spp(13, "f"), Ok(0x2301));
+    }
+
     #[test]
     fn byte_and_bit_orders() {
         let mut buf = Buffer::with_capacity(16);
         let mut w = BitWriter::new(&mut buf);
-        // Least significant bit first, little endian: C bit fields.
+        // Least significant bit first, little endian, in CCSDS bit
+        // numbering: each field's first bit sent is its least significant.
         w.uint_bits(3, true, ByteOrder::Little, 0b101);
         w.uint_bits(13, true, ByteOrder::Little, 0x1abc);
         w.uint_bits(32, false, ByteOrder::List(&[2, 3, 0, 1]), 0x0a0b_0c0d);
-        assert_eq!(buf.as_bytes(), &[0xe5, 0xd5, 0x0b, 0x0a, 0x0d, 0x0c]);
+        assert_eq!(buf.as_bytes(), &[0xa7, 0xab, 0x0b, 0x0a, 0x0d, 0x0c]);
         let mut r = BitReader::new(buf.as_bytes());
         assert_eq!(r.uint_bits(3, true, ByteOrder::Little, "a"), Ok(0b101));
         assert_eq!(r.uint_bits(13, true, ByteOrder::Little, "b"), Ok(0x1abc));

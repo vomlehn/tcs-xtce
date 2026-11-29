@@ -676,6 +676,15 @@ impl Mission {
     pub fn read_from&lt;I, R&gt;(readers: I) -&gt; Result&lt;Mission, Error&gt;
     where I: IntoIterator&lt;Item = R&gt;, R: std::io::Read;
     pub fn from_documents(docs: &amp;[Document]) -&gt; Result&lt;Mission, Error&gt;;
+    // The same, resolving what XTCE leaves open as --resolve-open
+    // does (Resolutions::parse reads its values; the manual's &quot;Where
+    // XTCE is undefined, ambiguous or contradictory&quot; lists them)
+    pub fn read_from_with&lt;I, R&gt;(readers: I, resolve: &amp;Resolutions)
+        -&gt; Result&lt;Mission, Error&gt;
+    where I: IntoIterator&lt;Item = R&gt;, R: std::io::Read;
+    pub fn from_documents_with(docs: &amp;[Document],
+        dialect: Option&lt;&amp;str&gt;, resolve: &amp;Resolutions)
+        -&gt; Result&lt;Mission, Error&gt;;
 
     // Look up, by XTCE path from a base SpaceSystem
     pub fn top(&amp;self) -&gt; SpaceSystemId;

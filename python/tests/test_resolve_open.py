@@ -1,0 +1,340 @@
+"""Tests of --resolve-open: its parsing, each issue's resolutions in the
+generated Python codecs and the run-time codec, and the values Yamcs and
+space_packet_parser gave for tests/interop's documents, which tcs-xtce must
+give with the resolutions that copy them."""
+
+import dataclasses
+import sys
+import types
+import unittest
+from pathlib import Path
+
+import tcs_xtce
+from tcs_xtce.binding.wrap import wrap
+from tcs_xtce.compiler import emit_python
+from tcs_xtce.compiler import resolve
+from tcs_xtce.compiler.compile import compile_documents
+from tcs_xtce.compiler.model import Unsupported
+from tcs_xtce.dynxtce import Mission
+from tcsxtce.packet import PacketError
+
+INTEROP = Path(__file__).resolve().parents[2] / "tests" / "interop"
+NS = "http://www.omg.org/spec/XTCE/20250214"
+
+# The resolutions that make tcs-xtce read as each implementation does, as
+# the manual lists them.
+YAMCS = ("bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs,"
+         "fixed-value-short:refuse,container-size:none")
+SPP = ("bit-order:ignore,little-endian:spp,byte-order-mark:none,"
+       "charset-byte-order:byte-order")
+
+
+def generated(text: str, flags: str = "", name: str = "gen"):
+    """Compiles an XTCE document to Python and loads the module.
+
+    Args:
+        text:  The document.
+        flags: A --resolve-open value.
+        name:  The module's name.
+
+    Returns:
+        The module, and the compiled mission.
+    """
+    root = tcs_xtce.Document.from_bytes(text.encode()).root
+    m = compile_documents([root], resolve=resolve.parse([flags]))
+    src = wrap(emit_python.emit(m, "test.xtce"), "python")
+    mod = types.ModuleType(name)
+    sys.modules[name] = mod
+    exec(compile(src, f"{name}.py", "exec"), mod.__dict__)
+    return mod, m
+
+
+def values(p) -> list:
+    """Gives a decoded packet's field values.
+
+    Args:
+        p: The packet.
+
+    Returns:
+        Its fields' values, in order.
+    """
+    return [getattr(p, f.name) for f in dataclasses.fields(p)]
+
+
+def mission(tm: str = "", tc: str = "") -> str:
+    """Builds a document of one SpaceSystem, Sat.
+
+    Args:
+        tm: The TelemetryMetaData's content.
+        tc: The CommandMetaData's content.
+
+    Returns:
+        The document.
+    """
+    tm = f"<TelemetryMetaData>{tm}</TelemetryMetaData>" if tm else ""
+    tc = f"<CommandMetaData>{tc}</CommandMetaData>" if tc else ""
+    return f'<SpaceSystem xmlns="{NS}" name="Sat">{tm}{tc}</SpaceSystem>'
+
+
+def container(types_: str, params: str, entries: str,
+              binary: str = "") -> str:
+    """Builds a document with one telemetry container, P.
+
+    Args:
+        types_:  The ParameterTypeSet's content.
+        params:  The ParameterSet's content.
+        entries: The container's EntryList content.
+        binary:  The container's BinaryEncoding, or "".
+
+    Returns:
+        The document.
+    """
+    return mission(tm=f"<ParameterTypeSet>{types_}</ParameterTypeSet>"
+                   f"<ParameterSet>{params}</ParameterSet><ContainerSet>"
+                   f'<SequenceContainer name="P">{binary}<EntryList>'
+                   f"{entries}</EntryList></SequenceContainer></ContainerSet>")
+
+
+U = ('<IntegerParameterType name="U{0}" signed="false"><IntegerDataEncoding '
+     'sizeInBits="{0}"/></IntegerParameterType>')
+
+
+class ParseTests(unittest.TestCase):
+    def test_items_and_errors(self):
+        r = resolve.parse(["bit-order:ignore, little-endian:yamcs",
+                           "little-endian:spp"])
+        self.assertEqual(r.changed(), ["bit-order:ignore", "little-endian:spp"])
+        self.assertEqual(r["overlap"], "overwrite")
+        for bad, says in (("bit-order=ignore", "is not issue:resolution"),
+                          ("nope:x", "no issue 'nope'"),
+                          ("bit-order:maybe", "has no resolution 'maybe'")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(Unsupported) as cm:
+                    resolve.parse([bad])
+                self.assertIn(says, str(cm.exception))
+        with self.assertRaises(ValueError):
+            Mission([mission()], resolve_open=["nope:x"])
+
+    def test_the_generated_header_names_them(self):
+        _, m = generated(mission(), "overlap:refuse")
+        self.assertEqual(m.resolve_open, ["overlap:refuse"])
+
+
+class InteropTests(unittest.TestCase):
+    """The values Yamcs 5.14.1 and space_packet_parser 6.2.0 gave, which
+    tools/ in tests/interop made."""
+
+    def check(self, doc: str, flags: str, expected: str) -> None:
+        """Decodes a document's vectors in both codecs and compares.
+
+        Args:
+            doc:      The document's name in tests/interop.
+            flags:    The --resolve-open value.
+            expected: The suffix of the file of values to compare with.
+        """
+        text = (INTEROP / f"{doc}.xtce").read_text()
+        want = (INTEROP / f"{doc}.{expected}").read_text().splitlines()
+        vectors = (INTEROP / f"{doc}.vectors").read_text().split()
+        mod, _ = generated(text, flags, f"interop_{doc}_{expected}")
+        m = Mission([text], resolve_open=[flags])
+        got_gen, got_dyn = [], []
+        for c in ("BeMsb", "BeLsb", "LeMsb", "LeLsb"):
+            node = m.container(m.top, f"/Orders/{c}")
+            slots = []
+            while True:
+                try:
+                    slots.append(m.parameter(m.top, f"/Orders/{c}F{len(slots)}"))
+                except Exception:
+                    break
+            for h in vectors:
+                p = getattr(mod, c).decode(bytes.fromhex(h))
+                got_gen.append(f"{c} {h}: "
+                               + " ".join(f"{v:x}" for v in values(p)))
+                if expected != "spp":
+                    # space_packet_parser can't encode, and its values of
+                    # more than a byte that isn't whole bytes may not fit
+                    # their bits.
+                    self.assertEqual(
+                        values(getattr(mod, c).decode(p.to_bytes())),
+                        values(p), f"{c} {h}")
+                s, st = m.scratch(), m.store()
+                m.unpack(node, bytes.fromhex(h), s)
+                st.commit(s)
+                got_dyn.append(f"{c} {h}: "
+                               + " ".join(f"{st.get(x):x}" for x in slots))
+        self.assertEqual(got_gen, want)
+        self.assertEqual(got_dyn, want)
+
+    def test_yamcs(self):
+        for doc in ("orders", "aligned"):
+            with self.subTest(doc=doc):
+                self.check(doc, YAMCS, "yamcs")
+
+    def test_space_packet_parser(self):
+        for doc in ("orders", "aligned"):
+            with self.subTest(doc=doc):
+                self.check(doc, SPP, "spp")
+
+
+class ResolutionTests(unittest.TestCase):
+    def string_doc(self, cs: str, bo: str = "") -> str:
+        """A container with one string of a character set, after an 8-bit
+        size tag.
+
+        Args:
+            cs: The character set.
+            bo: The byteOrder, or "".
+
+        Returns:
+            The document.
+        """
+        bo = f' byteOrder="{bo}"' if bo else ""
+        return container(
+            '<StringParameterType name="T"><StringDataEncoding '
+            f'encoding="{cs}"{bo}><Variable maxSizeInBits="128"><LeadingSize '
+            'sizeInBitsOfSizeTag="8"/></Variable></StringDataEncoding>'
+            "</StringParameterType>",
+            '<Parameter name="S" parameterTypeRef="T"/>',
+            '<ParameterRefEntry parameterRef="S"/>')
+
+    def test_byte_order_mark(self):
+        for flags, cs, wire, bare in (
+                ("", "UTF-16", "04feff0041", False),
+                ("byte-order-mark:yamcs", "UTF-16", "04feff0041", True),
+                ("byte-order-mark:yamcs", "UTF-32", "0400000041", True),
+                ("byte-order-mark:none", "UTF-16", "020041", True),
+                ("", "UTF-32", "080000feff00000041", False)):
+            with self.subTest(flags=flags, cs=cs):
+                mod, _ = generated(self.string_doc(cs), flags,
+                                   f"bom{len(flags)}{cs[-2:]}")
+                self.assertEqual(mod.P(s="A").to_bytes().hex(), wire)
+                self.assertEqual(mod.P.decode(bytes.fromhex(wire)).s, "A")
+                unit = 2 if "16" in cs else 4
+                plain = bytes([unit]) + "A".encode(f"utf-{8 * unit}-be")
+                if bare:
+                    self.assertEqual(mod.P.decode(plain).s, "A")
+                else:
+                    with self.assertRaises(PacketError) as cm:
+                        mod.P.decode(plain)
+                    self.assertEqual(cm.exception.kind, "InvalidString")
+
+    def test_charset_byte_order(self):
+        doc = self.string_doc("UTF-16LE", "mostSignificantByteFirst")
+        mod, m = generated(doc, "", "cbo1")
+        self.assertEqual(mod.P(s="A").to_bytes().hex(), "024100")
+        self.assertTrue(any("UTF-16LE's own byte order" in w
+                            for w in m.warnings), m.warnings)
+        mod, m = generated(doc, "charset-byte-order:byte-order", "cbo2")
+        self.assertEqual(mod.P(s="A").to_bytes().hex(), "020041")
+        with self.assertRaises(Unsupported):
+            generated(doc, "charset-byte-order:refuse", "cbo3")
+
+    def command_doc(self, entries: str, binary: str = "") -> str:
+        """A document with one meta-command, C, of one 8-bit argument A.
+
+        Args:
+            entries: Its container's entries after A.
+            binary:  Its container's BinaryEncoding, or "".
+
+        Returns:
+            The document.
+        """
+        return mission(tc=(
+            '<ArgumentTypeSet><IntegerArgumentType name="U8" signed="false">'
+            '<IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>'
+            '</ArgumentTypeSet><MetaCommandSet><MetaCommand name="C">'
+            '<ArgumentList><Argument name="A" argumentTypeRef="U8"/>'
+            f'</ArgumentList><CommandContainer name="CC">{binary}<EntryList>'
+            f'<ArgumentRefEntry argumentRef="A"/>{entries}</EntryList>'
+            "</CommandContainer></MetaCommand></MetaCommandSet>"))
+
+    def test_fixed_value_short(self):
+        doc = self.command_doc('<FixedValueEntry binaryValue="01" '
+                               'sizeInBits="16"/>')
+        mod, _ = generated(doc, "", "fvs1")
+        self.assertEqual(mod.C(a=7).to_bytes().hex(), "070001")
+        with self.assertRaises(Unsupported) as cm:
+            generated(doc, "fixed-value-short:refuse", "fvs2")
+        self.assertIn("fewer than its 16 bits", str(cm.exception))
+
+    def test_container_size(self):
+        doc = self.command_doc("", "<BinaryEncoding><SizeInBits><FixedValue>"
+                                   "32</FixedValue></SizeInBits>"
+                                   "</BinaryEncoding>")
+        mod, _ = generated(doc, "", "cs1")
+        self.assertEqual(mod.C(a=7).to_bytes().hex(), "07000000")
+        mod, _ = generated(doc, "container-size:none", "cs2")
+        self.assertEqual(mod.C(a=7).to_bytes().hex(), "07")
+
+    def gap_doc(self) -> str:
+        """A container of a 4-bit field, then an 8-bit one 4 bits later.
+
+        Returns:
+            The document.
+        """
+        return container(
+            U.format(4) + U.format(8),
+            '<Parameter name="A" parameterTypeRef="U4"/>'
+            '<Parameter name="B" parameterTypeRef="U8"/>',
+            '<ParameterRefEntry parameterRef="A"/>'
+            '<ParameterRefEntry parameterRef="B"><LocationInContainerInBits '
+            'referenceLocation="previousEntry"><FixedValue>4</FixedValue>'
+            "</LocationInContainerInBits></ParameterRefEntry>")
+
+    def test_unused_bits(self):
+        doc = self.gap_doc()
+        for flags, name in (("", "ub1"), ("unused-bits:check", "ub2")):
+            mod, _ = generated(doc, flags, name)
+            m = Mission([doc], resolve_open=[flags])
+            node = m.container(m.top, "/Sat/P")
+            self.assertEqual(values(mod.P.decode(bytes.fromhex("a055"))),
+                             [10, 0x55])
+            m.unpack(node, bytes.fromhex("a055"), m.scratch())
+            if flags:
+                with self.assertRaises(PacketError) as cm:
+                    mod.P.decode(bytes.fromhex("a555"))
+                self.assertEqual(cm.exception.kind, "Unused")
+                with self.assertRaises(Exception) as cm:
+                    m.unpack(node, bytes.fromhex("a555"), m.scratch())
+                self.assertIn("aren't zero", str(cm.exception))
+            else:
+                self.assertEqual(values(mod.P.decode(bytes.fromhex("a555"))),
+                                 [10, 0x55])
+                m.unpack(node, bytes.fromhex("a555"), m.scratch())
+
+    def test_unused_bits_at_the_end(self):
+        doc = container(U.format(4), '<Parameter name="A" '
+                                     'parameterTypeRef="U4"/>',
+                        '<ParameterRefEntry parameterRef="A"/>')
+        mod, _ = generated(doc, "unused-bits:check", "ube")
+        self.assertEqual(values(mod.P.decode(bytes.fromhex("a0"))), [10])
+        with self.assertRaises(PacketError) as cm:
+            mod.P.decode(bytes.fromhex("a1"))
+        self.assertEqual(cm.exception.kind, "Unused")
+
+    def test_overlap(self):
+        doc = container(
+            U.format(8),
+            '<Parameter name="A" parameterTypeRef="U8"/>'
+            '<Parameter name="B" parameterTypeRef="U8"/>',
+            '<ParameterRefEntry parameterRef="A"/>'
+            '<ParameterRefEntry parameterRef="B"><LocationInContainerInBits '
+            'referenceLocation="previousEntry"><FixedValue>-4</FixedValue>'
+            "</LocationInContainerInBits></ParameterRefEntry>")
+        mod, _ = generated(doc, "", "ov1")
+        # B is the last 4 bits of A and 4 more.
+        self.assertEqual(values(mod.P.decode(bytes.fromhex("1234"))),
+                         [0x12, 0x23])
+        mod, _ = generated(doc, "overlap:refuse", "ov2")
+        with self.assertRaises(PacketError) as cm:
+            mod.P.decode(bytes.fromhex("1234"))
+        self.assertEqual(cm.exception.kind, "BadPosition")
+        m = Mission([doc], resolve_open=["overlap:refuse"])
+        with self.assertRaises(Exception) as cm:
+            m.unpack(m.container(m.top, "/Sat/P"), bytes.fromhex("1234"),
+                     m.scratch())
+        self.assertIn("before the packet start", str(cm.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

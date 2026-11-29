@@ -56,7 +56,8 @@ class PacketError(ValueError):
         "InvalidValue": ("the bits of {0} are not a value of its encoding"),
         "BadChecksum": "{0} does not match the data it checks",
         "NoAlgorithm": ("no function is registered for the custom algorithm "
-                        "{0}")}
+                        "{0}"),
+        "Unused": "bits that no entry occupies, at {0}, aren't zero"}
 
     def __init__(self, kind: str, *what: str) -> None:
         super().__init__(self.MESSAGES[kind].format(*what))
@@ -408,10 +409,25 @@ def _position(base: int, offset: int, field: str) -> int:
     return p
 
 
+def _swap_padded(v: int, bits: int) -> int:
+    """Reverses the bytes of a value of ``bits`` bits, padded to whole
+    bytes, as space_packet_parser does to read a little-endian value.
+
+    Args:
+        v:    The value, in the low ``8 * ceil(bits / 8)`` bits.
+        bits: Its size in bits.
+
+    Returns:
+        The value with those bytes in the other order.
+    """
+    n = (bits + 7) // 8
+    return int.from_bytes((v & ((1 << 8 * n) - 1)).to_bytes(n, "little"), "big")
+
+
 class BitReader:
     """Reads big-endian bit fields from a bytes-like object."""
 
-    __slots__ = ("data", "pos", "nbits", "end", "lsb")
+    __slots__ = ("data", "pos", "nbits", "end", "lsb", "check_unused")
 
     def __init__(self, data) -> None:
         """Starts reading at the first bit of ``data``.
@@ -424,12 +440,57 @@ class BitReader:
         self.nbits = len(data) * 8
         self.end = 0  # the furthest bit read
         self.lsb = False  # strings and binary data least significant first
+        self.check_unused = False  # bits no entry occupies must be zero
+
+    def set_check_unused(self, check: bool) -> None:
+        """Checks the bits that no entry occupies, for ``--resolve-open
+        unused-bits:check``: padding, gaps that locations leave, and the
+        bits after the last entry in its byte must be zero.
+
+        Args:
+            check: Whether to check them.
+        """
+        self.check_unused = check
+
+    def _unused(self, start: int, stop: int, field: str) -> None:
+        """Checks that bits no entry occupies are zero, when asked to.
+
+        Args:
+            start: The first of them, in bits.
+            stop:  The bit after the last of them.
+            field: What they are before, for errors.
+
+        Raises:
+            PacketError: ``Unused`` if one is not zero.
+        """
+        if not self.check_unused:
+            return
+        for k in range(start, min(stop, self.nbits)):
+            if (self.data[k >> 3] >> (7 - (k & 7))) & 1:
+                raise PacketError("Unused", field)
+
+    def used_checked(self, field: str) -> int:
+        """The bytes of the packet read so far, as :meth:`used` gives,
+        after checking, when asked to, that the bits after the last entry
+        in its byte are zero.
+
+        Args:
+            field: The packet's name, for errors.
+
+        Returns:
+            The bytes.
+
+        Raises:
+            PacketError: ``Unused`` if one of those bits is not zero.
+        """
+        self._unused(self.end, (self.end + 7) // 8 * 8, field)
+        return self.used()
 
     def set_lsb(self, lsb: bool) -> None:
         """Reads the bytes of strings and binary data, and their size
         tags, least significant bit first when ``lsb``: each byte is a
-        group of 8 bits read as :meth:`uint_bits` reads one.  On a byte
-        boundary that is the bytes as they are."""
+        group of 8 bits read as :meth:`uint_bits` reads one, so its first
+        bit is its least significant, wherever it starts."""
         self.lsb = lsb
 
     def tag(self, bits: int, field: str) -> int:
@@ -448,8 +509,21 @@ class BitReader:
 
     def seek(self, start: int, offset: int, field: str) -> None:
         """Move to ``offset`` bits from ``start``.  Bits skipped over count
-        as part of the packet, as the writer fills them."""
-        self.pos = _position(start, offset, field)
+        as part of the packet, as the writer fills them.
+
+        Args:
+            start:  The bit the offset counts from.
+            offset: The offset in bits.
+            field:  The entry placed there, for errors.
+
+        Raises:
+            PacketError: ``BadPosition`` if that is before the packet's
+                         start, and ``Unused`` if bits skipped over aren't
+                         zero when :meth:`set_check_unused` asks.
+        """
+        p = _position(start, offset, field)
+        self._unused(max(self.end, self.pos), p, field)
+        self.pos = p
         self.end = max(self.end, self.pos)
 
     def seek_ahead(self, start: int, offset: int, field: str) -> None:
@@ -471,6 +545,7 @@ class BitReader:
         p = _position(start, offset, field)
         if p < self.pos:
             raise PacketError("BadPosition", field)
+        self._unused(max(self.end, self.pos), p, field)
         self.pos = p
         self.end = max(self.end, p)
 
@@ -491,6 +566,7 @@ class BitReader:
         p = self.nbits - back
         if p < self.pos:
             raise PacketError("BadPosition", field)
+        self._unused(max(self.end, self.pos), p, field)
         self.pos = p
         self.end = max(self.end, p)
 
@@ -521,21 +597,64 @@ class BitReader:
         return (int.from_bytes(v.to_bytes(bits // 8, "big"), "little") if le
                 else v)
 
+    def uint_yamcs(self, bits: int, field: str) -> int:
+        """Reads a little-endian field as Yamcs lays one out, for
+        ``--resolve-open little-endian:yamcs``: bit ``i`` of the value is
+        bit ``p + i`` of the packet counted from the least significant end
+        of each byte, as C bit fields are on a little-endian machine.
+
+        Args:
+            bits:  The field's size in bits, 1 to 64.
+            field: The field's name, for errors.
+
+        Returns:
+            The field's value.
+
+        Raises:
+            PacketError: ``Truncated`` if the packet ends first.
+        """
+        if self.pos + bits > self.nbits:
+            raise PacketError("Truncated", field)
+        v = 0
+        for i in range(bits):
+            k = self.pos + i
+            v |= ((self.data[k >> 3] >> (k & 7)) & 1) << i
+        self.pos += bits
+        self.end = max(self.end, self.pos)
+        return v
+
+    def uint_spp(self, bits: int, field: str) -> int:
+        """Reads a little-endian field as space_packet_parser reads one, for
+        ``--resolve-open little-endian:spp``: the field as a big-endian bit
+        string, then its bytes, padded to whole bytes, reversed.
+
+        Args:
+            bits:  The field's size in bits, 1 to 64.
+            field: The field's name, for errors.
+
+        Returns:
+            The field's value, which may need more than ``bits`` bits.
+
+        Raises:
+            PacketError: ``Truncated`` if the packet ends first.
+        """
+        return _swap_padded(self.uint(bits, field), bits)
+
     def uint_bits(self, bits: int, lsb: bool, order, field: str) -> int:
         """Reads an unsigned field of ``bits`` bits in any bit and byte order.
 
-        The field's bits are taken in groups of 8 (the last may be shorter).
-        Within a group, ``lsb`` False numbers the bits of each byte from the
-        most significant (the usual order), and the group's first bit is its
-        most significant; ``lsb`` True numbers them from the least
-        significant, and the group's first bit is its least significant.
+        The field's bits are taken in groups of 8 (the last may be shorter),
+        numbered as CCSDS numbers them: from the most significant bit of
+        each byte, the first bit sent first.  Within a group, ``lsb`` False
+        makes the group's first bit its most significant, and ``lsb`` True
+        its least significant.
         ``order`` combines the groups: ``"be"`` puts the first group most
         significant, ``"le"`` least significant, and a tuple gives each
         (whole) byte's significance, as an XTCE byte order list does.
 
         Args:
             bits:  The field's size in bits.
-            lsb:   Whether bits are numbered from the least significant.
+            lsb:   Whether each group's first bit is its least significant.
             order: ``"be"``, ``"le"`` or a tuple of byte significances.
             field: The field's name, for errors.
 
@@ -556,7 +675,7 @@ class BitReader:
             for i in range(n):
                 byte = self.data[(q + i) >> 3]
                 if lsb:
-                    g |= ((byte >> ((q + i) & 7)) & 1) << i
+                    g |= ((byte >> (7 - ((q + i) & 7))) & 1) << i
                 else:
                     g = (g << 1) | ((byte >> (7 - ((q + i) & 7))) & 1)
             groups.append((g, n))
@@ -583,10 +702,13 @@ class BitReader:
             field: The entry the padding belongs to, for errors.
 
         Raises:
-            PacketError: ``Truncated`` if the packet ends first.
+            PacketError: ``Truncated`` if the packet ends first, and
+                         ``Unused`` if the padding isn't zero when
+                         :meth:`set_check_unused` asks.
         """
         if self.pos + bits > self.nbits:
             raise PacketError("Truncated", field)
+        self._unused(self.pos, self.pos + bits, field)
         self.pos += bits
         self.end = max(self.end, self.pos)
 
@@ -798,7 +920,7 @@ class BitReader:
         """
         if self.pos + n * 8 > self.nbits:
             raise PacketError("Truncated", field)
-        if self.pos % 8 == 0:
+        if self.pos % 8 == 0 and not self.lsb:
             start = self.pos >> 3
             self.pos += n * 8
             self.end = max(self.end, self.pos)
@@ -903,13 +1025,50 @@ class BitWriter:
             v = int.from_bytes(v.to_bytes(bits // 8, "big"), "little")
         self.uint(bits, v)
 
+    def uint_yamcs(self, bits: int, v: int) -> None:
+        """Writes a little-endian field as Yamcs lays one out, as
+        :meth:`BitReader.uint_yamcs` reads it.
+
+        Args:
+            bits: The field's size in bits, 1 to 64.
+            v:    The value; only its low ``bits`` bits are written.
+        """
+        last = (self.pos + bits + 7) >> 3
+        if len(self.buf) < last:
+            self.buf.resize(last)
+        d = self.buf._data
+        for i in range(bits):
+            k = self.pos + i
+            d[k >> 3] = ((d[k >> 3] & ~(1 << (k & 7)))
+                         | (((v >> i) & 1) << (k & 7)))
+        self.pos += bits
+
+    def uint_spp(self, bits: int, v: int, field: str) -> None:
+        """Writes a little-endian field as space_packet_parser would read
+        it, as :meth:`BitReader.uint_spp` reads it.  space_packet_parser
+        can't encode, so this is the inverse of its reading, where there is
+        one.
+
+        Args:
+            bits:  The field's size in bits, 1 to 64.
+            v:     The value.
+            field: The field's name, for errors.
+
+        Raises:
+            PacketError: ``OutOfRange`` if no ``bits`` bits read as ``v``.
+        """
+        w = _swap_padded(v, bits)
+        if v >> (8 * ((bits + 7) // 8)) or w >> bits:
+            raise PacketError("OutOfRange", field)
+        self.uint(bits, w)
+
     def uint_bits(self, bits: int, lsb: bool, order, v: int) -> None:
         """Writes the low ``bits`` bits of ``v`` in the bit and byte order that
         ``BitReader.uint_bits`` reads.
 
         Args:
             bits:  The field's size in bits.
-            lsb:   Whether bits are numbered from the least significant.
+            lsb:   Whether each group's first bit is its least significant.
             order: ``"be"``, ``"le"`` or a tuple of byte significances.
             v:     The value.
         """
@@ -922,7 +1081,7 @@ class BitWriter:
         for j, (g, n) in enumerate(_split(v, lengths, order)):
             for i in range(n):
                 bit = (g >> i) & 1 if lsb else (g >> (n - 1 - i)) & 1
-                shift = (q + i) & 7 if lsb else 7 - ((q + i) & 7)
+                shift = 7 - ((q + i) & 7)
                 k = (q + i) >> 3
                 d[k] = (d[k] & ~(1 << shift)) | (bit << shift)
             q += n
@@ -1163,7 +1322,7 @@ class BitWriter:
         Args:
             data: The bytes.
         """
-        if data and self.lsb and self.pos % 8:
+        if data and self.lsb:
             for b in data:
                 self.uint_bits(8, True, "be", b)
         elif data:
@@ -2613,17 +2772,24 @@ def sized(spec: tuple, n: int) -> tuple:
 # -- strings and binary
 # -------------------------------------------------------------
 
-# Python codecs of the XTCE string encodings.  UTF-16 and UTF-32 without a
-# byte order are read big endian unless they start with a byte order mark,
-# and written big endian without one.
-_CODECS = {"UTF-8": "utf-8", "US-ASCII": "ascii", "ISO-8859-1": "latin-1",
-           "Windows-1252": "cp1252", "UTF-16": "utf-16-be",
-           "UTF-16BE": "utf-16-be", "UTF-16LE": "utf-16-le",
-           "UTF-32": "utf-32-be", "UTF-32BE": "utf-32-be",
-           "UTF-32LE": "utf-32-le"}
-_BOMS = {"UTF-16": ((b"\xfe\xff", "utf-16-be"), (b"\xff\xfe", "utf-16-le")),
-         "UTF-32": ((b"\x00\x00\xfe\xff", "utf-32-be"),
-                    (b"\xff\xfe\x00\x00", "utf-32-le"))}
+# Python codecs of the XTCE string encodings.  XTCE's UTF-16 and UTF-32
+# start with a byte order mark, which says which byte order the rest is
+# in: they are written big endian ("UTF-16"), or little endian ("UTF-16/LE",
+# for leastSignificantByteFirst), and read in the order the mark says.
+_CODECS = {
+    "UTF-8": "utf-8", "US-ASCII": "ascii", "ISO-8859-1": "latin-1",
+    "Windows-1252": "cp1252", "UTF-16": "utf-16-be", "UTF-16/LE": "utf-16-le",
+    "UTF-16BE": "utf-16-be", "UTF-16LE": "utf-16-le", "UTF-32": "utf-32-be",
+    "UTF-32/LE": "utf-32-le", "UTF-32BE": "utf-32-be", "UTF-32LE": "utf-32-le",
+    "UTF-16/J": "utf-16-be", "UTF-32/J": "utf-32-be"}
+_BOM16 = ((b"\xfe\xff", "utf-16-be"), (b"\xff\xfe", "utf-16-le"))
+_BOM32 = ((b"\x00\x00\xfe\xff", "utf-32-be"),
+          (b"\xff\xfe\x00\x00", "utf-32-le"))
+# The marks each must start with, and those Java's ("UTF-16/J" and
+# "UTF-32/J", for --resolve-open byte-order-mark:yamcs) may start with.
+_OPTIONAL = {"UTF-16/J": _BOM16, "UTF-32/J": _BOM32}
+_BOMS = {"UTF-16": _BOM16, "UTF-16/LE": _BOM16, "UTF-32": _BOM32,
+         "UTF-32/LE": _BOM32}
 
 
 def code_unit(charset: str) -> int:
@@ -2634,8 +2800,8 @@ def code_unit(charset: str) -> int:
 def decode_text(b: bytes, charset: str, field: str) -> str:
     """Decodes a string's bytes.
 
-    A UTF-16 or UTF-32 string with no byte order in its name may start
-    with a byte order mark; otherwise it is big endian.
+    XTCE's UTF-16 and UTF-32 must start with a byte order mark, and the
+    rest is in the byte order it gives.
 
     Args:
         b:       The bytes.
@@ -2646,13 +2812,19 @@ def decode_text(b: bytes, charset: str, field: str) -> str:
         The string.
 
     Raises:
-        PacketError: ``InvalidString`` if the bytes aren't valid.
+        PacketError: ``InvalidString`` if the bytes aren't valid, or a
+                     UTF-16 or UTF-32 string has no byte order mark.
     """
     codec = _CODECS[charset]
-    for bom, c in _BOMS.get(charset, ()):
-        if b.startswith(bom):
-            b, codec = b[len(bom):], c
-            break
+    boms = _BOMS.get(charset) or _OPTIONAL.get(charset)
+    if boms is not None:
+        for bom, c in boms:
+            if b.startswith(bom):
+                b, codec = b[len(bom):], c
+                break
+        else:
+            if charset in _BOMS:
+                raise PacketError("InvalidString", field)
     if len(b) % code_unit(charset):
         raise PacketError("InvalidString", field)
     try:
@@ -2662,8 +2834,9 @@ def decode_text(b: bytes, charset: str, field: str) -> str:
 
 
 def encode_text(s: str, charset: str, field: str) -> bytes:
-    """Encodes a string's bytes, big endian with no byte order mark for
-    UTF-16 and UTF-32 without a byte order.
+    """Encodes a string's bytes: XTCE's UTF-16 and UTF-32 start with a
+    byte order mark, then big endian, or little endian for ``UTF-16/LE``
+    and ``UTF-32/LE``.
 
     Args:
         s:       The string.
@@ -2677,10 +2850,14 @@ def encode_text(s: str, charset: str, field: str) -> bytes:
         PacketError: ``InvalidString`` if it has characters that
                      ``charset`` can't hold.
     """
+    codec = _CODECS[charset]
     try:
-        return s.encode(_CODECS[charset])
+        b = s.encode(codec)
     except UnicodeEncodeError:
         raise PacketError("InvalidString", field) from None
+    if charset in _BOMS or charset == "UTF-16/J":
+        b = "\ufeff".encode(codec) + b
+    return b
 
 
 def _find_unit(b: bytes, term: bytes, unit: int) -> int:

@@ -324,13 +324,19 @@ impl Compiler<'_> {
                 self.bound_location(d, scope, where_, arg_key)?
             }
         };
+        // With --resolve-open overlap:refuse, no entry may be placed back
+        // over bits already placed.
+        let ahead = self.resolve.get("overlap") == "refuse";
+        let seek = |from, off| {
+            let mut s = Seek::new(from, off);
+            s.ahead = ahead;
+            Item::Seek(s)
+        };
         match reference {
-            "containerStart" => {
-                Ok(vec![Item::Seek(Seek::new(Some(start), off))])
-            }
+            "containerStart" => Ok(vec![seek(Some(start), off)]),
             "previousEntry" => Ok(match off {
                 Count::Int(0) => Vec::new(),
-                off => vec![Item::Seek(Seek::new(None, off))],
+                off => vec![seek(None, off)],
             }),
             "containerEnd" => match off {
                 Count::Int(o) => {
@@ -1061,6 +1067,8 @@ impl Compiler<'_> {
     ///              replaced by a Seek or removed.
     /// * `loc`    - The location items of the entry after it.
     /// * `where_` - What they belong to, for error messages.
+    /// * `ahead`  - Whether a place before the current one fails, as with
+    ///              `--resolve-open overlap:refuse`.
     ///
     /// # Returns
     ///
@@ -1074,6 +1082,7 @@ impl Compiler<'_> {
         items: &mut Vec<Item>,
         loc: Vec<Item>,
         where_: &str,
+        ahead: bool,
     ) -> Result<Vec<Item>> {
         let Some(at) =
             items.iter().rposition(|i| matches!(i, Item::NextSeek(_)))
@@ -1101,10 +1110,10 @@ impl Compiler<'_> {
                         bits += item_bits(&vt);
                     }
                 }
-                items[at] = Item::Seek(Seek::new(
-                    Some(from),
-                    Count::Int(off - k - bits),
-                ));
+                let mut back =
+                    Seek::new(Some(from), Count::Int(off - k - bits));
+                back.ahead = s.ahead;
+                items[at] = Item::Seek(back);
                 return Ok(loc);
             }
         }
@@ -1136,7 +1145,9 @@ impl Compiler<'_> {
         }
         items.remove(at);
         Ok(if k != 0 {
-            vec![Item::Seek(Seek::new(None, Count::Int(k)))]
+            let mut s = Seek::new(None, Count::Int(k));
+            s.ahead = ahead;
+            vec![Item::Seek(s)]
         } else {
             Vec::new()
         })

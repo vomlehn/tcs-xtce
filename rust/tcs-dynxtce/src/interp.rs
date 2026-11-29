@@ -537,7 +537,9 @@ fn bcd(enc: &str) -> Option<bool> {
 fn byte_order<'b>(o: &Order, buf: &'b mut [u8]) -> ByteOrder<'b> {
     match o {
         Order::Be => ByteOrder::Big,
-        Order::Le => ByteOrder::Little,
+        // Never wider than 64 bits, so raw_read and raw_write read and
+        // write these themselves.
+        Order::Le | Order::LeYamcs | Order::LeSpp => ByteOrder::Little,
         Order::List(l) => {
             for (d, x) in buf.iter_mut().zip(l) {
                 *d = *x as u8;
@@ -590,6 +592,10 @@ fn raw_read(
 ) -> pk::Result<u128> {
     if fast(bits, order, lsb) {
         Ok(r.uint_order(bits as u32, matches!(order, Order::Le), F)? as u128)
+    } else if matches!(order, Order::LeYamcs) {
+        Ok(r.uint_yamcs(bits as u32, F)? as u128)
+    } else if matches!(order, Order::LeSpp) {
+        Ok(r.uint_spp(bits as u32, F)? as u128)
     } else {
         // At most 128 bits.
         let mut b = [0u8; 16];
@@ -606,19 +612,28 @@ fn raw_read(
 /// * `order` - Its byte order.
 /// * `lsb`   - Whether its bits are least significant first.
 /// * `v`     - The raw value.
+///
+/// # Errors
+///
+/// `OutOfRange`, for a space_packet_parser layout no bits read as.
 fn raw_write(
     w: &mut BitWriter<'_>,
     bits: i64,
     order: &Order,
     lsb: bool,
     v: u128,
-) {
+) -> pk::Result<()> {
     if fast(bits, order, lsb) {
         w.uint_order(bits as u32, matches!(order, Order::Le), v as u64);
+    } else if matches!(order, Order::LeYamcs) {
+        w.uint_yamcs(bits as u32, v as u64);
+    } else if matches!(order, Order::LeSpp) {
+        w.uint_spp(bits as u32, v as u64, F)?;
     } else {
         let mut b = [0u8; 16];
         w.uint_bits(bits as u32, lsb, byte_order(order, &mut b), v);
     }
+    Ok(())
 }
 
 /// The most polynomial terms or spline points the interpreter converts
@@ -986,9 +1001,13 @@ fn spec(e: &tcs_xtce_model::model::StringEnc) -> StringSpec<'_> {
         "ISO-8859-1" => Charset::Latin1,
         "Windows-1252" => Charset::Windows1252,
         "UTF-16" => Charset::Utf16,
+        "UTF-16/LE" => Charset::Utf16BomLe,
         "UTF-16BE" => Charset::Utf16Be,
         "UTF-16LE" => Charset::Utf16Le,
         "UTF-32" => Charset::Utf32,
+        "UTF-32/LE" => Charset::Utf32BomLe,
+        "UTF-16/J" => Charset::Utf16Java,
+        "UTF-32/J" => Charset::Utf32Java,
         "UTF-32BE" => Charset::Utf32Be,
         "UTF-32LE" => Charset::Utf32Le,
         _ => Charset::Utf8,
@@ -2369,6 +2388,9 @@ fn copy_checks(
 /// Local, the storage its values need and its raw type.
 #[derive(Debug)]
 pub struct Plan {
+    /// Whether decoding checks that the bits no entry occupies are zero,
+    /// as `--resolve-open unused-bits:check` asks.
+    pub check_unused: bool,
     /// One more than the largest number of a Local or Mark.
     size: usize,
     /// Each Local's storage, as it starts.
@@ -2483,6 +2505,7 @@ impl Plan {
             index.entry(h.get().ident.clone()).or_insert(n);
         }
         let mut p = Plan {
+            check_unused: false,
             size,
             templates: vec![Val::Bool(false); size],
             raw_types: vec![None; size],
@@ -2916,6 +2939,10 @@ impl Dec<'_, '_> {
                     let off =
                         seek_offset(s, &self.ws.vals).map_err(at(where_))?;
                     match s.from_start {
+                        None if s.ahead => {
+                            let p = self.r.position();
+                            self.r.seek_ahead(p, off, F)
+                        }
                         None => self.r.skip(off, F),
                         Some(m) => {
                             let at_ = self.mark(m);
@@ -3161,11 +3188,9 @@ fn start<'d, 'w>(
     ws.vals.clear();
     ws.raws.clear();
     ws.vals.set_hooks(&plan.hooks);
-    Dec {
-        r: BitReader::new(data),
-        ws,
-        plan,
-    }
+    let mut r = BitReader::new(data);
+    r.set_check_unused(plan.check_unused);
+    Dec { r, ws, plan }
 }
 
 /// Checks that the application has set every function a packet's
@@ -3216,9 +3241,10 @@ pub fn decode(
     let mut d = start(data, plan, ws);
     d.chain(n)?;
     d.finish(n)?;
+    let used = d.r.used_checked(F).map_err(at(&n.get().key))?;
     Ok(Decoded {
         node: n.clone(),
-        used: d.r.used(),
+        used,
     })
 }
 
@@ -3334,9 +3360,13 @@ fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_>) -> Classified {
     if let Err(e) = d.finish(n) {
         return Ok(Err(e));
     }
+    let used = match d.r.used_checked(F) {
+        Ok(u) => u,
+        Err(e) => return Ok(Err(at(&n.get().key)(e))),
+    };
     Ok(Ok(Decoded {
         node: n.clone(),
-        used: d.r.used(),
+        used,
     }))
 }
 
@@ -3493,7 +3523,7 @@ fn write_raw(w: &mut BitWriter<'_>, vt: &VType, v: &Val) -> pk::Result<()> {
             if let Some(packed) = bcd(&e.encoding) {
                 raw = pk::bcd_encode(raw, bits, packed, F)?;
             }
-            raw_write(w, e.bits, &e.order, e.lsb, raw as u128);
+            raw_write(w, e.bits, &e.order, e.lsb, raw as u128)?;
             Ok(())
         }
         (Encoding::Float(e), Val::RawFloat(x)) => {
@@ -3512,7 +3542,7 @@ fn write_raw(w: &mut BitWriter<'_>, vt: &VType, v: &Val) -> pk::Result<()> {
                     r as u64 as u128
                 }
             };
-            raw_write(w, e.bits, &e.order, e.lsb, raw);
+            raw_write(w, e.bits, &e.order, e.lsb, raw)?;
             Ok(())
         }
         _ => Err(bad),
@@ -3730,7 +3760,7 @@ fn write_plain(
             if let Some(packed) = bcd(&e.encoding) {
                 raw = pk::bcd_encode(raw, bits, packed, F)?;
             }
-            raw_write(w, e.bits, &e.order, e.lsb, raw as u128);
+            raw_write(w, e.bits, &e.order, e.lsb, raw as u128)?;
             Ok(())
         }
         (Encoding::Float(e), Val::Float(x)) => {
@@ -3750,7 +3780,7 @@ fn write_plain(
                     r as u64 as u128
                 }
             };
-            raw_write(w, e.bits, &e.order, e.lsb, raw);
+            raw_write(w, e.bits, &e.order, e.lsb, raw)?;
             Ok(())
         }
         (Encoding::Binary(e), Val::Bytes(_) | Val::Str(_)) => {
@@ -3977,6 +4007,10 @@ impl Enc<'_, '_> {
                     let off =
                         seek_offset(s, &self.ws.vals).map_err(at(where_))?;
                     match s.from_start {
+                        None if s.ahead => {
+                            let p = self.w.position();
+                            self.w.seek_ahead(p, off, F)
+                        }
                         None => self.w.skip(off, F),
                         Some(m) => {
                             let at_ = self.mark(m);

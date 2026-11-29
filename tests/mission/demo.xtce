@@ -468,13 +468,14 @@
         <IntegerDataEncoding sizeInBits="3" bitOrder="leastSignificantBitFirst"
           byteOrder="leastSignificantByteFirst"/>
       </IntegerParameterType>
-      <IntegerParameterType name="LsbLe13" signed="false">
-        <IntegerDataEncoding sizeInBits="13" bitOrder="leastSignificantBitFirst"
-          byteOrder="leastSignificantByteFirst"/>
+      <!-- More than a byte but not whole bytes, so big endian and most
+           significant bit first: XTCE doesn't say how other orders lay out
+           such a value. -->
+      <IntegerParameterType name="Be13" signed="false">
+        <IntegerDataEncoding sizeInBits="13"/>
       </IntegerParameterType>
-      <IntegerParameterType name="Le12" signed="true">
-        <IntegerDataEncoding sizeInBits="12" encoding="twosComplement"
-          byteOrder="leastSignificantByteFirst"/>
+      <IntegerParameterType name="Be12" signed="true">
+        <IntegerDataEncoding sizeInBits="12" encoding="twosComplement"/>
       </IntegerParameterType>
       <IntegerParameterType name="VaxU32" signed="false">
         <IntegerDataEncoding sizeInBits="32" byteOrder="2,3,0,1"/>
@@ -1352,8 +1353,7 @@
         <IntegerDataEncoding sizeInBits="100" encoding="signMagnitude"/>
       </IntegerParameterType>
       <IntegerParameterType name="WideOnes65">
-        <IntegerDataEncoding sizeInBits="65" encoding="onesComplement"
-          bitOrder="leastSignificantBitFirst"/>
+        <IntegerDataEncoding sizeInBits="65" encoding="onesComplement"/>
       </IntegerParameterType>
       <IntegerParameterType name="WideSpareType" signed="false">
         <IntegerDataEncoding sizeInBits="7"
@@ -1468,8 +1468,8 @@
       <Parameter name="Reading" parameterTypeRef="S16"/>
       <Parameter name="Closed" parameterTypeRef="FlagType"/>
       <Parameter name="BitA" parameterTypeRef="LsbLe3"/>
-      <Parameter name="BitB" parameterTypeRef="LsbLe13"/>
-      <Parameter name="Small" parameterTypeRef="Le12"/>
+      <Parameter name="BitB" parameterTypeRef="Be13"/>
+      <Parameter name="Small" parameterTypeRef="Be12"/>
       <Parameter name="Nibble" parameterTypeRef="U4"/>
       <Parameter name="Vax" parameterTypeRef="VaxU32"/>
       <Parameter name="Packed" parameterTypeRef="PackedBcd16"/>
@@ -3318,8 +3318,8 @@
           <ParameterRefEntry parameterRef="WideTiny"/>
           <ParameterRefEntry parameterRef="WideA"/>
           <ParameterRefEntry parameterRef="WideB"/>
-          <!-- Least significant bit first, so that it shares no byte with a
-               field numbering bits the other way. -->
+          <!-- A 65-bit field, then a 7-bit one least significant bit
+               first, ending on a byte boundary. -->
           <ParameterRefEntry parameterRef="WideD"/>
           <ParameterRefEntry parameterRef="WideSpare"/>
           <ParameterRefEntry parameterRef="WideC"/>

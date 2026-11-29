@@ -72,6 +72,7 @@ enum {
         XTCE_PK_INVALID_VALUE,
         XTCE_PK_BAD_CHECKSUM,
         XTCE_PK_NO_ALGORITHM,
+        XTCE_PK_UNUSED,
         XTCE_PK_NO_SPACE,
 };
 
@@ -94,7 +95,7 @@ static inline const char* xtce_pk_error_kind(int code) {
                 "Mismatch",    "OutOfRange",    "InvalidString", "TooLong",
                 "Calibration", "NotInvertible", "Missing",       "BadSize",
                 "BadLength",   "InvalidValue",  "BadChecksum",   "NoAlgorithm",
-                "NoSpace"};
+                "Unused",      "NoSpace"};
         return code >= 0 && code <= XTCE_PK_NO_SPACE ? kinds[code] : "Unknown";
 }
 
@@ -168,6 +169,11 @@ static inline int xtce_pk_error_message(const xtce_pk_error* e, char* buf,
                         return snprintf(buf, cap,
                                         "no function is registered for the "
                                         "custom algorithm %s",
+                                        f);
+                case XTCE_PK_UNUSED:
+                        return snprintf(buf, cap,
+                                        "bits that no entry occupies, at %s, "
+                                        "aren't zero",
                                         f);
                 case XTCE_PK_NO_SPACE:
                         return snprintf(buf, cap,
@@ -257,6 +263,9 @@ typedef struct xtce_pk_reader {
         size_t end;
         xtce_pk_error* err;
         bool lsb;
+        /* Whether bits no entry occupies must be zero (see
+         * xtce_pk_read_set_check_unused). */
+        bool check_unused;
 } xtce_pk_reader;
 
 /** Makes a reader of a packet, positioned at its first bit.
@@ -275,6 +284,7 @@ static inline xtce_pk_reader xtce_pk_reader_init(const uint8_t* data,
         r.end = 0;
         r.err = err;
         r.lsb = false;
+        r.check_unused = false;
         return r;
 }
 
@@ -282,11 +292,49 @@ static inline void xtce_pk_read_moved(xtce_pk_reader* r) {
         if (r->end < r->pos) r->end = r->pos;
 }
 
-/* Moves to `offset` bits from `start`.  Bits skipped over count as part of
- * the packet, as the writer fills them. */
+/* Checks the bits that no entry occupies when `check`, for --resolve-open
+ * unused-bits:check: padding, gaps that locations leave, and the bits
+ * after the last entry in its byte must be zero. */
+static inline void xtce_pk_read_set_check_unused(xtce_pk_reader* r,
+                                                 bool check) {
+        r->check_unused = check;
+}
+
+/** Checks that bits no entry occupies are zero, when asked to.
+ *
+ * @param r     The reader.
+ * @param from  The first of them, in bits.
+ * @param to    The bit after the last of them.
+ * @param f     What they are before, for the error.
+ * @return      0, or XTCE_PK_UNUSED if one is not zero. */
+static inline int xtce_pk_read_unused(const xtce_pk_reader* r, size_t from,
+                                      size_t to, const char* f) {
+        size_t k;
+        if (!r->check_unused) return 0;
+        if (to > r->len * 8) to = r->len * 8;
+        for (k = from; k < to; ++k)
+                if ((r->data[k / 8] >> (7 - k % 8)) & 1)
+                        return xtce_pk_fail(r->err, XTCE_PK_UNUSED, f, NULL);
+        return 0;
+}
+
+/** Moves to `offset` bits from `start`.  Bits skipped over count as part
+ * of the packet, as the writer fills them.
+ *
+ * @param r       The reader.
+ * @param start   The bit position the offset is from.
+ * @param offset  The offset in bits, which may be negative.
+ * @param f       The entry being located, for the error.
+ * @return        0; XTCE_PK_BAD_POSITION if that is before the packet's
+ *                start; or XTCE_PK_UNUSED if bits skipped over aren't
+ *                zero when xtce_pk_read_set_check_unused asks. */
 static inline int xtce_pk_read_seek(xtce_pk_reader* r, size_t start,
                                     int64_t offset, const char* f) {
-        XTCE_PK_TRY(xtce_pk_position(start, offset, f, r->err, &r->pos));
+        size_t p;
+        XTCE_PK_TRY(xtce_pk_position(start, offset, f, r->err, &p));
+        XTCE_PK_TRY(xtce_pk_read_unused(r, r->end > r->pos ? r->end : r->pos,
+                                        p, f));
+        r->pos = p;
         xtce_pk_read_moved(r);
         return 0;
 }
@@ -311,6 +359,8 @@ static inline int xtce_pk_read_seek_ahead(xtce_pk_reader* r, size_t start,
         XTCE_PK_TRY(xtce_pk_position(start, offset, f, r->err, &p));
         if (p < r->pos)
                 return xtce_pk_fail(r->err, XTCE_PK_BAD_POSITION, f, NULL);
+        XTCE_PK_TRY(xtce_pk_read_unused(r, r->end > r->pos ? r->end : r->pos,
+                                        p, f));
         r->pos = p;
         xtce_pk_read_moved(r);
         return 0;
@@ -329,6 +379,8 @@ static inline int xtce_pk_read_seek_end(xtce_pk_reader* r, size_t back,
         size_t bits = r->len * 8;
         if (back > bits || bits - back < r->pos)
                 return xtce_pk_fail(r->err, XTCE_PK_BAD_POSITION, f, NULL);
+        XTCE_PK_TRY(xtce_pk_read_unused(r, r->end > r->pos ? r->end : r->pos,
+                                        bits - back, f));
         r->pos = bits - back;
         xtce_pk_read_moved(r);
         return 0;
@@ -415,15 +467,15 @@ static inline uint64_t xtce_pk_shr128(uint64_t hi, uint64_t lo,
 
 /** Reads an unsigned field of up to 128 bits in any bit and byte order.
  *
- * The field's bits are taken in groups of 8 (the last may be shorter).
- * Within a group, `lsb` false numbers the bits of each byte from the most
- * significant (the usual order), and the group's first bit is its most
- * significant; `lsb` true numbers them from the least significant, and the
- * group's first bit is its least significant.  `order` combines the groups.
+ * The field's bits are taken in groups of 8 (the last may be shorter),
+ * numbered as CCSDS numbers them: from the most significant bit of each
+ * byte, the first bit sent first.  Within a group, `lsb` false makes the
+ * group's first bit its most significant, and `lsb` true its least
+ * significant.  `order` combines the groups.
  *
  * @param r      The reader.
  * @param bits   The field's size in bits, 1 to 128.
- * @param lsb    Whether bits are numbered from each byte's least
+ * @param lsb    Whether each group's first bit is its least
  *               significant.
  * @param order  XTCE_PK_BIG, XTCE_PK_LITTLE or XTCE_PK_LIST.
  * @param list   For XTCE_PK_LIST, each group's significance in bytes, the
@@ -447,8 +499,8 @@ static inline int xtce_pk_read_ordered(xtce_pk_reader* r, unsigned bits,
                 for (i = 0; i < len; ++i) {
                         uint8_t byte = r->data[(q + i) / 8];
                         if (lsb)
-                                v |= (uint8_t)(((byte >> ((q + i) % 8)) & 1)
-                                               << i);
+                                v |= (uint8_t)(((byte >> (7 - (q + i) % 8)) &
+                                                1) << i);
                         else
                                 v = (uint8_t)((v << 1) |
                                               ((byte >> (7 - (q + i) % 8)) &
@@ -485,6 +537,63 @@ static inline int xtce_pk_read_ordered64(xtce_pk_reader* r, unsigned bits,
         return xtce_pk_read_ordered(r, bits, lsb, order, list, f, &hi, out);
 }
 
+/** Reverses the bytes of a value of `bits` bits, padded to whole bytes,
+ * as space_packet_parser does to read a little-endian value.
+ *
+ * @param v     The value, in the low 8 * ceil(bits / 8) bits.
+ * @param bits  Its size in bits, 1 to 64.
+ * @return      The value with those bytes in the other order. */
+static inline uint64_t xtce_pk_swap_padded(uint64_t v, unsigned bits) {
+        unsigned n = (bits + 7) / 8, i;
+        uint64_t out = 0;
+        for (i = 0; i < n; ++i)
+                out = out << 8 | ((v >> (8 * i)) & 0xff);
+        return out;
+}
+
+/** Reads a little-endian field as Yamcs lays one out, for --resolve-open
+ * little-endian:yamcs: bit i of the value is bit p + i of the packet,
+ * counted from the least significant end of each byte, as C bit fields are
+ * on a little-endian machine.
+ *
+ * @param r     The reader.
+ * @param bits  The field's size in bits, 1 to 64.
+ * @param f     The field, for the error.
+ * @param out   Filled in with the value.
+ * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
+static inline int xtce_pk_read_yamcs(xtce_pk_reader* r, unsigned bits,
+                                     const char* f, uint64_t* out) {
+        unsigned i;
+        uint64_t v = 0;
+        XTCE_PK_TRY(xtce_pk_read_need(r, bits, f));
+        for (i = 0; i < bits; ++i) {
+                size_t k = r->pos + i;
+                v |= (uint64_t)((r->data[k / 8] >> (k % 8)) & 1) << i;
+        }
+        r->pos += bits;
+        xtce_pk_read_moved(r);
+        *out = v;
+        return 0;
+}
+
+/** Reads a little-endian field as space_packet_parser reads one, for
+ * --resolve-open little-endian:spp: the field as a big-endian bit string,
+ * then its bytes, padded to whole bytes, reversed.
+ *
+ * @param r     The reader.
+ * @param bits  The field's size in bits, 1 to 64.
+ * @param f     The field, for the error.
+ * @param out   Filled in with the value, which may need more than `bits`
+ *              bits.
+ * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
+static inline int xtce_pk_read_spp(xtce_pk_reader* r, unsigned bits,
+                                   const char* f, uint64_t* out) {
+        uint64_t v;
+        XTCE_PK_TRY(xtce_pk_read_bits(r, bits, f, &v));
+        *out = xtce_pk_swap_padded(v, bits);
+        return 0;
+}
+
 /* The end of the packet in bits: the end of the last byte read. */
 static inline size_t xtce_pk_read_packet_end(const xtce_pk_reader* r) {
         return (r->end + 7) / 8 * 8;
@@ -495,10 +604,13 @@ static inline size_t xtce_pk_read_packet_end(const xtce_pk_reader* r) {
  * @param r     The reader.
  * @param bits  How many bits of padding to skip.
  * @param f     The padding's entry, for the error.
- * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
+ * @return      0; XTCE_PK_TRUNCATED if the packet ends first; or
+ *              XTCE_PK_UNUSED if the padding isn't zero when
+ *              xtce_pk_read_set_check_unused asks. */
 static inline int xtce_pk_read_pad(xtce_pk_reader* r, size_t bits,
                                    const char* f) {
         XTCE_PK_TRY(xtce_pk_read_need(r, bits, f));
+        XTCE_PK_TRY(xtce_pk_read_unused(r, r->pos, r->pos + bits, f));
         r->pos += bits;
         xtce_pk_read_moved(r);
         return 0;
@@ -707,6 +819,21 @@ static inline size_t xtce_pk_read_used(const xtce_pk_reader* r) {
         return (r->end + 7) / 8;
 }
 
+/** Gives the bytes of the packet read so far, as xtce_pk_read_used does,
+ * after checking, when asked to, that the bits after the last entry in
+ * its byte are zero.
+ *
+ * @param r     The reader.
+ * @param f     The packet, for the error.
+ * @param used  Filled in with the bytes.
+ * @return      0, or XTCE_PK_UNUSED if one of those bits is not zero. */
+static inline int xtce_pk_read_used_checked(const xtce_pk_reader* r,
+                                            const char* f, size_t* used) {
+        XTCE_PK_TRY(xtce_pk_read_unused(r, r->end, (r->end + 7) / 8 * 8, f));
+        *used = xtce_pk_read_used(r);
+        return 0;
+}
+
 /* Checks that the packet's entries reach the end that the packet length
  * field `f` gave. */
 static inline int xtce_pk_read_finish(const xtce_pk_reader* r, const char* f) {
@@ -761,8 +888,8 @@ static inline int xtce_pk_read_embedded(const xtce_pk_reader* r, size_t max,
 
 /* Reads the bytes of strings and binary data, and their size tags, least
  * significant bit first when `lsb`: each byte is a group of 8 bits read as
- * xtce_pk_read_ordered reads one.  On a byte boundary that is the bytes as
- * they are. */
+ * xtce_pk_read_ordered reads one, so its first bit is its least
+ * significant, wherever it starts. */
 static inline void xtce_pk_read_set_lsb(xtce_pk_reader* r, bool lsb) {
         r->lsb = lsb;
 }
@@ -795,7 +922,7 @@ static inline int xtce_pk_read_bytes(xtce_pk_reader* r, size_t n, const char* f,
                                      uint8_t* out) {
         size_t i;
         XTCE_PK_TRY(xtce_pk_read_need(r, n * 8, f));
-        if (r->pos % 8 == 0) {
+        if (r->pos % 8 == 0 && !r->lsb) {
                 if (n) memcpy(out, r->data + r->pos / 8, n);
                 r->pos += n * 8;
                 xtce_pk_read_moved(r);
@@ -940,6 +1067,52 @@ static inline int xtce_pk_write_bits(xtce_pk_writer* w, unsigned bits,
         return 0;
 }
 
+/** Writes a little-endian field as Yamcs lays one out, as
+ * xtce_pk_read_yamcs reads it.
+ *
+ * @param w     The writer.
+ * @param bits  The field's size in bits, 1 to 64.
+ * @param v     The value; only its low `bits` bits are written.
+ * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
+static inline int xtce_pk_write_yamcs(xtce_pk_writer* w, unsigned bits,
+                                      uint64_t v) {
+        size_t end = (w->pos + bits + 7) / 8;
+        unsigned i;
+        if (end > w->cap)
+                return xtce_pk_fail(w->err, XTCE_PK_NO_SPACE, "packet", NULL);
+        if (w->len < end) {
+                memset(w->buf + w->len, 0, end - w->len);
+                w->len = end;
+        }
+        for (i = 0; i < bits; ++i) {
+                size_t k = w->pos + i;
+                unsigned bit = (unsigned)(v >> i) & 1;
+                w->buf[k / 8] = (uint8_t)((w->buf[k / 8] & ~(1u << (k % 8))) |
+                                          bit << (k % 8));
+        }
+        w->pos += bits;
+        return 0;
+}
+
+/** Writes a little-endian field as space_packet_parser would read it, as
+ * xtce_pk_read_spp reads it.  space_packet_parser can't encode, so this is
+ * the inverse of its reading, where there is one.
+ *
+ * @param w     The writer.
+ * @param bits  The field's size in bits, 1 to 64.
+ * @param v     The value.
+ * @param f     The field, for the error.
+ * @return      0; XTCE_PK_OUT_OF_RANGE if no `bits` bits read as `v`; or
+ *              XTCE_PK_NO_SPACE when the buffer can't hold it. */
+static inline int xtce_pk_write_spp(xtce_pk_writer* w, unsigned bits,
+                                    uint64_t v, const char* f) {
+        unsigned n = (bits + 7) / 8;
+        uint64_t s = xtce_pk_swap_padded(v, bits);
+        if (bits < 64 && ((n < 8 && v >> (8 * n)) || s >> bits))
+                return xtce_pk_fail(w->err, XTCE_PK_OUT_OF_RANGE, f, NULL);
+        return xtce_pk_write_bits(w, bits, s);
+}
+
 /** Writes the low `bits` bits of `v`, big endian, or little endian (whole
  * bytes only) when `le`.
  *
@@ -971,7 +1144,7 @@ static inline int xtce_pk_write_uint(xtce_pk_writer* w, unsigned bits, bool le,
  *
  * @param w      The writer.
  * @param bits   The field's size in bits, 1 to 128.
- * @param lsb    Whether bits are numbered from each byte's least
+ * @param lsb    Whether each group's first bit is its least
  *               significant.
  * @param order  XTCE_PK_BIG, XTCE_PK_LITTLE or XTCE_PK_LIST.
  * @param list   For XTCE_PK_LIST, each group's significance in bytes, the
@@ -1005,8 +1178,7 @@ static inline int xtce_pk_write_ordered(xtce_pk_writer* w, unsigned bits,
                 for (i = 0; i < n; ++i) {
                         unsigned bit =
                                 lsb ? (g >> i) & 1 : (g >> (n - 1 - i)) & 1;
-                        unsigned at = lsb ? (unsigned)((q + i) % 8)
-                                          : 7 - (unsigned)((q + i) % 8);
+                        unsigned at = 7 - (unsigned)((q + i) % 8);
                         uint8_t* b = &w->buf[(q + i) / 8];
                         *b = (uint8_t)((*b & ~(1u << at)) | (bit << at));
                 }
@@ -1070,7 +1242,7 @@ static inline int xtce_pk_write_bytes(xtce_pk_writer* w, const uint8_t* data,
                                       size_t n) {
         size_t i;
         uint8_t* out;
-        if (w->pos % 8) {
+        if (w->pos % 8 || w->lsb) {
                 for (i = 0; i < n; ++i)
                         XTCE_PK_TRY(xtce_pk_write_tag(w, 8, data[i]));
                 return 0;
@@ -1917,7 +2089,7 @@ static inline unsigned xtce_pk_group_shift(unsigned bits, unsigned done,
  *
  * @param r      The reader.
  * @param bits   The field's size in bits, at most 8 * `n`.
- * @param lsb    Whether bits are numbered from each byte's least
+ * @param lsb    Whether each group's first bit is its least
  *               significant.
  * @param order  XTCE_PK_BIG, XTCE_PK_LITTLE or XTCE_PK_LIST.
  * @param list   For XTCE_PK_LIST, each group's significance in bytes;
@@ -1940,9 +2112,7 @@ static inline int xtce_pk_read_wide(xtce_pk_reader* r, unsigned bits,
                                                   list);
                 for (i = 0; i < len; ++i) {
                         size_t p = q + i;
-                        unsigned bit = lsb ? (r->data[p / 8] >> (p % 8)) & 1
-                                           : (r->data[p / 8] >> (7 - p % 8)) &
-                                                     1;
+                        unsigned bit = (r->data[p / 8] >> (7 - p % 8)) & 1;
                         /* The group's first bit is its least significant
                          * when lsb. */
                         unsigned k = at + (lsb ? i : len - 1 - i);
@@ -1962,7 +2132,7 @@ static inline int xtce_pk_read_wide(xtce_pk_reader* r, unsigned bits,
  *
  * @param w      The writer.
  * @param bits   The field's size in bits.
- * @param lsb    Whether bits are numbered from each byte's least
+ * @param lsb    Whether each group's first bit is its least
  *               significant.
  * @param order  XTCE_PK_BIG, XTCE_PK_LITTLE or XTCE_PK_LIST.
  * @param list   For XTCE_PK_LIST, each group's significance in bytes;
@@ -1988,8 +2158,7 @@ static inline int xtce_pk_write_wide(xtce_pk_writer* w, unsigned bits,
                 for (i = 0; i < len; ++i) {
                         unsigned k = at + (lsb ? i : len - 1 - i);
                         unsigned bit = (v[k / 8] >> (k % 8)) & 1;
-                        unsigned sh = lsb ? (unsigned)((q + i) % 8)
-                                          : 7 - (unsigned)((q + i) % 8);
+                        unsigned sh = 7 - (unsigned)((q + i) % 8);
                         uint8_t* b = &w->buf[(q + i) / 8];
                         *b = (uint8_t)((*b & ~(1u << sh)) | (bit << sh));
                 }
@@ -3342,9 +3511,10 @@ static inline int xtce_pk_size_source(size_t n, double slope, double intercept,
 /* --- strings and binary
  * --------------------------------------------------------------- */
 
-/* Character sets of XTCE's StringDataEncoding.  UTF-16 and UTF-32 without a
- * byte order are read big endian unless they start with a byte order mark,
- * and written big endian without one. */
+/* Character sets of XTCE's StringDataEncoding.  XTCE's UTF-16 and UTF-32
+ * start with a byte order mark, and are read in the byte order it gives;
+ * they are written big endian, or little endian for the _BOM_LE ones (a
+ * leastSignificantByteFirst byte order). */
 enum {
         XTCE_PK_UTF8 = 0,
         XTCE_PK_ASCII,
@@ -3353,14 +3523,41 @@ enum {
         XTCE_PK_UTF16,
         XTCE_PK_UTF16BE,
         XTCE_PK_UTF16LE,
+        XTCE_PK_UTF16_BOM_LE,
+        /* UTF-16 as Java has it, for --resolve-open byte-order-mark:yamcs:
+         * written big endian after a byte order mark, read in the order a
+         * mark gives, or big endian without one. */
+        XTCE_PK_UTF16_JAVA,
         XTCE_PK_UTF32,
         XTCE_PK_UTF32BE,
         XTCE_PK_UTF32LE,
+        XTCE_PK_UTF32_BOM_LE,
+        /* UTF-32 as Java has it: written big endian with no byte order
+         * mark, read as XTCE_PK_UTF16_JAVA is. */
+        XTCE_PK_UTF32_JAVA,
 };
 
 /* The bytes in one code unit of charset `cs`. */
 static inline size_t xtce_pk_code_unit(int cs) {
         return cs >= XTCE_PK_UTF32 ? 4 : cs >= XTCE_PK_UTF16 ? 2 : 1;
+}
+
+/* Whether charset `cs` may start with a byte order mark, which then gives
+ * its byte order, though it need not. */
+static inline bool xtce_pk_optional_bom(int cs) {
+        return cs == XTCE_PK_UTF16_JAVA || cs == XTCE_PK_UTF32_JAVA;
+}
+
+/* Whether charset `cs` must start with a byte order mark. */
+static inline bool xtce_pk_has_bom(int cs) {
+        return cs == XTCE_PK_UTF16 || cs == XTCE_PK_UTF16_BOM_LE ||
+               cs == XTCE_PK_UTF32 || cs == XTCE_PK_UTF32_BOM_LE;
+}
+
+/* Whether charset `cs` is written little endian. */
+static inline bool xtce_pk_little(int cs) {
+        return cs == XTCE_PK_UTF16LE || cs == XTCE_PK_UTF32LE ||
+               cs == XTCE_PK_UTF16_BOM_LE || cs == XTCE_PK_UTF32_BOM_LE;
 }
 
 /* Layout of a string field; exactly one of terminator and size_tag_bits is
@@ -3603,7 +3800,7 @@ static inline int xtce_pk_decode_text(int cs, const uint8_t* b, size_t n,
                                       char* out, size_t cap, size_t* len,
                                       const char* f, xtce_pk_error* err) {
         size_t i = 0, unit = xtce_pk_code_unit(cs);
-        bool le = cs == XTCE_PK_UTF16LE || cs == XTCE_PK_UTF32LE;
+        bool le = xtce_pk_little(cs);
         *len = 0;
         if (cs == XTCE_PK_UTF8 || cs == XTCE_PK_ASCII) {
                 size_t k;
@@ -3620,19 +3817,25 @@ static inline int xtce_pk_decode_text(int cs, const uint8_t* b, size_t n,
                 *len = n;
                 return 0;
         }
-        if (cs == XTCE_PK_UTF16 && n >= 2 && b[0] == 0xfe && b[1] == 0xff) {
+        if (!xtce_pk_has_bom(cs) && !xtce_pk_optional_bom(cs)) {
+                /* No mark. */
+        } else if (unit == 2 && n >= 2 && b[0] == 0xfe && b[1] == 0xff) {
                 i = 2;
-        } else if (cs == XTCE_PK_UTF16 && n >= 2 && b[0] == 0xff &&
-                   b[1] == 0xfe) {
+                le = false;
+        } else if (unit == 2 && n >= 2 && b[0] == 0xff && b[1] == 0xfe) {
                 i = 2;
                 le = true;
-        } else if (cs == XTCE_PK_UTF32 && n >= 4 && !b[0] && !b[1] &&
-                   b[2] == 0xfe && b[3] == 0xff) {
+        } else if (unit == 4 && n >= 4 && !b[0] && !b[1] && b[2] == 0xfe &&
+                   b[3] == 0xff) {
                 i = 4;
-        } else if (cs == XTCE_PK_UTF32 && n >= 4 && b[0] == 0xff &&
-                   b[1] == 0xfe && !b[2] && !b[3]) {
+                le = false;
+        } else if (unit == 4 && n >= 4 && b[0] == 0xff && b[1] == 0xfe &&
+                   !b[2] && !b[3]) {
                 i = 4;
                 le = true;
+        } else if (xtce_pk_has_bom(cs)) {
+                /* XTCE requires the mark. */
+                return xtce_pk_fail(err, XTCE_PK_INVALID_STRING, f, NULL);
         }
         if ((n - i) % unit)
                 return xtce_pk_fail(err, XTCE_PK_INVALID_STRING, f, NULL);
@@ -3760,7 +3963,7 @@ static inline int xtce_pk_byte_of(int cs, uint32_t c) {
  * @return     How many bytes there are, or 0 if `cs` can't hold `c`. */
 static inline size_t xtce_pk_char_bytes(int cs, uint32_t c, uint8_t out[4]) {
         size_t unit = xtce_pk_code_unit(cs), k;
-        bool le = cs == XTCE_PK_UTF16LE || cs == XTCE_PK_UTF32LE;
+        bool le = xtce_pk_little(cs);
         if (unit == 1) {
                 int b = xtce_pk_byte_of(cs, c);
                 if (b < 0) return 0;
@@ -3807,12 +4010,17 @@ static inline int xtce_pk_wire_bytes(int cs, const uint8_t* s, size_t n,
                                      bool* has_term) {
         size_t i = 0, unit = xtce_pk_code_unit(cs), t = spec->term_len, k;
         uint8_t window[16] = {0};
+        bool bom = xtce_pk_has_bom(cs) || cs == XTCE_PK_UTF16_JAVA;
         *len = 0;
         *has_term = false;
-        while (i < n) {
+        while (bom || i < n) {
                 uint8_t bytes[4];
                 size_t count;
-                if (cs == XTCE_PK_UTF8) {
+                if (bom) {
+                        /* XTCE's UTF-16 and UTF-32 start with the mark. */
+                        count = xtce_pk_char_bytes(cs, 0xfeff, bytes);
+                        bom = false;
+                } else if (cs == XTCE_PK_UTF8) {
                         bytes[0] = s[i++];
                         count = 1;
                 } else {

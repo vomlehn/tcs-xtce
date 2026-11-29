@@ -13,13 +13,13 @@ another whose root SpaceSystem is ``PUS``.
 
 from __future__ import annotations
 
-import codecs
 import dataclasses
 import keyword
 import math
 import re
 from typing import Callable, Optional
 
+from .resolve import Resolutions
 from .common import (checks_hooks, code_unit, encode_text, fast_order,
                      field_range, find_unit, items_hooks, terms_hooks, wire_cap)
 from .regex import compile_pattern
@@ -607,7 +607,8 @@ def plain_order(e: IntEnc) -> bool:
 
 class Compiler:
     def __init__(self, roots: list, skip_unsupported: bool = False,
-                 dialect: Optional[str] = None):
+                 dialect: Optional[str] = None,
+                 resolve: Optional[Resolutions] = None):
         """Indexes the definitions of a mission's documents.
 
         Args:
@@ -618,6 +619,8 @@ class Compiler:
                               failing.
             dialect:          The dialect of XTCE the documents follow when
                               they don't say (see DIALECT_TAG), or None.
+            resolve:          How to resolve what XTCE leaves open; None
+                              for the defaults.
 
         Raises:
             Unsupported: The dialect is unknown, two documents have the
@@ -630,6 +633,7 @@ class Compiler:
             raise Unsupported(f"dialect {dialect!r} is not one of "
                               f"{', '.join(DIALECTS)}")
         self.dialect = dialect
+        self.resolutions = resolve or Resolutions()
         self.ptypes: dict[Key, tuple] = {}
         self.params: dict[Key, tuple] = {}
         self.atypes: dict[Key, tuple] = {}
@@ -1567,8 +1571,54 @@ class Compiler:
         return DynSize(arg=base, name=name, members=members, slope=slope,
                        intercept=intercept)
 
-    @staticmethod
-    def byte_order(e, bits: int, where: str):
+    def charset(self, cs: str, bo: str, where: str) -> str:
+        """Works out a string encoding's character set, as the runtimes name
+        it, from XTCE's and the encoding's byte order.  A string is bytes, so
+        byte order matters only to the code units of UTF-16 and UTF-32.
+
+        Args:
+            cs:    The XTCE character set, such as ``UTF-16LE``.
+            bo:    The encoding's byteOrder, or "".
+            where: What it belongs to, for messages.
+
+        Returns:
+            The character set: XTCE's, or for UTF-16 and UTF-32 without a
+            byte order of their own, ``UTF-16/LE`` (little endian after the
+            byte order mark), ``UTF-16/J`` (as Java reads and writes
+            ``UTF-16``) or ``UTF-16BE`` and the like (with no mark), as
+            ``--resolve-open byte-order-mark`` says.
+
+        Raises:
+            Unsupported: The character set's byte order contradicts
+                         byteOrder, with ``--resolve-open
+                         charset-byte-order:refuse``.
+        """
+        le = bo == "leastSignificantByteFirst"
+        if ((cs.endswith("LE") and bo == "mostSignificantByteFirst")
+                or (cs.endswith("BE") and le)):
+            # The Green Book (CCSDS 660.1-G-2): such a conflict "should
+            # elicit at least a warning".
+            how = self.resolutions["charset-byte-order"]
+            if how == "refuse":
+                raise Unsupported(f"{where}: encoding {cs} with byteOrder "
+                                  f"{bo}, which contradict each other")
+            if how == "byte-order":
+                self.warn(f"{where}: encoding {cs} with byteOrder {bo}: the "
+                          "byteOrder is used")
+                return cs[:-2] + ("LE" if le else "BE")
+            self.warn(f"{where}: encoding {cs} with byteOrder {bo}: {cs}'s own "
+                      "byte order is used")
+            return cs
+        if cs not in ("UTF-16", "UTF-32"):
+            return cs
+        mark = self.resolutions["byte-order-mark"]
+        if mark == "none":
+            return cs + ("LE" if le else "BE")
+        if mark == "yamcs":
+            return cs + "/J"
+        return cs + "/LE" if le else cs
+
+    def byte_order(self, e, bits: int, where: str):
         """Reads the bit order and byte order of an encoding.  A byte order
         list must give the significance of each of a whole number of bytes
         once; a list that amounts to big or little endian is that.
@@ -1584,11 +1634,33 @@ class Compiler:
             of byte significances.
 
         Raises:
-            Unsupported: A byte order list doesn't give each byte once.
+            Unsupported: A byte order list doesn't give each byte once, or
+                         the value is more than a byte but not whole
+                         bytes, and little endian or least significant
+                         bit first, which XTCE leaves undefined.
         """
-        lsb = bool(getattr(e, "bit_order", None)
-                   and e.bit_order.value == "leastSignificantBitFirst")
+        lsb = (bool(getattr(e, "bit_order", None)
+                    and e.bit_order.value == "leastSignificantBitFirst")
+               and self.resolutions["bit-order"] == "xtce")
         bo = (e.byte_order or "mostSignificantByteFirst").strip()
+        mode = self.resolutions["little-endian"]
+        if bo == "leastSignificantByteFirst" and mode != "xtce":
+            # Yamcs's or space_packet_parser's layout, which ignore the bit
+            # order; both read at most 64 bits.
+            if bits > 64:
+                raise Unsupported(f"{where}: a {bits}-bit little-endian value "
+                                  f"with --resolve-open little-endian:{mode}, "
+                                  "which takes at most 64 bits")
+            return False, f"le-{mode}"
+        if (bits > 8 and bits % 8
+                and (lsb or bo == "leastSignificantByteFirst")):
+            # XTCE says how bit and byte order lay out whole bytes, but not
+            # where the shorter group of such a value goes.
+            first = "least" if lsb else "most"
+            raise Unsupported(f"{where}: a {bits}-bit value, more than a byte "
+                              f"but not whole bytes, with byteOrder {bo!r} and "
+                              f"bitOrder {first}SignificantBitFirst: XTCE "
+                              "doesn't say how those orders lay it out")
         if bo == "mostSignificantByteFirst":
             return lsb, "be"
         if bo == "leastSignificantByteFirst":
@@ -1623,10 +1695,17 @@ class Compiler:
         enc, cal = self._encoding(name, e, path, where)
         if (isinstance(enc, (StringEnc, BinaryEnc))
                 and getattr(e, "bit_order", None)
-                and e.bit_order.value == "leastSignificantBitFirst"):
+                and e.bit_order.value == "leastSignificantBitFirst"
+                and self.resolutions["bit-order"] == "xtce"):
             # Each byte is a group of 8 bits read in that order, as an
-            # integer's are: on a byte boundary, the bytes as they are.
+            # integer's are: its first bit sent is its least significant.
             enc.lsb = True
+            tag = getattr(enc, "size_tag_bits", None)
+            if tag is not None and tag > 8 and tag % 8:
+                raise Unsupported(f"{where}: a {tag}-bit size tag, more than a "
+                                  "byte but not whole bytes, with bitOrder "
+                                  "leastSignificantBitFirst: XTCE doesn't say "
+                                  "how that order lays it out")
         return enc, cal
 
     def _encoding(self, name: str, e, path: Key, where: str):
@@ -1683,12 +1762,8 @@ class Compiler:
             return (FloatEnc(bits, kind, order, lsb),
                     self.calibrator(e, path, where))
         if name == "StringDataEncoding":
-            cs = e.encoding.value if e.encoding else "UTF-8"
-            # A string is bytes, so byte order matters only to the code units
-            # of UTF-16 and UTF-32 without a byte order of their own.
-            if ((e.byte_order or "").strip() == "leastSignificantByteFirst"
-                    and cs in ("UTF-16", "UTF-32")):
-                cs += "LE"
+            cs = self.charset(e.encoding.value if e.encoding else "UTF-8",
+                              (e.byte_order or "").strip(), where)
             unit = code_unit(cs)
             c = e.choice
             if c.name == "SizeInBits":
@@ -2173,10 +2248,13 @@ class Compiler:
                 raise Unsupported(f"{where}: location from {c.name}")
             off, rng = self.bind_dyn(d, scope, where, arg_key)
             off.max = dyn_units(off, rng, self.max_field_bits)
+        # With --resolve-open overlap:refuse, no entry may be placed back
+        # over bits already placed.
+        ahead = self.resolutions["overlap"] == "refuse"
         if ref == "containerStart":
-            return [Seek(start, off)]
+            return [Seek(start, off, 0, ahead)]
         if ref == "previousEntry":
-            return [Seek(None, off)] if off else []
+            return [Seek(None, off, 0, ahead)] if off else []
         if ref == "containerEnd":
             if not isinstance(off, int):
                 raise Unsupported(f"{where}: a location from the container's "
@@ -2205,7 +2283,8 @@ class Compiler:
                               "condition")
 
     @staticmethod
-    def next_seek(items: list, loc: list, where: str) -> list:
+    def next_seek(items: list, loc: list, where: str,
+                  ahead: bool = False) -> list:
         """Places an entry with a nextEntry location, now that the entry
         after it has been located: the earlier entry ends where the later
         one starts, less the offset.
@@ -2215,6 +2294,8 @@ class Compiler:
                    replaced by a Seek or removed.
             loc:   The location items of the entry after it.
             where: What they belong to, for error messages.
+            ahead: Whether a place before the current one fails, as with
+                   ``--resolve-open overlap:refuse``.
 
         Returns:
             ``loc``, adjusted.
@@ -2242,7 +2323,8 @@ class Compiler:
                     for it in body)):
                 raise Unsupported(f"{where}: an entry located from the next "
                                   "entry whose size varies")
-            items[at] = Seek(loc[0].from_start, loc[0].offset - k - bits)
+            items[at] = Seek(loc[0].from_start, loc[0].offset - k - bits, 0,
+                             loc[0].ahead)
             return loc
         if any(isinstance(it, (EndSeek, NextSeek)) for it in loc):
             raise Unsupported(f"{where}: an entry located from the next entry, "
@@ -2254,7 +2336,7 @@ class Compiler:
             raise Unsupported(f"{where}: an entry located {k} bits before the "
                               "next one, which says otherwise")
         del items[at]
-        return [Seek(None, k)] if k else []
+        return [Seek(None, k, 0, ahead)] if k else []
 
     def repeat(self, local: Local, e, path: Key, where: str) -> Local:
         """Turns the value of an entry with a RepeatEntry into an array.
@@ -2625,7 +2707,8 @@ class Compiler:
             out += self.next_seek(items,
                                   self.location(e.location_in_container_in_bits,
                                                 start, path, scope, where),
-                                  where)
+                                  where,
+                                  self.resolutions["overlap"] == "refuse")
             if ch.name in SEGMENTS:
                 es = out[-1] if out and isinstance(out[-1], EndSeek) else None
                 before = list(scope)
@@ -3031,8 +3114,8 @@ class Compiler:
                          - (e.size_tag_bits if e.size_tag_bits is not None
                             else 8 * len(e.terminator or b""))))
             try:
-                codecs.lookup(e.charset)
-            except LookupError:
+                encode_text("", e.charset)
+            except (KeyError, LookupError):
                 limit = None
         out = []
         for key in self.params:
@@ -3049,7 +3132,7 @@ class Compiler:
                          and lo <= int(n) <= hi]
             elif limit is not None:
                 names = [n for n in names
-                         if 8 * len(n.encode(e.charset)) <= limit]
+                         if 8 * len(encode_text(n, e.charset)) <= limit]
             if names:
                 out.append((names, key))
         return out
@@ -3229,8 +3312,9 @@ class Compiler:
             self.int_value(be.size_in_bits, path, "container SizeInBits", where)
             if be is not None and be.size_in_bits is not None else None)
         if isinstance(size, int):
-            return (Seek(es.start, size - es.offset - bits, 0, span is not None,
-                         span), [])
+            return (Seek(es.start, size - es.offset - bits, 0,
+                         span is not None
+                         or self.resolutions["overlap"] == "refuse", span), [])
         if isinstance(size, DynSize) and scope is not None:
             off, rng = self.bind_dyn(size, scope, where, arg_key)
             off.max = dyn_units(off, rng, self.max_field_bits)
@@ -3287,6 +3371,30 @@ class Compiler:
                     last(it.items, "transformed container")
 
         last(node.all_items(), "packet whose size varies")
+
+    def tc_size_pad(self, sc, items: list, start: int, where: str,
+                    scope: Optional[list] = None, path: Key = ()) -> list[Item]:
+        """Makes a command container's SizeInBits padding, as ``size_pad``
+        does, unless ``--resolve-open container-size:none`` leaves it out,
+        as Yamcs does.
+
+        Args:
+            sc:    The XTCE container.
+            items: Its entries' items.
+            start: The id of the Mark at its start.
+            where: What it is, for error messages.
+            scope: As ``size_pad``'s.
+            path:  The key of the SpaceSystem it is defined in.
+
+        Returns:
+            The items to put after its entries.
+
+        Raises:
+            Unsupported: As ``size_pad`` does.
+        """
+        if self.resolutions["container-size"] == "none":
+            return []
+        return self.size_pad(sc, items, start, where, scope, path)
 
     def size_pad(self, sc, items: list, start: int, where: str,
                  scope: Optional[list] = None, path: Key = ()) -> list[Item]:
@@ -4437,8 +4545,8 @@ class Compiler:
                         prefix + self.tc_items(cc, scope, path, where, values))
                     # A size covers the whole command, base containers'
                     # entries too.
-                    node.items += self.size_pad(cc, node.all_items(), 0, where,
-                                                values, path)
+                    node.items += self.tc_size_pad(cc, node.all_items(), 0,
+                                                   where, values, path)
             self.check_rest(node, where)
             self.check_tail(node, where)
             check_aligned(node.all_items(), where)
@@ -4501,7 +4609,8 @@ class Compiler:
             out += self.next_seek(items,
                                   self.location(e.location_in_container_in_bits,
                                                 start, path, values, where,
-                                                arg_key), where)
+                                                arg_key), where,
+                                  self.resolutions["overlap"] == "refuse")
             if (out and isinstance(out[-1], EndSeek)
                     and ch.name not in entries + SEGMENTS):
                 raise Unsupported(f"{where}: a {ch.name} located from the "
@@ -4634,10 +4743,11 @@ class Compiler:
             if self.has_transform(c, where):
                 raise Unsupported(f"{where}: transform algorithms in base "
                                   f"container {qname(key)}")
-        return self.wrap_transform(
-            inc,
-            items + inner + self.size_pad(inc, inner, m, where, values, cpath),
-            m, where, cpath, qname(ckey), False)
+        return self.wrap_transform(inc,
+                                   items + inner
+                                   + self.tc_size_pad(inc, inner, m, where,
+                                                      values, cpath), m, where,
+                                   cpath, qname(ckey), False)
 
     @staticmethod
     def measure(items: list, where: str) -> list[Item]:
@@ -4793,9 +4903,9 @@ class Compiler:
         inner += self.tc_items(cc, scope, path, where, values, m, stack)
         return self.wrap_transform(cc,
                                    [Mark(m)] + inner
-                                   + self.size_pad(cc, inner, m, where, values,
-                                                   path), m, where, path,
-                                   qname(key), False)
+                                   + self.tc_size_pad(cc, inner, m, where,
+                                                      values, path), m, where,
+                                   path, qname(key), False)
 
     def arg_key_of(self, scope: dict, name: str, where: str) -> str:
         if name not in scope:
@@ -4816,16 +4926,25 @@ class Compiler:
             with a Seek between repeats that have an Offset.
 
         Raises:
-            Unsupported: The value doesn't fit its size, or it is repeated
-                         as other values say, or its Count or Offset is out
-                         of range.
+            Unsupported: Its size is less than a bit, or it is repeated as
+                         other values say, or its Count or Offset is out of
+                         range.
         """
         bits = e.size_in_bits
-        value = int.from_bytes(hex_bytes(e.binary_value.strip() or "0", where),
-                               "big")
-        if bits < 1 or value >> bits:
+        raw = hex_bytes(e.binary_value.strip() or "0", where)
+        value = int.from_bytes(raw, "big")
+        if (8 * len(raw) < bits
+                and self.resolutions["fixed-value-short"] == "refuse"):
+            raise Unsupported(f"{where}: FixedValueEntry {e.binary_value} has "
+                              f"fewer than its {bits} bits, which "
+                              "--resolve-open fixed-value-short:refuse "
+                              "refuses")
+        if bits < 1:
             raise Unsupported(f"{where}: FixedValueEntry {e.binary_value} in "
                               f"{bits} bits")
+        # XTCE: "If the value is larger, the most significant unnecessary
+        # bits are dropped."
+        value &= (1 << bits) - 1
         # Most significant first: a short first part, then 64 bits each.
         one = []
         left = bits
@@ -4971,7 +5090,7 @@ class Compiler:
                                   snake(h.name))
         # The mission is named for its last document, which by convention
         # is its own: the documents it builds on come first.
-        return Mission(
+        mission = Mission(
             name=self.roots[-1].name, spaces=[r.name for r in self.roots],
             source="", types=list(used.values()),
             aggregates=list(aggregates.values()), nodes=concrete, kinds=kinds,
@@ -4979,6 +5098,10 @@ class Compiler:
             monitored=[(k, mnames.take(snake(k.rsplit("/", 1)[-1]), snake(k)),
                         h) for k, h in monitored.items()], streams=streams,
             hooks=list(self.hooks.values()))
+        # Not part of the model the compilers compare: the generated
+        # header names them.
+        mission.resolve_open = self.resolutions.changed()
+        return mission
 
     def stream(self, key: Key) -> Stream:
         """Compiles a FixedFrameStream, VariableFrameStream or
@@ -6304,16 +6427,19 @@ def alternatives(items: list[Item]) -> list:
     return out
 
 def compile_document(root, skip_unsupported: bool = False,
-                     dialect: Optional[str] = None) -> Mission:
+                     dialect: Optional[str] = None,
+                     resolve: Optional[Resolutions] = None) -> Mission:
     """Compile the mission whose definitions are all in one document."""
-    return Compiler([root], skip_unsupported, dialect).compile()
+    return Compiler([root], skip_unsupported, dialect, resolve).compile()
 
 
 def compile_documents(roots: list, skip_unsupported: bool = False,
-                      dialect: Optional[str] = None) -> Mission:
+                      dialect: Optional[str] = None,
+                      resolve: Optional[Resolutions] = None) -> Mission:
     """Compile the mission whose definitions are in several documents:
     ``roots`` is the root SpaceSystem of each, in the order given;
-    ``dialect`` is the dialect of XTCE they follow when they don't say.
+    ``dialect`` is the dialect of XTCE they follow when they don't say;
+    ``resolve`` resolves what XTCE leaves open (None for the defaults).
     Raises Unsupported for what can't be compiled, unless
     ``skip_unsupported``, and Cycle for a loop in the documents, always."""
-    return Compiler(roots, skip_unsupported, dialect).compile()
+    return Compiler(roots, skip_unsupported, dialect, resolve).compile()

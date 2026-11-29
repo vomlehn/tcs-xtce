@@ -163,9 +163,12 @@ class Mission {
 public:
         /** Reads and resolves a mission from documents in memory.
          *
-         * @param docs  Each document's text, in the order they build on
-         *              one another. */
-        explicit Mission(const std::vector<std::string_view> &docs)
+         * @param docs     Each document's text, in the order they build on
+         *                 one another.
+         * @param resolve  A --resolve-open value, a comma-separated list
+         *                 of issue:resolution; empty for the defaults. */
+        explicit Mission(const std::vector<std::string_view> &docs,
+                         const std::string &resolve = "")
         {
                 std::vector<const std::uint8_t *> p;
                 std::vector<std::uintptr_t> n;
@@ -175,8 +178,8 @@ public:
                         n.push_back(d.size());
                 }
                 tcs_dynxtce_mission *m = nullptr;
-                checked(tcs_dynxtce_mission_read(p.data(), n.data(), p.size(),
-                                                 &m));
+                checked(tcs_dynxtce_mission_read_resolved(
+                        p.data(), n.data(), p.size(), resolve.c_str(), &m));
                 m_.reset(m);
         }
 

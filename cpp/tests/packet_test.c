@@ -108,6 +108,116 @@ static bool same_event(const demo_Event* a, const demo_Event* b) {
         return strcmp(ta, tb) == 0;
 }
 
+/** The bit at stream position `t` of a field, by the rule XTCE and the
+ * CCSDS Green Book give: the field's bits are groups of 8 from its start
+ * (the last may be shorter), each group's first bit its most or least
+ * significant as the bit order says, the groups combined in the byte
+ * order.  Worked out bit by bit, apart from the runtime's group-at-a-time
+ * code.
+ *
+ * @param v      The value.
+ * @param n      The field's size in bits.
+ * @param t      The position in the field, 0 first.
+ * @param lsb    Whether each group's first bit is its least significant.
+ * @param order  XTCE_PK_BIG, XTCE_PK_LITTLE or XTCE_PK_LIST.
+ * @param list   For XTCE_PK_LIST, each group's significance in bytes.
+ * @return       The bit, 0 or 1. */
+static unsigned oracle_bit(uint64_t v, unsigned n, unsigned t, bool lsb,
+                           int order, const uint8_t* list) {
+        unsigned j = t / 8, i = t % 8, groups = (n + 7) / 8;
+        unsigned m = j + 1 < groups || n % 8 == 0 ? 8 : n % 8, low;
+        if (order == XTCE_PK_BIG)
+                low = j + 1 == groups ? 0 : n - 8 * (j + 1);
+        else if (order == XTCE_PK_LITTLE)
+                low = 8 * j;
+        else
+                low = 8 * list[j];
+        return (unsigned)(v >> (low + (lsb ? i : m - 1 - i))) & 1;
+}
+
+/** Checks one field's encoding and decoding against oracle_bit: written
+ * between ones, at bit `p` of a buffer, then read back.
+ *
+ * @param v      The value; only its low `n` bits count.
+ * @param n      The field's size in bits, 1 to 64.
+ * @param p      Where it starts, in bits.
+ * @param lsb    Whether each group's first bit is its least significant.
+ * @param order  XTCE_PK_BIG, XTCE_PK_LITTLE or XTCE_PK_LIST.
+ * @param list   For XTCE_PK_LIST, each group's significance in bytes.
+ * @return       Whether it matched. */
+static bool order_case(uint64_t v, unsigned n, unsigned p, bool lsb,
+                       int order, const uint8_t* list) {
+        uint8_t out[24], want[24] = {0};
+        unsigned k;
+        uint64_t got = 0;
+        xtce_pk_writer w = xtce_pk_writer_init(out, sizeof out, &err);
+        xtce_pk_reader r;
+        v &= n == 64 ? ~(uint64_t)0 : ((uint64_t)1 << n) - 1;
+        if (p) xtce_pk_write_bits(&w, p, ~(uint64_t)0);
+        xtce_pk_write_ordered(&w, n, lsb, order, list, 0, v);
+        xtce_pk_write_bits(&w, 8, 0xff);
+        for (k = 0; k < p + n + 8; ++k) {
+                unsigned bit = k < p || k >= p + n
+                        ? 1 : oracle_bit(v, n, k - p, lsb, order, list);
+                want[k / 8] |= (uint8_t)(bit << (7 - k % 8));
+        }
+        if (w.len != (p + n + 8 + 7) / 8 || memcmp(out, want, w.len)) {
+                return false;
+        }
+        r = xtce_pk_reader_init(out, w.len, &err);
+        r.pos = p;
+        if (xtce_pk_read_ordered64(&r, n, lsb, order, list, "f", &got))
+                return false;
+        return got == v && r.pos == p + n;
+}
+
+/** Checks every bit and byte order XTCE allows, for sizes 1 to 64 at
+ * every start within two bytes: big endian and most significant bit
+ * first at any size; the other orders, and a byte order list, for whole
+ * bytes or a byte or less.
+ *
+ * @return  How many cases failed. */
+static int run_orders(void) {
+        static const uint8_t lists[8][8] = {
+                {0}, {0}, {0, 1}, {1, 2, 0}, {2, 3, 0, 1}, {4, 0, 3, 1, 2},
+                {5, 4, 0, 1, 3, 2}, {6, 0, 5, 1, 4, 2, 3}};
+        static const uint8_t list8[8] = {7, 0, 6, 1, 5, 2, 4, 3};
+        uint64_t seed = 0x9e3779b97f4a7c15u;
+        unsigned n, p, bad = 0;
+        for (n = 1; n <= 64; ++n) {
+                bool whole = n % 8 == 0, small = n <= 8;
+                for (p = 0; p < 16; ++p) {
+                        int o;
+                        seed = seed * 6364136223846793005u +
+                               1442695040888963407u;
+                        for (o = 0; o < 4; ++o) {
+                                bool lsb = o & 1;
+                                int order = o & 2 ? XTCE_PK_LITTLE
+                                                  : XTCE_PK_BIG;
+                                if (!(whole || small) && o) continue;
+                                if (!order_case(seed, n, p, lsb, order,
+                                                NULL)) {
+                                        fprintf(stderr,
+                                                "orders: %u bits at %u, lsb "
+                                                "%d, order %d\n",
+                                                n, p, lsb, order);
+                                        ++bad;
+                                }
+                        }
+                        if (whole && n > 8 &&
+                            (!order_case(seed, n, p, false, XTCE_PK_LIST,
+                                         n == 64 ? list8 : lists[n / 8]) ||
+                             !order_case(seed, n, p, true, XTCE_PK_LIST,
+                                         n == 64 ? list8 : lists[n / 8]))) {
+                                fprintf(stderr, "orders: %u bits at %u, a "
+                                        "list\n", n, p);
+                                ++bad;
+                        }
+                }
+        }
+        return (int)bad;
+}
+
 /** Runs the tests.
  *
  * @return  EXIT_SUCCESS if every check passes, else EXIT_FAILURE. */
@@ -958,6 +1068,61 @@ int main(void) {
                 CHECK(xtce_pk_batch_read(&in, source_read, &src, &err) ==
                       XTCE_PK_TRUNCATED);
                 CHECK(in.len == XTCE_PK_BATCH_LENGTH_BYTES);
+        }
+
+        /* Every bit and byte order, against the rule worked out bit by bit;
+         * and the Green Book's own example, a 24-bit value least
+         * significant bit first with bytes most significant first, each
+         * byte reversed in the stream, and the demo's BitA. */
+        CHECK(run_orders() == 0);
+        {
+                static const uint8_t be3[3] = {2, 1, 0};
+                uint8_t o[4];
+                xtce_pk_writer w = xtce_pk_writer_init(o, sizeof o, &err);
+                xtce_pk_write_ordered(&w, 24, true, XTCE_PK_LIST, be3, 0,
+                                      0x010203);
+                CHECK(w.len == 3 && o[0] == 0x80 && o[1] == 0x40 &&
+                      o[2] == 0xc0);
+                w = xtce_pk_writer_init(o, sizeof o, &err);
+                xtce_pk_write_ordered(&w, 3, true, XTCE_PK_LITTLE, NULL, 0, 5);
+                xtce_pk_write_bits(&w, 13, 0x1abc);
+                CHECK(w.len == 2 && o[0] == 0xba && o[1] == 0xbc);
+        }
+
+        /* Yamcs's and space_packet_parser's little-endian layouts give the
+         * values those tools gave for tests/interop's orders.xtce. */
+        {
+                static const unsigned sizes[8] = {3, 13, 12, 4, 8, 16, 5, 11};
+                static const uint64_t yamcs[8] = {0x1,  0x460,  0x745, 0x6,
+                                                  0x89, 0xcdab, 0xf,   0xf};
+                static const uint64_t spp[8] = {0x0,  0x2301, 0x5604, 0x7,
+                                                0x89, 0xcdab, 0x1d,   0x107};
+                static const uint8_t data[9] = {0x01, 0x23, 0x45, 0x67, 0x89,
+                                                0xab, 0xcd, 0xef, 0x01};
+                uint8_t o[9];
+                uint64_t v;
+                int i;
+                xtce_pk_reader r = xtce_pk_reader_init(data, 9, &err);
+                xtce_pk_writer w = xtce_pk_writer_init(o, sizeof o, &err);
+                for (i = 0; i < 8; ++i) {
+                        CHECK(xtce_pk_read_yamcs(&r, sizes[i], "f", &v) == 0 &&
+                              v == yamcs[i]);
+                        CHECK(xtce_pk_write_yamcs(&w, sizes[i], yamcs[i]) ==
+                              0);
+                }
+                CHECK(w.len == 9 && memcmp(o, data, 9) == 0);
+                r = xtce_pk_reader_init(data, 9, &err);
+                for (i = 0; i < 8; ++i)
+                        CHECK(xtce_pk_read_spp(&r, sizes[i], "f", &v) == 0 &&
+                              v == spp[i]);
+                /* 13 bits read as 0x2301 (0x0123 swapped), but none as
+                 * 0x00ff, whose bytes swapped need 16 bits. */
+                w = xtce_pk_writer_init(o, sizeof o, &err);
+                CHECK(xtce_pk_write_spp(&w, 13, 0x2301, "f") == 0);
+                CHECK(xtce_pk_write_spp(&w, 13, 0x00ff, "f") ==
+                      XTCE_PK_OUT_OF_RANGE);
+                r = xtce_pk_reader_init(o, w.len, &err);
+                CHECK(xtce_pk_read_spp(&r, 13, "f", &v) == 0 && v == 0x2301);
         }
 
         if (failures) return EXIT_FAILURE;

@@ -309,6 +309,8 @@ pub struct Compiler<'a> {
     pub skip_unsupported: bool,
     /// The dialect of XTCE the documents follow, or `None`.
     pub dialect: Option<String>,
+    /// How what XTCE leaves open is resolved.
+    pub resolve: crate::resolve::Resolutions,
     /// The parameter types: each one's SpaceSystem and definition.
     pub ptypes: Table<(Key, XType)>,
     /// The parameters.
@@ -423,6 +425,7 @@ impl<'a> Compiler<'a> {
             roots,
             skip_unsupported,
             dialect: dialect.map(String::from),
+            resolve: crate::resolve::Resolutions::default(),
             ptypes: Table::default(),
             params: Table::default(),
             atypes: Table::default(),

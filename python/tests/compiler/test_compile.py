@@ -162,8 +162,12 @@ class ErrorTests(unittest.TestCase):
             self.assertEqual(compile_xml(text, skip_unsupported=True).nodes, [])
 
     def test_fixed_values(self):
+        # XTCE: "If the value is larger, the most significant unnecessary
+        # bits are dropped."
         for value, bits, expect in (("A5", 8, 0xA5), ("3", 2, 3), ("", 4, 0),
-                                    ("0102", 16, 0x102)):
+                                    ("0102", 16, 0x102), ("A5", 4, 5),
+                                    ("FF", 3, 7), ("5A", 7, 0x5A),
+                                    ("1234", 12, 0x234)):
             text = mission(tc="<MetaCommandSet>"
                            + command("Ping",
                                      entries='<FixedValueEntry '
@@ -2346,9 +2350,22 @@ class EncodingRuleTests(unittest.TestCase):
         # Lists that amount to big or little endian are those.
         self.assertEqual(enc('sizeInBits="16" byteOrder="1,0"').order, "be")
         self.assertEqual(enc('sizeInBits="16" byteOrder="0,1"').order, "le")
-        e = enc('sizeInBits="12" bitOrder="leastSignificantBitFirst" '
+        e = enc('sizeInBits="8" bitOrder="leastSignificantBitFirst" '
                 'byteOrder="leastSignificantByteFirst"')
-        self.assertEqual((e.order, e.lsb, e.bits), ("le", True, 12))
+        self.assertEqual((e.order, e.lsb, e.bits), ("le", True, 8))
+        e = enc('sizeInBits="12"')
+        self.assertEqual((e.order, e.lsb, e.bits), ("be", False, 12))
+        # XTCE doesn't say how other orders lay out more than a byte that
+        # isn't whole bytes.
+        for attrs in ('sizeInBits="12" byteOrder="leastSignificantByteFirst"',
+                      'sizeInBits="9" bitOrder="leastSignificantBitFirst"',
+                      'sizeInBits="13" bitOrder="leastSignificantBitFirst" '
+                      'byteOrder="leastSignificantByteFirst"'):
+            with self.subTest(attrs=attrs):
+                self.assertIn("XTCE doesn't say how those orders lay it out",
+                              self.rejected('<IntegerParameterType name="T">'
+                                            f'<IntegerDataEncoding {attrs}/>'
+                                            '</IntegerParameterType>'))
         for attrs in ('sizeInBits="32" byteOrder="0,1,2"',
                       'sizeInBits="16" byteOrder="0,0"',
                       'sizeInBits="12" byteOrder="0,1"'):
@@ -2420,7 +2437,9 @@ class EncodingRuleTests(unittest.TestCase):
             string("UTF-16", term="0000").replace(
                 'encoding="UTF-16"',
                 'encoding="UTF-16" byteOrder="leastSignificantByteFirst"'))
-        self.assertEqual(vt.enc.charset, "UTF-16LE")
+        # Still with a byte order mark, as XTCE's UTF-16 has; little endian
+        # after it.
+        self.assertEqual(vt.enc.charset, "UTF-16/LE")
         self.assertIn("not whole UTF-32 code units",
                       self.rejected(string("UTF-32", size="48")))
         self.assertIn("is not 1 to 8 UTF-16 code units",

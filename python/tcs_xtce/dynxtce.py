@@ -17,6 +17,10 @@ Values are Python's own: ``int`` (an enumeration's value, and integers of
 any width), ``float`` (a time is its seconds), ``bool``, ``str`` and
 ``bytes``; ``Store.set`` also takes an enumeration's label.
 
+``Mission(docs, resolve_open=["bit-order:ignore"])`` resolves what XTCE
+leaves undefined, ambiguous or contradictory as the compiler's
+``--resolve-open`` does.
+
 A program can also hold values of its own of a ParameterType:
 ``Mission.parameter_type`` looks one up by its own path, and
 ``Mission.encode`` and ``Mission.decode`` turn a list of its scalars,

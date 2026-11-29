@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import textwrap
 
-from .common import (doc_header, HOOK_DOCS, written, checks_hooks, items_hooks,
-                     terms_hooks, notes, stream_doc, stream_fn, Ref, fast_order,
-                     field_range, flt, header_lines, inputs, invertible,
-                     math_value, size_args, string_spec)
+from .common import (check_unused, doc_header, HOOK_DOCS, written, checks_hooks,
+                     items_hooks, terms_hooks, notes, stream_doc, stream_fn,
+                     Ref, fast_order, field_range, flt, header_lines, inputs,
+                     invertible, math_value, size_args, string_spec)
 from .model import (term_indexes, term_locals, walk, Index, AggregateEnc, AllOf,
                     AnyOf, ArrayEnc, BinaryEnc, Cond, ContextCal, Criterion,
                     DynSize, Fixed, FloatEnc, IntEnc, Kind, Local, Mark, MathOp,
@@ -324,16 +324,41 @@ def order(e) -> str:
 
 
 def raw_read(e, f: str) -> str:
-    """Expression reading the raw value of an integer or float encoding."""
+    """Writes the expression reading the raw value of an integer or float
+    encoding.
+
+    Args:
+        e: The encoding.
+        f: The field's name, as a Python string literal, for errors.
+
+    Returns:
+        The expression.
+    """
     if fast_order(e):
         return f"r.uint_order({e.bits}, {e.little_endian}, {f})"
+    if e.order in ("le-yamcs", "le-spp"):
+        return f"r.uint_{e.order[3:]}({e.bits}, {f})"
     return f"r.uint_bits({e.bits}, {e.lsb}, {order(e)}, {f})"
 
 
-def raw_write(e, raw: str) -> str:
-    """Statement writing the raw value of an integer or float encoding."""
+def raw_write(e, raw: str, f: str) -> str:
+    """Writes the statement writing the raw value of an integer or float
+    encoding.
+
+    Args:
+        e:   The encoding.
+        raw: The expression for the raw value.
+        f:   The field's name, as a Python string literal, for errors.
+
+    Returns:
+        The statement.
+    """
     if fast_order(e):
         return f"w.uint_order({e.bits}, {e.little_endian}, {raw})"
+    if e.order == "le-yamcs":
+        return f"w.uint_yamcs({e.bits}, {raw})"
+    if e.order == "le-spp":
+        return f"w.uint_spp({e.bits}, {raw}, {f})"
     return f"w.uint_bits({e.bits}, {e.lsb}, {order(e)}, {raw})"
 
 
@@ -510,14 +535,15 @@ def write_stmt(vt: VType, x: str, f: str, ref) -> str:
         if e.bcd:
             raw = (f"pk.bcd_encode({raw}, {bits}, {e.encoding == 'packedBCD'}, "
                    f"{f})")
-        return raw_write(e, raw)
+        return raw_write(e, raw, f)
     if isinstance(e, FloatEnc):
         if not invertible(vt):
             return f'raise pk.PacketError("NotInvertible", {f})'
         y = uncalibrate(vt, x, f, ref.place)
         if e.fmt == "IEEE754" and e.bits in (32, 64):
-            return raw_write(e, f"pk.float_to_raw({y}, {e.bits})")
-        return raw_write(e, f"pk.float_encode({e.fmt!r}, {e.bits}, {y}, {f})")
+            return raw_write(e, f"pk.float_to_raw({y}, {e.bits})", f)
+        return raw_write(e, f"pk.float_encode({e.fmt!r}, {e.bits}, {y}, {f})",
+                         f)
     if isinstance(e, XformEnc):
         h = transform_hook(e.encode)
         way = "time_to" if e.time else "binary_to"
@@ -1002,7 +1028,10 @@ class PythonEmitter:
         for it in items:
             if isinstance(it, Seek):
                 off = offset(it, self.read_ref, pstr(where))
-                if it.from_start is None:
+                if it.from_start is None and it.ahead:
+                    self.line(f"r.seek_ahead(r.position(), {off}, "
+                              f"{pstr(where)})", depth)
+                elif it.from_start is None:
                     self.line(f"r.skip({off}, {pstr(where)})", depth)
                 else:
                     seek = "seek_ahead" if it.ahead else "seek"
@@ -1094,7 +1123,10 @@ class PythonEmitter:
         for it in items:
             if isinstance(it, Seek):
                 off = offset(it, self.write_ref(n, names), pstr(where))
-                if it.from_start is None:
+                if it.from_start is None and it.ahead:
+                    self.line(f"w.seek_ahead(w.position(), {off}, "
+                              f"{pstr(where)})", depth)
+                elif it.from_start is None:
                     self.line(f"w.skip({off}, {pstr(where)})", depth)
                 else:
                     seek = "seek_ahead" if it.ahead else "seek"
@@ -1481,6 +1513,8 @@ class PythonEmitter:
                    "its ``kind`` says why.")])
         self.need_hooks(n.hooks, 2)
         self.line("r = pk.BitReader(data)", 2)
+        if check_unused(self.m):
+            self.line("r.set_check_unused(True)", 2)
         for node in n.chain():
             for c in node.criteria:
                 self.line(f"if not ({term(c, lambda lc: f'v{lc.id}')}):", 2)
@@ -1488,7 +1522,7 @@ class PythonEmitter:
                           f'{pstr(c.text)})', 3)
             self.read_items(node.items, 2, node.key)
         self.finish(n, 2)
-        self.line(f"return {self.construct(n)}, r.used()", 2)
+        self.line(f"return {self.construct(n)}, {self.used(n)}", 2)
         self.line()
         self.line("def encode_into(self, w: pk.BitWriter) -> None:", 1)
         self.doc(2,
@@ -1811,8 +1845,24 @@ class PythonEmitter:
                    "the packet can't be decoded.")])
         self.need_hooks(items_hooks(k.root.items), 2)
         self.line("r = pk.BitReader(data)", 2)
+        if check_unused(self.m):
+            self.line("r.set_check_unused(True)", 2)
         self.read_items(k.root.items, 2, k.root.key)
         self.dispatch(k.root, 2)
+
+    def used(self, n: Node) -> str:
+        """Writes the expression for the bytes a decoded packet took.
+
+        Args:
+            n: The packet's node.
+
+        Returns:
+            The expression, which checks the bits after its last entry
+            with ``--resolve-open unused-bits:check``.
+        """
+        if check_unused(self.m):
+            return f"r.used_checked({pstr(n.key)})"
+        return "r.used()"
 
     def dispatch(self, n: Node, depth: int) -> None:
         """Writes the statements that pick the packet a kind decodes.
@@ -1840,7 +1890,7 @@ class PythonEmitter:
         else:
             self.need_hooks(checks_hooks(n.checks), depth)
             self.finish(n, depth)
-            self.line(f"return {self.construct(n)}, r.used()", depth)
+            self.line(f"return {self.construct(n)}, {self.used(n)}", depth)
 
 
 # The parameters of the generated monitor methods.

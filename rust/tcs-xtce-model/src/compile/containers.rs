@@ -312,7 +312,8 @@ impl<'a> Compiler<'a> {
                 &where_,
                 None,
             )?;
-            let mut out = Self::next_seek(&mut items, loc, &where_)?;
+            let refuse = self.resolve.get("overlap") == "refuse";
+            let mut out = Self::next_seek(&mut items, loc, &where_, refuse)?;
             match ch {
                 E::ParameterSegmentRefEntry(_)
                 | E::ContainerSegmentRefEntry(_)
@@ -1361,7 +1362,8 @@ impl<'a> Compiler<'a> {
                     from_start: Some(es.start),
                     offset: Count::Int(size - es.offset - bits),
                     back: 0,
-                    ahead: span.is_some(),
+                    ahead: span.is_some()
+                        || self.resolve.get("overlap") == "refuse",
                     span,
                 }),
                 Vec::new(),
@@ -1397,6 +1399,41 @@ impl<'a> Compiler<'a> {
                 ))
             }
         }
+    }
+
+    /// Makes a command container's SizeInBits padding, as
+    /// [`Compiler::size_pad`] does, unless `--resolve-open
+    /// container-size:none` leaves it out, as Yamcs does.
+    ///
+    /// # Arguments
+    ///
+    /// * `be`     - The XTCE container's BinaryEncoding.
+    /// * `items`  - Its entries' items.
+    /// * `start`  - The id of the Mark at its start.
+    /// * `where_` - What it is, for error messages.
+    /// * `scope`  - As [`Compiler::size_pad`]'s.
+    /// * `path`   - The key of the SpaceSystem it is defined in.
+    ///
+    /// # Returns
+    ///
+    /// The items to put after its entries.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::size_pad`]'s.
+    pub fn tc_size_pad(
+        &mut self,
+        be: Bin<'_>,
+        items: &[Item],
+        start: i64,
+        where_: &str,
+        scope: Option<&[Shared<Local>]>,
+        path: &Key,
+    ) -> Result<Vec<Item>> {
+        if self.resolve.get("container-size") == "none" {
+            return Ok(Vec::new());
+        }
+        self.size_pad(be, items, start, where_, scope, path)
     }
 
     /// Makes the padding that makes a container with a BinaryEncoding

@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use num_bigint::BigInt;
-use num_traits::Zero;
 use tcs_xtce::generated as x;
 
 use super::bind::{dims_a, dims_p, length_adjust, LocRef, RepeatRef};
@@ -818,8 +817,14 @@ impl<'a> Compiler<'a> {
                 // A size covers the whole command, base containers'
                 // entries too.
                 let all = node.all_items();
-                let pad =
-                    self.size_pad(be, &all, 0, &where_, Some(&values), path)?;
+                let pad = self.tc_size_pad(
+                    be,
+                    &all,
+                    0,
+                    &where_,
+                    Some(&values),
+                    path,
+                )?;
                 node.get_mut().items.extend(pad);
             }
         }
@@ -885,7 +890,8 @@ impl<'a> Compiler<'a> {
             };
             let loc =
                 self.location(en.loc, start, path, values, where_, arg_key)?;
-            let mut out = Self::next_seek(&mut items, loc, where_)?;
+            let refuse = self.resolve.get("overlap") == "refuse";
+            let mut out = Self::next_seek(&mut items, loc, where_, refuse)?;
             let at_end = matches!(out.last(), Some(Item::EndSeek(_)));
             if at_end
                 && !matches!(
@@ -1159,7 +1165,8 @@ impl<'a> Compiler<'a> {
             }
         }
         let be = inc.binary_encoding.as_ref();
-        let pad = self.size_pad(be, &inner, m, where_, Some(values), &cpath)?;
+        let pad =
+            self.tc_size_pad(be, &inner, m, where_, Some(values), &cpath)?;
         items.extend(inner);
         items.extend(pad);
         self.wrap_transform(be, items, m, where_, &cpath, &qname(ckey), false)
@@ -1352,7 +1359,8 @@ impl<'a> Compiler<'a> {
         inner.extend(self.tc_items(
             &entries, be, &scope, &path, where_, values, m, &stack,
         )?);
-        let pad = self.size_pad(be, &inner, m, where_, Some(values), &path)?;
+        let pad =
+            self.tc_size_pad(be, &inner, m, where_, Some(values), &path)?;
         let mut items = vec![Item::Mark(Mark { id: m })];
         items.extend(inner);
         items.extend(pad);
@@ -1436,8 +1444,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if the value doesn't fit its size, or it is repeated
-    /// as other values say, or its Count or Offset is out of range.
+    /// Unsupported, if its size is less than a bit, or it is repeated as
+    /// other values say, or its Count or Offset is out of range.
     fn fixed_entry(
         &mut self,
         e: &x::ArgumentFixedValueEntryType,
@@ -1448,13 +1456,26 @@ impl<'a> Compiler<'a> {
         let text = e.binary_value.trim();
         let bytes =
             hex_bytes(if text.is_empty() { "0" } else { text }, where_)?;
-        let value = BigInt::from_bytes_be(num_bigint::Sign::Plus, &bytes);
-        if bits < 1 || !(value.clone() >> (bits as usize)).is_zero() {
+        if 8 * (bytes.len() as i64) < bits
+            && self.resolve.get("fixed-value-short") == "refuse"
+        {
+            return unsupported(format!(
+                "{where_}: FixedValueEntry {} has fewer than its {bits} bits, \
+                 which --resolve-open fixed-value-short:refuse refuses",
+                e.binary_value
+            ));
+        }
+        if bits < 1 {
             return unsupported(format!(
                 "{where_}: FixedValueEntry {} in {bits} bits",
                 e.binary_value
             ));
         }
+        // XTCE: "If the value is larger, the most significant unnecessary
+        // bits are dropped."
+        let value: BigInt =
+            BigInt::from_bytes_be(num_bigint::Sign::Plus, &bytes)
+                & ((BigInt::from(1) << (bits as usize)) - 1);
         // Most significant first: a short first part, then 64 bits each.
         let mut one = Vec::new();
         let mut left = bits;

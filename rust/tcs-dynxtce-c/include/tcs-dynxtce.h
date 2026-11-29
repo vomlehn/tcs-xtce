@@ -384,6 +384,30 @@ int tcs_dynxtce_mission_read(const uint8_t *const *docs,
                              tcs_dynxtce_mission **out);
 
 /**
+ * Reads and resolves a mission from documents in memory, resolving what
+ * XTCE leaves open as `--resolve-open` does.
+ *
+ * @param docs     Each document's text.
+ * @param lens     Each one's bytes.
+ * @param n        How many documents, in the order they build on one another.
+ * @param resolve  A `--resolve-open` value: a comma-separated list of
+ *                 `issue:resolution`, or NULL for the defaults.
+ * @param out      Where the mission goes, to free with
+ *                 `tcs_dynxtce_mission_free`.
+ * @return         0, `TCS_DYNXTCE_STATUS_ARGUMENT` for a resolution that isn't
+ *                 known, or `TCS_DYNXTCE_STATUS_READ`.
+ *
+ * @par Safety
+ * `docs` and `lens` hold `n` entries, each document `lens[i]` bytes;
+ * `resolve` is NULL or a NUL-terminated string.
+ */
+int tcs_dynxtce_mission_read_resolved(const uint8_t *const *docs,
+                                      const uintptr_t *lens,
+                                      uintptr_t n,
+                                      const char *resolve,
+                                      tcs_dynxtce_mission **out);
+
+/**
  * Frees a mission; its streams keep what they need until they are
  * freed.
  *

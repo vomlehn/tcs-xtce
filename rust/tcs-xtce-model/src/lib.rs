@@ -19,6 +19,7 @@ pub mod names;
 pub mod pyfmt;
 pub mod pyparse;
 pub mod regex;
+pub mod resolve;
 pub mod text;
 
 use compile::{qname, Compiler, TypeTable};

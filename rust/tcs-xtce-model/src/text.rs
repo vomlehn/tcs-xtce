@@ -65,8 +65,9 @@ const CP1252_HIGH: [Option<char>; 32] = [
 ///
 /// * `s`       - The string.
 /// * `charset` - The character set: UTF-8, US-ASCII, ISO-8859-1, Windows-1252,
-///               or UTF-16 or UTF-32 in either byte order, big endian when it
-///               doesn't say.
+///               or UTF-16 or UTF-32 in either byte order. `UTF-16` and
+///               `UTF-32` start with a byte order mark, then are big
+///               endian, or little endian as `UTF-16/LE` and `UTF-32/LE`.
 ///
 /// # Returns
 ///
@@ -95,19 +96,28 @@ pub fn encode_text(s: &str, charset: &str) -> Option<Vec<u8>> {
                 }
             }
         }
-        "UTF-16" | "UTF-16BE" | "UTF-16LE" => {
-            for u in s.encode_utf16() {
-                if charset == "UTF-16LE" {
+        "UTF-16" | "UTF-16/LE" | "UTF-16/J" | "UTF-16BE" | "UTF-16LE" => {
+            let le = charset.ends_with("LE");
+            // XTCE's UTF-16 starts with a byte order mark, as Java's does.
+            let bom = charset.len() == 6 || charset.contains('/');
+            for u in bom.then_some(0xfeff).into_iter().chain(s.encode_utf16()) {
+                if le {
                     out.extend_from_slice(&u.to_le_bytes());
                 } else {
                     out.extend_from_slice(&u.to_be_bytes());
                 }
             }
         }
-        "UTF-32" | "UTF-32BE" | "UTF-32LE" => {
-            for c in s.chars() {
-                let u = c as u32;
-                if charset == "UTF-32LE" {
+        "UTF-32" | "UTF-32/LE" | "UTF-32/J" | "UTF-32BE" | "UTF-32LE" => {
+            let le = charset.ends_with("LE");
+            // XTCE's UTF-32 starts with a byte order mark; Java's has none.
+            let bom = charset.len() == 6 || charset == "UTF-32/LE";
+            for u in bom
+                .then_some(0xfeff)
+                .into_iter()
+                .chain(s.chars().map(|c| c as u32))
+            {
+                if le {
                     out.extend_from_slice(&u.to_le_bytes());
                 } else {
                     out.extend_from_slice(&u.to_be_bytes());
@@ -188,7 +198,14 @@ mod tests {
         assert_eq!(encode_text("€", "Windows-1252").unwrap(), vec![0x80]);
         assert_eq!(encode_text("\u{81}", "Windows-1252"), None);
         assert_eq!(encode_text("A", "UTF-16LE").unwrap(), vec![0x41, 0]);
-        assert_eq!(encode_text("A", "UTF-32").unwrap(), vec![0, 0, 0, 0x41]);
+        assert_eq!(
+            encode_text("A", "UTF-32").unwrap(),
+            vec![0, 0, 0xfe, 0xff, 0, 0, 0, 0x41]
+        );
+        assert_eq!(
+            encode_text("A", "UTF-16/LE").unwrap(),
+            vec![0xff, 0xfe, 0x41, 0]
+        );
     }
 
     #[test]

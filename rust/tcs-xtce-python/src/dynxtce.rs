@@ -586,8 +586,11 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `docs` - Each document's text, as `bytes` or `str`, in the order
-    ///            they build on one another.
+    /// * `docs`         - Each document's text, as `bytes` or `str`, in the
+    ///                    order they build on one another.
+    /// * `resolve_open` - `--resolve-open` values, each a comma-separated
+    ///                    list of `issue:resolution`, or `None` for the
+    ///                    defaults.
     ///
     /// # Returns
     ///
@@ -597,7 +600,15 @@ impl Mission {
     ///
     /// `ValueError`, if a document can't be read or resolved.
     #[new]
-    fn new(docs: Vec<Bound<'_, PyAny>>) -> PyResult<Self> {
+    #[pyo3(signature = (docs, resolve_open = None))]
+    fn new(
+        docs: Vec<Bound<'_, PyAny>>,
+        resolve_open: Option<Vec<String>>,
+    ) -> PyResult<Self> {
+        let resolve = xd::Resolutions::parse(
+            resolve_open.iter().flatten().map(String::as_str),
+        )
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
         let mut texts: Vec<Vec<u8>> = Vec::new();
         for d in &docs {
             if let Ok(s) = d.extract::<String>() {
@@ -606,8 +617,9 @@ impl Mission {
                 texts.push(d.extract::<Vec<u8>>()?);
             }
         }
-        let m = xd::Mission::read_from(texts.iter().map(|t| &t[..]))
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let m =
+            xd::Mission::read_from_with(texts.iter().map(|t| &t[..]), &resolve)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(Mission {
             m,
             streams: Cell::new(0),

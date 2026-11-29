@@ -137,6 +137,19 @@ def fast_order(e) -> bool:
             and (e.order == "be" or (e.order == "le" and e.bits % 8 == 0)))
 
 
+def check_unused(mission) -> bool:
+    """Says whether the generated decoders check that the bits no entry
+    occupies are zero, as ``--resolve-open unused-bits:check`` asks.
+
+    Args:
+        mission: The compiled mission.
+
+    Returns:
+        Whether they do.
+    """
+    return "unused-bits:check" in getattr(mission, "resolve_open", [])
+
+
 def raw_is_int(vt: VType) -> bool:
     return isinstance(vt.enc, IntEnc)
 
@@ -145,12 +158,17 @@ def invertible(vt: VType) -> bool:
     return vt.calibrator is None or vt.calibrator.invertible
 
 
-# Python codecs of the XTCE string encodings.
-CODECS = {"UTF-8": "utf-8", "US-ASCII": "ascii", "ISO-8859-1": "latin-1",
-          "Windows-1252": "cp1252", "UTF-16": "utf-16-be",
-          "UTF-16BE": "utf-16-be", "UTF-16LE": "utf-16-le",
-          "UTF-32": "utf-32-be", "UTF-32BE": "utf-32-be",
-          "UTF-32LE": "utf-32-le"}
+# Python codecs of the XTCE string encodings.  UTF-16 and UTF-32 start
+# with a byte order mark; "UTF-16/LE" and "UTF-32/LE" are those with
+# leastSignificantByteFirst, little endian after the mark.
+CODECS = {
+    "UTF-8": "utf-8", "US-ASCII": "ascii", "ISO-8859-1": "latin-1",
+    "Windows-1252": "cp1252", "UTF-16": "utf-16-be", "UTF-16/LE": "utf-16-le",
+    "UTF-16BE": "utf-16-be", "UTF-16LE": "utf-16-le", "UTF-32": "utf-32-be",
+    "UTF-32/LE": "utf-32-le", "UTF-32BE": "utf-32-be", "UTF-32LE": "utf-32-le",
+    "UTF-16/J": "utf-16-be", "UTF-32/J": "utf-32-be"}
+# The encodings that start with a byte order mark.
+BOM_CHARSETS = ("UTF-16", "UTF-16/LE", "UTF-16/J", "UTF-32", "UTF-32/LE")
 
 
 def code_unit(charset: str) -> int:
@@ -159,9 +177,23 @@ def code_unit(charset: str) -> int:
 
 
 def encode_text(s: str, charset: str) -> bytes:
-    """The bytes of ``s`` in ``charset``; raises ValueError if it has
-    characters that ``charset`` can't hold."""
-    return s.encode(CODECS[charset])
+    """Encodes a string in an XTCE character set, with the byte order mark
+    that XTCE's UTF-16 and UTF-32 start with.
+
+    Args:
+        s:       The string.
+        charset: The XTCE string encoding.
+
+    Returns:
+        The bytes.
+
+    Raises:
+        ValueError: ``charset`` can't hold one of its characters.
+    """
+    b = s.encode(CODECS[charset])
+    if charset in BOM_CHARSETS:
+        b = "\ufeff".encode(CODECS[charset]) + b
+    return b
 
 
 def find_unit(b: bytes, term: bytes, unit: int) -> int:
@@ -474,6 +506,11 @@ def header_lines(mission, source: str) -> list:
             f"change the XTCE document{plural} instead and rerun `python3 -m "
             "tcs_xtce`.", f"tcs-xtce: {REPOSITORY}",
             f"Runtime crate: {RUNTIME_CRATE}"]
+    chosen = getattr(mission, "resolve_open", [])
+    if chosen:
+        rest += textwrap.wrap("Open XTCE issues resolved with --resolve-open="
+                              + ",".join(chosen), 76, break_long_words=False,
+                              break_on_hyphens=False)
     return first + rest
 
 

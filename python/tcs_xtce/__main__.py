@@ -56,6 +56,7 @@ import tcs_xtce
 from tcs_xtce.binding.__main__ import rustfmt
 from tcs_xtce.binding.wrap import wrap
 from tcs_xtce.compiler import dump, emit_c, emit_python, emit_rust, report
+from tcs_xtce.compiler import resolve as resolve_mod
 from tcs_xtce.compiler.compile import DIALECTS, Compiler, compile_documents
 from tcs_xtce.compiler.model import Cycle, Unsupported
 
@@ -113,6 +114,13 @@ def main(argv=None) -> int:
                     help="the dialect of XTCE the documents follow where the "
                          "standard leaves something open, unless their "
                          "tcs-xtce.dialect AncillaryData says")
+    ap.add_argument("--resolve-open", action="append", default=[],
+                    metavar="ISSUE:RESOLUTION[,...]",
+                    help="how to resolve what XTCE leaves undefined, ambiguous "
+                         "or contradictory, such as bit-order:ignore; may be "
+                         "given more than once, a later one winning (see "
+                         "'Where XTCE is undefined, ambiguous or "
+                         "contradictory' in the manual)")
     ap.add_argument("--size-report", action="store_true",
                     help="instead of code, report the bits each packet field "
                          "uses and the bits the document says it needs")
@@ -178,6 +186,10 @@ def main(argv=None) -> int:
         ap.error("--dynamic-allocations false is not available for --lang "
                  "python, which allocates every object on the heap")
 
+    try:
+        resolve = resolve_mod.parse(args.resolve_open)
+    except Unsupported as e:
+        ap.error(str(e))
     roots = []
     for name in inputs:
         try:
@@ -187,7 +199,8 @@ def main(argv=None) -> int:
             return 1
     if args.dump_types or args.dump_containers or args.dump_commands:
         try:
-            compiler = Compiler(roots, args.skip_unsupported, args.dialect)
+            compiler = Compiler(roots, args.skip_unsupported, args.dialect,
+                                resolve)
         except (Cycle, Unsupported) as e:
             where = f"{inputs[0]}: " if len(inputs) == 1 else ""
             print(f"tcs-xtce: {where}{e}", file=sys.stderr)
@@ -198,8 +211,9 @@ def main(argv=None) -> int:
 
         return 0
     try:
-        mission = compile_documents(
-            roots, args.skip_unsupported or args.size_report, args.dialect)
+        mission = compile_documents(roots,
+                                    args.skip_unsupported or args.size_report,
+                                    args.dialect, resolve)
     except (Cycle, Unsupported) as e:
         where = f"{inputs[0]}: " if len(inputs) == 1 else ""
         print(f"tcs-xtce: {where}{e}", file=sys.stderr)

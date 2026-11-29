@@ -1549,10 +1549,24 @@ impl Compiler<'_> {
         where_: &str,
     ) -> Result<(Encoding, Option<Calibrator>)> {
         let (mut enc, cal) = self.encoding_inner(e, path, where_)?;
-        if e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst) {
+        if e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst)
+            && self.resolve.get("bit-order") == "xtce"
+        {
             // Each byte is a group of 8 bits read in that order.
             match &mut enc {
-                Encoding::String(s) => s.lsb = true,
+                Encoding::String(s) => {
+                    s.lsb = true;
+                    if let Some(tag) =
+                        s.size_tag_bits.filter(|t| *t > 8 && t % 8 != 0)
+                    {
+                        return unsupported(format!(
+                            "{where_}: a {tag}-bit size tag, more than a \
+                             byte but not whole bytes, with bitOrder \
+                             leastSignificantBitFirst: XTCE doesn't say how \
+                             that order lays it out"
+                        ));
+                    }
+                }
                 Encoding::Binary(b) => b.lsb = true,
                 _ => {}
             }
@@ -1619,7 +1633,7 @@ impl Compiler<'_> {
                         "{where_}: 1-bit signed integer"
                     ));
                 }
-                let (lsb, order) = byte_order(e, bits, where_)?;
+                let (lsb, order) = byte_order(e, bits, &self.resolve, where_)?;
                 let cal = self.calibrator(
                     ie.default_calibrator.as_ref(),
                     ie.context_calibrator_list.as_ref(),
@@ -1663,7 +1677,7 @@ impl Compiler<'_> {
                         has.join(", ")
                     ));
                 }
-                let (lsb, order) = byte_order(e, bits, where_)?;
+                let (lsb, order) = byte_order(e, bits, &self.resolve, where_)?;
                 let cal = self.calibrator(
                     fe.default_calibrator.as_ref(),
                     fe.context_calibrator_list.as_ref(),
@@ -1693,6 +1707,73 @@ impl Compiler<'_> {
         }
     }
 
+    /// Works out a string encoding's character set, as the runtimes name
+    /// it, from XTCE's and the encoding's byte order. A string is bytes, so
+    /// byte order matters only to the code units of UTF-16 and UTF-32.
+    ///
+    /// # Arguments
+    ///
+    /// * `cs`     - The XTCE character set, such as `UTF-16LE`.
+    /// * `bo`     - The encoding's byteOrder, or "".
+    /// * `where_` - What it belongs to, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The character set: XTCE's, or for UTF-16 and UTF-32 without a byte
+    /// order of their own, `UTF-16/LE` (little endian after the byte order
+    /// mark), `UTF-16/J` (as Java reads and writes `UTF-16`) or `UTF-16BE`
+    /// and the like (with no mark), as `--resolve-open byte-order-mark`
+    /// says.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the character set's byte order contradicts
+    /// byteOrder, with `--resolve-open charset-byte-order:refuse`.
+    fn charset(&mut self, cs: &str, bo: &str, where_: &str) -> Result<String> {
+        let le = bo == "leastSignificantByteFirst";
+        if (cs.ends_with("LE") && bo == "mostSignificantByteFirst")
+            || (cs.ends_with("BE") && le)
+        {
+            // The Green Book (CCSDS 660.1-G-2): such a conflict "should
+            // elicit at least a warning".
+            match self.resolve.get("charset-byte-order") {
+                "refuse" => {
+                    return unsupported(format!(
+                        "{where_}: encoding {cs} with byteOrder {bo}, which \
+                         contradict each other"
+                    ));
+                }
+                "byte-order" => {
+                    self.warn(format!(
+                        "{where_}: encoding {cs} with byteOrder {bo}: the \
+                         byteOrder is used"
+                    ));
+                    let base = &cs[..cs.len() - 2];
+                    return Ok(format!(
+                        "{base}{}",
+                        if le { "LE" } else { "BE" }
+                    ));
+                }
+                _ => {
+                    self.warn(format!(
+                        "{where_}: encoding {cs} with byteOrder {bo}: {cs}'s \
+                         own byte order is used"
+                    ));
+                    return Ok(cs.to_string());
+                }
+            }
+        }
+        if cs != "UTF-16" && cs != "UTF-32" {
+            return Ok(cs.to_string());
+        }
+        Ok(match self.resolve.get("byte-order-mark") {
+            "none" => format!("{cs}{}", if le { "LE" } else { "BE" }),
+            "yamcs" => format!("{cs}/J"),
+            _ if le => format!("{cs}/LE"),
+            _ => cs.to_string(),
+        })
+    }
+
     /// Compiles a StringDataEncoding.
     ///
     /// # Arguments
@@ -1719,14 +1800,11 @@ impl Compiler<'_> {
             EncRef::ArgStr(s) => (s.encoding, s.byte_order.as_deref()),
             _ => unreachable!("a string encoding"),
         };
-        let mut cs = enc.map(|c| c.as_str()).unwrap_or("UTF-8").to_string();
-        // A string is bytes, so byte order matters only to the code units
-        // of UTF-16 and UTF-32 without a byte order of their own.
-        if byte_order.unwrap_or("").trim() == "leastSignificantByteFirst"
-            && (cs == "UTF-16" || cs == "UTF-32")
-        {
-            cs.push_str("LE");
-        }
+        let cs = self.charset(
+            enc.map(|c| c.as_str()).unwrap_or("UTF-8"),
+            byte_order.unwrap_or("").trim(),
+            where_,
+        )?;
         let unit = code_unit(&cs) as i64;
         let fixed = match e {
             EncRef::Str(s) => match &s.choice {
@@ -2265,9 +2343,10 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 ///
 /// # Arguments
 ///
-/// * `e`      - The XTCE data encoding.
-/// * `bits`   - The size of the value in bits.
-/// * `where_` - What it belongs to, for error messages.
+/// * `e`       - The XTCE data encoding.
+/// * `bits`    - The size of the value in bits.
+/// * `resolve` - How what XTCE leaves open is resolved.
+/// * `where_`  - What it belongs to, for error messages.
 ///
 /// # Returns
 ///
@@ -2275,14 +2354,54 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 ///
 /// # Errors
 ///
-/// Unsupported, if a byte order list doesn't give each byte once.
+/// Unsupported, if a byte order list doesn't give each byte once, or the
+/// value is more than a byte but not whole bytes, and little endian or
+/// least significant bit first, which XTCE leaves undefined.
 pub fn byte_order(
     e: EncRef<'_>,
     bits: i64,
+    resolve: &crate::resolve::Resolutions,
     where_: &str,
 ) -> Result<(bool, Order)> {
-    let lsb = e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst);
+    let lsb = e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst)
+        && resolve.get("bit-order") == "xtce";
     let bo = e.byte_order().unwrap_or("mostSignificantByteFirst").trim();
+    let mode = resolve.get("little-endian");
+    if bo == "leastSignificantByteFirst" && mode != "xtce" {
+        // Yamcs's or space_packet_parser's layout, which ignore the bit
+        // order; both read at most 64 bits.
+        if bits > 64 {
+            return unsupported(format!(
+                "{where_}: a {bits}-bit little-endian value with \
+                 --resolve-open little-endian:{mode}, which takes at most 64 \
+                 bits"
+            ));
+        }
+        return Ok((
+            false,
+            if mode == "yamcs" {
+                Order::LeYamcs
+            } else {
+                Order::LeSpp
+            },
+        ));
+    }
+    // (A byte order list must be whole bytes, which is checked below.)
+    if bits > 8 && bits % 8 != 0 && (lsb || bo == "leastSignificantByteFirst") {
+        // XTCE says how bit and byte order lay out whole bytes, but not
+        // where the shorter group of such a value goes.
+        return unsupported(format!(
+            "{where_}: a {bits}-bit value, more than a byte but not whole \
+             bytes, with byteOrder {} and bitOrder {}: XTCE doesn't say how \
+             those orders lay it out",
+            repr(bo),
+            if lsb {
+                "leastSignificantBitFirst"
+            } else {
+                "mostSignificantBitFirst"
+            }
+        ));
+    }
     if bo == "mostSignificantByteFirst" {
         return Ok((lsb, Order::Be));
     }

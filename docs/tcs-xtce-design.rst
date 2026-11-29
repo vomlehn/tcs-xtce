@@ -424,25 +424,48 @@ booleans).
 Bit and byte order
 ------------------
 
-XTCE says only that ``bitOrder`` describes "the bit ordering of the
-encoded value" and that a byte order list views the value's bytes as
-memory, first byte at address 0. Neither defines a field that isn't
-whole bytes, or how the two combine. tcs-xtce uses one rule for every
-integer and float encoding: take the field's bits in groups of 8 from its
-start, read each group in the bit order (the first bit most significant
-for ``mostSignificantBitFirst``, least significant otherwise, with the
-bits of each byte numbered the same way), and combine the groups in the
-byte order. The rule has three properties that make it the right one to
-pick:
+XTCE itself says only that ``bitOrder`` describes "the bit ordering of
+the encoded value" and that a byte order list views the value's bytes as
+memory, first byte at address 0. Its CCSDS Element Description, CCSDS
+660.1-G-2, says more: ``bitOrder`` says "whether the Most Significant Bit
+(MSB) or Least Significant Bit (LSB) is the first bit in the stream", and
+for a ``leastSignificantBitFirst`` value with bytes most significant
+first, "Within each byte in this construction, the bits are ordered from
+low-bit first to high-bit." tcs-xtce follows XTCE and the Element
+Description first, then Yamcs where they are silent, and refuses what
+none of them defines. So every field occupies the container bits its
+location gives, numbered from the first sent, the most significant of
+each octet; its bits are taken in groups of 8 from its start, each group
+read in the bit order, and the groups combined in the byte order.
 
-* the defaults (most significant bit and byte first) give the plain
-  big-endian bit string, so nothing that worked before changes;
-* whole little-endian bytes are ordinary little-endian values, however
-  the field is aligned;
-* least significant bit and byte first together give exactly the layout
-  of C bit fields on little-endian machines, which is what documents
-  describing such structures (like the cFS headers in
-  ``tests/external``) mean.
+Neither document places the short group of a value of more than a byte
+that isn't whole bytes, unless it is big endian and most significant bit
+first, a plain bit string. Yamcs, the only implementation that defines
+one, lays such little-endian values out as C bit fields on a
+little-endian machine, numbering each octet's bits from its least
+significant end, which moves the value off the bits its location gives;
+it ignores ``bitOrder``. So the compiler refuses those values, in
+``byte_order``.
+
+Decoding a test document with every order, at sizes of 1 to 32 bits
+starting on and off byte boundaries, with Yamcs 5.14.1 and
+space_packet_parser 6.2.0 (November 2026) gives, for the values tcs-xtce
+accepts:
+
+* big endian, most significant bit first: the same values in all three;
+* little endian, most significant bit first: the same values in tcs-xtce
+  and space_packet_parser; Yamcs agrees only on whole bytes that start on
+  a byte boundary, since its C bit-field layout moves a byte or less, or
+  bytes that start off a boundary, away from the first bits in the stream
+  that the Element Description's byte order gives;
+* ``leastSignificantBitFirst``: tcs-xtce alone follows the Element
+  Description, as the other two ignore ``bitOrder``.
+
+Before 0.8.0 tcs-xtce numbered each octet's bits from the least
+significant for ``leastSignificantBitFirst`` fields, Yamcs's layout for
+little-endian ones, which made such fields with
+``leastSignificantByteFirst`` C bit fields. The Element Description's
+"first bit in the stream" rules that out.
 
 The runtimes keep the existing ``uint_order`` for the common cases and
 call the general ``uint_bits`` only for the others, so ordinary packets

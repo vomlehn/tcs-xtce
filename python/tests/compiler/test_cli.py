@@ -106,6 +106,22 @@ class InputTests(unittest.TestCase):
             self.assertEqual(status, 1)
             self.assertTrue(err.startswith("tcs-xtce: unsupported"), err)
 
+    def test_resolve_open(self):
+        # Given more than once, a later resolution winning, and named in
+        # the generated header.
+        status, out, _ = self.run_main(
+            DEMO, "-", "--lang", "python", "--resolve-open=overlap:refuse",
+            "--resolve-open", "unused-bits:check,overlap:overwrite")
+        self.assertEqual(status, 0)
+        head = out[:2000]
+        self.assertIn("--resolve-open=unused-bits:check", head)
+        self.assertNotIn("overlap", head)
+        with (contextlib.redirect_stderr(io.StringIO()) as err,
+              self.assertRaises(SystemExit)):
+            main([DEMO, "-", "--lang", "python",
+                  "--resolve-open=bit-order=ignore"])
+        self.assertIn("is not issue:resolution", err.getvalue())
+
     def test_output_is_not_a_document(self):
         # Forgetting OUTPUT must not overwrite the last document.
         with self.assertRaises(SystemExit):

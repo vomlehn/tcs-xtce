@@ -896,6 +896,12 @@ the compiler is the ``tcs-xtce`` command, run from anywhere:
    * - ``--dialect yamcs``
      - Read the documents as the ground system named does where XTCE
        leaves a meaning open, unless they say otherwise (see Dialects)
+   * - ``--resolve-open ISSUE:RESOLUTION[,...]``
+     - Resolve what XTCE leaves undefined, ambiguous or contradictory
+       another way than the default, such as
+       ``--resolve-open=bit-order:ignore,little-endian:yamcs``; it may be
+       given more than once, and a later resolution of an issue wins (see
+       `Resolving open issues: --resolve-open`_)
    * - ``--size-report``
      - Write a size report instead of code (see `Size report`_), to
        ``OUTPUT`` or standard output
@@ -1718,6 +1724,10 @@ formats the message.
    * - ``NoAlgorithm``
      - No function is registered for a custom algorithm the packet needs
        (see "Custom algorithms" under `Supported XTCE`_)
+   * - ``Unused``
+     - With ``--resolve-open unused-bits:check``, bits that no entry
+       occupies (padding, a gap a location leaves, or the bits after the
+       last entry in its byte) aren't zero
    * - ``NoSpace``
      - C/C++ only: the output buffer is smaller than the packet
 
@@ -2032,32 +2042,50 @@ Float encoding
    shows.
 
 Bit and byte order
-   ``bitOrder`` and ``byteOrder`` apply to integer and float encodings of
-   any size. A field's bits are taken in groups of 8 from its start (the
-   last group may be shorter). With ``mostSignificantBitFirst`` (the
-   default), bits are numbered from the most significant bit of each byte
-   and a group's first bit is its most significant; with
-   ``leastSignificantBitFirst``, they are numbered from the least
-   significant bit of each byte and a group's first bit is its least
-   significant. ``mostSignificantByteFirst`` (the default) makes the first
-   group the most significant, ``leastSignificantByteFirst`` the least,
-   and a byte order list (``3,2,1,0`` style, whole bytes only) gives each
-   byte's significance, 0 being the least. So
-   ``leastSignificantBitFirst`` with ``leastSignificantByteFirst`` lays
-   fields out as C bit fields do on a little-endian machine: the demo's
-   ``BitA`` and ``BitB`` are a 3-bit and a 13-bit field sharing a 16-bit
-   word. Fields that share a byte should use the same bit order, as the
-   two orders number its bits differently. String and binary encodings are
-   bytes, which have no byte order: ``leastSignificantByteFirst`` on a
-   ``UTF-16`` or ``UTF-32`` string makes it ``UTF-16LE`` or ``UTF-32LE``.
-   A ``leastSignificantBitFirst`` string or binary value is read by the
-   same rule: each of its bytes is a group of 8 bits, numbered from the
-   least significant bit of each byte of the packet, its first bit the
-   least significant, and a string's size tag is an integer in that bit
-   order. On a byte boundary that is the bytes as they are; anywhere else
-   it is what an 8-bit ``leastSignificantBitFirst`` integer there would
-   read. The demo's ``LsbBytes`` starts ``LsbName``, ``LsbBlob`` and the
-   4-bit size tag of ``LsbTagged`` 4 bits into a byte.
+   tcs-xtce follows XTCE and its CCSDS Element Description (CCSDS
+   660.1-G-2) where they say how bits are laid out, then Yamcs where
+   they are silent, and refuses what neither defines. A container's bit 0
+   is the first bit sent, the most significant of its first octet (as in
+   CCSDS 133.0-B-2, 1.6.3, and Yamcs), and a field takes the container
+   bits its location gives. Its bits are taken in groups of 8 from its
+   start, the last perhaps shorter. ``bitOrder`` says "whether the Most
+   Significant Bit (MSB) or Least Significant Bit (LSB) is the first bit
+   in the stream" of each group (CCSDS 660.1-G-2, 4.3.2.2.5.2): with
+   ``mostSignificantBitFirst``, the default, a group's first bit is its
+   most significant, and with ``leastSignificantBitFirst`` its least, so
+   an 8-bit field holding 1 on an octet boundary is the octet ``80``.
+   ``byteOrder`` orders the groups: ``mostSignificantByteFirst``, the
+   default, makes the first the most significant,
+   ``leastSignificantByteFirst`` the least, and a byte order list
+   (``3,2,1,0`` style, whole bytes only) gives each byte's significance, 0
+   being the least, the first in the list the first in the stream. As in
+   the Element Description's own example, a 24-bit
+   ``leastSignificantBitFirst`` value with the list ``2,1,0`` holding
+   ``0x010203`` is ``80 40 C0``.
+
+   Neither says how a value of more than a byte that isn't whole bytes is
+   laid out in any other order than big endian and most significant bit
+   first, and Yamcs's layout for such little-endian values (that of C bit
+   fields on a little-endian machine) moves them off the bits their
+   location gives, so tcs-xtce refuses them: a 12-bit
+   ``leastSignificantByteFirst`` value, or a 13-bit
+   ``leastSignificantBitFirst`` one, is unsupported. A value of a byte or
+   less is one group, so its byte order changes nothing; a 3-bit
+   ``leastSignificantBitFirst`` field holding 6 is sent as ``011``. Fields of either
+   bit order may share an octet, since both number its bits the same way.
+
+   Yamcs (5.14) and space_packet_parser (6.2) ignore ``bitOrder``, so they
+   read ``leastSignificantBitFirst`` fields of more than one bit
+   differently, and Yamcs reads a little-endian field that isn't whole
+   bytes starting on a byte boundary differently too (see `Where XTCE
+   is undefined, ambiguous or contradictory`_). String and binary
+   encodings are bytes: a
+   ``leastSignificantBitFirst`` string or binary value is a group of 8
+   bits per byte, first bit least significant, wherever it starts, and a
+   string's size tag is an integer in that bit order (more than a byte and
+   not whole bytes, it is refused). The demo's ``LsbBytes`` starts
+   ``LsbName``, ``LsbBlob`` and the 4-bit size tag of ``LsbTagged`` 4 bits
+   into a byte.
 
 Calibrators
    ``PolynomialCalibrator``, ``SplineCalibrator`` and
@@ -2143,11 +2171,17 @@ Strings
    Every character set of XTCE: ``UTF-8``, ``US-ASCII``, ``ISO-8859-1``,
    ``Windows-1252``, ``UTF-16``, ``UTF-16LE``, ``UTF-16BE``, ``UTF-32``,
    ``UTF-32LE`` and ``UTF-32BE``. Generated fields hold UTF-8, and
-   decoding and encoding convert. ``UTF-16`` and ``UTF-32`` are read big
-   endian unless they start with a byte order mark, and written big endian
-   without one. Decoding fails with ``InvalidString`` for bytes that aren't
-   valid in the character set (an unpaired surrogate, a byte
-   Windows-1252 leaves undefined, a byte above 127 in US-ASCII), and
+   decoding and encoding convert. XTCE's ``UTF-16`` and ``UTF-32``
+   "must be prepended with a Byte Order Mark": they are written with one,
+   big endian (or little endian, with ``leastSignificantByteFirst``), and
+   read in the byte order it gives, and decoding fails with
+   ``InvalidString`` without it. The mark counts in the string's size.
+   ``UTF-16LE`` and the other named byte orders have no mark; a
+   ``byteOrder`` that contradicts one draws a warning, as CCSDS 660.1-G-2
+   asks, and the character set's order is used. Decoding fails with
+   ``InvalidString`` for bytes that aren't valid in the character set (an
+   unpaired surrogate, a byte Windows-1252 leaves undefined, a byte above
+   127 in US-ASCII), and
    encoding for a character the character set can't hold. The supported
    layouts are:
 
@@ -2414,8 +2448,9 @@ Commands
    it, or, as Yamcs reads it, with no ``BaseContainer`` at all. The container
    may hold ``ArgumentRefEntry``, ``ArrayArgumentRefEntry``,
    ``ParameterRefEntry``, ``ArrayParameterRefEntry`` and
-   ``FixedValueEntry`` (of any size), with ``IncludeCondition`` as in
-   telemetry. Argument assignments act like ``==`` restriction criteria:
+   ``FixedValueEntry`` (of any size; as XTCE says, a value larger than
+   its size has its most significant unnecessary bits dropped, so ``A5``
+   in 4 bits is ``5``), with ``IncludeCondition`` as in telemetry. Argument assignments act like ``==`` restriction criteria:
    they fix the value when encoding and select the command when decoding.
    The ``RestrictionCriteria`` of a ``CommandContainer``'s
    ``BaseContainer`` (which XTCE gives on parameters in the command) act
@@ -2972,6 +3007,414 @@ Known limitations
   the cases described under `Generated packet types`_; otherwise set the
   field and the data to agree.
 
+
+Where XTCE is undefined, ambiguous or contradictory
+===================================================
+
+These sections are about how XTCE lays out a packet's bits, where its
+documents fall short in three ways:
+
+* **undefined**: XTCE says nothing, so a tool must choose;
+* **ambiguous**: XTCE says something that can be read more than one way,
+  and the readings give different bits;
+* **contradictory**: two statements, or the schema and the text, say
+  different things.
+
+The tools that read XTCE differ in all three. tcs-xtce follows, in order:
+
+1. the XTCE specification (OMG XTCE 1.3 and its schema) and the CCSDS
+   documents about XTCE, notably its Element Description, CCSDS
+   660.1-G-2;
+2. where those are silent, what Yamcs does;
+3. otherwise, it refuses the document.
+
+Where all of them are silent but every implementation and CCSDS's own
+conventions agree (bit 0 is the first bit sent, unused bits are zero),
+tcs-xtce follows them. The first three sections list the points and what
+tcs-xtce does; the sections after them say what other sources say or do
+about each, starting with the CCSDS documents. Quotations are from the
+XTCE 1.3 schema's annotations unless noted.
+
+Undefined
+---------
+
+1. **Where bit 0 is.** "Each container starts at bit 0", but XTCE doesn't
+   say which bit of the first octet that is. tcs-xtce: the first bit sent,
+   the most significant bit of the first octet, as CCSDS and Yamcs have
+   it.
+2. **Fields of different bit order in one octet.** tcs-xtce numbers every
+   octet's bits one way, so they may share one.
+3. ``byteOrder`` **for sizes that aren't whole bytes.** XTCE describes big
+   and little endian, and byte lists "viewed as representing memory", for
+   whole bytes. tcs-xtce: a value of a byte or less has no byte order; a
+   larger one that isn't whole bytes must be big endian and most
+   significant bit first, and is refused otherwise, as nothing places its
+   shorter group (Yamcs's layout moves it off the bits its location
+   gives).
+4. **Bit and byte order on strings and binary.** Both attributes are on
+   every encoding, but XTCE doesn't say what they mean for bytes or a
+   size tag. tcs-xtce: ``leastSignificantBitFirst`` makes each byte, and
+   the size tag, least significant bit first; ``leastSignificantByteFirst``
+   makes ``UTF-16`` and ``UTF-32`` little endian after their byte order
+   mark.
+5. **Binary values that aren't whole bytes.** XTCE allows any
+   ``SizeInBits`` but doesn't say how the bits map to bytes. tcs-xtce
+   refuses them.
+6. **The value of bits no entry occupies**: gaps, padding to a
+   container's ``SizeInBits``, and the bits that round a packet up to
+   whole octets. tcs-xtce writes zeros, as CCSDS requires and Yamcs does,
+   and doesn't check them when decoding.
+7. **Containers that don't end on an octet boundary.** XTCE doesn't say
+   whether they are padded. tcs-xtce pads at the end with zeros, as
+   CCSDS's whole octets need.
+8. **Overlapping entries.** Negative offsets "are implementation
+   dependent - these should be flagged as likely errors". tcs-xtce writes
+   entries in order, so a later one overwrites.
+9. **A value outside any container.** XTCE has no such thing;
+   tcs-dynxtce encodes one as a container holding only it, from bit 0,
+   padded with zeros to whole octets.
+10. **How a** ``FixedValueEntry`` **is ordered.** It has no encoding, so
+    no bit or byte order. tcs-xtce writes it big endian, most significant
+    bit first, and doesn't check it when decoding.
+
+Ambiguous
+---------
+
+1. **What** ``bitOrder`` **means.** XTCE: it "Describes the bit ordering of
+   the encoded value", which could mean the order bits are sent in, or
+   the order they are numbered within each octet (the layout of C bit
+   fields). The Element Description settles it: which bit "is the first
+   bit in the stream". tcs-xtce follows that, for each group of 8 bits
+   of the value.
+2. ``bitOrder`` **and** ``byteOrder`` **together.** The Element Description
+   says both "Within each byte in this construction, the bits are ordered
+   from low-bit first to high-bit" and "The bit ordering applies to the
+   entire construction", which could also mean the whole value reversed.
+   tcs-xtce takes the first, which its example shows: the bit order
+   applies within each byte.
+3. ``FixedValueEntry`` **values.** "The value provided should be in
+   network byte order", and "If the value is larger, the most significant
+   unnecessary bits are dropped", but for a size that isn't whole bytes
+   it isn't said which bits of the hexadecimal value those are. tcs-xtce
+   reads the value as a big-endian number and keeps its low
+   ``sizeInBits`` bits, so ``A5`` in 4 bits is ``5``; a value with fewer
+   bits than its size gets leading zeros.
+4. **Array and aggregate layout.** "The last dimension is assumed to be
+   the least significant", and aggregate members "are assued to be added
+   sequentially", but neither says normatively that there is no padding
+   between them. tcs-xtce packs them with none, as every implementation
+   does.
+
+Contradictory
+-------------
+
+1. **A character set's own byte order and** ``byteOrder``. ``UTF-16LE``
+   and the like have a byte order, and so may their encoding's
+   ``byteOrder``, which the Element Description says "may conflict with
+   the byteOrder attribute which should elicit at least a warning".
+   Likewise "With UTF-16, encoded bits must be prepended with a Byte Order
+   Mark", whose mark says the order too. tcs-xtce: a contrary
+   ``byteOrder`` draws a warning and the character set's order is used;
+   ``UTF-16`` and ``UTF-32`` are written with their mark, in the order
+   ``byteOrder`` gives, read in the order the mark gives, and refused
+   without one.
+2. **A container's** ``BinaryEncoding``. The schema gives it the content of
+   ``BinaryDataEncoding``, ``bitOrder`` and byte order included; the
+   Element Description says "The Container/BinaryEncoding/@bitOrder and
+   BinaryEncoding/ByteOrderList should be ignored." tcs-xtce ignores
+   them.
+3. **The form of a byte order list.** XTCE 1.1 has a ``ByteOrderList``
+   element; XTCE 1.2 and 1.3 a ``byteOrder`` attribute holding the list.
+   The Element Description says the element "has been reworked in XTCE
+   1.2 to be a text-based attribute" but its example still uses the
+   element. tcs-xtce reads the attribute, as XTCE 1.3 has it.
+4. **The character sets.** The specification's text says a string
+   encoding "specifies the bit order, the encoding (UTF-8 or UTF-16)";
+   the schema has ten character sets. tcs-xtce supports the schema's
+   ten.
+5. **A location example.** The Element Description puts a parameter "44
+   bits past the end of" a 16-bit one at bit "50 = 44 + 16" (5.3.2.2.2,
+   table 5-1). tcs-xtce does the arithmetic: 60.
+
+Resolving open issues: --resolve-open
+-------------------------------------
+
+Each point above has a default resolution, the one its entry describes,
+which follows the order at the start of this section. ``--resolve-open``
+chooses another, for instance to give the same bits as another
+implementation (each implementation's section below ends with the
+resolutions that copy it):
+
+.. code-block:: sh
+
+   python3 -m tcs_xtce --lang c \
+       --resolve-open=bit-order:ignore,little-endian:yamcs \
+       mission.xtce mission.h
+
+Its value is a comma-separated list of ``issue:resolution`` items. The
+option may be given more than once; the items add up, and a later
+resolution of an issue replaces an earlier one. An unknown issue or
+resolution is an error that lists the known ones. The generated code has
+the resolutions built in, and its header comment names those that aren't
+the defaults. The run-time codec takes the same values: in Rust,
+``Mission::read_from_with`` or ``Mission::from_documents_with`` with
+``Resolutions::parse``; in C, ``tcs_dynxtce_mission_read_resolved``; in
+Python, ``Mission(docs, resolve_open=[...])``. ``--dialect`` is separate:
+it reads constructs a ground system adds to XTCE, and sets none of these.
+
+The issues, each with its resolutions, the default first:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 18 64
+
+   * - Issue
+     - Resolution
+     - Meaning
+   * - ``bit-order``
+     - ``xtce``
+     - ``bitOrder`` says which bit of each group of 8 is sent first, as
+       the Element Description has it (ambiguous 1 and 2).
+   * -
+     - ``ignore``
+     - ``bitOrder`` changes nothing, as in Yamcs and space_packet_parser:
+       every field is most significant bit first.
+   * - ``little-endian``
+     - ``xtce``
+     - A ``leastSignificantByteFirst`` value's groups of 8 bits are sent
+       in the order the byte order gives; one of more than a byte that
+       isn't whole bytes is refused (undefined 3).
+   * -
+     - ``yamcs``
+     - Every ``leastSignificantByteFirst`` value is laid out as Yamcs
+       does, as a C bit field on a little-endian machine: its bit ``i``
+       is bit ``p + i`` of the packet, counted from the least significant
+       end of each byte. ``bitOrder`` doesn't apply to them, and they are
+       at most 64 bits.
+   * -
+     - ``spp``
+     - Every ``leastSignificantByteFirst`` value is read as
+       space_packet_parser reads it: as a big-endian bit string, then its
+       bytes, padded to whole bytes, reversed. That is ``xtce``'s layout
+       for a byte or less and for whole bytes, and otherwise gives values
+       that may need more bits than the field; space_packet_parser can't
+       encode, so encoding fails with ``OutOfRange`` for a value no bits
+       read as. ``bitOrder`` doesn't apply, and values are at most 64
+       bits.
+   * - ``byte-order-mark``
+     - ``xtce``
+     - ``UTF-16`` and ``UTF-32`` are written with a byte order mark, and
+       refused without one (contradictory 1).
+   * -
+     - ``yamcs``
+     - As Java, and so Yamcs, has them: ``UTF-16`` is written with the
+       mark ``FE FF``, ``UTF-32`` with none, both big endian whatever
+       ``byteOrder`` says, and either is read in the order a mark gives,
+       or big endian without one.
+   * -
+     - ``none``
+     - No mark is written or looked for: ``UTF-16`` is ``UTF-16BE``, or
+       ``UTF-16LE`` with ``leastSignificantByteFirst``, and so for
+       ``UTF-32``, as space_packet_parser reads them.
+   * - ``charset-byte-order``
+     - ``charset``
+     - A character set such as ``UTF-16LE`` whose byte order contradicts
+       ``byteOrder`` keeps its own, with a warning (contradictory 1).
+   * -
+     - ``byte-order``
+     - ``byteOrder`` wins, with a warning.
+   * -
+     - ``refuse``
+     - The document is refused.
+   * - ``fixed-value-short``
+     - ``pad``
+     - A ``FixedValueEntry`` whose ``binaryValue`` has fewer bits than its
+       ``sizeInBits`` gets leading zeros (ambiguous 3).
+   * -
+     - ``refuse``
+     - It is refused, as Yamcs refuses it.
+   * - ``container-size``
+     - ``pad``
+     - A command container's ``BinaryEncoding`` ``SizeInBits`` pads the
+       command to that size (undefined 6).
+   * -
+     - ``none``
+     - It doesn't, as in Yamcs, which doesn't read a container's
+       ``BinaryEncoding``.
+   * - ``unused-bits``
+     - ``ignore``
+     - Decoding doesn't look at bits that no entry occupies (undefined
+       6).
+   * -
+     - ``check``
+     - Decoding fails with ``Unused`` unless padding, gaps that locations
+       leave and the bits after the last entry in its byte are zero, as
+       CCSDS's spare bits are. Data a transform algorithm makes is not
+       checked.
+   * - ``overlap``
+     - ``overwrite``
+     - An entry placed back over bits already placed overwrites them when
+       encoding, and reads them again when decoding (undefined 8).
+   * -
+     - ``refuse``
+     - Placing an entry before the end of the one before it fails with
+       ``BadPosition``.
+
+What the CCSDS documents say
+----------------------------
+
+CCSDS 133.0-B-2, Space Packet Protocol (June 2020), defines conventions
+XTCE leaves undefined. Section 1.6.3: "The first bit in the field to be
+transmitted (i.e., the most left justified when drawing a figure) is
+defined to be 'Bit 0'", and "When the field is used to express a binary
+value (such as a counter), the Most Significant Bit (MSB) shall be the
+first transmitted bit of the field"; eight-bit words are octets, numbered
+from zero; and "By CCSDS convention, all 'spare' bits shall be
+permanently set to '0'." Section 4.1.4.3.3: "the User Data Field shall
+consist of an integral number of octets."
+
+CCSDS 660.0-B-2, XTCE Version 1.2 (February 2020), adopts OMG XTCE 1.2
+and adds nothing on these points.
+
+CCSDS 660.1-G-2, XTCE Element Description (August 2021), a Green Book, is
+the only source that explains them:
+
+* ``bitOrder`` (4.3.2.2.5.2): "The bitOrder attribute is used to specify
+  whether the Most Significant Bit (MSB) or Least Significant Bit (LSB) is
+  the first bit in the stream. The default is mostSignificantBitFirst."
+  This resolves ambiguity 1.
+* Byte order (4.3.2.2.5.4): "the first Byte element in the list
+  corresponds to the first item in the stream", with an example of a
+  24-bit ``leastSignificantBitFirst`` value whose most significant byte
+  is sent first: "Within each byte in this construction, the bits are
+  ordered from low-bit first to high-bit." and "The bit ordering applies
+  to the entire construction." (ambiguity 2). It calls the list an
+  attribute where its example uses the element (contradiction 3), and
+  says nothing of sizes that aren't whole bytes.
+* Character sets (4.3.2.2.5.5.2): "Where the byte order is applicable, it
+  may conflict with the byteOrder attribute which should elicit at least
+  a warning in any implementation." (contradiction 1). And
+  (4.3.2.4.2.7.2): "some have byte order marks or other meta data that
+  should be accounted for in the size."
+* A container's ``BinaryEncoding`` (4.3.4.7): "The
+  Container/BinaryEncoding/@bitOrder and BinaryEncoding/ByteOrderList
+  should be ignored." (contradiction 2).
+* Packing (4.3.4.8.2, 4.3.4.8.10.2.2): entries "are assumed to be
+  'packed' together based on their bit widths", "placed 'back to back'
+  without gap."
+* Its location example adds 44 and 16 to make 50 (5.3.2.2.2, table 5-1;
+  contradiction 5).
+
+It doesn't address the value of unused bits, whether strings and binary
+must be byte aligned, or which bits a ``FixedValueEntry`` drops.
+
+CCSDS 660.2-G-2, the XTCE Informational Report (February 2021), says
+nothing on these points.
+
+Yamcs
+-----
+
+Yamcs's XTCE loader and packet processing, read in its source and run on
+a test document (Yamcs 5.14.1, November 2026):
+
+* ``bitOrder`` is never read; ``leastSignificantBitFirst`` changes
+  nothing.
+* ``byteOrder`` is read only on integer and float encodings, and only as
+  ``mostSignificantByteFirst`` or ``leastSignificantByteFirst``; a byte
+  order list, in either form, is refused ("Unsupported byteOrder").
+* A little-endian field is laid out as a C bit field on a little-endian
+  machine: its bit ``i`` is bit ``p + i`` of the packet counted from the
+  least significant end of each byte. Its manual says the same, for
+  values of at most 4 bytes ("Little Endian Parameter Encoding"). Only
+  whole bytes starting on a byte boundary come out as the Element
+  Description's byte order gives.
+* A big-endian and a little-endian field that share a byte overwrite
+  each other's bits.
+* Integers are at most 64 bits; ``BCD`` and ``packedBCD`` are refused.
+  Floats are IEEE 754 of 32 or 64 bits, or MIL-STD-1750A of 32 or 48;
+  decoding a 48-bit MIL-STD-1750A value reads 64 bits.
+* Strings and binary must start on a byte boundary and be whole bytes;
+  a terminator is one byte. A string's size tag is written big endian
+  but read in whatever byte order the field before it left.
+* Contradiction 1: ``byteOrder`` is never read on strings, so the
+  character set alone decides, through Java: ``UTF-16`` is written with
+  the mark ``FE FF`` and read with or without one (big endian without);
+  ``UTF-32`` is written with no mark. Any character set name Java knows
+  is accepted (contradiction 4).
+* Contradiction 2: "BinaryEncoding not supported in the container
+  definitions" (its manual).
+* A ``FixedValueEntry`` keeps the low ``sizeInBits`` bits of its value;
+  a value with fewer bits than its size is refused. It is never checked
+  when decoding, and a telemetry container holding one fails when
+  processed.
+* A command is written into a zeroed buffer, so gaps and the bits that
+  round it up to whole octets are zero; it isn't padded to a container's
+  ``SizeInBits``.
+* ``RelativeTimeParameterType`` is skipped.
+
+To lay out and read packets as Yamcs does, give both of::
+
+   --resolve-open=bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs
+   --resolve-open=fixed-value-short:refuse,container-size:none
+
+With it, tcs-xtce gives the values Yamcs gave for every packet of
+``tests/interop`` (see `How the implementations compare`_). It doesn't
+copy Yamcs's errors (the 48-bit MIL-STD-1750A value, the byte order of a
+size tag, fields of both byte orders in one byte) or refuse what Yamcs
+refuses that tcs-xtce supports, such as integers of more than 64 bits,
+``BCD``, byte order lists and strings off a byte boundary.
+
+space_packet_parser
+-------------------
+
+LASP's space_packet_parser (6.2.0, November 2026), a Python decoder, read
+in its source and run on the same test document:
+
+* It decodes only; it can't encode packets.
+* ``bitOrder`` is ignored.
+* A ``leastSignificantByteFirst`` integer is read as a big-endian bit
+  string and its bytes reversed, padded to whole bytes. For values of a
+  byte or less, and whole bytes anywhere, that gives the same values as
+  tcs-xtce.
+* Contradiction 1: ``UTF-16`` and ``UTF-32`` need a byte order, from
+  ``byteOrder`` or the character set's name, and a byte order mark isn't
+  detected.
+
+To read packets as space_packet_parser does, give both of::
+
+   --resolve-open=bit-order:ignore,little-endian:spp,byte-order-mark:none
+   --resolve-open=charset-byte-order:byte-order
+
+With it, tcs-xtce gives the values space_packet_parser gave for every
+packet of ``tests/interop``.
+
+Other XTCE parsers
+------------------
+
+XTCE Tools (xtcetools) and OpenC3 COSMOS also read XTCE; tcs-xtce hasn't
+been compared with them.
+
+How the implementations compare
+-------------------------------
+
+A test document with every byte and bit order, at sizes of 1 to 32 bits
+starting on and off byte boundaries, decoded with all three, gives for
+the values tcs-xtce accepts:
+
+* big endian, most significant bit first: the same values from all
+  three;
+* little endian, most significant bit first: the same values from
+  tcs-xtce and space_packet_parser; Yamcs agrees only for whole bytes on
+  a byte boundary;
+* ``leastSignificantBitFirst``: tcs-xtce alone follows the Element
+  Description, since the others ignore ``bitOrder``.
+
+With the resolutions each implementation's section lists, tcs-xtce gives
+the same values as that implementation for every packet of both
+documents. The documents, packets and values are in ``tests/interop``,
+which ``python/tests/test_resolve_open.py`` checks against the generated
+Python codecs and the run-time codec; ``tests/interop/tools`` has the
+programs that ran Yamcs and space_packet_parser on them.
 
 Integers of any size
 ====================

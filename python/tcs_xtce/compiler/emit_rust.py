@@ -7,11 +7,11 @@ import math
 import textwrap
 from typing import Optional
 
-from .common import (HOOK_DOCS, doc_header, written, checks_hooks, items_hooks,
-                     terms_hooks, notes, stream_capacity, stream_doc, MATH_OPS,
-                     Ref, fast_order, field_range, flt, header_lines, inputs,
-                     int_enc, invertible, math_value, size_args, str_cap,
-                     binary_cap, stream_fn, string_spec, wire_region)
+from .common import (
+    HOOK_DOCS, check_unused, doc_header, written, checks_hooks, items_hooks,
+    terms_hooks, notes, stream_capacity, stream_doc, MATH_OPS, Ref, fast_order,
+    field_range, flt, header_lines, inputs, int_enc, invertible, math_value,
+    size_args, str_cap, binary_cap, stream_fn, string_spec, wire_region)
 from .model import (
     term_indexes, term_locals, walk, Index, AggregateEnc, AllOf, AnyOf,
     ArrayEnc, BinaryEnc, Cond, ContextCal, Criterion, DynSize, Fixed, FloatEnc,
@@ -427,8 +427,10 @@ def member_sizes(e: AggregateEnc) -> set:
 
 CHARSETS = {"UTF-8": "Utf8", "US-ASCII": "Ascii", "ISO-8859-1": "Latin1",
             "Windows-1252": "Windows1252", "UTF-16": "Utf16",
-            "UTF-16BE": "Utf16Be", "UTF-16LE": "Utf16Le", "UTF-32": "Utf32",
-            "UTF-32BE": "Utf32Be", "UTF-32LE": "Utf32Le"}
+            "UTF-16/LE": "Utf16BomLe", "UTF-16BE": "Utf16Be",
+            "UTF-16LE": "Utf16Le", "UTF-32": "Utf32", "UTF-32/LE": "Utf32BomLe",
+            "UTF-32BE": "Utf32Be", "UTF-32LE": "Utf32Le",
+            "UTF-16/J": "Utf16Java", "UTF-32/J": "Utf32Java"}
 FLOATS = {"IEEE754": "Ieee", "MILSTD_1750A": "Mil1750a", "DEC": "Dec",
           "IBM": "Ibm", "TI": "Ti"}
 
@@ -496,11 +498,13 @@ def raw_read(e, f: str) -> str:
     """
     if fast_order(e):
         return f"r.uint_order({e.bits}, {str(e.little_endian).lower()}, {f})?"
+    if e.order in ("le-yamcs", "le-spp"):
+        return f"r.uint_{e.order[3:]}({e.bits}, {f})?"
     x = (f"r.uint_bits({e.bits}, {str(e.lsb).lower()}, {byte_order(e)}, {f})?")
     return x if e.bits > 64 else f"({x} as u64)"
 
 
-def raw_write(e, raw: str) -> str:
+def raw_write(e, raw: str, f: str) -> str:
     """Writes the statement writing the raw value of an integer
     or float encoding with BitWriter ``w``.
 
@@ -508,12 +512,17 @@ def raw_write(e, raw: str) -> str:
         e:   The encoding.
         raw: The expression for the raw value: a u64, or a u128 for more
              than 64 bits.
+        f:   The field's name, as a Rust string literal, for errors.
 
     Returns:
         The statement.
     """
     if fast_order(e):
         return f"w.uint_order({e.bits}, {str(e.little_endian).lower()}, {raw});"
+    if e.order == "le-yamcs":
+        return f"w.uint_yamcs({e.bits}, {raw});"
+    if e.order == "le-spp":
+        return f"w.uint_spp({e.bits}, {raw}, {f})?;"
     wide = raw if e.bits > 64 else f"{raw} as u128"
     return (f"w.uint_bits({e.bits}, {str(e.lsb).lower()}, {byte_order(e)}, "
             f"{wide});")
@@ -737,7 +746,7 @@ def f64_int_write(vt: VType, y: str, f: str) -> str:
         raw = f"pk::f64_to_int({y}, {e.bits}, {enc}, {f})?"
         if e.bcd:
             raw = f"pk::bcd_encode({raw}, {e.bits}, {packed}, {f})?"
-        return raw_write(e, raw)
+        return raw_write(e, raw, f)
     raw = f"pk::f64_to_wide::<{wide_bytes(e.bits)}>({y}, {e.bits}, {enc}, {f})?"
     if e.bcd:
         raw = f"pk::wide_bcd_encode({raw}, {e.bits}, {packed}, {f})?"
@@ -1022,16 +1031,16 @@ def write_bytes_stmt(vt: VType, x: str, f: str, ref) -> str:
         if e.bcd:
             raw = (f"pk::bcd_encode({raw}, {bits}, "
                    f"{str(e.encoding == 'packedBCD').lower()}, {f})?")
-        return raw_write(e, raw)
+        return raw_write(e, raw, f)
     if isinstance(e, FloatEnc):
         if not invertible(vt):
             return f"return Err(PacketError::NotInvertible {{ field: {f} }});"
         y = uncalibrate(vt, x, f, ref.place)
         if e.fmt == "IEEE754" and e.bits in (32, 64):
-            return raw_write(e, f"pk::float_to_raw({y}, {e.bits})")
+            return raw_write(e, f"pk::float_to_raw({y}, {e.bits})", f)
         raw = (f"pk::float_encode(pk::FloatFormat::{FLOATS[e.fmt]}, {e.bits}, "
                f"{y}, {f})?")
-        return raw_write(e, raw if e.bits > 64 else f"({raw} as u64)")
+        return raw_write(e, raw if e.bits > 64 else f"({raw} as u64)", f)
     if isinstance(e, BinaryEnc) and e.rest:
         return f"pk::write_rest(w, &{x}, {e.bits // 8}, {f})?;"
     if isinstance(e, BinaryEnc) and e.embedded:
@@ -1606,7 +1615,10 @@ class RustEmitter:
         for it in items:
             if isinstance(it, Seek):
                 off = offset(it, self.read_ref, rstr(where))
-                if it.from_start is None:
+                if it.from_start is None and it.ahead:
+                    self.line(f"r.seek_ahead(r.position(), {off}, "
+                              f"{rstr(where)})?;", depth)
+                elif it.from_start is None:
                     self.line(f"r.skip({off}, {rstr(where)})?;", depth)
                 else:
                     seek = "seek_ahead" if it.ahead else "seek"
@@ -1706,7 +1718,10 @@ class RustEmitter:
         for it in items:
             if isinstance(it, Seek):
                 off = offset(it, self.write_ref(n, names), rstr(where))
-                if it.from_start is None:
+                if it.from_start is None and it.ahead:
+                    self.line(f"w.seek_ahead(w.position(), {off}, "
+                              f"{rstr(where)})?;", depth)
+                elif it.from_start is None:
                     self.line(f"w.skip({off}, {rstr(where)})?;", depth)
                 else:
                     seek = "seek_ahead" if it.ahead else "seek"
@@ -2037,6 +2052,8 @@ class RustEmitter:
         else:
             self.transform_buffers(n.chain(), 2)
             self.line("let mut r = BitReader::new(data);", 2)
+            if check_unused(self.m):
+                self.line("r.set_check_unused(true);", 2)
         for i, node in enumerate(n.chain()):
             for c in node.criteria:
                 self.line(f"if !({term(c, lambda lc: f'v{lc.id}')}) {{", 2)
@@ -2046,7 +2063,7 @@ class RustEmitter:
                 self.line("}", 2)
             self.read_items(node.items, 2, node.key)
         self.finish(n, 2)
-        used = "0" if empty else "r.used()"
+        used = "0" if empty else self.used(n)
         self.line(f"Ok(({self.construct(n)}, {used}))", 2)
         self.line("}", 1)
         self.line()
@@ -2436,6 +2453,8 @@ class RustEmitter:
         self.need_hooks(items_hooks(k.root.items), 2)
         self.transform_buffers([k.root] + k.root.descendants(), 2)
         self.line("let mut r = BitReader::new(data);", 2)
+        if check_unused(self.m):
+            self.line("r.set_check_unused(true);", 2)
         self.read_items(k.root.items, 2, k.root.key)
         self.dispatch(k, k.root, 2)
         self.line("}", 1)
@@ -2532,6 +2551,20 @@ class RustEmitter:
             self.line("}", 1)
             self.line("}")
 
+    def used(self, n: Node) -> str:
+        """Writes the expression for the bytes a decoded packet took.
+
+        Args:
+            n: The packet's node.
+
+        Returns:
+            The expression, which checks the bits after its last entry
+            with ``--resolve-open unused-bits:check``.
+        """
+        if check_unused(self.m):
+            return f"r.used_checked({rstr(n.key)})?"
+        return "r.used()"
+
     def dispatch(self, k: Kind, n: Node, depth: int) -> None:
         """Writes the statements that decode a container's
         children, picking the first whose criteria match, recursively.
@@ -2559,7 +2592,7 @@ class RustEmitter:
             self.need_hooks(checks_hooks(n.checks), depth)
             self.finish(n, depth)
             self.line(f"return Ok((Self::{n.ident}({self.construct(n)}), "
-                      "r.used()));", depth)
+                      f"{self.used(n)}));", depth)
 
 
 def emit(mission: Mission, source: str, alloc: bool = True) -> str:

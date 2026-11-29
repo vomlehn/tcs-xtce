@@ -39,6 +39,7 @@ use tcs_xtce_model::dump::Shared;
 use tcs_xtce_model::model::{
     Count, Encoding, Error as ModelError, Key, Node, Step, Stream, VType,
 };
+pub use tcs_xtce_model::resolve::Resolutions;
 
 /// The number of the next mission made, so that a handle names the
 /// mission that gave it out.
@@ -585,6 +586,34 @@ impl Mission {
         I: IntoIterator<Item = R>,
         R: std::io::Read,
     {
+        Self::read_from_with(readers, &Resolutions::default())
+    }
+
+    /// Reads and resolves a mission from its documents, resolving what
+    /// XTCE leaves open as `--resolve-open` does.
+    ///
+    /// # Arguments
+    ///
+    /// * `readers` - Each document, as anything that reads its text, in the
+    ///               order the mission's documents build on one another.
+    /// * `resolve` - How to resolve what XTCE leaves undefined, ambiguous or
+    ///               contradictory.
+    ///
+    /// # Returns
+    ///
+    /// The mission.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::read_from`]'s.
+    pub fn read_from_with<I, R>(
+        readers: I,
+        resolve: &Resolutions,
+    ) -> Result<Mission, Error>
+    where
+        I: IntoIterator<Item = R>,
+        R: std::io::Read,
+    {
         let mut docs = Vec::new();
         for (i, r) in readers.into_iter().enumerate() {
             let mut d = Document::new(SpaceSystemType::default());
@@ -594,7 +623,7 @@ impl Mission {
             })?;
             docs.push(d);
         }
-        Self::from_documents(&docs)
+        Self::from_documents_with(&docs, None, resolve)
     }
 
     /// Resolves a mission from documents already read. The mission keeps
@@ -636,6 +665,33 @@ impl Mission {
         docs: &[Document],
         dialect: Option<&str>,
     ) -> Result<Mission, Error> {
+        Self::from_documents_with(docs, dialect, &Resolutions::default())
+    }
+
+    /// Resolves a mission from documents already read, in a dialect of
+    /// XTCE, resolving what XTCE leaves open as `--resolve-open` does.
+    ///
+    /// # Arguments
+    ///
+    /// * `docs`    - The documents, in the order they build on one another.
+    /// * `dialect` - The dialect they follow, such as `yamcs`, when they don't
+    ///               say; `None` for none.
+    /// * `resolve` - How to resolve what XTCE leaves undefined, ambiguous or
+    ///               contradictory; [`Resolutions::parse`] reads it from
+    ///               `--resolve-open` values.
+    ///
+    /// # Returns
+    ///
+    /// The mission.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::from_documents`]'s.
+    pub fn from_documents_with(
+        docs: &[Document],
+        dialect: Option<&str>,
+        resolve: &Resolutions,
+    ) -> Result<Mission, Error> {
         let roots: Vec<&SpaceSystemType> =
             docs.iter().map(|d| &d.root).collect();
         let mut spaces = vec![Key::new()];
@@ -644,6 +700,7 @@ impl Mission {
         }
         let digest = Self::digest_of(docs)?;
         let mut c = Compiler::new(roots, false, dialect)?;
+        c.resolve = resolve.clone();
         let model = c.compile()?;
         let monitored = alarms::Monitored::new(&model.monitored);
         let patterns = streams::Patterns::new(&model.streams);
@@ -778,6 +835,7 @@ impl Mission {
         let all: Vec<_> = c.nodes.iter().map(|(_, n)| n.clone()).collect();
         let mut plan =
             interp::Plan::new(all.iter(), (c.ids + 1) as usize, &c.hook_order);
+        plan.check_unused = c.resolve.get("unused-bits") == "check";
         let mut hooks: Vec<(String, String, String)> = c
             .hook_order
             .iter()
