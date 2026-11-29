@@ -618,6 +618,81 @@ pub fn literal(vt: &VType, text: &str, raw: bool, where_: &str) -> Result<Lit> {
 /// there, its type and its name for messages.
 pub type Found = (Shared<Local>, Vec<PathStep>, Rc<VType>, String);
 
+/// Compares a value with an enumeration label that stands for more than
+/// one raw value: equal to it is equal to any of them, and unequal to it
+/// is unequal to all of them.
+///
+/// # Arguments
+///
+/// * `local`  - The value compared.
+/// * `op`     - `==` or `!=`.
+/// * `spans`  - The (first, last) raw values of each of the label's
+///              entries.
+/// * `text`   - The comparison as written.
+/// * `member` - The path to the part of the value compared.
+/// * `target` - The type of that part, or `None` for the whole value.
+///
+/// # Returns
+///
+/// The terms.
+fn label_term(
+    local: &Shared<Local>,
+    op: &str,
+    spans: &[(i64, i64)],
+    text: &str,
+    member: &[PathStep],
+    target: Option<Rc<VType>>,
+) -> Term {
+    let crit = |o: &str, v: i64| {
+        Term::Criterion(Shared::new(Criterion {
+            local: local.clone(),
+            op: o.into(),
+            value: Some(Lit::Int(v.into())),
+            text: text.into(),
+            path: member.to_vec(),
+            target: target.clone(),
+            other: None,
+            other_path: Vec::new(),
+            other_target: None,
+        }))
+    };
+    let all = |terms| {
+        Term::AllOf(Shared::new(AllOf {
+            terms,
+            text: text.into(),
+        }))
+    };
+    let any = |terms| {
+        Term::AnyOf(Shared::new(AnyOf {
+            terms,
+            text: text.into(),
+        }))
+    };
+    if op == "==" {
+        any(spans
+            .iter()
+            .map(|&(lo, hi)| {
+                if lo == hi {
+                    crit("==", lo)
+                } else {
+                    all(vec![crit(">=", lo), crit("<=", hi)])
+                }
+            })
+            .collect())
+    } else {
+        all(spans
+            .iter()
+            .map(|&(lo, hi)| {
+                if lo == hi {
+                    crit("!=", lo)
+                } else {
+                    any(vec![crit("<", lo), crit(">", hi)])
+                }
+            })
+            .collect())
+    }
+}
+
 impl Compiler<'_> {
     /// Compiles a RestrictionCriteria, IncludeCondition or DiscreteLookup.
     ///
@@ -958,13 +1033,15 @@ impl Compiler<'_> {
     ///
     /// # Returns
     ///
-    /// The Criterion.
+    /// The Criterion; for an enumeration label that stands for more than
+    /// one raw value, terms holding for each of them.
     ///
     /// # Errors
     ///
     /// Unsupported, if the operator doesn't fit the values, a value
-    /// compared with another has an IncludeCondition, or the comparison
-    /// is raw where it can't be.
+    /// compared with another has an IncludeCondition, the comparison is
+    /// raw where it can't be, or it orders a label of more than one raw
+    /// value.
     #[allow(clippy::too_many_arguments)]
     pub fn comparison(
         &self,
@@ -1049,11 +1126,31 @@ impl Compiler<'_> {
         }
         let text = text.expect("a value to compare with");
         let value = literal(&vt, text, raw, where_)?;
+        let ctext = format!("{pkey} {op} {text}");
+        let spans: Vec<(i64, i64)> = if vt.kind == "enum" && !raw {
+            vt.labels
+                .iter()
+                .filter(|l| l.label == text.trim())
+                .map(|l| (l.value, l.max_value))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if spans.len() > 1 || spans.first().is_some_and(|(lo, hi)| lo != hi) {
+            if op != "==" && op != "!=" {
+                return unsupported(format!(
+                    "{where_}: {op} with label {} of {pkey}, which stands \
+                     for more than one raw value",
+                    repr(text)
+                ));
+            }
+            return Ok(label_term(&local, op, &spans, &ctext, &member, target));
+        }
         Ok(Term::Criterion(Shared::new(Criterion {
             local,
             op: op.into(),
             value: Some(value),
-            text: format!("{pkey} {op} {text}"),
+            text: ctext,
             path: member,
             target,
             other: None,

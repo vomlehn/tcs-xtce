@@ -1394,7 +1394,12 @@ doesn't list survive decoding and re-encoding:
   even when it isn't listed.
 
 A range entry (``maxValue``) gives one label to all values in the range.
-The constant uses the range's first value.
+The constant uses the range's first value. A label may also be given
+by several entries. A comparison with a label, in any criterion, holds
+for every raw value the label stands for, and an ``EnumerationAlarm``
+on a label covers all of them. Ordering such a label (``<``, ``>=``,
+...) is not supported, as XTCE doesn't say how labels order; a label
+of one value orders by it.
 
 On an integer encoding of more than 64 bits, an enumeration holds the
 type a wide integer of that encoding would have instead of the 64-bit

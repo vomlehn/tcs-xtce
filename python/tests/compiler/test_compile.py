@@ -15,9 +15,9 @@ from tcs_xtce.compiler import emit_c  # noqa: E402
 from tcs_xtce.compiler.compile import (  # noqa: E402
     compile_document, compile_documents, item_bits, member_path, value_range)
 from tcs_xtce.compiler.model import (  # noqa: E402
-    MAX_FIELD_BITS, AnyOf, Cond, ContextCal, Fill, Fixed, Index, MathOp, Pad,
-    Cycle, Require, Seek, Segment, Spline, TailSeek, Unsupported, Value, walk,
-    LengthEnd, Transform, Verify, XformEnc)
+    MAX_FIELD_BITS, AnyOf, Cond, Criterion, ContextCal, Fill, Fixed, Index,
+    MathOp, Pad, Cycle, Require, Seek, Segment, Spline, TailSeek, Unsupported,
+    Value, walk, LengthEnd, Transform, Verify, XformEnc)
 
 NS = "http://www.omg.org/spec/XTCE/20250214"
 
@@ -2473,6 +2473,98 @@ class CommandContainerTests(unittest.TestCase):
                           if isinstance(it, Require)], ["Op = 4", "Late = 9"])
         self.assertEqual(sorted((lc.name, v) for lc, v in wrap.fixed.items()),
                          [("Late", 9), ("Op", 4)])
+
+
+def labelled(entry: str, alarm: str = "") -> str:
+    """Builds a mission whose enumeration M has ON for raw 1 to 5 and OFF
+    for raw 0 and 9, and whose container P holds M, then X with an
+    IncludeCondition on M.
+
+    Args:
+        entry: The IncludeCondition's Comparison attributes.
+        alarm: The XML of M's type's alarm.
+
+    Returns:
+        The mission.
+    """
+    return mission(tm=f"""
+        <ParameterTypeSet>
+          <EnumeratedParameterType name="E">
+            <IntegerDataEncoding sizeInBits="8"/>
+            <EnumerationList>
+              <Enumeration value="0" label="OFF"/>
+              <Enumeration value="1" maxValue="5" label="ON"/>
+              <Enumeration value="9" label="OFF"/>
+            </EnumerationList>
+            {alarm}
+          </EnumeratedParameterType>
+          <IntegerParameterType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/>
+          </IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="M" parameterTypeRef="E"/>
+          <Parameter name="X" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet><SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="M"/>
+          <ParameterRefEntry parameterRef="X"><IncludeCondition>
+            <Comparison parameterRef="M" {entry}/>
+          </IncludeCondition></ParameterRefEntry>
+        </EntryList></SequenceContainer></ContainerSet>""")
+
+
+class EnumLabelTests(unittest.TestCase):
+    """A label stands for every raw value its entries give."""
+
+    def term(self, entry: str):
+        """Compiles the IncludeCondition of ``labelled``.
+
+        Args:
+            entry: The Comparison's attributes.
+
+        Returns:
+            Its one term.
+        """
+        p = compile_xml(labelled(entry)).nodes[0]
+        cond = next(it for it in p.items if isinstance(it, Cond))
+        self.assertEqual(len(cond.criteria), 1)
+        return cond.criteria[0]
+
+    @staticmethod
+    def spans(t) -> list:
+        """Describes a term as nested (op, value) pairs.
+
+        Args:
+            t: The term.
+
+        Returns:
+            Its description.
+        """
+        if isinstance(t, Criterion):
+            return (t.op, t.value)
+        return (type(t).__name__, [EnumLabelTests.spans(x) for x in t.terms])
+
+    def test_a_comparison_with_a_label_holds_for_all_its_values(self):
+        self.assertEqual(self.spans(self.term('value="ON"')),
+                         ("AnyOf", [("AllOf", [(">=", 1), ("<=", 5)])]))
+        self.assertEqual(self.spans(self.term('value="OFF"')),
+                         ("AnyOf", [("==", 0), ("==", 9)]))
+        self.assertEqual(
+            self.spans(self.term('comparisonOperator="!=" value="ON"')),
+            ("AllOf", [("AnyOf", [("<", 1), (">", 5)])]))
+        with self.assertRaises(Unsupported) as cm:
+            self.term('comparisonOperator="&lt;" value="ON"')
+        self.assertIn("< with label 'ON' of /Sat/M, which stands for more than "
+                      "one raw value", str(cm.exception))
+
+    def test_an_alarm_on_a_label_covers_all_its_values(self):
+        alarm = ('<DefaultAlarm><EnumerationAlarmList><EnumerationAlarm '
+                 'alarmLevel="warning" enumerationLabel="OFF"/>'
+                 '</EnumerationAlarmList></DefaultAlarm>')
+        p = compile_xml(labelled('value="ON"', alarm)).nodes[0]
+        vt = p.fields[0][1].vtype
+        self.assertEqual(vt.alarm.default.labels, [(0, 0, 2), (9, 9, 2)])
 
 
 class ChildOrderTests(unittest.TestCase):

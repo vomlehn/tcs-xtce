@@ -427,18 +427,26 @@ impl Compiler<'_> {
             d.default = level_of(l);
         }
         for ea in a.enum_list.iter().flat_map(|l| l.enumeration_alarm.iter()) {
-            let Some(lab) = vt
+            // A label may stand for several raw values: the alarm is on
+            // each.
+            let labs: Vec<_> = vt
                 .labels
                 .iter()
-                .find(|lab| lab.label == ea.enumeration_label)
-            else {
+                .filter(|lab| lab.label == ea.enumeration_label)
+                .collect();
+            if labs.is_empty() {
                 return unsupported(format!(
                     "{where_}: an alarm on unknown label {}",
                     repr(&ea.enumeration_label)
                 ));
-            };
-            d.labels
-                .push((lab.value, lab.max_value, level_of(ea.alarm_level)));
+            }
+            for lab in labs {
+                d.labels.push((
+                    lab.value,
+                    lab.max_value,
+                    level_of(ea.alarm_level),
+                ));
+            }
         }
         for sa in a.string_list.iter().flat_map(|l| l.string_alarm.iter()) {
             d.patterns.push((

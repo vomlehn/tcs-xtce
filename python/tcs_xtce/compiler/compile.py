@@ -17,7 +17,7 @@ import dataclasses
 import keyword
 import math
 import re
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
 
 from .resolve import Resolutions
 from .common import (checks_hooks, code_unit, encode_text, fast_order,
@@ -1033,13 +1033,15 @@ class Compiler:
             d.default = LEVELS.index(a.default_alarm_level.value)
         el = getattr(a, "enumeration_alarm_list", None)
         for ea in el.enumeration_alarm if el is not None else []:
-            lab = next((lab for lab in vt.labels
-                        if lab.label == ea.enumeration_label), None)
-            if lab is None:
+            # A label may stand for several raw values: the alarm is on
+            # each.
+            labs = [lab for lab in vt.labels
+                    if lab.label == ea.enumeration_label]
+            if not labs:
                 raise Unsupported(f"{where}: an alarm on unknown label "
                                   f"{ea.enumeration_label!r}")
-            d.labels.append((lab.value, lab.max_value,
-                             LEVELS.index(ea.alarm_level.value)))
+            d.labels += [(lab.value, lab.max_value,
+                          LEVELS.index(ea.alarm_level.value)) for lab in labs]
         sl = getattr(a, "string_alarm_list", None)
         for sa in sl.string_alarm if sl is not None else []:
             d.patterns.append((compile_pattern(sa.match_pattern),
@@ -4340,12 +4342,14 @@ class Compiler:
                      with, or None.
 
         Returns:
-            The Criterion.
+            The Criterion; for an enumeration label that stands for more
+            than one raw value, terms holding for each of them.
 
         Raises:
             Unsupported: The operator doesn't fit the values, a value
-                         compared with another has an IncludeCondition, or
-                         the comparison is raw where it can't be.
+                         compared with another has an IncludeCondition,
+                         the comparison is raw where it can't be, or it
+                         orders a label of more than one raw value.
         """
         local, member, vt, pkey = self.value_ref(kind, ref, path, scope, where,
                                                  arg_key)
@@ -4378,8 +4382,17 @@ class Compiler:
             raise Unsupported(f"{where}: raw comparison on {vt.kind} parameter "
                               f"{pkey}")
         value = self.literal(vt, text, raw, where)
-        return Criterion(local, op, value, f"{pkey} {op} {text}", member,
-                         target)
+        ctext = f"{pkey} {op} {text}"
+        spans = ([(lab.value, lab.max_value) for lab in vt.labels
+                  if lab.label == text.strip()] if vt.kind == "enum" and not raw
+                 else [])
+        if spans and spans != [(value, value)]:
+            if op not in ("==", "!="):
+                raise Unsupported(f"{where}: {op} with label {text!r} of "
+                                  f"{pkey}, which stands for more than one raw "
+                                  "value")
+            return label_term(local, op, spans, ctext, member, target)
+        return Criterion(local, op, value, ctext, member, target)
 
     # -- commands --
 
@@ -6048,6 +6061,36 @@ def check_bounds(t, where: str) -> None:
         for i, r in enumerate(multi.range if multi is not None else []):
             both_bounds(r, f"range {i + 1} of {owner}'s AlarmMultiRanges",
                         where)
+
+
+def label_term(local: Local, op: str, spans: list, text: str, member: tuple,
+               target) -> Union[AnyOf, AllOf]:
+    """Compares a value with an enumeration label that stands for more
+    than one raw value: equal to it is equal to any of them, and unequal
+    to it is unequal to all of them.
+
+    Args:
+        local:  The value compared.
+        op:     ``==`` or ``!=``.
+        spans:  The (first, last) raw values of each of the label's
+                entries.
+        text:   The comparison as written.
+        member: The path to the part of the value compared.
+        target: The type of that part, or None for the whole value.
+
+    Returns:
+        The terms.
+    """
+    def crit(o: str, v: int) -> Criterion:
+        return Criterion(local, o, v, text, member, target)
+
+    if op == "==":
+        return AnyOf([crit("==", lo) if lo == hi
+                      else AllOf([crit(">=", lo), crit("<=", hi)], text)
+                      for lo, hi in spans], text)
+    return AllOf([crit("!=", lo) if lo == hi
+                  else AnyOf([crit("<", lo), crit(">", hi)], text)
+                  for lo, hi in spans], text)
 
 
 def range_bands(ranges, unit: float) -> list[Band]:

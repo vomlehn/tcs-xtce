@@ -1853,7 +1853,12 @@ property. <tt class="docutils literal">tcsxtce.packet.enum_value(ModeType, 20)</
 even when it isn't listed.</li>
 </ul>
 <p>A range entry (<tt class="docutils literal">maxValue</tt>) gives one label to all values in the range.
-The constant uses the range's first value.</p>
+The constant uses the range's first value. A label may also be given
+by several entries. A comparison with a label, in any criterion, holds
+for every raw value the label stands for, and an <tt class="docutils literal">EnumerationAlarm</tt>
+on a label covers all of them. Ordering such a label (<tt class="docutils literal">&lt;</tt>, <tt class="docutils literal">&gt;=</tt>,
+...) is not supported, as XTCE doesn't say how labels order; a label
+of one value orders by it.</p>
 <p>On an integer encoding of more than 64 bits, an enumeration holds the
 type a wide integer of that encoding would have instead of the 64-bit
 one: the demo's 136-bit <tt class="docutils literal">WideHugeType</tt> is

@@ -87,6 +87,61 @@ fn a_raw_valid_range_set_is_not_applied_calibrated() {
     assert_eq!(store.set(x, Datum::Int(50)), Ok(()));
 }
 
+/// A container P holding an enumeration M, whose label ON is raw 1 to 5
+/// and OFF raw 0 and 9, with OFF a warning; then X when M is ON.
+const LABELLED: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <EnumeratedParameterType name="E">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="OFF"/>
+          <Enumeration value="1" maxValue="5" label="ON"/>
+          <Enumeration value="9" label="OFF"/>
+        </EnumerationList>
+        <DefaultAlarm><EnumerationAlarmList>
+          <EnumerationAlarm alarmLevel="warning" enumerationLabel="OFF"/>
+        </EnumerationAlarmList></DefaultAlarm>
+      </EnumeratedParameterType>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="M" parameterTypeRef="E"/>
+      <Parameter name="X" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet><SequenceContainer name="P"><EntryList>
+      <ParameterRefEntry parameterRef="M"/>
+      <ParameterRefEntry parameterRef="X"><IncludeCondition>
+        <Comparison parameterRef="M" value="ON"/>
+      </IncludeCondition></ParameterRefEntry>
+    </EntryList></SequenceContainer></ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>"#;
+
+#[test]
+fn a_label_stands_for_all_its_raw_values() {
+    let m = read(LABELLED);
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let mut scratch = m.scratch();
+    let mut store = m.store();
+    // Raw 3 is ON, so X is there.
+    m.unpack(p, &[3, 7], &mut scratch).unwrap();
+    store.commit(&scratch).unwrap();
+    assert_eq!(store.get(x), Some(Datum::Int(7)));
+    // Raw 9 is OFF, which is a warning, as raw 0 is.
+    for raw in [0, 9] {
+        m.unpack(p, &[raw], &mut scratch).unwrap();
+        let mut levels = Vec::new();
+        m.alarms(&scratch, |n, l| levels.push(format!("{n}={l:?}")))
+            .unwrap();
+        assert_eq!(levels, ["m=Some(Warning)"], "raw {raw}");
+    }
+}
+
 /// Gives why a mission can't be read, or what of it isn't supported.
 ///
 /// # Arguments
