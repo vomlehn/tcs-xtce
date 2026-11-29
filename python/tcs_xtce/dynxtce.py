@@ -46,9 +46,10 @@ Deframer = _dynxtce.Deframer
 Space = _dynxtce.Space
 Node = _dynxtce.Node
 Slot = _dynxtce.Slot
+Type = _dynxtce.Type
 PacketError = _dynxtce.PacketError
 UnsupportedError = _dynxtce.UnsupportedError
 SetError = _dynxtce.SetError
 
 __all__ = ["Deframer", "Mission", "Monitor", "Node", "PacketError", "Scratch",
-           "SetError", "Slot", "Space", "Store", "UnsupportedError"]
+           "SetError", "Slot", "Space", "Store", "Type", "UnsupportedError"]

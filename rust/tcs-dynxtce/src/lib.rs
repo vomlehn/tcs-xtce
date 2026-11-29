@@ -200,15 +200,37 @@ impl Slots {
     }
 }
 
+/// A type of a mission: one of the types its slots have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TypeId {
+    /// The mission's number.
+    mission: u64,
+    /// The type's place in the mission's list.
+    index: usize,
+}
+
 /// The type of a slot: what a program needs to check a value before it
 /// gives one.
 #[derive(Debug, Clone)]
 pub struct Type {
+    /// Its handle.
+    id: TypeId,
     /// The model's type.
     vt: Rc<VType>,
 }
 
 impl Type {
+    /// Gives the type's handle, which stands for it as a number, as
+    /// [`Mission::type_raw`] gives it, and finds it again with
+    /// [`Mission::type_of`].
+    ///
+    /// # Returns
+    ///
+    /// The handle.
+    pub fn id(&self) -> TypeId {
+        self.id
+    }
+
     /// Gives the kind of value.
     ///
     /// # Returns
@@ -339,6 +361,10 @@ pub struct Mission {
     slot_raw_templates: Vec<interp::Val>,
     /// Each slot's type.
     slot_types: std::rc::Rc<Vec<Rc<VType>>>,
+    /// The distinct types of the slots, which a `TypeId` indexes.
+    types: Vec<Rc<VType>>,
+    /// Each slot's place in `types`.
+    slot_type_index: Vec<usize>,
     /// The most bytes each string or binary slot holds.
     slot_caps: std::rc::Rc<Vec<usize>>,
     /// Each algorithm whose function the application supplies: its
@@ -773,6 +799,17 @@ impl Mission {
                 _ => 0,
             })
             .collect();
+        let mut types: Vec<Rc<VType>> = Vec::new();
+        let mut type_index = std::collections::HashMap::new();
+        let slot_type_index = slot_types
+            .iter()
+            .map(|t| {
+                *type_index.entry(Rc::as_ptr(t)).or_insert_with(|| {
+                    types.push(t.clone());
+                    types.len() - 1
+                })
+            })
+            .collect();
         let id = NEXT_MISSION.fetch_add(1, Ordering::Relaxed);
         // Those the documents give no maximum size: the maximum field size
         // bounds them instead.
@@ -805,6 +842,8 @@ impl Mission {
             slot_raw_types: Rc::new(slot_raw_types),
             slot_raw_templates,
             slot_types: Rc::new(slot_types),
+            types,
+            slot_type_index,
             slot_caps: Rc::new(slot_caps),
             owner_slots,
             whole_by_id: std::collections::HashMap::new(),
@@ -1638,8 +1677,30 @@ impl Mission {
     /// If the handle is another mission's.
     pub fn slot_type(&self, slot: SlotId) -> Type {
         assert_eq!(slot.mission, self.id, "a SlotId of another mission");
+        self.type_of(TypeId {
+            mission: self.id,
+            index: self.slot_type_index[slot.index],
+        })
+    }
+
+    /// Gives the type a handle stands for.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty` - Its handle, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn type_of(&self, ty: TypeId) -> Type {
+        assert_eq!(ty.mission, self.id, "a TypeId of another mission");
         Type {
-            vt: self.slots[slot.index].vt.clone(),
+            id: ty,
+            vt: self.types[ty.index].clone(),
         }
     }
 
@@ -1737,6 +1798,19 @@ impl Mission {
         (h.mission, h.first, h.count)
     }
 
+    /// Gives a handle as numbers (see [`Mission::space_system_raw`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The handle.
+    ///
+    /// # Returns
+    ///
+    /// Its mission's number and its place.
+    pub fn type_raw(h: TypeId) -> (u64, usize) {
+        (h.mission, h.index)
+    }
+
     /// Makes a handle of this mission from numbers, checking them.
     ///
     /// # Arguments
@@ -1784,6 +1858,21 @@ impl Mission {
     pub fn slot_from_raw(&self, mission: u64, index: usize) -> Option<SlotId> {
         (mission == self.id && index < self.slots.len())
             .then_some(SlotId { mission, index })
+    }
+
+    /// Makes a handle of this mission from numbers, checking them.
+    ///
+    /// # Arguments
+    ///
+    /// * `mission` - Its mission's number.
+    /// * `index`   - Its place.
+    ///
+    /// # Returns
+    ///
+    /// The handle, or `None` if the numbers aren't one of this mission's.
+    pub fn type_from_raw(&self, mission: u64, index: usize) -> Option<TypeId> {
+        (mission == self.id && index < self.types.len())
+            .then_some(TypeId { mission, index })
     }
 
     /// Makes a run of this mission's slots from numbers, checking them.

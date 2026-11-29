@@ -163,3 +163,28 @@ fn slots_of_no_maximum_size_are_listed() {
         assert!(k == "string" || k == "binary", "{k}");
     }
 }
+
+#[test]
+fn types_have_handles_that_slots_of_one_type_share() {
+    let m = demo();
+    let probes = m.parameter_slots(m.top(), "/Demo/Probes").unwrap();
+    let a = m.slot_type(probes.get(4).unwrap());
+    let b = m.slot_type(probes.get(5).unwrap());
+    assert_eq!(
+        m.path_of_slot(probes.get(5).unwrap()),
+        "/Demo/Probes[1].Gains[1]"
+    );
+    // Elements of one array have one type, and one handle.
+    assert_eq!(a.id(), b.id());
+    assert_eq!(m.type_of(a.id()).kind(), a.kind());
+    let seq = m.slot_type(m.parameter(m.top(), "/Demo/SeqCount").unwrap());
+    let mode = m.slot_type(m.parameter(m.top(), "/Demo/Mode").unwrap());
+    assert_ne!(seq.id(), mode.id());
+    assert_eq!(mode.kind(), "enum");
+    assert_eq!(m.type_of(mode.id()).labels(), mode.labels());
+    // A handle goes to numbers and back, for this mission only.
+    let (mission, index) = Mission::type_raw(mode.id());
+    assert_eq!(m.type_from_raw(mission, index), Some(mode.id()));
+    assert_eq!(demo().type_from_raw(mission, index), None);
+    assert_eq!(m.type_from_raw(mission, usize::MAX), None);
+}

@@ -134,6 +134,16 @@ pub struct Slot {
     index: usize,
 }
 
+/// A type of a mission: one of the types its slots have.
+#[pyclass(frozen, eq, hash, module = "tcs_xtce.dynxtce")]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Type {
+    /// The mission's number.
+    mission: u64,
+    /// Its place in the mission's list.
+    index: usize,
+}
+
 /// Gives a SpaceSystem's Python handle.
 ///
 /// # Arguments
@@ -244,6 +254,35 @@ impl Mission {
         self.m
             .slot_from_raw(h.mission, h.index)
             .ok_or_else(|| PyValueError::new_err(FOREIGN))
+    }
+
+    /// Gives the type of a slot, or the type a handle stands for.
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - A `Slot` or a `Type`.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's handle; `TypeError`, for
+    /// anything else.
+    fn type_of(&self, h: &Bound<'_, PyAny>) -> PyResult<xd::Type> {
+        if let Ok(s) = h.cast::<Slot>() {
+            return Ok(self.m.slot_type(self.slot(s.get())?));
+        }
+        if let Ok(t) = h.cast::<Type>() {
+            let t = t.get();
+            return self
+                .m
+                .type_from_raw(t.mission, t.index)
+                .map(|t| self.m.type_of(t))
+                .ok_or_else(|| PyValueError::new_err(FOREIGN));
+        }
+        Err(PyTypeError::new_err("a Slot or Type"))
     }
 
     /// Gives a run of slots as a list.
@@ -790,11 +829,30 @@ impl Mission {
         Err(PyTypeError::new_err("a Space, Node or Slot"))
     }
 
-    /// Gives the kind of a slot's type.
+    /// Gives the type of a slot.
     ///
     /// # Arguments
     ///
     /// * `slot` - The slot.
+    ///
+    /// # Returns
+    ///
+    /// Its type, the same handle for every slot of that type.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's slot.
+    fn slot_type(&self, slot: &Slot) -> PyResult<Type> {
+        let id = self.m.slot_type(self.slot(slot)?).id();
+        let (mission, index) = xd::Mission::type_raw(id);
+        Ok(Type { mission, index })
+    }
+
+    /// Gives the kind of a type, or of a slot's type.
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The `Type`, or the `Slot`.
     ///
     /// # Returns
     ///
@@ -802,16 +860,16 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// `ValueError`, for another mission's slot.
-    fn kind(&self, slot: &Slot) -> PyResult<String> {
-        Ok(self.m.slot_type(self.slot(slot)?).kind().to_string())
+    /// `ValueError`, for another mission's handle.
+    fn kind(&self, h: &Bound<'_, PyAny>) -> PyResult<String> {
+        Ok(self.type_of(h)?.kind().to_string())
     }
 
-    /// Says whether a slot is a time, and which kind.
+    /// Says whether a type, or a slot's type, is a time, and which kind.
     ///
     /// # Arguments
     ///
-    /// * `slot` - The slot.
+    /// * `h` - The `Type`, or the `Slot`.
     ///
     /// # Returns
     ///
@@ -819,16 +877,16 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// `ValueError`, for another mission's slot.
-    fn time(&self, slot: &Slot) -> PyResult<Option<&'static str>> {
-        Ok(self.m.slot_type(self.slot(slot)?).time())
+    /// `ValueError`, for another mission's handle.
+    fn time(&self, h: &Bound<'_, PyAny>) -> PyResult<Option<&'static str>> {
+        Ok(self.type_of(h)?.time())
     }
 
-    /// Gives an enumeration slot's labels.
+    /// Gives an enumeration type's labels, or an enumeration slot's.
     ///
     /// # Arguments
     ///
-    /// * `slot` - The slot.
+    /// * `h` - The `Type`, or the `Slot`.
     ///
     /// # Returns
     ///
@@ -836,13 +894,51 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// `ValueError`, for another mission's slot.
-    fn labels(&self, slot: &Slot) -> PyResult<Vec<(String, i64)>> {
-        let t = self.m.slot_type(self.slot(slot)?);
+    /// `ValueError`, for another mission's handle.
+    fn labels(&self, h: &Bound<'_, PyAny>) -> PyResult<Vec<(String, i64)>> {
+        let t = self.type_of(h)?;
         Ok(t.labels()
             .into_iter()
             .map(|(l, v)| (l.to_string(), v))
             .collect())
+    }
+
+    /// Says whether a type, or a slot's type, is calibrated.
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The `Type`, or the `Slot`.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has a calibrator.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's handle.
+    fn calibrated(&self, h: &Bound<'_, PyAny>) -> PyResult<bool> {
+        Ok(self.type_of(h)?.calibrated())
+    }
+
+    /// Gives an integer type's smallest and largest valid values, or an
+    /// integer slot's.
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The `Type`, or the `Slot`.
+    ///
+    /// # Returns
+    ///
+    /// The range, or `None` if the type gives none.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's handle.
+    fn valid_range(
+        &self,
+        h: &Bound<'_, PyAny>,
+    ) -> PyResult<Option<(i64, i64)>> {
+        Ok(self.type_of(h)?.valid_range())
     }
 
     /// Says whether a container or meta-command is abstract.
@@ -1449,6 +1545,7 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     m.add_class::<Space>()?;
     m.add_class::<Node>()?;
     m.add_class::<Slot>()?;
+    m.add_class::<Type>()?;
     m.add("PacketError", py.get_type::<PacketError>())?;
     m.add("UnsupportedError", py.get_type::<UnsupportedError>())?;
     m.add("SetError", py.get_type::<SetError>())?;

@@ -628,6 +628,8 @@ static void run_interface(tcs_dynxtce_mission *m)
         tcs_dynxtce_space top = tcs_dynxtce_top(m);
         tcs_dynxtce_node root, got;
         tcs_dynxtce_slot seq, mode;
+        tcs_dynxtce_type ta, tb;
+        int safe = 0;
         tcs_dynxtce_slots probes;
         tcs_dynxtce_datum d;
         tcs_dynxtce_scratch *scratch = tcs_dynxtce_scratch_new(m);
@@ -658,6 +660,25 @@ static void run_interface(tcs_dynxtce_mission *m)
         tcs_dynxtce_path_of_slot(m, tcs_dynxtce_slots_get(probes, 4), path,
                                  sizeof path);
         check(strcmp(path, "/Demo/Probes[1].Gains[0]") == 0, path);
+        check(tcs_dynxtce_slot_type(m, tcs_dynxtce_slots_get(probes, 4), &ta)
+              == 0 && tcs_dynxtce_slot_type(m, tcs_dynxtce_slots_get(probes, 5),
+                                           &tb) == 0
+              && ta.index == tb.index, "elements of one array, one type");
+        check(tcs_dynxtce_slot_type(m, mode, &ta) == 0, "Mode's type");
+        tcs_dynxtce_type_kind(m, ta, path, sizeof path);
+        check(strcmp(path, "enum") == 0, path);
+        for (size_t i = 0; i < tcs_dynxtce_type_label_count(m, ta); i++) {
+                int64_t v = -1;
+
+                tcs_dynxtce_type_label(m, ta, i, path, sizeof path, &v);
+                if (strcmp(path, "Safe") == 0 && v == 0)
+                        safe = 1;
+        }
+        check(safe, "Mode's label Safe is 0");
+        check(!tcs_dynxtce_type_calibrated(m, ta), "Mode isn't calibrated");
+        tb.index = SIZE_MAX;
+        check(tcs_dynxtce_type_kind(m, tb, path, sizeof path) == 0
+              && tcs_dynxtce_type_label_count(m, tb) == 0, "not a type");
         check(tcs_dynxtce_store_get(m, store, seq, &d) == 0, "nothing yet");
         check(tcs_dynxtce_unpack(m, root, data, n, scratch, &got) == 0,
               "unpack");

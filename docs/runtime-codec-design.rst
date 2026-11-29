@@ -211,8 +211,11 @@ handle of the block around it, and passes the innermost handle to every
 lookup in the block.
 
 A ``SpaceSystemId`` belongs to the mission that gave it out, as a
-``NodeId`` and a ``SlotId`` do. Given to another mission, it makes a
-lookup fail with a ``LookupError``, not find the wrong thing.
+``NodeId``, a ``SlotId`` and a ``TypeId`` do. Given to another mission,
+it makes a lookup fail with a ``LookupError``, not find the wrong thing.
+A ``TypeId`` names one of the types the mission's slots have, the same
+for every slot of that type; ``Type::id`` gives it and ``type_of``
+gives the type back.
 
 Interpreting
 ============
@@ -310,7 +313,8 @@ The interface
         pub fn path_of_slot(&self, slot: SlotId) -> &str;
 
         // Describe
-        pub fn slot_type(&self, slot: SlotId) -> &Type;
+        pub fn slot_type(&self, slot: SlotId) -> Type;
+        pub fn type_of(&self, ty: TypeId) -> Type;
         pub fn max_bytes(&self, node: NodeId) -> Option<usize>;
         pub fn is_abstract(&self, node: NodeId) -> bool;
         pub fn unbounded(&self) -> &[SlotId];
@@ -477,8 +481,10 @@ it:
   ``tcs_dynxtce_scratch``, ``tcs_dynxtce_monitor`` and
   ``tcs_dynxtce_deframer`` -- each with a function to free it, return
   codes and ``tcs_dynxtce_last_error`` for the message.
-  ``tcs_dynxtce_space``, ``tcs_dynxtce_node``, ``tcs_dynxtce_slot`` and
-  ``tcs_dynxtce_slots`` are plain structs, checked against the mission on
+  ``tcs_dynxtce_space``, ``tcs_dynxtce_node``, ``tcs_dynxtce_slot``,
+  ``tcs_dynxtce_slots`` and ``tcs_dynxtce_type`` are plain structs, the
+  last given by ``tcs_dynxtce_slot_type`` and described by the
+  ``tcs_dynxtce_type_`` functions; they are checked against the mission on
   every call, and every lookup takes a base SpaceSystem, as in Rust. A
   function the application supplies takes a ``void *`` context and,
   optionally, a function that frees it. A stream keeps its mission
@@ -503,7 +509,10 @@ it:
   Values are Python's own, the functions a mission's algorithms need are
   any callable (an exception one raises is raised from the codec's call
   that called it), and failures are raised as ``LookupError``,
-  ``PacketError``, ``UnsupportedError`` and ``SetError``.
+  ``PacketError``, ``UnsupportedError`` and ``SetError``. A ``Type``,
+  from ``Mission.slot_type``, is a handle as a ``Slot`` is, and
+  ``kind``, ``time``, ``labels``, ``calibrated`` and ``valid_range`` take
+  either.
   ``python/tests/test_dynxtce.py`` supplies the demo's algorithms in
   Python and checks every vector's bytes and alarm levels.
 
