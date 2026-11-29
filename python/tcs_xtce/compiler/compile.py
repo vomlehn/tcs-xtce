@@ -328,6 +328,25 @@ def walk_members(vt: VType, members: tuple, what: str) -> tuple[tuple, VType]:
     return tuple(path), vt
 
 
+def range_is_raw(t) -> bool:
+    """Says whether type ``t``'s ValidRange, or an argument type's
+    ValidRangeSet, applies to the raw value: validRangeAppliesToCalibrated
+    is false on the range, or for a set on the set, where XTCE puts it.
+
+    Args:
+        t: The XTCE parameter or argument type.
+
+    Returns:
+        Whether the range is given in raw values.
+    """
+    holder = getattr(t, "valid_range", None)
+    if holder is None:
+        holder = getattr(t, "valid_range_set", None)
+    return (holder is not None
+            and getattr(holder, "valid_range_applies_to_calibrated",
+                        None) is False)
+
+
 def integer_range(t, calibrated: bool = False) -> Optional[tuple[int, int]]:
     """Finds the inclusive range of an integer type's ValidRange, or of the
     union of an argument type's ValidRangeSet.
@@ -352,9 +371,7 @@ def integer_range(t, calibrated: bool = False) -> Optional[tuple[int, int]]:
             or any(r.min_inclusive is None or r.max_inclusive is None
                    for r in ranges)):
         return None
-    if (calibrated
-            and any(getattr(r, "valid_range_applies_to_calibrated",
-                            None) is False for r in ranges)):
+    if calibrated and range_is_raw(t):
         return None
     return (min(r.min_inclusive for r in ranges),
             max(r.max_inclusive for r in ranges))
@@ -381,8 +398,7 @@ def valid_bands(t, vt: "VType", calibrated: bool) -> list:
         ranges = list(t.valid_range_set.valid_range)
     else:
         return []
-    if calibrated and any(getattr(r, "valid_range_applies_to_calibrated",
-                                  None) is False for r in ranges):
+    if calibrated and range_is_raw(t):
         return []
     out = []
     for r in ranges:

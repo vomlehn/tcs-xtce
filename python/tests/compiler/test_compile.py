@@ -523,6 +523,42 @@ class CalibratedIntegerTests(unittest.TestCase):
                                                     + vr)))
         self.assertIsNone(vt.valid_range)
 
+    def test_a_raw_valid_range_set_is_not_applied_calibrated(self):
+        # validRangeAppliesToCalibrated is on an argument type's
+        # ValidRangeSet, not on its ranges.
+        def arg_type(applies: str) -> str:
+            """Builds a calibrated argument type T whose ValidRangeSet is
+            0..10.
+
+            Args:
+                applies: The ValidRangeSet's attributes, with a space
+                         before.
+
+            Returns:
+                The type's XML.
+            """
+            return calibrated().replace(
+                "IntegerParameterType",
+                "IntegerArgumentType").replace(
+                "</IntegerDataEncoding>",
+                f"</IntegerDataEncoding><ValidRangeSet{applies}><ValidRange "
+                "minInclusive=\"0\" maxInclusive=\"10\"/></ValidRangeSet>")
+
+        for applies, want in (("", (0, 10)),
+                              (' validRangeAppliesToCalibrated="true"',
+                               (0, 10)),
+                              (' validRangeAppliesToCalibrated="false"', None)):
+            with self.subTest(applies=applies):
+                text = mission(tc=f"""
+                    <ArgumentTypeSet>{arg_type(applies)}</ArgumentTypeSet>
+                    <MetaCommandSet>{command(
+                        "Go", '<Argument name="X" argumentTypeRef="T"/>',
+                        '<ArgumentRefEntry argumentRef="X"/>')}
+                    </MetaCommandSet>""")
+                vt = compile_xml(text).nodes[0].fields[0][1].vtype
+                self.assertEqual(vt.valid_range, want)
+                self.assertEqual(bool(vt.valid), want is not None)
+
     def test_raw_comparison_rejected(self):
         text = mission(tm=f"""
             <ParameterTypeSet>{calibrated()}</ParameterTypeSet>

@@ -2617,9 +2617,11 @@ to an integer of the type's <tt class="docutils literal">sizeInBits</tt> (defaul
 (default true); decoding fails with <tt class="docutils literal">OutOfRange</tt> if it doesn't fit.
 Rounding means a value may not survive encoding: in the demo,
 <tt class="docutils literal">RecordCount</tt> is <tt class="docutils literal"><span class="pre">-4</span> + raw / 2</tt>, so 1 encodes as raw 10 but raw 9
-decodes as 1 too. The type's <tt class="docutils literal">ValidRange</tt> applies to the calibrated
-value; with <tt class="docutils literal"><span class="pre">validRangeAppliesToCalibrated=&quot;false&quot;</span></tt> it is ignored. A
-size or count taken from it is bounded through the calibrator.</p>
+decodes as 1 too. The type's <tt class="docutils literal">ValidRange</tt> (an argument type's
+<tt class="docutils literal">ValidRangeSet</tt>) applies to the calibrated value; with
+<tt class="docutils literal"><span class="pre">validRangeAppliesToCalibrated=&quot;false&quot;</span></tt>, on the range or on the set,
+it is ignored. A size or count taken from it is bounded through the
+calibrator.</p>
 <p class="last">Encoding an integer or a float outside its type's <tt class="docutils literal">ValidRange</tt>, or an
 argument outside every range of its <tt class="docutils literal">ValidRangeSet</tt>, fails with
 <tt class="docutils literal">OutOfRange</tt>, as a range check for commanding should. A size or count

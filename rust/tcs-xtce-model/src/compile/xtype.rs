@@ -175,7 +175,7 @@ pub struct Range {
     pub max_inclusive_int: Option<i64>,
     /// maxExclusive.
     pub max_exclusive: Option<f64>,
-    /// validRangeAppliesToCalibrated, where the range itself has it.
+    /// validRangeAppliesToCalibrated: the range's, or its set's.
     pub applies_to_calibrated: Option<bool>,
 }
 
@@ -184,9 +184,9 @@ impl ValidRanges<'_> {
     ///
     /// # Returns
     ///
-    /// A ValidRange's one range, or a ValidRangeSet's ranges, with what
-    /// each has itself (a set's validRangeAppliesToCalibrated is on the
-    /// set, not on its ranges, so its ranges have none).
+    /// A ValidRange's one range, or a ValidRangeSet's ranges, each with
+    /// the validRangeAppliesToCalibrated that applies to it: the range's
+    /// own, or for a set the set's, which XTCE puts on the set.
     pub fn ranges(&self) -> Vec<Range> {
         let int = |lo: Option<i64>, hi: Option<i64>, a| Range {
             min_inclusive: lo.map(|v| v as f64),
@@ -222,7 +222,13 @@ impl ValidRanges<'_> {
             ValidRanges::IntSet(s) => s
                 .valid_range
                 .iter()
-                .map(|r| int(r.min_inclusive, r.max_inclusive, None))
+                .map(|r| {
+                    int(
+                        r.min_inclusive,
+                        r.max_inclusive,
+                        s.valid_range_applies_to_calibrated,
+                    )
+                })
                 .collect(),
             ValidRanges::FloatSet(s) => s
                 .valid_range
@@ -233,7 +239,7 @@ impl ValidRanges<'_> {
                         r.min_exclusive,
                         r.max_inclusive,
                         r.max_exclusive,
-                        None,
+                        s.valid_range_applies_to_calibrated,
                     )
                 })
                 .collect(),

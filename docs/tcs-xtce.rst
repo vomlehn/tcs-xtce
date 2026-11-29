@@ -2157,9 +2157,11 @@ Calibrators
    (default true); decoding fails with ``OutOfRange`` if it doesn't fit.
    Rounding means a value may not survive encoding: in the demo,
    ``RecordCount`` is ``-4 + raw / 2``, so 1 encodes as raw 10 but raw 9
-   decodes as 1 too. The type's ``ValidRange`` applies to the calibrated
-   value; with ``validRangeAppliesToCalibrated="false"`` it is ignored. A
-   size or count taken from it is bounded through the calibrator.
+   decodes as 1 too. The type's ``ValidRange`` (an argument type's
+   ``ValidRangeSet``) applies to the calibrated value; with
+   ``validRangeAppliesToCalibrated="false"``, on the range or on the set,
+   it is ignored. A size or count taken from it is bounded through the
+   calibrator.
 
    Encoding an integer or a float outside its type's ``ValidRange``, or an
    argument outside every range of its ``ValidRangeSet``, fails with
