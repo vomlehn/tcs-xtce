@@ -65,7 +65,8 @@ pub enum RunError {
 impl fmt::Display for RunError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RunError::Packet(e) => write!(f, "{}: {}", e.field, e.error),
+            // The field is a number here: Mission::describe names it.
+            RunError::Packet(e) => write!(f, "#{}: {}", e.field, e.error),
             RunError::Unsupported(w) => write!(f, "not supported yet: {w}"),
             RunError::Foreign => {
                 f.write_str("a handle or store of another mission")
@@ -75,6 +76,43 @@ impl fmt::Display for RunError {
 }
 
 impl std::error::Error for RunError {}
+
+impl Mission {
+    /// Gives the name of the field or container a decoding or encoding
+    /// error is about, which the error holds only the number of, so that
+    /// failing allocates nothing.
+    ///
+    /// # Arguments
+    ///
+    /// * `e` - The error.
+    ///
+    /// # Returns
+    ///
+    /// The name, such as `/Demo/Crc`, or `?` for an error of another
+    /// mission.
+    pub fn field_name(&self, e: &CodecError) -> &str {
+        self.plan.name(e.field)
+    }
+
+    /// Describes a packing or unpacking error, naming its field.
+    ///
+    /// # Arguments
+    ///
+    /// * `e` - The error.
+    ///
+    /// # Returns
+    ///
+    /// What it says, as `RunError`'s `Display` does, with the field's
+    /// name.
+    pub fn describe(&self, e: &RunError) -> String {
+        match e {
+            RunError::Packet(c) => {
+                format!("{}: {}", self.field_name(c), c.error)
+            }
+            e => e.to_string(),
+        }
+    }
+}
 
 /// Why a value can't be given to a slot.
 #[derive(Debug, Clone, PartialEq)]
@@ -873,48 +911,64 @@ impl Mission {
             interp::decode(n, bytes, &self.plan, &mut scratch.work)
                 .map_err(RunError::Packet)?
         };
+        let id = self.node_id(&d.node);
         let dn = d.node.get();
         for (_, l) in &dn.fields {
-            let l = l.get();
-            let vt = l.vt();
-            if let Some(w) = self.whole_of(&l) {
-                // A field with no slots keeps its whole value.
-                let Some(v) = scratch.work.vals.val(l.id) else {
-                    continue;
-                };
-                let mut x = scratch.wholes.take(w as i64);
-                assign(&mut x, v);
-                scratch.wholes.put(w as i64, x);
-                scratch.touched_wholes.push(w);
-                continue;
-            }
-            let Some((first, count)) = self.slot_run(&l) else {
-                continue;
-            };
-            // Absent: it keeps the value it had.
-            let Some(v) = scratch.work.vals.val(l.id) else {
-                continue;
-            };
-            let mut at = first;
-            scatter(&vt, Some(v), &mut scratch.values, &mut at);
-            let mut at = first;
-            match scratch.work.raws.val(l.id) {
-                Some(r) => {
-                    let rt = interp::raw_type_of(&self.plan, l.id)
-                        .expect("a raw type");
-                    scatter(&rt, Some(r), &mut scratch.raws, &mut at);
-                }
-                None => {
-                    for i in first..first + count {
-                        scratch.raws.absent(i as i64);
-                    }
-                }
-            }
-            scratch.touched.extend(first..first + count);
+            self.keep(&l.get(), scratch);
         }
         drop(dn);
+        // The values packing computes, packet lengths and checksums,
+        // which a program may still read.
+        for l in &self.nodes[id.index].computed {
+            self.keep(&l.get(), scratch);
+        }
         scratch.last = Some(d.node.clone());
-        Ok(self.node_id(&d.node))
+        Ok(id)
+    }
+
+    /// Keeps a value a packet just decoded in a scratch, in its slots, or
+    /// whole when it has none; an absent value keeps the one it had.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`       - The value's local.
+    /// * `scratch` - The scratch, which decoding filled.
+    fn keep(&self, l: &Local, scratch: &mut Scratch) {
+        let vt = l.vt();
+        if let Some(w) = self.whole_of(l) {
+            // A field with no slots keeps its whole value.
+            let Some(v) = scratch.work.vals.val(l.id) else {
+                return;
+            };
+            let mut x = scratch.wholes.take(w as i64);
+            assign(&mut x, v);
+            scratch.wholes.put(w as i64, x);
+            scratch.touched_wholes.push(w);
+            return;
+        }
+        let Some((first, count)) = self.slot_run(l) else {
+            return;
+        };
+        // Absent: it keeps the value it had.
+        let Some(v) = scratch.work.vals.val(l.id) else {
+            return;
+        };
+        let mut at = first;
+        scatter(&vt, Some(v), &mut scratch.values, &mut at);
+        let mut at = first;
+        match scratch.work.raws.val(l.id) {
+            Some(r) => {
+                let rt =
+                    interp::raw_type_of(&self.plan, l.id).expect("a raw type");
+                scatter(&rt, Some(r), &mut scratch.raws, &mut at);
+            }
+            None => {
+                for i in first..first + count {
+                    scratch.raws.absent(i as i64);
+                }
+            }
+        }
+        scratch.touched.extend(first..first + count);
     }
 
     /// Finds the fields of the mission's packets that have no slots,

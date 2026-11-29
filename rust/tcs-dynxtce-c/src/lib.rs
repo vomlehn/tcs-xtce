@@ -2118,19 +2118,20 @@ pub unsafe extern "C" fn tcs_dynxtce_scratch_free(s: *mut tcs_dynxtce_scratch) {
 ///
 /// # Arguments
 ///
+/// * `m` - The mission, which names the error's field.
 /// * `e` - The failure.
 ///
 /// # Returns
 ///
 /// Its status, as an `int`.
-fn run_error(e: tcs_dynxtce::RunError) -> c_int {
+fn run_error(m: &Mission, e: tcs_dynxtce::RunError) -> c_int {
     use tcs_dynxtce::RunError as E;
     let status = match &e {
         E::Packet(_) => tcs_dynxtce_status::Packet,
         E::Unsupported(_) => tcs_dynxtce_status::Unsupported,
         E::Foreign => tcs_dynxtce_status::Argument,
     };
-    fail(status, e)
+    fail(status, m.describe(&e))
 }
 
 /// Unpacks a packet into a scratch; for an abstract node, the packet is
@@ -2177,7 +2178,7 @@ pub unsafe extern "C" fn tcs_dynxtce_unpack(
                 }
                 0
             }
-            Err(e) => run_error(e),
+            Err(e) => run_error(&m.m, e),
         }
     })
 }
@@ -2259,7 +2260,7 @@ pub unsafe extern "C" fn tcs_dynxtce_pack(
                 }
                 0
             }
-            Err(e) => run_error(e),
+            Err(e) => run_error(&m.m, e),
         }
     })
 }
@@ -2648,7 +2649,7 @@ pub unsafe extern "C" fn tcs_dynxtce_alarms(
         });
         match r {
             Ok(()) => 0,
-            Err(e) => run_error(e),
+            Err(e) => run_error(&m.m, e),
         }
     })
 }
@@ -2734,7 +2735,7 @@ pub unsafe extern "C" fn tcs_dynxtce_monitor_alarms(
         });
         match r {
             Ok(()) => 0,
-            Err(e) => run_error(e),
+            Err(e) => run_error(&m.m, e),
         }
     })
 }
@@ -2779,7 +2780,7 @@ pub unsafe extern "C" fn tcs_dynxtce_derived(
         });
         match r {
             Ok(()) => 0,
-            Err(e) => run_error(e),
+            Err(e) => run_error(&m.m, e),
         }
     })
 }
@@ -3427,7 +3428,7 @@ pub unsafe extern "C" fn tcs_dynxtce_decode(
             Err(tcs_dynxtce::RunError::Foreign) => {
                 fail(tcs_dynxtce_status::Argument, "storage of another type")
             }
-            Err(e) => run_error(e),
+            Err(e) => run_error(&m.m, e),
         }
     })
 }

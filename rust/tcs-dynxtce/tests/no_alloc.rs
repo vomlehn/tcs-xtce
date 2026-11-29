@@ -91,11 +91,23 @@ fn packets_unpack_and_pack_without_allocating() {
     let mut mon = m.monitor();
     let mut t = 0.0;
     let mut clean = 0;
+    let mut failed = 0;
     let mut allocating = Vec::new();
     for (node, data, note) in &packets {
         let before = ALLOCS.load(Ordering::Relaxed);
-        let Ok(got) = m.unpack(*node, data, &mut scratch) else {
-            continue;
+        let got = match m.unpack(*node, data, &mut scratch) {
+            Ok(got) => got,
+            // A packet that fails to decode allocates nothing either.
+            Err(tcs_dynxtce::RunError::Packet(_)) => {
+                let made = ALLOCS.load(Ordering::Relaxed) - before;
+                if made == 0 {
+                    failed += 1;
+                } else {
+                    allocating.push(format!("{note} ({made} allocations)"));
+                }
+                continue;
+            }
+            Err(_) => continue,
         };
         store.commit(&scratch).unwrap();
         t += 1.0;
@@ -122,4 +134,5 @@ fn packets_unpack_and_pack_without_allocating() {
         allocating.join("\n")
     );
     assert!(clean > 120, "only {clean} packets were run");
+    assert!(failed > 20, "only {failed} packets failed");
 }

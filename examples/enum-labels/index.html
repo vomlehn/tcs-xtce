@@ -557,7 +557,7 @@ decode 03460007 -&gt; Status{mode=DOWNLINK, battery=70, target=none, station=7} 
 decode 000901 -&gt; SafeStatus{battery=9, target=none, station=none, reason=LOW_POWER} | alarms: mode=warning
 decode 1463 -&gt; Status{mode=TEST, battery=99, target=none, station=none} | alarms: mode=watch
 decode 2850 -&gt; Status{mode=40, battery=80, target=none, station=none} | alarms: mode=normal
-encode Status{mode=SCIENCE, battery=50, target=none, station=none} -&gt; error:Missing (Target is required by its include condition)
+encode Status{mode=SCIENCE, battery=50, target=none, station=none} -&gt; error:Missing (Target has no value, but its include condition requires one)
 enum-labels: Rust, C, C++ and Python output identical
 </pre>
 <p>A <tt class="docutils literal">SafeStatus</tt> keeps the <tt class="docutils literal">Target</tt> and <tt class="docutils literal">Station</tt> fields it inherits

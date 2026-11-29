@@ -355,6 +355,11 @@ The interface
                           -> Result<usize, RunError>;
         pub fn max_bytes(&self, node: NodeId) -> Option<usize>;
         pub fn is_abstract(&self, node: NodeId) -> bool;
+
+        // A failed unpack or pack allocates nothing: its CodecError
+        // holds the number of the field it is about, which these name
+        pub fn field_name(&self, e: &CodecError) -> &str;
+        pub fn describe(&self, e: &RunError) -> String;
         pub fn unbounded(&self) -> &[SlotId];
         pub fn digest(&self) -> [u8; 16];
 

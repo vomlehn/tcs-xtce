@@ -2208,6 +2208,10 @@ doesn't match the data it checks</td>
 <td>No function is registered for a custom algorithm the packet needs
 (see &quot;Custom algorithms&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>)</td>
 </tr>
+<tr><td><tt class="docutils literal">Unset</tt></td>
+<td>The run-time codec only: a field with no include condition has no
+value in the store being packed</td>
+</tr>
 <tr><td><tt class="docutils literal">Unused</tt></td>
 <td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:check</span></tt>, bits that no entry
 occupies (padding, a gap a location leaves, or the bits after the
@@ -4294,7 +4298,7 @@ and a wrong <tt class="docutils literal">PacketLength</tt>:</p>
 XTCE digest: 27a384a7bcaa921a001f482d2d82e282, the same on both sides
 decode at 21: 7 bytes -&gt; Status{heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
 decode at 28: 7 bytes -&gt; Status{heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
-encode Status{heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -&gt; error:Missing (HeaterPower is required by its include condition)
+encode Status{heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -&gt; error:Missing (HeaterPower has no value, but its include condition requires one)
 </pre>
 <p>See the <a class="reference external" href="../examples/housekeeping/index.html">housekeeping README</a> for
 more.</p>

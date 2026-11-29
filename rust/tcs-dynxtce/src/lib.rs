@@ -313,6 +313,42 @@ struct NodeEntry {
     /// Its arguments, a meta-command's: each name, with the key of the
     /// meta-command that has it.
     args: Vec<(String, String)>,
+    /// The values it holds that aren't its fields, which packing computes
+    /// (packet lengths and checksums), and unpacking keeps.
+    computed: Vec<Shared<tcs_xtce_model::model::Local>>,
+}
+
+/// Finds the values a packet holds that aren't its fields and that
+/// packing computes: packet lengths and checksums.
+///
+/// # Arguments
+///
+/// * `node` - The packet's node.
+///
+/// # Returns
+///
+/// Their locals, each once, in the order the packet holds them.
+fn computed_of(
+    node: &Shared<Node>,
+) -> Vec<Shared<tcs_xtce_model::model::Local>> {
+    let fields: Vec<i64> =
+        node.get().fields.iter().map(|(_, l)| l.get().id).collect();
+    let mut out: Vec<Shared<tcs_xtce_model::model::Local>> = Vec::new();
+    for it in tcs_xtce_model::model::walk(&node.all_items(), true) {
+        if let tcs_xtce_model::model::Item::Value(v) = it {
+            let (id, computed) = {
+                let l = v.local.get();
+                (l.id, l.computed())
+            };
+            if computed
+                && !fields.contains(&id)
+                && !out.iter().any(|l| l.get().id == id)
+            {
+                out.push(v.local.clone());
+            }
+        }
+    }
+    out
 }
 
 /// A scalar value, as a mission holds it.
@@ -810,6 +846,7 @@ impl Mission {
             nodes.push(NodeEntry {
                 key: key.clone(),
                 path: qname(key),
+                computed: computed_of(&node),
                 node,
                 command,
                 message: false,
@@ -826,6 +863,7 @@ impl Mission {
             nodes.push(NodeEntry {
                 key: key.clone(),
                 path: qname(&key),
+                computed: computed_of(&node),
                 node,
                 command: false,
                 message: true,
@@ -923,6 +961,10 @@ impl Mission {
                     owner_slots.insert(o.key.clone(), (*first, s.len()));
                 }
             }
+        }
+        // Lone values' errors are about their types.
+        for t in &types {
+            plan.register(&t.key);
         }
         let mut m = Mission {
             id,
@@ -2037,7 +2079,7 @@ impl Mission {
                 },
             )?;
         if !room || n != want {
-            return Err(values::wrong_count(&ty.vt));
+            return Err(values::wrong_count(self.plan.name_id(&ty.vt.key)));
         }
         Ok(used)
     }
@@ -2076,7 +2118,8 @@ impl Mission {
         {
             return Err(RunError::Foreign);
         }
-        values::decode(&ty.vt, bytes, space, self.plan.hooks(), each)
+        let field = self.plan.name_id(&ty.vt.key);
+        values::decode(&ty.vt, field, bytes, space, self.plan.hooks(), each)
     }
 
     /// Gives the type a handle stands for.

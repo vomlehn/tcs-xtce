@@ -206,7 +206,7 @@ that they print the same thing:
    decode 000901 -> SafeStatus{battery=9, target=none, station=none, reason=LOW_POWER} | alarms: mode=warning
    decode 1463 -> Status{mode=TEST, battery=99, target=none, station=none} | alarms: mode=watch
    decode 2850 -> Status{mode=40, battery=80, target=none, station=none} | alarms: mode=normal
-   encode Status{mode=SCIENCE, battery=50, target=none, station=none} -> error:Missing (Target is required by its include condition)
+   encode Status{mode=SCIENCE, battery=50, target=none, station=none} -> error:Missing (Target has no value, but its include condition requires one)
    enum-labels: Rust, C, C++ and Python output identical
 
 A ``SafeStatus`` keeps the ``Target`` and ``Station`` fields it inherits

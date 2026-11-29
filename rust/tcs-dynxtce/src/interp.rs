@@ -108,13 +108,16 @@ pub enum Val {
 }
 
 /// Why a packet couldn't be decoded or encoded: the runtime's error,
-/// and the field or container it is about.
+/// and the field or container it is about. It holds the field's number,
+/// not a copy of its name, so that failing allocates nothing;
+/// [`crate::Mission::field_name`] gives the name.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CodecError {
     /// What went wrong, as the runtime says it.
     pub error: PacketError,
-    /// The field or container it is about.
-    pub field: String,
+    /// The number of the field or container it is about, among the names
+    /// its mission's plan holds.
+    pub field: u32,
 }
 
 impl CodecError {
@@ -135,19 +138,23 @@ pub type CodecResult<T> = std::result::Result<T, CodecError>;
 /// leads to that the interpreter can't run yet.
 pub type Classified = std::result::Result<CodecResult<Decoded>, String>;
 
-/// Names the field of a runtime error.
+/// Names the field of a runtime error, by its number in the plan.
 ///
 /// # Arguments
 ///
+/// * `plan`  - The plan, which numbers the names.
 /// * `field` - The field or container.
 ///
 /// # Returns
 ///
 /// A function turning the runtime's error into the interpreter's.
-fn at(field: &str) -> impl Fn(PacketError) -> CodecError + '_ {
+fn at<'a>(
+    plan: &'a Plan,
+    field: &'a str,
+) -> impl Fn(PacketError) -> CodecError + 'a {
     move |error| CodecError {
         error,
-        field: field.to_string(),
+        field: plan.name_id(field),
     }
 }
 
@@ -2178,22 +2185,29 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
 ///
 /// # Arguments
 ///
+/// * `plan`      - The plan, which numbers the names errors are about.
 /// * `t`         - The criterion.
+/// * `i`         - Its place among the node's criteria.
 /// * `vals`      - The values of the packet.
 /// * `container` - The container it is of, for the error.
 ///
 /// # Errors
 ///
 /// Mismatch, if it doesn't hold.
-fn require_term(t: &Term, vals: &dyn Look, container: &str) -> CodecResult<()> {
-    if !term(t, vals).map_err(at(container))? {
-        // Its text is made only when it fails.
+fn require_term(
+    plan: &Plan,
+    t: &Term,
+    i: usize,
+    vals: &dyn Look,
+    container: &str,
+) -> CodecResult<()> {
+    if !term(t, vals).map_err(at(plan, container))? {
         return Err(CodecError {
             error: PacketError::Mismatch {
                 container: F,
                 criterion: F,
             },
-            field: format!("{container}: {}", t.text()),
+            field: plan.criterion_id(container, i),
         });
     }
     Ok(())
@@ -2203,6 +2217,7 @@ fn require_term(t: &Term, vals: &dyn Look, container: &str) -> CodecResult<()> {
 ///
 /// # Arguments
 ///
+/// * `plan`      - The plan, which numbers the names errors are about.
 /// * `terms`     - The criteria.
 /// * `vals`      - The values of the packet.
 /// * `container` - The container they are of, for the error.
@@ -2212,19 +2227,20 @@ fn require_term(t: &Term, vals: &dyn Look, container: &str) -> CodecResult<()> {
 ///
 /// Mismatch, if one doesn't hold.
 fn require(
+    plan: &Plan,
     terms: &[Term],
     vals: &dyn Look,
     container: &str,
     text: &str,
 ) -> CodecResult<()> {
     for t in terms {
-        if !term(t, vals).map_err(at(container))? {
+        if !term(t, vals).map_err(at(plan, container))? {
             return Err(CodecError {
                 error: PacketError::Mismatch {
                     container: F,
                     criterion: F,
                 },
-                field: format!("{container}: {text}"),
+                field: plan.mismatch_id(container, text),
             });
         }
     }
@@ -2388,6 +2404,17 @@ fn copy_checks(
 /// Local, the storage its values need and its raw type.
 #[derive(Debug)]
 pub struct Plan {
+    /// The name of each field, container, transform and function an error
+    /// can be about, by its number; the first is "?", for any other.
+    names: Vec<String>,
+    /// Each name's number in `names`.
+    name_ids: HashMap<String, u32>,
+    /// The number of the name of each container's criteria, as
+    /// `container: criteria`, by its text, for a Mismatch.
+    mismatch_ids: HashMap<String, HashMap<String, u32>>,
+    /// The numbers of the names of each node's own criteria, in order, as
+    /// `container: criterion`, for a Mismatch.
+    criteria_ids: HashMap<String, Vec<u32>>,
     /// Whether decoding checks that the bits no entry occupies are zero,
     /// as `--resolve-open unused-bits:check` asks.
     pub check_unused: bool,
@@ -2505,6 +2532,10 @@ impl Plan {
             index.entry(h.get().ident.clone()).or_insert(n);
         }
         let mut p = Plan {
+            names: vec!["?".to_string()],
+            name_ids: HashMap::new(),
+            mismatch_ids: HashMap::new(),
+            criteria_ids: HashMap::new(),
             check_unused: false,
             size,
             templates: vec![Val::Bool(false); size],
@@ -2519,13 +2550,42 @@ impl Plan {
             xform_cap: 0,
             xform_depth: 0,
         };
+        for h in hooks {
+            p.register(&h.get().name);
+        }
         for n in nodes {
             let m = n.get();
+            p.register(&m.key);
+            let ids = m
+                .criteria
+                .iter()
+                .map(|c| p.register(&format!("{}: {}", m.key, c.text())))
+                .collect();
+            p.criteria_ids.insert(m.key.clone(), ids);
             for it in walk(&m.items, true) {
-                if let Item::Transform(t) = it {
-                    let t = t.get();
-                    p.transforms
-                        .push((t.start as usize, t.cap.max(0) as usize));
+                match it {
+                    Item::Transform(t) => {
+                        let t = t.get();
+                        p.register(&t.name);
+                        p.transforms
+                            .push((t.start as usize, t.cap.max(0) as usize));
+                    }
+                    Item::Require(r) => {
+                        p.register(&r.container);
+                        let id =
+                            p.register(&format!("{}: {}", r.container, r.text));
+                        p.mismatch_ids
+                            .entry(r.container.clone())
+                            .or_default()
+                            .insert(r.text.clone(), id);
+                    }
+                    Item::Fill(f) => {
+                        p.register(&f.container);
+                    }
+                    Item::Segment(g) => {
+                        p.register(&g.get().local.get().name);
+                    }
+                    _ => {}
                 }
             }
             let info = NodeInfo {
@@ -2541,6 +2601,7 @@ impl Plan {
             p.nodes.insert(n.addr(), info);
             each_value(&m.items, &mut |l| {
                 let l = l.get();
+                p.register(&l.name);
                 let vt = l.vt();
                 let id = l.id as usize;
                 let (d, c) = xform_nesting(&vt);
@@ -2555,6 +2616,91 @@ impl Plan {
             });
         }
         p
+    }
+
+    /// Numbers a name an error can be about, once.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name.
+    ///
+    /// # Returns
+    ///
+    /// Its number.
+    pub fn register(&mut self, name: &str) -> u32 {
+        if let Some(&id) = self.name_ids.get(name) {
+            return id;
+        }
+        let id = self.names.len() as u32;
+        self.name_ids.insert(name.to_string(), id);
+        self.names.push(name.to_string());
+        id
+    }
+
+    /// Finds the number of the name of a container's criteria that don't
+    /// hold, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `container` - The container.
+    /// * `text`      - The criteria as written.
+    ///
+    /// # Returns
+    ///
+    /// The number of `container: text`, or the container's own.
+    pub fn mismatch_id(&self, container: &str, text: &str) -> u32 {
+        self.mismatch_ids
+            .get(container)
+            .and_then(|m| m.get(text))
+            .copied()
+            .unwrap_or_else(|| self.name_id(container))
+    }
+
+    /// Finds the number of the name of one of a node's own criteria that
+    /// doesn't hold, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `container` - The node's key.
+    /// * `i`         - The criterion's place among its criteria.
+    ///
+    /// # Returns
+    ///
+    /// The number of `container: criterion`, or the container's own.
+    pub fn criterion_id(&self, container: &str, i: usize) -> u32 {
+        self.criteria_ids
+            .get(container)
+            .and_then(|v| v.get(i))
+            .copied()
+            .unwrap_or_else(|| self.name_id(container))
+    }
+
+    /// Finds the number of a name an error is about, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name.
+    ///
+    /// # Returns
+    ///
+    /// Its number, or 0 (`?`) for one the plan doesn't know.
+    pub fn name_id(&self, name: &str) -> u32 {
+        let id = self.name_ids.get(name).copied();
+        debug_assert!(id.is_some(), "an error about an unnumbered name {name}");
+        id.unwrap_or(0)
+    }
+
+    /// Gives a name by its number.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number, as [`Plan::name_id`] gives it.
+    ///
+    /// # Returns
+    ///
+    /// The name, or `?` for a number it didn't give.
+    pub fn name(&self, id: u32) -> &str {
+        self.names.get(id as usize).map_or("?", |n| n.as_str())
     }
 
     /// Gives what the interpreter knows of a node.
@@ -2798,13 +2944,13 @@ impl Dec<'_, '_> {
             .r
             .checksum(
                 &checksum_spec(&c.spec, &self.ws.vals)
-                    .map_err(at(&l.name))?
+                    .map_err(at(self.plan, &l.name))?
                     .0,
                 start,
                 end,
                 F,
             )
-            .map_err(at(&l.name))?;
+            .map_err(at(self.plan, &l.name))?;
         let value = match self.ws.vals.val(l.id) {
             Some(Val::Int(v)) => Some(*v as u64),
             // A wider field holds the value with zeros above it.
@@ -2813,7 +2959,9 @@ impl Dec<'_, '_> {
         };
         if l.vt().wide() {
             if Some(x) != value {
-                return Err(at(&l.name)(PacketError::BadChecksum { field: F }));
+                return Err(at(self.plan, &l.name)(PacketError::BadChecksum {
+                    field: F,
+                }));
             }
             return Ok(());
         }
@@ -2824,7 +2972,9 @@ impl Dec<'_, '_> {
             (1u64 << e.bits) - 1
         };
         if x & mask != value {
-            return Err(at(&l.name)(PacketError::BadChecksum { field: F }));
+            return Err(at(self.plan, &l.name)(PacketError::BadChecksum {
+                field: F,
+            }));
         }
         Ok(())
     }
@@ -2864,7 +3014,7 @@ impl Dec<'_, '_> {
         };
         if let Err(e) = got {
             ws.vals.restore(id, x);
-            return Err(at(&l.name)(e));
+            return Err(at(self.plan, &l.name)(e));
         }
         if let Some(rt) = &self.plan.raw_types[id as usize] {
             let mut raw = ws.raws.take(id);
@@ -2891,7 +3041,7 @@ impl Dec<'_, '_> {
                 Err(e) => {
                     ws.raws.restore(id, raw);
                     ws.vals.restore(id, x);
-                    return Err(at(&l.name)(e));
+                    return Err(at(self.plan, &l.name)(e));
                 }
             }
         }
@@ -2902,9 +3052,9 @@ impl Dec<'_, '_> {
                 Some(n) => Some(n),
                 None if l.length.is_some() => {
                     ws.vals.restore(id, x);
-                    return Err(at(&l.name)(PacketError::BadLength {
-                        field: F,
-                    }));
+                    return Err(at(self.plan, &l.name)(
+                        PacketError::BadLength { field: F },
+                    ));
                 }
                 None => None,
             },
@@ -2913,10 +3063,13 @@ impl Dec<'_, '_> {
         ws.vals.put(id, x);
         if let (Some(adj), Some(n)) = (l.length, n) {
             if l.measures {
-                let e = self.r.span_end(n, adj, F).map_err(at(&l.name))?;
+                let e = self
+                    .r
+                    .span_end(n, adj, F)
+                    .map_err(at(self.plan, &l.name))?;
                 self.ws.spans[id as usize] = e;
             } else {
-                self.r.limit(n, adj, F).map_err(at(&l.name))?;
+                self.r.limit(n, adj, F).map_err(at(self.plan, &l.name))?;
             }
         }
         Ok(())
@@ -2936,8 +3089,8 @@ impl Dec<'_, '_> {
         for it in items {
             match it {
                 Item::Seek(s) => {
-                    let off =
-                        seek_offset(s, &self.ws.vals).map_err(at(where_))?;
+                    let off = seek_offset(s, &self.ws.vals)
+                        .map_err(at(self.plan, where_))?;
                     match s.from_start {
                         None if s.ahead => {
                             let p = self.r.position();
@@ -2953,52 +3106,63 @@ impl Dec<'_, '_> {
                             }
                         }
                     }
-                    .map_err(at(where_))?;
+                    .map_err(at(self.plan, where_))?;
                 }
                 Item::Mark(m) => {
                     self.ws.marks[m.id as usize] = self.r.position()
                 }
-                Item::Pad(p) => {
-                    self.r.pad(p.bits as usize, F).map_err(at(where_))?
-                }
+                Item::Pad(p) => self
+                    .r
+                    .pad(p.bits as usize, F)
+                    .map_err(at(self.plan, where_))?,
                 Item::Fixed(f) => {
-                    self.r.uint(f.bits as u32, F).map_err(at(where_))?;
+                    self.r
+                        .uint(f.bits as u32, F)
+                        .map_err(at(self.plan, where_))?;
                 }
-                Item::Require(q) => {
-                    require(&q.criteria, &self.ws.vals, &q.container, &q.text)?
-                }
+                Item::Require(q) => require(
+                    self.plan,
+                    &q.criteria,
+                    &self.ws.vals,
+                    &q.container,
+                    &q.text,
+                )?,
                 Item::Fill(f) => {
                     let n = count_of(&f.size, &self.ws.vals, OUTER)
-                        .map_err(at(&f.container))?;
+                        .map_err(at(self.plan, &f.container))?;
                     let e = self.mark(f.start) + n as usize;
                     if self.r.position() > e {
-                        return Err(at(&f.container)(PacketError::BadSize {
-                            field: F,
-                        }));
+                        return Err(at(self.plan, &f.container)(
+                            PacketError::BadSize { field: F },
+                        ));
                     }
                     let p = e - self.r.position();
-                    self.r.pad(p, F).map_err(at(&f.container))?;
+                    self.r.pad(p, F).map_err(at(self.plan, &f.container))?;
                 }
                 Item::Verify(v) => self.verify(&v.check.get())?,
                 Item::TailSeek(t) => {
-                    let back =
-                        tail_back(t, &self.ws.vals).map_err(at(where_))?;
-                    self.r.seek_end(back, F).map_err(at(where_))?;
+                    let back = tail_back(t, &self.ws.vals)
+                        .map_err(at(self.plan, where_))?;
+                    self.r.seek_end(back, F).map_err(at(self.plan, where_))?;
                 }
                 // The packet's last bits, which encoding fills with zeros.
                 Item::TailPad(t) => {
-                    self.r.skip(t.bits, F).map_err(at(where_))?
+                    self.r.skip(t.bits, F).map_err(at(self.plan, where_))?
                 }
                 Item::LengthEnd(e) => {
                     let l = e.local.get();
                     let end = self.ws.spans[l.id as usize];
-                    self.r.check_span(end, F).map_err(at(&l.name))?;
+                    self.r
+                        .check_span(end, F)
+                        .map_err(at(self.plan, &l.name))?;
                 }
                 Item::Segment(g) => {
                     let g = g.get();
                     let l = g.local.get();
-                    let bits =
-                        self.r.uint(g.bits as u32, F).map_err(at(&l.name))?;
+                    let bits = self
+                        .r
+                        .uint(g.bits as u32, F)
+                        .map_err(at(self.plan, &l.name))?;
                     let part = bits << g.shift;
                     let i = l.id as usize;
                     self.ws.segs[i] = if g.first {
@@ -3012,7 +3176,9 @@ impl Dec<'_, '_> {
                 Item::Cond(c) => {
                     let mut ok = true;
                     for t in &c.criteria {
-                        if !term(t, &self.ws.vals).map_err(at(where_))? {
+                        if !term(t, &self.ws.vals)
+                            .map_err(at(self.plan, where_))?
+                        {
                             ok = false;
                             break;
                         }
@@ -3066,9 +3232,13 @@ impl Dec<'_, '_> {
         buf: &mut [u8],
         where_: &str,
     ) -> CodecResult<()> {
-        let f = binary_from(&t.decode, &self.ws.vals).map_err(at(&t.name))?;
+        let f = binary_from(&t.decode, &self.ws.vals)
+            .map_err(at(self.plan, &t.name))?;
         let raw = t.raw.map(|r| r as usize);
-        let n = self.r.binary_from(f.f, raw, buf, F).map_err(at(&t.name))?;
+        let n = self
+            .r
+            .binary_from(f.f, raw, buf, F)
+            .map_err(at(self.plan, &t.name))?;
         let mut d = Dec {
             r: BitReader::new(&buf[..n]),
             ws: &mut *self.ws,
@@ -3076,7 +3246,7 @@ impl Dec<'_, '_> {
         };
         d.items(&t.items, where_)?;
         if let Some(l) = &t.length {
-            d.r.finish(F).map_err(at(&l.get().name))?;
+            d.r.finish(F).map_err(at(self.plan, &l.get().name))?;
         }
         Ok(())
     }
@@ -3094,7 +3264,7 @@ impl Dec<'_, '_> {
     /// BadChecksum, if a check fails.
     fn finish(&self, n: &Shared<Node>) -> CodecResult<()> {
         if let Some(l) = &self.plan.info(n).length {
-            self.r.finish(F).map_err(at(&l.get().name))?;
+            self.r.finish(F).map_err(at(self.plan, &l.get().name))?;
         }
         for c in &n.get().checks {
             self.verify(&c.get())?;
@@ -3117,8 +3287,8 @@ impl Dec<'_, '_> {
         if let Some(b) = &m.base {
             self.chain(b)?;
         }
-        for c in &m.criteria {
-            require_term(c, &self.ws.vals, &m.key)?;
+        for (i, c) in m.criteria.iter().enumerate() {
+            require_term(self.plan, c, i, &self.ws.vals, &m.key)?;
         }
         self.items(&m.items, &m.key)
     }
@@ -3209,7 +3379,9 @@ fn need_hooks(n: &Node, plan: &Plan) -> CodecResult<()> {
     for h in &n.hooks {
         let h = h.get();
         if !plan.hook_set(&h.ident) {
-            return Err(at(&h.name)(PacketError::NoAlgorithm { name: F }));
+            return Err(at(plan, &h.name)(PacketError::NoAlgorithm {
+                name: F,
+            }));
         }
     }
     Ok(())
@@ -3241,7 +3413,7 @@ pub fn decode(
     let mut d = start(data, plan, ws);
     d.chain(n)?;
     d.finish(n)?;
-    let used = d.r.used_checked(F).map_err(at(&n.get().key))?;
+    let used = d.r.used_checked(F).map_err(at(plan, &n.get().key))?;
     Ok(Decoded {
         node: n.clone(),
         used,
@@ -3336,7 +3508,7 @@ fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_>) -> Classified {
                     ok = false;
                     break;
                 }
-                Err(e) => return Ok(Err(at(&cm.key)(e))),
+                Err(e) => return Ok(Err(at(d.plan, &cm.key)(e))),
             }
         }
         if ok {
@@ -3353,7 +3525,7 @@ fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_>) -> Classified {
     if m.abstract_ {
         return Ok(Err(CodecError {
             error: PacketError::NoMatch { container: F },
-            field: m.key.clone(),
+            field: d.plan.name_id(&m.key),
         }));
     }
     drop(m);
@@ -3362,7 +3534,7 @@ fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_>) -> Classified {
     }
     let used = match d.r.used_checked(F) {
         Ok(u) => u,
-        Err(e) => return Ok(Err(at(&n.get().key)(e))),
+        Err(e) => return Ok(Err(at(d.plan, &n.get().key)(e))),
     };
     Ok(Ok(Decoded {
         node: n.clone(),
@@ -3371,6 +3543,24 @@ fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_>) -> Classified {
 }
 
 // --- encoding ----------------------------------------------------------
+
+/// Gives the error for packing a value that has none: `Missing` for one
+/// its include condition requires, `Unset` for any other.
+///
+/// # Arguments
+///
+/// * `l` - The value's local.
+///
+/// # Returns
+///
+/// The error.
+fn unset(l: &Local) -> PacketError {
+    if l.optional {
+        PacketError::Missing { field: F }
+    } else {
+        PacketError::Unset { field: F }
+    }
+}
 
 /// Checks a value against its type's valid ranges, as encoding does.
 ///
@@ -3830,6 +4020,8 @@ struct Enc<'w, 'b> {
     w: &'w mut BitWriter<'b>,
     /// The storage, holding the packet's values.
     ws: &'w mut Workspace,
+    /// The plan, which numbers the names errors are about.
+    plan: &'w Plan,
 }
 
 impl Enc<'_, '_> {
@@ -3875,7 +4067,7 @@ impl Enc<'_, '_> {
         self.w
             .patch_checksum(
                 &checksum_spec(&c.spec, &self.ws.vals)
-                    .map_err(at(&l.name))?
+                    .map_err(at(self.plan, &l.name))?
                     .0,
                 start,
                 end,
@@ -3884,7 +4076,7 @@ impl Enc<'_, '_> {
                 matches!(e.order, Order::Le),
                 F,
             )
-            .map_err(at(&l.name))
+            .map_err(at(self.plan, &l.name))
     }
 
     /// Puts the checksum of a late check into its transformed data, which
@@ -3908,9 +4100,10 @@ impl Enc<'_, '_> {
         let (start, end) = region(c, &self.ws.marks, at_, self.w.packet_end());
         let t = late.start as usize;
         let ts = self.ws.tstart[t];
-        let (spec, _sum) =
-            checksum_spec(&c.spec, &self.ws.vals).map_err(at(&l.name))?;
-        let f = binary_to(&late.encode, &self.ws.vals).map_err(at(&l.name))?;
+        let (spec, _sum) = checksum_spec(&c.spec, &self.ws.vals)
+            .map_err(at(self.plan, &l.name))?;
+        let f = binary_to(&late.encode, &self.ws.vals)
+            .map_err(at(self.plan, &l.name))?;
         let plain = &self.ws.tbufs[t][..self.ws.kept[t]];
         self.w
             .patch_transformed_checksum(
@@ -3927,7 +4120,7 @@ impl Enc<'_, '_> {
                 late.out_cap.max(0) as usize,
                 F,
             )
-            .map_err(at(&l.name))
+            .map_err(at(self.plan, &l.name))
     }
 
     /// Writes a packet length field's value, once what it measures is
@@ -3948,7 +4141,7 @@ impl Enc<'_, '_> {
         let at_ = self.ws.computed[l.id as usize];
         self.w
             .patch_length(at_, enc.bits as u32, le, l.length.unwrap(), F)
-            .map_err(at(&l.name))
+            .map_err(at(self.plan, &l.name))
     }
 
     /// Writes a transformed container: its items, then what its encoding
@@ -3980,13 +4173,14 @@ impl Enc<'_, '_> {
             buf.resize(t.cap.max(0) as usize, 0);
             let n = self.w.copy_out(start, &mut buf, F);
             self.ws.tbufs[i] = buf;
-            self.ws.kept[i] = n.map_err(at(&t.name))?;
+            self.ws.kept[i] = n.map_err(at(self.plan, &t.name))?;
         }
-        let f = binary_to(&t.encode, &self.ws.vals).map_err(at(&t.name))?;
+        let f = binary_to(&t.encode, &self.ws.vals)
+            .map_err(at(self.plan, &t.name))?;
         let raw = t.raw.map(|r| r as usize);
         self.w
             .transform(start, f.f, raw, t.out_cap.max(0) as usize, F)
-            .map_err(at(&t.name))
+            .map_err(at(self.plan, &t.name))
     }
 
     /// Writes items.
@@ -4004,8 +4198,8 @@ impl Enc<'_, '_> {
         for it in items {
             match it {
                 Item::Seek(s) => {
-                    let off =
-                        seek_offset(s, &self.ws.vals).map_err(at(where_))?;
+                    let off = seek_offset(s, &self.ws.vals)
+                        .map_err(at(self.plan, where_))?;
                     match s.from_start {
                         None if s.ahead => {
                             let p = self.w.position();
@@ -4021,7 +4215,7 @@ impl Enc<'_, '_> {
                             }
                         }
                     }
-                    .map_err(at(where_))?;
+                    .map_err(at(self.plan, where_))?;
                 }
                 Item::Mark(m) => {
                     self.ws.marks[m.id as usize] = self.w.position()
@@ -4031,17 +4225,21 @@ impl Enc<'_, '_> {
                     self.w.uint(f.bits as u32, v);
                 }
                 Item::Pad(p) => self.w.zeros(p.bits as usize),
-                Item::Require(q) => {
-                    require(&q.criteria, &self.ws.vals, &q.container, &q.text)?
-                }
+                Item::Require(q) => require(
+                    self.plan,
+                    &q.criteria,
+                    &self.ws.vals,
+                    &q.container,
+                    &q.text,
+                )?,
                 Item::Fill(f) => {
                     let n = count_of(&f.size, &self.ws.vals, OUTER)
-                        .map_err(at(&f.container))?;
+                        .map_err(at(self.plan, &f.container))?;
                     let e = self.mark(f.start) + n as usize;
                     if self.w.position() > e {
-                        return Err(at(&f.container)(PacketError::BadSize {
-                            field: F,
-                        }));
+                        return Err(at(self.plan, &f.container)(
+                            PacketError::BadSize { field: F },
+                        ));
                     }
                     let p = e - self.w.position();
                     self.w.zeros(p);
@@ -4049,7 +4247,9 @@ impl Enc<'_, '_> {
                 Item::Cond(c) => {
                     let mut ok = true;
                     for t in &c.criteria {
-                        if !term(t, &self.ws.vals).map_err(at(where_))? {
+                        if !term(t, &self.ws.vals)
+                            .map_err(at(self.plan, where_))?
+                        {
                             ok = false;
                             break;
                         }
@@ -4061,8 +4261,8 @@ impl Enc<'_, '_> {
                 Item::Verify(v) => self.patch(&v.check.get(), false)?,
                 Item::Transform(t) => self.transform(&t.get(), where_)?,
                 Item::TailSeek(t) => {
-                    let back =
-                        tail_back(t, &self.ws.vals).map_err(at(where_))?;
+                    let back = tail_back(t, &self.ws.vals)
+                        .map_err(at(self.plan, where_))?;
                     self.w.seek_tail(back);
                 }
                 Item::TailPad(t) => self.w.zeros(t.bits as usize),
@@ -4079,7 +4279,7 @@ impl Enc<'_, '_> {
                             l.length.unwrap(),
                             F,
                         )
-                        .map_err(at(&l.name))?;
+                        .map_err(at(self.plan, &l.name))?;
                 }
                 Item::Segment(g) => {
                     let g = g.get();
@@ -4089,13 +4289,11 @@ impl Enc<'_, '_> {
                         // Encode the whole value, then write each
                         // segment's bits.
                         let Some(x) = self.ws.vals.val(l.id) else {
-                            return Err(at(&l.name)(PacketError::Missing {
-                                field: F,
-                            }));
+                            return Err(at(self.plan, &l.name)(unset(&l)));
                         };
                         let t = self.w.stash(g.total as u32);
                         write_val(self.w, &l.vt(), x, &self.ws.vals, OUTER)
-                            .map_err(at(&l.name))?;
+                            .map_err(at(self.plan, &l.name))?;
                         self.ws.segs[i] = self.w.unstash(t);
                     }
                     let mask = if g.bits >= 64 {
@@ -4122,16 +4320,14 @@ impl Enc<'_, '_> {
                         continue;
                     }
                     let Some(x) = self.ws.vals.val(l.id) else {
-                        return Err(at(&l.name)(PacketError::Missing {
-                            field: F,
-                        }));
+                        return Err(at(self.plan, &l.name)(unset(&l)));
                     };
                     let r = if self.ws.derived[i] {
                         write_unchecked(self.w, &vt, x, &self.ws.vals, OUTER)
                     } else {
                         write_val(self.w, &vt, x, &self.ws.vals, OUTER)
                     };
-                    r.map_err(at(&l.name))?;
+                    r.map_err(at(self.plan, &l.name))?;
                 }
                 _ => unreachable!("a supported item"),
             }
@@ -4188,6 +4384,7 @@ fn reads_field(t: &Term, n: &Node) -> bool {
 ///
 /// # Arguments
 ///
+/// * `plan` - The plan, which numbers the names errors are about.
 /// * `m`    - The node, or one of its bases.
 /// * `n`    - The packet.
 /// * `vals` - Its values.
@@ -4196,17 +4393,18 @@ fn reads_field(t: &Term, n: &Node) -> bool {
 ///
 /// Mismatch, if one doesn't hold.
 fn field_criteria(
+    plan: &Plan,
     m: &Shared<Node>,
     n: &Node,
     vals: &Values,
 ) -> CodecResult<()> {
     let mm = m.get();
     if let Some(b) = &mm.base {
-        field_criteria(b, n, vals)?;
+        field_criteria(plan, b, n, vals)?;
     }
-    for c in &mm.criteria {
+    for (i, c) in mm.criteria.iter().enumerate() {
         if reads_field(c, n) {
-            require_term(c, vals, &mm.key)?;
+            require_term(plan, c, i, vals, &mm.key)?;
         }
     }
     Ok(())
@@ -4254,7 +4452,11 @@ pub fn encode<'b>(
             Some(Val::Arr(_, used)) => *used,
             Some(Val::Bytes(b)) => b.len(),
             Some(Val::Str(s)) => s.len(),
-            _ => return Err(at(&c.name)(PacketError::Missing { field: F })),
+            _ => {
+                return Err(at(plan, &c.name)(PacketError::Missing {
+                    field: F,
+                }))
+            }
         };
         let x = pk::size_source(
             len,
@@ -4264,7 +4466,7 @@ pub fn encode<'b>(
             d.factor as usize,
             F,
         )
-        .map_err(at(&c.name))?;
+        .map_err(at(plan, &c.name))?;
         let vt = l.vt();
         let w = vt.width() as u32;
         let fits = if vt.signed() {
@@ -4273,15 +4475,21 @@ pub fn encode<'b>(
             x >= 0 && (w >= 64 || x < (1i64 << w))
         };
         if !fits {
-            return Err(at(&l.name)(PacketError::OutOfRange { field: F }));
+            return Err(at(plan, &l.name)(PacketError::OutOfRange {
+                field: F,
+            }));
         }
         ws.vals.put(l.id, Val::Int(x as i128));
         ws.derived[l.id as usize] = true;
     }
-    field_criteria(n, &nb, &ws.vals)?;
+    field_criteria(plan, n, &nb, &ws.vals)?;
     let mut w = BitWriter::new(out);
     {
-        let mut e = Enc { w: &mut w, ws };
+        let mut e = Enc {
+            w: &mut w,
+            ws,
+            plan,
+        };
         e.chain(n)?;
         if let Some(l) = &plan.info(n).length {
             e.patch_length(&l.get())?;

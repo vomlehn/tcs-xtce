@@ -64,6 +64,9 @@ pub enum PacketError {
     BadChecksum { field: &'static str },
     /// No function is registered for the custom algorithm `name`.
     NoAlgorithm { name: &'static str },
+    /// `field` has no value to pack: the run-time codec's store holds
+    /// none, and it has no include condition (see `Missing`).
+    Unset { field: &'static str },
     /// Bits that no entry occupies, before `field` or at the end of the
     /// packet, aren't zero, with `--resolve-open unused-bits:check`.
     Unused { field: &'static str },
@@ -94,6 +97,7 @@ impl PacketError {
             Self::BadChecksum { .. } => "BadChecksum",
             Self::NoAlgorithm { .. } => "NoAlgorithm",
             Self::Unused { .. } => "Unused",
+            Self::Unset { .. } => "Unset",
         }
     }
 }
@@ -136,7 +140,11 @@ impl fmt::Display for PacketError {
                 )
             }
             Self::Missing { field } => {
-                write!(f, "{field} is required by its include condition")
+                write!(
+                    f,
+                    "{field} has no value, but its include condition \
+                           requires one"
+                )
             }
             Self::BadSize { field } => {
                 write!(f, "invalid size or count for {field}")
@@ -149,6 +157,9 @@ impl fmt::Display for PacketError {
             }
             Self::BadChecksum { field } => {
                 write!(f, "{field} does not match the data it checks")
+            }
+            Self::Unset { field } => {
+                write!(f, "{field} has no value: set it before packing")
             }
             Self::Unused { field } => {
                 write!(

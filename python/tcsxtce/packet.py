@@ -50,7 +50,7 @@ class PacketError(ValueError):
         "Calibration": "{0} is outside its calibration range",
         "NotInvertible": ("the calibrator of {0} cannot be inverted for "
                           "encoding"),
-        "Missing": "{0} is required by its include condition",
+        "Missing": "{0} has no value, but its include condition requires one",
         "BadSize": "invalid size or count for {0}",
         "BadLength": "{0} does not match the length of the packet",
         "InvalidValue": ("the bits of {0} are not a value of its encoding"),

@@ -322,6 +322,7 @@ pub(crate) fn encode<'v>(
 /// # Arguments
 ///
 /// * `vt`    - The type.
+/// * `field` - The number of its name, for errors.
 /// * `bytes` - The bytes.
 /// * `space` - Storage made for the type, which strings and binary values
 ///             borrow from.
@@ -338,6 +339,7 @@ pub(crate) fn encode<'v>(
 /// Packet, if the bytes don't decode as the type.
 pub(crate) fn decode<'s>(
     vt: &VType,
+    field: u32,
     bytes: &[u8],
     space: &'s mut ValueSpace,
     hooks: &interp::HookTable,
@@ -352,12 +354,7 @@ pub(crate) fn decode<'s>(
         &space.vals,
         &mut space.bufs,
     )
-    .map_err(|error| {
-        RunError::Packet(interp::CodecError {
-            error,
-            field: vt.key.clone(),
-        })
-    })?;
+    .map_err(|error| RunError::Packet(interp::CodecError { error, field }))?;
     let used = r.position().div_ceil(8);
     let mut i = 0;
     walk(vt, &space.val, &mut |t, x| {
@@ -380,15 +377,15 @@ pub(crate) fn decode<'s>(
 ///
 /// # Arguments
 ///
-/// * `vt` - The type.
+/// * `field` - The number of the type's name.
 ///
 /// # Returns
 ///
 /// The error.
-pub(crate) fn wrong_count(vt: &VType) -> RunError {
+pub(crate) fn wrong_count(field: u32) -> RunError {
     RunError::Packet(interp::CodecError {
         error: PacketError::BadSize { field: "" },
-        field: vt.key.clone(),
+        field,
     })
 }
 

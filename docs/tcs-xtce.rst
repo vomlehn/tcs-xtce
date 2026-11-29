@@ -1724,6 +1724,9 @@ formats the message.
    * - ``NoAlgorithm``
      - No function is registered for a custom algorithm the packet needs
        (see "Custom algorithms" under `Supported XTCE`_)
+   * - ``Unset``
+     - The run-time codec only: a field with no include condition has no
+       value in the store being packed
    * - ``Unused``
      - With ``--resolve-open unused-bits:check``, bits that no entry
        occupies (padding, a gap a location leaves, or the bits after the
@@ -3873,7 +3876,7 @@ and a wrong ``PacketLength``:
    XTCE digest: 27a384a7bcaa921a001f482d2d82e282, the same on both sides
    decode at 21: 7 bytes -> Status{heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
    decode at 28: 7 bytes -> Status{heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
-   encode Status{heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -> error:Missing (HeaterPower is required by its include condition)
+   encode Status{heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -> error:Missing (HeaterPower has no value, but its include condition requires one)
 
 See the `housekeeping README <../examples/housekeeping/index.html>`__ for
 more.

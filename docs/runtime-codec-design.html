@@ -725,6 +725,11 @@ impl Mission {
                       -&gt; Result&lt;usize, RunError&gt;;
     pub fn max_bytes(&amp;self, node: NodeId) -&gt; Option&lt;usize&gt;;
     pub fn is_abstract(&amp;self, node: NodeId) -&gt; bool;
+
+    // A failed unpack or pack allocates nothing: its CodecError
+    // holds the number of the field it is about, which these name
+    pub fn field_name(&amp;self, e: &amp;CodecError) -&gt; &amp;str;
+    pub fn describe(&amp;self, e: &amp;RunError) -&gt; String;
     pub fn unbounded(&amp;self) -&gt; &amp;[SlotId];
     pub fn digest(&amp;self) -&gt; [u8; 16];
 

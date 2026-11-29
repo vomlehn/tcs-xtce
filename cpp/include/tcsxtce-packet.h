@@ -147,7 +147,9 @@ static inline int xtce_pk_error_message(const xtce_pk_error* e, char* buf,
                 case XTCE_PK_MISSING:
                         return snprintf(
                                 buf, cap,
-                                "%s is required by its include condition", f);
+                                "%s has no value, but its include "
+                                "condition requires one",
+                                f);
                 case XTCE_PK_BAD_SIZE:
                         return snprintf(buf, cap,
                                         "invalid size or count for %s", f);

@@ -62,6 +62,65 @@ fn a_packet_unpacks_into_the_store_and_packs_again() {
 }
 
 #[test]
+fn computed_values_are_kept_when_unpacking() {
+    // A packet length field and a CRC: packing computes them, and
+    // unpacking keeps what the packet held.
+    let m = demo();
+    let top = m.top();
+    let root = m.container(top, "/Demo/CCSDSPacket").unwrap();
+    let mut scratch = m.scratch();
+    let mut store = m.store();
+    m.unpack(root, &bytes(HK), &mut scratch).unwrap();
+    store.commit(&scratch).unwrap();
+    let length = m.parameter(top, "/Demo/PacketLength").unwrap();
+    assert_eq!(store.get(length), Some(Datum::Int(0x12)));
+    let checked = "0990c02a000a0712345a00a7a57b5586b8";
+    let node = m.unpack(root, &bytes(checked), &mut scratch).unwrap();
+    store.commit(&scratch).unwrap();
+    assert_eq!(m.path_of_node(node), "/Demo/Checked");
+    let crc = m.parameter(top, "/Demo/Crc").unwrap();
+    assert_eq!(store.get(crc), Some(Datum::Int(31573)));
+    assert_eq!(store.get(length), Some(Datum::Int(0x0a)));
+    // And packing computes them again.
+    let mut out = Buffer::with_capacity(256);
+    assert_eq!(m.pack(node, &store, &mut out).unwrap(), &bytes(checked)[..]);
+}
+
+#[test]
+fn packing_a_value_never_set_says_so() {
+    // A field with no include condition and no value in the store.
+    let m = demo();
+    let hk = m.container(m.top(), "/Demo/Housekeeping").unwrap();
+    let store = m.store();
+    let mut out = Buffer::with_capacity(256);
+    let e = m.pack(hk, &store, &mut out).unwrap_err().to_string();
+    assert!(e.contains("has no value: set it before packing"), "{e}");
+}
+
+#[test]
+fn a_failure_names_its_field() {
+    // A bit flipped in the checked data: the CRC doesn't match.
+    let m = demo();
+    let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
+    let mut scratch = m.scratch();
+    let e = m
+        .unpack(
+            root,
+            &bytes("0990c02a000a0712355a00a7a57b5586b8"),
+            &mut scratch,
+        )
+        .unwrap_err();
+    let tcs_dynxtce::RunError::Packet(c) = &e else {
+        panic!("{e}");
+    };
+    assert_eq!(c.kind(), "BadChecksum");
+    assert_ne!(m.field_name(c), "?");
+    let d = m.describe(&e);
+    assert!(d.contains(m.field_name(c)), "{d}");
+    assert!(d.contains("does not match the data it checks"), "{d}");
+}
+
+#[test]
 fn values_set_are_packed() {
     let m = demo();
     let top = m.top();

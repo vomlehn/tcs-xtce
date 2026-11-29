@@ -73,12 +73,13 @@ fn raise_kept() -> PyResult<()> {
 ///
 /// # Arguments
 ///
+/// * `m` - The mission, which names the error's field.
 /// * `e` - The failure.
 ///
 /// # Returns
 ///
 /// The exception, or the one a supplied function raised if one did.
-fn run_error(e: xd::RunError) -> PyErr {
+fn run_error(m: &xd::Mission, e: xd::RunError) -> PyErr {
     if let Some(k) = PENDING.with(|p| p.borrow_mut().take()) {
         return k;
     }
@@ -87,7 +88,7 @@ fn run_error(e: xd::RunError) -> PyErr {
         xd::RunError::Foreign => {
             PyValueError::new_err("a handle of another mission")
         }
-        e => PacketError::new_err(e.to_string()),
+        e => PacketError::new_err(m.describe(&e)),
     }
 }
 
@@ -1161,7 +1162,7 @@ impl Mission {
                     }
                 }
             })
-            .map_err(run_error)?;
+            .map_err(|e| run_error(&self.m, e))?;
         if let Some(e) = failed {
             return Err(e);
         }
@@ -1338,7 +1339,10 @@ impl Mission {
         scratch: &mut Scratch,
     ) -> PyResult<Node> {
         let n = self.node(node)?;
-        let got = self.m.unpack(n, data, &mut scratch.s).map_err(run_error)?;
+        let got = self
+            .m
+            .unpack(n, data, &mut scratch.s)
+            .map_err(|e| run_error(&self.m, e))?;
         raise_kept()?;
         Ok(py_node(got))
     }
@@ -1369,7 +1373,7 @@ impl Mission {
         let b = self
             .m
             .pack(n, &store.s, &mut store.out)
-            .map_err(run_error)?;
+            .map_err(|e| run_error(&self.m, e))?;
         let b = PyBytes::new(py, b);
         raise_kept()?;
         Ok(b)
@@ -1399,7 +1403,7 @@ impl Mission {
             .alarms(&scratch.s, |n, l| {
                 v.push((n.to_string(), l.map(|l| l.name())))
             })
-            .map_err(run_error)?;
+            .map_err(|e| run_error(&self.m, e))?;
         raise_kept()?;
         Ok(v)
     }
@@ -1431,7 +1435,7 @@ impl Mission {
             .monitor_alarms(&scratch.s, &mut monitor.m, t, |n, l| {
                 v.push((n.to_string(), l.map(|l| l.name())))
             })
-            .map_err(run_error)?;
+            .map_err(|e| run_error(&self.m, e))?;
         raise_kept()?;
         Ok(v)
     }
@@ -1457,7 +1461,7 @@ impl Mission {
         let mut v = Vec::new();
         self.m
             .derived(&scratch.s, |n, x| v.push((n.to_string(), x)))
-            .map_err(run_error)?;
+            .map_err(|e| run_error(&self.m, e))?;
         raise_kept()?;
         Ok(v)
     }
