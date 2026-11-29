@@ -680,6 +680,22 @@ static void run_interface(tcs_dynxtce_mission *m)
         check(tcs_dynxtce_type_kind(m, tb, path, sizeof path) == 0
               && tcs_dynxtce_type_label_count(m, tb) == 0, "not a type");
         check(tcs_dynxtce_store_get(m, store, seq, &d) == 0, "nothing yet");
+        {
+                /* Measured from its first 6 bytes, the packet length field
+                 * says how many more there are. */
+                tcs_dynxtce_measured what;
+                size_t count;
+                check(tcs_dynxtce_measure(m, root, data, 6, scratch, &what,
+                                          &count) == 0 &&
+                              what == TCS_DYNXTCE_MEASURED_NEED &&
+                              count == n - 6,
+                      "measure a header");
+                check(tcs_dynxtce_measure(m, root, data, n, scratch, &what,
+                                          &count) == 0 &&
+                              what == TCS_DYNXTCE_MEASURED_LENGTH &&
+                              count == n,
+                      "measure a packet");
+        }
         check(tcs_dynxtce_unpack(m, root, data, n, scratch, &got) == 0,
               "unpack");
         tcs_dynxtce_path_of_node(m, got, path, sizeof path);
