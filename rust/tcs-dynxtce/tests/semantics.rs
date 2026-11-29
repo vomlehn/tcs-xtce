@@ -87,6 +87,55 @@ fn a_raw_valid_range_set_is_not_applied_calibrated() {
     assert_eq!(store.set(x, Datum::Int(50)), Ok(()));
 }
 
+/// Containers GB, from B; Root, abstract, placing Id; and A and B, from
+/// Root, both with Id 5 and placing X.
+const ORDERED: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="Id" parameterTypeRef="U8"/>
+      <Parameter name="X" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="GB"><EntryList/>
+        <BaseContainer containerRef="B"><RestrictionCriteria>
+          <Comparison parameterRef="X" value="1"/>
+        </RestrictionCriteria></BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Root" abstract="true"><EntryList>
+        <ParameterRefEntry parameterRef="Id"/>
+      </EntryList></SequenceContainer>
+      <SequenceContainer name="A"><EntryList>
+        <ParameterRefEntry parameterRef="X"/></EntryList>
+        <BaseContainer containerRef="Root"><RestrictionCriteria>
+          <Comparison parameterRef="Id" value="5"/>
+        </RestrictionCriteria></BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="B"><EntryList>
+        <ParameterRefEntry parameterRef="X"/></EntryList>
+        <BaseContainer containerRef="Root"><RestrictionCriteria>
+          <Comparison parameterRef="Id" value="5"/>
+        </RestrictionCriteria></BaseContainer>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>"#;
+
+#[test]
+fn children_are_tried_in_document_order() {
+    let m = read(ORDERED);
+    let root = m.container(m.top(), "/Sat/Root").unwrap();
+    let mut scratch = m.scratch();
+    // A comes before B, though B is compiled first, with GB.
+    let got = m.unpack(root, &[5, 2], &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(got), "/Sat/A");
+}
+
 /// Meta-commands Cmd (abstract), placing Op; Mid, from Cmd, assigning Op
 /// 3; and Again, from Mid, assigning Op 4 and Late 9, and placing Late.
 const ASSIGNED: &str = r#"<ArgumentTypeSet>

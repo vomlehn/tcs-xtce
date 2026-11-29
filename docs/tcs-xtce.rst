@@ -1489,7 +1489,8 @@ writes as much as fits in ``cap`` bytes, NUL included.
 Decoding a single container (``Housekeeping::decode``) decodes its whole
 inheritance chain and checks every restriction criterion along it.
 Decoding a kind reads the root's entries, then tries each child in
-document order and takes the first whose criteria match. It repeats
+document order and takes the first whose criteria match; the messages
+of a container are tried after the containers derived from it. It repeats
 this down the tree and returns the deepest match. If the deepest match
 is abstract, decoding fails with ``NoMatch``.
 

@@ -2313,7 +2313,9 @@ impl<'a> Compiler<'a> {
         }
         if let Some(b) = base {
             if node.get().next_container.is_none() {
-                b.get_mut().children.push(node.clone());
+                let pos = self.containers.position(key).unwrap();
+                let len = self.containers.keys().len();
+                self.adopt(&b, node, pos, len);
             }
         }
         Ok(())

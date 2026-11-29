@@ -1958,7 +1958,8 @@ writes as much as fits in <tt class="docutils literal">cap</tt> bytes, NUL inclu
 <p>Decoding a single container (<tt class="docutils literal"><span class="pre">Housekeeping::decode</span></tt>) decodes its whole
 inheritance chain and checks every restriction criterion along it.
 Decoding a kind reads the root's entries, then tries each child in
-document order and takes the first whose criteria match. It repeats
+document order and takes the first whose criteria match; the messages
+of a container are tried after the containers derived from it. It repeats
 this down the tree and returns the deepest match. If the deepest match
 is abstract, decoding fails with <tt class="docutils literal">NoMatch</tt>.</p>
 <p>Encoding checks every criterion that involves a field (for example the

@@ -674,6 +674,8 @@ class Compiler:
         # key says which one a type comes from: (is_argument_type, key).
         self.vtypes: dict[tuple[bool, Key], VType] = {}
         self.nodes: dict[Key, Node] = {}
+        # The place of each key of a table of nodes, by the table's id.
+        self.positions: dict[int, dict[Key, int]] = {}
         self.order: list[Node] = []
         self._ids = 0
         self.tailed: set[int] = set()  # Local ids check_rest has seen
@@ -3799,7 +3801,7 @@ class Compiler:
             if not node.abstract:
                 node.checks = self.node_checks(node, f"container {node.key}")
             if base is not None and node.next_container is None:
-                base.children.append(node)
+                self.adopt(base, node, self.containers, key)
         except Unsupported as e:
             node.error = str(e)
             node.base = None
@@ -4155,6 +4157,28 @@ class Compiler:
             if any(x is lc for c in criteria for x in term_locals(c)):
                 raise Unsupported(f"{where}: a criterion or assignment on "
                                   f"packet length field {lc.name}")
+
+    def adopt(self, base: Node, node: Node, table: dict, key: Key) -> None:
+        """Adds a node to its base's children in document order, which
+        decoding tries them in, wherever it is compiled: a node is
+        compiled when one derived from it is, which may come before it.
+        Messages, added once every container is, come after them.
+
+        Args:
+            base:  The base's node.
+            node:  The node.
+            table: ``containers`` or ``mcs``, in document order.
+            key:   The node's key in it.
+        """
+        positions = self.positions.get(id(table))
+        if positions is None:
+            positions = {k: i for i, k in enumerate(table)}
+            self.positions[id(table)] = positions
+        node._pos = positions[key]
+        at = next((i for i, c in enumerate(base.children)
+                   if getattr(c, "_pos", len(positions)) > node._pos),
+                  len(base.children))
+        base.children.insert(at, node)
 
     @staticmethod
     def scope_of(node: Node) -> list[Local]:
@@ -4560,7 +4584,7 @@ class Compiler:
             if not node.abstract:
                 node.checks = self.node_checks(node, where)
             if base is not None:
-                base.children.append(node)
+                self.adopt(base, node, self.mcs, key)
         except Unsupported as e:
             node.error = str(e)
             node.base = None

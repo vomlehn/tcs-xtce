@@ -890,7 +890,9 @@ impl<'a> Compiler<'a> {
             node.get_mut().checks = checks;
         }
         if let Some(b) = base {
-            b.get_mut().children.push(node.clone());
+            let pos = self.mcs.position(key).unwrap();
+            let len = self.mcs.keys().len();
+            self.adopt(&b, node, pos, len);
         }
         Ok(())
     }

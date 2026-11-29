@@ -142,6 +142,8 @@ pub struct Table<V> {
     keys: Vec<Key>,
     /// Each key's value.
     map: HashMap<Key, V>,
+    /// Each key's place in `keys`.
+    pos: HashMap<Key, usize>,
 }
 
 impl<V> Default for Table<V> {
@@ -149,6 +151,7 @@ impl<V> Default for Table<V> {
         Table {
             keys: Vec::new(),
             map: HashMap::new(),
+            pos: HashMap::new(),
         }
     }
 }
@@ -162,6 +165,7 @@ impl<V> Table<V> {
     /// * `value` - The definition.
     pub fn insert(&mut self, key: Key, value: V) {
         if self.map.insert(key.clone(), value).is_none() {
+            self.pos.insert(key.clone(), self.keys.len());
             self.keys.push(key);
         }
     }
@@ -204,6 +208,19 @@ impl<V> Table<V> {
         self.map.get(key)
     }
 
+    /// Gives a key's place in the order.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The key.
+    ///
+    /// # Returns
+    ///
+    /// Its place, if it has a definition.
+    pub fn position(&self, key: &[String]) -> Option<usize> {
+        self.pos.get(key).copied()
+    }
+
     /// Lists the keys in order.
     ///
     /// # Returns
@@ -220,6 +237,39 @@ impl<V> Table<V> {
     /// Each key and its definition.
     pub fn iter(&self) -> impl Iterator<Item = (&Key, &V)> {
         self.keys.iter().map(|k| (k, &self.map[k]))
+    }
+}
+
+impl Compiler<'_> {
+    /// Adds a node to its base's children in document order, which
+    /// decoding tries them in, wherever it is compiled: a node is compiled
+    /// when one derived from it is, which may come before it. Messages,
+    /// added once every container is, come after them.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The base's node.
+    /// * `node` - The node.
+    /// * `pos`  - Its place in its table, `containers` or `mcs`.
+    /// * `len`  - The number of keys in that table.
+    pub fn adopt(
+        &mut self,
+        base: &Shared<Node>,
+        node: &Shared<Node>,
+        pos: usize,
+        len: usize,
+    ) {
+        self.node_pos.insert(node.addr(), pos);
+        let at = {
+            let b = base.get();
+            b.children
+                .iter()
+                .position(|c| {
+                    self.node_pos.get(&c.addr()).copied().unwrap_or(len) > pos
+                })
+                .unwrap_or(b.children.len())
+        };
+        base.get_mut().children.insert(at, node.clone());
     }
 }
 
@@ -370,6 +420,9 @@ pub struct Compiler<'a> {
     /// The argument assignments of each meta-command compiled, by the
     /// node's address.
     pub node_assign: HashMap<usize, commands::Assign>,
+    /// The place in its table of each container and meta-command adopted
+    /// by its base, by the node's address.
+    pub node_pos: HashMap<usize, usize>,
 }
 
 /// The ErrorDetectCorrect of an included container, to compile once the
@@ -455,6 +508,7 @@ impl<'a> Compiler<'a> {
             node_edc: HashMap::new(),
             node_included: HashMap::new(),
             node_assign: HashMap::new(),
+            node_pos: HashMap::new(),
         };
         let mut seen = HashSet::new();
         for root in c.roots.clone() {

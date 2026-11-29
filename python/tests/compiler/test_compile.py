@@ -2434,6 +2434,65 @@ class CommandContainerTests(unittest.TestCase):
                          [("Late", 9), ("Op", 4)])
 
 
+class ChildOrderTests(unittest.TestCase):
+    """Decoding tries a node's children in document order."""
+
+    def test_containers_are_tried_in_document_order(self):
+        # GB, first, is compiled with its base B, before A.
+        def container(name: str, base: str = "",
+                      entries: str = '<ParameterRefEntry '
+                                     'parameterRef="X"/>') -> str:
+            """Builds a container ``name``, extending ``base`` if given,
+            with ``Id == 5``.
+
+            Args:
+                name:    Its name.
+                base:    The container it extends; "" for none.
+                entries: The XML of its entries.
+
+            Returns:
+                The container's XML.
+            """
+            bc = (f'<BaseContainer containerRef="{base}"><RestrictionCriteria>'
+                  '<Comparison parameterRef="Id" value="5"/>'
+                  '</RestrictionCriteria></BaseContainer>' if base else "")
+            return (f'<SequenceContainer name="{name}"><EntryList>{entries}'
+                    f'</EntryList>{bc}</SequenceContainer>')
+
+        text = mission(tm=f"""
+            <ParameterTypeSet>
+              <IntegerParameterType name="U8" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/>
+              </IntegerParameterType>
+            </ParameterTypeSet>
+            <ParameterSet>
+              <Parameter name="Id" parameterTypeRef="U8"/>
+              <Parameter name="X" parameterTypeRef="U8"/>
+            </ParameterSet>
+            <ContainerSet>
+              {container("GB", "B", "")}
+              {container("Root", "", '<ParameterRefEntry parameterRef="Id"/>')}
+              {container("A", "Root")}
+              {container("B", "Root")}
+            </ContainerSet>""")
+        nodes = {n.name: n for n in compile_xml(text).nodes}
+        self.assertEqual([c.name for c in nodes["Root"].children], ["A", "B"])
+
+    def test_commands_are_tried_in_document_order(self):
+        text = mission(tc=f"""
+            {U8_ARG}
+            <MetaCommandSet>
+            {command("Low", base="Mid")}
+            {command("Cmd", '<Argument name="Op" argumentTypeRef="U8"/>',
+                     '<ArgumentRefEntry argumentRef="Op"/>')}
+            {command("First", base="Cmd")}
+            {command("Mid", base="Cmd")}
+            </MetaCommandSet>""")
+        nodes = {n.name: n for n in compile_xml(text).nodes}
+        self.assertEqual([c.name for c in nodes["Cmd"].children],
+                         ["First", "Mid"])
+
+
 class EncodingRuleTests(unittest.TestCase):
     """Bit and byte orders, BCD, float formats and character sets."""
 
