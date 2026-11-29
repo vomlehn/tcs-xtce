@@ -122,6 +122,47 @@ class ErrorTests(unittest.TestCase):
             compile_xml(text)
         return str(cm.exception)
 
+    def test_two_minimums_or_maximums_are_refused(self):
+        # XTCE: "It would not make sense to set two mins or maxes."
+        def float_type(inner: str) -> str:
+            """Builds a mission whose parameter X is of a float type.
+
+            Args:
+                inner: The XML in the type after its encoding.
+
+            Returns:
+                The mission.
+            """
+            return mission(tm=f"""
+                <ParameterTypeSet><FloatParameterType name="F">
+                  <FloatDataEncoding sizeInBits="32"/>{inner}
+                </FloatParameterType></ParameterTypeSet>
+                <ParameterSet><Parameter name="X" parameterTypeRef="F"/>
+                </ParameterSet>
+                <ContainerSet><SequenceContainer name="P"><EntryList>
+                  <ParameterRefEntry parameterRef="X"/>
+                </EntryList></SequenceContainer></ContainerSet>""")
+
+        msg = self.unsupported(float_type('<ValidRange minInclusive="10" '
+                                          'minExclusive="12"/>'))
+        self.assertIn("type /Sat/F: its ValidRange has both minInclusive and "
+                      "minExclusive", msg)
+        msg = self.unsupported(
+            float_type('<DefaultAlarm><StaticAlarmRanges><WarningRange '
+                       'maxInclusive="5" maxExclusive="6"/></StaticAlarmRanges>'
+                       '</DefaultAlarm>'))
+        self.assertIn("the WarningRange of its DefaultAlarm's "
+                      "StaticAlarmRanges has both maxInclusive and "
+                      "maxExclusive", msg)
+        msg = self.unsupported(float_type('<DefaultAlarm><AlarmMultiRanges>'
+                                          '<Range minInclusive="1" '
+                                          'minExclusive="2" level="watch"/>'
+                                          '</AlarmMultiRanges></DefaultAlarm>'))
+        self.assertIn("range 1 of its DefaultAlarm's AlarmMultiRanges", msg)
+        # One of each is fine.
+        compile_xml(float_type('<ValidRange minExclusive="10" '
+                               'maxInclusive="12"/>'))
+
     def test_container_loops(self):
         def tm(*containers):
             """A mission whose telemetry is ``containers``' XML."""

@@ -2594,7 +2594,10 @@ Alarms
      ``timeUnits``): with ``rangeForm="outside"`` (the default) a value
      outside a level's range raises that level, so the ranges nest, watch
      innermost; with ``"inside"``, a value inside it does. A missing bound
-     is infinite, and a NaN is outside every range.
+     is infinite, and a NaN is outside every range. A range, here or in
+     a ``ValidRange``, with both ``minInclusive`` and ``minExclusive``
+     (or both maximums) is not supported, as XTCE says two would "not
+     make sense": the message names the range.
    * ``AlarmMultiRanges``: each ``Range`` raises its own ``level``, by its
      own ``rangeForm``.
    * ``EnumerationAlarmList``: the level of the value's label, else

@@ -87,6 +87,75 @@ fn a_raw_valid_range_set_is_not_applied_calibrated() {
     assert_eq!(store.set(x, Datum::Int(50)), Ok(()));
 }
 
+/// Gives why a mission can't be read, or what of it isn't supported.
+///
+/// # Arguments
+///
+/// * `text` - The mission's document.
+///
+/// # Returns
+///
+/// The messages, one a line.
+fn refusal(text: &str) -> String {
+    match Mission::read_from([text.as_bytes()]) {
+        Ok(m) => m.unsupported().join("\n"),
+        Err(e) => e.to_string(),
+    }
+}
+
+/// A mission whose parameter X is of a float type.
+///
+/// # Arguments
+///
+/// * `inner` - The XML in the type after its encoding.
+///
+/// # Returns
+///
+/// The mission's document.
+fn float_type(inner: &str) -> String {
+    format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet><FloatParameterType name="F">
+             <FloatDataEncoding sizeInBits="32"/>{inner}
+           </FloatParameterType></ParameterTypeSet>
+           <ParameterSet><Parameter name="X" parameterTypeRef="F"/>
+           </ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="X"/>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#
+    )
+}
+
+#[test]
+fn two_minimums_or_maximums_are_refused() {
+    let msg = refusal(&float_type(
+        r#"<ValidRange minInclusive="10" minExclusive="12"/>"#,
+    ));
+    assert!(
+        msg.contains(
+            "type /Sat/F: its ValidRange has both minInclusive and \
+             minExclusive"
+        ),
+        "{msg}"
+    );
+    let msg = refusal(&float_type(
+        r#"<DefaultAlarm><StaticAlarmRanges><WarningRange maxInclusive="5"
+             maxExclusive="6"/></StaticAlarmRanges></DefaultAlarm>"#,
+    ));
+    assert!(
+        msg.contains(
+            "the WarningRange of its DefaultAlarm's StaticAlarmRanges has \
+             both maxInclusive and maxExclusive"
+        ),
+        "{msg}"
+    );
+    read(&float_type(
+        r#"<ValidRange minExclusive="10" maxInclusive="12"/>"#,
+    ));
+}
+
 /// Containers GB, from B; Root, abstract, placing Id; and A and B, from
 /// Root, both with Id 5 and placing X.
 const ORDERED: &str = r#"<SpaceSystem

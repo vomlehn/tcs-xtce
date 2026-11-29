@@ -1068,6 +1068,7 @@ class Compiler:
         path, kind, _ = table[key]
         where = f"type {qname(key)}"
         t = self.inherited(key, table)
+        check_bounds(t, where)
         base = kind.replace("ParameterType", "").replace("ArgumentType", "")
         if base in ("AbsoluteTime", "RelativeTime"):
             vt = self.time_type(key, base, t, path, where)
@@ -5986,6 +5987,67 @@ def bounded(vt: VType, b: DynSize, rng: tuple[int, int], cap: int) -> VType:
         b.max = min(units, cap // 8)
         enc = dataclasses.replace(e, bits=b.max * 8, dyn=b)
     return dataclasses.replace(vt, enc=enc)
+
+
+def both_bounds(r, what: str, where: str) -> None:
+    """Refuses a range with two minimums or two maximums, which XTCE says
+    "would not make sense".
+
+    Args:
+        r:     The XTCE range.
+        what:  What it is, for the message.
+        where: What has it, for the message.
+
+    Raises:
+        Unsupported: It has them.
+    """
+    for end in ("min", "max"):
+        if (getattr(r, f"{end}_inclusive", None) is not None
+                and getattr(r, f"{end}_exclusive", None) is not None):
+            raise Unsupported(f"{where}: {what} has both {end}Inclusive and "
+                              f"{end}Exclusive, which XTCE says would not make "
+                              "sense")
+
+
+def check_bounds(t, where: str) -> None:
+    """Refuses a type whose ValidRange, a range of its ValidRangeSet or a
+    range of one of its alarms has two minimums or two maximums.
+
+    Args:
+        t:     The XTCE type, with what it inherits.
+        where: What it is, for the message.
+
+    Raises:
+        Unsupported: One has them.
+    """
+    vr = getattr(t, "valid_range", None)
+    if vr is not None:
+        both_bounds(vr, "its ValidRange", where)
+    vs = getattr(t, "valid_range_set", None)
+    for i, r in enumerate(vs.valid_range if vs is not None else []):
+        both_bounds(r, f"range {i + 1} of its ValidRangeSet", where)
+    da = getattr(t, "default_alarm", None)
+    cl = getattr(t, "context_alarm_list", None)
+    owners = (([("its DefaultAlarm", da)] if da is not None else [])
+              + [(f"its ContextAlarm {i + 1}", ca)
+                 for i, ca in enumerate(cl.context_alarm if cl is not None
+                                        else [])])
+    for owner, a in owners:
+        for attr, tag in (("static_alarm_ranges", "StaticAlarmRanges"),
+                          ("change_alarm_ranges", "ChangeAlarmRanges"),
+                          ("change_per_second_alarm_ranges",
+                           "ChangePerSecondAlarmRanges")):
+            ranges = getattr(a, attr, None)
+            for name in LEVELS[1:] if ranges is not None else []:
+                r = getattr(ranges, f"{name}_range", None)
+                if r is not None:
+                    both_bounds(r,
+                                f"the {name.capitalize()}Range of {owner}'s "
+                                f"{tag}", where)
+        multi = getattr(a, "alarm_multi_ranges", None)
+        for i, r in enumerate(multi.range if multi is not None else []):
+            both_bounds(r, f"range {i + 1} of {owner}'s AlarmMultiRanges",
+                        where)
 
 
 def range_bands(ranges, unit: float) -> list[Band]:
