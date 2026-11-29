@@ -2457,6 +2457,15 @@ Commands
    its size has its most significant unnecessary bits dropped, so ``A5``
    in 4 bits is ``5``), with ``IncludeCondition`` as in telemetry. Argument assignments act like ``==`` restriction criteria:
    they fix the value when encoding and select the command when decoding.
+   An assignment holds for the commands derived from the one that makes
+   it, unless one of them assigns the same argument: as the Green Book's
+   Table 4-20 says, the derived command's assignment then replaces it.
+   An assignment applies wherever its argument is encoded, in a base
+   meta-command's container, the command's own or a derived command's.
+   Decoding checks it once the argument is read; one that a derived
+   command replaces, or whose argument the command's own container
+   encodes, is checked once no command derived from it matches, and
+   decoding fails with ``NoMatch`` when it doesn't hold.
    The ``RestrictionCriteria`` of a ``CommandContainer``'s
    ``BaseContainer`` (which XTCE gives on parameters in the command) act
    the same way. The demo's ``Arm`` has an optional argument and a
@@ -2480,7 +2489,8 @@ Commands
    after those of the container it extends (its ``BaseMetaCommand``'s,
    included the same way, or a container of a ``CommandContainerSet``),
    and its ``BaseContainer``'s ``RestrictionCriteria`` are checked. Its
-   argument assignments fix what they assign, as a command's own do,
+   argument assignments, and those of its base meta-commands that it
+   doesn't replace, fix what they assign, as a command's own do,
    except in an included container with an ``IncludeCondition``, where
    they are checked instead: decoding and encoding fail with
    ``Mismatch`` when they don't hold. The demo's ``SetLimits`` includes

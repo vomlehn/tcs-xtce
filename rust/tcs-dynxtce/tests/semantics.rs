@@ -2,6 +2,7 @@
 //! run-time codec.
 
 use tcs_dynxtce::{Datum, Mission, SetError};
+use tcs_xtce::buffer::Buffer;
 
 /// Wraps command metadata in a mission.
 ///
@@ -84,4 +85,56 @@ fn a_raw_valid_range_set_is_not_applied_calibrated() {
     let x = m.argument(go, "X").unwrap();
     let mut store = m.store();
     assert_eq!(store.set(x, Datum::Int(50)), Ok(()));
+}
+
+/// Meta-commands Cmd (abstract), placing Op; Mid, from Cmd, assigning Op
+/// 3; and Again, from Mid, assigning Op 4 and Late 9, and placing Late.
+const ASSIGNED: &str = r#"<ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Cmd" abstract="true">
+        <ArgumentList>
+          <Argument name="Op" argumentTypeRef="U8"/>
+          <Argument name="Late" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="CmdC"><EntryList>
+          <ArgumentRefEntry argumentRef="Op"/>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Mid">
+        <BaseMetaCommand metaCommandRef="Cmd"><ArgumentAssignmentList>
+          <ArgumentAssignment argumentName="Op" argumentValue="3"/>
+        </ArgumentAssignmentList></BaseMetaCommand>
+      </MetaCommand>
+      <MetaCommand name="Again">
+        <BaseMetaCommand metaCommandRef="Mid"><ArgumentAssignmentList>
+          <ArgumentAssignment argumentName="Op" argumentValue="4"/>
+          <ArgumentAssignment argumentName="Late" argumentValue="9"/>
+        </ArgumentAssignmentList></BaseMetaCommand>
+        <CommandContainer name="AgainC"><EntryList>
+          <ArgumentRefEntry argumentRef="Late"/>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>"#;
+
+#[test]
+fn a_derived_commands_assignment_replaces_its_bases() {
+    let m = read(&commands(ASSIGNED));
+    let top = m.top();
+    let root = m.meta_command(top, "/Sat/Cmd").unwrap();
+    let mut scratch = m.scratch();
+    let got = m.unpack(root, &[4, 9], &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(got), "/Sat/Again");
+    let got = m.unpack(root, &[3], &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(got), "/Sat/Mid");
+    // Late is fixed where Again places it.
+    assert!(m.unpack(root, &[4, 8], &mut scratch).is_err());
+    let again = m.meta_command(top, "/Sat/Again").unwrap();
+    let mut out = Buffer::with_capacity(16);
+    assert_eq!(m.pack(again, &m.store(), &mut out).unwrap(), &[4, 9]);
+    let mid = m.meta_command(top, "/Sat/Mid").unwrap();
+    assert_eq!(m.pack(mid, &m.store(), &mut out).unwrap(), &[3]);
 }

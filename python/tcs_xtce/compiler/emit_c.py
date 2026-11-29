@@ -2423,6 +2423,12 @@ class CEmitter:
                           f"{cstr(node.key)}, {cstr(c.text)});", 2)
                 self.line("}", 1)
             self.read_items(node.items, 1, node.key)
+        for c in n.own_criteria:
+            self.element_guards(term_paths(c), self.read_acc, "r->err", 1)
+            self.line(f"if (!({self.term(c, self.read_acc)})) {{", 1)
+            self.line("return xtce_pk_fail(err, XTCE_PK_MISMATCH, "
+                      f"{cstr(n.key)}, {cstr(c.text)});", 2)
+            self.line("}", 1)
         self.finish(n, 1)
         self.construct(n, "out", 1)
         self.used(n, 1)
@@ -3399,6 +3405,18 @@ class CEmitter:
                       f"{cstr(n.key)}, NULL);", depth)
         else:
             t = self.p + k.ident
+            if n.own_criteria:
+                # Assignments that a derived command replaces hold only
+                # for this one.
+                self.element_guards(
+                    [p for x in n.own_criteria for p in term_paths(x)],
+                    self.read_acc, "r->err", depth)
+                conds = [self.term(x, self.read_acc) for x in n.own_criteria]
+                self.line("if (!(" + " && ".join(f"({x})" for x in conds)
+                          + ")) {", depth)
+                self.line("return xtce_pk_fail(err, XTCE_PK_NO_MATCH, "
+                          f"{cstr(n.key)}, NULL);", depth + 1)
+                self.line("}", depth)
             self.need_hooks(checks_hooks(n.checks), "err", depth)
             self.finish(n, depth)
             self.line(f"out->tag = {t}_{n.ident}_tag;", depth)

@@ -507,7 +507,7 @@ fn history(a: &Alarm) -> i64 {
 ///
 /// The children and their descendants, depth first, each child before
 /// its own descendants.
-fn descendants(n: &Shared<Node>) -> Vec<Shared<Node>> {
+pub(crate) fn descendants(n: &Shared<Node>) -> Vec<Shared<Node>> {
     let mut out = Vec::new();
     for c in n.get().children.clone() {
         out.push(c.clone());
@@ -549,6 +549,12 @@ impl Compiler<'_> {
         }
         for key in self.mcs.keys().to_vec() {
             self.tc_node(&key)?;
+        }
+        // Compiling a derived command may move its bases' assignments.
+        for n in self.order.clone() {
+            if n.get().kind == "tc" && n.get().error.is_none() {
+                self.place_assignments(&n);
+            }
         }
         for key in self.messages.keys().to_vec() {
             self.msg_node(&key)?;

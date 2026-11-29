@@ -2363,6 +2363,76 @@ class CommandContainerTests(unittest.TestCase):
         self.assertEqual([name for name, _ in ping.fields], ["level"])
         self.assertEqual(ping.max_bytes, 2)
 
+    def test_a_derived_commands_assignment_replaces_its_bases(self):
+        # Mid assigns Op 3; Again, derived from it, assigns Op 4, which
+        # replaces Mid's (Green Book Table 4-20); Same keeps it.  Late is
+        # placed by Again's own container, which also assigns it.
+        def derived(name: str, base: str, assigns: str, entries: str = "",
+                    args: str = "") -> str:
+            """Builds a MetaCommand derived from another, with argument
+            assignments.
+
+            Args:
+                name:    The MetaCommand's name.
+                base:    The name of the MetaCommand it extends.
+                assigns: Its assignments, as space-separated
+                         ``argument=value`` pairs.
+                entries: The XML of its container's entries.
+                args:    The XML inside its ArgumentList.
+
+            Returns:
+                The MetaCommand's XML.
+            """
+            asg = "".join(f'<ArgumentAssignment argumentName="{a}" '
+                          f'argumentValue="{v}"/>'
+                          for a, v in (p.split("=") for p in assigns.split()))
+            return command(name, args, entries, base).replace(
+                "/>",
+                f"><ArgumentAssignmentList>{asg}</ArgumentAssignmentList>"
+                "</BaseMetaCommand>", 1)
+
+        text = mission(tc=f"""
+            {U8_ARG}
+            <MetaCommandSet>
+            {command("Cmd", '<Argument name="Op" argumentTypeRef="U8"/>'
+                     '<Argument name="Late" argumentTypeRef="U8"/>',
+                     '<ArgumentRefEntry argumentRef="Op"/>')}
+            {derived("Mid", "Cmd", "Op=3")}
+            {derived("Again", "Mid", "Op=4 Late=9",
+                     '<ArgumentRefEntry argumentRef="Late"/>')}
+            {derived("Same", "Mid", "Op=3")}
+            </MetaCommandSet>""")
+        nodes = {n.name: n for n in compile_xml(text).nodes}
+
+        def texts(criteria) -> list[str]:
+            """The text of each criterion."""
+            return [c.text for c in criteria]
+
+        again = nodes["Again"]
+        self.assertEqual(texts(again.all_criteria()), ["Op = 4", "Late = 9"])
+        self.assertEqual(sorted((lc.name, v) for lc, v in again.fixed.items()),
+                         [("Late", 9), ("Op", 4)])
+        self.assertEqual(again.fields, [])
+        # Mid's own assignment holds for Mid and Same, not Again.
+        mid = nodes["Mid"]
+        self.assertEqual(texts(mid.criteria), [])
+        self.assertEqual(texts(mid.own_criteria), ["Op = 3"])
+        self.assertEqual(texts(nodes["Same"].all_criteria()), ["Op = 3"])
+        self.assertEqual({lc.name: v for lc, v in nodes["Same"].fixed.items()},
+                         {"Op": 3})
+        # A command that includes Again's container checks the same.
+        wrap = compile_xml(
+            text.replace("</MetaCommandSet>",
+                         command("Wrap",
+                                 entries='<ContainerRefEntry '
+                                         'containerRef="AgainC"/>')
+                         + "</MetaCommandSet>")).nodes
+        wrap = next(n for n in wrap if n.name == "Wrap")
+        self.assertEqual([it.text for it in walk(wrap.items)
+                          if isinstance(it, Require)], ["Op = 4", "Late = 9"])
+        self.assertEqual(sorted((lc.name, v) for lc, v in wrap.fixed.items()),
+                         [("Late", 9), ("Op", 4)])
+
 
 class EncodingRuleTests(unittest.TestCase):
     """Bit and byte orders, BCD, float formats and character sets."""

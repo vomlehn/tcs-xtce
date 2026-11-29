@@ -4470,6 +4470,9 @@ class Compiler:
         path, mc = self.mcs[key]
         node = Node("tc", qname(key), mc.name, bool(mc.abstract))
         node._building = True
+        # The argument assignments that hold for it, by argument key:
+        # (name, value), its own replacing its bases'.
+        node._assigned = {}
         self.nodes[key] = node
         where = f"meta-command {node.key}"
         try:
@@ -4483,22 +4486,7 @@ class Compiler:
                     raise Unsupported(f"base meta-command {base.key} is not "
                                       "supported")
                 node.base = base
-                al = mc.base_meta_command.argument_assignment_list
-                for asg in al.argument_assignment if al else []:
-                    if asg.argument_name not in scope:
-                        raise Unsupported(f"{where}: assignment to unknown "
-                                          f"argument {asg.argument_name!r}")
-                    akey = (f"{qname(scope[asg.argument_name][0])}#"
-                            f"{asg.argument_name}")
-                    local = next((lc for lc in reversed(self.scope_of(base))
-                                  if lc.key == akey), None)
-                    if local is None:
-                        continue  # the argument is not encoded in the packet
-                    value = self.literal(local.vtype, asg.argument_value, False,
-                                         where)
-                    node.criteria.append(Criterion(local, "==", value,
-                                                   f"{asg.argument_name} = "
-                                                   f"{asg.argument_value}"))
+                node._assigned = self.assigned(mc, scope, base._assigned, where)
             cc = mc.command_container
             if cc is not None:
                 node._edc = (cc, path)
@@ -4563,6 +4551,8 @@ class Compiler:
                     # entries too.
                     node.items += self.tc_size_pad(cc, node.all_items(), 0,
                                                    where, values, path)
+            self.assignment_criteria(node, where)
+            self.place_assignments(node)
             self.check_rest(node, where)
             self.check_tail(node, where)
             check_aligned(node.all_items(), where)
@@ -4577,6 +4567,105 @@ class Compiler:
         node._building = False
         self.order.append(node)
         return node
+
+    def assigned(self, mc, scope: dict, inherited: dict, where: str) -> dict:
+        """Gives the argument assignments that hold for a meta-command: its
+        BaseMetaCommand's ArgumentAssignments, each replacing an inherited
+        one to the same argument, as the Green Book's Table 4-20 says.
+
+        Args:
+            mc:        The XTCE MetaCommand.
+            scope:     Its arguments, as ``arg_scope`` gives them.
+            inherited: The assignments that hold for its base.
+            where:     What it is, for error messages.
+
+        Returns:
+            The assignments, by argument key: (name, value as written),
+            in the order first assigned.
+
+        Raises:
+            Unsupported: One assigns an argument that isn't visible.
+        """
+        out = dict(inherited)
+        bm = mc.base_meta_command
+        al = bm.argument_assignment_list if bm is not None else None
+        for asg in al.argument_assignment if al else []:
+            if asg.argument_name not in scope:
+                raise Unsupported(f"{where}: assignment to unknown argument "
+                                  f"{asg.argument_name!r}")
+            akey = (f"{qname(scope[asg.argument_name][0])}#{asg.argument_name}")
+            out[akey] = (asg.argument_name, asg.argument_value)
+        return out
+
+    def assignment_criteria(self, node: Node, where: str) -> None:
+        """Makes the criteria of a meta-command's argument assignments,
+        once its entries are compiled: on the value its bases encode, for
+        choosing it, and on the last value it encodes, for checking it.
+        An assignment to an argument it doesn't encode has none.
+
+        Args:
+            node:  The meta-command's node.
+            where: What it is, for error messages.
+
+        Raises:
+            Unsupported: A value assigned doesn't fit its argument's type.
+        """
+        before = self.scope_of(node.base) if node.base else []
+        after = self.scope_of(node)
+        node._before = {lc.key for lc in before}
+        node._rc = node.criteria
+        node._gate, node._own = {}, {}
+        for akey, (name, value) in node._assigned.items():
+            for scope, out in ((before, node._gate), (after, node._own)):
+                lc = next((lc for lc in reversed(scope) if lc.key == akey),
+                          None)
+                if lc is not None:
+                    out[akey] = Criterion(
+                        lc, "==", self.literal(lc.vtype, value, False, where),
+                        f"{name} = {value}")
+
+    @staticmethod
+    def shared_assignment(node: Node, akey: str) -> bool:
+        """Says whether an assignment holds alike for a meta-command and
+        every command derived from it.
+
+        Args:
+            node: The meta-command's node.
+            akey: The argument's key.
+
+        Returns:
+            Whether it does.
+        """
+        mine = node._assigned.get(akey)
+        return (mine is not None
+                and all(d._assigned.get(akey, (None, None))[1] == mine[1]
+                        for d in node.descendants()))
+
+    def place_assignments(self, node: Node) -> None:
+        """Places a meta-command's argument assignments among its criteria.
+
+        An assignment is checked by the first meta-command of the chain
+        whose bases encode the argument and for which it holds alike in
+        every command derived from it: among its criteria, which choose
+        it.  An assignment that no meta-command of the chain can check so,
+        because a derived command replaces it or the argument is encoded
+        later, is among the own_criteria of a concrete one that encodes
+        it, which check it once no derived command matches.
+
+        Args:
+            node: The meta-command's node.
+        """
+        gate, own = [], []
+        chain = node.chain()
+        for akey in node._assigned:
+            top = next((m for m in chain if akey in m._before
+                        and self.shared_assignment(m, akey)), None)
+            if top is node:
+                gate.append(node._gate[akey])
+            elif top is None and not node.abstract and akey in node._own:
+                own.append(node._own[akey])
+        node.criteria = gate + node._rc
+        node.own_criteria = own
 
     def tc_items(self, cc, scope: dict, path: Key, where: str, values: list,
                  start: int = 0, stack: tuple = ()) -> list[Item]:
@@ -4815,8 +4904,8 @@ class Compiler:
         except Unsupported:
             return None
 
-    def mc_include(self, key: Key, where: str, values: list,
-                   stack: tuple) -> list[Item]:
+    def mc_include(self, key: Key, where: str, values: list, stack: tuple,
+                   assign: bool = True) -> list[Item]:
         """Items for the CommandContainer of meta-command ``key``, which a
         command includes: those of the container it extends (its
         BaseMetaCommand's, included the same way, or another), then its
@@ -4830,6 +4919,9 @@ class Compiler:
             stack:  The keys of the containers being included (a
                     meta-command's as ``("meta-command",) + key``), to
                     find ones that include themselves.
+            assign: Whether the items check the argument assignments that
+                    hold for it; false for its BaseMetaCommand's, whose
+                    own may be replaced.
 
         Returns:
             The items, starting with a Mark and in a Transform if the
@@ -4887,26 +4979,10 @@ class Compiler:
                 raise Unsupported(f"{where}: the CommandContainer of "
                                   f"{qname(key)} extends {qname(bc)}, which is "
                                   "not the container of its BaseMetaCommand")
-            inner += self.mc_include(bkey, where, values, stack)
-            crit = []
-            al = mc.base_meta_command.argument_assignment_list
-            for asg in al.argument_assignment if al else []:
-                name = asg.argument_name
-                if name not in scope:
-                    raise Unsupported(f"{where}: assignment to unknown "
-                                      f"argument {name!r}")
-                akey = f"{qname(scope[name][0])}#{name}"
-                local = next((lc for lc in reversed(values[start:])
-                              if lc.key == akey), None)
-                if local is not None:
-                    value = self.literal(local.vtype, asg.argument_value, False,
-                                         where)
-                    crit.append(Criterion(local, "==", value,
-                                          f"{name} = {asg.argument_value}"))
-            if crit:
-                inner.append(Require(crit, qname(key),
-                                     " and ".join(c.text for c in crit),
-                                     fixes=True))
+            inner += self.mc_include(bkey, where, values, stack, False)
+        assigned = self.chain_assigned(key, where) if assign else {}
+        # Those to arguments its bases encode, then those to its own.
+        inner += self.assignment_require(assigned, values[start:], key, where)
         rc = (cc.base_container.restriction_criteria
               if cc.base_container is not None else None)
         if rc is not None:
@@ -4916,12 +4992,70 @@ class Compiler:
             terms = self.match(rc, path, values, where, arg_key)
             inner.append(Require(terms, qname(key),
                                  " and ".join(t.text for t in terms)))
+        mid = len(values)
         inner += self.tc_items(cc, scope, path, where, values, m, stack)
+        inner += self.assignment_require(assigned, values[mid:], key, where)
         return self.wrap_transform(cc,
                                    [Mark(m)] + inner
                                    + self.tc_size_pad(cc, inner, m, where,
                                                       values, path), m, where,
                                    path, qname(key), False)
+
+    def chain_assigned(self, key: Key, where: str) -> dict:
+        """Gives the argument assignments that hold for a meta-command,
+        through its BaseMetaCommands.
+
+        Args:
+            key:   The meta-command's key.
+            where: What includes it, for error messages.
+
+        Returns:
+            The assignments, as ``assigned`` gives them.
+
+        Raises:
+            Unsupported: One assigns an argument that isn't visible.
+            Cycle:       The inheritance chain is a loop.
+        """
+        scope = self.arg_scope(key)
+        path, mc = self.mcs[key]
+        inherited = {}
+        if mc.base_meta_command is not None:
+            inherited = self.chain_assigned(
+                self.resolve(mc.base_meta_command.meta_command_ref, path,
+                             self.mcs, "meta-command"), where)
+        return self.assigned(mc, scope, inherited, where)
+
+    def assignment_require(self, assigned: dict, values: list, key: Key,
+                           where: str) -> list[Item]:
+        """Checks the argument assignments of an included meta-command
+        whose arguments some values hold, and removes them from those
+        still to check.
+
+        Args:
+            assigned: The assignments still to check, as ``assigned``
+                      gives them.
+            values:   The values encoded since the last check.
+            key:      The meta-command's key.
+            where:    What includes it, for error messages.
+
+        Returns:
+            A Require that fixes them, or nothing if there are none.
+
+        Raises:
+            Unsupported: A value assigned doesn't fit its argument's type.
+        """
+        crit = []
+        for akey, (name, value) in list(assigned.items()):
+            lc = next((lc for lc in reversed(values) if lc.key == akey), None)
+            if lc is not None:
+                del assigned[akey]
+                crit.append(Criterion(lc, "==",
+                                      self.literal(lc.vtype, value, False,
+                                                   where), f"{name} = {value}"))
+        if not crit:
+            return []
+        return [Require(crit, qname(key), " and ".join(c.text for c in crit),
+                        fixes=True)]
 
     def arg_key_of(self, scope: dict, name: str, where: str) -> str:
         if name not in scope:
@@ -5006,6 +5140,10 @@ class Compiler:
             self.tm_node(key)
         for key in self.mcs:
             self.tc_node(key)
+        # Compiling a derived command may move its bases' assignments.
+        for n in self.order:
+            if n.kind == "tc" and not n.error:
+                self.place_assignments(n)
         for key in self.messages:
             self.msg_node(key)
         # A node whose base failed fails too.  Errors list the root causes

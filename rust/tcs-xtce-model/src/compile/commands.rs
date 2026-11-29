@@ -3,7 +3,7 @@
 //! Python compiler's `tc_node`, `tc_items`, `msg_node` and what they call
 //! make them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use num_bigint::BigInt;
@@ -27,6 +27,28 @@ use crate::model::{
 /// The arguments visible in a meta-command: each one's name, with the key
 /// of the meta-command that has it and its definition.
 pub type ArgScope<'a> = HashMap<String, (Key, &'a x::ArgumentType)>;
+
+/// Argument assignments that hold for a meta-command: (argument key,
+/// argument name, value as written), in the order first assigned.
+pub type Assigned = Vec<(String, String, String)>;
+
+/// What compiling a meta-command finds of its argument assignments, for
+/// placing them among its criteria.
+#[derive(Debug, Default)]
+pub struct Assign {
+    /// The assignments that hold for it.
+    pub assigned: Assigned,
+    /// The keys of the values its bases encode.
+    pub before: HashSet<String>,
+    /// Its restriction criteria, which aren't assignments.
+    pub rc: Vec<Term>,
+    /// Each assignment's criterion on the value its bases encode, by
+    /// argument key.
+    pub gate: HashMap<String, Term>,
+    /// Each assignment's criterion on the last value it encodes, by
+    /// argument key.
+    pub own: HashMap<String, Term>,
+}
 
 /// What an entry holds, of a CommandContainer or of a container a command
 /// includes.
@@ -373,6 +395,51 @@ fn assignment(
     })))
 }
 
+/// Checks the argument assignments of an included meta-command whose
+/// arguments some values hold, and removes them from those still to
+/// check.
+///
+/// # Arguments
+///
+/// * `assigned` - The assignments still to check.
+/// * `values`   - The values encoded since the last check.
+/// * `key`      - The meta-command's key.
+/// * `where_`   - What includes it, for error messages.
+///
+/// # Returns
+///
+/// A Require that fixes them, or nothing if there are none.
+///
+/// # Errors
+///
+/// Unsupported, if a value assigned doesn't fit its argument's type.
+fn assignment_require(
+    assigned: &mut Assigned,
+    values: &[Shared<Local>],
+    key: &Key,
+    where_: &str,
+) -> Result<Vec<Item>> {
+    let mut crit = Vec::new();
+    let mut left = Vec::new();
+    for (akey, name, value) in assigned.drain(..) {
+        match values.iter().rev().find(|l| l.get().key == akey).cloned() {
+            Some(lc) => crit.push(assignment(lc, &name, &value, where_)?),
+            None => left.push((akey, name, value)),
+        }
+    }
+    *assigned = left;
+    if crit.is_empty() {
+        return Ok(Vec::new());
+    }
+    let text = and_text(&crit);
+    Ok(vec![Item::Require(Require {
+        criteria: crit,
+        container: qname(key),
+        text,
+        fixes: true,
+    })])
+}
+
 impl<'a> Compiler<'a> {
     /// Resolves a reference to a meta-command.
     ///
@@ -658,6 +725,7 @@ impl<'a> Compiler<'a> {
         let nkey = node.get().key.clone();
         let where_ = format!("meta-command {nkey}");
         let mut base: Option<Shared<Node>> = None;
+        let mut assigned = Vec::new();
         let scope = self.arg_scope(key, &[])?;
         let ak = |n: &str| arg_key_of(&scope, n, &where_);
         if let Some(bmc) = &mc.base_meta_command {
@@ -670,29 +738,12 @@ impl<'a> Compiler<'a> {
                 ));
             }
             node.get_mut().base = Some(b.clone());
-            let bscope = b.scope();
-            for asg in bmc
-                .argument_assignment_list
-                .iter()
-                .flat_map(|l| l.argument_assignment.iter())
-            {
-                let name = &asg.argument_name;
-                let Some((owner, _)) = scope.get(name) else {
-                    return unsupported(format!(
-                        "{where_}: assignment to unknown argument {}",
-                        crate::pyfmt::repr(name)
-                    ));
-                };
-                let akey = format!("{}#{name}", qname(owner));
-                let Some(local) =
-                    bscope.iter().rev().find(|l| l.get().key == akey).cloned()
-                else {
-                    // The argument is not encoded in the packet.
-                    continue;
-                };
-                let c = assignment(local, name, &asg.argument_value, &where_)?;
-                node.get_mut().criteria.push(c);
-            }
+            let inherited = self
+                .node_assign
+                .get(&b.addr())
+                .map(|a| a.assigned.clone())
+                .unwrap_or_default();
+            assigned = self.assigned(mc, &scope, inherited, &where_)?;
             base = Some(b);
         }
         if let Some(cc) = &mc.command_container {
@@ -828,6 +879,8 @@ impl<'a> Compiler<'a> {
                 node.get_mut().items.extend(pad);
             }
         }
+        self.assignment_criteria(node, assigned, &where_)?;
+        self.place_assignments(node);
         self.check_rest(node, &where_)?;
         check_tail(node, &where_)?;
         check_aligned(&node.all_items(), &where_)?;
@@ -840,6 +893,172 @@ impl<'a> Compiler<'a> {
             b.get_mut().children.push(node.clone());
         }
         Ok(())
+    }
+
+    /// Gives the argument assignments that hold for a meta-command: its
+    /// BaseMetaCommand's ArgumentAssignments, each replacing an inherited
+    /// one to the same argument, as the Green Book's Table 4-20 says.
+    ///
+    /// # Arguments
+    ///
+    /// * `mc`        - The XTCE MetaCommand.
+    /// * `scope`     - Its arguments, as `arg_scope` gives them.
+    /// * `inherited` - The assignments that hold for its base.
+    /// * `where_`    - What it is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The assignments, in the order first assigned.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if one assigns an argument that isn't visible.
+    fn assigned(
+        &self,
+        mc: &x::MetaCommandType,
+        scope: &ArgScope<'a>,
+        inherited: Assigned,
+        where_: &str,
+    ) -> Result<Assigned> {
+        let mut out = inherited;
+        for asg in mc
+            .base_meta_command
+            .iter()
+            .flat_map(|b| b.argument_assignment_list.iter())
+            .flat_map(|l| l.argument_assignment.iter())
+        {
+            let name = &asg.argument_name;
+            let Some((owner, _)) = scope.get(name) else {
+                return unsupported(format!(
+                    "{where_}: assignment to unknown argument {}",
+                    crate::pyfmt::repr(name)
+                ));
+            };
+            let akey = format!("{}#{name}", qname(owner));
+            let value = asg.argument_value.clone();
+            match out.iter_mut().find(|(k, _, _)| *k == akey) {
+                Some(e) => *e = (akey, name.clone(), value),
+                None => out.push((akey, name.clone(), value)),
+            }
+        }
+        Ok(out)
+    }
+
+    /// Makes the criteria of a meta-command's argument assignments, once
+    /// its entries are compiled: on the value its bases encode, for
+    /// choosing it, and on the last value it encodes, for checking it. An
+    /// assignment to an argument it doesn't encode has none.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`     - The meta-command's node.
+    /// * `assigned` - The assignments that hold for it.
+    /// * `where_`   - What it is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if a value assigned doesn't fit its argument's type.
+    fn assignment_criteria(
+        &mut self,
+        node: &Shared<Node>,
+        assigned: Assigned,
+        where_: &str,
+    ) -> Result<()> {
+        let base = node.get().base.clone();
+        let before = base.map(|b| b.scope()).unwrap_or_default();
+        let after = node.scope();
+        let mut a = Assign {
+            before: before.iter().map(|l| l.get().key.clone()).collect(),
+            rc: node.get().criteria.clone(),
+            ..Assign::default()
+        };
+        for (akey, name, value) in &assigned {
+            for (scope, gate) in [(&before, true), (&after, false)] {
+                let Some(lc) =
+                    scope.iter().rev().find(|l| l.get().key == *akey).cloned()
+                else {
+                    continue;
+                };
+                let c = assignment(lc, name, value, where_)?;
+                let out = if gate { &mut a.gate } else { &mut a.own };
+                out.insert(akey.clone(), c);
+            }
+        }
+        a.assigned = assigned;
+        self.node_assign.insert(node.addr(), a);
+        Ok(())
+    }
+
+    /// Says whether an assignment holds alike for a meta-command and every
+    /// command derived from it.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The meta-command's node.
+    /// * `akey` - The argument's key.
+    ///
+    /// # Returns
+    ///
+    /// Whether it does.
+    fn shared_assignment(&self, node: &Shared<Node>, akey: &str) -> bool {
+        let value = |n: &Shared<Node>| {
+            self.node_assign.get(&n.addr()).and_then(|a| {
+                a.assigned
+                    .iter()
+                    .find(|(k, _, _)| k == akey)
+                    .map(|(_, _, v)| v.clone())
+            })
+        };
+        let Some(mine) = value(node) else {
+            return false;
+        };
+        super::mission::descendants(node)
+            .iter()
+            .all(|d| value(d).as_ref() == Some(&mine))
+    }
+
+    /// Places a meta-command's argument assignments among its criteria.
+    ///
+    /// An assignment is checked by the first meta-command of the chain
+    /// whose bases encode the argument and for which it holds alike in
+    /// every command derived from it: among its criteria, which choose
+    /// it. An assignment that no meta-command of the chain can check so,
+    /// because a derived command replaces it or the argument is encoded
+    /// later, is among the own_criteria of a concrete one that encodes it,
+    /// which check it once no derived command matches.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The meta-command's node.
+    pub fn place_assignments(&self, node: &Shared<Node>) {
+        let Some(a) = self.node_assign.get(&node.addr()) else {
+            return;
+        };
+        let chain = node.chain();
+        let abstract_ = node.get().abstract_;
+        let mut gate = Vec::new();
+        let mut own = Vec::new();
+        for (akey, _, _) in &a.assigned {
+            let top = chain.iter().find(|m| {
+                self.node_assign
+                    .get(&m.addr())
+                    .is_some_and(|ma| ma.before.contains(akey))
+                    && self.shared_assignment(m, akey)
+            });
+            match top {
+                Some(t) if t.same(node) => gate.push(a.gate[akey].clone()),
+                None if !abstract_ => {
+                    if let Some(c) = a.own.get(akey) {
+                        own.push(c.clone());
+                    }
+                }
+                _ => {}
+            }
+        }
+        gate.extend(a.rc.iter().cloned());
+        let mut n = node.get_mut();
+        n.criteria = gate;
+        n.own_criteria = own;
     }
 
     /// Compiles a CommandContainer's entries, or those of a container it
@@ -947,8 +1166,9 @@ impl<'a> Compiler<'a> {
                 Kind::Container { name, rp } => {
                     if let Some(owner) = self.mc_owner(name, path) {
                         if rp.is_none() {
-                            let got =
-                                self.mc_include(&owner, where_, values, stack)?;
+                            let got = self.mc_include(
+                                &owner, where_, values, stack, true,
+                            )?;
                             out.extend(measure(got, where_)?);
                         } else {
                             let vt =
@@ -1206,6 +1426,9 @@ impl<'a> Compiler<'a> {
     /// * `stack`  - The keys of the containers being included (a
     ///              meta-command's after `meta-command`), to find ones that
     ///              include themselves.
+    /// * `assign` - Whether the items check the argument assignments that
+    ///              hold for it; false for its BaseMetaCommand's, whose own
+    ///              may be replaced.
     ///
     /// # Returns
     ///
@@ -1224,6 +1447,7 @@ impl<'a> Compiler<'a> {
         where_: &str,
         values: &mut Vec<Shared<Local>>,
         stack: &[Key],
+        assign: bool,
     ) -> Result<Vec<Item>> {
         let mut mark = vec!["meta-command".to_string()];
         mark.extend(key.iter().cloned());
@@ -1290,46 +1514,20 @@ impl<'a> Compiler<'a> {
                     ));
                 }
             }
-            inner.extend(self.mc_include(bk, where_, values, &stack)?);
-            let mut crit = Vec::new();
-            let bmc = mc.base_meta_command.as_ref().unwrap();
-            for asg in bmc
-                .argument_assignment_list
-                .iter()
-                .flat_map(|l| l.argument_assignment.iter())
-            {
-                let name = &asg.argument_name;
-                let Some((owner, _)) = scope.get(name) else {
-                    return unsupported(format!(
-                        "{where_}: assignment to unknown argument {}",
-                        crate::pyfmt::repr(name)
-                    ));
-                };
-                let akey = format!("{}#{name}", qname(owner));
-                let found = values[start..]
-                    .iter()
-                    .rev()
-                    .find(|l| l.get().key == akey)
-                    .cloned();
-                if let Some(local) = found {
-                    crit.push(assignment(
-                        local,
-                        name,
-                        &asg.argument_value,
-                        where_,
-                    )?);
-                }
-            }
-            if !crit.is_empty() {
-                let text = and_text(&crit);
-                inner.push(Item::Require(Require {
-                    criteria: crit,
-                    container: qname(key),
-                    text,
-                    fixes: true,
-                }));
-            }
+            inner.extend(self.mc_include(bk, where_, values, &stack, false)?);
         }
+        let mut assigned = if assign {
+            self.chain_assigned(key, where_)?
+        } else {
+            Vec::new()
+        };
+        // Those to arguments its bases encode, then those to its own.
+        inner.extend(assignment_require(
+            &mut assigned,
+            &values[start..],
+            key,
+            where_,
+        )?);
         let rc = cc
             .base_container
             .as_ref()
@@ -1356,8 +1554,15 @@ impl<'a> Compiler<'a> {
             }));
         }
         let entries = tc_entries(cc);
+        let mid = values.len();
         inner.extend(self.tc_items(
             &entries, be, &scope, &path, where_, values, m, &stack,
+        )?);
+        inner.extend(assignment_require(
+            &mut assigned,
+            &values[mid..],
+            key,
+            where_,
         )?);
         let pad =
             self.tc_size_pad(be, &inner, m, where_, Some(values), &path)?;
@@ -1365,6 +1570,35 @@ impl<'a> Compiler<'a> {
         items.extend(inner);
         items.extend(pad);
         self.wrap_transform(be, items, m, where_, &path, &qname(key), false)
+    }
+
+    /// Gives the argument assignments that hold for a meta-command,
+    /// through its BaseMetaCommands.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`    - The meta-command's key.
+    /// * `where_` - What includes it, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The assignments, as `assigned` gives them.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if one assigns an argument that isn't visible; Cycle,
+    /// if the inheritance chain is a loop.
+    fn chain_assigned(&self, key: &Key, where_: &str) -> Result<Assigned> {
+        let scope = self.arg_scope(key, &[])?;
+        let (path, mc) = self.mcs.get(key).unwrap().clone();
+        let inherited = match &mc.base_meta_command {
+            Some(b) => {
+                let bkey = self.mc_key(&b.meta_command_ref, &path)?;
+                self.chain_assigned(&bkey, where_)?
+            }
+            None => Vec::new(),
+        };
+        self.assigned(mc, &scope, inherited, where_)
     }
 
     /// Compiles the aggregate for a repeated CommandContainer of a
@@ -1408,7 +1642,8 @@ impl<'a> Compiler<'a> {
             .unwrap_or_else(|| key.last().unwrap().clone());
         let what =
             format!("{where_}: repeated CommandContainer of {}", qname(key));
-        let items = self.mc_include(key, where_, &mut Vec::new(), stack)?;
+        let items =
+            self.mc_include(key, where_, &mut Vec::new(), stack, true)?;
         // mc_include starts with its Mark.
         let m = match items.first() {
             Some(Item::Mark(mk)) => mk.id,

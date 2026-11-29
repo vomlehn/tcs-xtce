@@ -2900,6 +2900,15 @@ may hold <tt class="docutils literal">ArgumentRefEntry</tt>, <tt class="docutils
 its size has its most significant unnecessary bits dropped, so <tt class="docutils literal">A5</tt>
 in 4 bits is <tt class="docutils literal">5</tt>), with <tt class="docutils literal">IncludeCondition</tt> as in telemetry. Argument assignments act like <tt class="docutils literal">==</tt> restriction criteria:
 they fix the value when encoding and select the command when decoding.
+An assignment holds for the commands derived from the one that makes
+it, unless one of them assigns the same argument: as the Green Book's
+Table 4-20 says, the derived command's assignment then replaces it.
+An assignment applies wherever its argument is encoded, in a base
+meta-command's container, the command's own or a derived command's.
+Decoding checks it once the argument is read; one that a derived
+command replaces, or whose argument the command's own container
+encodes, is checked once no command derived from it matches, and
+decoding fails with <tt class="docutils literal">NoMatch</tt> when it doesn't hold.
 The <tt class="docutils literal">RestrictionCriteria</tt> of a <tt class="docutils literal">CommandContainer</tt>'s
 <tt class="docutils literal">BaseContainer</tt> (which XTCE gives on parameters in the command) act
 the same way. The demo's <tt class="docutils literal">Arm</tt> has an optional argument and a
@@ -2921,7 +2930,8 @@ commands. Its entries are included with that meta-command's arguments,
 after those of the container it extends (its <tt class="docutils literal">BaseMetaCommand</tt>'s,
 included the same way, or a container of a <tt class="docutils literal">CommandContainerSet</tt>),
 and its <tt class="docutils literal">BaseContainer</tt>'s <tt class="docutils literal">RestrictionCriteria</tt> are checked. Its
-argument assignments fix what they assign, as a command's own do,
+argument assignments, and those of its base meta-commands that it
+doesn't replace, fix what they assign, as a command's own do,
 except in an included container with an <tt class="docutils literal">IncludeCondition</tt>, where
 they are checked instead: decoding and encoding fail with
 <tt class="docutils literal">Mismatch</tt> when they don't hold. The demo's <tt class="docutils literal">SetLimits</tt> includes

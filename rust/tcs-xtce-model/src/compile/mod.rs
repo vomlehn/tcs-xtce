@@ -367,6 +367,9 @@ pub struct Compiler<'a> {
     /// The ErrorDetectCorrect of the containers each node includes, by
     /// the node's address.
     pub node_included: HashMap<usize, Vec<Included<'a>>>,
+    /// The argument assignments of each meta-command compiled, by the
+    /// node's address.
+    pub node_assign: HashMap<usize, commands::Assign>,
 }
 
 /// The ErrorDetectCorrect of an included container, to compile once the
@@ -451,6 +454,7 @@ impl<'a> Compiler<'a> {
             included_checks: Vec::new(),
             node_edc: HashMap::new(),
             node_included: HashMap::new(),
+            node_assign: HashMap::new(),
         };
         let mut seen = HashSet::new();
         for root in c.roots.clone() {

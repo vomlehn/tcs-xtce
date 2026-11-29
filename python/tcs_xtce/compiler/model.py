@@ -1286,6 +1286,11 @@ class Node:
     abstract: bool
     base: Optional["Node"] = None
     criteria: list[Criterion] = field(default_factory=list)
+    # A concrete meta-command's argument assignments that hold for it but
+    # not for every command derived from it: one replaces them, or they
+    # fix a value of its own entries.  They are checked once its entries
+    # and its children have been tried, and only when it is the packet.
+    own_criteria: list[Criterion] = field(default_factory=list)
     items: list[Item] = field(default_factory=list)
     children: list["Node"] = field(default_factory=list)
     ident: str = ""  # generated struct name
@@ -1334,7 +1339,14 @@ class Node:
         return [i for n in self.chain() for i in n.items]
 
     def all_criteria(self) -> list[Criterion]:
-        return [c for n in self.chain() for c in n.criteria]
+        """Lists the criteria that hold for this node's packet.
+
+        Returns:
+            Those of its bases and its own, the root's first, then its
+            own_criteria.
+        """
+        return ([c for n in self.chain() for c in n.criteria]
+                + self.own_criteria)
 
     def length_field(self) -> Optional[Local]:
         """The packet length field, if the packet has one: not one in
