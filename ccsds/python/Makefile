@@ -7,5 +7,5 @@
 html: README-pypi.html
 
 README-pypi.html: README-pypi.md
-	pandoc --standalone --metadata pagetitle="tcsccsds on PyPI" README-pypi.md \
-		-o README-pypi.html
+	pandoc --standalone --metadata pagetitle="tcsccsds on PyPI" \
+		README-pypi.md -o README-pypi.html

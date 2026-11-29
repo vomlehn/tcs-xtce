@@ -8,14 +8,18 @@ description = """\
     with values held dynamically\
 """
 license = "MIT OR Apache-2.0"
+# Its page on crates.io.
+readme = "README.md"
 repository = "https://github.com/vomlehn/tcs-xtce"
-# Not on crates.io until it packs and unpacks (see
-# docs/runtime-codec-design.rst).
+keywords = ["xtce", "ccsds", "telemetry", "omg", "spacecraft"]
+categories = ["aerospace::space-protocols", "encoding"]
+include = ["src/**/*.rs", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
+# Ready for crates.io, but not yet published there.
 publish = false
 
 [dependencies]
 tcs-xtce = { path = "..", version = "=0.8.0" }
-tcs-xtce-model = { path = "../tcs-xtce-model" }
+tcs-xtce-model = { path = "../tcs-xtce-model", version = "=0.1.0" }
 # The model's integers of any size.
 num-bigint = "0.4"
 num-traits = "0.2"

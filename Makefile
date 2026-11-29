@@ -585,6 +585,8 @@ html: index.html README-pypi.html CONTRIBUTING.html
 	$(MAKE) -C ccsds html
 	$(MAKE) -C python html
 	$(MAKE) -C ccsds/python html
+	$(MAKE) -C rust/tcs-dynxtce html
+	$(MAKE) -C rust/tcs-xtce-model html
 
 # The top page, made from README.md: what the project's site gives at its
 # top, which GitHub Pages serves from this directory.
@@ -605,7 +607,8 @@ CONTRIBUTING.html: CONTRIBUTING.md
 		CONTRIBUTING.md -o CONTRIBUTING.html
 
 # The directories whose make builds the committed pages.
-HTML_DIRS := . docs examples ccsds python ccsds/python
+HTML_DIRS := . docs examples ccsds python ccsds/python rust/tcs-dynxtce \
+	rust/tcs-xtce-model
 
 # Fail where a committed page is behind its source, naming it, having made
 # every page again in place: tcs-helpers' html-pages check.

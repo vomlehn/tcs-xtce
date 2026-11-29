@@ -516,7 +516,10 @@ random packets.
   [tcsxtce](https://vomlehn.github.io/tcs-xtce/python/README-pypi.html)
   and
   [tcsccsds](https://vomlehn.github.io/tcs-xtce/ccsds/python/README-pypi.html)
-  (PyPI).
+  (PyPI), and of the crates not yet on crates.io,
+  [tcs-dynxtce](https://vomlehn.github.io/tcs-xtce/rust/tcs-dynxtce/index.html)
+  and
+  [tcs-xtce-model](https://vomlehn.github.io/tcs-xtce/rust/tcs-xtce-model/index.html).
 * [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
   relays commands and telemetry between an operations center and a
   vehicle's devices; tcs-xtce is one of the TCS projects around it.
