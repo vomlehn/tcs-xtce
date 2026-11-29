@@ -89,6 +89,18 @@ pub enum SetError {
     OutOfRange,
     /// The slot is another mission's.
     Foreign,
+    /// A value of a type was given the wrong number of scalars.
+    Count {
+        /// How many the type has.
+        want: usize,
+    },
+    /// The bytes given are too few for the value encoded.
+    Short {
+        /// How many it needs.
+        need: usize,
+    },
+    /// The runtime couldn't encode the value.
+    Encode(String),
 }
 
 impl fmt::Display for SetError {
@@ -99,6 +111,13 @@ impl fmt::Display for SetError {
             }
             SetError::OutOfRange => f.write_str("the value is out of range"),
             SetError::Foreign => f.write_str("a slot of another mission"),
+            SetError::Count { want } => {
+                write!(f, "the type has {want} values")
+            }
+            SetError::Short { need } => {
+                write!(f, "the value needs {need} bytes")
+            }
+            SetError::Encode(e) => write!(f, "can't encode the value: {e}"),
         }
     }
 }
@@ -389,7 +408,7 @@ fn gather(vt: &VType, dst: &mut Val, store: &Store, at: &mut usize) -> bool {
 /// # Returns
 ///
 /// The datum.
-fn to_datum(v: &Val) -> Datum<'_> {
+pub(crate) fn to_datum(v: &Val) -> Datum<'_> {
     match v {
         Val::Int(i) | Val::RawInt(i) => Datum::Int(*i),
         Val::Big(b) => match crate::wide::to_i128(b) {
@@ -403,6 +422,49 @@ fn to_datum(v: &Val) -> Datum<'_> {
         Val::Bytes(b) => Datum::Binary(b),
         Val::Agg(_) | Val::Arr(..) => unreachable!("a scalar slot"),
     }
+}
+
+/// Checks a datum against a type's enumeration values and valid ranges,
+/// as setting a slot of the type does before it changes the slot.
+///
+/// # Arguments
+///
+/// * `vt`    - The type.
+/// * `value` - The datum.
+///
+/// # Errors
+///
+/// OutOfRange, if it is outside the type's valid ranges or isn't one of
+/// an enumeration's values.
+pub(crate) fn check_datum(
+    vt: &VType,
+    value: Datum<'_>,
+) -> Result<(), SetError> {
+    match value {
+        Datum::Enum(x) => {
+            if !vt
+                .labels
+                .iter()
+                .any(|l| (l.value as i128) <= x && x <= l.max_value as i128)
+            {
+                return Err(SetError::OutOfRange);
+            }
+        }
+        Datum::Int(x) if vt.kind == "int" && !vt.wide() => {
+            interp::check_valid(vt, &Val::Int(x))
+                .map_err(|_| SetError::OutOfRange)?;
+        }
+        Datum::Int(x) if vt.kind == "float" => {
+            interp::check_valid(vt, &Val::Float(x as f64))
+                .map_err(|_| SetError::OutOfRange)?;
+        }
+        Datum::Float(x) | Datum::Time(x) => {
+            interp::check_valid(vt, &Val::Float(x))
+                .map_err(|_| SetError::OutOfRange)?;
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 /// Puts a datum into a slot's storage, checked against its kind and the
@@ -419,7 +481,7 @@ fn to_datum(v: &Val) -> Datum<'_> {
 ///
 /// Kind, if the datum is of another kind than the type; OutOfRange, if it
 /// is longer than the slot holds, or doesn't fit an enumeration.
-fn put_datum(
+pub(crate) fn put_datum(
     vt: &VType,
     cap: usize,
     dst: &mut Val,
@@ -545,30 +607,7 @@ impl Store {
         let i = slot.index;
         let vt = self.types[i].clone();
         // Checked before the slot changes.
-        match value {
-            Datum::Enum(x) => {
-                if !vt
-                    .labels
-                    .iter()
-                    .any(|l| (l.value as i128) <= x && x <= l.max_value as i128)
-                {
-                    return Err(SetError::OutOfRange);
-                }
-            }
-            Datum::Int(x) if vt.kind == "int" && !vt.wide() => {
-                interp::check_valid(&vt, &Val::Int(x))
-                    .map_err(|_| SetError::OutOfRange)?;
-            }
-            Datum::Int(x) if vt.kind == "float" => {
-                interp::check_valid(&vt, &Val::Float(x as f64))
-                    .map_err(|_| SetError::OutOfRange)?;
-            }
-            Datum::Float(x) | Datum::Time(x) => {
-                interp::check_valid(&vt, &Val::Float(x))
-                    .map_err(|_| SetError::OutOfRange)?;
-            }
-            _ => {}
-        }
+        check_datum(&vt, value)?;
         let mut x = self.values.take(i as i64);
         match put_datum(&vt, self.caps[i], &mut x, value) {
             Ok(()) => {

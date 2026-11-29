@@ -14,6 +14,7 @@ pub mod api;
 mod funcs;
 pub mod interp;
 mod streams;
+mod values;
 mod wide;
 pub use wide::{from_big, from_le_bytes, to_big, WideInt};
 
@@ -25,6 +26,7 @@ pub use funcs::{
 };
 pub use streams::Deframer;
 pub use tcs_xtce::packet::AlarmLevel;
+pub use values::ValueSpace;
 
 use std::fmt;
 use std::rc::Rc;
@@ -365,6 +367,9 @@ pub struct Mission {
     types: Vec<Rc<VType>>,
     /// Each slot's place in `types`.
     slot_type_index: Vec<usize>,
+    /// Each ParameterType of the documents: its qualified name, and its
+    /// place in `types`, or why it couldn't be resolved.
+    ptypes: Vec<(String, std::result::Result<usize, String>)>,
     /// The most bytes each string or binary slot holds.
     slot_caps: std::rc::Rc<Vec<usize>>,
     /// Each algorithm whose function the application supplies: its
@@ -662,6 +667,15 @@ impl Mission {
                 slots: got,
             });
         }
+        // Every ParameterType, those no parameter has too, which a program
+        // can name for values of its own.
+        let mut ptype_vts = Vec::new();
+        for key in c.types(TypeTable::Param).keys().to_vec() {
+            let got = c
+                .vtype(&key, TypeTable::Param)
+                .map_err(|e| e.message().to_string());
+            ptype_vts.push((qname(&key), got));
+        }
         let mut nodes = Vec::new();
         let mut args = Vec::new();
         let containers = c.containers.keys().to_vec();
@@ -810,6 +824,24 @@ impl Mission {
                 })
             })
             .collect();
+        let ptypes = ptype_vts
+            .into_iter()
+            .map(|(name, got)| {
+                let got = got.map(|t| {
+                    // Its scalars' types too, which value_types gives.
+                    let mut leaves = Vec::new();
+                    let _ = values::scalars("", &t, &mut leaves);
+                    for vt in leaves.iter().map(|l| &l.1).chain([&t]) {
+                        type_index.entry(Rc::as_ptr(vt)).or_insert_with(|| {
+                            types.push(vt.clone());
+                            types.len() - 1
+                        });
+                    }
+                    type_index[&Rc::as_ptr(&t)]
+                });
+                (name, got)
+            })
+            .collect();
         let id = NEXT_MISSION.fetch_add(1, Ordering::Relaxed);
         // Those the documents give no maximum size: the maximum field size
         // bounds them instead.
@@ -844,6 +876,7 @@ impl Mission {
             slot_types: Rc::new(slot_types),
             types,
             slot_type_index,
+            ptypes,
             slot_caps: Rc::new(slot_caps),
             owner_slots,
             whole_by_id: std::collections::HashMap::new(),
@@ -1681,6 +1714,214 @@ impl Mission {
             mission: self.id,
             index: self.slot_type_index[slot.index],
         })
+    }
+
+    /// Looks a ParameterType up from a base, by its own path, as
+    /// [`Mission::parameter`] looks a parameter up: one the documents
+    /// define, whether or not a parameter has it.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path, such as `/Demo/ModeType` or `ModeType`.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if no ParameterType has the path, or the one that
+    /// has it can't be resolved.
+    pub fn parameter_type(
+        &self,
+        base: SpaceSystemId,
+        path: &str,
+    ) -> Result<Type, LookupError> {
+        let b = self.base(base, "parameter type", path)?;
+        let (name, got) = Self::find(b, path, "parameter type", |k| {
+            let key = qname(k);
+            self.ptypes.iter().find(|p| p.0 == key)
+        })?;
+        match got {
+            Ok(index) => Ok(self.type_of(TypeId {
+                mission: self.id,
+                index: *index,
+            })),
+            Err(e) => Err(LookupError {
+                what: "parameter type",
+                path: name.clone(),
+                tried: Vec::new(),
+                reason: Some(e.clone()),
+            }),
+        }
+    }
+
+    /// Gives how many scalar values a value of a type is: 1 for a scalar,
+    /// an aggregate's members, nested ones flattened depth-first, and an
+    /// array's elements.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty` - The type, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The number, or `None` if an array in the type has no fixed size.
+    ///
+    /// # Panics
+    ///
+    /// If the type is another mission's.
+    pub fn value_count(&self, ty: &Type) -> Option<usize> {
+        self.value_types(ty).map(|v| v.len())
+    }
+
+    /// Lists the scalar values a value of a type is, in the order
+    /// [`Mission::encode`] takes them and [`Mission::decode`] gives them.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty` - The type, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// Each one's path within the value, such as `Att.x` or `[2]`, empty
+    /// for a scalar type, and its type; `None` if an array in the type has
+    /// no fixed size.
+    ///
+    /// # Panics
+    ///
+    /// If the type is another mission's.
+    pub fn value_types(&self, ty: &Type) -> Option<Vec<(String, Type)>> {
+        assert_eq!(ty.id.mission, self.id, "a Type of another mission");
+        let mut out = Vec::new();
+        values::scalars("", &ty.vt, &mut out)?;
+        Some(
+            out.into_iter()
+                .map(|(p, vt)| {
+                    let index = self
+                        .types
+                        .iter()
+                        .position(|t| Rc::ptr_eq(t, &vt))
+                        .expect("every scalar's type is in the list");
+                    let id = TypeId {
+                        mission: self.id,
+                        index,
+                    };
+                    (p, Type { id, vt })
+                })
+                .collect(),
+        )
+    }
+
+    /// Gives the most bytes a value of a type encodes into: its most bits,
+    /// rounded up to whole bytes.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty` - The type.
+    ///
+    /// # Returns
+    ///
+    /// The bytes, or `None` if nothing bounds them.
+    pub fn encoded_bytes(&self, ty: &Type) -> Option<usize> {
+        values::most_bits(&ty.vt).map(|b| ((b + 7) / 8).max(0) as usize)
+    }
+
+    /// Makes storage for encoding and decoding values of a type, once, so
+    /// that [`Mission::encode`] and [`Mission::decode`] don't allocate.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty` - The type, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The storage.
+    ///
+    /// # Panics
+    ///
+    /// If the type is another mission's.
+    pub fn value_space(&self, ty: &Type) -> ValueSpace {
+        assert_eq!(ty.id.mission, self.id, "a Type of another mission");
+        ValueSpace::new(self.id, ty.id.index, &ty.vt, self.plan.hooks())
+    }
+
+    /// Encodes a value of a type, outside any container, as a container
+    /// packs a field of the type: its scalars checked as setting a slot
+    /// checks them, then written bit after bit, padded with zero bits at
+    /// the end to whole bytes. It doesn't allocate.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty`     - The type.
+    /// * `values` - Its scalars, in the order [`Mission::value_types`] lists
+    ///              them.
+    /// * `space`  - Storage [`Mission::value_space`] made for the type.
+    /// * `out`    - Where the bytes go.
+    ///
+    /// # Returns
+    ///
+    /// How many bytes were written.
+    ///
+    /// # Errors
+    ///
+    /// Count, for the wrong number of values; Kind or OutOfRange, as
+    /// [`Store::set`] gives; Short, if `out` is too small; Encode, if the
+    /// runtime can't encode the value, as one whose size another value
+    /// gives; Foreign, for another mission's type, or storage made for
+    /// another type.
+    pub fn encode(
+        &self,
+        ty: &Type,
+        values: &[Datum<'_>],
+        space: &mut ValueSpace,
+        out: &mut [u8],
+    ) -> std::result::Result<usize, SetError> {
+        if ty.id.mission != self.id
+            || space.mission != self.id
+            || space.ty != ty.id.index
+        {
+            return Err(SetError::Foreign);
+        }
+        values::encode(&ty.vt, values, space, self.plan.hooks(), out)
+    }
+
+    /// Decodes a value of a type, outside any container, as unpacking
+    /// decodes a field of the type. It doesn't allocate: strings and
+    /// binary values are kept in the storage, which the scalars borrow.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty`    - The type.
+    /// * `bytes` - The bytes, the value first.
+    /// * `space` - Storage [`Mission::value_space`] made for the type.
+    /// * `out`   - Where the scalars go, as many as
+    ///             [`Mission::value_count`] gives, in its order.
+    ///
+    /// # Returns
+    ///
+    /// How many bytes the value took, its last one counted whole.
+    ///
+    /// # Errors
+    ///
+    /// Packet, if the bytes don't decode as the type, or `out` isn't the
+    /// type's number of values; Foreign, for another mission's type, or
+    /// storage made for another type.
+    pub fn decode<'s>(
+        &self,
+        ty: &Type,
+        bytes: &[u8],
+        space: &'s mut ValueSpace,
+        out: &mut [Datum<'s>],
+    ) -> std::result::Result<usize, RunError> {
+        if ty.id.mission != self.id
+            || space.mission != self.id
+            || space.ty != ty.id.index
+        {
+            return Err(RunError::Foreign);
+        }
+        values::decode(&ty.vt, bytes, space, self.plan.hooks(), out)
     }
 
     /// Gives the type a handle stands for.
