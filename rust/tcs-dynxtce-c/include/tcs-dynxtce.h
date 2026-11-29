@@ -177,6 +177,20 @@ typedef struct {
 } tcs_dynxtce_slots;
 
 /**
+ * A type of a mission: one of the types its slots have.
+ */
+typedef struct {
+        /**
+         * The mission's number.
+         */
+        uint64_t mission;
+        /**
+         * Its place in the mission's list.
+         */
+        uintptr_t index;
+} tcs_dynxtce_type;
+
+/**
  * A custom algorithm in a criterion: whether it holds, from its `n`
  * inputs.
  */
@@ -648,6 +662,121 @@ uintptr_t tcs_dynxtce_slot_kind(const tcs_dynxtce_mission *m,
  * `m` is a mission.
  */
 int tcs_dynxtce_slot_time(const tcs_dynxtce_mission *m, tcs_dynxtce_slot h);
+
+/**
+ * Gives the type of a slot.
+ *
+ * @param m    The mission.
+ * @param h    The slot.
+ * @param out  Where the type's handle goes.
+ * @return     0, or `TCS_DYNXTCE_STATUS_LOOKUP` for another mission's slot.
+ *
+ * @par Safety
+ * `m` is a mission.
+ */
+int tcs_dynxtce_slot_type(const tcs_dynxtce_mission *m,
+                          tcs_dynxtce_slot h,
+                          tcs_dynxtce_type *out);
+
+/**
+ * Gives the kind of a type: `int`, `float`, `enum`, `bool`, `string` or
+ * `binary`.
+ *
+ * @param m    The mission.
+ * @param h    The type.
+ * @param buf  Where the kind goes, or NULL.
+ * @param len  The buffer's size, NUL included.
+ * @return     The bytes the kind takes, without its NUL; 0 for another
+ *             mission's handle.
+ *
+ * @par Safety
+ * `m` is a mission and `buf` has room for `len` bytes.
+ */
+uintptr_t tcs_dynxtce_type_kind(const tcs_dynxtce_mission *m,
+                                tcs_dynxtce_type h,
+                                char *buf,
+                                uintptr_t len);
+
+/**
+ * Says whether a type is a time, and which kind.
+ *
+ * @param m  The mission.
+ * @param h  The type.
+ * @return   1 for an absolute time, 2 for a relative one, 0 for anything else.
+ *
+ * @par Safety
+ * `m` is a mission.
+ */
+int tcs_dynxtce_type_time(const tcs_dynxtce_mission *m, tcs_dynxtce_type h);
+
+/**
+ * Says whether a type is calibrated: whether its engineering value
+ * differs from its raw one.
+ *
+ * @param m  The mission.
+ * @param h  The type.
+ * @return   Whether it has a calibrator; false for another mission's handle.
+ *
+ * @par Safety
+ * `m` is a mission.
+ */
+bool tcs_dynxtce_type_calibrated(const tcs_dynxtce_mission *m,
+                                 tcs_dynxtce_type h);
+
+/**
+ * Gives an integer type's smallest and largest valid values.
+ *
+ * @param m    The mission.
+ * @param h    The type.
+ * @param min  Where the smallest goes, or NULL.
+ * @param max  Where the largest goes, or NULL.
+ * @return     Whether the type gives a range; nothing is written if it doesn't.
+ *
+ * @par Safety
+ * `m` is a mission, and `min` and `max`, if not NULL, point to room for
+ * an `int64_t`.
+ */
+bool tcs_dynxtce_type_valid_range(const tcs_dynxtce_mission *m,
+                                  tcs_dynxtce_type h,
+                                  int64_t *min,
+                                  int64_t *max);
+
+/**
+ * Gives how many labels an enumeration type has.
+ *
+ * @param m  The mission.
+ * @param h  The type.
+ * @return   The number; 0 for another kind or another mission's handle.
+ *
+ * @par Safety
+ * `m` is a mission.
+ */
+uintptr_t tcs_dynxtce_type_label_count(const tcs_dynxtce_mission *m,
+                                       tcs_dynxtce_type h);
+
+/**
+ * Gives one of an enumeration type's labels and its value.
+ *
+ * @param m      The mission.
+ * @param h      The type.
+ * @param i      The label's place, from 0.
+ * @param buf    Where the label goes, or NULL.
+ * @param len    The buffer's size, NUL included.
+ * @param value  Where its value goes, or NULL.
+ * @return       The bytes the label takes, without its NUL; 0, with nothing
+ *               written to `value`, past the last label or for another
+ *               mission's handle.
+ *
+ * @par Safety
+ * `m` is a mission, `buf` has room for `len` bytes and `value`, if not
+ * NULL, points to room for an `int64_t`.
+ */
+uintptr_t tcs_dynxtce_type_label(const tcs_dynxtce_mission *m,
+                                 tcs_dynxtce_type h,
+                                 uintptr_t i,
+                                 char *buf,
+                                 uintptr_t len,
+                                 int64_t *value);
 
 /**
  * Says whether a container or meta-command is abstract, so that only

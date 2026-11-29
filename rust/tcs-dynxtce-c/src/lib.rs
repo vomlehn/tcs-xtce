@@ -30,7 +30,7 @@ use std::rc::Rc;
 
 use tcs_dynxtce::{
     AlarmLevel, Algorithm, Datum, Deframer, Mission, NodeId, Scratch, SlotId,
-    Slots, SpaceSystemId, Store,
+    Slots, SpaceSystemId, Store, Type,
 };
 use tcs_xtce::buffer::Buffer;
 
@@ -80,6 +80,16 @@ pub struct tcs_dynxtce_node {
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct tcs_dynxtce_slot {
+    /// The mission's number.
+    pub mission: u64,
+    /// Its place in the mission's list.
+    pub index: usize,
+}
+
+/// A type of a mission: one of the types its slots have.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct tcs_dynxtce_type {
     /// The mission's number.
     pub mission: u64,
     /// Its place in the mission's list.
@@ -463,6 +473,20 @@ fn c_node(n: NodeId) -> tcs_dynxtce_node {
 fn c_slot(s: SlotId) -> tcs_dynxtce_slot {
     let (mission, index) = Mission::slot_raw(s);
     tcs_dynxtce_slot { mission, index }
+}
+
+/// Gives the type a C handle stands for.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The handle.
+///
+/// # Returns
+///
+/// The type, or `None` if the handle isn't the mission's.
+fn ty(m: &Mission, h: tcs_dynxtce_type) -> Option<Type> {
+    m.type_from_raw(h.mission, h.index).map(|t| m.type_of(t))
 }
 
 /// Gives a run of slots' C handle.
@@ -1021,6 +1045,219 @@ pub unsafe extern "C" fn tcs_dynxtce_slot_time(
         Some(_) => 2,
         None => 0,
     }
+}
+
+/// Gives the type of a slot.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The slot.
+/// * `out` - Where the type's handle goes.
+///
+/// # Returns
+///
+/// 0, or `TCS_DYNXTCE_STATUS_LOOKUP` for another mission's slot.
+///
+/// # Safety
+///
+/// `m` is a mission.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_slot_type(
+    m: *const tcs_dynxtce_mission,
+    h: tcs_dynxtce_slot,
+    out: *mut tcs_dynxtce_type,
+) -> c_int {
+    let m = unsafe { &*m };
+    unsafe {
+        lookup(out, || {
+            let h = slot(&m.m, h).ok_or(FOREIGN)?;
+            let (mission, index) = Mission::type_raw(m.m.slot_type(h).id());
+            Ok(tcs_dynxtce_type { mission, index })
+        })
+    }
+}
+
+/// Gives the kind of a type: `int`, `float`, `enum`, `bool`, `string` or
+/// `binary`.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The type.
+/// * `buf` - Where the kind goes, or NULL.
+/// * `len` - The buffer's size, NUL included.
+///
+/// # Returns
+///
+/// The bytes the kind takes, without its NUL; 0 for another mission's
+/// handle.
+///
+/// # Safety
+///
+/// `m` is a mission and `buf` has room for `len` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_type_kind(
+    m: *const tcs_dynxtce_mission,
+    h: tcs_dynxtce_type,
+    buf: *mut c_char,
+    len: usize,
+) -> usize {
+    let m = unsafe { &*m };
+    let t = ty(&m.m, h);
+    unsafe { copy_out(t.as_ref().map_or("", |t| t.kind()), buf, len) }
+}
+
+/// Says whether a type is a time, and which kind.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The type.
+///
+/// # Returns
+///
+/// 1 for an absolute time, 2 for a relative one, 0 for anything else.
+///
+/// # Safety
+///
+/// `m` is a mission.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_type_time(
+    m: *const tcs_dynxtce_mission,
+    h: tcs_dynxtce_type,
+) -> c_int {
+    let m = unsafe { &*m };
+    match ty(&m.m, h).and_then(|t| t.time()) {
+        Some("absolute") => 1,
+        Some(_) => 2,
+        None => 0,
+    }
+}
+
+/// Says whether a type is calibrated: whether its engineering value
+/// differs from its raw one.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The type.
+///
+/// # Returns
+///
+/// Whether it has a calibrator; false for another mission's handle.
+///
+/// # Safety
+///
+/// `m` is a mission.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_type_calibrated(
+    m: *const tcs_dynxtce_mission,
+    h: tcs_dynxtce_type,
+) -> bool {
+    let m = unsafe { &*m };
+    ty(&m.m, h).is_some_and(|t| t.calibrated())
+}
+
+/// Gives an integer type's smallest and largest valid values.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The type.
+/// * `min` - Where the smallest goes, or NULL.
+/// * `max` - Where the largest goes, or NULL.
+///
+/// # Returns
+///
+/// Whether the type gives a range; nothing is written if it doesn't.
+///
+/// # Safety
+///
+/// `m` is a mission, and `min` and `max`, if not NULL, point to room for
+/// an `int64_t`.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_type_valid_range(
+    m: *const tcs_dynxtce_mission,
+    h: tcs_dynxtce_type,
+    min: *mut i64,
+    max: *mut i64,
+) -> bool {
+    let m = unsafe { &*m };
+    let Some((lo, hi)) = ty(&m.m, h).and_then(|t| t.valid_range()) else {
+        return false;
+    };
+    if !min.is_null() {
+        unsafe { *min = lo };
+    }
+    if !max.is_null() {
+        unsafe { *max = hi };
+    }
+    true
+}
+
+/// Gives how many labels an enumeration type has.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The type.
+///
+/// # Returns
+///
+/// The number; 0 for another kind or another mission's handle.
+///
+/// # Safety
+///
+/// `m` is a mission.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_type_label_count(
+    m: *const tcs_dynxtce_mission,
+    h: tcs_dynxtce_type,
+) -> usize {
+    let m = unsafe { &*m };
+    ty(&m.m, h).map_or(0, |t| t.labels().len())
+}
+
+/// Gives one of an enumeration type's labels and its value.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The type.
+/// * `i`     - The label's place, from 0.
+/// * `buf`   - Where the label goes, or NULL.
+/// * `len`   - The buffer's size, NUL included.
+/// * `value` - Where its value goes, or NULL.
+///
+/// # Returns
+///
+/// The bytes the label takes, without its NUL; 0, with nothing written
+/// to `value`, past the last label or for another mission's handle.
+///
+/// # Safety
+///
+/// `m` is a mission, `buf` has room for `len` bytes and `value`, if not
+/// NULL, points to room for an `int64_t`.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_type_label(
+    m: *const tcs_dynxtce_mission,
+    h: tcs_dynxtce_type,
+    i: usize,
+    buf: *mut c_char,
+    len: usize,
+    value: *mut i64,
+) -> usize {
+    let m = unsafe { &*m };
+    let t = ty(&m.m, h);
+    let label = t.as_ref().and_then(|t| t.labels().get(i).copied());
+    let Some((label, v)) = label else {
+        return unsafe { copy_out("", buf, len) };
+    };
+    if !value.is_null() {
+        unsafe { *value = v };
+    }
+    unsafe { copy_out(label, buf, len) }
 }
 
 /// Says whether a container or meta-command is abstract, so that only

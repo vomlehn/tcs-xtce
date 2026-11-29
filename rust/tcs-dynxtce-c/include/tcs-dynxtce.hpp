@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -80,6 +81,8 @@ using Node = tcs_dynxtce_node;
 using Slot = tcs_dynxtce_slot;
 /** The slots of a whole value. */
 using Slots = tcs_dynxtce_slots;
+/** A type of a mission: one of the types its slots have. */
+using Type = tcs_dynxtce_type;
 /** A value of a slot. */
 using Datum = tcs_dynxtce_datum;
 
@@ -337,6 +340,79 @@ public:
          * @return   1 for an absolute time, 2 for a relative one, 0 for
          *           anything else. */
         int time(Slot s) const { return tcs_dynxtce_slot_time(c(), s); }
+
+        /** Gives the type of a slot.
+         *
+         * @param s  The slot.
+         * @return   Its type, the same handle for every slot of that
+         *           type. */
+        Type slot_type(Slot s) const
+        {
+                Type t{};
+                checked(tcs_dynxtce_slot_type(c(), s, &t));
+                return t;
+        }
+
+        /** Gives the kind of a type: int, float, enum, bool, string or
+         * binary.
+         *
+         * @param t  The type.
+         * @return   The kind. */
+        std::string kind(Type t) const
+        {
+                return text([&](char *b, std::size_t l) {
+                        return tcs_dynxtce_type_kind(c(), t, b, l);
+                });
+        }
+
+        /** Says whether a type is a time, and which kind.
+         *
+         * @param t  The type.
+         * @return   1 for an absolute time, 2 for a relative one, 0 for
+         *           anything else. */
+        int time(Type t) const { return tcs_dynxtce_type_time(c(), t); }
+
+        /** Says whether a type is calibrated.
+         *
+         * @param t  The type.
+         * @return   Whether it has a calibrator. */
+        bool calibrated(Type t) const
+        {
+                return tcs_dynxtce_type_calibrated(c(), t);
+        }
+
+        /** Gives an integer type's smallest and largest valid values.
+         *
+         * @param t  The type.
+         * @return   The range, if the type gives one. */
+        std::optional<std::pair<std::int64_t, std::int64_t>>
+        valid_range(Type t) const
+        {
+                std::int64_t lo = 0, hi = 0;
+                if (!tcs_dynxtce_type_valid_range(c(), t, &lo, &hi))
+                        return std::nullopt;
+                return std::pair{lo, hi};
+        }
+
+        /** Gives an enumeration type's labels.
+         *
+         * @param t  The type.
+         * @return   Each label and its value; none for other kinds. */
+        std::vector<std::pair<std::string, std::int64_t>>
+        labels(Type t) const
+        {
+                std::vector<std::pair<std::string, std::int64_t>> out;
+                std::size_t n = tcs_dynxtce_type_label_count(c(), t);
+                for (std::size_t i = 0; i < n; i++) {
+                        std::int64_t v = 0;
+                        auto l = text([&](char *b, std::size_t len) {
+                                return tcs_dynxtce_type_label(c(), t, i, b,
+                                                              len, &v);
+                        });
+                        out.emplace_back(std::move(l), v);
+                }
+                return out;
+        }
 
         /** Says whether a node is abstract.
          *

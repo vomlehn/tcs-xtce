@@ -305,6 +305,15 @@ int main(int argc, char **argv)
                 auto seq = m.parameter(m.top(), "/Demo/SeqCount");
                 check(m.path_of(seq) == "/Demo/SeqCount", "a slot's path");
                 check(m.kind(seq) == "int", "a slot's kind");
+                auto mode = m.slot_type(m.parameter(m.top(), "/Demo/Mode"));
+                check(m.kind(mode) == "enum", "a type's kind");
+                bool safe = false;
+                for (const auto &[label, value] : m.labels(mode))
+                        safe = safe || (label == "Safe" && value == 0);
+                check(safe, "Mode's label Safe is 0");
+                check(!m.calibrated(mode), "Mode isn't calibrated");
+                check(m.slot_type(seq).index != mode.index,
+                      "two types, two handles");
                 dl = m.stream("/Demo/Downlink");
         }
         // The stream keeps its mission alive.
