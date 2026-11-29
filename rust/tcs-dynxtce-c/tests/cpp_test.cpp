@@ -316,7 +316,7 @@ int main(int argc, char **argv)
                       "two types, two handles");
                 auto probes = m.parameter_type(m.top(), "/Demo/ProbesType");
                 check(m.value_count(probes) == 6, "6 scalars");
-                check(m.encoded_bytes(probes) == 3, "3 bytes");
+                check(m.max_encoded_bytes(probes) == 3, "3 bytes");
                 auto scalars = m.value_types(probes);
                 check(scalars.size() == 6
                               && scalars[4].first == "[1].Gains[0]",

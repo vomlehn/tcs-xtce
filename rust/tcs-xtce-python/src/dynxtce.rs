@@ -1049,8 +1049,11 @@ impl Mission {
     /// # Errors
     ///
     /// `ValueError`, for another mission's handle.
-    fn encoded_bytes(&self, t: &Bound<'_, PyAny>) -> PyResult<Option<usize>> {
-        Ok(self.m.encoded_bytes(&self.type_of(t)?))
+    fn max_encoded_bytes(
+        &self,
+        t: &Bound<'_, PyAny>,
+    ) -> PyResult<Option<usize>> {
+        Ok(self.m.max_encoded_bytes(&self.type_of(t)?))
     }
 
     /// Encodes a value of a type, outside any container: its scalars
@@ -1095,7 +1098,7 @@ impl Mission {
             ds.push(datum(st, v, false, w, text, data)?);
         }
         let mut space = self.m.value_space(&ty);
-        let mut out = vec![0u8; self.m.encoded_bytes(&ty).unwrap_or(0) + 8];
+        let mut out = vec![0u8; self.m.max_encoded_bytes(&ty).unwrap_or(0) + 8];
         loop {
             match self.m.encode(&ty, &ds, &mut space, &mut out) {
                 Ok(n) => {

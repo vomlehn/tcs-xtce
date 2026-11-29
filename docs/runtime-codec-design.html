@@ -706,7 +706,7 @@ impl Mission {
                           -&gt; Result&lt;Type, LookupError&gt;;
     pub fn value_count(&amp;self, ty: &amp;Type) -&gt; Option&lt;usize&gt;;
     pub fn value_types(&amp;self, ty: &amp;Type) -&gt; Option&lt;Vec&lt;(String, Type)&gt;&gt;;
-    pub fn encoded_bytes(&amp;self, ty: &amp;Type) -&gt; Option&lt;usize&gt;;
+    pub fn max_encoded_bytes(&amp;self, ty: &amp;Type) -&gt; Option&lt;usize&gt;;
     pub fn value_space(&amp;self, ty: &amp;Type) -&gt; ValueSpace;
     pub fn encode(&amp;self, ty: &amp;Type, values: &amp;[Datum&lt;'_&gt;],
                   space: &amp;mut ValueSpace, out: &amp;mut [u8])

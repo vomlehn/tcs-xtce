@@ -3070,13 +3070,13 @@ pub unsafe extern "C" fn tcs_dynxtce_value_type(
 ///
 /// `m` is a mission and `n` room for a `size_t`.
 #[no_mangle]
-pub unsafe extern "C" fn tcs_dynxtce_encoded_bytes(
+pub unsafe extern "C" fn tcs_dynxtce_max_encoded_bytes(
     m: *const tcs_dynxtce_mission,
     h: tcs_dynxtce_type,
     n: *mut usize,
 ) -> bool {
     let m = unsafe { &*m };
-    match ty(&m.m, h).and_then(|t| m.m.encoded_bytes(&t)) {
+    match ty(&m.m, h).and_then(|t| m.m.max_encoded_bytes(&t)) {
         Some(b) if !n.is_null() => {
             unsafe { *n = b };
             true

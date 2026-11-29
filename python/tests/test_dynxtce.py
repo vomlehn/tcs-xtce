@@ -245,7 +245,7 @@ class DynamicTest(unittest.TestCase):
         m = self.m
         probes = m.parameter_type(m.top, "/Demo/ProbesType")
         self.assertEqual(m.value_count(probes), 6)
-        self.assertEqual(m.encoded_bytes(probes), 3)
+        self.assertEqual(m.max_encoded_bytes(probes), 3)
         paths = [p for p, _ in m.value_types(probes)]
         self.assertEqual(paths[4], "[1].Gains[0]")
         data = m.encode(probes, [1, 2, 3, 4, 5, 6])

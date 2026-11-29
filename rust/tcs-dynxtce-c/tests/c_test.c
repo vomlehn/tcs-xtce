@@ -737,7 +737,8 @@ static void run_values(tcs_dynxtce_mission *m)
               == TCS_DYNXTCE_STATUS_LOOKUP, "a missing type");
         check(tcs_dynxtce_parameter_type(m, top, "/Demo/U4", &u4) == 0, "U4");
         check(tcs_dynxtce_value_count(m, probes, &n) && n == 6, "6 scalars");
-        check(tcs_dynxtce_encoded_bytes(m, probes, &n) && n == 3, "3 bytes");
+        check(tcs_dynxtce_max_encoded_bytes(m, probes, &n) && n == 3,
+              "3 bytes");
         check(tcs_dynxtce_value_type(m, probes, 4, &elem, path, sizeof path,
                                      &plen) == 0
               && strcmp(path, "[1].Gains[0]") == 0 && plen == 12

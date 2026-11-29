@@ -468,10 +468,10 @@ public:
          *
          * @param t  The type.
          * @return   The bytes, if something bounds them. */
-        std::optional<std::size_t> encoded_bytes(Type t) const
+        std::optional<std::size_t> max_encoded_bytes(Type t) const
         {
                 std::size_t n = 0;
-                if (!tcs_dynxtce_encoded_bytes(c(), t, &n))
+                if (!tcs_dynxtce_max_encoded_bytes(c(), t, &n))
                         return std::nullopt;
                 return n;
         }

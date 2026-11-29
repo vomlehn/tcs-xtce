@@ -76,7 +76,7 @@ fn a_value_is_its_scalars_in_order() {
 fn values_encode_and_decode_bit_after_bit() {
     let m = demo();
     let u3 = m.parameter_type(m.top(), "/Demo/U3").unwrap();
-    assert_eq!(m.encoded_bytes(&u3), Some(1));
+    assert_eq!(m.max_encoded_bytes(&u3), Some(1));
     let mut space = m.value_space(&u3);
     let mut out = [0xffu8; 4];
     // Three bits, padded with zero bits at the end.
@@ -93,7 +93,7 @@ fn values_encode_and_decode_bit_after_bit() {
     // Two probes of a 4-bit Id and two 4-bit gains: three bytes, with no
     // padding between members.
     let probes = m.parameter_type(m.top(), "/Demo/ProbesType").unwrap();
-    assert_eq!(m.encoded_bytes(&probes), Some(3));
+    assert_eq!(m.max_encoded_bytes(&probes), Some(3));
     let mut space = m.value_space(&probes);
     let vals: Vec<Datum> = (1..=6).map(Datum::Int).collect();
     assert_eq!(m.encode(&probes, &vals, &mut space, &mut out), Ok(3));
@@ -142,7 +142,7 @@ fn enumerations_and_strings_are_checked_and_kept() {
     ));
 
     let name = m.parameter_type(m.top(), "/Demo/Name8Type").unwrap();
-    assert_eq!(m.encoded_bytes(&name), Some(8));
+    assert_eq!(m.max_encoded_bytes(&name), Some(8));
     let mut space = m.value_space(&name);
     let mut out = [0u8; 8];
     assert_eq!(

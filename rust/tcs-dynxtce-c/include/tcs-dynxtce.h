@@ -1524,9 +1524,9 @@ int tcs_dynxtce_value_type(const tcs_dynxtce_mission *m,
  * @par Safety
  * `m` is a mission and `n` room for a `size_t`.
  */
-bool tcs_dynxtce_encoded_bytes(const tcs_dynxtce_mission *m,
-                               tcs_dynxtce_type h,
-                               uintptr_t *n);
+bool tcs_dynxtce_max_encoded_bytes(const tcs_dynxtce_mission *m,
+                                   tcs_dynxtce_type h,
+                                   uintptr_t *n);
 
 /**
  * Makes storage for encoding and decoding values of a type, so that

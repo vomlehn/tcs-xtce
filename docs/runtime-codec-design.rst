@@ -336,7 +336,7 @@ The interface
                               -> Result<Type, LookupError>;
         pub fn value_count(&self, ty: &Type) -> Option<usize>;
         pub fn value_types(&self, ty: &Type) -> Option<Vec<(String, Type)>>;
-        pub fn encoded_bytes(&self, ty: &Type) -> Option<usize>;
+        pub fn max_encoded_bytes(&self, ty: &Type) -> Option<usize>;
         pub fn value_space(&self, ty: &Type) -> ValueSpace;
         pub fn encode(&self, ty: &Type, values: &[Datum<'_>],
                       space: &mut ValueSpace, out: &mut [u8])

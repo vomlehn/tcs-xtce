@@ -365,6 +365,10 @@ pub struct Mission {
     slot_types: std::rc::Rc<Vec<Rc<VType>>>,
     /// The distinct types of the slots, which a `TypeId` indexes.
     types: Vec<Rc<VType>>,
+    /// Each type's place in `types`, by the address of its `VType` (a
+    /// number, not a pointer, so that it doesn't keep the mission from
+    /// being sent to another thread).
+    type_index: std::collections::HashMap<usize, usize>,
     /// Each slot's place in `types`.
     slot_type_index: Vec<usize>,
     /// Each ParameterType of the documents: its qualified name, and its
@@ -818,7 +822,7 @@ impl Mission {
         let slot_type_index = slot_types
             .iter()
             .map(|t| {
-                *type_index.entry(Rc::as_ptr(t)).or_insert_with(|| {
+                *type_index.entry(Rc::as_ptr(t) as usize).or_insert_with(|| {
                     types.push(t.clone());
                     types.len() - 1
                 })
@@ -832,12 +836,14 @@ impl Mission {
                     let mut leaves = Vec::new();
                     let _ = values::scalars("", &t, &mut leaves);
                     for vt in leaves.iter().map(|l| &l.1).chain([&t]) {
-                        type_index.entry(Rc::as_ptr(vt)).or_insert_with(|| {
-                            types.push(vt.clone());
-                            types.len() - 1
-                        });
+                        type_index
+                            .entry(Rc::as_ptr(vt) as usize)
+                            .or_insert_with(|| {
+                                types.push(vt.clone());
+                                types.len() - 1
+                            });
                     }
-                    type_index[&Rc::as_ptr(&t)]
+                    type_index[&(Rc::as_ptr(&t) as usize)]
                 });
                 (name, got)
             })
@@ -875,6 +881,7 @@ impl Mission {
             slot_raw_templates,
             slot_types: Rc::new(slot_types),
             types,
+            type_index,
             slot_type_index,
             ptypes,
             slot_caps: Rc::new(slot_caps),
@@ -1799,10 +1806,9 @@ impl Mission {
         Some(
             out.into_iter()
                 .map(|(p, vt)| {
-                    let index = self
-                        .types
-                        .iter()
-                        .position(|t| Rc::ptr_eq(t, &vt))
+                    let index = *self
+                        .type_index
+                        .get(&(Rc::as_ptr(&vt) as usize))
                         .expect("every scalar's type is in the list");
                     let id = TypeId {
                         mission: self.id,
@@ -1824,7 +1830,7 @@ impl Mission {
     /// # Returns
     ///
     /// The bytes, or `None` if nothing bounds them.
-    pub fn encoded_bytes(&self, ty: &Type) -> Option<usize> {
+    pub fn max_encoded_bytes(&self, ty: &Type) -> Option<usize> {
         values::most_bits(&ty.vt).map(|b| ((b + 7) / 8).max(0) as usize)
     }
 
