@@ -52,6 +52,12 @@ assert decode_cds_exact(octets) == (12, CdsTime(0x123456, 86399999,
   in the tcs-xtce repository.
 * The same in Rust is the [tcsccsds crate](https://crates.io/crates/tcsccsds).
 
+## See also
+
+* [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
+  relays commands and telemetry between an operations center and a
+  vehicle's devices; tcsccsds is one of the TCS projects around it.
+
 ## License
 
 MIT or Apache-2.0, at your option.

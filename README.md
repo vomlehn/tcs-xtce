@@ -508,6 +508,11 @@ random packets.
   what each example shows, and how to build and run it.
 * [The Rust crate on crates.io](https://crates.io/crates/tcs-xtce):
   `cargo add tcs-xtce`.
+* [tcsxtce](https://crates.io/crates/tcsxtce): the packet runtime the
+  generated codecs and the tcs-xtce crate use.
+* [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
+  relays commands and telemetry between an operations center and a
+  vehicle's devices; tcs-xtce is one of the TCS projects around it.
 
 ## Incompatible changes
 
