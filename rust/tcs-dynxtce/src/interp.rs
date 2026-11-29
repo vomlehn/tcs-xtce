@@ -1305,6 +1305,29 @@ fn read_into(
     read_plain(r, vt, dst, vals, inner, bufs)
 }
 
+/// Reads a lone value, outside any packet, into its storage.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `vt`   - Its type.
+/// * `dst`  - Its storage.
+/// * `vals` - The functions the application has supplied, and no values.
+/// * `bufs` - Storage the decoding reuses.
+///
+/// # Errors
+///
+/// The runtime's.
+pub(crate) fn read_value(
+    r: &mut BitReader<'_>,
+    vt: &VType,
+    dst: &mut Val,
+    vals: &Values,
+    bufs: &mut Bufs,
+) -> pk::Result<()> {
+    read_into(r, vt, dst, vals, OUTER, bufs)
+}
+
 /// Reads one value into its storage, in the reader's usual bit order.
 ///
 /// # Arguments
@@ -2377,7 +2400,7 @@ pub struct Plan {
 /// # Returns
 ///
 /// The depth and the bytes.
-fn xform_nesting(vt: &VType) -> (usize, usize) {
+pub(crate) fn xform_nesting(vt: &VType) -> (usize, usize) {
     match &vt.enc {
         Encoding::Aggregate(e) => {
             let (mut d, mut c) = (0, 0);
@@ -2429,6 +2452,15 @@ fn each_value(items: &[Item], f: &mut dyn FnMut(&Shared<Local>)) {
 }
 
 impl Plan {
+    /// Gives the functions the application has supplied.
+    ///
+    /// # Returns
+    ///
+    /// The functions.
+    pub(crate) fn hooks(&self) -> &HookTable {
+        &self.hooks
+    }
+
     /// Makes the plan of a mission's nodes.
     ///
     /// # Arguments
@@ -3392,6 +3424,27 @@ fn write_val(
     }
     check_valid(vt, v)?;
     write_unchecked(w, vt, v, vals, inner)
+}
+
+/// Writes a lone value, outside any packet.
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `vt`   - Its type.
+/// * `v`    - The value.
+/// * `vals` - The functions the application has supplied, and no values.
+///
+/// # Errors
+///
+/// As [`write_val`]'s.
+pub(crate) fn write_value(
+    w: &mut BitWriter<'_>,
+    vt: &VType,
+    v: &Val,
+    vals: &Values,
+) -> pk::Result<()> {
+    write_val(w, vt, v, vals, OUTER)
 }
 
 /// Writes a raw value as it is, as its encoding holds it: not

@@ -213,9 +213,24 @@ lookup in the block.
 A ``SpaceSystemId`` belongs to the mission that gave it out, as a
 ``NodeId``, a ``SlotId`` and a ``TypeId`` do. Given to another mission,
 it makes a lookup fail with a ``LookupError``, not find the wrong thing.
-A ``TypeId`` names one of the types the mission's slots have, the same
-for every slot of that type; ``Type::id`` gives it and ``type_of``
-gives the type back.
+A ``TypeId`` names one of the mission's types, the same for every slot
+of that type; ``Type::id`` gives it and ``type_of`` gives the type back.
+
+A program can also hold values of its own of a ParameterType, as
+expectb's script variables do. ``parameter_type`` looks one up by its
+own path, as ``parameter`` looks a parameter up, whether or not a
+parameter has it. A value of it is its scalars: one for a scalar type,
+an aggregate's members depth-first and an array's elements, the last
+index fastest, as ``value_types`` lists them with their paths within the
+value, such as ``Att.x`` or ``[1].Gains[0]``. ``encode`` checks them as
+``Store::set`` does and writes them bit after bit, as a container packs
+a field of the type, padded with zero bits at the end to whole bytes;
+``decode`` reads them back, as ``unpack`` decodes a field. Neither
+allocates: a ``ValueSpace``, made once for the type, holds the value,
+the bytes and what decoding reuses, and the strings and binary values
+``decode`` gives borrow from it. A size another value gives, as a length
+field gives, has no value to come from, so a type with one doesn't
+encode.
 
 Interpreting
 ============
@@ -315,6 +330,20 @@ The interface
         // Describe
         pub fn slot_type(&self, slot: SlotId) -> Type;
         pub fn type_of(&self, ty: TypeId) -> Type;
+
+        // Lone values of a type, outside any container
+        pub fn parameter_type(&self, base: SpaceSystemId, path: &str)
+                              -> Result<Type, LookupError>;
+        pub fn value_count(&self, ty: &Type) -> Option<usize>;
+        pub fn value_types(&self, ty: &Type) -> Option<Vec<(String, Type)>>;
+        pub fn encoded_bytes(&self, ty: &Type) -> Option<usize>;
+        pub fn value_space(&self, ty: &Type) -> ValueSpace;
+        pub fn encode(&self, ty: &Type, values: &[Datum<'_>],
+                      space: &mut ValueSpace, out: &mut [u8])
+                      -> Result<usize, SetError>;
+        pub fn decode<'s>(&self, ty: &Type, bytes: &[u8],
+                          space: &'s mut ValueSpace, out: &mut [Datum<'s>])
+                          -> Result<usize, RunError>;
         pub fn max_bytes(&self, node: NodeId) -> Option<usize>;
         pub fn is_abstract(&self, node: NodeId) -> bool;
         pub fn unbounded(&self) -> &[SlotId];
