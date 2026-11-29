@@ -76,8 +76,7 @@ def mission(tm: str = "", tc: str = "") -> str:
     return f'<SpaceSystem xmlns="{NS}" name="Sat">{tm}{tc}</SpaceSystem>'
 
 
-def container(types_: str, params: str, entries: str,
-              binary: str = "") -> str:
+def container(types_: str, params: str, entries: str, binary: str = "") -> str:
     """Builds a document with one telemetry container, P.
 
     Args:
@@ -90,9 +89,10 @@ def container(types_: str, params: str, entries: str,
         The document.
     """
     return mission(tm=f"<ParameterTypeSet>{types_}</ParameterTypeSet>"
-                   f"<ParameterSet>{params}</ParameterSet><ContainerSet>"
-                   f'<SequenceContainer name="P">{binary}<EntryList>'
-                   f"{entries}</EntryList></SequenceContainer></ContainerSet>")
+                      f"<ParameterSet>{params}</ParameterSet><ContainerSet>"
+                      f'<SequenceContainer name="P">{binary}'
+                      f'<EntryList>{entries}</EntryList></SequenceContainer>'
+                      '</ContainerSet>')
 
 
 U = ('<IntegerParameterType name="U{0}" signed="false"><IntegerDataEncoding '
@@ -143,7 +143,8 @@ class InteropTests(unittest.TestCase):
             slots = []
             while True:
                 try:
-                    slots.append(m.parameter(m.top, f"/Orders/{c}F{len(slots)}"))
+                    path = f"/Orders/{c}F{len(slots)}"
+                    slots.append(m.parameter(m.top, path))
                 except Exception:
                     break
             for h in vectors:
@@ -155,8 +156,8 @@ class InteropTests(unittest.TestCase):
                     # more than a byte that isn't whole bytes may not fit
                     # their bits.
                     self.assertEqual(
-                        values(getattr(mod, c).decode(p.to_bytes())),
-                        values(p), f"{c} {h}")
+                        values(getattr(mod, c).decode(p.to_bytes())), values(p),
+                        f"{c} {h}")
                 s, st = m.scratch(), m.store()
                 m.unpack(node, bytes.fromhex(h), s)
                 st.commit(s)
@@ -189,13 +190,12 @@ class ResolutionTests(unittest.TestCase):
             The document.
         """
         bo = f' byteOrder="{bo}"' if bo else ""
-        return container(
-            '<StringParameterType name="T"><StringDataEncoding '
-            f'encoding="{cs}"{bo}><Variable maxSizeInBits="128"><LeadingSize '
-            'sizeInBitsOfSizeTag="8"/></Variable></StringDataEncoding>'
-            "</StringParameterType>",
-            '<Parameter name="S" parameterTypeRef="T"/>',
-            '<ParameterRefEntry parameterRef="S"/>')
+        return container('<StringParameterType name="T"><StringDataEncoding '
+                         f'encoding="{cs}"{bo}><Variable maxSizeInBits="128">'
+                         '<LeadingSize sizeInBitsOfSizeTag="8"/></Variable>'
+                         '</StringDataEncoding></StringParameterType>',
+                         '<Parameter name="S" parameterTypeRef="T"/>',
+                         '<ParameterRefEntry parameterRef="S"/>')
 
     def test_byte_order_mark(self):
         for flags, cs, wire, bare in (
@@ -239,14 +239,15 @@ class ResolutionTests(unittest.TestCase):
         Returns:
             The document.
         """
-        return mission(tc=(
-            '<ArgumentTypeSet><IntegerArgumentType name="U8" signed="false">'
-            '<IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>'
-            '</ArgumentTypeSet><MetaCommandSet><MetaCommand name="C">'
-            '<ArgumentList><Argument name="A" argumentTypeRef="U8"/>'
-            f'</ArgumentList><CommandContainer name="CC">{binary}<EntryList>'
-            f'<ArgumentRefEntry argumentRef="A"/>{entries}</EntryList>'
-            "</CommandContainer></MetaCommand></MetaCommandSet>"))
+        return mission(
+            tc=('<ArgumentTypeSet><IntegerArgumentType name="U8" '
+                'signed="false"><IntegerDataEncoding sizeInBits="8"/>'
+                '</IntegerArgumentType></ArgumentTypeSet><MetaCommandSet>'
+                '<MetaCommand name="C"><ArgumentList><Argument name="A" '
+                'argumentTypeRef="U8"/></ArgumentList><CommandContainer '
+                f'name="CC">{binary}<EntryList><ArgumentRefEntry '
+                f'argumentRef="A"/>{entries}</EntryList></CommandContainer>'
+                '</MetaCommand></MetaCommandSet>'))
 
     def test_fixed_value_short(self):
         doc = self.command_doc('<FixedValueEntry binaryValue="01" '
@@ -258,9 +259,9 @@ class ResolutionTests(unittest.TestCase):
         self.assertIn("fewer than its 16 bits", str(cm.exception))
 
     def test_container_size(self):
-        doc = self.command_doc("", "<BinaryEncoding><SizeInBits><FixedValue>"
-                                   "32</FixedValue></SizeInBits>"
-                                   "</BinaryEncoding>")
+        doc = self.command_doc("",
+                               "<BinaryEncoding><SizeInBits><FixedValue>32"
+                               "</FixedValue></SizeInBits></BinaryEncoding>")
         mod, _ = generated(doc, "", "cs1")
         self.assertEqual(mod.C(a=7).to_bytes().hex(), "07000000")
         mod, _ = generated(doc, "container-size:none", "cs2")
@@ -274,12 +275,12 @@ class ResolutionTests(unittest.TestCase):
         """
         return container(
             U.format(4) + U.format(8),
-            '<Parameter name="A" parameterTypeRef="U4"/>'
-            '<Parameter name="B" parameterTypeRef="U8"/>',
-            '<ParameterRefEntry parameterRef="A"/>'
-            '<ParameterRefEntry parameterRef="B"><LocationInContainerInBits '
+            '<Parameter name="A" parameterTypeRef="U4"/><Parameter name="B" '
+            'parameterTypeRef="U8"/>',
+            '<ParameterRefEntry parameterRef="A"/><ParameterRefEntry '
+            'parameterRef="B"><LocationInContainerInBits '
             'referenceLocation="previousEntry"><FixedValue>4</FixedValue>'
-            "</LocationInContainerInBits></ParameterRefEntry>")
+            '</LocationInContainerInBits></ParameterRefEntry>')
 
     def test_unused_bits(self):
         doc = self.gap_doc()
@@ -303,8 +304,8 @@ class ResolutionTests(unittest.TestCase):
                 m.unpack(node, bytes.fromhex("a555"), m.scratch())
 
     def test_unused_bits_at_the_end(self):
-        doc = container(U.format(4), '<Parameter name="A" '
-                                     'parameterTypeRef="U4"/>',
+        doc = container(U.format(4),
+                        '<Parameter name="A" parameterTypeRef="U4"/>',
                         '<ParameterRefEntry parameterRef="A"/>')
         mod, _ = generated(doc, "unused-bits:check", "ube")
         self.assertEqual(values(mod.P.decode(bytes.fromhex("a0"))), [10])
@@ -315,12 +316,12 @@ class ResolutionTests(unittest.TestCase):
     def test_overlap(self):
         doc = container(
             U.format(8),
-            '<Parameter name="A" parameterTypeRef="U8"/>'
-            '<Parameter name="B" parameterTypeRef="U8"/>',
-            '<ParameterRefEntry parameterRef="A"/>'
-            '<ParameterRefEntry parameterRef="B"><LocationInContainerInBits '
+            '<Parameter name="A" parameterTypeRef="U8"/><Parameter name="B" '
+            'parameterTypeRef="U8"/>',
+            '<ParameterRefEntry parameterRef="A"/><ParameterRefEntry '
+            'parameterRef="B"><LocationInContainerInBits '
             'referenceLocation="previousEntry"><FixedValue>-4</FixedValue>'
-            "</LocationInContainerInBits></ParameterRefEntry>")
+            '</LocationInContainerInBits></ParameterRefEntry>')
         mod, _ = generated(doc, "", "ov1")
         # B is the last 4 bits of A and 4 more.
         self.assertEqual(values(mod.P.decode(bytes.fromhex("1234"))),
