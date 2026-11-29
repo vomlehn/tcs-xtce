@@ -16,7 +16,8 @@ from tcsxtce import ManagedBuffer  # noqa: E402
 from tcsxtce.packet import (  # noqa: E402
     AlarmLevel, Batch, BitReader, BitWriter, Codec, PacketError, bcd_decode,
     bcd_encode, checksum, decode_text, encode_text, enum_value, float_decode,
-    float_encode, float_to_raw, math_op, spline_orders)
+    float_encode, float_to_raw, math_op, read_string, spline_orders,
+    write_string)
 
 
 def with_length(data, length: int) -> bytes:
@@ -442,6 +443,19 @@ class EncodingTests(unittest.TestCase):
         self.assertEqual(r.uint_bits(12, False, "le", "c"), 0xFFD)
         self.assertEqual(r.uint(4, "d"), 0xA)
         self.assertEqual(r.uint_bits(32, False, (2, 3, 0, 1), "e"), 0x0A0B0C0D)
+
+    def test_a_fixed_string_without_a_terminator_fills_its_field(self):
+        # A fixed size with neither a terminator nor a size tag: the
+        # string is all of the field's bytes, zeros too.
+        spec = (32, 32, None, 0, "UTF-8")
+        self.assertEqual(read_string(BitReader(b"AB\0C"), spec, "f"), "AB\0C")
+        buf = ManagedBuffer(8)
+        write_string(BitWriter(buf), spec, "AB\0C", "f")
+        self.assertEqual(buf.getvalue(), b"AB\0C")
+        for s, kind in (("AB", "OutOfRange"), ("ABCDE", "TooLong")):
+            with self.subTest(s=s), self.assertRaises(PacketError) as cm:
+                write_string(BitWriter(ManagedBuffer(8)), spec, s, "f")
+            self.assertEqual(cm.exception.kind, kind)
 
     @staticmethod
     def oracle_bit(v: int, n: int, t: int, lsb: bool, order) -> int:

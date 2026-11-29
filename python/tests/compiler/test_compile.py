@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import tcs_xtce  # noqa: E402
 
 from tcs_xtce.compiler import emit_c  # noqa: E402
+from tcs_xtce.compiler.common import wire_cap  # noqa: E402
 from tcs_xtce.compiler.compile import (  # noqa: E402
     compile_document, compile_documents, item_bits, member_path, value_range)
 from tcs_xtce.compiler.model import (  # noqa: E402
@@ -1863,6 +1864,54 @@ class EncodingTests(unittest.TestCase):
         self.assertEqual((vt.kind, vt.enc.bits), ("string", 24))
         self.assertIn("string with binary size -1", m.skipped[0])
 
+    def test_a_fixed_string_without_a_terminator_is_its_whole_field(self):
+        # Green Book 4.3.2.2.5.5.4: "If no other elements are set, then
+        # this is the specific size of the string."
+        def fixed_string(term: str) -> str:
+            """Builds telemetry with a 32-bit fixed-size string X.
+
+            Args:
+                term: Its TerminationChar element, or "" for none.
+
+            Returns:
+                The XTCE document.
+            """
+            return mission(tm=f"""
+                <ParameterTypeSet><StringParameterType name="T">
+                  <StringDataEncoding><SizeInBits>
+                    <Fixed><FixedValue>32</FixedValue></Fixed>{term}
+                  </SizeInBits></StringDataEncoding>
+                </StringParameterType></ParameterTypeSet>
+                <ParameterSet><Parameter name="X" parameterTypeRef="T"/>
+                </ParameterSet>
+                <ContainerSet><SequenceContainer name="Status"><EntryList>
+                  <ParameterRefEntry parameterRef="X"/>
+                </EntryList></SequenceContainer></ContainerSet>""")
+
+        def enc(term: str):
+            """The string's compiled encoding."""
+            return compile_xml(fixed_string(term)).nodes[0].fields[0][1].vtype
+
+        vt = enc("")
+        self.assertEqual((vt.enc.fixed_bits, vt.enc.terminator,
+                          vt.enc.size_tag_bits), (32, None, None))
+        self.assertEqual(wire_cap(vt), 4)
+        self.assertEqual(enc("<TerminationChar>00"
+                             "</TerminationChar>").enc.terminator, b"\0")
+        # A boolean's strings must then fill it.
+        with self.assertRaises(Unsupported) as cm:
+            compile_xml(
+                bool_string(
+                    'oneStringValue="on" '
+                    'zeroStringValue="of"').replace("<TerminationChar>00"
+                                                    "</TerminationChar>", ""))
+        self.assertIn("'on' does not fill its fixed size, which has no "
+                      "TerminationChar", str(cm.exception))
+        compile_xml(
+            bool_string('oneStringValue="onon" '
+                        'zeroStringValue="offf"').replace(
+                "<TerminationChar>00</TerminationChar>", ""))
+
 
 
 def lookup(*cases: tuple[str, int], default: int = 0) -> str:
@@ -2728,7 +2777,8 @@ class EncodingRuleTests(unittest.TestCase):
                     '</StringDataEncoding></StringParameterType>')
 
         # A zero terminator is a zero code unit.
-        self.assertEqual(self.vtype(string("UTF-16")).enc.terminator, bytes(2))
+        self.assertEqual(self.vtype(string("UTF-16", term="00")).enc.terminator,
+                         bytes(2))
         self.assertEqual(
             self.vtype(string("UTF-8", term="0D0A")).enc.terminator, b"\r\n")
         vt = self.vtype(

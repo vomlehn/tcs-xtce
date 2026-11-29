@@ -1,8 +1,10 @@
 //! Checks what small missions mean, one XTCE rule at a time, through the
 //! run-time codec.
 
-use tcs_dynxtce::{Datum, Mission, SetError};
+use tcs_dynxtce::interp::CodecError;
+use tcs_dynxtce::{Datum, Mission, RunError, SetError};
 use tcs_xtce::buffer::Buffer;
+use tcs_xtce::packet::PacketError;
 
 /// Wraps command metadata in a mission.
 ///
@@ -140,6 +142,70 @@ fn a_label_stands_for_all_its_raw_values() {
             .unwrap();
         assert_eq!(levels, ["m=Some(Warning)"], "raw {raw}");
     }
+}
+
+/// A container P holding a 32-bit fixed-size string X.
+///
+/// # Arguments
+///
+/// * `term` - X's TerminationChar element, or "" for none.
+///
+/// # Returns
+///
+/// The mission's document.
+fn fixed_string(term: &str) -> String {
+    format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet><StringParameterType name="T">
+             <StringDataEncoding><SizeInBits>
+               <Fixed><FixedValue>32</FixedValue></Fixed>{term}
+             </SizeInBits></StringDataEncoding>
+           </StringParameterType></ParameterTypeSet>
+           <ParameterSet><Parameter name="X" parameterTypeRef="T"/>
+           </ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="X"/>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#
+    )
+}
+
+#[test]
+fn a_fixed_string_without_a_terminator_is_its_whole_field() {
+    let data = [0x41, 0x42, 0x00, 0x43];
+    let m = read(&fixed_string(""));
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, &data, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert_eq!(store.get(x), Some(Datum::Str("AB\0C")));
+    let mut out = Buffer::with_capacity(16);
+    assert_eq!(m.pack(p, &store, &mut out).unwrap(), &data);
+    // A shorter string doesn't fill it.
+    store.set(x, Datum::Str("AB")).unwrap();
+    let e = m.pack(p, &store, &mut out).unwrap_err();
+    assert!(
+        matches!(
+            e,
+            RunError::Packet(CodecError {
+                error: PacketError::OutOfRange { .. },
+                ..
+            })
+        ),
+        "{e:?}"
+    );
+    // A TerminationChar of 00 ends it at the first zero.
+    let m = read(&fixed_string("<TerminationChar>00</TerminationChar>"));
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, &data, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert_eq!(store.get(x), Some(Datum::Str("AB")));
 }
 
 /// Gives why a mission can't be read, or what of it isn't supported.

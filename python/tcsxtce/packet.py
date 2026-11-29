@@ -2886,7 +2886,9 @@ def read_string(r: BitReader, spec: tuple, field: str) -> str:
         spec:  (fixed_bits, max_bits, terminator, size_tag_bits, charset):
                the field's size in bits or None if it varies, the most bits
                it may take, the terminator's bytes or None, the size tag's
-               bits, and the XTCE string encoding.
+               bits, and the XTCE string encoding.  A fixed size with
+               neither a terminator nor a size tag (0 bits) is the
+               string's own: all of its bytes, zeros too.
         field: The field's name, for errors.
 
     Returns:
@@ -2905,6 +2907,8 @@ def read_string(r: BitReader, spec: tuple, field: str) -> str:
         i = _find_unit(b, term, unit)
         if i >= 0:
             b = b[:i]
+    elif fixed is not None and not tag:
+        b = r.bytes(fixed // 8, field)
     elif fixed is not None:
         n = r.tag(tag, field)
         if n * 8 + tag > fixed:
@@ -2935,6 +2939,7 @@ def write_string(w: BitWriter, spec: tuple, s: str, field: str) -> None:
 
     A fixed-size string with a terminator may fill its field; otherwise
     the terminator follows it, and zeros fill the rest of a fixed size.
+    One with neither a terminator nor a size tag must fill its field.
 
     Args:
         w:     The writer.
@@ -2944,11 +2949,15 @@ def write_string(w: BitWriter, spec: tuple, s: str, field: str) -> None:
 
     Raises:
         PacketError: ``InvalidString`` if ``charset`` can't hold it or it
-                     holds the terminator, ``TooLong`` if it doesn't fit.
+                     holds the terminator, ``TooLong`` if it doesn't fit,
+                     ``OutOfRange`` if it must fill its field and is
+                     shorter.
     """
     fixed, max_bits, term, tag, charset = spec
     b = encode_text(s, charset, field)
-    if term is not None:
+    if fixed is not None and term is None and not tag:
+        write_binary(w, b, fixed // 8, field)
+    elif term is not None:
         if _find_unit(b, term, code_unit(charset)) >= 0:
             raise PacketError("InvalidString", field)
         room = (fixed if fixed is not None else max_bits) // 8

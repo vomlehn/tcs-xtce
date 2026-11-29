@@ -31,7 +31,7 @@ use crate::model::{
 };
 use crate::names::{snake, upper, Namer};
 use crate::pyfmt::{g, repr};
-use crate::text::{code_unit, encode_text, find_unit, wire_cap};
+use crate::text::{code_unit, encode_text, find_unit, whole_field, wire_cap};
 
 /// Gives the seconds in one of XTCE's time units.
 ///
@@ -1848,8 +1848,14 @@ impl Compiler<'_> {
                     None,
                 ));
             }
-            let t = term(f.termination_char.as_deref(), &cs, where_)?;
-            return Ok(new(Some(bits), bits, Some(t), None, None));
+            // Without a TerminationChar the string is the whole field
+            // (Green Book 4.3.2.2.5.5.4); the schema's default, 00, is
+            // only that of an empty TerminationChar.
+            let t = match f.termination_char.as_deref() {
+                Some(tc) => Some(term(Some(tc), &cs, where_)?),
+                None => None,
+            };
+            return Ok(new(Some(bits), bits, t, None, None));
         }
         // A Variable size.
         let (max_size, dyn_choice, leading, term_char): (
@@ -2750,6 +2756,13 @@ fn check_bool_strings(vt: &VType, where_: &str) -> Result<()> {
         if e.dyn_.is_none() && b.len() as i64 > wire_cap(vt) {
             return unsupported(format!(
                 "{where_}: {} does not fit its encoding",
+                repr(s)
+            ));
+        }
+        if whole_field(e) && b.len() as i64 != wire_cap(vt) {
+            return unsupported(format!(
+                "{where_}: {} does not fill its fixed size, which has no \
+                 TerminationChar",
                 repr(s)
             ));
         }

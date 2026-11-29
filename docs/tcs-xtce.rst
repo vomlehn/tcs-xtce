@@ -2196,8 +2196,18 @@ Strings
    encoding for a character the character set can't hold. The supported
    layouts are:
 
-   * a fixed size (``SizeInBits/Fixed``) ending at the termination
-     character (``00`` by default) or at the end of the field;
+   * a fixed size (``SizeInBits/Fixed``) with a ``TerminationChar``,
+     ending at it or at the end of the field (an empty
+     ``TerminationChar`` is ``00``, the schema's default);
+   * a fixed size with neither a ``TerminationChar`` nor a
+     ``LeadingSize``, which, as the Green Book (4.3.2.2.5.5.4) says, is
+     the size of the string itself: decoding keeps every byte of the
+     field, zeros too, and encoding needs a string that fills it
+     exactly, failing with ``OutOfRange`` for a shorter one and
+     ``TooLong`` for a longer one, as binary values do. (Yamcs pads a
+     shorter string with zeros, which decoding then keeps; tcs-xtce
+     refuses it instead, so that what is sent is what decoding gives.)
+     A boolean's two strings must then fill the field;
    * a fixed size with a leading size tag;
    * a variable size (``Variable``) with a termination character;
    * a variable size with a leading size tag;
@@ -2208,8 +2218,8 @@ Strings
    termination character may be several bytes (``0D0A``, say), found
    only where a code unit starts; it must be a whole number of code
    units, and ``00`` stands for a zero code unit, so it is ``0000`` in
-   UTF-16. When encoding, fixed fields are padded with the terminator and
-   then zeros.
+   UTF-16. When encoding, fixed fields with a terminator are padded with
+   it and then zeros.
 
    A string type may also have a ``BinaryDataEncoding`` (fixed, or with a
    size another field gives). The field then holds the string's UTF-8

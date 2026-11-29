@@ -21,7 +21,8 @@ from typing import Callable, Optional, Union
 
 from .resolve import Resolutions
 from .common import (checks_hooks, code_unit, encode_text, fast_order,
-                     field_range, find_unit, items_hooks, terms_hooks, wire_cap)
+                     field_range, find_unit, items_hooks, terms_hooks,
+                     whole_field, wire_cap)
 from .regex import compile_pattern
 from .model import (
     MAX_FIELD_BITS, MAX_FIELD_BYTES_LIMIT, AggregateEnc, AllOf, AnyOf, ArrayEnc,
@@ -1255,6 +1256,9 @@ class Compiler:
                                   "character")
             if e.dyn is None and len(b) > wire_cap(vt):
                 raise Unsupported(f"{where}: {s!r} does not fit its encoding")
+            if whole_field(e) and len(b) != wire_cap(vt):
+                raise Unsupported(f"{where}: {s!r} does not fill its fixed "
+                                  "size, which has no TerminationChar")
 
     def time_type(self, key: Key, base: str, t, path: Key, where: str) -> VType:
         """Compiles an absolute or relative time type.  Times are seconds
@@ -1796,9 +1800,14 @@ class Compiler:
                     tag = c.value.leading_size.size_in_bits_of_size_tag or 16
                     return (StringEnc(bits, bits, None, self._tag(tag, where),
                                       charset=cs), None)
-                return (StringEnc(bits, bits,
-                                  self._term(c.value.termination_char, cs,
-                                             where), charset=cs), None)
+                # Without a TerminationChar the string is the whole
+                # field (Green Book 4.3.2.2.5.5.4); the schema's default,
+                # 00, is only that of an empty TerminationChar.
+                tc = c.value.termination_char
+                return (
+                    StringEnc(bits, bits,
+                              None if tc is None else self._term(tc, cs, where),
+                              charset=cs), None)
             v = c.value
             dyn = None
             if v.choice1 is not None:

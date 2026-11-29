@@ -2655,8 +2655,18 @@ unpaired surrogate, a byte Windows-1252 leaves undefined, a byte above
 encoding for a character the character set can't hold. The supported
 layouts are:</p>
 <ul class="simple">
-<li>a fixed size (<tt class="docutils literal">SizeInBits/Fixed</tt>) ending at the termination
-character (<tt class="docutils literal">00</tt> by default) or at the end of the field;</li>
+<li>a fixed size (<tt class="docutils literal">SizeInBits/Fixed</tt>) with a <tt class="docutils literal">TerminationChar</tt>,
+ending at it or at the end of the field (an empty
+<tt class="docutils literal">TerminationChar</tt> is <tt class="docutils literal">00</tt>, the schema's default);</li>
+<li>a fixed size with neither a <tt class="docutils literal">TerminationChar</tt> nor a
+<tt class="docutils literal">LeadingSize</tt>, which, as the Green Book (4.3.2.2.5.5.4) says, is
+the size of the string itself: decoding keeps every byte of the
+field, zeros too, and encoding needs a string that fills it
+exactly, failing with <tt class="docutils literal">OutOfRange</tt> for a shorter one and
+<tt class="docutils literal">TooLong</tt> for a longer one, as binary values do. (Yamcs pads a
+shorter string with zeros, which decoding then keeps; tcs-xtce
+refuses it instead, so that what is sent is what decoding gives.)
+A boolean's two strings must then fill the field;</li>
 <li>a fixed size with a leading size tag;</li>
 <li>a variable size (<tt class="docutils literal">Variable</tt>) with a termination character;</li>
 <li>a variable size with a leading size tag;</li>
@@ -2667,8 +2677,8 @@ character (<tt class="docutils literal">00</tt> by default) or at the end of the
 termination character may be several bytes (<tt class="docutils literal">0D0A</tt>, say), found
 only where a code unit starts; it must be a whole number of code
 units, and <tt class="docutils literal">00</tt> stands for a zero code unit, so it is <tt class="docutils literal">0000</tt> in
-UTF-16. When encoding, fixed fields are padded with the terminator and
-then zeros.</p>
+UTF-16. When encoding, fixed fields with a terminator are padded with
+it and then zeros.</p>
 <p class="last">A string type may also have a <tt class="docutils literal">BinaryDataEncoding</tt> (fixed, or with a
 size another field gives). The field then holds the string's UTF-8
 bytes and nothing else: values must fill it exactly, as binary values
