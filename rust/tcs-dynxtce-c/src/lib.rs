@@ -2904,3 +2904,467 @@ pub unsafe extern "C" fn tcs_dynxtce_stream_container(
         }
     })
 }
+
+/// Storage for encoding and decoding values of one type, made once so
+/// that neither allocates.
+pub struct tcs_dynxtce_values {
+    /// The storage.
+    s: tcs_dynxtce::ValueSpace,
+    /// The bytes of each integer wider than an `int64_t` that decoding
+    /// gives, 16 for each scalar.
+    wide: Vec<u8>,
+}
+
+/// Looks a ParameterType up from a base, by its own path, whether or not
+/// a parameter has it.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `base` - The SpaceSystem the path is relative to.
+/// * `path` - The path, NUL-terminated.
+/// * `out`  - Where the type's handle goes.
+///
+/// # Returns
+///
+/// 0, or `TCS_DYNXTCE_STATUS_LOOKUP`.
+///
+/// # Safety
+///
+/// `m` is a mission and `path` a C string.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_parameter_type(
+    m: *const tcs_dynxtce_mission,
+    base: tcs_dynxtce_space,
+    path: *const c_char,
+    out: *mut tcs_dynxtce_type,
+) -> c_int {
+    let m = unsafe { &*m };
+    let p = unsafe { text(path) };
+    unsafe {
+        lookup(out, || {
+            let b = space(&m.m, base).ok_or(FOREIGN)?;
+            let p = p.ok_or("a NULL or non-UTF-8 path")?;
+            let t = m.m.parameter_type(b, p).map_err(|e| e.to_string())?;
+            Ok(c_type(&t))
+        })
+    }
+}
+
+/// Gives a type's C handle.
+///
+/// # Arguments
+///
+/// * `t` - The type.
+///
+/// # Returns
+///
+/// The C handle.
+fn c_type(t: &Type) -> tcs_dynxtce_type {
+    let (mission, index) = Mission::type_raw(t.id());
+    tcs_dynxtce_type { mission, index }
+}
+
+/// Gives how many scalar values a value of a type is: 1 for a scalar,
+/// an aggregate's members, nested ones flattened depth-first, and an
+/// array's elements.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The type.
+/// * `n` - Where the number goes.
+///
+/// # Returns
+///
+/// Whether the number is fixed; false, with nothing written, if an
+/// array in the type has no fixed size or the handle isn't the mission's.
+///
+/// # Safety
+///
+/// `m` is a mission and `n` room for a `size_t`.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_value_count(
+    m: *const tcs_dynxtce_mission,
+    h: tcs_dynxtce_type,
+    n: *mut usize,
+) -> bool {
+    let m = unsafe { &*m };
+    match ty(&m.m, h).and_then(|t| m.m.value_count(&t)) {
+        Some(c) if !n.is_null() => {
+            unsafe { *n = c };
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Gives one of the scalar values a value of a type is: its path within
+/// the value, such as `Att.x` or `[1].Gains[0]`, empty for a scalar type,
+/// and its type.
+///
+/// # Arguments
+///
+/// * `m`        - The mission.
+/// * `h`        - The type.
+/// * `i`        - The scalar's place, from 0.
+/// * `ty_out`   - Where the scalar's type goes, or NULL.
+/// * `buf`      - Where the path goes, or NULL.
+/// * `len`      - The buffer's size, NUL included.
+/// * `path_len` - Where the bytes the path takes, without its NUL, go, or
+///                NULL.
+///
+/// # Returns
+///
+/// 0, or `TCS_DYNXTCE_STATUS_ARGUMENT` past the last scalar, for a type
+/// with no fixed number of them, or for another mission's handle.
+///
+/// # Safety
+///
+/// `m` is a mission, `buf` has room for `len` bytes, and `ty_out` and
+/// `path_len`, if not NULL, point to room for what goes there.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_value_type(
+    m: *const tcs_dynxtce_mission,
+    h: tcs_dynxtce_type,
+    i: usize,
+    ty_out: *mut tcs_dynxtce_type,
+    buf: *mut c_char,
+    len: usize,
+    path_len: *mut usize,
+) -> c_int {
+    guard(|| {
+        let m = unsafe { &*m };
+        let all = ty(&m.m, h).and_then(|t| m.m.value_types(&t));
+        let Some((path, t)) = all.as_ref().and_then(|a| a.get(i)) else {
+            return fail(
+                tcs_dynxtce_status::Argument,
+                "no such scalar of the type",
+            );
+        };
+        if !ty_out.is_null() {
+            unsafe { *ty_out = c_type(t) };
+        }
+        let n = unsafe { copy_out(path, buf, len) };
+        if !path_len.is_null() {
+            unsafe { *path_len = n };
+        }
+        0
+    })
+}
+
+/// Gives the most bytes a value of a type encodes into.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The type.
+/// * `n` - Where the bytes go.
+///
+/// # Returns
+///
+/// Whether something bounds them; false, with nothing written, if not,
+/// or if the handle isn't the mission's.
+///
+/// # Safety
+///
+/// `m` is a mission and `n` room for a `size_t`.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_encoded_bytes(
+    m: *const tcs_dynxtce_mission,
+    h: tcs_dynxtce_type,
+    n: *mut usize,
+) -> bool {
+    let m = unsafe { &*m };
+    match ty(&m.m, h).and_then(|t| m.m.encoded_bytes(&t)) {
+        Some(b) if !n.is_null() => {
+            unsafe { *n = b };
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Makes storage for encoding and decoding values of a type, so that
+/// `tcs_dynxtce_encode` and `tcs_dynxtce_decode` don't allocate.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The type.
+///
+/// # Returns
+///
+/// The storage, which `tcs_dynxtce_values_free` frees; NULL, with
+/// the message `tcs_dynxtce_last_error` gives, for another mission's
+/// handle.
+///
+/// # Safety
+///
+/// `m` is a mission.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_values_new(
+    m: *const tcs_dynxtce_mission,
+    h: tcs_dynxtce_type,
+) -> *mut tcs_dynxtce_values {
+    let m = unsafe { &*m };
+    let Some(t) = ty(&m.m, h) else {
+        fail(tcs_dynxtce_status::Argument, FOREIGN);
+        return std::ptr::null_mut();
+    };
+    let n = m.m.value_count(&t).unwrap_or(0);
+    Box::into_raw(Box::new(tcs_dynxtce_values {
+        s: m.m.value_space(&t),
+        wide: vec![0; 16 * n],
+    }))
+}
+
+/// Frees storage for values of a type.
+///
+/// # Arguments
+///
+/// * `s` - The storage, or NULL.
+///
+/// # Safety
+///
+/// `s` came from `tcs_dynxtce_values_new` and isn't used again.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_values_free(s: *mut tcs_dynxtce_values) {
+    if !s.is_null() {
+        drop(unsafe { Box::from_raw(s) });
+    }
+}
+
+/// Reads a C datum as a value to encode.
+///
+/// # Arguments
+///
+/// * `d` - The datum.
+///
+/// # Returns
+///
+/// The value, borrowing the datum's bytes.
+///
+/// # Errors
+///
+/// Kind, for a string not of UTF-8; OutOfRange, for an integer wider than
+/// 128 bits.
+///
+/// # Safety
+///
+/// The datum's bytes, if it has any, are `len` long, and live as long as
+/// the value.
+unsafe fn rust_datum<'a>(
+    d: &tcs_dynxtce_datum,
+) -> Result<Datum<'a>, tcs_dynxtce::SetError> {
+    let b = unsafe { bytes(d.bytes, d.len) };
+    Ok(match d.kind {
+        tcs_dynxtce_kind::Int => Datum::Int(d.i as i128),
+        tcs_dynxtce_kind::Enum => Datum::Enum(d.i as i128),
+        tcs_dynxtce_kind::Float => Datum::Float(d.f),
+        tcs_dynxtce_kind::Time => Datum::Time(d.f),
+        tcs_dynxtce_kind::Bool => Datum::Bool(d.b),
+        tcs_dynxtce_kind::Binary => Datum::Binary(b),
+        tcs_dynxtce_kind::Str => match std::str::from_utf8(b) {
+            Ok(t) => Datum::Str(t),
+            Err(_) => {
+                return Err(tcs_dynxtce::SetError::Kind {
+                    want: "a string of UTF-8".into(),
+                })
+            }
+        },
+        tcs_dynxtce_kind::Big => {
+            if b.is_empty() || b.len() > 16 {
+                return Err(tcs_dynxtce::SetError::OutOfRange);
+            }
+            // Sign-extended to 128 bits, least significant byte first.
+            let fill = if b[b.len() - 1] & 0x80 != 0 { 0xff } else { 0 };
+            let mut le = [fill; 16];
+            le[..b.len()].copy_from_slice(b);
+            Datum::Int(i128::from_le_bytes(le))
+        }
+    })
+}
+
+/// Encodes a value of a type, outside any container, as a container
+/// packs a field of the type: its scalars checked as
+/// `tcs_dynxtce_store_set` checks them, then written bit after bit,
+/// padded with zero bits at the end to whole bytes. It doesn't allocate.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `h`       - The type.
+/// * `s`       - Storage made for the type.
+/// * `values`  - Its scalars, in the order `tcs_dynxtce_value_type` gives
+///               them; a wide integer, of `TCS_DYNXTCE_KIND_BIG`, of at most
+///               16 bytes.
+/// * `count`   - How many.
+/// * `out`     - Where the bytes go.
+/// * `len`     - The room there.
+/// * `written` - Where how many bytes were written goes.
+///
+/// # Returns
+///
+/// 0, `TCS_DYNXTCE_STATUS_SET` for values the type can't take, the wrong
+/// number of them or too little room, or `TCS_DYNXTCE_STATUS_ARGUMENT`.
+///
+/// # Safety
+///
+/// `m` is a mission, `s` storage made for the type, `values` points to
+/// `count` datums, `out` to room for `len` bytes, and `written` to room
+/// for a `size_t`.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn tcs_dynxtce_encode(
+    m: *const tcs_dynxtce_mission,
+    h: tcs_dynxtce_type,
+    s: *mut tcs_dynxtce_values,
+    values: *const tcs_dynxtce_datum,
+    count: usize,
+    out: *mut u8,
+    len: usize,
+    written: *mut usize,
+) -> c_int {
+    guard(|| {
+        let (m, Some(s)) = (unsafe { &*m }, unsafe { s.as_mut() }) else {
+            return fail(tcs_dynxtce_status::Argument, "a NULL storage");
+        };
+        if written.is_null()
+            || (values.is_null() && count > 0)
+            || (out.is_null() && len > 0)
+        {
+            return fail(tcs_dynxtce_status::Argument, "a NULL argument");
+        }
+        let Some(t) = ty(&m.m, h) else {
+            return fail(tcs_dynxtce_status::Argument, FOREIGN);
+        };
+        let vs: &[tcs_dynxtce_datum] = if count == 0 {
+            &[]
+        } else {
+            unsafe { std::slice::from_raw_parts(values, count) }
+        };
+        let dst: &mut [u8] = if len == 0 {
+            &mut []
+        } else {
+            unsafe { std::slice::from_raw_parts_mut(out, len) }
+        };
+        let r = m.m.encode_from(
+            &t,
+            count,
+            &mut |i| unsafe { rust_datum(&vs[i]) },
+            &mut s.s,
+            dst,
+        );
+        match r {
+            Ok(n) => {
+                unsafe { *written = n };
+                0
+            }
+            Err(tcs_dynxtce::SetError::Foreign) => {
+                fail(tcs_dynxtce_status::Argument, "storage of another type")
+            }
+            Err(e) => fail(tcs_dynxtce_status::Set, e),
+        }
+    })
+}
+
+/// Decodes a value of a type, outside any container, as unpacking
+/// decodes a field of the type. It doesn't allocate.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The type.
+/// * `s`     - Storage made for the type.
+/// * `data`  - The bytes, the value first.
+/// * `len`   - How many.
+/// * `out`   - Where the scalars go, in the order `tcs_dynxtce_value_type`
+///             gives them; their bytes are the storage's, valid until it
+///             next decodes or is freed.
+/// * `count` - The room there, which must be the type's number of scalars.
+/// * `used`  - Where how many bytes the value took goes.
+///
+/// # Returns
+///
+/// 0, `TCS_DYNXTCE_STATUS_PACKET` if the bytes don't decode as the type,
+/// or the room isn't its number of scalars, or
+/// `TCS_DYNXTCE_STATUS_ARGUMENT`.
+///
+/// # Safety
+///
+/// `m` is a mission, `s` storage made for the type, `data` points to
+/// `len` bytes, `out` to room for `count` datums, and `used` to room for
+/// a `size_t`.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn tcs_dynxtce_decode(
+    m: *const tcs_dynxtce_mission,
+    h: tcs_dynxtce_type,
+    s: *mut tcs_dynxtce_values,
+    data: *const u8,
+    len: usize,
+    out: *mut tcs_dynxtce_datum,
+    count: usize,
+    used: *mut usize,
+) -> c_int {
+    guard(|| {
+        let (m, Some(s)) = (unsafe { &*m }, unsafe { s.as_mut() }) else {
+            return fail(tcs_dynxtce_status::Argument, "a NULL storage");
+        };
+        if used.is_null() || (out.is_null() && count > 0) {
+            return fail(tcs_dynxtce_status::Argument, "a NULL argument");
+        }
+        let Some(t) = ty(&m.m, h) else {
+            return fail(tcs_dynxtce_status::Argument, FOREIGN);
+        };
+        let src = unsafe { bytes(data, len) };
+        let dst: &mut [tcs_dynxtce_datum] = if count == 0 {
+            &mut []
+        } else {
+            unsafe { std::slice::from_raw_parts_mut(out, count) }
+        };
+        let wide = &mut s.wide;
+        let mut bad = false;
+        let r = m.m.decode_each(&t, src, &mut s.s, &mut |i, d| {
+            let Some(o) = dst.get_mut(i) else {
+                bad = true;
+                return;
+            };
+            *o = match d {
+                Datum::Int(x) if i64::try_from(x).is_err() => {
+                    let Some(w) = wide.get_mut(16 * i..16 * i + 16) else {
+                        bad = true;
+                        return;
+                    };
+                    w.copy_from_slice(&x.to_le_bytes());
+                    let mut c = c_datum(Datum::Int(0), &mut Vec::new());
+                    c.kind = tcs_dynxtce_kind::Big;
+                    c.bytes = w.as_ptr();
+                    c.len = 16;
+                    c
+                }
+                Datum::Big(_) => {
+                    bad = true;
+                    return;
+                }
+                d => c_datum(d, &mut Vec::new()),
+            };
+        });
+        match r {
+            Ok((_, n)) if bad || n != count => fail(
+                tcs_dynxtce_status::Packet,
+                "room for another number of scalars than the type has, or \
+                 an integer wider than 128 bits",
+            ),
+            Ok((u, _)) => {
+                unsafe { *used = u };
+                0
+            }
+            Err(tcs_dynxtce::RunError::Foreign) => {
+                fail(tcs_dynxtce_status::Argument, "storage of another type")
+            }
+            Err(e) => run_error(e),
+        }
+    })
+}

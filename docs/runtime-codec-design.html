@@ -879,9 +879,14 @@ opaque handles -- <tt class="docutils literal">tcs_dynxtce_mission</tt>, <tt cla
 codes and <tt class="docutils literal">tcs_dynxtce_last_error</tt> for the message.
 <tt class="docutils literal">tcs_dynxtce_space</tt>, <tt class="docutils literal">tcs_dynxtce_node</tt>, <tt class="docutils literal">tcs_dynxtce_slot</tt>,
 <tt class="docutils literal">tcs_dynxtce_slots</tt> and <tt class="docutils literal">tcs_dynxtce_type</tt> are plain structs, the
-last given by <tt class="docutils literal">tcs_dynxtce_slot_type</tt> and described by the
+last given by <tt class="docutils literal">tcs_dynxtce_slot_type</tt> and
+<tt class="docutils literal">tcs_dynxtce_parameter_type</tt> and described by the
 <tt class="docutils literal">tcs_dynxtce_type_</tt> functions; they are checked against the mission on
 every call, and every lookup takes a base SpaceSystem, as in Rust. A
+lone value of a type is encoded and decoded as an array of datums with
+<tt class="docutils literal">tcs_dynxtce_encode</tt> and <tt class="docutils literal">tcs_dynxtce_decode</tt>, through a
+<tt class="docutils literal">tcs_dynxtce_values</tt>, without allocating; an integer wider than
+64 bits is given as at most 16 bytes there. A
 function the application supplies takes a <tt class="docutils literal">void *</tt> context and,
 optionally, a function that frees it. A stream keeps its mission
 alive, so they may be freed in either order. The header,
@@ -894,7 +899,9 @@ mission through it.</li>
 the C API in namespace <tt class="docutils literal"><span class="pre">tcs::dynxtce</span></tt>, with classes that free their
 handles when destroyed, as <tt class="docutils literal"><span class="pre">tcs-xtce-document.hpp</span></tt> wraps the
 document; a failure is thrown as <tt class="docutils literal"><span class="pre">tcs::dynxtce::Error</span></tt>, and the
-functions an application supplies are any callable. <tt class="docutils literal">tests/cpp_test.cpp</tt>
+functions an application supplies are any callable; a
+<tt class="docutils literal"><span class="pre">tcs::dynxtce::ValueSpace</span></tt> holds what encoding and decoding a lone
+value need. <tt class="docutils literal">tests/cpp_test.cpp</tt>
 supplies the demo's algorithms as lambdas and packs and unpacks every
 vector through it.</li>
 <li><strong>Python</strong>: <tt class="docutils literal">tcs_xtce.dynxtce</tt>, part of the <tt class="docutils literal">tcs_xtce</tt> Python
@@ -908,7 +915,9 @@ that called it), and failures are raised as <tt class="docutils literal">LookupE
 <tt class="docutils literal">PacketError</tt>, <tt class="docutils literal">UnsupportedError</tt> and <tt class="docutils literal">SetError</tt>. A <tt class="docutils literal">Type</tt>,
 from <tt class="docutils literal">Mission.slot_type</tt>, is a handle as a <tt class="docutils literal">Slot</tt> is, and
 <tt class="docutils literal">kind</tt>, <tt class="docutils literal">time</tt>, <tt class="docutils literal">labels</tt>, <tt class="docutils literal">calibrated</tt> and <tt class="docutils literal">valid_range</tt> take
-either.
+either. <tt class="docutils literal">Mission.encode</tt> and <tt class="docutils literal">Mission.decode</tt> turn a lone value of
+a type, a list of its scalars, into bytes and back, making the storage
+they need each time.
 <tt class="docutils literal">python/tests/test_dynxtce.py</tt> supplies the demo's algorithms in
 Python and checks every vector's bytes and alarm levels.</li>
 </ul>

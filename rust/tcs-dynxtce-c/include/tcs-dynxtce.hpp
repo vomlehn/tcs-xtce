@@ -146,6 +146,7 @@ inline std::string_view bytes_of(const Datum &d)
 
 class Store;
 class Scratch;
+class ValueSpace;
 class Monitor;
 class Deframer;
 
@@ -413,6 +414,94 @@ public:
                 }
                 return out;
         }
+
+        /** Looks a ParameterType up by its own path, whether or not a
+         * parameter has it.
+         *
+         * @param base  The SpaceSystem the path is relative to.
+         * @param path  The path.
+         * @return      The type. */
+        Type parameter_type(Space base, const std::string &path) const
+        {
+                Type t{};
+                checked(tcs_dynxtce_parameter_type(c(), base, path.c_str(),
+                                                   &t));
+                return t;
+        }
+
+        /** Gives how many scalar values a value of a type is.
+         *
+         * @param t  The type.
+         * @return   The number, if it is fixed. */
+        std::optional<std::size_t> value_count(Type t) const
+        {
+                std::size_t n = 0;
+                if (!tcs_dynxtce_value_count(c(), t, &n))
+                        return std::nullopt;
+                return n;
+        }
+
+        /** Lists the scalar values a value of a type is, in the order
+         * encode() takes them and decode() gives them.
+         *
+         * @param t  The type.
+         * @return   Each one's path within the value, empty for a scalar
+         *           type, and its type; none if the number isn't fixed. */
+        std::vector<std::pair<std::string, Type>> value_types(Type t) const
+        {
+                std::vector<std::pair<std::string, Type>> out;
+                std::size_t n = value_count(t).value_or(0);
+                for (std::size_t i = 0; i < n; i++) {
+                        Type e{};
+                        auto p = text([&](char *b, std::size_t l) {
+                                std::size_t got = 0;
+                                checked(tcs_dynxtce_value_type(c(), t, i, &e,
+                                                               b, l, &got));
+                                return got;
+                        });
+                        out.emplace_back(std::move(p), e);
+                }
+                return out;
+        }
+
+        /** Gives the most bytes a value of a type encodes into.
+         *
+         * @param t  The type.
+         * @return   The bytes, if something bounds them. */
+        std::optional<std::size_t> encoded_bytes(Type t) const
+        {
+                std::size_t n = 0;
+                if (!tcs_dynxtce_encoded_bytes(c(), t, &n))
+                        return std::nullopt;
+                return n;
+        }
+
+        /** Encodes a value of a type, outside any container, bit after
+         * bit and padded with zero bits to whole bytes. It doesn't
+         * allocate.
+         *
+         * @param t       The type.
+         * @param space   Storage made for the type.
+         * @param values  Its scalars, in the order value_types() lists them.
+         * @param out     Where the bytes go.
+         * @return        How many bytes were written. */
+        std::size_t encode(Type t, ValueSpace &space,
+                           std::span<const Datum> values,
+                           std::span<std::uint8_t> out) const;
+
+        /** Decodes a value of a type, outside any container. It doesn't
+         * allocate.
+         *
+         * @param t      The type.
+         * @param space  Storage made for the type, which the scalars' bytes
+         *               are kept in until it decodes again.
+         * @param data   The bytes, the value first.
+         * @param out    Where the scalars go, as many as value_count()
+         *               gives.
+         * @return       How many bytes the value took. */
+        std::size_t decode(Type t, ValueSpace &space,
+                           std::span<const std::uint8_t> data,
+                           std::span<Datum> out) const;
 
         /** Says whether a node is abstract.
          *
@@ -953,6 +1042,41 @@ private:
         std::unique_ptr<tcs_dynxtce_scratch, Free> s_;
 };
 
+/** Storage for encoding and decoding values of one type. */
+class ValueSpace {
+public:
+        /** Makes storage for values of a type.
+         *
+         * @param m  The mission.
+         * @param t  The type. */
+        ValueSpace(const Mission &m, Type t)
+                : s_(tcs_dynxtce_values_new(m.c(), t))
+        {
+                if (!s_)
+                        throw Error(TCS_DYNXTCE_STATUS_ARGUMENT);
+        }
+
+        /** Gives the C storage.
+         *
+         * @return  It. */
+        tcs_dynxtce_values *c() const { return s_.get(); }
+
+private:
+        /** Frees C storage. */
+        struct Free {
+                /** Frees it.
+                 *
+                 * @param s  The storage. */
+                void operator()(tcs_dynxtce_values *s) const
+                {
+                        tcs_dynxtce_values_free(s);
+                }
+        };
+
+        /** The C storage. */
+        std::unique_ptr<tcs_dynxtce_values, Free> s_;
+};
+
 /** The alarm state that change ranges and minimum violations count. */
 class Monitor {
 public:
@@ -1033,6 +1157,26 @@ inline Node Mission::unpack(Node n, std::span<const std::uint8_t> data,
         checked(tcs_dynxtce_unpack(c(), n, data.data(), data.size(),
                                    scratch.c(), &got));
         return got;
+}
+
+inline std::size_t Mission::encode(Type t, ValueSpace &space,
+                                   std::span<const Datum> values,
+                                   std::span<std::uint8_t> out) const
+{
+        std::size_t n = 0;
+        checked(tcs_dynxtce_encode(c(), t, space.c(), values.data(),
+                                   values.size(), out.data(), out.size(), &n));
+        return n;
+}
+
+inline std::size_t Mission::decode(Type t, ValueSpace &space,
+                                   std::span<const std::uint8_t> data,
+                                   std::span<Datum> out) const
+{
+        std::size_t n = 0;
+        checked(tcs_dynxtce_decode(c(), t, space.c(), data.data(), data.size(),
+                                   out.data(), out.size(), &n));
+        return n;
 }
 
 inline std::span<const std::uint8_t> Mission::pack(Node n, Store &s) const

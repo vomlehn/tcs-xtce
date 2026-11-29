@@ -715,6 +715,75 @@ static void run_interface(tcs_dynxtce_mission *m)
         check(freed == 1, "IsEven's context is freed with the mission");
 }
 
+/** Encodes and decodes lone values of the demo mission's parameter
+ * types: two probes of a 4-bit Id and two 4-bit gains, and an
+ * enumeration.
+ *
+ * @param m  The mission. */
+static void run_values(tcs_dynxtce_mission *m)
+{
+        tcs_dynxtce_space top = tcs_dynxtce_top(m);
+        tcs_dynxtce_type probes, u4, elem, mode;
+        tcs_dynxtce_values *s;
+        tcs_dynxtce_datum vals[6], got[6];
+        uint8_t out[8];
+        size_t n = 0, used = 0, plen = 0;
+        char path[64];
+        int64_t v = -1;
+
+        check(tcs_dynxtce_parameter_type(m, top, "/Demo/ProbesType", &probes)
+              == 0, "ProbesType");
+        check(tcs_dynxtce_parameter_type(m, top, "/Demo/NoSuchType", &u4)
+              == TCS_DYNXTCE_STATUS_LOOKUP, "a missing type");
+        check(tcs_dynxtce_parameter_type(m, top, "/Demo/U4", &u4) == 0, "U4");
+        check(tcs_dynxtce_value_count(m, probes, &n) && n == 6, "6 scalars");
+        check(tcs_dynxtce_encoded_bytes(m, probes, &n) && n == 3, "3 bytes");
+        check(tcs_dynxtce_value_type(m, probes, 4, &elem, path, sizeof path,
+                                     &plen) == 0
+              && strcmp(path, "[1].Gains[0]") == 0 && plen == 12
+              && elem.index == u4.index, path);
+        check(tcs_dynxtce_value_type(m, probes, 6, &elem, path, sizeof path,
+                                     &plen) == TCS_DYNXTCE_STATUS_ARGUMENT,
+              "past the last scalar");
+        s = tcs_dynxtce_values_new(m, probes);
+        check(s != NULL, "storage");
+        for (int i = 0; i < 6; i++) {
+                memset(&vals[i], 0, sizeof vals[i]);
+                vals[i].kind = TCS_DYNXTCE_KIND_INT;
+                vals[i].i = i + 1;
+        }
+        check(tcs_dynxtce_encode(m, probes, s, vals, 6, out, sizeof out, &n)
+              == 0 && n == 3 && out[0] == 0x12 && out[1] == 0x34
+              && out[2] == 0x56, "the probes encode");
+        check(tcs_dynxtce_decode(m, probes, s, out, n, got, 6, &used) == 0
+              && used == 3 && got[5].kind == TCS_DYNXTCE_KIND_INT
+              && got[5].i == 6, "the probes decode");
+        check(tcs_dynxtce_encode(m, probes, s, vals, 5, out, sizeof out, &n)
+              == TCS_DYNXTCE_STATUS_SET, "too few scalars");
+        check(tcs_dynxtce_encode(m, probes, s, vals, 6, out, 2, &n)
+              == TCS_DYNXTCE_STATUS_SET, "too little room");
+        vals[0].i = 16;
+        check(tcs_dynxtce_encode(m, probes, s, vals, 6, out, sizeof out, &n)
+              == TCS_DYNXTCE_STATUS_SET, "16 doesn't fit 4 bits");
+        check(tcs_dynxtce_decode(m, probes, s, out, 2, got, 6, &used)
+              == TCS_DYNXTCE_STATUS_PACKET, "too few bytes");
+        check(tcs_dynxtce_encode(m, u4, s, vals, 1, out, sizeof out, &n)
+              == TCS_DYNXTCE_STATUS_ARGUMENT, "storage of another type");
+        tcs_dynxtce_values_free(s);
+
+        check(tcs_dynxtce_parameter_type(m, top, "/Demo/ModeType", &mode) == 0,
+              "ModeType");
+        tcs_dynxtce_type_label(m, mode, 0, path, sizeof path, &v);
+        s = tcs_dynxtce_values_new(m, mode);
+        memset(&vals[0], 0, sizeof vals[0]);
+        vals[0].kind = TCS_DYNXTCE_KIND_ENUM;
+        vals[0].i = v;
+        check(tcs_dynxtce_encode(m, mode, s, vals, 1, out, sizeof out, &n) == 0
+              && tcs_dynxtce_decode(m, mode, s, out, n, got, 1, &used) == 0
+              && got[0].kind == TCS_DYNXTCE_KIND_ENUM && got[0].i == v, path);
+        tcs_dynxtce_values_free(s);
+}
+
 /** Runs the tests.
  *
  * @param argc  The arguments' count.
@@ -742,6 +811,7 @@ int main(int argc, char **argv)
         free(doc);
         set_algorithms(m);
         run_vectors(m, argv[1]);
+        run_values(m);
         run_interface(m);
         if (failures != 0) {
                 fprintf(stderr, "c_test: %d checks failed\n", failures);

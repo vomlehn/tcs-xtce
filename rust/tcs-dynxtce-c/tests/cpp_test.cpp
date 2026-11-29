@@ -314,6 +314,35 @@ int main(int argc, char **argv)
                 check(!m.calibrated(mode), "Mode isn't calibrated");
                 check(m.slot_type(seq).index != mode.index,
                       "two types, two handles");
+                auto probes = m.parameter_type(m.top(), "/Demo/ProbesType");
+                check(m.value_count(probes) == 6, "6 scalars");
+                check(m.encoded_bytes(probes) == 3, "3 bytes");
+                auto scalars = m.value_types(probes);
+                check(scalars.size() == 6
+                              && scalars[4].first == "[1].Gains[0]",
+                      "the scalars' paths");
+                xd::ValueSpace space(m, probes);
+                std::array<xd::Datum, 6> vals{};
+                for (int i = 0; i < 6; i++)
+                        vals[i] = xd::int_datum(i + 1);
+                std::array<std::uint8_t, 8> out{};
+                std::size_t n = m.encode(probes, space, vals, out);
+                check(n == 3 && out[0] == 0x12 && out[2] == 0x56,
+                      "the probes encode");
+                std::array<xd::Datum, 6> got{};
+                check(m.decode(probes, space,
+                               std::span<const std::uint8_t>(out.data(), n),
+                               got) == 3
+                              && got[5].i == 6,
+                      "the probes decode");
+                bool short_ = false;
+                try {
+                        m.encode(probes, space, vals,
+                                 std::span<std::uint8_t>(out.data(), 2));
+                } catch (const xd::Error &e) {
+                        short_ = e.status() == TCS_DYNXTCE_STATUS_SET;
+                }
+                check(short_, "too little room throws");
                 dl = m.stream("/Demo/Downlink");
         }
         // The stream keeps its mission alive.

@@ -512,9 +512,14 @@ it:
   codes and ``tcs_dynxtce_last_error`` for the message.
   ``tcs_dynxtce_space``, ``tcs_dynxtce_node``, ``tcs_dynxtce_slot``,
   ``tcs_dynxtce_slots`` and ``tcs_dynxtce_type`` are plain structs, the
-  last given by ``tcs_dynxtce_slot_type`` and described by the
+  last given by ``tcs_dynxtce_slot_type`` and
+  ``tcs_dynxtce_parameter_type`` and described by the
   ``tcs_dynxtce_type_`` functions; they are checked against the mission on
   every call, and every lookup takes a base SpaceSystem, as in Rust. A
+  lone value of a type is encoded and decoded as an array of datums with
+  ``tcs_dynxtce_encode`` and ``tcs_dynxtce_decode``, through a
+  ``tcs_dynxtce_values``, without allocating; an integer wider than
+  64 bits is given as at most 16 bytes there. A
   function the application supplies takes a ``void *`` context and,
   optionally, a function that frees it. A stream keeps its mission
   alive, so they may be freed in either order. The header,
@@ -527,7 +532,9 @@ it:
   the C API in namespace ``tcs::dynxtce``, with classes that free their
   handles when destroyed, as ``tcs-xtce-document.hpp`` wraps the
   document; a failure is thrown as ``tcs::dynxtce::Error``, and the
-  functions an application supplies are any callable. ``tests/cpp_test.cpp``
+  functions an application supplies are any callable; a
+  ``tcs::dynxtce::ValueSpace`` holds what encoding and decoding a lone
+  value need. ``tests/cpp_test.cpp``
   supplies the demo's algorithms as lambdas and packs and unpacks every
   vector through it.
 - **Python**: ``tcs_xtce.dynxtce``, part of the ``tcs_xtce`` Python
@@ -541,7 +548,9 @@ it:
   ``PacketError``, ``UnsupportedError`` and ``SetError``. A ``Type``,
   from ``Mission.slot_type``, is a handle as a ``Slot`` is, and
   ``kind``, ``time``, ``labels``, ``calibrated`` and ``valid_range`` take
-  either.
+  either. ``Mission.encode`` and ``Mission.decode`` turn a lone value of
+  a type, a list of its scalars, into bytes and back, making the storage
+  they need each time.
   ``python/tests/test_dynxtce.py`` supplies the demo's algorithms in
   Python and checks every vector's bytes and alarm levels.
 

@@ -116,6 +116,12 @@ typedef struct tcs_dynxtce_scratch tcs_dynxtce_scratch;
 typedef struct tcs_dynxtce_store tcs_dynxtce_store;
 
 /**
+ * Storage for encoding and decoding values of one type, made once so
+ * that neither allocates.
+ */
+typedef struct tcs_dynxtce_values tcs_dynxtce_values;
+
+/**
  * A SpaceSystem of a mission.
  */
 typedef struct {
@@ -1439,6 +1445,180 @@ void tcs_dynxtce_deframer_push(tcs_dynxtce_deframer *d,
 int tcs_dynxtce_stream_container(const tcs_dynxtce_mission *m,
                                  const char *path,
                                  tcs_dynxtce_node *out);
+
+/**
+ * Looks a ParameterType up from a base, by its own path, whether or not
+ * a parameter has it.
+ *
+ * @param m     The mission.
+ * @param base  The SpaceSystem the path is relative to.
+ * @param path  The path, NUL-terminated.
+ * @param out   Where the type's handle goes.
+ * @return      0, or `TCS_DYNXTCE_STATUS_LOOKUP`.
+ *
+ * @par Safety
+ * `m` is a mission and `path` a C string.
+ */
+int tcs_dynxtce_parameter_type(const tcs_dynxtce_mission *m,
+                               tcs_dynxtce_space base,
+                               const char *path,
+                               tcs_dynxtce_type *out);
+
+/**
+ * Gives how many scalar values a value of a type is: 1 for a scalar,
+ * an aggregate's members, nested ones flattened depth-first, and an
+ * array's elements.
+ *
+ * @param m  The mission.
+ * @param h  The type.
+ * @param n  Where the number goes.
+ * @return   Whether the number is fixed; false, with nothing written, if an
+ *           array in the type has no fixed size or the handle isn't the
+ *           mission's.
+ *
+ * @par Safety
+ * `m` is a mission and `n` room for a `size_t`.
+ */
+bool tcs_dynxtce_value_count(const tcs_dynxtce_mission *m,
+                             tcs_dynxtce_type h,
+                             uintptr_t *n);
+
+/**
+ * Gives one of the scalar values a value of a type is: its path within
+ * the value, such as `Att.x` or `[1].Gains[0]`, empty for a scalar type,
+ * and its type.
+ *
+ * @param m         The mission.
+ * @param h         The type.
+ * @param i         The scalar's place, from 0.
+ * @param ty_out    Where the scalar's type goes, or NULL.
+ * @param buf       Where the path goes, or NULL.
+ * @param len       The buffer's size, NUL included.
+ * @param path_len  Where the bytes the path takes, without its NUL, go, or
+ *                  NULL.
+ * @return          0, or `TCS_DYNXTCE_STATUS_ARGUMENT` past the last scalar,
+ *                  for a type with no fixed number of them, or for another
+ *                  mission's handle.
+ *
+ * @par Safety
+ * `m` is a mission, `buf` has room for `len` bytes, and `ty_out` and
+ * `path_len`, if not NULL, point to room for what goes there.
+ */
+int tcs_dynxtce_value_type(const tcs_dynxtce_mission *m,
+                           tcs_dynxtce_type h,
+                           uintptr_t i,
+                           tcs_dynxtce_type *ty_out,
+                           char *buf,
+                           uintptr_t len,
+                           uintptr_t *path_len);
+
+/**
+ * Gives the most bytes a value of a type encodes into.
+ *
+ * @param m  The mission.
+ * @param h  The type.
+ * @param n  Where the bytes go.
+ * @return   Whether something bounds them; false, with nothing written, if not,
+ *           or if the handle isn't the mission's.
+ *
+ * @par Safety
+ * `m` is a mission and `n` room for a `size_t`.
+ */
+bool tcs_dynxtce_encoded_bytes(const tcs_dynxtce_mission *m,
+                               tcs_dynxtce_type h,
+                               uintptr_t *n);
+
+/**
+ * Makes storage for encoding and decoding values of a type, so that
+ * `tcs_dynxtce_encode` and `tcs_dynxtce_decode` don't allocate.
+ *
+ * @param m  The mission.
+ * @param h  The type.
+ * @return   The storage, which `tcs_dynxtce_values_free` frees; NULL, with the
+ *           message `tcs_dynxtce_last_error` gives, for another mission's
+ *           handle.
+ *
+ * @par Safety
+ * `m` is a mission.
+ */
+tcs_dynxtce_values *tcs_dynxtce_values_new(const tcs_dynxtce_mission *m,
+                                           tcs_dynxtce_type h);
+
+/**
+ * Frees storage for values of a type.
+ *
+ * @param s  The storage, or NULL.
+ *
+ * @par Safety
+ * `s` came from `tcs_dynxtce_values_new` and isn't used again.
+ */
+void tcs_dynxtce_values_free(tcs_dynxtce_values *s);
+
+/**
+ * Encodes a value of a type, outside any container, as a container
+ * packs a field of the type: its scalars checked as
+ * `tcs_dynxtce_store_set` checks them, then written bit after bit,
+ * padded with zero bits at the end to whole bytes. It doesn't allocate.
+ *
+ * @param m        The mission.
+ * @param h        The type.
+ * @param s        Storage made for the type.
+ * @param values   Its scalars, in the order `tcs_dynxtce_value_type` gives
+ *                 them; a wide integer, of `TCS_DYNXTCE_KIND_BIG`, of at most
+ *                 16 bytes.
+ * @param count    How many.
+ * @param out      Where the bytes go.
+ * @param len      The room there.
+ * @param written  Where how many bytes were written goes.
+ * @return         0, `TCS_DYNXTCE_STATUS_SET` for values the type can't take,
+ *                 the wrong number of them or too little room, or
+ *                 `TCS_DYNXTCE_STATUS_ARGUMENT`.
+ *
+ * @par Safety
+ * `m` is a mission, `s` storage made for the type, `values` points to
+ * `count` datums, `out` to room for `len` bytes, and `written` to room
+ * for a `size_t`.
+ */
+int tcs_dynxtce_encode(const tcs_dynxtce_mission *m,
+                       tcs_dynxtce_type h,
+                       tcs_dynxtce_values *s,
+                       const tcs_dynxtce_datum *values,
+                       uintptr_t count,
+                       uint8_t *out,
+                       uintptr_t len,
+                       uintptr_t *written);
+
+/**
+ * Decodes a value of a type, outside any container, as unpacking
+ * decodes a field of the type. It doesn't allocate.
+ *
+ * @param m      The mission.
+ * @param h      The type.
+ * @param s      Storage made for the type.
+ * @param data   The bytes, the value first.
+ * @param len    How many.
+ * @param out    Where the scalars go, in the order `tcs_dynxtce_value_type`
+ *               gives them; their bytes are the storage's, valid until it next
+ *               decodes or is freed.
+ * @param count  The room there, which must be the type's number of scalars.
+ * @param used   Where how many bytes the value took goes.
+ * @return       0, `TCS_DYNXTCE_STATUS_PACKET` if the bytes don't decode as the
+ *               type, or the room isn't its number of scalars, or
+ *               `TCS_DYNXTCE_STATUS_ARGUMENT`.
+ *
+ * @par Safety
+ * `m` is a mission, `s` storage made for the type, `data` points to
+ * `len` bytes, `out` to room for `count` datums, and `used` to room for
+ * a `size_t`.
+ */
+int tcs_dynxtce_decode(const tcs_dynxtce_mission *m,
+                       tcs_dynxtce_type h,
+                       tcs_dynxtce_values *s,
+                       const uint8_t *data,
+                       uintptr_t len,
+                       tcs_dynxtce_datum *out,
+                       uintptr_t count,
+                       uintptr_t *used);
 
 #ifdef __cplusplus
 }  // extern "C"

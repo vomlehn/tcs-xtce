@@ -91,6 +91,28 @@ fn run_error(e: xd::RunError) -> PyErr {
     }
 }
 
+/// Gives the Python exception of a value that couldn't be set or
+/// encoded: the one an application's function raised, if it raised one.
+///
+/// # Arguments
+///
+/// * `e` - The codec's error.
+///
+/// # Returns
+///
+/// The exception.
+fn set_error(e: xd::SetError) -> PyErr {
+    if let Some(k) = PENDING.with(|p| p.borrow_mut().take()) {
+        return k;
+    }
+    match e {
+        xd::SetError::Foreign => {
+            PyValueError::new_err("a handle of another mission")
+        }
+        e => SetError::new_err(e.to_string()),
+    }
+}
+
 /// Gives the Python exception of a lookup that found nothing.
 ///
 /// # Arguments
@@ -941,6 +963,196 @@ impl Mission {
         Ok(self.type_of(h)?.valid_range())
     }
 
+    /// Looks a ParameterType up by its own path, whether or not a
+    /// parameter has it.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Errors
+    ///
+    /// `LookupError`, if no ParameterType has the path.
+    fn parameter_type(&self, base: &Space, path: &str) -> PyResult<Type> {
+        let t = self
+            .m
+            .parameter_type(self.space(base)?, path)
+            .map_err(lookup_error)?;
+        let (mission, index) = xd::Mission::type_raw(t.id());
+        Ok(Type { mission, index })
+    }
+
+    /// Gives how many scalar values a value of a type is: 1 for a scalar,
+    /// an aggregate's members, nested ones flattened, and an array's
+    /// elements.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - The `Type`, or a `Slot` for its type.
+    ///
+    /// # Returns
+    ///
+    /// The number, or `None` if it isn't fixed.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's handle.
+    fn value_count(&self, t: &Bound<'_, PyAny>) -> PyResult<Option<usize>> {
+        Ok(self.m.value_count(&self.type_of(t)?))
+    }
+
+    /// Lists the scalar values a value of a type is, in the order
+    /// `encode` takes them and `decode` gives them.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - The `Type`, or a `Slot` for its type.
+    ///
+    /// # Returns
+    ///
+    /// Each one's path within the value, such as `[1].Gains[0]`, empty for
+    /// a scalar type, and its type; `None` if the number isn't fixed.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's handle.
+    fn value_types(
+        &self,
+        t: &Bound<'_, PyAny>,
+    ) -> PyResult<Option<Vec<(String, Type)>>> {
+        let all = self.m.value_types(&self.type_of(t)?);
+        Ok(all.map(|v| {
+            v.into_iter()
+                .map(|(p, t)| {
+                    let (mission, index) = xd::Mission::type_raw(t.id());
+                    (p, Type { mission, index })
+                })
+                .collect()
+        }))
+    }
+
+    /// Gives the most bytes a value of a type encodes into.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - The `Type`, or a `Slot` for its type.
+    ///
+    /// # Returns
+    ///
+    /// The bytes, or `None` if nothing bounds them.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's handle.
+    fn encoded_bytes(&self, t: &Bound<'_, PyAny>) -> PyResult<Option<usize>> {
+        Ok(self.m.encoded_bytes(&self.type_of(t)?))
+    }
+
+    /// Encodes a value of a type, outside any container: its scalars
+    /// checked as `Store.set` checks them, then written bit after bit,
+    /// padded with zero bits at the end to whole bytes.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The `Type`, or a `Slot` for its type.
+    /// * `values` - Its scalars, in the order `value_types` lists them; an
+    ///              enumeration's may be labels.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// `TypeError`, for a value of another kind; `SetError`, for values
+    /// the type doesn't take, or the wrong number of them; `ValueError`,
+    /// for another mission's handle.
+    fn encode(
+        &self,
+        t: &Bound<'_, PyAny>,
+        values: Vec<Bound<'_, PyAny>>,
+    ) -> PyResult<Vec<u8>> {
+        let ty = self.type_of(t)?;
+        let scalars = self.m.value_types(&ty).unwrap_or_default();
+        if scalars.len() != values.len() {
+            return Err(set_error(xd::SetError::Count {
+                want: scalars.len(),
+            }));
+        }
+        let mut room: Vec<(Option<xd::WideInt>, String, Vec<u8>)> = values
+            .iter()
+            .map(|_| (None, String::new(), Vec::new()))
+            .collect();
+        let mut ds = Vec::with_capacity(values.len());
+        for ((v, (_, st)), (w, text, data)) in
+            values.iter().zip(&scalars).zip(room.iter_mut())
+        {
+            ds.push(datum(st, v, false, w, text, data)?);
+        }
+        let mut space = self.m.value_space(&ty);
+        let mut out = vec![0u8; self.m.encoded_bytes(&ty).unwrap_or(0) + 8];
+        loop {
+            match self.m.encode(&ty, &ds, &mut space, &mut out) {
+                Ok(n) => {
+                    out.truncate(n);
+                    return Ok(out);
+                }
+                Err(xd::SetError::Short { need }) => out.resize(need, 0),
+                Err(e) => return Err(set_error(e)),
+            }
+        }
+    }
+
+    /// Decodes a value of a type, outside any container, as unpacking
+    /// decodes a field of the type.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `t`    - The `Type`, or a `Slot` for its type.
+    /// * `data` - The bytes, the value first.
+    ///
+    /// # Returns
+    ///
+    /// The scalars, in the order `value_types` lists them, and how many
+    /// bytes the value took.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError`, if the bytes don't decode as the type; `ValueError`,
+    /// for another mission's handle.
+    fn decode(
+        &self,
+        py: Python<'_>,
+        t: &Bound<'_, PyAny>,
+        data: &[u8],
+    ) -> PyResult<(Vec<Py<PyAny>>, usize)> {
+        let ty = self.type_of(t)?;
+        let mut space = self.m.value_space(&ty);
+        let mut out = Vec::new();
+        let mut failed = None;
+        let (used, _) = self
+            .m
+            .decode_each(&ty, data, &mut space, &mut |_, d| {
+                if failed.is_none() {
+                    match to_py(py, d) {
+                        Ok(v) => out.push(v),
+                        Err(e) => failed = Some(e),
+                    }
+                }
+            })
+            .map_err(run_error)?;
+        if let Some(e) = failed {
+            return Err(e);
+        }
+        Ok((out, used))
+    }
+
     /// Says whether a container or meta-command is abstract.
     ///
     /// # Arguments
@@ -1294,12 +1506,11 @@ impl Mission {
     }
 }
 
-/// Gives a Python value as the datum a slot takes.
+/// Gives a Python value as the datum a slot or value of a type takes.
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission.
-/// * `slot` - The slot.
+/// * `t`    - The type.
 /// * `v`    - The value.
 /// * `raw`  - Whether it is a raw value, which an integer or float
 ///            encoding takes.
@@ -1313,17 +1524,15 @@ impl Mission {
 ///
 /// # Errors
 ///
-/// `TypeError`, if the value is of no kind the slot takes.
+/// `TypeError`, if the value is of no kind the type takes.
 fn datum<'a>(
-    m: &xd::Mission,
-    slot: xd::SlotId,
+    t: &xd::Type,
     v: &Bound<'_, PyAny>,
     raw: bool,
     wide: &'a mut Option<xd::WideInt>,
     text: &'a mut String,
     data: &'a mut Vec<u8>,
 ) -> PyResult<Datum<'a>> {
-    let t = m.slot_type(slot);
     let bad = || PyTypeError::new_err(format!("a {} value", t.kind()));
     let int = |v: &Bound<'_, PyAny>| -> PyResult<Result<i128, Vec<u8>>> {
         if let Ok(i) = v.extract::<i128>() {
@@ -1459,7 +1668,8 @@ impl Store {
         let mission = self.mission.borrow(value.py());
         let h = mission.slot(slot)?;
         let (mut w, mut t, mut b) = (None, String::new(), Vec::new());
-        let d = datum(&mission.m, h, value, false, &mut w, &mut t, &mut b)?;
+        let ty = mission.m.slot_type(h);
+        let d = datum(&ty, value, false, &mut w, &mut t, &mut b)?;
         self.s
             .set(h, d)
             .map_err(|e| SetError::new_err(e.to_string()))
@@ -1484,7 +1694,8 @@ impl Store {
         let mission = self.mission.borrow(value.py());
         let h = mission.slot(slot)?;
         let (mut w, mut t, mut b) = (None, String::new(), Vec::new());
-        let d = datum(&mission.m, h, value, true, &mut w, &mut t, &mut b)?;
+        let ty = mission.m.slot_type(h);
+        let d = datum(&ty, value, true, &mut w, &mut t, &mut b)?;
         self.s
             .set_raw(h, d)
             .map_err(|e| SetError::new_err(e.to_string()))

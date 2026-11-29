@@ -17,6 +17,15 @@ Values are Python's own: ``int`` (an enumeration's value, and integers of
 any width), ``float`` (a time is its seconds), ``bool``, ``str`` and
 ``bytes``; ``Store.set`` also takes an enumeration's label.
 
+A program can also hold values of its own of a ParameterType:
+``Mission.parameter_type`` looks one up by its own path, and
+``Mission.encode`` and ``Mission.decode`` turn a list of its scalars,
+as ``Mission.value_types`` lists them, into bytes and back:
+
+    t = m.parameter_type(m.top, "/Demo/ProbesType")
+    m.encode(t, [1, 2, 3, 4, 5, 6])                     # b"\x124V"
+    m.decode(t, b"\x124V")                              # ([1, ..., 6], 3)
+
 ``Mission.set_algorithm`` supplies a function for one of the algorithms
 ``Mission.algorithms`` lists, of the kind it gives:
 

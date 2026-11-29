@@ -250,7 +250,9 @@ fn each_scalar<E>(
 /// # Arguments
 ///
 /// * `vt`     - The type.
-/// * `values` - Its scalars, in the order [`scalars`] lists them.
+/// * `count`  - How many scalars are given.
+/// * `value`  - Gives each scalar by its place, in the order [`scalars`]
+///              lists them.
 /// * `space`  - Storage made for the type.
 /// * `hooks`  - The functions the application has supplied.
 /// * `out`    - Where the bytes go.
@@ -266,9 +268,10 @@ fn each_scalar<E>(
 /// a slot of the type gives, OutOfRange also if the encoding can't hold
 /// it; Short, if `out` is too small; Encode, if the runtime can't encode
 /// the value otherwise.
-pub(crate) fn encode(
+pub(crate) fn encode<'v>(
     vt: &VType,
-    values: &[Datum<'_>],
+    count: usize,
+    value: &mut dyn FnMut(usize) -> Result<Datum<'v>, SetError>,
     space: &mut ValueSpace,
     hooks: &interp::HookTable,
     out: &mut [u8],
@@ -278,12 +281,12 @@ pub(crate) fn encode(
         n += 1;
         Ok(())
     })?;
-    if n != values.len() {
+    if n != count {
         return Err(SetError::Count { want: n });
     }
     let mut i = 0;
     each_scalar(vt, &mut space.val, &mut |t, x| {
-        let d = values[i];
+        let d = value(i)?;
         i += 1;
         api::check_datum(t, d)?;
         let cap = match t.kind.as_str() {
@@ -323,23 +326,23 @@ pub(crate) fn encode(
 /// * `space` - Storage made for the type, which strings and binary values
 ///             borrow from.
 /// * `hooks` - The functions the application has supplied.
-/// * `out`   - Where the scalars go, in the order [`scalars`] lists them.
+/// * `each`  - Given each scalar's place and value, in the order [`scalars`]
+///             lists them.
 ///
 /// # Returns
 ///
-/// How many bytes the value took.
+/// How many bytes the value took, and how many scalars it has.
 ///
 /// # Errors
 ///
-/// Packet, if the bytes don't decode as the type, or `out` doesn't hold
-/// as many values as the type has.
+/// Packet, if the bytes don't decode as the type.
 pub(crate) fn decode<'s>(
     vt: &VType,
     bytes: &[u8],
     space: &'s mut ValueSpace,
     hooks: &interp::HookTable,
-    out: &mut [Datum<'s>],
-) -> Result<usize, RunError> {
+    each: &mut dyn FnMut(usize, Datum<'s>),
+) -> Result<(usize, usize), RunError> {
     space.vals.set_hooks(hooks);
     let mut r = BitReader::new(bytes);
     interp::read_value(
@@ -357,25 +360,36 @@ pub(crate) fn decode<'s>(
     })?;
     let used = r.position().div_ceil(8);
     let mut i = 0;
-    let mut short = false;
     walk(vt, &space.val, &mut |t, x| {
-        if i >= out.len() {
-            short = true;
-            return;
-        }
-        out[i] = match api::to_datum(x) {
-            Datum::Float(f) if crate::time_kind(t).is_some() => Datum::Time(f),
-            d => d,
-        };
+        each(
+            i,
+            match api::to_datum(x) {
+                Datum::Float(f) if crate::time_kind(t).is_some() => {
+                    Datum::Time(f)
+                }
+                d => d,
+            },
+        );
         i += 1;
     });
-    if short || i != out.len() {
-        return Err(RunError::Packet(interp::CodecError {
-            error: PacketError::BadSize { field: "" },
-            field: vt.key.clone(),
-        }));
-    }
-    Ok(used)
+    Ok((used, i))
+}
+
+/// The error for decoding into room for another number of scalars than
+/// the type has.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// The error.
+pub(crate) fn wrong_count(vt: &VType) -> RunError {
+    RunError::Packet(interp::CodecError {
+        error: PacketError::BadSize { field: "" },
+        field: vt.key.clone(),
+    })
 }
 
 /// Calls a function on each scalar of a value, as [`each_scalar`] does,

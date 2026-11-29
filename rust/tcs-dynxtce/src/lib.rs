@@ -1884,7 +1884,46 @@ impl Mission {
         {
             return Err(SetError::Foreign);
         }
-        values::encode(&ty.vt, values, space, self.plan.hooks(), out)
+        self.encode_from(ty, values.len(), &mut |i| Ok(values[i]), space, out)
+    }
+
+    /// Encodes a value of a type as [`Mission::encode`] does, taking its
+    /// scalars one at a time from a function, for an interface that holds
+    /// them another way, as C does.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty`    - The type.
+    /// * `count` - How many scalars are given.
+    /// * `value` - Gives each scalar by its place, or an error to give back.
+    /// * `space` - Storage [`Mission::value_space`] made for the type.
+    /// * `out`   - Where the bytes go.
+    ///
+    /// # Returns
+    ///
+    /// How many bytes were written.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::encode`]'s, or the function's.
+    pub fn encode_from<'v>(
+        &self,
+        ty: &Type,
+        count: usize,
+        value: &mut dyn FnMut(
+            usize,
+        )
+            -> std::result::Result<Datum<'v>, SetError>,
+        space: &mut ValueSpace,
+        out: &mut [u8],
+    ) -> std::result::Result<usize, SetError> {
+        if ty.id.mission != self.id
+            || space.mission != self.id
+            || space.ty != ty.id.index
+        {
+            return Err(SetError::Foreign);
+        }
+        values::encode(&ty.vt, count, value, space, self.plan.hooks(), out)
     }
 
     /// Decodes a value of a type, outside any container, as unpacking
@@ -1921,7 +1960,59 @@ impl Mission {
         {
             return Err(RunError::Foreign);
         }
-        values::decode(&ty.vt, bytes, space, self.plan.hooks(), out)
+        let want = out.len();
+        let mut room = true;
+        let (used, n) =
+            self.decode_each(
+                ty,
+                bytes,
+                space,
+                &mut |i, d| match out.get_mut(i) {
+                    Some(o) => *o = d,
+                    None => room = false,
+                },
+            )?;
+        if !room || n != want {
+            return Err(values::wrong_count(&ty.vt));
+        }
+        Ok(used)
+    }
+
+    /// Decodes a value of a type as [`Mission::decode`] does, giving its
+    /// scalars one at a time to a function, for an interface that holds
+    /// them another way, as C does.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty`    - The type.
+    /// * `bytes` - The bytes, the value first.
+    /// * `space` - Storage [`Mission::value_space`] made for the type.
+    /// * `each`  - Given each scalar's place and value, in the order
+    ///             [`Mission::value_types`] lists them.
+    ///
+    /// # Returns
+    ///
+    /// How many bytes the value took, its last one counted whole, and how
+    /// many scalars it has.
+    ///
+    /// # Errors
+    ///
+    /// Packet, if the bytes don't decode as the type; Foreign, for another
+    /// mission's type, or storage made for another type.
+    pub fn decode_each<'s>(
+        &self,
+        ty: &Type,
+        bytes: &[u8],
+        space: &'s mut ValueSpace,
+        each: &mut dyn FnMut(usize, Datum<'s>),
+    ) -> std::result::Result<(usize, usize), RunError> {
+        if ty.id.mission != self.id
+            || space.mission != self.id
+            || space.ty != ty.id.index
+        {
+            return Err(RunError::Foreign);
+        }
+        values::decode(&ty.vt, bytes, space, self.plan.hooks(), each)
     }
 
     /// Gives the type a handle stands for.

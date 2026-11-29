@@ -241,6 +241,32 @@ class DynamicTest(unittest.TestCase):
         del dl
         m.set_algorithm("Invert", lambda bit: bit ^ 1)
 
+    def test_lone_values_encode_and_decode(self):
+        m = self.m
+        probes = m.parameter_type(m.top, "/Demo/ProbesType")
+        self.assertEqual(m.value_count(probes), 6)
+        self.assertEqual(m.encoded_bytes(probes), 3)
+        paths = [p for p, _ in m.value_types(probes)]
+        self.assertEqual(paths[4], "[1].Gains[0]")
+        data = m.encode(probes, [1, 2, 3, 4, 5, 6])
+        self.assertEqual(data, bytes([0x12, 0x34, 0x56]))
+        self.assertEqual(m.decode(probes, data), ([1, 2, 3, 4, 5, 6], 3))
+        with self.assertRaises(SetError):
+            m.encode(probes, [1, 2, 3])
+        with self.assertRaises(SetError):
+            m.encode(probes, [16, 2, 3, 4, 5, 6])
+        with self.assertRaises(PacketError):
+            m.decode(probes, data[:2])
+        mode = m.parameter_type(m.top, "/Demo/ModeType")
+        self.assertEqual(mode, m.slot_type(m.parameter(m.top, "/Demo/Mode")))
+        data = m.encode(mode, ["Safe"])
+        self.assertEqual(m.decode(mode, data)[0], [0])
+        name = m.parameter_type(m.top, "/Demo/Name8Type")
+        text = m.decode(name, m.encode(name, ["probe"]))[0][0]
+        self.assertTrue(text.startswith("probe"), text)
+        with self.assertRaises(LookupError):
+            m.parameter_type(m.top, "/Demo/NoSuchType")
+
     def test_an_exception_in_a_function_is_raised(self):
         m = self.m
 
