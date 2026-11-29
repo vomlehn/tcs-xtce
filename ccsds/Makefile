@@ -14,6 +14,15 @@ HEADERS  := $(wildcard include/*.h)
 .PHONY: all
 all: rust $(BUILD)/time_tool $(BUILD)/time_tool_cxx
 
+# The tcsccsds crate's page, README.md, as HTML: the page the project's site
+# gives for this directory, committed beside its source.
+.PHONY: html
+html: index.html
+
+index.html: README.md
+	pandoc --standalone --metadata pagetitle=tcsccsds README.md \
+		-o index.html
+
 .PHONY: rust
 rust:
 	cd rust && $(CARGO) build --release --all-targets

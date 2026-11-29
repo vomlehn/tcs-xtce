@@ -48,7 +48,7 @@ assert decode_cds_exact(octets) == (12, CdsTime(0x123456, 86399999,
 
 * [The CCSDS time codes chapter](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#ccsds-time-codes-tcsccsds)
   of the tcs-xtce manual, which describes the whole API in each language.
-* [Its README](https://github.com/vomlehn/tcs-xtce/blob/main/ccsds/README.md)
+* [Its README](https://vomlehn.github.io/tcs-xtce/ccsds/index.html)
   in the tcs-xtce repository.
 * The same in Rust is the [tcsccsds crate](https://crates.io/crates/tcsccsds).
 
