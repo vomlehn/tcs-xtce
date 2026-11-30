@@ -2262,8 +2262,9 @@ impl Compiler<'_> {
                     }
                 },
                 MItem::This => stack.push(Expr::Raw),
-                MItem::Ref(v) => {
-                    stack.push(Expr::Value(Shared::new(ValueRef {
+                MItem::Ref(v) => stack.push(Expr::Value(Shared::new(
+                    &mut self.recs,
+                    ValueRef {
                         ref_: Elem {
                             value: v.clone(),
                             class: "ParameterInstanceRefType",
@@ -2272,8 +2273,8 @@ impl Compiler<'_> {
                         local: None,
                         member: Vec::new(),
                         vtype: None,
-                    })))
-                }
+                    },
+                ))),
                 MItem::Op(op) => match op {
                     "swap" => {
                         let mut ab = pop(&mut stack, 2, op)?;

@@ -36,11 +36,11 @@ fn the_public_types_are_send_and_sync() {
     send_sync::<tcs_dynxtce::RunError>();
     send_sync::<tcs_dynxtce::interp::Plan>();
     send_sync::<tcs_dynxtce::interp::Workspace>();
-    send_sync::<tcs_dynxtce::interp::Decoded<'static>>();
+    send_sync::<tcs_dynxtce::interp::Decoded>();
     send_sync::<tcs_xtce_model::model::Mission>();
     send_sync::<tcs_xtce_model::model::VType>();
+    send_sync::<tcs_xtce_model::model::Records>();
     send_sync::<tcs_xtce_model::dump::Shared<tcs_xtce_model::model::Node>>();
-    send_sync::<tcs_xtce_model::cell::Frozen>();
 }
 
 /// Reads the demo mission, with the functions its algorithms need.

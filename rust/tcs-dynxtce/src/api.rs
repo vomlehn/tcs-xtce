@@ -891,8 +891,8 @@ impl Mission {
         self.nodes
             .iter()
             .filter(|n| {
-                !n.node.read(self.plan.frozen()).abstract_
-                    && n.node.read(self.plan.frozen()).error.is_none()
+                !n.node.get(self.plan.recs()).abstract_
+                    && n.node.get(self.plan.recs()).error.is_none()
             })
             .filter_map(|n| self.plan.unsupported(&n.node).map(String::from))
             .collect()
@@ -955,7 +955,7 @@ impl Mission {
         scratch.touched_wholes.clear();
         scratch.last = None;
         let n = &self.nodes[node.index].node;
-        let got = if n.read(self.plan.frozen()).abstract_ {
+        let got = if n.get(self.plan.recs()).abstract_ {
             match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
                 Ok(d) => d,
                 Err(w) => return Err(RunError::Unsupported(w)),
@@ -1009,7 +1009,7 @@ impl Mission {
         scratch.touched_wholes.clear();
         scratch.last = None;
         let n = &self.nodes[node.index].node;
-        let d = if n.read(self.plan.frozen()).abstract_ {
+        let d = if n.get(self.plan.recs()).abstract_ {
             match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
                 Ok(d) => d.map_err(RunError::Packet)?,
                 Err(w) => return Err(RunError::Unsupported(w)),
@@ -1022,15 +1022,14 @@ impl Mission {
                 .map_err(RunError::Packet)?
         };
         let id = self.node_id(&d.node);
-        let dn = d.node.read(self.plan.frozen());
+        let dn = d.node.get(self.plan.recs());
         for (_, l) in &dn.fields {
-            self.keep(&l.read(self.plan.frozen()), scratch);
+            self.keep(&l.get(self.plan.recs()), scratch);
         }
-        drop(dn);
         // The values packing computes, packet lengths and checksums,
         // which a program may still read.
         for l in &self.nodes[id.index].computed {
-            self.keep(&l.read(self.plan.frozen()), scratch);
+            self.keep(&l.get(self.plan.recs()), scratch);
         }
         scratch.last = Some(id.index);
         Ok(id)
@@ -1091,8 +1090,8 @@ impl Mission {
         let mut templates = Vec::new();
         for n in &self.nodes {
             let mut seen = std::collections::HashSet::new();
-            for (_, l) in &n.node.get().fields {
-                let l = l.get();
+            for (_, l) in &n.node.get(&self.model.recs).fields {
+                let l = l.get(&self.model.recs);
                 let t = interp::template(&l.vt());
                 if !seen.insert(l.key.clone()) {
                     // A second copy of the same value in one packet, as a
@@ -1182,7 +1181,7 @@ impl Mission {
         if let Some(i) = scratch.last {
             let n = &self.nodes[i].node;
             alarms::levels(
-                &n.read(self.plan.frozen()),
+                &n.get(self.plan.recs()),
                 &scratch.work.vals,
                 None,
                 &mut f,
@@ -1219,7 +1218,7 @@ impl Mission {
             let n = &self.nodes[i].node;
             let m = Some((monitor, &self.monitored, t));
             alarms::levels(
-                &n.read(self.plan.frozen()),
+                &n.get(self.plan.recs()),
                 &scratch.work.vals,
                 m,
                 &mut f,
@@ -1253,7 +1252,7 @@ impl Mission {
         if let Some(i) = scratch.last {
             let n = &self.nodes[i].node;
             alarms::outputs(
-                &n.read(self.plan.frozen()),
+                &n.get(self.plan.recs()),
                 &scratch.work.vals,
                 &mut f,
             );
@@ -1292,10 +1291,10 @@ impl Mission {
             return Err(RunError::Foreign);
         }
         let n = &self.nodes[node.index].node;
-        if n.read(self.plan.frozen()).abstract_ {
+        if n.get(self.plan.recs()).abstract_ {
             return Err(RunError::Unsupported(format!(
                 "{}: an abstract container or meta-command",
-                n.read(self.plan.frozen()).key
+                n.get(self.plan.recs()).key
             )));
         }
         if let Some(w) = self.plan.unsupported(n) {
@@ -1303,8 +1302,8 @@ impl Mission {
         }
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
         ws.vals.clear();
-        for (_, l) in &n.read(self.plan.frozen()).fields {
-            let l = l.read(self.plan.frozen());
+        for (_, l) in &n.get(self.plan.recs()).fields {
+            let l = l.get(self.plan.recs());
             let vt = l.vt();
             if let Some(w) = self.whole_of(&l) {
                 // A field with no slots, from its whole value.

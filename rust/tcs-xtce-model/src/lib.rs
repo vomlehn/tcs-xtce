@@ -12,7 +12,9 @@
 //! meta-commands and messages, which [`dump_commands`] writes; and the
 //! fourth the whole mission, which [`dump_mission`] writes.
 
-pub mod cell;
+// The model is shared between threads by ownership alone.
+#![forbid(unsafe_code)]
+
 pub mod compile;
 pub mod dump;
 pub mod model;
@@ -47,7 +49,7 @@ pub enum Resolved {
 }
 
 impl ToTree for Resolved {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Resolved::Type(t) => t.tree(cx),
             Resolved::Failed(f) => f.tree(cx),
@@ -102,7 +104,7 @@ pub fn dump_types(compiler: &mut Compiler<'_>) -> String {
         argument,
         warnings: compiler.warnings.clone(),
     };
-    dump::dump(&types)
+    dump::dump(&types, &compiler.recs)
 }
 
 /// Says what an error is, as the Python compiler's command does.
@@ -128,7 +130,7 @@ pub enum Built {
 }
 
 impl ToTree for Built {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Built::Node(n) => n.tree(cx),
             Built::Failed(f) => f.tree(cx),
@@ -177,7 +179,7 @@ pub fn dump_containers(compiler: &mut Compiler<'_>) -> String {
         container,
         warnings: compiler.warnings.clone(),
     };
-    dump::dump(&c)
+    dump::dump(&c, &compiler.recs)
 }
 
 /// Every meta-command and message of a mission, each compiled as
@@ -248,11 +250,11 @@ pub fn dump_commands(compiler: &mut Compiler<'_>) -> String {
         message,
         warnings: compiler.warnings.clone(),
     };
-    dump::dump(&c)
+    dump::dump(&c, &compiler.recs)
 }
 
 /// The mission, or why it fails, as [`dump_mission`] writes it.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 enum Compiled {
     /// The mission.
     Mission(model::Mission),
@@ -261,7 +263,7 @@ enum Compiled {
 }
 
 impl ToTree for Compiled {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Compiled::Mission(m) => m.tree(cx),
             Compiled::Failed(f) => f.tree(cx),
@@ -292,5 +294,9 @@ pub fn dump_mission(compiler: &mut Compiler<'_>, skip: bool) -> String {
             message: e.message().into(),
         }),
     };
-    dump::dump(&c)
+    let recs = match &c {
+        Compiled::Mission(m) => &m.recs,
+        Compiled::Failed(_) => &compiler.recs,
+    };
+    dump::dump(&c, recs)
 }

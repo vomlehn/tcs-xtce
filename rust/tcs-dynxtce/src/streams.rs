@@ -157,14 +157,18 @@ impl Patterns {
     /// # Arguments
     ///
     /// * `streams` - The streams.
+    /// * `recs`    - The records of the model.
     ///
     /// # Returns
     ///
     /// Their patterns and masks.
-    pub(crate) fn new(streams: &[tcs_xtce_model::dump::Mut<Stream>]) -> Self {
+    pub(crate) fn new(
+        streams: &[tcs_xtce_model::dump::Mut<Stream>],
+        recs: &tcs_xtce_model::model::Records,
+    ) -> Self {
         let mut p = Patterns::default();
         for st in streams {
-            let st = st.get();
+            let st = st.get(recs);
             if !st.fixed {
                 continue;
             }
@@ -325,6 +329,7 @@ fn synchronizer<'m>(
 /// * `patterns` - The mission's sync patterns and masks.
 /// * `fns`      - Gives the function set for an algorithm: its name and
 ///                the kind of function, `stream_decode` or `bit_invert`.
+/// * `recs`     - The records of the model.
 ///
 /// # Returns
 ///
@@ -338,9 +343,10 @@ pub(crate) fn deframer<'m>(
     st: &Stream,
     patterns: &'m Patterns,
     fns: &dyn Fn(&str, &str) -> Option<crate::Algorithm>,
+    recs: &tcs_xtce_model::model::Records,
 ) -> Result<Deframer<'m>, String> {
     let feeder = match &st.feeder {
-        Some(f) => Some(Box::new(deframer(&f.get(), patterns, fns)?)),
+        Some(f) => Some(Box::new(deframer(&f.get(recs), patterns, fns, recs)?)),
         None => None,
     };
     let inner = if st.custom {

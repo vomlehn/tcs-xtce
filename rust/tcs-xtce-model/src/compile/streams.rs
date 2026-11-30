@@ -87,7 +87,7 @@ impl Compiler<'_> {
     /// Unsupported, if its pcmType, flag or sync pattern isn't supported,
     /// a variable stream has an InvertAlgorithm, or a reference doesn't
     /// resolve.
-    pub fn stream(&self, key: &Key) -> Result<(Mut<Stream>, StreamRefs)> {
+    pub fn stream(&mut self, key: &Key) -> Result<(Mut<Stream>, StreamRefs)> {
         use x::StreamSetChoice as S;
         let (path, st) = self.streams.get(key).unwrap().clone();
         let where_ = format!("stream {}", qname(key));
@@ -115,7 +115,7 @@ impl Compiler<'_> {
                 decoded: Some(s.decoded_stream_ref.clone()),
                 encoded: Some(s.encoded_stream_ref.clone()),
             };
-            return Ok((Mut::new(out), refs));
+            return Ok((Mut::new(&mut self.recs, out), refs));
         }
         if !matches!(
             pcm.as_str(),
@@ -235,7 +235,7 @@ impl Compiler<'_> {
                 }
                 out.flag_ones =
                     flag.flag_bit_type.is_none_or(|t| t.as_str() == "ones");
-                return Ok((Mut::new(out), refs));
+                return Ok((Mut::new(&mut self.recs, out), refs));
             }
             S::FixedFrameStream(s) => s,
             S::CustomStream(_) => unreachable!("a CustomStream returned"),
@@ -287,7 +287,7 @@ impl Compiler<'_> {
                 .unwrap_or(1024)
                 * out.frame_bits;
         }
-        Ok((Mut::new(out), refs))
+        Ok((Mut::new(&mut self.recs, out), refs))
     }
 
     /// Finds a compiled stream by reference.
@@ -315,7 +315,7 @@ impl Compiler<'_> {
     ) -> Result<Mut<Stream>> {
         let has = |k: &[String]| self.streams.contains(k);
         let key = qname(&self.resolve(ref_, path, &has, "stream")?);
-        match streams.iter().find(|s| s.0.get().key == key) {
+        match streams.iter().find(|s| s.0.get(&self.recs).key == key) {
             Some(s) => Ok(s.0.clone()),
             None => {
                 unsupported(format!("{where_}: stream {key} is not supported"))
@@ -340,30 +340,30 @@ impl Compiler<'_> {
     /// Cycle, if streams feed one another in a loop, or a CustomStream
     /// decodes into itself.
     pub fn link_streams(
-        &self,
+        &mut self,
         streams: &[(Mut<Stream>, StreamRefs)],
         errors: &mut Vec<String>,
     ) -> Result<Vec<Mut<Stream>>> {
         let mut bad: Vec<(String, String)> = Vec::new();
         for (st, refs) in streams {
-            let key = st.get().key.clone();
+            let key = st.get(&self.recs).key.clone();
             let where_ = format!("stream {key}");
             let linked: Result<()> = (|| {
                 if let Some(r) = &refs.stream_ref {
                     let f =
                         self.find_stream(streams, &refs.path, r, &where_)?;
-                    st.get_mut().feeder = Some(f);
+                    st.get_mut(&mut self.recs).feeder = Some(f);
                 }
-                if st.get().custom {
+                if st.get(&self.recs).custom {
                     let d = refs.decoded.as_deref().unwrap();
                     let target =
                         self.find_stream(streams, &refs.path, d, &where_)?;
-                    let tf = target.get().feeder.clone();
+                    let tf = target.get(&self.recs).feeder.clone();
                     if let Some(tf) = tf.filter(|f| !f.same(st)) {
                         return unsupported(format!(
                             "{where_}: decodes into {}, which {} feeds",
-                            target.get().key,
-                            tf.get().key
+                            target.get(&self.recs).key,
+                            tf.get(&self.recs).key
                         ));
                     }
                     if target.same(st) {
@@ -371,12 +371,12 @@ impl Compiler<'_> {
                             "{where_}: decodes into itself, a loop"
                         )));
                     }
-                    target.get_mut().feeder = Some(st.clone());
+                    target.get_mut(&mut self.recs).feeder = Some(st.clone());
                     let e = refs.encoded.as_deref().unwrap();
                     let source =
                         self.find_stream(streams, &refs.path, e, &where_)?;
                     if !source.same(st) {
-                        st.get_mut().feeder = Some(source);
+                        st.get_mut(&mut self.recs).feeder = Some(source);
                     }
                 }
                 Ok(())
@@ -394,11 +394,14 @@ impl Compiler<'_> {
             let mut s = Some(st.clone());
             while let Some(x) = s {
                 if let Some(i) = seen.iter().position(|o| o.same(&x)) {
-                    return Err(Error::Cycle(stream_loop(&seen[i..])));
+                    return Err(Error::Cycle(stream_loop(
+                        &seen[i..],
+                        &self.recs,
+                    )));
                 }
-                let xk = x.get().key.clone();
+                let xk = x.get(&self.recs).key.clone();
                 if is_bad(&bad, &xk) && !x.same(st) {
-                    let sk = st.get().key.clone();
+                    let sk = st.get(&self.recs).key.clone();
                     if !is_bad(&bad, &sk) {
                         bad.push((
                             sk.clone(),
@@ -410,7 +413,7 @@ impl Compiler<'_> {
                     }
                     break;
                 }
-                s = x.get().feeder.clone();
+                s = x.get(&self.recs).feeder.clone();
                 seen.push(x);
             }
         }
@@ -418,10 +421,10 @@ impl Compiler<'_> {
         // Each stream after those that feed it, whose types it holds.
         let mut out: Vec<Mut<Stream>> = Vec::new();
         for (st, _) in streams {
-            if is_bad(&bad, &st.get().key) {
+            if is_bad(&bad, &st.get(&self.recs).key) {
                 continue;
             }
-            for s in stream_chain(st)?.into_iter().rev() {
+            for s in stream_chain(st, &self.recs)?.into_iter().rev() {
                 if !out.iter().any(|o| o.same(&s)) {
                     out.push(s);
                 }

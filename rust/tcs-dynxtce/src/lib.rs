@@ -9,6 +9,9 @@
 //! arguments, and the members and elements of aggregates and arrays,
 //! by the rules XTCE documents use for their own references.
 
+// Shared between threads by ownership alone.
+#![forbid(unsafe_code)]
+
 mod alarms;
 pub mod api;
 mod funcs;
@@ -33,11 +36,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use tcs_xtce::{Document, SpaceSystemType};
-use tcs_xtce_model::cell::Building;
 use tcs_xtce_model::compile::commands::mc_node_key;
 use tcs_xtce_model::compile::types::member_path;
 use tcs_xtce_model::compile::{candidates, qname, Compiler, TypeTable};
 use tcs_xtce_model::dump::Shared;
+use tcs_xtce_model::model::Records;
 use tcs_xtce_model::model::{
     Count, Encoding, Error as ModelError, Key, Lit, Node, Step, Stream, VType,
 };
@@ -326,25 +329,31 @@ struct NodeEntry {
 /// # Arguments
 ///
 /// * `node` - The packet's node.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// Their locals, each once, in the order the packet holds them.
 fn computed_of(
     node: &Shared<Node>,
+    recs: &Records,
 ) -> Vec<Shared<tcs_xtce_model::model::Local>> {
-    let fields: Vec<i64> =
-        node.get().fields.iter().map(|(_, l)| l.get().id).collect();
+    let fields: Vec<i64> = node
+        .get(recs)
+        .fields
+        .iter()
+        .map(|(_, l)| l.get(recs).id)
+        .collect();
     let mut out: Vec<Shared<tcs_xtce_model::model::Local>> = Vec::new();
-    for it in tcs_xtce_model::model::walk(&node.all_items(), true) {
+    for it in tcs_xtce_model::model::walk(&node.all_items(recs), true, recs) {
         if let tcs_xtce_model::model::Item::Value(v) = it {
             let (id, computed) = {
-                let l = v.local.get();
+                let l = v.local.get(recs);
                 (l.id, l.computed())
             };
             if computed
                 && !fields.contains(&id)
-                && !out.iter().any(|l| l.get().id == id)
+                && !out.iter().any(|l| l.get(recs).id == id)
             {
                 out.push(v.local.clone());
             }
@@ -381,7 +390,7 @@ pub struct Mission {
     /// The mission's number, which its handles carry.
     id: u64,
     /// The resolved model.
-    model: tcs_xtce_model::model::Mission,
+    model: Arc<tcs_xtce_model::model::Mission>,
     /// The key of each SpaceSystem, the top (empty) first.
     spaces: Vec<Key>,
     /// The containers and meta-commands.
@@ -764,9 +773,6 @@ impl Mission {
         dialect: Option<&str>,
         resolve: &Resolutions,
     ) -> Result<Mission, Error> {
-        // Every record of the model made from here on is frozen once the
-        // mission is made, so that threads read it with no lock.
-        let building = Building::start();
         let roots: Vec<&SpaceSystemType> =
             docs.iter().map(|d| &d.root).collect();
         let mut spaces = vec![Key::new()];
@@ -776,9 +782,12 @@ impl Mission {
         let digest = Self::digest_of(docs)?;
         let mut c = Compiler::new(roots, false, dialect)?;
         c.resolve = resolve.clone();
-        let model = c.compile()?;
+        let mut model = c.compile()?;
+        // The compiler keeps the model's records while the mission is
+        // made, as finding the parameters' types may add to them.
+        c.recs = std::mem::take(&mut model.recs);
         let monitored = alarms::Monitored::new(&model.monitored);
-        let patterns = streams::Patterns::new(&model.streams);
+        let patterns = streams::Patterns::new(&model.streams, &c.recs);
         let mut slots = Vec::new();
         let mut params = Vec::new();
         for key in c.params.keys().to_vec() {
@@ -906,7 +915,7 @@ impl Mission {
             nodes.push(NodeEntry {
                 key: key.clone(),
                 path: qname(key),
-                computed: computed_of(&node),
+                computed: computed_of(&node, &c.recs),
                 node,
                 command,
                 message: false,
@@ -923,7 +932,7 @@ impl Mission {
             nodes.push(NodeEntry {
                 key: key.clone(),
                 path: qname(&key),
-                computed: computed_of(&node),
+                computed: computed_of(&node, &c.recs),
                 node,
                 command: false,
                 message: true,
@@ -931,21 +940,25 @@ impl Mission {
             });
         }
         let all: Vec<_> = c.nodes.iter().map(|(_, n)| n.clone()).collect();
-        let mut plan =
-            interp::Plan::new(all.iter(), (c.ids + 1) as usize, &c.hook_order);
+        let mut plan = interp::Plan::new(
+            all.iter(),
+            (c.ids + 1) as usize,
+            &c.hook_order,
+            &c.recs,
+        );
         plan.check_unused = c.resolve.get("unused-bits") == "check";
         plan.half_away = c.resolve.get("rounding") == "half-away";
         let mut hooks: Vec<(String, String, String)> = c
             .hook_order
             .iter()
             .map(|h| {
-                let h = h.get();
+                let h = h.get(&c.recs);
                 (h.name.clone(), h.kind.clone(), h.ident.clone())
             })
             .collect();
         // The functions streams take.
         for st in &model.streams {
-            let st = st.get();
+            let st = st.get(&c.recs);
             for (name, kind) in
                 [(&st.decoder, "stream_decode"), (&st.inverter, "bit_invert")]
             {
@@ -1031,6 +1044,11 @@ impl Mission {
         for t in &types {
             plan.register(&t.key);
         }
+        // Made: the model is only read from now on, and shared by the
+        // mission and every store and scratch made from it.
+        model.recs = std::mem::take(&mut c.recs);
+        let model = Arc::new(model);
+        plan.set_model(Arc::clone(&model));
         let mut m = Mission {
             id,
             model,
@@ -1060,8 +1078,6 @@ impl Mission {
             unbounded,
         };
         m.find_wholes();
-        m.plan
-            .freeze(interp::FrozenModel::new(all, building.freeze()));
         Ok(m)
     }
 
@@ -1326,8 +1342,7 @@ impl Mission {
                 .iter()
                 .position(|n| n.command == command && !n.message && &n.key == k)
         })?;
-        if let Some(e) = &self.nodes[index].node.read(self.plan.frozen()).error
-        {
+        if let Some(e) = &self.nodes[index].node.get(self.plan.recs()).error {
             return Err(LookupError {
                 what,
                 path: path.to_string(),
@@ -1658,11 +1673,11 @@ impl Mission {
             member_path(name).map_err(|e| fail(e.message().to_string()))?;
         let held = n
             .node
-            .scope()
+            .scope(&self.model.recs)
             .into_iter()
             .rev()
-            .find(|l| l.get().name == head)
-            .map(|l| l.get().key.clone());
+            .find(|l| l.get(&self.model.recs).name == head)
+            .map(|l| l.get(&self.model.recs).key.clone());
         let owner = match held {
             Some(k) => self
                 .params
@@ -2239,10 +2254,7 @@ impl Mission {
     /// If the handle is another mission's.
     pub fn is_abstract(&self, node: NodeId) -> bool {
         assert_eq!(node.mission, self.id, "a NodeId of another mission");
-        self.nodes[node.index]
-            .node
-            .read(self.plan.frozen())
-            .abstract_
+        self.nodes[node.index].node.get(self.plan.recs()).abstract_
     }
 
     /// Gives the most bytes a packet of a concrete container or
@@ -2261,7 +2273,7 @@ impl Mission {
     /// If the handle is another mission's.
     pub fn max_bytes(&self, node: NodeId) -> Option<usize> {
         assert_eq!(node.mission, self.id, "a NodeId of another mission");
-        let n = self.nodes[node.index].node.read(self.plan.frozen());
+        let n = self.nodes[node.index].node.get(self.plan.recs());
         (!n.abstract_).then_some(n.max_bytes as usize)
     }
 
@@ -2430,7 +2442,7 @@ impl Mission {
         self.model
             .streams
             .iter()
-            .map(|s| s.get().key.clone())
+            .map(|s| s.get(&self.model.recs).key.clone())
             .collect()
     }
 
@@ -2454,7 +2466,7 @@ impl Mission {
         self.model
             .streams
             .iter()
-            .find(|s| s.get().key == path)
+            .find(|s| s.get(&self.model.recs).key == path)
             .cloned()
             .ok_or_else(|| LookupError {
                 what: "stream",
@@ -2487,15 +2499,15 @@ impl Mission {
         let fns = |name: &str, kind: &str| {
             self.plan.hook(&format!("stream {kind} {name}"))
         };
-        let st = st.get();
-        streams::deframer(&st, &self.patterns, &fns).map_err(|reason| {
-            LookupError {
+        let st = st.get(&self.model.recs);
+        streams::deframer(&st, &self.patterns, &fns, &self.model.recs).map_err(
+            |reason| LookupError {
                 what: "stream",
                 path: path.to_string(),
                 tried: Vec::new(),
                 reason: Some(reason),
-            }
-        })
+            },
+        )
     }
 
     /// Gives the container each frame of a stream is.
@@ -2517,7 +2529,7 @@ impl Mission {
         path: &str,
     ) -> Result<Option<NodeId>, LookupError> {
         let st = self.find_stream(path)?;
-        let st = st.get();
+        let st = st.get(&self.model.recs);
         Ok(self
             .nodes
             .iter()

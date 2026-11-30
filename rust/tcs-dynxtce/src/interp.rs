@@ -17,12 +17,11 @@ use tcs_xtce::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
     IntEncoding, PacketError, StringSpec,
 };
-use tcs_xtce_model::cell::Frozen;
 use tcs_xtce_model::dump::Shared;
 use tcs_xtce_model::model::{
     walk, CalCase, Calibrator, Check, Count, Criterion, DynSize, Encoding,
-    Expr, Hook, Input, Item, Lit, Local, Member, Node, Num, Order, PathStep,
-    Spec, Term, Transform, VType,
+    Expr, Hook, Input, Item, Lit, Local, Member, Mission, Node, Num, Order,
+    PathStep, Records, Spec, Term, Transform, VType,
 };
 
 /// The name the interpreter gives the runtime's helpers for a field: the
@@ -35,56 +34,20 @@ pub use crate::funcs::Algorithm;
 
 /// The functions an application has supplied for a mission's
 /// algorithms, by the name each has in the generated code; and the
-/// mission's frozen model, which what holds the table reads with no lock.
+/// mission's model, whose records what holds the table reads.
 #[derive(Debug, Clone, Default)]
 pub struct HookTable {
     /// The place of each hook, by its name in the generated code.
     index: Arc<HashMap<String, usize>>,
     /// Each hook's function, if it is set.
     fns: Vec<Option<Algorithm>>,
-    /// The mission's model once frozen, kept alive by every table that
-    /// holds it; `None` while the mission is made.
-    model: Option<Arc<FrozenModel>>,
+    /// The mission's model, shared by every table that holds it; `None`
+    /// while the mission is made.
+    model: Option<Arc<Mission>>,
 }
 
-/// A mission's nodes, frozen, and what owns them: each store and scratch
-/// holds it, as the mission does, so that it lives while any of them can
-/// read it, and whichever drops it last frees the cycles its nodes hold.
-#[derive(Debug)]
-pub struct FrozenModel {
-    /// Every node the model made.
-    nodes: Vec<Shared<Node>>,
-    /// What owns their frozen records.
-    frozen: Frozen,
-}
-
-/// What reads records that aren't frozen: it owns none of them, so
-/// [`Shared::read`] reads them counted.
-static NOT_FROZEN: Frozen = Frozen::none();
-
-impl FrozenModel {
-    /// Gives a mission's frozen nodes their owner.
-    ///
-    /// # Arguments
-    ///
-    /// * `nodes`  - Every node the model made.
-    /// * `frozen` - What owns their frozen records.
-    ///
-    /// # Returns
-    ///
-    /// The frozen model.
-    pub(crate) fn new(nodes: Vec<Shared<Node>>, frozen: Frozen) -> Self {
-        FrozenModel { nodes, frozen }
-    }
-}
-
-impl Drop for FrozenModel {
-    fn drop(&mut self) {
-        // The model's nodes share what they hold in cycles of reference
-        // counts, which only this frees.
-        tcs_xtce_model::model::release(&self.nodes, &mut self.frozen);
-    }
-}
+/// The records of a mission that has none yet, while it is made.
+static NO_RECORDS: Records = Records::EMPTY;
 
 impl HookTable {
     /// Gives the function set for a hook.
@@ -140,16 +103,16 @@ impl HookTable {
         }
     }
 
-    /// Gives what owns the mission's frozen records.
+    /// Gives the records of the mission's model.
     ///
     /// # Returns
     ///
-    /// The owner, or one that owns none while the mission is made.
+    /// The records, or none while the mission is made.
     #[inline]
-    pub(crate) fn frozen(&self) -> &Frozen {
+    pub(crate) fn recs(&self) -> &Records {
         match &self.model {
-            Some(m) => &m.frozen,
-            None => &NOT_FROZEN,
+            Some(m) => &m.recs,
+            None => &NO_RECORDS,
         }
     }
 }
@@ -212,7 +175,7 @@ pub type CodecResult<T> = std::result::Result<T, CodecError>;
 
 /// What classifying a packet gives: the decoding, or what the packet
 /// leads to that the interpreter can't run yet.
-pub type Classified<'a> = std::result::Result<CodecResult<Decoded<'a>>, String>;
+pub type Classified = std::result::Result<CodecResult<Decoded>, String>;
 
 /// Names the field of a runtime error, by its number in the plan.
 ///
@@ -260,7 +223,7 @@ fn binary_from(
     let Some(h) = h else {
         return Ok(funcs::binary_from(None));
     };
-    match vals.hooks().get(&h.read(vals.frozen()))? {
+    match vals.hooks().get(&h.get(vals.recs()))? {
         Algorithm::BinaryFrom(f) => Ok(funcs::binary_from(Some(&f))),
         _ => Err(PacketError::NoAlgorithm { name: F }),
     }
@@ -289,7 +252,7 @@ fn binary_to(
     let Some(h) = h else {
         return Ok(funcs::binary_to(None));
     };
-    match vals.hooks().get(&h.read(vals.frozen()))? {
+    match vals.hooks().get(&h.get(vals.recs()))? {
         Algorithm::BinaryTo(f) => Ok(funcs::binary_to(Some(&f))),
         _ => Err(PacketError::NoAlgorithm { name: F }),
     }
@@ -318,7 +281,7 @@ fn time_from(
     let Some(h) = h else {
         return Ok(funcs::time_from(None));
     };
-    match vals.hooks().get(&h.read(vals.frozen()))? {
+    match vals.hooks().get(&h.get(vals.recs()))? {
         Algorithm::TimeFrom(f) => Ok(funcs::time_from(Some(&f))),
         _ => Err(PacketError::NoAlgorithm { name: F }),
     }
@@ -347,7 +310,7 @@ fn time_to(
     let Some(h) = h else {
         return Ok(funcs::time_to(None));
     };
-    match vals.hooks().get(&h.read(vals.frozen()))? {
+    match vals.hooks().get(&h.get(vals.recs()))? {
         Algorithm::TimeTo(f) => Ok(funcs::time_to(Some(&f))),
         _ => Err(PacketError::NoAlgorithm { name: F }),
     }
@@ -382,7 +345,7 @@ pub(crate) fn with_inputs<T>(
         match i {
             Input::Const(x) => Ok(lit_f64(x)),
             Input::Value(l, path, _) => {
-                let l = l.read(vals.frozen());
+                let l = l.get(vals.recs());
                 let v =
                     vals.val(l.id).ok_or(PacketError::Missing { field: F })?;
                 let (v, _) = reach(v, &l.vt(), path)?;
@@ -429,12 +392,13 @@ fn lit_f64(x: &Lit) -> f64 {
 ///
 /// # Arguments
 ///
-/// * `vt` - The type.
+/// * `vt`   - The type.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// What it is, or `None` if it can be run.
-fn type_unsupported(vt: &VType) -> Option<String> {
+fn type_unsupported(vt: &VType, recs: &Records) -> Option<String> {
     let what = |s: &str| Some(format!("{s} in type {}", vt.key));
     match &vt.calibrator {
         Some(Calibrator::Context(c)) if !c.bound => {
@@ -461,15 +425,17 @@ fn type_unsupported(vt: &VType) -> Option<String> {
         Encoding::Float(_) => {}
         Encoding::String(_) => {}
         Encoding::Binary(_) => {}
-        Encoding::Array(e) => return type_unsupported(&e.elem),
+        Encoding::Array(e) => return type_unsupported(&e.elem, recs),
         Encoding::Aggregate(e) => {
             for r in &e.checks {
-                if let Some(w) = r.criteria.iter().find_map(term_unsupported) {
+                if let Some(w) =
+                    r.criteria.iter().find_map(|t| term_unsupported(t, recs))
+                {
                     return Some(w);
                 }
             }
             for m in &e.members {
-                if let Some(w) = type_unsupported(&m.vtype) {
+                if let Some(w) = type_unsupported(&m.vtype, recs) {
                     return Some(w);
                 }
             }
@@ -483,18 +449,27 @@ fn type_unsupported(vt: &VType) -> Option<String> {
 ///
 /// # Arguments
 ///
-/// * `t` - The term.
+/// * `t`    - The term.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// What it is, or `None` if it can be run.
-fn term_unsupported(t: &Term) -> Option<String> {
+fn term_unsupported(t: &Term, recs: &Records) -> Option<String> {
     match t {
         Term::Custom(_) => None,
-        Term::AllOf(a) => a.get().terms.iter().find_map(term_unsupported),
-        Term::AnyOf(a) => a.get().terms.iter().find_map(term_unsupported),
+        Term::AllOf(a) => a
+            .get(recs)
+            .terms
+            .iter()
+            .find_map(|t| term_unsupported(t, recs)),
+        Term::AnyOf(a) => a
+            .get(recs)
+            .terms
+            .iter()
+            .find_map(|t| term_unsupported(t, recs)),
         Term::Criterion(c) => {
-            let c = c.get();
+            let c = c.get(recs);
             let _ = c;
             None
         }
@@ -506,11 +481,12 @@ fn term_unsupported(t: &Term) -> Option<String> {
 /// # Arguments
 ///
 /// * `items` - The items.
+/// * `recs`  - The records of the model.
 ///
 /// # Returns
 ///
 /// What it is, or `None` if they can be run.
-fn items_unsupported(items: &[Item]) -> Option<String> {
+fn items_unsupported(items: &[Item], recs: &Records) -> Option<String> {
     for it in items {
         let bad = match it {
             Item::Seek(s) => {
@@ -518,20 +494,22 @@ fn items_unsupported(items: &[Item]) -> Option<String> {
                 None
             }
             Item::Mark(_) | Item::Pad(_) | Item::Fixed(_) => None,
-            Item::Require(r) => r.criteria.iter().find_map(term_unsupported),
+            Item::Require(r) => {
+                r.criteria.iter().find_map(|t| term_unsupported(t, recs))
+            }
             Item::Cond(c) => c
                 .criteria
                 .iter()
-                .find_map(term_unsupported)
-                .or_else(|| items_unsupported(&c.items)),
+                .find_map(|t| term_unsupported(t, recs))
+                .or_else(|| items_unsupported(&c.items, recs)),
             Item::Fill(_) => None,
             Item::Value(v) => {
-                let l = v.local.get();
-                type_unsupported(&l.vt())
+                let l = v.local.get(recs);
+                type_unsupported(&l.vt(), recs)
             }
             Item::TailSeek(_) | Item::TailPad(_) => None,
             Item::LengthEnd(_) => None,
-            Item::Transform(t) => items_unsupported(&t.get().items),
+            Item::Transform(t) => items_unsupported(&t.get(recs).items, recs),
             Item::Verify(_) => None,
             Item::Segment(_) => None,
             Item::EndSeek(_) | Item::NextSeek(_) => {
@@ -550,20 +528,21 @@ fn items_unsupported(items: &[Item]) -> Option<String> {
 ///
 /// # Arguments
 ///
-/// * `n` - The packet.
+/// * `n`    - The packet.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// What it is, or `None` if the packet can be decoded and encoded.
-pub fn unsupported(n: &Shared<Node>) -> Option<String> {
-    let found = n.chain().iter().find_map(|m| {
-        let m = m.get();
+pub fn unsupported(n: &Shared<Node>, recs: &Records) -> Option<String> {
+    let found = n.chain(recs).iter().find_map(|m| {
+        let m = m.get(recs);
         m.criteria
             .iter()
-            .find_map(term_unsupported)
-            .or_else(|| items_unsupported(&m.items))
+            .find_map(|t| term_unsupported(t, recs))
+            .or_else(|| items_unsupported(&m.items, recs))
     });
-    found.map(|w| format!("{}: {w}", n.get().key))
+    found.map(|w| format!("{}: {w}", n.get(recs).key))
 }
 
 // --- encodings ---------------------------------------------------------
@@ -888,12 +867,12 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
         Expr::Const(c) => *c,
         Expr::Raw => x,
         Expr::Value(r) => {
-            let r = r.read(vals.frozen());
+            let r = r.get(vals.recs());
             let l = r.local.as_ref().expect("a bound ValueRef");
             let v = vals
-                .val(l.read(vals.frozen()).id)
+                .val(l.get(vals.recs()).id)
                 .ok_or(PacketError::Missing { field: F })?;
-            let (v, _) = reach(v, &l.read(vals.frozen()).vt(), &r.member)?;
+            let (v, _) = reach(v, &l.get(vals.recs()).vt(), &r.member)?;
             math_value(v)?
         }
         Expr::Op(op, args) => {
@@ -1187,9 +1166,9 @@ fn source(d: &DynSize, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<f64> {
     }
     let l = d.local.as_ref().expect("a bound DynSize");
     let v = vals
-        .val(l.read(vals.frozen()).id)
+        .val(l.get(vals.recs()).id)
         .ok_or(PacketError::BadSize { field: F })?;
-    let (x, _) = reach(v, &l.read(vals.frozen()).vt(), &d.path)?;
+    let (x, _) = reach(v, &l.get(vals.recs()).vt(), &d.path)?;
     Ok(match x {
         Val::Int(i) => *i as f64,
         Val::Big(i) => crate::wide::to_f64(i),
@@ -1861,15 +1840,15 @@ pub trait Look {
     /// The functions.
     fn hooks(&self) -> &HookTable;
 
-    /// Gives what owns the mission's frozen records, which the values'
-    /// model is read through.
+    /// Gives the records of the mission's model, which the values'
+    /// nodes are read from.
     ///
     /// # Returns
     ///
-    /// The owner.
+    /// The records.
     #[inline]
-    fn frozen(&self) -> &Frozen {
-        self.hooks().frozen()
+    fn recs(&self) -> &Records {
+        self.hooks().recs()
     }
 }
 
@@ -2237,7 +2216,7 @@ fn cmp_vals(a: &Val, b: &Val) -> Option<std::cmp::Ordering> {
 pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
     match t {
         Term::AllOf(a) => {
-            for x in &a.read(vals.frozen()).terms {
+            for x in &a.get(vals.recs()).terms {
                 if !term(x, vals)? {
                     return Ok(false);
                 }
@@ -2245,7 +2224,7 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
             Ok(true)
         }
         Term::AnyOf(a) => {
-            for x in &a.read(vals.frozen()).terms {
+            for x in &a.get(vals.recs()).terms {
                 if term(x, vals)? {
                     return Ok(true);
                 }
@@ -2253,8 +2232,8 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
             Ok(false)
         }
         Term::Custom(c) => {
-            let c = c.read(vals.frozen());
-            let f = vals.hooks().get(&c.hook.read(vals.frozen()))?;
+            let c = c.get(vals.recs());
+            let f = vals.hooks().get(&c.hook.get(vals.recs()))?;
             match f {
                 Algorithm::Criterion(f) => {
                     with_inputs(&c.inputs, vals, |x| f(x))
@@ -2262,7 +2241,7 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
                 _ => Err(PacketError::NoAlgorithm { name: F }),
             }
         }
-        Term::Criterion(c) => criterion(&c.read(vals.frozen()), vals),
+        Term::Criterion(c) => criterion(&c.get(vals.recs()), vals),
     }
 }
 
@@ -2281,15 +2260,15 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
 ///
 /// BadSize, if it reads an element that isn't there.
 fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
-    let fz = vals.frozen();
-    let l = c.local.read(fz);
+    let fz = vals.recs();
+    let l = c.local.get(fz);
     let Some(v) = vals.val(l.id) else {
         // Absent: less than any value.
         return Ok(matches!(c.op.as_str(), "!=" | "<" | "<="));
     };
     let (x, xvt) = reach(v, l.vt(), &c.path)?;
     if let Some(o) = &c.other {
-        let o = o.read(fz);
+        let o = o.get(fz);
         let Some(w) = vals.val(o.id) else {
             return Ok(false);
         };
@@ -2412,18 +2391,13 @@ fn checksum_spec(
                 ("verhoeff", _) => C::Verhoeff,
                 _ => C::Damm,
             },
-            Spec::Custom(h) => {
-                match vals.hooks().get(&h.read(vals.frozen()))? {
-                    Algorithm::Checksum(f) => {
-                        let a = funcs::checksum(Some(&f));
-                        return Ok((
-                            C::Custom(a.f.expect("an adapter")),
-                            Some(a),
-                        ));
-                    }
-                    _ => return Err(PacketError::NoAlgorithm { name: F }),
+            Spec::Custom(h) => match vals.hooks().get(&h.get(vals.recs()))? {
+                Algorithm::Checksum(f) => {
+                    let a = funcs::checksum(Some(&f));
+                    return Ok((C::Custom(a.f.expect("an adapter")), Some(a)));
                 }
-            }
+                _ => return Err(PacketError::NoAlgorithm { name: F }),
+            },
         },
         None,
     ))
@@ -2507,7 +2481,7 @@ fn copy_checks(
     let this = e.this.as_ref().expect("the copy's own Local");
     let with = With {
         base: vals,
-        id: this.read(vals.frozen()).id,
+        id: this.get(vals.recs()).id,
         v: copy,
     };
     for r in &e.checks {
@@ -2599,10 +2573,6 @@ pub(crate) fn xform_nesting(vt: &VType) -> (usize, usize) {
 /// What the interpreter knows of a node.
 #[derive(Debug, Clone)]
 struct NodeInfo {
-    /// The node, which a decoding gives back borrowed from the plan.
-    node: Shared<Node>,
-    /// Its base, if it has one.
-    base: Option<Shared<Node>>,
     /// What its own criteria use that the interpreter can't run.
     crit: Option<String>,
     /// What its own criteria and items, and if it is concrete its checks,
@@ -2621,12 +2591,17 @@ struct NodeInfo {
 ///
 /// * `items` - The items.
 /// * `f`     - The function.
-fn each_value(items: &[Item], f: &mut dyn FnMut(&Shared<Local>)) {
+/// * `recs`  - The records of the model.
+fn each_value(
+    items: &[Item],
+    f: &mut dyn FnMut(&Shared<Local>),
+    recs: &Records,
+) {
     for it in items {
         match it {
             Item::Value(v) => f(&v.local),
-            Item::Cond(c) => each_value(&c.items, f),
-            Item::Transform(t) => each_value(&t.get().items, f),
+            Item::Cond(c) => each_value(&c.items, f, recs),
+            Item::Transform(t) => each_value(&t.get(recs).items, f, recs),
             _ => {}
         }
     }
@@ -2642,24 +2617,24 @@ impl Plan {
         &self.hooks
     }
 
-    /// Gives what owns the mission's frozen records.
+    /// Gives the records of the mission's model.
     ///
     /// # Returns
     ///
-    /// The owner.
+    /// The records.
     #[inline]
-    pub fn frozen(&self) -> &Frozen {
-        self.hooks.frozen()
+    pub fn recs(&self) -> &Records {
+        self.hooks.recs()
     }
 
-    /// Freezes the plan's model: from now on, the stores and scratches
-    /// made from it read it with no lock.
+    /// Gives the plan the mission's model, once it is made: from then on
+    /// the stores and scratches made from the plan share it.
     ///
     /// # Arguments
     ///
-    /// * `model` - The model, frozen.
-    pub(crate) fn freeze(&mut self, model: FrozenModel) {
-        self.hooks.model = Some(Arc::new(model));
+    /// * `model` - The model.
+    pub(crate) fn set_model(&mut self, model: Arc<Mission>) {
+        self.hooks.model = Some(model);
     }
 
     /// Makes the plan of a mission's nodes.
@@ -2669,6 +2644,7 @@ impl Plan {
     /// * `nodes` - Every node of the mission.
     /// * `size`  - One more than the largest number of a Local or Mark.
     /// * `hooks` - The hooks of the mission's custom algorithms.
+    /// * `recs`  - The records of the mission's model.
     ///
     /// # Returns
     ///
@@ -2677,11 +2653,12 @@ impl Plan {
         nodes: impl Iterator<Item = &'n Shared<Node>>,
         size: usize,
         hooks: &[Shared<Hook>],
+        recs: &Records,
     ) -> Plan {
         let mut index = HashMap::new();
         for h in hooks {
             let n = index.len();
-            index.entry(h.get().ident.clone()).or_insert(n);
+            index.entry(h.get(recs).ident.clone()).or_insert(n);
         }
         let mut p = Plan {
             names: vec!["?".to_string()],
@@ -2705,22 +2682,22 @@ impl Plan {
             xform_depth: 0,
         };
         for h in hooks {
-            p.register(&h.get().name);
+            p.register(&h.get(recs).name);
         }
         for n in nodes {
-            let m = n.get();
+            let m = n.get(recs);
             p.register(&m.key);
             let ids = m
                 .criteria
                 .iter()
                 .chain(m.own_criteria.iter())
-                .map(|c| p.register(&format!("{}: {}", m.key, c.text())))
+                .map(|c| p.register(&format!("{}: {}", m.key, c.text(recs))))
                 .collect();
             p.criteria_ids.insert(m.key.clone(), ids);
-            for it in walk(&m.items, true) {
+            for it in walk(&m.items, true, recs) {
                 match it {
                     Item::Transform(t) => {
-                        let t = t.get();
+                        let t = t.get(recs);
                         p.register(&t.name);
                         p.transforms
                             .push((t.start as usize, t.cap.max(0) as usize));
@@ -2738,39 +2715,45 @@ impl Plan {
                         p.register(&f.container);
                     }
                     Item::Segment(g) => {
-                        p.register(&g.get().local.get().name);
+                        p.register(&g.get(recs).local.get(recs).name);
                     }
                     _ => {}
                 }
             }
             let info = NodeInfo {
-                node: n.clone(),
-                base: m.base.clone(),
                 crit: m
                     .criteria
                     .iter()
-                    .find_map(term_unsupported)
+                    .find_map(|t| term_unsupported(t, recs))
                     .map(|w| format!("{}: {w}", m.key)),
-                own: node_unsupported(n),
-                all: unsupported(n),
-                length: if m.abstract_ { None } else { length_field(n) },
+                own: node_unsupported(n, recs),
+                all: unsupported(n, recs),
+                length: if m.abstract_ {
+                    None
+                } else {
+                    length_field(n, recs)
+                },
             };
-            p.nodes.insert(n.addr(), info);
-            each_value(&m.items, &mut |l| {
-                let l = l.get();
-                p.register(&l.name);
-                let vt = l.vt();
-                let id = l.id as usize;
-                let (d, c) = xform_nesting(&vt);
-                p.xform_depth = p.xform_depth.max(d);
-                p.xform_cap = p.xform_cap.max(c);
-                p.templates[id] = template(&vt);
-                if calibrated(&vt) {
-                    let rt = Arc::new(raw_type(&vt));
-                    p.raw_templates[id] = template(&rt);
-                    p.raw_types[id] = Some(rt);
-                }
-            });
+            p.nodes.insert(n.index(), info);
+            each_value(
+                &m.items,
+                &mut |l| {
+                    let l = l.get(recs);
+                    p.register(&l.name);
+                    let vt = l.vt();
+                    let id = l.id as usize;
+                    let (d, c) = xform_nesting(&vt);
+                    p.xform_depth = p.xform_depth.max(d);
+                    p.xform_cap = p.xform_cap.max(c);
+                    p.templates[id] = template(&vt);
+                    if calibrated(&vt) {
+                        let rt = Arc::new(raw_type(&vt));
+                        p.raw_templates[id] = template(&rt);
+                        p.raw_types[id] = Some(rt);
+                    }
+                },
+                recs,
+            );
         }
         p
     }
@@ -2870,7 +2853,7 @@ impl Plan {
     ///
     /// What it knows.
     fn info(&self, n: &Shared<Node>) -> &NodeInfo {
-        &self.nodes[&n.addr()]
+        &self.nodes[&n.index()]
     }
 
     /// Gives a calibrated Local's raw type.
@@ -3095,7 +3078,7 @@ impl Dec<'_, '_, '_> {
     ///
     /// BadChecksum, if it doesn't.
     fn verify(&self, c: &Check) -> CodecResult<()> {
-        let l = c.local.read(self.plan.frozen());
+        let l = c.local.get(self.plan.recs());
         let Encoding::Int(e) = &l.vt().enc else {
             unreachable!("an integer")
         };
@@ -3301,7 +3284,7 @@ impl Dec<'_, '_, '_> {
                     self.r.pad(p, F).map_err(at(self.plan, &f.container))?;
                 }
                 Item::Verify(v) => {
-                    self.verify(&v.check.read(self.plan.frozen()))?
+                    self.verify(&v.check.get(self.plan.recs()))?
                 }
                 Item::TailSeek(t) => {
                     let back = tail_back(t, &self.ws.vals)
@@ -3313,15 +3296,15 @@ impl Dec<'_, '_, '_> {
                     self.r.skip(t.bits, F).map_err(at(self.plan, where_))?
                 }
                 Item::LengthEnd(e) => {
-                    let l = e.local.read(self.plan.frozen());
+                    let l = e.local.get(self.plan.recs());
                     let end = self.ws.spans[l.id as usize];
                     self.r
                         .check_span(end, F)
                         .map_err(at(self.plan, &l.name))?;
                 }
                 Item::Segment(g) => {
-                    let g = g.read(self.plan.frozen());
-                    let l = g.local.read(self.plan.frozen());
+                    let g = g.get(self.plan.recs());
+                    let l = g.local.get(self.plan.recs());
                     let bits = self
                         .r
                         .uint(g.bits as u32, F)
@@ -3335,10 +3318,10 @@ impl Dec<'_, '_, '_> {
                     };
                 }
                 Item::Value(v) => {
-                    self.value(&v.local.read(self.plan.frozen()), v.assembled)?
+                    self.value(&v.local.get(self.plan.recs()), v.assembled)?
                 }
                 Item::Transform(t) => {
-                    self.transform(&t.read(self.plan.frozen()), where_)?
+                    self.transform(&t.get(self.plan.recs()), where_)?
                 }
                 Item::Cond(c) => {
                     let mut ok = true;
@@ -3414,7 +3397,7 @@ impl Dec<'_, '_, '_> {
         d.items(&t.items, where_)?;
         if let Some(l) = &t.length {
             d.r.finish(F)
-                .map_err(at(self.plan, &l.read(self.plan.frozen()).name))?;
+                .map_err(at(self.plan, &l.get(self.plan.recs()).name))?;
         }
         Ok(())
     }
@@ -3434,10 +3417,10 @@ impl Dec<'_, '_, '_> {
         if let Some(l) = &self.plan.info(n).length {
             self.r
                 .finish(F)
-                .map_err(at(self.plan, &l.read(self.plan.frozen()).name))?;
+                .map_err(at(self.plan, &l.get(self.plan.recs()).name))?;
         }
-        for c in &n.read(self.plan.frozen()).checks {
-            self.verify(&c.read(self.plan.frozen()))?;
+        for c in &n.get(self.plan.recs()).checks {
+            self.verify(&c.get(self.plan.recs()))?;
         }
         Ok(())
     }
@@ -3453,7 +3436,7 @@ impl Dec<'_, '_, '_> {
     ///
     /// The runtime's, or Mismatch if criteria don't hold.
     fn chain(&mut self, n: &Shared<Node>) -> CodecResult<()> {
-        let m = n.read(self.plan.frozen());
+        let m = n.get(self.plan.recs());
         if let Some(b) = &m.base {
             self.chain(b)?;
         }
@@ -3474,7 +3457,7 @@ impl Dec<'_, '_, '_> {
     ///
     /// Mismatch if one doesn't hold.
     fn own(&self, n: &Shared<Node>) -> CodecResult<()> {
-        let m = n.read(self.plan.frozen());
+        let m = n.get(self.plan.recs());
         let k = m.criteria.len();
         for (i, c) in m.own_criteria.iter().enumerate() {
             require_term(self.plan, c, k + i, &self.ws.vals, &m.key)?;
@@ -3487,17 +3470,18 @@ impl Dec<'_, '_, '_> {
 ///
 /// # Arguments
 ///
-/// * `n` - The packet.
+/// * `n`    - The packet.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// The field, if the packet has one.
-fn length_field(n: &Shared<Node>) -> Option<Shared<Local>> {
-    walk(&n.all_items(), false)
+fn length_field(n: &Shared<Node>, recs: &Records) -> Option<Shared<Local>> {
+    walk(&n.all_items(recs), false, recs)
         .into_iter()
         .find_map(|it| match it {
             Item::Value(v) => {
-                let l = v.local.get();
+                let l = v.local.get(recs);
                 (l.length.is_some() && !l.measures).then(|| v.local.clone())
             }
             _ => None,
@@ -3507,11 +3491,9 @@ fn length_field(n: &Shared<Node>) -> Option<Shared<Local>> {
 /// A decoded packet: its node and the bytes it took. Its values are in
 /// the workspace it was decoded into.
 #[derive(Debug, Clone, Copy)]
-pub struct Decoded<'a> {
-    /// The concrete packet decoded, as the mission or its plan holds it:
-    /// borrowed, so that decoding changes no reference count other
-    /// threads share.
-    pub node: &'a Shared<Node>,
+pub struct Decoded {
+    /// The concrete packet decoded.
+    pub node: Shared<Node>,
     /// The bytes it took.
     pub used: usize,
 }
@@ -3569,7 +3551,7 @@ fn start<'d, 'w, 'p>(
 /// NoAlgorithm, naming the first that isn't set.
 fn need_hooks(n: &Node, plan: &Plan) -> CodecResult<()> {
     for h in &n.hooks {
-        let h = h.read(plan.frozen());
+        let h = h.get(plan.recs());
         if !plan.hook_set(&h.ident) {
             return Err(at(plan, &h.name)(PacketError::NoAlgorithm {
                 name: F,
@@ -3595,24 +3577,24 @@ fn need_hooks(n: &Node, plan: &Plan) -> CodecResult<()> {
 /// # Errors
 ///
 /// The runtime's, or Mismatch if its criteria don't hold.
-pub fn decode<'a>(
-    n: &'a Shared<Node>,
+pub fn decode(
+    n: &Shared<Node>,
     data: &[u8],
-    plan: &'a Plan,
+    plan: &Plan,
     ws: &mut Workspace,
-) -> CodecResult<Decoded<'a>> {
-    need_hooks(&n.read(plan.frozen()), plan)?;
+) -> CodecResult<Decoded> {
+    need_hooks(&n.get(plan.recs()), plan)?;
     let mut d = start(data, plan, ws);
     let got = (|| {
         d.chain(n)?;
         d.own(n)?;
         d.finish(n)?;
         d.r.used_checked(F)
-            .map_err(at(plan, &n.read(plan.frozen()).key))
+            .map_err(at(plan, &n.get(plan.recs()).key))
     })();
     d.ws.wanted = d.r.wanted();
     Ok(Decoded {
-        node: n,
+        node: *n,
         used: got?,
     })
 }
@@ -3634,19 +3616,18 @@ pub fn decode<'a>(
 /// that decoding gave: NoMatch, if it matches no concrete node, or the
 /// runtime's; or, outside both, what the packet leads to that the
 /// interpreter can't run yet.
-pub fn classify<'a>(
-    root: &'a Shared<Node>,
+pub fn classify(
+    root: &Shared<Node>,
     data: &[u8],
-    plan: &'a Plan,
+    plan: &Plan,
     ws: &mut Workspace,
-) -> Classified<'a> {
-    let mut n = Some(root);
+) -> Classified {
+    let mut n = Some(*root);
     while let Some(m) = n {
-        let info = plan.info(m);
-        if let Some(w) = &info.own {
+        if let Some(w) = &plan.info(&m).own {
             return Err(w.clone());
         }
-        n = info.base.as_ref().map(|b| &plan.info(b).node);
+        n = m.get(plan.recs()).base;
     }
     let mut d = start(data, plan, ws);
     let got = match d.chain(root) {
@@ -3662,18 +3643,19 @@ pub fn classify<'a>(
 ///
 /// # Arguments
 ///
-/// * `n` - The node.
+/// * `n`    - The node.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// What it is, or `None` if it can be run.
-fn node_unsupported(n: &Shared<Node>) -> Option<String> {
-    let m = n.get();
+fn node_unsupported(n: &Shared<Node>, recs: &Records) -> Option<String> {
+    let m = n.get(recs);
     m.criteria
         .iter()
         .chain(m.own_criteria.iter())
-        .find_map(term_unsupported)
-        .or_else(|| items_unsupported(&m.items))
+        .find_map(|t| term_unsupported(t, recs))
+        .or_else(|| items_unsupported(&m.items, recs))
         .map(|w| format!("{}: {w}", m.key))
 }
 
@@ -3688,13 +3670,10 @@ fn node_unsupported(n: &Shared<Node>) -> Option<String> {
 /// # Returns
 ///
 /// As [`classify`]'s.
-fn dispatch<'p>(
-    n: &'p Shared<Node>,
-    d: &mut Dec<'_, '_, 'p>,
-) -> Classified<'p> {
-    let m = n.read(d.plan.frozen());
+fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_, '_>) -> Classified {
+    let m = n.get(d.plan.recs());
     for c in &m.children {
-        let cm = c.read(d.plan.frozen());
+        let cm = c.get(d.plan.recs());
         if cm.error.is_some() {
             continue;
         }
@@ -3722,8 +3701,7 @@ fn dispatch<'p>(
             if let Err(e) = d.items(&cm.items, &cm.key) {
                 return Ok(Err(e));
             }
-            drop(cm);
-            return dispatch(&info.node, d);
+            return dispatch(c, d);
         }
     }
     let mut matched = !m.abstract_;
@@ -3744,15 +3722,14 @@ fn dispatch<'p>(
             field: d.plan.name_id(&m.key),
         }));
     }
-    drop(m);
     if let Err(e) = d.finish(n) {
         return Ok(Err(e));
     }
     let used = match d.r.used_checked(F) {
         Ok(u) => u,
-        Err(e) => return Ok(Err(at(d.plan, &n.read(d.plan.frozen()).key)(e))),
+        Err(e) => return Ok(Err(at(d.plan, &n.get(d.plan.recs()).key)(e))),
     };
-    Ok(Ok(Decoded { node: n, used }))
+    Ok(Ok(Decoded { node: *n, used }))
 }
 
 // --- encoding ----------------------------------------------------------
@@ -4271,7 +4248,7 @@ impl Enc<'_, '_> {
         if c.late.is_some() || c.stop.is_some() != early {
             return Ok(());
         }
-        let l = c.local.read(self.plan.frozen());
+        let l = c.local.get(self.plan.recs());
         let Encoding::Int(e) = &l.vt().enc else {
             unreachable!("an integer")
         };
@@ -4304,15 +4281,11 @@ impl Enc<'_, '_> {
     /// The runtime's, if the bits it covers aren't all written or the
     /// transform fails.
     fn late_patch(&mut self, c: &Check) -> CodecResult<()> {
-        let l = c.local.read(self.plan.frozen());
+        let l = c.local.get(self.plan.recs());
         let Encoding::Int(e) = &l.vt().enc else {
             unreachable!("an integer")
         };
-        let late = c
-            .late
-            .as_ref()
-            .expect("a late check")
-            .read(self.plan.frozen());
+        let late = c.late.as_ref().expect("a late check").get(self.plan.recs());
         let at_ = self.ws.computed[l.id as usize];
         let (start, end) = region(c, &self.ws.marks, at_, self.w.packet_end());
         let t = late.start as usize;
@@ -4378,10 +4351,10 @@ impl Enc<'_, '_> {
         self.ws.tstart[i] = start;
         self.items(&t.items, where_)?;
         if let Some(l) = &t.length {
-            self.patch_length(&l.read(self.plan.frozen()))?;
+            self.patch_length(&l.get(self.plan.recs()))?;
         }
         for c in &t.patches {
-            self.patch(&c.read(self.plan.frozen()), true)?;
+            self.patch(&c.get(self.plan.recs()), true)?;
         }
         if t.keeps {
             // For checks of what follows it, which are late.
@@ -4476,10 +4449,10 @@ impl Enc<'_, '_> {
                     }
                 }
                 Item::Verify(v) => {
-                    self.patch(&v.check.read(self.plan.frozen()), false)?
+                    self.patch(&v.check.get(self.plan.recs()), false)?
                 }
                 Item::Transform(t) => {
-                    self.transform(&t.read(self.plan.frozen()), where_)?
+                    self.transform(&t.get(self.plan.recs()), where_)?
                 }
                 Item::TailSeek(t) => {
                     let back = tail_back(t, &self.ws.vals)
@@ -4488,7 +4461,7 @@ impl Enc<'_, '_> {
                 }
                 Item::TailPad(t) => self.w.zeros(t.bits as usize),
                 Item::LengthEnd(e) => {
-                    let l = e.local.read(self.plan.frozen());
+                    let l = e.local.get(self.plan.recs());
                     let Encoding::Int(enc) = &l.vt().enc else {
                         unreachable!("an integer")
                     };
@@ -4503,8 +4476,8 @@ impl Enc<'_, '_> {
                         .map_err(at(self.plan, &l.name))?;
                 }
                 Item::Segment(g) => {
-                    let g = g.read(self.plan.frozen());
-                    let l = g.local.read(self.plan.frozen());
+                    let g = g.get(self.plan.recs());
+                    let l = g.local.get(self.plan.recs());
                     let i = l.id as usize;
                     if g.first {
                         // Encode the whole value, then write each
@@ -4529,7 +4502,7 @@ impl Enc<'_, '_> {
                 }
                 Item::Value(v) if v.assembled != 0 => {}
                 Item::Value(v) => {
-                    let l = v.local.read(self.plan.frozen());
+                    let l = v.local.get(self.plan.recs());
                     let vt = l.vt();
                     let i = l.id as usize;
                     if l.computed() {
@@ -4566,7 +4539,7 @@ impl Enc<'_, '_> {
     ///
     /// As [`Enc::items`]'.
     fn chain(&mut self, n: &Shared<Node>) -> CodecResult<()> {
-        let m = n.read(self.plan.frozen());
+        let m = n.get(self.plan.recs());
         if let Some(b) = &m.base {
             self.chain(b)?;
         }
@@ -4580,28 +4553,24 @@ impl Enc<'_, '_> {
 ///
 /// * `t`  - The term.
 /// * `n`  - The packet.
-/// * `fz` - What owns the mission's frozen records.
+/// * `fz` - The records of the mission's model.
 ///
 /// # Returns
 ///
 /// Whether it does.
-fn reads_field(t: &Term, n: &Node, fz: &Frozen) -> bool {
+fn reads_field(t: &Term, n: &Node, fz: &Records) -> bool {
     let field = |l: &Shared<Local>| n.fields.iter().any(|f| f.1.same(l));
     match t {
         Term::Criterion(c) => {
-            let c = c.read(fz);
+            let c = c.get(fz);
             field(&c.local) || c.other.as_ref().is_some_and(field)
         }
-        Term::Custom(c) => c.read(fz).inputs.iter().any(|i| match i {
+        Term::Custom(c) => c.get(fz).inputs.iter().any(|i| match i {
             Input::Value(l, _, _) => field(l),
             Input::Const(_) => false,
         }),
-        Term::AllOf(a) => {
-            a.read(fz).terms.iter().any(|x| reads_field(x, n, fz))
-        }
-        Term::AnyOf(a) => {
-            a.read(fz).terms.iter().any(|x| reads_field(x, n, fz))
-        }
+        Term::AllOf(a) => a.get(fz).terms.iter().any(|x| reads_field(x, n, fz)),
+        Term::AnyOf(a) => a.get(fz).terms.iter().any(|x| reads_field(x, n, fz)),
     }
 }
 
@@ -4624,12 +4593,12 @@ fn field_criteria(
     n: &Node,
     vals: &Values,
 ) -> CodecResult<()> {
-    let mm = m.read(plan.frozen());
+    let mm = m.get(plan.recs());
     if let Some(b) = &mm.base {
         field_criteria(plan, b, n, vals)?;
     }
     for (i, c) in mm.criteria.iter().enumerate() {
-        if reads_field(c, n, plan.frozen()) {
+        if reads_field(c, n, plan.recs()) {
             require_term(plan, c, i, vals, &mm.key)?;
         }
     }
@@ -4661,12 +4630,12 @@ pub fn encode<'b>(
     ws: &mut Workspace,
     out: &'b mut Buffer,
 ) -> CodecResult<&'b [u8]> {
-    let nb = n.read(plan.frozen());
+    let nb = n.get(plan.recs());
     ws.vals.set_hooks(&plan.hooks);
     HALF_AWAY.with(|h| h.set(plan.half_away));
     need_hooks(&nb, plan)?;
     for (l, lit) in &nb.fixed.0 {
-        let l = l.read(plan.frozen());
+        let l = l.get(plan.recs());
         let mut x = ws.vals.take(l.id);
         lit_assign(&mut x, &l.vt(), lit);
         ws.vals.put(l.id, x);
@@ -4674,7 +4643,7 @@ pub fn encode<'b>(
     // Sizes and counts come from the lengths of what they size.
     ws.derived.fill(false);
     for (l, (c, d)) in &nb.derived.0 {
-        let (l, c) = (l.read(plan.frozen()), c.read(plan.frozen()));
+        let (l, c) = (l.get(plan.recs()), c.get(plan.recs()));
         let len = match ws.vals.val(c.id) {
             Some(Val::Arr(_, used)) => *used,
             Some(Val::Bytes(b)) => b.len(),
@@ -4722,17 +4691,17 @@ pub fn encode<'b>(
         };
         e.chain(n)?;
         if let Some(l) = &plan.info(n).length {
-            e.patch_length(&l.read(plan.frozen()))?;
+            e.patch_length(&l.get(plan.recs()))?;
         }
         // Late checks first: transforming their data again changes what
         // the others cover.
         for c in &nb.checks {
-            if c.read(plan.frozen()).late.is_some() {
-                e.late_patch(&c.read(plan.frozen()))?;
+            if c.get(plan.recs()).late.is_some() {
+                e.late_patch(&c.get(plan.recs()))?;
             }
         }
         for c in &nb.checks {
-            e.patch(&c.read(plan.frozen()), false)?;
+            e.patch(&c.get(plan.recs()), false)?;
         }
     }
     drop(w);
@@ -4867,8 +4836,8 @@ pub fn describe(vt: &VType, v: &Val, out: &mut String) {
 /// # Returns
 ///
 /// The text.
-pub fn describe_packet(d: &Decoded<'_>, ws: &Workspace) -> String {
-    let n = d.node.read(ws.vals.frozen());
+pub fn describe_packet(d: &Decoded, ws: &Workspace) -> String {
+    let n = d.node.get(ws.vals.recs());
     let mut out = format!("{}{{", n.ident);
     for (i, (name, l)) in n.fields.iter().enumerate() {
         if i > 0 {
@@ -4876,7 +4845,7 @@ pub fn describe_packet(d: &Decoded<'_>, ws: &Workspace) -> String {
         }
         out.push_str(name);
         out.push('=');
-        let l = l.read(ws.vals.frozen());
+        let l = l.get(ws.vals.recs());
         match ws.vals.val(l.id) {
             Some(v) => describe(&l.vt(), v, &mut out),
             None => out.push_str(pk::DESCRIBE_NONE),

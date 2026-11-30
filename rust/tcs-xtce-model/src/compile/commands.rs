@@ -19,6 +19,7 @@ use super::layout::check_aligned;
 use super::types::{hex_bytes, IntValue, IntValueRef};
 use super::{qname, Bin, Compiler, TypeTable};
 use crate::dump::Shared;
+use crate::model::Records;
 use crate::model::{
     unsupported, walk, Cond, Count, Criterion, Error, Fixed, Item, Key, Local,
     Mark, Node, Require, Result, Seek, Term, VType, Value,
@@ -365,12 +366,13 @@ pub fn mc_node_key(key: &Key) -> Key {
 /// # Arguments
 ///
 /// * `terms` - The criteria.
+/// * `recs`  - The records of the model.
 ///
 /// # Returns
 ///
 /// Each one's text, joined by `and`.
-fn and_text(terms: &[Term]) -> String {
-    let t: Vec<String> = terms.iter().map(|t| t.text()).collect();
+fn and_text(terms: &[Term], recs: &Records) -> String {
+    let t: Vec<String> = terms.iter().map(|t| t.text(recs)).collect();
     t.join(" and ")
 }
 
@@ -382,6 +384,7 @@ fn and_text(terms: &[Term]) -> String {
 /// * `name`   - The argument's name.
 /// * `text`   - The value assigned, as written.
 /// * `where_` - What assigns it, for error messages.
+/// * `recs`   - The records of the model.
 ///
 /// # Returns
 ///
@@ -395,20 +398,24 @@ fn assignment(
     name: &str,
     text: &str,
     where_: &str,
+    recs: &mut Records,
 ) -> Result<Term> {
-    let vt = local.get().vt().clone();
+    let vt = local.get(recs).vt().clone();
     let value = literal(&vt, text, false, where_)?;
-    Ok(Term::Criterion(Shared::new(Criterion {
-        local,
-        op: "==".into(),
-        value: Some(value),
-        text: format!("{name} = {text}"),
-        path: Vec::new(),
-        target: None,
-        other: None,
-        other_path: Vec::new(),
-        other_target: None,
-    })))
+    Ok(Term::Criterion(Shared::new(
+        recs,
+        Criterion {
+            local,
+            op: "==".into(),
+            value: Some(value),
+            text: format!("{name} = {text}"),
+            path: Vec::new(),
+            target: None,
+            other: None,
+            other_path: Vec::new(),
+            other_target: None,
+        },
+    )))
 }
 
 /// Checks the argument assignments of an included meta-command whose
@@ -421,6 +428,7 @@ fn assignment(
 /// * `values`   - The values encoded since the last check.
 /// * `key`      - The meta-command's key.
 /// * `where_`   - What includes it, for error messages.
+/// * `recs`     - The records of the model.
 ///
 /// # Returns
 ///
@@ -434,12 +442,18 @@ fn assignment_require(
     values: &[Shared<Local>],
     key: &Key,
     where_: &str,
+    recs: &mut Records,
 ) -> Result<Vec<Item>> {
     let mut crit = Vec::new();
     let mut left = Vec::new();
     for (akey, name, value) in assigned.drain(..) {
-        match values.iter().rev().find(|l| l.get().key == akey).cloned() {
-            Some(lc) => crit.push(assignment(lc, &name, &value, where_)?),
+        match values
+            .iter()
+            .rev()
+            .find(|l| l.get(recs).key == akey)
+            .cloned()
+        {
+            Some(lc) => crit.push(assignment(lc, &name, &value, where_, recs)?),
             None => left.push((akey, name, value)),
         }
     }
@@ -447,7 +461,7 @@ fn assignment_require(
     if crit.is_empty() {
         return Ok(Vec::new());
     }
-    let text = and_text(&crit);
+    let text = and_text(&crit, recs);
     Ok(vec![Item::Require(Require {
         criteria: crit,
         container: qname(key),
@@ -591,14 +605,14 @@ impl<'a> Compiler<'a> {
         let vt = self.vtype(&tkey, TypeTable::Arg)?;
         let local =
             self.local(&a.name, &format!("{}#{}", qname(&owner), a.name), vt);
-        let lvt = local.get().vt().clone();
-        let key = local.get().key.clone();
+        let lvt = local.get(&self.recs).vt().clone();
+        let key = local.get(&self.recs).key.clone();
         let len = length_adjust(
             a.ancillary_data_set.as_ref(),
             &lvt,
             &format!("argument {key}"),
         )?;
-        local.get_mut().length = len;
+        local.get_mut(&mut self.recs).length = len;
         // The argument's initialValue takes precedence over its type's.
         let initial = match &a.initial_value {
             Some(v) => Some(super::criteria::initial(
@@ -608,7 +622,7 @@ impl<'a> Compiler<'a> {
             )?),
             None => lvt.initial.clone(),
         };
-        local.get_mut().initial = initial;
+        local.get_mut(&mut self.recs).initial = initial;
         Ok(local)
     }
 
@@ -629,33 +643,36 @@ impl<'a> Compiler<'a> {
     /// Cycle, if compiling its container finds a loop.
     pub fn msg_node(&mut self, key: &Key) -> Result<Shared<Node>> {
         let (path, m) = self.messages.get(key).unwrap().clone();
-        let node = Shared::new(Node {
-            kind: "tm".into(),
-            key: qname(key),
-            name: m.name.clone(),
-            abstract_: false,
-            ..Node::default()
-        });
+        let node = Shared::new(
+            &mut self.recs,
+            Node {
+                kind: "tm".into(),
+                key: qname(key),
+                name: m.name.clone(),
+                abstract_: false,
+                ..Node::default()
+            },
+        );
         // Messages are named apart from containers.
         let mut mkey = vec!["message".to_string()];
         mkey.extend(key.iter().cloned());
         self.nodes.insert(mkey, node.clone());
-        let where_ = format!("message {}", node.get().key);
+        let where_ = format!("message {}", node.get(&self.recs).key);
         let built: Result<()> = (|| {
             let ckey =
                 self.container_key(&m.container_ref.container_ref, &path)?;
             let base = self.tm_node(&ckey)?;
-            if base.get().error.is_some() {
+            if base.get(&self.recs).error.is_some() {
                 return unsupported(format!(
                     "base container {} is not supported",
-                    base.get().key
+                    base.get(&self.recs).key
                 ));
             }
-            node.get_mut().base = Some(base.clone());
+            node.get_mut(&mut self.recs).base = Some(base.clone());
             let crit = self.match_(
                 CritRef::match_criteria(&m.match_criteria),
                 &path,
-                &base.scope(),
+                &base.scope(&self.recs),
                 &where_,
                 None,
             )?;
@@ -664,14 +681,14 @@ impl<'a> Compiler<'a> {
                     "{where_}: MatchCriteria with no comparisons"
                 ));
             }
-            node.get_mut().criteria = crit;
-            base.get_mut().children.push(node.clone());
+            node.get_mut(&mut self.recs).criteria = crit;
+            base.get_mut(&mut self.recs).children.push(node.clone());
             Ok(())
         })();
         match built {
             Ok(()) => {}
             Err(Error::Unsupported(msg)) => {
-                let mut n = node.get_mut();
+                let n = node.get_mut(&mut self.recs);
                 n.error = Some(msg);
                 n.base = None;
             }
@@ -700,7 +717,7 @@ impl<'a> Compiler<'a> {
         // the same names.
         let nkey = mc_node_key(key);
         if let Some(n) = self.nodes.get(&nkey) {
-            if n.get().building {
+            if n.get(&self.recs).building {
                 return Err(Error::Cycle(format!(
                     "meta-command inheritance loop through {}",
                     qname(key)
@@ -709,25 +726,28 @@ impl<'a> Compiler<'a> {
             return Ok(n.clone());
         }
         let (path, mc) = self.mcs.get(key).unwrap().clone();
-        let node = Shared::new(Node {
-            kind: "tc".into(),
-            key: qname(key),
-            name: mc.name.clone(),
-            abstract_: mc.abstract_.unwrap_or(false),
-            building: true,
-            ..Node::default()
-        });
+        let node = Shared::new(
+            &mut self.recs,
+            Node {
+                kind: "tc".into(),
+                key: qname(key),
+                name: mc.name.clone(),
+                abstract_: mc.abstract_.unwrap_or(false),
+                building: true,
+                ..Node::default()
+            },
+        );
         self.nodes.insert(nkey, node.clone());
         match self.tc_build(&node, key, &path, mc) {
             Ok(()) => {}
             Err(Error::Unsupported(m)) => {
-                let mut n = node.get_mut();
+                let n = node.get_mut(&mut self.recs);
                 n.error = Some(m);
                 n.base = None;
             }
             Err(e) => return Err(e),
         }
-        node.get_mut().building = false;
+        node.get_mut(&mut self.recs).building = false;
         self.order.push(node.clone());
         Ok(node)
     }
@@ -751,7 +771,7 @@ impl<'a> Compiler<'a> {
         path: &Key,
         mc: &'a x::MetaCommandType,
     ) -> Result<()> {
-        let nkey = node.get().key.clone();
+        let nkey = node.get(&self.recs).key.clone();
         let where_ = format!("meta-command {nkey}");
         let mut base: Option<Shared<Node>> = None;
         let mut assigned = Vec::new();
@@ -760,16 +780,16 @@ impl<'a> Compiler<'a> {
         if let Some(bmc) = &mc.base_meta_command {
             let bkey = self.mc_key(&bmc.meta_command_ref, path)?;
             let b = self.tc_node(&bkey)?;
-            if b.get().error.is_some() {
+            if b.get(&self.recs).error.is_some() {
                 return unsupported(format!(
                     "base meta-command {} is not supported",
-                    b.get().key
+                    b.get(&self.recs).key
                 ));
             }
-            node.get_mut().base = Some(b.clone());
+            node.get_mut(&mut self.recs).base = Some(b.clone());
             let inherited = self
                 .node_assign
-                .get(&b.addr())
+                .get(&b.index())
                 .map(|a| a.assigned.clone())
                 .unwrap_or_default();
             assigned = self.assigned(mc, &scope, inherited, &where_)?;
@@ -785,13 +805,15 @@ impl<'a> Compiler<'a> {
             // is explicitly set" (Element Description, 4.4.5.2.3.4): its
             // packet is its own entries alone.
             base = None;
-            node.get_mut().base = None;
+            node.get_mut(&mut self.recs).base = None;
         }
         if let Some(cc) = &mc.command_container {
             let be = cc.binary_encoding.as_ref();
-            self.node_edc.insert(node.addr(), Some((be, path.clone())));
-            let mut values =
-                base.as_ref().map(|b| b.scope()).unwrap_or_default();
+            self.node_edc.insert(node.index(), Some((be, path.clone())));
+            let mut values = base
+                .as_ref()
+                .map(|b| b.scope(&self.recs))
+                .unwrap_or_default();
             let mut prefix: Vec<Item> = Vec::new();
             let mut shared = None;
             let mut bc = None;
@@ -827,7 +849,7 @@ impl<'a> Compiler<'a> {
                         &where_,
                         Some(&ak),
                     )?;
-                    prefix.extend(asserted(terms, qname(sh)));
+                    prefix.extend(asserted(terms, qname(sh), &self.recs));
                 }
             } else if let Some(bc) = &bc {
                 let owner = self.mc_containers.get(bc).unwrap().clone();
@@ -837,11 +859,11 @@ impl<'a> Compiler<'a> {
                 let mut b = base.clone();
                 while let Some(n) = b.clone() {
                     if owner.as_ref().is_some_and(|o| o.same(&n))
-                        || self.node_edc.contains_key(&n.addr())
+                        || self.node_edc.contains_key(&n.index())
                     {
                         break;
                     }
-                    b = n.get().base.clone();
+                    b = n.get(&self.recs).base.clone();
                 }
                 let same = match (&b, &owner) {
                     (Some(b), Some(n)) => b.same(n),
@@ -866,7 +888,7 @@ impl<'a> Compiler<'a> {
                 if let Some(rc) = rc {
                     // Like argument assignments: what they fix, encoding
                     // writes, and decoding picks the command by them.
-                    let bscope = base.as_ref().unwrap().scope();
+                    let bscope = base.as_ref().unwrap().scope(&self.recs);
                     let terms = self.match_(
                         CritRef::restriction(rc),
                         path,
@@ -874,7 +896,7 @@ impl<'a> Compiler<'a> {
                         &where_,
                         Some(&ak),
                     )?;
-                    node.get_mut().criteria.extend(terms);
+                    node.get_mut(&mut self.recs).criteria.extend(terms);
                 }
             }
             // With command-base:yamcs, a CommandContainer without a
@@ -883,7 +905,7 @@ impl<'a> Compiler<'a> {
             let entries = tc_entries(cc);
             if has_transform(be) {
                 // Its checks are in it.
-                self.node_edc.insert(node.addr(), None);
+                self.node_edc.insert(node.index(), None);
                 let m = self.next_id();
                 let mut inner = vec![Item::Mark(Mark { id: m })];
                 inner.extend(self.tc_items(
@@ -899,7 +921,7 @@ impl<'a> Compiler<'a> {
                 let wrapped = self
                     .wrap_transform(be, inner, m, &where_, path, &nkey, true)?;
                 prefix.extend(wrapped);
-                node.get_mut().items = prefix;
+                node.get_mut(&mut self.recs).items = prefix;
             } else {
                 let own = self.tc_items(
                     &entries,
@@ -912,10 +934,10 @@ impl<'a> Compiler<'a> {
                     &[],
                 )?;
                 prefix.extend(own);
-                node.get_mut().items = prefix;
+                node.get_mut(&mut self.recs).items = prefix;
                 // A size covers the whole command, base containers'
                 // entries too.
-                let all = node.all_items();
+                let all = node.all_items(&self.recs);
                 let pad = self.tc_size_pad(
                     be,
                     &all,
@@ -924,18 +946,18 @@ impl<'a> Compiler<'a> {
                     Some(&values),
                     path,
                 )?;
-                node.get_mut().items.extend(pad);
+                node.get_mut(&mut self.recs).items.extend(pad);
             }
         }
         self.assignment_criteria(node, assigned, &where_)?;
         self.place_assignments(node);
         self.check_rest(node, &where_)?;
-        check_tail(node, &where_)?;
-        check_aligned(&node.all_items(), &where_)?;
-        check_length(node, &where_)?;
-        if !node.get().abstract_ {
+        check_tail(node, &where_, &self.recs)?;
+        check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
+        check_length(node, &where_, &self.recs)?;
+        if !node.get(&self.recs).abstract_ {
             let checks = self.node_checks(node, &where_)?;
-            node.get_mut().checks = checks;
+            node.get_mut(&mut self.recs).checks = checks;
         }
         if let Some(b) = base {
             let pos = self.mcs.position(key).unwrap();
@@ -1014,28 +1036,34 @@ impl<'a> Compiler<'a> {
         assigned: Assigned,
         where_: &str,
     ) -> Result<()> {
-        let base = node.get().base.clone();
-        let before = base.map(|b| b.scope()).unwrap_or_default();
-        let after = node.scope();
+        let base = node.get(&self.recs).base.clone();
+        let before = base.map(|b| b.scope(&self.recs)).unwrap_or_default();
+        let after = node.scope(&self.recs);
         let mut a = Assign {
-            before: before.iter().map(|l| l.get().key.clone()).collect(),
-            rc: node.get().criteria.clone(),
+            before: before
+                .iter()
+                .map(|l| l.get(&self.recs).key.clone())
+                .collect(),
+            rc: node.get(&self.recs).criteria.clone(),
             ..Assign::default()
         };
         for (akey, name, value) in &assigned {
             for (scope, gate) in [(&before, true), (&after, false)] {
-                let Some(lc) =
-                    scope.iter().rev().find(|l| l.get().key == *akey).cloned()
+                let Some(lc) = scope
+                    .iter()
+                    .rev()
+                    .find(|l| l.get(&self.recs).key == *akey)
+                    .cloned()
                 else {
                     continue;
                 };
-                let c = assignment(lc, name, value, where_)?;
+                let c = assignment(lc, name, value, where_, &mut self.recs)?;
                 let out = if gate { &mut a.gate } else { &mut a.own };
                 out.insert(akey.clone(), c);
             }
         }
         a.assigned = assigned;
-        self.node_assign.insert(node.addr(), a);
+        self.node_assign.insert(node.index(), a);
         Ok(())
     }
 
@@ -1052,7 +1080,7 @@ impl<'a> Compiler<'a> {
     /// Whether it does.
     fn shared_assignment(&self, node: &Shared<Node>, akey: &str) -> bool {
         let value = |n: &Shared<Node>| {
-            self.node_assign.get(&n.addr()).and_then(|a| {
+            self.node_assign.get(&n.index()).and_then(|a| {
                 a.assigned
                     .iter()
                     .find(|(k, _, _)| k == akey)
@@ -1062,7 +1090,7 @@ impl<'a> Compiler<'a> {
         let Some(mine) = value(node) else {
             return false;
         };
-        super::mission::descendants(node)
+        super::mission::descendants(node, &self.recs)
             .iter()
             .all(|d| value(d).as_ref() == Some(&mine))
     }
@@ -1080,18 +1108,18 @@ impl<'a> Compiler<'a> {
     /// # Arguments
     ///
     /// * `node` - The meta-command's node.
-    pub fn place_assignments(&self, node: &Shared<Node>) {
-        let Some(a) = self.node_assign.get(&node.addr()) else {
+    pub fn place_assignments(&mut self, node: &Shared<Node>) {
+        let Some(a) = self.node_assign.get(&node.index()) else {
             return;
         };
-        let chain = node.chain();
-        let abstract_ = node.get().abstract_;
+        let chain = node.chain(&self.recs);
+        let abstract_ = node.get(&self.recs).abstract_;
         let mut gate = Vec::new();
         let mut own = Vec::new();
         for (akey, _, _) in &a.assigned {
             let top = chain.iter().find(|m| {
                 self.node_assign
-                    .get(&m.addr())
+                    .get(&m.index())
                     .is_some_and(|ma| ma.before.contains(akey))
                     && self.shared_assignment(m, akey)
             });
@@ -1106,7 +1134,7 @@ impl<'a> Compiler<'a> {
             }
         }
         gate.extend(a.rc.iter().cloned());
-        let mut n = node.get_mut();
+        let n = node.get_mut(&mut self.recs);
         n.criteria = gate;
         n.own_criteria = own;
     }
@@ -1160,7 +1188,8 @@ impl<'a> Compiler<'a> {
             let loc =
                 self.location(en.loc, start, path, values, where_, arg_key)?;
             let refuse = self.resolve.get("overlap") == "refuse";
-            let mut out = Self::next_seek(&mut items, loc, where_, refuse)?;
+            let mut out =
+                Self::next_seek(&mut items, loc, where_, refuse, &self.recs)?;
             let at_end = matches!(out.last(), Some(Item::EndSeek(_)));
             if at_end
                 && !matches!(
@@ -1219,7 +1248,7 @@ impl<'a> Compiler<'a> {
                             let got = self.mc_include(
                                 &owner, where_, values, stack, true,
                             )?;
-                            out.extend(measure(got, where_)?);
+                            out.extend(measure(got, where_, &mut self.recs)?);
                         } else {
                             let vt =
                                 self.mc_container_type(&owner, where_, stack)?;
@@ -1248,7 +1277,7 @@ impl<'a> Compiler<'a> {
                             let got = self.tc_include(
                                 &ckey, scope, where_, values, stack,
                             )?;
-                            out.extend(measure(got, where_)?);
+                            out.extend(measure(got, where_, &mut self.recs)?);
                         } else {
                             let inc = self.tc_containers.get(&ckey).unwrap().1;
                             if inc.base_container.is_some() {
@@ -1314,9 +1343,9 @@ impl<'a> Compiler<'a> {
             match cond {
                 None => items.extend(out),
                 Some(cond) => {
-                    for it in walk(&out, true) {
+                    for it in walk(&out, true, &self.recs) {
                         if let Item::Value(v) = it {
-                            v.local.get_mut().optional = true;
+                            v.local.get_mut(&mut self.recs).optional = true;
                         }
                     }
                     items.push(Item::Cond(Cond {
@@ -1327,7 +1356,7 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
-        Self::no_next(&items, where_)?;
+        Self::no_next(&items, where_, &self.recs)?;
         self.raw_segments(&mut items, segs, values)?;
         Ok(items)
     }
@@ -1416,7 +1445,7 @@ impl<'a> Compiler<'a> {
                     where_,
                     Some(&ak),
                 )?;
-                inner.extend(asserted(terms, qname(key)));
+                inner.extend(asserted(terms, qname(key), &self.recs));
             }
         }
         let (cpath, inc) = self.tc_containers.get(ckey).unwrap().clone();
@@ -1571,6 +1600,7 @@ impl<'a> Compiler<'a> {
             &values[start..],
             key,
             where_,
+            &mut self.recs,
         )?);
         let rc = cc
             .base_container
@@ -1589,7 +1619,7 @@ impl<'a> Compiler<'a> {
                 where_,
                 Some(&ak),
             )?;
-            inner.extend(asserted(terms, qname(key)));
+            inner.extend(asserted(terms, qname(key), &self.recs));
         }
         let entries = tc_entries(cc);
         let mid = values.len();
@@ -1601,6 +1631,7 @@ impl<'a> Compiler<'a> {
             &values[mid..],
             key,
             where_,
+            &mut self.recs,
         )?);
         let pad =
             self.tc_size_pad(be, &inner, m, where_, Some(values), &path)?;
@@ -1685,7 +1716,7 @@ impl<'a> Compiler<'a> {
         // mc_include starts with its Mark.
         let m = match items.first() {
             Some(Item::Mark(mk)) => mk.id,
-            Some(Item::Transform(t)) => t.get().start,
+            Some(Item::Transform(t)) => t.get(&self.recs).start,
             _ => unreachable!("a Mark or Transform first"),
         };
         let vt = self.aggregate_of(
@@ -1812,15 +1843,16 @@ impl<'a> Compiler<'a> {
 ///
 /// * `terms`     - The criteria, ANDed.
 /// * `container` - The container they restrict, for messages.
+/// * `recs`      - The records of the model.
 ///
 /// # Returns
 ///
 /// A Require that fixes the values, then one that checks the rest, each
 /// left out if it would have no criteria.
-fn asserted(terms: Vec<Term>, container: String) -> Vec<Item> {
+fn asserted(terms: Vec<Term>, container: String, recs: &Records) -> Vec<Item> {
     let fixes = |t: &Term| match t {
         Term::Criterion(c) => {
-            let c = c.get();
+            let c = c.get(recs);
             c.op == "==" && c.path.is_empty() && c.other.is_none()
         }
         _ => false,
@@ -1831,7 +1863,7 @@ fn asserted(terms: Vec<Term>, container: String) -> Vec<Item> {
         .into_iter()
         .filter(|(ts, _)| !ts.is_empty())
         .map(|(ts, fixes)| {
-            let text = and_text(&ts);
+            let text = and_text(&ts, recs);
             Item::Require(Require {
                 criteria: ts,
                 container: container.clone(),

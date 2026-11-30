@@ -12,7 +12,6 @@ use std::sync::Arc;
 use num_bigint::BigInt;
 use tcs_xtce::generated as x;
 
-use crate::cell::Frozen;
 use crate::dump::{Cx, Dict, Elem, Mut, Shared, ToTree, Tree};
 use crate::{shared_record, value_record};
 
@@ -112,7 +111,7 @@ impl Num {
 }
 
 impl ToTree for Num {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Num::Int(i) => i.tree(cx),
             Num::Float(x) => x.tree(cx),
@@ -143,7 +142,7 @@ pub enum Order {
 }
 
 impl ToTree for Order {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Order::Be => Tree::Str("be".into()),
             Order::Le => Tree::Str("le".into()),
@@ -217,7 +216,7 @@ pub enum Step {
 }
 
 impl ToTree for Step {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Step::Name(s) => s.tree(cx),
             Step::Index(i) => i.tree(cx),
@@ -254,7 +253,7 @@ pub enum PathStep {
 }
 
 impl ToTree for PathStep {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             PathStep::Field(s) => s.tree(cx),
             PathStep::Index(i) => i.tree(cx),
@@ -272,7 +271,7 @@ pub enum LookupList {
 }
 
 impl ToTree for LookupList {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             LookupList::Param(e) => e.tree(cx),
             LookupList::Arg(e) => e.tree(cx),
@@ -461,7 +460,7 @@ pub enum Count {
 }
 
 impl ToTree for Count {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Count::Int(i) => i.tree(cx),
             Count::Dyn(d) => d.tree(cx),
@@ -601,7 +600,7 @@ pub enum Encoding {
 }
 
 impl ToTree for Encoding {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Encoding::Int(e) => e.tree(cx),
             Encoding::Float(e) => e.tree(cx),
@@ -716,7 +715,7 @@ value_record!(Spline, "Spline", [points, order, extrapolate, orders]);
 
 /// Another value of the packet that a calibrator uses (a
 /// ParameterInstanceRefOperand).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ValueRef {
     /// Unbound, the XTCE reference.
     pub ref_: Elem<x::ParameterInstanceRefType>,
@@ -750,7 +749,7 @@ pub enum Expr {
 }
 
 impl ToTree for Expr {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Expr::Const(x) => {
                 Tree::List(vec![Tree::Str("const".into()), x.tree(cx)])
@@ -787,7 +786,7 @@ pub enum CalCase {
 }
 
 impl ToTree for CalCase {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             CalCase::Unbound(p, m, c) => {
                 Tree::List(vec![p.tree(cx), m.tree(cx), c.tree(cx)])
@@ -824,7 +823,7 @@ pub enum Calibrator {
 }
 
 impl ToTree for Calibrator {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Calibrator::Poly(c) => c.tree(cx),
             Calibrator::Spline(c) => c.tree(cx),
@@ -1067,7 +1066,7 @@ pub enum AlarmCriteria {
 }
 
 impl ToTree for AlarmCriteria {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             AlarmCriteria::Unbound(e) => e.tree(cx),
             AlarmCriteria::Bound(t) => t.tree(cx),
@@ -1110,7 +1109,7 @@ pub enum CustomAlarm {
 }
 
 impl ToTree for CustomAlarm {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             CustomAlarm::Unbound(h, e) => {
                 Tree::List(vec![h.tree(cx), e.tree(cx)])
@@ -1148,7 +1147,7 @@ pub enum AlarmContext {
 }
 
 impl ToTree for AlarmContext {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             AlarmContext::Unbound(e) => e.tree(cx),
             AlarmContext::Bound(t) => t.tree(cx),
@@ -1233,7 +1232,7 @@ pub enum Lit {
 }
 
 impl ToTree for Lit {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Lit::Int(i) => i.tree(cx),
             Lit::Float(x) => x.tree(cx),
@@ -1313,7 +1312,7 @@ pub enum Input {
 }
 
 impl ToTree for Input {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Input::Value(l, p, t) => Tree::List(vec![
                 Tree::Str("value".into()),
@@ -1354,7 +1353,7 @@ pub enum Term {
 }
 
 impl ToTree for Term {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Term::Criterion(t) => t.tree(cx),
             Term::Custom(t) => t.tree(cx),
@@ -1601,7 +1600,7 @@ pub enum Spec {
 }
 
 impl ToTree for Spec {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         let s = |t: &str| Tree::Str(t.into());
         Tree::List(match self {
             Spec::Crc(w, p, i, x, rd, rr) => vec![
@@ -1742,7 +1741,7 @@ pub enum Item {
 }
 
 impl ToTree for Item {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Item::Seek(i) => i.tree(cx),
             Item::Mark(i) => i.tree(cx),
@@ -1900,20 +1899,21 @@ pub fn ref_text(name: &str, steps: &[Step]) -> String {
 /// * `items` - The items.
 /// * `inner` - Whether to put the contents of each Transform after it; false
 ///             for finding where items are on the wire.
+/// * `recs`  - The records of the model.
 ///
 /// # Returns
 ///
 /// The items, with the contents of conditional blocks spliced in,
 /// recursively; each shares what the item it copies shares.
-pub fn walk(items: &[Item], inner: bool) -> Vec<Item> {
+pub fn walk(items: &[Item], inner: bool, recs: &Records) -> Vec<Item> {
     let mut out = Vec::new();
     for it in items {
         match it {
-            Item::Cond(c) => out.extend(walk(&c.items, inner)),
+            Item::Cond(c) => out.extend(walk(&c.items, inner, recs)),
             Item::Transform(t) => {
                 out.push(it.clone());
                 if inner {
-                    out.extend(walk(&t.get().items, inner));
+                    out.extend(walk(&t.get(recs).items, inner, recs));
                 }
             }
             _ => out.push(it.clone()),
@@ -1925,33 +1925,41 @@ pub fn walk(items: &[Item], inner: bool) -> Vec<Item> {
 impl Term {
     /// Gives the term as written, for messages.
     ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
     /// # Returns
     ///
     /// Its text.
-    pub fn text(&self) -> String {
+    pub fn text(&self, recs: &Records) -> String {
         match self {
-            Term::Criterion(t) => t.get().text.clone(),
-            Term::Custom(t) => t.get().text.clone(),
-            Term::AllOf(t) => t.get().text.clone(),
-            Term::AnyOf(t) => t.get().text.clone(),
+            Term::Criterion(t) => t.get(recs).text.clone(),
+            Term::Custom(t) => t.get(recs).text.clone(),
+            Term::AllOf(t) => t.get(recs).text.clone(),
+            Term::AnyOf(t) => t.get(recs).text.clone(),
         }
     }
 
     /// Finds the values the term reads.
     ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
     /// # Returns
     ///
     /// The Locals, in the term's order, repeats included.
-    pub fn locals(&self) -> Vec<Shared<Local>> {
+    pub fn locals(&self, recs: &Records) -> Vec<Shared<Local>> {
         match self {
             Term::Criterion(t) => {
-                let c = t.get();
+                let c = t.get(recs);
                 let mut out = vec![c.local.clone()];
                 out.extend(c.other.clone());
                 out
             }
             Term::Custom(t) => t
-                .get()
+                .get(recs)
                 .inputs
                 .iter()
                 .filter_map(|i| match i {
@@ -1959,12 +1967,18 @@ impl Term {
                     Input::Const(_) => None,
                 })
                 .collect(),
-            Term::AllOf(t) => {
-                t.get().terms.iter().flat_map(|x| x.locals()).collect()
-            }
-            Term::AnyOf(t) => {
-                t.get().terms.iter().flat_map(|x| x.locals()).collect()
-            }
+            Term::AllOf(t) => t
+                .get(recs)
+                .terms
+                .iter()
+                .flat_map(|x| x.locals(recs))
+                .collect(),
+            Term::AnyOf(t) => t
+                .get(recs)
+                .terms
+                .iter()
+                .flat_map(|x| x.locals(recs))
+                .collect(),
         }
     }
 }
@@ -1998,14 +2012,18 @@ impl Local {
 impl Shared<Node> {
     /// Lists this node and its bases.
     ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
     /// # Returns
     ///
     /// The nodes, the root of the inheritance first and this one last.
-    pub fn chain(&self) -> Vec<Shared<Node>> {
+    pub fn chain(&self, recs: &Records) -> Vec<Shared<Node>> {
         let mut out = vec![self.clone()];
-        let mut n = self.get().base.clone();
+        let mut n = self.get(recs).base.clone();
         while let Some(b) = n {
-            n = b.get().base.clone();
+            n = b.get(recs).base.clone();
             out.push(b);
         }
         out.reverse();
@@ -2014,40 +2032,52 @@ impl Shared<Node> {
 
     /// Lists the items of this node and its bases.
     ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
     /// # Returns
     ///
     /// The items, the root's first.
-    pub fn all_items(&self) -> Vec<Item> {
-        self.chain()
+    pub fn all_items(&self, recs: &Records) -> Vec<Item> {
+        self.chain(recs)
             .iter()
-            .flat_map(|n| n.get().items.clone())
+            .flat_map(|n| n.get(recs).items.clone())
             .collect()
     }
 
     /// Lists the criteria that hold for this node's packet.
     ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
     /// # Returns
     ///
     /// Those of its bases and its own, the root's first, then its
     /// own_criteria.
-    pub fn all_criteria(&self) -> Vec<Term> {
+    pub fn all_criteria(&self, recs: &Records) -> Vec<Term> {
         let mut out: Vec<Term> = self
-            .chain()
+            .chain(recs)
             .iter()
-            .flat_map(|n| n.get().criteria.clone())
+            .flat_map(|n| n.get(recs).criteria.clone())
             .collect();
-        out.extend(self.get().own_criteria.clone());
+        out.extend(self.get(recs).own_criteria.clone());
         out
     }
 
     /// Lists the values of this node and its bases, which what follows
     /// them may use.
     ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
     /// # Returns
     ///
     /// The Locals of their Values, in order.
-    pub fn scope(&self) -> Vec<Shared<Local>> {
-        walk(&self.all_items(), true)
+    pub fn scope(&self, recs: &Records) -> Vec<Shared<Local>> {
+        walk(&self.all_items(recs), true, recs)
             .into_iter()
             .filter_map(|i| match i {
                 Item::Value(v) => Some(v.local),
@@ -2145,17 +2175,18 @@ value_record!(
 ///
 /// # Arguments
 ///
-/// * `lp` - The streams in the loop, each fed by the next and the last by the
-///          first.
+/// * `lp`   - The streams in the loop, each fed by the next and the last by
+///            the first.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// The message, naming each stream, with `<-` for "is fed by".
-pub fn stream_loop(lp: &[Mut<Stream>]) -> String {
+pub fn stream_loop(lp: &[Mut<Stream>], recs: &Records) -> String {
     let names: Vec<String> = lp
         .iter()
         .chain(lp.first())
-        .map(|s| s.get().key.clone())
+        .map(|s| s.get(recs).key.clone())
         .collect();
     format!("streams feed one another in a loop: {}", names.join(" <- "))
 }
@@ -2164,7 +2195,8 @@ pub fn stream_loop(lp: &[Mut<Stream>]) -> String {
 ///
 /// # Arguments
 ///
-/// * `st` - The stream.
+/// * `st`   - The stream.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
@@ -2173,14 +2205,17 @@ pub fn stream_loop(lp: &[Mut<Stream>]) -> String {
 /// # Errors
 ///
 /// Cycle, if the streams feed one another in a loop.
-pub fn stream_chain(st: &Mut<Stream>) -> Result<Vec<Mut<Stream>>> {
+pub fn stream_chain(
+    st: &Mut<Stream>,
+    recs: &Records,
+) -> Result<Vec<Mut<Stream>>> {
     let mut out: Vec<Mut<Stream>> = Vec::new();
     let mut s = Some(st.clone());
     while let Some(x) = s {
         if let Some(i) = out.iter().position(|o| o.same(&x)) {
-            return Err(Error::Cycle(stream_loop(&out[i..])));
+            return Err(Error::Cycle(stream_loop(&out[i..], recs)));
         }
-        s = x.get().feeder.clone();
+        s = x.get(recs).feeder.clone();
         out.push(x);
     }
     Ok(out)
@@ -2201,7 +2236,7 @@ pub struct Kind {
 shared_record!(Kind, "Kind", [ident, root, members, max_bytes]);
 
 /// A mission's resolved model, which the code is generated from.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Mission {
     /// The mission's name: its last document's root SpaceSystem's.
     pub name: String,
@@ -2230,6 +2265,8 @@ pub struct Mission {
     pub streams: Vec<Mut<Stream>>,
     /// The hooks, in the order made.
     pub hooks: Vec<Shared<Hook>>,
+    /// The records that the model's handles are indices into.
+    pub recs: Records,
 }
 value_record!(
     Mission,
@@ -2240,119 +2277,92 @@ value_record!(
     ]
 );
 
-/// Frees what a mission's nodes share in cycles: a node and its children,
-/// a check and the transformed container it is computed after, and a
-/// value and the types bound to it. The model holds these as reference
-/// counts, which a cycle keeps from ever reaching zero, so a program that
-/// is done with a mission calls this to give the memory back. The nodes
-/// are emptied: nothing else may use them afterwards. A record borrowed
-/// elsewhere, or frozen and owned by another, is left as it is.
-///
-/// # Arguments
-///
-/// * `nodes`  - Every node of the mission.
-/// * `frozen` - What owns the mission's frozen records, if they are
-///              frozen; [`Frozen::none`] for a model that isn't.
-pub fn release(nodes: &[Shared<Node>], frozen: &mut Frozen) {
-    for n in nodes {
-        // Takes what the node holds out of it first, so that no borrow of
-        // it is held while the records it holds are changed.
-        let m = match n.edit(frozen) {
-            Some(mut m) => Node {
-                children: std::mem::take(&mut m.children),
-                base: m.base.take(),
-                items: std::mem::take(&mut m.items),
-                checks: std::mem::take(&mut m.checks),
-                fields: std::mem::take(&mut m.fields),
-                criteria: std::mem::take(&mut m.criteria),
-                own_criteria: std::mem::take(&mut m.own_criteria),
-                alarms: std::mem::take(&mut m.alarms),
-                algorithms: std::mem::take(&mut m.algorithms),
-                hooks: std::mem::take(&mut m.hooks),
-                fixed: std::mem::take(&mut m.fixed),
-                derived: std::mem::take(&mut m.derived),
-                ..Node::default()
-            },
-            None => continue,
-        };
-        for it in walk(&m.items, true) {
-            match it {
-                Item::Value(v) => free_local(&v.local, frozen),
-                Item::Transform(t) => {
-                    if let Some(mut t) = t.edit(frozen) {
-                        t.patches.clear();
-                        t.length = None;
-                    }
-                }
-                _ => {}
-            }
-        }
-        for c in &m.checks {
-            let local = match c.edit(frozen) {
-                Some(mut c) => {
-                    c.late = None;
-                    c.local.clone()
-                }
-                None => continue,
-            };
-            free_local(&local, frozen);
-        }
-        for (_, l) in &m.fields {
-            free_local(l, frozen);
-        }
-        for (_, l, _) in &m.alarms {
-            free_local(l, frozen);
-        }
-        for (l, _) in &m.fixed.0 {
-            free_local(l, frozen);
-        }
-        for (l, (c, _)) in &m.derived.0 {
-            free_local(l, frozen);
-            free_local(c, frozen);
-        }
-    }
+/// Every shared record of a model, each kind in a table of its own, which
+/// the records' handles ([`Shared`] and [`Mut`]) are indices into. The
+/// compiler adds to and changes the tables while it builds the model;
+/// once built they are only read, so a model may be shared between
+/// threads, and it holds no cycles of references: dropping the tables
+/// frees it.
+#[derive(Debug, Default)]
+pub struct Records {
+    /// The values a node's fields and items hold.
+    pub locals: Vec<Local>,
+    /// The containers, meta-commands and messages.
+    pub nodes: Vec<Node>,
+    /// The functions an application supplies.
+    pub hooks: Vec<Hook>,
+    /// The references to values that a dynamic size or input reads.
+    pub value_refs: Vec<ValueRef>,
+    /// The comparisons of criteria.
+    pub criteria: Vec<Criterion>,
+    /// The criteria that all must hold.
+    pub all_ofs: Vec<AllOf>,
+    /// The criteria of which one must hold.
+    pub any_ofs: Vec<AnyOf>,
+    /// The custom algorithms of criteria.
+    pub customs: Vec<Custom>,
+    /// The transformed containers.
+    pub transforms: Vec<Transform>,
+    /// The values read in segments.
+    pub segments: Vec<Segment>,
+    /// The checksums and other checks.
+    pub checks: Vec<Check>,
+    /// The streams.
+    pub streams: Vec<Stream>,
+    /// The dispatches over inheritance trees.
+    pub kinds: Vec<Kind>,
 }
 
-/// Takes a value's type away, and the types of the values that type is
-/// bound to, so that no cycle through them remains (see [`release`]).
-///
-/// # Arguments
-///
-/// * `l`      - The value.
-/// * `frozen` - What owns the mission's frozen records.
-fn free_local(l: &Shared<Local>, frozen: &mut Frozen) {
-    let vt = l.edit(frozen).and_then(|mut l| l.vtype.take());
-    if let Some(vt) = vt {
-        free_type(&vt, frozen);
-    }
+impl Records {
+    /// No records, for a model with none.
+    pub const EMPTY: Records = Records {
+        locals: Vec::new(),
+        nodes: Vec::new(),
+        hooks: Vec::new(),
+        value_refs: Vec::new(),
+        criteria: Vec::new(),
+        all_ofs: Vec::new(),
+        any_ofs: Vec::new(),
+        customs: Vec::new(),
+        transforms: Vec::new(),
+        segments: Vec::new(),
+        checks: Vec::new(),
+        streams: Vec::new(),
+        kinds: Vec::new(),
+    };
 }
 
-/// Takes the types away from the values a type is bound to (see
-/// [`release`]).
-///
-/// # Arguments
-///
-/// * `vt`     - The type.
-/// * `frozen` - What owns the mission's frozen records.
-fn free_type(vt: &VType, frozen: &mut Frozen) {
-    if let Some(d) = vt.dyn_size() {
-        if let Some(l) = &d.local {
-            free_local(l, frozen);
-        }
-    }
-    match &vt.enc {
-        Encoding::Aggregate(e) => {
-            if let Some(l) = &e.this {
-                free_local(l, frozen);
+/// Says which of [`Records`]' tables holds each kind of record.
+macro_rules! holds {
+    ($($t:ty => $f:ident),* $(,)?) => {
+        $(
+            impl crate::dump::Holds<$t> for Records {
+                #[inline]
+                fn records(&self) -> &Vec<$t> {
+                    &self.$f
+                }
+
+                #[inline]
+                fn records_mut(&mut self) -> &mut Vec<$t> {
+                    &mut self.$f
+                }
             }
-            for m in &e.members {
-                free_type(&m.vtype, frozen);
-            }
-        }
-        Encoding::Array(e) => free_type(&e.elem, frozen),
-        _ => {}
-    }
-    if let Some(o) = &vt.origin {
-        free_type(o, frozen);
-    }
+        )*
+    };
 }
+
+holds!(
+    Local => locals,
+    Node => nodes,
+    Hook => hooks,
+    ValueRef => value_refs,
+    Criterion => criteria,
+    AllOf => all_ofs,
+    AnyOf => any_ofs,
+    Custom => customs,
+    Transform => transforms,
+    Segment => segments,
+    Check => checks,
+    Stream => streams,
+    Kind => kinds,
+);

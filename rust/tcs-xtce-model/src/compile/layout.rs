@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use super::types::item_bits;
+use crate::model::Records;
 use crate::model::{
     unsupported, Count, Encoding, Item, Result, Span, Term, VType, Value,
 };
@@ -63,20 +64,21 @@ pub fn fixed_bits(vt: &VType) -> Option<i64> {
 ///
 /// # Arguments
 ///
-/// * `it` - The item.
+/// * `it`   - The item.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// Its bits: a Pad's, a Fixed's, a Segment's, a TailPad's, a
 /// Transform's, a TailSeek's 7, and 0 for those that take none.
-pub fn own_bits(it: &Item) -> i64 {
+pub fn own_bits(it: &Item, recs: &Records) -> i64 {
     match it {
         Item::Pad(p) => p.bits,
         Item::Fixed(f) => f.bits,
-        Item::Segment(s) => s.get().bits,
+        Item::Segment(s) => s.get(recs).bits,
         Item::TailPad(t) => t.bits,
         Item::TailSeek(_) => 7,
-        Item::Transform(t) => t.get().bits(),
+        Item::Transform(t) => t.get(recs).bits(),
         Item::Require(_)
         | Item::Verify(_)
         | Item::LengthEnd(_)
@@ -92,18 +94,23 @@ pub fn own_bits(it: &Item) -> i64 {
 ///
 /// * `items` - The items.
 /// * `start` - The id of the Mark they are measured from.
+/// * `recs`  - The records of the model.
 ///
 /// # Returns
 ///
 /// (position, furthest bit) after them, in bits from the Mark, or `None`
 /// when they depend on the data.
-pub fn static_end(items: &[Item], start: i64) -> Option<(i64, i64)> {
+pub fn static_end(
+    items: &[Item],
+    start: i64,
+    recs: &Records,
+) -> Option<(i64, i64)> {
     let (mut pos, mut extent) = (0i64, 0i64);
     let mut marks: HashMap<i64, i64> = HashMap::from([(start, 0)]);
     for it in items {
         match it {
             Item::Cond(_) | Item::TailSeek(_) => return None,
-            Item::Transform(t) if t.get().raw.is_none() => return None,
+            Item::Transform(t) if t.get(recs).raw.is_none() => return None,
             Item::Fill(f) => {
                 let Count::Int(size) = f.size else {
                     return None;
@@ -129,11 +136,11 @@ pub fn static_end(items: &[Item], start: i64) -> Option<(i64, i64)> {
                 let bits = if v.assembled != 0 {
                     0
                 } else {
-                    fixed_bits(&v.local.get().vt().clone())?
+                    fixed_bits(&v.local.get(recs).vt().clone())?
                 };
                 pos += bits;
             }
-            other => pos += own_bits(other),
+            other => pos += own_bits(other, recs),
         }
         extent = extent.max(pos);
     }
@@ -166,12 +173,13 @@ pub fn conds(it: &Item) -> Vec<Term> {
 ///
 /// * `items` - The items, as `walk(inner=false)` gives them.
 /// * `it`    - The value.
+/// * `recs`  - The records of the model.
 ///
 /// # Returns
 ///
 /// The bits of the entries after it, or `None` when it isn't among the
 /// items or they vary.
-pub fn tail_bits(items: &[Item], it: &Value) -> Option<i64> {
+pub fn tail_bits(items: &[Item], it: &Value, recs: &Records) -> Option<i64> {
     let i = items
         .iter()
         .position(|x| matches!(x, Item::Value(v) if v.local.same(&it.local)))?;
@@ -183,13 +191,13 @@ pub fn tail_bits(items: &[Item], it: &Value) -> Option<i64> {
             | Item::Verify(_)
             | Item::LengthEnd(_) => {}
             Item::Segment(_) | Item::Pad(_) | Item::Fixed(_) => {
-                bits += own_bits(x)
+                bits += own_bits(x, recs)
             }
-            Item::Value(v) if !v.local.get().optional => {
+            Item::Value(v) if !v.local.get(recs).optional => {
                 bits += if v.assembled != 0 {
                     0
                 } else {
-                    fixed_bits(&v.local.get().vt().clone())?
+                    fixed_bits(&v.local.get(recs).vt().clone())?
                 };
             }
             _ => return None,
@@ -313,12 +321,13 @@ pub fn alternatives(items: &[Item]) -> Vec<Alt> {
 /// # Arguments
 ///
 /// * `items` - Its items.
+/// * `recs`  - The records of the model.
 ///
 /// # Returns
 ///
 /// The most bits it may occupy, and encoding may use while transforming
 /// data.
-pub fn max_bits(items: &[Item]) -> i64 {
+pub fn max_bits(items: &[Item], recs: &Records) -> i64 {
     /// Where the walk is.
     struct State {
         /// The position.
@@ -334,7 +343,8 @@ pub fn max_bits(items: &[Item]) -> i64 {
     ///
     /// * `st`    - The state.
     /// * `items` - The items, as `alternatives` gives them.
-    fn run(st: &mut State, items: &[Alt]) {
+    /// * `recs`  - The records of the model.
+    fn run(st: &mut State, items: &[Alt], recs: &Records) {
         for a in items {
             let it = match a {
                 Alt::Branches(bs) => {
@@ -342,7 +352,7 @@ pub fn max_bits(items: &[Item]) -> i64 {
                     let mut ends = Vec::new();
                     for b in bs {
                         st.pos = start;
-                        run(st, b);
+                        run(st, b, recs);
                         ends.push(st.pos);
                     }
                     st.pos = ends.into_iter().max().unwrap_or(start);
@@ -351,7 +361,7 @@ pub fn max_bits(items: &[Item]) -> i64 {
                 Alt::One(it) => it,
             };
             if let Item::Transform(t) = it {
-                let t = t.get();
+                let t = t.get(recs);
                 st.extent = st.extent.max(st.pos + 8 * (t.cap + t.out_cap));
             }
             match it {
@@ -368,11 +378,11 @@ pub fn max_bits(items: &[Item]) -> i64 {
                     st.marks.insert(m.id, st.pos);
                 }
                 Item::Value(v) => {
-                    let vt = v.local.get().vt().clone();
+                    let vt = v.local.get(recs).vt().clone();
                     st.pos += if v.assembled != 0 { 0 } else { item_bits(&vt) };
                     st.extent = st.extent.max(st.pos + 8 * work_bytes(&vt));
                 }
-                other => st.pos += own_bits(other),
+                other => st.pos += own_bits(other, recs),
             }
             st.extent = st.extent.max(st.pos);
         }
@@ -382,7 +392,7 @@ pub fn max_bits(items: &[Item]) -> i64 {
         extent: 0,
         marks: HashMap::from([(0, 0)]),
     };
-    run(&mut st, &alternatives(items));
+    run(&mut st, &alternatives(items), recs);
     st.extent
 }
 
@@ -393,13 +403,18 @@ pub fn max_bits(items: &[Item]) -> i64 {
 ///
 /// * `items`  - A packet's items.
 /// * `where_` - What it is, for error messages.
+/// * `recs`   - The records of the model.
 ///
 /// # Errors
 ///
 /// Unsupported, if transformed data may not start on a byte boundary.
-pub fn check_aligned(items: &[Item], where_: &str) -> Result<()> {
+pub fn check_aligned(
+    items: &[Item],
+    where_: &str,
+    recs: &Records,
+) -> Result<()> {
     let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
-    walk_aligned(items, Some(0), &mut marks, where_)?;
+    walk_aligned(items, Some(0), &mut marks, where_, recs)?;
     Ok(())
 }
 
@@ -413,6 +428,7 @@ pub fn check_aligned(items: &[Item], where_: &str) -> Result<()> {
 ///              unknown.
 /// * `marks`  - Where each Mark is, the same way.
 /// * `where_` - What the packet is, for error messages.
+/// * `recs`   - The records of the model.
 ///
 /// # Returns
 ///
@@ -427,6 +443,7 @@ fn walk_aligned(
     mut pos: Option<i64>,
     marks: &mut HashMap<i64, Option<i64>>,
     where_: &str,
+    recs: &Records,
 ) -> Result<Option<i64>> {
     let m8 = |v: i64| v.rem_euclid(8);
     let (mut group, mut start) = (0i64, Some(0i64));
@@ -438,7 +455,7 @@ fn walk_aligned(
                     group = c.group;
                     start = pos;
                 }
-                let after = walk_aligned(&c.items, start, marks, where_)?;
+                let after = walk_aligned(&c.items, start, marks, where_, recs)?;
                 pos = if after == start { pos } else { None };
                 continue;
             }
@@ -446,7 +463,7 @@ fn walk_aligned(
         group = 0;
         match it {
             Item::Cond(c) => {
-                let after = walk_aligned(&c.items, pos, marks, where_)?;
+                let after = walk_aligned(&c.items, pos, marks, where_, recs)?;
                 pos = if after == pos { pos } else { None };
             }
             Item::Mark(m) => {
@@ -473,13 +490,13 @@ fn walk_aligned(
             }
             Item::Value(v) => {
                 if v.assembled == 0 {
-                    let l = v.local.get();
+                    let l = v.local.get(recs);
                     pos = advance(&l.vt(), pos, &l.name, where_)?;
                 }
             }
             Item::EndSeek(_) | Item::TailSeek(_) => pos = None,
             Item::Transform(t) => {
-                let t = t.get();
+                let t = t.get(recs);
                 if pos != Some(0) {
                     return unsupported(format!(
                         "{where_}: transformed data {} may not start on a \
@@ -487,10 +504,10 @@ fn walk_aligned(
                         t.name
                     ));
                 }
-                walk_aligned(&t.items, Some(0), marks, where_)?;
+                walk_aligned(&t.items, Some(0), marks, where_, recs)?;
                 pos = if t.raw.is_some() { Some(0) } else { None };
             }
-            other => pos = pos.map(|p| m8(p + own_bits(other))),
+            other => pos = pos.map(|p| m8(p + own_bits(other, recs))),
         }
     }
     Ok(pos)

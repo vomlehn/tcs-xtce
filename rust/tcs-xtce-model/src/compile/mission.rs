@@ -14,6 +14,7 @@ use super::layout::{max_bits, tree};
 use super::types::{is_rest, triggered_items};
 use super::{qname, Compiler};
 use crate::dump::{Dict, Shared};
+use crate::model::Records;
 use crate::model::{
     unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef, Algorithm,
     Count, CustomAlarm, DynSize, Encoding, Error, Expr, Hook, Input, Item,
@@ -82,17 +83,28 @@ fn add_hooks(
 ///
 /// # Arguments
 ///
-/// * `t` - The term.
+/// * `t`    - The term.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// The hooks of its Custom terms, in order.
-fn term_hooks(t: &Term) -> Vec<Shared<Hook>> {
+fn term_hooks(t: &Term, recs: &Records) -> Vec<Shared<Hook>> {
     match t {
-        Term::Custom(c) => vec![c.get().hook.clone()],
+        Term::Custom(c) => vec![c.get(recs).hook.clone()],
         Term::Criterion(_) => Vec::new(),
-        Term::AllOf(a) => a.get().terms.iter().flat_map(term_hooks).collect(),
-        Term::AnyOf(a) => a.get().terms.iter().flat_map(term_hooks).collect(),
+        Term::AllOf(a) => a
+            .get(recs)
+            .terms
+            .iter()
+            .flat_map(|x| term_hooks(x, recs))
+            .collect(),
+        Term::AnyOf(a) => a
+            .get(recs)
+            .terms
+            .iter()
+            .flat_map(|x| term_hooks(x, recs))
+            .collect(),
     }
 }
 
@@ -101,14 +113,15 @@ fn term_hooks(t: &Term) -> Vec<Shared<Hook>> {
 /// # Arguments
 ///
 /// * `terms` - The criteria.
+/// * `recs`  - The records of the model.
 ///
 /// # Returns
 ///
 /// Each hook they call, once, in the order they first call it.
-fn terms_hooks(terms: &[Term]) -> Vec<Shared<Hook>> {
+fn terms_hooks(terms: &[Term], recs: &Records) -> Vec<Shared<Hook>> {
     let mut out = Vec::new();
     for t in terms {
-        add_hooks(&mut out, term_hooks(t));
+        add_hooks(&mut out, term_hooks(t, recs));
     }
     out
 }
@@ -118,14 +131,18 @@ fn terms_hooks(terms: &[Term]) -> Vec<Shared<Hook>> {
 /// # Arguments
 ///
 /// * `checks` - The checks.
+/// * `recs`   - The records of the model.
 ///
 /// # Returns
 ///
 /// Each custom checksum's hook, once, in order.
-fn checks_hooks(checks: &[Shared<crate::model::Check>]) -> Vec<Shared<Hook>> {
+fn checks_hooks(
+    checks: &[Shared<crate::model::Check>],
+    recs: &Records,
+) -> Vec<Shared<Hook>> {
     let mut out = Vec::new();
     for c in checks {
-        if let Spec::Custom(h) = &c.get().spec {
+        if let Spec::Custom(h) = &c.get(recs).spec {
             add_hooks(&mut out, [h.clone()]);
         }
     }
@@ -194,20 +211,21 @@ fn span_dyns(s: &Option<crate::model::Span>) -> Vec<DynSize> {
 /// # Arguments
 ///
 /// * `items` - The entries of a container or meta-command.
+/// * `recs`  - The records of the model.
 ///
 /// # Returns
 ///
 /// Each hook they call, once: first those that criteria call, then
 /// custom checksums', then transforms'.
-fn items_hooks(items: &[Item]) -> Vec<Shared<Hook>> {
+fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
     let mut terms: Vec<Term> = items.iter().flat_map(conds).collect();
     let mut checks = Vec::new();
     let mut transforms: Vec<Shared<Hook>> = Vec::new();
-    for it in walk(items, true) {
+    for it in walk(items, true, recs) {
         let mut dyns: Vec<DynSize> = Vec::new();
         match &it {
             Item::Transform(t) => {
-                let t = t.get();
+                let t = t.get(recs);
                 transforms
                     .extend(t.decode.iter().chain(t.encode.iter()).cloned());
             }
@@ -220,7 +238,7 @@ fn items_hooks(items: &[Item]) -> Vec<Shared<Hook>> {
             Item::TailSeek(s) => dyns.extend(span_dyns(&s.span)),
             Item::Fill(f) => dyns.extend(count_dyn(&f.size)),
             Item::Value(v) => {
-                let vt = v.local.get().vt().clone();
+                let vt = v.local.get(recs).vt().clone();
                 for t in tree(&vt) {
                     dyns.extend(t.dyn_size().cloned());
                 }
@@ -245,8 +263,8 @@ fn items_hooks(items: &[Item]) -> Vec<Shared<Hook>> {
             }
         }
     }
-    let mut out = terms_hooks(&terms);
-    add_hooks(&mut out, checks_hooks(&checks));
+    let mut out = terms_hooks(&terms, recs);
+    add_hooks(&mut out, checks_hooks(&checks, recs));
     let mut unique: Vec<Shared<Hook>> = Vec::new();
     add_hooks(&mut unique, transforms);
     add_hooks(&mut out, unique);
@@ -259,22 +277,23 @@ fn items_hooks(items: &[Item]) -> Vec<Shared<Hook>> {
 /// # Arguments
 ///
 /// * `items` - The items to search, conditions included.
+/// * `recs`  - The records of the model.
 ///
 /// # Returns
 ///
 /// The Locals.
-fn chosen_locals(items: &[Item]) -> Vec<Shared<Local>> {
+fn chosen_locals(items: &[Item], recs: &Records) -> Vec<Shared<Local>> {
     let mut out = Vec::new();
     for it in items {
         if let Item::Cond(c) = it {
             if c.group != 0 {
-                for x in walk(&c.items, true) {
+                for x in walk(&c.items, true, recs) {
                     if let Item::Value(v) = x {
                         out.push(v.local);
                     }
                 }
             } else {
-                out.extend(chosen_locals(&c.items));
+                out.extend(chosen_locals(&c.items, recs));
             }
         }
     }
@@ -286,18 +305,20 @@ fn chosen_locals(items: &[Item]) -> Vec<Shared<Local>> {
 ///
 /// # Arguments
 ///
-/// * `n` - The packet, its `fixed` values already found.
+/// * `n`    - The packet, its `fixed` values already found.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// The values, in the order of the packet.
 fn derived_sizes(
     n: &Shared<Node>,
+    recs: &Records,
 ) -> Dict<Shared<Local>, (Shared<Local>, DynSize)> {
-    let all = n.all_items();
-    let items = walk(&all, true);
+    let all = n.all_items(recs);
+    let items = walk(&all, true, recs);
     let fixed: Vec<Shared<Local>> =
-        n.get().fixed.0.iter().map(|f| f.0.clone()).collect();
+        n.get(recs).fixed.0.iter().map(|f| f.0.clone()).collect();
     let mut uses: Vec<(Shared<Local>, Vec<Use>)> = Vec::new();
     let mut add = |lc: &Shared<Local>, u: Use| match uses
         .iter_mut()
@@ -316,15 +337,17 @@ fn derived_sizes(
     ///                always present.
     /// * `read`     - Whether it is a location's offset, which only reads the
     ///                value.
+    /// * `recs`     - The records of the model.
     fn dyn_uses(
         add: &mut dyn FnMut(&Shared<Local>, Use),
         d: &DynSize,
         consumer: Option<Shared<Local>>,
         read: bool,
+        recs: &Records,
     ) {
         if let Some(lk) = &d.lookup {
             for (crit, _) in lk {
-                for lc in crit.iter().flat_map(|c| c.locals()) {
+                for lc in crit.iter().flat_map(|c| c.locals(recs)) {
                     add(&lc, Use::Read);
                 }
             }
@@ -339,12 +362,12 @@ fn derived_sizes(
             }
         }
     }
-    let mut crits = n.all_criteria();
+    let mut crits = n.all_criteria(recs);
     for it in &all {
         crits.extend(conds(it));
     }
     for c in &crits {
-        for lc in c.locals() {
+        for lc in c.locals(recs) {
             add(&lc, Use::Read);
         }
     }
@@ -352,29 +375,29 @@ fn derived_sizes(
         match it {
             Item::Seek(s) => {
                 if let Count::Dyn(d) = &s.offset {
-                    dyn_uses(&mut add, d, None, true);
+                    dyn_uses(&mut add, d, None, true, recs);
                 }
                 for d in span_dyns(&s.span) {
-                    dyn_uses(&mut add, &d, None, true);
+                    dyn_uses(&mut add, &d, None, true, recs);
                 }
             }
             Item::TailSeek(s) => {
                 for d in span_dyns(&s.span) {
-                    dyn_uses(&mut add, &d, None, true);
+                    dyn_uses(&mut add, &d, None, true, recs);
                 }
             }
             Item::Value(v) => {
                 let lc = &v.local;
-                let vt = lc.get().vt().clone();
+                let vt = lc.get(recs).vt().clone();
                 for t in tree(&vt) {
                     let Some(d) = t.dyn_size() else { continue };
                     let top = Arc::ptr_eq(&t, &vt)
                         && (t.kind == "array" || t.kind == "binary")
                         && !is_rest(&t);
                     let consumer =
-                        (top && !lc.get().optional && !holds(&fixed, lc))
+                        (top && !lc.get(recs).optional && !holds(&fixed, lc))
                             .then(|| lc.clone());
-                    dyn_uses(&mut add, d, consumer, false);
+                    dyn_uses(&mut add, d, consumer, false, recs);
                 }
             }
             _ => {}
@@ -385,12 +408,12 @@ fn derived_sizes(
     for it in &items {
         let Item::Value(v) = it else { continue };
         let lc = &v.local;
-        let vt = lc.get().vt().clone();
+        let vt = lc.get(recs).vt().clone();
         // A wide one stays a field the application sets, which encoding
         // checks against what it sizes.
-        if lc.get().optional
+        if lc.get(recs).optional
             || holds(&fixed, lc)
-            || lc.get().computed()
+            || lc.get(recs).computed()
             || vt.kind != "int"
             || vt.calibrator.is_some()
             || vt.wide()
@@ -501,17 +524,21 @@ fn history(a: &Alarm) -> i64 {
 ///
 /// # Arguments
 ///
-/// * `n` - The node.
+/// * `n`    - The node.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// The children and their descendants, depth first, each child before
 /// its own descendants.
-pub(crate) fn descendants(n: &Shared<Node>) -> Vec<Shared<Node>> {
+pub(crate) fn descendants(
+    n: &Shared<Node>,
+    recs: &Records,
+) -> Vec<Shared<Node>> {
     let mut out = Vec::new();
-    for c in n.get().children.clone() {
+    for c in n.get(recs).children.clone() {
         out.push(c.clone());
-        out.extend(descendants(&c));
+        out.extend(descendants(&c, recs));
     }
     out
 }
@@ -552,7 +579,9 @@ impl Compiler<'_> {
         }
         // Compiling a derived command may move its bases' assignments.
         for n in self.order.clone() {
-            if n.get().kind == "tc" && n.get().error.is_none() {
+            if n.get(&self.recs).kind == "tc"
+                && n.get(&self.recs).error.is_none()
+            {
                 self.place_assignments(&n);
             }
         }
@@ -573,7 +602,7 @@ impl Compiler<'_> {
         let mut roots: Vec<String> = Vec::new();
         let mut derived: Vec<String> = Vec::new();
         for n in &self.order {
-            let n = n.get();
+            let n = n.get(&self.recs);
             // An abstract container that nothing derives from is only ever
             // included, where it is compiled with what surrounds it.
             if n.error.is_some()
@@ -629,13 +658,13 @@ impl Compiler<'_> {
         let mut ok: Vec<Shared<Node>> = self
             .order
             .iter()
-            .filter(|n| n.get().error.is_none())
+            .filter(|n| n.get(&self.recs).error.is_none())
             .cloned()
             .collect();
         let mut keyed: Vec<(bool, usize, Shared<Node>)> = ok
             .drain(..)
             .map(|n| {
-                let tc = n.get().kind != "tm";
+                let tc = n.get(&self.recs).kind != "tm";
                 (tc, pos(&n, self), n)
             })
             .collect();
@@ -643,40 +672,52 @@ impl Compiler<'_> {
         let ok: Vec<Shared<Node>> = keyed.into_iter().map(|k| k.2).collect();
         let mut names = Namer::with_reserved(RUNTIME_NAMES.iter().copied());
         for n in &ok {
-            if !n.get().abstract_ {
-                let (cn, ck) = (camel(&n.get().name), camel(&n.get().key));
-                n.get_mut().ident = names.take(&[&cn, &ck]);
+            if !n.get(&self.recs).abstract_ {
+                let (cn, ck) = (
+                    camel(&n.get(&self.recs).name),
+                    camel(&n.get(&self.recs).key),
+                );
+                n.get_mut(&mut self.recs).ident = names.take(&[&cn, &ck]);
             }
         }
         for st in &streams {
-            let key = st.get().key.clone();
+            let key = st.get(&self.recs).key.clone();
             let a = camel(last(&key)) + "Stream";
             let b = camel(&key) + "Stream";
-            st.get_mut().ident = names.take(&[&a, &b]);
+            st.get_mut(&mut self.recs).ident = names.take(&[&a, &b]);
         }
         let tree_roots: Vec<Shared<Node>> = ok
             .iter()
-            .filter(|n| n.get().base.is_none() && !n.get().children.is_empty())
+            .filter(|n| {
+                n.get(&self.recs).base.is_none()
+                    && !n.get(&self.recs).children.is_empty()
+            })
             .cloned()
             .collect();
         let mut kinds: Vec<Shared<Kind>> = Vec::new();
         for r in &tree_roots {
             let mut members = vec![r.clone()];
-            members.extend(descendants(r));
-            members.retain(|m| !m.get().abstract_);
+            members.extend(descendants(r, &self.recs));
+            members.retain(|m| !m.get(&self.recs).abstract_);
             if !members.is_empty() {
-                let a = camel(&r.get().name) + "Kind";
-                let b = camel(&r.get().key) + "Kind";
-                kinds.push(Shared::new(Kind {
-                    ident: names.take(&[&a, &b]),
-                    root: r.clone(),
-                    members,
-                    max_bytes: 0,
-                }));
+                let a = camel(&r.get(&self.recs).name) + "Kind";
+                let b = camel(&r.get(&self.recs).key) + "Kind";
+                kinds.push(Shared::new(
+                    &mut self.recs,
+                    Kind {
+                        ident: names.take(&[&a, &b]),
+                        root: r.clone(),
+                        members,
+                        max_bytes: 0,
+                    },
+                ));
             }
         }
-        let concrete: Vec<Shared<Node>> =
-            ok.iter().filter(|n| !n.get().abstract_).cloned().collect();
+        let concrete: Vec<Shared<Node>> = ok
+            .iter()
+            .filter(|n| !n.get(&self.recs).abstract_)
+            .cloned()
+            .collect();
         let mut used: Vec<Arc<VType>> = Vec::new();
         let mut aggregates: Vec<Arc<VType>> = Vec::new();
         let mut copies: Vec<Arc<VType>> = Vec::new();
@@ -685,7 +726,7 @@ impl Compiler<'_> {
             self.finish(n);
             self.bind_alarms(n)?;
             self.bind_algorithms(n)?;
-            for (_, _, a) in n.get().alarms.iter() {
+            for (_, _, a) in n.get(&self.recs).alarms.iter() {
                 if defs(a).iter().any(|d| def_stateful(d)) {
                     let h = history(a);
                     match monitored.iter_mut().find(|m| m.0 == a.key) {
@@ -694,9 +735,9 @@ impl Compiler<'_> {
                     }
                 }
             }
-            for it in walk(&n.all_items(), true) {
+            for it in walk(&n.all_items(&self.recs), true, &self.recs) {
                 let Item::Value(v) = it else { continue };
-                for vt in tree(&v.local.get().vt().clone()) {
+                for vt in tree(&v.local.get(&self.recs).vt().clone()) {
                     if vt.kind == "enum" {
                         add_type(&mut used, &vt);
                     } else if vt.kind == "aggregate" {
@@ -729,17 +770,17 @@ impl Compiler<'_> {
         }
         for k in &kinds {
             let m = k
-                .get()
+                .get(&self.recs)
                 .members
                 .iter()
-                .map(|m| m.get().max_bytes)
+                .map(|m| m.get(&self.recs).max_bytes)
                 .max()
                 .unwrap_or(0);
-            k.get_mut().max_bytes = m;
+            k.get_mut(&mut self.recs).max_bytes = m;
         }
         for st in &streams {
             let keys = {
-                let s = st.get();
+                let s = st.get(&self.recs);
                 if s.service.is_empty() {
                     vec![s.container.clone()]
                 } else {
@@ -748,25 +789,27 @@ impl Compiler<'_> {
             };
             let mut sizes: Vec<i64> = kinds
                 .iter()
-                .filter(|k| keys.contains(&k.get().root.get().key))
-                .map(|k| k.get().max_bytes)
+                .filter(|k| {
+                    keys.contains(&k.get(&self.recs).root.get(&self.recs).key)
+                })
+                .map(|k| k.get(&self.recs).max_bytes)
                 .collect();
             sizes.extend(
                 concrete
                     .iter()
-                    .filter(|n| keys.contains(&n.get().key))
-                    .map(|n| n.get().max_bytes),
+                    .filter(|n| keys.contains(&n.get(&self.recs).key))
+                    .map(|n| n.get(&self.recs).max_bytes),
             );
             let most =
                 sizes.into_iter().max().unwrap_or(self.max_field_bits / 8);
-            st.get_mut().max_bits = 8 * most;
+            st.get_mut(&mut self.recs).max_bits = 8 * most;
         }
         let mut mnames = Namer::default();
         let mut hnames = Namer::default();
         for h in &self.hook_order {
-            let name = h.get().name.clone();
+            let name = h.get(&self.recs).name.clone();
             let id = hnames.take(&[&snake(last(&name)), &snake(&name)]);
-            h.get_mut().ident = id;
+            h.get_mut(&mut self.recs).ident = id;
         }
         // The mission is named for its last document, which by convention
         // is its own: the documents it builds on come first.
@@ -791,6 +834,8 @@ impl Compiler<'_> {
             monitored,
             streams,
             hooks: self.hook_order.clone(),
+            // The model's records go with it: the compiler is done.
+            recs: std::mem::take(&mut self.recs),
         })
     }
 
@@ -806,9 +851,9 @@ impl Compiler<'_> {
         let has = |f: &Dict<Shared<Local>, Lit>, l: &Shared<Local>| {
             f.0.iter().any(|e| e.0.same(l))
         };
-        for c in n.all_criteria() {
+        for c in n.all_criteria(&self.recs) {
             if let Term::Criterion(c) = c {
-                let c = c.get();
+                let c = c.get(&self.recs);
                 let fixes =
                     c.op == "==" && c.path.is_empty() && c.other.is_none();
                 if fixes && !has(&fixed, &c.local) {
@@ -818,13 +863,14 @@ impl Compiler<'_> {
         }
         // An included meta-command's argument assignments, unless inside a
         // Cond (which walk would splice in).
-        for it in n.all_items() {
+        for it in n.all_items(&self.recs) {
             if let Item::Require(r) = it {
                 if r.fixes {
                     for c in &r.criteria {
                         if let Term::Criterion(c) = c {
-                            let c = c.get();
-                            if !has(&fixed, &c.local) && !c.local.get().optional
+                            let c = c.get(&self.recs);
+                            if !has(&fixed, &c.local)
+                                && !c.local.get(&self.recs).optional
                             {
                                 fixed.0.push((
                                     c.local.clone(),
@@ -836,13 +882,13 @@ impl Compiler<'_> {
                 }
             }
         }
-        n.get_mut().fixed = fixed;
-        let derived = derived_sizes(n);
-        n.get_mut().derived = derived;
-        let all = n.all_items();
+        n.get_mut(&mut self.recs).fixed = fixed;
+        let derived = derived_sizes(n, &self.recs);
+        n.get_mut(&mut self.recs).derived = derived;
+        let all = n.all_items(&self.recs);
         let values: Vec<Shared<Local>> = {
-            let nb = n.get();
-            walk(&all, true)
+            let nb = n.get(&self.recs);
+            walk(&all, true, &self.recs)
                 .into_iter()
                 .filter_map(|it| match it {
                     Item::Value(v) => Some(v.local),
@@ -850,21 +896,22 @@ impl Compiler<'_> {
                 })
                 .filter(|lc| {
                     !nb.fixed.0.iter().any(|e| e.0.same(lc))
-                        && !lc.get().computed()
+                        && !lc.get(&self.recs).computed()
                         && !nb.derived.0.iter().any(|e| e.0.same(lc))
                 })
                 .collect()
         };
         // The values an IndirectParameterRefEntry can select are named
         // last, so the packet's own keep their names.
-        let chosen = chosen_locals(&all);
+        let chosen = chosen_locals(&all, &self.recs);
         let mut names = Namer::default();
         let mut idents: Vec<(Shared<Local>, String)> = Vec::new();
         let mut name_them =
             |pick: bool, idents: &mut Vec<(Shared<Local>, String)>| {
                 for lc in &values {
                     if holds(&chosen, lc) == pick {
-                        let id = names.take(&[&snake(&lc.get().name)]);
+                        let id =
+                            names.take(&[&snake(&lc.get(&self.recs).name)]);
                         match idents.iter_mut().find(|e| e.0.same(lc)) {
                             Some(e) => e.1 = id,
                             None => idents.push((lc.clone(), id)),
@@ -882,23 +929,24 @@ impl Compiler<'_> {
                 (id, lc.clone())
             })
             .collect();
-        n.get_mut().fields = fields;
+        n.get_mut(&mut self.recs).fields = fields;
         // A late check puts the container's bytes after the packet's, and
         // what the transform makes of them after those.
         let late: i64 = n
-            .get()
+            .get(&self.recs)
             .checks
             .iter()
-            .filter_map(|c| c.get().late.clone())
-            .map(|t| t.get().cap + t.get().out_cap)
+            .filter_map(|c| c.get(&self.recs).late.clone())
+            .map(|t| t.get(&self.recs).cap + t.get(&self.recs).out_cap)
             .max()
             .unwrap_or(0);
-        n.get_mut().max_bytes = (max_bits(&all) + 7).div_euclid(8) + late;
-        let mut hooks = terms_hooks(&n.all_criteria());
-        let mut more = items_hooks(&all);
-        more.extend(checks_hooks(&n.get().checks));
+        n.get_mut(&mut self.recs).max_bytes =
+            (max_bits(&all, &self.recs) + 7).div_euclid(8) + late;
+        let mut hooks = terms_hooks(&n.all_criteria(&self.recs), &self.recs);
+        let mut more = items_hooks(&all, &self.recs);
+        more.extend(checks_hooks(&n.get(&self.recs).checks, &self.recs));
         add_hooks(&mut hooks, more);
-        n.get_mut().hooks = hooks;
+        n.get_mut(&mut self.recs).hooks = hooks;
     }
 
     /// Adds the alarms of a packet's fields to its `alarms`, their
@@ -914,35 +962,41 @@ impl Compiler<'_> {
     ///
     /// Cycle, if compiling a criterion finds a loop.
     fn bind_alarms(&mut self, n: &Shared<Node>) -> Result<()> {
-        let field_list: Vec<(String, Shared<Local>)> = n.get().fields.clone();
+        let field_list: Vec<(String, Shared<Local>)> =
+            n.get(&self.recs).fields.clone();
         let mut known: Vec<Shared<Local>> =
             field_list.iter().map(|f| f.1.clone()).collect();
-        known.extend(n.get().fixed.0.iter().map(|f| f.0.clone()));
-        let scope = n.scope();
-        let nkey = n.get().key.clone();
+        known.extend(n.get(&self.recs).fixed.0.iter().map(|f| f.0.clone()));
+        let scope = n.scope(&self.recs);
+        let nkey = n.get(&self.recs).key.clone();
         // A value its inheritance fixes has an alarm too, of that value.
         let mut names =
             Namer::with_reserved(field_list.iter().map(|f| f.0.as_str()));
         let mut all = field_list.clone();
-        let fixed_locals: Vec<Shared<Local>> =
-            n.get().fixed.0.iter().map(|f| f.0.clone()).collect();
+        let fixed_locals: Vec<Shared<Local>> = n
+            .get(&self.recs)
+            .fixed
+            .0
+            .iter()
+            .map(|f| f.0.clone())
+            .collect();
         for lc in fixed_locals {
-            let kind = lc.get().vt().clone().kind.clone();
+            let kind = lc.get(&self.recs).vt().clone().kind.clone();
             if matches!(kind.as_str(), "int" | "float" | "enum" | "bool") {
-                let id = names.take(&[&snake(&lc.get().name)]);
+                let id = names.take(&[&snake(&lc.get(&self.recs).name)]);
                 all.push((id, lc));
             }
         }
         for (name, lc) in all {
-            let vt = lc.get().vt().clone();
-            let lname = lc.get().name.clone();
+            let vt = lc.get(&self.recs).vt().clone();
+            let lname = lc.get(&self.recs).name.clone();
             let target = match &vt.enc {
                 Encoding::Array(e) => e.elem.clone(),
                 _ => vt.clone(),
             };
             if target.kind == "array" || target.kind == "aggregate" {
                 if tree(&target).iter().any(|t| t.alarm.is_some()) {
-                    n.get_mut().alarm_notes.push(format!(
+                    n.get_mut(&mut self.recs).alarm_notes.push(format!(
                         "{nkey}: the alarms inside {lname} are not evaluated"
                     ));
                 }
@@ -952,14 +1006,14 @@ impl Compiler<'_> {
                 continue;
             };
             if !a.note.is_empty() {
-                n.get_mut()
+                n.get_mut(&mut self.recs)
                     .alarm_notes
                     .push(format!("{nkey}: alarm of {lname}: {}", a.note));
                 continue;
             }
             let where_ = format!("{nkey}: alarm of {lname}");
             if vt.kind == "array" && history(&a) != 0 {
-                n.get_mut()
+                n.get_mut(&mut self.recs)
                     .alarm_notes
                     .push(format!("{where_}: change ranges on an array"));
                 continue;
@@ -991,12 +1045,16 @@ impl Compiler<'_> {
                     default,
                     contexts,
                     note: String::new(),
-                    key: lc.get().key.clone(),
+                    key: lc.get(&self.recs).key.clone(),
                 })
             })();
             match bound {
-                Ok(b) => n.get_mut().alarms.push((name, lc.clone(), b)),
-                Err(Error::Unsupported(m)) => n.get_mut().alarm_notes.push(m),
+                Ok(b) => {
+                    n.get_mut(&mut self.recs).alarms.push((name, lc.clone(), b))
+                }
+                Err(Error::Unsupported(m)) => {
+                    n.get_mut(&mut self.recs).alarm_notes.push(m)
+                }
                 Err(e) => return Err(e),
             }
         }
@@ -1030,11 +1088,11 @@ impl Compiler<'_> {
     ) -> Result<Vec<Term>> {
         let ts = self.match_(mc, &a.path, scope, where_, None)?;
         for t in &ts {
-            for x in t.locals() {
+            for x in t.locals(&self.recs) {
                 if !holds(known, &x) {
                     return unsupported(format!(
                         "{where_}: criteria on {}, which the packet computes",
-                        x.get().name
+                        x.get(&self.recs).name
                     ));
                 }
             }
@@ -1084,7 +1142,7 @@ impl Compiler<'_> {
                     if !holds(known, &x) {
                         return unsupported(format!(
                             "{where_}: input {}, which the packet computes",
-                            x.get().name
+                            x.get(&self.recs).name
                         ));
                     }
                 }
@@ -1180,15 +1238,24 @@ impl Compiler<'_> {
     ///
     /// Cycle, if compiling an expression finds a loop.
     fn bind_algorithms(&mut self, n: &Shared<Node>) -> Result<()> {
-        let scope = n.scope();
-        let mut known: Vec<Shared<Local>> =
-            n.get().fields.iter().map(|f| f.1.clone()).collect();
-        known.extend(n.get().fixed.0.iter().map(|f| f.0.clone()));
-        let keys: Vec<String> =
-            scope.iter().map(|l| l.get().key.clone()).collect();
-        let chain: Vec<String> =
-            n.chain().iter().map(|x| x.get().key.clone()).collect();
-        let nkey = n.get().key.clone();
+        let scope = n.scope(&self.recs);
+        let mut known: Vec<Shared<Local>> = n
+            .get(&self.recs)
+            .fields
+            .iter()
+            .map(|f| f.1.clone())
+            .collect();
+        known.extend(n.get(&self.recs).fixed.0.iter().map(|f| f.0.clone()));
+        let keys: Vec<String> = scope
+            .iter()
+            .map(|l| l.get(&self.recs).key.clone())
+            .collect();
+        let chain: Vec<String> = n
+            .chain(&self.recs)
+            .iter()
+            .map(|x| x.get(&self.recs).key.clone())
+            .collect();
+        let nkey = n.get(&self.recs).key.clone();
         let mut names = Namer::default();
         let algs: Vec<(super::Key, (super::Key, &x::AlgorithmSetChoice))> =
             self.algorithms
@@ -1265,7 +1332,7 @@ impl Compiler<'_> {
             match got {
                 Ok((out, expr)) => {
                     let name = names.take(&[&snake(last(&out)), &snake(&out)]);
-                    n.get_mut().algorithms.push(Algorithm {
+                    n.get_mut(&mut self.recs).algorithms.push(Algorithm {
                         key: out,
                         name,
                         expr: Some(expr),
@@ -1275,7 +1342,7 @@ impl Compiler<'_> {
                     });
                 }
                 Err(Error::Unsupported(e)) => {
-                    n.get_mut().algorithm_notes.push(e)
+                    n.get_mut(&mut self.recs).algorithm_notes.push(e)
                 }
                 Err(e) => return Err(e),
             }
@@ -1325,7 +1392,7 @@ impl Compiler<'_> {
                 if !holds(known, &x) {
                     return unsupported(format!(
                         "{where_}: input {} is computed by the packet",
-                        x.get().name
+                        x.get(&self.recs).name
                     ));
                 }
             }
@@ -1351,7 +1418,7 @@ impl Compiler<'_> {
         let (inputs, outs) = match got {
             Ok(g) => g,
             Err(Error::Unsupported(e)) => {
-                n.get_mut().algorithm_notes.push(e);
+                n.get_mut(&mut self.recs).algorithm_notes.push(e);
                 return Ok(());
             }
             Err(e) => return Err(e),
@@ -1359,7 +1426,7 @@ impl Compiler<'_> {
         let hook = self.hook("algorithm", &qname(key), outs.len() as i64);
         for (i, out) in outs.into_iter().enumerate() {
             let name = names.take(&[&snake(last(&out)), &snake(&out)]);
-            n.get_mut().algorithms.push(Algorithm {
+            n.get_mut(&mut self.recs).algorithms.push(Algorithm {
                 key: out,
                 name,
                 expr: None,
@@ -1389,7 +1456,7 @@ impl Compiler<'_> {
     /// Unsupported, if it uses the output's own earlier value, or an input
     /// the packet computes, isn't a number, or is raw but calibrated.
     fn bind_inputs(
-        &self,
+        &mut self,
         e: &Expr,
         scope: &[Shared<Local>],
         known: &[Shared<Local>],
@@ -1408,7 +1475,8 @@ impl Compiler<'_> {
                 Ok(Expr::Op(op.clone(), out))
             }
             Expr::Value(r) => {
-                let r = r.get();
+                // A copy, as binding it adds to the model.
+                let r = r.get(&self.recs).clone();
                 let xr = XRef::param(&r.ref_.value);
                 let (local, member, vt, name) =
                     self.value_ref(&xr, &r.path, scope, where_, None)?;
@@ -1433,13 +1501,16 @@ impl Compiler<'_> {
                         "{where_}: the raw value of calibrated {name}"
                     ));
                 }
-                Ok(Expr::Value(Shared::new(ValueRef {
-                    ref_: r.ref_.clone(),
-                    path: r.path.clone(),
-                    local: Some(local),
-                    member,
-                    vtype: Some(vt),
-                })))
+                Ok(Expr::Value(Shared::new(
+                    &mut self.recs,
+                    ValueRef {
+                        ref_: r.ref_.clone(),
+                        path: r.path.clone(),
+                        local: Some(local),
+                        member,
+                        vtype: Some(vt),
+                    },
+                )))
             }
         }
     }

@@ -15,6 +15,7 @@ use super::layout::{check_aligned, fixed_bits, max_bits, span_of, static_end};
 use super::types::{dyn_units, int_bounds, is_rest, IntValue, IntValueRef};
 use super::{qname, Bin, Compiler, Included};
 use crate::dump::{Mut, Shared};
+use crate::model::Records;
 use crate::model::{
     unsupported, walk, AggregateEnc, AnyOf, BinaryEnc, Cond, Count, Criterion,
     DynSize, Encoding, EndSeek, Error, Fill, IntEnc, Item, Key, LengthEnd,
@@ -331,10 +332,11 @@ impl<'a> Compiler<'a> {
     ) -> Result<Vec<Item>> {
         let (be, path) = self.sized(key);
         if !self.derived_keys().contains(key) {
-            let all = node.all_items();
+            let all = node.all_items(&self.recs);
             return self.size_pad(be, &all, 0, where_, Some(scope), &path);
         }
-        if !node.get().abstract_ && be.is_some_and(|b| b.size_in_bits.is_some())
+        if !node.get(&self.recs).abstract_
+            && be.is_some_and(|b| b.size_in_bits.is_some())
         {
             return unsupported(format!(
                 "{where_}: a SizeInBits on a concrete container that others \
@@ -410,7 +412,8 @@ impl<'a> Compiler<'a> {
                 None,
             )?;
             let refuse = self.resolve.get("overlap") == "refuse";
-            let mut out = Self::next_seek(&mut items, loc, &where_, refuse)?;
+            let mut out =
+                Self::next_seek(&mut items, loc, &where_, refuse, &self.recs)?;
             match ch {
                 E::ParameterSegmentRefEntry(_)
                 | E::ContainerSegmentRefEntry(_)
@@ -519,9 +522,9 @@ impl<'a> Compiler<'a> {
             match cond {
                 None => items.extend(out),
                 Some(cond) => {
-                    for it in walk(&out, true) {
+                    for it in walk(&out, true, &self.recs) {
                         if let Item::Value(v) = it {
-                            v.local.get_mut().optional = true;
+                            v.local.get_mut(&mut self.recs).optional = true;
                         }
                     }
                     items.push(Item::Cond(Cond {
@@ -532,7 +535,7 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
-        Self::no_next(&items, &where_)?;
+        Self::no_next(&items, &where_, &self.recs)?;
         self.raw_segments(&mut items, segs, scope)?;
         Ok(items)
     }
@@ -626,7 +629,7 @@ impl<'a> Compiler<'a> {
                     None,
                 )?;
                 let text: Vec<String> =
-                    terms.iter().map(|t| t.text()).collect();
+                    terms.iter().map(|t| t.text(&self.recs)).collect();
                 inner.push(Item::Require(Require {
                     criteria: terms,
                     container: qname(&kkey),
@@ -648,7 +651,7 @@ impl<'a> Compiler<'a> {
             &qname(&ckey),
             false,
         )?;
-        out.extend(measure(wrapped, where_)?);
+        out.extend(measure(wrapped, where_, &mut self.recs)?);
         if !edc_items(be).is_empty() && !has_transform(be) {
             let end = self.next_id();
             out.push(Item::Mark(Mark { id: end }));
@@ -888,23 +891,29 @@ impl<'a> Compiler<'a> {
                 Some(i) => i,
                 None => {
                     let local = self.param_local(pref, path)?;
-                    local.get_mut().length = None;
-                    let total = fixed_bits(&local.get().vt().clone());
+                    local.get_mut(&mut self.recs).length = None;
+                    let total = fixed_bits(&local.get(&self.recs).vt().clone());
                     segs.groups.push((r.clone(), local, total, Vec::new()));
                     segs.groups.len() - 1
                 }
             };
             let (local, total) = (segs.groups[gi].1.clone(), segs.groups[gi].2);
-            let seg = Mut::new(Segment {
-                local: local.clone(),
-                bits,
-                total: total.unwrap_or(0),
-                shift: 0,
-                first: false,
-            });
+            let seg = Mut::new(
+                &mut self.recs,
+                Segment {
+                    local: local.clone(),
+                    bits,
+                    total: total.unwrap_or(0),
+                    shift: 0,
+                    first: false,
+                },
+            );
             segs.groups[gi].3.push((seg.clone(), order, k));
-            let got: i64 =
-                segs.groups[gi].3.iter().map(|s| s.0.get().bits).sum();
+            let got: i64 = segs.groups[gi]
+                .3
+                .iter()
+                .map(|s| s.0.get(&self.recs).bits)
+                .sum();
             if let Some(total) = total.filter(|t| *t <= 64 && got >= *t) {
                 if got > total {
                     return unsupported(format!(
@@ -913,7 +922,7 @@ impl<'a> Compiler<'a> {
                     ));
                 }
                 let parts = segs.groups.remove(gi).3;
-                assemble(&parts, where_, &r)?;
+                assemble(&parts, where_, &r, &mut self.recs)?;
                 scope.push(local.clone());
                 return Ok(vec![
                     Item::Segment(seg),
@@ -1014,7 +1023,7 @@ impl<'a> Compiler<'a> {
     ) -> Result<()> {
         for (r, _, _, parts) in segs.groups {
             for (seg, _, k) in parts {
-                let bits = seg.get().bits;
+                let bits = seg.get(&self.recs).bits;
                 let lc = self.raw_segment(&r, k, bits, "")?;
                 let i = items
                     .iter()
@@ -1134,27 +1143,30 @@ impl<'a> Compiler<'a> {
                 terms[0].clone()
             } else {
                 let text: Vec<String> =
-                    terms.iter().map(|t| t.text()).collect();
-                Term::AnyOf(Shared::new(AnyOf {
-                    terms,
-                    text: text.join(" or "),
-                }))
+                    terms.iter().map(|t| t.text(&self.recs)).collect();
+                Term::AnyOf(Shared::new(
+                    &mut self.recs,
+                    AnyOf {
+                        terms,
+                        text: text.join(" or "),
+                    },
+                ))
             };
             crits.push(crit.clone());
             let tried: Result<Shared<Local>> = (|| {
                 let lc = self.param_local(&qname(key), &[])?;
                 let lc = self.bind(lc, &before, where_, arg_key)?;
-                if lc.get().computed() {
+                if lc.get(&self.recs).computed() {
                     return unsupported(format!(
                         "{where_}: an IndirectParameterRefEntry selects length \
                          field {}",
-                        lc.get().name
+                        lc.get(&self.recs).name
                     ));
                 }
-                if is_rest(&lc.get().vt().clone()) {
+                if is_rest(&lc.get(&self.recs).vt().clone()) {
                     return unsupported(format!(
                         "{} takes the rest of the packet",
-                        lc.get().name
+                        lc.get(&self.recs).name
                     ));
                 }
                 Ok(lc)
@@ -1195,7 +1207,7 @@ impl<'a> Compiler<'a> {
                 }
                 Err(e) => return Err(e),
             };
-            lc.get_mut().optional = true;
+            lc.get_mut(&mut self.recs).optional = true;
             out.push(Item::Cond(Cond {
                 criteria: vec![crit],
                 items: vec![Item::Value(Value {
@@ -1250,10 +1262,13 @@ impl<'a> Compiler<'a> {
         out.insert(
             0,
             Item::Require(Require {
-                criteria: vec![Term::AnyOf(Shared::new(AnyOf {
-                    terms: crits,
-                    text: format!("not {pkey} {why}"),
-                }))],
+                criteria: vec![Term::AnyOf(Shared::new(
+                    &mut self.recs,
+                    AnyOf {
+                        terms: crits,
+                        text: format!("not {pkey} {why}"),
+                    },
+                ))],
                 container: where_.into(),
                 text: format!("{pkey} {why}"),
                 fixes: false,
@@ -1429,7 +1444,7 @@ impl<'a> Compiler<'a> {
     ) -> Result<(Item, Vec<Item>)> {
         let mut span = None;
         if let Some(l) = &local {
-            let vt = l.get().vt().clone();
+            let vt = l.get(&self.recs).vt().clone();
             let rest = is_rest(&vt);
             let fb = if rest { Some(0) } else { fixed_bits(&vt) };
             if fb.is_none() {
@@ -1439,7 +1454,7 @@ impl<'a> Compiler<'a> {
                 return unsupported(format!(
                     "{where_}: a location from the container's end for {}, \
                      whose size varies",
-                    l.get().name
+                    l.get(&self.recs).name
                 ));
             }
             bits = fb.unwrap_or(0);
@@ -1614,7 +1629,7 @@ impl<'a> Compiler<'a> {
                 "{where_}: container size {size} is negative"
             ));
         }
-        let Some((pos, extent)) = static_end(items, start) else {
+        let Some((pos, extent)) = static_end(items, start, &self.recs) else {
             // Where the entries end varies: pad up to the size at run time.
             if scope.is_none() {
                 return unsupported(format!(
@@ -1769,7 +1784,7 @@ impl<'a> Compiler<'a> {
             raw: Some(size / 8),
             decode,
             encode,
-            cap: (max_bits(items) + 7).div_euclid(8),
+            cap: (max_bits(items, &self.recs) + 7).div_euclid(8),
             time: false,
             sized: false,
         }))
@@ -1807,17 +1822,20 @@ impl<'a> Compiler<'a> {
         transform: Option<XformEnc>,
         doc: &str,
     ) -> Result<Arc<VType>> {
-        let this = Shared::new(Local {
-            id: 0,
-            name: name.into(),
-            key: key.into(),
-            vtype: None,
-            optional: false,
-            length: None,
-            measures: false,
-            checksum: false,
-            initial: None,
-        });
+        let this = Shared::new(
+            &mut self.recs,
+            Local {
+                id: 0,
+                name: name.into(),
+                key: key.into(),
+                vtype: None,
+                optional: false,
+                length: None,
+                measures: false,
+                checksum: false,
+                initial: None,
+            },
+        );
         // The member of each value so far, by its Local's address, in order.
         let mut idents: Vec<(usize, Member)> = Vec::new();
         let mut checks: Vec<Require> = Vec::new();
@@ -1842,9 +1860,9 @@ impl<'a> Compiler<'a> {
                                 "{what} has criteria on values outside it"
                             ));
                         };
-                        let cr = cr.get();
+                        let cr = cr.get(&self.recs);
                         let mem =
-                            idents.iter().find(|i| i.0 == cr.local.addr());
+                            idents.iter().find(|i| i.0 == cr.local.index());
                         let (Some((_, mem)), None) = (mem, &cr.other) else {
                             return unsupported(format!(
                                 "{what} has criteria on values outside it"
@@ -1852,7 +1870,7 @@ impl<'a> Compiler<'a> {
                         };
                         let mut p = vec![PathStep::Field(mem.ident.clone())];
                         p.extend(cr.path.iter().cloned());
-                        crit.push(Term::Criterion(Shared::new(Criterion {
+                        let new = Criterion {
                             local: this.clone(),
                             op: cr.op.clone(),
                             value: cr.value.clone(),
@@ -1866,7 +1884,9 @@ impl<'a> Compiler<'a> {
                             other: None,
                             other_path: Vec::new(),
                             other_target: None,
-                        })));
+                        };
+                        let new = Shared::new(&mut self.recs, new);
+                        crit.push(Term::Criterion(new));
                     }
                     checks.push(Require {
                         criteria: crit,
@@ -1886,8 +1906,8 @@ impl<'a> Compiler<'a> {
                 Item::Transform(t) => {
                     // An included container whose entries are transformed:
                     // a member holding them, transformed as a repeated one
-                    // is.
-                    let t = t.get();
+                    // is. A copy, as making the member changes the model.
+                    let t = t.get(&self.recs).clone();
                     let Some(raw) = t.raw else {
                         return unsupported(format!(
                             "{what} has transformed data whose size varies"
@@ -1974,33 +1994,30 @@ impl<'a> Compiler<'a> {
                 }
                 Item::Value(Value { local, .. })
                 | Item::LengthEnd(LengthEnd { local }) => {
-                    let mut vt = local.get().vt().clone();
+                    let mut vt = local.get(&self.recs).vt().clone();
                     if vt.dyn_size().is_some() {
-                        vt = self.member_bound(
-                            &vt,
-                            &idents,
-                            items,
-                            what,
-                            &local.get().name,
-                        )?;
+                        let name = local.get(&self.recs).name.clone();
+                        vt = self
+                            .member_bound(&vt, &idents, items, what, &name)?;
                     }
-                    if local.get().computed() {
+                    if local.get(&self.recs).computed() {
                         return unsupported(format!(
                             "{what}: {} is a packet length or checksum field",
-                            local.get().name
+                            local.get(&self.recs).name
                         ));
                     }
                     let mem = Member {
-                        name: local.get().name.clone(),
-                        ident: names.take(&[&snake(&local.get().name)]),
+                        name: local.get(&self.recs).name.clone(),
+                        ident: names
+                            .take(&[&snake(&local.get(&self.recs).name)]),
                         vtype: vt.clone(),
                         skip,
                         initial: None,
                     };
                     members.push(mem.clone());
-                    match idents.iter_mut().find(|i| i.0 == local.addr()) {
+                    match idents.iter_mut().find(|i| i.0 == local.index()) {
                         Some(i) => i.1 = mem,
-                        None => idents.push((local.addr(), mem)),
+                        None => idents.push((local.index(), mem)),
                     }
                     skip = 0;
                     pos = match (pos, fixed_bits(&vt)) {
@@ -2032,7 +2049,7 @@ impl<'a> Compiler<'a> {
         );
         vt.doc = doc.into();
         let vt = Arc::new(vt);
-        this.get_mut().vtype = Some(vt.clone());
+        this.get_mut(&mut self.recs).vtype = Some(vt.clone());
         Ok(vt)
     }
 
@@ -2073,10 +2090,10 @@ impl<'a> Compiler<'a> {
             .collect();
         let mut sib: Option<&Member> = None;
         for (addr, mem) in idents {
-            let Some(lc) = locs.iter().find(|l| l.addr() == *addr) else {
+            let Some(lc) = locs.iter().find(|l| l.index() == *addr) else {
                 continue;
             };
-            let lc = lc.get();
+            let lc = lc.get(&self.recs);
             if d.key.as_ref() == Some(&lc.key)
                 || d.arg.as_ref() == Some(&lc.name)
             {
@@ -2162,14 +2179,14 @@ impl<'a> Compiler<'a> {
         let mut items = if packet {
             items
         } else {
-            measure(items, where_)?
+            measure(items, where_, &mut self.recs)?
         };
-        let lengths: Vec<Shared<Local>> = walk(&items, false)
+        let lengths: Vec<Shared<Local>> = walk(&items, false, &self.recs)
             .into_iter()
             .filter_map(|i| match i {
                 Item::Value(v)
-                    if v.local.get().length.is_some()
-                        && !v.local.get().measures =>
+                    if v.local.get(&self.recs).length.is_some()
+                        && !v.local.get(&self.recs).measures =>
                 {
                     Some(v.local)
                 }
@@ -2182,7 +2199,7 @@ impl<'a> Compiler<'a> {
                  with transform algorithms"
             ));
         }
-        let marks: Vec<i64> = walk(&items, true)
+        let marks: Vec<i64> = walk(&items, true, &self.recs)
             .iter()
             .filter_map(|i| match i {
                 Item::Mark(m) => Some(m.id),
@@ -2212,7 +2229,7 @@ impl<'a> Compiler<'a> {
         }
         if !edc_items(bin).is_empty() {
             let end = self.next_id();
-            let scope: Vec<Shared<Local>> = walk(&items, true)
+            let scope: Vec<Shared<Local>> = walk(&items, true, &self.recs)
                 .into_iter()
                 .filter_map(|i| match i {
                     Item::Value(v) => Some(v.local),
@@ -2260,23 +2277,26 @@ impl<'a> Compiler<'a> {
                  no fixed SizeInBits"
             ));
         }
-        let cap = (max_bits(&items) + 7).div_euclid(8);
+        let cap = (max_bits(&items, &self.recs) + 7).div_euclid(8);
         let out_cap = raw.unwrap_or(self.max_field_bits / 8);
         let decode = fa.map(|n| self.hook("binary_from", &n, 0));
         let encode = ta.map(|n| self.hook("binary_to", &n, 0));
-        Ok(vec![Item::Transform(Mut::new(Transform {
-            items,
-            decode,
-            encode,
-            raw,
-            cap,
-            out_cap,
-            name: name.into(),
-            start,
-            length: lengths.into_iter().next(),
-            patches: Vec::new(),
-            keeps: false,
-        }))])
+        Ok(vec![Item::Transform(Mut::new(
+            &mut self.recs,
+            Transform {
+                items,
+                decode,
+                encode,
+                raw,
+                cap,
+                out_cap,
+                name: name.into(),
+                start,
+                length: lengths.into_iter().next(),
+                patches: Vec::new(),
+                keeps: false,
+            },
+        ))])
     }
 
     /// Compiles a SequenceContainer, and its bases, once.
@@ -2295,7 +2315,7 @@ impl<'a> Compiler<'a> {
     /// itself.
     pub fn tm_node(&mut self, key: &Key) -> Result<Shared<Node>> {
         if let Some(n) = self.nodes.get(key) {
-            if n.get().building {
+            if n.get(&self.recs).building {
                 return Err(Error::Cycle(format!(
                     "container inheritance loop through {}",
                     qname(key)
@@ -2304,25 +2324,28 @@ impl<'a> Compiler<'a> {
             return Ok(n.clone());
         }
         let (path, sc) = self.containers.get(key).unwrap().clone();
-        let node = Shared::new(Node {
-            kind: "tm".into(),
-            key: qname(key),
-            name: sc.name.clone(),
-            abstract_: sc.abstract_.unwrap_or(false),
-            building: true,
-            ..Node::default()
-        });
+        let node = Shared::new(
+            &mut self.recs,
+            Node {
+                kind: "tm".into(),
+                key: qname(key),
+                name: sc.name.clone(),
+                abstract_: sc.abstract_.unwrap_or(false),
+                building: true,
+                ..Node::default()
+            },
+        );
         self.nodes.insert(key.clone(), node.clone());
         match self.tm_build(&node, key, &path, sc) {
             Ok(()) => {}
             Err(Error::Unsupported(m)) => {
-                let mut n = node.get_mut();
+                let n = node.get_mut(&mut self.recs);
                 n.error = Some(m);
                 n.base = None;
             }
             Err(e) => return Err(e),
         }
-        node.get_mut().building = false;
+        node.get_mut(&mut self.recs).building = false;
         self.order.push(node.clone());
         Ok(node)
     }
@@ -2346,21 +2369,21 @@ impl<'a> Compiler<'a> {
         path: &Key,
         sc: &'a x::SequenceContainerType,
     ) -> Result<()> {
-        let nkey = node.get().key.clone();
+        let nkey = node.get(&self.recs).key.clone();
         let where_ = format!("container {nkey}");
         let mut base = None;
         let mut scope: Vec<Shared<Local>> = Vec::new();
         if let Some(bc) = &sc.base_container {
             let bkey = self.container_key(&bc.container_ref, path)?;
             let b = self.tm_node(&bkey)?;
-            if b.get().error.is_some() {
+            if b.get(&self.recs).error.is_some() {
                 return unsupported(format!(
                     "base container {} is not supported",
-                    b.get().key
+                    b.get(&self.recs).key
                 ));
             }
-            node.get_mut().base = Some(b.clone());
-            scope = b.scope();
+            node.get_mut(&mut self.recs).base = Some(b.clone());
+            scope = b.scope(&self.recs);
             if let Some(rc) = &bc.restriction_criteria {
                 let crit = self.match_(
                     CritRef::restriction(rc),
@@ -2369,22 +2392,22 @@ impl<'a> Compiler<'a> {
                     &where_,
                     None,
                 )?;
-                node.get_mut().criteria = crit;
+                node.get_mut(&mut self.recs).criteria = crit;
                 if let Some(nc) = &rc.next_container {
                     // It also depends on the container that follows it in
                     // a stream: decoding its base never picks it.
-                    node.get_mut().next_container =
+                    node.get_mut(&mut self.recs).next_container =
                         Some(nc.container_ref.clone());
                 }
             }
             base = Some(b);
         }
         let be = sc.binary_encoding.as_ref();
-        self.node_edc.insert(node.addr(), Some((be, path.clone())));
+        self.node_edc.insert(node.index(), Some((be, path.clone())));
         self.included_checks = Vec::new();
         if has_transform(be) {
             // Its checks are in its Transform.
-            self.node_edc.insert(node.addr(), None);
+            self.node_edc.insert(node.index(), None);
             // Its own entries are transformed: they start at the start of
             // what the transform gives.
             let m = self.next_id();
@@ -2399,26 +2422,26 @@ impl<'a> Compiler<'a> {
             )?);
             let wrapped =
                 self.wrap_transform(be, items, m, &where_, path, &nkey, true)?;
-            node.get_mut().items = wrapped;
+            node.get_mut(&mut self.recs).items = wrapped;
         } else {
             let items =
                 self.tm_items(sc, path, &[key.clone()], 0, &mut scope, false)?;
-            node.get_mut().items = items;
+            node.get_mut(&mut self.recs).items = items;
             let pad = self.packet_pad(key, node, &where_, &scope)?;
-            node.get_mut().items.extend(pad);
+            node.get_mut(&mut self.recs).items.extend(pad);
         }
         let inc = std::mem::take(&mut self.included_checks);
-        self.node_included.insert(node.addr(), inc);
+        self.node_included.insert(node.index(), inc);
         self.check_rest(node, &where_)?;
-        check_tail(node, &where_)?;
-        check_aligned(&node.all_items(), &where_)?;
-        check_length(node, &where_)?;
-        if !node.get().abstract_ {
+        check_tail(node, &where_, &self.recs)?;
+        check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
+        check_length(node, &where_, &self.recs)?;
+        if !node.get(&self.recs).abstract_ {
             let checks = self.node_checks(node, &where_)?;
-            node.get_mut().checks = checks;
+            node.get_mut(&mut self.recs).checks = checks;
         }
         if let Some(b) = base {
-            if node.get().next_container.is_none() {
+            if node.get(&self.recs).next_container.is_none() {
                 let pos = self.containers.position(key).unwrap();
                 let len = self.containers.keys().len();
                 self.adopt(&b, node, pos, len);
@@ -2451,12 +2474,18 @@ fn is_int_text(s: &str) -> bool {
 /// * `parts`  - Each of the value's segments, in document order.
 /// * `where_` - What they are in, for error messages.
 /// * `r`      - What they are segments of, for error messages.
+/// * `recs`   - The records of the model.
 ///
 /// # Errors
 ///
 /// Unsupported, if some but not all have an order, or an order is
 /// repeated.
-fn assemble(parts: &[Part], where_: &str, r: &str) -> Result<()> {
+fn assemble(
+    parts: &[Part],
+    where_: &str,
+    r: &str,
+    recs: &mut Records,
+) -> Result<()> {
     let orders: Vec<Option<i64>> = parts.iter().map(|p| p.1).collect();
     let ranked: Vec<Mut<Segment>> = if orders.iter().all(|o| o.is_none()) {
         parts.iter().map(|p| p.0.clone()).collect()
@@ -2471,13 +2500,13 @@ fn assemble(parts: &[Part], where_: &str, r: &str) -> Result<()> {
         sorted.sort_by_key(|p| p.1);
         sorted.into_iter().map(|p| p.0.clone()).collect()
     };
-    let mut left = parts[0].0.get().total;
+    let mut left = parts[0].0.get(recs).total;
     for s in ranked {
-        let mut s = s.get_mut();
+        let s = s.get_mut(recs);
         left -= s.bits;
         s.shift = left;
     }
-    parts[0].0.get_mut().first = true;
+    parts[0].0.get_mut(recs).first = true;
     Ok(())
 }
 
@@ -2488,6 +2517,7 @@ fn assemble(parts: &[Part], where_: &str, r: &str) -> Result<()> {
 ///
 /// * `items`  - The container's items; their Locals are marked.
 /// * `where_` - What includes it, for error messages.
+/// * `recs`   - The records of the model.
 ///
 /// # Returns
 ///
@@ -2496,20 +2526,24 @@ fn assemble(parts: &[Part], where_: &str, r: &str) -> Result<()> {
 /// # Errors
 ///
 /// Unsupported, if a length field has an IncludeCondition.
-pub fn measure(mut items: Vec<Item>, where_: &str) -> Result<Vec<Item>> {
+pub fn measure(
+    mut items: Vec<Item>,
+    where_: &str,
+    recs: &mut Records,
+) -> Result<Vec<Item>> {
     let mut ends = Vec::new();
-    for it in walk(&items, true) {
+    for it in walk(&items, true, recs) {
         if let Item::Value(v) = it {
             let l = &v.local;
-            if l.get().length.is_some() && !l.get().measures {
-                if l.get().optional {
+            if l.get(recs).length.is_some() && !l.get(recs).measures {
+                if l.get(recs).optional {
                     return unsupported(format!(
                         "{where_}: length field {} of an included container \
                          has an IncludeCondition",
-                        l.get().name
+                        l.get(recs).name
                     ));
                 }
-                l.get_mut().measures = true;
+                l.get_mut(recs).measures = true;
                 ends.push(Item::LengthEnd(LengthEnd { local: l.clone() }));
             }
         }
@@ -2526,11 +2560,16 @@ pub fn measure(mut items: Vec<Item>, where_: &str) -> Result<Vec<Item>> {
 ///
 /// * `node`   - The packet.
 /// * `where_` - What it is, for error messages.
+/// * `recs`   - The records of the model.
 ///
 /// # Errors
 ///
 /// Unsupported, if such an entry has an IncludeCondition or isn't last.
-pub fn check_tail(node: &Shared<Node>, where_: &str) -> Result<()> {
+pub fn check_tail(
+    node: &Shared<Node>,
+    where_: &str,
+    recs: &Records,
+) -> Result<()> {
     /// Checks the entries located from the end of a list of items and of
     /// the Transforms in it.
     ///
@@ -2539,15 +2578,21 @@ pub fn check_tail(node: &Shared<Node>, where_: &str) -> Result<()> {
     /// * `items`  - The items.
     /// * `what`   - What they make up, for error messages.
     /// * `where_` - What the packet is, for error messages.
+    /// * `recs`   - The records of the model.
     ///
     /// # Errors
     ///
     /// Unsupported, if such an entry has an IncludeCondition or isn't
     /// last.
-    fn last(items: &[Item], what: &str, where_: &str) -> Result<()> {
+    fn last(
+        items: &[Item],
+        what: &str,
+        where_: &str,
+        recs: &Records,
+    ) -> Result<()> {
         for it in items {
             if let Item::Cond(c) = it {
-                if walk(&c.items, false)
+                if walk(&c.items, false, recs)
                     .iter()
                     .any(|x| matches!(x, Item::TailSeek(_)))
                 {
@@ -2584,12 +2629,22 @@ pub fn check_tail(node: &Shared<Node>, where_: &str) -> Result<()> {
                 ));
             }
         }
-        for it in walk(items, false) {
+        for it in walk(items, false, recs) {
             if let Item::Transform(t) = it {
-                last(&t.get().items, "transformed container", where_)?;
+                last(
+                    &t.get(recs).items,
+                    "transformed container",
+                    where_,
+                    recs,
+                )?;
             }
         }
         Ok(())
     }
-    last(&node.all_items(), "packet whose size varies", where_)
+    last(
+        &node.all_items(recs),
+        "packet whose size varies",
+        where_,
+        recs,
+    )
 }

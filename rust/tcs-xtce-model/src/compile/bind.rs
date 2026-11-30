@@ -15,6 +15,7 @@ use super::types::{
 };
 use super::{ancillary_int, qname, Compiler, TypeTable, LENGTH_TAG};
 use crate::dump::{Elem, Shared};
+use crate::model::Records;
 use crate::model::{
     unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, Count, DynSize,
     Encoding, EndSeek, Expr, IntEnc, Item, Key, Local, LookupList, MathOp,
@@ -109,18 +110,19 @@ pub fn unbound(d: &DynSize) -> bool {
 ///
 /// # Arguments
 ///
-/// * `cal` - The calibrator.
+/// * `cal`  - The calibrator.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// Whether it does.
-pub fn needs_binding(cal: Option<&Calibrator>) -> bool {
+pub fn needs_binding(cal: Option<&Calibrator>, recs: &Records) -> bool {
     match cal {
         Some(Calibrator::Context(c)) => !c.bound,
         Some(Calibrator::Math(m)) => {
             let mut refs = Vec::new();
             expr_refs(&m.expr, &mut refs);
-            refs.iter().any(|r| r.get().local.is_none())
+            refs.iter().any(|r| r.get(recs).local.is_none())
         }
         _ => false,
     }
@@ -220,17 +222,20 @@ impl Compiler<'_> {
         vt: Arc<VType>,
     ) -> Shared<Local> {
         let id = self.next_id();
-        Shared::new(Local {
-            id,
-            name: name.into(),
-            key: key.into(),
-            vtype: Some(vt),
-            optional: false,
-            length: None,
-            measures: false,
-            checksum: false,
-            initial: None,
-        })
+        Shared::new(
+            &mut self.recs,
+            Local {
+                id,
+                name: name.into(),
+                key: key.into(),
+                vtype: Some(vt),
+                optional: false,
+                length: None,
+                measures: false,
+                checksum: false,
+                initial: None,
+            },
+        )
     }
 
     /// Compiles an entry's location; one from other values is bound to
@@ -432,13 +437,13 @@ impl Compiler<'_> {
         let Some(rp) = rp else {
             return Ok(local);
         };
-        if local.get().computed() {
+        if local.get(&self.recs).computed() {
             return unsupported(format!(
                 "{where_}: RepeatEntry on packet length or checksum field {}",
-                local.get().name
+                local.get(&self.recs).name
             ));
         }
-        let vt = local.get().vt().clone();
+        let vt = local.get(&self.recs).vt().clone();
         if is_rest(&vt) {
             return unsupported(format!(
                 "{where_}: RepeatEntry on a value that takes the rest of the \
@@ -514,7 +519,7 @@ impl Compiler<'_> {
             }),
         );
         nvt.doc = vt.doc.clone();
-        local.get_mut().vtype = Some(Arc::new(nvt));
+        local.get_mut(&mut self.recs).vtype = Some(Arc::new(nvt));
         Ok(local)
     }
 
@@ -547,8 +552,8 @@ impl Compiler<'_> {
         let Some(dl) = dl else {
             return Ok(local);
         };
-        let vt = local.get().vt().clone();
-        let name = local.get().name.clone();
+        let vt = local.get(&self.recs).vt().clone();
+        let name = local.get(&self.recs).name.clone();
         let Encoding::Array(full) = &vt.enc else {
             return unsupported(format!(
                 "{where_}: DimensionList on {} value {name}",
@@ -591,7 +596,7 @@ impl Compiler<'_> {
         let mut nvt =
             VType::new(&vt.key, &vt.name, "array", Encoding::Array(enc));
         nvt.doc = doc;
-        local.get_mut().vtype = Some(Arc::new(nvt));
+        local.get_mut(&mut self.recs).vtype = Some(Arc::new(nvt));
         Ok(local)
     }
 
@@ -619,10 +624,10 @@ impl Compiler<'_> {
         where_: &str,
         arg_key: ArgKey<'_>,
     ) -> Result<Shared<Local>> {
-        let vt = local.get().vt().clone();
+        let vt = local.get(&self.recs).vt().clone();
         let vt = self.bind_sizes(&vt, scope, where_, arg_key)?;
         let vt = self.bind_calibrators(&vt, scope, where_, arg_key)?;
-        local.get_mut().vtype = Some(vt);
+        local.get_mut(&mut self.recs).vtype = Some(vt);
         Ok(local)
     }
 
@@ -753,7 +758,7 @@ impl Compiler<'_> {
                 }))
             }
             _ => {
-                if !needs_binding(vt.calibrator.as_ref()) {
+                if !needs_binding(vt.calibrator.as_ref(), &self.recs) {
                     return Ok(vt.clone());
                 }
                 let cal = vt.calibrator.clone().unwrap();
@@ -806,12 +811,12 @@ impl Compiler<'_> {
                         where_,
                         arg_key,
                     )?;
-                    for lc in terms.iter().flat_map(|t| t.locals()) {
-                        if lc.get().computed() {
+                    for lc in terms.iter().flat_map(|t| t.locals(&self.recs)) {
+                        if lc.get(&self.recs).computed() {
                             return unsupported(format!(
                                 "{where_}: a context calibrator on packet \
                                  length or checksum field {}",
-                                lc.get().name
+                                lc.get(&self.recs).name
                             ));
                         }
                     }
@@ -872,7 +877,7 @@ impl Compiler<'_> {
             }
             Expr::Value(r) => {
                 let (rf, path) = {
-                    let r = r.get();
+                    let r = r.get(&self.recs);
                     (r.ref_.clone(), r.path.clone())
                 };
                 let (local, member, vt, name) = self.value_ref(
@@ -882,7 +887,7 @@ impl Compiler<'_> {
                     where_,
                     arg_key,
                 )?;
-                if local.get().optional {
+                if local.get(&self.recs).optional {
                     return unsupported(format!(
                         "{where_}: MathOperationCalibrator uses {name}, which \
                          has an IncludeCondition"
@@ -898,7 +903,7 @@ impl Compiler<'_> {
                         vt.kind
                     ));
                 }
-                if local.get().computed() {
+                if local.get(&self.recs).computed() {
                     return unsupported(format!(
                         "{where_}: MathOperationCalibrator uses packet length \
                          or checksum field {name}"
@@ -912,13 +917,16 @@ impl Compiler<'_> {
                          of calibrated {name}"
                     ));
                 }
-                Ok(Expr::Value(Shared::new(ValueRef {
-                    ref_: rf,
-                    path,
-                    local: Some(local),
-                    member,
-                    vtype: Some(vt),
-                })))
+                Ok(Expr::Value(Shared::new(
+                    &mut self.recs,
+                    ValueRef {
+                        ref_: rf,
+                        path,
+                        local: Some(local),
+                        member,
+                        vtype: Some(vt),
+                    },
+                )))
             }
         }
     }
@@ -972,12 +980,12 @@ impl Compiler<'_> {
                 lookup.push((terms, value));
             }
             for (crit, _) in &lookup {
-                for lc in crit.iter().flat_map(|c| c.locals()) {
-                    if lc.get().computed() {
+                for lc in crit.iter().flat_map(|c| c.locals(&self.recs)) {
+                    if lc.get(&self.recs).computed() {
                         return unsupported(format!(
                             "{where_}: size or count from packet length or \
                              checksum field {}",
-                            lc.get().name
+                            lc.get(&self.recs).name
                         ));
                     }
                 }
@@ -1016,27 +1024,33 @@ impl Compiler<'_> {
                 repr(&d.name)
             ));
         };
-        let Some(r) =
-            instance_of(scope, &key, d.instance, where_, &self.resolve)?
+        let Some(r) = instance_of(
+            scope,
+            &key,
+            d.instance,
+            where_,
+            &self.resolve,
+            &self.recs,
+        )?
         else {
             return unsupported(format!(
                 "{where_}: size or count from {name}, which is not decoded \
                  before it"
             ));
         };
-        if r.get().optional {
+        if r.get(&self.recs).optional {
             return unsupported(format!(
                 "{where_}: size or count from {name}, which has an \
                  IncludeCondition"
             ));
         }
-        if r.get().computed() {
+        if r.get(&self.recs).computed() {
             return unsupported(format!(
                 "{where_}: size or count from packet length or checksum field \
                  {name}"
             ));
         }
-        let rvt = r.get().vt().clone();
+        let rvt = r.get(&self.recs).vt().clone();
         let (member, vt) = walk_members(
             &rvt,
             &d.members,
@@ -1099,7 +1113,7 @@ impl Compiler<'_> {
             &vt,
             &format!("parameter {}", qname(&pkey)),
         )?;
-        local.get_mut().length = len;
+        local.get_mut(&mut self.recs).length = len;
         // The parameter's initialValue takes precedence over its type's.
         let initial = match &p.initial_value {
             Some(v) => Some(super::criteria::initial(
@@ -1109,7 +1123,7 @@ impl Compiler<'_> {
             )?),
             None => vt.initial.clone(),
         };
-        local.get_mut().initial = initial;
+        local.get_mut(&mut self.recs).initial = initial;
         Ok(local)
     }
 
@@ -1125,6 +1139,7 @@ impl Compiler<'_> {
     /// * `where_` - What they belong to, for error messages.
     /// * `ahead`  - Whether a place before the current one fails, as with
     ///              `--resolve-open overlap:refuse`.
+    /// * `recs`   - The records of the model.
     ///
     /// # Returns
     ///
@@ -1139,6 +1154,7 @@ impl Compiler<'_> {
         loc: Vec<Item>,
         where_: &str,
         ahead: bool,
+        recs: &Records,
     ) -> Result<Vec<Item>> {
         let Some(at) =
             items.iter().rposition(|i| matches!(i, Item::NextSeek(_)))
@@ -1156,7 +1172,7 @@ impl Compiler<'_> {
                 let mut bits = 0;
                 for it in &items[at + 1..] {
                     if let Item::Value(v) = it {
-                        let vt = v.local.get().vt().clone();
+                        let vt = v.local.get(recs).vt().clone();
                         if fixed_bits(&vt).is_none() {
                             return unsupported(format!(
                                 "{where_}: an entry located from the next \
@@ -1216,12 +1232,13 @@ impl Compiler<'_> {
     ///
     /// * `items`  - The items compiled from the list.
     /// * `where_` - What they belong to, for error messages.
+    /// * `recs`   - The records of the model.
     ///
     /// # Errors
     ///
     /// Unsupported, if there is a NextSeek among them.
-    pub fn no_next(items: &[Item], where_: &str) -> Result<()> {
-        if crate::model::walk(items, true)
+    pub fn no_next(items: &[Item], where_: &str, recs: &Records) -> Result<()> {
+        if crate::model::walk(items, true, recs)
             .iter()
             .any(|i| matches!(i, Item::NextSeek(_)))
         {

@@ -141,7 +141,7 @@ fn vectors_decode_and_encode_as_the_generated_codecs_do() {
         model
             .roots
             .iter()
-            .find(|r| r.get().key == key)
+            .find(|r| r.get(&model.recs).key == key)
             .unwrap_or_else(|| panic!("no tree {key}"))
             .clone()
     };
@@ -150,7 +150,7 @@ fn vectors_decode_and_encode_as_the_generated_codecs_do() {
     let hk = model
         .nodes
         .iter()
-        .find(|n| n.get().key == "/Demo/Housekeeping")
+        .find(|n| n.get(&model.recs).key == "/Demo/Housekeeping")
         .unwrap()
         .clone();
     let vectors = std::fs::read_to_string(mission_file("vectors.txt")).unwrap();

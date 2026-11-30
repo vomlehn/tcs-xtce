@@ -30,24 +30,54 @@
 //! reached, one writing.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::hash::{Hash, Hasher};
+use std::marker::PhantomData;
 use std::sync::{Arc, OnceLock};
 
 use num_bigint::BigInt;
 
-use crate::cell::{Frozen, Record, Ref, RefMut};
+use crate::model::Records;
+
+/// What holds the records of one kind: a model's tables, which a
+/// record's handle is an index into.
+pub trait Holds<T> {
+    /// Gives the records of the kind.
+    ///
+    /// # Returns
+    ///
+    /// The records, by index.
+    fn records(&self) -> &Vec<T>;
+
+    /// Gives the records of the kind, to add to or change.
+    ///
+    /// # Returns
+    ///
+    /// The records, by index.
+    fn records_mut(&mut self) -> &mut Vec<T>;
+}
 
 /// A record that compares by identity: the Python model's dataclasses with
 /// `eq=False`, which are shared where the model links one thing to
-/// another, and may be changed while the model is built (see
-/// [`crate::cell`]).
-#[derive(Debug)]
-pub struct Shared<T>(Arc<Record<T>>);
+/// another. It is the record's index in its table of the model's
+/// [`Records`], so that records name one another without pointers, and a
+/// model holds no cycles: dropping its tables frees it.
+pub struct Shared<T> {
+    /// The record's place in its table.
+    index: u32,
+    /// The kind of record, which the handle doesn't hold.
+    kind: PhantomData<fn() -> T>,
+}
 
 /// A value record that the compiler changes after placing it, so that
 /// what holds it sees the change: written as a value, in full, wherever
-/// it is reached.
-#[derive(Debug)]
-pub struct Mut<T>(Arc<Record<T>>);
+/// it is reached. It is an index, as a [`Shared`] is.
+pub struct Mut<T> {
+    /// The record's place in its table.
+    index: u32,
+    /// The kind of record, which the handle doesn't hold.
+    kind: PhantomData<fn() -> T>,
+}
 
 /// Gives [`Shared`] and [`Mut`] their common methods, which differ only in
 /// how the canonical text writes them.
@@ -55,117 +85,110 @@ macro_rules! record_handle {
     ($h:ident) => {
         impl<T> Clone for $h<T> {
             fn clone(&self) -> Self {
-                $h(Arc::clone(&self.0))
+                *self
             }
         }
 
-        impl<T: Default + 'static> Default for $h<T> {
-            fn default() -> Self {
-                $h::new(T::default())
+        impl<T> Copy for $h<T> {}
+
+        impl<T> PartialEq for $h<T> {
+            fn eq(&self, o: &Self) -> bool {
+                self.index == o.index
+            }
+        }
+
+        impl<T> Eq for $h<T> {}
+
+        impl<T> Hash for $h<T> {
+            fn hash<H: Hasher>(&self, h: &mut H) {
+                self.index.hash(h)
+            }
+        }
+
+        impl<T> fmt::Debug for $h<T> {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(f, "{}({})", stringify!($h), self.index)
             }
         }
 
         impl<T> $h<T> {
-            /// Makes a record shareable.
+            /// Adds a record to its table.
             ///
             /// # Arguments
             ///
+            /// * `r`     - The tables.
             /// * `value` - The record.
             ///
             /// # Returns
             ///
-            /// The one reference to it so far.
-            pub fn new(value: T) -> Self
-            where
-                T: 'static,
-            {
-                $h(Record::new(value))
-            }
-
-            /// Borrows the record, counting the borrow.
-            ///
-            /// # Returns
-            ///
-            /// A reference to it, until the guard is dropped.
+            /// Its handle.
             ///
             /// # Panics
             ///
-            /// If it is being changed.
-            pub fn get(&self) -> Ref<'_, T> {
-                self.0.get()
+            /// If the table already holds 2^32 records.
+            pub fn new<R: Holds<T> + ?Sized>(r: &mut R, value: T) -> Self {
+                let all = r.records_mut();
+                let index = u32::try_from(all.len())
+                    .expect("fewer than 2^32 records of a kind");
+                all.push(value);
+                $h {
+                    index,
+                    kind: PhantomData,
+                }
             }
 
-            /// Borrows the record to change it, while the model is built.
-            ///
-            /// # Returns
-            ///
-            /// A mutable reference to it, until the guard is dropped.
-            ///
-            /// # Panics
-            ///
-            /// If it is borrowed elsewhere, or frozen.
-            pub fn get_mut(&self) -> RefMut<'_, T> {
-                self.0.get_mut()
-            }
-
-            /// Borrows the record, with no lock if `frozen` owns it (see
-            /// [`Record::read`]).
+            /// Gives the record.
             ///
             /// # Arguments
             ///
-            /// * `frozen` - What owns the model's frozen records.
+            /// * `r` - The tables it is in.
             ///
             /// # Returns
             ///
-            /// A reference to it, until the guard is dropped.
-            ///
-            /// # Panics
-            ///
-            /// If it isn't frozen and is being changed.
+            /// A reference to it.
             #[inline]
-            pub fn read<'a>(&'a self, frozen: &'a Frozen) -> Ref<'a, T> {
-                self.0.read(frozen)
+            pub fn get<'r, R: Holds<T> + ?Sized>(&self, r: &'r R) -> &'r T {
+                &r.records()[self.index as usize]
             }
 
-            /// Borrows the record to change it while its model is freed
-            /// (see [`Record::edit`]).
+            /// Gives the record to change it, while the model is built.
             ///
             /// # Arguments
             ///
-            /// * `frozen` - What owns the model's frozen records.
+            /// * `r` - The tables it is in.
             ///
             /// # Returns
             ///
-            /// A mutable reference to it, or `None` if it is borrowed
-            /// elsewhere or another owns it.
-            pub fn edit<'a>(
-                &'a self,
-                frozen: &'a mut Frozen,
-            ) -> Option<RefMut<'a, T>> {
-                self.0.edit(frozen)
+            /// A mutable reference to it.
+            #[inline]
+            pub fn get_mut<'r, R: Holds<T> + ?Sized>(
+                &self,
+                r: &'r mut R,
+            ) -> &'r mut T {
+                &mut r.records_mut()[self.index as usize]
             }
 
-            /// Says whether two references are to the one record.
+            /// Says whether two handles are of the one record.
             ///
             /// # Arguments
             ///
-            /// * `other` - The other reference.
+            /// * `other` - The other handle.
             ///
             /// # Returns
             ///
             /// Whether they are.
             pub fn same(&self, other: &Self) -> bool {
-                Arc::ptr_eq(&self.0, &other.0)
+                self.index == other.index
             }
 
-            /// Gives the record's address, which tells it from every
-            /// other while it lives.
+            /// Gives the record's place in its table, which tells it from
+            /// every other record of its kind.
             ///
             /// # Returns
             ///
-            /// The address.
-            pub fn addr(&self) -> usize {
-                self.0.addr()
+            /// The place.
+            pub fn index(&self) -> usize {
+                self.index as usize
             }
         }
     };
@@ -174,9 +197,14 @@ macro_rules! record_handle {
 record_handle!(Shared);
 record_handle!(Mut);
 
-impl<T: ToTree> ToTree for Mut<T> {
-    fn tree(&self, cx: &mut Cx) -> Tree {
-        self.get().tree(cx)
+impl<T> ToTree for Mut<T>
+where
+    T: ToTree,
+    Records: Holds<T>,
+{
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
+        let recs = cx.recs;
+        self.get(recs).tree(cx)
     }
 }
 
@@ -222,8 +250,9 @@ pub enum Tree {
 }
 
 /// What turning the model into a [`Tree`] keeps track of.
-#[derive(Default)]
-pub struct Cx {
+pub struct Cx<'r> {
+    /// The model's records, which handles are indices into.
+    pub recs: &'r Records,
     /// Each shared record turned so far, by address: its class name and
     /// fields.
     shared: HashMap<usize, (&'static str, Vec<(&'static str, Tree)>)>,
@@ -232,7 +261,24 @@ pub struct Cx {
     open: HashSet<(usize, &'static str)>,
 }
 
-impl Cx {
+impl<'r> Cx<'r> {
+    /// Starts turning a model into a tree.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The model's records.
+    ///
+    /// # Returns
+    ///
+    /// What the turning keeps track of.
+    pub fn new(recs: &'r Records) -> Self {
+        Cx {
+            recs,
+            shared: HashMap::new(),
+            open: HashSet::new(),
+        }
+    }
+
     /// Turns a value record into a tree.
     ///
     /// # Arguments
@@ -248,7 +294,7 @@ impl Cx {
         &mut self,
         addr: usize,
         class: &'static str,
-        fields: impl FnOnce(&mut Cx) -> Vec<(&'static str, Tree)>,
+        fields: impl FnOnce(&mut Cx<'r>) -> Vec<(&'static str, Tree)>,
     ) -> Tree {
         if !self.open.insert((addr, class)) {
             return Tree::Above(class);
@@ -273,7 +319,7 @@ impl Cx {
         &mut self,
         addr: usize,
         class: &'static str,
-        fields: impl FnOnce(&mut Cx) -> Vec<(&'static str, Tree)>,
+        fields: impl FnOnce(&mut Cx<'r>) -> Vec<(&'static str, Tree)>,
     ) -> Tree {
         if !self.shared.contains_key(&addr) {
             // Held while its fields are turned, so that a loop back to it
@@ -297,47 +343,47 @@ pub trait ToTree {
     /// # Returns
     ///
     /// Its tree.
-    fn tree(&self, cx: &mut Cx) -> Tree;
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree;
 }
 
 impl ToTree for bool {
-    fn tree(&self, _: &mut Cx) -> Tree {
+    fn tree(&self, _: &mut Cx<'_>) -> Tree {
         Tree::Bool(*self)
     }
 }
 
 impl ToTree for i64 {
-    fn tree(&self, _: &mut Cx) -> Tree {
+    fn tree(&self, _: &mut Cx<'_>) -> Tree {
         Tree::Int(self.to_string())
     }
 }
 
 impl ToTree for BigInt {
-    fn tree(&self, _: &mut Cx) -> Tree {
+    fn tree(&self, _: &mut Cx<'_>) -> Tree {
         Tree::Int(self.to_string())
     }
 }
 
 impl ToTree for f64 {
-    fn tree(&self, _: &mut Cx) -> Tree {
+    fn tree(&self, _: &mut Cx<'_>) -> Tree {
         Tree::Float(*self)
     }
 }
 
 impl ToTree for String {
-    fn tree(&self, _: &mut Cx) -> Tree {
+    fn tree(&self, _: &mut Cx<'_>) -> Tree {
         Tree::Str(self.clone())
     }
 }
 
 impl ToTree for Vec<u8> {
-    fn tree(&self, _: &mut Cx) -> Tree {
+    fn tree(&self, _: &mut Cx<'_>) -> Tree {
         Tree::Bytes(self.clone())
     }
 }
 
 impl<T: ToTree + Default> ToTree for OnceLock<T> {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self.get() {
             Some(v) => v.tree(cx),
             None => T::default().tree(cx),
@@ -346,7 +392,7 @@ impl<T: ToTree + Default> ToTree for OnceLock<T> {
 }
 
 impl<T: ToTree> ToTree for Option<T> {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
             Some(v) => v.tree(cx),
             None => Tree::None,
@@ -355,37 +401,37 @@ impl<T: ToTree> ToTree for Option<T> {
 }
 
 impl<T: ToTree> ToTree for Vec<T> {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         Tree::List(self.iter().map(|v| v.tree(cx)).collect())
     }
 }
 
 impl<T: ToTree + ?Sized> ToTree for Box<T> {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         (**self).tree(cx)
     }
 }
 
 impl<T: ToTree + ?Sized> ToTree for Arc<T> {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         (**self).tree(cx)
     }
 }
 
 impl<A: ToTree, B: ToTree> ToTree for (A, B) {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         Tree::List(vec![self.0.tree(cx), self.1.tree(cx)])
     }
 }
 
 impl<A: ToTree, B: ToTree, C: ToTree> ToTree for (A, B, C) {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         Tree::List(vec![self.0.tree(cx), self.1.tree(cx), self.2.tree(cx)])
     }
 }
 
 impl<T> ToTree for Elem<T> {
-    fn tree(&self, _: &mut Cx) -> Tree {
+    fn tree(&self, _: &mut Cx<'_>) -> Tree {
         Tree::Elem(self.class)
     }
 }
@@ -402,7 +448,7 @@ impl<K, V> Default for Dict<K, V> {
 }
 
 impl<K: ToTree, V: ToTree> ToTree for Dict<K, V> {
-    fn tree(&self, cx: &mut Cx) -> Tree {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         Tree::Dict(
             self.0
                 .iter()
@@ -418,7 +464,10 @@ impl<K: ToTree, V: ToTree> ToTree for Dict<K, V> {
 macro_rules! value_record {
     ($t:ty, $class:literal, [$($f:ident $(as $n:literal)?),* $(,)?]) => {
         impl $crate::dump::ToTree for $t {
-            fn tree(&self, cx: &mut $crate::dump::Cx) -> $crate::dump::Tree {
+            fn tree(
+                &self,
+                cx: &mut $crate::dump::Cx<'_>,
+            ) -> $crate::dump::Tree {
                 let addr = self as *const Self as *const () as usize;
                 cx.record(addr, $class, |cx| {
                     vec![$((
@@ -439,9 +488,14 @@ macro_rules! value_record {
 macro_rules! shared_record {
     ($t:ty, $class:literal, [$($f:ident $(as $n:literal)?),* $(,)?]) => {
         impl $crate::dump::ToTree for $crate::dump::Shared<$t> {
-            fn tree(&self, cx: &mut $crate::dump::Cx) -> $crate::dump::Tree {
-                let me = self.get();
-                cx.shared(self.addr(), $class, |cx| {
+            fn tree(
+                &self,
+                cx: &mut $crate::dump::Cx<'_>,
+            ) -> $crate::dump::Tree {
+                let recs = cx.recs;
+                let me = self.get(recs);
+                let addr = me as *const $t as *const () as usize;
+                cx.shared(addr, $class, |cx| {
                     vec![$((
                         $crate::value_record!(@name $f $($n)?),
                         $crate::dump::ToTree::tree(&me.$f, cx),
@@ -720,13 +774,14 @@ impl Writer<'_> {
 ///
 /// # Arguments
 ///
-/// * `v` - The part: the mission, or anything inside it.
+/// * `v`    - The part: the mission, or anything inside it.
+/// * `recs` - The records of the model it is part of.
 ///
 /// # Returns
 ///
 /// The text, ending in a newline.
-pub fn dump(v: &dyn ToTree) -> String {
-    let mut cx = Cx::default();
+pub fn dump(v: &dyn ToTree, recs: &Records) -> String {
+    let mut cx = Cx::new(recs);
     let tree = v.tree(&mut cx);
     let mut w = Writer {
         shared: &cx.shared,

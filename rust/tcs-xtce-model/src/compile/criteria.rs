@@ -12,6 +12,7 @@ use super::types::{int_range, member_path, value_range};
 use super::xtype::InitialValue;
 use super::{child, qname, Compiler};
 use crate::dump::Shared;
+use crate::model::Records;
 use crate::model::{
     ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom, Encoding,
     Index, Input, Key, Lit, Local, Num, PathStep, Result, Step, Term, VType,
@@ -479,6 +480,7 @@ pub fn walk_members(
 ///                `instance-zero:first`, 0 is the first in the packet, as
 ///                the schema says, not the last, as the Element
 ///                Description (3.4.4) says.
+/// * `recs`     - The records of the model.
 ///
 /// # Returns
 ///
@@ -493,14 +495,18 @@ pub fn instance_of(
     instance: i64,
     where_: &str,
     res: &crate::resolve::Resolutions,
+    recs: &Records,
 ) -> Result<Option<Shared<Local>>> {
     if instance > 0 {
         return unsupported(format!(
             "{where_}: instance {instance} of {key}, a value yet to come"
         ));
     }
-    let found: Vec<&Shared<Local>> =
-        scope.iter().rev().filter(|l| l.get().key == key).collect();
+    let found: Vec<&Shared<Local>> = scope
+        .iter()
+        .rev()
+        .filter(|l| l.get(recs).key == key)
+        .collect();
     if found.is_empty() {
         return Ok(None);
     }
@@ -1233,6 +1239,7 @@ pub type Found = (Shared<Local>, Vec<PathStep>, Arc<VType>, String);
 /// * `text`   - The comparison as written.
 /// * `member` - The path to the part of the value compared.
 /// * `target` - The type of that part, or `None` for the whole value.
+/// * `recs`   - The records of the model.
 ///
 /// # Returns
 ///
@@ -1244,54 +1251,63 @@ fn label_term(
     text: &str,
     member: &[PathStep],
     target: Option<Arc<VType>>,
+    recs: &mut Records,
 ) -> Term {
-    let crit = |o: &str, v: i64| {
-        Term::Criterion(Shared::new(Criterion {
-            local: local.clone(),
-            op: o.into(),
-            value: Some(Lit::Int(v.into())),
-            text: text.into(),
-            path: member.to_vec(),
-            target: target.clone(),
-            other: None,
-            other_path: Vec::new(),
-            other_target: None,
-        }))
+    let crit = |recs: &mut Records, o: &str, v: i64| {
+        Term::Criterion(Shared::new(
+            recs,
+            Criterion {
+                local: local.clone(),
+                op: o.into(),
+                value: Some(Lit::Int(v.into())),
+                text: text.into(),
+                path: member.to_vec(),
+                target: target.clone(),
+                other: None,
+                other_path: Vec::new(),
+                other_target: None,
+            },
+        ))
     };
-    let all = |terms| {
-        Term::AllOf(Shared::new(AllOf {
-            terms,
-            text: text.into(),
-        }))
+    let all = |recs: &mut Records, terms| {
+        Term::AllOf(Shared::new(
+            recs,
+            AllOf {
+                terms,
+                text: text.into(),
+            },
+        ))
     };
-    let any = |terms| {
-        Term::AnyOf(Shared::new(AnyOf {
-            terms,
-            text: text.into(),
-        }))
+    let any = |recs: &mut Records, terms| {
+        Term::AnyOf(Shared::new(
+            recs,
+            AnyOf {
+                terms,
+                text: text.into(),
+            },
+        ))
     };
+    let mut terms = Vec::with_capacity(spans.len());
     if op == "==" {
-        any(spans
-            .iter()
-            .map(|&(lo, hi)| {
-                if lo == hi {
-                    crit("==", lo)
-                } else {
-                    all(vec![crit(">=", lo), crit("<=", hi)])
-                }
-            })
-            .collect())
+        for &(lo, hi) in spans {
+            terms.push(if lo == hi {
+                crit(recs, "==", lo)
+            } else {
+                let both = vec![crit(recs, ">=", lo), crit(recs, "<=", hi)];
+                all(recs, both)
+            });
+        }
+        any(recs, terms)
     } else {
-        all(spans
-            .iter()
-            .map(|&(lo, hi)| {
-                if lo == hi {
-                    crit("!=", lo)
-                } else {
-                    any(vec![crit("<", lo), crit(">", hi)])
-                }
-            })
-            .collect())
+        for &(lo, hi) in spans {
+            terms.push(if lo == hi {
+                crit(recs, "!=", lo)
+            } else {
+                let either = vec![crit(recs, "<", lo), crit(recs, ">", hi)];
+                any(recs, either)
+            });
+        }
+        all(recs, terms)
     }
 }
 
@@ -1358,11 +1374,14 @@ impl Compiler<'_> {
                     self.hook("criterion", &qname(&child(path, name)), 0);
                 let inputs =
                     self.hook_inputs(&inputs, path, scope, where_, arg_key)?;
-                return Ok(vec![Term::Custom(Shared::new(Custom {
-                    hook,
-                    inputs,
-                    text: format!("{name}(...)"),
-                }))]);
+                return Ok(vec![Term::Custom(Shared::new(
+                    &mut self.recs,
+                    Custom {
+                        hook,
+                        inputs,
+                        text: format!("{name}(...)"),
+                    },
+                ))]);
             }
             CritRef::Comparison(c) => {
                 vec![(XRef::comparison(c), c.comparison_operator, &c.value)]
@@ -1548,12 +1567,13 @@ impl Compiler<'_> {
             terms.push(self.boolean(a, path, scope, where_, arg_key)?);
         }
         let joiner = if and { " and " } else { " or " };
-        let texts: Vec<String> = terms.iter().map(|t| t.text()).collect();
+        let texts: Vec<String> =
+            terms.iter().map(|t| t.text(&self.recs)).collect();
         let text = format!("({})", texts.join(joiner));
         Ok(if and {
-            Term::AllOf(Shared::new(AllOf { terms, text }))
+            Term::AllOf(Shared::new(&mut self.recs, AllOf { terms, text }))
         } else {
-            Term::AnyOf(Shared::new(AnyOf { terms, text }))
+            Term::AnyOf(Shared::new(&mut self.recs, AnyOf { terms, text }))
         })
     }
 
@@ -1597,14 +1617,20 @@ impl Compiler<'_> {
             let (k, m) = self.param_ref(&r.name, path)?;
             (qname(&k), m)
         };
-        let Some(local) =
-            instance_of(scope, &pkey, r.instance, where_, &self.resolve)?
+        let Some(local) = instance_of(
+            scope,
+            &pkey,
+            r.instance,
+            where_,
+            &self.resolve,
+            &self.recs,
+        )?
         else {
             return unsupported(format!(
                 "{where_}: criterion on {pkey}, which is not decoded before it"
             ));
         };
-        let lvt = local.get().vt().clone();
+        let lvt = local.get(&self.recs).vt().clone();
         let (member, vt) = walk_members(
             &lvt,
             &members,
@@ -1648,7 +1674,7 @@ impl Compiler<'_> {
     /// value.
     #[allow(clippy::too_many_arguments)]
     pub fn comparison(
-        &self,
+        &mut self,
         r: &XRef,
         op: &str,
         text: Option<&str>,
@@ -1676,7 +1702,7 @@ impl Compiler<'_> {
             Some(vt.clone())
         };
         if let Some(o) = other {
-            if local.get().optional {
+            if local.get(&self.recs).optional {
                 return unsupported(format!(
                     "{where_}: comparison of {pkey}, which has an \
                      IncludeCondition, with another value"
@@ -1684,7 +1710,7 @@ impl Compiler<'_> {
             }
             let (olocal, opath, ovt, okey) =
                 self.value_ref(o, path, scope, where_, arg_key)?;
-            if olocal.get().optional {
+            if olocal.get(&self.recs).optional {
                 return unsupported(format!(
                     "{where_}: comparison with {okey}, which has an \
                      IncludeCondition"
@@ -1706,17 +1732,20 @@ impl Compiler<'_> {
                     vt.kind, ovt.kind
                 ));
             }
-            return Ok(Term::Criterion(Shared::new(Criterion {
-                local,
-                op: op.into(),
-                value: None,
-                text: format!("{pkey} {op} {okey}"),
-                path: member,
-                target: Some(vt),
-                other: Some(olocal),
-                other_path: opath,
-                other_target: Some(ovt),
-            })));
+            return Ok(Term::Criterion(Shared::new(
+                &mut self.recs,
+                Criterion {
+                    local,
+                    op: op.into(),
+                    value: None,
+                    text: format!("{pkey} {op} {okey}"),
+                    path: member,
+                    target: Some(vt),
+                    other: Some(olocal),
+                    other_path: opath,
+                    other_target: Some(ovt),
+                },
+            )));
         }
         if raw
             && (!matches!(vt.kind.as_str(), "int" | "enum" | "bool")
@@ -1748,19 +1777,30 @@ impl Compiler<'_> {
                     repr(text)
                 ));
             }
-            return Ok(label_term(&local, op, &spans, &ctext, &member, target));
+            return Ok(label_term(
+                &local,
+                op,
+                &spans,
+                &ctext,
+                &member,
+                target,
+                &mut self.recs,
+            ));
         }
-        Ok(Term::Criterion(Shared::new(Criterion {
-            local,
-            op: op.into(),
-            value: Some(value),
-            text: ctext,
-            path: member,
-            target,
-            other: None,
-            other_path: Vec::new(),
-            other_target: None,
-        })))
+        Ok(Term::Criterion(Shared::new(
+            &mut self.recs,
+            Criterion {
+                local,
+                op: op.into(),
+                value: Some(value),
+                text: ctext,
+                path: member,
+                target,
+                other: None,
+                other_path: Vec::new(),
+                other_target: None,
+            },
+        )))
     }
 
     /// Compiles the inputs of a custom algorithm.
@@ -1822,7 +1862,7 @@ impl Compiler<'_> {
             };
             let (local, member, vt, name) =
                 self.value_ref(&r, path, scope, where_, arg_key)?;
-            if local.get().optional {
+            if local.get(&self.recs).optional {
                 return unsupported(format!(
                     "{where_}: custom algorithm input {name} has an \
                      IncludeCondition"

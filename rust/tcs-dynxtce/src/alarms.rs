@@ -420,7 +420,7 @@ fn alarm_def(
     }
     if let Some(CustomAlarm::Bound(h, inputs)) = &ad.custom {
         // None while its function isn't set.
-        let level = match vals.hooks().get(&h.read(vals.frozen())) {
+        let level = match vals.hooks().get(&h.get(vals.recs())) {
             Ok(Algorithm::Alarm(f)) => {
                 interp::with_inputs(inputs, vals, |x| f(x))
                     .unwrap_or(0)
@@ -545,7 +545,7 @@ pub(crate) fn levels(
                 .map(|&i| (&mut m.states[i], *t)),
             _ => None,
         };
-        f(name, field_level(&l.read(vals.frozen()), a, vals, state));
+        f(name, field_level(&l.get(vals.recs()), a, vals, state));
     }
 }
 
@@ -571,7 +571,7 @@ pub(crate) fn outputs(
     for alg in &n.algorithms {
         let v = match (&alg.hook, &alg.expr) {
             (Some(h), _) => {
-                let h = h.read(vals.frozen());
+                let h = h.get(vals.recs());
                 let k = h.outputs.max(0) as usize;
                 let i = alg.index.max(0) as usize;
                 match vals.hooks().get(&h) {

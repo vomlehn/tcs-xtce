@@ -330,17 +330,19 @@ impl Compiler<'_> {
         pos: usize,
         len: usize,
     ) {
-        self.node_pos.insert(node.addr(), pos);
+        self.node_pos.insert(node.index(), pos);
         let at = {
-            let b = base.get();
+            let b = base.get(&self.recs);
             b.children
                 .iter()
                 .position(|c| {
-                    self.node_pos.get(&c.addr()).copied().unwrap_or(len) > pos
+                    self.node_pos.get(&c.index()).copied().unwrap_or(len) > pos
                 })
                 .unwrap_or(b.children.len())
         };
-        base.get_mut().children.insert(at, node.clone());
+        base.get_mut(&mut self.recs)
+            .children
+            .insert(at, node.clone());
     }
 }
 
@@ -481,6 +483,9 @@ pub struct Compiler<'a> {
     /// The ErrorDetectCorrect of the containers included in the node being
     /// compiled.
     pub included_checks: Vec<Included<'a>>,
+    /// The records of the model being built, which its handles are
+    /// indices into.
+    pub recs: crate::model::Records,
     /// Each node's own container and its SpaceSystem, whose checks cover
     /// the packet, by the node's address; `None` for one whose checks are
     /// in its Transform.
@@ -578,6 +583,7 @@ impl<'a> Compiler<'a> {
             tailed: HashSet::new(),
             ctypes: HashMap::new(),
             included_checks: Vec::new(),
+            recs: crate::model::Records::default(),
             node_edc: HashMap::new(),
             derived: None,
             node_included: HashMap::new(),
@@ -1118,12 +1124,15 @@ impl<'a> Compiler<'a> {
         if let Some(h) = self.hooks.get(&k) {
             return h.clone();
         }
-        let h = Shared::new(Hook {
-            kind: kind.into(),
-            name: name.into(),
-            ident: String::new(),
-            outputs,
-        });
+        let h = Shared::new(
+            &mut self.recs,
+            Hook {
+                kind: kind.into(),
+                name: name.into(),
+                ident: String::new(),
+                outputs,
+            },
+        );
         self.hooks.insert(k, h.clone());
         self.hook_order.push(h.clone());
         h

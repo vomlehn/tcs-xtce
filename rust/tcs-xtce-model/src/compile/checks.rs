@@ -12,6 +12,7 @@ use super::types::{hex_bytes, is_rest};
 use super::{child, qname, Bin, Compiler};
 
 use crate::dump::{Mut, Shared};
+use crate::model::Records;
 use crate::model::{
     unsupported, walk, Check, Encoding, Item, Key, Local, Mark, Node, Result,
     Spec, Transform, VType,
@@ -130,16 +131,19 @@ impl<'a> Compiler<'a> {
             &params,
             "parameter",
         )?);
-        let Some(local) =
-            scope.iter().rev().find(|l| l.get().key == pkey).cloned()
+        let Some(local) = scope
+            .iter()
+            .rev()
+            .find(|l| l.get(&self.recs).key == pkey)
+            .cloned()
         else {
             return unsupported(format!(
                 "{where_}: the {name} value {pkey} is not in container \
                  {container}"
             ));
         };
-        let vt = local.get().vt().clone();
-        let lname = local.get().name.clone();
+        let vt = local.get(&self.recs).vt().clone();
+        let lname = local.get(&self.recs).name.clone();
         let plain = matches!(&vt.enc, Encoding::Int(e)
             if vt.kind == "int" && !e.signed() && !e.bcd()
                 && vt.calibrator.is_none() && plain_order(e));
@@ -150,12 +154,12 @@ impl<'a> Compiler<'a> {
                  most significant bit first"
             ));
         }
-        if local.get().optional {
+        if local.get(&self.recs).optional {
             return unsupported(format!(
                 "{where_}: checksum field {lname} has an IncludeCondition"
             ));
         }
-        if local.get().computed() {
+        if local.get(&self.recs).computed() {
             return unsupported(format!(
                 "{where_}: checksum field {lname} is already a packet length \
                  or checksum field"
@@ -234,20 +238,23 @@ impl<'a> Compiler<'a> {
                 ));
             }
         }
-        local.get_mut().checksum = true;
-        Ok(Shared::new(Check {
-            spec,
-            local,
-            start,
-            end,
-            skip: bits_from.unwrap_or(0),
-            from_end: reference.map(|r| r.as_str()) == Some("end"),
-            container: container.into(),
-            stop: None,
-            stop_back: 0,
-            late: None,
-            verified: false,
-        }))
+        local.get_mut(&mut self.recs).checksum = true;
+        Ok(Shared::new(
+            &mut self.recs,
+            Check {
+                spec,
+                local,
+                start,
+                end,
+                skip: bits_from.unwrap_or(0),
+                from_end: reference.map(|r| r.as_str()) == Some("end"),
+                container: container.into(),
+                stop: None,
+                stop_back: 0,
+                late: None,
+                verified: false,
+            },
+        ))
     }
 
     /// Compiles the ErrorDetectCorrect checks of a concrete packet: those
@@ -274,9 +281,9 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<Vec<Shared<Check>>> {
         let mut out = Vec::new();
-        let chain = node.chain();
+        let chain = node.chain(&self.recs);
         for (k, n) in chain.iter().enumerate() {
-            let edc = self.node_edc.get(&n.addr()).cloned().flatten();
+            let edc = self.node_edc.get(&n.index()).cloned().flatten();
             let (sc, path) = match &edc {
                 Some((be, p)) => (*be, p.clone()),
                 None => (None, Key::new()),
@@ -285,13 +292,13 @@ impl<'a> Compiler<'a> {
             // which all share the check.
             let below: Vec<Shared<Local>> = chain[k..]
                 .iter()
-                .flat_map(|m| walk(&m.get().items, true))
+                .flat_map(|m| walk(&m.get(&self.recs).items, true, &self.recs))
                 .filter_map(|i| match i {
                     Item::Value(v) => Some(v.local),
                     _ => None,
                 })
                 .collect();
-            let key = n.get().key.clone();
+            let key = n.get(&self.recs).key.clone();
             for (name, v) in edc_items(sc) {
                 out.push(
                     self.check(name, v, &path, &below, 0, None, &key, where_)?,
@@ -301,7 +308,7 @@ impl<'a> Compiler<'a> {
         for n in &chain {
             let inc = self
                 .node_included
-                .get(&n.addr())
+                .get(&n.index())
                 .cloned()
                 .unwrap_or_default();
             for i in inc {
@@ -322,12 +329,12 @@ impl<'a> Compiler<'a> {
         for c in &out {
             self.early_check(node, c, &out, where_)?;
         }
-        let items = node.all_items();
-        let mut criteria = node.all_criteria();
+        let items = node.all_items(&self.recs);
+        let mut criteria = node.all_criteria(&self.recs);
         for it in &items {
             criteria.extend(conds(it));
         }
-        let verified: Vec<Shared<Check>> = walk(&items, true)
+        let verified: Vec<Shared<Check>> = walk(&items, true, &self.recs)
             .into_iter()
             .filter_map(|i| match i {
                 Item::Verify(v) => Some(v.check),
@@ -335,33 +342,34 @@ impl<'a> Compiler<'a> {
             })
             .collect();
         for k in &verified {
-            k.get_mut().verified = true;
+            k.get_mut(&mut self.recs).verified = true;
         }
         let all: Vec<Shared<Check>> =
             out.iter().chain(&verified).cloned().collect();
-        stale_checks(node, &all, where_)?;
+        stale_checks(node, &all, where_, &self.recs)?;
         for c in &all {
-            let cl = c.get().local.clone();
+            let cl = c.get(&self.recs).local.clone();
             if criteria
                 .iter()
-                .flat_map(|t| t.locals())
+                .flat_map(|t| t.locals(&self.recs))
                 .any(|x| x.same(&cl))
             {
                 return unsupported(format!(
                     "{where_}: a criterion or assignment on checksum field {}",
-                    cl.get().name
+                    cl.get(&self.recs).name
                 ));
             }
         }
-        let order: Vec<Shared<Local>> = walk(&node.all_items(), true)
-            .into_iter()
-            .filter_map(|i| match i {
-                Item::Value(v) => Some(v.local),
-                _ => None,
-            })
-            .collect();
+        let order: Vec<Shared<Local>> =
+            walk(&node.all_items(&self.recs), true, &self.recs)
+                .into_iter()
+                .filter_map(|i| match i {
+                    Item::Value(v) => Some(v.local),
+                    _ => None,
+                })
+                .collect();
         let pos = |c: &Shared<Check>| {
-            let l = c.get().local.clone();
+            let l = c.get(&self.recs).local.clone();
             // The last Value of the local, as the Python's dict keeps.
             order
                 .iter()
@@ -397,55 +405,56 @@ impl<'a> Compiler<'a> {
         checks: &[Shared<Check>],
         where_: &str,
     ) -> Result<()> {
-        let cl = c.get().local.clone();
-        let holders: Vec<Mut<Transform>> = walk(&node.all_items(), true)
-            .into_iter()
-            .filter_map(|i| match i {
-                Item::Transform(t) => Some(t),
-                _ => None,
-            })
-            .filter(|t| {
-                walk(&t.get().items, true)
-                    .iter()
-                    .any(|x| matches!(x, Item::Value(v) if v.local.same(&cl)))
-            })
-            .collect();
+        let cl = c.get(&self.recs).local.clone();
+        let holders: Vec<Mut<Transform>> =
+            walk(&node.all_items(&self.recs), true, &self.recs)
+                .into_iter()
+                .filter_map(|i| match i {
+                    Item::Transform(t) => Some(t),
+                    _ => None,
+                })
+                .filter(|t| {
+                    walk(&t.get(&self.recs).items, true, &self.recs).iter().any(
+                        |x| matches!(x, Item::Value(v) if v.local.same(&cl)),
+                    )
+                })
+                .collect();
         let Some(outer) = holders.first().cloned() else {
             return Ok(());
         };
         let why = format!(
             "{where_}: checksum field {} is in transformed data, but its check \
              covers bytes outside it",
-            cl.get().name
+            cl.get(&self.recs).name
         );
         let is_outer =
             |it: &Item| matches!(it, Item::Transform(t) if t.same(&outer));
         let owner = node
-            .chain()
+            .chain(&self.recs)
             .into_iter()
-            .find(|n| n.get().items.iter().any(is_outer));
+            .find(|n| n.get(&self.recs).items.iter().any(is_outer));
         let Some(owner) = owner else {
             return unsupported(format!("{why} in a conditional container"));
         };
-        let flat = walk(&node.all_items(), false);
+        let flat = walk(&node.all_items(&self.recs), false, &self.recs);
         let at = flat.iter().position(is_outer).expect("the container");
         let mark_at = |mid: i64| {
             flat.iter()
                 .position(|it| matches!(it, Item::Mark(m) if m.id == mid))
         };
         let (start, end_mark, skip, from_end) = {
-            let c = c.get();
+            let c = c.get(&self.recs);
             (c.start, c.end, c.skip, c.from_end)
         };
         let first = if start == 0 { Some(0) } else { mark_at(start) };
         let Some(first) = first.filter(|f| *f <= at) else {
             return unsupported(format!("{why}, after it"));
         };
-        let raw = outer.get().raw;
+        let raw = outer.get(&self.recs).raw;
         let later: Vec<Shared<Local>> = checks
             .iter()
             .filter(|k| !k.same(c))
-            .map(|k| k.get().local.clone())
+            .map(|k| k.get(&self.recs).local.clone())
             .collect();
         let in_later = |l: &Shared<Local>| later.iter().any(|x| x.same(l));
         let mut back = 0;
@@ -456,7 +465,8 @@ impl<'a> Compiler<'a> {
             };
             let bad = match (end, raw) {
                 (Some(end), Some(raw)) => {
-                    max_bits(&flat[at + 1..end]) != 0 || skip < 8 * raw
+                    max_bits(&flat[at + 1..end], &self.recs) != 0
+                        || skip < 8 * raw
                 }
                 _ => true,
             };
@@ -476,11 +486,11 @@ impl<'a> Compiler<'a> {
                     | Item::LengthEnd(_) => Some(0),
                     Item::Pad(p) => Some(p.bits),
                     Item::Fixed(f) => Some(f.bits),
-                    Item::Segment(s) => Some(s.get().bits),
-                    Item::Value(v) if !v.local.get().optional => {
-                        fixed_bits(&v.local.get().vt().clone())
+                    Item::Segment(s) => Some(s.get(&self.recs).bits),
+                    Item::Value(v) if !v.local.get(&self.recs).optional => {
+                        fixed_bits(&v.local.get(&self.recs).vt().clone())
                     }
-                    Item::Transform(t) => t.get().raw.map(|r| 8 * r),
+                    Item::Transform(t) => t.get(&self.recs).raw.map(|r| 8 * r),
                     _ => None,
                 };
                 let Some(b) = b else {
@@ -512,13 +522,13 @@ impl<'a> Compiler<'a> {
                             return unsupported(format!(
                                 "{why}, after it, among them {}, which \
                                  encoding fills in after it",
-                                v.local.get().name
+                                v.local.get(&self.recs).name
                             ));
                         }
                     }
                 }
-                c.get_mut().late = Some(outer.clone());
-                outer.get_mut().keeps = true;
+                c.get_mut(&mut self.recs).late = Some(outer.clone());
+                outer.get_mut(&mut self.recs).keeps = true;
                 return Ok(());
             }
         }
@@ -532,29 +542,34 @@ impl<'a> Compiler<'a> {
         for it in &flat[first..at] {
             if let Item::Value(v) = it {
                 let l = &v.local;
-                let unended = l.get().length.is_some()
+                let unended = l.get(&self.recs).length.is_some()
                     && !ended.iter().any(|e| e.same(l));
                 if in_later(l) || unended {
                     return unsupported(format!(
                         "{why}, among them {}, which encoding fills in after \
                          the transform",
-                        l.get().name
+                        l.get(&self.recs).name
                     ));
                 }
             }
         }
         let stop = self.next_id();
         {
-            let mut c = c.get_mut();
+            let c = c.get_mut(&mut self.recs);
             c.stop = Some(stop);
             c.stop_back = back;
         }
         {
-            let mut o = owner.get_mut();
+            let o = owner.get_mut(&mut self.recs);
             let i = o.items.iter().position(is_outer).expect("the container");
             o.items.insert(i, Item::Mark(Mark { id: stop }));
         }
-        holders.last().unwrap().get_mut().patches.push(c.clone());
+        holders
+            .last()
+            .unwrap()
+            .get_mut(&mut self.recs)
+            .patches
+            .push(c.clone());
         Ok(())
     }
 
@@ -577,15 +592,17 @@ impl<'a> Compiler<'a> {
         node: &Shared<Node>,
         where_: &str,
     ) -> Result<()> {
-        let top = node.all_items();
-        let items = walk(&top, false);
+        let top = node.all_items(&self.recs);
+        let items = walk(&top, false, &self.recs);
         for (i, it) in items.iter().enumerate() {
             let (what, value) = match it {
-                Item::Value(v) if is_rest(&v.local.get().vt().clone()) => {
-                    (v.local.get().name.clone(), Some(v))
+                Item::Value(v)
+                    if is_rest(&v.local.get(&self.recs).vt().clone()) =>
+                {
+                    (v.local.get(&self.recs).name.clone(), Some(v))
                 }
-                Item::Transform(t) if t.get().raw.is_none() => {
-                    (t.get().name.clone(), None)
+                Item::Transform(t) if t.get(&self.recs).raw.is_none() => {
+                    (t.get(&self.recs).name.clone(), None)
                 }
                 _ => continue,
             };
@@ -597,11 +614,11 @@ impl<'a> Compiler<'a> {
                 tail = match value {
                     Some(v)
                         if matches!(
-                            v.local.get().vt().clone().enc,
+                            v.local.get(&self.recs).vt().clone().enc,
                             Encoding::Binary(_)
                         ) =>
                     {
-                        tail_bits(&top, v)
+                        tail_bits(&top, v, &self.recs)
                     }
                     _ => None,
                 };
@@ -617,8 +634,8 @@ impl<'a> Compiler<'a> {
             };
             let tail = tail.unwrap();
             let local = v.local.clone();
-            let vt = local.get().vt().clone();
-            let id = local.get().id;
+            let vt = local.get(&self.recs).vt().clone();
+            let id = local.get(&self.recs).id;
             if let Encoding::Binary(b) = &vt.enc {
                 if b.tail != tail {
                     if self.tailed.contains(&id) {
@@ -632,10 +649,11 @@ impl<'a> Compiler<'a> {
                         tail,
                         ..b.clone()
                     });
-                    local.get_mut().vtype = Some(std::sync::Arc::new(VType {
-                        enc,
-                        ..(*vt).clone()
-                    }));
+                    local.get_mut(&mut self.recs).vtype =
+                        Some(std::sync::Arc::new(VType {
+                            enc,
+                            ..(*vt).clone()
+                        }));
                 }
             }
             self.tailed.insert(id);
@@ -652,6 +670,7 @@ impl<'a> Compiler<'a> {
 /// * `node`   - The packet.
 /// * `checks` - Every check of the packet.
 /// * `where_` - What the packet is, for error messages.
+/// * `recs`   - The records of the model.
 ///
 /// # Errors
 ///
@@ -660,15 +679,16 @@ fn stale_checks(
     node: &Shared<Node>,
     checks: &[Shared<Check>],
     where_: &str,
+    recs: &Records,
 ) -> Result<()> {
-    let flat = walk(&node.all_items(), false);
+    let flat = walk(&node.all_items(recs), false, recs);
     let mark_at = |mid: i64, default: usize| {
         flat.iter()
             .position(|it| matches!(it, Item::Mark(m) if m.id == mid))
             .unwrap_or(default)
     };
     for c in checks {
-        let Some(late) = c.get().late.clone() else {
+        let Some(late) = c.get(recs).late.clone() else {
             continue;
         };
         let at = flat
@@ -676,7 +696,7 @@ fn stale_checks(
             .position(|it| matches!(it, Item::Transform(t) if t.same(&late)))
             .expect("the late container");
         for k in checks {
-            let kk = k.get();
+            let kk = k.get(recs);
             if k.same(c)
                 || (kk.late.is_none() && kk.stop.is_none() && !kk.verified)
             {
@@ -693,12 +713,12 @@ fn stale_checks(
                 (None, Some(e)) => mark_at(e, flat.len()),
             };
             if first <= at && at < end {
-                let cn = c.get().local.get().name.clone();
+                let cn = c.get(recs).local.get(recs).name.clone();
                 return unsupported(format!(
                     "{where_}: checksum field {cn}'s check is computed once \
                      the packet is written, after {}'s, which covers the \
                      transformed data {cn} is in",
-                    kk.local.get().name
+                    kk.local.get(recs).name
                 ));
             }
         }
@@ -714,40 +734,56 @@ fn stale_checks(
 ///
 /// * `node`   - The packet.
 /// * `where_` - What it is, for error messages.
+/// * `recs`   - The records of the model.
 ///
 /// # Errors
 ///
 /// Unsupported, if it doesn't.
-pub fn check_length(node: &Shared<Node>, where_: &str) -> Result<()> {
-    let items = node.all_items();
+pub fn check_length(
+    node: &Shared<Node>,
+    where_: &str,
+    recs: &Records,
+) -> Result<()> {
+    let items = node.all_items(recs);
     let is_length = |it: &Item| {
-        matches!(it, Item::Value(v)
-            if v.local.get().length.is_some() && !v.local.get().measures)
+        matches!(it, Item::Value(v) if {
+            let l = v.local.get(recs);
+            l.length.is_some() && !l.measures
+        })
     };
-    if walk(&items, false).iter().filter(|i| is_length(i)).count() > 1 {
+    if walk(&items, false, recs)
+        .iter()
+        .filter(|i| is_length(i))
+        .count()
+        > 1
+    {
         return unsupported(format!(
             "{where_}: more than one packet length field"
         ));
     }
-    let mut criteria = node.all_criteria();
+    let mut criteria = node.all_criteria(recs);
     for it in &items {
         criteria.extend(conds(it));
     }
-    for it in walk(&items, true).iter().filter(|i| is_length(i)) {
+    for it in walk(&items, true, recs).iter().filter(|i| is_length(i)) {
         let Item::Value(v) = it else {
             unreachable!("a value")
         };
         let lc = &v.local;
-        if lc.get().optional {
+        if lc.get(recs).optional {
             return unsupported(format!(
                 "{where_}: packet length field {} has an IncludeCondition",
-                lc.get().name
+                lc.get(recs).name
             ));
         }
-        if criteria.iter().flat_map(|c| c.locals()).any(|x| x.same(lc)) {
+        if criteria
+            .iter()
+            .flat_map(|c| c.locals(recs))
+            .any(|x| x.same(lc))
+        {
             return unsupported(format!(
                 "{where_}: a criterion or assignment on packet length field {}",
-                lc.get().name
+                lc.get(recs).name
             ));
         }
     }
