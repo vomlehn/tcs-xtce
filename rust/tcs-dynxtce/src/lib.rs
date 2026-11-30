@@ -1060,6 +1060,17 @@ impl Mission {
         self.digest
     }
 
+    /// Lists what the documents have that the codec ignores or can only
+    /// guess at, as the compiler's warnings do: such as a meta-command's
+    /// VerifierSet, or binary data of no maximum size.
+    ///
+    /// # Returns
+    ///
+    /// The warnings, one each, in the order found.
+    pub fn warnings(&self) -> &[String] {
+        &self.model.warnings
+    }
+
     /// Gives the top: the SpaceSystem above every document's root.
     ///
     /// # Returns

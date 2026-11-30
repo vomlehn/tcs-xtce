@@ -835,11 +835,56 @@ impl<'a> Compiler<'a> {
                                 "block meta-commands",
                                 &b.name,
                             )?;
+                            self.warn(format!(
+                                "SpaceSystem {}: BlockMetaCommand {} is \
+                                 ignored",
+                                qname(&path),
+                                b.name
+                            ));
                             continue;
                         }
-                        x::MetaCommandSetChoice::MetaCommandRef(_) => continue,
+                        x::MetaCommandSetChoice::MetaCommandRef(r) => {
+                            self.warn(format!(
+                                "SpaceSystem {}: MetaCommandRef {r} is ignored",
+                                qname(&path)
+                            ));
+                            continue;
+                        }
                     };
                     let key = names.unique(&path, "meta-commands", &mc.name)?;
+                    // What changes none of its bits, in the schema's order.
+                    let ignored = [
+                        (
+                            mc.transmission_constraint_list.is_some(),
+                            "TransmissionConstraintList",
+                        ),
+                        (
+                            mc.default_significance.is_some(),
+                            "DefaultSignificance",
+                        ),
+                        (
+                            mc.context_significance_list.is_some(),
+                            "ContextSignificanceList",
+                        ),
+                        (mc.interlock.is_some(), "Interlock"),
+                        (mc.verifier_set.is_some(), "VerifierSet"),
+                        (
+                            mc.parameter_to_set_list.is_some(),
+                            "ParameterToSetList",
+                        ),
+                        (
+                            mc.parameters_to_suspend_alarms_on_set.is_some(),
+                            "ParametersToSuspendAlarmsOnSet",
+                        ),
+                    ];
+                    for (has, tag) in ignored {
+                        if has {
+                            self.warn(format!(
+                                "meta-command {}: its {tag} is ignored",
+                                qname(&key)
+                            ));
+                        }
+                    }
                     let mut seen = HashSet::new();
                     for a in
                         mc.argument_list.iter().flat_map(|l| l.argument.iter())

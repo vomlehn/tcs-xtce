@@ -3048,8 +3048,21 @@ Not supported
    from outside a transformed container whose field is inside it and
    which covers the container's bytes, or bytes after a container of a
    size that varies, ``ErrorDetectCorrect`` in a data encoding (which
-   XTCE deprecates), and a location from the end of an included
-   container without a ``SizeInBits`` whose entries' sizes vary.
+   XTCE deprecates), a location from the end of an included
+   container without a ``SizeInBits`` whose entries' sizes vary, and a
+   string type's ``restrictionPattern`` or ``SizeRangeInCharacters``,
+   which would make other strings invalid: the type is unsupported, so
+   ``--skip-unsupported`` leaves out the packets that use it.
+
+Ignored, with a warning
+   What changes none of a command's bits: a ``MetaCommand``'s
+   ``TransmissionConstraintList``, ``DefaultSignificance``,
+   ``ContextSignificanceList``, ``Interlock``, ``VerifierSet``,
+   ``ParameterToSetList`` and ``ParametersToSuspendAlarmsOnSet``, which
+   are a commanding system's work, and a ``MetaCommandSet``'s
+   ``BlockMetaCommand`` and ``MetaCommandRef``. The compiler warns of
+   each, naming it and where it is, and compiles the rest. A reference
+   that would resolve only through a ``MetaCommandRef`` is unresolved.
 
 Known limitations
 -----------------
@@ -3064,6 +3077,9 @@ Known limitations
 * A field that gives a size or count is computed when encoding only in
   the cases described under `Generated packet types`_; otherwise set the
   field and the data to agree.
+* An ``initialValue``, of a type, a parameter, an argument or an
+  aggregate member, is ignored without a warning: fields start at zero,
+  empty or false, and the application sets them.
 
 
 Where XTCE is undefined, ambiguous or contradictory

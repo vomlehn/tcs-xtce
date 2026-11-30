@@ -385,6 +385,48 @@ class ErrorTests(unittest.TestCase):
         self.assertIn("its ContextAlarm 1 has an alarm on 'C'", msg)
         compile_xml(alarmed(f"<DefaultAlarm>{alarm('B')}</DefaultAlarm>"))
 
+    def test_string_constraints_are_refused(self):
+        # A restrictionPattern or SizeRangeInCharacters makes other strings
+        # invalid, which the codecs don't check.
+        for attrs, inner, tag in (
+                (' restrictionPattern="^A"', "", "restrictionPattern"),
+                ("",
+                 '<SizeRangeInCharacters minInclusive="1" maxInclusive="3"/>',
+                 "SizeRangeInCharacters")):
+            text = mission(tm=f"""
+                <ParameterTypeSet><StringParameterType name="S"{attrs}>
+                  <StringDataEncoding><SizeInBits><Fixed>
+                    <FixedValue>32</FixedValue></Fixed>
+                    <TerminationChar>00</TerminationChar></SizeInBits>
+                  </StringDataEncoding>{inner}
+                </StringParameterType></ParameterTypeSet>
+                <ParameterSet><Parameter name="X" parameterTypeRef="S"/>
+                </ParameterSet>
+                <ContainerSet><SequenceContainer name="P"><EntryList>
+                  <ParameterRefEntry parameterRef="X"/>
+                </EntryList></SequenceContainer></ContainerSet>""")
+            with self.subTest(tag=tag):
+                why = f"type /Sat/S: its {tag} is not supported"
+                self.assertIn(why, self.unsupported(text))
+                m = compile_xml(text, skip_unsupported=True)
+                self.assertEqual(m.nodes, [])
+                self.assertIn(f"/Sat/P: {why}", m.skipped)
+
+    def test_commanding_behaviour_is_ignored_with_a_warning(self):
+        # None of these changes a command's bits; the manual promises
+        # they are reported.
+        go = command("Go").replace("</MetaCommand>",
+                                   '<DefaultSignificance '
+                                   'consequenceLevel="vital"/></MetaCommand>')
+        m = compile_xml(mission(tc="<MetaCommandSet>" + go
+                                + "<MetaCommandRef>Go</MetaCommandRef>"
+                                  "</MetaCommandSet>"))
+        self.assertEqual([n.key for n in m.nodes], ["/Sat/Go"])
+        self.assertEqual(m.warnings,
+                         ["meta-command /Sat/Go: its DefaultSignificance is "
+                          "ignored",
+                          "SpaceSystem /Sat: MetaCommandRef Go is ignored"])
+
     def test_duplicate_names_are_refused(self):
         # XTCE's xs:keys on SpaceSystem: names are unique in a SpaceSystem,
         # across its TelemetryMetaData and CommandMetaData.

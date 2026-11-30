@@ -3478,8 +3478,20 @@ whose size only decoding it tells (a terminated string, say), a check
 from outside a transformed container whose field is inside it and
 which covers the container's bytes, or bytes after a container of a
 size that varies, <tt class="docutils literal">ErrorDetectCorrect</tt> in a data encoding (which
-XTCE deprecates), and a location from the end of an included
-container without a <tt class="docutils literal">SizeInBits</tt> whose entries' sizes vary.</dd>
+XTCE deprecates), a location from the end of an included
+container without a <tt class="docutils literal">SizeInBits</tt> whose entries' sizes vary, and a
+string type's <tt class="docutils literal">restrictionPattern</tt> or <tt class="docutils literal">SizeRangeInCharacters</tt>,
+which would make other strings invalid: the type is unsupported, so
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> leaves out the packets that use it.</dd>
+<dt>Ignored, with a warning</dt>
+<dd>What changes none of a command's bits: a <tt class="docutils literal">MetaCommand</tt>'s
+<tt class="docutils literal">TransmissionConstraintList</tt>, <tt class="docutils literal">DefaultSignificance</tt>,
+<tt class="docutils literal">ContextSignificanceList</tt>, <tt class="docutils literal">Interlock</tt>, <tt class="docutils literal">VerifierSet</tt>,
+<tt class="docutils literal">ParameterToSetList</tt> and <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, which
+are a commanding system's work, and a <tt class="docutils literal">MetaCommandSet</tt>'s
+<tt class="docutils literal">BlockMetaCommand</tt> and <tt class="docutils literal">MetaCommandRef</tt>. The compiler warns of
+each, naming it and where it is, and compiles the rest. A reference
+that would resolve only through a <tt class="docutils literal">MetaCommandRef</tt> is unresolved.</dd>
 </dl>
 </div>
 <div class="section" id="known-limitations">
@@ -3495,6 +3507,9 @@ elements their type gives, even when it is fixed.</li>
 <li>A field that gives a size or count is computed when encoding only in
 the cases described under <a class="reference internal" href="#generated-packet-types">Generated packet types</a>; otherwise set the
 field and the data to agree.</li>
+<li>An <tt class="docutils literal">initialValue</tt>, of a type, a parameter, an argument or an
+aggregate member, is ignored without a warning: fields start at zero,
+empty or false, and the application sets them.</li>
 </ul>
 </div>
 </div>

@@ -535,6 +535,53 @@ fn an_alarm_on_an_unknown_label_is_refused() {
 }
 
 #[test]
+fn string_constraints_are_refused() {
+    let msg = refusal(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet>
+             <StringParameterType name="S" restrictionPattern="^A">
+               <StringDataEncoding><SizeInBits><Fixed>
+                 <FixedValue>32</FixedValue></Fixed>
+                 <TerminationChar>00</TerminationChar></SizeInBits>
+               </StringDataEncoding>
+             </StringParameterType>
+           </ParameterTypeSet>
+           <ParameterSet><Parameter name="X" parameterTypeRef="S"/>
+           </ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="X"/>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#,
+    );
+    assert!(
+        msg.contains("type /Sat/S: its restrictionPattern is not supported"),
+        "{msg}"
+    );
+}
+
+#[test]
+fn commanding_behaviour_is_ignored_with_a_warning() {
+    let m = Mission::read_from([commands(
+        r#"<MetaCommandSet><MetaCommand name="Go">
+             <CommandContainer name="GoC"><EntryList/></CommandContainer>
+             <DefaultSignificance consequenceLevel="vital"/>
+           </MetaCommand>
+           <MetaCommandRef>Go</MetaCommandRef></MetaCommandSet>"#,
+    )
+    .as_bytes()])
+    .unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    assert_eq!(
+        m.warnings(),
+        [
+            "meta-command /Sat/Go: its DefaultSignificance is ignored",
+            "SpaceSystem /Sat: MetaCommandRef Go is ignored",
+        ]
+    );
+}
+
+#[test]
 fn duplicate_names_are_refused() {
     let types = r#"<ParameterTypeSet><IntegerParameterType name="T">
         <IntegerDataEncoding sizeInBits="8"/>

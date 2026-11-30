@@ -759,6 +759,17 @@ impl Compiler<'_> {
         let where_ = format!("type {}", qname(key));
         let t = self.inherited(key, table, &[])?;
         super::alarms::check_bounds(&t, &where_)?;
+        let (pattern, size_range) = t.string_constraints();
+        for (has, tag) in [
+            (pattern, "restrictionPattern"),
+            (size_range, "SizeRangeInCharacters"),
+        ] {
+            if has {
+                return unsupported(format!(
+                    "{where_}: its {tag} is not supported"
+                ));
+            }
+        }
         let base = kind
             .replace("ParameterType", "")
             .replace("ArgumentType", "");

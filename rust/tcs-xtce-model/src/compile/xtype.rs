@@ -762,6 +762,26 @@ impl XType {
         }
     }
 
+    /// Says whether a string type has a restrictionPattern and a
+    /// SizeRangeInCharacters.
+    ///
+    /// # Returns
+    ///
+    /// Each; false for other kinds.
+    pub fn string_constraints(&self) -> (bool, bool) {
+        match self {
+            XType::P(x::ParameterTypeSetChoice::StringParameterType(t)) => (
+                t.restriction_pattern.is_some(),
+                t.size_range_in_characters.is_some(),
+            ),
+            XType::A(x::ArgumentTypeSetChoice::StringArgumentType(t)) => (
+                t.restriction_pattern.is_some(),
+                t.size_range_in_characters.is_some(),
+            ),
+            _ => (false, false),
+        }
+    }
+
     /// Gives a time type's Encoding and ReferenceTime.
     ///
     /// # Returns

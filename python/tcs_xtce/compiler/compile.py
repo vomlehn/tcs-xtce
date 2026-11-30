@@ -622,6 +622,17 @@ def plain_order(e: IntEnc) -> bool:
 # ---------------------------------------------------------------
 
 
+# What a MetaCommand may have that changes none of its bits, which the
+# compiler ignores with a warning: (attribute, element).
+IGNORED_MC = (("transmission_constraint_list", "TransmissionConstraintList"),
+              ("default_significance", "DefaultSignificance"),
+              ("context_significance_list", "ContextSignificanceList"),
+              ("interlock", "Interlock"), ("verifier_set", "VerifierSet"),
+              ("parameter_to_set_list", "ParameterToSetList"),
+              ("parameters_to_suspend_alarms_on_set",
+               "ParametersToSuspendAlarmsOnSet"))
+
+
 class Compiler:
     def __init__(self, roots: list, skip_unsupported: bool = False,
                  dialect: Optional[str] = None,
@@ -842,9 +853,19 @@ class Compiler:
                 for ch in tc.meta_command_set.items:
                     if ch.name == "BlockMetaCommand":
                         unique("block meta-commands", ch.value.name)
+                        self.warn(f"SpaceSystem {qname(path)}: "
+                                  f"BlockMetaCommand {ch.value.name} is "
+                                  "ignored")
+                    elif ch.name == "MetaCommandRef":
+                        self.warn(f"SpaceSystem {qname(path)}: MetaCommandRef "
+                                  f"{ch.value} is ignored")
                     if ch.name != "MetaCommand":
                         continue
                     key = unique("meta-commands", ch.value.name)
+                    for attr, tag in IGNORED_MC:
+                        if getattr(ch.value, attr) is not None:
+                            self.warn(f"meta-command {qname(key)}: its {tag} "
+                                      "is ignored")
                     self.mcs[key] = (path, ch.value)
                     if ch.value.argument_list is not None:
                         seen = set()
@@ -1111,6 +1132,7 @@ class Compiler:
         where = f"type {qname(key)}"
         t = self.inherited(key, table)
         check_bounds(t, where)
+        check_values(t, where)
         base = kind.replace("ParameterType", "").replace("ArgumentType", "")
         if base in ("AbsoluteTime", "RelativeTime"):
             vt = self.time_type(key, base, t, path, where)
@@ -6167,6 +6189,24 @@ def check_bounds(t, where: str) -> None:
         for i, r in enumerate(multi.range if multi is not None else []):
             both_bounds(r, f"range {i + 1} of {owner}'s AlarmMultiRanges",
                         where)
+
+
+def check_values(t, where: str) -> None:
+    """Refuses a string type that constrains its values in ways the
+    compiler doesn't apply: a restrictionPattern or SizeRangeInCharacters,
+    which make other strings invalid.
+
+    Args:
+        t:     The XTCE type, with what it inherits.
+        where: What it is, for the message.
+
+    Raises:
+        Unsupported: It has one of them.
+    """
+    for attr, tag in (("restriction_pattern", "restrictionPattern"),
+                      ("size_range_in_characters", "SizeRangeInCharacters")):
+        if getattr(t, attr, None) is not None:
+            raise Unsupported(f"{where}: its {tag} is not supported")
 
 
 def check_alarm_labels(t, vt: VType, where: str) -> None:
