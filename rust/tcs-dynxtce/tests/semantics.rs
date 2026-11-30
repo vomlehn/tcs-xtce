@@ -346,7 +346,7 @@ const ASSIGNED: &str = r#"<ArgumentTypeSet>
         </ArgumentAssignmentList></BaseMetaCommand>
         <CommandContainer name="AgainC"><EntryList>
           <ArgumentRefEntry argumentRef="Late"/>
-        </EntryList></CommandContainer>
+        </EntryList><BaseContainer containerRef="CmdC"/></CommandContainer>
       </MetaCommand>
     </MetaCommandSet>"#;
 

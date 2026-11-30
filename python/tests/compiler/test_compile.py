@@ -51,23 +51,30 @@ def assert_loop(test: unittest.TestCase, text: str, message: str) -> None:
             test.assertIn(message, str(cm.exception))
 
 
-def command(name: str, args: str = "", entries: str = "",
-            base: str = "") -> str:
+def command(name: str, args: str = "", entries: str = "", base: str = "",
+            base_container: bool = True) -> str:
     """Builds a MetaCommand with its arguments and command container entries.
 
     Args:
-        name:    The MetaCommand's name; its container is ``name`` + "C".
-        args:    The XML inside its ArgumentList; "" for no list.
-        entries: The XML of its container's entries.
-        base:    The name of the MetaCommand it extends; "" for none.
+        name:           The MetaCommand's name; its container is ``name``
+                        + "C".
+        args:           The XML inside its ArgumentList; "" for no list.
+        entries:        The XML of its container's entries.
+        base:           The name of the MetaCommand it extends; "" for
+                        none.
+        base_container: Whether, with a base, its container extends the
+                        base's, as the Element Description says it must
+                        to inherit its entries.
 
     Returns:
         The MetaCommand's XML.
     """
+    bc = (f'<BaseContainer containerRef="{base}C"/>' if base and base_container
+          else "")
     base = f'<BaseMetaCommand metaCommandRef="{base}"/>' if base else ""
     args = f"<ArgumentList>{args}</ArgumentList>" if args else ""
     return (f'<MetaCommand name="{name}">{base}{args}<CommandContainer '
-            f'name="{name}C"><EntryList>{entries}</EntryList>'
+            f'name="{name}C"><EntryList>{entries}</EntryList>{bc}'
             '</CommandContainer></MetaCommand>')
 
 
@@ -2798,8 +2805,10 @@ class BaseTypeTests(unittest.TestCase):
 
 class CommandContainerTests(unittest.TestCase):
     def test_container_extends_its_base_commands_container(self):
-        # Without a BaseContainer, a command's container still follows its
-        # base command's, as Yamcs reads it: Ping is Op, then Level.
+        # Without a BaseContainer, a command's container is "only inherited
+        # if the BaseContainer is explicitly set" (Element Description,
+        # 4.4.5.2.3.4): Ping is Level alone.  As Yamcs reads it, it still
+        # follows its base command's: Ping is Op, then Level.
         u8 = ('<IntegerArgumentType name="U8" signed="false">'
               '<IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>')
         text = mission(tc=f"""
@@ -2822,6 +2831,14 @@ class CommandContainerTests(unittest.TestCase):
             </MetaCommand>
             </MetaCommandSet>""")
         ping = next(n for n in compile_xml(text).nodes if n.name == "Ping")
+        self.assertIsNone(ping.base)
+        self.assertEqual([name for name, _ in ping.fields], ["level"])
+        self.assertEqual(ping.max_bytes, 1)
+        ping = next(n
+                    for n in compile_xml(
+                        text,
+                        resolve=resolve.parse(["command-base:yamcs"])).nodes
+                    if n.name == "Ping")
         self.assertEqual(ping.base.name, "Cmd")
         self.assertEqual([name for name, _ in ping.fields], ["level"])
         self.assertEqual(ping.max_bytes, 2)

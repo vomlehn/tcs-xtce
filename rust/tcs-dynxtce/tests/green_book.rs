@@ -3,6 +3,7 @@
 //! as the schema or Yamcs does, through the run-time codec.
 
 use tcs_dynxtce::{Datum, Mission, Resolutions};
+use tcs_xtce::buffer::Buffer;
 
 /// Reads a mission from its document, with resolutions.
 ///
@@ -227,4 +228,73 @@ fn inclusive_alarm_bounds() {
         assert_eq!(level(&gb, &x.to_be_bytes()), want, "{x}");
         assert_eq!(level(&yamcs, &x.to_be_bytes()), want_yamcs, "{x}");
     }
+}
+
+/// Builds a document of command metadata.
+///
+/// # Arguments
+///
+/// * `tc` - The CommandMetaData's content.
+///
+/// # Returns
+///
+/// The document.
+fn commands(tc: &str) -> String {
+    format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><CommandMetaData>{tc}</CommandMetaData>
+           </SpaceSystem>"#
+    )
+}
+
+/// Encodes a meta-command with no arguments to set.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `name` - The meta-command's path.
+///
+/// # Returns
+///
+/// Its bytes.
+fn packed(m: &Mission, name: &str) -> Vec<u8> {
+    let c = m.meta_command(m.top(), name).unwrap();
+    let mut out = Buffer::with_capacity(64);
+    m.pack(c, &m.store(), &mut out).unwrap().to_vec()
+}
+
+/// U8, an 8-bit argument type, and Cmd, an abstract meta-command placing
+/// Op of it.
+const CMD: &str = r#"<ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Cmd" abstract="true">
+        <ArgumentList><Argument name="Op" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="CmdC"><EntryList>
+          <ArgumentRefEntry argumentRef="Op"/></EntryList></CommandContainer>
+      </MetaCommand>"#;
+
+#[test]
+fn a_command_container_without_a_base_container() {
+    // Ping derives from Cmd and assigns Op 1, but its container has no
+    // BaseContainer: it is "only inherited if the BaseContainer is
+    // explicitly set" (Element Description, 4.4.5.2.3.4).
+    let doc = commands(&format!(
+        r#"{CMD}
+      <MetaCommand name="Ping">
+        <BaseMetaCommand metaCommandRef="Cmd"><ArgumentAssignmentList>
+          <ArgumentAssignment argumentName="Op" argumentValue="1"/>
+        </ArgumentAssignmentList></BaseMetaCommand>
+        <CommandContainer name="PingC"><EntryList>
+          <FixedValueEntry binaryValue="AA" sizeInBits="8"/>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>"#
+    ));
+    assert_eq!(packed(&read(&doc, ""), "/Sat/Ping"), [0xaa]);
+    // As Yamcs reads it, Ping still extends Cmd's container.
+    let m = read(&doc, "command-base:yamcs");
+    assert_eq!(packed(&m, "/Sat/Ping"), [0x01, 0xaa]);
 }

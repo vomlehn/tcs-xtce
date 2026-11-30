@@ -25,7 +25,7 @@ NS = "http://www.omg.org/spec/XTCE/20250214"
 # the manual lists them.
 YAMCS = ("bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs,"
          "fixed-value-short:refuse,container-size:none,base-type:yamcs,"
-         "alarm-bounds:yamcs")
+         "alarm-bounds:yamcs,command-base:yamcs")
 SPP = ("bit-order:ignore,little-endian:spp,byte-order-mark:none,"
        "charset-byte-order:byte-order")
 
@@ -468,6 +468,36 @@ class ResolutionTests(unittest.TestCase):
                     m.unpack(m.container(m.top, "/Sat/P"), wire, s)
                     ((_, lv),) = m.alarms(s)
                     self.assertEqual((lv or "normal").upper(), want)
+
+    def test_command_base(self):
+        # Ping derives from Cmd, which places Op, and assigns Op 1, but its
+        # CommandContainer has no BaseContainer.
+        doc = mission(
+            tc=('<ArgumentTypeSet><IntegerArgumentType name="U8" '
+                'signed="false"><IntegerDataEncoding sizeInBits="8"/>'
+                '</IntegerArgumentType></ArgumentTypeSet><MetaCommandSet>'
+                '<MetaCommand name="Cmd" abstract="true"><ArgumentList>'
+                '<Argument name="Op" argumentTypeRef="U8"/></ArgumentList>'
+                '<CommandContainer name="CmdC"><EntryList><ArgumentRefEntry '
+                'argumentRef="Op"/></EntryList></CommandContainer>'
+                '</MetaCommand><MetaCommand name="Ping"><BaseMetaCommand '
+                'metaCommandRef="Cmd"><ArgumentAssignmentList>'
+                '<ArgumentAssignment argumentName="Op" argumentValue="1"/>'
+                '</ArgumentAssignmentList></BaseMetaCommand><CommandContainer '
+                'name="PingC"><EntryList><FixedValueEntry binaryValue="AA" '
+                'sizeInBits="8"/></EntryList></CommandContainer></MetaCommand>'
+                '</MetaCommandSet>'))
+        # Its container is "only inherited if the BaseContainer is
+        # explicitly set" (Element Description, 4.4.5.2.3.4); as Yamcs
+        # reads it, it is inherited anyway.
+        for i, (flags, wire) in enumerate((("", "aa"),
+                                           ("command-base:yamcs", "01aa"))):
+            with self.subTest(flags=flags):
+                mod, _ = generated(doc, flags, f"cb{i}")
+                self.assertEqual(mod.Ping().to_bytes().hex(), wire)
+                m = Mission([doc], resolve_open=[flags])
+                ping = m.meta_command(m.top, "/Sat/Ping")
+                self.assertEqual(m.pack(ping, m.store()).hex(), wire)
 
 
 if __name__ == "__main__":

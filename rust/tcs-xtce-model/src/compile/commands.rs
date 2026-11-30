@@ -775,6 +775,18 @@ impl<'a> Compiler<'a> {
             assigned = self.assigned(mc, &scope, inherited, &where_)?;
             base = Some(b);
         }
+        let detached = mc
+            .command_container
+            .as_ref()
+            .is_some_and(|cc| cc.base_container.is_none())
+            && self.resolve.get("command-base") == "xtce";
+        if base.is_some() && detached {
+            // Its CommandContainer is "only inherited if the BaseContainer
+            // is explicitly set" (Element Description, 4.4.5.2.3.4): its
+            // packet is its own entries alone.
+            base = None;
+            node.get_mut().base = None;
+        }
         if let Some(cc) = &mc.command_container {
             let be = cc.binary_encoding.as_ref();
             self.node_edc.insert(node.addr(), Some((be, path.clone())));
@@ -825,7 +837,19 @@ impl<'a> Compiler<'a> {
                 }
             } else if let Some(bc) = &bc {
                 let owner = self.mc_containers.get(bc).unwrap().clone();
-                let same = match (&base, self.nodes.get(&mc_node_key(&owner))) {
+                let owner = self.nodes.get(&mc_node_key(&owner)).cloned();
+                // The container of its BaseMetaCommand, or, through bases
+                // with no CommandContainer of their own, theirs.
+                let mut b = base.clone();
+                while let Some(n) = b.clone() {
+                    if owner.as_ref().is_some_and(|o| o.same(&n))
+                        || self.node_edc.contains_key(&n.addr())
+                    {
+                        break;
+                    }
+                    b = n.get().base.clone();
+                }
+                let same = match (&b, &owner) {
                     (Some(b), Some(n)) => b.same(n),
                     _ => false,
                 };
@@ -859,8 +883,9 @@ impl<'a> Compiler<'a> {
                     node.get_mut().criteria.extend(terms);
                 }
             }
-            // A CommandContainer without a BaseContainer still extends the
-            // container of its BaseMetaCommand, as Yamcs reads it.
+            // With command-base:yamcs, a CommandContainer without a
+            // BaseContainer still extends the container of its
+            // BaseMetaCommand, as Yamcs reads it.
             let entries = tc_entries(cc);
             if has_transform(be) {
                 // Its checks are in it.

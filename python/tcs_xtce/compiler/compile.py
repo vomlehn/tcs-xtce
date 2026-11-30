@@ -4799,6 +4799,13 @@ class Compiler:
                 node.base = base
                 node._assigned = self.assigned(mc, scope, base._assigned, where)
             cc = mc.command_container
+            if (base is not None and cc is not None
+                    and cc.base_container is None
+                    and self.resolutions["command-base"] == "xtce"):
+                # Its CommandContainer is "only inherited if the
+                # BaseContainer is explicitly set" (Element Description,
+                # 4.4.5.2.3.4): its packet is its own entries alone.
+                base = node.base = None
             if cc is not None:
                 node._edc = (cc, path)
                 values = self.scope_of(base) if base else []
@@ -4830,10 +4837,15 @@ class Compiler:
                                               " and ".join(t.text
                                                            for t in terms)))
                 elif cc.base_container is not None:
-                    owner = self.mc_containers[bc]
-                    if (base is None
-                            or self.nodes.get(("meta-command",)
-                                              + owner) is not base):
+                    owner = self.nodes.get(("meta-command",)
+                                           + self.mc_containers[bc])
+                    # The container of its BaseMetaCommand, or, through
+                    # bases with no CommandContainer of their own, theirs.
+                    b = base
+                    while (b is not None and b is not owner
+                           and not hasattr(b, "_edc")):
+                        b = b.base
+                    if base is None or b is not owner:
                         raise Unsupported(f"{where}: CommandContainer extends "
                                           f"{qname(bc)}, which is not the "
                                           "container of its BaseMetaCommand")
@@ -4847,8 +4859,9 @@ class Compiler:
                         node.criteria += self.match(
                             rc, path, self.scope_of(base), where,
                             lambda name: self.arg_key_of(scope, name, where))
-                # A CommandContainer without a BaseContainer still extends
-                # the container of its BaseMetaCommand, as Yamcs reads it.
+                # With command-base:yamcs, a CommandContainer without a
+                # BaseContainer still extends the container of its
+                # BaseMetaCommand, as Yamcs reads it.
                 if self.has_transform(cc, where):
                     node._edc = (None, None)  # its checks are in it
                     m = self._id()

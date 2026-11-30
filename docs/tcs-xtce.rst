@@ -2517,8 +2517,16 @@ Include conditions
 Commands
    ``MetaCommand`` with ``ArgumentList``, ``BaseMetaCommand`` and
    ``ArgumentAssignmentList``, and a ``CommandContainer`` that extends
-   the base meta-command's container: through a ``BaseContainer`` naming
-   it, or, as Yamcs reads it, with no ``BaseContainer`` at all. The container
+   the base meta-command's container through a ``BaseContainer`` naming
+   it (or, if the base meta-command has no ``CommandContainer`` of its
+   own, the one it extends). Without a ``BaseContainer``, as the Element
+   Description says (4.4.5.2.3.4: "Its CommandContainer is only inherited
+   if the BaseContainer is explicitly set"), the command's container is
+   its own entries alone, though it keeps the base meta-command's
+   arguments and assignments; ``--resolve-open command-base:yamcs`` makes
+   it extend the base meta-command's container anyway, as Yamcs reads
+   it. A meta-command with a ``BaseMetaCommand`` and no
+   ``CommandContainer`` is its base's container. The container
    may hold ``ArgumentRefEntry``, ``ArrayArgumentRefEntry``,
    ``ParameterRefEntry``, ``ArrayParameterRefEntry`` and
    ``FixedValueEntry`` (of any size; as XTCE says, a value larger than
@@ -3448,6 +3456,14 @@ The issues, each with its resolutions, the default first:
      - ``yamcs``
      - The bounds are the normal values', as Yamcs reads them: an
        inclusive bound is normal, an exclusive one in alarm.
+   * - ``command-base``
+     - ``xtce``
+     - A ``CommandContainer`` without a ``BaseContainer`` doesn't extend
+       its ``BaseMetaCommand``'s container, as the Element Description
+       says (see `Supported XTCE`_).
+   * -
+     - ``yamcs``
+     - It does, as Yamcs reads it.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when
@@ -3548,6 +3564,9 @@ a test document (Yamcs 5.14.1, November 2026):
   round it up to whole octets are zero; it isn't padded to a container's
   ``SizeInBits``.
 * ``RelativeTimeParameterType`` is skipped.
+* A meta-command with a ``BaseMetaCommand`` always extends its base's
+  container; a ``BaseContainer`` of its ``CommandContainer`` isn't
+  encoded at all.
 * An alarm range's bounds are the normal values' (contradictory 6): with
   ``minInclusive="-5" maxInclusive="5"``, -5 and 5 are normal. It never
   reads ``rangeForm``, so every range is outside.
@@ -3561,7 +3580,7 @@ To lay out and read packets as Yamcs does, give all of::
 
    --resolve-open=bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs
    --resolve-open=fixed-value-short:refuse,container-size:none
-   --resolve-open=base-type:yamcs,alarm-bounds:yamcs
+   --resolve-open=base-type:yamcs,alarm-bounds:yamcs,command-base:yamcs
 
 With it, tcs-xtce gives the values Yamcs gave for every packet of
 ``tests/interop`` (see `How the implementations compare`_). It doesn't

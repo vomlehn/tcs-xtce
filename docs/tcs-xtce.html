@@ -2959,8 +2959,16 @@ absent.</dd>
 <dt>Commands</dt>
 <dd><p class="first"><tt class="docutils literal">MetaCommand</tt> with <tt class="docutils literal">ArgumentList</tt>, <tt class="docutils literal">BaseMetaCommand</tt> and
 <tt class="docutils literal">ArgumentAssignmentList</tt>, and a <tt class="docutils literal">CommandContainer</tt> that extends
-the base meta-command's container: through a <tt class="docutils literal">BaseContainer</tt> naming
-it, or, as Yamcs reads it, with no <tt class="docutils literal">BaseContainer</tt> at all. The container
+the base meta-command's container through a <tt class="docutils literal">BaseContainer</tt> naming
+it (or, if the base meta-command has no <tt class="docutils literal">CommandContainer</tt> of its
+own, the one it extends). Without a <tt class="docutils literal">BaseContainer</tt>, as the Element
+Description says (4.4.5.2.3.4: &quot;Its CommandContainer is only inherited
+if the BaseContainer is explicitly set&quot;), the command's container is
+its own entries alone, though it keeps the base meta-command's
+arguments and assignments; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base:yamcs</span></tt> makes
+it extend the base meta-command's container anyway, as Yamcs reads
+it. A meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> and no
+<tt class="docutils literal">CommandContainer</tt> is its base's container. The container
 may hold <tt class="docutils literal">ArgumentRefEntry</tt>, <tt class="docutils literal">ArrayArgumentRefEntry</tt>,
 <tt class="docutils literal">ParameterRefEntry</tt>, <tt class="docutils literal">ArrayParameterRefEntry</tt> and
 <tt class="docutils literal">FixedValueEntry</tt> (of any size; as XTCE says, a value larger than
@@ -3902,6 +3910,16 @@ exclusive one normal, as the Element Description's example has it
 <td>The bounds are the normal values', as Yamcs reads them: an
 inclusive bound is normal, an exclusive one in alarm.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">command-base</span></tt></td>
+<td><tt class="docutils literal">xtce</tt></td>
+<td>A <tt class="docutils literal">CommandContainer</tt> without a <tt class="docutils literal">BaseContainer</tt> doesn't extend
+its <tt class="docutils literal">BaseMetaCommand</tt>'s container, as the Element Description
+says (see <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>It does, as Yamcs reads it.</td>
+</tr>
 <tr><td><tt class="docutils literal">overlap</tt></td>
 <td><tt class="docutils literal">overwrite</tt></td>
 <td>An entry placed back over bits already placed overwrites them when
@@ -4001,6 +4019,9 @@ processed.</li>
 round it up to whole octets are zero; it isn't padded to a container's
 <tt class="docutils literal">SizeInBits</tt>.</li>
 <li><tt class="docutils literal">RelativeTimeParameterType</tt> is skipped.</li>
+<li>A meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> always extends its base's
+container; a <tt class="docutils literal">BaseContainer</tt> of its <tt class="docutils literal">CommandContainer</tt> isn't
+encoded at all.</li>
 <li>An alarm range's bounds are the normal values' (contradictory 6): with
 <tt class="docutils literal"><span class="pre">minInclusive=&quot;-5&quot;</span> <span class="pre">maxInclusive=&quot;5&quot;</span></tt>, -5 and 5 are normal. It never
 reads <tt class="docutils literal">rangeForm</tt>, so every range is outside.</li>
@@ -4014,7 +4035,7 @@ type's, if that is of the same kind.</li>
 <pre class="literal-block">
 --resolve-open=bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs
 --resolve-open=fixed-value-short:refuse,container-size:none
---resolve-open=base-type:yamcs,alarm-bounds:yamcs
+--resolve-open=base-type:yamcs,alarm-bounds:yamcs,command-base:yamcs
 </pre>
 <p>With it, tcs-xtce gives the values Yamcs gave for every packet of
 <tt class="docutils literal">tests/interop</tt> (see <a class="reference internal" href="#how-the-implementations-compare">How the implementations compare</a>). It doesn't
