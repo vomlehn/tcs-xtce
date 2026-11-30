@@ -2388,6 +2388,29 @@ Criteria
    ``Compared``'s ``CmpBelow`` is included when the signed ``CmpNeg`` is
    below the unsigned ``CmpPos``.
 
+   A comparison's ``value``, like an ``ArgumentAssignment``'s
+   ``argumentValue``, is in the form XTCE gives its kind: an integer is
+   an ``xs:integer``, in base 10 (``0x07`` is refused); an enumeration
+   one of its labels, or, as the Green Book's examples have it, one of
+   its values (any other number is refused); a boolean ``true``,
+   ``false``, ``1`` or ``0``, or the type's ``oneStringValue`` or
+   ``zeroStringValue``, the form XTCE's initial values take; a relative
+   time an ``xs:duration`` (``PT1M30.5S``, with XTCE's mean month and
+   year, as for time units); and an absolute time an ``xs:dateTime``,
+   counted from its ``Epoch`` in the calendar, without leap seconds (one
+   without a time zone is UTC). An ``xs:dateTime`` is refused for a time
+   with no ``Epoch``, an ``OffsetFrom`` or an epoch of ``TAI``,
+   ``J2000`` or ``GPS``, which are time scales that leap seconds
+   separate from a date's. A time may also be a plain number of
+   seconds, as before, which XTCE doesn't give. A value outside what
+   its encoding holds, or outside its type's ``ValidRange`` (or every
+   range of an argument type's ``ValidRangeSet``), is refused too: XTCE
+   says the value "must be within the ValidRange specified for the
+   type", though the same schema also says a comparison's value "is
+   truncated to use the least significant bits", which would make
+   ``300`` on an 8-bit value 44; tcs-xtce takes the first reading, which
+   fails on invalid data.
+
    A comparison with a constant may read a value that may be absent.
    As with C++'s ``std::optional``, an absent value is below every
    value: it is ``!=``, ``<`` and ``<=`` any constant, and not ``==``,

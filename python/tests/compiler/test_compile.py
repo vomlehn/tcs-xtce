@@ -14,7 +14,8 @@ import tcs_xtce  # noqa: E402
 from tcs_xtce.compiler import emit_c  # noqa: E402
 from tcs_xtce.compiler.common import wire_cap  # noqa: E402
 from tcs_xtce.compiler.compile import (  # noqa: E402
-    compile_document, compile_documents, item_bits, member_path, value_range)
+    Compiler, compile_document, compile_documents, item_bits, member_path,
+    value_range)
 from tcs_xtce.compiler.model import (  # noqa: E402
     MAX_FIELD_BITS, AnyOf, Cond, Criterion, ContextCal, Fill, Fixed, Index,
     MathOp, Pad, Cycle, Require, Seek, Segment, Spline, TailSeek, Unsupported,
@@ -426,6 +427,74 @@ class ErrorTests(unittest.TestCase):
                          ["meta-command /Sat/Go: its DefaultSignificance is "
                           "ignored",
                           "SpaceSystem /Sat: MetaCommandRef Go is ignored"])
+
+    def test_values_in_xtces_forms(self):
+        # A Comparison's or ArgumentAssignment's value is "a string
+        # compliant with the XML schema (xs) type specified for each XTCE
+        # type ... Supplied value must be within the ValidRange specified
+        # for the type."
+        i8 = '<IntegerDataEncoding sizeInBits="8"/>'
+        f32 = '<FloatDataEncoding sizeInBits="32"/>'
+        text = mission(tm=f"""
+            <ParameterTypeSet>
+              <IntegerParameterType name="U8" signed="false">{i8}
+                <ValidRange minInclusive="0" maxInclusive="100"/>
+              </IntegerParameterType>
+              <EnumeratedParameterType name="E">{i8}<EnumerationList>
+                <Enumeration value="0" label="OFF"/>
+                <Enumeration value="1" label="ON"/></EnumerationList>
+              </EnumeratedParameterType>
+              <BooleanParameterType name="B">{i8}</BooleanParameterType>
+              <RelativeTimeParameterType name="R"><Encoding>{f32}
+              </Encoding></RelativeTimeParameterType>
+              <AbsoluteTimeParameterType name="Unix"><Encoding>{f32}
+              </Encoding><ReferenceTime><Epoch>UNIX</Epoch></ReferenceTime>
+              </AbsoluteTimeParameterType>
+              <AbsoluteTimeParameterType name="Day"><Encoding>{f32}
+              </Encoding><ReferenceTime><Epoch>2020-01-01</Epoch>
+              </ReferenceTime></AbsoluteTimeParameterType>
+              <AbsoluteTimeParameterType name="Tai"><Encoding>{f32}
+              </Encoding><ReferenceTime><Epoch>TAI</Epoch></ReferenceTime>
+              </AbsoluteTimeParameterType>
+            </ParameterTypeSet>""")
+        c = Compiler([tcs_xtce.Document.from_bytes(text.encode()).root])
+
+        def value(t: str, v: str, raw: bool = False):
+            """Reads a value of a type as a comparison would."""
+            return c.literal(c.vtype(("Sat", t), c.ptypes), v, raw, "here")
+
+        def refused(t: str, v: str, why: str, raw: bool = False) -> None:
+            """Checks that a value of a type is refused, and why."""
+            with self.assertRaises(Unsupported) as cm:
+                value(t, v, raw)
+            self.assertIn(f"here: value {v!r} {why}", str(cm.exception))
+
+        self.assertEqual(value("U8", "+07"), 7)
+        refused("U8", "0x07", "does not fit int type /Sat/U8")
+        refused("U8", "1_0", "does not fit int type /Sat/U8")
+        refused("U8", "200", "is outside the ValidRange of type /Sat/U8")
+        refused("U8", "300",
+                "is outside what the encoding of type /Sat/U8 holds")
+        self.assertEqual(value("U8", "200", raw=True), 200)
+        refused("U8", "256", "is outside what the encoding", raw=True)
+        self.assertEqual((value("E", "ON"), value("E", "1")), (1, 1))
+        refused("E", "5", "is none of the labels or values of type /Sat/E")
+        refused("E", "0x1", "does not fit enum type /Sat/E")
+        self.assertEqual([value("B", v) for v in ("true", "True", "0")],
+                         [True, True, False])
+        self.assertEqual([value("R", v)
+                          for v in ("PT5S", "PT1M30.5S", "-P1D", "P1Y", "2.5")],
+                         [5.0, 90.5, -86400.0, 31556952.0, 2.5])
+        refused("R", "PT", "does not fit float type /Sat/R")
+        refused("R", "2020-01-01T00:00:00Z", "does not fit float type")
+        self.assertEqual(value("Unix", "1970-01-01T00:01:00.5Z"), 60.5)
+        self.assertEqual(value("Unix", "1970-01-01T01:00:00+01:00"), 0.0)
+        self.assertEqual(value("Day", "2019-12-31T00:00:00"), -86400.0)
+        refused("Day", "2019-02-29T00:00:00", "does not fit float type")
+        refused("Tai", "2020-01-01T00:00:00Z",
+                "is a date and time, but counting it from epoch TAI needs leap "
+                "seconds")
+        refused("Unix", "PT5S", "does not fit float type")
 
     def test_duplicate_names_are_refused(self):
         # XTCE's xs:keys on SpaceSystem: names are unique in a SpaceSystem,

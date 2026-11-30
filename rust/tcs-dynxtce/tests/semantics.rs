@@ -581,6 +581,80 @@ fn commanding_behaviour_is_ignored_with_a_warning() {
     );
 }
 
+/// A mission whose container P has a relative time R and an 8-bit
+/// unsigned X of ValidRange 0 to 100, then Y, included when a comparison
+/// holds.
+///
+/// # Arguments
+///
+/// * `cmp` - The Comparison's attributes.
+///
+/// # Returns
+///
+/// The mission's document.
+fn compared(cmp: &str) -> String {
+    format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/>
+               <ValidRange minInclusive="0" maxInclusive="100"/>
+             </IntegerParameterType>
+             <RelativeTimeParameterType name="T"><Encoding>
+               <FloatDataEncoding sizeInBits="32"/>
+             </Encoding></RelativeTimeParameterType>
+           </ParameterTypeSet>
+           <ParameterSet><Parameter name="R" parameterTypeRef="T"/>
+             <Parameter name="X" parameterTypeRef="U8"/>
+             <Parameter name="Y" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="R"/>
+             <ParameterRefEntry parameterRef="X"/>
+             <ParameterRefEntry parameterRef="Y"><IncludeCondition>
+               <Comparison {cmp}/></IncludeCondition></ParameterRefEntry>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#
+    )
+}
+
+#[test]
+fn values_in_xtces_forms() {
+    // A relative time is an xs:duration.
+    let m = read(&compared(r#"parameterRef="R" value="PT1M30.5S""#));
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    // 90.5 as a binary32 is 42B5 0000.
+    m.unpack(p, &[0x42, 0xB5, 0, 0, 1, 2], &mut scratch)
+        .unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let y = m.parameter(m.top(), "/Sat/Y").unwrap();
+    assert_eq!(store.get(y), Some(Datum::Int(2)));
+    read(&compared(r#"parameterRef="R" value="5""#));
+    for (cmp, why) in [
+        (
+            r#"parameterRef="X" value="0x07""#,
+            "value '0x07' does not fit int type /Sat/U8",
+        ),
+        (
+            r#"parameterRef="X" value="200""#,
+            "value '200' is outside the ValidRange of type /Sat/U8",
+        ),
+        (
+            r#"parameterRef="X" value="300""#,
+            "value '300' is outside what the encoding of type /Sat/U8 holds",
+        ),
+        (
+            r#"parameterRef="R" value="PT""#,
+            "value 'PT' does not fit float type /Sat/T",
+        ),
+    ] {
+        let msg = refusal(&compared(cmp));
+        assert!(msg.contains(why), "{msg}");
+    }
+}
+
 #[test]
 fn duplicate_names_are_refused() {
     let types = r#"<ParameterTypeSet><IntegerParameterType name="T">

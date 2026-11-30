@@ -2265,6 +2265,15 @@ class Compiler:
     def literal(self, vt: VType, text: str, raw: bool, where: str):
         """Converts a value written in the document to one of a type.
 
+        XTCE gives each kind's form: an integer is an xs:integer (base
+        10), an enumeration one of its labels, a boolean an xs:boolean, a
+        relative time an xs:duration and an absolute time an xs:dateTime;
+        and the value "must be within the ValidRange specified for the
+        type".  An enumeration may also be one of its values, as the
+        Green Book's examples have it, and a boolean one of its strings,
+        which XTCE's initial values use.  A time may also be a number of
+        seconds.
+
         Args:
             vt:    The type.
             text:  The value as written.
@@ -2274,12 +2283,13 @@ class Compiler:
 
         Returns:
             An int, float, bool, str or bytes: an enumeration's label as
-            its value, a boolean's strings as True and False, and binary
-            data from hexadecimal.
+            its value, a boolean's strings as True and False, a time as
+            seconds and binary data from hexadecimal.
 
         Raises:
-            Unsupported: The value doesn't fit the type, or the type is an
-                         array or aggregate.
+            Unsupported: The value isn't in its type's form, is outside
+                         what its encoding holds or its ValidRange, or the
+                         type is an array or aggregate.
         """
         s = text.strip()
         if vt.kind in ("array", "aggregate"):
@@ -2287,16 +2297,35 @@ class Compiler:
                               f"{vt.key}")
         try:
             if raw or vt.kind == "int":
-                v = (int(s, 0) if s.lower().startswith(("0x", "0b", "0o"))
-                     else int(s))
+                if not XS_INTEGER.fullmatch(s):
+                    raise ValueError(s)
+                v = int(s)
+                lo, hi = int_range(vt.enc) if raw else value_range(vt)
+                if not lo <= v <= hi:
+                    raise Unsupported(f"{where}: value {text!r} is outside "
+                                      f"what the encoding of type {vt.key} "
+                                      "holds")
+                if not raw:
+                    check_valid(vt, v, text, where)
                 return bool(v) if vt.kind == "bool" else v
             if vt.kind == "float":
-                return float(s)
+                v = time_literal(vt, s, text, where)
+                if v is None:
+                    v = float(s)
+                check_valid(vt, v, text, where)
+                return v
             if vt.kind == "enum":
                 for lab in vt.labels:
                     if lab.label == s:
                         return lab.value
-                return int(s)
+                if not XS_INTEGER.fullmatch(s):
+                    raise ValueError(s)
+                v = int(s)
+                if (not any(lab.value <= v <= max(lab.value, lab.max_value)
+                            for lab in vt.labels)):
+                    raise Unsupported(f"{where}: value {text!r} is none of the "
+                                      f"labels or values of type {vt.key}")
+                return v
             if vt.kind == "bool":
                 if s in (vt.one_string, "true", "1"):
                     return True
@@ -6189,6 +6218,158 @@ def check_bounds(t, where: str) -> None:
         for i, r in enumerate(multi.range if multi is not None else []):
             both_bounds(r, f"range {i + 1} of {owner}'s AlarmMultiRanges",
                         where)
+
+
+# The lexical forms of xs:integer, xs:duration and xs:dateTime (and an
+# Epoch's xs:date or xs:dateTime) that literals use, after the whitespace
+# XML collapses.
+XS_INTEGER = re.compile(r"[+-]?[0-9]+")
+XS_DURATION = re.compile(r"(-)?P(?:([0-9]+)Y)?(?:([0-9]+)M)?(?:([0-9]+)D)?"
+                         r"(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?"
+                         r"(?:([0-9]+(?:\.[0-9]*)?|\.[0-9]+)S)?)?")
+XS_DATE_TIME = re.compile(r"(-?[0-9]{4,})-([0-9]{2})-([0-9]{2})"
+                          r"(?:T([0-9]{2}):([0-9]{2}):([0-9]{2})"
+                          r"(\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?")
+# The seconds of each of an xs:duration's parts but seconds: XTCE leaves
+# months and years to the system, and tcs-xtce takes the Gregorian
+# calendar's mean month and year, as for time units.
+DURATION_PARTS = (31556952, 2629746, 86400, 3600, 60)
+
+
+def days_from_civil(y: int, m: int, d: int) -> int:
+    """Counts the days from 1970-01-01 to a date of the proleptic
+    Gregorian calendar.
+
+    Args:
+        y: The year.
+        m: The month, 1 to 12.
+        d: The day of the month.
+
+    Returns:
+        The days; negative before 1970.
+    """
+    y -= m <= 2
+    era = y // 400
+    yoe = y - era * 400
+    doy = (153 * (m + (-3 if m > 2 else 9)) + 2) // 5 + d - 1
+    doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+    return era * 146097 + doe - 719468
+
+
+def date_time_seconds(text: str, time: bool) -> Optional[tuple[int, str]]:
+    """Reads an xs:dateTime, or an xs:date (midnight), as seconds from
+    1970-01-01T00:00:00 in its time scale, without leap seconds; one
+    without a time zone is taken as UTC.
+
+    Args:
+        text: The text.
+        time: Whether it must have a time, as an xs:dateTime does.
+
+    Returns:
+        The whole seconds and the fraction as written (such as ``.25``,
+        or empty), or None if it isn't one.
+    """
+    m = XS_DATE_TIME.fullmatch(text)
+    if m is None or (time and m.group(4) is None):
+        return None
+    y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    hh, mi, ss = (int(g) if g is not None else 0 for g in m.group(4, 5, 6))
+    leap = y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
+    days = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    if (not 1 <= mo <= 12 or not 1 <= d <= days[mo - 1] or hh > 23 or mi > 59
+            or ss > 59):
+        return None
+    zone = 0
+    tz = m.group(8)
+    if tz is not None and tz != "Z":
+        zh, zm = int(tz[1:3]), int(tz[4:6])
+        if zh > 14 or zm > 59 or (zh == 14 and zm):
+            return None
+        zone = (zh * 60 + zm) * 60 * (-1 if tz[0] == "-" else 1)
+    whole = days_from_civil(y, mo, d) * 86400 + hh * 3600 + mi * 60 + ss
+    return whole - zone, m.group(7) or ""
+
+
+def time_literal(vt: VType, s: str, text: str, where: str) -> Optional[float]:
+    """Reads a time's value in XTCE's form: an xs:duration for a relative
+    time, and an xs:dateTime for an absolute one, counted from its
+    Epoch.
+
+    Args:
+        vt:    The time's type, a float whose ``doc`` says which it is.
+        s:     The value, stripped.
+        text:  The value as written, for the message.
+        where: Where it is written, for the message.
+
+    Returns:
+        The seconds, or None if the type isn't a time or the value isn't
+        in its form.
+
+    Raises:
+        Unsupported: The value is an xs:dateTime, but the time has no
+                     Epoch it can be counted from.
+    """
+    m = re.fullmatch(r"(absolute|relative) time, seconds (.*)", vt.doc)
+    if m is None:
+        return None
+    if m.group(1) == "relative":
+        d = XS_DURATION.fullmatch(s)
+        if d is None or s.endswith(("P", "T")):
+            return None
+        whole = sum(int(g) * n
+                    for g, n in zip(d.group(2, 3, 4, 5, 6), DURATION_PARTS)
+                    if g is not None)
+        if whole >= 1 << 63:
+            return None
+        v = float(whole) + float(d.group(7) or "0")
+        return -v if d.group(1) else v
+    at = date_time_seconds(s, True)
+    if at is None:
+        return None
+    ref = m.group(2)
+    epoch = ref[len("since epoch "):] if ref.startswith("since epoch ") else ""
+    if epoch == "UNIX":
+        start = (0, "")
+    elif epoch in ("TAI", "J2000", "GPS"):
+        raise Unsupported(f"{where}: value {text!r} is a date and time, but "
+                          f"counting it from epoch {epoch} needs leap seconds, "
+                          "which tcs-xtce doesn't apply")
+    elif epoch:
+        start = date_time_seconds(epoch, False)
+        if start is None:
+            raise Unsupported(f"{where}: value {text!r} is a date and time, "
+                              f"but epoch {epoch!r} is no date")
+    else:
+        raise Unsupported(f"{where}: value {text!r} is a date and time, but "
+                          f"type {vt.key} has no Epoch to count it from")
+    whole = at[0] - start[0]
+    if abs(whole) >= 1 << 63:
+        return None
+    return float(whole) + float(at[1] or "0") - float(start[1] or "0")
+
+
+def check_valid(vt: VType, v, text: str, where: str) -> None:
+    """Refuses a value outside its type's ValidRange (or every range of
+    an argument type's ValidRangeSet), as XTCE says a value given in the
+    document "must be within the ValidRange specified for the type".
+
+    Args:
+        vt:    The type.
+        v:     The value.
+        text:  The value as written, for the message.
+        where: Where it is written, for the message.
+
+    Raises:
+        Unsupported: It is outside them.
+    """
+    def inside(b: Band) -> bool:
+        """Says whether the value is in a band."""
+        return ((b.lo is None or v > b.lo or (b.lo_incl and v == b.lo))
+                and (b.hi is None or v < b.hi or (b.hi_incl and v == b.hi)))
+
+    if vt.valid and not any(inside(b) for b in vt.valid):
+        raise Unsupported(f"{where}: value {text!r} is outside the ValidRange "
+                          f"of type {vt.key}")
 
 
 def check_values(t, where: str) -> None:

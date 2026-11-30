@@ -2837,6 +2837,28 @@ integer may be compared with an unsigned one, by value. In the demo,
 are zero, <tt class="docutils literal">Open</tt>'s <tt class="docutils literal">Data</tt> is 2 bytes when its <tt class="docutils literal">Lo &lt; Hi</tt>, and
 <tt class="docutils literal">Compared</tt>'s <tt class="docutils literal">CmpBelow</tt> is included when the signed <tt class="docutils literal">CmpNeg</tt> is
 below the unsigned <tt class="docutils literal">CmpPos</tt>.</p>
+<p>A comparison's <tt class="docutils literal">value</tt>, like an <tt class="docutils literal">ArgumentAssignment</tt>'s
+<tt class="docutils literal">argumentValue</tt>, is in the form XTCE gives its kind: an integer is
+an <tt class="docutils literal">xs:integer</tt>, in base 10 (<tt class="docutils literal">0x07</tt> is refused); an enumeration
+one of its labels, or, as the Green Book's examples have it, one of
+its values (any other number is refused); a boolean <tt class="docutils literal">true</tt>,
+<tt class="docutils literal">false</tt>, <tt class="docutils literal">1</tt> or <tt class="docutils literal">0</tt>, or the type's <tt class="docutils literal">oneStringValue</tt> or
+<tt class="docutils literal">zeroStringValue</tt>, the form XTCE's initial values take; a relative
+time an <tt class="docutils literal">xs:duration</tt> (<tt class="docutils literal">PT1M30.5S</tt>, with XTCE's mean month and
+year, as for time units); and an absolute time an <tt class="docutils literal">xs:dateTime</tt>,
+counted from its <tt class="docutils literal">Epoch</tt> in the calendar, without leap seconds (one
+without a time zone is UTC). An <tt class="docutils literal">xs:dateTime</tt> is refused for a time
+with no <tt class="docutils literal">Epoch</tt>, an <tt class="docutils literal">OffsetFrom</tt> or an epoch of <tt class="docutils literal">TAI</tt>,
+<tt class="docutils literal">J2000</tt> or <tt class="docutils literal">GPS</tt>, which are time scales that leap seconds
+separate from a date's. A time may also be a plain number of
+seconds, as before, which XTCE doesn't give. A value outside what
+its encoding holds, or outside its type's <tt class="docutils literal">ValidRange</tt> (or every
+range of an argument type's <tt class="docutils literal">ValidRangeSet</tt>), is refused too: XTCE
+says the value &quot;must be within the ValidRange specified for the
+type&quot;, though the same schema also says a comparison's value &quot;is
+truncated to use the least significant bits&quot;, which would make
+<tt class="docutils literal">300</tt> on an 8-bit value 44; tcs-xtce takes the first reading, which
+fails on invalid data.</p>
 <p class="last">A comparison with a constant may read a value that may be absent.
 As with C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>, an absent value is below every
 value: it is <tt class="docutils literal">!=</tt>, <tt class="docutils literal">&lt;</tt> and <tt class="docutils literal">&lt;=</tt> any constant, and not <tt class="docutils literal">==</tt>,
