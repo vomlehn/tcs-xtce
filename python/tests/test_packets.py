@@ -110,6 +110,19 @@ class PacketTests(unittest.TestCase):
         self.assertEqual(demo.ModeType(16).label, "Error")
         self.assertEqual(enum_value(demo.ModeType, 20).label, "Error")
 
+    def test_initial_values_are_the_defaults(self):
+        # Each argument starts with its initialValue, else its type's; a
+        # string's C escapes are read, and binary data is padded on the
+        # left to its size.
+        p = demo.Preset()
+        self.assertEqual(
+            (p.preset_count, p.preset_own, p.preset_level, p.preset_mode.label,
+             p.preset_name, p.preset_flag, p.preset_tag, p.preset_pair.first,
+             p.preset_pair.second),
+            (5, 6, 2.5, "Nominal", "ab\tc", True, b"\x00\xbe\xef", 9, 5))
+        self.assertEqual(bytes(p.to_bytes()[7:]).hex(),
+                         "050640200000010004616209630100beef0905")
+
     def test_packet_length_field(self):
         # The CCSDS length is the number of bytes after the 6-byte primary
         # header, minus 1, so it follows the length of the reason string.

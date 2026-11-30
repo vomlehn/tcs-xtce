@@ -9,6 +9,7 @@ use num_bigint::BigInt;
 use tcs_xtce::generated as x;
 
 use super::types::{int_range, member_path, value_range};
+use super::xtype::InitialValue;
 use super::{child, qname, Compiler};
 use crate::dump::Shared;
 use crate::model::{
@@ -651,6 +652,149 @@ pub fn literal(vt: &VType, text: &str, raw: bool, where_: &str) -> Result<Lit> {
         "string" => Ok(Lit::Str(text.to_string())),
         _ => from_hex(s).map_or_else(bad, |b| Ok(Lit::Bytes(b))),
     }
+}
+
+/// The escapes of C that a string's initialValue may have, and what each
+/// stands for.
+const C_ESCAPES: [(char, char); 12] = [
+    ('n', '\n'),
+    ('t', '\t'),
+    ('r', '\r'),
+    ('"', '"'),
+    ('\\', '\\'),
+    ('\'', '\''),
+    ('a', '\u{7}'),
+    ('b', '\u{8}'),
+    ('f', '\u{c}'),
+    ('v', '\u{b}'),
+    ('?', '?'),
+    ('0', '\0'),
+];
+
+/// Reads C's simple escapes in a string's initialValue, which XTCE says
+/// "may include C language style (\\n, \\t, \\", \\\\, etc.) escape
+/// sequences".
+///
+/// # Arguments
+///
+/// * `text`   - The value as written.
+/// * `where_` - What has it, for the message.
+///
+/// # Returns
+///
+/// The string.
+///
+/// # Errors
+///
+/// Unsupported, if it has another escape (octal, hexadecimal or
+/// universal), whose reading XTCE doesn't give.
+fn c_unescape(text: &str, where_: &str) -> Result<String> {
+    let mut out = String::new();
+    let mut it = text.chars().peekable();
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        let nxt = it.next();
+        let got = nxt.and_then(|n| C_ESCAPES.iter().find(|e| e.0 == n));
+        let octal =
+            nxt == Some('0') && it.peek().is_some_and(|d| d.is_ascii_digit());
+        match got {
+            Some(e) if !octal => out.push(e.1),
+            _ => {
+                return unsupported(format!(
+                    "{where_}: value {} has an escape, \\{}, that tcs-xtce \
+                     doesn't read",
+                    repr(text),
+                    nxt.map(String::from).unwrap_or_default()
+                ))
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Reads an initialValue, the value a field starts with, in the forms
+/// `literal` reads. A string may have C's escapes, as XTCE says, and must
+/// fit its field; binary data is fitted to its fixed size, its extra bits
+/// "truncated from the MSB (leftmost)" and missing ones zeros there.
+///
+/// # Arguments
+///
+/// * `vt`     - The type of the value.
+/// * `value`  - The initialValue.
+/// * `where_` - What has it, for error messages.
+///
+/// # Returns
+///
+/// The value, as `literal` gives it.
+///
+/// # Errors
+///
+/// Unsupported, if it isn't a valid value of the type, or it is of an
+/// array, an aggregate or binary data of a size that varies.
+pub fn initial(
+    vt: &VType,
+    value: InitialValue<'_>,
+    where_: &str,
+) -> Result<Lit> {
+    let here = format!("{where_}'s initialValue");
+    if vt.kind == "array" || vt.kind == "aggregate" {
+        return unsupported(format!(
+            "{where_}: an initialValue of an {}, which XTCE gives in JSON",
+            vt.kind
+        ));
+    }
+    let text = match value {
+        InitialValue::Float(v) => {
+            check_valid(vt, &Num::Float(v), &crate::pyfmt::g(v), &here)?;
+            return Ok(Lit::Float(v));
+        }
+        InitialValue::Int(v) => v.to_string(),
+        InitialValue::Text(t) => t.to_string(),
+    };
+    if vt.kind == "string" {
+        let s = c_unescape(&text, &here)?;
+        let charset = match &vt.enc {
+            Encoding::String(e) => e.charset.as_str(),
+            _ => "UTF-8",
+        };
+        let fits = crate::text::encode_text(&s, charset)
+            .is_some_and(|b| b.len() as i64 <= crate::text::wire_cap(vt));
+        if !fits {
+            return unsupported(format!(
+                "{here}: value {} does not fit the field of type {}",
+                repr(&text),
+                vt.key
+            ));
+        }
+        return Ok(Lit::Str(s));
+    }
+    if vt.kind == "binary" {
+        let n = match &vt.enc {
+            Encoding::Binary(e) if e.dyn_.is_none() && !e.rest => {
+                (e.bits / 8) as usize
+            }
+            _ => {
+                return unsupported(format!(
+                    "{where_}: an initialValue of binary data whose size \
+                     varies"
+                ))
+            }
+        };
+        let Lit::Bytes(v) = literal(vt, &text, false, &here)? else {
+            unreachable!("binary data's literal is bytes")
+        };
+        return Ok(Lit::Bytes(if v.len() < n {
+            let mut out = vec![0; n - v.len()];
+            out.extend_from_slice(&v);
+            out
+        } else {
+            v[v.len() - n..].to_vec()
+        }));
+    }
+    literal(vt, &text, false, &here)
 }
 
 /// Reads an xs:integer: base 10 digits, with an optional sign.

@@ -264,6 +264,9 @@ class Member:
     ident: str
     vtype: "VType"
     skip: int = 0
+    # The value it starts with (its initialValue, else its type's), as a
+    # literal is held, or None.
+    initial: object = None
 
 
 @dataclass
@@ -509,6 +512,8 @@ class VType:
     # A copy of an aggregate type whose members' calibrators are bound to
     # one packet's values: the type it copies, which names it.
     origin: Optional["VType"] = None
+    # The type's initialValue, as a literal is held, or None.
+    initial: object = None
 
     @property
     def width(self) -> int:
@@ -812,6 +817,9 @@ class Local:
     # A field that holds a checksum (an ErrorDetectCorrect value): the
     # generated code computes it, and checks it when decoding.
     checksum: bool = False
+    # The value it starts with (the parameter's or argument's initialValue,
+    # else its type's), as a literal is held, or None.
+    initial: object = None
 
     @property
     def computed(self) -> bool:

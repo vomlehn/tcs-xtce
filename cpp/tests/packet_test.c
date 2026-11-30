@@ -308,6 +308,24 @@ int main(void) {
         SET_STR(bad.origin, "\xff");
         CHECK(strcmp(ENCODE(demo_Event, &bad), "InvalidString") == 0);
 
+        /* Each argument starts with its initialValue, else its type's. */
+        {
+                static demo_Preset pre;
+                demo_Preset_init(&pre);
+                CHECK(pre.preset_count == 5 && pre.preset_own == 6 &&
+                      pre.preset_level == 2.5 && pre.preset_mode == 1 &&
+                      pre.preset_flag && pre.preset_pair.first == 9 &&
+                      pre.preset_pair.second == 5);
+                CHECK(pre.preset_name.len == 4 &&
+                      memcmp(pre.preset_name.data, "ab\tc", 4) == 0);
+                CHECK(memcmp(pre.preset_tag.data, "\x00\xbe\xef", 3) == 0);
+                CHECK(strcmp(ENCODE(demo_Preset, &pre), "Ok") == 0);
+                t = xtce_pk_text_init(hex, sizeof hex);
+                xtce_pk_text_bytes(&t, buf + 7, len - 7);
+                CHECK(strcmp(hex, "0x050640200000010004616209630100beef0905")
+                      == 0);
+        }
+
         /* Commands. */
         demo_Reboot_init(&cmd);
         cmd.seq_count = 6;

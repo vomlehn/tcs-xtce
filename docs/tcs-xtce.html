@@ -3487,6 +3487,25 @@ positive <tt class="docutils literal">instance</tt> (a value yet to come), is no
 that value would come from another packet. The demo's <tt class="docutils literal">History</tt>
 holds <tt class="docutils literal">HistVal</tt> twice, and the first decides whether <tt class="docutils literal">HistPrev</tt> is
 there and gives <tt class="docutils literal">HistData</tt>'s size.</dd>
+<dt>Initial values</dt>
+<dd>An <tt class="docutils literal">initialValue</tt> is the value a field starts with: the default of
+the generated struct's or class's field in Rust, C (its <tt class="docutils literal">_init</tt>),
+C++ and Python, and the value a tcs-dynxtce <tt class="docutils literal">Store</tt> starts with, so
+<tt class="docutils literal">get</tt> gives it before anything is set or unpacked and <tt class="docutils literal">pack</tt>
+sends it for a value never set. As XTCE says, a parameter's,
+argument's or aggregate member's own <tt class="docutils literal">initialValue</tt> takes
+precedence over its type's. It is read in the forms of comparison
+values (see Criteria), and refused, as they are, when it isn't a
+valid value of its type. A string's may have C's simple escapes
+(<tt class="docutils literal">\n</tt>, <tt class="docutils literal">\t</tt>, <tt class="docutils literal">\&quot;</tt>, <tt class="docutils literal">\\</tt> and the others of one letter, and
+<tt class="docutils literal">\0</tt>), as XTCE says; other escapes are unsupported, and the string
+must fit its field. Binary data is fitted to its fixed size: as the
+binary types' annotation says, &quot;extra bits are truncated from the MSB
+(leftmost)&quot;, and missing ones are zeros there. An <tt class="docutils literal">initialValue</tt> of
+an array or aggregate, which XTCE gives in JSON, or of binary data
+whose size varies, is unsupported. A field that an
+<tt class="docutils literal">IncludeCondition</tt> makes optional still starts absent. The demo's
+<tt class="docutils literal">Preset</tt> command has an argument of each kind with one.</dd>
 <dt>Name references</dt>
 <dd><p class="first">Absolute (<tt class="docutils literal">/Root/Sub/name</tt>), relative (<tt class="docutils literal">Sub/name</tt>, <tt class="docutils literal"><span class="pre">../name</span></tt>),
 and unqualified names. An unqualified name, or a relative one that
@@ -3539,9 +3558,6 @@ elements their type gives, even when it is fixed.</li>
 <li>A field that gives a size or count is computed when encoding only in
 the cases described under <a class="reference internal" href="#generated-packet-types">Generated packet types</a>; otherwise set the
 field and the data to agree.</li>
-<li>An <tt class="docutils literal">initialValue</tt>, of a type, a parameter, an argument or an
-aggregate member, is ignored without a warning: fields start at zero,
-empty or false, and the application sets them.</li>
 </ul>
 </div>
 </div>

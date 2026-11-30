@@ -17,6 +17,7 @@ use x::StringDataEncodingChoice as SC;
 use x::VariableStringChoice1 as V1;
 use x::VariableStringChoice2 as V2;
 
+use super::xtype::InitialValue;
 use super::xtype::{EncRef, XType};
 use super::{
     ancillary_str, qname, Compiler, TypeTable, CCSDS_MAX_BYTES,
@@ -731,6 +732,14 @@ impl Compiler<'_> {
             vt.alarm =
                 self.alarm(&t, &vt, &path, &format!("type {}", qname(key)));
         }
+        let t = self.inherited(key, table, &[])?;
+        if let Some(v) = t.initial_value() {
+            vt.initial = Some(super::criteria::initial(
+                &vt,
+                v,
+                &format!("type {}", qname(key)),
+            )?);
+        }
         let vt = Rc::new(vt);
         self.vtypes.insert(cache, vt.clone());
         Ok(vt)
@@ -1372,11 +1381,22 @@ impl Compiler<'_> {
                     m.name
                 ));
             }
+            // The member's initialValue takes precedence over its type's,
+            // as a parameter's does.
+            let initial = match &m.initial_value {
+                Some(v) => Some(super::criteria::initial(
+                    &mt,
+                    InitialValue::Text(v),
+                    &format!("{where_}: member {}", m.name),
+                )?),
+                None => mt.initial.clone(),
+            };
             members.push(Member {
                 name: m.name.clone(),
                 ident: names.take(&[&snake(&m.name)]),
                 vtype: mt,
                 skip: 0,
+                initial,
             });
         }
         Ok(members)

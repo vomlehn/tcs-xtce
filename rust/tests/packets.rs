@@ -132,6 +132,27 @@ fn strings_and_binary() {
 }
 
 #[test]
+fn initial_values_are_the_defaults() {
+    // Each argument starts with its initialValue, else its type's.
+    let p = Preset::default();
+    assert_eq!((p.preset_count, p.preset_own), (5, 6));
+    assert_eq!(p.preset_level, 2.5);
+    assert_eq!(p.preset_mode, PresetModeType(1));
+    assert_eq!(p.preset_name, "ab\tc");
+    assert!(p.preset_flag);
+    assert_eq!(p.preset_tag, [0x00, 0xbe, 0xef]);
+    assert_eq!((p.preset_pair.first, p.preset_pair.second), (9, 5));
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(
+        &bytes[7..],
+        &[
+            0x05, 0x06, 0x40, 0x20, 0x00, 0x00, 0x01, 0x00, 0x04, b'a', b'b',
+            0x09, b'c', 0x01, 0x00, 0xbe, 0xef, 0x09, 0x05
+        ]
+    );
+}
+
+#[test]
 fn commands() {
     let cmd = Reboot {
         seq_count: 6,

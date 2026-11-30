@@ -3057,6 +3057,26 @@ Instances
    holds ``HistVal`` twice, and the first decides whether ``HistPrev`` is
    there and gives ``HistData``'s size.
 
+Initial values
+   An ``initialValue`` is the value a field starts with: the default of
+   the generated struct's or class's field in Rust, C (its ``_init``),
+   C++ and Python, and the value a tcs-dynxtce ``Store`` starts with, so
+   ``get`` gives it before anything is set or unpacked and ``pack``
+   sends it for a value never set. As XTCE says, a parameter's,
+   argument's or aggregate member's own ``initialValue`` takes
+   precedence over its type's. It is read in the forms of comparison
+   values (see Criteria), and refused, as they are, when it isn't a
+   valid value of its type. A string's may have C's simple escapes
+   (``\n``, ``\t``, ``\"``, ``\\`` and the others of one letter, and
+   ``\0``), as XTCE says; other escapes are unsupported, and the string
+   must fit its field. Binary data is fitted to its fixed size: as the
+   binary types' annotation says, "extra bits are truncated from the MSB
+   (leftmost)", and missing ones are zeros there. An ``initialValue`` of
+   an array or aggregate, which XTCE gives in JSON, or of binary data
+   whose size varies, is unsupported. A field that an
+   ``IncludeCondition`` makes optional still starts absent. The demo's
+   ``Preset`` command has an argument of each kind with one.
+
 Name references
    Absolute (``/Root/Sub/name``), relative (``Sub/name``, ``../name``),
    and unqualified names. An unqualified name, or a relative one that
@@ -3110,9 +3130,6 @@ Known limitations
 * A field that gives a size or count is computed when encoding only in
   the cases described under `Generated packet types`_; otherwise set the
   field and the data to agree.
-* An ``initialValue``, of a type, a parameter, an argument or an
-  aggregate member, is ignored without a warning: fields start at zero,
-  empty or false, and the application sets them.
 
 
 Where XTCE is undefined, ambiguous or contradictory

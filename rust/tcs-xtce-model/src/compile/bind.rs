@@ -229,6 +229,7 @@ impl Compiler<'_> {
             length: None,
             measures: false,
             checksum: false,
+            initial: None,
         })
     }
 
@@ -1075,6 +1076,16 @@ impl Compiler<'_> {
             &format!("parameter {}", qname(&pkey)),
         )?;
         local.get_mut().length = len;
+        // The parameter's initialValue takes precedence over its type's.
+        let initial = match &p.initial_value {
+            Some(v) => Some(super::criteria::initial(
+                &vt,
+                super::xtype::InitialValue::Text(v),
+                &format!("parameter {}", qname(&pkey)),
+            )?),
+            None => vt.initial.clone(),
+        };
+        local.get_mut().initial = initial;
         Ok(local)
     }
 

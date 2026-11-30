@@ -996,7 +996,68 @@ class Compiler:
             path, _, _ = table[key]
             vt.alarm = self.alarm(self.inherited(key, table), vt, path,
                                   f"type {qname(key)}")
+        try:
+            vt.initial = self.initial(
+                vt, getattr(self.inherited(key, table), "initial_value", None),
+                f"type {qname(key)}")
+        except Unsupported:
+            # Not kept, so that every use of the type fails alike.
+            self.vtypes.pop(cache, None)
+            raise
         return vt
+
+    def initial(self, vt: VType, value, where: str):
+        """Reads an initialValue, the value a field starts with, in the
+        forms ``literal`` reads.  A string may have C's escapes, as XTCE
+        says, and must fit its field; binary data is fitted to its fixed
+        size, its extra bits "truncated from the MSB (leftmost)" and
+        missing ones zeros there.
+
+        Args:
+            vt:    The type of the value.
+            value: The initialValue: text, or the number the reader gives
+                   an integer or float type's; or None.
+            where: What has it, for error messages.
+
+        Returns:
+            The value, as ``literal`` gives it, or None for none.
+
+        Raises:
+            Unsupported: It isn't a valid value of the type, or it is of an
+                         array, an aggregate or binary data of a size that
+                         varies.
+        """
+        if value is None:
+            return None
+        here = f"{where}'s initialValue"
+        if vt.kind in ("array", "aggregate"):
+            raise Unsupported(f"{where}: an initialValue of an {vt.kind}, "
+                              "which XTCE gives in JSON")
+        if isinstance(value, float):
+            check_valid(vt, value, format(value, "g"), here)
+            return value
+        text = str(value)
+        if vt.kind == "string":
+            s = c_unescape(text, here)
+            charset = (vt.enc.charset if isinstance(vt.enc, StringEnc)
+                       else "UTF-8")
+            try:
+                n = len(encode_text(s, charset))
+            except ValueError:
+                n = None
+            if n is None or n > wire_cap(vt):
+                raise Unsupported(f"{here}: value {text!r} does not fit the "
+                                  f"field of type {vt.key}")
+            return s
+        if vt.kind == "binary":
+            e = vt.enc
+            if not isinstance(e, BinaryEnc) or e.dyn is not None or e.rest:
+                raise Unsupported(f"{where}: an initialValue of binary data "
+                                  "whose size varies")
+            v = self.literal(vt, text, False, here)
+            n = e.bits // 8
+            return bytes(n - len(v)) + v if len(v) < n else v[len(v) - n:]
+        return self.literal(vt, text, False, here)
 
     # -- alarms --
 
@@ -1594,7 +1655,13 @@ class Compiler:
                 if is_rest(mt):
                     raise Unsupported(f"{where}: member {m.name} takes the "
                                       "rest of the packet")
-                members.append(Member(m.name, names.take(snake(m.name)), mt))
+                # The member's initialValue takes precedence over its
+                # type's, as a parameter's does.
+                init = (self.initial(mt, m.initial_value,
+                                     f"{where}: member {m.name}")
+                        if m.initial_value is not None else mt.initial)
+                members.append(Member(m.name, names.take(snake(m.name)), mt,
+                                      initial=init))
         finally:
             self._aggregating.discard(cache)
         return VType(key=qname(key), name=t.name, kind="aggregate",
@@ -2804,6 +2871,11 @@ class Compiler:
                             "parameter type")
         local = self.local(p.name, qname(pkey), self.vtype(tkey, self.ptypes))
         local.length = length_adjust(p, local.vtype, f"parameter {qname(pkey)}")
+        # The parameter's initialValue takes precedence over its type's.
+        local.initial = (
+            self.initial(local.vtype, p.initial_value,
+                         f"parameter {qname(pkey)}")
+            if p.initial_value is not None else local.vtype.initial)
         return local
 
     def tm_items(self, sc, path: Key, stack: list, start: int, scope: list,
@@ -4577,6 +4649,10 @@ class Compiler:
         local = self.local(a.name, f"{qname(owner)}#{a.name}",
                            self.vtype(tkey, self.atypes))
         local.length = length_adjust(a, local.vtype, f"argument {local.key}")
+        # The argument's initialValue takes precedence over its type's.
+        local.initial = (
+            self.initial(local.vtype, a.initial_value, f"argument {local.key}")
+            if a.initial_value is not None else local.vtype.initial)
         return local
 
     def msg_node(self, key: Key) -> Node:
@@ -6360,6 +6436,44 @@ def time_literal(vt: VType, s: str, text: str, where: str) -> Optional[float]:
     if abs(whole) >= 1 << 63:
         return None
     return float(whole) + float(at[1] or "0") - float(start[1] or "0")
+
+
+# The escapes of C that a string's initialValue may have, and what each
+# stands for.
+C_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\", "'": "'",
+             "a": "\a", "b": "\b", "f": "\f", "v": "\v", "?": "?", "0": "\0"}
+
+
+def c_unescape(text: str, where: str) -> str:
+    """Reads C's simple escapes in a string's initialValue, which XTCE says
+    "may include C language style (\\n, \\t, \\", \\\\, etc.) escape
+    sequences".
+
+    Args:
+        text:  The value as written.
+        where: What has it, for the message.
+
+    Returns:
+        The string.
+
+    Raises:
+        Unsupported: It has another escape (octal, hexadecimal or
+                     universal), whose reading XTCE doesn't give.
+    """
+    out, i = [], 0
+    while i < len(text):
+        c = text[i]
+        if c != "\\":
+            out.append(c)
+            i += 1
+            continue
+        nxt = text[i + 1:i + 2]
+        if nxt not in C_ESCAPES or (nxt == "0" and text[i + 2:i + 3].isdigit()):
+            raise Unsupported(f"{where}: value {text!r} has an escape, "
+                              f"\\{nxt}, that tcs-xtce doesn't read")
+        out.append(C_ESCAPES[nxt])
+        i += 2
+    return "".join(out)
 
 
 def check_valid(vt: VType, v, text: str, where: str) -> None:

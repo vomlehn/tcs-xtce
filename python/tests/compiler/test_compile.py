@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import tcs_xtce  # noqa: E402
 
-from tcs_xtce.compiler import emit_c  # noqa: E402
+from tcs_xtce.compiler import emit_c, emit_python  # noqa: E402
 from tcs_xtce.compiler.common import wire_cap  # noqa: E402
 from tcs_xtce.compiler.compile import (  # noqa: E402
     Compiler, compile_document, compile_documents, item_bits, member_path,
@@ -530,6 +530,81 @@ class ErrorTests(unittest.TestCase):
                           "says is likely an error"])
         self.assertEqual(located("containerStart", 8), [])
         self.assertEqual(located("previousEntry", -4), [])
+
+    def test_initial_values(self):
+        # XTCE's initialValue is the value a field starts with: the
+        # parameter's or argument's own, else its type's.
+        def go(atype: str, arg: str = "") -> str:
+            """Builds a command Go with one argument A of a type T.
+
+            Args:
+                atype: The XML of the argument type T.
+                arg:   The argument's extra attributes.
+
+            Returns:
+                The mission.
+            """
+            return mission(
+                tc=f"<ArgumentTypeSet>{atype}</ArgumentTypeSet><MetaCommandSet>"
+                + command("Go",
+                          args=f'<Argument name="A" argumentTypeRef="T"{arg}/>',
+                          entries='<ArgumentRefEntry argumentRef="A"/>')
+                + "</MetaCommandSet>")
+
+        def initial(atype: str, arg: str = ""):
+            """Gives the initial value of Go's argument A."""
+            (n,) = compile_xml(go(atype, arg)).nodes
+            return n.fields[0][1].initial
+
+        u8 = ('<IntegerArgumentType name="T" signed="false"{}>'
+              '<IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>')
+        self.assertEqual(initial(u8.format(' initialValue="5"')), 5)
+        self.assertEqual(initial(u8.format(' initialValue="5"'),
+                                 ' initialValue="6"'), 6)
+        self.assertIsNone(initial(u8.format("")))
+        text = ('<StringArgumentType name="T"{}><StringDataEncoding>'
+                '<SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>'
+                '<TerminationChar>00</TerminationChar></SizeInBits>'
+                '</StringDataEncoding></StringArgumentType>')
+        self.assertEqual(initial(text.format(r' initialValue="a\tb"')), "a\tb")
+        blob = ('<BinaryArgumentType name="T"{}><BinaryDataEncoding>'
+                '<SizeInBits><FixedValue>16</FixedValue></SizeInBits>'
+                '</BinaryDataEncoding></BinaryArgumentType>')
+        # "Extra bits are truncated from the MSB (leftmost)."
+        self.assertEqual(initial(blob.format(' initialValue="ABCDEF"')),
+                         b"\xcd\xef")
+        self.assertEqual(initial(blob.format(' initialValue="0A"')),
+                         b"\x00\x0a")
+        for atype, arg, why in (
+                (u8.format(' initialValue="300"'), "",
+                 "type /Sat/T's initialValue: value '300' is outside what the "
+                 "encoding"),
+                (u8.format(""), ' initialValue="0x5"',
+                 "argument /Sat/Go#A's initialValue: value '0x5' does not fit"),
+                (text.format(' initialValue="abcde"'), "",
+                 "value 'abcde' does not fit the field of type /Sat/T"),
+                (text.format(r' initialValue="a\x41"'), "",
+                 r"has an escape, \x, that tcs-xtce doesn't read")):
+            with self.subTest(why=why):
+                self.assertIn(why, self.unsupported(go(atype, arg)))
+
+    def test_a_yamcs_initial_value_is_the_default(self):
+        # Yamcs's PUS document: <Argument name="ackflags"
+        # argumentTypeRef="/dt/uint4" initialValue="7"/>.
+        text = mission(
+            tc="""
+            <ArgumentTypeSet><IntegerArgumentType name="uint4"
+              signed="false"><IntegerDataEncoding sizeInBits="4"/>
+            </IntegerArgumentType></ArgumentTypeSet><MetaCommandSet>"""
+            + command("pus-tc",
+                      args='<Argument name="ackflags" argumentTypeRef="uint4" '
+                           'initialValue="7"/>',
+                      entries='<ArgumentRefEntry argumentRef="ackflags"/>')
+            + "</MetaCommandSet>")
+        code = emit_python.emit(compile_xml(text), "sat.xtce")
+        space: dict = {}
+        exec(compile(code, "sat.py", "exec"), space)
+        self.assertEqual(space["PusTc"]().ackflags, 7)
 
     def test_duplicate_names_are_refused(self):
         # XTCE's xs:keys on SpaceSystem: names are unique in a SpaceSystem,

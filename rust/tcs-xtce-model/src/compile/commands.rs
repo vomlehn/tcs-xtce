@@ -599,6 +599,16 @@ impl<'a> Compiler<'a> {
             &format!("argument {key}"),
         )?;
         local.get_mut().length = len;
+        // The argument's initialValue takes precedence over its type's.
+        let initial = match &a.initial_value {
+            Some(v) => Some(super::criteria::initial(
+                &lvt,
+                super::xtype::InitialValue::Text(v),
+                &format!("argument {key}"),
+            )?),
+            None => lvt.initial.clone(),
+        };
+        local.get_mut().initial = initial;
         Ok(local)
     }
 

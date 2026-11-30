@@ -56,16 +56,20 @@ def field_type(vt: VType) -> str:
     return builtin.get(vt.kind) or vt.ident
 
 
-def default(vt: VType) -> str:
+def default(vt: VType, initial=None) -> str:
     """Gives the default value of a value's generated field.
 
     Args:
-        vt: The value's type.
+        vt:      The value's type.
+        initial: The value's initialValue, as the model holds it, or None.
 
     Returns:
-        The expression: zero, empty or the enumeration's value 0, and a
-        ``dataclasses.field`` factory for an array or an aggregate.
+        The expression: the initialValue, or zero, empty or the
+        enumeration's value 0, and a ``dataclasses.field`` factory for an
+        array or an aggregate.
     """
+    if initial is not None and vt.kind not in ("array", "aggregate"):
+        return literal(vt, initial)
     if vt.kind == "array":
         return "dataclasses.field(default_factory=list)"
     if vt.kind == "aggregate":
@@ -1020,8 +1024,8 @@ class PythonEmitter:
                   'order."""', 1)
         self.line()
         for m in vt.enc.members:
-            self.line(f"{m.ident}: {field_type(m.vtype)} = {default(m.vtype)}",
-                      1)
+            self.line(f"{m.ident}: {field_type(m.vtype)} = "
+                      f"{default(m.vtype, m.initial)}", 1)
             self.line(f'"""``{m.name}`` ({m.vtype.key})"""', 1)
 
     def read_items(self, items, depth: int, where: str,
@@ -1507,7 +1511,7 @@ class PythonEmitter:
                 self.line(f"{name}: Optional[{field_type(lc.vtype)}] = None", 1)
             else:
                 self.line(f"{name}: {field_type(lc.vtype)} = "
-                          f"{default(lc.vtype)}", 1)
+                          f"{default(lc.vtype, lc.initial)}", 1)
             doc = f"; {lc.vtype.doc}" if lc.vtype.doc else ""
             cond = ("; present only when its include condition holds"
                     if lc.optional else "")

@@ -3748,6 +3748,48 @@
         <IntegerDataEncoding sizeInBits="136"
           byteOrder="leastSignificantByteFirst"/>
       </IntegerArgumentType>
+      <!-- Preset's arguments start with their initialValues: the
+           argument's own, else its type's. -->
+      <IntegerArgumentType name="PresetCountType" signed="false"
+                           initialValue="5">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="PresetU8Type" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+      <FloatArgumentType name="PresetLevelType" initialValue="2.5">
+        <FloatDataEncoding sizeInBits="32"/>
+      </FloatArgumentType>
+      <EnumeratedArgumentType name="PresetModeType" initialValue="Nominal">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="Safe"/>
+          <Enumeration value="1" label="Nominal"/>
+        </EnumerationList>
+      </EnumeratedArgumentType>
+      <StringArgumentType name="PresetNameType" initialValue="ab\tc">
+        <StringDataEncoding>
+          <Variable maxSizeInBits="128">
+            <LeadingSize sizeInBitsOfSizeTag="16"/>
+          </Variable>
+        </StringDataEncoding>
+      </StringArgumentType>
+      <BooleanArgumentType name="PresetFlagType" initialValue="True">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </BooleanArgumentType>
+      <BinaryArgumentType name="PresetTagType" initialValue="BEEF">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <FixedValue>24</FixedValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryArgumentType>
+      <AggregateArgumentType name="PresetPairType">
+        <MemberList>
+          <Member name="First" typeRef="PresetU8Type" initialValue="9"/>
+          <Member name="Second" typeRef="PresetCountType"/>
+        </MemberList>
+      </AggregateArgumentType>
     </ArgumentTypeSet>
     <MetaCommandSet>
       <MetaCommand name="CCSDSCommand" abstract="true">
@@ -4315,6 +4357,38 @@
           <EntryList>
             <ArgumentRefEntry argumentRef="TailData"/>
             <ArgumentRefEntry argumentRef="TailValue"/>
+          </EntryList>
+          <BaseContainer containerRef="CCSDSCommandContainer"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Preset">
+        <BaseMetaCommand metaCommandRef="CCSDSCommand">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="APID" argumentValue="302"/>
+            <ArgumentAssignment argumentName="Opcode" argumentValue="23"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <ArgumentList>
+          <Argument name="PresetCount" argumentTypeRef="PresetCountType"/>
+          <Argument name="PresetOwn" argumentTypeRef="PresetCountType"
+                    initialValue="6"/>
+          <Argument name="PresetLevel" argumentTypeRef="PresetLevelType"/>
+          <Argument name="PresetMode" argumentTypeRef="PresetModeType"/>
+          <Argument name="PresetName" argumentTypeRef="PresetNameType"/>
+          <Argument name="PresetFlag" argumentTypeRef="PresetFlagType"/>
+          <Argument name="PresetTag" argumentTypeRef="PresetTagType"/>
+          <Argument name="PresetPair" argumentTypeRef="PresetPairType"/>
+        </ArgumentList>
+        <CommandContainer name="PresetContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="PresetCount"/>
+            <ArgumentRefEntry argumentRef="PresetOwn"/>
+            <ArgumentRefEntry argumentRef="PresetLevel"/>
+            <ArgumentRefEntry argumentRef="PresetMode"/>
+            <ArgumentRefEntry argumentRef="PresetName"/>
+            <ArgumentRefEntry argumentRef="PresetFlag"/>
+            <ArgumentRefEntry argumentRef="PresetTag"/>
+            <ArgumentRefEntry argumentRef="PresetPair"/>
           </EntryList>
           <BaseContainer containerRef="CCSDSCommandContainer"/>
         </CommandContainer>

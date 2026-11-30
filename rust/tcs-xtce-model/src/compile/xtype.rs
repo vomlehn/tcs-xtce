@@ -442,7 +442,60 @@ macro_rules! contexts {
     };
 }
 
+/// An initialValue as the reader gives it: a number for an integer or
+/// float type, else text.
+#[derive(Debug, Clone, Copy)]
+pub enum InitialValue<'a> {
+    /// The text of any other type's, or of a parameter's or argument's.
+    Text(&'a str),
+    /// An integer type's.
+    Int(i64),
+    /// A float type's.
+    Float(f64),
+}
+
 impl XType {
+    /// Gives the type's initialValue.
+    ///
+    /// # Returns
+    ///
+    /// It, if the type has one.
+    pub fn initial_value(&self) -> Option<InitialValue<'_>> {
+        use x::ArgumentTypeSetChoice as A;
+        use x::ParameterTypeSetChoice as P;
+        use InitialValue::{Float, Int, Text};
+        match self {
+            XType::P(P::IntegerParameterType(t)) => t.initial_value.map(Int),
+            XType::A(A::IntegerArgumentType(t)) => t.initial_value.map(Int),
+            XType::P(P::FloatParameterType(t)) => t.initial_value.map(Float),
+            XType::A(A::FloatArgumentType(t)) => t.initial_value.map(Float),
+            XType::P(p) => match p {
+                P::StringParameterType(t) => t.initial_value.as_deref(),
+                P::EnumeratedParameterType(t) => t.initial_value.as_deref(),
+                P::BinaryParameterType(t) => t.initial_value.as_deref(),
+                P::BooleanParameterType(t) => t.initial_value.as_deref(),
+                P::RelativeTimeParameterType(t) => t.initial_value.as_deref(),
+                P::AbsoluteTimeParameterType(t) => t.initial_value.as_deref(),
+                P::ArrayParameterType(t) => t.initial_value.as_deref(),
+                P::AggregateParameterType(t) => t.initial_value.as_deref(),
+                P::IntegerParameterType(_) | P::FloatParameterType(_) => None,
+            }
+            .map(Text),
+            XType::A(a) => match a {
+                A::StringArgumentType(t) => t.initial_value.as_deref(),
+                A::EnumeratedArgumentType(t) => t.initial_value.as_deref(),
+                A::BinaryArgumentType(t) => t.initial_value.as_deref(),
+                A::BooleanArgumentType(t) => t.initial_value.as_deref(),
+                A::RelativeTimeArgumentType(t) => t.initial_value.as_deref(),
+                A::AbsoluteTimeArgumentType(t) => t.initial_value.as_deref(),
+                A::ArrayArgumentType(t) => t.initial_value.as_deref(),
+                A::AggregateArgumentType(t) => t.initial_value.as_deref(),
+                A::IntegerArgumentType(_) | A::FloatArgumentType(_) => None,
+            }
+            .map(Text),
+        }
+    }
+
     /// Gives the type's element name.
     ///
     /// # Returns
