@@ -496,6 +496,41 @@ class ErrorTests(unittest.TestCase):
                 "seconds")
         refused("Unix", "PT5S", "does not fit float type")
 
+    def test_negative_locations_draw_a_warning(self):
+        # XTCE: negative containerStart and containerEnd locations "should
+        # be flagged as likely errors"; a negative previousEntry one is an
+        # overlap, which it allows.
+        def located(ref: str, off: int) -> list:
+            """Compiles a container whose second entry has a location.
+
+            Args:
+                ref: The location's referenceLocation.
+                off: Its FixedValue.
+
+            Returns:
+                The warnings.
+            """
+            return compile_xml(mission(tm=f"""
+                <ParameterTypeSet><IntegerParameterType name="U8"
+                  signed="false"><IntegerDataEncoding sizeInBits="8"/>
+                </IntegerParameterType></ParameterTypeSet>
+                <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+                  <Parameter name="B" parameterTypeRef="U8"/></ParameterSet>
+                <ContainerSet><SequenceContainer name="P"><EntryList>
+                  <ParameterRefEntry parameterRef="A"/>
+                  <ParameterRefEntry parameterRef="B">
+                    <LocationInContainerInBits referenceLocation="{ref}">
+                      <FixedValue>{off}</FixedValue>
+                    </LocationInContainerInBits></ParameterRefEntry>
+                </EntryList></SequenceContainer></ContainerSet>""")).warnings
+
+        self.assertEqual(located("containerStart", -8),
+                         ["container /Sat/P: an entry located -8 bits from its "
+                          "containerStart, before the container, which XTCE "
+                          "says is likely an error"])
+        self.assertEqual(located("containerStart", 8), [])
+        self.assertEqual(located("previousEntry", -4), [])
+
     def test_duplicate_names_are_refused(self):
         # XTCE's xs:keys on SpaceSystem: names are unique in a SpaceSystem,
         # across its TelemetryMetaData and CommandMetaData.

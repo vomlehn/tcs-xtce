@@ -324,6 +324,23 @@ impl Compiler<'_> {
                 self.bound_location(d, scope, where_, arg_key)?
             }
         };
+        if let Count::Int(o) = off {
+            if o < 0
+                && (reference == "containerStart"
+                    || reference == "containerEnd")
+            {
+                let side = if reference == "containerStart" {
+                    "before"
+                } else {
+                    "after"
+                };
+                self.warn(format!(
+                    "{where_}: an entry located {o} bits from its \
+                     {reference}, {side} the container, which XTCE says is \
+                     likely an error"
+                ));
+            }
+        }
         // With --resolve-open overlap:refuse, no entry may be placed back
         // over bits already placed.
         let ahead = self.resolve.get("overlap") == "refuse";

@@ -715,6 +715,33 @@ fn a_check_wider_than_its_field_is_refused() {
 }
 
 #[test]
+fn negative_locations_draw_a_warning() {
+    let m = read(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
+             <IntegerDataEncoding sizeInBits="8"/>
+           </IntegerParameterType></ParameterTypeSet>
+           <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+             <Parameter name="B" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="A"/>
+             <ParameterRefEntry parameterRef="B">
+               <LocationInContainerInBits referenceLocation="containerStart">
+                 <FixedValue>-8</FixedValue>
+               </LocationInContainerInBits></ParameterRefEntry>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#,
+    );
+    assert_eq!(
+        m.warnings(),
+        ["container /Sat/P: an entry located -8 bits from its \
+             containerStart, before the container, which XTCE says is \
+             likely an error"]
+    );
+}
+
+#[test]
 fn duplicate_names_are_refused() {
     let types = r#"<ParameterTypeSet><IntegerParameterType name="T">
         <IntegerDataEncoding sizeInBits="8"/>

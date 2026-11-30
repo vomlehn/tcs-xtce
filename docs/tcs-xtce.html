@@ -2925,7 +2925,10 @@ same. The demo's <tt class="docutils literal">Tail</tt> packet has <tt class="do
 size varies.</p>
 <p class="last"><tt class="docutils literal">containerStart</tt> is the start of the
 packet for inherited entries, and the inclusion point for entries of
-an included container. A <tt class="docutils literal">FixedValue</tt> offset may be negative. A
+an included container. A <tt class="docutils literal">FixedValue</tt> offset may be negative,
+but one from <tt class="docutils literal">containerStart</tt> or <tt class="docutils literal">containerEnd</tt>, which places the
+entry outside its container, draws a warning, as XTCE says such
+locations &quot;should be flagged as likely errors&quot;. A
 <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> offset is computed like a
 size, in bits, so it must be a whole number from 0 up to its bound
 (at most the maximum field size), or decoding and encoding fail with

@@ -2482,7 +2482,10 @@ Locations
 
    ``containerStart`` is the start of the
    packet for inherited entries, and the inclusion point for entries of
-   an included container. A ``FixedValue`` offset may be negative. A
+   an included container. A ``FixedValue`` offset may be negative,
+   but one from ``containerStart`` or ``containerEnd``, which places the
+   entry outside its container, draws a warning, as XTCE says such
+   locations "should be flagged as likely errors". A
    ``DynamicValue`` or ``DiscreteLookupList`` offset is computed like a
    size, in bits, so it must be a whole number from 0 up to its bound
    (at most the maximum field size), or decoding and encoding fail with

@@ -2383,6 +2383,12 @@ class Compiler:
                 raise Unsupported(f"{where}: location from {c.name}")
             off, rng = self.bind_dyn(d, scope, where, arg_key)
             off.max = dyn_units(off, rng, self.max_field_bits)
+        if (isinstance(off, int) and off < 0
+                and ref in ("containerStart", "containerEnd")):
+            side = ("before" if ref == "containerStart" else "after")
+            self.warn(f"{where}: an entry located {off} bits from its {ref}, "
+                      f"{side} the container, which XTCE says is likely an "
+                      "error")
         # With --resolve-open overlap:refuse, no entry may be placed back
         # over bits already placed.
         ahead = self.resolutions["overlap"] == "refuse"
