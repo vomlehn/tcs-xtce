@@ -426,3 +426,40 @@ fn a_derived_commands_assignment_replaces_its_bases() {
     let mid = m.meta_command(top, "/Sat/Mid").unwrap();
     assert_eq!(m.pack(mid, &m.store(), &mut out).unwrap(), &[3]);
 }
+
+#[test]
+fn duplicate_names_are_refused() {
+    let types = r#"<ParameterTypeSet><IntegerParameterType name="T">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType></ParameterTypeSet>"#;
+    let msg = refusal(&format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>{types}</TelemetryMetaData>
+           <CommandMetaData>{types}</CommandMetaData></SpaceSystem>"#
+    ));
+    assert!(
+        msg.contains("SpaceSystem /Sat: two parameter types are named 'T'"),
+        "{msg}"
+    );
+    let msg = refusal(&commands(
+        r#"<ArgumentTypeSet><IntegerArgumentType name="T">
+             <IntegerDataEncoding sizeInBits="8"/>
+           </IntegerArgumentType></ArgumentTypeSet>
+           <MetaCommandSet><MetaCommand name="Go"><ArgumentList>
+             <Argument name="A" argumentTypeRef="T"/>
+             <Argument name="A" argumentTypeRef="T"/>
+           </ArgumentList></MetaCommand></MetaCommandSet>"#,
+    ));
+    assert!(
+        msg.contains("meta-command /Sat/Go: two arguments are named 'A'"),
+        "{msg}"
+    );
+    let msg = refusal(&commands(
+        r#"<MetaCommandSet><MetaCommand name="Go"/><MetaCommand name="Go"/>
+           </MetaCommandSet>"#,
+    ));
+    assert!(
+        msg.contains("SpaceSystem /Sat: two meta-commands are named 'Go'"),
+        "{msg}"
+    );
+}

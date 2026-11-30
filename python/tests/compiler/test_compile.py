@@ -302,6 +302,52 @@ class ErrorTests(unittest.TestCase):
                 </ContainerSet>""")
             self.assertIn(why, self.unsupported(text))
 
+    def test_duplicate_names_are_refused(self):
+        # XTCE's xs:keys on SpaceSystem: names are unique in a SpaceSystem,
+        # across its TelemetryMetaData and CommandMetaData.
+        i8 = '<IntegerDataEncoding sizeInBits="8"/>'
+        ptype = f'<IntegerParameterType name="T">{i8}</IntegerParameterType>'
+        atype = f'<IntegerArgumentType name="T">{i8}</IntegerArgumentType>'
+        param = '<Parameter name="X" parameterTypeRef="T"/>'
+        tm = ('<SequenceContainer name="P"><EntryList><ParameterRefEntry '
+              'parameterRef="X"/></EntryList></SequenceContainer>')
+        tc = ('<CommandContainer name="P"><EntryList/></CommandContainer>')
+        base = (f"<ParameterTypeSet>{ptype}</ParameterTypeSet>"
+                f"<ParameterSet>{param}</ParameterSet>"
+                f"<ContainerSet>{tm}</ContainerSet>")
+        for text, why in (
+                (mission(tm=base, tc=f"<ParameterTypeSet>{ptype}"
+                                     "</ParameterTypeSet>"),
+                 "SpaceSystem /Sat: two parameter types are named 'T'"),
+                (mission(tm=base, tc=f"<ParameterSet>{param}</ParameterSet>"),
+                 "SpaceSystem /Sat: two parameters are named 'X'"),
+                (mission(tm=base.replace(tm, tm + tm)),
+                 "SpaceSystem /Sat: two containers are named 'P'"),
+                (mission(tm=base, tc=f"<CommandContainerSet>{tc}"
+                                     "</CommandContainerSet>"),
+                 "SpaceSystem /Sat: two containers are named 'P'"),
+                (mission(tc=f"<ArgumentTypeSet>{atype}{atype}"
+                            "</ArgumentTypeSet>"),
+                 "SpaceSystem /Sat: two argument types are named 'T'"),
+                (mission(tc=f"<ArgumentTypeSet>{atype}</ArgumentTypeSet>"
+                            "<MetaCommandSet>"
+                            + command("Go") + command("Go")
+                            + "</MetaCommandSet>"),
+                 "SpaceSystem /Sat: two meta-commands are named 'Go'"),
+                (mission(tc=f"<ArgumentTypeSet>{atype}</ArgumentTypeSet>"
+                            "<MetaCommandSet>"
+                            + command("Go",
+                                      args='<Argument name="A" '
+                                           'argumentTypeRef="T"/>' * 2)
+                            + "</MetaCommandSet>"),
+                 "meta-command /Sat/Go: two arguments are named 'A'")):
+            with self.subTest(why=why):
+                self.assertIn(why, self.unsupported(text))
+        # A parameter type and an argument type may share a name, as may
+        # two definitions in different SpaceSystems (TypeTests).
+        compile_xml(mission(tm=base, tc=f"<ArgumentTypeSet>{atype}"
+                                        "</ArgumentTypeSet>"))
+
 
 def wide_mission(types: str, entries: str, params: str = "") -> str:
     """Builds telemetry with wide integers.

@@ -1286,7 +1286,9 @@ versions are rejected wherever the schema changed, and errors give the
 line number.</li>
 <li>Elements are matched by local name; the namespace URI is not checked.</li>
 <li>Pattern, range and <tt class="docutils literal">xs:key</tt> constraints are not checked. Use
-<tt class="docutils literal">xmllint</tt> with <tt class="docutils literal">references/catalog.xml</tt> for full validation.</li>
+<tt class="docutils literal">xmllint</tt> with <tt class="docutils literal">references/catalog.xml</tt> for full validation. (The
+packet compiler checks the <tt class="docutils literal">xs:key</tt> constraints: see Name
+references under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>.)</li>
 <li>Schema defaults are not filled in, so documents round-trip as written.</li>
 <li>Comments, processing instructions and attributes in other namespaces
 (such as <tt class="docutils literal">xsi:schemaLocation</tt>) are not preserved.</li>
@@ -3444,11 +3446,22 @@ that value would come from another packet. The demo's <tt class="docutils litera
 holds <tt class="docutils literal">HistVal</tt> twice, and the first decides whether <tt class="docutils literal">HistPrev</tt> is
 there and gives <tt class="docutils literal">HistData</tt>'s size.</dd>
 <dt>Name references</dt>
-<dd>Absolute (<tt class="docutils literal">/Root/Sub/name</tt>), relative (<tt class="docutils literal">Sub/name</tt>, <tt class="docutils literal"><span class="pre">../name</span></tt>),
+<dd><p class="first">Absolute (<tt class="docutils literal">/Root/Sub/name</tt>), relative (<tt class="docutils literal">Sub/name</tt>, <tt class="docutils literal"><span class="pre">../name</span></tt>),
 and unqualified names. An unqualified name, or a relative one that
 doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>, is looked up from the current
 SpaceSystem, then from each enclosing one. References may cross
-documents (see <a class="reference internal" href="#missions-in-several-documents">Missions in several documents</a>).</dd>
+documents (see <a class="reference internal" href="#missions-in-several-documents">Missions in several documents</a>).</p>
+<p class="last">Names must be unique where XTCE 1.3's <tt class="docutils literal">xs:key</tt> constraints say: two
+parameter types, parameters, algorithms or streams of one name in a
+SpaceSystem, its <tt class="docutils literal">TelemetryMetaData</tt> and <tt class="docutils literal">CommandMetaData</tt>
+together; two argument types, meta-commands or block meta-commands;
+two services or messages; two containers of its <tt class="docutils literal">ContainerSet</tt> and
+<tt class="docutils literal">CommandContainerSet</tt> together; or two arguments in one
+meta-command's <tt class="docutils literal">ArgumentList</tt>, are unsupported, and the message
+names them. The keys leave other pairs apart, so a parameter type and
+an argument type, or a container and a meta-command, may share a
+name.</p>
+</dd>
 <dt>Not supported</dt>
 <dd>Instances of values in other packets, an entry located from an end
 whose size only decoding it tells (a terminated string, say), a check

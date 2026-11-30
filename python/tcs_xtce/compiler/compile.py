@@ -765,7 +765,9 @@ class Compiler:
 
         Raises:
             Unsupported: A SpaceSystem other than a root has tcs-xtce
-                         AncillaryData that only roots may have.
+                         AncillaryData that only roots may have, or two
+                         definitions that XTCE's keys say must have
+                         different names have the same one.
         """
         path = parent + (ss.name,)
         if parent and ancillary_int(ss, MAX_FIELD_TAG, qname(path)) is not None:
@@ -774,50 +776,87 @@ class Compiler:
         if parent and ancillary_str(ss, DIALECT_TAG, qname(path)) is not None:
             raise Unsupported(f"SpaceSystem {qname(path)}: {DIALECT_TAG} is "
                               "only read on a document's root SpaceSystem")
+        # The names each of XTCE's keys has seen in this SpaceSystem.
+        names: dict[str, set] = {}
+
+        def unique(what: str, name: str) -> Key:
+            """Checks that no other definition of a key has a name.
+
+            Args:
+                what: What the key names, plural, for the message.
+                name: The definition's name.
+
+            Returns:
+                The definition's key.
+
+            Raises:
+                Unsupported: Another has the name.
+            """
+            seen = names.setdefault(what, set())
+            if name in seen:
+                raise Unsupported(f"SpaceSystem {qname(path)}: two {what} are "
+                                  f"named {name!r}")
+            seen.add(name)
+            return path + (name,)
+
         if ss.service_set:
             for sv in ss.service_set.service:
-                self.services[path + (sv.name,)] = (path, sv)
+                self.services[unique("services", sv.name)] = (path, sv)
         tm, tc = ss.telemetry_meta_data, ss.command_meta_data
         for md in (tm, tc):
             if md is None:
                 continue
             if md.algorithm_set:
                 for ch in md.algorithm_set.items:
-                    self.algorithms[path + (ch.value.name,)] = (path, ch.value)
+                    key = unique("algorithms", ch.value.name)
+                    self.algorithms[key] = (path, ch.value)
             if md.parameter_type_set:
                 for ch in md.parameter_type_set.items:
-                    self.ptypes[path + (ch.value.name,)] = (path, ch.name,
-                                                            ch.value)
+                    key = unique("parameter types", ch.value.name)
+                    self.ptypes[key] = (path, ch.name, ch.value)
             if md.parameter_set:
                 for ch in md.parameter_set.items:
                     if ch.name == "Parameter":
-                        self.params[path + (ch.value.name,)] = (path, ch.value)
-        if tm and tm.stream_set:
-            for ch in tm.stream_set.items:
-                self.streams[path + (ch.value.name,)] = (path, ch.name,
-                                                         ch.value)
+                        key = unique("parameters", ch.value.name)
+                        self.params[key] = (path, ch.value)
+            if md.stream_set:
+                for ch in md.stream_set.items:
+                    key = unique("streams", ch.value.name)
+                    if md is tm:
+                        self.streams[key] = (path, ch.name, ch.value)
         if tm and tm.message_set:
             for m in tm.message_set.message:
-                self.messages[path + (m.name,)] = (path, m)
+                self.messages[unique("messages", m.name)] = (path, m)
         if tm and tm.container_set:
             for sc in tm.container_set.sequence_container:
-                self.containers[path + (sc.name,)] = (path, sc)
+                self.containers[unique("containers", sc.name)] = (path, sc)
         if tc:
             if tc.argument_type_set:
                 for ch in tc.argument_type_set.items:
-                    self.atypes[path + (ch.value.name,)] = (path, ch.name,
-                                                            ch.value)
+                    key = unique("argument types", ch.value.name)
+                    self.atypes[key] = (path, ch.name, ch.value)
             if tc.command_container_set:
                 for c in tc.command_container_set.command_container:
-                    self.tc_containers[path + (c.name,)] = (path, c)
+                    self.tc_containers[unique("containers", c.name)] = (path, c)
             if tc.meta_command_set:
                 for ch in tc.meta_command_set.items:
-                    if ch.name == "MetaCommand":
-                        key = path + (ch.value.name,)
-                        self.mcs[key] = (path, ch.value)
-                        if ch.value.command_container is not None:
-                            name = ch.value.command_container.name
-                            self.mc_containers[path + (name,)] = key
+                    if ch.name == "BlockMetaCommand":
+                        unique("block meta-commands", ch.value.name)
+                    if ch.name != "MetaCommand":
+                        continue
+                    key = unique("meta-commands", ch.value.name)
+                    self.mcs[key] = (path, ch.value)
+                    if ch.value.argument_list is not None:
+                        seen = set()
+                        for a in ch.value.argument_list.argument:
+                            if a.name in seen:
+                                raise Unsupported(f"meta-command {qname(key)}: "
+                                                  "two arguments are named "
+                                                  f"{a.name!r}")
+                            seen.add(a.name)
+                    if ch.value.command_container is not None:
+                        name = ch.value.command_container.name
+                        self.mc_containers[path + (name,)] = key
         for child in ss.space_system:
             self._index(child, path)
 

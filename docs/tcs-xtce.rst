@@ -815,7 +815,9 @@ Behaviour
   line number.
 * Elements are matched by local name; the namespace URI is not checked.
 * Pattern, range and ``xs:key`` constraints are not checked. Use
-  ``xmllint`` with ``references/catalog.xml`` for full validation.
+  ``xmllint`` with ``references/catalog.xml`` for full validation. (The
+  packet compiler checks the ``xs:key`` constraints: see Name
+  references under `Supported XTCE`_.)
 * Schema defaults are not filled in, so documents round-trip as written.
 * Comments, processing instructions and attributes in other namespaces
   (such as ``xsi:schemaLocation``) are not preserved.
@@ -3017,6 +3019,17 @@ Name references
    doesn't start with ``.`` or ``..``, is looked up from the current
    SpaceSystem, then from each enclosing one. References may cross
    documents (see `Missions in several documents`_).
+
+   Names must be unique where XTCE 1.3's ``xs:key`` constraints say: two
+   parameter types, parameters, algorithms or streams of one name in a
+   SpaceSystem, its ``TelemetryMetaData`` and ``CommandMetaData``
+   together; two argument types, meta-commands or block meta-commands;
+   two services or messages; two containers of its ``ContainerSet`` and
+   ``CommandContainerSet`` together; or two arguments in one
+   meta-command's ``ArgumentList``, are unsupported, and the message
+   names them. The keys leave other pairs apart, so a parameter type and
+   an argument type, or a container and a meta-command, may share a
+   name.
 
 Not supported
    Instances of values in other packets, an entry located from an end
