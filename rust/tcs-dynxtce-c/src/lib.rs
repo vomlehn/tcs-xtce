@@ -17,8 +17,14 @@
 //! - Handles (`tcs_dynxtce_space`, `tcs_dynxtce_node`, `tcs_dynxtce_slot`,
 //!   `tcs_dynxtce_slots`) are plain data, checked against the mission on every
 //!   call.
-//! - Everything is single-threaded: a mission and what is made from it
-//!   are used on the thread that made them.
+//! - Threads: a mission may be used from several threads at once, once
+//!   its functions are set (setting one needs the mission alone); a
+//!   store, scratch, monitor, deframer or values may be passed to another
+//!   thread, but is used by one thread at a time (the header says so). A
+//!   function the application supplies may be called from any thread that
+//!   uses the mission, at the same time as from others, and its `free`
+//!   from whichever drops it last. The message of a failure is the
+//!   thread's own.
 
 // C names, as the header gives them.
 #![allow(non_camel_case_types, clippy::missing_safety_doc)]
@@ -26,7 +32,7 @@
 use std::cell::RefCell;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use tcs_dynxtce::{
     AlarmLevel, Algorithm, Datum, Deframer, Mission, NodeId, Resolutions,
@@ -154,7 +160,7 @@ pub struct tcs_dynxtce_datum {
 /// A mission, which its streams keep alive while they exist.
 pub struct tcs_dynxtce_mission {
     /// The mission.
-    m: Rc<Mission>,
+    m: Arc<Mission>,
 }
 
 /// The current value of every slot of a mission.
@@ -185,7 +191,7 @@ pub struct tcs_dynxtce_deframer {
     /// first.
     d: Deframer<'static>,
     /// The mission, kept alive for as long as the deframer lives.
-    _m: Rc<Mission>,
+    _m: Arc<Mission>,
 }
 
 thread_local! {
@@ -336,7 +342,7 @@ pub unsafe extern "C" fn tcs_dynxtce_mission_read(
             .collect();
         match Mission::read_from(readers) {
             Ok(m) => {
-                let b = Box::new(tcs_dynxtce_mission { m: Rc::new(m) });
+                let b = Box::new(tcs_dynxtce_mission { m: Arc::new(m) });
                 unsafe { *out = Box::into_raw(b) };
                 0
             }
@@ -399,7 +405,7 @@ pub unsafe extern "C" fn tcs_dynxtce_mission_read_resolved(
             .collect();
         match Mission::read_from_with(readers, &r) {
             Ok(m) => {
-                let b = Box::new(tcs_dynxtce_mission { m: Rc::new(m) });
+                let b = Box::new(tcs_dynxtce_mission { m: Arc::new(m) });
                 unsafe { *out = Box::into_raw(b) };
                 0
             }
@@ -1517,6 +1523,16 @@ struct Context {
     free: Option<unsafe extern "C" fn(*mut c_void)>,
 }
 
+// SAFETY: the context is a raw pointer, which Rust can't tell is safe to
+// use from other threads, so a closure holding it wouldn't be Send or
+// Sync, as the codec's functions must be. The header makes it the
+// application's promise instead: the functions it supplies, with their
+// contexts, may be called from any thread that uses the mission, at once,
+// and `free` from any thread.
+unsafe impl Send for Context {}
+// SAFETY: as for Send above.
+unsafe impl Sync for Context {}
+
 impl Drop for Context {
     fn drop(&mut self) {
         if let Some(f) = self.free {
@@ -1553,7 +1569,7 @@ unsafe fn set(
         else {
             return fail(tcs_dynxtce_status::Argument, "a NULL argument");
         };
-        let Some(mm) = Rc::get_mut(&mut m.m) else {
+        let Some(mm) = Arc::get_mut(&mut m.m) else {
             return fail(
                 tcs_dynxtce_status::Argument,
                 "the mission's streams must be freed before its algorithms \
@@ -1667,8 +1683,8 @@ pub type tcs_dynxtce_free_fn = unsafe extern "C" fn(ctx: *mut c_void);
 fn context(
     ctx: *mut c_void,
     free: Option<unsafe extern "C" fn(*mut c_void)>,
-) -> Rc<Context> {
-    Rc::new(Context { ctx, free })
+) -> Arc<Context> {
+    Arc::new(Context { ctx, free })
 }
 
 /// Supplies the function of a custom algorithm in a criterion.
@@ -2945,7 +2961,7 @@ pub unsafe extern "C" fn tcs_dynxtce_stream(
         match m.m.stream(p) {
             Ok(d) => {
                 // The mission outlives the deframer: the deframer is
-                // dropped first, and the Rc it is boxed with keeps the
+                // dropped first, and the Arc it is boxed with keeps the
                 // mission alive until then.
                 let d: Deframer<'static> = unsafe { std::mem::transmute(d) };
                 let b = Box::new(tcs_dynxtce_deframer { d, _m: m.m.clone() });

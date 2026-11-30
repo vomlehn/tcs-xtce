@@ -3,7 +3,7 @@
 //! them, as the Python compiler's `location`, `repeat`, `bind` and their
 //! kin make them.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use num_bigint::BigInt;
 use tcs_xtce::generated as x;
@@ -217,7 +217,7 @@ impl Compiler<'_> {
         &mut self,
         name: &str,
         key: &str,
-        vt: Rc<VType>,
+        vt: Arc<VType>,
     ) -> Shared<Local> {
         let id = self.next_id();
         Shared::new(Local {
@@ -438,7 +438,7 @@ impl Compiler<'_> {
                 local.get().name
             ));
         }
-        let vt = local.get().vt();
+        let vt = local.get().vt().clone();
         if is_rest(&vt) {
             return unsupported(format!(
                 "{where_}: RepeatEntry on a value that takes the rest of the \
@@ -514,7 +514,7 @@ impl Compiler<'_> {
             }),
         );
         nvt.doc = vt.doc.clone();
-        local.get_mut().vtype = Some(Rc::new(nvt));
+        local.get_mut().vtype = Some(Arc::new(nvt));
         Ok(local)
     }
 
@@ -547,7 +547,7 @@ impl Compiler<'_> {
         let Some(dl) = dl else {
             return Ok(local);
         };
-        let vt = local.get().vt();
+        let vt = local.get().vt().clone();
         let name = local.get().name.clone();
         let Encoding::Array(full) = &vt.enc else {
             return unsupported(format!(
@@ -591,7 +591,7 @@ impl Compiler<'_> {
         let mut nvt =
             VType::new(&vt.key, &vt.name, "array", Encoding::Array(enc));
         nvt.doc = doc;
-        local.get_mut().vtype = Some(Rc::new(nvt));
+        local.get_mut().vtype = Some(Arc::new(nvt));
         Ok(local)
     }
 
@@ -619,7 +619,7 @@ impl Compiler<'_> {
         where_: &str,
         arg_key: ArgKey<'_>,
     ) -> Result<Shared<Local>> {
-        let vt = local.get().vt();
+        let vt = local.get().vt().clone();
         let vt = self.bind_sizes(&vt, scope, where_, arg_key)?;
         let vt = self.bind_calibrators(&vt, scope, where_, arg_key)?;
         local.get_mut().vtype = Some(vt);
@@ -645,11 +645,11 @@ impl Compiler<'_> {
     /// As [`Compiler::bind_dyn`]'s.
     pub fn bind_sizes(
         &mut self,
-        vt: &Rc<VType>,
+        vt: &Arc<VType>,
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
-    ) -> Result<Rc<VType>> {
+    ) -> Result<Arc<VType>> {
         let mut vt = vt.clone();
         if let Encoding::Array(e) = &vt.enc {
             let elem = self.bind_sizes(&e.elem, scope, where_, arg_key)?;
@@ -664,13 +664,13 @@ impl Compiler<'_> {
                     gap_bound = true;
                 }
             }
-            if !Rc::ptr_eq(&elem, &e.elem) || gap_bound {
+            if !Arc::ptr_eq(&elem, &e.elem) || gap_bound {
                 let enc = Encoding::Array(ArrayEnc {
                     elem,
                     gap,
                     ..e.clone()
                 });
-                vt = Rc::new(VType {
+                vt = Arc::new(VType {
                     enc,
                     ..(*vt).clone()
                 });
@@ -680,7 +680,7 @@ impl Compiler<'_> {
             if unbound(d) {
                 let d = d.clone();
                 let (b, rng) = self.bind_dyn(&d, scope, where_, arg_key)?;
-                vt = Rc::new(self.bound(&vt, b, &rng, where_));
+                vt = Arc::new(self.bound(&vt, b, &rng, where_));
             }
         }
         Ok(vt)
@@ -706,19 +706,19 @@ impl Compiler<'_> {
     /// As [`Compiler::bind_cal`]'s.
     pub fn bind_calibrators(
         &mut self,
-        vt: &Rc<VType>,
+        vt: &Arc<VType>,
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
-    ) -> Result<Rc<VType>> {
+    ) -> Result<Arc<VType>> {
         match &vt.enc {
             Encoding::Array(e) => {
                 let elem =
                     self.bind_calibrators(&e.elem, scope, where_, arg_key)?;
-                if Rc::ptr_eq(&elem, &e.elem) {
+                if Arc::ptr_eq(&elem, &e.elem) {
                     return Ok(vt.clone());
                 }
-                Ok(Rc::new(VType {
+                Ok(Arc::new(VType {
                     enc: Encoding::Array(ArrayEnc { elem, ..e.clone() }),
                     ..(**vt).clone()
                 }))
@@ -737,11 +737,11 @@ impl Compiler<'_> {
                 if members
                     .iter()
                     .zip(&e.members)
-                    .all(|(a, b)| Rc::ptr_eq(&a.vtype, &b.vtype))
+                    .all(|(a, b)| Arc::ptr_eq(&a.vtype, &b.vtype))
                 {
                     return Ok(vt.clone());
                 }
-                Ok(Rc::new(VType {
+                Ok(Arc::new(VType {
                     enc: Encoding::Aggregate(crate::model::AggregateEnc {
                         members,
                         ..e.clone()
@@ -758,7 +758,7 @@ impl Compiler<'_> {
                 }
                 let cal = vt.calibrator.clone().unwrap();
                 let cal = self.bind_cal(&cal, scope, where_, arg_key)?;
-                Ok(Rc::new(VType {
+                Ok(Arc::new(VType {
                     calibrator: Some(cal),
                     ..(**vt).clone()
                 }))
@@ -1036,7 +1036,7 @@ impl Compiler<'_> {
                  {name}"
             ));
         }
-        let rvt = r.get().vt();
+        let rvt = r.get().vt().clone();
         let (member, vt) = walk_members(
             &rvt,
             &d.members,
@@ -1156,7 +1156,7 @@ impl Compiler<'_> {
                 let mut bits = 0;
                 for it in &items[at + 1..] {
                     if let Item::Value(v) = it {
-                        let vt = v.local.get().vt();
+                        let vt = v.local.get().vt().clone();
                         if fixed_bits(&vt).is_none() {
                             return unsupported(format!(
                                 "{where_}: an entry located from the next \

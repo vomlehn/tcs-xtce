@@ -15,9 +15,9 @@
 //! needs, so packing, unpacking, setting and committing allocate nothing,
 //! except for the message of an error.
 
-use std::cell::RefCell;
 use std::fmt;
-use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::Mutex;
 
 use num_traits::ToPrimitive;
 use tcs_xtce::buffer::Buffer;
@@ -181,11 +181,11 @@ pub struct Store {
     /// The number of the mission it belongs to.
     mission: u64,
     /// Each slot's type.
-    types: Rc<Vec<Rc<VType>>>,
+    types: Arc<Vec<Arc<VType>>>,
     /// Each slot's raw type.
-    raw_types: Rc<Vec<Rc<VType>>>,
+    raw_types: Arc<Vec<Arc<VType>>>,
     /// The most bytes each string or binary slot holds.
-    caps: Rc<Vec<usize>>,
+    caps: Arc<Vec<usize>>,
     /// Each slot's value.
     values: Values,
     /// Each slot's raw value, where unpacking or `set_raw` gave one.
@@ -193,8 +193,9 @@ pub struct Store {
     /// Whether each slot's raw value is to be packed as it is, because
     /// `set_raw` gave it.
     raw_set: Vec<bool>,
-    /// The storage packing reuses.
-    work: RefCell<Workspace>,
+    /// The storage packing reuses, locked for the length of one packing so
+    /// that a store shared between threads packs from one at a time.
+    work: Mutex<Workspace>,
     /// The whole value of each field that has no slots, by its place in
     /// the mission's list of them.
     wholes: Values,
@@ -214,9 +215,11 @@ pub struct Scratch {
     raws: Values,
     /// The slots the packet sets, in order.
     touched: Vec<usize>,
-    /// The container or meta-command of the packet last unpacked, or
-    /// `None` if the last failed.
-    last: Option<Shared<Node>>,
+    /// The place among the mission's nodes of the container or
+    /// meta-command of the packet last unpacked, or `None` if the last
+    /// failed: a number, so that unpacking changes no reference count
+    /// that other threads share.
+    last: Option<usize>,
     /// The whole value of each field that has no slots.
     wholes: Values,
     /// The whole values the packet sets.
@@ -816,7 +819,7 @@ impl Mission {
             values: Values::like(&self.slot_templates),
             raws: Values::like(&self.slot_raw_templates),
             raw_set: vec![false; self.slots.len()],
-            work: RefCell::new(Workspace::new(&self.plan)),
+            work: Mutex::new(Workspace::new(&self.plan)),
             wholes: Values::like(&self.whole_templates),
         };
         // The slots with an initialValue start with it.
@@ -887,7 +890,10 @@ impl Mission {
     pub fn unsupported(&self) -> Vec<String> {
         self.nodes
             .iter()
-            .filter(|n| !n.node.get().abstract_ && n.node.get().error.is_none())
+            .filter(|n| {
+                !n.node.read(self.plan.frozen()).abstract_
+                    && n.node.read(self.plan.frozen()).error.is_none()
+            })
             .filter_map(|n| self.plan.unsupported(&n.node).map(String::from))
             .collect()
     }
@@ -949,7 +955,7 @@ impl Mission {
         scratch.touched_wholes.clear();
         scratch.last = None;
         let n = &self.nodes[node.index].node;
-        let got = if n.get().abstract_ {
+        let got = if n.read(self.plan.frozen()).abstract_ {
             match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
                 Ok(d) => d,
                 Err(w) => return Err(RunError::Unsupported(w)),
@@ -1003,7 +1009,7 @@ impl Mission {
         scratch.touched_wholes.clear();
         scratch.last = None;
         let n = &self.nodes[node.index].node;
-        let d = if n.get().abstract_ {
+        let d = if n.read(self.plan.frozen()).abstract_ {
             match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
                 Ok(d) => d.map_err(RunError::Packet)?,
                 Err(w) => return Err(RunError::Unsupported(w)),
@@ -1016,17 +1022,17 @@ impl Mission {
                 .map_err(RunError::Packet)?
         };
         let id = self.node_id(&d.node);
-        let dn = d.node.get();
+        let dn = d.node.read(self.plan.frozen());
         for (_, l) in &dn.fields {
-            self.keep(&l.get(), scratch);
+            self.keep(&l.read(self.plan.frozen()), scratch);
         }
         drop(dn);
         // The values packing computes, packet lengths and checksums,
         // which a program may still read.
         for l in &self.nodes[id.index].computed {
-            self.keep(&l.get(), scratch);
+            self.keep(&l.read(self.plan.frozen()), scratch);
         }
-        scratch.last = Some(d.node.clone());
+        scratch.last = Some(id.index);
         Ok(id)
     }
 
@@ -1062,9 +1068,8 @@ impl Mission {
         let mut at = first;
         match scratch.work.raws.val(l.id) {
             Some(r) => {
-                let rt =
-                    interp::raw_type_of(&self.plan, l.id).expect("a raw type");
-                scatter(&rt, Some(r), &mut scratch.raws, &mut at);
+                let rt = self.plan.raw_type(l.id).expect("a raw type");
+                scatter(rt, Some(r), &mut scratch.raws, &mut at);
             }
             None => {
                 for i in first..first + count {
@@ -1174,8 +1179,14 @@ impl Mission {
         if scratch.mission != self.id {
             return Err(RunError::Foreign);
         }
-        if let Some(n) = &scratch.last {
-            alarms::levels(&n.get(), &scratch.work.vals, None, &mut f);
+        if let Some(i) = scratch.last {
+            let n = &self.nodes[i].node;
+            alarms::levels(
+                &n.read(self.plan.frozen()),
+                &scratch.work.vals,
+                None,
+                &mut f,
+            );
         }
         Ok(())
     }
@@ -1204,9 +1215,15 @@ impl Mission {
         if scratch.mission != self.id || monitor.mission != self.id {
             return Err(RunError::Foreign);
         }
-        if let Some(n) = &scratch.last {
+        if let Some(i) = scratch.last {
+            let n = &self.nodes[i].node;
             let m = Some((monitor, &self.monitored, t));
-            alarms::levels(&n.get(), &scratch.work.vals, m, &mut f);
+            alarms::levels(
+                &n.read(self.plan.frozen()),
+                &scratch.work.vals,
+                m,
+                &mut f,
+            );
         }
         Ok(())
     }
@@ -1233,8 +1250,13 @@ impl Mission {
         if scratch.mission != self.id {
             return Err(RunError::Foreign);
         }
-        if let Some(n) = &scratch.last {
-            alarms::outputs(&n.get(), &scratch.work.vals, &mut f);
+        if let Some(i) = scratch.last {
+            let n = &self.nodes[i].node;
+            alarms::outputs(
+                &n.read(self.plan.frozen()),
+                &scratch.work.vals,
+                &mut f,
+            );
         }
         Ok(())
     }
@@ -1270,19 +1292,19 @@ impl Mission {
             return Err(RunError::Foreign);
         }
         let n = &self.nodes[node.index].node;
-        if n.get().abstract_ {
+        if n.read(self.plan.frozen()).abstract_ {
             return Err(RunError::Unsupported(format!(
                 "{}: an abstract container or meta-command",
-                n.get().key
+                n.read(self.plan.frozen()).key
             )));
         }
         if let Some(w) = self.plan.unsupported(n) {
             return Err(RunError::Unsupported(w.to_string()));
         }
-        let mut ws = values.work.borrow_mut();
+        let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
         ws.vals.clear();
-        for (_, l) in &n.get().fields {
-            let l = l.get();
+        for (_, l) in &n.read(self.plan.frozen()).fields {
+            let l = l.read(self.plan.frozen());
             let vt = l.vt();
             if let Some(w) = self.whole_of(&l) {
                 // A field with no slots, from its whole value.

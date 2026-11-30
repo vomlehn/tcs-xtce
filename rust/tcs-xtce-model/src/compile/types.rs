@@ -2,7 +2,7 @@
 //! arrays and aggregates, as the Python compiler's `vtype` and what it
 //! calls make them.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use num_bigint::BigInt;
 use num_traits::{FromPrimitive, ToPrimitive, Zero};
@@ -720,7 +720,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if the type uses something not supported; Cycle, for a
     /// loop of base types or an aggregate that contains itself.
-    pub fn vtype(&mut self, key: &Key, table: TypeTable) -> Result<Rc<VType>> {
+    pub fn vtype(&mut self, key: &Key, table: TypeTable) -> Result<Arc<VType>> {
         let cache = (table, key.clone());
         if let Some(vt) = self.vtypes.get(&cache) {
             return Ok(vt.clone());
@@ -740,7 +740,7 @@ impl Compiler<'_> {
                 &format!("type {}", qname(key)),
             )?);
         }
-        let vt = Rc::new(vt);
+        let vt = Arc::new(vt);
         self.vtypes.insert(cache, vt.clone());
         Ok(vt)
     }
@@ -1204,7 +1204,7 @@ impl Compiler<'_> {
     /// than one dimension's size comes from another value.
     pub fn dimensions(
         &mut self,
-        elem: Rc<VType>,
+        elem: Arc<VType>,
         dims: &[(IntValueRef<'_>, IntValueRef<'_>)],
         path: &Key,
         where_: &str,
@@ -1385,7 +1385,7 @@ impl Compiler<'_> {
                     ..d
                 };
                 let rng = int_bounds(&sib.vtype);
-                mt = Rc::new(self.bound(&mt, b, &rng, where_));
+                mt = Arc::new(self.bound(&mt, b, &rng, where_));
             }
             if is_rest(&mt) {
                 return unsupported(format!(

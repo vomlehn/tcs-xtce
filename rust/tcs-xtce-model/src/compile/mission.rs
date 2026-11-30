@@ -5,7 +5,7 @@
 //! compiler's `compile`, `_finish`, `bind_alarms` and `bind_algorithms`
 //! make them.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use tcs_xtce::generated as x;
 
@@ -220,7 +220,7 @@ fn items_hooks(items: &[Item]) -> Vec<Shared<Hook>> {
             Item::TailSeek(s) => dyns.extend(span_dyns(&s.span)),
             Item::Fill(f) => dyns.extend(count_dyn(&f.size)),
             Item::Value(v) => {
-                let vt = v.local.get().vt();
+                let vt = v.local.get().vt().clone();
                 for t in tree(&vt) {
                     dyns.extend(t.dyn_size().cloned());
                 }
@@ -365,10 +365,10 @@ fn derived_sizes(
             }
             Item::Value(v) => {
                 let lc = &v.local;
-                let vt = lc.get().vt();
+                let vt = lc.get().vt().clone();
                 for t in tree(&vt) {
                     let Some(d) = t.dyn_size() else { continue };
-                    let top = Rc::ptr_eq(&t, &vt)
+                    let top = Arc::ptr_eq(&t, &vt)
                         && (t.kind == "array" || t.kind == "binary")
                         && !is_rest(&t);
                     let consumer =
@@ -385,7 +385,7 @@ fn derived_sizes(
     for it in &items {
         let Item::Value(v) = it else { continue };
         let lc = &v.local;
-        let vt = lc.get().vt();
+        let vt = lc.get().vt().clone();
         // A wide one stays a field the application sets, which encoding
         // checks against what it sizes.
         if lc.get().optional
@@ -523,8 +523,8 @@ pub(crate) fn descendants(n: &Shared<Node>) -> Vec<Shared<Node>> {
 ///
 /// * `v`  - The list.
 /// * `vt` - The type.
-fn add_type(v: &mut Vec<Rc<VType>>, vt: &Rc<VType>) {
-    if !v.iter().any(|t| Rc::ptr_eq(t, vt)) {
+fn add_type(v: &mut Vec<Arc<VType>>, vt: &Arc<VType>) {
+    if !v.iter().any(|t| Arc::ptr_eq(t, vt)) {
         v.push(vt.clone());
     }
 }
@@ -677,9 +677,9 @@ impl Compiler<'_> {
         }
         let concrete: Vec<Shared<Node>> =
             ok.iter().filter(|n| !n.get().abstract_).cloned().collect();
-        let mut used: Vec<Rc<VType>> = Vec::new();
-        let mut aggregates: Vec<Rc<VType>> = Vec::new();
-        let mut copies: Vec<Rc<VType>> = Vec::new();
+        let mut used: Vec<Arc<VType>> = Vec::new();
+        let mut aggregates: Vec<Arc<VType>> = Vec::new();
+        let mut copies: Vec<Arc<VType>> = Vec::new();
         let mut monitored: Vec<(String, i64)> = Vec::new();
         for n in &concrete {
             self.finish(n);
@@ -696,7 +696,7 @@ impl Compiler<'_> {
             }
             for it in walk(&n.all_items(), true) {
                 let Item::Value(v) = it else { continue };
-                for vt in tree(&v.local.get().vt()) {
+                for vt in tree(&v.local.get().vt().clone()) {
                     if vt.kind == "enum" {
                         add_type(&mut used, &vt);
                     } else if vt.kind == "aggregate" {
@@ -713,18 +713,19 @@ impl Compiler<'_> {
         }
         for vt in &used {
             let id = names.take(&[&camel(&vt.name), &camel(&vt.key)]);
-            *vt.ident.borrow_mut() = id;
+            vt.ident.set(id).expect("a type is named once");
         }
         for vt in &aggregates {
             // A repeated container is often a packet too.
             let a = camel(&vt.name);
             let b = a.clone() + "Item";
             let id = names.take(&[&a, &b, &camel(&vt.key)]);
-            *vt.ident.borrow_mut() = id;
+            vt.ident.set(id).expect("a type is named once");
         }
         for vt in &copies {
-            let id = vt.origin.as_ref().unwrap().ident.borrow().clone();
-            *vt.ident.borrow_mut() = id;
+            let id = vt.origin.as_ref().unwrap().ident.get().cloned();
+            let id = id.unwrap_or_default();
+            vt.ident.set(id).expect("a type is named once");
         }
         for k in &kinds {
             let m = k
@@ -926,14 +927,14 @@ impl Compiler<'_> {
         let fixed_locals: Vec<Shared<Local>> =
             n.get().fixed.0.iter().map(|f| f.0.clone()).collect();
         for lc in fixed_locals {
-            let kind = lc.get().vt().kind.clone();
+            let kind = lc.get().vt().clone().kind.clone();
             if matches!(kind.as_str(), "int" | "float" | "enum" | "bool") {
                 let id = names.take(&[&snake(&lc.get().name)]);
                 all.push((id, lc));
             }
         }
         for (name, lc) in all {
-            let vt = lc.get().vt();
+            let vt = lc.get().vt().clone();
             let lname = lc.get().name.clone();
             let target = match &vt.enc {
                 Encoding::Array(e) => e.elem.clone(),

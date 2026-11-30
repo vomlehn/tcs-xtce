@@ -4,6 +4,7 @@
 
 use std::fs::File;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tcs_dynxtce::{Algorithm, Datum, Mission, RunError, SetError};
 use tcs_xtce::buffer::Buffer;
@@ -452,12 +453,12 @@ fn algorithms_may_be_closures_with_state() {
     let mut m = demo();
     common::set_algorithms(&mut m);
     // Unmask with a key it carries, counting its calls.
-    let calls = std::rc::Rc::new(std::cell::Cell::new(0));
+    let calls = std::sync::Arc::new(AtomicUsize::new(0));
     let (key, seen) = (0x5Au8, calls.clone());
     m.set_algorithm(
         "Unmask",
         Algorithm::binary_from(move |b, out| {
-            seen.set(seen.get() + 1);
+            seen.fetch_add(1, Ordering::Relaxed);
             for (o, &x) in out.iter_mut().zip(b) {
                 *o = x ^ key;
             }
@@ -468,7 +469,7 @@ fn algorithms_may_be_closures_with_state() {
     let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
     let mut scratch = m.scratch();
     let got = m.unpack(root, &bytes(XOR), &mut scratch).unwrap();
-    assert_eq!(calls.get(), 1);
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
     let mut store = m.store();
     store.commit(&scratch).unwrap();
     let blob = m.parameter(m.top(), "/Demo/XorBlob").unwrap();

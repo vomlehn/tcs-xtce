@@ -29,149 +29,154 @@
 //! Python dumper then walk: one counting how often each shared record is
 //! reached, one writing.
 
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::{Arc, OnceLock};
 
 use num_bigint::BigInt;
 
+use crate::cell::{Frozen, Record, Ref, RefMut};
+
 /// A record that compares by identity: the Python model's dataclasses with
 /// `eq=False`, which are shared where the model links one thing to
-/// another, and may be changed after they are made.
-#[derive(Debug, Default)]
-pub struct Shared<T>(pub Rc<RefCell<T>>);
-
-impl<T> Clone for Shared<T> {
-    fn clone(&self) -> Self {
-        Shared(Rc::clone(&self.0))
-    }
-}
-
-impl<T> Shared<T> {
-    /// Makes a record shareable.
-    ///
-    /// # Arguments
-    ///
-    /// * `value` - The record.
-    ///
-    /// # Returns
-    ///
-    /// The one reference to it so far.
-    pub fn new(value: T) -> Self {
-        Shared(Rc::new(RefCell::new(value)))
-    }
-
-    /// Borrows the record.
-    ///
-    /// # Returns
-    ///
-    /// A reference to it, until the guard is dropped.
-    ///
-    /// # Panics
-    ///
-    /// If it is being changed.
-    pub fn get(&self) -> std::cell::Ref<'_, T> {
-        self.0.borrow()
-    }
-
-    /// Borrows the record to change it.
-    ///
-    /// # Returns
-    ///
-    /// A mutable reference to it, until the guard is dropped.
-    ///
-    /// # Panics
-    ///
-    /// If it is borrowed elsewhere.
-    pub fn get_mut(&self) -> std::cell::RefMut<'_, T> {
-        self.0.borrow_mut()
-    }
-
-    /// Says whether two references are to the one record.
-    ///
-    /// # Arguments
-    ///
-    /// * `other` - The other reference.
-    ///
-    /// # Returns
-    ///
-    /// Whether they are.
-    pub fn same(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
-    }
-
-    /// Gives the record's address, which tells it from every other while
-    /// it lives.
-    ///
-    /// # Returns
-    ///
-    /// The address.
-    pub fn addr(&self) -> usize {
-        Rc::as_ptr(&self.0) as *const () as usize
-    }
-}
+/// another, and may be changed while the model is built (see
+/// [`crate::cell`]).
+#[derive(Debug)]
+pub struct Shared<T>(Arc<Record<T>>);
 
 /// A value record that the compiler changes after placing it, so that
 /// what holds it sees the change: written as a value, in full, wherever
 /// it is reached.
-#[derive(Debug, Default)]
-pub struct Mut<T>(pub Rc<RefCell<T>>);
+#[derive(Debug)]
+pub struct Mut<T>(Arc<Record<T>>);
 
-impl<T> Clone for Mut<T> {
-    fn clone(&self) -> Self {
-        Mut(Rc::clone(&self.0))
-    }
+/// Gives [`Shared`] and [`Mut`] their common methods, which differ only in
+/// how the canonical text writes them.
+macro_rules! record_handle {
+    ($h:ident) => {
+        impl<T> Clone for $h<T> {
+            fn clone(&self) -> Self {
+                $h(Arc::clone(&self.0))
+            }
+        }
+
+        impl<T: Default + 'static> Default for $h<T> {
+            fn default() -> Self {
+                $h::new(T::default())
+            }
+        }
+
+        impl<T> $h<T> {
+            /// Makes a record shareable.
+            ///
+            /// # Arguments
+            ///
+            /// * `value` - The record.
+            ///
+            /// # Returns
+            ///
+            /// The one reference to it so far.
+            pub fn new(value: T) -> Self
+            where
+                T: 'static,
+            {
+                $h(Record::new(value))
+            }
+
+            /// Borrows the record, counting the borrow.
+            ///
+            /// # Returns
+            ///
+            /// A reference to it, until the guard is dropped.
+            ///
+            /// # Panics
+            ///
+            /// If it is being changed.
+            pub fn get(&self) -> Ref<'_, T> {
+                self.0.get()
+            }
+
+            /// Borrows the record to change it, while the model is built.
+            ///
+            /// # Returns
+            ///
+            /// A mutable reference to it, until the guard is dropped.
+            ///
+            /// # Panics
+            ///
+            /// If it is borrowed elsewhere, or frozen.
+            pub fn get_mut(&self) -> RefMut<'_, T> {
+                self.0.get_mut()
+            }
+
+            /// Borrows the record, with no lock if `frozen` owns it (see
+            /// [`Record::read`]).
+            ///
+            /// # Arguments
+            ///
+            /// * `frozen` - What owns the model's frozen records.
+            ///
+            /// # Returns
+            ///
+            /// A reference to it, until the guard is dropped.
+            ///
+            /// # Panics
+            ///
+            /// If it isn't frozen and is being changed.
+            #[inline]
+            pub fn read<'a>(&'a self, frozen: &'a Frozen) -> Ref<'a, T> {
+                self.0.read(frozen)
+            }
+
+            /// Borrows the record to change it while its model is freed
+            /// (see [`Record::edit`]).
+            ///
+            /// # Arguments
+            ///
+            /// * `frozen` - What owns the model's frozen records.
+            ///
+            /// # Returns
+            ///
+            /// A mutable reference to it, or `None` if it is borrowed
+            /// elsewhere or another owns it.
+            pub fn edit<'a>(
+                &'a self,
+                frozen: &'a mut Frozen,
+            ) -> Option<RefMut<'a, T>> {
+                self.0.edit(frozen)
+            }
+
+            /// Says whether two references are to the one record.
+            ///
+            /// # Arguments
+            ///
+            /// * `other` - The other reference.
+            ///
+            /// # Returns
+            ///
+            /// Whether they are.
+            pub fn same(&self, other: &Self) -> bool {
+                Arc::ptr_eq(&self.0, &other.0)
+            }
+
+            /// Gives the record's address, which tells it from every
+            /// other while it lives.
+            ///
+            /// # Returns
+            ///
+            /// The address.
+            pub fn addr(&self) -> usize {
+                self.0.addr()
+            }
+        }
+    };
 }
 
-impl<T> Mut<T> {
-    /// Makes a value record shareable.
-    ///
-    /// # Arguments
-    ///
-    /// * `value` - The record.
-    ///
-    /// # Returns
-    ///
-    /// The one reference to it so far.
-    pub fn new(value: T) -> Self {
-        Mut(Rc::new(RefCell::new(value)))
-    }
-
-    /// Borrows the record.
-    ///
-    /// # Returns
-    ///
-    /// A reference to it, until the guard is dropped.
-    pub fn get(&self) -> std::cell::Ref<'_, T> {
-        self.0.borrow()
-    }
-
-    /// Borrows the record to change it.
-    ///
-    /// # Returns
-    ///
-    /// A mutable reference to it, until the guard is dropped.
-    pub fn get_mut(&self) -> std::cell::RefMut<'_, T> {
-        self.0.borrow_mut()
-    }
-
-    /// Says whether two references are to the one record.
-    ///
-    /// # Arguments
-    ///
-    /// * `other` - The other reference.
-    ///
-    /// # Returns
-    ///
-    /// Whether they are.
-    pub fn same(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
-    }
-}
+record_handle!(Shared);
+record_handle!(Mut);
 
 impl<T: ToTree> ToTree for Mut<T> {
     fn tree(&self, cx: &mut Cx) -> Tree {
-        self.0.borrow().tree(cx)
+        self.get().tree(cx)
     }
 }
 
@@ -331,9 +336,12 @@ impl ToTree for Vec<u8> {
     }
 }
 
-impl<T: ToTree> ToTree for std::cell::RefCell<T> {
+impl<T: ToTree + Default> ToTree for OnceLock<T> {
     fn tree(&self, cx: &mut Cx) -> Tree {
-        self.borrow().tree(cx)
+        match self.get() {
+            Some(v) => v.tree(cx),
+            None => T::default().tree(cx),
+        }
     }
 }
 
@@ -358,7 +366,7 @@ impl<T: ToTree + ?Sized> ToTree for Box<T> {
     }
 }
 
-impl<T: ToTree + ?Sized> ToTree for Rc<T> {
+impl<T: ToTree + ?Sized> ToTree for Arc<T> {
     fn tree(&self, cx: &mut Cx) -> Tree {
         (**self).tree(cx)
     }

@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use tcs_xtce::packet::{
     BitInvert, FlagSpec, FlagSync, FrameSpec, FrameSync, Pcm,
@@ -15,7 +15,7 @@ use crate::funcs::{BitInvertFn, StreamDecodeFn};
 use tcs_xtce_model::model::Stream;
 
 /// What runs a stream: a synchronizer of some size.
-trait Push: fmt::Debug + Send {
+trait Push: fmt::Debug + Send + Sync {
     /// Takes the stream's next bytes, giving `f` each frame they complete.
     ///
     /// # Arguments
@@ -41,9 +41,9 @@ impl<const B: usize, const Y: usize> Push for FlagSync<B, Y> {
 enum Inner<'m> {
     /// A synchronizer, and its InvertAlgorithm's function, which it calls
     /// through an adapter while it runs.
-    Sync(Box<dyn Push + 'm>, Option<Rc<BitInvertFn>>),
+    Sync(Box<dyn Push + 'm>, Option<Arc<BitInvertFn>>),
     /// A CustomStream's DecodingAlgorithm.
-    Custom(Rc<StreamDecodeFn>),
+    Custom(Arc<StreamDecodeFn>),
 }
 
 impl fmt::Debug for Inner<'_> {

@@ -11,37 +11,38 @@
 
 use std::cell::Cell;
 use std::fmt;
-use std::rc::Rc;
+use std::sync::Arc;
 use std::thread::LocalKey;
 
 use tcs_xtce::packet as pk;
 
 /// A custom algorithm in a criterion: whether it holds, from its inputs.
-pub type CriterionFn = dyn Fn(&[f64]) -> bool;
+pub type CriterionFn = dyn Fn(&[f64]) -> bool + Send + Sync;
 /// A CustomAlgorithm's outputs, from its inputs, into the slice given;
 /// false if it gives none.
-pub type OutputsFn = dyn Fn(&[f64], &mut [f64]) -> bool;
+pub type OutputsFn = dyn Fn(&[f64], &mut [f64]) -> bool + Send + Sync;
 /// A custom alarm's level, 0 (normal) to 5 (severe), from its inputs.
-pub type AlarmFn = dyn Fn(&[f64]) -> u8;
+pub type AlarmFn = dyn Fn(&[f64]) -> u8 + Send + Sync;
 /// A checksum of the bits from `start` to `end` of the data.
-pub type ChecksumFn = dyn Fn(&[u8], usize, usize) -> u64;
+pub type ChecksumFn = dyn Fn(&[u8], usize, usize) -> u64 + Send + Sync;
 /// Decodes a value's bytes into the slice given: the bytes it took and
 /// those it made, or the room it needs.
-pub type BinaryFromFn = dyn Fn(&[u8], &mut [u8]) -> Option<(usize, usize)>;
+pub type BinaryFromFn =
+    dyn Fn(&[u8], &mut [u8]) -> Option<(usize, usize)> + Send + Sync;
 /// Encodes a value's bytes into the slice given: the bytes it made, or the
 /// room it needs.
-pub type BinaryToFn = dyn Fn(&[u8], &mut [u8]) -> Option<usize>;
+pub type BinaryToFn = dyn Fn(&[u8], &mut [u8]) -> Option<usize> + Send + Sync;
 /// Decodes a time: the bytes it took and the seconds.
-pub type TimeFromFn = dyn Fn(&[u8]) -> Option<(usize, f64)>;
+pub type TimeFromFn = dyn Fn(&[u8]) -> Option<(usize, f64)> + Send + Sync;
 /// Encodes a time into the slice given: the bytes it made, or the room it
 /// needs.
-pub type TimeToFn = dyn Fn(f64, &mut [u8]) -> Option<usize>;
+pub type TimeToFn = dyn Fn(f64, &mut [u8]) -> Option<usize> + Send + Sync;
 /// A CustomStream's DecodingAlgorithm: gives the function given the bytes
 /// it decodes from those it is given.
-pub type StreamDecodeFn = dyn Fn(&[u8], &mut dyn FnMut(&[u8]));
+pub type StreamDecodeFn = dyn Fn(&[u8], &mut dyn FnMut(&[u8])) + Send + Sync;
 /// A stream's InvertAlgorithm: what a bit is once AutoInvert has inverted
 /// the stream.
-pub type BitInvertFn = dyn Fn(u8) -> u8;
+pub type BitInvertFn = dyn Fn(u8) -> u8 + Send + Sync;
 
 /// A function the application supplies for one of a mission's
 /// algorithms, of the kind the algorithm's use needs: the same as the
@@ -51,25 +52,25 @@ pub type BitInvertFn = dyn Fn(u8) -> u8;
 #[derive(Clone)]
 pub enum Algorithm {
     /// A custom algorithm in a criterion.
-    Criterion(Rc<CriterionFn>),
+    Criterion(Arc<CriterionFn>),
     /// A CustomAlgorithm's outputs.
-    Outputs(Rc<OutputsFn>),
+    Outputs(Arc<OutputsFn>),
     /// A custom alarm's level.
-    Alarm(Rc<AlarmFn>),
+    Alarm(Arc<AlarmFn>),
     /// A custom checksum.
-    Checksum(Rc<ChecksumFn>),
+    Checksum(Arc<ChecksumFn>),
     /// A transform's decoding algorithm.
-    BinaryFrom(Rc<BinaryFromFn>),
+    BinaryFrom(Arc<BinaryFromFn>),
     /// A transform's encoding algorithm.
-    BinaryTo(Rc<BinaryToFn>),
+    BinaryTo(Arc<BinaryToFn>),
     /// A time's decoding algorithm.
-    TimeFrom(Rc<TimeFromFn>),
+    TimeFrom(Arc<TimeFromFn>),
     /// A time's encoding algorithm.
-    TimeTo(Rc<TimeToFn>),
+    TimeTo(Arc<TimeToFn>),
     /// A CustomStream's DecodingAlgorithm.
-    StreamDecode(Rc<StreamDecodeFn>),
+    StreamDecode(Arc<StreamDecodeFn>),
     /// A stream's InvertAlgorithm.
-    BitInvert(Rc<BitInvertFn>),
+    BitInvert(Arc<BitInvertFn>),
 }
 
 impl fmt::Debug for Algorithm {
@@ -88,8 +89,10 @@ impl Algorithm {
     /// # Returns
     ///
     /// The algorithm.
-    pub fn criterion(f: impl Fn(&[f64]) -> bool + 'static) -> Self {
-        Algorithm::Criterion(Rc::new(f))
+    pub fn criterion(
+        f: impl Fn(&[f64]) -> bool + Send + Sync + 'static,
+    ) -> Self {
+        Algorithm::Criterion(Arc::new(f))
     }
 
     /// Makes a CustomAlgorithm.
@@ -101,8 +104,10 @@ impl Algorithm {
     /// # Returns
     ///
     /// The algorithm.
-    pub fn outputs(f: impl Fn(&[f64], &mut [f64]) -> bool + 'static) -> Self {
-        Algorithm::Outputs(Rc::new(f))
+    pub fn outputs(
+        f: impl Fn(&[f64], &mut [f64]) -> bool + Send + Sync + 'static,
+    ) -> Self {
+        Algorithm::Outputs(Arc::new(f))
     }
 
     /// Makes a custom alarm.
@@ -114,8 +119,8 @@ impl Algorithm {
     /// # Returns
     ///
     /// The algorithm.
-    pub fn alarm(f: impl Fn(&[f64]) -> u8 + 'static) -> Self {
-        Algorithm::Alarm(Rc::new(f))
+    pub fn alarm(f: impl Fn(&[f64]) -> u8 + Send + Sync + 'static) -> Self {
+        Algorithm::Alarm(Arc::new(f))
     }
 
     /// Makes a custom checksum.
@@ -127,8 +132,10 @@ impl Algorithm {
     /// # Returns
     ///
     /// The algorithm.
-    pub fn checksum(f: impl Fn(&[u8], usize, usize) -> u64 + 'static) -> Self {
-        Algorithm::Checksum(Rc::new(f))
+    pub fn checksum(
+        f: impl Fn(&[u8], usize, usize) -> u64 + Send + Sync + 'static,
+    ) -> Self {
+        Algorithm::Checksum(Arc::new(f))
     }
 
     /// Makes a transform's decoding algorithm.
@@ -141,9 +148,12 @@ impl Algorithm {
     ///
     /// The algorithm.
     pub fn binary_from(
-        f: impl Fn(&[u8], &mut [u8]) -> Option<(usize, usize)> + 'static,
+        f: impl Fn(&[u8], &mut [u8]) -> Option<(usize, usize)>
+            + Send
+            + Sync
+            + 'static,
     ) -> Self {
-        Algorithm::BinaryFrom(Rc::new(f))
+        Algorithm::BinaryFrom(Arc::new(f))
     }
 
     /// Makes a transform's encoding algorithm.
@@ -156,9 +166,9 @@ impl Algorithm {
     ///
     /// The algorithm.
     pub fn binary_to(
-        f: impl Fn(&[u8], &mut [u8]) -> Option<usize> + 'static,
+        f: impl Fn(&[u8], &mut [u8]) -> Option<usize> + Send + Sync + 'static,
     ) -> Self {
-        Algorithm::BinaryTo(Rc::new(f))
+        Algorithm::BinaryTo(Arc::new(f))
     }
 
     /// Makes a time's decoding algorithm.
@@ -171,9 +181,9 @@ impl Algorithm {
     ///
     /// The algorithm.
     pub fn time_from(
-        f: impl Fn(&[u8]) -> Option<(usize, f64)> + 'static,
+        f: impl Fn(&[u8]) -> Option<(usize, f64)> + Send + Sync + 'static,
     ) -> Self {
-        Algorithm::TimeFrom(Rc::new(f))
+        Algorithm::TimeFrom(Arc::new(f))
     }
 
     /// Makes a time's encoding algorithm.
@@ -186,9 +196,9 @@ impl Algorithm {
     ///
     /// The algorithm.
     pub fn time_to(
-        f: impl Fn(f64, &mut [u8]) -> Option<usize> + 'static,
+        f: impl Fn(f64, &mut [u8]) -> Option<usize> + Send + Sync + 'static,
     ) -> Self {
-        Algorithm::TimeTo(Rc::new(f))
+        Algorithm::TimeTo(Arc::new(f))
     }
 
     /// Makes a CustomStream's DecodingAlgorithm.
@@ -202,9 +212,9 @@ impl Algorithm {
     ///
     /// The algorithm.
     pub fn stream_decode(
-        f: impl Fn(&[u8], &mut dyn FnMut(&[u8])) + 'static,
+        f: impl Fn(&[u8], &mut dyn FnMut(&[u8])) + Send + Sync + 'static,
     ) -> Self {
-        Algorithm::StreamDecode(Rc::new(f))
+        Algorithm::StreamDecode(Arc::new(f))
     }
 
     /// Makes a stream's InvertAlgorithm.
@@ -216,8 +226,42 @@ impl Algorithm {
     /// # Returns
     ///
     /// The algorithm.
-    pub fn bit_invert(f: impl Fn(u8) -> u8 + 'static) -> Self {
-        Algorithm::BitInvert(Rc::new(f))
+    pub fn bit_invert(f: impl Fn(u8) -> u8 + Send + Sync + 'static) -> Self {
+        Algorithm::BitInvert(Arc::new(f))
+    }
+
+    /// Says whether two are the one function, as supplied.
+    ///
+    /// # Arguments
+    ///
+    /// * `o` - The other.
+    ///
+    /// # Returns
+    ///
+    /// Whether they are.
+    pub(crate) fn same(&self, o: &Algorithm) -> bool {
+        self.addr() == o.addr()
+    }
+
+    /// Gives the address of the function, which tells it from every
+    /// other while it lives.
+    ///
+    /// # Returns
+    ///
+    /// The address.
+    fn addr(&self) -> *const () {
+        match self {
+            Algorithm::Criterion(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::Outputs(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::Alarm(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::Checksum(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::BinaryFrom(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::BinaryTo(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::TimeFrom(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::TimeTo(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::StreamDecode(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::BitInvert(f) => Arc::as_ptr(f) as *const (),
+        }
     }
 
     /// Gives the kind of use the function is for, as the model names it.
@@ -247,9 +291,9 @@ impl Algorithm {
 /// which the slot holds what it held before.
 pub(crate) struct Installed<T: ?Sized + 'static> {
     /// The slot.
-    slot: &'static LocalKey<Cell<Option<Rc<T>>>>,
+    slot: &'static LocalKey<Cell<Option<Arc<T>>>>,
     /// What it held before.
-    old: Option<Rc<T>>,
+    old: Option<Arc<T>>,
 }
 
 impl<T: ?Sized + 'static> Drop for Installed<T> {
@@ -270,8 +314,8 @@ impl<T: ?Sized + 'static> Drop for Installed<T> {
 ///
 /// What puts the slot back as it was, when it is dropped.
 fn install<T: ?Sized + 'static>(
-    slot: &'static LocalKey<Cell<Option<Rc<T>>>>,
-    f: &Rc<T>,
+    slot: &'static LocalKey<Cell<Option<Arc<T>>>>,
+    f: &Arc<T>,
 ) -> Installed<T> {
     let old = slot.with(|s| s.replace(Some(f.clone())));
     Installed { slot, old }
@@ -288,7 +332,7 @@ fn install<T: ?Sized + 'static>(
 ///
 /// What it gives, or `None` if none is installed.
 fn call<T: ?Sized + 'static, R>(
-    slot: &'static LocalKey<Cell<Option<Rc<T>>>>,
+    slot: &'static LocalKey<Cell<Option<Arc<T>>>>,
     call: impl FnOnce(&T) -> R,
 ) -> Option<R> {
     // Taken out while it runs, so that it may install others.
@@ -300,18 +344,18 @@ fn call<T: ?Sized + 'static, R>(
 
 thread_local! {
     /// The checksum the runtime is computing.
-    static CHECKSUM: Cell<Option<Rc<ChecksumFn>>> = const { Cell::new(None) };
+    static CHECKSUM: Cell<Option<Arc<ChecksumFn>>> = const { Cell::new(None) };
     /// The transform decoding the runtime is running.
-    static BINARY_FROM: Cell<Option<Rc<BinaryFromFn>>> =
+    static BINARY_FROM: Cell<Option<Arc<BinaryFromFn>>> =
         const { Cell::new(None) };
     /// The transform encoding the runtime is running.
-    static BINARY_TO: Cell<Option<Rc<BinaryToFn>>> = const { Cell::new(None) };
+    static BINARY_TO: Cell<Option<Arc<BinaryToFn>>> = const { Cell::new(None) };
     /// The time decoding the runtime is running.
-    static TIME_FROM: Cell<Option<Rc<TimeFromFn>>> = const { Cell::new(None) };
+    static TIME_FROM: Cell<Option<Arc<TimeFromFn>>> = const { Cell::new(None) };
     /// The time encoding the runtime is running.
-    static TIME_TO: Cell<Option<Rc<TimeToFn>>> = const { Cell::new(None) };
+    static TIME_TO: Cell<Option<Arc<TimeToFn>>> = const { Cell::new(None) };
     /// The bit inversion of the stream being synchronized.
-    static BIT_INVERT: Cell<Option<Rc<BitInvertFn>>> =
+    static BIT_INVERT: Cell<Option<Arc<BitInvertFn>>> =
         const { Cell::new(None) };
 }
 
@@ -423,7 +467,7 @@ macro_rules! adapt {
         /// # Returns
         ///
         /// The plain function, valid while what is returned lives.
-        pub(crate) fn $name(f: Option<&Rc<$ty>>) -> Adapted<$ptr, $ty> {
+        pub(crate) fn $name(f: Option<&Arc<$ty>>) -> Adapted<$ptr, $ty> {
             match f {
                 Some(f) => Adapted {
                     f: Some($adapter as $ptr),

@@ -4,7 +4,7 @@
 //! what they call make them.
 
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use tcs_xtce::generated as x;
 
@@ -889,7 +889,7 @@ impl<'a> Compiler<'a> {
                 None => {
                     let local = self.param_local(pref, path)?;
                     local.get_mut().length = None;
-                    let total = fixed_bits(&local.get().vt());
+                    let total = fixed_bits(&local.get().vt().clone());
                     segs.groups.push((r.clone(), local, total, Vec::new()));
                     segs.groups.len() - 1
                 }
@@ -989,7 +989,7 @@ impl<'a> Compiler<'a> {
         Ok(self.local(
             &format!("{short}Segment{k}"),
             &format!("{r}#segment{k}"),
-            Rc::new(vt),
+            Arc::new(vt),
         ))
     }
 
@@ -1151,7 +1151,7 @@ impl<'a> Compiler<'a> {
                         lc.get().name
                     ));
                 }
-                if is_rest(&lc.get().vt()) {
+                if is_rest(&lc.get().vt().clone()) {
                     return unsupported(format!(
                         "{} takes the rest of the packet",
                         lc.get().name
@@ -1429,7 +1429,7 @@ impl<'a> Compiler<'a> {
     ) -> Result<(Item, Vec<Item>)> {
         let mut span = None;
         if let Some(l) = &local {
-            let vt = l.get().vt();
+            let vt = l.get().vt().clone();
             let rest = is_rest(&vt);
             let fb = if rest { Some(0) } else { fixed_bits(&vt) };
             if fb.is_none() {
@@ -1670,7 +1670,7 @@ impl<'a> Compiler<'a> {
         stack: &[Key],
         where_: &str,
         tc: bool,
-    ) -> Result<Rc<VType>> {
+    ) -> Result<Arc<VType>> {
         if let Some(t) = self.ctypes.get(ckey) {
             return Ok(t.clone());
         }
@@ -1806,7 +1806,7 @@ impl<'a> Compiler<'a> {
         name: &str,
         transform: Option<XformEnc>,
         doc: &str,
-    ) -> Result<Rc<VType>> {
+    ) -> Result<Arc<VType>> {
         let this = Shared::new(Local {
             id: 0,
             name: name.into(),
@@ -1974,7 +1974,7 @@ impl<'a> Compiler<'a> {
                 }
                 Item::Value(Value { local, .. })
                 | Item::LengthEnd(LengthEnd { local }) => {
-                    let mut vt = local.get().vt();
+                    let mut vt = local.get().vt().clone();
                     if vt.dyn_size().is_some() {
                         vt = self.member_bound(
                             &vt,
@@ -2031,7 +2031,7 @@ impl<'a> Compiler<'a> {
             }),
         );
         vt.doc = doc.into();
-        let vt = Rc::new(vt);
+        let vt = Arc::new(vt);
         this.get_mut().vtype = Some(vt.clone());
         Ok(vt)
     }
@@ -2057,12 +2057,12 @@ impl<'a> Compiler<'a> {
     /// copy.
     fn member_bound(
         &mut self,
-        vt: &Rc<VType>,
+        vt: &Arc<VType>,
         idents: &[(usize, Member)],
         items: &[Item],
         what: &str,
         name: &str,
-    ) -> Result<Rc<VType>> {
+    ) -> Result<Arc<VType>> {
         let d = vt.dyn_size().unwrap().clone();
         let locs: Vec<Shared<Local>> = items
             .iter()
@@ -2115,7 +2115,7 @@ impl<'a> Compiler<'a> {
             ..d
         };
         let rng = int_bounds(&sib.vtype);
-        Ok(Rc::new(self.bound(vt, b, &rng, what)))
+        Ok(Arc::new(self.bound(vt, b, &rng, what)))
     }
 
     /// Puts a container's items (from Mark `start`, which must be first)

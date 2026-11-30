@@ -2,7 +2,7 @@
 //! one is, their types, and encoding them to bytes and decoding them
 //! back, as a container packs and unpacks a field of the type.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use tcs_xtce::buffer::Buffer;
 use tcs_xtce::packet::{BitReader, BitWriter, PacketError};
@@ -64,8 +64,8 @@ fn fixed_shape(e: &tcs_xtce_model::model::ArrayEnc) -> Option<Vec<i64>> {
 /// `None` if an array in it has no fixed size.
 pub(crate) fn scalars(
     path: &str,
-    vt: &Rc<VType>,
-    out: &mut Vec<(String, Rc<VType>)>,
+    vt: &Arc<VType>,
+    out: &mut Vec<(String, Arc<VType>)>,
 ) -> Option<()> {
     match &vt.enc {
         Encoding::Aggregate(a) => {

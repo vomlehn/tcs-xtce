@@ -21,7 +21,7 @@ pub mod types;
 pub mod xtype;
 
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use tcs_xtce::generated as x;
 
@@ -463,7 +463,7 @@ pub struct Compiler<'a> {
     /// CommandContainerSets, then telemetry's.
     pub tc_containers: Table<(Key, &'a x::SequenceContainerType)>,
     /// The types compiled so far.
-    pub vtypes: HashMap<(TypeTable, Key), Rc<VType>>,
+    pub vtypes: HashMap<(TypeTable, Key), Arc<VType>>,
     /// The last number given to a Local.
     pub ids: i64,
     /// The aggregates being compiled, to find cycles.
@@ -477,7 +477,7 @@ pub struct Compiler<'a> {
     /// The ids of the Locals `check_rest` has seen.
     pub tailed: HashSet<i64>,
     /// The aggregate of each repeated container compiled so far.
-    pub ctypes: HashMap<Key, Rc<VType>>,
+    pub ctypes: HashMap<Key, Arc<VType>>,
     /// The ErrorDetectCorrect of the containers included in the node being
     /// compiled.
     pub included_checks: Vec<Included<'a>>,

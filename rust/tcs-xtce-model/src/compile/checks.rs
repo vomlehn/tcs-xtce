@@ -138,7 +138,7 @@ impl<'a> Compiler<'a> {
                  {container}"
             ));
         };
-        let vt = local.get().vt();
+        let vt = local.get().vt().clone();
         let lname = local.get().name.clone();
         let plain = matches!(&vt.enc, Encoding::Int(e)
             if vt.kind == "int" && !e.signed() && !e.bcd()
@@ -478,7 +478,7 @@ impl<'a> Compiler<'a> {
                     Item::Fixed(f) => Some(f.bits),
                     Item::Segment(s) => Some(s.get().bits),
                     Item::Value(v) if !v.local.get().optional => {
-                        fixed_bits(&v.local.get().vt())
+                        fixed_bits(&v.local.get().vt().clone())
                     }
                     Item::Transform(t) => t.get().raw.map(|r| 8 * r),
                     _ => None,
@@ -581,7 +581,7 @@ impl<'a> Compiler<'a> {
         let items = walk(&top, false);
         for (i, it) in items.iter().enumerate() {
             let (what, value) = match it {
-                Item::Value(v) if is_rest(&v.local.get().vt()) => {
+                Item::Value(v) if is_rest(&v.local.get().vt().clone()) => {
                     (v.local.get().name.clone(), Some(v))
                 }
                 Item::Transform(t) if t.get().raw.is_none() => {
@@ -597,7 +597,7 @@ impl<'a> Compiler<'a> {
                 tail = match value {
                     Some(v)
                         if matches!(
-                            v.local.get().vt().enc,
+                            v.local.get().vt().clone().enc,
                             Encoding::Binary(_)
                         ) =>
                     {
@@ -617,7 +617,7 @@ impl<'a> Compiler<'a> {
             };
             let tail = tail.unwrap();
             let local = v.local.clone();
-            let vt = local.get().vt();
+            let vt = local.get().vt().clone();
             let id = local.get().id;
             if let Encoding::Binary(b) = &vt.enc {
                 if b.tail != tail {
@@ -632,7 +632,7 @@ impl<'a> Compiler<'a> {
                         tail,
                         ..b.clone()
                     });
-                    local.get_mut().vtype = Some(std::rc::Rc::new(VType {
+                    local.get_mut().vtype = Some(std::sync::Arc::new(VType {
                         enc,
                         ..(*vt).clone()
                     }));

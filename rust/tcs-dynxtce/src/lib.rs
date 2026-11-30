@@ -29,10 +29,11 @@ pub use tcs_xtce::packet::AlarmLevel;
 pub use values::ValueSpace;
 
 use std::fmt;
-use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use tcs_xtce::{Document, SpaceSystemType};
+use tcs_xtce_model::cell::Building;
 use tcs_xtce_model::compile::commands::mc_node_key;
 use tcs_xtce_model::compile::types::member_path;
 use tcs_xtce_model::compile::{candidates, qname, Compiler, TypeTable};
@@ -220,7 +221,7 @@ pub struct Type {
     /// Its handle.
     id: TypeId,
     /// The model's type.
-    vt: Rc<VType>,
+    vt: Arc<VType>,
 }
 
 impl Type {
@@ -360,7 +361,7 @@ struct SlotEntry {
     /// Its absolute path.
     path: String,
     /// Its type.
-    vt: Rc<VType>,
+    vt: Arc<VType>,
     /// The value it starts with: its initialValue, if it has one.
     initial: Option<Lit>,
 }
@@ -400,13 +401,13 @@ pub struct Mission {
     /// Each slot's initialValue, which a store starts with.
     slot_initials: Vec<Option<Lit>>,
     /// Each slot's raw type.
-    slot_raw_types: std::rc::Rc<Vec<Rc<VType>>>,
+    slot_raw_types: std::sync::Arc<Vec<Arc<VType>>>,
     /// Each slot's raw storage, as it starts.
     slot_raw_templates: Vec<interp::Val>,
     /// Each slot's type.
-    slot_types: std::rc::Rc<Vec<Rc<VType>>>,
+    slot_types: std::sync::Arc<Vec<Arc<VType>>>,
     /// The distinct types of the slots, which a `TypeId` indexes.
-    types: Vec<Rc<VType>>,
+    types: Vec<Arc<VType>>,
     /// Each type's place in `types`, by the address of its `VType` (a
     /// number, not a pointer, so that it doesn't keep the mission from
     /// being sent to another thread).
@@ -417,7 +418,7 @@ pub struct Mission {
     /// place in `types`, or why it couldn't be resolved.
     ptypes: Vec<(String, std::result::Result<usize, String>)>,
     /// The most bytes each string or binary slot holds.
-    slot_caps: std::rc::Rc<Vec<usize>>,
+    slot_caps: std::sync::Arc<Vec<usize>>,
     /// Each algorithm whose function the application supplies: its
     /// qualified name, its kind and its hook's name in the generated
     /// code.
@@ -426,8 +427,6 @@ pub struct Mission {
     monitored: alarms::Monitored,
     /// The sync patterns and masks its streams' deframers borrow.
     patterns: streams::Patterns,
-    /// Every node the model made, which dropping the mission releases.
-    all_nodes: Vec<Shared<Node>>,
     /// The string and binary slots with no maximum size of their own.
     unbounded: Vec<SlotId>,
     /// The first slot of each parameter and argument, and how many it
@@ -537,7 +536,7 @@ fn wire_room(vt: &VType) -> Option<usize> {
 fn expand(
     path: &str,
     steps: &[Step],
-    vt: &Rc<VType>,
+    vt: &Arc<VType>,
     initial: Option<&Lit>,
     out: &mut Vec<SlotEntry>,
 ) -> std::result::Result<(), String> {
@@ -634,14 +633,6 @@ fn starting(
             &where_(),
         )?)),
         None => Ok(vt.initial.clone()),
-    }
-}
-
-impl Drop for Mission {
-    fn drop(&mut self) {
-        // The model's nodes share what they hold in cycles of reference
-        // counts, which only this frees.
-        tcs_xtce_model::model::release(&self.all_nodes);
     }
 }
 
@@ -773,6 +764,9 @@ impl Mission {
         dialect: Option<&str>,
         resolve: &Resolutions,
     ) -> Result<Mission, Error> {
+        // Every record of the model made from here on is frozen once the
+        // mission is made, so that threads read it with no lock.
+        let building = Building::start();
         let roots: Vec<&SpaceSystemType> =
             docs.iter().map(|d| &d.root).collect();
         let mut spaces = vec![Key::new()];
@@ -962,13 +956,13 @@ impl Mission {
                 }
             }
         }
-        let slot_types: Vec<Rc<VType>> =
+        let slot_types: Vec<Arc<VType>> =
             slots.iter().map(|s| s.vt.clone()).collect();
         let slot_initials: Vec<Option<Lit>> =
             slots.iter().map(|s| s.initial.clone()).collect();
-        let slot_raw_types: Vec<Rc<VType>> = slot_types
+        let slot_raw_types: Vec<Arc<VType>> = slot_types
             .iter()
-            .map(|t| Rc::new(interp::raw_type(t)))
+            .map(|t| Arc::new(interp::raw_type(t)))
             .collect();
         let slot_templates =
             slot_types.iter().map(|t| interp::template(t)).collect();
@@ -982,15 +976,17 @@ impl Mission {
                 _ => 0,
             })
             .collect();
-        let mut types: Vec<Rc<VType>> = Vec::new();
+        let mut types: Vec<Arc<VType>> = Vec::new();
         let mut type_index = std::collections::HashMap::new();
         let slot_type_index = slot_types
             .iter()
             .map(|t| {
-                *type_index.entry(Rc::as_ptr(t) as usize).or_insert_with(|| {
-                    types.push(t.clone());
-                    types.len() - 1
-                })
+                *type_index.entry(Arc::as_ptr(t) as usize).or_insert_with(
+                    || {
+                        types.push(t.clone());
+                        types.len() - 1
+                    },
+                )
             })
             .collect();
         let ptypes = ptype_vts
@@ -1002,13 +998,13 @@ impl Mission {
                     let _ = values::scalars("", &t, &mut leaves);
                     for vt in leaves.iter().map(|l| &l.1).chain([&t]) {
                         type_index
-                            .entry(Rc::as_ptr(vt) as usize)
+                            .entry(Arc::as_ptr(vt) as usize)
                             .or_insert_with(|| {
                                 types.push(vt.clone());
                                 types.len() - 1
                             });
                     }
-                    type_index[&(Rc::as_ptr(&t) as usize)]
+                    type_index[&(Arc::as_ptr(&t) as usize)]
                 });
                 (name, got)
             })
@@ -1047,24 +1043,25 @@ impl Mission {
             plan,
             slot_templates,
             slot_initials,
-            slot_raw_types: Rc::new(slot_raw_types),
+            slot_raw_types: Arc::new(slot_raw_types),
             slot_raw_templates,
-            slot_types: Rc::new(slot_types),
+            slot_types: Arc::new(slot_types),
             types,
             type_index,
             slot_type_index,
             ptypes,
-            slot_caps: Rc::new(slot_caps),
+            slot_caps: Arc::new(slot_caps),
             owner_slots,
             whole_by_id: std::collections::HashMap::new(),
             whole_templates: Vec::new(),
             hooks,
             monitored,
             patterns,
-            all_nodes: all,
             unbounded,
         };
         m.find_wholes();
+        m.plan
+            .freeze(interp::FrozenModel::new(all, building.freeze()));
         Ok(m)
     }
 
@@ -1329,7 +1326,8 @@ impl Mission {
                 .iter()
                 .position(|n| n.command == command && !n.message && &n.key == k)
         })?;
-        if let Some(e) = &self.nodes[index].node.get().error {
+        if let Some(e) = &self.nodes[index].node.read(self.plan.frozen()).error
+        {
             return Err(LookupError {
                 what,
                 path: path.to_string(),
@@ -1989,7 +1987,7 @@ impl Mission {
                 .map(|(p, vt)| {
                     let index = *self
                         .type_index
-                        .get(&(Rc::as_ptr(&vt) as usize))
+                        .get(&(Arc::as_ptr(&vt) as usize))
                         .expect("every scalar's type is in the list");
                     let id = TypeId {
                         mission: self.id,
@@ -2241,7 +2239,10 @@ impl Mission {
     /// If the handle is another mission's.
     pub fn is_abstract(&self, node: NodeId) -> bool {
         assert_eq!(node.mission, self.id, "a NodeId of another mission");
-        self.nodes[node.index].node.get().abstract_
+        self.nodes[node.index]
+            .node
+            .read(self.plan.frozen())
+            .abstract_
     }
 
     /// Gives the most bytes a packet of a concrete container or
@@ -2260,7 +2261,7 @@ impl Mission {
     /// If the handle is another mission's.
     pub fn max_bytes(&self, node: NodeId) -> Option<usize> {
         assert_eq!(node.mission, self.id, "a NodeId of another mission");
-        let n = self.nodes[node.index].node.get();
+        let n = self.nodes[node.index].node.read(self.plan.frozen());
         (!n.abstract_).then_some(n.max_bytes as usize)
     }
 

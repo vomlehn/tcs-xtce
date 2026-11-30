@@ -4,7 +4,7 @@
 //! make them.
 
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use num_bigint::BigInt;
 use tcs_xtce::generated as x;
@@ -396,7 +396,7 @@ fn assignment(
     text: &str,
     where_: &str,
 ) -> Result<Term> {
-    let vt = local.get().vt();
+    let vt = local.get().vt().clone();
     let value = literal(&vt, text, false, where_)?;
     Ok(Term::Criterion(Shared::new(Criterion {
         local,
@@ -591,7 +591,7 @@ impl<'a> Compiler<'a> {
         let vt = self.vtype(&tkey, TypeTable::Arg)?;
         let local =
             self.local(&a.name, &format!("{}#{}", qname(&owner), a.name), vt);
-        let lvt = local.get().vt();
+        let lvt = local.get().vt().clone();
         let key = local.get().key.clone();
         let len = length_adjust(
             a.ancillary_data_set.as_ref(),
@@ -1663,7 +1663,7 @@ impl<'a> Compiler<'a> {
         key: &Key,
         where_: &str,
         stack: &[Key],
-    ) -> Result<Rc<VType>> {
+    ) -> Result<Arc<VType>> {
         let mut ckey = vec!["meta-command".to_string()];
         ckey.extend(key.iter().cloned());
         if let Some(t) = self.ctypes.get(&ckey) {

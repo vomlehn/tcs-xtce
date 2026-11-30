@@ -129,7 +129,7 @@ pub fn static_end(items: &[Item], start: i64) -> Option<(i64, i64)> {
                 let bits = if v.assembled != 0 {
                     0
                 } else {
-                    fixed_bits(&v.local.get().vt())?
+                    fixed_bits(&v.local.get().vt().clone())?
                 };
                 pos += bits;
             }
@@ -189,7 +189,7 @@ pub fn tail_bits(items: &[Item], it: &Value) -> Option<i64> {
                 bits += if v.assembled != 0 {
                     0
                 } else {
-                    fixed_bits(&v.local.get().vt())?
+                    fixed_bits(&v.local.get().vt().clone())?
                 };
             }
             _ => return None,
@@ -368,7 +368,7 @@ pub fn max_bits(items: &[Item]) -> i64 {
                     st.marks.insert(m.id, st.pos);
                 }
                 Item::Value(v) => {
-                    let vt = v.local.get().vt();
+                    let vt = v.local.get().vt().clone();
                     st.pos += if v.assembled != 0 { 0 } else { item_bits(&vt) };
                     st.extent = st.extent.max(st.pos + 8 * work_bytes(&vt));
                 }
@@ -609,7 +609,7 @@ fn advance(
 /// # Returns
 ///
 /// The types, inner types first and this one last.
-pub fn tree(vt: &std::rc::Rc<VType>) -> Vec<std::rc::Rc<VType>> {
+pub fn tree(vt: &std::sync::Arc<VType>) -> Vec<std::sync::Arc<VType>> {
     let mut out = Vec::new();
     match &vt.enc {
         Encoding::Array(e) => out.extend(tree(&e.elem)),

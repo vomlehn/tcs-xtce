@@ -12,6 +12,7 @@
 //! meta-commands and messages, which [`dump_commands`] writes; and the
 //! fourth the whole mission, which [`dump_mission`] writes.
 
+pub mod cell;
 pub mod compile;
 pub mod dump;
 pub mod model;
@@ -40,7 +41,7 @@ value_record!(Failed, "Failed", [error, message]);
 #[derive(Debug, Clone)]
 pub enum Resolved {
     /// The type.
-    Type(std::rc::Rc<VType>),
+    Type(std::sync::Arc<VType>),
     /// Why it fails.
     Failed(Failed),
 }

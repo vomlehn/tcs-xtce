@@ -7,11 +7,12 @@
 //! that the Python model compares by identity are [`Shared`]; the rest are
 //! values, copied where the Python copies them.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use num_bigint::BigInt;
 use tcs_xtce::generated as x;
 
+use crate::cell::Frozen;
 use crate::dump::{Cx, Dict, Elem, Mut, Shared, ToTree, Tree};
 use crate::{shared_record, value_record};
 
@@ -320,7 +321,7 @@ pub struct DynSize {
     /// that the packet can hold.
     pub max: i64,
     /// Bound to an integer of more than 64 bits: its type.
-    pub wide_type: Option<Rc<VType>>,
+    pub wide_type: Option<Arc<VType>>,
     /// A RepeatEntry Count, which XTCE says "must be positive": 0 fails
     /// with BadSize.
     pub positive: bool,
@@ -487,7 +488,7 @@ impl Count {
 #[derive(Debug, Clone)]
 pub struct ArrayEnc {
     /// The elements' type.
-    pub elem: Rc<VType>,
+    pub elem: Arc<VType>,
     /// How many there are.
     pub count: Count,
     /// The bits between each two.
@@ -515,7 +516,7 @@ pub struct Member {
     /// Its field name in generated code.
     pub ident: String,
     /// Its type.
-    pub vtype: Rc<VType>,
+    pub vtype: Arc<VType>,
     /// The bits to skip before it.
     pub skip: i64,
     /// The value it starts with (its initialValue, else its type's).
@@ -726,7 +727,7 @@ pub struct ValueRef {
     /// Bound, the path into it.
     pub member: Vec<PathStep>,
     /// Bound, the type there.
-    pub vtype: Option<Rc<VType>>,
+    pub vtype: Option<Arc<VType>>,
 }
 shared_record!(
     ValueRef,
@@ -871,7 +872,7 @@ pub struct VType {
     pub zero_string: String,
     /// The generated type name of an enumeration or aggregate, which the
     /// mission gives once it knows which types the code uses.
-    pub ident: std::cell::RefCell<String>,
+    pub ident: std::sync::OnceLock<String>,
     /// More for its generated documentation.
     pub doc: String,
     /// An integer's smallest and largest valid values.
@@ -883,7 +884,7 @@ pub struct VType {
     /// The bands its value must lie in when it is encoded.
     pub valid: Vec<Band>,
     /// The aggregate type a bound copy copies.
-    pub origin: Option<Rc<VType>>,
+    pub origin: Option<Arc<VType>>,
     /// The type's initialValue.
     pub initial: Option<Lit>,
 }
@@ -933,7 +934,7 @@ impl VType {
             labels: Vec::new(),
             one_string: "True".into(),
             zero_string: "False".into(),
-            ident: std::cell::RefCell::new(String::new()),
+            ident: std::sync::OnceLock::new(),
             doc: String::new(),
             valid_range: None,
             eng: None,
@@ -1197,7 +1198,7 @@ pub struct Local {
     /// The qualified name of the parameter or argument.
     pub key: String,
     /// Its type.
-    pub vtype: Option<Rc<VType>>,
+    pub vtype: Option<Arc<VType>>,
     /// Whether it is inside an IncludeCondition.
     pub optional: bool,
     /// For a packet length field, what to add to the bytes after it.
@@ -1258,13 +1259,13 @@ pub struct Criterion {
     /// The path into `local`.
     pub path: Vec<PathStep>,
     /// The type there.
-    pub target: Option<Rc<VType>>,
+    pub target: Option<Arc<VType>>,
     /// The other value, for a comparison of two.
     pub other: Option<Shared<Local>>,
     /// The path into it.
     pub other_path: Vec<PathStep>,
     /// The type there.
-    pub other_target: Option<Rc<VType>>,
+    pub other_target: Option<Arc<VType>>,
 }
 shared_record!(
     Criterion,
@@ -1306,7 +1307,7 @@ shared_record!(AnyOf, "AnyOf", [terms, text]);
 #[derive(Debug, Clone)]
 pub enum Input {
     /// `("value", local, path, vtype)`.
-    Value(Shared<Local>, Vec<PathStep>, Rc<VType>),
+    Value(Shared<Local>, Vec<PathStep>, Arc<VType>),
     /// `("const", x)`.
     Const(Lit),
 }
@@ -1989,8 +1990,8 @@ impl Local {
     ///
     /// For a value with none yet, which only an aggregate's own value is
     /// while it is made.
-    pub fn vt(&self) -> Rc<VType> {
-        self.vtype.clone().expect("a value with a type")
+    pub fn vt(&self) -> &Arc<VType> {
+        self.vtype.as_ref().expect("a value with a type")
     }
 }
 
@@ -2209,9 +2210,9 @@ pub struct Mission {
     /// The documents, as the generated header names them.
     pub source: String,
     /// The enumerations the generated code uses.
-    pub types: Vec<Rc<VType>>,
+    pub types: Vec<Arc<VType>>,
     /// The aggregates the generated code uses, inner ones first.
-    pub aggregates: Vec<Rc<VType>>,
+    pub aggregates: Vec<Arc<VType>>,
     /// The supported concrete nodes, in document order.
     pub nodes: Vec<Shared<Node>>,
     /// The dispatch over each inheritance tree.
@@ -2244,22 +2245,41 @@ value_record!(
 /// value and the types bound to it. The model holds these as reference
 /// counts, which a cycle keeps from ever reaching zero, so a program that
 /// is done with a mission calls this to give the memory back. The nodes
-/// are emptied: nothing else may use them afterwards.
+/// are emptied: nothing else may use them afterwards. A record borrowed
+/// elsewhere, or frozen and owned by another, is left as it is.
 ///
 /// # Arguments
 ///
-/// * `nodes` - Every node of the mission.
-pub fn release(nodes: &[Shared<Node>]) {
-    let free = |l: &Shared<Local>| free_local(l);
+/// * `nodes`  - Every node of the mission.
+/// * `frozen` - What owns the mission's frozen records, if they are
+///              frozen; [`Frozen::none`] for a model that isn't.
+pub fn release(nodes: &[Shared<Node>], frozen: &mut Frozen) {
     for n in nodes {
-        let Ok(mut m) = n.0.try_borrow_mut() else {
-            continue;
+        // Takes what the node holds out of it first, so that no borrow of
+        // it is held while the records it holds are changed.
+        let m = match n.edit(frozen) {
+            Some(mut m) => Node {
+                children: std::mem::take(&mut m.children),
+                base: m.base.take(),
+                items: std::mem::take(&mut m.items),
+                checks: std::mem::take(&mut m.checks),
+                fields: std::mem::take(&mut m.fields),
+                criteria: std::mem::take(&mut m.criteria),
+                own_criteria: std::mem::take(&mut m.own_criteria),
+                alarms: std::mem::take(&mut m.alarms),
+                algorithms: std::mem::take(&mut m.algorithms),
+                hooks: std::mem::take(&mut m.hooks),
+                fixed: std::mem::take(&mut m.fixed),
+                derived: std::mem::take(&mut m.derived),
+                ..Node::default()
+            },
+            None => continue,
         };
         for it in walk(&m.items, true) {
             match it {
-                Item::Value(v) => free(&v.local),
+                Item::Value(v) => free_local(&v.local, frozen),
                 Item::Transform(t) => {
-                    if let Ok(mut t) = t.0.try_borrow_mut() {
+                    if let Some(mut t) = t.edit(frozen) {
                         t.patches.clear();
                         t.length = None;
                     }
@@ -2268,34 +2288,28 @@ pub fn release(nodes: &[Shared<Node>]) {
             }
         }
         for c in &m.checks {
-            if let Ok(mut c) = c.0.try_borrow_mut() {
-                c.late = None;
-                free(&c.local);
-            }
+            let local = match c.edit(frozen) {
+                Some(mut c) => {
+                    c.late = None;
+                    c.local.clone()
+                }
+                None => continue,
+            };
+            free_local(&local, frozen);
         }
         for (_, l) in &m.fields {
-            free(l);
+            free_local(l, frozen);
         }
         for (_, l, _) in &m.alarms {
-            free(l);
+            free_local(l, frozen);
         }
         for (l, _) in &m.fixed.0 {
-            free(l);
+            free_local(l, frozen);
         }
         for (l, (c, _)) in &m.derived.0 {
-            free(l);
-            free(c);
+            free_local(l, frozen);
+            free_local(c, frozen);
         }
-        m.children.clear();
-        m.base = None;
-        m.items.clear();
-        m.checks.clear();
-        m.fields.clear();
-        m.criteria.clear();
-        m.own_criteria.clear();
-        m.alarms.clear();
-        m.algorithms.clear();
-        m.hooks.clear();
     }
 }
 
@@ -2304,14 +2318,12 @@ pub fn release(nodes: &[Shared<Node>]) {
 ///
 /// # Arguments
 ///
-/// * `l` - The value.
-fn free_local(l: &Shared<Local>) {
-    let vt = match l.0.try_borrow_mut() {
-        Ok(mut l) => l.vtype.take(),
-        Err(_) => None,
-    };
+/// * `l`      - The value.
+/// * `frozen` - What owns the mission's frozen records.
+fn free_local(l: &Shared<Local>, frozen: &mut Frozen) {
+    let vt = l.edit(frozen).and_then(|mut l| l.vtype.take());
     if let Some(vt) = vt {
-        free_type(&vt);
+        free_type(&vt, frozen);
     }
 }
 
@@ -2320,26 +2332,27 @@ fn free_local(l: &Shared<Local>) {
 ///
 /// # Arguments
 ///
-/// * `vt` - The type.
-fn free_type(vt: &VType) {
+/// * `vt`     - The type.
+/// * `frozen` - What owns the mission's frozen records.
+fn free_type(vt: &VType, frozen: &mut Frozen) {
     if let Some(d) = vt.dyn_size() {
         if let Some(l) = &d.local {
-            free_local(l);
+            free_local(l, frozen);
         }
     }
     match &vt.enc {
         Encoding::Aggregate(e) => {
             if let Some(l) = &e.this {
-                free_local(l);
+                free_local(l, frozen);
             }
             for m in &e.members {
-                free_type(&m.vtype);
+                free_type(&m.vtype, frozen);
             }
         }
-        Encoding::Array(e) => free_type(&e.elem),
+        Encoding::Array(e) => free_type(&e.elem, frozen),
         _ => {}
     }
     if let Some(o) = &vt.origin {
-        free_type(o);
+        free_type(o, frozen);
     }
 }

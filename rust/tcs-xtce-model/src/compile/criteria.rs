@@ -3,7 +3,7 @@
 //! values a packet decodes before them, as the Python compiler's `match`,
 //! `boolean`, `comparison` and `value_ref` make them.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use num_bigint::BigInt;
 use tcs_xtce::generated as x;
@@ -353,10 +353,10 @@ pub enum BoolRef<'b> {
 /// Unsupported, if a step names no member or element of the type it is
 /// applied to, or an index is out of range.
 pub fn walk_members(
-    vt: &Rc<VType>,
+    vt: &Arc<VType>,
     members: &[Step],
     what: &str,
-) -> Result<(Vec<PathStep>, Rc<VType>)> {
+) -> Result<(Vec<PathStep>, Arc<VType>)> {
     let mut path = Vec::new();
     let mut vt = vt.clone();
     let mut steps: std::collections::VecDeque<Step> =
@@ -1218,7 +1218,7 @@ fn check_valid(vt: &VType, v: &Num, text: &str, where_: &str) -> Result<()> {
 
 /// The value a reference names: the Local that holds it, the path to it
 /// there, its type and its name for messages.
-pub type Found = (Shared<Local>, Vec<PathStep>, Rc<VType>, String);
+pub type Found = (Shared<Local>, Vec<PathStep>, Arc<VType>, String);
 
 /// Compares a value with an enumeration label that stands for more than
 /// one raw value: equal to it is equal to any of them, and unequal to it
@@ -1243,7 +1243,7 @@ fn label_term(
     spans: &[(i64, i64)],
     text: &str,
     member: &[PathStep],
-    target: Option<Rc<VType>>,
+    target: Option<Arc<VType>>,
 ) -> Term {
     let crit = |o: &str, v: i64| {
         Term::Criterion(Shared::new(Criterion {
@@ -1604,7 +1604,7 @@ impl Compiler<'_> {
                 "{where_}: criterion on {pkey}, which is not decoded before it"
             ));
         };
-        let lvt = local.get().vt();
+        let lvt = local.get().vt().clone();
         let (member, vt) = walk_members(
             &lvt,
             &members,
