@@ -67,6 +67,136 @@ fn band(r: &Bounds, level: i64, inside: bool, unit: f64) -> Band {
     }
 }
 
+/// Refuses a range with two minimums or two maximums, which XTCE says
+/// "would not make sense".
+///
+/// # Arguments
+///
+/// * `r`      - The range's bounds.
+/// * `what`   - What it is, for the message.
+/// * `where_` - What has it, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if it has them.
+fn both_bounds(r: &Bounds, what: &str, where_: &str) -> Result<()> {
+    for (end, inc, exc) in [
+        ("min", r.min_inclusive, r.min_exclusive),
+        ("max", r.max_inclusive, r.max_exclusive),
+    ] {
+        if inc.is_some() && exc.is_some() {
+            return unsupported(format!(
+                "{where_}: {what} has both {end}Inclusive and {end}Exclusive, \
+                 which XTCE says would not make sense"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Refuses a type whose ValidRange, a range of its ValidRangeSet or a
+/// range of one of its alarms has two minimums or two maximums.
+///
+/// # Arguments
+///
+/// * `t`      - The XTCE type, with what it inherits.
+/// * `where_` - What it is, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if one has them.
+pub fn check_bounds(t: &XType, where_: &str) -> Result<()> {
+    use super::xtype::ValidRanges;
+    let bounds = |lo, lox, hi, hix| Bounds {
+        min_inclusive: lo,
+        min_exclusive: lox,
+        max_inclusive: hi,
+        max_exclusive: hix,
+    };
+    match t.valid_ranges() {
+        Some(ValidRanges::Float(r)) => both_bounds(
+            &bounds(
+                r.min_inclusive,
+                r.min_exclusive,
+                r.max_inclusive,
+                r.max_exclusive,
+            ),
+            "its ValidRange",
+            where_,
+        )?,
+        Some(ValidRanges::FloatSet(s)) => {
+            for (i, r) in s.valid_range.iter().enumerate() {
+                both_bounds(
+                    &bounds(
+                        r.min_inclusive,
+                        r.min_exclusive,
+                        r.max_inclusive,
+                        r.max_exclusive,
+                    ),
+                    &format!("range {} of its ValidRangeSet", i + 1),
+                    where_,
+                )?;
+            }
+        }
+        // An integer range has only inclusive bounds.
+        _ => {}
+    }
+    let (da, cl) = t.alarms();
+    let mut owners: Vec<(String, AlarmView<'_>)> = Vec::new();
+    if let Some(a) = da {
+        owners.push(("its DefaultAlarm".into(), a));
+    }
+    for (i, a) in cl.unwrap_or_default().into_iter().enumerate() {
+        owners.push((format!("its ContextAlarm {}", i + 1), a));
+    }
+    for (owner, a) in &owners {
+        let all = [
+            (a.static_ranges, "StaticAlarmRanges"),
+            (a.change.map(RangesRef::Change), "ChangeAlarmRanges"),
+            (
+                a.change_per_second.map(RangesRef::Time),
+                "ChangePerSecondAlarmRanges",
+            ),
+        ];
+        for (ranges, tag) in all {
+            let Some(ranges) = ranges else {
+                continue;
+            };
+            for (i, r) in ranges.levels().iter().enumerate() {
+                let Some(r) = r else {
+                    continue;
+                };
+                let name = LEVELS[i + 1];
+                let level =
+                    format!("{}{}", name[..1].to_uppercase(), &name[1..]);
+                both_bounds(
+                    &bounds(
+                        r.min_inclusive,
+                        r.min_exclusive,
+                        r.max_inclusive,
+                        r.max_exclusive,
+                    ),
+                    &format!("the {level}Range of {owner}'s {tag}"),
+                    where_,
+                )?;
+            }
+        }
+        for (i, r) in a.multi.iter().flat_map(|m| m.range.iter()).enumerate() {
+            both_bounds(
+                &bounds(
+                    r.min_inclusive,
+                    r.min_exclusive,
+                    r.max_inclusive,
+                    r.max_exclusive,
+                ),
+                &format!("range {} of {owner}'s AlarmMultiRanges", i + 1),
+                where_,
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// Converts an AlarmRanges to bands.
 ///
 /// # Arguments
@@ -297,18 +427,26 @@ impl Compiler<'_> {
             d.default = level_of(l);
         }
         for ea in a.enum_list.iter().flat_map(|l| l.enumeration_alarm.iter()) {
-            let Some(lab) = vt
+            // A label may stand for several raw values: the alarm is on
+            // each.
+            let labs: Vec<_> = vt
                 .labels
                 .iter()
-                .find(|lab| lab.label == ea.enumeration_label)
-            else {
+                .filter(|lab| lab.label == ea.enumeration_label)
+                .collect();
+            if labs.is_empty() {
                 return unsupported(format!(
                     "{where_}: an alarm on unknown label {}",
                     repr(&ea.enumeration_label)
                 ));
-            };
-            d.labels
-                .push((lab.value, lab.max_value, level_of(ea.alarm_level)));
+            }
+            for lab in labs {
+                d.labels.push((
+                    lab.value,
+                    lab.max_value,
+                    level_of(ea.alarm_level),
+                ));
+            }
         }
         for sa in a.string_list.iter().flat_map(|l| l.string_alarm.iter()) {
             d.patterns.push((

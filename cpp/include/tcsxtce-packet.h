@@ -3562,8 +3562,10 @@ static inline bool xtce_pk_little(int cs) {
                cs == XTCE_PK_UTF16_BOM_LE || cs == XTCE_PK_UTF32_BOM_LE;
 }
 
-/* Layout of a string field; exactly one of terminator and size_tag_bits is
- * used.  The terminator is found only where a code unit starts. */
+/* Layout of a string field; at most one of terminator and size_tag_bits is
+ * used.  The terminator is found only where a code unit starts.  A fixed
+ * size with neither (size_tag_bits 0) is the string's own: all of its
+ * bytes, zeros too. */
 typedef struct xtce_pk_string_spec {
         bool has_fixed;
         size_t fixed_bits; /* bits the field always occupies, if has_fixed */
@@ -3682,6 +3684,14 @@ static inline int xtce_pk_read_wire(xtce_pk_reader* r,
                 XTCE_PK_TRY(xtce_pk_read_bytes(r, len, f, b));
                 *n = xtce_pk_find_unit(b, len, spec->terminator,
                                        spec->term_len, unit);
+        } else if (spec->has_fixed && !spec->size_tag_bits) {
+                /* Neither a terminator nor a size tag: the whole field,
+                 * zeros too. */
+                size_t len = spec->fixed_bits / 8;
+                if (len > cap)
+                        return xtce_pk_fail(r->err, XTCE_PK_TOO_LONG, f, NULL);
+                XTCE_PK_TRY(xtce_pk_read_bytes(r, len, f, b));
+                *n = len;
         } else if (spec->has_fixed) {
                 XTCE_PK_TRY(xtce_pk_read_tag(r, spec->size_tag_bits, f, &v));
                 if (v > cap || v * 8 + spec->size_tag_bits > spec->fixed_bits) {
@@ -4057,7 +4067,10 @@ static inline int xtce_pk_wire_bytes(int cs, const uint8_t* s, size_t n,
  * @param f     The string, for the error.
  * @return      0; XTCE_PK_INVALID_STRING if `s` is not UTF-8, the charset
  *              can't hold it or it holds the terminator; XTCE_PK_TOO_LONG
- *              if it doesn't fit in its field or size tag; or
+ *              if it doesn't fit in its field or size tag (a fixed size
+ *              with neither a terminator nor a size tag is the whole
+ *              field: a shorter string is followed by zeros, as Yamcs
+ *              writes it); or
  *              XTCE_PK_NO_SPACE when the buffer can't hold it. */
 static inline int xtce_pk_write_string(xtce_pk_writer* w,
                                        const xtce_pk_string_spec* spec,
@@ -4070,7 +4083,20 @@ static inline int xtce_pk_write_string(xtce_pk_writer* w,
                 return xtce_pk_fail(w->err, XTCE_PK_INVALID_STRING, f, NULL);
         XTCE_PK_TRY(xtce_pk_wire_bytes(cs, b, n, spec, NULL, f, w->err, &len,
                                        &has_term));
-        if (spec->has_terminator) {
+        if (spec->has_fixed && !spec->has_terminator && !tag) {
+                /* Neither a terminator nor a size tag: the string is the
+                 * whole field. */
+                if (len > spec->fixed_bits / 8)
+                        return xtce_pk_fail(w->err, XTCE_PK_TOO_LONG, f, NULL);
+                if (cs == XTCE_PK_UTF8)
+                        XTCE_PK_TRY(xtce_pk_write_bytes(w, b, n));
+                else
+                        XTCE_PK_TRY(xtce_pk_wire_bytes(cs, b, n, spec, w, f,
+                                                       w->err, &len,
+                                                       &has_term));
+                XTCE_PK_TRY(xtce_pk_write_zeros(
+                        w, spec->fixed_bits - 8 * len));
+        } else if (spec->has_terminator) {
                 size_t room =
                         (spec->has_fixed ? spec->fixed_bits : spec->max_bits) /
                         8;

@@ -2559,6 +2559,7 @@ impl Plan {
             let ids = m
                 .criteria
                 .iter()
+                .chain(m.own_criteria.iter())
                 .map(|c| p.register(&format!("{}: {}", m.key, c.text())))
                 .collect();
             p.criteria_ids.insert(m.key.clone(), ids);
@@ -3296,6 +3297,25 @@ impl Dec<'_, '_> {
         }
         self.items(&m.items, &m.key)
     }
+
+    /// Checks the own_criteria of the node decoded, the assignments that
+    /// hold for it but not for every command derived from it.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The node.
+    ///
+    /// # Errors
+    ///
+    /// Mismatch if one doesn't hold.
+    fn own(&self, n: &Shared<Node>) -> CodecResult<()> {
+        let m = n.get();
+        let k = m.criteria.len();
+        for (i, c) in m.own_criteria.iter().enumerate() {
+            require_term(self.plan, c, k + i, &self.ws.vals, &m.key)?;
+        }
+        Ok(())
+    }
 }
 
 /// Finds a packet's length field: not one in transformed data.
@@ -3417,6 +3437,7 @@ pub fn decode(
     let mut d = start(data, plan, ws);
     let got = (|| {
         d.chain(n)?;
+        d.own(n)?;
         d.finish(n)?;
         d.r.used_checked(F).map_err(at(plan, &n.get().key))
     })();
@@ -3480,6 +3501,7 @@ fn node_unsupported(n: &Shared<Node>) -> Option<String> {
     let m = n.get();
     m.criteria
         .iter()
+        .chain(m.own_criteria.iter())
         .find_map(term_unsupported)
         .or_else(|| items_unsupported(&m.items))
         .map(|w| format!("{}: {w}", m.key))
@@ -3531,7 +3553,19 @@ fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_>) -> Classified {
             return dispatch(c, d);
         }
     }
-    if m.abstract_ {
+    let mut matched = !m.abstract_;
+    for t in &m.own_criteria {
+        // Assignments that a derived command replaces hold only for
+        // this one.
+        if !matched {
+            break;
+        }
+        match term(t, &d.ws.vals) {
+            Ok(ok) => matched = ok,
+            Err(e) => return Ok(Err(at(d.plan, &m.key)(e))),
+        }
+    }
+    if !matched {
         return Ok(Err(CodecError {
             error: PacketError::NoMatch { container: F },
             field: d.plan.name_id(&m.key),

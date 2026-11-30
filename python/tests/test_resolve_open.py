@@ -218,6 +218,32 @@ class ResolutionTests(unittest.TestCase):
                         mod.P.decode(plain)
                     self.assertEqual(cm.exception.kind, "InvalidString")
 
+    def test_fixed_string(self):
+        doc = container('<StringParameterType name="T"><StringDataEncoding>'
+                        '<SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>'
+                        '</SizeInBits></StringDataEncoding>'
+                        '</StringParameterType>',
+                        '<Parameter name="S" parameterTypeRef="T"/>',
+                        '<ParameterRefEntry parameterRef="S"/>')
+        # The whole field, as the Green Book says, a shorter string padded
+        # with zeros, as Yamcs writes it.
+        mod, _ = generated(doc, "", "fs1")
+        self.assertEqual(mod.P.decode(b"AB\0C").s, "AB\0C")
+        self.assertEqual(mod.P(s="AB").to_bytes(), b"AB\0\0")
+        m = Mission([doc])
+        s, st = m.scratch(), m.store()
+        m.unpack(m.container(m.top, "/Sat/P"), b"AB\0C", s)
+        st.commit(s)
+        self.assertEqual(st.get(m.parameter(m.top, "/Sat/S")), "AB\0C")
+        # Or ending at the first zero byte, as a TerminationChar of 00.
+        mod, _ = generated(doc, "fixed-string:zero", "fs2")
+        self.assertEqual(mod.P.decode(b"AB\0C").s, "AB")
+        m = Mission([doc], resolve_open=["fixed-string:zero"])
+        s, st = m.scratch(), m.store()
+        m.unpack(m.container(m.top, "/Sat/P"), b"AB\0C", s)
+        st.commit(s)
+        self.assertEqual(st.get(m.parameter(m.top, "/Sat/S")), "AB")
+
     def test_charset_byte_order(self):
         doc = self.string_doc("UTF-16LE", "mostSignificantByteFirst")
         mod, m = generated(doc, "", "cbo1")

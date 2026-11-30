@@ -2062,6 +2062,11 @@ class RustEmitter:
                           3)
                 self.line("}", 2)
             self.read_items(node.items, 2, node.key)
+        for c in n.own_criteria:
+            self.line(f"if !({term(c, lambda lc: f'v{lc.id}')}) {{", 2)
+            self.line("return Err(PacketError::Mismatch { container: "
+                      f"{rstr(n.key)}, criterion: {rstr(c.text)} }});", 3)
+            self.line("}", 2)
         self.finish(n, 2)
         used = "0" if empty else self.used(n)
         self.line(f"Ok(({self.construct(n)}, {used}))", 2)
@@ -2589,6 +2594,15 @@ class RustEmitter:
             self.line("return Err(PacketError::NoMatch { container: "
                       f"{rstr(n.key)} }});", depth)
         else:
+            if n.own_criteria:
+                # Assignments that a derived command replaces hold only
+                # for this one.
+                test = conjunction([term(x, lambda lc: f"v{lc.id}")
+                                    for x in n.own_criteria])
+                self.line(f"if !({test}) {{", depth)
+                self.line("return Err(PacketError::NoMatch { container: "
+                          f"{rstr(n.key)} }});", depth + 1)
+                self.line("}", depth)
             self.need_hooks(checks_hooks(n.checks), depth)
             self.finish(n, depth)
             self.line(f"return Ok((Self::{n.ident}({self.construct(n)}), "

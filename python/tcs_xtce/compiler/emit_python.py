@@ -1521,6 +1521,10 @@ class PythonEmitter:
                 self.line(f'raise pk.PacketError("Mismatch", {pstr(node.key)}, '
                           f'{pstr(c.text)})', 3)
             self.read_items(node.items, 2, node.key)
+        for c in n.own_criteria:
+            self.line(f"if not ({term(c, lambda lc: f'v{lc.id}')}):", 2)
+            self.line(f'raise pk.PacketError("Mismatch", {pstr(n.key)}, '
+                      f'{pstr(c.text)})', 3)
         self.finish(n, 2)
         self.line(f"return {self.construct(n)}, {self.used(n)}", 2)
         self.line()
@@ -1888,6 +1892,14 @@ class PythonEmitter:
         if n.abstract:
             self.line(f'raise pk.PacketError("NoMatch", {pstr(n.key)})', depth)
         else:
+            if n.own_criteria:
+                # Assignments that a derived command replaces hold only
+                # for this one.
+                cond = " and ".join(f"({term(x, lambda lc: f'v{lc.id}')})"
+                                    for x in n.own_criteria)
+                self.line(f"if not ({cond}):", depth)
+                self.line(f'raise pk.PacketError("NoMatch", {pstr(n.key)})',
+                          depth + 1)
             self.need_hooks(checks_hooks(n.checks), depth)
             self.finish(n, depth)
             self.line(f"return {self.construct(n)}, {self.used(n)}", depth)

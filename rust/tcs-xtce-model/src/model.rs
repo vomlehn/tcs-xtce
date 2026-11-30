@@ -1787,6 +1787,12 @@ pub struct Node {
     pub base: Option<Shared<Node>>,
     /// Its restriction criteria, or a meta-command's assignments.
     pub criteria: Vec<Term>,
+    /// A concrete meta-command's argument assignments that hold for it
+    /// but not for every command derived from it: one replaces them, or
+    /// they fix a value of its own entries. They are checked once its
+    /// entries and its children have been tried, and only when it is the
+    /// packet.
+    pub own_criteria: Vec<Term>,
     /// Its own items.
     pub items: Vec<Item>,
     /// The nodes that inherit from it.
@@ -1830,6 +1836,7 @@ shared_record!(
         abstract_ as "abstract",
         base,
         criteria,
+        own_criteria,
         items,
         children,
         ident,
@@ -2003,16 +2010,20 @@ impl Shared<Node> {
             .collect()
     }
 
-    /// Lists the criteria of this node and its bases.
+    /// Lists the criteria that hold for this node's packet.
     ///
     /// # Returns
     ///
-    /// The terms, the root's first.
+    /// Those of its bases and its own, the root's first, then its
+    /// own_criteria.
     pub fn all_criteria(&self) -> Vec<Term> {
-        self.chain()
+        let mut out: Vec<Term> = self
+            .chain()
             .iter()
             .flat_map(|n| n.get().criteria.clone())
-            .collect()
+            .collect();
+        out.extend(self.get().own_criteria.clone());
+        out
     }
 
     /// Lists the values of this node and its bases, which what follows
@@ -2268,6 +2279,7 @@ pub fn release(nodes: &[Shared<Node>]) {
         m.checks.clear();
         m.fields.clear();
         m.criteria.clear();
+        m.own_criteria.clear();
         m.alarms.clear();
         m.algorithms.clear();
         m.hooks.clear();

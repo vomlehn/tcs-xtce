@@ -12,12 +12,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import tcs_xtce  # noqa: E402
 
 from tcs_xtce.compiler import emit_c  # noqa: E402
+from tcs_xtce.compiler.common import wire_cap  # noqa: E402
 from tcs_xtce.compiler.compile import (  # noqa: E402
     compile_document, compile_documents, item_bits, member_path, value_range)
 from tcs_xtce.compiler.model import (  # noqa: E402
-    MAX_FIELD_BITS, AnyOf, Cond, ContextCal, Fill, Fixed, Index, MathOp, Pad,
-    Cycle, Require, Seek, Segment, Spline, TailSeek, Unsupported, Value, walk,
-    LengthEnd, Transform, Verify, XformEnc)
+    MAX_FIELD_BITS, AnyOf, Cond, Criterion, ContextCal, Fill, Fixed, Index,
+    MathOp, Pad, Cycle, Require, Seek, Segment, Spline, TailSeek, Unsupported,
+    Value, walk, LengthEnd, Transform, Verify, XformEnc)
 
 NS = "http://www.omg.org/spec/XTCE/20250214"
 
@@ -121,6 +122,47 @@ class ErrorTests(unittest.TestCase):
         with self.assertRaises(Unsupported) as cm:
             compile_xml(text)
         return str(cm.exception)
+
+    def test_two_minimums_or_maximums_are_refused(self):
+        # XTCE: "It would not make sense to set two mins or maxes."
+        def float_type(inner: str) -> str:
+            """Builds a mission whose parameter X is of a float type.
+
+            Args:
+                inner: The XML in the type after its encoding.
+
+            Returns:
+                The mission.
+            """
+            return mission(tm=f"""
+                <ParameterTypeSet><FloatParameterType name="F">
+                  <FloatDataEncoding sizeInBits="32"/>{inner}
+                </FloatParameterType></ParameterTypeSet>
+                <ParameterSet><Parameter name="X" parameterTypeRef="F"/>
+                </ParameterSet>
+                <ContainerSet><SequenceContainer name="P"><EntryList>
+                  <ParameterRefEntry parameterRef="X"/>
+                </EntryList></SequenceContainer></ContainerSet>""")
+
+        msg = self.unsupported(float_type('<ValidRange minInclusive="10" '
+                                          'minExclusive="12"/>'))
+        self.assertIn("type /Sat/F: its ValidRange has both minInclusive and "
+                      "minExclusive", msg)
+        msg = self.unsupported(
+            float_type('<DefaultAlarm><StaticAlarmRanges><WarningRange '
+                       'maxInclusive="5" maxExclusive="6"/></StaticAlarmRanges>'
+                       '</DefaultAlarm>'))
+        self.assertIn("the WarningRange of its DefaultAlarm's "
+                      "StaticAlarmRanges has both maxInclusive and "
+                      "maxExclusive", msg)
+        msg = self.unsupported(float_type('<DefaultAlarm><AlarmMultiRanges>'
+                                          '<Range minInclusive="1" '
+                                          'minExclusive="2" level="watch"/>'
+                                          '</AlarmMultiRanges></DefaultAlarm>'))
+        self.assertIn("range 1 of its DefaultAlarm's AlarmMultiRanges", msg)
+        # One of each is fine.
+        compile_xml(float_type('<ValidRange minExclusive="10" '
+                               'maxInclusive="12"/>'))
 
     def test_container_loops(self):
         def tm(*containers):
@@ -522,6 +564,42 @@ class CalibratedIntegerTests(unittest.TestCase):
                                                     "</IntegerDataEncoding>"
                                                     + vr)))
         self.assertIsNone(vt.valid_range)
+
+    def test_a_raw_valid_range_set_is_not_applied_calibrated(self):
+        # validRangeAppliesToCalibrated is on an argument type's
+        # ValidRangeSet, not on its ranges.
+        def arg_type(applies: str) -> str:
+            """Builds a calibrated argument type T whose ValidRangeSet is
+            0..10.
+
+            Args:
+                applies: The ValidRangeSet's attributes, with a space
+                         before.
+
+            Returns:
+                The type's XML.
+            """
+            return calibrated().replace(
+                "IntegerParameterType",
+                "IntegerArgumentType").replace(
+                "</IntegerDataEncoding>",
+                f"</IntegerDataEncoding><ValidRangeSet{applies}><ValidRange "
+                "minInclusive=\"0\" maxInclusive=\"10\"/></ValidRangeSet>")
+
+        for applies, want in (("", (0, 10)),
+                              (' validRangeAppliesToCalibrated="true"',
+                               (0, 10)),
+                              (' validRangeAppliesToCalibrated="false"', None)):
+            with self.subTest(applies=applies):
+                text = mission(tc=f"""
+                    <ArgumentTypeSet>{arg_type(applies)}</ArgumentTypeSet>
+                    <MetaCommandSet>{command(
+                        "Go", '<Argument name="X" argumentTypeRef="T"/>',
+                        '<ArgumentRefEntry argumentRef="X"/>')}
+                    </MetaCommandSet>""")
+                vt = compile_xml(text).nodes[0].fields[0][1].vtype
+                self.assertEqual(vt.valid_range, want)
+                self.assertEqual(bool(vt.valid), want is not None)
 
     def test_raw_comparison_rejected(self):
         text = mission(tm=f"""
@@ -1786,6 +1864,54 @@ class EncodingTests(unittest.TestCase):
         self.assertEqual((vt.kind, vt.enc.bits), ("string", 24))
         self.assertIn("string with binary size -1", m.skipped[0])
 
+    def test_a_fixed_string_without_a_terminator_is_its_whole_field(self):
+        # Green Book 4.3.2.2.5.5.4: "If no other elements are set, then
+        # this is the specific size of the string."
+        def fixed_string(term: str) -> str:
+            """Builds telemetry with a 32-bit fixed-size string X.
+
+            Args:
+                term: Its TerminationChar element, or "" for none.
+
+            Returns:
+                The XTCE document.
+            """
+            return mission(tm=f"""
+                <ParameterTypeSet><StringParameterType name="T">
+                  <StringDataEncoding><SizeInBits>
+                    <Fixed><FixedValue>32</FixedValue></Fixed>{term}
+                  </SizeInBits></StringDataEncoding>
+                </StringParameterType></ParameterTypeSet>
+                <ParameterSet><Parameter name="X" parameterTypeRef="T"/>
+                </ParameterSet>
+                <ContainerSet><SequenceContainer name="Status"><EntryList>
+                  <ParameterRefEntry parameterRef="X"/>
+                </EntryList></SequenceContainer></ContainerSet>""")
+
+        def enc(term: str):
+            """The string's compiled encoding."""
+            return compile_xml(fixed_string(term)).nodes[0].fields[0][1].vtype
+
+        vt = enc("")
+        self.assertEqual((vt.enc.fixed_bits, vt.enc.terminator,
+                          vt.enc.size_tag_bits), (32, None, None))
+        self.assertEqual(wire_cap(vt), 4)
+        self.assertEqual(enc("<TerminationChar>00"
+                             "</TerminationChar>").enc.terminator, b"\0")
+        # A boolean's strings must then fill it.
+        with self.assertRaises(Unsupported) as cm:
+            compile_xml(
+                bool_string(
+                    'oneStringValue="on" '
+                    'zeroStringValue="of"').replace("<TerminationChar>00"
+                                                    "</TerminationChar>", ""))
+        self.assertIn("'on' does not fill its fixed size, which has no "
+                      "TerminationChar", str(cm.exception))
+        compile_xml(
+            bool_string('oneStringValue="onon" '
+                        'zeroStringValue="offf"').replace(
+                "<TerminationChar>00</TerminationChar>", ""))
+
 
 
 def lookup(*cases: tuple[str, int], default: int = 0) -> str:
@@ -2327,6 +2453,255 @@ class CommandContainerTests(unittest.TestCase):
         self.assertEqual([name for name, _ in ping.fields], ["level"])
         self.assertEqual(ping.max_bytes, 2)
 
+    def test_a_command_may_share_a_containers_name(self):
+        # As the Yamcs quickstart's CCSDSPacket does: Go extends the
+        # meta-command Pkt, not the container Pkt.
+        text = mission(tm="""
+            <ParameterTypeSet>
+              <IntegerParameterType name="P8" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/>
+              </IntegerParameterType>
+            </ParameterTypeSet>
+            <ParameterSet><Parameter name="H" parameterTypeRef="P8"/>
+            </ParameterSet>
+            <ContainerSet><SequenceContainer name="Pkt"><EntryList>
+              <ParameterRefEntry parameterRef="H"/>
+            </EntryList></SequenceContainer></ContainerSet>""", tc=f"""
+            {U8_ARG}
+            <MetaCommandSet>
+            {command("Pkt", '<Argument name="Op" argumentTypeRef="U8"/>',
+                     '<ArgumentRefEntry argumentRef="Op"/>')}
+            {command("Go", base="Pkt").replace(
+                "/>", '><ArgumentAssignmentList><ArgumentAssignment '
+                'argumentName="Op" argumentValue="7"/>'
+                '</ArgumentAssignmentList></BaseMetaCommand>', 1)}
+            </MetaCommandSet>""")
+        nodes = {(n.kind, n.name): n for n in compile_xml(text).nodes}
+        go = nodes[("tc", "Go")]
+        self.assertIs(go.base, nodes[("tc", "Pkt")])
+        self.assertEqual([c.text for c in go.all_criteria()], ["Op = 7"])
+
+    def test_a_derived_commands_assignment_replaces_its_bases(self):
+        # Mid assigns Op 3; Again, derived from it, assigns Op 4, which
+        # replaces Mid's (Green Book Table 4-20); Same keeps it.  Late is
+        # placed by Again's own container, which also assigns it.
+        def derived(name: str, base: str, assigns: str, entries: str = "",
+                    args: str = "") -> str:
+            """Builds a MetaCommand derived from another, with argument
+            assignments.
+
+            Args:
+                name:    The MetaCommand's name.
+                base:    The name of the MetaCommand it extends.
+                assigns: Its assignments, as space-separated
+                         ``argument=value`` pairs.
+                entries: The XML of its container's entries.
+                args:    The XML inside its ArgumentList.
+
+            Returns:
+                The MetaCommand's XML.
+            """
+            asg = "".join(f'<ArgumentAssignment argumentName="{a}" '
+                          f'argumentValue="{v}"/>'
+                          for a, v in (p.split("=") for p in assigns.split()))
+            return command(name, args, entries, base).replace(
+                "/>",
+                f"><ArgumentAssignmentList>{asg}</ArgumentAssignmentList>"
+                "</BaseMetaCommand>", 1)
+
+        text = mission(tc=f"""
+            {U8_ARG}
+            <MetaCommandSet>
+            {command("Cmd", '<Argument name="Op" argumentTypeRef="U8"/>'
+                     '<Argument name="Late" argumentTypeRef="U8"/>',
+                     '<ArgumentRefEntry argumentRef="Op"/>')}
+            {derived("Mid", "Cmd", "Op=3")}
+            {derived("Again", "Mid", "Op=4 Late=9",
+                     '<ArgumentRefEntry argumentRef="Late"/>')}
+            {derived("Same", "Mid", "Op=3")}
+            </MetaCommandSet>""")
+        nodes = {n.name: n for n in compile_xml(text).nodes}
+
+        def texts(criteria) -> list[str]:
+            """The text of each criterion."""
+            return [c.text for c in criteria]
+
+        again = nodes["Again"]
+        self.assertEqual(texts(again.all_criteria()), ["Op = 4", "Late = 9"])
+        self.assertEqual(sorted((lc.name, v) for lc, v in again.fixed.items()),
+                         [("Late", 9), ("Op", 4)])
+        self.assertEqual(again.fields, [])
+        # Mid's own assignment holds for Mid and Same, not Again.
+        mid = nodes["Mid"]
+        self.assertEqual(texts(mid.criteria), [])
+        self.assertEqual(texts(mid.own_criteria), ["Op = 3"])
+        self.assertEqual(texts(nodes["Same"].all_criteria()), ["Op = 3"])
+        self.assertEqual({lc.name: v for lc, v in nodes["Same"].fixed.items()},
+                         {"Op": 3})
+        # A command that includes Again's container checks the same.
+        wrap = compile_xml(
+            text.replace("</MetaCommandSet>",
+                         command("Wrap",
+                                 entries='<ContainerRefEntry '
+                                         'containerRef="AgainC"/>')
+                         + "</MetaCommandSet>")).nodes
+        wrap = next(n for n in wrap if n.name == "Wrap")
+        self.assertEqual([it.text for it in walk(wrap.items)
+                          if isinstance(it, Require)], ["Op = 4", "Late = 9"])
+        self.assertEqual(sorted((lc.name, v) for lc, v in wrap.fixed.items()),
+                         [("Late", 9), ("Op", 4)])
+
+
+def labelled(entry: str, alarm: str = "") -> str:
+    """Builds a mission whose enumeration M has ON for raw 1 to 5 and OFF
+    for raw 0 and 9, and whose container P holds M, then X with an
+    IncludeCondition on M.
+
+    Args:
+        entry: The IncludeCondition's Comparison attributes.
+        alarm: The XML of M's type's alarm.
+
+    Returns:
+        The mission.
+    """
+    return mission(tm=f"""
+        <ParameterTypeSet>
+          <EnumeratedParameterType name="E">
+            <IntegerDataEncoding sizeInBits="8"/>
+            <EnumerationList>
+              <Enumeration value="0" label="OFF"/>
+              <Enumeration value="1" maxValue="5" label="ON"/>
+              <Enumeration value="9" label="OFF"/>
+            </EnumerationList>
+            {alarm}
+          </EnumeratedParameterType>
+          <IntegerParameterType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/>
+          </IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="M" parameterTypeRef="E"/>
+          <Parameter name="X" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet><SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="M"/>
+          <ParameterRefEntry parameterRef="X"><IncludeCondition>
+            <Comparison parameterRef="M" {entry}/>
+          </IncludeCondition></ParameterRefEntry>
+        </EntryList></SequenceContainer></ContainerSet>""")
+
+
+class EnumLabelTests(unittest.TestCase):
+    """A label stands for every raw value its entries give."""
+
+    def term(self, entry: str):
+        """Compiles the IncludeCondition of ``labelled``.
+
+        Args:
+            entry: The Comparison's attributes.
+
+        Returns:
+            Its one term.
+        """
+        p = compile_xml(labelled(entry)).nodes[0]
+        cond = next(it for it in p.items if isinstance(it, Cond))
+        self.assertEqual(len(cond.criteria), 1)
+        return cond.criteria[0]
+
+    @staticmethod
+    def spans(t) -> list:
+        """Describes a term as nested (op, value) pairs.
+
+        Args:
+            t: The term.
+
+        Returns:
+            Its description.
+        """
+        if isinstance(t, Criterion):
+            return (t.op, t.value)
+        return (type(t).__name__, [EnumLabelTests.spans(x) for x in t.terms])
+
+    def test_a_comparison_with_a_label_holds_for_all_its_values(self):
+        self.assertEqual(self.spans(self.term('value="ON"')),
+                         ("AnyOf", [("AllOf", [(">=", 1), ("<=", 5)])]))
+        self.assertEqual(self.spans(self.term('value="OFF"')),
+                         ("AnyOf", [("==", 0), ("==", 9)]))
+        self.assertEqual(
+            self.spans(self.term('comparisonOperator="!=" value="ON"')),
+            ("AllOf", [("AnyOf", [("<", 1), (">", 5)])]))
+        with self.assertRaises(Unsupported) as cm:
+            self.term('comparisonOperator="&lt;" value="ON"')
+        self.assertIn("< with label 'ON' of /Sat/M, which stands for more than "
+                      "one raw value", str(cm.exception))
+
+    def test_an_alarm_on_a_label_covers_all_its_values(self):
+        alarm = ('<DefaultAlarm><EnumerationAlarmList><EnumerationAlarm '
+                 'alarmLevel="warning" enumerationLabel="OFF"/>'
+                 '</EnumerationAlarmList></DefaultAlarm>')
+        p = compile_xml(labelled('value="ON"', alarm)).nodes[0]
+        vt = p.fields[0][1].vtype
+        self.assertEqual(vt.alarm.default.labels, [(0, 0, 2), (9, 9, 2)])
+
+
+class ChildOrderTests(unittest.TestCase):
+    """Decoding tries a node's children in document order."""
+
+    def test_containers_are_tried_in_document_order(self):
+        # GB, first, is compiled with its base B, before A.
+        def container(name: str, base: str = "",
+                      entries: str = '<ParameterRefEntry '
+                                     'parameterRef="X"/>') -> str:
+            """Builds a container ``name``, extending ``base`` if given,
+            with ``Id == 5``.
+
+            Args:
+                name:    Its name.
+                base:    The container it extends; "" for none.
+                entries: The XML of its entries.
+
+            Returns:
+                The container's XML.
+            """
+            bc = (f'<BaseContainer containerRef="{base}"><RestrictionCriteria>'
+                  '<Comparison parameterRef="Id" value="5"/>'
+                  '</RestrictionCriteria></BaseContainer>' if base else "")
+            return (f'<SequenceContainer name="{name}"><EntryList>{entries}'
+                    f'</EntryList>{bc}</SequenceContainer>')
+
+        text = mission(tm=f"""
+            <ParameterTypeSet>
+              <IntegerParameterType name="U8" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/>
+              </IntegerParameterType>
+            </ParameterTypeSet>
+            <ParameterSet>
+              <Parameter name="Id" parameterTypeRef="U8"/>
+              <Parameter name="X" parameterTypeRef="U8"/>
+            </ParameterSet>
+            <ContainerSet>
+              {container("GB", "B", "")}
+              {container("Root", "", '<ParameterRefEntry parameterRef="Id"/>')}
+              {container("A", "Root")}
+              {container("B", "Root")}
+            </ContainerSet>""")
+        nodes = {n.name: n for n in compile_xml(text).nodes}
+        self.assertEqual([c.name for c in nodes["Root"].children], ["A", "B"])
+
+    def test_commands_are_tried_in_document_order(self):
+        text = mission(tc=f"""
+            {U8_ARG}
+            <MetaCommandSet>
+            {command("Low", base="Mid")}
+            {command("Cmd", '<Argument name="Op" argumentTypeRef="U8"/>',
+                     '<ArgumentRefEntry argumentRef="Op"/>')}
+            {command("First", base="Cmd")}
+            {command("Mid", base="Cmd")}
+            </MetaCommandSet>""")
+        nodes = {n.name: n for n in compile_xml(text).nodes}
+        self.assertEqual([c.name for c in nodes["Cmd"].children],
+                         ["First", "Mid"])
+
 
 class EncodingRuleTests(unittest.TestCase):
     """Bit and byte orders, BCD, float formats and character sets."""
@@ -2430,7 +2805,8 @@ class EncodingRuleTests(unittest.TestCase):
                     '</StringDataEncoding></StringParameterType>')
 
         # A zero terminator is a zero code unit.
-        self.assertEqual(self.vtype(string("UTF-16")).enc.terminator, bytes(2))
+        self.assertEqual(self.vtype(string("UTF-16", term="00")).enc.terminator,
+                         bytes(2))
         self.assertEqual(
             self.vtype(string("UTF-8", term="0D0A")).enc.terminator, b"\r\n")
         vt = self.vtype(

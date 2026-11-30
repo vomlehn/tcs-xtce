@@ -1,0 +1,417 @@
+//! Checks what small missions mean, one XTCE rule at a time, through the
+//! run-time codec.
+
+use tcs_dynxtce::{Datum, Mission, SetError};
+use tcs_xtce::buffer::Buffer;
+
+/// Wraps command metadata in a mission.
+///
+/// # Arguments
+///
+/// * `tc` - The XML inside the CommandMetaData.
+///
+/// # Returns
+///
+/// The mission's document.
+fn commands(tc: &str) -> String {
+    format!(
+        "<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\" \
+         name=\"Sat\"><CommandMetaData>{tc}</CommandMetaData></SpaceSystem>"
+    )
+}
+
+/// Reads a mission from its document.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// The mission.
+fn read(text: &str) -> Mission {
+    let m = Mission::read_from([text.as_bytes()]).unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    m
+}
+
+/// A command Go with one argument X of a calibrated type, engineering
+/// 10 * raw, whose ValidRangeSet is 0..10.
+///
+/// # Arguments
+///
+/// * `applies` - The ValidRangeSet's attributes, with a space before.
+///
+/// # Returns
+///
+/// The mission's document.
+fn calibrated_set(applies: &str) -> String {
+    commands(&format!(
+        r#"<ArgumentTypeSet>
+             <IntegerArgumentType name="T">
+               <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
+                 <PolynomialCalibrator>
+                   <Term coefficient="10" exponent="1"/>
+                 </PolynomialCalibrator>
+               </DefaultCalibrator></IntegerDataEncoding>
+               <ValidRangeSet{applies}>
+                 <ValidRange minInclusive="0" maxInclusive="10"/>
+               </ValidRangeSet>
+             </IntegerArgumentType>
+           </ArgumentTypeSet>
+           <MetaCommandSet><MetaCommand name="Go">
+             <ArgumentList>
+               <Argument name="X" argumentTypeRef="T"/>
+             </ArgumentList>
+             <CommandContainer name="GoC"><EntryList>
+               <ArgumentRefEntry argumentRef="X"/>
+             </EntryList></CommandContainer>
+           </MetaCommand></MetaCommandSet>"#
+    ))
+}
+
+#[test]
+fn a_raw_valid_range_set_is_not_applied_calibrated() {
+    // On the calibrated value by default.
+    let m = read(&calibrated_set(""));
+    let go = m.meta_command(m.top(), "/Sat/Go").unwrap();
+    let x = m.argument(go, "X").unwrap();
+    let mut store = m.store();
+    assert_eq!(store.set(x, Datum::Int(50)), Err(SetError::OutOfRange));
+    assert_eq!(store.set(x, Datum::Int(10)), Ok(()));
+    // On the raw value, set on the set: engineering 50 is raw 5.
+    let m = read(&calibrated_set(r#" validRangeAppliesToCalibrated="false""#));
+    let go = m.meta_command(m.top(), "/Sat/Go").unwrap();
+    let x = m.argument(go, "X").unwrap();
+    let mut store = m.store();
+    assert_eq!(store.set(x, Datum::Int(50)), Ok(()));
+}
+
+/// A container P holding an enumeration M, whose label ON is raw 1 to 5
+/// and OFF raw 0 and 9, with OFF a warning; then X when M is ON.
+const LABELLED: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <EnumeratedParameterType name="E">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="OFF"/>
+          <Enumeration value="1" maxValue="5" label="ON"/>
+          <Enumeration value="9" label="OFF"/>
+        </EnumerationList>
+        <DefaultAlarm><EnumerationAlarmList>
+          <EnumerationAlarm alarmLevel="warning" enumerationLabel="OFF"/>
+        </EnumerationAlarmList></DefaultAlarm>
+      </EnumeratedParameterType>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="M" parameterTypeRef="E"/>
+      <Parameter name="X" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet><SequenceContainer name="P"><EntryList>
+      <ParameterRefEntry parameterRef="M"/>
+      <ParameterRefEntry parameterRef="X"><IncludeCondition>
+        <Comparison parameterRef="M" value="ON"/>
+      </IncludeCondition></ParameterRefEntry>
+    </EntryList></SequenceContainer></ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>"#;
+
+#[test]
+fn a_label_stands_for_all_its_raw_values() {
+    let m = read(LABELLED);
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let mut scratch = m.scratch();
+    let mut store = m.store();
+    // Raw 3 is ON, so X is there.
+    m.unpack(p, &[3, 7], &mut scratch).unwrap();
+    store.commit(&scratch).unwrap();
+    assert_eq!(store.get(x), Some(Datum::Int(7)));
+    // Raw 9 is OFF, which is a warning, as raw 0 is.
+    for raw in [0, 9] {
+        m.unpack(p, &[raw], &mut scratch).unwrap();
+        let mut levels = Vec::new();
+        m.alarms(&scratch, |n, l| levels.push(format!("{n}={l:?}")))
+            .unwrap();
+        assert_eq!(levels, ["m=Some(Warning)"], "raw {raw}");
+    }
+}
+
+/// A container P holding a 32-bit fixed-size string X.
+///
+/// # Arguments
+///
+/// * `term` - X's TerminationChar element, or "" for none.
+///
+/// # Returns
+///
+/// The mission's document.
+fn fixed_string(term: &str) -> String {
+    format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet><StringParameterType name="T">
+             <StringDataEncoding><SizeInBits>
+               <Fixed><FixedValue>32</FixedValue></Fixed>{term}
+             </SizeInBits></StringDataEncoding>
+           </StringParameterType></ParameterTypeSet>
+           <ParameterSet><Parameter name="X" parameterTypeRef="T"/>
+           </ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="X"/>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#
+    )
+}
+
+#[test]
+fn a_fixed_string_without_a_terminator_is_its_whole_field() {
+    let data = [0x41, 0x42, 0x00, 0x43];
+    let m = read(&fixed_string(""));
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, &data, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert_eq!(store.get(x), Some(Datum::Str("AB\0C")));
+    let mut out = Buffer::with_capacity(16);
+    assert_eq!(m.pack(p, &store, &mut out).unwrap(), &data);
+    // A shorter string is followed by zeros, as Yamcs writes it.
+    store.set(x, Datum::Str("AB")).unwrap();
+    let packed = m.pack(p, &store, &mut out).unwrap();
+    assert_eq!(&packed[packed.len() - 4..], b"AB\0\0");
+    // A TerminationChar of 00 ends it at the first zero.
+    let m = read(&fixed_string("<TerminationChar>00</TerminationChar>"));
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, &data, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert_eq!(store.get(x), Some(Datum::Str("AB")));
+}
+
+/// Gives why a mission can't be read, or what of it isn't supported.
+///
+/// # Arguments
+///
+/// * `text` - The mission's document.
+///
+/// # Returns
+///
+/// The messages, one a line.
+fn refusal(text: &str) -> String {
+    match Mission::read_from([text.as_bytes()]) {
+        Ok(m) => m.unsupported().join("\n"),
+        Err(e) => e.to_string(),
+    }
+}
+
+/// A mission whose parameter X is of a float type.
+///
+/// # Arguments
+///
+/// * `inner` - The XML in the type after its encoding.
+///
+/// # Returns
+///
+/// The mission's document.
+fn float_type(inner: &str) -> String {
+    format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet><FloatParameterType name="F">
+             <FloatDataEncoding sizeInBits="32"/>{inner}
+           </FloatParameterType></ParameterTypeSet>
+           <ParameterSet><Parameter name="X" parameterTypeRef="F"/>
+           </ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="X"/>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#
+    )
+}
+
+#[test]
+fn two_minimums_or_maximums_are_refused() {
+    let msg = refusal(&float_type(
+        r#"<ValidRange minInclusive="10" minExclusive="12"/>"#,
+    ));
+    assert!(
+        msg.contains(
+            "type /Sat/F: its ValidRange has both minInclusive and \
+             minExclusive"
+        ),
+        "{msg}"
+    );
+    let msg = refusal(&float_type(
+        r#"<DefaultAlarm><StaticAlarmRanges><WarningRange maxInclusive="5"
+             maxExclusive="6"/></StaticAlarmRanges></DefaultAlarm>"#,
+    ));
+    assert!(
+        msg.contains(
+            "the WarningRange of its DefaultAlarm's StaticAlarmRanges has \
+             both maxInclusive and maxExclusive"
+        ),
+        "{msg}"
+    );
+    read(&float_type(
+        r#"<ValidRange minExclusive="10" maxInclusive="12"/>"#,
+    ));
+}
+
+/// Containers GB, from B; Root, abstract, placing Id; and A and B, from
+/// Root, both with Id 5 and placing X.
+const ORDERED: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="Id" parameterTypeRef="U8"/>
+      <Parameter name="X" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="GB"><EntryList/>
+        <BaseContainer containerRef="B"><RestrictionCriteria>
+          <Comparison parameterRef="X" value="1"/>
+        </RestrictionCriteria></BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Root" abstract="true"><EntryList>
+        <ParameterRefEntry parameterRef="Id"/>
+      </EntryList></SequenceContainer>
+      <SequenceContainer name="A"><EntryList>
+        <ParameterRefEntry parameterRef="X"/></EntryList>
+        <BaseContainer containerRef="Root"><RestrictionCriteria>
+          <Comparison parameterRef="Id" value="5"/>
+        </RestrictionCriteria></BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="B"><EntryList>
+        <ParameterRefEntry parameterRef="X"/></EntryList>
+        <BaseContainer containerRef="Root"><RestrictionCriteria>
+          <Comparison parameterRef="Id" value="5"/>
+        </RestrictionCriteria></BaseContainer>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>"#;
+
+#[test]
+fn children_are_tried_in_document_order() {
+    let m = read(ORDERED);
+    let root = m.container(m.top(), "/Sat/Root").unwrap();
+    let mut scratch = m.scratch();
+    // A comes before B, though B is compiled first, with GB.
+    let got = m.unpack(root, &[5, 2], &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(got), "/Sat/A");
+}
+
+/// Meta-commands Cmd (abstract), placing Op; Mid, from Cmd, assigning Op
+/// 3; and Again, from Mid, assigning Op 4 and Late 9, and placing Late.
+const ASSIGNED: &str = r#"<ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Cmd" abstract="true">
+        <ArgumentList>
+          <Argument name="Op" argumentTypeRef="U8"/>
+          <Argument name="Late" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="CmdC"><EntryList>
+          <ArgumentRefEntry argumentRef="Op"/>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Mid">
+        <BaseMetaCommand metaCommandRef="Cmd"><ArgumentAssignmentList>
+          <ArgumentAssignment argumentName="Op" argumentValue="3"/>
+        </ArgumentAssignmentList></BaseMetaCommand>
+      </MetaCommand>
+      <MetaCommand name="Again">
+        <BaseMetaCommand metaCommandRef="Mid"><ArgumentAssignmentList>
+          <ArgumentAssignment argumentName="Op" argumentValue="4"/>
+          <ArgumentAssignment argumentName="Late" argumentValue="9"/>
+        </ArgumentAssignmentList></BaseMetaCommand>
+        <CommandContainer name="AgainC"><EntryList>
+          <ArgumentRefEntry argumentRef="Late"/>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>"#;
+
+/// A container Pkt and a meta-command Pkt, placing Op, with Go, derived
+/// from the meta-command, assigning Op 7.
+const SAME_NAME: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="P8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet><Parameter name="H" parameterTypeRef="P8"/></ParameterSet>
+    <ContainerSet><SequenceContainer name="Pkt"><EntryList>
+      <ParameterRefEntry parameterRef="H"/>
+    </EntryList></SequenceContainer></ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Pkt" abstract="true">
+        <ArgumentList><Argument name="Op" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="PktC"><EntryList>
+          <ArgumentRefEntry argumentRef="Op"/>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Go">
+        <BaseMetaCommand metaCommandRef="Pkt"><ArgumentAssignmentList>
+          <ArgumentAssignment argumentName="Op" argumentValue="7"/>
+        </ArgumentAssignmentList></BaseMetaCommand>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>"#;
+
+#[test]
+fn a_command_may_share_a_containers_name() {
+    let m = read(SAME_NAME);
+    let root = m.meta_command(m.top(), "/Sat/Pkt").unwrap();
+    let mut scratch = m.scratch();
+    let got = m.unpack(root, &[7], &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(got), "/Sat/Go");
+    let go = m.meta_command(m.top(), "/Sat/Go").unwrap();
+    let mut out = Buffer::with_capacity(16);
+    assert_eq!(m.pack(go, &m.store(), &mut out).unwrap(), &[7]);
+}
+
+#[test]
+fn a_derived_commands_assignment_replaces_its_bases() {
+    let m = read(&commands(ASSIGNED));
+    let top = m.top();
+    let root = m.meta_command(top, "/Sat/Cmd").unwrap();
+    let mut scratch = m.scratch();
+    let got = m.unpack(root, &[4, 9], &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(got), "/Sat/Again");
+    let got = m.unpack(root, &[3], &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(got), "/Sat/Mid");
+    // Late is fixed where Again places it.
+    assert!(m.unpack(root, &[4, 8], &mut scratch).is_err());
+    let again = m.meta_command(top, "/Sat/Again").unwrap();
+    let mut out = Buffer::with_capacity(16);
+    assert_eq!(m.pack(again, &m.store(), &mut out).unwrap(), &[4, 9]);
+    let mid = m.meta_command(top, "/Sat/Mid").unwrap();
+    assert_eq!(m.pack(mid, &m.store(), &mut out).unwrap(), &[3]);
+}

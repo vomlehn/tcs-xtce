@@ -17,11 +17,12 @@ import dataclasses
 import keyword
 import math
 import re
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
 
 from .resolve import Resolutions
 from .common import (checks_hooks, code_unit, encode_text, fast_order,
-                     field_range, find_unit, items_hooks, terms_hooks, wire_cap)
+                     field_range, find_unit, items_hooks, terms_hooks,
+                     whole_field, wire_cap)
 from .regex import compile_pattern
 from .model import (
     MAX_FIELD_BITS, MAX_FIELD_BYTES_LIMIT, AggregateEnc, AllOf, AnyOf, ArrayEnc,
@@ -328,6 +329,25 @@ def walk_members(vt: VType, members: tuple, what: str) -> tuple[tuple, VType]:
     return tuple(path), vt
 
 
+def range_is_raw(t) -> bool:
+    """Says whether type ``t``'s ValidRange, or an argument type's
+    ValidRangeSet, applies to the raw value: validRangeAppliesToCalibrated
+    is false on the range, or for a set on the set, where XTCE puts it.
+
+    Args:
+        t: The XTCE parameter or argument type.
+
+    Returns:
+        Whether the range is given in raw values.
+    """
+    holder = getattr(t, "valid_range", None)
+    if holder is None:
+        holder = getattr(t, "valid_range_set", None)
+    return (holder is not None
+            and getattr(holder, "valid_range_applies_to_calibrated",
+                        None) is False)
+
+
 def integer_range(t, calibrated: bool = False) -> Optional[tuple[int, int]]:
     """Finds the inclusive range of an integer type's ValidRange, or of the
     union of an argument type's ValidRangeSet.
@@ -352,9 +372,7 @@ def integer_range(t, calibrated: bool = False) -> Optional[tuple[int, int]]:
             or any(r.min_inclusive is None or r.max_inclusive is None
                    for r in ranges)):
         return None
-    if (calibrated
-            and any(getattr(r, "valid_range_applies_to_calibrated",
-                            None) is False for r in ranges)):
+    if calibrated and range_is_raw(t):
         return None
     return (min(r.min_inclusive for r in ranges),
             max(r.max_inclusive for r in ranges))
@@ -381,8 +399,7 @@ def valid_bands(t, vt: "VType", calibrated: bool) -> list:
         ranges = list(t.valid_range_set.valid_range)
     else:
         return []
-    if calibrated and any(getattr(r, "valid_range_applies_to_calibrated",
-                                  None) is False for r in ranges):
+    if calibrated and range_is_raw(t):
         return []
     out = []
     for r in ranges:
@@ -658,6 +675,8 @@ class Compiler:
         # key says which one a type comes from: (is_argument_type, key).
         self.vtypes: dict[tuple[bool, Key], VType] = {}
         self.nodes: dict[Key, Node] = {}
+        # The place of each key of a table of nodes, by the table's id.
+        self.positions: dict[int, dict[Key, int]] = {}
         self.order: list[Node] = []
         self._ids = 0
         self.tailed: set[int] = set()  # Local ids check_rest has seen
@@ -1015,13 +1034,15 @@ class Compiler:
             d.default = LEVELS.index(a.default_alarm_level.value)
         el = getattr(a, "enumeration_alarm_list", None)
         for ea in el.enumeration_alarm if el is not None else []:
-            lab = next((lab for lab in vt.labels
-                        if lab.label == ea.enumeration_label), None)
-            if lab is None:
+            # A label may stand for several raw values: the alarm is on
+            # each.
+            labs = [lab for lab in vt.labels
+                    if lab.label == ea.enumeration_label]
+            if not labs:
                 raise Unsupported(f"{where}: an alarm on unknown label "
                                   f"{ea.enumeration_label!r}")
-            d.labels.append((lab.value, lab.max_value,
-                             LEVELS.index(ea.alarm_level.value)))
+            d.labels += [(lab.value, lab.max_value,
+                          LEVELS.index(ea.alarm_level.value)) for lab in labs]
         sl = getattr(a, "string_alarm_list", None)
         for sa in sl.string_alarm if sl is not None else []:
             d.patterns.append((compile_pattern(sa.match_pattern),
@@ -1050,6 +1071,7 @@ class Compiler:
         path, kind, _ = table[key]
         where = f"type {qname(key)}"
         t = self.inherited(key, table)
+        check_bounds(t, where)
         base = kind.replace("ParameterType", "").replace("ArgumentType", "")
         if base in ("AbsoluteTime", "RelativeTime"):
             vt = self.time_type(key, base, t, path, where)
@@ -1234,6 +1256,9 @@ class Compiler:
                                   "character")
             if e.dyn is None and len(b) > wire_cap(vt):
                 raise Unsupported(f"{where}: {s!r} does not fit its encoding")
+            if whole_field(e) and len(b) != wire_cap(vt):
+                raise Unsupported(f"{where}: {s!r} does not fill its fixed "
+                                  "size, which has no TerminationChar")
 
     def time_type(self, key: Key, base: str, t, path: Key, where: str) -> VType:
         """Compiles an absolute or relative time type.  Times are seconds
@@ -1775,9 +1800,16 @@ class Compiler:
                     tag = c.value.leading_size.size_in_bits_of_size_tag or 16
                     return (StringEnc(bits, bits, None, self._tag(tag, where),
                                       charset=cs), None)
+                # Without a TerminationChar the string is the whole
+                # field (Green Book 4.3.2.2.5.5.4), unless --resolve-open
+                # fixed-string:zero ends it at a zero byte, as the
+                # schema's default TerminationChar, 00, would.
+                tc = c.value.termination_char
+                whole = (tc is None
+                         and self.resolutions["fixed-string"] == "field")
                 return (StringEnc(bits, bits,
-                                  self._term(c.value.termination_char, cs,
-                                             where), charset=cs), None)
+                                  None if whole else self._term(tc, cs, where),
+                                  charset=cs), None)
             v = c.value
             dyn = None
             if v.choice1 is not None:
@@ -3783,7 +3815,7 @@ class Compiler:
             if not node.abstract:
                 node.checks = self.node_checks(node, f"container {node.key}")
             if base is not None and node.next_container is None:
-                base.children.append(node)
+                self.adopt(base, node, self.containers, key)
         except Unsupported as e:
             node.error = str(e)
             node.base = None
@@ -4140,6 +4172,28 @@ class Compiler:
                 raise Unsupported(f"{where}: a criterion or assignment on "
                                   f"packet length field {lc.name}")
 
+    def adopt(self, base: Node, node: Node, table: dict, key: Key) -> None:
+        """Adds a node to its base's children in document order, which
+        decoding tries them in, wherever it is compiled: a node is
+        compiled when one derived from it is, which may come before it.
+        Messages, added once every container is, come after them.
+
+        Args:
+            base:  The base's node.
+            node:  The node.
+            table: ``containers`` or ``mcs``, in document order.
+            key:   The node's key in it.
+        """
+        positions = self.positions.get(id(table))
+        if positions is None:
+            positions = {k: i for i, k in enumerate(table)}
+            self.positions[id(table)] = positions
+        node._pos = positions[key]
+        at = next((i for i, c in enumerate(base.children)
+                   if getattr(c, "_pos", len(positions)) > node._pos),
+                  len(base.children))
+        base.children.insert(at, node)
+
     @staticmethod
     def scope_of(node: Node) -> list[Local]:
         return [it.local for it in walk(node.all_items())
@@ -4299,12 +4353,14 @@ class Compiler:
                      with, or None.
 
         Returns:
-            The Criterion.
+            The Criterion; for an enumeration label that stands for more
+            than one raw value, terms holding for each of them.
 
         Raises:
             Unsupported: The operator doesn't fit the values, a value
-                         compared with another has an IncludeCondition, or
-                         the comparison is raw where it can't be.
+                         compared with another has an IncludeCondition,
+                         the comparison is raw where it can't be, or it
+                         orders a label of more than one raw value.
         """
         local, member, vt, pkey = self.value_ref(kind, ref, path, scope, where,
                                                  arg_key)
@@ -4337,8 +4393,17 @@ class Compiler:
             raise Unsupported(f"{where}: raw comparison on {vt.kind} parameter "
                               f"{pkey}")
         value = self.literal(vt, text, raw, where)
-        return Criterion(local, op, value, f"{pkey} {op} {text}", member,
-                         target)
+        ctext = f"{pkey} {op} {text}"
+        spans = ([(lab.value, lab.max_value) for lab in vt.labels
+                  if lab.label == text.strip()] if vt.kind == "enum" and not raw
+                 else [])
+        if spans and spans != [(value, value)]:
+            if op not in ("==", "!="):
+                raise Unsupported(f"{where}: {op} with label {text!r} of "
+                                  f"{pkey}, which stands for more than one raw "
+                                  "value")
+            return label_term(local, op, spans, ctext, member, target)
+        return Criterion(local, op, value, ctext, member, target)
 
     # -- commands --
 
@@ -4445,8 +4510,11 @@ class Compiler:
         Raises:
             Cycle: Its inheritance chain is a loop.
         """
-        if key in self.nodes:
-            n = self.nodes[key]
+        # Meta-commands are named apart from containers, which may have
+        # the same names.
+        nkey = ("meta-command",) + key
+        if nkey in self.nodes:
+            n = self.nodes[nkey]
             if getattr(n, "_building", False):
                 raise Cycle("meta-command inheritance loop through "
                             f"{qname(key)}")
@@ -4454,7 +4522,10 @@ class Compiler:
         path, mc = self.mcs[key]
         node = Node("tc", qname(key), mc.name, bool(mc.abstract))
         node._building = True
-        self.nodes[key] = node
+        # The argument assignments that hold for it, by argument key:
+        # (name, value), its own replacing its bases'.
+        node._assigned = {}
+        self.nodes[nkey] = node
         where = f"meta-command {node.key}"
         try:
             base = None
@@ -4467,22 +4538,7 @@ class Compiler:
                     raise Unsupported(f"base meta-command {base.key} is not "
                                       "supported")
                 node.base = base
-                al = mc.base_meta_command.argument_assignment_list
-                for asg in al.argument_assignment if al else []:
-                    if asg.argument_name not in scope:
-                        raise Unsupported(f"{where}: assignment to unknown "
-                                          f"argument {asg.argument_name!r}")
-                    akey = (f"{qname(scope[asg.argument_name][0])}#"
-                            f"{asg.argument_name}")
-                    local = next((lc for lc in reversed(self.scope_of(base))
-                                  if lc.key == akey), None)
-                    if local is None:
-                        continue  # the argument is not encoded in the packet
-                    value = self.literal(local.vtype, asg.argument_value, False,
-                                         where)
-                    node.criteria.append(Criterion(local, "==", value,
-                                                   f"{asg.argument_name} = "
-                                                   f"{asg.argument_value}"))
+                node._assigned = self.assigned(mc, scope, base._assigned, where)
             cc = mc.command_container
             if cc is not None:
                 node._edc = (cc, path)
@@ -4516,7 +4572,9 @@ class Compiler:
                                                            for t in terms)))
                 elif cc.base_container is not None:
                     owner = self.mc_containers[bc]
-                    if base is None or self.nodes.get(owner) is not base:
+                    if (base is None
+                            or self.nodes.get(("meta-command",)
+                                              + owner) is not base):
                         raise Unsupported(f"{where}: CommandContainer extends "
                                           f"{qname(bc)}, which is not the "
                                           "container of its BaseMetaCommand")
@@ -4547,6 +4605,8 @@ class Compiler:
                     # entries too.
                     node.items += self.tc_size_pad(cc, node.all_items(), 0,
                                                    where, values, path)
+            self.assignment_criteria(node, where)
+            self.place_assignments(node)
             self.check_rest(node, where)
             self.check_tail(node, where)
             check_aligned(node.all_items(), where)
@@ -4554,13 +4614,112 @@ class Compiler:
             if not node.abstract:
                 node.checks = self.node_checks(node, where)
             if base is not None:
-                base.children.append(node)
+                self.adopt(base, node, self.mcs, key)
         except Unsupported as e:
             node.error = str(e)
             node.base = None
         node._building = False
         self.order.append(node)
         return node
+
+    def assigned(self, mc, scope: dict, inherited: dict, where: str) -> dict:
+        """Gives the argument assignments that hold for a meta-command: its
+        BaseMetaCommand's ArgumentAssignments, each replacing an inherited
+        one to the same argument, as the Green Book's Table 4-20 says.
+
+        Args:
+            mc:        The XTCE MetaCommand.
+            scope:     Its arguments, as ``arg_scope`` gives them.
+            inherited: The assignments that hold for its base.
+            where:     What it is, for error messages.
+
+        Returns:
+            The assignments, by argument key: (name, value as written),
+            in the order first assigned.
+
+        Raises:
+            Unsupported: One assigns an argument that isn't visible.
+        """
+        out = dict(inherited)
+        bm = mc.base_meta_command
+        al = bm.argument_assignment_list if bm is not None else None
+        for asg in al.argument_assignment if al else []:
+            if asg.argument_name not in scope:
+                raise Unsupported(f"{where}: assignment to unknown argument "
+                                  f"{asg.argument_name!r}")
+            akey = (f"{qname(scope[asg.argument_name][0])}#{asg.argument_name}")
+            out[akey] = (asg.argument_name, asg.argument_value)
+        return out
+
+    def assignment_criteria(self, node: Node, where: str) -> None:
+        """Makes the criteria of a meta-command's argument assignments,
+        once its entries are compiled: on the value its bases encode, for
+        choosing it, and on the last value it encodes, for checking it.
+        An assignment to an argument it doesn't encode has none.
+
+        Args:
+            node:  The meta-command's node.
+            where: What it is, for error messages.
+
+        Raises:
+            Unsupported: A value assigned doesn't fit its argument's type.
+        """
+        before = self.scope_of(node.base) if node.base else []
+        after = self.scope_of(node)
+        node._before = {lc.key for lc in before}
+        node._rc = node.criteria
+        node._gate, node._own = {}, {}
+        for akey, (name, value) in node._assigned.items():
+            for scope, out in ((before, node._gate), (after, node._own)):
+                lc = next((lc for lc in reversed(scope) if lc.key == akey),
+                          None)
+                if lc is not None:
+                    out[akey] = Criterion(
+                        lc, "==", self.literal(lc.vtype, value, False, where),
+                        f"{name} = {value}")
+
+    @staticmethod
+    def shared_assignment(node: Node, akey: str) -> bool:
+        """Says whether an assignment holds alike for a meta-command and
+        every command derived from it.
+
+        Args:
+            node: The meta-command's node.
+            akey: The argument's key.
+
+        Returns:
+            Whether it does.
+        """
+        mine = node._assigned.get(akey)
+        return (mine is not None
+                and all(d._assigned.get(akey, (None, None))[1] == mine[1]
+                        for d in node.descendants()))
+
+    def place_assignments(self, node: Node) -> None:
+        """Places a meta-command's argument assignments among its criteria.
+
+        An assignment is checked by the first meta-command of the chain
+        whose bases encode the argument and for which it holds alike in
+        every command derived from it: among its criteria, which choose
+        it.  An assignment that no meta-command of the chain can check so,
+        because a derived command replaces it or the argument is encoded
+        later, is among the own_criteria of a concrete one that encodes
+        it, which check it once no derived command matches.
+
+        Args:
+            node: The meta-command's node.
+        """
+        gate, own = [], []
+        chain = node.chain()
+        for akey in node._assigned:
+            top = next((m for m in chain if akey in m._before
+                        and self.shared_assignment(m, akey)), None)
+            if top is node:
+                gate.append(node._gate[akey])
+            elif top is None and not node.abstract and akey in node._own:
+                own.append(node._own[akey])
+        node.criteria = gate + node._rc
+        node.own_criteria = own
 
     def tc_items(self, cc, scope: dict, path: Key, where: str, values: list,
                  start: int = 0, stack: tuple = ()) -> list[Item]:
@@ -4799,8 +4958,8 @@ class Compiler:
         except Unsupported:
             return None
 
-    def mc_include(self, key: Key, where: str, values: list,
-                   stack: tuple) -> list[Item]:
+    def mc_include(self, key: Key, where: str, values: list, stack: tuple,
+                   assign: bool = True) -> list[Item]:
         """Items for the CommandContainer of meta-command ``key``, which a
         command includes: those of the container it extends (its
         BaseMetaCommand's, included the same way, or another), then its
@@ -4814,6 +4973,9 @@ class Compiler:
             stack:  The keys of the containers being included (a
                     meta-command's as ``("meta-command",) + key``), to
                     find ones that include themselves.
+            assign: Whether the items check the argument assignments that
+                    hold for it; false for its BaseMetaCommand's, whose
+                    own may be replaced.
 
         Returns:
             The items, starting with a Mark and in a Transform if the
@@ -4871,26 +5033,10 @@ class Compiler:
                 raise Unsupported(f"{where}: the CommandContainer of "
                                   f"{qname(key)} extends {qname(bc)}, which is "
                                   "not the container of its BaseMetaCommand")
-            inner += self.mc_include(bkey, where, values, stack)
-            crit = []
-            al = mc.base_meta_command.argument_assignment_list
-            for asg in al.argument_assignment if al else []:
-                name = asg.argument_name
-                if name not in scope:
-                    raise Unsupported(f"{where}: assignment to unknown "
-                                      f"argument {name!r}")
-                akey = f"{qname(scope[name][0])}#{name}"
-                local = next((lc for lc in reversed(values[start:])
-                              if lc.key == akey), None)
-                if local is not None:
-                    value = self.literal(local.vtype, asg.argument_value, False,
-                                         where)
-                    crit.append(Criterion(local, "==", value,
-                                          f"{name} = {asg.argument_value}"))
-            if crit:
-                inner.append(Require(crit, qname(key),
-                                     " and ".join(c.text for c in crit),
-                                     fixes=True))
+            inner += self.mc_include(bkey, where, values, stack, False)
+        assigned = self.chain_assigned(key, where) if assign else {}
+        # Those to arguments its bases encode, then those to its own.
+        inner += self.assignment_require(assigned, values[start:], key, where)
         rc = (cc.base_container.restriction_criteria
               if cc.base_container is not None else None)
         if rc is not None:
@@ -4900,12 +5046,70 @@ class Compiler:
             terms = self.match(rc, path, values, where, arg_key)
             inner.append(Require(terms, qname(key),
                                  " and ".join(t.text for t in terms)))
+        mid = len(values)
         inner += self.tc_items(cc, scope, path, where, values, m, stack)
+        inner += self.assignment_require(assigned, values[mid:], key, where)
         return self.wrap_transform(cc,
                                    [Mark(m)] + inner
                                    + self.tc_size_pad(cc, inner, m, where,
                                                       values, path), m, where,
                                    path, qname(key), False)
+
+    def chain_assigned(self, key: Key, where: str) -> dict:
+        """Gives the argument assignments that hold for a meta-command,
+        through its BaseMetaCommands.
+
+        Args:
+            key:   The meta-command's key.
+            where: What includes it, for error messages.
+
+        Returns:
+            The assignments, as ``assigned`` gives them.
+
+        Raises:
+            Unsupported: One assigns an argument that isn't visible.
+            Cycle:       The inheritance chain is a loop.
+        """
+        scope = self.arg_scope(key)
+        path, mc = self.mcs[key]
+        inherited = {}
+        if mc.base_meta_command is not None:
+            inherited = self.chain_assigned(
+                self.resolve(mc.base_meta_command.meta_command_ref, path,
+                             self.mcs, "meta-command"), where)
+        return self.assigned(mc, scope, inherited, where)
+
+    def assignment_require(self, assigned: dict, values: list, key: Key,
+                           where: str) -> list[Item]:
+        """Checks the argument assignments of an included meta-command
+        whose arguments some values hold, and removes them from those
+        still to check.
+
+        Args:
+            assigned: The assignments still to check, as ``assigned``
+                      gives them.
+            values:   The values encoded since the last check.
+            key:      The meta-command's key.
+            where:    What includes it, for error messages.
+
+        Returns:
+            A Require that fixes them, or nothing if there are none.
+
+        Raises:
+            Unsupported: A value assigned doesn't fit its argument's type.
+        """
+        crit = []
+        for akey, (name, value) in list(assigned.items()):
+            lc = next((lc for lc in reversed(values) if lc.key == akey), None)
+            if lc is not None:
+                del assigned[akey]
+                crit.append(Criterion(lc, "==",
+                                      self.literal(lc.vtype, value, False,
+                                                   where), f"{name} = {value}"))
+        if not crit:
+            return []
+        return [Require(crit, qname(key), " and ".join(c.text for c in crit),
+                        fixes=True)]
 
     def arg_key_of(self, scope: dict, name: str, where: str) -> str:
         if name not in scope:
@@ -4990,6 +5194,10 @@ class Compiler:
             self.tm_node(key)
         for key in self.mcs:
             self.tc_node(key)
+        # Compiling a derived command may move its bases' assignments.
+        for n in self.order:
+            if n.kind == "tc" and not n.error:
+                self.place_assignments(n)
         for key in self.messages:
             self.msg_node(key)
         # A node whose base failed fails too.  Errors list the root causes
@@ -5808,6 +6016,97 @@ def bounded(vt: VType, b: DynSize, rng: tuple[int, int], cap: int) -> VType:
         b.max = min(units, cap // 8)
         enc = dataclasses.replace(e, bits=b.max * 8, dyn=b)
     return dataclasses.replace(vt, enc=enc)
+
+
+def both_bounds(r, what: str, where: str) -> None:
+    """Refuses a range with two minimums or two maximums, which XTCE says
+    "would not make sense".
+
+    Args:
+        r:     The XTCE range.
+        what:  What it is, for the message.
+        where: What has it, for the message.
+
+    Raises:
+        Unsupported: It has them.
+    """
+    for end in ("min", "max"):
+        if (getattr(r, f"{end}_inclusive", None) is not None
+                and getattr(r, f"{end}_exclusive", None) is not None):
+            raise Unsupported(f"{where}: {what} has both {end}Inclusive and "
+                              f"{end}Exclusive, which XTCE says would not make "
+                              "sense")
+
+
+def check_bounds(t, where: str) -> None:
+    """Refuses a type whose ValidRange, a range of its ValidRangeSet or a
+    range of one of its alarms has two minimums or two maximums.
+
+    Args:
+        t:     The XTCE type, with what it inherits.
+        where: What it is, for the message.
+
+    Raises:
+        Unsupported: One has them.
+    """
+    vr = getattr(t, "valid_range", None)
+    if vr is not None:
+        both_bounds(vr, "its ValidRange", where)
+    vs = getattr(t, "valid_range_set", None)
+    for i, r in enumerate(vs.valid_range if vs is not None else []):
+        both_bounds(r, f"range {i + 1} of its ValidRangeSet", where)
+    da = getattr(t, "default_alarm", None)
+    cl = getattr(t, "context_alarm_list", None)
+    owners = (([("its DefaultAlarm", da)] if da is not None else [])
+              + [(f"its ContextAlarm {i + 1}", ca)
+                 for i, ca in enumerate(cl.context_alarm if cl is not None
+                                        else [])])
+    for owner, a in owners:
+        for attr, tag in (("static_alarm_ranges", "StaticAlarmRanges"),
+                          ("change_alarm_ranges", "ChangeAlarmRanges"),
+                          ("change_per_second_alarm_ranges",
+                           "ChangePerSecondAlarmRanges")):
+            ranges = getattr(a, attr, None)
+            for name in LEVELS[1:] if ranges is not None else []:
+                r = getattr(ranges, f"{name}_range", None)
+                if r is not None:
+                    both_bounds(r,
+                                f"the {name.capitalize()}Range of {owner}'s "
+                                f"{tag}", where)
+        multi = getattr(a, "alarm_multi_ranges", None)
+        for i, r in enumerate(multi.range if multi is not None else []):
+            both_bounds(r, f"range {i + 1} of {owner}'s AlarmMultiRanges",
+                        where)
+
+
+def label_term(local: Local, op: str, spans: list, text: str, member: tuple,
+               target) -> Union[AnyOf, AllOf]:
+    """Compares a value with an enumeration label that stands for more
+    than one raw value: equal to it is equal to any of them, and unequal
+    to it is unequal to all of them.
+
+    Args:
+        local:  The value compared.
+        op:     ``==`` or ``!=``.
+        spans:  The (first, last) raw values of each of the label's
+                entries.
+        text:   The comparison as written.
+        member: The path to the part of the value compared.
+        target: The type of that part, or None for the whole value.
+
+    Returns:
+        The terms.
+    """
+    def crit(o: str, v: int) -> Criterion:
+        return Criterion(local, o, v, text, member, target)
+
+    if op == "==":
+        return AnyOf([crit("==", lo) if lo == hi
+                      else AllOf([crit(">=", lo), crit("<=", hi)], text)
+                      for lo, hi in spans], text)
+    return AllOf([crit("!=", lo) if lo == hi
+                  else AnyOf([crit("<", lo), crit(">", hi)], text)
+                  for lo, hi in spans], text)
 
 
 def range_bands(ranges, unit: float) -> list[Band]:

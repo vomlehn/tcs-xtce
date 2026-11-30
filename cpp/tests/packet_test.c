@@ -1125,6 +1125,31 @@ int main(void) {
                 CHECK(xtce_pk_read_spp(&r, 13, "f", &v) == 0 && v == 0x2301);
         }
 
+        /* A fixed-size string with neither a terminator nor a size tag is
+         * the whole field, zeros too; a shorter one is followed by zeros,
+         * as Yamcs writes it. */
+        {
+                static const uint8_t data[4] = {0x41, 0x42, 0x00, 0x43};
+                xtce_pk_string_spec spec = {true, 32, 32, false,
+                                            NULL, 0,  0,  XTCE_PK_UTF8};
+                char out[8];
+                size_t n;
+                uint8_t o[4];
+                xtce_pk_reader r = xtce_pk_reader_init(data, 4, &err);
+                xtce_pk_writer w = xtce_pk_writer_init(o, sizeof o, &err);
+                CHECK(xtce_pk_read_string(&r, &spec, "f", out, sizeof out,
+                                          &n) == 0 &&
+                      n == 4 && memcmp(out, data, 4) == 0);
+                CHECK(xtce_pk_write_string(&w, &spec, out, 4, "f") == 0 &&
+                      w.len == 4 && memcmp(o, data, 4) == 0);
+                w = xtce_pk_writer_init(o, sizeof o, &err);
+                CHECK(xtce_pk_write_string(&w, &spec, "AB", 2, "f") == 0 &&
+                      w.len == 4 && memcmp(o, "AB\0\0", 4) == 0);
+                w = xtce_pk_writer_init(o, sizeof o, &err);
+                CHECK(xtce_pk_write_string(&w, &spec, "ABCDE", 5, "f") ==
+                      XTCE_PK_TOO_LONG);
+        }
+
         if (failures) return EXIT_FAILURE;
         printf("packet_test: all checks passed\n");
         return EXIT_SUCCESS;

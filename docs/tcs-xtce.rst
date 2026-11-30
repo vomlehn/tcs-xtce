@@ -1394,7 +1394,12 @@ doesn't list survive decoding and re-encoding:
   even when it isn't listed.
 
 A range entry (``maxValue``) gives one label to all values in the range.
-The constant uses the range's first value.
+The constant uses the range's first value. A label may also be given
+by several entries. A comparison with a label, in any criterion, holds
+for every raw value the label stands for, and an ``EnumerationAlarm``
+on a label covers all of them. Ordering such a label (``<``, ``>=``,
+...) is not supported, as XTCE doesn't say how labels order; a label
+of one value orders by it.
 
 On an integer encoding of more than 64 bits, an enumeration holds the
 type a wide integer of that encoding would have instead of the 64-bit
@@ -1489,7 +1494,8 @@ writes as much as fits in ``cap`` bytes, NUL included.
 Decoding a single container (``Housekeeping::decode``) decodes its whole
 inheritance chain and checks every restriction criterion along it.
 Decoding a kind reads the root's entries, then tries each child in
-document order and takes the first whose criteria match. It repeats
+document order and takes the first whose criteria match; the messages
+of a container are tried after the containers derived from it. It repeats
 this down the tree and returns the deepest match. If the deepest match
 is abstract, decoding fails with ``NoMatch``.
 
@@ -2157,9 +2163,11 @@ Calibrators
    (default true); decoding fails with ``OutOfRange`` if it doesn't fit.
    Rounding means a value may not survive encoding: in the demo,
    ``RecordCount`` is ``-4 + raw / 2``, so 1 encodes as raw 10 but raw 9
-   decodes as 1 too. The type's ``ValidRange`` applies to the calibrated
-   value; with ``validRangeAppliesToCalibrated="false"`` it is ignored. A
-   size or count taken from it is bounded through the calibrator.
+   decodes as 1 too. The type's ``ValidRange`` (an argument type's
+   ``ValidRangeSet``) applies to the calibrated value; with
+   ``validRangeAppliesToCalibrated="false"``, on the range or on the set,
+   it is ignored. A size or count taken from it is bounded through the
+   calibrator.
 
    Encoding an integer or a float outside its type's ``ValidRange``, or an
    argument outside every range of its ``ValidRangeSet``, fails with
@@ -2188,8 +2196,19 @@ Strings
    encoding for a character the character set can't hold. The supported
    layouts are:
 
-   * a fixed size (``SizeInBits/Fixed``) ending at the termination
-     character (``00`` by default) or at the end of the field;
+   * a fixed size (``SizeInBits/Fixed``) with a ``TerminationChar``,
+     ending at it or at the end of the field (an empty
+     ``TerminationChar`` is ``00``, the schema's default);
+   * a fixed size with neither a ``TerminationChar`` nor a
+     ``LeadingSize``, which, as the Green Book (4.3.2.2.5.5.4) says, is
+     the size of the string itself: decoding keeps every byte of the
+     field, zeros too. XTCE doesn't say how a shorter string is
+     encoded, so encoding does as Yamcs does: the string, then zeros
+     to the end of the field, which decoding then keeps; a longer one
+     fails with ``TooLong``. ``--resolve-open fixed-string:zero`` ends
+     such a string at its first zero byte instead (see `Resolving open
+     issues: --resolve-open`_). A boolean's two strings must fill the
+     field, since decoding must give one of them back;
    * a fixed size with a leading size tag;
    * a variable size (``Variable``) with a termination character;
    * a variable size with a leading size tag;
@@ -2200,8 +2219,8 @@ Strings
    termination character may be several bytes (``0D0A``, say), found
    only where a code unit starts; it must be a whole number of code
    units, and ``00`` stands for a zero code unit, so it is ``0000`` in
-   UTF-16. When encoding, fixed fields are padded with the terminator and
-   then zeros.
+   UTF-16. When encoding, fixed fields with a terminator are padded with
+   it and then zeros.
 
    A string type may also have a ``BinaryDataEncoding`` (fixed, or with a
    size another field gives). The field then holds the string's UTF-8
@@ -2455,6 +2474,15 @@ Commands
    its size has its most significant unnecessary bits dropped, so ``A5``
    in 4 bits is ``5``), with ``IncludeCondition`` as in telemetry. Argument assignments act like ``==`` restriction criteria:
    they fix the value when encoding and select the command when decoding.
+   An assignment holds for the commands derived from the one that makes
+   it, unless one of them assigns the same argument: as the Green Book's
+   Table 4-20 says, the derived command's assignment then replaces it.
+   An assignment applies wherever its argument is encoded, in a base
+   meta-command's container, the command's own or a derived command's.
+   Decoding checks it once the argument is read; one that a derived
+   command replaces, or whose argument the command's own container
+   encodes, is checked once no command derived from it matches, and
+   decoding fails with ``NoMatch`` when it doesn't hold.
    The ``RestrictionCriteria`` of a ``CommandContainer``'s
    ``BaseContainer`` (which XTCE gives on parameters in the command) act
    the same way. The demo's ``Arm`` has an optional argument and a
@@ -2478,7 +2506,8 @@ Commands
    after those of the container it extends (its ``BaseMetaCommand``'s,
    included the same way, or a container of a ``CommandContainerSet``),
    and its ``BaseContainer``'s ``RestrictionCriteria`` are checked. Its
-   argument assignments fix what they assign, as a command's own do,
+   argument assignments, and those of its base meta-commands that it
+   doesn't replace, fix what they assign, as a command's own do,
    except in an included container with an ``IncludeCondition``, where
    they are checked instead: decoding and encoding fail with
    ``Mismatch`` when they don't hold. The demo's ``SetLimits`` includes
@@ -2581,7 +2610,10 @@ Alarms
      ``timeUnits``): with ``rangeForm="outside"`` (the default) a value
      outside a level's range raises that level, so the ranges nest, watch
      innermost; with ``"inside"``, a value inside it does. A missing bound
-     is infinite, and a NaN is outside every range.
+     is infinite, and a NaN is outside every range. A range, here or in
+     a ``ValidRange``, with both ``minInclusive`` and ``minExclusive``
+     (or both maximums) is not supported, as XTCE says two would "not
+     make sense": the message names the range.
    * ``AlarmMultiRanges``: each ``Range`` raises its own ``level``, by its
      own ``rangeForm``.
    * ``EnumerationAlarmList``: the level of the value's label, else
@@ -3254,6 +3286,18 @@ The issues, each with its resolutions, the default first:
        leave and the bits after the last entry in its byte are zero, as
        CCSDS's spare bits are. Data a transform algorithm makes is not
        checked.
+   * - ``fixed-string``
+     - ``field``
+     - A fixed-size string with neither a ``TerminationChar`` nor a
+       ``LeadingSize`` is its whole field, zeros too, as the Element
+       Description (4.3.2.2.5.5.4) says, as Yamcs and space_packet_parser
+       read it; a shorter string is written followed by zeros, as Yamcs
+       writes it.
+   * -
+     - ``zero``
+     - It ends at its first zero byte, as the schema's default
+       ``TerminationChar``, ``00``, would make it, and a shorter string
+       is written followed by a zero: tcs-xtce's reading before 0.8.0.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when

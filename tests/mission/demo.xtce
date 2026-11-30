@@ -97,6 +97,7 @@
             <Fixed>
               <FixedValue>64</FixedValue>
             </Fixed>
+            <TerminationChar>00</TerminationChar>
           </SizeInBits>
         </StringDataEncoding>
       </StringParameterType>
@@ -548,11 +549,12 @@
           </Variable>
         </StringDataEncoding>
       </StringParameterType>
-      <!-- The default terminator, 00, is a zero code unit of UTF-16. -->
+      <!-- A terminator of one zero byte is a zero code unit of UTF-16. -->
       <StringParameterType name="Utf16LeName">
         <StringDataEncoding encoding="UTF-16LE">
           <SizeInBits>
             <Fixed><FixedValue>64</FixedValue></Fixed>
+            <TerminationChar>00</TerminationChar>
           </SizeInBits>
         </StringDataEncoding>
       </StringParameterType>
@@ -763,7 +765,8 @@
       <AbsoluteTimeParameterType name="IsoTimeType">
         <Encoding>
           <StringDataEncoding encoding="US-ASCII">
-            <SizeInBits><Fixed><FixedValue>160</FixedValue></Fixed></SizeInBits>
+            <SizeInBits><Fixed><FixedValue>160</FixedValue></Fixed>
+              <TerminationChar>00</TerminationChar></SizeInBits>
           </StringDataEncoding>
         </Encoding>
         <ReferenceTime><Epoch>1958-01-01T00:00:00Z</Epoch></ReferenceTime>
@@ -854,6 +857,7 @@
         <StringDataEncoding bitOrder="leastSignificantBitFirst">
           <SizeInBits>
             <Fixed><FixedValue>16</FixedValue></Fixed>
+            <TerminationChar>00</TerminationChar>
           </SizeInBits>
         </StringDataEncoding>
       </StringParameterType>

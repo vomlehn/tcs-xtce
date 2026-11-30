@@ -219,6 +219,20 @@ def string_spec(vt: VType) -> tuple:
     return e.fixed_bits, e.max_bits, e.terminator, e.size_tag_bits or 0
 
 
+def whole_field(e: StringEnc) -> bool:
+    """Says whether a string encoding is a fixed size with neither a
+    terminator nor a size tag, so that the string is the whole field.
+
+    Args:
+        e: The encoding.
+
+    Returns:
+        Whether it is.
+    """
+    return (e.fixed_bits is not None and e.dyn is None and e.terminator is None
+            and e.size_tag_bits is None)
+
+
 def wire_region(vt: VType) -> int:
     """The most bytes a string field occupies on the wire."""
     fixed, mx, _, _ = string_spec(vt)
@@ -248,7 +262,7 @@ def wire_cap(vt: VType) -> int:
     fixed, mx, term, tag = string_spec(vt)
     if vt.enc.dyn is not None:
         fixed = mx  # it occupies at most max_bits, like a fixed size
-    if fixed is not None and term is not None:
+    if fixed is not None and (term is not None or whole_field(vt.enc)):
         return fixed // 8
     if fixed is not None:
         return max(min((fixed - tag) // 8, (1 << tag) - 1), 0)
@@ -625,7 +639,7 @@ def doc_header(lang: str, summary: str, params: list[tuple[str, str]] = (),
 __all__ = ["Criterion", "FloatEnc", "IntEnc", "Polynomial", "Spline",
            "StringEnc", "criteria_by_node", "field_range", "size_args",
            "stream_fn", "header_lines", "flt", "int_enc", "invertible", "le",
-           "raw_is_int", "str_cap", "string_spec", "values", "wire_cap",
-           "wire_region", "code_unit", "encode_text", "find_unit", "fast_order",
-           "Ref", "MATH_OPS", "c_op", "leaf_calibrators", "math_value",
-           "doc_header"]
+           "raw_is_int", "str_cap", "string_spec", "values", "whole_field",
+           "wire_cap", "wire_region", "code_unit", "encode_text", "find_unit",
+           "fast_order", "Ref", "MATH_OPS", "c_op", "leaf_calibrators",
+           "math_value", "doc_header"]

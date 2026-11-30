@@ -149,6 +149,23 @@ pub fn find_unit(b: &[u8], term: &[u8], unit: usize) -> Option<usize> {
         .find(|&i| i % unit == 0 && b[i..].starts_with(term))
 }
 
+/// Says whether a string encoding is a fixed size with neither a
+/// terminator nor a size tag, so that the string is the whole field.
+///
+/// # Arguments
+///
+/// * `e` - The encoding.
+///
+/// # Returns
+///
+/// Whether it is.
+pub fn whole_field(e: &StringEnc) -> bool {
+    e.fixed_bits.is_some()
+        && e.dyn_.is_none()
+        && e.terminator.is_none()
+        && e.size_tag_bits.is_none()
+}
+
 /// Says how much content a string field can hold on the wire.
 ///
 /// # Arguments
@@ -160,6 +177,11 @@ pub fn find_unit(b: &[u8], term: &[u8], unit: usize) -> Option<usize> {
 ///
 /// The most bytes of content, in its charset, that the field can hold.
 pub fn wire_cap(vt: &VType) -> i64 {
+    if let Encoding::String(e) = &vt.enc {
+        if whole_field(e) {
+            return e.fixed_bits.unwrap_or(0).div_euclid(8);
+        }
+    }
     let e: &StringEnc = match &vt.enc {
         Encoding::Binary(b) => return b.bits / 8,
         Encoding::String(s) => s,

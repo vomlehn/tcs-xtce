@@ -4796,8 +4796,9 @@ const WINDOWS_1252: [u16; 32] = [
     0x0178,
 ];
 
-/// Layout of a string field.  Exactly one of `terminator` and `size_tag_bits`
-/// is set.
+/// Layout of a string field.  At most one of `terminator` and
+/// `size_tag_bits` is set; a fixed size with neither (`size_tag_bits` 0) is
+/// the string's own: all of its bytes, zeros too.
 #[derive(Debug, Clone, Copy)]
 pub struct StringSpec<'a> {
     /// Bits the field always occupies, or `None` for variable-size strings.
@@ -4973,6 +4974,10 @@ fn read_wire<S: ByteSink>(
             if let Some(i) = find_unit(b.bytes(), term, unit) {
                 b.truncate(i);
             }
+        }
+        (Some(bits), None) if spec.size_tag_bits == 0 => {
+            // Neither a terminator nor a size tag: the whole field.
+            r.bytes_into(bits / 8, b, field)?;
         }
         (Some(bits), None) => {
             let n = r.tag(spec.size_tag_bits, field)?;
@@ -5283,7 +5288,9 @@ fn contains_term(cs: Charset, s: &str, term: &[u8]) -> Result<bool> {
 ///
 /// `InvalidString` if the character set can't hold a character of `s`
 /// or `s` contains the terminator, and `TooLong` if it does not fit in
-/// the field or its size tag.
+/// the field or its size tag.  A fixed size with neither a terminator nor
+/// a size tag is the whole field: a shorter string is followed by zeros,
+/// as Yamcs writes it.
 pub fn write_string(
     w: &mut BitWriter<'_>,
     spec: &StringSpec,
@@ -5294,6 +5301,16 @@ pub fn write_string(
     let len = wire_bytes(cs, s, |_| {}, field)?;
     let tag = spec.size_tag_bits as usize;
     match spec.terminator {
+        None if tag == 0 && spec.fixed_bits.is_some() => {
+            // Neither a terminator nor a size tag: the string is the
+            // whole field.
+            let room = spec.fixed_bits.unwrap_or(0) / 8;
+            if len > room {
+                return Err(PacketError::TooLong { field });
+            }
+            write_wire(w, cs, s);
+            w.zeros((room - len) * 8);
+        }
         Some(term) => {
             if contains_term(cs, s, term).unwrap_or(true) {
                 return Err(PacketError::InvalidString { field });
