@@ -475,6 +475,10 @@ pub fn walk_members(
 /// * `key`      - The qualified name of the parameter or argument.
 /// * `instance` - The instance, 0 or less.
 /// * `where_`   - What refers to it, for error messages.
+/// * `res`      - The resolutions of what XTCE leaves open: with
+///                `instance-zero:first`, 0 is the first in the packet, as
+///                the schema says, not the last, as the Element
+///                Description (3.4.4) says.
 ///
 /// # Returns
 ///
@@ -488,6 +492,7 @@ pub fn instance_of(
     key: &str,
     instance: i64,
     where_: &str,
+    res: &crate::resolve::Resolutions,
 ) -> Result<Option<Shared<Local>>> {
     if instance > 0 {
         return unsupported(format!(
@@ -506,6 +511,9 @@ pub fn instance_of(
              {n} time{} before it",
             if n > 1 { "s" } else { "" }
         ));
+    }
+    if instance == 0 && res.get("instance-zero") == "first" {
+        return Ok(Some(found[found.len() - 1].clone()));
     }
     Ok(Some(found[(-instance) as usize].clone()))
 }
@@ -1589,7 +1597,9 @@ impl Compiler<'_> {
             let (k, m) = self.param_ref(&r.name, path)?;
             (qname(&k), m)
         };
-        let Some(local) = instance_of(scope, &pkey, r.instance, where_)? else {
+        let Some(local) =
+            instance_of(scope, &pkey, r.instance, where_, &self.resolve)?
+        else {
             return unsupported(format!(
                 "{where_}: criterion on {pkey}, which is not decoded before it"
             ));

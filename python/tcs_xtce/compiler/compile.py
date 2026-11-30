@@ -1161,7 +1161,7 @@ class Compiler:
         multi = getattr(a, "alarm_multi_ranges", None)
         for r in multi.range if multi is not None else []:
             level = LEVELS.index(r.level.value) if r.level else 0
-            inside = r.range_form is not None and r.range_form.value == "inside"
+            inside = inside_form(r.range_form, self.resolutions)
             d.bands.append(band(r, level, inside, 1.0, self.resolutions))
         if getattr(a, "default_alarm_level", None) is not None:
             d.default = LEVELS.index(a.default_alarm_level.value)
@@ -2651,6 +2651,21 @@ class Compiler:
             raise Unsupported(f"{where}: RepeatEntry on a value that takes the "
                               "rest of the packet")
         count = self.int_value(rp.count, path, "RepeatEntry Count", where)
+        if self.resolutions["repeat-count"] == "green-book":
+            # "the original entry + (the original entry x repeat count)"
+            # (Element Description, 5.3.3).
+            if isinstance(count, int):
+                if count < 0:
+                    raise Unsupported(f"{where}: RepeatEntry Count {count} is "
+                                      "negative")
+                count += 1
+            elif count.table is not None:
+                raise Unsupported(f"{where}: a RepeatEntry Count from a "
+                                  "DiscreteLookupList, with "
+                                  "repeat-count:green-book")
+            else:
+                count = dataclasses.replace(count,
+                                            intercept=count.intercept + 1)
         gap = 0
         if rp.offset is not None:
             gap = self.int_value(rp.offset, path, "RepeatEntry Offset", where)
@@ -2907,7 +2922,7 @@ class Compiler:
                               f"{d.name!r}")
         else:
             key = name = d.key
-        ref = instance_of(scope, key, d.instance, where)
+        ref = instance_of(scope, key, d.instance, where, self.resolutions)
         if ref is None:
             raise Unsupported(f"{where}: size or count from {name}, which is "
                               "not decoded before it")
@@ -4662,7 +4677,7 @@ class Compiler:
             pkey, members = self.param_ref(ref.parameter_ref, path)
             pkey = qname(pkey)
         local = instance_of(scope, pkey, getattr(ref, "instance", None) or 0,
-                            where)
+                            where, self.resolutions)
         if local is None:
             raise Unsupported(f"{where}: criterion on {pkey}, which is not "
                               "decoded before it")
@@ -6905,6 +6920,23 @@ def label_term(local: Local, op: str, spans: list, text: str, member: tuple,
                   for lo, hi in spans], text)
 
 
+def inside_form(form, res: Resolutions) -> bool:
+    """Tells whether a range is of the inside form: as its ``rangeForm``
+    says, or, without one, as ``range-form`` chooses (outside, the
+    schema's default, or inside, the Element Description's).
+
+    Args:
+        form: The range's rangeForm, or None.
+        res:  The resolutions of what XTCE leaves open.
+
+    Returns:
+        Whether a value inside the range is in alarm.
+    """
+    if form is None:
+        return res["range-form"] == "inside"
+    return form.value == "inside"
+
+
 def range_bands(ranges, unit: float, res: Resolutions) -> list[Band]:
     """Converts an AlarmRanges to Bands.
 
@@ -6916,8 +6948,7 @@ def range_bands(ranges, unit: float, res: Resolutions) -> list[Band]:
     Returns:
         A Band for each level it gives a range for.
     """
-    inside = (ranges.range_form is not None
-              and ranges.range_form.value == "inside")
+    inside = inside_form(ranges.range_form, res)
     return [band(r, level, inside, unit, res)
             for level, name in enumerate(LEVELS)
             if (r := getattr(ranges, f"{name}_range", None)) is not None]
@@ -6988,18 +7019,21 @@ def int_band(b: Band, vt: VType) -> Band:
     return Band(b.level, lo, True, hi, True, b.inside)
 
 
-def instance_of(scope: list, key: str, instance: int,
-                where: str) -> Optional[Local]:
+def instance_of(scope: list, key: str, instance: int, where: str,
+                res: Resolutions) -> Optional[Local]:
     """The value ``key`` of ``scope`` that a ParameterInstanceRef's
-    ``instance`` names: 0 is the one decoded last, -1 the one before it,
-    and so on, within the packet.  Positive instances are values yet to
-    come, and so are other packets' values: they aren't supported.
+    ``instance`` names: 0 is the one decoded last, as the Element
+    Description says (3.4.4), or, with ``instance-zero:first``, the first
+    in the packet, as the schema says; -1 is the one before the last, and
+    so on, within the packet.  Positive instances are values yet to come,
+    and so are other packets' values: they aren't supported.
 
     Args:
         scope:    The values decoded so far.
         key:      The qualified name of the parameter or argument.
         instance: The instance, 0 or less.
         where:    What refers to it, for error messages.
+        res:      The resolutions of what XTCE leaves open.
 
     Returns:
         The Local, or None if ``scope`` holds no value of ``key``.
@@ -7017,6 +7051,8 @@ def instance_of(scope: list, key: str, instance: int,
         raise Unsupported(f"{where}: instance {instance} of {key}, which the "
                           f"packet holds {len(found)} "
                           f"time{'s' if len(found) > 1 else ''} before it")
+    if instance == 0 and res["instance-zero"] == "first":
+        return found[-1]
     return found[-instance]
 
 

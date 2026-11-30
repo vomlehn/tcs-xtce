@@ -411,3 +411,107 @@ fn names_and_paths() {
         .contains("unresolved parameter reference 'Sat/X'"));
     assert_eq!(refusal(&nested("Sat/X"), "name-path:yamcs"), "");
 }
+
+/// An 8-bit unsigned parameter type, U8.
+const U8: &str = r#"<IntegerParameterType name="U8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>"#;
+
+/// Decodes a packet of P and encodes it again.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `data` - The packet, perhaps with bytes after it.
+///
+/// # Returns
+///
+/// The bytes encoding gives.
+fn again(m: &Mission, data: &[u8]) -> Vec<u8> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, data, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let mut out = Buffer::with_capacity(64);
+    m.pack(p, &store, &mut out).unwrap().to_vec()
+}
+
+#[test]
+fn repeat_counts() {
+    // XTCE 1.3: a Count of 2 is two entries; the Element Description
+    // (5.3.3): the entry and two repeats, three.
+    let doc = |count: &str| {
+        container(
+            U8,
+            r#"<Parameter name="N" parameterTypeRef="U8"/>
+               <Parameter name="X" parameterTypeRef="U8"/>"#,
+            &format!(
+                r#"<ParameterRefEntry parameterRef="N"/>
+                   <ParameterRefEntry parameterRef="X"><RepeatEntry>
+                   <Count>{count}</Count></RepeatEntry></ParameterRefEntry>"#
+            ),
+        )
+    };
+    let fixed = doc("<FixedValue>2</FixedValue>");
+    let data = [1, 2, 3, 4];
+    assert_eq!(again(&read(&fixed, ""), &data), [1, 2, 3]);
+    let gb = read(&fixed, "repeat-count:green-book");
+    assert_eq!(again(&gb, &data), [1, 2, 3, 4]);
+    let dynamic =
+        doc(r#"<DynamicValue><ParameterInstanceRef parameterRef="N"/>
+           </DynamicValue>"#);
+    assert_eq!(again(&read(&dynamic, ""), &[2, 7, 8, 9]), [2, 7, 8]);
+    let gb = read(&dynamic, "repeat-count:green-book");
+    assert_eq!(again(&gb, &[2, 7, 8, 9]), [2, 7, 8, 9]);
+    // A Count of 0 isn't positive, or is no RepeatEntry.
+    let zero = doc("<FixedValue>0</FixedValue>");
+    assert!(refusal(&zero, "").contains("is not positive"));
+    let gb = read(&zero, "repeat-count:green-book");
+    assert_eq!(again(&gb, &[1, 2, 3]), [1, 2]);
+}
+
+#[test]
+fn the_default_range_form() {
+    // Outside, the schema's default, or inside, the Element
+    // Description's.
+    let doc = container(
+        &U8.replace(
+            "</IntegerParameterType>",
+            r#"<DefaultAlarm><StaticAlarmRanges>
+                 <WarningRange minInclusive="0" maxInclusive="10"/>
+               </StaticAlarmRanges></DefaultAlarm></IntegerParameterType>"#,
+        ),
+        r#"<Parameter name="X" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+    );
+    let outside = read(&doc, "");
+    let inside = read(&doc, "range-form:inside");
+    assert_eq!(level(&outside, &[5]), "Some(Normal)");
+    assert_eq!(level(&outside, &[20]), "Some(Warning)");
+    assert_eq!(level(&inside, &[5]), "Some(Warning)");
+    assert_eq!(level(&inside, &[20]), "Some(Normal)");
+}
+
+#[test]
+fn instance_zero() {
+    // N twice, then D of N bytes: the last N, as the Element Description
+    // (3.4.4) says, or the first, as the schema says.
+    let doc = container(
+        &format!(
+            r#"{U8}<BinaryParameterType name="B"><BinaryDataEncoding>
+               <SizeInBits><DynamicValue>
+                 <ParameterInstanceRef parameterRef="N"/>
+                 <LinearAdjustment slope="8"/></DynamicValue></SizeInBits>
+               </BinaryDataEncoding></BinaryParameterType>"#
+        ),
+        r#"<Parameter name="N" parameterTypeRef="U8"/>
+           <Parameter name="D" parameterTypeRef="B"/>"#,
+        r#"<ParameterRefEntry parameterRef="N"/>
+           <ParameterRefEntry parameterRef="N"/>
+           <ParameterRefEntry parameterRef="D"/>"#,
+    );
+    let data = [1, 2, 0xaa, 0xbb];
+    assert_eq!(again(&read(&doc, ""), &data), data);
+    let first = read(&doc, "instance-zero:first");
+    assert_eq!(again(&first, &data), [1, 2, 0xaa]);
+}

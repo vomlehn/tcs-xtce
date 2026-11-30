@@ -445,8 +445,30 @@ impl Compiler<'_> {
                  packet"
             ));
         }
-        let count =
+        let mut count =
             self.int_value(rp.count, path, "RepeatEntry Count", where_)?;
+        if self.resolve.get("repeat-count") == "green-book" {
+            // "the original entry + (the original entry x repeat count)"
+            // (Element Description, 5.3.3).
+            count = match count {
+                IntValue::Int(c) if c < 0 => {
+                    return unsupported(format!(
+                        "{where_}: RepeatEntry Count {c} is negative"
+                    ))
+                }
+                IntValue::Int(c) => IntValue::Int(c + 1),
+                IntValue::Dyn(d) if d.table.is_some() => {
+                    return unsupported(format!(
+                        "{where_}: a RepeatEntry Count from a \
+                         DiscreteLookupList, with repeat-count:green-book"
+                    ))
+                }
+                IntValue::Dyn(d) => IntValue::Dyn(DynSize {
+                    intercept: d.intercept + 1.0,
+                    ..d
+                }),
+            };
+        }
         let mut gap = Count::Int(0);
         if let Some(o) = rp.offset {
             gap = match self.int_value(o, path, "RepeatEntry Offset", where_)? {
@@ -994,7 +1016,9 @@ impl Compiler<'_> {
                 repr(&d.name)
             ));
         };
-        let Some(r) = instance_of(scope, &key, d.instance, where_)? else {
+        let Some(r) =
+            instance_of(scope, &key, d.instance, where_, &self.resolve)?
+        else {
             return unsupported(format!(
                 "{where_}: size or count from {name}, which is not decoded \
                  before it"

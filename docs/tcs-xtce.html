@@ -2466,7 +2466,11 @@ field gives. On a command's <tt class="docutils literal">FixedValueEntry</tt> th
 <tt class="docutils literal">Offset</tt> must be fixed. XTCE says the count &quot;must be positive&quot;, so a
 count of 0 that another value gives fails decoding and encoding with
 <tt class="docutils literal">BadSize</tt>, as does encoding an empty list for a count computed from
-it.</dd>
+it. A <tt class="docutils literal">Count</tt> is the number of entries, as XTCE 1.3 has it (&quot;A
+Count of 1 indicates no repetition&quot;); <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">repeat-count:green-book</span></tt> reads it as the Element Description does,
+the number of repeats after the first, so 1 is two entries and 0 is
+one (contradictory 9).</dd>
 <dt>Sizes and counts from other fields</dt>
 <dd><tt class="docutils literal">DynamicValue</tt> with <tt class="docutils literal">ParameterInstanceRef</tt> (instance 0) or, in
 argument types, <tt class="docutils literal">ArgumentInstanceRef</tt>, and an optional
@@ -3534,7 +3538,12 @@ calibrator) names the value of a parameter decoded last before it, its
 value decoded before that one, in the same packet. A packet that
 doesn't hold the value that many times before the reference, or a
 positive <tt class="docutils literal">instance</tt> (a value yet to come), is not supported, since
-that value would come from another packet. The demo's <tt class="docutils literal">History</tt>
+that value would come from another packet. Instance 0 is the last
+value decoded, as the Element Description says (3.4.4: &quot;An instance of
+zero means the last decommutated value&quot;); <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">instance-zero:first</span></tt> makes it the first in the packet, as the schema
+says (&quot;the first value in a container&quot;; contradictory 11). The demo's
+<tt class="docutils literal">History</tt>
 holds <tt class="docutils literal">HistVal</tt> twice, and the first decides whether <tt class="docutils literal">HistPrev</tt> is
 there and gives <tt class="docutils literal">HistData</tt>'s size.</dd>
 <dt>Initial values</dt>
@@ -3765,6 +3774,20 @@ and of <tt class="docutils literal">sizeInBits</tt>, <tt class="docutils literal
 value even if it specifies a different value.&quot; tcs-xtce follows the
 Element Description, which alone says what happens to elements, and
 warns of what a type gives that it can't change.</li>
+<li><tt class="docutils literal">RepeatEntry</tt> <strong>Count.</strong> XTCE 1.3: &quot;A Count of 1 indicates no
+repetition&quot;, and it &quot;must be positive&quot;. The Element Description
+(4.3.4.8.10.3.2): &quot;If the count is one, the entry repeats one time,
+resulting in two entries&quot;, and (5.3.3) &quot;A RepeatEntry of '0' is the
+same as an entry without RepeatEntry&quot;. tcs-xtce follows the schema, as
+Yamcs does.</li>
+<li><strong>The default</strong> <tt class="docutils literal">rangeForm</tt>. The schema's default is <tt class="docutils literal">outside</tt>;
+the Element Description (4.3.2.3.7.6, 4.3.2.3.8.1) calls <tt class="docutils literal">inside</tt>
+&quot;the default&quot;. tcs-xtce follows the schema; Yamcs ignores
+<tt class="docutils literal">rangeForm</tt>, so its ranges are all outside.</li>
+<li><tt class="docutils literal"><span class="pre">instance=&quot;0&quot;</span></tt>. The schema: &quot;a 0 value for count means use the
+current value of the parameter or the first value in a container&quot;.
+The Element Description (3.4.4): &quot;An instance of zero means the last
+decommutated value of the named Parameter&quot;. tcs-xtce takes the last.</li>
 </ol>
 </div>
 <div class="section" id="resolving-open-issues-resolve-open">
@@ -3969,6 +3992,33 @@ enclosing one, as the Element Description says (contradictory 7).</td>
 <td><tt class="docutils literal">local</tt></td>
 <td>It is looked up in its SpaceSystem alone, as the schema says.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">repeat-count</span></tt></td>
+<td><tt class="docutils literal">xtce</tt></td>
+<td>A <tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt> is the number of entries
+(contradictory 9).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td>It is the number of repeats after the first, so 0 is one entry.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">range-form</span></tt></td>
+<td><tt class="docutils literal">outside</tt></td>
+<td>An alarm range without a <tt class="docutils literal">rangeForm</tt> is of the outside form, as
+the schema has it (contradictory 10).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">inside</tt></td>
+<td>It is of the inside form, as the Element Description has it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">instance-zero</span></tt></td>
+<td><tt class="docutils literal">last</tt></td>
+<td>A <tt class="docutils literal">ParameterInstanceRef</tt>'s instance 0 is the value decoded last
+(contradictory 11).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">first</tt></td>
+<td>It is the first in the packet, as the schema has it.</td>
+</tr>
 <tr><td><tt class="docutils literal">overlap</tt></td>
 <td><tt class="docutils literal">overwrite</tt></td>
 <td>An entry placed back over bits already placed overwrites them when
@@ -4068,6 +4118,9 @@ processed.</li>
 round it up to whole octets are zero; it isn't padded to a container's
 <tt class="docutils literal">SizeInBits</tt>.</li>
 <li><tt class="docutils literal">RelativeTimeParameterType</tt> is skipped.</li>
+<li>A <tt class="docutils literal">ParameterInstanceRef</tt>'s instance 0 is the first value in the
+packet in a <tt class="docutils literal">DynamicValue</tt> or condition, and the last in a
+<tt class="docutils literal">Comparison</tt>, so neither <tt class="docutils literal"><span class="pre">instance-zero</span></tt> resolution copies it.</li>
 <li>A relative path that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> is looked
 up from the SpaceSystem it is in, then from each enclosing one, as an
 unqualified name is (<tt class="docutils literal">ReferenceFinder</tt>).</li>

@@ -568,6 +568,104 @@ class ResolutionTests(unittest.TestCase):
         c = m.meta_command(m.top, "/Sat/C")
         self.assertEqual(m.pack(c, m.store()).hex(), "03aa")
 
+    def test_repeat_count(self):
+        # XTCE 1.3: "A Count of 1 indicates no repetition"; the Element
+        # Description (5.3.3): "the original entry + (the original entry x
+        # repeat count)", and 0 is no RepeatEntry.
+        def doc(count: str) -> str:
+            """A container of N, then X repeated by a Count.
+
+            Args:
+                count: The Count's content.
+
+            Returns:
+                The document.
+            """
+            return container(U.format(8),
+                             '<Parameter name="N" parameterTypeRef="U8"/>'
+                             '<Parameter name="X" parameterTypeRef="U8"/>',
+                             '<ParameterRefEntry parameterRef="N"/>'
+                             '<ParameterRefEntry parameterRef="X">'
+                             f'<RepeatEntry><Count>{count}</Count>'
+                             '</RepeatEntry></ParameterRefEntry>')
+        fixed = doc("<FixedValue>2</FixedValue>")
+        dyn = doc('<DynamicValue><ParameterInstanceRef parameterRef="N"/>'
+                  '</DynamicValue>')
+        for i, (flags, n) in enumerate((("", 2),
+                                        ("repeat-count:green-book", 3))):
+            with self.subTest(flags=flags):
+                mod, _ = generated(fixed, flags, f"rc{i}")
+                self.assertEqual(mod.P.decode(bytes(range(1, 5))).x,
+                                 list(range(2, 2 + n)))
+                mod, _ = generated(dyn, flags, f"rcd{i}")
+                self.assertEqual(mod.P.decode(bytes([2, 7, 8, 9])).x,
+                                 [7, 8, 9][:n])
+                m = Mission([fixed], resolve_open=[flags])
+                sc, st = m.scratch(), m.store()
+                m.unpack(m.container(m.top, "/Sat/P"), bytes(range(1, 5)), sc)
+                st.commit(sc)
+                self.assertEqual(m.pack(m.container(m.top, "/Sat/P"), st),
+                                 bytes(range(1, 2 + n)))
+        # A Count of 0: refused as not positive, or a single X.
+        zero = doc("<FixedValue>0</FixedValue>")
+        with self.assertRaises(Unsupported):
+            generated(zero, "", "rcz1")
+        mod, _ = generated(zero, "repeat-count:green-book", "rcz2")
+        self.assertEqual(mod.P.decode(bytes([1, 2])).x, 2)
+
+    def test_range_form(self):
+        # The schema's default rangeForm is outside; the Element
+        # Description (4.3.2.3.7.6): "Inside, the default".
+        doc = container(
+            U.format(8).replace(
+                "</IntegerParameterType>",
+                "<DefaultAlarm><StaticAlarmRanges><WarningRange "
+                'minInclusive="0" maxInclusive="10"/></StaticAlarmRanges>'
+                '</DefaultAlarm></IntegerParameterType>'),
+            '<Parameter name="X" parameterTypeRef="U8"/>',
+            '<ParameterRefEntry parameterRef="X"/>')
+        for i, (flags, at5, at20) in enumerate((("", "NORMAL", "WARNING"),
+                                                ("range-form:inside", "WARNING",
+                                                 "NORMAL"))):
+            with self.subTest(flags=flags):
+                mod, _ = generated(doc, flags, f"rf{i}")
+                m = Mission([doc], resolve_open=[flags])
+                for x, want in ((5, at5), (20, at20)):
+                    ((_, level),) = mod.P.decode(bytes([x])).alarms()
+                    self.assertEqual(level.name, want)
+                    sc = m.scratch()
+                    m.unpack(m.container(m.top, "/Sat/P"), bytes([x]), sc)
+                    ((_, lv),) = m.alarms(sc)
+                    self.assertEqual((lv or "normal").upper(), want)
+
+    def test_instance_zero(self):
+        # The Element Description (3.4.4): "An instance of zero means the
+        # last decommutated value"; the schema: "the first value in a
+        # container".  N is twice, then D, of N bytes.
+        doc = container(
+            U.format(8)
+            + '<BinaryParameterType name="B"><BinaryDataEncoding><SizeInBits>'
+              '<DynamicValue><ParameterInstanceRef '
+              'parameterRef="N"/><LinearAdjustment slope="8"/></DynamicValue>'
+              '</SizeInBits></BinaryDataEncoding></BinaryParameterType>',
+            '<Parameter name="N" parameterTypeRef="U8"/><Parameter name="D" '
+            'parameterTypeRef="B"/>',
+            '<ParameterRefEntry parameterRef="N"/><ParameterRefEntry '
+            'parameterRef="N"/><ParameterRefEntry parameterRef="D"/>')
+        wire = bytes.fromhex("0102aabb")
+        for i, (flags, d) in enumerate((("", "aabb"),
+                                        ("instance-zero:first", "aa"))):
+            with self.subTest(flags=flags):
+                mod, _ = generated(doc, flags, f"iz{i}")
+                p = mod.P.decode(wire[:2 + len(d) // 2])
+                self.assertEqual(p.d.hex(), d)
+                m = Mission([doc], resolve_open=[flags])
+                sc, st = m.scratch(), m.store()
+                m.unpack(m.container(m.top, "/Sat/P"), wire[:2 + len(d) // 2],
+                         sc)
+                st.commit(sc)
+                self.assertEqual(st.get(m.parameter(m.top, "/Sat/D")).hex(), d)
+
 
 if __name__ == "__main__":
     unittest.main()

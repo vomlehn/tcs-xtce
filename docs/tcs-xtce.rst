@@ -1992,7 +1992,11 @@ Repeated entries
    ``Offset`` must be fixed. XTCE says the count "must be positive", so a
    count of 0 that another value gives fails decoding and encoding with
    ``BadSize``, as does encoding an empty list for a count computed from
-   it.
+   it. A ``Count`` is the number of entries, as XTCE 1.3 has it ("A
+   Count of 1 indicates no repetition"); ``--resolve-open
+   repeat-count:green-book`` reads it as the Element Description does,
+   the number of repeats after the first, so 1 is two entries and 0 is
+   one (contradictory 9).
 
 Sizes and counts from other fields
    ``DynamicValue`` with ``ParameterInstanceRef`` (instance 0) or, in
@@ -3103,7 +3107,12 @@ Instances
    value decoded before that one, in the same packet. A packet that
    doesn't hold the value that many times before the reference, or a
    positive ``instance`` (a value yet to come), is not supported, since
-   that value would come from another packet. The demo's ``History``
+   that value would come from another packet. Instance 0 is the last
+   value decoded, as the Element Description says (3.4.4: "An instance of
+   zero means the last decommutated value"); ``--resolve-open
+   instance-zero:first`` makes it the first in the packet, as the schema
+   says ("the first value in a container"; contradictory 11). The demo's
+   ``History``
    holds ``HistVal`` twice, and the first decides whether ``HistPrev`` is
    there and gives ``HistData``'s size.
 
@@ -3336,6 +3345,20 @@ Contradictory
    value even if it specifies a different value." tcs-xtce follows the
    Element Description, which alone says what happens to elements, and
    warns of what a type gives that it can't change.
+9. ``RepeatEntry`` **Count.** XTCE 1.3: "A Count of 1 indicates no
+   repetition", and it "must be positive". The Element Description
+   (4.3.4.8.10.3.2): "If the count is one, the entry repeats one time,
+   resulting in two entries", and (5.3.3) "A RepeatEntry of '0' is the
+   same as an entry without RepeatEntry". tcs-xtce follows the schema, as
+   Yamcs does.
+10. **The default** ``rangeForm``. The schema's default is ``outside``;
+    the Element Description (4.3.2.3.7.6, 4.3.2.3.8.1) calls ``inside``
+    "the default". tcs-xtce follows the schema; Yamcs ignores
+    ``rangeForm``, so its ranges are all outside.
+11. ``instance="0"``. The schema: "a 0 value for count means use the
+    current value of the parameter or the first value in a container".
+    The Element Description (3.4.4): "An instance of zero means the last
+    decommutated value of the named Parameter". tcs-xtce takes the last.
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -3509,6 +3532,27 @@ The issues, each with its resolutions, the default first:
    * -
      - ``local``
      - It is looked up in its SpaceSystem alone, as the schema says.
+   * - ``repeat-count``
+     - ``xtce``
+     - A ``RepeatEntry`` ``Count`` is the number of entries
+       (contradictory 9).
+   * -
+     - ``green-book``
+     - It is the number of repeats after the first, so 0 is one entry.
+   * - ``range-form``
+     - ``outside``
+     - An alarm range without a ``rangeForm`` is of the outside form, as
+       the schema has it (contradictory 10).
+   * -
+     - ``inside``
+     - It is of the inside form, as the Element Description has it.
+   * - ``instance-zero``
+     - ``last``
+     - A ``ParameterInstanceRef``'s instance 0 is the value decoded last
+       (contradictory 11).
+   * -
+     - ``first``
+     - It is the first in the packet, as the schema has it.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when
@@ -3609,6 +3653,9 @@ a test document (Yamcs 5.14.1, November 2026):
   round it up to whole octets are zero; it isn't padded to a container's
   ``SizeInBits``.
 * ``RelativeTimeParameterType`` is skipped.
+* A ``ParameterInstanceRef``'s instance 0 is the first value in the
+  packet in a ``DynamicValue`` or condition, and the last in a
+  ``Comparison``, so neither ``instance-zero`` resolution copies it.
 * A relative path that doesn't start with ``.`` or ``..`` is looked
   up from the SpaceSystem it is in, then from each enclosing one, as an
   unqualified name is (``ReferenceFinder``).

@@ -17,7 +17,9 @@ ISSUES = {
     "unused-bits": ("ignore", "check"), "overlap": ("overwrite", "refuse"),
     "fixed-string": ("field", "zero"), "base-type": ("green-book", "yamcs"),
     "alarm-bounds": ("green-book", "yamcs"), "command-base": ("xtce", "yamcs"),
-    "name-path": ("xtce", "yamcs"), "name-scope": ("upward", "local")}
+    "name-path": ("xtce", "yamcs"), "name-scope": ("upward", "local"),
+    "repeat-count": ("xtce", "green-book"), "range-form": ("outside", "inside"),
+    "instance-zero": ("last", "first")}
 
 
 class Resolutions:

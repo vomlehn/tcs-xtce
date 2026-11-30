@@ -7,7 +7,7 @@
 use crate::model::Error;
 
 /// Each issue: its tag, then its resolutions, the default first.
-pub const ISSUES: [(&str, &[&str]); 14] = [
+pub const ISSUES: [(&str, &[&str]); 17] = [
     ("bit-order", &["xtce", "ignore"]),
     ("little-endian", &["xtce", "yamcs", "spp"]),
     ("byte-order-mark", &["xtce", "yamcs", "none"]),
@@ -22,6 +22,9 @@ pub const ISSUES: [(&str, &[&str]); 14] = [
     ("command-base", &["xtce", "yamcs"]),
     ("name-path", &["xtce", "yamcs"]),
     ("name-scope", &["upward", "local"]),
+    ("repeat-count", &["xtce", "green-book"]),
+    ("range-form", &["outside", "inside"]),
+    ("instance-zero", &["last", "first"]),
 ];
 
 /// How each issue XTCE leaves open is resolved.

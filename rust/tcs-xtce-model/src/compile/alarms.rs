@@ -261,6 +261,25 @@ pub fn check_bounds(t: &XType, where_: &str) -> Result<()> {
     Ok(())
 }
 
+/// Tells whether a range is of the inside form: as its `rangeForm` says,
+/// or, without one, as `range-form` chooses (outside, the schema's
+/// default, or inside, the Element Description's).
+///
+/// # Arguments
+///
+/// * `form` - The range's rangeForm, if it has one.
+/// * `res`  - The resolutions of what XTCE leaves open.
+///
+/// # Returns
+///
+/// Whether a value inside the range is in alarm.
+fn inside_form(form: Option<x::RangeFormType>, res: &Resolutions) -> bool {
+    match form {
+        Some(f) => f == x::RangeFormType::Inside,
+        None => res.get("range-form") == "inside",
+    }
+}
+
 /// Converts an AlarmRanges to bands.
 ///
 /// # Arguments
@@ -277,7 +296,7 @@ fn range_bands(
     unit: f64,
     res: &Resolutions,
 ) -> Vec<Band> {
-    let inside = ranges.range_form() == Some(x::RangeFormType::Inside);
+    let inside = inside_form(ranges.range_form(), res);
     ranges
         .levels()
         .iter()
@@ -485,7 +504,7 @@ impl Compiler<'_> {
         }
         for r in a.multi.iter().flat_map(|m| m.range.iter()) {
             let level = r.level.map(level_of).unwrap_or(0);
-            let inside = r.range_form == Some(x::RangeFormType::Inside);
+            let inside = inside_form(r.range_form, &self.resolve);
             d.bands.push(band(
                 &Bounds {
                     min_inclusive: r.min_inclusive,
