@@ -1315,8 +1315,9 @@ fn tail_back(
 ///
 /// # Arguments
 ///
-/// * `vt` - The type.
-/// * `y`  - The engineering value.
+/// * `vt`   - The type.
+/// * `y`    - The engineering value.
+/// * `vals` - The values of the packet, which say how it is rounded.
 ///
 /// # Returns
 ///
