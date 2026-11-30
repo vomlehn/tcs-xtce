@@ -3246,6 +3246,8 @@ def checked_mission(edc: str, entries: str = "", ctype: str = "U8") -> str:
           <IntegerParameterType name="S8">
             <IntegerDataEncoding sizeInBits="8" encoding="twosComplement"/>
           </IntegerParameterType>
+          <IntegerParameterType name="U16" signed="false">
+            <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
         </ParameterTypeSet>
         <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
           <Parameter name="K" parameterTypeRef="{ctype}"/></ParameterSet>
@@ -3279,7 +3281,7 @@ class ErrorDetectionTests(unittest.TestCase):
         self.assertTrue(c.local.computed)
         n = self.node(checked_mission('<Checksum name="fletcher16" '
                                       'parameterRef="K" reference="end" '
-                                      'bitsFromReference="8"/>'))
+                                      'bitsFromReference="8"/>', ctype="U16"))
         (c,) = n.checks
         self.assertEqual((c.spec, c.skip, c.from_end),
                          (("fletcher", 16), 8, True))
@@ -3298,7 +3300,17 @@ class ErrorDetectionTests(unittest.TestCase):
                              'parameterRef="K"/>'),
              "already a packet length or checksum field"),
             (checked_mission('<CRC width="65" parameterRef="K"><Polynomial>07'
-                             '</Polynomial></CRC>'), "a 65-bit CRC")]
+                             '</Polynomial></CRC>'), "a 65-bit CRC"),
+            # A value wider than its field: neither XTCE nor the Green Book
+            # says how it would fit.
+            (checked_mission('<CRC width="16" parameterRef="K"><Polynomial>1021'
+                             '</Polynomial></CRC>'),
+             "the 16-bit value of its CRC doesn't fit its 8-bit field K"),
+            (checked_mission('<Checksum name="fletcher16" parameterRef="K"/>'),
+             "the 16-bit value of its Checksum doesn't fit its 8-bit field"),
+            (checked_mission('<Checksum name="adler32" parameterRef="K"/>',
+                             ctype="U16"),
+             "the 32-bit value of its Checksum doesn't fit its 16-bit field")]
         for text, why in cases:
             with self.subTest(why=why):
                 self.assertIn(why, self.rejected(text))

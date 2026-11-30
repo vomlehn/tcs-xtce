@@ -687,6 +687,34 @@ fn a_repeat_count_of_zero_is_refused() {
 }
 
 #[test]
+fn a_check_wider_than_its_field_is_refused() {
+    let msg = refusal(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
+             <IntegerDataEncoding sizeInBits="8"/>
+           </IntegerParameterType></ParameterTypeSet>
+           <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+             <Parameter name="K" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P">
+             <BinaryEncoding><ErrorDetectCorrect>
+               <CRC width="16" parameterRef="K">
+                 <Polynomial>1021</Polynomial></CRC>
+             </ErrorDetectCorrect></BinaryEncoding>
+             <EntryList><ParameterRefEntry parameterRef="A"/>
+               <ParameterRefEntry parameterRef="K"/></EntryList>
+           </SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#,
+    );
+    assert!(
+        msg.contains(
+            "the 16-bit value of its CRC doesn't fit its 8-bit field K"
+        ),
+        "{msg}"
+    );
+}
+
+#[test]
 fn duplicate_names_are_refused() {
     let types = r#"<ParameterTypeSet><IntegerParameterType name="T">
         <IntegerDataEncoding sizeInBits="8"/>

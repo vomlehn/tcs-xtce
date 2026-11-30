@@ -2323,7 +2323,11 @@ Error detection
    ``BadChecksum`` if the field differs. It must be an uncalibrated
    unsigned binary integer, big or little endian in whole bytes, without
    an ``IncludeCondition``, and nothing may compare it or take a size
-   from it. It holds the value's low bits when the algorithm gives more.
+   from it. A value wider than its field (a 16-bit CRC in an 8-bit
+   field, say) is unsupported, since XTCE doesn't say how it would fit;
+   a wider field holds the value with zeros above it. A check digit
+   (``luhn``, ``verhoeff``, ``damm``) needs 4 bits, a parity bit 1, and a
+   ``custom`` checksum's size is the application's.
    For a check in a base container, the field may be in that container
    or a derived one.
 

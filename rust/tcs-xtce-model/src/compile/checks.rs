@@ -219,6 +219,21 @@ impl<'a> Compiler<'a> {
             E::XOR(_) => Spec::Xor(vt.enc.bits()),
             E::Parity(p) => Spec::Parity(p.type_.as_str() == "Odd"),
         };
+        if let Some(bits) = check_bits(&spec) {
+            if bits > vt.enc.bits() {
+                let what = match v {
+                    E::CRC(_) => "CRC",
+                    E::Checksum(_) => "Checksum",
+                    E::XOR(_) => "XOR",
+                    E::Parity(_) => "Parity",
+                };
+                return unsupported(format!(
+                    "{where_}: the {bits}-bit value of its {what} doesn't fit \
+                     its {}-bit field {lname}",
+                    vt.enc.bits()
+                ));
+            }
+        }
         local.get_mut().checksum = true;
         Ok(Shared::new(Check {
             spec,
@@ -737,4 +752,30 @@ pub fn check_length(node: &Shared<Node>, where_: &str) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Finds the bits of the value an ErrorDetectCorrect algorithm gives.
+///
+/// # Arguments
+///
+/// * `spec` - The algorithm, as a Check's `spec` gives it.
+///
+/// # Returns
+///
+/// Its bits, or `None` for an XOR, which is its field's size, and a custom
+/// checksum, whose size the application's function decides.
+fn check_bits(spec: &Spec) -> Option<i64> {
+    match spec {
+        Spec::Crc(width, ..) => Some(*width),
+        Spec::Named(_, Some(bits)) => Some(*bits),
+        // A check digit is from 0 to 9.
+        Spec::Named(name, None) => match name.as_str() {
+            "adler32" => Some(32),
+            "unix_sum" => Some(16),
+            "luhn" | "verhoeff" | "damm" => Some(4),
+            _ => None,
+        },
+        Spec::Parity(_) => Some(1),
+        Spec::Xor(_) | Spec::Custom(_) => None,
+    }
 }

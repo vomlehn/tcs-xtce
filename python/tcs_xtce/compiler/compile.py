@@ -4204,6 +4204,11 @@ class Compiler:
             spec = ("xor", vt.enc.bits)
         else:
             spec = ("parity", v.type.value == "Odd")
+        bits = check_bits(spec)
+        if bits is not None and bits > vt.enc.bits:
+            raise Unsupported(f"{where}: the {bits}-bit value of its {name} "
+                              f"doesn't fit its {vt.enc.bits}-bit field "
+                              f"{local.name}")
         local.checksum = True
         skip = v.bits_from_reference or 0
         from_end = v.reference is not None and v.reference.value == "end"
@@ -6373,6 +6378,27 @@ def check_valid(vt: VType, v, text: str, where: str) -> None:
     if vt.valid and not any(inside(b) for b in vt.valid):
         raise Unsupported(f"{where}: value {text!r} is outside the ValidRange "
                           f"of type {vt.key}")
+
+
+# The bits of the value of each named checksum whose name doesn't give
+# them: a check digit is from 0 to 9.
+CHECK_BITS = {"adler32": 32, "unix_sum": 16, "luhn": 4, "verhoeff": 4,
+              "damm": 4, "parity": 1}
+
+
+def check_bits(spec: tuple) -> Optional[int]:
+    """Finds the bits of the value an ErrorDetectCorrect algorithm gives.
+
+    Args:
+        spec: The algorithm, as a Check's ``spec`` gives it.
+
+    Returns:
+        Its bits, or None for an XOR, which is its field's size, and a
+        custom checksum, whose size the application's function decides.
+    """
+    if spec[0] in ("crc", "sum", "fletcher"):
+        return spec[1]
+    return CHECK_BITS.get(spec[0])
 
 
 def check_values(t, where: str) -> None:
