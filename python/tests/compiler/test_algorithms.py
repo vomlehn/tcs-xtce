@@ -2,6 +2,7 @@
 
 import unittest
 
+from tcs_xtce.compiler.model import Unsupported
 from tests.compiler.test_compile import compile_xml, mission
 
 
@@ -67,6 +68,25 @@ class AlgorithmTests(unittest.TestCase):
                       '<OnParameterUpdateTrigger parameterRef="O"/>'
                       '<OnPeriodicRateTrigger fireRateInSeconds="1"/>')
         self.assertEqual((n.algorithms, n.algorithm_notes), ([], []))
+
+    def test_dangling_triggers_are_refused(self):
+        # XTCE: "no dangling name references".
+        for trigger, why in (
+                ('<OnParameterUpdateTrigger parameterRef="Nope"/>',
+                 "MathAlgorithm /Sat/M: its OnParameterUpdateTrigger: "
+                 "unresolved parameter reference 'Nope' in /Sat"),
+                ('<OnContainerUpdateTrigger containerRef="Nope"/>',
+                 "MathAlgorithm /Sat/M: its OnContainerUpdateTrigger: "
+                 "unresolved container reference 'Nope' in /Sat")):
+            with self.subTest(trigger=trigger):
+                text = algorithm_mission(SUM, ON_A + trigger)
+                with self.assertRaises(Unsupported) as cm:
+                    compile_xml(text)
+                self.assertIn(why, str(cm.exception))
+                # Skipping leaves the algorithm out, and says why.
+                m = compile_xml(text, skip_unsupported=True)
+                self.assertEqual(m.nodes[0].algorithms, [])
+                self.assertIn(why, m.skipped)
 
     def test_notes(self):
         for operands, entries, why in (

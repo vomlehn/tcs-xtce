@@ -5280,6 +5280,10 @@ class Compiler:
             except Unsupported as e:
                 roots.append(str(e))
         streams = self.link_streams(streams, roots)
+        for key in self.algorithms:
+            why = self.trigger_error(key)
+            if why is not None:
+                roots.append(why)
         msgs = roots + derived
         if msgs and not self.skip_unsupported:
             if derived:
@@ -5627,19 +5631,23 @@ class Compiler:
             where = (f"{n.key}: "
                      f"{'CustomAlgorithm' if custom else 'MathAlgorithm'} "
                      f"{qname(key)}")
+            # One with a trigger that names nothing, which compile
+            # reports, is left out.
+            if self.trigger_error(key) is not None:
+                continue
             triggered = False
             for ch in mo.trigger_set.items if mo.trigger_set else []:
-                try:
-                    if ch.name == "OnParameterUpdateTrigger":
-                        triggered |= (qname(self.resolve(ch.value.parameter_ref,
-                                                         path, self.params,
-                                                         "parameter")) in keys)
-                    elif ch.name == "OnContainerUpdateTrigger":
-                        triggered |= (qname(self.resolve(ch.value.container_ref,
-                                                         path, self.containers,
-                                                         "container")) in chain)
-                except Unsupported:
-                    pass
+                if ch.name == "OnParameterUpdateTrigger":
+                    pkey, _ = self.param_ref(ch.value.parameter_ref, path)
+                    triggered |= qname(pkey) in keys
+                elif ch.name == "OnContainerUpdateTrigger":
+                    try:
+                        ckey = self.resolve(ch.value.container_ref, path,
+                                            self.containers, "container")
+                    except Unsupported:
+                        # A command container never triggers telemetry.
+                        continue
+                    triggered |= qname(ckey) in chain
             if not triggered:
                 continue
             if custom:
@@ -5658,6 +5666,36 @@ class Compiler:
                 Algorithm(out,
                           names.take(snake(out.rsplit("/", 1)[-1]), snake(out)),
                           expr))
+
+    def trigger_error(self, key: Key) -> Optional[str]:
+        """Checks that an algorithm's triggers name what exists: XTCE says
+        "All name references must resolve to a named item (i.e. no
+        dangling name references)."
+
+        Args:
+            key: The algorithm's key.
+
+        Returns:
+            Why one of them doesn't, or None if they all do.
+        """
+        path, alg = self.algorithms[key]
+        custom = not hasattr(alg, "math_operation")
+        mo = alg if custom else alg.math_operation
+        kind = "CustomAlgorithm" if custom else "MathAlgorithm"
+        what = f"{kind} {qname(key)}"
+        for ch in mo.trigger_set.items if mo.trigger_set else []:
+            try:
+                if ch.name == "OnParameterUpdateTrigger":
+                    self.param_ref(ch.value.parameter_ref, path)
+                elif ch.name == "OnContainerUpdateTrigger":
+                    ref = ch.value.container_ref
+                    try:
+                        self.resolve(ref, path, self.tc_containers, "container")
+                    except Unsupported:
+                        self.resolve(ref, path, self.mc_containers, "container")
+            except Unsupported as e:
+                return f"{what}: its {ch.name}: {e}"
+        return None
 
     def custom_algorithm(self, n: Node, key: Key, path: Key, alg, scope: list,
                          fields: set, names, where: str) -> None:

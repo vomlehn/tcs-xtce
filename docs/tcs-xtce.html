@@ -3119,6 +3119,9 @@ a double, or none when an input is absent. The demo's <tt class="docutils litera
 packet triggers <tt class="docutils literal">SpeedToKph</tt> by <tt class="docutils literal">DrSpeed</tt> and <tt class="docutils literal">Ratio</tt> by its
 container (<tt class="docutils literal">Ratio</tt>'s <tt class="docutils literal">DrB</tt> may be absent), and the test tools
 print the outputs: <tt class="docutils literal">... | derived: dr_speed_kph=36.0, dr_ratio=1.5</tt>.</p>
+<p>A trigger that names no parameter or container is unsupported, as
+XTCE allows &quot;no dangling name references&quot;; with
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> its algorithm is left out of every packet.</p>
 <p class="last">A packet leaves out an algorithm it triggers but can't evaluate, and
 its generated documentation says why: one whose inputs it doesn't
 hold, or computes, or that uses <tt class="docutils literal">ThisParameterOperand</tt>, the output's

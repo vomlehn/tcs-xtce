@@ -457,11 +457,47 @@ fn duplicate_enumeration_values_are_refused() {
         r#"<Enumeration value="7" label="A"/>
            <Enumeration value="0" maxValue="9" label="C"/>"#,
     ));
-    assert!(msg.contains("labels 'C' and 'A' both have value 7"), "{msg}");
+    assert!(
+        msg.contains("labels 'C' and 'A' both have value 7"),
+        "{msg}"
+    );
     read(&enum_type(
         r#"<Enumeration value="0" maxValue="4" label="C"/>
            <Enumeration value="5" maxValue="6" label="D"/>"#,
     ));
+}
+
+#[test]
+fn dangling_triggers_are_refused() {
+    let msg = refusal(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet><IntegerParameterType name="T">
+             <IntegerDataEncoding sizeInBits="8"/>
+           </IntegerParameterType></ParameterTypeSet>
+           <ParameterSet><Parameter name="X" parameterTypeRef="T"/>
+             <Parameter name="O" parameterTypeRef="T"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="X"/>
+           </EntryList></SequenceContainer></ContainerSet>
+           <AlgorithmSet><MathAlgorithm name="M">
+             <MathOperation outputParameterRef="O">
+               <ParameterInstanceRefOperand parameterRef="X"/>
+               <TriggerSet>
+                 <OnParameterUpdateTrigger parameterRef="X"/>
+                 <OnContainerUpdateTrigger containerRef="Nope"/>
+               </TriggerSet>
+             </MathOperation>
+           </MathAlgorithm></AlgorithmSet>
+         </TelemetryMetaData></SpaceSystem>"#,
+    );
+    assert!(
+        msg.contains(
+            "MathAlgorithm /Sat/M: its OnContainerUpdateTrigger: unresolved \
+             container reference 'Nope' in /Sat"
+        ),
+        "{msg}"
+    );
 }
 
 #[test]

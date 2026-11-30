@@ -2685,6 +2685,10 @@ Algorithms
    container (``Ratio``'s ``DrB`` may be absent), and the test tools
    print the outputs: ``... | derived: dr_speed_kph=36.0, dr_ratio=1.5``.
 
+   A trigger that names no parameter or container is unsupported, as
+   XTCE allows "no dangling name references"; with
+   ``--skip-unsupported`` its algorithm is left out of every packet.
+
    A packet leaves out an algorithm it triggers but can't evaluate, and
    its generated documentation says why: one whose inputs it doesn't
    hold, or computes, or that uses ``ThisParameterOperand``, the output's
