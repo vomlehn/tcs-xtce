@@ -288,8 +288,7 @@ class DynamicTest(unittest.TestCase):
     def test_one_mission_from_several_threads(self):
         m = self.m
         root = m.container(m.top, "/Demo/CCSDSPacket")
-        hk = bytes.fromhex(
-            "0864c02a001201a04e2805dc040302013fc00000fffe8050fc")
+        hk = bytes.fromhex("0864c02a001201a04e2805dc040302013fc00000fffe8050fc")
         failures = []
 
         def run():
