@@ -698,6 +698,8 @@ class Compiler:
         # ErrorDetectCorrect of the containers included in the node being
         # compiled: (container, path, start mark, end mark, scope, name)
         self.included_checks: list = []
+        # The containers others derive from, once found.
+        self._derived: Optional[set] = None
         seen = set()
         for root in self.roots:
             if root.name in seen:
@@ -3050,7 +3052,8 @@ class Compiler:
                             inner.append(Require(terms, qname(kkey),
                                                  " and ".join(t.text
                                                               for t in terms)))
-                    inner += self.size_pad(inc, inner, m, where, scope, cpath)
+                    ssc, spath = self.sized(ckey)
+                    inner += self.size_pad(ssc, inner, m, where, scope, spath)
                     out += self.measure(
                         self.wrap_transform(inc, inner, m, where, cpath,
                                             qname(ckey), False), where)
@@ -3678,6 +3681,84 @@ class Compiler:
             return []
         return self.size_pad(sc, items, start, where, scope, path)
 
+    def sized(self, key: Key) -> tuple:
+        """Gives the container whose BinaryEncoding sizes a container: its
+        own if it has one, else its base's, as the Element Description's
+        Table 4-19 says ("otherwise, child gets parent's content if
+        specified").
+
+        Args:
+            key: The container's key.
+
+        Returns:
+            That container, and the key of the SpaceSystem it is defined
+            in.
+        """
+        path, sc = self.containers[key]
+        seen = {key}
+        while sc.binary_encoding is None and sc.base_container is not None:
+            try:
+                key = self.resolve(sc.base_container.container_ref, path,
+                                   self.containers, "container")
+            except Unsupported:
+                break
+            if key in seen:
+                break
+            seen.add(key)
+            path, sc = self.containers[key]
+        return sc, path
+
+    def derived_keys(self) -> set:
+        """Gives the containers that others derive from.
+
+        Returns:
+            Their keys.
+        """
+        if self._derived is None:
+            self._derived = set()
+            for path, sc in self.containers.values():
+                if sc.base_container is not None:
+                    try:
+                        self._derived.add(
+                            self.resolve(sc.base_container.container_ref, path,
+                                         self.containers, "container"))
+                    except Unsupported:
+                        pass
+        return self._derived
+
+    def packet_pad(self, key: Key, node: Node, where: str,
+                   scope: list) -> list[Item]:
+        """Makes the padding that makes a packet of a container occupy the
+        SizeInBits that sizes it (see ``sized``), which covers the whole
+        packet, its base containers' entries too.  A container that
+        others derive from has none of its own, as its size is theirs: an
+        abstract one is never a packet, and a concrete one with a size is
+        not supported.
+
+        Args:
+            key:   The container's key.
+            node:  Its node, with its entries' items.
+            where: What it is, for error messages.
+            scope: The values decoded before its end.
+
+        Returns:
+            The items to put after its entries.
+
+        Raises:
+            Unsupported: A concrete container that others derive from has
+                         a size, or the entries don't fit it.
+        """
+        ssc, spath = self.sized(key)
+        if key not in self.derived_keys():
+            return self.size_pad(ssc, node.all_items(), 0, where, scope, spath)
+        be = ssc.binary_encoding
+        if (not node.abstract and be is not None
+                and be.size_in_bits is not None):
+            raise Unsupported(f"{where}: a SizeInBits on a concrete container "
+                              "that others derive from, whose packets it "
+                              "would size too")
+        return []
+
     def size_pad(self, sc, items: list, start: int, where: str,
                  scope: Optional[list] = None, path: Key = ()) -> list[Item]:
         """Makes the padding that makes a container with a BinaryEncoding
@@ -4053,10 +4134,7 @@ class Compiler:
                     where, path, node.key, True)
             else:
                 node.items = self.tm_items(sc, path, [key], 0, scope)
-                # A size covers the whole packet, base containers' entries
-                # too.
-                node.items += self.size_pad(sc, node.all_items(), 0, where,
-                                            scope, path)
+                node.items += self.packet_pad(key, node, where, scope)
             node._included = self.included_checks
             self.check_rest(node, f"container {node.key}")
             self.check_tail(node, f"container {node.key}")

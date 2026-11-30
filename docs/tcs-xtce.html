@@ -2774,7 +2774,14 @@ whether a packet (with its base containers' entries) or an included
 one, occupy that many bits: a <tt class="docutils literal">FixedValue</tt>, or a <tt class="docutils literal">DynamicValue</tt>
 another field gives. It is padded with zeros after its entries; when
 their size varies, decoding and encoding fail with <tt class="docutils literal">BadSize</tt> if they
-go past it. The demo's <tt class="docutils literal">Framed</tt> includes containers of both kinds.</p>
+go past it. The demo's <tt class="docutils literal">Framed</tt> includes containers of both kinds.
+A container without a <tt class="docutils literal">BinaryEncoding</tt> has its base container's, as
+the Element Description's Table 4-19 says (&quot;otherwise, child gets
+parent's content if specified&quot;), so a base's <tt class="docutils literal">SizeInBits</tt> sizes the
+whole packet of each container derived from it, not the base's own
+entries. An abstract base container is never a packet itself; a
+concrete one with a <tt class="docutils literal">SizeInBits</tt> that others derive from is not
+supported, as its packets and theirs would share the size.</p>
 </dd>
 <dt>Error detection</dt>
 <dd><p class="first">The <tt class="docutils literal">ErrorDetectCorrect</tt> of a container's <tt class="docutils literal">BinaryEncoding</tt> (of a

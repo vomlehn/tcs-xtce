@@ -2322,6 +2322,13 @@ Containers
    another field gives. It is padded with zeros after its entries; when
    their size varies, decoding and encoding fail with ``BadSize`` if they
    go past it. The demo's ``Framed`` includes containers of both kinds.
+   A container without a ``BinaryEncoding`` has its base container's, as
+   the Element Description's Table 4-19 says ("otherwise, child gets
+   parent's content if specified"), so a base's ``SizeInBits`` sizes the
+   whole packet of each container derived from it, not the base's own
+   entries. An abstract base container is never a packet itself; a
+   concrete one with a ``SizeInBits`` that others derive from is not
+   supported, as its packets and theirs would share the size.
 
 Error detection
    The ``ErrorDetectCorrect`` of a container's ``BinaryEncoding`` (of a

@@ -499,6 +499,51 @@ class ResolutionTests(unittest.TestCase):
                 ping = m.meta_command(m.top, "/Sat/Ping")
                 self.assertEqual(m.pack(ping, m.store()).hex(), wire)
 
+    def test_container_size_is_inherited(self):
+        # The Element Description's Table 4-19: Kid, without a
+        # BinaryEncoding, gets Hdr's 32 bits, which size the whole packet.
+        def doc(abstract: str) -> str:
+            """Hdr, of 32 bits, holding I, and Kid, from it, holding X.
+
+            Args:
+                abstract: Hdr's abstract attribute.
+
+            Returns:
+                The document.
+            """
+            return mission(
+                tm=(f"<ParameterTypeSet>{U.format(8)}</ParameterTypeSet>"
+                    '<ParameterSet><Parameter name="I" parameterTypeRef="U8"/>'
+                    '<Parameter name="X" parameterTypeRef="U8"/>'
+                    '</ParameterSet><ContainerSet><SequenceContainer '
+                    f'name="Hdr" abstract="{abstract}"><BinaryEncoding>'
+                    '<SizeInBits><FixedValue>32</FixedValue></SizeInBits>'
+                    '</BinaryEncoding>'
+                    '<EntryList><ParameterRefEntry parameterRef="I"/>'
+                    '</EntryList></SequenceContainer><SequenceContainer '
+                    'name="Kid"><EntryList><ParameterRefEntry '
+                    'parameterRef="X"/></EntryList><BaseContainer '
+                    'containerRef="Hdr"><RestrictionCriteria><Comparison '
+                    'parameterRef="I" value="1"/></RestrictionCriteria>'
+                    '</BaseContainer></SequenceContainer></ContainerSet>'))
+        mod, _ = generated(doc("true"), "", "csi1")
+        self.assertEqual(mod.Kid(x=0xAA).to_bytes().hex(), "01aa0000")
+        self.assertEqual(mod.Kid.decode(bytes.fromhex("01aa0000")).x, 0xAA)
+        m = Mission([doc("true")])
+        kid = m.container(m.top, "/Sat/Kid")
+        s, st = m.scratch(), m.store()
+        m.unpack(kid, bytes.fromhex("01aa0000"), s)
+        st.commit(s)
+        self.assertEqual(st.get(m.parameter(m.top, "/Sat/X")), 0xAA)
+        self.assertEqual(m.pack(kid, st).hex(), "01aa0000")
+        # A concrete Hdr would be a packet of 32 bits too, as would Kid.
+        with self.assertRaises(Unsupported) as cm:
+            generated(doc("false"), "", "csi2")
+        self.assertIn("a SizeInBits on a concrete container", str(cm.exception))
+        with self.assertRaises(Exception) as cm:
+            Mission([doc("false")])
+        self.assertIn("a SizeInBits on a concrete container", str(cm.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

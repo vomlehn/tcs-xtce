@@ -457,6 +457,8 @@ pub struct Compiler<'a> {
     /// the packet, by the node's address; `None` for one whose checks are
     /// in its Transform.
     pub node_edc: HashMap<usize, Option<(Bin<'a>, Key)>>,
+    /// The containers that others derive from, once found.
+    pub derived: Option<HashSet<Key>>,
     /// The ErrorDetectCorrect of the containers each node includes, by
     /// the node's address.
     pub node_included: HashMap<usize, Vec<Included<'a>>>,
@@ -549,6 +551,7 @@ impl<'a> Compiler<'a> {
             ctypes: HashMap::new(),
             included_checks: Vec::new(),
             node_edc: HashMap::new(),
+            derived: None,
             node_included: HashMap::new(),
             node_assign: HashMap::new(),
             node_pos: HashMap::new(),

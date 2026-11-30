@@ -3,7 +3,7 @@
 //! inheritance tree, as the Python compiler's `tm_items` and `tm_node` and
 //! what they call make them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use tcs_xtce::generated as x;
@@ -245,6 +245,103 @@ impl<'a> Compiler<'a> {
     pub fn container_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
         let has = |k: &[String]| self.containers.contains(k);
         Self::resolve(ref_, path, &has, "container")
+    }
+
+    /// Gives the BinaryEncoding that sizes a container: its own if it has
+    /// one, else its base's, as the Element Description's Table 4-19 says
+    /// ("otherwise, child gets parent's content if specified").
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The container's key.
+    ///
+    /// # Returns
+    ///
+    /// That BinaryEncoding, if any, and the key of the SpaceSystem of the
+    /// container that has it.
+    pub fn sized(&self, key: &Key) -> (Bin<'a>, Key) {
+        let (mut path, mut sc) = self.containers.get(key).unwrap().clone();
+        let mut seen = vec![key.clone()];
+        while sc.binary_encoding.is_none() {
+            let Some(bc) = &sc.base_container else {
+                break;
+            };
+            let Ok(k) = self.container_key(&bc.container_ref, &path) else {
+                break;
+            };
+            if seen.contains(&k) {
+                break;
+            }
+            (path, sc) = self.containers.get(&k).unwrap().clone();
+            seen.push(k);
+        }
+        (sc.binary_encoding.as_ref(), path)
+    }
+
+    /// Gives the containers that others derive from.
+    ///
+    /// # Returns
+    ///
+    /// Their keys.
+    pub fn derived_keys(&mut self) -> &HashSet<Key> {
+        if self.derived.is_none() {
+            let mut out = HashSet::new();
+            for key in self.containers.keys().to_vec() {
+                let (path, sc) = self.containers.get(&key).unwrap().clone();
+                if let Some(bc) = &sc.base_container {
+                    if let Ok(k) = self.container_key(&bc.container_ref, &path)
+                    {
+                        out.insert(k);
+                    }
+                }
+            }
+            self.derived = Some(out);
+        }
+        self.derived.as_ref().unwrap()
+    }
+
+    /// Makes the padding that makes a packet of a container occupy the
+    /// SizeInBits that sizes it (see `sized`), which covers the whole
+    /// packet, its base containers' entries too. A container that others
+    /// derive from has none of its own, as its size is theirs: an abstract
+    /// one is never a packet, and a concrete one with a size is not
+    /// supported.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`    - The container's key.
+    /// * `node`   - Its node, with its entries' items.
+    /// * `where_` - What it is, for error messages.
+    /// * `scope`  - The values decoded before its end.
+    ///
+    /// # Returns
+    ///
+    /// The items to put after its entries.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if a concrete container that others derive from has a
+    /// size, or the entries don't fit it.
+    fn packet_pad(
+        &mut self,
+        key: &Key,
+        node: &Shared<Node>,
+        where_: &str,
+        scope: &[Shared<Local>],
+    ) -> Result<Vec<Item>> {
+        let (be, path) = self.sized(key);
+        if !self.derived_keys().contains(key) {
+            let all = node.all_items();
+            return self.size_pad(be, &all, 0, where_, Some(scope), &path);
+        }
+        if !node.get().abstract_ && be.is_some_and(|b| b.size_in_bits.is_some())
+        {
+            return unsupported(format!(
+                "{where_}: a SizeInBits on a concrete container that others \
+                 derive from, whose packets it would size too"
+            ));
+        }
+        Ok(Vec::new())
     }
 
     /// Compiles a container's entries into items.
@@ -530,7 +627,8 @@ impl<'a> Compiler<'a> {
             }
         }
         let be = inc.binary_encoding.as_ref();
-        let pad = self.size_pad(be, &inner, m, where_, Some(scope), &cpath)?;
+        let (sbe, spath) = self.sized(&ckey);
+        let pad = self.size_pad(sbe, &inner, m, where_, Some(scope), &spath)?;
         inner.extend(pad);
         let wrapped = self.wrap_transform(
             be,
@@ -2297,11 +2395,7 @@ impl<'a> Compiler<'a> {
             let items =
                 self.tm_items(sc, path, &[key.clone()], 0, &mut scope, false)?;
             node.get_mut().items = items;
-            // A size covers the whole packet, base containers' entries too.
-            let all = node.all_items();
-            let pad =
-                self.size_pad(be, &all, 0, &where_, Some(&scope), path)?;
-
+            let pad = self.packet_pad(key, node, &where_, &scope)?;
             node.get_mut().items.extend(pad);
         }
         let inc = std::mem::take(&mut self.included_checks);
