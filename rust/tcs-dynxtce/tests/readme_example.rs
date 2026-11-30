@@ -22,5 +22,19 @@ fn readme_example() -> Result<(), Box<dyn std::error::Error>> {
     store.commit(&scratch)?;
     let seq = m.parameter(m.top(), "/Demo/SeqCount")?;
     assert_eq!(store.get(seq), Some(Datum::Int(42)));
+    // The README's section on threads.
+    use std::sync::Arc;
+
+    let m = Arc::new(m);
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            let m = Arc::clone(&m);
+            s.spawn(move || {
+                let (mut scratch, mut store) = (m.scratch(), m.store());
+                m.unpack(root, &packet, &mut scratch).unwrap();
+                store.commit(&scratch).unwrap();
+            });
+        }
+    });
     Ok(())
 }

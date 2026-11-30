@@ -418,9 +418,51 @@ Both the XML tree and the resolved mission can be freed:
   included, so dropping it frees all of it. The model shares much of
   what it holds through reference counts, some of them in cycles (a node
   and its children, a value and the types bound to it), which no count
-  would free; dropping the mission calls the model's ``release``, which
-  breaks them. Nothing is leaked, so a program can resolve many missions
-  in turn.
+  would free; dropping the last of the mission and the stores and
+  scratches made from it calls the model's ``release``, which breaks
+  them. Nothing is leaked, so a program can resolve many missions in
+  turn.
+
+Threads
+-------
+
+A ``Mission``, and every store, scratch, monitor, deframer, handle and
+type made from it, is ``Send`` and ``Sync``: a mission can be shared
+between threads, as an ``Arc<Mission>`` or a reference, and packed and
+unpacked from all of them at once, each with a ``Store`` and ``Scratch``
+of its own or sharing a store behind a ``Mutex``. ``Mission::pack`` takes
+the store shared, and locks the store's packing storage once for the
+packing, so even a store shared without a lock packs safely.
+
+The model is built by changing its records in place, and is then only
+read, so it doesn't pay for a lock on every read:
+
+- **While the mission is read.** Each shared record of the model
+  (``tcs_xtce_model::dump::Shared`` and ``Mut``) lives in a
+  ``tcs_xtce_model::cell::Record``, a ``RefCell`` that may be shared
+  across threads: ``get`` and ``get_mut`` borrow it, counted with an
+  atomic, and a borrow that conflicts with another panics.
+- **Once it is read.** The records made while the mission was read are
+  frozen, and belong to a ``Frozen`` that the mission and every store
+  and scratch made from it share. Given the ``Frozen``, ``read`` reads a
+  record with no atomic operation, so packing and unpacking take no lock
+  and write no memory that other threads share: no record's borrow
+  count, and no reference count either (the scratch notes the packet
+  last unpacked by its number, and a ``Decoded`` borrows its node).
+  ``get`` still works, counted; ``get_mut`` panics. ``release`` changes
+  frozen records only with the ``Frozen`` borrowed mutably, which only
+  the last of its holders can do as it is dropped.
+- **Functions the application supplies** are ``Send + Sync``: they may be
+  called from every thread that packs or unpacks with the mission at
+  once. The codec hands one to the tcsxtce runtime, which takes plain
+  function pointers, through a slot of the calling thread's own.
+- **Rounding**, which ``--resolve-open rounding`` chooses, is set in
+  state of the calling thread's own at the start of each packing and
+  unpacking.
+
+The C interface's header says which of its objects may be used from
+several threads at once, and the Python extension's objects may be used
+from several Python threads.
 
 The tcsxtce runtime names fields with ``&'static str``, in its helpers'
 arguments and in every ``PacketError``, and takes two pieces of

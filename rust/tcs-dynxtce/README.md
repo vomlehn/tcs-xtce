@@ -31,6 +31,34 @@ tcsxtce.
 It has C and C++ interfaces, `tcs-dynxtce-c`, and a Python one,
 `tcs_xtce.dynxtce`, both bridges to this crate.
 
+## Threads
+
+A `Mission`, and every store, scratch, monitor, deframer, handle and type
+made from it, is `Send` and `Sync`. One mission can be shared between
+threads, as an `Arc<Mission>`, and packed and unpacked from all of them
+at once, each thread with a `Store` and `Scratch` of its own, or sharing
+a store behind a `Mutex`. Once the mission is read its model is frozen,
+so packing and unpacking read it with no lock and change no reference
+count that other threads share. The functions supplied with
+`set_algorithm` must be `Send + Sync`, since any thread that packs or
+unpacks may call them, at the same time as others.
+
+```rust
+use std::sync::Arc;
+
+let m = Arc::new(m);
+std::thread::scope(|s| {
+    for _ in 0..4 {
+        let m = Arc::clone(&m);
+        s.spawn(move || {
+            let (mut scratch, mut store) = (m.scratch(), m.store());
+            m.unpack(root, &packet, &mut scratch).unwrap();
+            store.commit(&scratch).unwrap();
+        });
+    }
+});
+```
+
 ## Using it
 
 ```rust
