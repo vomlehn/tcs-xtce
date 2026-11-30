@@ -2817,6 +2817,9 @@ impl Plan {
 pub struct Workspace {
     /// The values of the packet, by the number of their Locals.
     pub vals: Values,
+    /// After decoding ran past the end of the data (Truncated): how many
+    /// bytes it needed, at least; 0 otherwise.
+    pub wanted: usize,
     /// The raw values of its calibrated values.
     pub raws: Values,
     /// The position of each Mark.
@@ -2872,6 +2875,7 @@ impl Workspace {
                 v
             },
             raws: Values::like(&p.raw_templates),
+            wanted: 0,
             marks: vec![0; p.size],
             sums: vec![0; p.size],
             segs: vec![0; p.size],
@@ -3432,13 +3436,16 @@ pub fn decode(
 ) -> CodecResult<Decoded> {
     need_hooks(&n.get(), plan)?;
     let mut d = start(data, plan, ws);
-    d.chain(n)?;
-    d.own(n)?;
-    d.finish(n)?;
-    let used = d.r.used_checked(F).map_err(at(plan, &n.get().key))?;
+    let got = (|| {
+        d.chain(n)?;
+        d.own(n)?;
+        d.finish(n)?;
+        d.r.used_checked(F).map_err(at(plan, &n.get().key))
+    })();
+    d.ws.wanted = d.r.wanted();
     Ok(Decoded {
         node: n.clone(),
-        used,
+        used: got?,
     })
 }
 
@@ -3473,10 +3480,12 @@ pub fn classify(
         n = m.get().base.clone();
     }
     let mut d = start(data, plan, ws);
-    if let Err(e) = d.chain(root) {
-        return Ok(Err(e));
-    }
-    dispatch(root, &mut d)
+    let got = match d.chain(root) {
+        Err(e) => Ok(Err(e)),
+        Ok(()) => dispatch(root, &mut d),
+    };
+    d.ws.wanted = d.r.wanted();
+    got
 }
 
 /// Finds the first construct of a node's own criteria and items that the

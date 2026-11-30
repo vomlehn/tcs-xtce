@@ -55,6 +55,12 @@ print(digest_file("mission.xtce"))
 * The same runtime in Rust is the
   [tcsxtce crate](https://crates.io/crates/tcsxtce).
 
+## See also
+
+* [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
+  relays commands and telemetry between an operations center and a
+  vehicle's devices; tcsxtce is one of the TCS projects around it.
+
 ## License
 
 MIT or Apache-2.0, at your option.

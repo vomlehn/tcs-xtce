@@ -372,6 +372,10 @@ The interface
                       scratch: &mut Scratch) -> Result<NodeId, PacketError>;
         pub fn pack<'b>(&self, node: NodeId, values: &Store,
                         out: &'b mut Buffer) -> Result<&'b [u8], PacketError>;
+        // From a packet's first bytes, read from a stream: Need(n) more
+        // bytes, its Length(n), or Not one of the node's packets
+        pub fn measure(&self, node: NodeId, bytes: &[u8],
+                       scratch: &mut Scratch) -> Result<Measured, RunError>;
     }
 
     impl Store {

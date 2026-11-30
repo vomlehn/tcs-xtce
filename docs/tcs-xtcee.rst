@@ -12,7 +12,7 @@ tcs-xtcee User Manual
    feature complete. Comments are very welcome, as are people interested in
    collaborating on it. Please open an issue or a pull request at
    https://github.com/vomlehn/tcs-xtce; the contributing guide,
-   https://github.com/vomlehn/tcs-xtce/blob/main/CONTRIBUTING.md, says
+   https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html, says
    how.
 
 Introduction

@@ -121,6 +121,39 @@ fn a_failure_names_its_field() {
 }
 
 #[test]
+fn a_packet_is_measured_from_its_first_bytes() {
+    use tcs_dynxtce::Measured;
+    let m = demo();
+    let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
+    let mut scratch = m.scratch();
+    let hk = bytes(HK);
+    assert_eq!(hk.len(), 25);
+    // Too short for the header; then the length field says 19 more.
+    assert!(matches!(
+        m.measure(root, &hk[..4], &mut scratch),
+        Ok(Measured::Need(_))
+    ));
+    assert_eq!(
+        m.measure(root, &hk[..6], &mut scratch),
+        Ok(Measured::Need(19))
+    );
+    assert_eq!(
+        m.measure(root, &hk[..20], &mut scratch),
+        Ok(Measured::Need(5))
+    );
+    assert_eq!(m.measure(root, &hk, &mut scratch), Ok(Measured::Length(25)));
+    let mut more = hk.clone();
+    more.extend_from_slice(&[1, 2, 3]);
+    assert_eq!(
+        m.measure(root, &more, &mut scratch),
+        Ok(Measured::Length(25))
+    );
+    // A container these bytes can't be.
+    let thermal = m.container(m.top(), "/Demo/Thermal").unwrap();
+    assert_eq!(m.measure(thermal, &hk, &mut scratch), Ok(Measured::Not));
+}
+
+#[test]
 fn values_set_are_packed() {
     let m = demo();
     let top = m.top();

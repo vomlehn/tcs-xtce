@@ -184,19 +184,10 @@ fn a_fixed_string_without_a_terminator_is_its_whole_field() {
     assert_eq!(store.get(x), Some(Datum::Str("AB\0C")));
     let mut out = Buffer::with_capacity(16);
     assert_eq!(m.pack(p, &store, &mut out).unwrap(), &data);
-    // A shorter string doesn't fill it.
+    // A shorter string is followed by zeros, as Yamcs writes it.
     store.set(x, Datum::Str("AB")).unwrap();
-    let e = m.pack(p, &store, &mut out).unwrap_err();
-    assert!(
-        matches!(
-            e,
-            RunError::Packet(CodecError {
-                error: PacketError::OutOfRange { .. },
-                ..
-            })
-        ),
-        "{e:?}"
-    );
+    let packed = m.pack(p, &store, &mut out).unwrap();
+    assert_eq!(&packed[packed.len() - 4..], b"AB\0\0");
     // A TerminationChar of 00 ends it at the first zero.
     let m = read(&fixed_string("<TerminationChar>00</TerminationChar>"));
     let p = m.container(m.top(), "/Sat/P").unwrap();

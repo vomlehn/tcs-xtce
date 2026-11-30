@@ -2183,6 +2183,85 @@ pub unsafe extern "C" fn tcs_dynxtce_unpack(
     })
 }
 
+/// What `tcs_dynxtce_measure` makes of a packet's first bytes.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum tcs_dynxtce_measured {
+    /// Too few bytes to tell: at least `*count` more are needed.
+    Need = 0,
+    /// The packet is `*count` bytes long.
+    Length = 1,
+    /// The bytes can't start a packet of the container.
+    Not = 2,
+}
+
+/// Measures a packet from its first bytes, as `Mission::measure` does,
+/// allocating nothing.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `n`       - The container or meta-command.
+/// * `data`    - The bytes so far.
+/// * `len`     - How many.
+/// * `scratch` - Storage for decoding; what it held is cleared.
+/// * `what`    - Filled in with what the bytes are.
+/// * `count`   - Filled in with the bytes needed or the packet's length;
+///               0 for `Not`.
+///
+/// # Returns
+///
+/// 0, or `TCS_DYNXTCE_STATUS_UNSUPPORTED` or
+/// `TCS_DYNXTCE_STATUS_ARGUMENT`.
+///
+/// # Safety
+///
+/// `m` is a mission, `scratch` one of its scratches, `data` has `len`
+/// bytes, and `what` and `count` are room for their values.
+#[no_mangle]
+pub unsafe extern "C" fn tcs_dynxtce_measure(
+    m: *const tcs_dynxtce_mission,
+    n: tcs_dynxtce_node,
+    data: *const u8,
+    len: usize,
+    scratch: *mut tcs_dynxtce_scratch,
+    what: *mut tcs_dynxtce_measured,
+    count: *mut usize,
+) -> c_int {
+    guard(|| {
+        let (m, Some(s)) = (unsafe { &*m }, unsafe { scratch.as_mut() }) else {
+            return fail(tcs_dynxtce_status::Argument, "a NULL scratch");
+        };
+        if what.is_null() || count.is_null() {
+            return fail(tcs_dynxtce_status::Argument, "a NULL argument");
+        }
+        let Some(n) = node(&m.m, n) else {
+            return fail(tcs_dynxtce_status::Argument, FOREIGN);
+        };
+        match m.m.measure(n, unsafe { bytes(data, len) }, &mut s.s) {
+            Ok(got) => {
+                let (w, c) = match got {
+                    tcs_dynxtce::Measured::Need(k) => {
+                        (tcs_dynxtce_measured::Need, k)
+                    }
+                    tcs_dynxtce::Measured::Length(k) => {
+                        (tcs_dynxtce_measured::Length, k)
+                    }
+                    tcs_dynxtce::Measured::Not => {
+                        (tcs_dynxtce_measured::Not, 0)
+                    }
+                };
+                unsafe {
+                    *what = w;
+                    *count = c;
+                }
+                0
+            }
+            Err(e) => run_error(&m.m, e),
+        }
+    })
+}
+
 /// Makes the values a scratch holds a store's current ones.
 ///
 /// # Arguments

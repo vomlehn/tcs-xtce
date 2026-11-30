@@ -444,7 +444,7 @@ ul.auto-toc {
 feature complete. Comments are very welcome, as are people interested in
 collaborating on it. Please open an issue or a pull request at
 <a class="reference external" href="https://github.com/vomlehn/tcs-xtce">https://github.com/vomlehn/tcs-xtce</a>; the contributing guide,
-<a class="reference external" href="https://github.com/vomlehn/tcs-xtce/blob/main/CONTRIBUTING.md">https://github.com/vomlehn/tcs-xtce/blob/main/CONTRIBUTING.md</a>, says
+<a class="reference external" href="https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html">https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html</a>, says
 how.</p>
 </div>
 <p><strong>XTCE</strong> (XML Telemetric and Command Exchange) is a standard for
@@ -2671,12 +2671,13 @@ ending at it or at the end of the field (an empty
 <li>a fixed size with neither a <tt class="docutils literal">TerminationChar</tt> nor a
 <tt class="docutils literal">LeadingSize</tt>, which, as the Green Book (4.3.2.2.5.5.4) says, is
 the size of the string itself: decoding keeps every byte of the
-field, zeros too, and encoding needs a string that fills it
-exactly, failing with <tt class="docutils literal">OutOfRange</tt> for a shorter one and
-<tt class="docutils literal">TooLong</tt> for a longer one, as binary values do. (Yamcs pads a
-shorter string with zeros, which decoding then keeps; tcs-xtce
-refuses it instead, so that what is sent is what decoding gives.)
-A boolean's two strings must then fill the field;</li>
+field, zeros too. XTCE doesn't say how a shorter string is
+encoded, so encoding does as Yamcs does: the string, then zeros
+to the end of the field, which decoding then keeps; a longer one
+fails with <tt class="docutils literal">TooLong</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:zero</span></tt> ends
+such a string at its first zero byte instead (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
+issues: --resolve-open</a>). A boolean's two strings must fill the
+field, since decoding must give one of them back;</li>
 <li>a fixed size with a leading size tag;</li>
 <li>a variable size (<tt class="docutils literal">Variable</tt>) with a termination character;</li>
 <li>a variable size with a leading size tag;</li>
@@ -3822,6 +3823,20 @@ command to that size (undefined 6).</td>
 leave and the bits after the last entry in its byte are zero, as
 CCSDS's spare bits are. Data a transform algorithm makes is not
 checked.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">fixed-string</span></tt></td>
+<td><tt class="docutils literal">field</tt></td>
+<td>A fixed-size string with neither a <tt class="docutils literal">TerminationChar</tt> nor a
+<tt class="docutils literal">LeadingSize</tt> is its whole field, zeros too, as the Element
+Description (4.3.2.2.5.5.4) says, as Yamcs and space_packet_parser
+read it; a shorter string is written followed by zeros, as Yamcs
+writes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">zero</tt></td>
+<td>It ends at its first zero byte, as the schema's default
+<tt class="docutils literal">TerminationChar</tt>, <tt class="docutils literal">00</tt>, would make it, and a shorter string
+is written followed by a zero: tcs-xtce's reading before 0.8.0.</td>
 </tr>
 <tr><td><tt class="docutils literal">overlap</tt></td>
 <td><tt class="docutils literal">overwrite</tt></td>

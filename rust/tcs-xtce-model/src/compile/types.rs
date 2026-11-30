@@ -1881,11 +1881,12 @@ impl Compiler<'_> {
                 ));
             }
             // Without a TerminationChar the string is the whole field
-            // (Green Book 4.3.2.2.5.5.4); the schema's default, 00, is
-            // only that of an empty TerminationChar.
+            // (Green Book 4.3.2.2.5.5.4), unless --resolve-open
+            // fixed-string:zero ends it at a zero byte, as the schema's
+            // default TerminationChar, 00, would.
             let t = match f.termination_char.as_deref() {
-                Some(tc) => Some(term(Some(tc), &cs, where_)?),
-                None => None,
+                None if self.resolve.get("fixed-string") == "field" => None,
+                tc => Some(term(tc, &cs, where_)?),
             };
             return Ok(new(Some(bits), bits, t, None, None));
         }

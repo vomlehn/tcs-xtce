@@ -478,10 +478,14 @@ class EncodingTests(unittest.TestCase):
         buf = ManagedBuffer(8)
         write_string(BitWriter(buf), spec, "AB\0C", "f")
         self.assertEqual(buf.getvalue(), b"AB\0C")
-        for s, kind in (("AB", "OutOfRange"), ("ABCDE", "TooLong")):
-            with self.subTest(s=s), self.assertRaises(PacketError) as cm:
-                write_string(BitWriter(ManagedBuffer(8)), spec, s, "f")
-            self.assertEqual(cm.exception.kind, kind)
+        # A shorter one is followed by zeros, as Yamcs writes it; a longer
+        # one doesn't fit.
+        buf = ManagedBuffer(8)
+        write_string(BitWriter(buf), spec, "AB", "f")
+        self.assertEqual(buf.getvalue(), b"AB\0\0")
+        with self.assertRaises(PacketError) as cm:
+            write_string(BitWriter(ManagedBuffer(8)), spec, "ABCDE", "f")
+        self.assertEqual(cm.exception.kind, "TooLong")
 
     @staticmethod
     def oracle_bit(v: int, n: int, t: int, lsb: bool, order) -> int:

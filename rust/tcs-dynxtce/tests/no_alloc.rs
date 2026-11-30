@@ -94,6 +94,15 @@ fn packets_unpack_and_pack_without_allocating() {
     let mut failed = 0;
     let mut allocating = Vec::new();
     for (node, data, note) in &packets {
+        // Measuring each prefix allocates nothing either.
+        let before = ALLOCS.load(Ordering::Relaxed);
+        for k in [0, 1, data.len() / 2, data.len()] {
+            let _ = m.measure(*node, &data[..k], &mut scratch);
+        }
+        let made = ALLOCS.load(Ordering::Relaxed) - before;
+        if made != 0 {
+            allocating.push(format!("measuring {note} ({made} allocations)"));
+        }
         let before = ALLOCS.load(Ordering::Relaxed);
         let got = match m.unpack(*node, data, &mut scratch) {
             Ok(got) => got,

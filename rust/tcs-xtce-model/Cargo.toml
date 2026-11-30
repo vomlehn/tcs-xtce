@@ -8,9 +8,14 @@ description = """\
     packets\
 """
 license = "MIT OR Apache-2.0"
+# Its page on crates.io.
+readme = "README.md"
 repository = "https://github.com/vomlehn/tcs-xtce"
-# Not on crates.io until the Rust compiler is ready to replace the Python
-# one (see docs/rust-migration-design.rst).
+keywords = ["xtce", "ccsds", "telemetry", "omg", "spacecraft"]
+categories = ["aerospace::space-protocols", "encoding"]
+include = ["src/**/*.rs", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
+# Ready for crates.io, but not published there until the Rust compiler is
+# ready to replace the Python one (see docs/rust-migration-design.rst).
 publish = false
 
 [dependencies]

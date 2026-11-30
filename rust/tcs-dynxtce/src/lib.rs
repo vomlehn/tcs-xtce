@@ -19,7 +19,7 @@ mod wide;
 pub use wide::{from_big, from_le_bytes, to_big, WideInt};
 
 pub use alarms::Monitor;
-pub use api::{Datum, RunError, Scratch, SetError, Store};
+pub use api::{Datum, Measured, RunError, Scratch, SetError, Store};
 pub use funcs::{
     AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,
     CriterionFn, OutputsFn, StreamDecodeFn, TimeFromFn, TimeToFn,

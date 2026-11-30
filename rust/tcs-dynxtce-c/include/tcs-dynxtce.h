@@ -14,6 +14,24 @@
 #include <stdlib.h>
 
 /**
+ * What `tcs_dynxtce_measure` makes of a packet's first bytes.
+ */
+typedef enum {
+        /**
+         * Too few bytes to tell: at least `*count` more are needed.
+         */
+        TCS_DYNXTCE_MEASURED_NEED = 0,
+        /**
+         * The packet is `*count` bytes long.
+         */
+        TCS_DYNXTCE_MEASURED_LENGTH = 1,
+        /**
+         * The bytes can't start a packet of the container.
+         */
+        TCS_DYNXTCE_MEASURED_NOT = 2,
+} tcs_dynxtce_measured;
+
+/**
  * The kind of value a `tcs_dynxtce_datum` holds.
  */
 typedef enum {
@@ -1180,6 +1198,33 @@ int tcs_dynxtce_unpack(const tcs_dynxtce_mission *m,
                        uintptr_t len,
                        tcs_dynxtce_scratch *scratch,
                        tcs_dynxtce_node *out);
+
+/**
+ * Measures a packet from its first bytes, as `Mission::measure` does,
+ * allocating nothing.
+ *
+ * @param m        The mission.
+ * @param n        The container or meta-command.
+ * @param data     The bytes so far.
+ * @param len      How many.
+ * @param scratch  Storage for decoding; what it held is cleared.
+ * @param what     Filled in with what the bytes are.
+ * @param count    Filled in with the bytes needed or the packet's length; 0 for
+ *                 `Not`.
+ * @return         0, or `TCS_DYNXTCE_STATUS_UNSUPPORTED` or
+ *                 `TCS_DYNXTCE_STATUS_ARGUMENT`.
+ *
+ * @par Safety
+ * `m` is a mission, `scratch` one of its scratches, `data` has `len`
+ * bytes, and `what` and `count` are room for their values.
+ */
+int tcs_dynxtce_measure(const tcs_dynxtce_mission *m,
+                        tcs_dynxtce_node n,
+                        const uint8_t *data,
+                        uintptr_t len,
+                        tcs_dynxtce_scratch *scratch,
+                        tcs_dynxtce_measured *what,
+                        uintptr_t *count);
 
 /**
  * Makes the values a scratch holds a store's current ones.

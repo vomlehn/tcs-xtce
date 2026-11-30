@@ -52,6 +52,17 @@ pub enum Datum<'s> {
     Time(f64),
 }
 
+/// What [`Mission::measure`] makes of a packet's first bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Measured {
+    /// Too few bytes to tell: at least this many more are needed.
+    Need(usize),
+    /// The packet is this many bytes long.
+    Length(usize),
+    /// The bytes can't start a packet of the container.
+    Not,
+}
+
 /// Why a packet couldn't be packed or unpacked.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RunError {
@@ -900,6 +911,62 @@ impl Mission {
             mission: self.id,
             index,
         }
+    }
+
+    /// Measures a packet from its first bytes, for a program reading
+    /// packets of a container whose size varies from a stream: whether
+    /// they are too few to tell, how long the packet is, or that they
+    /// can't start such a packet. It decodes as [`Mission::unpack`] does,
+    /// allocating nothing, and leaves nothing in the scratch to commit.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command.
+    /// * `bytes`   - The bytes so far.
+    /// * `scratch` - Storage for decoding; what it held is cleared.
+    ///
+    /// # Returns
+    ///
+    /// `Need(n)` if decoding ran out of bytes (at least `n` more are
+    /// needed), `Length(n)` if the packet decodes and is `n` bytes long,
+    /// or `Not` if the bytes can't start such a packet: its criteria
+    /// don't hold, or it doesn't decode for another reason.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if it is of a kind the codec doesn't run yet; Foreign,
+    /// for another mission's node or scratch.
+    pub fn measure(
+        &self,
+        node: NodeId,
+        bytes: &[u8],
+        scratch: &mut Scratch,
+    ) -> Result<Measured, RunError> {
+        if node.mission != self.id || scratch.mission != self.id {
+            return Err(RunError::Foreign);
+        }
+        scratch.touched.clear();
+        scratch.touched_wholes.clear();
+        scratch.last = None;
+        let n = &self.nodes[node.index].node;
+        let got = if n.get().abstract_ {
+            match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
+                Ok(d) => d,
+                Err(w) => return Err(RunError::Unsupported(w)),
+            }
+        } else {
+            if let Some(w) = self.plan.unsupported(n) {
+                return Err(RunError::Unsupported(w.to_string()));
+            }
+            interp::decode(n, bytes, &self.plan, &mut scratch.work)
+        };
+        Ok(match got {
+            Ok(d) => Measured::Length(d.used),
+            Err(e) if e.kind() == "Truncated" => Measured::Need(
+                scratch.work.wanted.saturating_sub(bytes.len()).max(1),
+            ),
+            Err(_) => Measured::Not,
+        })
     }
 
     /// Unpacks a packet of a container or meta-command into a scratch;

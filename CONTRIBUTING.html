@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Contributing to tcs-xtce</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #1a1a1a;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    html { -webkit-text-size-adjust: 100%; }
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+</head>
+<body>
+<h1 id="contributing-to-tcs-xtce">Contributing to tcs-xtce</h1>
+<p>tcs-xtce is an alpha release: it is not fully tested and not feature
+complete. Comments are very welcome, as are people interested in
+collaborating on it. You don’t need to write code to help: telling us
+what is missing or wrong, or which XTCE documents it can’t handle, is
+just as useful.</p>
+<h2 id="ways-to-help">Ways to help</h2>
+<ul>
+<li><strong>Report a bug.</strong> Open an issue with the XTCE document
+(or the smallest part of it that shows the problem), the command you
+ran, and what happened. Packet bugs are easiest to fix with the bytes of
+the packet in hex.</li>
+<li><strong>Ask for an XTCE feature.</strong> <code>tcs-xtce</code>
+names any construct it doesn’t support and where it is. Open an issue
+with that message and, if you can, the document that uses it. The
+supported subset is listed under <a
+href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#supported-xtce">Supported
+XTCE</a> in the manual.</li>
+<li><strong>Discuss a larger idea</strong>, such as the cFS and F´
+integration, in an issue before writing code, so we can agree on the
+approach first.</li>
+<li><strong>Send a pull request.</strong> Read the rules below
+first.</li>
+</ul>
+<h2 id="building-and-testing">Building and testing</h2>
+<p>You need <code>curl</code>, <code>xmllint</code>, Python 3.11 or
+later, a Rust toolchain with <code>rustfmt</code>, a C11 compiler, a
+C++20 compiler, fontconfig’s headers, <code>rst2html</code> (from
+docutils), which <code>make test</code> rebuilds the pages with, and a
+checkout of tcs-helpers beside this one. <code>make install-tools</code>
+installs all but the checkout; see the README’s Building.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span>          <span class="co"># fetch the XTCE references if missing, generate, build, test</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> test     <span class="co"># run every test again</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> fmt      <span class="co"># format the Rust code</span></span></code></pre></div>
+<p><code>make test</code> must pass before a change is merged. CI runs
+<code>make</code>, <code>make samples-check</code> and a
+<code>cargo publish --dry-run</code> on every push and pull request,
+from a clean checkout.</p>
+<h2 id="rules-for-changes">Rules for changes</h2>
+<p><strong>Rust, C/C++ and Python stay in step.</strong> The three
+languages are generated from the same model and must give byte-identical
+results; the tests compare them on every build. A change to what the
+generated code does goes into all three emitters
+(<code>python/tcs_xtce/compiler/emit_rust.py</code>,
+<code>emit_c.py</code>, <code>emit_python.py</code>) and their runtimes,
+with tests. Every example in <code>examples/</code> has a Rust, C/C++
+and Python version, a <code>README.rst</code>, and a
+<code>Makefile</code> that runs it and, with <code>make html</code>,
+makes <code>index.html</code>.</p>
+<p><strong>Line width and indentation.</strong> All code, generated and
+hand-written, in every language, keeps its lines within 80 columns; so
+do Makefiles and scripts. <code>make test</code> checks this
+(<code>make line-width</code> checks it alone), counting a tab as 8
+columns, and names each line that is too wide.</p>
+<ul>
+<li><p>C and C++ indent with 8 spaces, never tabs.
+<code>.clang-format</code> at the top level sets this, so format
+hand-written C and C++ with <code>clang-format -i</code>.</p></li>
+<li><p>Rust is formatted by <code>make fmt</code>
+(<code>rustfmt.toml</code> sets <code>max_width = 80</code>). Wrap by
+hand what rustfmt leaves long: comments, string literals (split them
+with a backslash at the end of the line, which keeps their value), and
+code inside <code>macro_rules!</code> bodies and macros such as
+<code>matches!</code>.</p></li>
+<li><p>Python indents 4 spaces. <code>make fmt</code> lays it out
+(<code>python/tcs_xtce/binding/pyalign.py</code>, the same code that
+lays out the generated Python) and <code>make fmt-check</code> checks
+it: a long line breaks inside brackets, with the continuation lined up
+under the opening bracket, items packed, and the closing bracket at the
+end of the last line:</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="va">self</span>.line(<span class="ss">f&quot;XTCE_PK_TRY(xtce_pk_read_utf8(r, n, </span><span class="sc">{</span>f<span class="sc">}</span><span class="ss">, &quot;</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>          <span class="ss">f&quot;</span><span class="sc">{</span>dst<span class="sc">}</span><span class="ss">.data, &amp;</span><span class="sc">{</span>dst<span class="sc">}</span><span class="ss">.len));&quot;</span>, depth <span class="op">+</span> <span class="dv">1</span>)</span></code></pre></div>
+<p>When the bracket is too far right for that, when lining up would make
+a staircase of nested brackets, or when the bracket holds comments, it
+uses a hanging indent of 4 instead, still with the closer on the last
+line. A long value after <code>=</code> or <code>return</code>, or a
+long <code>if</code> condition, goes in parentheses so it can break.
+Don’t run black or <code>ruff format</code>, which would rewrite this
+style. Keep <code># noqa</code> and <code># pragma</code> comments on
+the line they apply to.</p></li>
+<li><p>The generators emit the same indentation and wrap their output at
+80 columns (<code>python/tcs_xtce/binding/wrap.py</code>), so generated
+code needs no formatting.</p></li>
+</ul>
+<p><strong>Every function has a header.</strong> Each function,
+hand-written or generated, whose body is more than three lines starts
+with a comment that says what it does, lists its parameters with what
+each means, and says what it returns (no return section for a function
+that returns nothing). The parameters’ descriptions, continuation lines
+included, start in one column. Each follows its language’s conventions:
+Rust’s rustdoc as RFC 1574 and the standard library write it
+(<code># Arguments</code> with <code>* `name` - Meaning</code>,
+<code># Returns</code>, and <code># Errors</code>, <code># Panics</code>
+and <code># Safety</code> where they apply), Doxygen
+<code>/** ... */</code> comments with <code>@param</code> and
+<code>@return</code> in C and C++, and PEP 257 docstrings in Google’s
+style (<code>Args:</code>, <code>Returns:</code>, <code>Raises:</code>)
+in Python. <code>tests/doc_headers.py</code> (part of
+<code>make test</code>, or <code>make doc-headers</code> alone) gives
+the exact formats and the exemptions, such as tests and trait
+implementations, and names each function whose header is missing or
+wrong. The generators write such a header for every function they
+emit.</p>
+<p><strong>The shared library’s ABI version is raised only for a
+break.</strong> <code>libtcs-xtce.so</code>’s soname is
+<code>libtcs-xtce.so.N</code>, N being the whole number in
+<code>cpp/abi-version</code>, which <code>cpp/Makefile</code> and the
+top-level Makefile both read. It is not the package’s version. Raise it
+by one, in the same change, when a program already linked against the
+library would stop working: a function of <code>tcs-xtce.h</code>
+removed, or given other parameters or another meaning, or a C++ type of
+<code>tcs-xtce-*.hpp</code> changed in size or layout. Adding a function
+does not raise it.</p>
+<p><strong>C and C++ headers are named with their library’s
+prefix</strong>, <code>tcs-xtce-</code> (the library),
+<code>tcsxtce-</code> (the packet runtime) or <code>tcsccsds-</code>
+(the time codes), and live straight in <code>cpp/include/</code> or
+<code>ccsds/include/</code>, as they are installed straight in
+<code>/opt/tcs/include</code>.</p>
+<p><strong>The digest is the same in every runtime.</strong>
+<code>python/tcsxtce/digest.py</code>,
+<code>rust/tcsxtce/src/digest.rs</code> and
+<code>cpp/include/tcsxtce-digest.h</code> compute the same XTCE digest,
+and <code>tests/digest_check.sh</code> (part of <code>make test</code>)
+checks that they agree with each other and with
+<code>tests/digest/expected.txt</code>. A change to what the digest
+covers, including the <code>UNORDERED</code> list, goes into all three,
+with the expected digests updated.</p>
+<p><strong>Don’t edit generated files.</strong> Files that start with
+<code>@generated</code> are rewritten by <code>make generate</code> (the
+XML binding, from <code>python/tcs_xtce/binding</code>) or
+<code>make packets</code> (the demo mission’s codecs, from
+<code>python/tcs_xtce/compiler</code>). Change the generator and
+regenerate instead.</p>
+<p><strong>Code generated with <code>--dynamic-allocations false</code>
+never allocates.</strong> <code>tests/packet_check.sh</code> fails if
+the Rust codecs generated that way allocate while decoding, encoding or
+describing a packet. Keep heap use out of those code paths.</p>
+<p><strong>New XTCE support comes with tests and documentation.</strong>
+Add tests in <code>python/tests/compiler</code>, and where it affects
+packets, extend the demo mission (<code>tests/mission/demo.xtce</code>)
+and its vectors (<code>tests/mission/vectors.txt</code> and
+<code>vectors.expected</code>). List the construct under Supported XTCE
+in <code>docs/tcs-xtce.rst</code>.</p>
+<p><strong>Keep the documentation current.</strong> The code generator’s
+manual is <code>docs/tcs-xtce.rst</code>, the editor’s
+<code>docs/tcs-xtcee.rst</code>, and <code>docs/manual.rst</code> says
+what each covers; their designs are
+<code>docs/tcs-xtce-design.rst</code> and
+<code>docs/tcs-xtcee-design.rst</code>, and <code>docs/design.rst</code>
+says what each covers. Their HTML is committed beside them and served by
+GitHub Pages. <code>make</code> (or <code>make hooks</code>) sets up a
+pre-commit hook, from tcs-helpers, that remakes the page of each
+document a commit changes and adds it to the commit, and
+<code>make html-check</code> fails where a committed page is behind its
+source.</p>
+<p><strong>Match the code around you.</strong> Rust is formatted with
+<code>rustfmt</code> (<code>make fmt</code>, checked by
+<code>make rust</code>), C and C++ with <code>clang-format</code>, and
+Python with <code>make fmt</code> in the style above. Commit messages
+have a short summary line and a body that says why the change was
+made.</p>
+<h2 id="license">License</h2>
+<p>Unless you say otherwise, any contribution you intentionally submit
+for inclusion in tcs-xtce, as defined in the Apache-2.0 license, is dual
+licensed under the Apache License, Version 2.0 and the MIT license, as
+the rest of the project is, without any additional terms or
+conditions.</p>
+</body>
+</html>

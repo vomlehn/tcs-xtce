@@ -18,7 +18,7 @@ language computes the same way.
 > not feature complete, and it is subject to rapid change. Comments and
 > contributions are encouraged, even at this stage: open an issue at
 > https://github.com/vomlehn/tcs-xtce/issues, and see
-> [CONTRIBUTING.md](https://github.com/vomlehn/tcs-xtce/blob/main/CONTRIBUTING.md)
+> [CONTRIBUTING.md](https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html)
 > for how to send changes.
 
 ## Installing
@@ -81,6 +81,14 @@ What the generated code needs:
 * [The design](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce-design.html).
 * [The repository](https://github.com/vomlehn/tcs-xtce), which also has
   tcs-xtcee, an XTCE editor, and tcsccsds, the CCSDS time codes.
+
+## See also
+
+* [tcsxtce](https://pypi.org/project/tcsxtce/): the packet runtime the
+  generated codecs use.
+* [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
+  relays commands and telemetry between an operations center and a
+  vehicle's devices; tcs-xtce is one of the TCS projects around it.
 
 ## License
 

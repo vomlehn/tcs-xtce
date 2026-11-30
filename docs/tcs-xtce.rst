@@ -15,7 +15,7 @@ Summary
    feature complete. Comments are very welcome, as are people interested in
    collaborating on it. Please open an issue or a pull request at
    https://github.com/vomlehn/tcs-xtce; the contributing guide,
-   https://github.com/vomlehn/tcs-xtce/blob/main/CONTRIBUTING.md, says
+   https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html, says
    how.
 
 **XTCE** (XML Telemetric and Command Exchange) is a standard for
@@ -2212,12 +2212,13 @@ Strings
    * a fixed size with neither a ``TerminationChar`` nor a
      ``LeadingSize``, which, as the Green Book (4.3.2.2.5.5.4) says, is
      the size of the string itself: decoding keeps every byte of the
-     field, zeros too, and encoding needs a string that fills it
-     exactly, failing with ``OutOfRange`` for a shorter one and
-     ``TooLong`` for a longer one, as binary values do. (Yamcs pads a
-     shorter string with zeros, which decoding then keeps; tcs-xtce
-     refuses it instead, so that what is sent is what decoding gives.)
-     A boolean's two strings must then fill the field;
+     field, zeros too. XTCE doesn't say how a shorter string is
+     encoded, so encoding does as Yamcs does: the string, then zeros
+     to the end of the field, which decoding then keeps; a longer one
+     fails with ``TooLong``. ``--resolve-open fixed-string:zero`` ends
+     such a string at its first zero byte instead (see `Resolving open
+     issues: --resolve-open`_). A boolean's two strings must fill the
+     field, since decoding must give one of them back;
    * a fixed size with a leading size tag;
    * a variable size (``Variable``) with a termination character;
    * a variable size with a leading size tag;
@@ -3375,6 +3376,18 @@ The issues, each with its resolutions, the default first:
        leave and the bits after the last entry in its byte are zero, as
        CCSDS's spare bits are. Data a transform algorithm makes is not
        checked.
+   * - ``fixed-string``
+     - ``field``
+     - A fixed-size string with neither a ``TerminationChar`` nor a
+       ``LeadingSize`` is its whole field, zeros too, as the Element
+       Description (4.3.2.2.5.5.4) says, as Yamcs and space_packet_parser
+       read it; a shorter string is written followed by zeros, as Yamcs
+       writes it.
+   * -
+     - ``zero``
+     - It ends at its first zero byte, as the schema's default
+       ``TerminationChar``, ``00``, would make it, and a shorter string
+       is written followed by a zero: tcs-xtce's reading before 0.8.0.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when

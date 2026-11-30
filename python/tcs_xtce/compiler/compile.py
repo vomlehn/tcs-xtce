@@ -1944,13 +1944,15 @@ class Compiler:
                     return (StringEnc(bits, bits, None, self._tag(tag, where),
                                       charset=cs), None)
                 # Without a TerminationChar the string is the whole
-                # field (Green Book 4.3.2.2.5.5.4); the schema's default,
-                # 00, is only that of an empty TerminationChar.
+                # field (Green Book 4.3.2.2.5.5.4), unless --resolve-open
+                # fixed-string:zero ends it at a zero byte, as the
+                # schema's default TerminationChar, 00, would.
                 tc = c.value.termination_char
-                return (
-                    StringEnc(bits, bits,
-                              None if tc is None else self._term(tc, cs, where),
-                              charset=cs), None)
+                whole = (tc is None
+                         and self.resolutions["fixed-string"] == "field")
+                return (StringEnc(bits, bits,
+                                  None if whole else self._term(tc, cs, where),
+                                  charset=cs), None)
             v = c.value
             dyn = None
             if v.choice1 is not None:
