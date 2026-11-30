@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import tcs_xtce  # noqa: E402
 
-from tcs_xtce.compiler import emit_c, emit_python  # noqa: E402
+from tcs_xtce.compiler import emit_c, emit_python, resolve  # noqa: E402
 from tcs_xtce.compiler.common import wire_cap  # noqa: E402
 from tcs_xtce.compiler.compile import (  # noqa: E402
     Compiler, compile_document, compile_documents, item_bits, member_path,
@@ -2740,13 +2740,35 @@ class BaseTypeTests(unittest.TestCase):
             typed(U16 + '<IntegerParameterType name="T" baseType="U16"/>'))
         self.assertEqual((vt.kind, vt.enc.bits, vt.signed), ("int", 16, False))
 
-    def test_what_a_type_gives_replaces_its_base(self):
-        vt = self.vtype(typed(U16
-                              + '<IntegerParameterType name="T" baseType="U16" '
-                                'signed="true"><IntegerDataEncoding '
-                                'sizeInBits="8" encoding="twosComplement"/>'
-                                '</IntegerParameterType>'))
+    def test_a_type_cant_change_its_base_encoding(self):
+        # The Element Description's Table 4-1: the base's encoding stays,
+        # with a warning; as Yamcs reads it, the type's replaces it.
+        text = typed(U16
+                     + '<IntegerParameterType name="T" baseType="U16" '
+                       'signed="true"><IntegerDataEncoding sizeInBits="8" '
+                       'encoding="twosComplement"/></IntegerParameterType>')
+        m = compile_xml(text)
+        vt = m.nodes[0].fields[0][1].vtype
+        self.assertEqual((vt.enc.bits, vt.signed), (16, False))
+        self.assertEqual(len(m.warnings), 2, m.warnings)
+        m = compile_xml(text, resolve=resolve.parse(["base-type:yamcs"]))
+        vt = m.nodes[0].fields[0][1].vtype
         self.assertEqual((vt.enc.bits, vt.signed), (8, True))
+        self.assertEqual(m.warnings, [])
+
+    def test_lists_are_prefixed(self):
+        # Table 4-2: the type's labels come before its base type's.
+        text = typed('<EnumeratedParameterType name="E"><IntegerDataEncoding/>'
+                     '<EnumerationList><Enumeration value="1" label="A"/>'
+                     '</EnumerationList></EnumeratedParameterType>'
+                     '<EnumeratedParameterType name="T" baseType="E">'
+                     '<EnumerationList><Enumeration value="2" label="B"/>'
+                     '</EnumerationList></EnumeratedParameterType>', "T")
+        labels = [lab.label for lab in self.vtype(text).labels]
+        self.assertEqual(labels, ["B", "A"])
+        m = compile_xml(text, resolve=resolve.parse(["base-type:yamcs"]))
+        vt = m.nodes[0].fields[0][1].vtype
+        self.assertEqual([lab.label for lab in vt.labels], ["B"])
 
     def test_chains_and_other_documents(self):
         types = space("dt", tm=f"<ParameterTypeSet>{U16}</ParameterTypeSet>")

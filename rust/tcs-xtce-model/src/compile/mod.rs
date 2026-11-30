@@ -13,6 +13,7 @@ pub mod checks;
 pub mod commands;
 pub mod containers;
 pub mod criteria;
+pub mod inherit;
 pub mod layout;
 pub mod mission;
 pub mod streams;

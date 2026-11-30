@@ -1292,10 +1292,22 @@ class Compiler:
 
     def inherited(self, key: Key, table: dict, seen: tuple = ()):
         """Fills in what a type inherits from its ``baseType``, if it has
-        one: every attribute and child element it leaves out comes from its
-        base type, which must be the same kind of type, and those it gives
-        replace the base's.  (References in what it inherits are resolved
-        from its own SpaceSystem.)
+        one, which must be the same kind of type.  (References in what it
+        inherits are resolved from its own SpaceSystem.)
+
+        With ``base-type:green-book``, the default, it inherits as the
+        Element Description's Tables 4-1 and 4-2 say: what it leaves out,
+        or gives empty, comes from its base type; its enumerations, context
+        alarms, context calibrators and ancillary data come before its base
+        type's; and it can't change its base type's data encoding, apart
+        from calibrators and transform algorithms, nor its ``sizeInBits``,
+        ``signed``, ``characterWidth``, ``oneStringValue``,
+        ``zeroStringValue`` or ``validRangeAppliesToCalibrated``: what it
+        gives of those is replaced by its base type's, with a warning.  With
+        ``base-type:yamcs``, what it gives replaces its base type's, whole,
+        but for a data encoding of the same kind, whose attributes and
+        elements it gives replace its base type's one by one, and an empty
+        enumeration list, as Yamcs reads them.
 
         Args:
             key:   The type's key.
@@ -1307,7 +1319,9 @@ class Compiler:
             The XTCE type, with what it inherits, and no ``baseType``.
 
         Raises:
-            Unsupported: A base type is another kind of type.
+            Unsupported: A base type is another kind of type, or, with
+                         ``base-type:green-book``, a type gives a data
+                         encoding where its base type has none.
             Cycle:       The chain of base types is a loop.
         """
         path, kind, t = table[key]
@@ -1324,6 +1338,54 @@ class Compiler:
         own = {f.name: getattr(t, f.name) for f in dataclasses.fields(t)
                if getattr(t, f.name) is not None}
         own["base_type"] = None
+        if self.resolutions["base-type"] == "yamcs":
+            if (getattr(t, "choice", None) is not None
+                    and base.choice is not None):
+                own["choice"] = yamcs_encoding(t.choice, base.choice)
+            if (getattr(t, "enumeration_list", None) is not None
+                    and not t.enumeration_list.enumeration):
+                own["enumeration_list"] = base.enumeration_list
+            return dataclasses.replace(base, **own)
+        for name in ("unit_set", "valid_range", "valid_range_set"):
+            if name in own and flat_empty(own[name]):
+                del own[name]
+        for name, xml in FIXED_ATTRIBUTES:
+            if name in own:
+                if own[name] != getattr(base, name):
+                    self.warn(f"{where}: its {xml} isn't its base type's, "
+                              "which a type can't change (Element "
+                              "Description, Table 4-2): its base type's is "
+                              "used")
+                del own[name]
+        for name in ("valid_range", "valid_range_set"):
+            mine, theirs = own.get(name), getattr(base, name, None)
+            if mine is not None and theirs is not None:
+                applies = theirs.valid_range_applies_to_calibrated
+                if (mine.valid_range_applies_to_calibrated not in (None,
+                                                                   applies)):
+                    self.warn(f"{where}: its validRangeAppliesToCalibrated "
+                              "isn't its base type's, which a type can't "
+                              "change (Element Description, Table 4-2): its "
+                              "base type's is used")
+                own[name] = dataclasses.replace(
+                    mine, valid_range_applies_to_calibrated=applies)
+        for name, items in PREFIXED:
+            if name in own:
+                own[name] = prefixed(own[name], getattr(base, name), items)
+        for name in ("choice", "encoding"):
+            if name not in own:
+                continue
+            if getattr(base, name) is None:
+                raise Unsupported(f"{where}: it gives a data encoding and its "
+                                  "base type has none, which the Element "
+                                  "Description doesn't allow (Table 4-1)")
+            merged, changed = green_book_encoding(own[name],
+                                                  getattr(base, name))
+            if changed:
+                self.warn(f"{where}: the data encoding it gives isn't its base "
+                          "type's, which a type can't change (Element "
+                          "Description, Table 4-1): its base type's is used")
+            own[name] = merged
         return dataclasses.replace(base, **own)
 
     @staticmethod
@@ -6269,6 +6331,128 @@ def both_bounds(r, what: str, where: str) -> None:
             raise Unsupported(f"{where}: {what} has both {end}Inclusive and "
                               f"{end}Exclusive, which XTCE says would not make "
                               "sense")
+
+
+# The attributes a type gets from its base type whatever it gives itself,
+# as the Element Description's Table 4-2 has it: the binding's name of each,
+# and its name in XTCE.
+FIXED_ATTRIBUTES = (("size_in_bits", "sizeInBits"), ("signed", "signed"),
+                    ("character_width", "characterWidth"),
+                    ("one_string_value", "oneStringValue"),
+                    ("zero_string_value", "zeroStringValue"))
+
+# The elements whose entries a type puts before its base type's, as the
+# Element Description's Tables 4-1 and 4-2 have it: each element, and its
+# list of entries.
+PREFIXED = (("enumeration_list", "enumeration"),
+            ("context_alarm_list", "context_alarm"),
+            ("ancillary_data_set", "ancillary_data"))
+
+# The parts of a data encoding a type may change in its base type's
+# (Element Description, Table 4-1).
+CALIBRATION = ("default_calibrator", "context_calibrator_list",
+               "from_binary_transform_algorithm",
+               "to_binary_transform_algorithm")
+
+
+def flat_empty(v) -> bool:
+    """Tells whether an element gives nothing: none of its attributes or
+    child elements, and its lists empty.
+
+    Args:
+        v: The element.
+
+    Returns:
+        Whether it is empty.
+    """
+    return all(getattr(v, f.name) in (None, []) for f in dataclasses.fields(v))
+
+
+def prefixed(own, base, items: str):
+    """Puts a type's entries of a list before its base type's.
+
+    Args:
+        own:   The type's element, or None.
+        base:  Its base type's, or None.
+        items: The name of the element's list of entries.
+
+    Returns:
+        The element with both lists, the type's first.
+    """
+    if own is None or base is None:
+        return own if own is not None else base
+    return dataclasses.replace(
+        own, **{items: getattr(own, items) + getattr(base, items)})
+
+
+def over(own, base):
+    """Puts the attributes and child elements an element gives over
+    another's of the same kind, one by one.
+
+    Args:
+        own:  The element.
+        base: The other.
+
+    Returns:
+        The other with what the element gives.
+    """
+    return dataclasses.replace(base,
+                               **{f.name: getattr(own, f.name)
+                                  for f in dataclasses.fields(own)
+                                  if getattr(own, f.name) is not None})
+
+
+def yamcs_encoding(own, base):
+    """Inherits a data encoding as Yamcs does: one of the same kind as
+    the base type's takes what it leaves out from the base type's;
+    another kind is its own.
+
+    Args:
+        own:  The type's encoding: the choice of one.
+        base: Its base type's.
+
+    Returns:
+        The encoding.
+    """
+    if own.name != base.name:
+        return own
+    return dataclasses.replace(own, value=over(own.value, base.value))
+
+
+def green_book_encoding(own, base) -> tuple:
+    """Inherits a data encoding as the Element Description's Table 4-1
+    says: the base type's, with the type's own default calibrator and
+    transform algorithms if it gives them, and its context calibrators
+    before the base type's.  A time type's ``Encoding`` is its base
+    type's.
+
+    Args:
+        own:  The type's encoding: the choice of one, or a time type's
+              ``Encoding``.
+        base: Its base type's.
+
+    Returns:
+        The encoding, and whether the type's gives anything else that
+        isn't the base type's.
+    """
+    if not hasattr(own, "value"):
+        return base, own != base
+    if own.name != base.name:
+        return base, True
+    o, b = own.value, base.value
+    rest = {f.name: None for f in dataclasses.fields(o)
+            if f.name in CALIBRATION}
+    changed = (
+        over(dataclasses.replace(o, **rest),
+             dataclasses.replace(b, **rest)) != dataclasses.replace(b, **rest))
+    mine = {name: getattr(o, name) for name in rest
+            if getattr(o, name) is not None}
+    if "context_calibrator_list" in mine:
+        mine["context_calibrator_list"] = prefixed(o.context_calibrator_list,
+                                                   b.context_calibrator_list,
+                                                   "context_calibrator")
+    return (dataclasses.replace(base, value=dataclasses.replace(b, **mine)),
+            changed)
 
 
 def check_bounds(t, where: str) -> None:

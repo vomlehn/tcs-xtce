@@ -952,9 +952,9 @@ impl Compiler<'_> {
         Ok(vt)
     }
 
-    /// Fills in what a type inherits from its baseType, if it has one:
-    /// every attribute and child element it leaves out comes from its base
-    /// type, which must be the same kind of type.
+    /// Fills in what a type inherits from its baseType, if it has one,
+    /// which must be the same kind of type, as `--resolve-open base-type`
+    /// chooses (see the `inherit` module), noting its warnings.
     ///
     /// # Arguments
     ///
@@ -968,17 +968,19 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if a base type is another kind of type; Cycle, if the
-    /// chain of base types is a loop.
+    /// Unsupported, if a base type is another kind of type, or, with the
+    /// Element Description's rules, a type gives a data encoding where its
+    /// base type has none; Cycle, if the chain of base types is a loop.
     pub fn inherited(
-        &self,
+        &mut self,
         key: &Key,
         table: TypeTable,
         seen: &[Key],
     ) -> Result<XType> {
-        let (path, t) = self.types(table).get(key).expect("a type's key");
+        let (path, t) =
+            self.types(table).get(key).cloned().expect("a type's key");
         let Some(bt) = t.base_type().filter(|b| !b.is_empty()) else {
-            return Ok(t.clone());
+            return Ok(t);
         };
         let where_ = format!("type {}", qname(key));
         if seen.contains(key) {
@@ -986,7 +988,7 @@ impl Compiler<'_> {
                 "{where_}: its baseType chain is a loop"
             )));
         }
-        let bkey = self.resolve_type(bt, path, table, "base type")?;
+        let bkey = self.resolve_type(bt, &path, table, "base type")?;
         let bkind = self.types(table).get(&bkey).unwrap().1.kind();
         if bkind != t.kind() {
             return unsupported(format!(
@@ -997,7 +999,17 @@ impl Compiler<'_> {
         let mut seen2 = seen.to_vec();
         seen2.push(key.clone());
         let base = self.inherited(&bkey, table, &seen2)?;
-        Ok(t.inherit(&base))
+        let mut notes = super::inherit::Notes {
+            where_: &where_,
+            green_book: self.resolve.get("base-type") == "green-book",
+            warnings: Vec::new(),
+            no_base_encoding: false,
+        };
+        let out = super::inherit::inherit(&t, &base, &mut notes)?;
+        for w in notes.warnings {
+            self.warn(w);
+        }
+        Ok(out)
     }
 
     /// Compiles an absolute or relative time type: seconds from the

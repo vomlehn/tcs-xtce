@@ -1901,9 +1901,20 @@ unsupported, naming the construct and its location.
 Parameter and argument types
    Integer, Float, Enumerated, Boolean, String, Binary, AbsoluteTime,
    RelativeTime, Array and Aggregate. A type with a ``baseType``
-   inherits every attribute and child element it leaves out from its base
-   type, which must be the same kind of type, possibly in another document;
-   those it gives replace the base's, whole.
+   inherits from its base type, which must be the same kind of type,
+   possibly in another document, as the Element Description's Tables 4-1
+   and 4-2 say: what it leaves out, or gives empty, is its base type's;
+   what else it gives replaces its base type's, whole, but its
+   enumerations, context alarms, context calibrators and ancillary data
+   come before its base type's. It can't change its base type's data
+   encoding, apart from its calibrators and transform algorithms, nor its
+   ``sizeInBits``, ``signed``, ``characterWidth``, ``oneStringValue``,
+   ``zeroStringValue`` or ``validRangeAppliesToCalibrated``: what it gives
+   of them is replaced by its base type's, with a warning, and a data
+   encoding where its base type has none is refused. A time type's
+   ``Encoding`` is likewise its base type's. ``--resolve-open
+   base-type:yamcs`` inherits as Yamcs does instead (see `Resolving open
+   issues: --resolve-open`_).
 
    An enumeration's labels may not share a value: XTCE says its
    "values cannot be duplicated", so two entries of one value, or whose
@@ -3260,6 +3271,18 @@ Contradictory
 5. **A location example.** The Element Description puts a parameter "44
    bits past the end of" a 16-bit one at bit "50 = 44 + 16" (5.3.2.2.2,
    table 5-1). tcs-xtce does the arithmetic: 60.
+6. **What a type inherits from its** ``baseType``. The schema: a type
+   "will inherit all the attributes from the baseType any of which may be
+   redefined in this type definition". The Element Description (4.3.2.2.3,
+   Tables 4-1 and 4-2): "Empty or unspecified content does not override
+   explicit content"; a type's enumerations, context alarms and context
+   calibrators are "prefixed to the parent's"; "The DataEncodings and most
+   of their child elements cannot be overridden or changed by the child";
+   and of ``sizeInBits``, ``signed``, ``oneStringValue`` and the like,
+   "The child cannot override the parent. The child gets the parent's
+   value even if it specifies a different value." tcs-xtce follows the
+   Element Description, which alone says what happens to elements, and
+   warns of what a type gives that it can't change.
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -3388,6 +3411,19 @@ The issues, each with its resolutions, the default first:
      - It ends at its first zero byte, as the schema's default
        ``TerminationChar``, ``00``, would make it, and a shorter string
        is written followed by a zero: tcs-xtce's reading before 0.8.0.
+   * - ``base-type``
+     - ``green-book``
+     - A type inherits from its ``baseType`` as the Element Description's
+       Tables 4-1 and 4-2 say (contradictory 6; see `Supported XTCE`_).
+   * -
+     - ``yamcs``
+     - As Yamcs reads it, and as the schema's "any of which may be
+       redefined" has it for attributes: what a type gives replaces its
+       base type's, whole, but for a data encoding of the same kind as its
+       base type's, whose attributes and child elements it gives replace
+       the base type's one by one, and an empty enumeration list, which
+       inherits the base type's. A data encoding where the base type has
+       none is allowed.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when
@@ -3488,11 +3524,16 @@ a test document (Yamcs 5.14.1, November 2026):
   round it up to whole octets are zero; it isn't padded to a container's
   ``SizeInBits``.
 * ``RelativeTimeParameterType`` is skipped.
+* A type with a ``baseType`` (contradictory 6) keeps what its base
+  type's attributes are only where it gives none, takes its base type's
+  enumerations, alarms and context calibrators only if it gives none of
+  its own, and fills in what its data encoding leaves out from its base
+  type's, if that is of the same kind.
 
 To lay out and read packets as Yamcs does, give both of::
 
    --resolve-open=bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs
-   --resolve-open=fixed-value-short:refuse,container-size:none
+   --resolve-open=fixed-value-short:refuse,container-size:none,base-type:yamcs
 
 With it, tcs-xtce gives the values Yamcs gave for every packet of
 ``tests/interop`` (see `How the implementations compare`_). It doesn't

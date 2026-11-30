@@ -9,13 +9,13 @@ from typing import Iterable, Optional
 from .model import Unsupported
 
 # Each issue: its tag, then its resolutions, the default first.
-ISSUES = {"bit-order": ("xtce", "ignore"),
-          "little-endian": ("xtce", "yamcs", "spp"),
-          "byte-order-mark": ("xtce", "yamcs", "none"),
-          "charset-byte-order": ("charset", "byte-order", "refuse"),
-          "fixed-value-short": ("pad", "refuse"),
-          "container-size": ("pad", "none"), "unused-bits": ("ignore", "check"),
-          "overlap": ("overwrite", "refuse"), "fixed-string": ("field", "zero")}
+ISSUES = {
+    "bit-order": ("xtce", "ignore"), "little-endian": ("xtce", "yamcs", "spp"),
+    "byte-order-mark": ("xtce", "yamcs", "none"),
+    "charset-byte-order": ("charset", "byte-order", "refuse"),
+    "fixed-value-short": ("pad", "refuse"), "container-size": ("pad", "none"),
+    "unused-bits": ("ignore", "check"), "overlap": ("overwrite", "refuse"),
+    "fixed-string": ("field", "zero"), "base-type": ("green-book", "yamcs")}
 
 
 class Resolutions:

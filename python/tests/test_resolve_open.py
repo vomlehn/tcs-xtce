@@ -24,7 +24,7 @@ NS = "http://www.omg.org/spec/XTCE/20250214"
 # The resolutions that make tcs-xtce read as each implementation does, as
 # the manual lists them.
 YAMCS = ("bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs,"
-         "fixed-value-short:refuse,container-size:none")
+         "fixed-value-short:refuse,container-size:none,base-type:yamcs")
 SPP = ("bit-order:ignore,little-endian:spp,byte-order-mark:none,"
        "charset-byte-order:byte-order")
 
@@ -361,6 +361,83 @@ class ResolutionTests(unittest.TestCase):
             m.unpack(m.container(m.top, "/Sat/P"), bytes.fromhex("1234"),
                      m.scratch())
         self.assertIn("before the packet start", str(cm.exception))
+
+    def test_base_type(self):
+        types_ = ('<IntegerParameterType name="I" signed="false">'
+                  '<IntegerDataEncoding sizeInBits="16"/>'
+                  '</IntegerParameterType><IntegerParameterType name="C" '
+                  'baseType="I" signed="true"><IntegerDataEncoding '
+                  'sizeInBits="8"/></IntegerParameterType>'
+                  '<EnumeratedParameterType name="E"><IntegerDataEncoding '
+                  'sizeInBits="8"/><EnumerationList><Enumeration value="1" '
+                  'label="A"/></EnumerationList></EnumeratedParameterType>'
+                  '<EnumeratedParameterType name="F" baseType="E">'
+                  '<EnumerationList><Enumeration value="2" label="B"/>'
+                  '</EnumerationList></EnumeratedParameterType>')
+        doc = container(types_,
+                        '<Parameter name="X" parameterTypeRef="C"/><Parameter '
+                        'name="Y" parameterTypeRef="F"/>',
+                        '<ParameterRefEntry parameterRef="X"/>'
+                        '<ParameterRefEntry parameterRef="Y"/>')
+        wire = bytes.fromhex("ffff01")
+        # The Element Description's Tables 4-1 and 4-2: C's encoding and
+        # signed="true" don't change I's, and F has both labels.
+        mod, m = generated(doc, "", "bt1")
+        p = mod.P.decode(wire)
+        self.assertEqual((p.x, p.y.name), (0xFFFF, "A"))
+        self.assertEqual(mod.P(x=1, y=mod.F.B).to_bytes().hex(), "000102")
+        self.assertTrue(any("signed isn't its base type's" in w
+                            for w in m.warnings))
+        dm = Mission([doc])
+        s, st = dm.scratch(), dm.store()
+        dm.unpack(dm.container(dm.top, "/Sat/P"), wire, s)
+        st.commit(s)
+        self.assertEqual(st.get(dm.parameter(dm.top, "/Sat/X")), 0xFFFF)
+        self.assertEqual(st.get(dm.parameter(dm.top, "/Sat/Y")), 1)
+        # As Yamcs reads it: C's encoding is 8 bits, and F has only its
+        # own label.
+        mod, _ = generated(doc, "base-type:yamcs", "bt2")
+        p = mod.P.decode(bytes.fromhex("ff02"))
+        self.assertEqual((p.x, p.y.name), (0xFF, "B"))
+        self.assertFalse(hasattr(mod.F, "A"))
+        dm = Mission([doc], resolve_open=["base-type:yamcs"])
+        s, st = dm.scratch(), dm.store()
+        dm.unpack(dm.container(dm.top, "/Sat/P"), bytes.fromhex("ff02"), s)
+        st.commit(s)
+        self.assertEqual(st.get(dm.parameter(dm.top, "/Sat/X")), 0xFF)
+        self.assertEqual(st.get(dm.parameter(dm.top, "/Sat/Y")), 2)
+
+    def test_base_type_calibrators(self):
+        types_ = ('<IntegerParameterType name="I" signed="false">'
+                  '<IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>'
+                  '<IntegerParameterType name="C" baseType="I">'
+                  '<IntegerDataEncoding sizeInBits="16"><DefaultCalibrator>'
+                  '<PolynomialCalibrator><Term coefficient="2" exponent="1"/>'
+                  '</PolynomialCalibrator></DefaultCalibrator>'
+                  '</IntegerDataEncoding></IntegerParameterType>')
+        doc = container(types_, '<Parameter name="X" parameterTypeRef="C"/>',
+                        '<ParameterRefEntry parameterRef="X"/>')
+        # The calibrator is C's, the 8 bits I's, with a warning.
+        mod, m = generated(doc, "", "btc1")
+        self.assertEqual(mod.P.decode(bytes.fromhex("03")).x, 6)
+        self.assertTrue(any("data encoding it gives isn't" in w
+                            for w in m.warnings))
+        mod, _ = generated(doc, "base-type:yamcs", "btc2")
+        self.assertEqual(mod.P.decode(bytes.fromhex("0003")).x, 6)
+        # A type may not give an encoding its base type hasn't got.
+        bare = container('<IntegerParameterType name="I"/>'
+                         '<IntegerParameterType name="C" baseType="I">'
+                         '<IntegerDataEncoding/></IntegerParameterType>',
+                         '<Parameter name="X" parameterTypeRef="C"/>',
+                         '<ParameterRefEntry parameterRef="X"/>')
+        with self.assertRaises(Unsupported) as cm:
+            generated(bare, "", "btc3")
+        self.assertIn("its base type has none", str(cm.exception))
+        with self.assertRaises(Exception) as cm:
+            Mission([bare])
+        self.assertIn("its base type has none", str(cm.exception))
+        generated(bare, "base-type:yamcs", "btc4")
+        Mission([bare], resolve_open=["base-type:yamcs"])
 
 
 if __name__ == "__main__":

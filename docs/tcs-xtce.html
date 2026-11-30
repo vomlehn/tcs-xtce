@@ -2380,9 +2380,20 @@ unsupported, naming the construct and its location.</p>
 <dt>Parameter and argument types</dt>
 <dd><p class="first">Integer, Float, Enumerated, Boolean, String, Binary, AbsoluteTime,
 RelativeTime, Array and Aggregate. A type with a <tt class="docutils literal">baseType</tt>
-inherits every attribute and child element it leaves out from its base
-type, which must be the same kind of type, possibly in another document;
-those it gives replace the base's, whole.</p>
+inherits from its base type, which must be the same kind of type,
+possibly in another document, as the Element Description's Tables 4-1
+and 4-2 say: what it leaves out, or gives empty, is its base type's;
+what else it gives replaces its base type's, whole, but its
+enumerations, context alarms, context calibrators and ancillary data
+come before its base type's. It can't change its base type's data
+encoding, apart from its calibrators and transform algorithms, nor its
+<tt class="docutils literal">sizeInBits</tt>, <tt class="docutils literal">signed</tt>, <tt class="docutils literal">characterWidth</tt>, <tt class="docutils literal">oneStringValue</tt>,
+<tt class="docutils literal">zeroStringValue</tt> or <tt class="docutils literal">validRangeAppliesToCalibrated</tt>: what it gives
+of them is replaced by its base type's, with a warning, and a data
+encoding where its base type has none is refused. A time type's
+<tt class="docutils literal">Encoding</tt> is likewise its base type's. <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">base-type:yamcs</span></tt> inherits as Yamcs does instead (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
+issues: --resolve-open</a>).</p>
 <p class="last">An enumeration's labels may not share a value: XTCE says its
 &quot;values cannot be duplicated&quot;, so two entries of one value, or whose
 <tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt> ranges overlap, are unsupported. One label
@@ -3689,6 +3700,18 @@ ten.</li>
 <li><strong>A location example.</strong> The Element Description puts a parameter &quot;44
 bits past the end of&quot; a 16-bit one at bit &quot;50 = 44 + 16&quot; (5.3.2.2.2,
 table 5-1). tcs-xtce does the arithmetic: 60.</li>
+<li><strong>What a type inherits from its</strong> <tt class="docutils literal">baseType</tt>. The schema: a type
+&quot;will inherit all the attributes from the baseType any of which may be
+redefined in this type definition&quot;. The Element Description (4.3.2.2.3,
+Tables 4-1 and 4-2): &quot;Empty or unspecified content does not override
+explicit content&quot;; a type's enumerations, context alarms and context
+calibrators are &quot;prefixed to the parent's&quot;; &quot;The DataEncodings and most
+of their child elements cannot be overridden or changed by the child&quot;;
+and of <tt class="docutils literal">sizeInBits</tt>, <tt class="docutils literal">signed</tt>, <tt class="docutils literal">oneStringValue</tt> and the like,
+&quot;The child cannot override the parent. The child gets the parent's
+value even if it specifies a different value.&quot; tcs-xtce follows the
+Element Description, which alone says what happens to elements, and
+warns of what a type gives that it can't change.</li>
 </ol>
 </div>
 <div class="section" id="resolving-open-issues-resolve-open">
@@ -3838,6 +3861,21 @@ writes it.</td>
 <tt class="docutils literal">TerminationChar</tt>, <tt class="docutils literal">00</tt>, would make it, and a shorter string
 is written followed by a zero: tcs-xtce's reading before 0.8.0.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">base-type</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td>A type inherits from its <tt class="docutils literal">baseType</tt> as the Element Description's
+Tables 4-1 and 4-2 say (contradictory 6; see <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>As Yamcs reads it, and as the schema's &quot;any of which may be
+redefined&quot; has it for attributes: what a type gives replaces its
+base type's, whole, but for a data encoding of the same kind as its
+base type's, whose attributes and child elements it gives replace
+the base type's one by one, and an empty enumeration list, which
+inherits the base type's. A data encoding where the base type has
+none is allowed.</td>
+</tr>
 <tr><td><tt class="docutils literal">overlap</tt></td>
 <td><tt class="docutils literal">overwrite</tt></td>
 <td>An entry placed back over bits already placed overwrites them when
@@ -3937,11 +3975,16 @@ processed.</li>
 round it up to whole octets are zero; it isn't padded to a container's
 <tt class="docutils literal">SizeInBits</tt>.</li>
 <li><tt class="docutils literal">RelativeTimeParameterType</tt> is skipped.</li>
+<li>A type with a <tt class="docutils literal">baseType</tt> (contradictory 6) keeps what its base
+type's attributes are only where it gives none, takes its base type's
+enumerations, alarms and context calibrators only if it gives none of
+its own, and fills in what its data encoding leaves out from its base
+type's, if that is of the same kind.</li>
 </ul>
 <p>To lay out and read packets as Yamcs does, give both of:</p>
 <pre class="literal-block">
 --resolve-open=bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs
---resolve-open=fixed-value-short:refuse,container-size:none
+--resolve-open=fixed-value-short:refuse,container-size:none,base-type:yamcs
 </pre>
 <p>With it, tcs-xtce gives the values Yamcs gave for every packet of
 <tt class="docutils literal">tests/interop</tt> (see <a class="reference internal" href="#how-the-implementations-compare">How the implementations compare</a>). It doesn't
