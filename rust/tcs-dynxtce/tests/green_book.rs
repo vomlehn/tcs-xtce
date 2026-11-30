@@ -540,3 +540,113 @@ fn dynamic_container_matching_is_refused() {
     );
     assert!(refusal(&doc, "").contains("dynamic container matching"));
 }
+
+/// A mission whose container P holds C, an 8-bit integer calibrated as
+/// half its raw value, of an engineering type signed or not, then F, a
+/// float on an 8-bit signed integer encoding with no calibrator.
+///
+/// # Arguments
+///
+/// * `signed` - C's type's signed attribute.
+///
+/// # Returns
+///
+/// The document.
+fn rounded_doc(signed: &str) -> String {
+    container(
+        &format!(
+            r#"<IntegerParameterType name="CT" signed="{signed}"
+                 sizeInBits="8"><IntegerDataEncoding sizeInBits="8"
+                 encoding="twosComplement"><DefaultCalibrator>
+                 <PolynomialCalibrator><Term coefficient="0.5" exponent="1"/>
+                 </PolynomialCalibrator></DefaultCalibrator>
+               </IntegerDataEncoding></IntegerParameterType>
+               <FloatParameterType name="FT"><IntegerDataEncoding
+                 sizeInBits="8" encoding="twosComplement"/>
+               </FloatParameterType>"#
+        ),
+        r#"<Parameter name="C" parameterTypeRef="CT"/>
+           <Parameter name="F" parameterTypeRef="FT"/>"#,
+        r#"<ParameterRefEntry parameterRef="C"/>
+           <ParameterRefEntry parameterRef="F"/>"#,
+    )
+}
+
+/// Decodes C from a raw value, as text.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `raw` - C's raw byte.
+///
+/// # Returns
+///
+/// C's value, or the error.
+fn decoded_c(m: &Mission, raw: u8) -> String {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    if let Err(e) = m.unpack(p, &[raw, 0], &mut scratch) {
+        return format!("{e}");
+    }
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let c = m.parameter(m.top(), "/Sat/C").unwrap();
+    format!("{:?}", store.get(c).unwrap())
+}
+
+/// Encodes P with C and F set, giving their bytes.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `c` - C's value.
+/// * `f` - F's value.
+///
+/// # Returns
+///
+/// The bytes, or the error.
+fn encoded(m: &Mission, c: i128, f: f64) -> String {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut store = m.store();
+    store
+        .set(m.parameter(m.top(), "/Sat/C").unwrap(), Datum::Int(c))
+        .unwrap();
+    store
+        .set(m.parameter(m.top(), "/Sat/F").unwrap(), Datum::Float(f))
+        .unwrap();
+    let mut out = Buffer::with_capacity(16);
+    match m.pack(p, &store, &mut out) {
+        Ok(b) => format!("{b:02x?}"),
+        Err(e) => format!("{e}"),
+    }
+}
+
+#[test]
+fn rounding() {
+    // As Yamcs does: a calibrated value half up, Math.round, and a float
+    // into an integer encoding without a calibrator towards zero; or half
+    // away from zero everywhere.
+    let yamcs = read(&rounded_doc("true"), "");
+    let away = read(&rounded_doc("true"), "rounding:half-away");
+    let int = |v: i128| format!("{:?}", Datum::Int(v));
+    // Raw 5 is 2.5; raw -5 is -2.5; raw -1 is -0.5.
+    assert_eq!(decoded_c(&yamcs, 5), int(3));
+    assert_eq!(decoded_c(&away, 5), int(3));
+    assert_eq!(decoded_c(&yamcs, 0xfb), int(-2));
+    assert_eq!(decoded_c(&away, 0xfb), int(-3));
+    assert_eq!(decoded_c(&yamcs, 0xff), int(0));
+    assert_eq!(decoded_c(&away, 0xff), int(-1));
+    // Encoding C through the inverse calibrator, 2 * value, is exact; F,
+    // 2.5 and -2.5, is truncated or rounded.
+    assert_eq!(encoded(&yamcs, 3, 2.5), "[06, 02]");
+    assert_eq!(encoded(&away, 3, 2.5), "[06, 03]");
+    assert_eq!(encoded(&yamcs, 3, -2.5), "[06, fe]");
+    assert_eq!(encoded(&away, 3, -2.5), "[06, fd]");
+    // A negative calibrated value of an unsigned type is 0, as Yamcs
+    // makes it, or out of range: raw -7 is -3.5.
+    let yamcs = read(&rounded_doc("false"), "");
+    let away = read(&rounded_doc("false"), "rounding:half-away");
+    assert_eq!(decoded_c(&yamcs, 0xf9), int(0));
+    let got = decoded_c(&away, 0xf9);
+    assert!(got.contains("outside its valid range"), "{got}");
+}

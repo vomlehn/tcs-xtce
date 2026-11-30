@@ -19,7 +19,7 @@ ISSUES = {
     "alarm-bounds": ("green-book", "yamcs"), "command-base": ("xtce", "yamcs"),
     "name-path": ("xtce", "yamcs"), "name-scope": ("upward", "local"),
     "repeat-count": ("xtce", "green-book"), "range-form": ("outside", "inside"),
-    "instance-zero": ("last", "first")}
+    "instance-zero": ("last", "first"), "rounding": ("yamcs", "half-away")}
 
 
 class Resolutions:

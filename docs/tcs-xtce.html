@@ -2314,7 +2314,11 @@ two's-complement, sign-magnitude and ones'-complement encodings.
 <tt class="docutils literal">from_unsigned</tt> checks unsigned ranges. <tt class="docutils literal">int_to_f64</tt> (Rust),
 <tt class="docutils literal">xtce_pk_int_to_double</tt> (C/C++) and <tt class="docutils literal">int_to_float</tt> (Python) convert raw
 values to floats. <tt class="docutils literal">f64_to_int</tt> / <tt class="docutils literal">double_to_int</tt> /
-<tt class="docutils literal">float_to_int</tt> round half away from zero and check the range.
+<tt class="docutils literal">float_to_int</tt> round, in the way their last argument gives (Rust
+<tt class="docutils literal"><span class="pre">Rounding::HalfAway</span></tt>, <tt class="docutils literal">HalfUp</tt> or <tt class="docutils literal">Trunc</tt>; C
+<tt class="docutils literal">XTCE_PK_ROUND_HALF_AWAY</tt>, <tt class="docutils literal">XTCE_PK_ROUND_HALF_UP</tt> or
+<tt class="docutils literal">XTCE_PK_ROUND_TRUNC</tt>; Python <tt class="docutils literal">ROUND_HALF_AWAY</tt> and so on), and
+check the range; <tt class="docutils literal">rounded</tt> rounds alone.
 <tt class="docutils literal">bcd_decode(raw, bits, packed, field)</tt> and
 <tt class="docutils literal">bcd_encode(value, bits, packed, field)</tt> convert BCD and packed BCD;
 decoding fails with <tt class="docutils literal">InvalidValue</tt> for a digit above 9.</dd>
@@ -2338,8 +2342,9 @@ whose segments have their own orders) and
 <tt class="docutils literal">XTCE_PK_OP_</tt> code) and <tt class="docutils literal">math_op(op, a, b)</tt> (Python, with the XTCE
 operator) apply a <tt class="docutils literal">MathOperationCalibrator</tt> operator; Python's
 <tt class="docutils literal">not_invertible(field)</tt> raises <tt class="docutils literal">NotInvertible</tt>.
-<tt class="docutils literal">round_to_int(y, lo, lim, field)</tt> rounds a calibrated value half away
-from zero and fails with <tt class="docutils literal">OutOfRange</tt> unless <tt class="docutils literal">lo &lt;= result &lt; lim</tt>.</dd>
+<tt class="docutils literal">round_to_int(y, lo, lim, field, mode)</tt> rounds a calibrated value
+as <tt class="docutils literal">mode</tt> says and fails with <tt class="docutils literal">OutOfRange</tt> unless <tt class="docutils literal">lo &lt;= result &lt;
+lim</tt>.</dd>
 <dt>Strings and binary</dt>
 <dd><tt class="docutils literal">read_string</tt>, <tt class="docutils literal">write_string</tt> (with a <tt class="docutils literal">StringSpec</tt>: fixed bits,
 maximum bits, the terminator's bytes, size-tag bits and character set)
@@ -2499,7 +2504,8 @@ criterion.</p>
 <p>A float, a time or a calibrated integer may also have an integer
 encoding of more than 64 bits: its raw value is converted to a double,
 rounded to the nearest (ties to even) as bnum converts, and encoding
-rounds the double back half away from zero, failing with
+rounds the double back to an integer (see &quot;Rounding to an integer&quot;
+under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), failing with
 <tt class="docutils literal">OutOfRange</tt> if the encoding can't hold it. A double holds 53 bits
 exactly, so values past 2<sup>53</sup> lose their low bits: the demo's
 <tt class="docutils literal">WideReal</tt> has a float, a calibrated integer, a time and a packed BCD
@@ -2602,8 +2608,8 @@ integer type, and a <tt class="docutils literal">ContextCalibratorList</tt>. Enc
 inverse calibrator. This works for polynomials of degree 0 or 1 with a
 non-zero slope, and for linear splines whose calibrated values strictly
 increase or decrease. Other calibrators are decode-only: encoding them
-fails with <tt class="docutils literal">NotInvertible</tt>. Engineering values are rounded half away
-from zero to the nearest raw integer.</p>
+fails with <tt class="docutils literal">NotInvertible</tt>. Engineering values are rounded to a raw
+integer as &quot;Rounding to an integer&quot; below says.</p>
 <p>A spline's <tt class="docutils literal">order</tt> applies to every segment, and a <tt class="docutils literal">SplinePoint</tt>'s
 own <tt class="docutils literal">order</tt> to the segment that starts at it. A segment of order 0 is
 flat at its first point; order 1 interpolates linearly; order <em>k</em>
@@ -2652,9 +2658,24 @@ other values, an enumeration and a boolean among them.</p>
 <p>Calibrators that use other values must be in the packet's own types or
 array elements, not inside an aggregate type, which would bind them to
 different values in different packets.</p>
-<p>On an integer type the calibrated value is rounded half away from zero
-to an integer of the type's <tt class="docutils literal">sizeInBits</tt> (default 32) and <tt class="docutils literal">signed</tt>
-(default true); decoding fails with <tt class="docutils literal">OutOfRange</tt> if it doesn't fit.
+<p class="last">On an integer type the calibrated value is rounded (see &quot;Rounding to
+an integer&quot; below) to an integer of the type's <tt class="docutils literal">sizeInBits</tt> (default 32)
+and <tt class="docutils literal">signed</tt> (default true); decoding fails with <tt class="docutils literal">OutOfRange</tt> if it
+doesn't fit.</p>
+</dd>
+<dt>Rounding to an integer</dt>
+<dd><p class="first">XTCE doesn't say how a calibrated value, or a float, becomes an
+integer (undefined 11), so tcs-xtce does as Yamcs's source does. A
+value through a calibrator, decoded into an integer type or encoded
+through the inverse calibrator into an integer encoding, is rounded
+half up, towards +infinity (Java's <tt class="docutils literal">Math.round</tt>: 2.5 is 3, -2.5 is
+-2, -0.5 is 0), and a negative one becomes 0 for an unsigned integer,
+as Yamcs's <tt class="docutils literal">NumericCalibratorProc</tt> does. A float encoded in an
+integer encoding without a calibrator is truncated towards zero (2.7
+is 2, -2.7 is -2), as Yamcs's <tt class="docutils literal">ArgumentTypeProcessor</tt> does.
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">rounding:half-away</span></tt> rounds every one half away from
+zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
+for an unsigned integer out of range: tcs-xtce's rule before 0.8.0.
 Rounding means a value may not survive encoding: in the demo,
 <tt class="docutils literal">RecordCount</tt> is <tt class="docutils literal"><span class="pre">-4</span> + raw / 2</tt>, so 1 encodes as raw 10 but raw 9
 decodes as 1 too. The type's <tt class="docutils literal">ValidRange</tt> (an argument type's
@@ -3698,6 +3719,10 @@ padded with zeros to whole octets.</li>
 <li><strong>How a</strong> <tt class="docutils literal">FixedValueEntry</tt> <strong>is ordered.</strong> It has no encoding, so
 no bit or byte order. tcs-xtce writes it big endian, most significant
 bit first, and doesn't check it when decoding.</li>
+<li><strong>How a value is rounded to an integer</strong>: a calibrated value of an
+integer type, or a float in an integer encoding. tcs-xtce does as
+Yamcs does (see &quot;Rounding to an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported
+XTCE</a>).</li>
 </ol>
 </div>
 <div class="section" id="ambiguous">
@@ -4031,6 +4056,17 @@ the schema has it (contradictory 10).</td>
 <td><tt class="docutils literal">first</tt></td>
 <td>It is the first in the packet, as the schema has it.</td>
 </tr>
+<tr><td><tt class="docutils literal">rounding</tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>A value through a calibrator is rounded half up, with negatives 0
+for an unsigned integer, and a float without one truncated, as
+Yamcs does (undefined 11; see &quot;Rounding to an integer&quot; under
+<a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">half-away</span></tt></td>
+<td>Every one is rounded half away from zero, as tcs-xtce did before.</td>
+</tr>
 <tr><td><tt class="docutils literal">overlap</tt></td>
 <td><tt class="docutils literal">overwrite</tt></td>
 <td>An entry placed back over bits already placed overwrites them when
@@ -4130,6 +4166,9 @@ processed.</li>
 round it up to whole octets are zero; it isn't padded to a container's
 <tt class="docutils literal">SizeInBits</tt>.</li>
 <li><tt class="docutils literal">RelativeTimeParameterType</tt> is skipped.</li>
+<li>A calibrated value becomes an integer by <tt class="docutils literal">Math.round</tt>, a negative one
+0 for an unsigned type, and a float without a calibrator by a cast,
+which truncates (undefined 11): tcs-xtce's default.</li>
 <li>A <tt class="docutils literal">ParameterInstanceRef</tt>'s instance 0 is the first value in the
 packet in a <tt class="docutils literal">DynamicValue</tt> or condition, and the last in a
 <tt class="docutils literal">Comparison</tt>, so neither <tt class="docutils literal"><span class="pre">instance-zero</span></tt> resolution copies it.</li>

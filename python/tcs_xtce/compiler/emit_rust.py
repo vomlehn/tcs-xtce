@@ -7,11 +7,12 @@ import math
 import textwrap
 from typing import Optional
 
-from .common import (
-    HOOK_DOCS, check_unused, doc_header, written, checks_hooks, items_hooks,
-    terms_hooks, notes, stream_capacity, stream_doc, MATH_OPS, Ref, fast_order,
-    field_range, flt, header_lines, inputs, int_enc, invertible, math_value,
-    size_args, str_cap, binary_cap, stream_fn, string_spec, wire_region)
+from .common import (HOOK_DOCS, check_unused, rounding, set_rounding,
+                     doc_header, written, checks_hooks, items_hooks,
+                     terms_hooks, notes, stream_capacity, stream_doc, MATH_OPS,
+                     Ref, fast_order, field_range, flt, header_lines, inputs,
+                     int_enc, invertible, math_value, size_args, str_cap,
+                     binary_cap, stream_fn, string_spec, wire_region)
 from .model import (
     term_indexes, term_locals, walk, Index, AggregateEnc, AllOf, AnyOf,
     ArrayEnc, BinaryEnc, Cond, ContextCal, Criterion, DynSize, Fixed, FloatEnc,
@@ -678,8 +679,8 @@ def read_value_expr(vt: VType, f: str, ref, alloc: bool, depth: int) -> str:
         if vt.kind == "int" and vt.calibrator is not None:
             y = calibrate(vt, int_f64(vt, f), f, ref.place)
             lo, lim = vt.eng_limits
-            return (f"pk::round_to_int({y}, {flt(lo)}, {flt(lim)}, {f})? as "
-                    f"{field_type(vt, alloc)}")
+            return (f"pk::round_to_int({y}, {flt(lo)}, {flt(lim)}, {f}, "
+                    f"{round_mode(vt)})? as {field_type(vt, alloc)}")
         if vt.kind == "int":
             if vt.signed:
                 return f"pk::to_signed({raw}, {e.bits}, {enc}) as i{vt.width}"
@@ -763,6 +764,21 @@ def int_f64(vt: VType, f: str) -> str:
     return f"pk::wide_int_to_f64({raw}, {e.bits}, {enc})"
 
 
+def round_mode(vt: VType) -> str:
+    """Gives the runtime's value for how a value of a type is rounded to
+    an integer (see ``common.rounding``).
+
+    Args:
+        vt: The value's type.
+
+    Returns:
+        The value's expression.
+    """
+    return {"half-away": "pk::Rounding::HalfAway",
+            "half-up": "pk::Rounding::HalfUp",
+            "trunc": "pk::Rounding::Trunc"}[rounding(vt)]
+
+
 def f64_int_write(vt: VType, y: str, f: str) -> str:
     """Statement writing the f64 ``y``, rounded, as the raw integer encoding
     of a float or calibrated integer.
@@ -780,11 +796,12 @@ def f64_int_write(vt: VType, y: str, f: str) -> str:
     enc = f"IntEncoding::{int_enc(vt)}"
     packed = str(e.encoding == "packedBCD").lower()
     if e.bits <= 64:
-        raw = f"pk::f64_to_int({y}, {e.bits}, {enc}, {f})?"
+        raw = f"pk::f64_to_int({y}, {e.bits}, {enc}, {f}, {round_mode(vt)})?"
         if e.bcd:
             raw = f"pk::bcd_encode({raw}, {e.bits}, {packed}, {f})?"
         return raw_write(e, raw, f)
-    raw = f"pk::f64_to_wide::<{wide_bytes(e.bits)}>({y}, {e.bits}, {enc}, {f})?"
+    raw = (f"pk::f64_to_wide::<{wide_bytes(e.bits)}>({y}, {e.bits}, {enc}, "
+           f"{f}, {round_mode(vt)})?")
     if e.bcd:
         raw = f"pk::wide_bcd_encode({raw}, {e.bits}, {packed}, {f})?"
     return (f"w.wide({e.bits}, {str(e.lsb).lower()}, {byte_order(e)}, "
@@ -2694,4 +2711,5 @@ def emit(mission: Mission, source: str, alloc: bool = True) -> str:
     Returns:
         The module's source, before rustfmt.
     """
+    set_rounding(mission)
     return RustEmitter(mission, source, alloc).emit()

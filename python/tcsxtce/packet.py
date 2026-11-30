@@ -1767,7 +1767,40 @@ def _round(x: float) -> int:
     return i
 
 
-def float_to_int(x: float, bits: int, enc: str, field: str) -> int:
+# How a value is rounded to an integer: half away from zero (tcs-xtce's
+# ``rounding:half-away``); half up, towards +infinity, with negatives made
+# 0 for an unsigned integer, as Java's ``Math.round`` and Yamcs's
+# calibrators do; or towards zero, as a Java cast does.
+ROUND_HALF_AWAY = 0
+ROUND_HALF_UP = 1
+ROUND_TRUNC = 2
+
+
+def rounded(x: float, mode: int, unsigned: bool) -> int:
+    """Rounds a value to an integer.
+
+    Args:
+        x:        The value, finite.
+        mode:     How: ``ROUND_HALF_AWAY``, ``ROUND_HALF_UP`` or
+                  ``ROUND_TRUNC``.
+        unsigned: Whether the integer is unsigned, which makes a negative
+                  value 0 with ``ROUND_HALF_UP``.
+
+    Returns:
+        The integer.
+    """
+    if mode == ROUND_TRUNC:
+        return math.trunc(x)
+    if mode == ROUND_HALF_UP:
+        if unsigned and x < 0:
+            return 0
+        i = math.floor(x)
+        return i + 1 if x - i >= 0.5 else i
+    return _round(x)
+
+
+def float_to_int(x: float, bits: int, enc: str, field: str,
+                 mode: int = ROUND_HALF_AWAY) -> int:
     """Rounds an engineering value to a raw integer field.
 
     Args:
@@ -1775,24 +1808,26 @@ def float_to_int(x: float, bits: int, enc: str, field: str) -> int:
         bits:  The field's size in bits, at most 64.
         enc:   Its integer encoding, as in the XTCE schema.
         field: Its name, for errors.
+        mode:  How it is rounded (see ``rounded``).
 
     Returns:
         The raw field.
 
     Raises:
         PacketError: ``OutOfRange`` unless the field holds the value
-                     rounded half away from zero.
+                     rounded.
     """
     if not math.isfinite(x):
         raise PacketError("OutOfRange", field)
-    r = _round(x)
+    r = rounded(x, mode, enc == "unsigned")
     if (abs(r) >= 1 << 64
             or (enc != "unsigned" and not -(1 << 63) <= r < 1 << 63)):
         raise PacketError("OutOfRange", field)
     return from_signed(r, bits, enc, field)
 
 
-def float_to_wide(x: float, bits: int, enc: str, field: str) -> int:
+def float_to_wide(x: float, bits: int, enc: str, field: str,
+                  mode: int = ROUND_HALF_AWAY) -> int:
     """:func:`float_to_int` for fields of more than 64 bits.
 
     Args:
@@ -1800,24 +1835,27 @@ def float_to_wide(x: float, bits: int, enc: str, field: str) -> int:
         bits:  The bits of the field.
         enc:   Its integer encoding, as in the XTCE schema.
         field: The field's name, for errors.
+        mode:  How it is rounded (see ``rounded``).
 
     Returns:
         The raw field; raises ``OutOfRange`` unless it holds the value
-        rounded half away from zero.
+        rounded.
     """
     if not math.isfinite(x):
         raise PacketError("OutOfRange", field)
-    return from_signed(_round(x), bits, enc, field)
+    return from_signed(rounded(x, mode, enc == "unsigned"), bits, enc, field)
 
 
-def round_to_int(y: float, lo: float, lim: float, field: str) -> int:
-    """Rounds a calibrated value half away from zero to an integer in a range.
+def round_to_int(y: float, lo: float, lim: float, field: str,
+                 mode: int = ROUND_HALF_AWAY) -> int:
+    """Rounds a calibrated value to an integer in a range.
 
     Args:
         y:     The value.
-        lo:    The smallest integer allowed.
+        lo:    The smallest integer allowed; one of 0 or more is unsigned.
         lim:   The integer after the largest allowed.
         field: The field's name, for errors.
+        mode:  How it is rounded (see ``rounded``).
 
     Returns:
         The integer.
@@ -1827,7 +1865,7 @@ def round_to_int(y: float, lo: float, lim: float, field: str) -> int:
     """
     if not math.isfinite(y):
         raise PacketError("OutOfRange", field)
-    r = _round(y)
+    r = rounded(y, mode, lo >= 0)
     if not lo <= r < lim:
         raise PacketError("OutOfRange", field)
     return r

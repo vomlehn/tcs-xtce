@@ -14,11 +14,12 @@ import math
 import textwrap
 from typing import Optional
 
-from .common import (
-    check_unused, doc_header, HOOK_DOCS, written, checks_hooks, items_hooks,
-    terms_hooks, notes, stream_capacity, stream_doc, Ref, c_op, fast_order,
-    field_range, flt, header_lines, inputs, int_enc, stream_fn, invertible,
-    leaf_calibrators, math_value, size_args, str_cap, string_spec, binary_cap)
+from .common import (check_unused, rounding, set_rounding, doc_header,
+                     HOOK_DOCS, written, checks_hooks, items_hooks, terms_hooks,
+                     notes, stream_capacity, stream_doc, Ref, c_op, fast_order,
+                     field_range, flt, header_lines, inputs, int_enc, stream_fn,
+                     invertible, leaf_calibrators, math_value, size_args,
+                     str_cap, string_spec, binary_cap)
 from .compile import snake
 from .model import (
     term_indexes, term_locals, term_paths, walk, Index, AggregateEnc, AllOf,
@@ -801,7 +802,8 @@ class CEmitter:
                                    f"xtce_pk_int_to_double(raw, {e.bits}, "
                                    f"{enc})", "y", f, d, ref)
                     self.line(f"XTCE_PK_TRY(xtce_pk_round_to_int(y, {flt(lo)}, "
-                              f"{flt(lim)}, {f}, r->err, &v));", d)
+                              f"{flt(lim)}, {round_mode(vt)}, {f}, r->err, "
+                              "&v));", d)
                     self.line(f"{dst} = ({self.ctype(vt)})v;", d)
                 elif vt.kind == "int":
                     self.line(f"{dst} = ({self.ctype(vt)})("
@@ -950,7 +952,7 @@ class CEmitter:
             self.line("double y, v;", d)
             self.calibrate(vt, x, "y", f, d, ref)
             self.line(f"XTCE_PK_TRY(xtce_pk_round_to_int(y, {flt(lo)}, "
-                      f"{flt(lim)}, {f}, r->err, &v));", d)
+                      f"{flt(lim)}, {round_mode(vt)}, {f}, r->err, &v));", d)
             self.line(f"{dst} = ({self.ctype(vt)})v;", d)
         else:
             self.calibrate(vt, x, dst, f, d, ref)
@@ -978,7 +980,8 @@ class CEmitter:
         self.uncalibrate(vt, f"(double)({x})" if vt.kind == "int" else x, f, d,
                          ref)
         self.line(f"XTCE_PK_TRY(xtce_pk_double_to_wide(y, {e.bits}, "
-                  f"{ENC[int_enc(vt)]}, {f}, w->err, raw, {n}));", d)
+                  f"{ENC[int_enc(vt)]}, {round_mode(vt)}, {f}, w->err, raw, "
+                  f"{n}));", d)
         if e.bcd:
             self.line(f"XTCE_PK_TRY(xtce_pk_wide_bcd_encode(raw, {n}, "
                       f"{e.bits}, {bool_lit(e.encoding == 'packedBCD')}, {f}, "
@@ -1278,7 +1281,7 @@ class CEmitter:
             if vt.kind == "int" and vt.calibrator is not None:
                 self.uncalibrate(vt, f"(double)({x})", f, d, ref)
                 self.line(f"XTCE_PK_TRY(xtce_pk_double_to_int(y, {bits}, "
-                          f"{enc}, {f}, w->err, &raw));", d)
+                          f"{enc}, {round_mode(vt)}, {f}, w->err, &raw));", d)
             elif vt.kind == "int" and vt.signed:
                 self.line(f"XTCE_PK_TRY(xtce_pk_from_signed((int64_t)({x}), "
                           f"{bits}, {enc}, {f}, w->err, &raw));", d)
@@ -1293,7 +1296,7 @@ class CEmitter:
             else:
                 self.uncalibrate(vt, x, f, d, ref)
                 self.line(f"XTCE_PK_TRY(xtce_pk_double_to_int(y, {bits}, "
-                          f"{enc}, {f}, w->err, &raw));", d)
+                          f"{enc}, {round_mode(vt)}, {f}, w->err, &raw));", d)
             if e.bcd:
                 self.line(f"XTCE_PK_TRY(xtce_pk_bcd_encode(raw, {bits}, "
                           f"{bool_lit(e.encoding == 'packedBCD')}, {f}, "
@@ -3476,5 +3479,32 @@ class CEmitter:
             self.line("return 0;", depth)
 
 
+def round_mode(vt: VType) -> str:
+    """Gives the runtime's constant for how a value of a type is rounded
+    to an integer (see ``common.rounding``).
+
+    Args:
+        vt: The value's type.
+
+    Returns:
+        The constant's name.
+    """
+    return {"half-away": "XTCE_PK_ROUND_HALF_AWAY",
+            "half-up": "XTCE_PK_ROUND_HALF_UP",
+            "trunc": "XTCE_PK_ROUND_TRUNC"}[rounding(vt)]
+
+
 def emit(mission: Mission, source: str, prefix: Optional[str] = None) -> str:
+    """Writes the C header of a mission's packet codecs.
+
+    Args:
+        mission: The compiled mission.
+        source:  The name of the XTCE documents, for the notice at the top.
+        prefix:  The prefix of the generated names, or None for the
+                 default.
+
+    Returns:
+        The header's source.
+    """
+    set_rounding(mission)
     return CEmitter(mission, source, prefix).emit()

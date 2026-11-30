@@ -399,9 +399,10 @@ fn read_f64_n<const N: usize>(
 ///
 /// # Arguments
 ///
-/// * `w` - The writer.
-/// * `e` - How it is encoded.
-/// * `y` - The value, after any inverse calibrator.
+/// * `w`    - The writer.
+/// * `e`    - How it is encoded.
+/// * `y`    - The value, after any inverse calibrator.
+/// * `mode` - How it is rounded.
 ///
 /// # Errors
 ///
@@ -410,8 +411,9 @@ fn write_f64_n<const N: usize>(
     w: &mut BitWriter<'_>,
     e: Wide,
     y: f64,
+    mode: pk::Rounding,
 ) -> pk::Result<()> {
-    let mut raw = pk::f64_to_wide::<N>(y, e.bits, e.enc, F)?;
+    let mut raw = pk::f64_to_wide::<N>(y, e.bits, e.enc, F, mode)?;
     if let Some(packed) = e.bcd {
         raw = pk::wide_bcd_encode(raw, e.bits, packed, F)?;
     }
@@ -462,13 +464,19 @@ pub fn read_f64(r: &mut BitReader<'_>, e: Wide) -> pk::Result<f64> {
 ///
 /// # Arguments
 ///
-/// * `w` - The writer.
-/// * `e` - How it is encoded.
-/// * `y` - The value, after any inverse calibrator.
+/// * `w`    - The writer.
+/// * `e`    - How it is encoded.
+/// * `y`    - The value, after any inverse calibrator.
+/// * `mode` - How it is rounded.
 ///
 /// # Errors
 ///
 /// OutOfRange, if the encoding can't hold the rounded value.
-pub fn write_f64(w: &mut BitWriter<'_>, e: Wide, y: f64) -> pk::Result<()> {
-    at_width!(raw_bytes(e.bits), write_f64_n, w, e, y)
+pub fn write_f64(
+    w: &mut BitWriter<'_>,
+    e: Wide,
+    y: f64,
+    mode: pk::Rounding,
+) -> pk::Result<()> {
+    at_width!(raw_bytes(e.bits), write_f64_n, w, e, y, mode)
 }

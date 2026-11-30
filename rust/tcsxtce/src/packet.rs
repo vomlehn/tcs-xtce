@@ -3148,8 +3148,50 @@ pub fn wide_int_to_f64<const N: usize>(
     }
 }
 
-/// [`f64_to_int`] for fields of more than 64 bits: rounds (half away from
-/// zero) an engineering value to a raw field.
+/// How a value is rounded to an integer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rounding {
+    /// Half away from zero, tcs-xtce's `rounding:half-away`.
+    HalfAway,
+    /// Half up, towards +infinity, with negatives made 0 for an unsigned
+    /// integer, as Java's `Math.round` and Yamcs's calibrators do.
+    HalfUp,
+    /// Towards zero, as a Java cast does.
+    Trunc,
+}
+
+/// Rounds a value to an integer.
+///
+/// # Arguments
+///
+/// * `x`        - The value.
+/// * `mode`     - How.
+/// * `unsigned` - Whether the integer is unsigned, which makes a finite
+///                negative value 0 with [`Rounding::HalfUp`].
+///
+/// # Returns
+///
+/// The integer, as a double; an infinity or NaN stays one.
+pub fn rounded(x: f64, mode: Rounding, unsigned: bool) -> f64 {
+    match mode {
+        Rounding::HalfAway => x.round(),
+        Rounding::Trunc => x.trunc(),
+        Rounding::HalfUp => {
+            if unsigned && x.is_finite() && x < 0.0 {
+                return 0.0;
+            }
+            let i = x.floor();
+            if x - i >= 0.5 {
+                i + 1.0
+            } else {
+                i
+            }
+        }
+    }
+}
+
+/// [`f64_to_int`] for fields of more than 64 bits: rounds an engineering
+/// value to a raw field.
 ///
 /// # Arguments
 ///
@@ -3157,6 +3199,7 @@ pub fn wide_int_to_f64<const N: usize>(
 /// * `bits`  - The bits of the field.
 /// * `enc`   - Its integer encoding.
 /// * `field` - The field's name, for errors.
+/// * `mode`  - How it is rounded.
 ///
 /// # Returns
 ///
@@ -3170,9 +3213,10 @@ pub fn f64_to_wide<const N: usize>(
     bits: u32,
     enc: IntEncoding,
     field: &'static str,
+    mode: Rounding,
 ) -> Result<Uint<N>> {
     use bnum::cast::CastFrom;
-    let r = x.round();
+    let r = rounded(x, mode, enc == IntEncoding::Unsigned);
     // 2 to the power of the bits in N bytes, past any double from 1024.
     let lim = if 8 * N < 1024 {
         2f64.powi(8 * N as i32)
@@ -3374,6 +3418,7 @@ pub fn write_int<W: fmt::Write + ?Sized, const N: usize>(
 /// * `bits`  - The field's size in bits, 1 to 64.
 /// * `enc`   - Its integer encoding.
 /// * `field` - The field's name, for errors.
+/// * `mode`  - How it is rounded.
 ///
 /// # Returns
 ///
@@ -3388,8 +3433,9 @@ pub fn f64_to_int(
     bits: u32,
     enc: IntEncoding,
     field: &'static str,
+    mode: Rounding,
 ) -> Result<u64> {
-    let r = x.round();
+    let r = rounded(x, mode, enc == IntEncoding::Unsigned);
     if !r.is_finite() || r.abs() >= 18446744073709551616.0 {
         return Err(PacketError::OutOfRange { field });
     }
@@ -3406,15 +3452,15 @@ pub fn f64_to_int(
     }
 }
 
-/// Rounds a calibrated value (half away from zero) to an integer in a
-/// range.
+/// Rounds a calibrated value to an integer in a range.
 ///
 /// # Arguments
 ///
 /// * `y`     - The value.
-/// * `lo`    - The least integer allowed.
+/// * `lo`    - The least integer allowed; one of 0 or more is unsigned.
 /// * `lim`   - The integer just past the greatest allowed.
 /// * `field` - The field's name, for errors.
+/// * `mode`  - How it is rounded.
 ///
 /// # Returns
 ///
@@ -3428,8 +3474,9 @@ pub fn round_to_int(
     lo: f64,
     lim: f64,
     field: &'static str,
+    mode: Rounding,
 ) -> Result<f64> {
-    let r = y.round();
+    let r = rounded(y, mode, lo >= 0.0);
     if r >= lo && r < lim {
         Ok(r)
     } else {
@@ -6573,6 +6620,37 @@ pub fn describe_bytes<W: fmt::Write + ?Sized>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rounding_modes() {
+        use Rounding::*;
+        let cases = [
+            (2.5, HalfAway, 3.0),
+            (-2.5, HalfAway, -3.0),
+            (-0.5, HalfAway, -1.0),
+            (2.5, HalfUp, 3.0),
+            (-2.5, HalfUp, -2.0),
+            (-0.5, HalfUp, 0.0),
+            (0.5, HalfUp, 1.0),
+            (2.7, Trunc, 2.0),
+            (-2.7, Trunc, -2.0),
+            (-0.5, Trunc, 0.0),
+        ];
+        for (x, mode, want) in cases {
+            assert_eq!(rounded(x, mode, false), want, "{x} {mode:?}");
+        }
+        // Negatives into unsigned integers: 0 as Yamcs makes them, or out
+        // of range.
+        assert_eq!(rounded(-3.7, HalfUp, true), 0.0);
+        assert_eq!(round_to_int(-3.7, 0.0, 256.0, "x", HalfUp).unwrap(), 0.0);
+        assert!(round_to_int(-3.7, 0.0, 256.0, "x", HalfAway).is_err());
+        let u = IntEncoding::Unsigned;
+        assert_eq!(f64_to_int(-3.7, 8, u, "x", HalfUp).unwrap(), 0);
+        assert!(f64_to_int(-3.7, 8, u, "x", Trunc).is_err());
+        assert!(f64_to_int(-3.7, 8, u, "x", HalfAway).is_err());
+        assert_eq!(f64_to_int(2.5, 8, u, "x", Trunc).unwrap(), 2);
+        assert!(rounded(f64::NEG_INFINITY, HalfUp, true).is_infinite());
+    }
 
     /// A batch's 32-bit length bounds its capacity, and a larger one is
     /// refused rather than lowered.

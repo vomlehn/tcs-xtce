@@ -940,6 +940,7 @@ impl Mission {
         let mut plan =
             interp::Plan::new(all.iter(), (c.ids + 1) as usize, &c.hook_order);
         plan.check_unused = c.resolve.get("unused-bits") == "check";
+        plan.half_away = c.resolve.get("rounding") == "half-away";
         let mut hooks: Vec<(String, String, String)> = c
             .hook_order
             .iter()

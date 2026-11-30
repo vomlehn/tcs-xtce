@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import textwrap
 
-from .common import (check_unused, doc_header, HOOK_DOCS, written, checks_hooks,
-                     items_hooks, terms_hooks, notes, stream_doc, stream_fn,
-                     Ref, fast_order, field_range, flt, header_lines, inputs,
-                     invertible, math_value, size_args, string_spec)
+from .common import (check_unused, rounding, set_rounding, doc_header,
+                     HOOK_DOCS, written, checks_hooks, items_hooks, terms_hooks,
+                     notes, stream_doc, stream_fn, Ref, fast_order, field_range,
+                     flt, header_lines, inputs, invertible, math_value,
+                     size_args, string_spec)
 from .model import (term_indexes, term_locals, walk, Index, AggregateEnc, AllOf,
                     AnyOf, ArrayEnc, BinaryEnc, Cond, ContextCal, Criterion,
                     DynSize, Fixed, FloatEnc, IntEnc, Kind, Local, Mark, MathOp,
@@ -471,7 +472,8 @@ def read_value_expr(vt: VType, f: str, ref, depth: int) -> str:
             y = calibrate(vt, f"pk.int_to_float({raw}, {e.bits}, {enc})", f,
                           ref.place)
             lo, lim = vt.eng_limits
-            return f"pk.round_to_int({y}, {flt(lo)}, {flt(lim)}, {f})"
+            return (f"pk.round_to_int({y}, {flt(lo)}, {flt(lim)}, {f}, "
+                    f"{round_mode(vt)})")
         if vt.kind == "int":
             return f"pk.to_signed({raw}, {e.bits}, {enc})" if vt.signed else raw
         if vt.kind == "enum":
@@ -509,6 +511,20 @@ def read_value_expr(vt: VType, f: str, ref, depth: int) -> str:
     return s
 
 
+def round_mode(vt: VType) -> str:
+    """Gives the runtime's constant for how a value of a type is rounded
+    to an integer (see ``common.rounding``).
+
+    Args:
+        vt: The value's type.
+
+    Returns:
+        The constant's expression.
+    """
+    return {"half-away": "pk.ROUND_HALF_AWAY", "half-up": "pk.ROUND_HALF_UP",
+            "trunc": "pk.ROUND_TRUNC"}[rounding(vt)]
+
+
 def write_stmt(vt: VType, x: str, f: str, ref) -> str:
     """Gives the statement writing one value with BitWriter ``w``.
 
@@ -536,7 +552,7 @@ def write_stmt(vt: VType, x: str, f: str, ref) -> str:
             if not invertible(vt):
                 return f'raise pk.PacketError("NotInvertible", {f})'
             y = uncalibrate(vt, f"float({x})", f, ref.place)
-            raw = f"pk.{to_int}({y}, {bits}, {enc}, {f})"
+            raw = f"pk.{to_int}({y}, {bits}, {enc}, {f}, {round_mode(vt)})"
         elif vt.kind == "int":
             raw = f"pk.from_signed({x}, {bits}, {enc}, {f})"
         elif vt.kind == "enum":
@@ -547,7 +563,7 @@ def write_stmt(vt: VType, x: str, f: str, ref) -> str:
             if not invertible(vt):
                 return f'raise pk.PacketError("NotInvertible", {f})'
             raw = (f"pk.{to_int}({uncalibrate(vt, x, f, ref.place)}, {bits}, "
-                   f"{enc}, {f})")
+                   f"{enc}, {f}, {round_mode(vt)})")
         if e.bcd:
             raw = (f"pk.bcd_encode({raw}, {bits}, {e.encoding == 'packedBCD'}, "
                    f"{f})")
@@ -1932,4 +1948,14 @@ MONITOR_PARAMS = [
 
 
 def emit(mission: Mission, source: str) -> str:
+    """Writes the Python module of a mission's packet codecs.
+
+    Args:
+        mission: The compiled mission.
+        source:  The name of the XTCE documents, for the notice at the top.
+
+    Returns:
+        The module's source.
+    """
+    set_rounding(mission)
     return PythonEmitter(mission, source).emit()

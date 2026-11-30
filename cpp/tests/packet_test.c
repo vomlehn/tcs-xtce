@@ -218,6 +218,48 @@ static int run_orders(void) {
         return (int)bad;
 }
 
+/** Checks the runtime's three ways of rounding a value to an integer,
+ * which --resolve-open rounding chooses among: half away from zero; half
+ * up, with negatives 0 for an unsigned integer, as Yamcs's calibrators
+ * do; and towards zero, as a Java cast does. */
+static void test_rounding(void) {
+        double v = 0;
+        uint64_t raw = 0;
+        CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_AWAY, false) == 3);
+        CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_AWAY, false) == -3);
+        CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_HALF_AWAY, false) == -1);
+        CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_UP, false) == 3);
+        CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_UP, false) == -2);
+        CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_HALF_UP, false) == 0);
+        CHECK(xtce_pk_rounded(0.5, XTCE_PK_ROUND_HALF_UP, false) == 1);
+        CHECK(xtce_pk_rounded(-3.7, XTCE_PK_ROUND_HALF_UP, true) == 0);
+        CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_TRUNC, false) == 2);
+        CHECK(xtce_pk_rounded(-2.7, XTCE_PK_ROUND_TRUNC, false) == -2);
+        CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_TRUNC, false) == 0);
+        /* A negative calibrated value of an unsigned type: 0 as Yamcs
+         * makes it, or out of range. */
+        CHECK(xtce_pk_round_to_int(-3.7, 0, 256, XTCE_PK_ROUND_HALF_UP, "x",
+                                   &err, &v) == 0 &&
+              v == 0);
+        CHECK(xtce_pk_round_to_int(-3.7, 0, 256, XTCE_PK_ROUND_HALF_AWAY,
+                                   "x", &err, &v) != 0);
+        CHECK(xtce_pk_round_to_int(-2.5, -128, 128, XTCE_PK_ROUND_HALF_UP,
+                                   "x", &err, &v) == 0 &&
+              v == -2);
+        /* Into an unsigned encoding. */
+        CHECK(xtce_pk_double_to_int(-3.7, 8, XTCE_PK_UNSIGNED,
+                                    XTCE_PK_ROUND_HALF_UP, "x", &err,
+                                    &raw) == 0 &&
+              raw == 0);
+        CHECK(xtce_pk_double_to_int(-3.7, 8, XTCE_PK_UNSIGNED,
+                                    XTCE_PK_ROUND_TRUNC, "x", &err,
+                                    &raw) != 0);
+        CHECK(xtce_pk_double_to_int(2.5, 8, XTCE_PK_UNSIGNED,
+                                    XTCE_PK_ROUND_TRUNC, "x", &err,
+                                    &raw) == 0 &&
+              raw == 2);
+}
+
 /** Runs the tests.
  *
  * @return  EXIT_SUCCESS if every check passes, else EXIT_FAILURE. */
@@ -236,6 +278,7 @@ int main(void) {
         int i;
 
         /* Decoding fills these; zero them so the compiler sees them set. */
+        test_rounding();
         demo_CCSDSPacketKind_init(&kind);
         demo_CCSDSCommandKind_init(&cmd_kind);
         demo_SetMode_init(&set_back);

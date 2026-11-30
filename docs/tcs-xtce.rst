@@ -1830,7 +1830,11 @@ Integers
    ``from_unsigned`` checks unsigned ranges. ``int_to_f64`` (Rust),
    ``xtce_pk_int_to_double`` (C/C++) and ``int_to_float`` (Python) convert raw
    values to floats. ``f64_to_int`` / ``double_to_int`` /
-   ``float_to_int`` round half away from zero and check the range.
+   ``float_to_int`` round, in the way their last argument gives (Rust
+   ``Rounding::HalfAway``, ``HalfUp`` or ``Trunc``; C
+   ``XTCE_PK_ROUND_HALF_AWAY``, ``XTCE_PK_ROUND_HALF_UP`` or
+   ``XTCE_PK_ROUND_TRUNC``; Python ``ROUND_HALF_AWAY`` and so on), and
+   check the range; ``rounded`` rounds alone.
    ``bcd_decode(raw, bits, packed, field)`` and
    ``bcd_encode(value, bits, packed, field)`` convert BCD and packed BCD;
    decoding fails with ``InvalidValue`` for a digit above 9.
@@ -1856,8 +1860,9 @@ Calibrators
    ``XTCE_PK_OP_`` code) and ``math_op(op, a, b)`` (Python, with the XTCE
    operator) apply a ``MathOperationCalibrator`` operator; Python's
    ``not_invertible(field)`` raises ``NotInvertible``.
-   ``round_to_int(y, lo, lim, field)`` rounds a calibrated value half away
-   from zero and fails with ``OutOfRange`` unless ``lo <= result < lim``.
+   ``round_to_int(y, lo, lim, field, mode)`` rounds a calibrated value
+   as ``mode`` says and fails with ``OutOfRange`` unless ``lo <= result <
+   lim``.
 
 Strings and binary
    ``read_string``, ``write_string`` (with a ``StringSpec``: fixed bits,
@@ -2029,7 +2034,8 @@ Integer encoding
    A float, a time or a calibrated integer may also have an integer
    encoding of more than 64 bits: its raw value is converted to a double,
    rounded to the nearest (ties to even) as bnum converts, and encoding
-   rounds the double back half away from zero, failing with
+   rounds the double back to an integer (see "Rounding to an integer"
+   under `Supported XTCE`_), failing with
    ``OutOfRange`` if the encoding can't hold it. A double holds 53 bits
    exactly, so values past 2\ :sup:`53` lose their low bits: the demo's
    ``WideReal`` has a float, a calibrated integer, a time and a packed BCD
@@ -2138,8 +2144,8 @@ Calibrators
    inverse calibrator. This works for polynomials of degree 0 or 1 with a
    non-zero slope, and for linear splines whose calibrated values strictly
    increase or decrease. Other calibrators are decode-only: encoding them
-   fails with ``NotInvertible``. Engineering values are rounded half away
-   from zero to the nearest raw integer.
+   fails with ``NotInvertible``. Engineering values are rounded to a raw
+   integer as "Rounding to an integer" below says.
 
    A spline's ``order`` applies to every segment, and a ``SplinePoint``'s
    own ``order`` to the segment that starts at it. A segment of order 0 is
@@ -2192,9 +2198,24 @@ Calibrators
    array elements, not inside an aggregate type, which would bind them to
    different values in different packets.
 
-   On an integer type the calibrated value is rounded half away from zero
-   to an integer of the type's ``sizeInBits`` (default 32) and ``signed``
-   (default true); decoding fails with ``OutOfRange`` if it doesn't fit.
+   On an integer type the calibrated value is rounded (see "Rounding to
+   an integer" below) to an integer of the type's ``sizeInBits`` (default 32)
+   and ``signed`` (default true); decoding fails with ``OutOfRange`` if it
+   doesn't fit.
+
+Rounding to an integer
+   XTCE doesn't say how a calibrated value, or a float, becomes an
+   integer (undefined 11), so tcs-xtce does as Yamcs's source does. A
+   value through a calibrator, decoded into an integer type or encoded
+   through the inverse calibrator into an integer encoding, is rounded
+   half up, towards +infinity (Java's ``Math.round``: 2.5 is 3, -2.5 is
+   -2, -0.5 is 0), and a negative one becomes 0 for an unsigned integer,
+   as Yamcs's ``NumericCalibratorProc`` does. A float encoded in an
+   integer encoding without a calibrator is truncated towards zero (2.7
+   is 2, -2.7 is -2), as Yamcs's ``ArgumentTypeProcessor`` does.
+   ``--resolve-open rounding:half-away`` rounds every one half away from
+   zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
+   for an unsigned integer out of range: tcs-xtce's rule before 0.8.0.
    Rounding means a value may not survive encoding: in the demo,
    ``RecordCount`` is ``-4 + raw / 2``, so 1 encodes as raw 10 but raw 9
    decodes as 1 too. The type's ``ValidRange`` (an argument type's
@@ -3271,6 +3292,10 @@ Undefined
 10. **How a** ``FixedValueEntry`` **is ordered.** It has no encoding, so
     no bit or byte order. tcs-xtce writes it big endian, most significant
     bit first, and doesn't check it when decoding.
+11. **How a value is rounded to an integer**: a calibrated value of an
+    integer type, or a float in an integer encoding. tcs-xtce does as
+    Yamcs does (see "Rounding to an integer" under `Supported
+    XTCE`_).
 
 Ambiguous
 ---------
@@ -3565,6 +3590,15 @@ The issues, each with its resolutions, the default first:
    * -
      - ``first``
      - It is the first in the packet, as the schema has it.
+   * - ``rounding``
+     - ``yamcs``
+     - A value through a calibrator is rounded half up, with negatives 0
+       for an unsigned integer, and a float without one truncated, as
+       Yamcs does (undefined 11; see "Rounding to an integer" under
+       `Supported XTCE`_).
+   * -
+     - ``half-away``
+     - Every one is rounded half away from zero, as tcs-xtce did before.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when
@@ -3665,6 +3699,9 @@ a test document (Yamcs 5.14.1, November 2026):
   round it up to whole octets are zero; it isn't padded to a container's
   ``SizeInBits``.
 * ``RelativeTimeParameterType`` is skipped.
+* A calibrated value becomes an integer by ``Math.round``, a negative one
+  0 for an unsigned type, and a float without a calibrator by a cast,
+  which truncates (undefined 11): tcs-xtce's default.
 * A ``ParameterInstanceRef``'s instance 0 is the first value in the
   packet in a ``DynamicValue`` or condition, and the last in a
   ``Comparison``, so neither ``instance-zero`` resolution copies it.

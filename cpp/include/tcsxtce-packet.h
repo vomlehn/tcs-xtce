@@ -1932,21 +1932,47 @@ static inline double xtce_pk_int_to_double(uint64_t raw, unsigned bits,
         return (double)xtce_pk_to_signed(raw, bits, enc);
 }
 
-/** Rounds (half away from zero) an engineering value to a raw integer
- * field.
+/* How a value is rounded to an integer: half away from zero (tcs-xtce's
+ * rounding:half-away); half up, towards +infinity, with negatives made 0
+ * for an unsigned integer, as Java's Math.round and Yamcs's calibrators
+ * do; or towards zero, as a Java cast does. */
+#define XTCE_PK_ROUND_HALF_AWAY 0
+#define XTCE_PK_ROUND_HALF_UP 1
+#define XTCE_PK_ROUND_TRUNC 2
+
+/** Rounds a value to an integer.
+ *
+ * @param x         The value.
+ * @param mode      How: XTCE_PK_ROUND_HALF_AWAY, XTCE_PK_ROUND_HALF_UP or
+ *                  XTCE_PK_ROUND_TRUNC.
+ * @param unsigned_ Whether the integer is unsigned, which makes a finite
+ *                  negative value 0 with XTCE_PK_ROUND_HALF_UP.
+ * @return          The integer, as a double; an infinity or NaN stays
+ *                  one. */
+static inline double xtce_pk_rounded(double x, int mode, bool unsigned_) {
+        double i;
+        if (mode == XTCE_PK_ROUND_TRUNC) return trunc(x);
+        if (mode != XTCE_PK_ROUND_HALF_UP) return round(x);
+        if (unsigned_ && isfinite(x) && x < 0) return 0.0;
+        i = floor(x);
+        return x - i >= 0.5 ? i + 1.0 : i;
+}
+
+/** Rounds an engineering value to a raw integer field.
  *
  * @param x     The engineering value, after any inverse calibrator.
  * @param bits  The field's size in bits, 1 to 64.
  * @param enc   Its integer encoding (XTCE_PK_UNSIGNED and so on).
+ * @param mode  How it is rounded (see xtce_pk_rounded).
  * @param f     The field, for the error.
  * @param err   The error to fill in, or NULL.
  * @param out   Filled in with the raw field.
  * @return      0, or XTCE_PK_OUT_OF_RANGE unless the field holds the
  *              rounded value. */
 static inline int xtce_pk_double_to_int(double x, unsigned bits, int enc,
-                                        const char* f, xtce_pk_error* err,
-                                        uint64_t* out) {
-        double r = round(x);
+                                        int mode, const char* f,
+                                        xtce_pk_error* err, uint64_t* out) {
+        double r = xtce_pk_rounded(x, mode, enc == XTCE_PK_UNSIGNED);
         if (!isfinite(r) || fabs(r) >= 18446744073709551616.0)
                 return xtce_pk_fail(err, XTCE_PK_OUT_OF_RANGE, f, NULL);
         if (enc == XTCE_PK_UNSIGNED) {
@@ -2016,21 +2042,21 @@ static inline int xtce_pk_bcd_encode(uint64_t v, unsigned bits, bool packed,
         return 0;
 }
 
-/** Rounds a calibrated value (half away from zero) to an integer in a
- * range.
+/** Rounds a calibrated value to an integer in a range.
  *
- * @param y    The calibrated value.
- * @param lo   The smallest integer allowed.
- * @param lim  The integer just above the largest allowed.
- * @param f    The field, for the error.
- * @param err  The error to fill in, or NULL.
- * @param out  Filled in with the rounded value.
- * @return     0, or XTCE_PK_OUT_OF_RANGE unless it is from `lo` up to but
- *             not including `lim`. */
+ * @param y     The calibrated value.
+ * @param lo    The smallest integer allowed; one of 0 or more is unsigned.
+ * @param lim   The integer just above the largest allowed.
+ * @param mode  How it is rounded (see xtce_pk_rounded).
+ * @param f     The field, for the error.
+ * @param err   The error to fill in, or NULL.
+ * @param out   Filled in with the rounded value.
+ * @return      0, or XTCE_PK_OUT_OF_RANGE unless it is from `lo` up to but
+ *              not including `lim`. */
 static inline int xtce_pk_round_to_int(double y, double lo, double lim,
-                                       const char* f, xtce_pk_error* err,
-                                       double* out) {
-        double r = round(y);
+                                       int mode, const char* f,
+                                       xtce_pk_error* err, double* out) {
+        double r = xtce_pk_rounded(y, mode, lo >= 0);
         if (!(r >= lo && r < lim))
                 return xtce_pk_fail(err, XTCE_PK_OUT_OF_RANGE, f, NULL);
         *out = r;
@@ -2275,12 +2301,13 @@ static inline double xtce_pk_wide_to_double(const uint8_t* raw, size_t n,
         return xtce_bn_to_f64(scratch, n, true);
 }
 
-/** xtce_pk_double_to_int for a raw field of more than 64 bits: rounds (half
- * away from zero) an engineering value to the field.
+/** xtce_pk_double_to_int for a raw field of more than 64 bits: rounds an
+ * engineering value to the field.
  *
  * @param x     The engineering value, after any inverse calibrator.
  * @param bits  The bits of the field.
  * @param enc   Its integer encoding (XTCE_PK_UNSIGNED and so on).
+ * @param mode  How it is rounded (see xtce_pk_rounded).
  * @param f     The field's name, for errors.
  * @param err   Where an error is described.
  * @param out   The raw field, least significant byte first.
@@ -2288,9 +2315,10 @@ static inline double xtce_pk_wide_to_double(const uint8_t* raw, size_t n,
  * @return      0, or XTCE_PK_OUT_OF_RANGE (after filling in `err`) unless
  *              the field holds the rounded value. */
 static inline int xtce_pk_double_to_wide(double x, unsigned bits, int enc,
-                                         const char* f, xtce_pk_error* err,
-                                         uint8_t* out, size_t n) {
-        double r = round(x);
+                                         int mode, const char* f,
+                                         xtce_pk_error* err, uint8_t* out,
+                                         size_t n) {
+        double r = xtce_pk_rounded(x, mode, enc == XTCE_PK_UNSIGNED);
         /* 2 to the power of the bits in `n` bytes, past any double from
          * 1024. */
         double lim = 8 * n < 1024 ? ldexp(1.0, (int)(8 * n)) : INFINITY;

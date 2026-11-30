@@ -11,11 +11,12 @@ from pathlib import Path
 
 import tcs_xtce
 from tcs_xtce.binding.wrap import wrap
-from tcs_xtce.compiler import emit_python
+from tcs_xtce.compiler import emit_c, emit_python, emit_rust
 from tcs_xtce.compiler import resolve
 from tcs_xtce.compiler.compile import compile_documents
 from tcs_xtce.compiler.model import Unsupported
 from tcs_xtce.dynxtce import Mission
+from tcsxtce import packet
 from tcsxtce.packet import PacketError
 
 INTEROP = Path(__file__).resolve().parents[2] / "tests" / "interop"
@@ -704,6 +705,103 @@ class ResolutionTests(unittest.TestCase):
         # A concrete container is included as itself.
         mod, _ = generated(doc("false"), "", "dm2")
         self.assertEqual(mod.Main.decode(bytes([1])).x, 1)
+
+    def rounded_doc(self, signed: str) -> str:
+        """P holds C, an 8-bit integer calibrated as half its raw value,
+        then F, a float on an 8-bit signed integer encoding.
+
+        Args:
+            signed: C's type's signed attribute.
+
+        Returns:
+            The document.
+        """
+        return container(
+            f'<IntegerParameterType name="CT" signed="{signed}" sizeInBits="8">'
+            '<IntegerDataEncoding sizeInBits="8" encoding="twosComplement">'
+            '<DefaultCalibrator><PolynomialCalibrator><Term coefficient="0.5" '
+            'exponent="1"/></PolynomialCalibrator></DefaultCalibrator>'
+            '</IntegerDataEncoding></IntegerParameterType><FloatParameterType '
+            'name="FT"><IntegerDataEncoding sizeInBits="8" '
+            'encoding="twosComplement"/></FloatParameterType>',
+            '<Parameter name="C" parameterTypeRef="CT"/><Parameter name="F" '
+            'parameterTypeRef="FT"/>',
+            '<ParameterRefEntry parameterRef="C"/><ParameterRefEntry '
+            'parameterRef="F"/>')
+
+    def test_rounding_in_the_runtime(self):
+        r = packet
+        for x, mode, want in (
+                (2.5, r.ROUND_HALF_AWAY, 3), (-2.5, r.ROUND_HALF_AWAY, -3),
+                (-0.5, r.ROUND_HALF_AWAY, -1), (2.5, r.ROUND_HALF_UP, 3),
+                (-2.5, r.ROUND_HALF_UP, -2), (-0.5, r.ROUND_HALF_UP, 0),
+                (0.5, r.ROUND_HALF_UP, 1), (2.7, r.ROUND_TRUNC, 2),
+                (-2.7, r.ROUND_TRUNC, -2), (-0.5, r.ROUND_TRUNC, 0)):
+            with self.subTest(x=x, mode=mode):
+                self.assertEqual(r.rounded(x, mode, False), want)
+        self.assertEqual(r.rounded(-3.7, r.ROUND_HALF_UP, True), 0)
+        self.assertEqual(r.round_to_int(-3.7, 0, 256, "x", r.ROUND_HALF_UP), 0)
+        self.assertEqual(r.float_to_int(-3.7, 8, "unsigned", "x",
+                                        r.ROUND_HALF_UP), 0)
+        for mode in (r.ROUND_HALF_AWAY, r.ROUND_TRUNC):
+            with self.assertRaises(PacketError):
+                r.float_to_int(-3.7, 8, "unsigned", "x", mode)
+
+    def test_rounding(self):
+        # As Yamcs does: a calibrated value half up (Math.round), a float
+        # into an integer encoding without a calibrator towards zero; or
+        # half away from zero everywhere.  Raw 5 is 2.5, fb -2.5, ff -0.5.
+        for i, (flags, want) in enumerate(
+                (("", {0x05: 3, 0xFB: -2, 0xFF: 0, 2.5: "0602", -2.5: "06fe"}),
+                 ("rounding:half-away",
+                  {0x05: 3, 0xFB: -3, 0xFF: -1, 2.5: "0603", -2.5: "06fd"}))):
+            with self.subTest(flags=flags):
+                doc = self.rounded_doc("true")
+                mod, _ = generated(doc, flags, f"rnd{i}")
+                m = Mission([doc], resolve_open=[flags])
+                for raw in (0x05, 0xFB, 0xFF):
+                    self.assertEqual(mod.P.decode(bytes([raw, 0])).c, want[raw])
+                    sc, st = m.scratch(), m.store()
+                    m.unpack(m.container(m.top, "/Sat/P"), bytes([raw, 0]), sc)
+                    st.commit(sc)
+                    self.assertEqual(st.get(m.parameter(m.top, "/Sat/C")),
+                                     want[raw])
+                for f in (2.5, -2.5):
+                    self.assertEqual(mod.P(c=3, f=f).to_bytes().hex(), want[f])
+                    st = m.store()
+                    st.set(m.parameter(m.top, "/Sat/C"), 3)
+                    st.set(m.parameter(m.top, "/Sat/F"), f)
+                    self.assertEqual(m.pack(m.container(m.top, "/Sat/P"),
+                                            st).hex(), want[f])
+                # A negative calibrated value of an unsigned type, raw f9,
+                # -3.5: 0 as Yamcs makes it, or out of range.
+                doc = self.rounded_doc("false")
+                mod, _ = generated(doc, flags, f"rndu{i}")
+                if flags:
+                    with self.assertRaises(PacketError) as cm:
+                        mod.P.decode(bytes([0xF9, 0]))
+                    self.assertEqual(cm.exception.kind, "OutOfRange")
+                else:
+                    self.assertEqual(mod.P.decode(bytes([0xF9, 0])).c, 0)
+
+    def test_rounding_in_rust_and_c(self):
+        # The generated Rust and C pass the chosen rounding to their
+        # runtimes.
+        doc = self.rounded_doc("true")
+        root = tcs_xtce.Document.from_bytes(doc.encode()).root
+        for flags, rust, c in (("", ("HalfUp", "Trunc"), ("HALF_UP", "TRUNC")),
+                               ("rounding:half-away", ("HalfAway",),
+                                ("HALF_AWAY",))):
+            with self.subTest(flags=flags):
+                m = compile_documents([root], resolve=resolve.parse([flags]))
+                rs = emit_rust.emit(m, "test.xtce")
+                cs = emit_c.emit(m, "test.xtce")
+                for name in rust:
+                    self.assertIn(f"pk::Rounding::{name})", rs)
+                for name in c:
+                    self.assertIn(f"XTCE_PK_ROUND_{name},", cs)
+                for name in {"HalfAway", "HalfUp", "Trunc"} - set(rust):
+                    self.assertNotIn(f"pk::Rounding::{name})", rs)
 
 
 if __name__ == "__main__":

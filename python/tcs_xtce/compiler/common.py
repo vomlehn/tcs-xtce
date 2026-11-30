@@ -137,6 +137,42 @@ def fast_order(e) -> bool:
             and (e.order == "be" or (e.order == "le" and e.bits % 8 == 0)))
 
 
+# The rounding resolution of the mission being emitted, which
+# ``set_rounding`` sets for ``rounding``: "yamcs" or "half-away".
+_ROUNDING = ["yamcs"]
+
+
+def set_rounding(mission) -> None:
+    """Notes how the mission being emitted rounds values to integers, as
+    ``--resolve-open rounding`` chose.
+
+    Args:
+        mission: The compiled mission.
+    """
+    _ROUNDING[0] = ("half-away"
+                    if "rounding:half-away" in getattr(mission, "resolve_open",
+                                                       []) else "yamcs")
+
+
+def rounding(vt) -> str:
+    """Says how a value of a type is rounded to an integer, in the mission
+    ``set_rounding`` last noted: with ``rounding:yamcs``, the default,
+    half up with negatives made 0 for an unsigned integer through a
+    calibrator, as Yamcs's ``NumericCalibratorProc`` does, and towards
+    zero without one, as its ``ArgumentTypeProcessor`` does; with
+    ``rounding:half-away``, half away from zero.
+
+    Args:
+        vt: The value's type.
+
+    Returns:
+        "half-away", "half-up" or "trunc".
+    """
+    if _ROUNDING[0] == "half-away":
+        return "half-away"
+    return "half-up" if vt.calibrator is not None else "trunc"
+
+
 def check_unused(mission) -> bool:
     """Says whether the generated decoders check that the bits no entry
     occupies are zero, as ``--resolve-open unused-bits:check`` asks.
