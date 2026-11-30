@@ -3475,6 +3475,17 @@ static inline int xtce_pk_dynamic_size(double x, double slope, double intercept,
         return 0;
 }
 
+/** Checks a RepeatEntry count, which XTCE says "must be positive".
+ *
+ * @param n    The count.
+ * @param f    The repeated field, for the error.
+ * @param err  The error to fill in, or NULL.
+ * @return     0, or XTCE_PK_BAD_SIZE if `n` is 0. */
+static inline int xtce_pk_positive(size_t n, const char* f,
+                                   xtce_pk_error* err) {
+        return n ? 0 : xtce_pk_fail(err, XTCE_PK_BAD_SIZE, f, NULL);
+}
+
 /** Finds the value of the field that gives a size or count of `n` (the
  * inverse of xtce_pk_dynamic_size followed by multiplying by `factor`),
  * for encoding a field computed from the length of the value it sizes.

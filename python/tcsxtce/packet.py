@@ -2757,6 +2757,24 @@ def element_at(v, i: int, stride: int, per: int, need: int, field: str):
     return v[i + stride * d]
 
 
+def positive(n: int, field: str) -> int:
+    """Checks a RepeatEntry count, which XTCE says "must be positive".
+
+    Args:
+        n:     The count.
+        field: The repeated field's name, for errors.
+
+    Returns:
+        ``n``.
+
+    Raises:
+        PacketError: ``BadSize`` if ``n`` is 0.
+    """
+    if n == 0:
+        raise PacketError("BadSize", field)
+    return n
+
+
 def check_size(v, n: int, field: str) -> None:
     """Raises ``BadSize`` unless ``v`` has ``n`` elements or bytes."""
     if len(v) != n:

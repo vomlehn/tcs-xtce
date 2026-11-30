@@ -449,7 +449,11 @@ impl Compiler<'_> {
             }
             IntValue::Int(1) => return Ok(local),
             IntValue::Int(c) => Count::Int(c),
-            IntValue::Dyn(d) => Count::Dyn(d),
+            // XTCE: "The value must be positive".
+            IntValue::Dyn(d) => Count::Dyn(DynSize {
+                positive: true,
+                ..d
+            }),
         };
         let (shape, size) = match &count {
             Count::Int(c) => (vec![*c], Some(*c)),

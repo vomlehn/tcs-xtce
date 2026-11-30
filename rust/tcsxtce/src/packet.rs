@@ -4601,6 +4601,27 @@ pub fn element_at<'a, T>(
     v.get(i + stride * d).ok_or(PacketError::BadSize { field })
 }
 
+/// Checks a RepeatEntry count, which XTCE says "must be positive".
+///
+/// # Arguments
+///
+/// * `n`     - The count.
+/// * `field` - The repeated field's name, for errors.
+///
+/// # Returns
+///
+/// `n`.
+///
+/// # Errors
+///
+/// `BadSize` if `n` is 0.
+pub fn positive(n: usize, field: &'static str) -> Result<usize> {
+    if n == 0 {
+        return Err(PacketError::BadSize { field });
+    }
+    Ok(n)
+}
+
 /// Computes the value of the field that gives a size or count (the
 /// inverse of [`dynamic_size`] followed by multiplying by `factor`), for
 /// encoding a field computed from the length of the value it sizes.

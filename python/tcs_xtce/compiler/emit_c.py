@@ -600,6 +600,8 @@ class CEmitter:
         args = (f"{x}, {flt(d.slope)}, {flt(d.intercept)}, {d.unit}, {d.max}, "
                 f"{f}, {err}, &n")
         self.line(f"XTCE_PK_TRY(xtce_pk_dynamic_size({args}));", depth)
+        if d.positive:
+            self.line(f"XTCE_PK_TRY(xtce_pk_positive(n, {f}, {err}));", depth)
         if d.factor != 1:
             self.line(f"n *= {d.factor};", depth)
 
@@ -2447,6 +2449,9 @@ class CEmitter:
             # Sizes and counts come from the lengths of what they size.
             s, f = f"s{lc.id}", cstr(lc.name)
             self.line(f"int64_t {s};", 1)
+            if d.positive:
+                self.line(f"XTCE_PK_TRY(xtce_pk_positive({names[c].expr}.len, "
+                          f"{cstr(c.name)}, w->err));", 1)
             args = (f"{names[c].expr}.len, {size_args(d)}, {cstr(c.name)}, "
                     f"w->err, &{s}")
             self.line(f"XTCE_PK_TRY(xtce_pk_size_source({args}));", 1)

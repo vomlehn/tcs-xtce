@@ -296,9 +296,21 @@ def tail_back(t: TailSeek, ref, f: str) -> str:
 
 
 def size(d: DynSize, x: str, f: str) -> str:
-    """Expression for a size or count that the value ``x`` gives."""
+    """Gives the expression for a size or count that a value gives.
+
+    Args:
+        d: The DynSize.
+        x: The expression for the value.
+        f: The field's name, as a Python string literal, for errors.
+
+    Returns:
+        The expression, scaled by the DynSize's factor; it raises BadSize
+        when the result isn't a size the DynSize allows.
+    """
     n = (f"pk.dynamic_size({x}, {flt(d.slope)}, {flt(d.intercept)}, {d.unit}, "
          f"{d.max}, {f})")
+    if d.positive:
+        n = f"pk.positive({n}, {f})"
     return f"{n} * {d.factor}" if d.factor != 1 else n
 
 
@@ -1540,8 +1552,11 @@ class PythonEmitter:
         names = {lc: name for name, lc in n.fields}
         for lc, (c, d) in n.derived.items():
             # Sizes and counts come from the lengths of what they size.
-            self.line(f"d{lc.id} = pk.size_source(len(self.{names[c]}), "
-                      f"{size_args(d)}, {pstr(c.name)})", 2)
+            sized = f"len(self.{names[c]})"
+            if d.positive:
+                sized = f"pk.positive({sized}, {pstr(c.name)})"
+            self.line(f"d{lc.id} = pk.size_source({sized}, {size_args(d)}, "
+                      f"{pstr(c.name)})", 2)
             lo, hi = field_range(lc.vtype)
             self.line(f"if not {lo} <= d{lc.id} <= {hi}:", 2)
             self.line(f'raise pk.PacketError("OutOfRange", {pstr(lc.name)})', 3)

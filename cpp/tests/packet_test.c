@@ -591,6 +591,20 @@ int main(void) {
                 }
                 l.log_record.len = 7; /* LogCount's ValidRange allows 6 */
                 CHECK(strcmp(ENCODE(demo_Log, &l), "BadSize") == 0);
+                /* XTCE: a RepeatEntry Count "must be positive". */
+                l.log_record.len = 0;
+                CHECK(strcmp(ENCODE(demo_Log, &l), "BadSize") == 0);
+                {
+                        uint8_t pk[9];
+                        memcpy(pk, buf, 6);
+                        pk[4] = 0;
+                        pk[5] = 2;
+                        pk[6] = 0x00;
+                        pk[7] = 0x80;
+                        pk[8] = 0x00;
+                        CHECK(demo_Log_decode(&l2, pk, sizeof pk, &err) ==
+                              XTCE_PK_BAD_SIZE);
+                }
         }
 
         /* Sizes from aggregate members. */

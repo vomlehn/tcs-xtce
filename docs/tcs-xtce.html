@@ -2443,7 +2443,10 @@ optional <tt class="docutils literal">Offset</tt> of zero or more bits, a <tt cl
 <tt class="docutils literal">DynamicValue</tt>. A repeated array is an array of arrays, as the
 demo's <tt class="docutils literal">Nested</tt> shows; so is a repeated value whose size another
 field gives. On a command's <tt class="docutils literal">FixedValueEntry</tt> the <tt class="docutils literal">Count</tt> and
-<tt class="docutils literal">Offset</tt> must be fixed.</dd>
+<tt class="docutils literal">Offset</tt> must be fixed. XTCE says the count &quot;must be positive&quot;, so a
+count of 0 that another value gives fails decoding and encoding with
+<tt class="docutils literal">BadSize</tt>, as does encoding an empty list for a count computed from
+it.</dd>
 <dt>Sizes and counts from other fields</dt>
 <dd><tt class="docutils literal">DynamicValue</tt> with <tt class="docutils literal">ParameterInstanceRef</tt> (instance 0) or, in
 argument types, <tt class="docutils literal">ArgumentInstanceRef</tt>, and an optional

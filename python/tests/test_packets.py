@@ -262,6 +262,19 @@ class PacketTests(unittest.TestCase):
                                           log_record=[demo.LogRecord()] * 7)),
             "BadSize")
 
+    def test_a_repeat_count_of_zero_is_refused(self):
+        # XTCE: a RepeatEntry Count "must be positive".
+        log = demo.Log(sec_hdr_flag=True, log_record=[demo.LogRecord()],
+                       closed=True)
+        b = bytes(log.to_bytes())
+        self.assertEqual(b[6], 1)
+        empty = b[:6] + b"\x00" + b[-2:]
+        with self.assertRaises(PacketError) as cm:
+            demo.Log.decode(with_length(empty, len(empty) - 7))
+        self.assertEqual(cm.exception.kind, "BadSize")
+        self.assertEqual(self.kind(dataclasses.replace(log, log_record=[])),
+                         "BadSize")
+
     def test_sizes_from_aggregate_members(self):
         b = demo.Batches(sec_hdr_flag=True,
                          batches=[demo.BatchType(size=2, values=[0xAA, 0xBB]),

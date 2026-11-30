@@ -1154,6 +1154,7 @@ fn size_of(
         d.max as usize,
         F,
     )?;
+    let n = if d.positive { pk::positive(n, F)? } else { n };
     Ok(n * d.factor as usize)
 }
 
@@ -4492,6 +4493,9 @@ pub fn encode<'b>(
                 }))
             }
         };
+        if d.positive {
+            pk::positive(len, F).map_err(at(plan, &c.name))?;
+        }
         let x = pk::size_source(
             len,
             d.slope,

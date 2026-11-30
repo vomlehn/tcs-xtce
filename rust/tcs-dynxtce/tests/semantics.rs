@@ -656,6 +656,37 @@ fn values_in_xtces_forms() {
 }
 
 #[test]
+fn a_repeat_count_of_zero_is_refused() {
+    // XTCE: a RepeatEntry Count "must be positive".
+    let m = read(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
+             <IntegerDataEncoding sizeInBits="8"/>
+           </IntegerParameterType></ParameterTypeSet>
+           <ParameterSet><Parameter name="N" parameterTypeRef="U8"/>
+             <Parameter name="X" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="N"/>
+             <ParameterRefEntry parameterRef="X"><RepeatEntry><Count>
+               <DynamicValue><ParameterInstanceRef parameterRef="N"/>
+               </DynamicValue></Count></RepeatEntry></ParameterRefEntry>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#,
+    );
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    assert!(m.unpack(p, &[2, 7, 8], &mut scratch).is_ok());
+    assert!(matches!(
+        m.unpack(p, &[0], &mut scratch),
+        Err(RunError::Packet(CodecError {
+            error: PacketError::BadSize { .. },
+            ..
+        }))
+    ));
+}
+
+#[test]
 fn duplicate_names_are_refused() {
     let types = r#"<ParameterTypeSet><IntegerParameterType name="T">
         <IntegerDataEncoding sizeInBits="8"/>

@@ -118,6 +118,9 @@ class DynSize:
     # Bound to an integer of more than 64 bits: its type, which the
     # emitters convert it to a double by.
     wide_type: Optional["VType"] = None
+    # A RepeatEntry Count, which XTCE says "must be positive": 0 fails
+    # with BadSize.
+    positive: bool = False
 
     @property
     def max_total(self) -> int:

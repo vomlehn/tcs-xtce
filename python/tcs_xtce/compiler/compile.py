@@ -2514,6 +2514,9 @@ class Compiler:
                                   "positive")
             if count == 1:
                 return local
+        else:
+            # XTCE: "The value must be positive".
+            count.positive = True
         shape = (count,) if isinstance(count, int) else ()
         size = count if isinstance(count, int) else None
         local.vtype = VType(key=vt.key, name=vt.name, kind="array",

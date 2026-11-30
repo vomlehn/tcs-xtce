@@ -405,6 +405,8 @@ def size(d: DynSize, x: str, f: str) -> str:
     v = f"pk::wide_f64({x})" if d.wide_type is not None else f"{x} as f64"
     n = (f"pk::dynamic_size({v}, {flt(d.slope)}, {flt(d.intercept)}, {d.unit}, "
          f"{d.max}, {f})?")
+    if d.positive:
+        n = f"pk::positive({n}, {f})?"
     return f"{n} * {d.factor}" if d.factor != 1 else n
 
 
@@ -2078,8 +2080,10 @@ class RustEmitter:
         names = {lc: name for name, lc in n.fields}
         for lc, (c, d) in n.derived.items():
             # Sizes and counts come from the lengths of what they size.
-            x = (f"pk::size_source(self.{names[c]}.len(), {size_args(d)}, "
-                 f"{rstr(c.name)})?")
+            sized = f"self.{names[c]}.len()"
+            if d.positive:
+                sized = f"pk::positive({sized}, {rstr(c.name)})?"
+            x = (f"pk::size_source({sized}, {size_args(d)}, {rstr(c.name)})?")
             self.line(f"let d{lc.id} = "
                       f"{field_type(lc.vtype, self.alloc)}::try_from({x})", 2)
             self.line(".map_err(|_| PacketError::OutOfRange { field: "

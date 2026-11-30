@@ -321,13 +321,16 @@ pub struct DynSize {
     pub max: i64,
     /// Bound to an integer of more than 64 bits: its type.
     pub wide_type: Option<Rc<VType>>,
+    /// A RepeatEntry Count, which XTCE says "must be positive": 0 fails
+    /// with BadSize.
+    pub positive: bool,
 }
 value_record!(
     DynSize,
     "DynSize",
     [
         key, arg, name, member, table, lookup, default, members, path, slope,
-        intercept, factor, unit, instance, local, max, wide_type
+        intercept, factor, unit, instance, local, max, wide_type, positive
     ]
 );
 
@@ -351,6 +354,7 @@ impl Default for DynSize {
             local: None,
             max: 0,
             wide_type: None,
+            positive: false,
         }
     }
 }

@@ -1969,7 +1969,10 @@ Repeated entries
    ``DynamicValue``. A repeated array is an array of arrays, as the
    demo's ``Nested`` shows; so is a repeated value whose size another
    field gives. On a command's ``FixedValueEntry`` the ``Count`` and
-   ``Offset`` must be fixed.
+   ``Offset`` must be fixed. XTCE says the count "must be positive", so a
+   count of 0 that another value gives fails decoding and encoding with
+   ``BadSize``, as does encoding an empty list for a count computed from
+   it.
 
 Sizes and counts from other fields
    ``DynamicValue`` with ``ParameterInstanceRef`` (instance 0) or, in
