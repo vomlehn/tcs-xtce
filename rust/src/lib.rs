@@ -35,6 +35,9 @@ pub mod document;
 pub mod generated;
 pub mod xml;
 
+/// Refuses to build unless a type is Send and Sync: the runtime's check,
+/// for code built on this crate to use too.
+pub use tcsxtce::assert_send_sync;
 pub use tcsxtce::{buffer, digest, fixed, packet, value};
 
 pub use buffer::{Buffer, DEFAULT_CAPACITY};
@@ -48,7 +51,6 @@ pub use xml::{Error, Reader, Result, Writer, XmlElement};
 // between threads: a document holds every generated type that its root,
 // a SpaceSystem, can.
 const _: () = {
-    use tcsxtce::assert_send_sync;
     assert_send_sync::<Document>();
     assert_send_sync::<SpaceSystemType>();
     assert_send_sync::<Error>();

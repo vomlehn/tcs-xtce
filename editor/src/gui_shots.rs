@@ -25,6 +25,8 @@ use std::path::Path;
 /// A platform with no display, whose windows are drawn in memory.
 struct Headless;
 
+// Slint's Platform trait gives its windows as an Rc: they belong to the
+// thread that runs the event loop.
 impl Platform for Headless {
     fn create_window_adapter(
         &self,
