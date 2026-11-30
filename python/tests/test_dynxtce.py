@@ -4,6 +4,7 @@ unpacking and packing again to the bytes the generated codecs give, with
 the alarm levels they give, and lookups, values and a stream."""
 
 import math
+import threading
 import unittest
 from pathlib import Path
 
@@ -282,6 +283,34 @@ class DynamicTest(unittest.TestCase):
         root = m.container(m.top, "/Demo/CCSDSPacket")
         with self.assertRaises(ZeroDivisionError):
             m.unpack(root, bytes.fromhex("0a62c02a0004f0e1968777"), m.scratch())
+
+
+    def test_one_mission_from_several_threads(self):
+        m = self.m
+        root = m.container(m.top, "/Demo/CCSDSPacket")
+        hk = bytes.fromhex(
+            "0864c02a001201a04e2805dc040302013fc00000fffe8050fc")
+        failures = []
+
+        def run():
+            """Unpacks and packs a packet again, with a scratch and store
+            of the thread's own, noting any failure."""
+            try:
+                scratch, store = m.scratch(), m.store()
+                for _ in range(50):
+                    node = m.unpack(root, hk, scratch)
+                    store.commit(scratch)
+                    if m.pack(node, store) != hk:
+                        failures.append("packed differently")
+            except Exception as e:  # noqa: BLE001 -- reported below
+                failures.append(repr(e))
+
+        threads = [threading.Thread(target=run) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(failures, [])
 
 
 if __name__ == "__main__":

@@ -4,7 +4,8 @@
 //! mission's algorithms need are any Python callable, and failures are
 //! raised.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use pyo3::create_exception;
 use pyo3::exceptions::{PyException, PyLookupError, PyTypeError, PyValueError};
@@ -213,12 +214,12 @@ fn py_slot(h: xd::SlotId) -> Slot {
 const FOREIGN: &str = "a handle of another mission";
 
 /// A mission, read and resolved, and what it is asked.
-#[pyclass(unsendable, module = "tcs_xtce.dynxtce")]
+#[pyclass(module = "tcs_xtce.dynxtce")]
 pub struct Mission {
     /// The mission.
     m: xd::Mission,
     /// How many of its streams exist, which borrow it.
-    streams: Cell<usize>,
+    streams: AtomicUsize,
 }
 
 impl Mission {
@@ -503,7 +504,7 @@ fn to_py(py: Python<'_>, d: Datum<'_>) -> PyResult<Py<PyAny>> {
 }
 
 /// The current value of every slot of a mission.
-#[pyclass(unsendable, module = "tcs_xtce.dynxtce")]
+#[pyclass(module = "tcs_xtce.dynxtce")]
 pub struct Store {
     /// The store.
     s: xd::Store,
@@ -514,21 +515,21 @@ pub struct Store {
 }
 
 /// A packet decoded and not yet committed.
-#[pyclass(unsendable, module = "tcs_xtce.dynxtce")]
+#[pyclass(module = "tcs_xtce.dynxtce")]
 pub struct Scratch {
     /// The scratch.
     s: xd::Scratch,
 }
 
 /// The alarm state that change ranges and minimum violations count.
-#[pyclass(unsendable, module = "tcs_xtce.dynxtce")]
+#[pyclass(module = "tcs_xtce.dynxtce")]
 pub struct Monitor {
     /// The monitor.
     m: xd::Monitor,
 }
 
 /// A stream's frame synchronizer, which keeps its mission alive.
-#[pyclass(unsendable, module = "tcs_xtce.dynxtce")]
+#[pyclass(module = "tcs_xtce.dynxtce")]
 pub struct Deframer {
     /// The synchronizer, which borrows the mission below.
     d: Option<xd::Deframer<'static>>,
@@ -542,7 +543,7 @@ impl Drop for Deframer {
         self.d = None;
         Python::attach(|py| {
             let m = self.mission.borrow(py);
-            m.streams.set(m.streams.get() - 1);
+            m.streams.fetch_sub(1, Ordering::Relaxed);
         });
     }
 }
@@ -623,7 +624,7 @@ impl Mission {
                 .map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(Mission {
             m,
-            streams: Cell::new(0),
+            streams: AtomicUsize::new(0),
         })
     }
 
@@ -1243,7 +1244,7 @@ impl Mission {
         f: Py<PyAny>,
         kind: Option<&str>,
     ) -> PyResult<()> {
-        if self.streams.get() > 0 {
+        if self.streams.load(Ordering::Relaxed) > 0 {
             return Err(pyo3::exceptions::PyRuntimeError::new_err(
                 "the mission's streams must be gone before its algorithms \
                  are set",
@@ -1532,7 +1533,7 @@ impl Mission {
         // in keeps where it is, and which set_algorithm leaves alone while
         // a stream exists; the deframer is dropped before the reference.
         let d: xd::Deframer<'static> = unsafe { std::mem::transmute(d) };
-        me.streams.set(me.streams.get() + 1);
+        me.streams.fetch_add(1, Ordering::Relaxed);
         drop(me);
         Ok(Deframer {
             d: Some(d),
