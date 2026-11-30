@@ -415,12 +415,12 @@ Both the XML tree and the resolved mission can be freed:
   program can drop its documents as soon as ``Mission::from_documents``
   returns. ``Mission::read_from`` never keeps them at all.
 - **The mission.** A ``Mission`` owns everything it holds, names
-  included, so dropping it frees all of it. The model shares much of
-  what it holds through reference counts, some of them in cycles (a node
-  and its children, a value and the types bound to it), which no count
-  would free; dropping the last of the mission and the stores and
-  scratches made from it calls the model's ``release``, which breaks
-  them. Nothing is leaked, so a program can resolve many missions in
+  included, so dropping it frees all of it. The model's records (its
+  nodes, values, checks, hooks and the rest) are held in tables, one to
+  each kind, and name one another by their places in them, so the model
+  holds no cycles: dropping the last of the mission and the stores and
+  scratches made from it, which share the model, drops the tables and
+  frees it. Nothing is leaked, so a program can resolve many missions in
   turn.
 
 Threads
@@ -435,23 +435,24 @@ the store shared, and locks the store's packing storage once for the
 packing, so even a store shared without a lock packs safely.
 
 The model is built by changing its records in place, and is then only
-read, so it doesn't pay for a lock on every read:
+read, so it needs no lock at all, and the two crates have no ``unsafe``
+code (``#![forbid(unsafe_code)]``):
 
-- **While the mission is read.** Each shared record of the model
-  (``tcs_xtce_model::dump::Shared`` and ``Mut``) lives in a
-  ``tcs_xtce_model::cell::Record``, a ``RefCell`` that may be shared
-  across threads: ``get`` and ``get_mut`` borrow it, counted with an
-  atomic, and a borrow that conflicts with another panics.
-- **Once it is read.** The records made while the mission was read are
-  frozen, and belong to a ``Frozen`` that the mission and every store
-  and scratch made from it share. Given the ``Frozen``, ``read`` reads a
-  record with no atomic operation, so packing and unpacking take no lock
-  and write no memory that other threads share: no record's borrow
-  count, and no reference count either (the scratch notes the packet
-  last unpacked by its number, and a ``Decoded`` borrows its node).
-  ``get`` still works, counted; ``get_mut`` panics. ``release`` changes
-  frozen records only with the ``Frozen`` borrowed mutably, which only
-  the last of its holders can do as it is dropped.
+- **Records by index.** Each shared record of the model lives in a
+  table of ``tcs_xtce_model::model::Records``, one table to each kind,
+  and a handle to it (``tcs_xtce_model::dump::Shared`` or ``Mut``) is
+  its place in its table, a ``u32``. ``handle.get(&recs)`` reads a
+  record and ``handle.get_mut(&mut recs)`` changes one.
+- **While the mission is read** the compiler owns the tables and
+  changes them through ``&mut``.
+- **Once it is read** the tables go into the model, which the mission
+  and every store and scratch made from it share as an
+  ``Arc<model::Mission>``. Nothing changes them again, so packing and
+  unpacking only read plain memory: no lock, no borrow count, and no
+  reference count, as a handle is a number that copies freely.
+- **Types** (``VType``) are immutable values shared as ``Arc<VType>``;
+  a type names the values it is bound to by their handles, so it holds
+  no cycle either.
 - **Functions the application supplies** are ``Send + Sync``: they may be
   called from every thread that packs or unpacks with the mission at
   once. The codec hands one to the tcsxtce runtime, which takes plain

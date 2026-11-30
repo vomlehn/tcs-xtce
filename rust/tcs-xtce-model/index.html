@@ -262,18 +262,17 @@ into the items a packet is read and written as.</li>
 it with the Python compiler’s.</li>
 </ul>
 <h2 id="threads">Threads</h2>
-<p>The model is <code>Send</code> and <code>Sync</code>. Its shared
-records live in <code>cell::Record</code>s: while the model is built, a
-record is borrowed to read (<code>get</code>) or change
-(<code>get_mut</code>) as a <code>RefCell</code> is, counted with an
-atomic so that it may be shared across threads. A program that reads the
-model from many threads, as tcs-dynxtce does, builds it inside a
-<code>cell::Building</code> and freezes it
-(<code>Building::freeze</code>): a frozen record is then read with the
-<code>cell::Frozen</code> that owns it (<code>read</code>) with no
-atomic operation, and is changed again only to free it
-(<code>edit</code>, with the <code>Frozen</code> borrowed mutably), as
-<code>model::release</code> does.</p>
+<p>The model is <code>Send</code> and <code>Sync</code>, with no
+<code>unsafe</code> code. Its shared records live in the tables of
+<code>model::Records</code>, one to each kind, and a handle to one
+(<code>dump::Shared</code> or <code>Mut</code>) is its place in its
+table: <code>get(&amp;recs)</code> reads it and
+<code>get_mut(&amp;mut recs)</code> changes it. The compiler owns the
+tables while it builds the model and gives them to the
+<code>model::Mission</code> it makes (<code>recs</code>). The model
+holds no cycles, so dropping it frees it, and once built it is only
+read, so it can be shared between threads as an <code>Arc</code> with no
+lock.</p>
 <h2 id="using-it">Using it</h2>
 <div class="sourceCode" id="cb1"><pre
 class="sourceCode rust"><code class="sourceCode rust"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">use</span> <span class="pp">tcs_xtce::</span><span class="op">{</span>Document<span class="op">,</span> SpaceSystemType<span class="op">};</span></span>

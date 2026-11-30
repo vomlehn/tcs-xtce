@@ -274,9 +274,9 @@ handle and type made from it, is <code>Send</code> and
 <code>Arc&lt;Mission&gt;</code>, and packed and unpacked from all of
 them at once, each thread with a <code>Store</code> and
 <code>Scratch</code> of its own, or sharing a store behind a
-<code>Mutex</code>. Once the mission is read its model is frozen, so
-packing and unpacking read it with no lock and change no reference count
-that other threads share. The functions supplied with
+<code>Mutex</code>. Once the mission is read its model is only read, so
+packing and unpacking take no lock and change no reference count that
+other threads share. The functions supplied with
 <code>set_algorithm</code> must be <code>Send + Sync</code>, since any
 thread that packs or unpacks may call them, at the same time as
 others.</p>

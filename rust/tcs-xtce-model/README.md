@@ -28,15 +28,14 @@ compile through a canonical text form of the model.
 
 ## Threads
 
-The model is `Send` and `Sync`. Its shared records live in
-`cell::Record`s: while the model is built, a record is borrowed to read
-(`get`) or change (`get_mut`) as a `RefCell` is, counted with an atomic so
-that it may be shared across threads. A program that reads the model
-from many threads, as tcs-dynxtce does, builds it inside a
-`cell::Building` and freezes it (`Building::freeze`): a frozen record is
-then read with the `cell::Frozen` that owns it (`read`) with no atomic
-operation, and is changed again only to free it (`edit`, with the
-`Frozen` borrowed mutably), as `model::release` does.
+The model is `Send` and `Sync`, with no `unsafe` code. Its shared records
+live in the tables of `model::Records`, one to each kind, and a handle to
+one (`dump::Shared` or `Mut`) is its place in its table: `get(&recs)`
+reads it and `get_mut(&mut recs)` changes it. The compiler owns the
+tables while it builds the model and gives them to the `model::Mission`
+it makes (`recs`). The model holds no cycles, so dropping it frees it,
+and once built it is only read, so it can be shared between threads as
+an `Arc` with no lock.
 
 ## Using it
 

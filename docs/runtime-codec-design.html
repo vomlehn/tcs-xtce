@@ -786,12 +786,12 @@ documents.</li>
 program can drop its documents as soon as <tt class="docutils literal"><span class="pre">Mission::from_documents</span></tt>
 returns. <tt class="docutils literal"><span class="pre">Mission::read_from</span></tt> never keeps them at all.</li>
 <li><strong>The mission.</strong> A <tt class="docutils literal">Mission</tt> owns everything it holds, names
-included, so dropping it frees all of it. The model shares much of
-what it holds through reference counts, some of them in cycles (a node
-and its children, a value and the types bound to it), which no count
-would free; dropping the last of the mission and the stores and
-scratches made from it calls the model's <tt class="docutils literal">release</tt>, which breaks
-them. Nothing is leaked, so a program can resolve many missions in
+included, so dropping it frees all of it. The model's records (its
+nodes, values, checks, hooks and the rest) are held in tables, one to
+each kind, and name one another by their places in them, so the model
+holds no cycles: dropping the last of the mission and the stores and
+scratches made from it, which share the model, drops the tables and
+frees it. Nothing is leaked, so a program can resolve many missions in
 turn.</li>
 </ul>
 </div>
@@ -805,23 +805,24 @@ of its own or sharing a store behind a <tt class="docutils literal">Mutex</tt>. 
 the store shared, and locks the store's packing storage once for the
 packing, so even a store shared without a lock packs safely.</p>
 <p>The model is built by changing its records in place, and is then only
-read, so it doesn't pay for a lock on every read:</p>
+read, so it needs no lock at all, and the two crates have no <tt class="docutils literal">unsafe</tt>
+code (<tt class="docutils literal"><span class="pre">#![forbid(unsafe_code)]</span></tt>):</p>
 <ul class="simple">
-<li><strong>While the mission is read.</strong> Each shared record of the model
-(<tt class="docutils literal"><span class="pre">tcs_xtce_model::dump::Shared</span></tt> and <tt class="docutils literal">Mut</tt>) lives in a
-<tt class="docutils literal"><span class="pre">tcs_xtce_model::cell::Record</span></tt>, a <tt class="docutils literal">RefCell</tt> that may be shared
-across threads: <tt class="docutils literal">get</tt> and <tt class="docutils literal">get_mut</tt> borrow it, counted with an
-atomic, and a borrow that conflicts with another panics.</li>
-<li><strong>Once it is read.</strong> The records made while the mission was read are
-frozen, and belong to a <tt class="docutils literal">Frozen</tt> that the mission and every store
-and scratch made from it share. Given the <tt class="docutils literal">Frozen</tt>, <tt class="docutils literal">read</tt> reads a
-record with no atomic operation, so packing and unpacking take no lock
-and write no memory that other threads share: no record's borrow
-count, and no reference count either (the scratch notes the packet
-last unpacked by its number, and a <tt class="docutils literal">Decoded</tt> borrows its node).
-<tt class="docutils literal">get</tt> still works, counted; <tt class="docutils literal">get_mut</tt> panics. <tt class="docutils literal">release</tt> changes
-frozen records only with the <tt class="docutils literal">Frozen</tt> borrowed mutably, which only
-the last of its holders can do as it is dropped.</li>
+<li><strong>Records by index.</strong> Each shared record of the model lives in a
+table of <tt class="docutils literal"><span class="pre">tcs_xtce_model::model::Records</span></tt>, one table to each kind,
+and a handle to it (<tt class="docutils literal"><span class="pre">tcs_xtce_model::dump::Shared</span></tt> or <tt class="docutils literal">Mut</tt>) is
+its place in its table, a <tt class="docutils literal">u32</tt>. <tt class="docutils literal"><span class="pre">handle.get(&amp;recs)</span></tt> reads a
+record and <tt class="docutils literal"><span class="pre">handle.get_mut(&amp;mut</span> recs)</tt> changes one.</li>
+<li><strong>While the mission is read</strong> the compiler owns the tables and
+changes them through <tt class="docutils literal">&amp;mut</tt>.</li>
+<li><strong>Once it is read</strong> the tables go into the model, which the mission
+and every store and scratch made from it share as an
+<tt class="docutils literal"><span class="pre">Arc&lt;model::Mission&gt;</span></tt>. Nothing changes them again, so packing and
+unpacking only read plain memory: no lock, no borrow count, and no
+reference count, as a handle is a number that copies freely.</li>
+<li><strong>Types</strong> (<tt class="docutils literal">VType</tt>) are immutable values shared as <tt class="docutils literal">Arc&lt;VType&gt;</tt>;
+a type names the values it is bound to by their handles, so it holds
+no cycle either.</li>
 <li><strong>Functions the application supplies</strong> are <tt class="docutils literal">Send + Sync</tt>: they may be
 called from every thread that packs or unpacks with the mission at
 once. The codec hands one to the tcsxtce runtime, which takes plain

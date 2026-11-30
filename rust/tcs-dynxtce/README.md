@@ -37,8 +37,8 @@ A `Mission`, and every store, scratch, monitor, deframer, handle and type
 made from it, is `Send` and `Sync`. One mission can be shared between
 threads, as an `Arc<Mission>`, and packed and unpacked from all of them
 at once, each thread with a `Store` and `Scratch` of its own, or sharing
-a store behind a `Mutex`. Once the mission is read its model is frozen,
-so packing and unpacking read it with no lock and change no reference
+a store behind a `Mutex`. Once the mission is read its model is only
+read, so packing and unpacking take no lock and change no reference
 count that other threads share. The functions supplied with
 `set_algorithm` must be `Send + Sync`, since any thread that packs or
 unpacks may call them, at the same time as others.
