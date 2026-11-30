@@ -601,6 +601,11 @@ impl Compiler<'_> {
             }
         }
         let streams = self.link_streams(&compiled, &mut roots)?;
+        for key in self.algorithms.keys().to_vec() {
+            if let Some(why) = self.trigger_error(&key) {
+                roots.push(why);
+            }
+        }
         let mut msgs = roots.clone();
         msgs.extend(derived.iter().cloned());
         if !msgs.is_empty() && !self.skip_unsupported {
@@ -1106,6 +1111,62 @@ impl Compiler<'_> {
         })
     }
 
+    /// Checks that an algorithm's triggers name what exists: XTCE says
+    /// "All name references must resolve to a named item (i.e. no dangling
+    /// name references)."
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The algorithm's key.
+    ///
+    /// # Returns
+    ///
+    /// Why one of them doesn't, or None if they all do.
+    fn trigger_error(&self, key: &[String]) -> Option<String> {
+        let (path, alg) = self.algorithms.get(key).unwrap().clone();
+        let (what, triggers) = match alg {
+            x::AlgorithmSetChoice::CustomAlgorithm(c) => {
+                ("CustomAlgorithm", c.trigger_set.as_ref())
+            }
+            x::AlgorithmSetChoice::MathAlgorithm(m) => {
+                ("MathAlgorithm", Some(&m.math_operation.trigger_set))
+            }
+        };
+        for ch in triggers.iter().flat_map(|t| t.items.iter()) {
+            let (name, got) = match ch {
+                x::TriggerSetChoice::OnParameterUpdateTrigger(t) => (
+                    "OnParameterUpdateTrigger",
+                    self.param_ref(&t.parameter_ref, &path).map(|_| ()),
+                ),
+                x::TriggerSetChoice::OnContainerUpdateTrigger(t) => {
+                    let has = |k: &[String]| {
+                        self.tc_containers.contains(k)
+                            || self.mc_containers.contains_key(k)
+                    };
+                    (
+                        "OnContainerUpdateTrigger",
+                        Self::resolve(
+                            &t.container_ref,
+                            &path,
+                            &has,
+                            "container",
+                        )
+                        .map(|_| ()),
+                    )
+                }
+                x::TriggerSetChoice::OnPeriodicRateTrigger(_) => continue,
+            };
+            if let Err(e) = got {
+                return Some(format!(
+                    "{what} {}: its {name}: {}",
+                    qname(key),
+                    e.message()
+                ));
+            }
+        }
+        None
+    }
+
     /// Finds the MathAlgorithms and CustomAlgorithms that a packet
     /// triggers, and adds them to its `algorithms`; one whose inputs the
     /// packet doesn't hold is left out, and `algorithm_notes` says why.
@@ -1151,19 +1212,17 @@ impl Compiler<'_> {
                 },
                 qname(&key)
             );
+            // One with a trigger that names nothing, which compile
+            // reports, is left out.
+            if self.trigger_error(&key).is_some() {
+                continue;
+            }
             let mut triggered = false;
             for ch in triggers.iter().flat_map(|t| t.items.iter()) {
                 match ch {
                     x::TriggerSetChoice::OnParameterUpdateTrigger(t) => {
-                        let has = |k: &[String]| self.params.contains(k);
-                        if let Ok(k) = Self::resolve(
-                            &t.parameter_ref,
-                            &path,
-                            &has,
-                            "parameter",
-                        ) {
-                            triggered |= keys.contains(&qname(&k));
-                        }
+                        let (k, _) = self.param_ref(&t.parameter_ref, &path)?;
+                        triggered |= keys.contains(&qname(&k));
                     }
                     x::TriggerSetChoice::OnContainerUpdateTrigger(t) => {
                         if let Ok(k) =

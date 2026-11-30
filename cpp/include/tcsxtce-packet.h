@@ -3475,6 +3475,17 @@ static inline int xtce_pk_dynamic_size(double x, double slope, double intercept,
         return 0;
 }
 
+/** Checks a RepeatEntry count, which XTCE says "must be positive".
+ *
+ * @param n    The count.
+ * @param f    The repeated field, for the error.
+ * @param err  The error to fill in, or NULL.
+ * @return     0, or XTCE_PK_BAD_SIZE if `n` is 0. */
+static inline int xtce_pk_positive(size_t n, const char* f,
+                                   xtce_pk_error* err) {
+        return n ? 0 : xtce_pk_fail(err, XTCE_PK_BAD_SIZE, f, NULL);
+}
+
 /** Finds the value of the field that gives a size or count of `n` (the
  * inverse of xtce_pk_dynamic_size followed by multiplying by `factor`),
  * for encoding a field computed from the length of the value it sizes.
@@ -4067,9 +4078,10 @@ static inline int xtce_pk_wire_bytes(int cs, const uint8_t* s, size_t n,
  * @param f     The string, for the error.
  * @return      0; XTCE_PK_INVALID_STRING if `s` is not UTF-8, the charset
  *              can't hold it or it holds the terminator; XTCE_PK_TOO_LONG
- *              if it doesn't fit in its field or size tag;
- *              XTCE_PK_OUT_OF_RANGE if it must fill its fixed size, having
- *              neither a terminator nor a size tag, and is shorter; or
+ *              if it doesn't fit in its field or size tag (a fixed size
+ *              with neither a terminator nor a size tag is the whole
+ *              field: a shorter string is followed by zeros, as Yamcs
+ *              writes it); or
  *              XTCE_PK_NO_SPACE when the buffer can't hold it. */
 static inline int xtce_pk_write_string(xtce_pk_writer* w,
                                        const xtce_pk_string_spec* spec,
@@ -4085,18 +4097,16 @@ static inline int xtce_pk_write_string(xtce_pk_writer* w,
         if (spec->has_fixed && !spec->has_terminator && !tag) {
                 /* Neither a terminator nor a size tag: the string is the
                  * whole field. */
-                if (len != spec->fixed_bits / 8)
-                        return xtce_pk_fail(w->err,
-                                            len > spec->fixed_bits / 8
-                                                    ? XTCE_PK_TOO_LONG
-                                                    : XTCE_PK_OUT_OF_RANGE,
-                                            f, NULL);
+                if (len > spec->fixed_bits / 8)
+                        return xtce_pk_fail(w->err, XTCE_PK_TOO_LONG, f, NULL);
                 if (cs == XTCE_PK_UTF8)
                         XTCE_PK_TRY(xtce_pk_write_bytes(w, b, n));
                 else
                         XTCE_PK_TRY(xtce_pk_wire_bytes(cs, b, n, spec, w, f,
                                                        w->err, &len,
                                                        &has_term));
+                XTCE_PK_TRY(xtce_pk_write_zeros(
+                        w, spec->fixed_bits - 8 * len));
         } else if (spec->has_terminator) {
                 size_t room =
                         (spec->has_fixed ? spec->fixed_bits : spec->max_bits) /

@@ -229,6 +229,7 @@ impl Compiler<'_> {
             length: None,
             measures: false,
             checksum: false,
+            initial: None,
         })
     }
 
@@ -324,6 +325,23 @@ impl Compiler<'_> {
                 self.bound_location(d, scope, where_, arg_key)?
             }
         };
+        if let Count::Int(o) = off {
+            if o < 0
+                && (reference == "containerStart"
+                    || reference == "containerEnd")
+            {
+                let side = if reference == "containerStart" {
+                    "before"
+                } else {
+                    "after"
+                };
+                self.warn(format!(
+                    "{where_}: an entry located {o} bits from its \
+                     {reference}, {side} the container, which XTCE says is \
+                     likely an error"
+                ));
+            }
+        }
         // With --resolve-open overlap:refuse, no entry may be placed back
         // over bits already placed.
         let ahead = self.resolve.get("overlap") == "refuse";
@@ -449,7 +467,11 @@ impl Compiler<'_> {
             }
             IntValue::Int(1) => return Ok(local),
             IntValue::Int(c) => Count::Int(c),
-            IntValue::Dyn(d) => Count::Dyn(d),
+            // XTCE: "The value must be positive".
+            IntValue::Dyn(d) => Count::Dyn(DynSize {
+                positive: true,
+                ..d
+            }),
         };
         let (shape, size) = match &count {
             Count::Int(c) => (vec![*c], Some(*c)),
@@ -1054,6 +1076,16 @@ impl Compiler<'_> {
             &format!("parameter {}", qname(&pkey)),
         )?;
         local.get_mut().length = len;
+        // The parameter's initialValue takes precedence over its type's.
+        let initial = match &p.initial_value {
+            Some(v) => Some(super::criteria::initial(
+                &vt,
+                super::xtype::InitialValue::Text(v),
+                &format!("parameter {}", qname(&pkey)),
+            )?),
+            None => vt.initial.clone(),
+        };
+        local.get_mut().initial = initial;
         Ok(local)
     }
 

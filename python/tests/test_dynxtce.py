@@ -201,6 +201,11 @@ class DynamicTest(unittest.TestCase):
         root = m.container(m.top, "/Demo/CCSDSPacket")
         hk = bytes.fromhex("0864c02a001201a04e2805dc040302013fc00000fffe8050fc")
         scratch, store = m.scratch(), m.store()
+        # Its packet length field says how long it is.
+        self.assertEqual(m.measure(root, hk[:6], scratch), ("need", 19))
+        self.assertEqual(m.measure(root, hk, scratch), ("length", 25))
+        thermal = m.container(m.top, "/Demo/Thermal")
+        self.assertEqual(m.measure(thermal, hk, scratch), ("not", 0))
         node = m.unpack(root, hk, scratch)
         self.assertEqual(m.path_of(node), "/Demo/Housekeeping")
         store.commit(scratch)

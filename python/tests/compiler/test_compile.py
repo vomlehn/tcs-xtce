@@ -11,10 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import tcs_xtce  # noqa: E402
 
-from tcs_xtce.compiler import emit_c  # noqa: E402
+from tcs_xtce.compiler import emit_c, emit_python  # noqa: E402
 from tcs_xtce.compiler.common import wire_cap  # noqa: E402
 from tcs_xtce.compiler.compile import (  # noqa: E402
-    compile_document, compile_documents, item_bits, member_path, value_range)
+    Compiler, compile_document, compile_documents, item_bits, member_path,
+    value_range)
 from tcs_xtce.compiler.model import (  # noqa: E402
     MAX_FIELD_BITS, AnyOf, Cond, Criterion, ContextCal, Fill, Fixed, Index,
     MathOp, Pad, Cycle, Require, Seek, Segment, Spline, TailSeek, Unsupported,
@@ -301,6 +302,355 @@ class ErrorTests(unittest.TestCase):
                   </SequenceContainer>
                 </ContainerSet>""")
             self.assertIn(why, self.unsupported(text))
+
+    def test_duplicate_enumeration_values_are_refused(self):
+        # XTCE: "label/value pairs where values cannot be duplicated".
+        def enum(labels: str) -> str:
+            """Builds a mission whose parameter X is an enumeration.
+
+            Args:
+                labels: The XML in its EnumerationList.
+
+            Returns:
+                The mission.
+            """
+            return mission(tm=f"""
+                <ParameterTypeSet><EnumeratedParameterType name="E">
+                  <IntegerDataEncoding sizeInBits="8"/>
+                  <EnumerationList>{labels}</EnumerationList>
+                </EnumeratedParameterType></ParameterTypeSet>
+                <ParameterSet><Parameter name="X" parameterTypeRef="E"/>
+                </ParameterSet>
+                <ContainerSet><SequenceContainer name="P"><EntryList>
+                  <ParameterRefEntry parameterRef="X"/>
+                </EntryList></SequenceContainer></ContainerSet>""")
+
+        msg = self.unsupported(enum('<Enumeration value="1" label="A"/>'
+                                    '<Enumeration value="1" label="B"/>'))
+        self.assertIn("type /Sat/E: labels 'A' and 'B' both have value 1", msg)
+        msg = self.unsupported(enum('<Enumeration value="7" label="A"/>'
+                                    '<Enumeration value="0" maxValue="9" '
+                                    'label="C"/>'))
+        self.assertIn("labels 'C' and 'A' both have value 7", msg)
+        msg = self.unsupported(enum('<Enumeration value="0" maxValue="4" '
+                                    'label="C"/><Enumeration value="4" '
+                                    'maxValue="6" label="D"/>'))
+        self.assertIn("labels 'C' and 'D' both have value 4", msg)
+        # Ranges that touch but don't overlap, and one label of two
+        # values, are fine.
+        compile_xml(enum('<Enumeration value="0" maxValue="4" label="C"/>'
+                         '<Enumeration value="5" maxValue="6" label="D"/>'
+                         '<Enumeration value="9" label="D"/>'))
+
+    def test_an_alarm_on_an_unknown_label_is_refused(self):
+        # XTCE: "ensure that the enumeration values in the alarms are valid
+        # enumeration values for the Parameter".
+        def alarmed(alarms: str) -> str:
+            """Builds a mission whose parameter X is an enumeration of
+            labels A and B, with alarms.
+
+            Args:
+                alarms: The XML of its DefaultAlarm and ContextAlarmList.
+
+            Returns:
+                The mission.
+            """
+            return mission(tm=f"""
+                <ParameterTypeSet><EnumeratedParameterType name="E">
+                  <IntegerDataEncoding sizeInBits="8"/>
+                  <EnumerationList><Enumeration value="0" label="A"/>
+                    <Enumeration value="1" label="B"/></EnumerationList>
+                  {alarms}
+                </EnumeratedParameterType></ParameterTypeSet>
+                <ParameterSet><Parameter name="X" parameterTypeRef="E"/>
+                </ParameterSet>
+                <ContainerSet><SequenceContainer name="P"><EntryList>
+                  <ParameterRefEntry parameterRef="X"/>
+                </EntryList></SequenceContainer></ContainerSet>""")
+
+        def alarm(label: str) -> str:
+            """Gives an EnumerationAlarmList with an alarm on a label."""
+            return ('<EnumerationAlarmList><EnumerationAlarm '
+                    f'alarmLevel="warning" enumerationLabel="{label}"/>'
+                    '</EnumerationAlarmList>')
+
+        msg = self.unsupported(alarmed(f"<DefaultAlarm>{alarm('NOPE')}"
+                                       "</DefaultAlarm>"))
+        self.assertIn("type /Sat/E: its DefaultAlarm has an alarm on 'NOPE', "
+                      "which is not one of its labels", msg)
+        context = ("<ContextAlarmList><ContextAlarm>" + alarm("C")
+                   + '<ContextMatch><Comparison parameterRef="X" value="A"/>'
+                     '</ContextMatch></ContextAlarm></ContextAlarmList>')
+        msg = self.unsupported(alarmed(f"<DefaultAlarm>{alarm('B')}"
+                                       f"</DefaultAlarm>{context}"))
+        self.assertIn("its ContextAlarm 1 has an alarm on 'C'", msg)
+        compile_xml(alarmed(f"<DefaultAlarm>{alarm('B')}</DefaultAlarm>"))
+
+    def test_string_constraints_are_refused(self):
+        # A restrictionPattern or SizeRangeInCharacters makes other strings
+        # invalid, which the codecs don't check.
+        for attrs, inner, tag in (
+                (' restrictionPattern="^A"', "", "restrictionPattern"),
+                ("",
+                 '<SizeRangeInCharacters minInclusive="1" maxInclusive="3"/>',
+                 "SizeRangeInCharacters")):
+            text = mission(tm=f"""
+                <ParameterTypeSet><StringParameterType name="S"{attrs}>
+                  <StringDataEncoding><SizeInBits><Fixed>
+                    <FixedValue>32</FixedValue></Fixed>
+                    <TerminationChar>00</TerminationChar></SizeInBits>
+                  </StringDataEncoding>{inner}
+                </StringParameterType></ParameterTypeSet>
+                <ParameterSet><Parameter name="X" parameterTypeRef="S"/>
+                </ParameterSet>
+                <ContainerSet><SequenceContainer name="P"><EntryList>
+                  <ParameterRefEntry parameterRef="X"/>
+                </EntryList></SequenceContainer></ContainerSet>""")
+            with self.subTest(tag=tag):
+                why = f"type /Sat/S: its {tag} is not supported"
+                self.assertIn(why, self.unsupported(text))
+                m = compile_xml(text, skip_unsupported=True)
+                self.assertEqual(m.nodes, [])
+                self.assertIn(f"/Sat/P: {why}", m.skipped)
+
+    def test_commanding_behaviour_is_ignored_with_a_warning(self):
+        # None of these changes a command's bits; the manual promises
+        # they are reported.
+        go = command("Go").replace("</MetaCommand>",
+                                   '<DefaultSignificance '
+                                   'consequenceLevel="vital"/></MetaCommand>')
+        m = compile_xml(mission(tc="<MetaCommandSet>" + go
+                                + "<MetaCommandRef>Go</MetaCommandRef>"
+                                  "</MetaCommandSet>"))
+        self.assertEqual([n.key for n in m.nodes], ["/Sat/Go"])
+        self.assertEqual(m.warnings,
+                         ["meta-command /Sat/Go: its DefaultSignificance is "
+                          "ignored",
+                          "SpaceSystem /Sat: MetaCommandRef Go is ignored"])
+
+    def test_values_in_xtces_forms(self):
+        # A Comparison's or ArgumentAssignment's value is "a string
+        # compliant with the XML schema (xs) type specified for each XTCE
+        # type ... Supplied value must be within the ValidRange specified
+        # for the type."
+        i8 = '<IntegerDataEncoding sizeInBits="8"/>'
+        f32 = '<FloatDataEncoding sizeInBits="32"/>'
+        text = mission(tm=f"""
+            <ParameterTypeSet>
+              <IntegerParameterType name="U8" signed="false">{i8}
+                <ValidRange minInclusive="0" maxInclusive="100"/>
+              </IntegerParameterType>
+              <EnumeratedParameterType name="E">{i8}<EnumerationList>
+                <Enumeration value="0" label="OFF"/>
+                <Enumeration value="1" label="ON"/></EnumerationList>
+              </EnumeratedParameterType>
+              <BooleanParameterType name="B">{i8}</BooleanParameterType>
+              <RelativeTimeParameterType name="R"><Encoding>{f32}
+              </Encoding></RelativeTimeParameterType>
+              <AbsoluteTimeParameterType name="Unix"><Encoding>{f32}
+              </Encoding><ReferenceTime><Epoch>UNIX</Epoch></ReferenceTime>
+              </AbsoluteTimeParameterType>
+              <AbsoluteTimeParameterType name="Day"><Encoding>{f32}
+              </Encoding><ReferenceTime><Epoch>2020-01-01</Epoch>
+              </ReferenceTime></AbsoluteTimeParameterType>
+              <AbsoluteTimeParameterType name="Tai"><Encoding>{f32}
+              </Encoding><ReferenceTime><Epoch>TAI</Epoch></ReferenceTime>
+              </AbsoluteTimeParameterType>
+            </ParameterTypeSet>""")
+        c = Compiler([tcs_xtce.Document.from_bytes(text.encode()).root])
+
+        def value(t: str, v: str, raw: bool = False):
+            """Reads a value of a type as a comparison would."""
+            return c.literal(c.vtype(("Sat", t), c.ptypes), v, raw, "here")
+
+        def refused(t: str, v: str, why: str, raw: bool = False) -> None:
+            """Checks that a value of a type is refused, and why."""
+            with self.assertRaises(Unsupported) as cm:
+                value(t, v, raw)
+            self.assertIn(f"here: value {v!r} {why}", str(cm.exception))
+
+        self.assertEqual(value("U8", "+07"), 7)
+        refused("U8", "0x07", "does not fit int type /Sat/U8")
+        refused("U8", "1_0", "does not fit int type /Sat/U8")
+        refused("U8", "200", "is outside the ValidRange of type /Sat/U8")
+        refused("U8", "300",
+                "is outside what the encoding of type /Sat/U8 holds")
+        self.assertEqual(value("U8", "200", raw=True), 200)
+        refused("U8", "256", "is outside what the encoding", raw=True)
+        self.assertEqual((value("E", "ON"), value("E", "1")), (1, 1))
+        refused("E", "5", "is none of the labels or values of type /Sat/E")
+        refused("E", "0x1", "does not fit enum type /Sat/E")
+        self.assertEqual([value("B", v) for v in ("true", "True", "0")],
+                         [True, True, False])
+        self.assertEqual([value("R", v)
+                          for v in ("PT5S", "PT1M30.5S", "-P1D", "P1Y", "2.5")],
+                         [5.0, 90.5, -86400.0, 31556952.0, 2.5])
+        refused("R", "PT", "does not fit float type /Sat/R")
+        refused("R", "2020-01-01T00:00:00Z", "does not fit float type")
+        self.assertEqual(value("Unix", "1970-01-01T00:01:00.5Z"), 60.5)
+        self.assertEqual(value("Unix", "1970-01-01T01:00:00+01:00"), 0.0)
+        self.assertEqual(value("Day", "2019-12-31T00:00:00"), -86400.0)
+        refused("Day", "2019-02-29T00:00:00", "does not fit float type")
+        refused("Tai", "2020-01-01T00:00:00Z",
+                "is a date and time, but counting it from epoch TAI needs leap "
+                "seconds")
+        refused("Unix", "PT5S", "does not fit float type")
+
+    def test_negative_locations_draw_a_warning(self):
+        # XTCE: negative containerStart and containerEnd locations "should
+        # be flagged as likely errors"; a negative previousEntry one is an
+        # overlap, which it allows.
+        def located(ref: str, off: int) -> list:
+            """Compiles a container whose second entry has a location.
+
+            Args:
+                ref: The location's referenceLocation.
+                off: Its FixedValue.
+
+            Returns:
+                The warnings.
+            """
+            return compile_xml(mission(tm=f"""
+                <ParameterTypeSet><IntegerParameterType name="U8"
+                  signed="false"><IntegerDataEncoding sizeInBits="8"/>
+                </IntegerParameterType></ParameterTypeSet>
+                <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+                  <Parameter name="B" parameterTypeRef="U8"/></ParameterSet>
+                <ContainerSet><SequenceContainer name="P"><EntryList>
+                  <ParameterRefEntry parameterRef="A"/>
+                  <ParameterRefEntry parameterRef="B">
+                    <LocationInContainerInBits referenceLocation="{ref}">
+                      <FixedValue>{off}</FixedValue>
+                    </LocationInContainerInBits></ParameterRefEntry>
+                </EntryList></SequenceContainer></ContainerSet>""")).warnings
+
+        self.assertEqual(located("containerStart", -8),
+                         ["container /Sat/P: an entry located -8 bits from its "
+                          "containerStart, before the container, which XTCE "
+                          "says is likely an error"])
+        self.assertEqual(located("containerStart", 8), [])
+        self.assertEqual(located("previousEntry", -4), [])
+
+    def test_initial_values(self):
+        # XTCE's initialValue is the value a field starts with: the
+        # parameter's or argument's own, else its type's.
+        def go(atype: str, arg: str = "") -> str:
+            """Builds a command Go with one argument A of a type T.
+
+            Args:
+                atype: The XML of the argument type T.
+                arg:   The argument's extra attributes.
+
+            Returns:
+                The mission.
+            """
+            return mission(
+                tc=f"<ArgumentTypeSet>{atype}</ArgumentTypeSet><MetaCommandSet>"
+                + command("Go",
+                          args=f'<Argument name="A" argumentTypeRef="T"{arg}/>',
+                          entries='<ArgumentRefEntry argumentRef="A"/>')
+                + "</MetaCommandSet>")
+
+        def initial(atype: str, arg: str = ""):
+            """Gives the initial value of Go's argument A."""
+            (n,) = compile_xml(go(atype, arg)).nodes
+            return n.fields[0][1].initial
+
+        u8 = ('<IntegerArgumentType name="T" signed="false"{}>'
+              '<IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>')
+        self.assertEqual(initial(u8.format(' initialValue="5"')), 5)
+        self.assertEqual(initial(u8.format(' initialValue="5"'),
+                                 ' initialValue="6"'), 6)
+        self.assertIsNone(initial(u8.format("")))
+        text = ('<StringArgumentType name="T"{}><StringDataEncoding>'
+                '<SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>'
+                '<TerminationChar>00</TerminationChar></SizeInBits>'
+                '</StringDataEncoding></StringArgumentType>')
+        self.assertEqual(initial(text.format(r' initialValue="a\tb"')), "a\tb")
+        blob = ('<BinaryArgumentType name="T"{}><BinaryDataEncoding>'
+                '<SizeInBits><FixedValue>16</FixedValue></SizeInBits>'
+                '</BinaryDataEncoding></BinaryArgumentType>')
+        # "Extra bits are truncated from the MSB (leftmost)."
+        self.assertEqual(initial(blob.format(' initialValue="ABCDEF"')),
+                         b"\xcd\xef")
+        self.assertEqual(initial(blob.format(' initialValue="0A"')),
+                         b"\x00\x0a")
+        for atype, arg, why in (
+                (u8.format(' initialValue="300"'), "",
+                 "type /Sat/T's initialValue: value '300' is outside what the "
+                 "encoding"),
+                (u8.format(""), ' initialValue="0x5"',
+                 "argument /Sat/Go#A's initialValue: value '0x5' does not fit"),
+                (text.format(' initialValue="abcde"'), "",
+                 "value 'abcde' does not fit the field of type /Sat/T"),
+                (text.format(r' initialValue="a\x41"'), "",
+                 r"has an escape, \x, that tcs-xtce doesn't read")):
+            with self.subTest(why=why):
+                self.assertIn(why, self.unsupported(go(atype, arg)))
+
+    def test_a_yamcs_initial_value_is_the_default(self):
+        # Yamcs's PUS document: <Argument name="ackflags"
+        # argumentTypeRef="/dt/uint4" initialValue="7"/>.
+        text = mission(
+            tc="""
+            <ArgumentTypeSet><IntegerArgumentType name="uint4"
+              signed="false"><IntegerDataEncoding sizeInBits="4"/>
+            </IntegerArgumentType></ArgumentTypeSet><MetaCommandSet>"""
+            + command("pus-tc",
+                      args='<Argument name="ackflags" argumentTypeRef="uint4" '
+                           'initialValue="7"/>',
+                      entries='<ArgumentRefEntry argumentRef="ackflags"/>')
+            + "</MetaCommandSet>")
+        code = emit_python.emit(compile_xml(text), "sat.xtce")
+        space: dict = {}
+        exec(compile(code, "sat.py", "exec"), space)
+        self.assertEqual(space["PusTc"]().ackflags, 7)
+
+    def test_duplicate_names_are_refused(self):
+        # XTCE's xs:keys on SpaceSystem: names are unique in a SpaceSystem,
+        # across its TelemetryMetaData and CommandMetaData.
+        i8 = '<IntegerDataEncoding sizeInBits="8"/>'
+        ptype = f'<IntegerParameterType name="T">{i8}</IntegerParameterType>'
+        atype = f'<IntegerArgumentType name="T">{i8}</IntegerArgumentType>'
+        param = '<Parameter name="X" parameterTypeRef="T"/>'
+        tm = ('<SequenceContainer name="P"><EntryList><ParameterRefEntry '
+              'parameterRef="X"/></EntryList></SequenceContainer>')
+        tc = ('<CommandContainer name="P"><EntryList/></CommandContainer>')
+        base = (f"<ParameterTypeSet>{ptype}</ParameterTypeSet>"
+                f"<ParameterSet>{param}</ParameterSet><ContainerSet>{tm}"
+                "</ContainerSet>")
+        for text, why in (
+                (mission(tm=base,
+                         tc=f"<ParameterTypeSet>{ptype}</ParameterTypeSet>"),
+                 "SpaceSystem /Sat: two parameter types are named 'T'"),
+                (mission(tm=base, tc=f"<ParameterSet>{param}</ParameterSet>"),
+                 "SpaceSystem /Sat: two parameters are named 'X'"),
+                (mission(tm=base.replace(tm, tm + tm)),
+                 "SpaceSystem /Sat: two containers are named 'P'"),
+                (mission(tm=base,
+                         tc=f"<CommandContainerSet>{tc}</CommandContainerSet>"),
+                 "SpaceSystem /Sat: two containers are named 'P'"),
+                (mission(tc=f"<ArgumentTypeSet>{atype}{atype}"
+                            "</ArgumentTypeSet>"),
+                 "SpaceSystem /Sat: two argument types are named 'T'"),
+                (mission(tc=f"<ArgumentTypeSet>{atype}</ArgumentTypeSet>"
+                            "<MetaCommandSet>" + command("Go") + command("Go")
+                         + "</MetaCommandSet>"),
+                 "SpaceSystem /Sat: two meta-commands are named 'Go'"),
+                (
+                    mission(tc=f"<ArgumentTypeSet>{atype}</ArgumentTypeSet>"
+                               "<MetaCommandSet>"
+                            + command("Go",
+                                      args='<Argument name="A" '
+                                           'argumentTypeRef="T"/>' * 2)
+                            + "</MetaCommandSet>"),
+                    "meta-command /Sat/Go: two arguments are named 'A'")):
+            with self.subTest(why=why):
+                self.assertIn(why, self.unsupported(text))
+        # A parameter type and an argument type may share a name, as may
+        # two definitions in different SpaceSystems (TypeTests).
+        compile_xml(mission(tm=base,
+                            tc=f"<ArgumentTypeSet>{atype}</ArgumentTypeSet>"))
 
 
 def wide_mission(types: str, entries: str, params: str = "") -> str:
@@ -2453,6 +2803,34 @@ class CommandContainerTests(unittest.TestCase):
         self.assertEqual([name for name, _ in ping.fields], ["level"])
         self.assertEqual(ping.max_bytes, 2)
 
+    def test_a_command_may_share_a_containers_name(self):
+        # As the Yamcs quickstart's CCSDSPacket does: Go extends the
+        # meta-command Pkt, not the container Pkt.
+        text = mission(tm="""
+            <ParameterTypeSet>
+              <IntegerParameterType name="P8" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/>
+              </IntegerParameterType>
+            </ParameterTypeSet>
+            <ParameterSet><Parameter name="H" parameterTypeRef="P8"/>
+            </ParameterSet>
+            <ContainerSet><SequenceContainer name="Pkt"><EntryList>
+              <ParameterRefEntry parameterRef="H"/>
+            </EntryList></SequenceContainer></ContainerSet>""", tc=f"""
+            {U8_ARG}
+            <MetaCommandSet>
+            {command("Pkt", '<Argument name="Op" argumentTypeRef="U8"/>',
+                     '<ArgumentRefEntry argumentRef="Op"/>')}
+            {command("Go", base="Pkt").replace(
+                "/>", '><ArgumentAssignmentList><ArgumentAssignment '
+                'argumentName="Op" argumentValue="7"/>'
+                '</ArgumentAssignmentList></BaseMetaCommand>', 1)}
+            </MetaCommandSet>""")
+        nodes = {(n.kind, n.name): n for n in compile_xml(text).nodes}
+        go = nodes[("tc", "Go")]
+        self.assertIs(go.base, nodes[("tc", "Pkt")])
+        self.assertEqual([c.text for c in go.all_criteria()], ["Op = 7"])
+
     def test_a_derived_commands_assignment_replaces_its_bases(self):
         # Mid assigns Op 3; Again, derived from it, assigns Op 4, which
         # replaces Mid's (Green Book Table 4-20); Same keeps it.  Late is
@@ -2978,6 +3356,8 @@ def checked_mission(edc: str, entries: str = "", ctype: str = "U8") -> str:
           <IntegerParameterType name="S8">
             <IntegerDataEncoding sizeInBits="8" encoding="twosComplement"/>
           </IntegerParameterType>
+          <IntegerParameterType name="U16" signed="false">
+            <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
         </ParameterTypeSet>
         <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
           <Parameter name="K" parameterTypeRef="{ctype}"/></ParameterSet>
@@ -3011,7 +3391,7 @@ class ErrorDetectionTests(unittest.TestCase):
         self.assertTrue(c.local.computed)
         n = self.node(checked_mission('<Checksum name="fletcher16" '
                                       'parameterRef="K" reference="end" '
-                                      'bitsFromReference="8"/>'))
+                                      'bitsFromReference="8"/>', ctype="U16"))
         (c,) = n.checks
         self.assertEqual((c.spec, c.skip, c.from_end),
                          (("fletcher", 16), 8, True))
@@ -3030,7 +3410,17 @@ class ErrorDetectionTests(unittest.TestCase):
                              'parameterRef="K"/>'),
              "already a packet length or checksum field"),
             (checked_mission('<CRC width="65" parameterRef="K"><Polynomial>07'
-                             '</Polynomial></CRC>'), "a 65-bit CRC")]
+                             '</Polynomial></CRC>'), "a 65-bit CRC"),
+            # A value wider than its field: neither XTCE nor the Green Book
+            # says how it would fit.
+            (checked_mission('<CRC width="16" parameterRef="K"><Polynomial>1021'
+                             '</Polynomial></CRC>'),
+             "the 16-bit value of its CRC doesn't fit its 8-bit field K"),
+            (checked_mission('<Checksum name="fletcher16" parameterRef="K"/>'),
+             "the 16-bit value of its Checksum doesn't fit its 8-bit field"),
+            (checked_mission('<Checksum name="adler32" parameterRef="K"/>',
+                             ctype="U16"),
+             "the 32-bit value of its Checksum doesn't fit its 16-bit field")]
         for text, why in cases:
             with self.subTest(why=why):
                 self.assertIn(why, self.rejected(text))

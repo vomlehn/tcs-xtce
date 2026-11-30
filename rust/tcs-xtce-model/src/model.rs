@@ -321,13 +321,16 @@ pub struct DynSize {
     pub max: i64,
     /// Bound to an integer of more than 64 bits: its type.
     pub wide_type: Option<Rc<VType>>,
+    /// A RepeatEntry Count, which XTCE says "must be positive": 0 fails
+    /// with BadSize.
+    pub positive: bool,
 }
 value_record!(
     DynSize,
     "DynSize",
     [
         key, arg, name, member, table, lookup, default, members, path, slope,
-        intercept, factor, unit, instance, local, max, wide_type
+        intercept, factor, unit, instance, local, max, wide_type, positive
     ]
 );
 
@@ -351,6 +354,7 @@ impl Default for DynSize {
             local: None,
             max: 0,
             wide_type: None,
+            positive: false,
         }
     }
 }
@@ -514,8 +518,10 @@ pub struct Member {
     pub vtype: Rc<VType>,
     /// The bits to skip before it.
     pub skip: i64,
+    /// The value it starts with (its initialValue, else its type's).
+    pub initial: Option<Lit>,
 }
-value_record!(Member, "Member", [name, ident, vtype, skip]);
+value_record!(Member, "Member", [name, ident, vtype, skip, initial]);
 
 /// The members of an aggregate, encoded one after another in order, then
 /// `pad` bits.
@@ -878,6 +884,8 @@ pub struct VType {
     pub valid: Vec<Band>,
     /// The aggregate type a bound copy copies.
     pub origin: Option<Rc<VType>>,
+    /// The type's initialValue.
+    pub initial: Option<Lit>,
 }
 value_record!(
     VType,
@@ -897,7 +905,8 @@ value_record!(
         eng,
         alarm,
         valid,
-        origin
+        origin,
+        initial
     ]
 );
 
@@ -931,6 +940,7 @@ impl VType {
             alarm: None,
             valid: Vec::new(),
             origin: None,
+            initial: None,
         }
     }
 
@@ -1196,11 +1206,14 @@ pub struct Local {
     pub measures: bool,
     /// Whether it holds a checksum.
     pub checksum: bool,
+    /// The value it starts with (the parameter's or argument's
+    /// initialValue, else its type's).
+    pub initial: Option<Lit>,
 }
 shared_record!(
     Local,
     "Local",
-    [id, name, key, vtype, optional, length, measures, checksum]
+    [id, name, key, vtype, optional, length, measures, checksum, initial]
 );
 
 /// A literal value of the document, as the Python holds it.

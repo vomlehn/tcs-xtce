@@ -19,9 +19,10 @@ use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
 
+use num_traits::ToPrimitive;
 use tcs_xtce::buffer::Buffer;
 use tcs_xtce_model::dump::Shared;
-use tcs_xtce_model::model::{Count, Encoding, Local, Node, VType};
+use tcs_xtce_model::model::{Count, Encoding, Lit, Local, Node, VType};
 
 use crate::interp::{self, CodecError, Look, Val, Values, Workspace};
 use crate::{
@@ -49,6 +50,17 @@ pub enum Datum<'s> {
     /// A time, in seconds: since its epoch for an absolute time, and as a
     /// duration for a relative one (see [`crate::Type::time`]).
     Time(f64),
+}
+
+/// What [`Mission::measure`] makes of a packet's first bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Measured {
+    /// Too few bytes to tell: at least this many more are needed.
+    Need(usize),
+    /// The packet is this many bytes long.
+    Length(usize),
+    /// The bytes can't start a packet of the container.
+    Not,
 }
 
 /// Why a packet couldn't be packed or unpacked.
@@ -796,7 +808,7 @@ impl Mission {
     ///
     /// The store.
     pub fn store(&self) -> Store {
-        Store {
+        let mut store = Store {
             mission: self.id,
             types: self.slot_types.clone(),
             raw_types: self.slot_raw_types.clone(),
@@ -806,7 +818,43 @@ impl Mission {
             raw_set: vec![false; self.slots.len()],
             work: RefCell::new(Workspace::new(&self.plan)),
             wholes: Values::like(&self.whole_templates),
+        };
+        // The slots with an initialValue start with it.
+        for (index, init) in self.slot_initials.iter().enumerate() {
+            let Some(lit) = init else {
+                continue;
+            };
+            let vt = &self.slot_types[index];
+            let wide;
+            let d = match lit {
+                Lit::Int(b) if vt.kind == "enum" => {
+                    Datum::Enum(b.to_i128().expect("a label's value"))
+                }
+                Lit::Int(b) => match b.to_i128() {
+                    Some(v) if vt.width() <= 128 => Datum::Int(v),
+                    _ => {
+                        wide = crate::wide::from_big(b)
+                            .expect("an integer its type holds");
+                        Datum::Big(&wide)
+                    }
+                },
+                Lit::Float(x) if crate::time_kind(vt).is_some() => {
+                    Datum::Time(*x)
+                }
+                Lit::Float(x) => Datum::Float(*x),
+                Lit::Bool(b) => Datum::Bool(*b),
+                Lit::Str(s) => Datum::Str(s),
+                Lit::Bytes(b) => Datum::Binary(b),
+            };
+            let slot = SlotId {
+                mission: self.id,
+                index,
+            };
+            store
+                .set(slot, d)
+                .expect("an initialValue the compiler checked");
         }
+        store
     }
 
     /// Makes a scratch for unpacking packets into, with all the storage
@@ -863,6 +911,62 @@ impl Mission {
             mission: self.id,
             index,
         }
+    }
+
+    /// Measures a packet from its first bytes, for a program reading
+    /// packets of a container whose size varies from a stream: whether
+    /// they are too few to tell, how long the packet is, or that they
+    /// can't start such a packet. It decodes as [`Mission::unpack`] does,
+    /// allocating nothing, and leaves nothing in the scratch to commit.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command.
+    /// * `bytes`   - The bytes so far.
+    /// * `scratch` - Storage for decoding; what it held is cleared.
+    ///
+    /// # Returns
+    ///
+    /// `Need(n)` if decoding ran out of bytes (at least `n` more are
+    /// needed), `Length(n)` if the packet decodes and is `n` bytes long,
+    /// or `Not` if the bytes can't start such a packet: its criteria
+    /// don't hold, or it doesn't decode for another reason.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if it is of a kind the codec doesn't run yet; Foreign,
+    /// for another mission's node or scratch.
+    pub fn measure(
+        &self,
+        node: NodeId,
+        bytes: &[u8],
+        scratch: &mut Scratch,
+    ) -> Result<Measured, RunError> {
+        if node.mission != self.id || scratch.mission != self.id {
+            return Err(RunError::Foreign);
+        }
+        scratch.touched.clear();
+        scratch.touched_wholes.clear();
+        scratch.last = None;
+        let n = &self.nodes[node.index].node;
+        let got = if n.get().abstract_ {
+            match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
+                Ok(d) => d,
+                Err(w) => return Err(RunError::Unsupported(w)),
+            }
+        } else {
+            if let Some(w) = self.plan.unsupported(n) {
+                return Err(RunError::Unsupported(w.to_string()));
+            }
+            interp::decode(n, bytes, &self.plan, &mut scratch.work)
+        };
+        Ok(match got {
+            Ok(d) => Measured::Length(d.used),
+            Err(e) if e.kind() == "Truncated" => Measured::Need(
+                scratch.work.wanted.saturating_sub(bytes.len()).max(1),
+            ),
+            Err(_) => Measured::Not,
+        })
     }
 
     /// Unpacks a packet of a container or meta-command into a scratch;

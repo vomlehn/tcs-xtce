@@ -600,6 +600,8 @@ class CEmitter:
         args = (f"{x}, {flt(d.slope)}, {flt(d.intercept)}, {d.unit}, {d.max}, "
                 f"{f}, {err}, &n")
         self.line(f"XTCE_PK_TRY(xtce_pk_dynamic_size({args}));", depth)
+        if d.positive:
+            self.line(f"XTCE_PK_TRY(xtce_pk_positive(n, {f}, {err}));", depth)
         if d.factor != 1:
             self.line(f"n *= {d.factor};", depth)
 
@@ -1613,17 +1615,45 @@ class CEmitter:
         self.line(f"#define {t}_ALARMS {len(n.alarms)}")
         self.line("/* The number of MathAlgorithms it triggers. */")
         self.line(f"#define {t}_ALGORITHMS {len(n.algorithms)}")
-        self.packet_prototypes(t, n.key)
+        self.packet_prototypes(t, n.key, fields=n.fields)
 
-    def packet_prototypes(self, t: str, key: str, kind: bool = False) -> None:
+    def initial(self, vt: VType, v, x: str, out: list) -> None:
+        """Lists the statements that set a field to its initialValue, and
+        an aggregate's members to theirs.
+
+        Args:
+            vt:  The field's type.
+            v:   Its initialValue, as the model holds it, or None.
+            x:   The C expression of the field.
+            out: Receives the statements.
+        """
+        if vt.kind == "aggregate":
+            for m in vt.enc.members:
+                self.initial(m.vtype, m.initial, f"{x}.{m.ident}", out)
+            return
+        if v is None or vt.kind == "array":
+            return
+        if vt.kind == "string":
+            n = len(v.encode())
+            out += [f"{x}.len = {n};", f"memcpy({x}.data, {cstr(v)}, {n});"]
+        elif vt.kind == "binary":
+            out.append(f"memcpy({x}.data, {cstr(bytes(v))}, {len(v)});")
+        else:
+            out.append(f"{x} = {self.literal(vt, v)};")
+
+    def packet_prototypes(self, t: str, key: str, kind: bool = False,
+                          fields=()) -> None:
         """Declares the functions of a packet type, with their headers.
 
         Args:
-            t:    The C type of the packet.
-            key:  The qualified XTCE name of its container or meta-command,
-                  or for a kind the root container's.
-            kind: Whether ``t`` is a kind: any concrete packet derived from
-                  ``key``.
+            t:      The C type of the packet.
+            key:    The qualified XTCE name of its container or
+                    meta-command, or for a kind the root container's.
+            kind:   Whether ``t`` is a kind: any concrete packet derived
+                    from ``key``.
+            fields: The packet's fields, as a Node's ``fields`` gives them,
+                    whose initialValues its ``_init`` sets; none for a
+                    kind.
         """
         what = f"packet derived from {key}" if kind else f"{key} packet"
         fail = ("0 on success, else the XTCE_PK_ code of the error, which is "
@@ -1631,9 +1661,22 @@ class CEmitter:
         err = ("Receives the error's code, the field or container it concerns "
                "and its detail on failure; may be NULL.")
         self.line()
-        self.doc(f"Zeroes every field of a {what}.", [("p", "The packet.")])
-        self.line(f"static inline void {t}_init({t}* p) {{ memset(p, 0, sizeof "
-                  "*p); }")
+        sets: list[str] = []
+        for name, lc in fields:
+            if not lc.optional:
+                self.initial(lc.vtype, lc.initial, f"p->{name}", sets)
+        if not sets:
+            self.doc(f"Zeroes every field of a {what}.", [("p", "The packet.")])
+            self.line(f"static inline void {t}_init({t}* p) {{ memset(p, 0, "
+                      "sizeof *p); }")
+        else:
+            self.doc(f"Sets every field of a {what} to its initialValue, or "
+                     "else zero.", [("p", "The packet.")])
+            self.line(f"static inline void {t}_init({t}* p) {{")
+            self.line("memset(p, 0, sizeof *p);", 1)
+            for s in sets:
+                self.line(s, 1)
+            self.line("}")
         self.doc(f"Decodes a {what} that starts at the first byte of `data`."
                  + (" Reads the root's entries, then picks the first child (in "
                     "document order) whose criteria match, recursively." if kind
@@ -2447,6 +2490,9 @@ class CEmitter:
             # Sizes and counts come from the lengths of what they size.
             s, f = f"s{lc.id}", cstr(lc.name)
             self.line(f"int64_t {s};", 1)
+            if d.positive:
+                self.line(f"XTCE_PK_TRY(xtce_pk_positive({names[c].expr}.len, "
+                          f"{cstr(c.name)}, w->err));", 1)
             args = (f"{names[c].expr}.len, {size_args(d)}, {cstr(c.name)}, "
                     f"w->err, &{s}")
             self.line(f"XTCE_PK_TRY(xtce_pk_size_source({args}));", 1)

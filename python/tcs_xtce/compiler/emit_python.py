@@ -56,16 +56,20 @@ def field_type(vt: VType) -> str:
     return builtin.get(vt.kind) or vt.ident
 
 
-def default(vt: VType) -> str:
+def default(vt: VType, initial=None) -> str:
     """Gives the default value of a value's generated field.
 
     Args:
-        vt: The value's type.
+        vt:      The value's type.
+        initial: The value's initialValue, as the model holds it, or None.
 
     Returns:
-        The expression: zero, empty or the enumeration's value 0, and a
-        ``dataclasses.field`` factory for an array or an aggregate.
+        The expression: the initialValue, or zero, empty or the
+        enumeration's value 0, and a ``dataclasses.field`` factory for an
+        array or an aggregate.
     """
+    if initial is not None and vt.kind not in ("array", "aggregate"):
+        return literal(vt, initial)
     if vt.kind == "array":
         return "dataclasses.field(default_factory=list)"
     if vt.kind == "aggregate":
@@ -296,9 +300,21 @@ def tail_back(t: TailSeek, ref, f: str) -> str:
 
 
 def size(d: DynSize, x: str, f: str) -> str:
-    """Expression for a size or count that the value ``x`` gives."""
+    """Gives the expression for a size or count that a value gives.
+
+    Args:
+        d: The DynSize.
+        x: The expression for the value.
+        f: The field's name, as a Python string literal, for errors.
+
+    Returns:
+        The expression, scaled by the DynSize's factor; it raises BadSize
+        when the result isn't a size the DynSize allows.
+    """
     n = (f"pk.dynamic_size({x}, {flt(d.slope)}, {flt(d.intercept)}, {d.unit}, "
          f"{d.max}, {f})")
+    if d.positive:
+        n = f"pk.positive({n}, {f})"
     return f"{n} * {d.factor}" if d.factor != 1 else n
 
 
@@ -1008,8 +1024,8 @@ class PythonEmitter:
                   'order."""', 1)
         self.line()
         for m in vt.enc.members:
-            self.line(f"{m.ident}: {field_type(m.vtype)} = {default(m.vtype)}",
-                      1)
+            self.line(f"{m.ident}: {field_type(m.vtype)} = "
+                      f"{default(m.vtype, m.initial)}", 1)
             self.line(f'"""``{m.name}`` ({m.vtype.key})"""', 1)
 
     def read_items(self, items, depth: int, where: str,
@@ -1495,7 +1511,7 @@ class PythonEmitter:
                 self.line(f"{name}: Optional[{field_type(lc.vtype)}] = None", 1)
             else:
                 self.line(f"{name}: {field_type(lc.vtype)} = "
-                          f"{default(lc.vtype)}", 1)
+                          f"{default(lc.vtype, lc.initial)}", 1)
             doc = f"; {lc.vtype.doc}" if lc.vtype.doc else ""
             cond = ("; present only when its include condition holds"
                     if lc.optional else "")
@@ -1540,8 +1556,11 @@ class PythonEmitter:
         names = {lc: name for name, lc in n.fields}
         for lc, (c, d) in n.derived.items():
             # Sizes and counts come from the lengths of what they size.
-            self.line(f"d{lc.id} = pk.size_source(len(self.{names[c]}), "
-                      f"{size_args(d)}, {pstr(c.name)})", 2)
+            sized = f"len(self.{names[c]})"
+            if d.positive:
+                sized = f"pk.positive({sized}, {pstr(c.name)})"
+            self.line(f"d{lc.id} = pk.size_source({sized}, {size_args(d)}, "
+                      f"{pstr(c.name)})", 2)
             lo, hi = field_range(lc.vtype)
             self.line(f"if not {lo} <= d{lc.id} <= {hi}:", 2)
             self.line(f'raise pk.PacketError("OutOfRange", {pstr(lc.name)})', 3)

@@ -133,6 +133,14 @@ on random cases.
 * Leap seconds announced after the built-in table's expiry, 28 June 2027:
   give the conversions a newer table.
 
+## See also
+
+* [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
+  relays commands and telemetry between an operations center and a
+  vehicle's devices; tcsccsds is one of the TCS projects around it.
+* [tcs-xtce](https://github.com/vomlehn/tcs-xtce): the XTCE compiler and
+  packet runtime that tcsccsds is part of.
+
 ## License
 
 MIT or Apache-2.0, at your option.

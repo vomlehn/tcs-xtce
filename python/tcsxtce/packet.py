@@ -2757,6 +2757,24 @@ def element_at(v, i: int, stride: int, per: int, need: int, field: str):
     return v[i + stride * d]
 
 
+def positive(n: int, field: str) -> int:
+    """Checks a RepeatEntry count, which XTCE says "must be positive".
+
+    Args:
+        n:     The count.
+        field: The repeated field's name, for errors.
+
+    Returns:
+        ``n``.
+
+    Raises:
+        PacketError: ``BadSize`` if ``n`` is 0.
+    """
+    if n == 0:
+        raise PacketError("BadSize", field)
+    return n
+
+
 def check_size(v, n: int, field: str) -> None:
     """Raises ``BadSize`` unless ``v`` has ``n`` elements or bytes."""
     if len(v) != n:
@@ -2939,7 +2957,8 @@ def write_string(w: BitWriter, spec: tuple, s: str, field: str) -> None:
 
     A fixed-size string with a terminator may fill its field; otherwise
     the terminator follows it, and zeros fill the rest of a fixed size.
-    One with neither a terminator nor a size tag must fill its field.
+    One with neither a terminator nor a size tag is its whole field: a
+    shorter string is followed by zeros, as Yamcs writes it.
 
     Args:
         w:     The writer.
@@ -2949,14 +2968,15 @@ def write_string(w: BitWriter, spec: tuple, s: str, field: str) -> None:
 
     Raises:
         PacketError: ``InvalidString`` if ``charset`` can't hold it or it
-                     holds the terminator, ``TooLong`` if it doesn't fit,
-                     ``OutOfRange`` if it must fill its field and is
-                     shorter.
+                     holds the terminator, ``TooLong`` if it doesn't fit.
     """
     fixed, max_bits, term, tag, charset = spec
     b = encode_text(s, charset, field)
     if fixed is not None and term is None and not tag:
-        write_binary(w, b, fixed // 8, field)
+        if len(b) > fixed // 8:
+            raise PacketError("TooLong", field)
+        w.bytes(b)
+        w.zeros(fixed - 8 * len(b))
     elif term is not None:
         if _find_unit(b, term, code_unit(charset)) >= 0:
             raise PacketError("InvalidString", field)

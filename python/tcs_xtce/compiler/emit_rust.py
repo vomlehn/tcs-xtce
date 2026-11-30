@@ -173,6 +173,41 @@ def literal(vt: VType, v) -> str:
     return "&[" + ", ".join(f"0x{b:02x}" for b in v) + "][..]"
 
 
+def initial_expr(vt: VType, v, alloc: bool) -> str:
+    """Writes the expression of a field's initialValue.
+
+    Args:
+        vt:    The field's type, a scalar's.
+        v:     The value, as the model holds it.
+        alloc: Whether the code may allocate.
+
+    Returns:
+        The expression, of the field's type.
+    """
+    if vt.kind == "string":
+        return (f"String::from({rstr(v)})" if alloc
+                else f'pk::FixedString::try_from({rstr(v)}).expect("fits")')
+    if vt.kind == "binary":
+        b = ", ".join(f"0x{x:02x}" for x in v)
+        return (f"vec![{b}]" if alloc
+                else f'pk::FixedBytes::try_from(&[{b}][..]).expect("fits")')
+    return literal(vt, v)
+
+
+def has_initial(fields) -> bool:
+    """Says whether any of a struct's fields starts with an initialValue.
+
+    Args:
+        fields: Each field's type, initialValue and whether it is optional.
+
+    Returns:
+        Whether one does, which its Default must then give.
+    """
+    return any(v is not None and not opt
+               and vt.kind not in ("array", "aggregate")
+               for vt, v, opt in fields)
+
+
 def points(cal: Spline) -> str:
     return ("&[" + ", ".join(f"({flt(a)}, {flt(b)})" for a, b in cal.points)
             + "]")
@@ -405,6 +440,8 @@ def size(d: DynSize, x: str, f: str) -> str:
     v = f"pk::wide_f64({x})" if d.wide_type is not None else f"{x} as f64"
     n = (f"pk::dynamic_size({v}, {flt(d.slope)}, {flt(d.intercept)}, {d.unit}, "
          f"{d.max}, {f})?")
+    if d.positive:
+        n = f"pk::positive({n}, {f})?"
     return f"{n} * {d.factor}" if d.factor != 1 else n
 
 
@@ -1590,11 +1627,42 @@ class RustEmitter:
         self.line()
         self.line(f"/// Aggregate `{vt.key}`; its members are encoded in this "
                   "order.")
-        self.line("#[derive(Debug, Clone, PartialEq, Default)]")
+        fields = [(m.vtype, m.initial, False) for m in vt.enc.members]
+        derived = "" if has_initial(fields) else ", Default"
+        self.line(f"#[derive(Debug, Clone, PartialEq{derived})]")
         self.line(f"pub struct {vt.ident} {{")
         for m in vt.enc.members:
             self.line(f"/// `{m.name}` ({m.vtype.key})", 1)
             self.line(f"pub {m.ident}: {field_type(m.vtype, self.alloc)},", 1)
+        self.line("}")
+        self.default_impl(
+            vt.ident, [(m.ident, *f) for m, f in zip(vt.enc.members, fields)])
+
+    def default_impl(self, ident: str, fields: list) -> None:
+        """Writes a struct's Default when a field has an initialValue, which
+        its Default then gives, and the others theirs.
+
+        Args:
+            ident:  The struct's name.
+            fields: Each field's name, type, initialValue and whether it is
+                    optional.
+        """
+        if not has_initial([f[1:] for f in fields]):
+            return
+        self.line()
+        self.line(f"impl Default for {ident} {{")
+        for d in ("/// Gives the initialValues, and zero or empty elsewhere.",
+                  "///", "/// # Returns", "///", "/// The value."):
+            self.line(d, 1)
+        self.line("fn default() -> Self {", 1)
+        self.line(f"{ident} {{", 2)
+        for name, vt, v, opt in fields:
+            init = (initial_expr(vt, v, self.alloc) if v is not None and not opt
+                    and vt.kind not in ("array", "aggregate")
+                    else "Default::default()")
+            self.line(f"{name}: {init},", 3)
+        self.line("}", 2)
+        self.line("}", 1)
         self.line("}")
 
     # -- decoding --
@@ -2024,7 +2092,10 @@ class RustEmitter:
             self.line("///")
             for text in textwrap.wrap(note, 72):
                 self.line(f"/// {text}")
-        self.line("#[derive(Debug, Clone, PartialEq, Default)]")
+        fields = [(name, lc.vtype, lc.initial, lc.optional)
+                  for name, lc in n.fields]
+        derived = "" if has_initial([f[1:] for f in fields]) else ", Default"
+        self.line(f"#[derive(Debug, Clone, PartialEq{derived})]")
         self.line(f"pub struct {n.ident} {{")
         for name, lc in n.fields:
             doc = f"; {lc.vtype.doc}" if lc.vtype.doc else ""
@@ -2034,6 +2105,7 @@ class RustEmitter:
             self.line(f"pub {name}: "
                       f"{field_type(lc.vtype, self.alloc, lc.optional)},", 1)
         self.line("}")
+        self.default_impl(n.ident, fields)
         self.line()
         self.alarms(n)
         self.line()
@@ -2078,8 +2150,10 @@ class RustEmitter:
         names = {lc: name for name, lc in n.fields}
         for lc, (c, d) in n.derived.items():
             # Sizes and counts come from the lengths of what they size.
-            x = (f"pk::size_source(self.{names[c]}.len(), {size_args(d)}, "
-                 f"{rstr(c.name)})?")
+            sized = f"self.{names[c]}.len()"
+            if d.positive:
+                sized = f"pk::positive({sized}, {rstr(c.name)})?"
+            x = (f"pk::size_source({sized}, {size_args(d)}, {rstr(c.name)})?")
             self.line(f"let d{lc.id} = "
                       f"{field_type(lc.vtype, self.alloc)}::try_from({x})", 2)
             self.line(".map_err(|_| PacketError::OutOfRange { field: "

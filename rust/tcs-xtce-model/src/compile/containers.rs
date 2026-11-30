@@ -1709,6 +1709,7 @@ impl<'a> Compiler<'a> {
             length: None,
             measures: false,
             checksum: false,
+            initial: None,
         });
         // The member of each value so far, by its Local's address, in order.
         let mut idents: Vec<(usize, Member)> = Vec::new();
@@ -1812,6 +1813,7 @@ impl<'a> Compiler<'a> {
                         ident: names.take(&[&snake(&inner.name)]),
                         vtype: inner,
                         skip,
+                        initial: None,
                     });
                     skip = 0;
                     pos = pos.map(|p| p + 8 * raw);
@@ -1886,6 +1888,7 @@ impl<'a> Compiler<'a> {
                         ident: names.take(&[&snake(&local.get().name)]),
                         vtype: vt.clone(),
                         skip,
+                        initial: None,
                     };
                     members.push(mem.clone());
                     match idents.iter_mut().find(|i| i.0 == local.addr()) {

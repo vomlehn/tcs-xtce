@@ -8,12 +8,13 @@ use std::rc::Rc;
 use num_bigint::BigInt;
 use tcs_xtce::generated as x;
 
-use super::types::member_path;
+use super::types::{int_range, member_path, value_range};
+use super::xtype::InitialValue;
 use super::{child, qname, Compiler};
 use crate::dump::Shared;
 use crate::model::{
-    ref_text, unsupported, AllOf, AnyOf, Criterion, Custom, Encoding, Index,
-    Input, Key, Lit, Local, PathStep, Result, Step, Term, VType,
+    ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom, Encoding,
+    Index, Input, Key, Lit, Local, Num, PathStep, Result, Step, Term, VType,
 };
 use crate::pyfmt::repr;
 
@@ -538,6 +539,14 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
 
 /// Converts a value written in the document to one of a type.
 ///
+/// XTCE gives each kind's form: an integer is an xs:integer (base 10), an
+/// enumeration one of its labels, a boolean an xs:boolean, a relative time
+/// an xs:duration and an absolute time an xs:dateTime; and the value "must
+/// be within the ValidRange specified for the type". An enumeration may
+/// also be one of its values, as the Green Book's examples have it, and a
+/// boolean one of its strings, which XTCE's initial values use. A time may
+/// also be a number of seconds.
+///
 /// # Arguments
 ///
 /// * `vt`     - The type.
@@ -548,13 +557,13 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
 /// # Returns
 ///
 /// An int, float, bool, string or bytes: an enumeration's label as its
-/// value, a boolean's strings as true and false, and binary data from
-/// hexadecimal.
+/// value, a boolean's strings as true and false, a time as seconds and
+/// binary data from hexadecimal.
 ///
 /// # Errors
 ///
-/// Unsupported, if the value doesn't fit the type, or the type is an
-/// array or aggregate.
+/// Unsupported, if the value isn't in its type's form, is outside what its
+/// encoding holds or its ValidRange, or the type is an array or aggregate.
 pub fn literal(vt: &VType, text: &str, raw: bool, where_: &str) -> Result<Lit> {
     let s = text.trim();
     if vt.kind == "array" || vt.kind == "aggregate" {
@@ -565,53 +574,638 @@ pub fn literal(vt: &VType, text: &str, raw: bool, where_: &str) -> Result<Lit> {
             vt.key
         ));
     }
-    let int = |s: &str| -> Option<BigInt> {
-        let l = s.to_ascii_lowercase();
-        if l.starts_with("0x") || l.starts_with("0b") || l.starts_with("0o") {
-            crate::pyparse::big_int(s, 0)
-        } else {
-            crate::pyparse::big_int(s, 10)
-        }
+    let bad = || -> Result<Lit> {
+        unsupported(format!(
+            "{where_}: value {} does not fit {} type {}",
+            repr(text),
+            vt.kind,
+            vt.key
+        ))
     };
-    let got: Option<Lit> = if raw || vt.kind == "int" {
-        int(s).map(|v| {
-            if vt.kind == "bool" {
-                Lit::Bool(v != BigInt::from(0))
-            } else {
-                Lit::Int(v)
-            }
-        })
-    } else {
-        match vt.kind.as_str() {
-            "float" => crate::pyparse::float(s).map(Lit::Float),
-            "enum" => match vt.labels.iter().find(|l| l.label == s) {
-                Some(l) => Some(Lit::Int(l.value.into())),
-                None => crate::pyparse::big_int(s, 10).map(Lit::Int),
-            },
-            "bool" => {
-                if s == vt.one_string || s == "true" || s == "1" {
-                    Some(Lit::Bool(true))
-                } else if s == vt.zero_string || s == "false" || s == "0" {
-                    Some(Lit::Bool(false))
-                } else {
-                    None
-                }
-            }
-            "string" => Some(Lit::Str(text.to_string())),
-            _ => from_hex(s).map(Lit::Bytes),
-        }
-    };
-    got.map_or_else(
-        || {
-            unsupported(format!(
-                "{where_}: value {} does not fit {} type {}",
+    if raw || vt.kind == "int" {
+        let Some(v) = xs_integer(s) else {
+            return bad();
+        };
+        let (lo, hi) = match (&vt.enc, raw) {
+            (Encoding::Int(e), true) => int_range(e),
+            (_, true) => return bad(),
+            (_, false) => value_range(vt),
+        };
+        if v < lo || v > hi {
+            return unsupported(format!(
+                "{where_}: value {} is outside what the encoding of type {} \
+                 holds",
                 repr(text),
-                vt.kind,
+                vt.key
+            ));
+        }
+        if !raw {
+            check_valid(vt, &Num::Int(v.clone()), text, where_)?;
+        }
+        return Ok(if vt.kind == "bool" {
+            Lit::Bool(v != BigInt::from(0))
+        } else {
+            Lit::Int(v)
+        });
+    }
+    match vt.kind.as_str() {
+        "float" => {
+            let v = match time_literal(vt, s, text, where_)? {
+                Some(v) => v,
+                None => match crate::pyparse::float(s) {
+                    Some(v) => v,
+                    None => return bad(),
+                },
+            };
+            check_valid(vt, &Num::Float(v), text, where_)?;
+            Ok(Lit::Float(v))
+        }
+        "enum" => {
+            if let Some(l) = vt.labels.iter().find(|l| l.label == s) {
+                return Ok(Lit::Int(l.value.into()));
+            }
+            let Some(v) = xs_integer(s) else {
+                return bad();
+            };
+            if !vt.labels.iter().any(|l| {
+                BigInt::from(l.value) <= v
+                    && v <= BigInt::from(l.value.max(l.max_value))
+            }) {
+                return unsupported(format!(
+                    "{where_}: value {} is none of the labels or values of \
+                     type {}",
+                    repr(text),
+                    vt.key
+                ));
+            }
+            Ok(Lit::Int(v))
+        }
+        "bool" => {
+            if s == vt.one_string || s == "true" || s == "1" {
+                Ok(Lit::Bool(true))
+            } else if s == vt.zero_string || s == "false" || s == "0" {
+                Ok(Lit::Bool(false))
+            } else {
+                bad()
+            }
+        }
+        "string" => Ok(Lit::Str(text.to_string())),
+        _ => from_hex(s).map_or_else(bad, |b| Ok(Lit::Bytes(b))),
+    }
+}
+
+/// The escapes of C that a string's initialValue may have, and what each
+/// stands for.
+const C_ESCAPES: [(char, char); 12] = [
+    ('n', '\n'),
+    ('t', '\t'),
+    ('r', '\r'),
+    ('"', '"'),
+    ('\\', '\\'),
+    ('\'', '\''),
+    ('a', '\u{7}'),
+    ('b', '\u{8}'),
+    ('f', '\u{c}'),
+    ('v', '\u{b}'),
+    ('?', '?'),
+    ('0', '\0'),
+];
+
+/// Reads C's simple escapes in a string's initialValue, which XTCE says
+/// "may include C language style (\\n, \\t, \\", \\\\, etc.) escape
+/// sequences".
+///
+/// # Arguments
+///
+/// * `text`   - The value as written.
+/// * `where_` - What has it, for the message.
+///
+/// # Returns
+///
+/// The string.
+///
+/// # Errors
+///
+/// Unsupported, if it has another escape (octal, hexadecimal or
+/// universal), whose reading XTCE doesn't give.
+fn c_unescape(text: &str, where_: &str) -> Result<String> {
+    let mut out = String::new();
+    let mut it = text.chars().peekable();
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        let nxt = it.next();
+        let got = nxt.and_then(|n| C_ESCAPES.iter().find(|e| e.0 == n));
+        let octal =
+            nxt == Some('0') && it.peek().is_some_and(|d| d.is_ascii_digit());
+        match got {
+            Some(e) if !octal => out.push(e.1),
+            _ => {
+                return unsupported(format!(
+                    "{where_}: value {} has an escape, \\{}, that tcs-xtce \
+                     doesn't read",
+                    repr(text),
+                    nxt.map(String::from).unwrap_or_default()
+                ))
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Reads an initialValue, the value a field starts with, in the forms
+/// `literal` reads. A string may have C's escapes, as XTCE says, and must
+/// fit its field; binary data is fitted to its fixed size, its extra bits
+/// "truncated from the MSB (leftmost)" and missing ones zeros there.
+///
+/// # Arguments
+///
+/// * `vt`     - The type of the value.
+/// * `value`  - The initialValue.
+/// * `where_` - What has it, for error messages.
+///
+/// # Returns
+///
+/// The value, as `literal` gives it.
+///
+/// # Errors
+///
+/// Unsupported, if it isn't a valid value of the type, or it is of an
+/// array, an aggregate or binary data of a size that varies.
+pub fn initial(
+    vt: &VType,
+    value: InitialValue<'_>,
+    where_: &str,
+) -> Result<Lit> {
+    let here = format!("{where_}'s initialValue");
+    if vt.kind == "array" || vt.kind == "aggregate" {
+        return unsupported(format!(
+            "{where_}: an initialValue of an {}, which XTCE gives in JSON",
+            vt.kind
+        ));
+    }
+    let text = match value {
+        InitialValue::Float(v) => {
+            check_valid(vt, &Num::Float(v), &crate::pyfmt::g(v), &here)?;
+            return Ok(Lit::Float(v));
+        }
+        InitialValue::Int(v) => v.to_string(),
+        InitialValue::Text(t) => t.to_string(),
+    };
+    if vt.kind == "string" {
+        let s = c_unescape(&text, &here)?;
+        let charset = match &vt.enc {
+            Encoding::String(e) => e.charset.as_str(),
+            _ => "UTF-8",
+        };
+        let fits = crate::text::encode_text(&s, charset)
+            .is_some_and(|b| b.len() as i64 <= crate::text::wire_cap(vt));
+        if !fits {
+            return unsupported(format!(
+                "{here}: value {} does not fit the field of type {}",
+                repr(&text),
+                vt.key
+            ));
+        }
+        return Ok(Lit::Str(s));
+    }
+    if vt.kind == "binary" {
+        let n = match &vt.enc {
+            Encoding::Binary(e) if e.dyn_.is_none() && !e.rest => {
+                (e.bits / 8) as usize
+            }
+            _ => {
+                return unsupported(format!(
+                    "{where_}: an initialValue of binary data whose size \
+                     varies"
+                ))
+            }
+        };
+        let Lit::Bytes(v) = literal(vt, &text, false, &here)? else {
+            unreachable!("binary data's literal is bytes")
+        };
+        return Ok(Lit::Bytes(if v.len() < n {
+            let mut out = vec![0; n - v.len()];
+            out.extend_from_slice(&v);
+            out
+        } else {
+            v[v.len() - n..].to_vec()
+        }));
+    }
+    literal(vt, &text, false, &here)
+}
+
+/// Reads an xs:integer: base 10 digits, with an optional sign.
+///
+/// # Arguments
+///
+/// * `s` - The text, stripped.
+///
+/// # Returns
+///
+/// Its value, or `None` if it isn't one.
+fn xs_integer(s: &str) -> Option<BigInt> {
+    let body = s.strip_prefix(['+', '-']).unwrap_or(s);
+    if body.is_empty() || !body.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    crate::pyparse::big_int(s, 10)
+}
+
+/// The seconds of each of an xs:duration's parts but seconds: XTCE leaves
+/// months and years to the system, and tcs-xtce takes the Gregorian
+/// calendar's mean month and year, as for time units.
+const DURATION_PARTS: [i128; 5] = [31556952, 2629746, 86400, 3600, 60];
+
+/// Splits the ASCII digits off the start of a text.
+///
+/// # Arguments
+///
+/// * `s` - The text.
+///
+/// # Returns
+///
+/// The digits and the rest.
+fn digits(s: &str) -> (&str, &str) {
+    let n = s.bytes().take_while(|c| c.is_ascii_digit()).count();
+    s.split_at(n)
+}
+
+/// Reads an xs:duration.
+///
+/// # Arguments
+///
+/// * `s` - The text, stripped.
+///
+/// # Returns
+///
+/// Whether it is negative, the digits of its years, months, days, hours
+/// and minutes, and those of its seconds, or `None` if it isn't one.
+#[allow(clippy::type_complexity)]
+fn xs_duration(s: &str) -> Option<(bool, [Option<&str>; 5], Option<&str>)> {
+    if s.ends_with('P') || s.ends_with('T') {
+        return None;
+    }
+    let (neg, rest) = match s.strip_prefix('-') {
+        Some(r) => (true, r),
+        None => (false, s),
+    };
+    let rest = rest.strip_prefix('P')?;
+    let (date, time) = match rest.find('T') {
+        Some(i) => (&rest[..i], Some(&rest[i + 1..])),
+        None => (rest, None),
+    };
+    let mut parts = [None; 5];
+    let mut next = 0;
+    let mut d = date;
+    while !d.is_empty() {
+        let (n, r) = digits(d);
+        let i = match r.as_bytes().first() {
+            Some(b'Y') => 0,
+            Some(b'M') => 1,
+            Some(b'D') => 2,
+            _ => return None,
+        };
+        if n.is_empty() || i < next {
+            return None;
+        }
+        parts[i] = Some(n);
+        next = i + 1;
+        d = &r[1..];
+    }
+    let mut secs = None;
+    let mut next = 3;
+    let mut t = time.unwrap_or("");
+    while !t.is_empty() {
+        let (n, r) = digits(t);
+        if let Some(f) = r.strip_prefix('.') {
+            // Only the seconds may have a fraction, and they come last.
+            let (fd, r) = digits(f);
+            if (n.is_empty() && fd.is_empty()) || r != "S" {
+                return None;
+            }
+            secs = Some(&t[..n.len() + 1 + fd.len()]);
+            break;
+        }
+        let i = match r.as_bytes().first() {
+            Some(b'H') => 3,
+            Some(b'M') => 4,
+            Some(b'S') => 5,
+            _ => return None,
+        };
+        if n.is_empty() || i < next {
+            return None;
+        }
+        if i == 5 {
+            secs = Some(n);
+        } else {
+            parts[i] = Some(n);
+        }
+        next = i + 1;
+        t = &r[1..];
+    }
+    Some((neg, parts, secs))
+}
+
+/// Counts the days from 1970-01-01 to a date of the proleptic Gregorian
+/// calendar.
+///
+/// # Arguments
+///
+/// * `y` - The year.
+/// * `m` - The month, 1 to 12.
+/// * `d` - The day of the month.
+///
+/// # Returns
+///
+/// The days; negative before 1970.
+fn days_from_civil(y: i128, m: i128, d: i128) -> i128 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+/// Reads an xs:dateTime, or an xs:date (midnight), as seconds from
+/// 1970-01-01T00:00:00 in its time scale, without leap seconds; one
+/// without a time zone is taken as UTC.
+///
+/// # Arguments
+///
+/// * `s`    - The text.
+/// * `time` - Whether it must have a time, as an xs:dateTime does.
+///
+/// # Returns
+///
+/// The whole seconds and the fraction as written (such as `.25`, or
+/// empty), or `None` if it isn't one.
+fn date_time_seconds(s: &str, time: bool) -> Option<(i128, &str)> {
+    /// Reads exactly two digits.
+    fn two(s: &str) -> Option<i128> {
+        let b = s.as_bytes();
+        (b.len() == 2 && b.iter().all(|c| c.is_ascii_digit()))
+            .then(|| i128::from((b[0] - b'0') * 10 + (b[1] - b'0')))
+    }
+    let (neg, rest) = match s.strip_prefix('-') {
+        Some(r) => (true, r),
+        None => (false, s),
+    };
+    let (yd, rest) = digits(rest);
+    // A longer year is past what the seconds may be.
+    if yd.len() < 4 || yd.len() > 30 {
+        return None;
+    }
+    let y: i128 = yd.parse().ok()?;
+    let y = if neg { -y } else { y };
+    let rest = rest.strip_prefix('-')?;
+    let mo = two(rest.get(..2)?)?;
+    let rest = rest[2..].strip_prefix('-')?;
+    let d = two(rest.get(..2)?)?;
+    let mut rest = &rest[2..];
+    let (mut hh, mut mi, mut ss, mut frac) = (0, 0, 0, "");
+    if let Some(r) = rest.strip_prefix('T') {
+        hh = two(r.get(..2)?)?;
+        let r = r[2..].strip_prefix(':')?;
+        mi = two(r.get(..2)?)?;
+        let r = r[2..].strip_prefix(':')?;
+        ss = two(r.get(..2)?)?;
+        let r = &r[2..];
+        rest = r;
+        if let Some(f) = r.strip_prefix('.') {
+            let (fd, r) = digits(f);
+            if fd.is_empty() {
+                return None;
+            }
+            frac = &rest[..1 + fd.len()];
+            rest = r;
+        }
+    } else if time {
+        return None;
+    }
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let days = [
+        31,
+        if leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    if !(1..=12).contains(&mo)
+        || d < 1
+        || d > days[(mo - 1) as usize]
+        || hh > 23
+        || mi > 59
+        || ss > 59
+    {
+        return None;
+    }
+    let zone = match rest {
+        "" | "Z" => 0,
+        z => {
+            let sign = match z.as_bytes().first() {
+                Some(b'+') => 1,
+                Some(b'-') => -1,
+                _ => return None,
+            };
+            let zh = two(z.get(1..3)?)?;
+            if z.get(3..4)? != ":" || z.len() != 6 {
+                return None;
+            }
+            let zm = two(&z[4..6])?;
+            if zh > 14 || zm > 59 || (zh == 14 && zm != 0) {
+                return None;
+            }
+            (zh * 60 + zm) * 60 * sign
+        }
+    };
+    let whole = days_from_civil(y, mo, d) * 86400 + hh * 3600 + mi * 60 + ss;
+    Some((whole - zone, frac))
+}
+
+/// Reads a fraction of a second as written, such as `.25`.
+///
+/// # Arguments
+///
+/// * `f` - The fraction, or empty for none.
+///
+/// # Returns
+///
+/// Its value.
+fn fraction(f: &str) -> f64 {
+    if f.is_empty() {
+        0.0
+    } else {
+        crate::pyparse::float(f).unwrap_or(0.0)
+    }
+}
+
+/// Reads a time's value in XTCE's form: an xs:duration for a relative
+/// time, and an xs:dateTime for an absolute one, counted from its Epoch.
+///
+/// # Arguments
+///
+/// * `vt`     - The time's type, a float whose `doc` says which it is.
+/// * `s`      - The value, stripped.
+/// * `text`   - The value as written, for the message.
+/// * `where_` - Where it is written, for the message.
+///
+/// # Returns
+///
+/// The seconds, or `None` if the type isn't a time or the value isn't in
+/// its form.
+///
+/// # Errors
+///
+/// Unsupported, if the value is an xs:dateTime, but the time has no Epoch
+/// it can be counted from.
+fn time_literal(
+    vt: &VType,
+    s: &str,
+    text: &str,
+    where_: &str,
+) -> Result<Option<f64>> {
+    if let Some(_ref) = vt.doc.strip_prefix("relative time, seconds ") {
+        let Some((neg, parts, secs)) = xs_duration(s) else {
+            return Ok(None);
+        };
+        let mut whole: i128 = 0;
+        for (p, n) in parts.iter().zip(DURATION_PARTS) {
+            if let Some(p) = p {
+                // A part this long is past what the seconds may be.
+                if p.trim_start_matches('0').len() > 20 {
+                    return Ok(None);
+                }
+                whole += p.parse::<i128>().unwrap_or(0) * n;
+            }
+        }
+        if whole >= 1 << 63 {
+            return Ok(None);
+        }
+        let v = whole as f64 + secs.map_or(0.0, fraction_or_number);
+        return Ok(Some(if neg { -v } else { v }));
+    }
+    let Some(r) = vt.doc.strip_prefix("absolute time, seconds ") else {
+        return Ok(None);
+    };
+    let Some((at, at_frac)) = date_time_seconds(s, true) else {
+        return Ok(None);
+    };
+    let epoch = r.strip_prefix("since epoch ").unwrap_or("");
+    let start = match epoch {
+        "UNIX" => (0, ""),
+        "TAI" | "J2000" | "GPS" => {
+            return unsupported(format!(
+                "{where_}: value {} is a date and time, but counting it from \
+                 epoch {epoch} needs leap seconds, which tcs-xtce doesn't \
+                 apply",
+                repr(text)
+            ))
+        }
+        "" => {
+            return unsupported(format!(
+                "{where_}: value {} is a date and time, but type {} has no \
+                 Epoch to count it from",
+                repr(text),
                 vt.key
             ))
+        }
+        e => match date_time_seconds(e, false) {
+            Some(st) => st,
+            None => {
+                return unsupported(format!(
+                    "{where_}: value {} is a date and time, but epoch {} is \
+                     no date",
+                    repr(text),
+                    repr(e)
+                ))
+            }
         },
-        Ok,
-    )
+    };
+    let whole = at - start.0;
+    if whole.abs() >= 1 << 63 {
+        return Ok(None);
+    }
+    Ok(Some(whole as f64 + fraction(at_frac) - fraction(start.1)))
+}
+
+/// Reads an xs:duration's seconds, which may have a fraction.
+///
+/// # Arguments
+///
+/// * `s` - The seconds as written, such as `5`, `5.25` or `.25`.
+///
+/// # Returns
+///
+/// Their value.
+fn fraction_or_number(s: &str) -> f64 {
+    crate::pyparse::float(s).unwrap_or(0.0)
+}
+
+/// Compares two numbers, exactly when both are ints.
+///
+/// # Arguments
+///
+/// * `a` - The first.
+/// * `b` - The second.
+///
+/// # Returns
+///
+/// How the first compares with the second, or `None` if either is NaN.
+fn num_cmp(a: &Num, b: &Num) -> Option<std::cmp::Ordering> {
+    match (a, b) {
+        (Num::Int(x), Num::Int(y)) => Some(x.cmp(y)),
+        _ => a.as_f64().partial_cmp(&b.as_f64()),
+    }
+}
+
+/// Refuses a value outside its type's ValidRange (or every range of an
+/// argument type's ValidRangeSet), as XTCE says a value given in the
+/// document "must be within the ValidRange specified for the type".
+///
+/// # Arguments
+///
+/// * `vt`     - The type.
+/// * `v`      - The value.
+/// * `text`   - The value as written, for the message.
+/// * `where_` - Where it is written, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if it is outside them.
+fn check_valid(vt: &VType, v: &Num, text: &str, where_: &str) -> Result<()> {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+    let inside = |b: &Band| {
+        let lo = b.lo.as_ref().is_none_or(|lo| match num_cmp(v, lo) {
+            Some(Greater) => true,
+            Some(Equal) => b.lo_incl,
+            _ => false,
+        });
+        let hi = b.hi.as_ref().is_none_or(|hi| match num_cmp(v, hi) {
+            Some(Less) => true,
+            Some(Equal) => b.hi_incl,
+            _ => false,
+        });
+        lo && hi
+    };
+    if !vt.valid.is_empty() && !vt.valid.iter().any(inside) {
+        return unsupported(format!(
+            "{where_}: value {} is outside the ValidRange of type {}",
+            repr(text),
+            vt.key
+        ));
+    }
+    Ok(())
 }
 
 /// The value a reference names: the Local that holds it, the path to it

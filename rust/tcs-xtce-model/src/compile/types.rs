@@ -17,6 +17,7 @@ use x::StringDataEncodingChoice as SC;
 use x::VariableStringChoice1 as V1;
 use x::VariableStringChoice2 as V2;
 
+use super::xtype::InitialValue;
 use super::xtype::{EncRef, XType};
 use super::{
     ancillary_str, qname, Compiler, TypeTable, CCSDS_MAX_BYTES,
@@ -731,6 +732,14 @@ impl Compiler<'_> {
             vt.alarm =
                 self.alarm(&t, &vt, &path, &format!("type {}", qname(key)));
         }
+        let t = self.inherited(key, table, &[])?;
+        if let Some(v) = t.initial_value() {
+            vt.initial = Some(super::criteria::initial(
+                &vt,
+                v,
+                &format!("type {}", qname(key)),
+            )?);
+        }
         let vt = Rc::new(vt);
         self.vtypes.insert(cache, vt.clone());
         Ok(vt)
@@ -759,6 +768,17 @@ impl Compiler<'_> {
         let where_ = format!("type {}", qname(key));
         let t = self.inherited(key, table, &[])?;
         super::alarms::check_bounds(&t, &where_)?;
+        let (pattern, size_range) = t.string_constraints();
+        for (has, tag) in [
+            (pattern, "restrictionPattern"),
+            (size_range, "SizeRangeInCharacters"),
+        ] {
+            if has {
+                return unsupported(format!(
+                    "{where_}: its {tag} is not supported"
+                ));
+            }
+        }
         let base = kind
             .replace("ParameterType", "")
             .replace("ArgumentType", "");
@@ -919,6 +939,7 @@ impl Compiler<'_> {
                 });
             }
             check_enum_values(&vt, &where_)?;
+            super::alarms::check_alarm_labels(&t, &vt, &where_)?;
         }
         if vt.kind == "bool" {
             let (one, zero) = t.bool_strings();
@@ -1360,11 +1381,22 @@ impl Compiler<'_> {
                     m.name
                 ));
             }
+            // The member's initialValue takes precedence over its type's,
+            // as a parameter's does.
+            let initial = match &m.initial_value {
+                Some(v) => Some(super::criteria::initial(
+                    &mt,
+                    InitialValue::Text(v),
+                    &format!("{where_}: member {}", m.name),
+                )?),
+                None => mt.initial.clone(),
+            };
             members.push(Member {
                 name: m.name.clone(),
                 ident: names.take(&[&snake(&m.name)]),
                 vtype: mt,
                 skip: 0,
+                initial,
             });
         }
         Ok(members)
@@ -1849,11 +1881,12 @@ impl Compiler<'_> {
                 ));
             }
             // Without a TerminationChar the string is the whole field
-            // (Green Book 4.3.2.2.5.5.4); the schema's default, 00, is
-            // only that of an empty TerminationChar.
+            // (Green Book 4.3.2.2.5.5.4), unless --resolve-open
+            // fixed-string:zero ends it at a zero byte, as the schema's
+            // default TerminationChar, 00, would.
             let t = match f.termination_char.as_deref() {
-                Some(tc) => Some(term(Some(tc), &cs, where_)?),
-                None => None,
+                None if self.resolve.get("fixed-string") == "field" => None,
+                tc => Some(term(tc, &cs, where_)?),
             };
             return Ok(new(Some(bits), bits, t, None, None));
         }
@@ -2686,9 +2719,11 @@ fn is_date(s: &str) -> bool {
     }
 }
 
-/// Checks that an enumeration on an integer encoding of more than 64 bits
-/// holds its labels' values in the type a wide integer of that encoding
-/// has: for an unsigned encoding, that none is negative.
+/// Checks an enumeration's labels' values: XTCE says that "values cannot
+/// be duplicated", so no two labels' values (or ranges, with a maxValue)
+/// may overlap; and on an integer encoding of more than 64 bits, the
+/// values must be in the type a wide integer of that encoding has: for an
+/// unsigned encoding, none may be negative.
 ///
 /// # Arguments
 ///
@@ -2697,8 +2732,32 @@ fn is_date(s: &str) -> bool {
 ///
 /// # Errors
 ///
-/// Unsupported, if a label's value is negative and the encoding unsigned.
+/// Unsupported, if two labels share a value, or a label's value is
+/// negative and the encoding unsigned.
 fn check_enum_values(vt: &VType, where_: &str) -> Result<()> {
+    let mut labels: Vec<_> = vt.labels.iter().collect();
+    // Stable, so labels of one value keep their order, as in Python.
+    labels.sort_by_key(|lab| lab.value);
+    // The label with the highest value so far, which any later one that
+    // overlaps another overlaps.
+    let mut top: Option<(&str, i64)> = None;
+    for lab in labels {
+        let hi = lab.value.max(lab.max_value);
+        if let Some((name, top_hi)) = top {
+            if lab.value <= top_hi {
+                return unsupported(format!(
+                    "{where_}: labels {} and {} both have value {}, but XTCE \
+                     says that values cannot be duplicated",
+                    repr(name),
+                    repr(&lab.label),
+                    lab.value
+                ));
+            }
+        }
+        if top.is_none_or(|(_, top_hi)| hi > top_hi) {
+            top = Some((&lab.label, hi));
+        }
+    }
     if !vt.wide() || vt.signed() {
         return Ok(());
     }

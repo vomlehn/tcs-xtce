@@ -19,7 +19,7 @@ mod wide;
 pub use wide::{from_big, from_le_bytes, to_big, WideInt};
 
 pub use alarms::Monitor;
-pub use api::{Datum, RunError, Scratch, SetError, Store};
+pub use api::{Datum, Measured, RunError, Scratch, SetError, Store};
 pub use funcs::{
     AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,
     CriterionFn, OutputsFn, StreamDecodeFn, TimeFromFn, TimeToFn,
@@ -33,11 +33,12 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use tcs_xtce::{Document, SpaceSystemType};
+use tcs_xtce_model::compile::commands::mc_node_key;
 use tcs_xtce_model::compile::types::member_path;
 use tcs_xtce_model::compile::{candidates, qname, Compiler, TypeTable};
 use tcs_xtce_model::dump::Shared;
 use tcs_xtce_model::model::{
-    Count, Encoding, Error as ModelError, Key, Node, Step, Stream, VType,
+    Count, Encoding, Error as ModelError, Key, Lit, Node, Step, Stream, VType,
 };
 pub use tcs_xtce_model::resolve::Resolutions;
 
@@ -360,6 +361,8 @@ struct SlotEntry {
     path: String,
     /// Its type.
     vt: Rc<VType>,
+    /// The value it starts with: its initialValue, if it has one.
+    initial: Option<Lit>,
 }
 
 /// A parameter or argument, with its slots or why it has none.
@@ -394,6 +397,8 @@ pub struct Mission {
     plan: interp::Plan,
     /// Each slot's storage, as it starts.
     slot_templates: Vec<interp::Val>,
+    /// Each slot's initialValue, which a store starts with.
+    slot_initials: Vec<Option<Lit>>,
     /// Each slot's raw type.
     slot_raw_types: std::rc::Rc<Vec<Rc<VType>>>,
     /// Each slot's raw storage, as it starts.
@@ -520,10 +525,11 @@ fn wire_room(vt: &VType) -> Option<usize> {
 ///
 /// # Arguments
 ///
-/// * `path`  - The path of the value.
-/// * `steps` - The steps to it from the parameter or argument.
-/// * `vt`    - Its type.
-/// * `out`   - Where the slots go.
+/// * `path`    - The path of the value.
+/// * `steps`   - The steps to it from the parameter or argument.
+/// * `vt`      - Its type.
+/// * `initial` - The value it starts with, for a scalar, if it has one.
+/// * `out`     - Where the slots go.
 ///
 /// # Errors
 ///
@@ -532,6 +538,7 @@ fn expand(
     path: &str,
     steps: &[Step],
     vt: &Rc<VType>,
+    initial: Option<&Lit>,
     out: &mut Vec<SlotEntry>,
 ) -> std::result::Result<(), String> {
     match &vt.enc {
@@ -539,7 +546,13 @@ fn expand(
             for m in &a.members {
                 let mut st = steps.to_vec();
                 st.push(Step::Name(m.name.clone()));
-                expand(&format!("{path}.{}", m.name), &st, &m.vtype, out)?;
+                expand(
+                    &format!("{path}.{}", m.name),
+                    &st,
+                    &m.vtype,
+                    m.initial.as_ref(),
+                    out,
+                )?;
             }
             Ok(())
         }
@@ -565,7 +578,7 @@ fn expand(
                     st.push(Step::Index(at));
                     p.push_str(&format!("[{at}]"));
                 }
-                expand(&p, &st, &a.elem, out)?;
+                expand(&p, &st, &a.elem, None, out)?;
                 // The last index fastest, as XTCE flattens arrays.
                 let mut k = shape.len();
                 loop {
@@ -586,9 +599,41 @@ fn expand(
                 steps: steps.to_vec(),
                 path: path.to_string(),
                 vt: vt.clone(),
+                initial: initial.cloned(),
             });
             Ok(())
         }
+    }
+}
+
+/// Gives the value a parameter's or argument's slots start with: its own
+/// initialValue, which takes precedence, or its type's.
+///
+/// # Arguments
+///
+/// * `vt`     - Its type.
+/// * `own`    - Its own initialValue, if it has one.
+/// * `where_` - Names it, for the message.
+///
+/// # Returns
+///
+/// The value, if either gives one.
+///
+/// # Errors
+///
+/// Unsupported, if its own isn't a valid value of its type.
+fn starting(
+    vt: &VType,
+    own: Option<&str>,
+    where_: impl Fn() -> String,
+) -> tcs_xtce_model::model::Result<Option<Lit>> {
+    match own {
+        Some(v) => Ok(Some(tcs_xtce_model::compile::criteria::initial(
+            vt,
+            tcs_xtce_model::compile::xtype::InitialValue::Text(v),
+            &where_(),
+        )?)),
+        None => Ok(vt.initial.clone()),
     }
 }
 
@@ -753,10 +798,17 @@ impl Mission {
                     "parameter type",
                 )
                 .and_then(|t| c.vtype(&t, TypeTable::Param))
-                .map_err(|e| e.message().to_string())
                 .and_then(|vt| {
+                    let init =
+                        starting(&vt, p.initial_value.as_deref(), || {
+                            format!("parameter {pkey}")
+                        })?;
+                    Ok((vt, init))
+                })
+                .map_err(|e| e.message().to_string())
+                .and_then(|(vt, init)| {
                     let first = slots.len();
-                    expand(&pkey, &[], &vt, &mut slots)?;
+                    expand(&pkey, &[], &vt, init.as_ref(), &mut slots)?;
                     Ok((first..slots.len()).collect())
                 });
             params.push(Owner {
@@ -782,7 +834,13 @@ impl Mission {
             .map(|k| (k, false))
             .chain(commands.iter().map(|k| (k, true)))
         {
-            let node = c.nodes.get(key).unwrap().clone();
+            // Meta-commands' nodes are named apart from containers'.
+            let nkey = if command {
+                mc_node_key(key)
+            } else {
+                key.clone()
+            };
+            let node = c.nodes.get(&nkey).unwrap().clone();
             let mut names = Vec::new();
             if command {
                 let scope = c.arg_scope(key, &[])?;
@@ -831,10 +889,18 @@ impl Mission {
                             "argument type",
                         )
                         .and_then(|t| c.vtype(&t, TypeTable::Arg))
-                        .map_err(|e| e.message().to_string())
                         .and_then(|vt| {
+                            let init = starting(
+                                &vt,
+                                a.initial_value.as_deref(),
+                                || format!("argument {akey}"),
+                            )?;
+                            Ok((vt, init))
+                        })
+                        .map_err(|e| e.message().to_string())
+                        .and_then(|(vt, init)| {
                             let first = slots.len();
-                            expand(&akey, &[], &vt, &mut slots)?;
+                            expand(&akey, &[], &vt, init.as_ref(), &mut slots)?;
                             Ok((first..slots.len()).collect())
                         });
                     args.push(Owner {
@@ -897,6 +963,8 @@ impl Mission {
         }
         let slot_types: Vec<Rc<VType>> =
             slots.iter().map(|s| s.vt.clone()).collect();
+        let slot_initials: Vec<Option<Lit>> =
+            slots.iter().map(|s| s.initial.clone()).collect();
         let slot_raw_types: Vec<Rc<VType>> = slot_types
             .iter()
             .map(|t| Rc::new(interp::raw_type(t)))
@@ -977,6 +1045,7 @@ impl Mission {
             digest,
             plan,
             slot_templates,
+            slot_initials,
             slot_raw_types: Rc::new(slot_raw_types),
             slot_raw_templates,
             slot_types: Rc::new(slot_types),
@@ -1051,6 +1120,17 @@ impl Mission {
     /// The digest.
     pub fn digest(&self) -> [u8; 16] {
         self.digest
+    }
+
+    /// Lists what the documents have that the codec ignores or can only
+    /// guess at, as the compiler's warnings do: such as a meta-command's
+    /// VerifierSet, or binary data of no maximum size.
+    ///
+    /// # Returns
+    ///
+    /// The warnings, one each, in the order found.
+    pub fn warnings(&self) -> &[String] {
+        &self.model.warnings
     }
 
     /// Gives the top: the SpaceSystem above every document's root.

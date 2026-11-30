@@ -29,3 +29,16 @@ document of its own, as it has a manual of its own:
 
 How to use each is in its manual: see `the tcs-xtce manuals
 <manual.html>`__.
+
+Philosophy
+==========
+
+tcs-xtce, like the rest of TCS, is developed primarily with and for Rust.
+Its executables are all Rust executables. Its libraries for C, C++ and
+Python have the full functionality of its Rust libraries, because they
+are simply front ends to them: each language gets everything the Rust
+library does, with nothing of its own to write, test or keep in step.
+Where tcs-xtce does not yet work this way (its compiler and its commands
+are still Python, and its C, C++ and Python runtimes are their own), it
+is moving to it; `tcs-xtce in Rust <rust-migration-design.html>`__ says
+how.

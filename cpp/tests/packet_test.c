@@ -308,6 +308,24 @@ int main(void) {
         SET_STR(bad.origin, "\xff");
         CHECK(strcmp(ENCODE(demo_Event, &bad), "InvalidString") == 0);
 
+        /* Each argument starts with its initialValue, else its type's. */
+        {
+                static demo_Preset pre;
+                demo_Preset_init(&pre);
+                CHECK(pre.preset_count == 5 && pre.preset_own == 6 &&
+                      pre.preset_level == 2.5 && pre.preset_mode == 1 &&
+                      pre.preset_flag && pre.preset_pair.first == 9 &&
+                      pre.preset_pair.second == 5);
+                CHECK(pre.preset_name.len == 4 &&
+                      memcmp(pre.preset_name.data, "ab\tc", 4) == 0);
+                CHECK(memcmp(pre.preset_tag.data, "\x00\xbe\xef", 3) == 0);
+                CHECK(strcmp(ENCODE(demo_Preset, &pre), "Ok") == 0);
+                t = xtce_pk_text_init(hex, sizeof hex);
+                xtce_pk_text_bytes(&t, buf + 7, len - 7);
+                CHECK(strcmp(hex, "0x050640200000010004616209630100beef0905")
+                      == 0);
+        }
+
         /* Commands. */
         demo_Reboot_init(&cmd);
         cmd.seq_count = 6;
@@ -591,6 +609,20 @@ int main(void) {
                 }
                 l.log_record.len = 7; /* LogCount's ValidRange allows 6 */
                 CHECK(strcmp(ENCODE(demo_Log, &l), "BadSize") == 0);
+                /* XTCE: a RepeatEntry Count "must be positive". */
+                l.log_record.len = 0;
+                CHECK(strcmp(ENCODE(demo_Log, &l), "BadSize") == 0);
+                {
+                        uint8_t pk[9];
+                        memcpy(pk, buf, 6);
+                        pk[4] = 0;
+                        pk[5] = 2;
+                        pk[6] = 0x00;
+                        pk[7] = 0x80;
+                        pk[8] = 0x00;
+                        CHECK(demo_Log_decode(&l2, pk, sizeof pk, &err) ==
+                              XTCE_PK_BAD_SIZE);
+                }
         }
 
         /* Sizes from aggregate members. */
@@ -1126,7 +1158,8 @@ int main(void) {
         }
 
         /* A fixed-size string with neither a terminator nor a size tag is
-         * the whole field, zeros too, and must fill it. */
+         * the whole field, zeros too; a shorter one is followed by zeros,
+         * as Yamcs writes it. */
         {
                 static const uint8_t data[4] = {0x41, 0x42, 0x00, 0x43};
                 xtce_pk_string_spec spec = {true, 32, 32, false,
@@ -1142,8 +1175,9 @@ int main(void) {
                 CHECK(xtce_pk_write_string(&w, &spec, out, 4, "f") == 0 &&
                       w.len == 4 && memcmp(o, data, 4) == 0);
                 w = xtce_pk_writer_init(o, sizeof o, &err);
-                CHECK(xtce_pk_write_string(&w, &spec, "AB", 2, "f") ==
-                      XTCE_PK_OUT_OF_RANGE);
+                CHECK(xtce_pk_write_string(&w, &spec, "AB", 2, "f") == 0 &&
+                      w.len == 4 && memcmp(o, "AB\0\0", 4) == 0);
+                w = xtce_pk_writer_init(o, sizeof o, &err);
                 CHECK(xtce_pk_write_string(&w, &spec, "ABCDE", 5, "f") ==
                       XTCE_PK_TOO_LONG);
         }

@@ -742,6 +742,10 @@ impl Mission {
                   scratch: &amp;mut Scratch) -&gt; Result&lt;NodeId, PacketError&gt;;
     pub fn pack&lt;'b&gt;(&amp;self, node: NodeId, values: &amp;Store,
                     out: &amp;'b mut Buffer) -&gt; Result&lt;&amp;'b [u8], PacketError&gt;;
+    // From a packet's first bytes, read from a stream: Need(n) more
+    // bytes, its Length(n), or Not one of the node's packets
+    pub fn measure(&amp;self, node: NodeId, bytes: &amp;[u8],
+                   scratch: &amp;mut Scratch) -&gt; Result&lt;Measured, RunError&gt;;
 }
 
 impl Store {

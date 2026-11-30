@@ -110,6 +110,19 @@ class PacketTests(unittest.TestCase):
         self.assertEqual(demo.ModeType(16).label, "Error")
         self.assertEqual(enum_value(demo.ModeType, 20).label, "Error")
 
+    def test_initial_values_are_the_defaults(self):
+        # Each argument starts with its initialValue, else its type's; a
+        # string's C escapes are read, and binary data is padded on the
+        # left to its size.
+        p = demo.Preset()
+        self.assertEqual(
+            (p.preset_count, p.preset_own, p.preset_level, p.preset_mode.label,
+             p.preset_name, p.preset_flag, p.preset_tag, p.preset_pair.first,
+             p.preset_pair.second),
+            (5, 6, 2.5, "Nominal", "ab\tc", True, b"\x00\xbe\xef", 9, 5))
+        self.assertEqual(bytes(p.to_bytes()[7:]).hex(),
+                         "050640200000010004616209630100beef0905")
+
     def test_packet_length_field(self):
         # The CCSDS length is the number of bytes after the 6-byte primary
         # header, minus 1, so it follows the length of the reason string.
@@ -261,6 +274,19 @@ class PacketTests(unittest.TestCase):
             self.kind(dataclasses.replace(log,
                                           log_record=[demo.LogRecord()] * 7)),
             "BadSize")
+
+    def test_a_repeat_count_of_zero_is_refused(self):
+        # XTCE: a RepeatEntry Count "must be positive".
+        log = demo.Log(sec_hdr_flag=True, log_record=[demo.LogRecord()],
+                       closed=True)
+        b = bytes(log.to_bytes())
+        self.assertEqual(b[6], 1)
+        empty = b[:6] + b"\x00" + b[-2:]
+        with self.assertRaises(PacketError) as cm:
+            demo.Log.decode(with_length(empty, len(empty) - 7))
+        self.assertEqual(cm.exception.kind, "BadSize")
+        self.assertEqual(self.kind(dataclasses.replace(log, log_record=[])),
+                         "BadSize")
 
     def test_sizes_from_aggregate_members(self):
         b = demo.Batches(sec_hdr_flag=True,
@@ -452,10 +478,14 @@ class EncodingTests(unittest.TestCase):
         buf = ManagedBuffer(8)
         write_string(BitWriter(buf), spec, "AB\0C", "f")
         self.assertEqual(buf.getvalue(), b"AB\0C")
-        for s, kind in (("AB", "OutOfRange"), ("ABCDE", "TooLong")):
-            with self.subTest(s=s), self.assertRaises(PacketError) as cm:
-                write_string(BitWriter(ManagedBuffer(8)), spec, s, "f")
-            self.assertEqual(cm.exception.kind, kind)
+        # A shorter one is followed by zeros, as Yamcs writes it; a longer
+        # one doesn't fit.
+        buf = ManagedBuffer(8)
+        write_string(BitWriter(buf), spec, "AB", "f")
+        self.assertEqual(buf.getvalue(), b"AB\0\0")
+        with self.assertRaises(PacketError) as cm:
+            write_string(BitWriter(ManagedBuffer(8)), spec, "ABCDE", "f")
+        self.assertEqual(cm.exception.kind, "TooLong")
 
     @staticmethod
     def oracle_bit(v: int, n: int, t: int, lsb: bool, order) -> int:

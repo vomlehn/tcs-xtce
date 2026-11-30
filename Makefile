@@ -579,9 +579,14 @@ fmt-check: $(NATIVE)
 # their sources and served by GitHub Pages, so remade before a commit that
 # changes one, and left alone by clean.
 .PHONY: html
-html: index.html
+html: index.html README-pypi.html CONTRIBUTING.html
 	$(MAKE) -C docs html
 	$(MAKE) -C examples html
+	$(MAKE) -C ccsds html
+	$(MAKE) -C python html
+	$(MAKE) -C ccsds/python html
+	$(MAKE) -C rust/tcs-dynxtce html
+	$(MAKE) -C rust/tcs-xtce-model html
 
 # The top page, made from README.md: what the project's site gives at its
 # top, which GitHub Pages serves from this directory.
@@ -590,8 +595,20 @@ index.html: README.md
 		--metadata toc-title="Table of Contents" \
 		--metadata pagetitle=tcs-xtce README.md -o index.html
 
+# The tcs-xtce distribution's PyPI page, README-pypi.md, as HTML, reachable
+# from the top page as the other package pages are.
+README-pypi.html: README-pypi.md
+	pandoc --standalone --metadata pagetitle="tcs-xtce on PyPI" \
+		README-pypi.md -o README-pypi.html
+
+# How to contribute, CONTRIBUTING.md, as HTML, for the pages that link it.
+CONTRIBUTING.html: CONTRIBUTING.md
+	pandoc --standalone --metadata pagetitle="Contributing to tcs-xtce" \
+		CONTRIBUTING.md -o CONTRIBUTING.html
+
 # The directories whose make builds the committed pages.
-HTML_DIRS := . docs examples
+HTML_DIRS := . docs examples ccsds python ccsds/python rust/tcs-dynxtce \
+	rust/tcs-xtce-model
 
 # Fail where a committed page is behind its source, naming it, having made
 # every page again in place: tcs-helpers' html-pages check.

@@ -30,7 +30,7 @@ error:BadSize | -
 error:InvalidString | -
 error:Truncated | -
 Upload{seq_count=5, words=[4660, 43981], gains=[1.0, 2.5], tag_size=4, tag="abc"} | 112ec005000e04021234abcd000a00190403616263
-Upload{seq_count=5, words=[], gains=[1.0, 2.5], tag_size=4, tag="abc"} | 112ec005000a0400000a00190403616263
+error:BadSize | -
 error:BadSize | -
 error:BadSize | -
 error:TooLong | -
@@ -43,7 +43,7 @@ error:Truncated | -
 Goto{seq_count=6, waypoint={north=12.5, east=6553.5, hold=true}} | 112ec006000505007dffff01
 Goto{seq_count=6, waypoint={north=12.5, east=6553.5, hold=true}} | 112ec006000505007dffff01
 Dump{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, board_temp=25, record_count=3, records=[1, 2, 3], rest=0xdeadbeef} | 090ec02a00087d0e010203deadbeef
-Dump{version=0, packet_type=TM, sec_hdr_flag=false, seq_flags=Unsegmented, seq_count=42, board_temp=25, record_count=0, records=[], rest=0x} | 010ec02a00017d08
+error:BadSize | -
 Dump{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, board_temp=25, record_count=1, records=[170], rest=0x} | 090ec02a00027d0aaa
 error:BadSize | -
 error:OutOfRange | -
@@ -51,7 +51,7 @@ error:Truncated | -
 Poke{seq_count=6, level=20, data_=0xbeef} | 112ec00600030605beef
 Poke{seq_count=6, level=520, data_=0x} | 112ec006000106ff
 Log{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, log_record=[{channel=3, reading=4660}, {channel=15, reading=-1}], closed=true} | 0918c02a000a023048d000f3fffc008000
-Log{version=0, packet_type=TM, sec_hdr_flag=false, seq_flags=Unsegmented, seq_count=42, log_record=[], closed=false} | 0118c02a0002000000
+error:BadSize | -
 Log{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, log_record=[{channel=3, reading=-1}], closed=true} | 0918c02a00060133fffc008000
 error:Truncated | -
 error:Truncated | -
@@ -73,7 +73,7 @@ Tune{seq_count=6, mode=Science, setting=0x010203} | 112ec00600040702010203
 Tune{seq_count=6, mode=Safe, setting=0x} | 112ec00600010700
 Tune{seq_count=6, mode=Nominal, setting=0x7f} | 112ec006000207017f
 Route{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, route_hdr={kind=2, count=3}, stops=[1, 2, 3], detour=9} | 094ac02a00042301020309
-Route{version=0, packet_type=TM, sec_hdr_flag=false, seq_flags=Unsegmented, seq_count=42, route_hdr={kind=1, count=0}, stops=[], detour=none} | 014ac02a000010
+error:BadSize | -
 error:BadSize | -
 error:Truncated | -
 Plan{seq_count=6, leg={mode=Nominal, count=2}, points=[10, 20]} | 112ec0060006080102000a0014
@@ -139,7 +139,7 @@ Times{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_c
 error:Calibration | -
 error:InvalidString | -
 Nested{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, rows=[[1, 2, 3], [4, 5, 6]], row_gap=3, extra=[[7, 8, 9], [10, 11, 12]], word_size=2, words=["a", "bc", ""]} | 09a4c02a000e12345623789157804c200c4c600000
-Nested{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, rows=[[0, 0, 0], [15, 15, 15]], row_gap=0, extra=[], word_size=0, words=["", "", ""]} | 09a4c02a0004000fff0000
+error:BadSize | -
 Nested{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, rows=[[1, 1, 1], [2, 2, 2]], row_gap=15, extra=[[3, 3, 3], [3, 3, 3], [3, 3, 3]], word_size=4, words=["abcd", "x", "yz"]} | 09a4c02a00191112223f33300006660000ccc1185898d91e0000001e5e800000
 error:BadSize | -
 Framed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, section_kind=2, section_value=5, section_extra=171, carton_note="hi", bag_bits=16, bag_item=17, tray_first=34, tray_last=51} | 09aec02a000e25ab68690000000010110022000033
@@ -211,7 +211,7 @@ error:BadChecksum | -
 SetWide{seq_count=1, offset=-5, key=43556142965880123323311949751266331066375} | 112ec001001d11fffffffffffffffffffffffb0700000000000000000000000000000080
 SetWide{seq_count=2, offset=1000000000000000001, key=1} | error:OutOfRange
 Repeated{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, rep_word=305419896, rep_tail_segment0=[1, 2, 3], section_segment0=[171, 205], rep_after=153} | 0a30c02a00090312345678123ab0cd99
-Repeated{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, rep_word=3735928559, rep_tail_segment0=[], section_segment0=[1, 2], rep_after=none} | 0a30c02a000700deadbeef010020
+error:BadSize | -
 error:BadSize | -
 EndSegs{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, end_lead=17, end_pair_segment0=[5, 12], end_word=4660} | 0a35c02a000511050c123400
 EndSegs{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, end_lead=17, end_pair_segment0=[5, 12], end_word=4660} | 0a35c02a000511050c123400
@@ -243,11 +243,11 @@ OptZip{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_
 error:InvalidValue | -
 error:Truncated | -
 ZipRepeat{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, zip_copy=[{zip_c=4386}, {zip_c=13124}], opt_end=119} | 0a8ac02a000902111122223333444477
-ZipRepeat{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, zip_copy=[], opt_end=119} | 0a8ac02a00010077
+error:BadSize | -
 error:InvalidValue | -
 error:BadSize | -
 ZipNested{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, zip_labeled=[{zip_tag=7, zip_copy={zip_c=4386}}, {zip_tag=8, zip_copy={zip_c=13124}}], opt_end=119} | 0a8fc02a000b020711112222083333444477
-ZipNested{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, zip_labeled=[], opt_end=119} | 0a8fc02a00010077
+error:BadSize | -
 error:InvalidValue | -
 ZipSummed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, zip_a=4386} | 0a95c02a0005111122223333
 error:BadChecksum | -
@@ -257,12 +257,12 @@ BoxedEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, se
 BoxedEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, box_len=2, box_first=17, box_last=68, box_after=119} | 0a97c02a000302114477
 error:BadPosition | -
 VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, vary_head=171, vary_seg_segment0=[1, 2], vary_box_len=4, vary_box_head=205, vary_bytes=0x77, vary_text_len=2, vary_text="hi"} | 0a98c02a001202ab000000000001020401cd00007702686900
-VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, vary_head=171, vary_seg_segment0=[], vary_box_len=1, vary_box_head=205, vary_bytes=0x, vary_text_len=0, vary_text=""} | 0a98c02a000d00ab000000000000000100cd0000
+error:BadSize | -
 VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, vary_head=171, vary_seg_segment0=[2, 4, 6, 8], vary_box_len=4, vary_box_head=205, vary_bytes=0x77, vary_text_len=2, vary_text="hi"} | 0a98c02a001204ab000000020406080401cd00007702686900
 error:BadPosition | -
 error:BadPosition | -
 Ordered{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, ord_word=13330, ord_raw_segment2=[171, 205]} | 0a99c02a0004123402abcd
-Ordered{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, ord_word=30806, ord_raw_segment2=[]} | 0a99c02a0002567800
+error:BadSize | -
 error:BadSize | -
 ZipLengthed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, zip_a=4660, zip_b=86} | 0a9ac02a00070303121234345656
 error:Truncated | -
@@ -283,9 +283,9 @@ error:InvalidValue | -
 StuffBlock{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, stuffed=0x, stuff_tail=17, ms_stamp=0.001, var_delay=0.0, stuff_end=34} | 0a6cc02a00070011000000010022
 error:InvalidValue | -
 RecordList{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, record_element=[{rec_len=1, rec_data=0xaa}, {rec_len=3, rec_data=0xbbccdd}], rec_label="hi"} | 0a76c02a00090201aa03bbccdd026869
-RecordList{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, record_element=[], rec_label=""} | 0a76c02a00010000
+error:BadSize | -
 error:Truncated | -
-error:TooLong | -
+error:BadSize | -
 Embed{seq_count=5, embed_tc=0x112cc00000010102, embed_tail=51} | 112ec005000915112cc0000001010233
 error:Truncated | -
 Tailed{seq_count=5, tail_data=0xabcdef, tail_value=1.5} | 112ec005000716abcdef3fc00000

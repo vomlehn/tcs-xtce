@@ -15,7 +15,7 @@ Summary
    feature complete. Comments are very welcome, as are people interested in
    collaborating on it. Please open an issue or a pull request at
    https://github.com/vomlehn/tcs-xtce; the contributing guide,
-   https://github.com/vomlehn/tcs-xtce/blob/main/CONTRIBUTING.md, says
+   https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html, says
    how.
 
 **XTCE** (XML Telemetric and Command Exchange) is a standard for
@@ -815,7 +815,9 @@ Behaviour
   line number.
 * Elements are matched by local name; the namespace URI is not checked.
 * Pattern, range and ``xs:key`` constraints are not checked. Use
-  ``xmllint`` with ``references/catalog.xml`` for full validation.
+  ``xmllint`` with ``references/catalog.xml`` for full validation. (The
+  packet compiler checks the ``xs:key`` constraints: see Name
+  references under `Supported XTCE`_.)
 * Schema defaults are not filled in, so documents round-trip as written.
 * Comments, processing instructions and attributes in other namespaces
   (such as ``xsi:schemaLocation``) are not preserved.
@@ -1903,6 +1905,11 @@ Parameter and argument types
    type, which must be the same kind of type, possibly in another document;
    those it gives replace the base's, whole.
 
+   An enumeration's labels may not share a value: XTCE says its
+   "values cannot be duplicated", so two entries of one value, or whose
+   ``value`` to ``maxValue`` ranges overlap, are unsupported. One label
+   may have several entries of different values.
+
 Ancillary data
    ``tcs-xtce.length`` on a parameter or argument marks a packet length
    field, and ``tcs-xtce.max-field-bytes`` on a root ``SpaceSystem`` sets
@@ -1962,7 +1969,10 @@ Repeated entries
    ``DynamicValue``. A repeated array is an array of arrays, as the
    demo's ``Nested`` shows; so is a repeated value whose size another
    field gives. On a command's ``FixedValueEntry`` the ``Count`` and
-   ``Offset`` must be fixed.
+   ``Offset`` must be fixed. XTCE says the count "must be positive", so a
+   count of 0 that another value gives fails decoding and encoding with
+   ``BadSize``, as does encoding an empty list for a count computed from
+   it.
 
 Sizes and counts from other fields
    ``DynamicValue`` with ``ParameterInstanceRef`` (instance 0) or, in
@@ -2202,12 +2212,13 @@ Strings
    * a fixed size with neither a ``TerminationChar`` nor a
      ``LeadingSize``, which, as the Green Book (4.3.2.2.5.5.4) says, is
      the size of the string itself: decoding keeps every byte of the
-     field, zeros too, and encoding needs a string that fills it
-     exactly, failing with ``OutOfRange`` for a shorter one and
-     ``TooLong`` for a longer one, as binary values do. (Yamcs pads a
-     shorter string with zeros, which decoding then keeps; tcs-xtce
-     refuses it instead, so that what is sent is what decoding gives.)
-     A boolean's two strings must then fill the field;
+     field, zeros too. XTCE doesn't say how a shorter string is
+     encoded, so encoding does as Yamcs does: the string, then zeros
+     to the end of the field, which decoding then keeps; a longer one
+     fails with ``TooLong``. ``--resolve-open fixed-string:zero`` ends
+     such a string at its first zero byte instead (see `Resolving open
+     issues: --resolve-open`_). A boolean's two strings must fill the
+     field, since decoding must give one of them back;
    * a fixed size with a leading size tag;
    * a variable size (``Variable``) with a termination character;
    * a variable size with a leading size tag;
@@ -2313,7 +2324,11 @@ Error detection
    ``BadChecksum`` if the field differs. It must be an uncalibrated
    unsigned binary integer, big or little endian in whole bytes, without
    an ``IncludeCondition``, and nothing may compare it or take a size
-   from it. It holds the value's low bits when the algorithm gives more.
+   from it. A value wider than its field (a 16-bit CRC in an 8-bit
+   field, say) is unsupported, since XTCE doesn't say how it would fit;
+   a wider field holds the value with zeros above it. A check digit
+   (``luhn``, ``verhoeff``, ``damm``) needs 4 bits, a parity bit 1, and a
+   ``custom`` checksum's size is the application's.
    For a check in a base container, the field may be in that container
    or a derived one.
 
@@ -2381,6 +2396,29 @@ Criteria
    ``Compared``'s ``CmpBelow`` is included when the signed ``CmpNeg`` is
    below the unsigned ``CmpPos``.
 
+   A comparison's ``value``, like an ``ArgumentAssignment``'s
+   ``argumentValue``, is in the form XTCE gives its kind: an integer is
+   an ``xs:integer``, in base 10 (``0x07`` is refused); an enumeration
+   one of its labels, or, as the Green Book's examples have it, one of
+   its values (any other number is refused); a boolean ``true``,
+   ``false``, ``1`` or ``0``, or the type's ``oneStringValue`` or
+   ``zeroStringValue``, the form XTCE's initial values take; a relative
+   time an ``xs:duration`` (``PT1M30.5S``, with XTCE's mean month and
+   year, as for time units); and an absolute time an ``xs:dateTime``,
+   counted from its ``Epoch`` in the calendar, without leap seconds (one
+   without a time zone is UTC). An ``xs:dateTime`` is refused for a time
+   with no ``Epoch``, an ``OffsetFrom`` or an epoch of ``TAI``,
+   ``J2000`` or ``GPS``, which are time scales that leap seconds
+   separate from a date's. A time may also be a plain number of
+   seconds, as before, which XTCE doesn't give. A value outside what
+   its encoding holds, or outside its type's ``ValidRange`` (or every
+   range of an argument type's ``ValidRangeSet``), is refused too: XTCE
+   says the value "must be within the ValidRange specified for the
+   type", though the same schema also says a comparison's value "is
+   truncated to use the least significant bits", which would make
+   ``300`` on an 8-bit value 44; tcs-xtce takes the first reading, which
+   fails on invalid data.
+
    A comparison with a constant may read a value that may be absent.
    As with C++'s ``std::optional``, an absent value is below every
    value: it is ``!=``, ``<`` and ``<=`` any constant, and not ``==``,
@@ -2445,7 +2483,10 @@ Locations
 
    ``containerStart`` is the start of the
    packet for inherited entries, and the inclusion point for entries of
-   an included container. A ``FixedValue`` offset may be negative. A
+   an included container. A ``FixedValue`` offset may be negative,
+   but one from ``containerStart`` or ``containerEnd``, which places the
+   entry outside its container, draws a warning, as XTCE says such
+   locations "should be flagged as likely errors". A
    ``DynamicValue`` or ``DiscreteLookupList`` offset is computed like a
    size, in bits, so it must be a whole number from 0 up to its bound
    (at most the maximum field size), or decoding and encoding fail with
@@ -2616,7 +2657,9 @@ Alarms
    * ``AlarmMultiRanges``: each ``Range`` raises its own ``level``, by its
      own ``rangeForm``.
    * ``EnumerationAlarmList``: the level of the value's label, else
-     ``defaultAlarmLevel``.
+     ``defaultAlarmLevel``. An ``enumerationLabel`` that is none of the
+     type's labels is unsupported, as XTCE asks for that check, rather
+     than leaving the alarm out.
    * ``StringAlarmList``: the level of the first ``matchPattern`` that the
      whole string matches, else ``defaultAlarmLevel``. Patterns use
      Python's syntax (as Java's mostly does), without backreferences or
@@ -2677,6 +2720,10 @@ Algorithms
    packet triggers ``SpeedToKph`` by ``DrSpeed`` and ``Ratio`` by its
    container (``Ratio``'s ``DrB`` may be absent), and the test tools
    print the outputs: ``... | derived: dr_speed_kph=36.0, dr_ratio=1.5``.
+
+   A trigger that names no parameter or container is unsupported, as
+   XTCE allows "no dangling name references"; with
+   ``--skip-unsupported`` its algorithm is left out of every packet.
 
    A packet leaves out an algorithm it triggers but can't evaluate, and
    its generated documentation says why: one whose inputs it doesn't
@@ -3011,6 +3058,26 @@ Instances
    holds ``HistVal`` twice, and the first decides whether ``HistPrev`` is
    there and gives ``HistData``'s size.
 
+Initial values
+   An ``initialValue`` is the value a field starts with: the default of
+   the generated struct's or class's field in Rust, C (its ``_init``),
+   C++ and Python, and the value a tcs-dynxtce ``Store`` starts with, so
+   ``get`` gives it before anything is set or unpacked and ``pack``
+   sends it for a value never set. As XTCE says, a parameter's,
+   argument's or aggregate member's own ``initialValue`` takes
+   precedence over its type's. It is read in the forms of comparison
+   values (see Criteria), and refused, as they are, when it isn't a
+   valid value of its type. A string's may have C's simple escapes
+   (``\n``, ``\t``, ``\"``, ``\\`` and the others of one letter, and
+   ``\0``), as XTCE says; other escapes are unsupported, and the string
+   must fit its field. Binary data is fitted to its fixed size: as the
+   binary types' annotation says, "extra bits are truncated from the MSB
+   (leftmost)", and missing ones are zeros there. An ``initialValue`` of
+   an array or aggregate, which XTCE gives in JSON, or of binary data
+   whose size varies, is unsupported. A field that an
+   ``IncludeCondition`` makes optional still starts absent. The demo's
+   ``Preset`` command has an argument of each kind with one.
+
 Name references
    Absolute (``/Root/Sub/name``), relative (``Sub/name``, ``../name``),
    and unqualified names. An unqualified name, or a relative one that
@@ -3018,14 +3085,38 @@ Name references
    SpaceSystem, then from each enclosing one. References may cross
    documents (see `Missions in several documents`_).
 
+   Names must be unique where XTCE 1.3's ``xs:key`` constraints say: two
+   parameter types, parameters, algorithms or streams of one name in a
+   SpaceSystem, its ``TelemetryMetaData`` and ``CommandMetaData``
+   together; two argument types, meta-commands or block meta-commands;
+   two services or messages; two containers of its ``ContainerSet`` and
+   ``CommandContainerSet`` together; or two arguments in one
+   meta-command's ``ArgumentList``, are unsupported, and the message
+   names them. The keys leave other pairs apart, so a parameter type and
+   an argument type, or a container and a meta-command, may share a
+   name.
+
 Not supported
    Instances of values in other packets, an entry located from an end
    whose size only decoding it tells (a terminated string, say), a check
    from outside a transformed container whose field is inside it and
    which covers the container's bytes, or bytes after a container of a
    size that varies, ``ErrorDetectCorrect`` in a data encoding (which
-   XTCE deprecates), and a location from the end of an included
-   container without a ``SizeInBits`` whose entries' sizes vary.
+   XTCE deprecates), a location from the end of an included
+   container without a ``SizeInBits`` whose entries' sizes vary, and a
+   string type's ``restrictionPattern`` or ``SizeRangeInCharacters``,
+   which would make other strings invalid: the type is unsupported, so
+   ``--skip-unsupported`` leaves out the packets that use it.
+
+Ignored, with a warning
+   What changes none of a command's bits: a ``MetaCommand``'s
+   ``TransmissionConstraintList``, ``DefaultSignificance``,
+   ``ContextSignificanceList``, ``Interlock``, ``VerifierSet``,
+   ``ParameterToSetList`` and ``ParametersToSuspendAlarmsOnSet``, which
+   are a commanding system's work, and a ``MetaCommandSet``'s
+   ``BlockMetaCommand`` and ``MetaCommandRef``. The compiler warns of
+   each, naming it and where it is, and compiles the rest. A reference
+   that would resolve only through a ``MetaCommandRef`` is unresolved.
 
 Known limitations
 -----------------
@@ -3830,6 +3921,18 @@ The issues, each with its resolutions, the default first:
        leave and the bits after the last entry in its byte are zero, as
        CCSDS's spare bits are. Data a transform algorithm makes is not
        checked.
+   * - ``fixed-string``
+     - ``field``
+     - A fixed-size string with neither a ``TerminationChar`` nor a
+       ``LeadingSize`` is its whole field, zeros too, as the Element
+       Description (4.3.2.2.5.5.4) says, as Yamcs and space_packet_parser
+       read it; a shorter string is written followed by zeros, as Yamcs
+       writes it.
+   * -
+     - ``zero``
+     - It ends at its first zero byte, as the schema's default
+       ``TerminationChar``, ``00``, would make it, and a shorter string
+       is written followed by a zero: tcs-xtce's reading before 0.8.0.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when

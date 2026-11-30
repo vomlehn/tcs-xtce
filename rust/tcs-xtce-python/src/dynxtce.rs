@@ -1347,6 +1347,42 @@ impl Mission {
         Ok(py_node(got))
     }
 
+    /// Measures a packet from its first bytes, as `Mission::measure` does.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command.
+    /// * `data`    - The bytes so far.
+    /// * `scratch` - Storage for decoding; what it held is cleared.
+    ///
+    /// # Returns
+    ///
+    /// `("need", n)` if at least `n` more bytes are needed,
+    /// `("length", n)` if the packet is `n` bytes long, or `("not", 0)`
+    /// if the bytes can't start such a packet.
+    ///
+    /// # Errors
+    ///
+    /// `UnsupportedError`, or `ValueError` for another mission's node or
+    /// scratch.
+    fn measure(
+        &self,
+        node: &Node,
+        data: &[u8],
+        scratch: &mut Scratch,
+    ) -> PyResult<(&'static str, usize)> {
+        let n = self.node(node)?;
+        let got = self
+            .m
+            .measure(n, data, &mut scratch.s)
+            .map_err(|e| run_error(&self.m, e))?;
+        Ok(match got {
+            xd::Measured::Need(k) => ("need", k),
+            xd::Measured::Length(k) => ("length", k),
+            xd::Measured::Not => ("not", 0),
+        })
+    }
+
     /// Packs a packet of a concrete node from a store's current values.
     ///
     /// # Arguments

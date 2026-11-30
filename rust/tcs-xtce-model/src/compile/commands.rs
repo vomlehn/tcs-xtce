@@ -344,6 +344,22 @@ pub fn arg_key_of(
     }
 }
 
+/// Gives the key of a meta-command's node in `nodes`, apart from those
+/// of containers, which may have the same names.
+///
+/// # Arguments
+///
+/// * `key` - The meta-command's key.
+///
+/// # Returns
+///
+/// The node's key.
+pub fn mc_node_key(key: &Key) -> Key {
+    let mut out = vec!["meta-command".to_string()];
+    out.extend(key.iter().cloned());
+    out
+}
+
 /// Gives the text of a set of criteria, as a Require writes it.
 ///
 /// # Arguments
@@ -583,6 +599,16 @@ impl<'a> Compiler<'a> {
             &format!("argument {key}"),
         )?;
         local.get_mut().length = len;
+        // The argument's initialValue takes precedence over its type's.
+        let initial = match &a.initial_value {
+            Some(v) => Some(super::criteria::initial(
+                &lvt,
+                super::xtype::InitialValue::Text(v),
+                &format!("argument {key}"),
+            )?),
+            None => lvt.initial.clone(),
+        };
+        local.get_mut().initial = initial;
         Ok(local)
     }
 
@@ -670,7 +696,10 @@ impl<'a> Compiler<'a> {
     /// Cycle, if its inheritance chain is a loop, or a container includes
     /// itself.
     pub fn tc_node(&mut self, key: &Key) -> Result<Shared<Node>> {
-        if let Some(n) = self.nodes.get(key) {
+        // Meta-commands are named apart from containers, which may have
+        // the same names.
+        let nkey = mc_node_key(key);
+        if let Some(n) = self.nodes.get(&nkey) {
             if n.get().building {
                 return Err(Error::Cycle(format!(
                     "meta-command inheritance loop through {}",
@@ -688,7 +717,7 @@ impl<'a> Compiler<'a> {
             building: true,
             ..Node::default()
         });
-        self.nodes.insert(key.clone(), node.clone());
+        self.nodes.insert(nkey, node.clone());
         match self.tc_build(&node, key, &path, mc) {
             Ok(()) => {}
             Err(Error::Unsupported(m)) => {
@@ -796,7 +825,7 @@ impl<'a> Compiler<'a> {
                 }
             } else if let Some(bc) = &bc {
                 let owner = self.mc_containers.get(bc).unwrap().clone();
-                let same = match (&base, self.nodes.get(&owner)) {
+                let same = match (&base, self.nodes.get(&mc_node_key(&owner))) {
                     (Some(b), Some(n)) => b.same(n),
                     _ => false,
                 };

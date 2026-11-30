@@ -10,7 +10,7 @@ applications, and as useful on the ground, such as for drones.
 > not feature complete, and it is subject to rapid change. Comments and
 > contributions are encouraged, even at this stage: open an issue at
 > https://github.com/vomlehn/tcs-xtce/issues, and see
-> [CONTRIBUTING.md](https://github.com/vomlehn/tcs-xtce/blob/main/CONTRIBUTING.md)
+> [CONTRIBUTING.md](https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html)
 > for how to send changes.
 
 Includes libraries that serialize and deserialize OMG **XTCE** (XML Telemetric and
@@ -51,14 +51,14 @@ built from. `categories.toml` puts each directory in its category, as
 defines them.
 
 The full documentation is in `docs/`:
-[`docs/tcs-xtce.rst`](https://github.com/vomlehn/tcs-xtce/blob/main/docs/tcs-xtce.rst)
+[`docs/tcs-xtce.rst`](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html)
 (the code generator's manual, including every data structure and method),
-[`docs/tcs-xtcee.rst`](https://github.com/vomlehn/tcs-xtce/blob/main/docs/tcs-xtcee.rst)
-(the editor's manual), [`docs/manual.rst`](https://github.com/vomlehn/tcs-xtce/blob/main/docs/manual.rst)
+[`docs/tcs-xtcee.rst`](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtcee.html)
+(the editor's manual), [`docs/manual.rst`](https://vomlehn.github.io/tcs-xtce/docs/manual.html)
 (what each manual covers), and the design and rationale of each,
-[`docs/tcs-xtce-design.rst`](https://github.com/vomlehn/tcs-xtce/blob/main/docs/tcs-xtce-design.rst)
-and [`docs/tcs-xtcee-design.rst`](https://github.com/vomlehn/tcs-xtce/blob/main/docs/tcs-xtcee-design.rst),
-which [`docs/design.rst`](https://github.com/vomlehn/tcs-xtce/blob/main/docs/design.rst)
+[`docs/tcs-xtce-design.rst`](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce-design.html)
+and [`docs/tcs-xtcee-design.rst`](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtcee-design.html),
+which [`docs/design.rst`](https://vomlehn.github.io/tcs-xtce/docs/design.html)
 lists; each is rendered to HTML beside it: see [See also](#see-also).
 
 Work is under way on integrating tcs-xtce with NASA's core Flight System (cFS)
@@ -66,7 +66,7 @@ and JPL's F´ (F Prime): generating cFS messages and F´ FPP from XTCE, or
 reading their definitions into it, and dictionaries for their ground systems.
 The plan, shared with [tcspecial](https://github.com/vomlehn/tcspecial) and
 [tcslog](https://github.com/vomlehn/tcslog), is in tcspecial's
-[`docs/third-party.rst`](https://github.com/vomlehn/tcspecial/blob/main/docs/third-party.rst).
+[`docs/third-party.rst`](https://vomlehn.github.io/tcspecial/docs/third-party.html).
 
 > **Note:** integration with cFS and F´ is a work in progress. None of it is
 > built yet, and the plan may change as it is.
@@ -462,7 +462,7 @@ Supported features:
 tcsccsds, in `ccsds/`, is a separate library of CCSDS standards that XTCE
 doesn't define, in the same four languages: so far the CUC, CDS, CCS and
 ASCII time codes, and TAI and UTC with their leap seconds. See
-[its README](ccsds/README.md).
+[its README](https://vomlehn.github.io/tcs-xtce/ccsds/index.html).
 
 > **Warning:** tcsccsds is an alpha release. It is not fully tested, it
 > is not feature complete, and it is subject to rapid change. Until 1.0,
@@ -508,6 +508,21 @@ random packets.
   what each example shows, and how to build and run it.
 * [The Rust crate on crates.io](https://crates.io/crates/tcs-xtce):
   `cargo add tcs-xtce`.
+* [tcsxtce](https://crates.io/crates/tcsxtce): the packet runtime the
+  generated codecs and the tcs-xtce crate use.
+* The package pages, as crates.io and PyPI show them:
+  [tcsccsds](https://vomlehn.github.io/tcs-xtce/ccsds/index.html) (crate),
+  [tcs-xtce](https://vomlehn.github.io/tcs-xtce/README-pypi.html),
+  [tcsxtce](https://vomlehn.github.io/tcs-xtce/python/README-pypi.html)
+  and
+  [tcsccsds](https://vomlehn.github.io/tcs-xtce/ccsds/python/README-pypi.html)
+  (PyPI), and of the crates not yet on crates.io,
+  [tcs-dynxtce](https://vomlehn.github.io/tcs-xtce/rust/tcs-dynxtce/index.html)
+  and
+  [tcs-xtce-model](https://vomlehn.github.io/tcs-xtce/rust/tcs-xtce-model/index.html).
+* [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
+  relays commands and telemetry between an operations center and a
+  vehicle's devices; tcs-xtce is one of the TCS projects around it.
 
 ## Incompatible changes
 
@@ -594,7 +609,7 @@ The functions, types and macros in them keep their names.
 
 This is an alpha release: it is not fully tested and not feature
 complete. Comments and collaborators are very welcome. See
-[CONTRIBUTING.md](https://github.com/vomlehn/tcs-xtce/blob/main/CONTRIBUTING.md)
+[CONTRIBUTING.md](https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html)
 for how to report problems, ask for XTCE features, and build, test and send
 changes.
 

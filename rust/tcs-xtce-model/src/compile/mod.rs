@@ -133,6 +133,48 @@ pub fn child(path: &[String], name: &str) -> Key {
     k
 }
 
+/// The names each of XTCE's keys (the `xs:key` constraints on a
+/// SpaceSystem) has seen in one SpaceSystem.
+#[derive(Default)]
+struct Names {
+    /// What a key names, plural, -> the names seen.
+    seen: HashMap<&'static str, HashSet<String>>,
+}
+
+impl Names {
+    /// Checks that no other definition of a key in a SpaceSystem has a
+    /// name, and records it.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - The SpaceSystem's key.
+    /// * `what` - What the key names, plural, for the message.
+    /// * `name` - The definition's name.
+    ///
+    /// # Returns
+    ///
+    /// The definition's key.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if another has the name.
+    fn unique(
+        &mut self,
+        path: &[String],
+        what: &'static str,
+        name: &str,
+    ) -> Result<Key> {
+        if !self.seen.entry(what).or_default().insert(name.to_string()) {
+            return unsupported(format!(
+                "SpaceSystem {}: two {what} are named {}",
+                qname(path),
+                repr(name)
+            ));
+        }
+        Ok(child(path, name))
+    }
+}
+
 /// A table of definitions by key that keeps the order they were first
 /// added in, as a Python dictionary does: adding a key again replaces its
 /// value where it stands.
@@ -644,7 +686,8 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if a SpaceSystem other than a root has tcs-xtce
-    /// AncillaryData that only roots may have.
+    /// AncillaryData that only roots may have, or two definitions that
+    /// XTCE's keys say must have different names have the same one.
     fn index(
         &mut self,
         ss: &'a x::SpaceSystemType,
@@ -670,25 +713,33 @@ impl<'a> Compiler<'a> {
                 qname(&path)
             ));
         }
+        // The names each of XTCE's keys has seen in this SpaceSystem.
+        let mut names = Names::default();
         if let Some(sset) = &ss.service_set {
             for sv in &sset.service {
-                self.services
-                    .insert(child(&path, &sv.name), (path.clone(), sv));
+                let key = names.unique(&path, "services", &sv.name)?;
+                self.services.insert(key, (path.clone(), sv));
             }
         }
         let tm = ss.telemetry_meta_data.as_ref();
         let tc = ss.command_meta_data.as_ref();
-        // Each holds parameter types, parameters and algorithms.
-        let mds: Vec<(
-            Option<&'a x::ParameterTypeSetType>,
-            Option<&'a x::ParameterSetType>,
-            Option<&'a x::AlgorithmSetType>,
-        )> = [
+        // Each holds parameter types, parameters, algorithms and streams,
+        // and whether it is telemetry's.
+        type Md<'b> = (
+            Option<&'b x::ParameterTypeSetType>,
+            Option<&'b x::ParameterSetType>,
+            Option<&'b x::AlgorithmSetType>,
+            Option<&'b x::StreamSetType>,
+            bool,
+        );
+        let mds: Vec<Md<'a>> = [
             tm.map(|m| {
                 (
                     m.parameter_type_set.as_ref(),
                     m.parameter_set.as_ref(),
                     m.algorithm_set.as_ref(),
+                    m.stream_set.as_ref(),
+                    true,
                 )
             }),
             tc.map(|m| {
@@ -696,60 +747,66 @@ impl<'a> Compiler<'a> {
                     m.parameter_type_set.as_ref(),
                     m.parameter_set.as_ref(),
                     m.algorithm_set.as_ref(),
+                    m.stream_set.as_ref(),
+                    false,
                 )
             }),
         ]
         .into_iter()
         .flatten()
         .collect();
-        for (pts, ps, als) in mds {
+        for (pts, ps, als, sts, is_tm) in mds {
             if let Some(als) = als {
                 for ch in &als.items {
                     let name = match ch {
                         x::AlgorithmSetChoice::CustomAlgorithm(a) => &a.name,
                         x::AlgorithmSetChoice::MathAlgorithm(a) => &a.name,
                     };
-                    self.algorithms
-                        .insert(child(&path, name), (path.clone(), ch));
+                    let key = names.unique(&path, "algorithms", name)?;
+                    self.algorithms.insert(key, (path.clone(), ch));
                 }
             }
             if let Some(pts) = pts {
                 for ch in &pts.items {
                     let t = XType::P(ch.clone());
-                    self.ptypes
-                        .insert(child(&path, t.name()), (path.clone(), t));
+                    let key =
+                        names.unique(&path, "parameter types", t.name())?;
+                    self.ptypes.insert(key, (path.clone(), t));
                 }
             }
             if let Some(ps) = ps {
                 for ch in &ps.items {
                     if let x::ParameterSetChoice::Parameter(p) = ch {
-                        self.params
-                            .insert(child(&path, &p.name), (path.clone(), p));
+                        let key = names.unique(&path, "parameters", &p.name)?;
+                        self.params.insert(key, (path.clone(), p));
                     }
                 }
             }
-        }
-        if let Some(tm) = tm {
-            if let Some(ss_) = &tm.stream_set {
-                for ch in &ss_.items {
+            if let Some(sts) = sts {
+                for ch in &sts.items {
                     let name = match ch {
                         x::StreamSetChoice::FixedFrameStream(s) => &s.name,
                         x::StreamSetChoice::VariableFrameStream(s) => &s.name,
                         x::StreamSetChoice::CustomStream(s) => &s.name,
                     };
-                    self.streams.insert(child(&path, name), (path.clone(), ch));
+                    let key = names.unique(&path, "streams", name)?;
+                    if is_tm {
+                        self.streams.insert(key, (path.clone(), ch));
+                    }
                 }
             }
+        }
+        if let Some(tm) = tm {
             if let Some(ms) = &tm.message_set {
                 for m in &ms.message {
-                    self.messages
-                        .insert(child(&path, &m.name), (path.clone(), m));
+                    let key = names.unique(&path, "messages", &m.name)?;
+                    self.messages.insert(key, (path.clone(), m));
                 }
             }
             if let Some(cs) = &tm.container_set {
                 for sc in &cs.sequence_container {
-                    self.containers
-                        .insert(child(&path, &sc.name), (path.clone(), sc));
+                    let key = names.unique(&path, "containers", &sc.name)?;
+                    self.containers.insert(key, (path.clone(), sc));
                 }
             }
         }
@@ -757,25 +814,92 @@ impl<'a> Compiler<'a> {
             if let Some(ats) = &tc.argument_type_set {
                 for ch in &ats.items {
                     let t = XType::A(ch.clone());
-                    self.atypes
-                        .insert(child(&path, t.name()), (path.clone(), t));
+                    let key =
+                        names.unique(&path, "argument types", t.name())?;
+                    self.atypes.insert(key, (path.clone(), t));
                 }
             }
             if let Some(ccs) = &tc.command_container_set {
                 for c in &ccs.command_container {
-                    self.tc_containers
-                        .insert(child(&path, &c.name), (path.clone(), c));
+                    let key = names.unique(&path, "containers", &c.name)?;
+                    self.tc_containers.insert(key, (path.clone(), c));
                 }
             }
             if let Some(mcs) = &tc.meta_command_set {
                 for ch in &mcs.items {
-                    if let x::MetaCommandSetChoice::MetaCommand(mc) = ch {
-                        let key = child(&path, &mc.name);
-                        self.mcs.insert(key.clone(), (path.clone(), mc));
-                        if let Some(cc) = &mc.command_container {
-                            self.mc_containers
-                                .insert(child(&path, &cc.name), key);
+                    let mc = match ch {
+                        x::MetaCommandSetChoice::MetaCommand(mc) => mc,
+                        x::MetaCommandSetChoice::BlockMetaCommand(b) => {
+                            names.unique(
+                                &path,
+                                "block meta-commands",
+                                &b.name,
+                            )?;
+                            self.warn(format!(
+                                "SpaceSystem {}: BlockMetaCommand {} is \
+                                 ignored",
+                                qname(&path),
+                                b.name
+                            ));
+                            continue;
                         }
+                        x::MetaCommandSetChoice::MetaCommandRef(r) => {
+                            self.warn(format!(
+                                "SpaceSystem {}: MetaCommandRef {r} is ignored",
+                                qname(&path)
+                            ));
+                            continue;
+                        }
+                    };
+                    let key = names.unique(&path, "meta-commands", &mc.name)?;
+                    // What changes none of its bits, in the schema's order.
+                    let ignored = [
+                        (
+                            mc.transmission_constraint_list.is_some(),
+                            "TransmissionConstraintList",
+                        ),
+                        (
+                            mc.default_significance.is_some(),
+                            "DefaultSignificance",
+                        ),
+                        (
+                            mc.context_significance_list.is_some(),
+                            "ContextSignificanceList",
+                        ),
+                        (mc.interlock.is_some(), "Interlock"),
+                        (mc.verifier_set.is_some(), "VerifierSet"),
+                        (
+                            mc.parameter_to_set_list.is_some(),
+                            "ParameterToSetList",
+                        ),
+                        (
+                            mc.parameters_to_suspend_alarms_on_set.is_some(),
+                            "ParametersToSuspendAlarmsOnSet",
+                        ),
+                    ];
+                    for (has, tag) in ignored {
+                        if has {
+                            self.warn(format!(
+                                "meta-command {}: its {tag} is ignored",
+                                qname(&key)
+                            ));
+                        }
+                    }
+                    let mut seen = HashSet::new();
+                    for a in
+                        mc.argument_list.iter().flat_map(|l| l.argument.iter())
+                    {
+                        if !seen.insert(a.name.as_str()) {
+                            return unsupported(format!(
+                                "meta-command {}: two arguments are named {}",
+                                qname(&key),
+                                repr(&a.name)
+                            ));
+                        }
+                    }
+                    self.mcs.insert(key.clone(), (path.clone(), mc));
+                    if let Some(cc) = &mc.command_container {
+                        self.mc_containers.insert(child(&path, &cc.name), key);
                     }
                 }
             }

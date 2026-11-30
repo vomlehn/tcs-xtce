@@ -622,6 +622,17 @@ def plain_order(e: IntEnc) -> bool:
 # ---------------------------------------------------------------
 
 
+# What a MetaCommand may have that changes none of its bits, which the
+# compiler ignores with a warning: (attribute, element).
+IGNORED_MC = (("transmission_constraint_list", "TransmissionConstraintList"),
+              ("default_significance", "DefaultSignificance"),
+              ("context_significance_list", "ContextSignificanceList"),
+              ("interlock", "Interlock"), ("verifier_set", "VerifierSet"),
+              ("parameter_to_set_list", "ParameterToSetList"),
+              ("parameters_to_suspend_alarms_on_set",
+               "ParametersToSuspendAlarmsOnSet"))
+
+
 class Compiler:
     def __init__(self, roots: list, skip_unsupported: bool = False,
                  dialect: Optional[str] = None,
@@ -765,7 +776,9 @@ class Compiler:
 
         Raises:
             Unsupported: A SpaceSystem other than a root has tcs-xtce
-                         AncillaryData that only roots may have.
+                         AncillaryData that only roots may have, or two
+                         definitions that XTCE's keys say must have
+                         different names have the same one.
         """
         path = parent + (ss.name,)
         if parent and ancillary_int(ss, MAX_FIELD_TAG, qname(path)) is not None:
@@ -774,50 +787,97 @@ class Compiler:
         if parent and ancillary_str(ss, DIALECT_TAG, qname(path)) is not None:
             raise Unsupported(f"SpaceSystem {qname(path)}: {DIALECT_TAG} is "
                               "only read on a document's root SpaceSystem")
+        # The names each of XTCE's keys has seen in this SpaceSystem.
+        names: dict[str, set] = {}
+
+        def unique(what: str, name: str) -> Key:
+            """Checks that no other definition of a key has a name.
+
+            Args:
+                what: What the key names, plural, for the message.
+                name: The definition's name.
+
+            Returns:
+                The definition's key.
+
+            Raises:
+                Unsupported: Another has the name.
+            """
+            seen = names.setdefault(what, set())
+            if name in seen:
+                raise Unsupported(f"SpaceSystem {qname(path)}: two {what} are "
+                                  f"named {name!r}")
+            seen.add(name)
+            return path + (name,)
+
         if ss.service_set:
             for sv in ss.service_set.service:
-                self.services[path + (sv.name,)] = (path, sv)
+                self.services[unique("services", sv.name)] = (path, sv)
         tm, tc = ss.telemetry_meta_data, ss.command_meta_data
         for md in (tm, tc):
             if md is None:
                 continue
             if md.algorithm_set:
                 for ch in md.algorithm_set.items:
-                    self.algorithms[path + (ch.value.name,)] = (path, ch.value)
+                    key = unique("algorithms", ch.value.name)
+                    self.algorithms[key] = (path, ch.value)
             if md.parameter_type_set:
                 for ch in md.parameter_type_set.items:
-                    self.ptypes[path + (ch.value.name,)] = (path, ch.name,
-                                                            ch.value)
+                    key = unique("parameter types", ch.value.name)
+                    self.ptypes[key] = (path, ch.name, ch.value)
             if md.parameter_set:
                 for ch in md.parameter_set.items:
                     if ch.name == "Parameter":
-                        self.params[path + (ch.value.name,)] = (path, ch.value)
-        if tm and tm.stream_set:
-            for ch in tm.stream_set.items:
-                self.streams[path + (ch.value.name,)] = (path, ch.name,
-                                                         ch.value)
+                        key = unique("parameters", ch.value.name)
+                        self.params[key] = (path, ch.value)
+            if md.stream_set:
+                for ch in md.stream_set.items:
+                    key = unique("streams", ch.value.name)
+                    if md is tm:
+                        self.streams[key] = (path, ch.name, ch.value)
         if tm and tm.message_set:
             for m in tm.message_set.message:
-                self.messages[path + (m.name,)] = (path, m)
+                self.messages[unique("messages", m.name)] = (path, m)
         if tm and tm.container_set:
             for sc in tm.container_set.sequence_container:
-                self.containers[path + (sc.name,)] = (path, sc)
+                self.containers[unique("containers", sc.name)] = (path, sc)
         if tc:
             if tc.argument_type_set:
                 for ch in tc.argument_type_set.items:
-                    self.atypes[path + (ch.value.name,)] = (path, ch.name,
-                                                            ch.value)
+                    key = unique("argument types", ch.value.name)
+                    self.atypes[key] = (path, ch.name, ch.value)
             if tc.command_container_set:
                 for c in tc.command_container_set.command_container:
-                    self.tc_containers[path + (c.name,)] = (path, c)
+                    self.tc_containers[unique("containers", c.name)] = (path, c)
             if tc.meta_command_set:
                 for ch in tc.meta_command_set.items:
-                    if ch.name == "MetaCommand":
-                        key = path + (ch.value.name,)
-                        self.mcs[key] = (path, ch.value)
-                        if ch.value.command_container is not None:
-                            name = ch.value.command_container.name
-                            self.mc_containers[path + (name,)] = key
+                    if ch.name == "BlockMetaCommand":
+                        unique("block meta-commands", ch.value.name)
+                        self.warn(f"SpaceSystem {qname(path)}: "
+                                  f"BlockMetaCommand {ch.value.name} is "
+                                  "ignored")
+                    elif ch.name == "MetaCommandRef":
+                        self.warn(f"SpaceSystem {qname(path)}: MetaCommandRef "
+                                  f"{ch.value} is ignored")
+                    if ch.name != "MetaCommand":
+                        continue
+                    key = unique("meta-commands", ch.value.name)
+                    for attr, tag in IGNORED_MC:
+                        if getattr(ch.value, attr) is not None:
+                            self.warn(f"meta-command {qname(key)}: its {tag} "
+                                      "is ignored")
+                    self.mcs[key] = (path, ch.value)
+                    if ch.value.argument_list is not None:
+                        seen = set()
+                        for a in ch.value.argument_list.argument:
+                            if a.name in seen:
+                                raise Unsupported(f"meta-command {qname(key)}: "
+                                                  "two arguments are named "
+                                                  f"{a.name!r}")
+                            seen.add(a.name)
+                    if ch.value.command_container is not None:
+                        name = ch.value.command_container.name
+                        self.mc_containers[path + (name,)] = key
         for child in ss.space_system:
             self._index(child, path)
 
@@ -936,7 +996,68 @@ class Compiler:
             path, _, _ = table[key]
             vt.alarm = self.alarm(self.inherited(key, table), vt, path,
                                   f"type {qname(key)}")
+        try:
+            vt.initial = self.initial(
+                vt, getattr(self.inherited(key, table), "initial_value", None),
+                f"type {qname(key)}")
+        except Unsupported:
+            # Not kept, so that every use of the type fails alike.
+            self.vtypes.pop(cache, None)
+            raise
         return vt
+
+    def initial(self, vt: VType, value, where: str):
+        """Reads an initialValue, the value a field starts with, in the
+        forms ``literal`` reads.  A string may have C's escapes, as XTCE
+        says, and must fit its field; binary data is fitted to its fixed
+        size, its extra bits "truncated from the MSB (leftmost)" and
+        missing ones zeros there.
+
+        Args:
+            vt:    The type of the value.
+            value: The initialValue: text, or the number the reader gives
+                   an integer or float type's; or None.
+            where: What has it, for error messages.
+
+        Returns:
+            The value, as ``literal`` gives it, or None for none.
+
+        Raises:
+            Unsupported: It isn't a valid value of the type, or it is of an
+                         array, an aggregate or binary data of a size that
+                         varies.
+        """
+        if value is None:
+            return None
+        here = f"{where}'s initialValue"
+        if vt.kind in ("array", "aggregate"):
+            raise Unsupported(f"{where}: an initialValue of an {vt.kind}, "
+                              "which XTCE gives in JSON")
+        if isinstance(value, float):
+            check_valid(vt, value, format(value, "g"), here)
+            return value
+        text = str(value)
+        if vt.kind == "string":
+            s = c_unescape(text, here)
+            charset = (vt.enc.charset if isinstance(vt.enc, StringEnc)
+                       else "UTF-8")
+            try:
+                n = len(encode_text(s, charset))
+            except ValueError:
+                n = None
+            if n is None or n > wire_cap(vt):
+                raise Unsupported(f"{here}: value {text!r} does not fit the "
+                                  f"field of type {vt.key}")
+            return s
+        if vt.kind == "binary":
+            e = vt.enc
+            if not isinstance(e, BinaryEnc) or e.dyn is not None or e.rest:
+                raise Unsupported(f"{where}: an initialValue of binary data "
+                                  "whose size varies")
+            v = self.literal(vt, text, False, here)
+            n = e.bits // 8
+            return bytes(n - len(v)) + v if len(v) < n else v[len(v) - n:]
+        return self.literal(vt, text, False, here)
 
     # -- alarms --
 
@@ -1072,6 +1193,7 @@ class Compiler:
         where = f"type {qname(key)}"
         t = self.inherited(key, table)
         check_bounds(t, where)
+        check_values(t, where)
         base = kind.replace("ParameterType", "").replace("ArgumentType", "")
         if base in ("AbsoluteTime", "RelativeTime"):
             vt = self.time_type(key, base, t, path, where)
@@ -1157,6 +1279,7 @@ class Compiler:
                                            names.take(upper(ev.label)),
                                            ev.value, hi))
             self.check_enum_values(vt, where)
+            check_alarm_labels(t, vt, where)
         if vt.kind == "bool":
             vt.one_string = (t.one_string_value
                              if t.one_string_value is not None else "True")
@@ -1205,9 +1328,11 @@ class Compiler:
 
     @staticmethod
     def check_enum_values(vt: VType, where: str) -> None:
-        """Checks that an enumeration on an integer encoding of more than 64
-        bits holds its labels' values in the type a wide integer of that
-        encoding has: for an unsigned encoding, that none is negative.
+        """Checks an enumeration's labels' values: XTCE says that "values
+        cannot be duplicated", so no two labels' values (or ranges, with a
+        maxValue) may overlap; and on an integer encoding of more than 64
+        bits, the values must be in the type a wide integer of that
+        encoding has: for an unsigned encoding, none may be negative.
         (XTCE gives the values as xs:long, which the reader checks.)
 
         Args:
@@ -1215,9 +1340,21 @@ class Compiler:
             where: What it is, for error messages.
 
         Raises:
-            Unsupported: A label's value is negative and the encoding
-                         unsigned.
+            Unsupported: Two labels share a value, or a label's value is
+                         negative and the encoding unsigned.
         """
+        # In order of their lowest value, the one with the highest value
+        # so far, which any later one that overlaps another overlaps.
+        top = None
+        for lab in sorted(vt.labels, key=lambda lab: lab.value):
+            hi = max(lab.value, lab.max_value)
+            if top is not None and lab.value <= top[1]:
+                raise Unsupported(f"{where}: labels {top[0]!r} and "
+                                  f"{lab.label!r} both have value {lab.value}, "
+                                  "but XTCE says that values cannot be "
+                                  "duplicated")
+            if top is None or hi > top[1]:
+                top = (lab.label, hi)
         if not vt.wide or vt.signed:
             return
         for lab in vt.labels:
@@ -1518,7 +1655,13 @@ class Compiler:
                 if is_rest(mt):
                     raise Unsupported(f"{where}: member {m.name} takes the "
                                       "rest of the packet")
-                members.append(Member(m.name, names.take(snake(m.name)), mt))
+                # The member's initialValue takes precedence over its
+                # type's, as a parameter's does.
+                init = (self.initial(mt, m.initial_value,
+                                     f"{where}: member {m.name}")
+                        if m.initial_value is not None else mt.initial)
+                members.append(Member(m.name, names.take(snake(m.name)), mt,
+                                      initial=init))
         finally:
             self._aggregating.discard(cache)
         return VType(key=qname(key), name=t.name, kind="aggregate",
@@ -1801,13 +1944,15 @@ class Compiler:
                     return (StringEnc(bits, bits, None, self._tag(tag, where),
                                       charset=cs), None)
                 # Without a TerminationChar the string is the whole
-                # field (Green Book 4.3.2.2.5.5.4); the schema's default,
-                # 00, is only that of an empty TerminationChar.
+                # field (Green Book 4.3.2.2.5.5.4), unless --resolve-open
+                # fixed-string:zero ends it at a zero byte, as the
+                # schema's default TerminationChar, 00, would.
                 tc = c.value.termination_char
-                return (
-                    StringEnc(bits, bits,
-                              None if tc is None else self._term(tc, cs, where),
-                              charset=cs), None)
+                whole = (tc is None
+                         and self.resolutions["fixed-string"] == "field")
+                return (StringEnc(bits, bits,
+                                  None if whole else self._term(tc, cs, where),
+                                  charset=cs), None)
             v = c.value
             dyn = None
             if v.choice1 is not None:
@@ -2189,6 +2334,15 @@ class Compiler:
     def literal(self, vt: VType, text: str, raw: bool, where: str):
         """Converts a value written in the document to one of a type.
 
+        XTCE gives each kind's form: an integer is an xs:integer (base
+        10), an enumeration one of its labels, a boolean an xs:boolean, a
+        relative time an xs:duration and an absolute time an xs:dateTime;
+        and the value "must be within the ValidRange specified for the
+        type".  An enumeration may also be one of its values, as the
+        Green Book's examples have it, and a boolean one of its strings,
+        which XTCE's initial values use.  A time may also be a number of
+        seconds.
+
         Args:
             vt:    The type.
             text:  The value as written.
@@ -2198,12 +2352,13 @@ class Compiler:
 
         Returns:
             An int, float, bool, str or bytes: an enumeration's label as
-            its value, a boolean's strings as True and False, and binary
-            data from hexadecimal.
+            its value, a boolean's strings as True and False, a time as
+            seconds and binary data from hexadecimal.
 
         Raises:
-            Unsupported: The value doesn't fit the type, or the type is an
-                         array or aggregate.
+            Unsupported: The value isn't in its type's form, is outside
+                         what its encoding holds or its ValidRange, or the
+                         type is an array or aggregate.
         """
         s = text.strip()
         if vt.kind in ("array", "aggregate"):
@@ -2211,16 +2366,35 @@ class Compiler:
                               f"{vt.key}")
         try:
             if raw or vt.kind == "int":
-                v = (int(s, 0) if s.lower().startswith(("0x", "0b", "0o"))
-                     else int(s))
+                if not XS_INTEGER.fullmatch(s):
+                    raise ValueError(s)
+                v = int(s)
+                lo, hi = int_range(vt.enc) if raw else value_range(vt)
+                if not lo <= v <= hi:
+                    raise Unsupported(f"{where}: value {text!r} is outside "
+                                      f"what the encoding of type {vt.key} "
+                                      "holds")
+                if not raw:
+                    check_valid(vt, v, text, where)
                 return bool(v) if vt.kind == "bool" else v
             if vt.kind == "float":
-                return float(s)
+                v = time_literal(vt, s, text, where)
+                if v is None:
+                    v = float(s)
+                check_valid(vt, v, text, where)
+                return v
             if vt.kind == "enum":
                 for lab in vt.labels:
                     if lab.label == s:
                         return lab.value
-                return int(s)
+                if not XS_INTEGER.fullmatch(s):
+                    raise ValueError(s)
+                v = int(s)
+                if (not any(lab.value <= v <= max(lab.value, lab.max_value)
+                            for lab in vt.labels)):
+                    raise Unsupported(f"{where}: value {text!r} is none of the "
+                                      f"labels or values of type {vt.key}")
+                return v
             if vt.kind == "bool":
                 if s in (vt.one_string, "true", "1"):
                     return True
@@ -2278,6 +2452,12 @@ class Compiler:
                 raise Unsupported(f"{where}: location from {c.name}")
             off, rng = self.bind_dyn(d, scope, where, arg_key)
             off.max = dyn_units(off, rng, self.max_field_bits)
+        if (isinstance(off, int) and off < 0
+                and ref in ("containerStart", "containerEnd")):
+            side = ("before" if ref == "containerStart" else "after")
+            self.warn(f"{where}: an entry located {off} bits from its {ref}, "
+                      f"{side} the container, which XTCE says is likely an "
+                      "error")
         # With --resolve-open overlap:refuse, no entry may be placed back
         # over bits already placed.
         ahead = self.resolutions["overlap"] == "refuse"
@@ -2409,6 +2589,9 @@ class Compiler:
                                   "positive")
             if count == 1:
                 return local
+        else:
+            # XTCE: "The value must be positive".
+            count.positive = True
         shape = (count,) if isinstance(count, int) else ()
         size = count if isinstance(count, int) else None
         local.vtype = VType(key=vt.key, name=vt.name, kind="array",
@@ -2690,6 +2873,11 @@ class Compiler:
                             "parameter type")
         local = self.local(p.name, qname(pkey), self.vtype(tkey, self.ptypes))
         local.length = length_adjust(p, local.vtype, f"parameter {qname(pkey)}")
+        # The parameter's initialValue takes precedence over its type's.
+        local.initial = (
+            self.initial(local.vtype, p.initial_value,
+                         f"parameter {qname(pkey)}")
+            if p.initial_value is not None else local.vtype.initial)
         return local
 
     def tm_items(self, sc, path: Key, stack: list, start: int, scope: list,
@@ -4096,6 +4284,11 @@ class Compiler:
             spec = ("xor", vt.enc.bits)
         else:
             spec = ("parity", v.type.value == "Odd")
+        bits = check_bits(spec)
+        if bits is not None and bits > vt.enc.bits:
+            raise Unsupported(f"{where}: the {bits}-bit value of its {name} "
+                              f"doesn't fit its {vt.enc.bits}-bit field "
+                              f"{local.name}")
         local.checksum = True
         skip = v.bits_from_reference or 0
         from_end = v.reference is not None and v.reference.value == "end"
@@ -4458,6 +4651,10 @@ class Compiler:
         local = self.local(a.name, f"{qname(owner)}#{a.name}",
                            self.vtype(tkey, self.atypes))
         local.length = length_adjust(a, local.vtype, f"argument {local.key}")
+        # The argument's initialValue takes precedence over its type's.
+        local.initial = (
+            self.initial(local.vtype, a.initial_value, f"argument {local.key}")
+            if a.initial_value is not None else local.vtype.initial)
         return local
 
     def msg_node(self, key: Key) -> Node:
@@ -4508,8 +4705,11 @@ class Compiler:
         Raises:
             Cycle: Its inheritance chain is a loop.
         """
-        if key in self.nodes:
-            n = self.nodes[key]
+        # Meta-commands are named apart from containers, which may have
+        # the same names.
+        nkey = ("meta-command",) + key
+        if nkey in self.nodes:
+            n = self.nodes[nkey]
             if getattr(n, "_building", False):
                 raise Cycle("meta-command inheritance loop through "
                             f"{qname(key)}")
@@ -4520,7 +4720,7 @@ class Compiler:
         # The argument assignments that hold for it, by argument key:
         # (name, value), its own replacing its bases'.
         node._assigned = {}
-        self.nodes[key] = node
+        self.nodes[nkey] = node
         where = f"meta-command {node.key}"
         try:
             base = None
@@ -4567,7 +4767,9 @@ class Compiler:
                                                            for t in terms)))
                 elif cc.base_container is not None:
                     owner = self.mc_containers[bc]
-                    if base is None or self.nodes.get(owner) is not base:
+                    if (base is None
+                            or self.nodes.get(("meta-command",)
+                                              + owner) is not base):
                         raise Unsupported(f"{where}: CommandContainer extends "
                                           f"{qname(bc)}, which is not the "
                                           "container of its BaseMetaCommand")
@@ -5222,6 +5424,10 @@ class Compiler:
             except Unsupported as e:
                 roots.append(str(e))
         streams = self.link_streams(streams, roots)
+        for key in self.algorithms:
+            why = self.trigger_error(key)
+            if why is not None:
+                roots.append(why)
         msgs = roots + derived
         if msgs and not self.skip_unsupported:
             if derived:
@@ -5569,19 +5775,23 @@ class Compiler:
             where = (f"{n.key}: "
                      f"{'CustomAlgorithm' if custom else 'MathAlgorithm'} "
                      f"{qname(key)}")
+            # One with a trigger that names nothing, which compile
+            # reports, is left out.
+            if self.trigger_error(key) is not None:
+                continue
             triggered = False
             for ch in mo.trigger_set.items if mo.trigger_set else []:
-                try:
-                    if ch.name == "OnParameterUpdateTrigger":
-                        triggered |= (qname(self.resolve(ch.value.parameter_ref,
-                                                         path, self.params,
-                                                         "parameter")) in keys)
-                    elif ch.name == "OnContainerUpdateTrigger":
-                        triggered |= (qname(self.resolve(ch.value.container_ref,
-                                                         path, self.containers,
-                                                         "container")) in chain)
-                except Unsupported:
-                    pass
+                if ch.name == "OnParameterUpdateTrigger":
+                    pkey, _ = self.param_ref(ch.value.parameter_ref, path)
+                    triggered |= qname(pkey) in keys
+                elif ch.name == "OnContainerUpdateTrigger":
+                    try:
+                        ckey = self.resolve(ch.value.container_ref, path,
+                                            self.containers, "container")
+                    except Unsupported:
+                        # A command container never triggers telemetry.
+                        continue
+                    triggered |= qname(ckey) in chain
             if not triggered:
                 continue
             if custom:
@@ -5600,6 +5810,36 @@ class Compiler:
                 Algorithm(out,
                           names.take(snake(out.rsplit("/", 1)[-1]), snake(out)),
                           expr))
+
+    def trigger_error(self, key: Key) -> Optional[str]:
+        """Checks that an algorithm's triggers name what exists: XTCE says
+        "All name references must resolve to a named item (i.e. no
+        dangling name references)."
+
+        Args:
+            key: The algorithm's key.
+
+        Returns:
+            Why one of them doesn't, or None if they all do.
+        """
+        path, alg = self.algorithms[key]
+        custom = not hasattr(alg, "math_operation")
+        mo = alg if custom else alg.math_operation
+        kind = "CustomAlgorithm" if custom else "MathAlgorithm"
+        what = f"{kind} {qname(key)}"
+        for ch in mo.trigger_set.items if mo.trigger_set else []:
+            try:
+                if ch.name == "OnParameterUpdateTrigger":
+                    self.param_ref(ch.value.parameter_ref, path)
+                elif ch.name == "OnContainerUpdateTrigger":
+                    ref = ch.value.container_ref
+                    try:
+                        self.resolve(ref, path, self.tc_containers, "container")
+                    except Unsupported:
+                        self.resolve(ref, path, self.mc_containers, "container")
+            except Unsupported as e:
+                return f"{what}: its {ch.name}: {e}"
+        return None
 
     def custom_algorithm(self, n: Node, key: Key, path: Key, alg, scope: list,
                          fields: set, names, where: str) -> None:
@@ -6070,6 +6310,265 @@ def check_bounds(t, where: str) -> None:
         for i, r in enumerate(multi.range if multi is not None else []):
             both_bounds(r, f"range {i + 1} of {owner}'s AlarmMultiRanges",
                         where)
+
+
+# The lexical forms of xs:integer, xs:duration and xs:dateTime (and an
+# Epoch's xs:date or xs:dateTime) that literals use, after the whitespace
+# XML collapses.
+XS_INTEGER = re.compile(r"[+-]?[0-9]+")
+XS_DURATION = re.compile(r"(-)?P(?:([0-9]+)Y)?(?:([0-9]+)M)?(?:([0-9]+)D)?"
+                         r"(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?"
+                         r"(?:([0-9]+(?:\.[0-9]*)?|\.[0-9]+)S)?)?")
+XS_DATE_TIME = re.compile(r"(-?[0-9]{4,})-([0-9]{2})-([0-9]{2})"
+                          r"(?:T([0-9]{2}):([0-9]{2}):([0-9]{2})"
+                          r"(\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?")
+# The seconds of each of an xs:duration's parts but seconds: XTCE leaves
+# months and years to the system, and tcs-xtce takes the Gregorian
+# calendar's mean month and year, as for time units.
+DURATION_PARTS = (31556952, 2629746, 86400, 3600, 60)
+
+
+def days_from_civil(y: int, m: int, d: int) -> int:
+    """Counts the days from 1970-01-01 to a date of the proleptic
+    Gregorian calendar.
+
+    Args:
+        y: The year.
+        m: The month, 1 to 12.
+        d: The day of the month.
+
+    Returns:
+        The days; negative before 1970.
+    """
+    y -= m <= 2
+    era = y // 400
+    yoe = y - era * 400
+    doy = (153 * (m + (-3 if m > 2 else 9)) + 2) // 5 + d - 1
+    doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+    return era * 146097 + doe - 719468
+
+
+def date_time_seconds(text: str, time: bool) -> Optional[tuple[int, str]]:
+    """Reads an xs:dateTime, or an xs:date (midnight), as seconds from
+    1970-01-01T00:00:00 in its time scale, without leap seconds; one
+    without a time zone is taken as UTC.
+
+    Args:
+        text: The text.
+        time: Whether it must have a time, as an xs:dateTime does.
+
+    Returns:
+        The whole seconds and the fraction as written (such as ``.25``,
+        or empty), or None if it isn't one.
+    """
+    m = XS_DATE_TIME.fullmatch(text)
+    if m is None or (time and m.group(4) is None):
+        return None
+    y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    hh, mi, ss = (int(g) if g is not None else 0 for g in m.group(4, 5, 6))
+    leap = y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
+    days = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    if (not 1 <= mo <= 12 or not 1 <= d <= days[mo - 1] or hh > 23 or mi > 59
+            or ss > 59):
+        return None
+    zone = 0
+    tz = m.group(8)
+    if tz is not None and tz != "Z":
+        zh, zm = int(tz[1:3]), int(tz[4:6])
+        if zh > 14 or zm > 59 or (zh == 14 and zm):
+            return None
+        zone = (zh * 60 + zm) * 60 * (-1 if tz[0] == "-" else 1)
+    whole = days_from_civil(y, mo, d) * 86400 + hh * 3600 + mi * 60 + ss
+    return whole - zone, m.group(7) or ""
+
+
+def time_literal(vt: VType, s: str, text: str, where: str) -> Optional[float]:
+    """Reads a time's value in XTCE's form: an xs:duration for a relative
+    time, and an xs:dateTime for an absolute one, counted from its
+    Epoch.
+
+    Args:
+        vt:    The time's type, a float whose ``doc`` says which it is.
+        s:     The value, stripped.
+        text:  The value as written, for the message.
+        where: Where it is written, for the message.
+
+    Returns:
+        The seconds, or None if the type isn't a time or the value isn't
+        in its form.
+
+    Raises:
+        Unsupported: The value is an xs:dateTime, but the time has no
+                     Epoch it can be counted from.
+    """
+    m = re.fullmatch(r"(absolute|relative) time, seconds (.*)", vt.doc)
+    if m is None:
+        return None
+    if m.group(1) == "relative":
+        d = XS_DURATION.fullmatch(s)
+        if d is None or s.endswith(("P", "T")):
+            return None
+        whole = sum(int(g) * n
+                    for g, n in zip(d.group(2, 3, 4, 5, 6), DURATION_PARTS)
+                    if g is not None)
+        if whole >= 1 << 63:
+            return None
+        v = float(whole) + float(d.group(7) or "0")
+        return -v if d.group(1) else v
+    at = date_time_seconds(s, True)
+    if at is None:
+        return None
+    ref = m.group(2)
+    epoch = ref[len("since epoch "):] if ref.startswith("since epoch ") else ""
+    if epoch == "UNIX":
+        start = (0, "")
+    elif epoch in ("TAI", "J2000", "GPS"):
+        raise Unsupported(f"{where}: value {text!r} is a date and time, but "
+                          f"counting it from epoch {epoch} needs leap seconds, "
+                          "which tcs-xtce doesn't apply")
+    elif epoch:
+        start = date_time_seconds(epoch, False)
+        if start is None:
+            raise Unsupported(f"{where}: value {text!r} is a date and time, "
+                              f"but epoch {epoch!r} is no date")
+    else:
+        raise Unsupported(f"{where}: value {text!r} is a date and time, but "
+                          f"type {vt.key} has no Epoch to count it from")
+    whole = at[0] - start[0]
+    if abs(whole) >= 1 << 63:
+        return None
+    return float(whole) + float(at[1] or "0") - float(start[1] or "0")
+
+
+# The escapes of C that a string's initialValue may have, and what each
+# stands for.
+C_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\", "'": "'",
+             "a": "\a", "b": "\b", "f": "\f", "v": "\v", "?": "?", "0": "\0"}
+
+
+def c_unescape(text: str, where: str) -> str:
+    """Reads C's simple escapes in a string's initialValue, which XTCE says
+    "may include C language style (\\n, \\t, \\", \\\\, etc.) escape
+    sequences".
+
+    Args:
+        text:  The value as written.
+        where: What has it, for the message.
+
+    Returns:
+        The string.
+
+    Raises:
+        Unsupported: It has another escape (octal, hexadecimal or
+                     universal), whose reading XTCE doesn't give.
+    """
+    out, i = [], 0
+    while i < len(text):
+        c = text[i]
+        if c != "\\":
+            out.append(c)
+            i += 1
+            continue
+        nxt = text[i + 1:i + 2]
+        if nxt not in C_ESCAPES or (nxt == "0" and text[i + 2:i + 3].isdigit()):
+            raise Unsupported(f"{where}: value {text!r} has an escape, "
+                              f"\\{nxt}, that tcs-xtce doesn't read")
+        out.append(C_ESCAPES[nxt])
+        i += 2
+    return "".join(out)
+
+
+def check_valid(vt: VType, v, text: str, where: str) -> None:
+    """Refuses a value outside its type's ValidRange (or every range of
+    an argument type's ValidRangeSet), as XTCE says a value given in the
+    document "must be within the ValidRange specified for the type".
+
+    Args:
+        vt:    The type.
+        v:     The value.
+        text:  The value as written, for the message.
+        where: Where it is written, for the message.
+
+    Raises:
+        Unsupported: It is outside them.
+    """
+    def inside(b: Band) -> bool:
+        """Says whether the value is in a band."""
+        return ((b.lo is None or v > b.lo or (b.lo_incl and v == b.lo))
+                and (b.hi is None or v < b.hi or (b.hi_incl and v == b.hi)))
+
+    if vt.valid and not any(inside(b) for b in vt.valid):
+        raise Unsupported(f"{where}: value {text!r} is outside the ValidRange "
+                          f"of type {vt.key}")
+
+
+# The bits of the value of each named checksum whose name doesn't give
+# them: a check digit is from 0 to 9.
+CHECK_BITS = {"adler32": 32, "unix_sum": 16, "luhn": 4, "verhoeff": 4,
+              "damm": 4, "parity": 1}
+
+
+def check_bits(spec: tuple) -> Optional[int]:
+    """Finds the bits of the value an ErrorDetectCorrect algorithm gives.
+
+    Args:
+        spec: The algorithm, as a Check's ``spec`` gives it.
+
+    Returns:
+        Its bits, or None for an XOR, which is its field's size, and a
+        custom checksum, whose size the application's function decides.
+    """
+    if spec[0] in ("crc", "sum", "fletcher"):
+        return spec[1]
+    return CHECK_BITS.get(spec[0])
+
+
+def check_values(t, where: str) -> None:
+    """Refuses a string type that constrains its values in ways the
+    compiler doesn't apply: a restrictionPattern or SizeRangeInCharacters,
+    which make other strings invalid.
+
+    Args:
+        t:     The XTCE type, with what it inherits.
+        where: What it is, for the message.
+
+    Raises:
+        Unsupported: It has one of them.
+    """
+    for attr, tag in (("restriction_pattern", "restrictionPattern"),
+                      ("size_range_in_characters", "SizeRangeInCharacters")):
+        if getattr(t, attr, None) is not None:
+            raise Unsupported(f"{where}: its {tag} is not supported")
+
+
+def check_alarm_labels(t, vt: VType, where: str) -> None:
+    """Refuses an enumeration type whose alarms name a label it doesn't
+    have.  XTCE asks for the check: "An additional check needs to be
+    performed to ensure that the enumeration values in the alarms are
+    valid enumeration values for the Parameter."
+
+    Args:
+        t:     The XTCE type, with what it inherits.
+        vt:    Its compiled type, with its labels.
+        where: What it is, for the message.
+
+    Raises:
+        Unsupported: One names a label it doesn't have.
+    """
+    labels = {lab.label for lab in vt.labels}
+    da = getattr(t, "default_alarm", None)
+    cl = getattr(t, "context_alarm_list", None)
+    owners = (([("its DefaultAlarm", da)] if da is not None else [])
+              + [(f"its ContextAlarm {i + 1}", ca)
+                 for i, ca in enumerate(cl.context_alarm if cl is not None
+                                        else [])])
+    for owner, a in owners:
+        el = getattr(a, "enumeration_alarm_list", None)
+        for ea in el.enumeration_alarm if el is not None else []:
+            if ea.enumeration_label not in labels:
+                raise Unsupported(f"{where}: {owner} has an alarm on "
+                                  f"{ea.enumeration_label!r}, which is not one "
+                                  "of its labels")
 
 
 def label_term(local: Local, op: str, spans: list, text: str, member: tuple,

@@ -444,7 +444,7 @@ ul.auto-toc {
 feature complete. Comments are very welcome, as are people interested in
 collaborating on it. Please open an issue or a pull request at
 <a class="reference external" href="https://github.com/vomlehn/tcs-xtce">https://github.com/vomlehn/tcs-xtce</a>; the contributing guide,
-<a class="reference external" href="https://github.com/vomlehn/tcs-xtce/blob/main/CONTRIBUTING.md">https://github.com/vomlehn/tcs-xtce/blob/main/CONTRIBUTING.md</a>, says
+<a class="reference external" href="https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html">https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html</a>, says
 how.</p>
 </div>
 <p><strong>XTCE</strong> (XML Telemetric and Command Exchange) is a standard for
@@ -1286,7 +1286,9 @@ versions are rejected wherever the schema changed, and errors give the
 line number.</li>
 <li>Elements are matched by local name; the namespace URI is not checked.</li>
 <li>Pattern, range and <tt class="docutils literal">xs:key</tt> constraints are not checked. Use
-<tt class="docutils literal">xmllint</tt> with <tt class="docutils literal">references/catalog.xml</tt> for full validation.</li>
+<tt class="docutils literal">xmllint</tt> with <tt class="docutils literal">references/catalog.xml</tt> for full validation. (The
+packet compiler checks the <tt class="docutils literal">xs:key</tt> constraints: see Name
+references under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>.)</li>
 <li>Schema defaults are not filled in, so documents round-trip as written.</li>
 <li>Comments, processing instructions and attributes in other namespaces
 (such as <tt class="docutils literal">xsi:schemaLocation</tt>) are not preserved.</li>
@@ -2376,11 +2378,16 @@ describe)</tt>, which the other languages generate inline.</dd>
 unsupported, naming the construct and its location.</p>
 <dl class="docutils">
 <dt>Parameter and argument types</dt>
-<dd>Integer, Float, Enumerated, Boolean, String, Binary, AbsoluteTime,
+<dd><p class="first">Integer, Float, Enumerated, Boolean, String, Binary, AbsoluteTime,
 RelativeTime, Array and Aggregate. A type with a <tt class="docutils literal">baseType</tt>
 inherits every attribute and child element it leaves out from its base
 type, which must be the same kind of type, possibly in another document;
-those it gives replace the base's, whole.</dd>
+those it gives replace the base's, whole.</p>
+<p class="last">An enumeration's labels may not share a value: XTCE says its
+&quot;values cannot be duplicated&quot;, so two entries of one value, or whose
+<tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt> ranges overlap, are unsupported. One label
+may have several entries of different values.</p>
+</dd>
 <dt>Ancillary data</dt>
 <dd><tt class="docutils literal"><span class="pre">tcs-xtce.length</span></tt> on a parameter or argument marks a packet length
 field, and <tt class="docutils literal"><span class="pre">tcs-xtce.max-field-bytes</span></tt> on a root <tt class="docutils literal">SpaceSystem</tt> sets
@@ -2436,7 +2443,10 @@ optional <tt class="docutils literal">Offset</tt> of zero or more bits, a <tt cl
 <tt class="docutils literal">DynamicValue</tt>. A repeated array is an array of arrays, as the
 demo's <tt class="docutils literal">Nested</tt> shows; so is a repeated value whose size another
 field gives. On a command's <tt class="docutils literal">FixedValueEntry</tt> the <tt class="docutils literal">Count</tt> and
-<tt class="docutils literal">Offset</tt> must be fixed.</dd>
+<tt class="docutils literal">Offset</tt> must be fixed. XTCE says the count &quot;must be positive&quot;, so a
+count of 0 that another value gives fails decoding and encoding with
+<tt class="docutils literal">BadSize</tt>, as does encoding an empty list for a count computed from
+it.</dd>
 <dt>Sizes and counts from other fields</dt>
 <dd><tt class="docutils literal">DynamicValue</tt> with <tt class="docutils literal">ParameterInstanceRef</tt> (instance 0) or, in
 argument types, <tt class="docutils literal">ArgumentInstanceRef</tt>, and an optional
@@ -2661,12 +2671,13 @@ ending at it or at the end of the field (an empty
 <li>a fixed size with neither a <tt class="docutils literal">TerminationChar</tt> nor a
 <tt class="docutils literal">LeadingSize</tt>, which, as the Green Book (4.3.2.2.5.5.4) says, is
 the size of the string itself: decoding keeps every byte of the
-field, zeros too, and encoding needs a string that fills it
-exactly, failing with <tt class="docutils literal">OutOfRange</tt> for a shorter one and
-<tt class="docutils literal">TooLong</tt> for a longer one, as binary values do. (Yamcs pads a
-shorter string with zeros, which decoding then keeps; tcs-xtce
-refuses it instead, so that what is sent is what decoding gives.)
-A boolean's two strings must then fill the field;</li>
+field, zeros too. XTCE doesn't say how a shorter string is
+encoded, so encoding does as Yamcs does: the string, then zeros
+to the end of the field, which decoding then keeps; a longer one
+fails with <tt class="docutils literal">TooLong</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:zero</span></tt> ends
+such a string at its first zero byte instead (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
+issues: --resolve-open</a>). A boolean's two strings must fill the
+field, since decoding must give one of them back;</li>
 <li>a fixed size with a leading size tag;</li>
 <li>a variable size (<tt class="docutils literal">Variable</tt>) with a termination character;</li>
 <li>a variable size with a leading size tag;</li>
@@ -2766,7 +2777,11 @@ written (after the length), and decoding computes it and fails with
 <tt class="docutils literal">BadChecksum</tt> if the field differs. It must be an uncalibrated
 unsigned binary integer, big or little endian in whole bytes, without
 an <tt class="docutils literal">IncludeCondition</tt>, and nothing may compare it or take a size
-from it. It holds the value's low bits when the algorithm gives more.
+from it. A value wider than its field (a 16-bit CRC in an 8-bit
+field, say) is unsupported, since XTCE doesn't say how it would fit;
+a wider field holds the value with zeros above it. A check digit
+(<tt class="docutils literal">luhn</tt>, <tt class="docutils literal">verhoeff</tt>, <tt class="docutils literal">damm</tt>) needs 4 bits, a parity bit 1, and a
+<tt class="docutils literal">custom</tt> checksum's size is the application's.
 For a check in a base container, the field may be in that container
 or a derived one.</p>
 <p>The bits a value covers: with <tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt> (the default),
@@ -2830,6 +2845,28 @@ integer may be compared with an unsigned one, by value. In the demo,
 are zero, <tt class="docutils literal">Open</tt>'s <tt class="docutils literal">Data</tt> is 2 bytes when its <tt class="docutils literal">Lo &lt; Hi</tt>, and
 <tt class="docutils literal">Compared</tt>'s <tt class="docutils literal">CmpBelow</tt> is included when the signed <tt class="docutils literal">CmpNeg</tt> is
 below the unsigned <tt class="docutils literal">CmpPos</tt>.</p>
+<p>A comparison's <tt class="docutils literal">value</tt>, like an <tt class="docutils literal">ArgumentAssignment</tt>'s
+<tt class="docutils literal">argumentValue</tt>, is in the form XTCE gives its kind: an integer is
+an <tt class="docutils literal">xs:integer</tt>, in base 10 (<tt class="docutils literal">0x07</tt> is refused); an enumeration
+one of its labels, or, as the Green Book's examples have it, one of
+its values (any other number is refused); a boolean <tt class="docutils literal">true</tt>,
+<tt class="docutils literal">false</tt>, <tt class="docutils literal">1</tt> or <tt class="docutils literal">0</tt>, or the type's <tt class="docutils literal">oneStringValue</tt> or
+<tt class="docutils literal">zeroStringValue</tt>, the form XTCE's initial values take; a relative
+time an <tt class="docutils literal">xs:duration</tt> (<tt class="docutils literal">PT1M30.5S</tt>, with XTCE's mean month and
+year, as for time units); and an absolute time an <tt class="docutils literal">xs:dateTime</tt>,
+counted from its <tt class="docutils literal">Epoch</tt> in the calendar, without leap seconds (one
+without a time zone is UTC). An <tt class="docutils literal">xs:dateTime</tt> is refused for a time
+with no <tt class="docutils literal">Epoch</tt>, an <tt class="docutils literal">OffsetFrom</tt> or an epoch of <tt class="docutils literal">TAI</tt>,
+<tt class="docutils literal">J2000</tt> or <tt class="docutils literal">GPS</tt>, which are time scales that leap seconds
+separate from a date's. A time may also be a plain number of
+seconds, as before, which XTCE doesn't give. A value outside what
+its encoding holds, or outside its type's <tt class="docutils literal">ValidRange</tt> (or every
+range of an argument type's <tt class="docutils literal">ValidRangeSet</tt>), is refused too: XTCE
+says the value &quot;must be within the ValidRange specified for the
+type&quot;, though the same schema also says a comparison's value &quot;is
+truncated to use the least significant bits&quot;, which would make
+<tt class="docutils literal">300</tt> on an 8-bit value 44; tcs-xtce takes the first reading, which
+fails on invalid data.</p>
 <p class="last">A comparison with a constant may read a value that may be absent.
 As with C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>, an absent value is below every
 value: it is <tt class="docutils literal">!=</tt>, <tt class="docutils literal">&lt;</tt> and <tt class="docutils literal">&lt;=</tt> any constant, and not <tt class="docutils literal">==</tt>,
@@ -2889,7 +2926,10 @@ same. The demo's <tt class="docutils literal">Tail</tt> packet has <tt class="do
 size varies.</p>
 <p class="last"><tt class="docutils literal">containerStart</tt> is the start of the
 packet for inherited entries, and the inclusion point for entries of
-an included container. A <tt class="docutils literal">FixedValue</tt> offset may be negative. A
+an included container. A <tt class="docutils literal">FixedValue</tt> offset may be negative,
+but one from <tt class="docutils literal">containerStart</tt> or <tt class="docutils literal">containerEnd</tt>, which places the
+entry outside its container, draws a warning, as XTCE says such
+locations &quot;should be flagged as likely errors&quot;. A
 <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> offset is computed like a
 size, in bits, so it must be a whole number from 0 up to its bound
 (at most the maximum field size), or decoding and encoding fail with
@@ -3053,7 +3093,9 @@ make sense&quot;: the message names the range.</li>
 <li><tt class="docutils literal">AlarmMultiRanges</tt>: each <tt class="docutils literal">Range</tt> raises its own <tt class="docutils literal">level</tt>, by its
 own <tt class="docutils literal">rangeForm</tt>.</li>
 <li><tt class="docutils literal">EnumerationAlarmList</tt>: the level of the value's label, else
-<tt class="docutils literal">defaultAlarmLevel</tt>.</li>
+<tt class="docutils literal">defaultAlarmLevel</tt>. An <tt class="docutils literal">enumerationLabel</tt> that is none of the
+type's labels is unsupported, as XTCE asks for that check, rather
+than leaving the alarm out.</li>
 <li><tt class="docutils literal">StringAlarmList</tt>: the level of the first <tt class="docutils literal">matchPattern</tt> that the
 whole string matches, else <tt class="docutils literal">defaultAlarmLevel</tt>. Patterns use
 Python's syntax (as Java's mostly does), without backreferences or
@@ -3112,6 +3154,9 @@ a double, or none when an input is absent. The demo's <tt class="docutils litera
 packet triggers <tt class="docutils literal">SpeedToKph</tt> by <tt class="docutils literal">DrSpeed</tt> and <tt class="docutils literal">Ratio</tt> by its
 container (<tt class="docutils literal">Ratio</tt>'s <tt class="docutils literal">DrB</tt> may be absent), and the test tools
 print the outputs: <tt class="docutils literal">... | derived: dr_speed_kph=36.0, dr_ratio=1.5</tt>.</p>
+<p>A trigger that names no parameter or container is unsupported, as
+XTCE allows &quot;no dangling name references&quot;; with
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> its algorithm is left out of every packet.</p>
 <p class="last">A packet leaves out an algorithm it triggers but can't evaluate, and
 its generated documentation says why: one whose inputs it doesn't
 hold, or computes, or that uses <tt class="docutils literal">ThisParameterOperand</tt>, the output's
@@ -3443,20 +3488,62 @@ positive <tt class="docutils literal">instance</tt> (a value yet to come), is no
 that value would come from another packet. The demo's <tt class="docutils literal">History</tt>
 holds <tt class="docutils literal">HistVal</tt> twice, and the first decides whether <tt class="docutils literal">HistPrev</tt> is
 there and gives <tt class="docutils literal">HistData</tt>'s size.</dd>
+<dt>Initial values</dt>
+<dd>An <tt class="docutils literal">initialValue</tt> is the value a field starts with: the default of
+the generated struct's or class's field in Rust, C (its <tt class="docutils literal">_init</tt>),
+C++ and Python, and the value a tcs-dynxtce <tt class="docutils literal">Store</tt> starts with, so
+<tt class="docutils literal">get</tt> gives it before anything is set or unpacked and <tt class="docutils literal">pack</tt>
+sends it for a value never set. As XTCE says, a parameter's,
+argument's or aggregate member's own <tt class="docutils literal">initialValue</tt> takes
+precedence over its type's. It is read in the forms of comparison
+values (see Criteria), and refused, as they are, when it isn't a
+valid value of its type. A string's may have C's simple escapes
+(<tt class="docutils literal">\n</tt>, <tt class="docutils literal">\t</tt>, <tt class="docutils literal">\&quot;</tt>, <tt class="docutils literal">\\</tt> and the others of one letter, and
+<tt class="docutils literal">\0</tt>), as XTCE says; other escapes are unsupported, and the string
+must fit its field. Binary data is fitted to its fixed size: as the
+binary types' annotation says, &quot;extra bits are truncated from the MSB
+(leftmost)&quot;, and missing ones are zeros there. An <tt class="docutils literal">initialValue</tt> of
+an array or aggregate, which XTCE gives in JSON, or of binary data
+whose size varies, is unsupported. A field that an
+<tt class="docutils literal">IncludeCondition</tt> makes optional still starts absent. The demo's
+<tt class="docutils literal">Preset</tt> command has an argument of each kind with one.</dd>
 <dt>Name references</dt>
-<dd>Absolute (<tt class="docutils literal">/Root/Sub/name</tt>), relative (<tt class="docutils literal">Sub/name</tt>, <tt class="docutils literal"><span class="pre">../name</span></tt>),
+<dd><p class="first">Absolute (<tt class="docutils literal">/Root/Sub/name</tt>), relative (<tt class="docutils literal">Sub/name</tt>, <tt class="docutils literal"><span class="pre">../name</span></tt>),
 and unqualified names. An unqualified name, or a relative one that
 doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>, is looked up from the current
 SpaceSystem, then from each enclosing one. References may cross
-documents (see <a class="reference internal" href="#missions-in-several-documents">Missions in several documents</a>).</dd>
+documents (see <a class="reference internal" href="#missions-in-several-documents">Missions in several documents</a>).</p>
+<p class="last">Names must be unique where XTCE 1.3's <tt class="docutils literal">xs:key</tt> constraints say: two
+parameter types, parameters, algorithms or streams of one name in a
+SpaceSystem, its <tt class="docutils literal">TelemetryMetaData</tt> and <tt class="docutils literal">CommandMetaData</tt>
+together; two argument types, meta-commands or block meta-commands;
+two services or messages; two containers of its <tt class="docutils literal">ContainerSet</tt> and
+<tt class="docutils literal">CommandContainerSet</tt> together; or two arguments in one
+meta-command's <tt class="docutils literal">ArgumentList</tt>, are unsupported, and the message
+names them. The keys leave other pairs apart, so a parameter type and
+an argument type, or a container and a meta-command, may share a
+name.</p>
+</dd>
 <dt>Not supported</dt>
 <dd>Instances of values in other packets, an entry located from an end
 whose size only decoding it tells (a terminated string, say), a check
 from outside a transformed container whose field is inside it and
 which covers the container's bytes, or bytes after a container of a
 size that varies, <tt class="docutils literal">ErrorDetectCorrect</tt> in a data encoding (which
-XTCE deprecates), and a location from the end of an included
-container without a <tt class="docutils literal">SizeInBits</tt> whose entries' sizes vary.</dd>
+XTCE deprecates), a location from the end of an included
+container without a <tt class="docutils literal">SizeInBits</tt> whose entries' sizes vary, and a
+string type's <tt class="docutils literal">restrictionPattern</tt> or <tt class="docutils literal">SizeRangeInCharacters</tt>,
+which would make other strings invalid: the type is unsupported, so
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> leaves out the packets that use it.</dd>
+<dt>Ignored, with a warning</dt>
+<dd>What changes none of a command's bits: a <tt class="docutils literal">MetaCommand</tt>'s
+<tt class="docutils literal">TransmissionConstraintList</tt>, <tt class="docutils literal">DefaultSignificance</tt>,
+<tt class="docutils literal">ContextSignificanceList</tt>, <tt class="docutils literal">Interlock</tt>, <tt class="docutils literal">VerifierSet</tt>,
+<tt class="docutils literal">ParameterToSetList</tt> and <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, which
+are a commanding system's work, and a <tt class="docutils literal">MetaCommandSet</tt>'s
+<tt class="docutils literal">BlockMetaCommand</tt> and <tt class="docutils literal">MetaCommandRef</tt>. The compiler warns of
+each, naming it and where it is, and compiles the rest. A reference
+that would resolve only through a <tt class="docutils literal">MetaCommandRef</tt> is unresolved.</dd>
 </dl>
 </div>
 <div class="section" id="known-limitations">
@@ -4293,6 +4380,20 @@ command to that size (undefined 6).</td>
 leave and the bits after the last entry in its byte are zero, as
 CCSDS's spare bits are. Data a transform algorithm makes is not
 checked.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">fixed-string</span></tt></td>
+<td><tt class="docutils literal">field</tt></td>
+<td>A fixed-size string with neither a <tt class="docutils literal">TerminationChar</tt> nor a
+<tt class="docutils literal">LeadingSize</tt> is its whole field, zeros too, as the Element
+Description (4.3.2.2.5.5.4) says, as Yamcs and space_packet_parser
+read it; a shorter string is written followed by zeros, as Yamcs
+writes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">zero</tt></td>
+<td>It ends at its first zero byte, as the schema's default
+<tt class="docutils literal">TerminationChar</tt>, <tt class="docutils literal">00</tt>, would make it, and a shorter string
+is written followed by a zero: tcs-xtce's reading before 0.8.0.</td>
 </tr>
 <tr><td><tt class="docutils literal">overlap</tt></td>
 <td><tt class="docutils literal">overwrite</tt></td>

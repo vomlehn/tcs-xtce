@@ -184,19 +184,10 @@ fn a_fixed_string_without_a_terminator_is_its_whole_field() {
     assert_eq!(store.get(x), Some(Datum::Str("AB\0C")));
     let mut out = Buffer::with_capacity(16);
     assert_eq!(m.pack(p, &store, &mut out).unwrap(), &data);
-    // A shorter string doesn't fill it.
+    // A shorter string is followed by zeros, as Yamcs writes it.
     store.set(x, Datum::Str("AB")).unwrap();
-    let e = m.pack(p, &store, &mut out).unwrap_err();
-    assert!(
-        matches!(
-            e,
-            RunError::Packet(CodecError {
-                error: PacketError::OutOfRange { .. },
-                ..
-            })
-        ),
-        "{e:?}"
-    );
+    let packed = m.pack(p, &store, &mut out).unwrap();
+    assert_eq!(&packed[packed.len() - 4..], b"AB\0\0");
     // A TerminationChar of 00 ends it at the first zero.
     let m = read(&fixed_string("<TerminationChar>00</TerminationChar>"));
     let p = m.container(m.top(), "/Sat/P").unwrap();
@@ -359,6 +350,55 @@ const ASSIGNED: &str = r#"<ArgumentTypeSet>
       </MetaCommand>
     </MetaCommandSet>"#;
 
+/// A container Pkt and a meta-command Pkt, placing Op, with Go, derived
+/// from the meta-command, assigning Op 7.
+const SAME_NAME: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="P8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet><Parameter name="H" parameterTypeRef="P8"/></ParameterSet>
+    <ContainerSet><SequenceContainer name="Pkt"><EntryList>
+      <ParameterRefEntry parameterRef="H"/>
+    </EntryList></SequenceContainer></ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Pkt" abstract="true">
+        <ArgumentList><Argument name="Op" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="PktC"><EntryList>
+          <ArgumentRefEntry argumentRef="Op"/>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Go">
+        <BaseMetaCommand metaCommandRef="Pkt"><ArgumentAssignmentList>
+          <ArgumentAssignment argumentName="Op" argumentValue="7"/>
+        </ArgumentAssignmentList></BaseMetaCommand>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>"#;
+
+#[test]
+fn a_command_may_share_a_containers_name() {
+    let m = read(SAME_NAME);
+    let root = m.meta_command(m.top(), "/Sat/Pkt").unwrap();
+    let mut scratch = m.scratch();
+    let got = m.unpack(root, &[7], &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(got), "/Sat/Go");
+    let go = m.meta_command(m.top(), "/Sat/Go").unwrap();
+    let mut out = Buffer::with_capacity(16);
+    assert_eq!(m.pack(go, &m.store(), &mut out).unwrap(), &[7]);
+}
+
 #[test]
 fn a_derived_commands_assignment_replaces_its_bases() {
     let m = read(&commands(ASSIGNED));
@@ -376,4 +416,407 @@ fn a_derived_commands_assignment_replaces_its_bases() {
     assert_eq!(m.pack(again, &m.store(), &mut out).unwrap(), &[4, 9]);
     let mid = m.meta_command(top, "/Sat/Mid").unwrap();
     assert_eq!(m.pack(mid, &m.store(), &mut out).unwrap(), &[3]);
+}
+
+#[test]
+fn duplicate_enumeration_values_are_refused() {
+    let enum_type = |labels: &str| {
+        format!(
+            r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+                 name="Sat"><TelemetryMetaData>
+               <ParameterTypeSet><EnumeratedParameterType name="E">
+                 <IntegerDataEncoding sizeInBits="8"/>
+                 <EnumerationList>{labels}</EnumerationList>
+               </EnumeratedParameterType></ParameterTypeSet>
+               <ParameterSet><Parameter name="X" parameterTypeRef="E"/>
+               </ParameterSet>
+               <ContainerSet><SequenceContainer name="P"><EntryList>
+                 <ParameterRefEntry parameterRef="X"/>
+               </EntryList></SequenceContainer></ContainerSet>
+             </TelemetryMetaData></SpaceSystem>"#
+        )
+    };
+    let msg = refusal(&enum_type(
+        r#"<Enumeration value="1" label="A"/>
+           <Enumeration value="1" label="B"/>"#,
+    ));
+    assert!(
+        msg.contains("type /Sat/E: labels 'A' and 'B' both have value 1"),
+        "{msg}"
+    );
+    let msg = refusal(&enum_type(
+        r#"<Enumeration value="7" label="A"/>
+           <Enumeration value="0" maxValue="9" label="C"/>"#,
+    ));
+    assert!(
+        msg.contains("labels 'C' and 'A' both have value 7"),
+        "{msg}"
+    );
+    read(&enum_type(
+        r#"<Enumeration value="0" maxValue="4" label="C"/>
+           <Enumeration value="5" maxValue="6" label="D"/>"#,
+    ));
+}
+
+#[test]
+fn dangling_triggers_are_refused() {
+    let msg = refusal(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet><IntegerParameterType name="T">
+             <IntegerDataEncoding sizeInBits="8"/>
+           </IntegerParameterType></ParameterTypeSet>
+           <ParameterSet><Parameter name="X" parameterTypeRef="T"/>
+             <Parameter name="O" parameterTypeRef="T"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="X"/>
+           </EntryList></SequenceContainer></ContainerSet>
+           <AlgorithmSet><MathAlgorithm name="M">
+             <MathOperation outputParameterRef="O">
+               <ParameterInstanceRefOperand parameterRef="X"/>
+               <TriggerSet>
+                 <OnParameterUpdateTrigger parameterRef="X"/>
+                 <OnContainerUpdateTrigger containerRef="Nope"/>
+               </TriggerSet>
+             </MathOperation>
+           </MathAlgorithm></AlgorithmSet>
+         </TelemetryMetaData></SpaceSystem>"#,
+    );
+    assert!(
+        msg.contains(
+            "MathAlgorithm /Sat/M: its OnContainerUpdateTrigger: unresolved \
+             container reference 'Nope' in /Sat"
+        ),
+        "{msg}"
+    );
+}
+
+#[test]
+fn an_alarm_on_an_unknown_label_is_refused() {
+    let alarmed = |label: &str| {
+        format!(
+            r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+                 name="Sat"><TelemetryMetaData>
+               <ParameterTypeSet><EnumeratedParameterType name="E">
+                 <IntegerDataEncoding sizeInBits="8"/>
+                 <EnumerationList><Enumeration value="0" label="A"/>
+                 </EnumerationList>
+                 <DefaultAlarm><EnumerationAlarmList>
+                   <EnumerationAlarm alarmLevel="warning"
+                     enumerationLabel="{label}"/>
+                 </EnumerationAlarmList></DefaultAlarm>
+               </EnumeratedParameterType></ParameterTypeSet>
+               <ParameterSet><Parameter name="X" parameterTypeRef="E"/>
+               </ParameterSet>
+               <ContainerSet><SequenceContainer name="P"><EntryList>
+                 <ParameterRefEntry parameterRef="X"/>
+               </EntryList></SequenceContainer></ContainerSet>
+             </TelemetryMetaData></SpaceSystem>"#
+        )
+    };
+    let msg = refusal(&alarmed("NOPE"));
+    assert!(
+        msg.contains(
+            "type /Sat/E: its DefaultAlarm has an alarm on 'NOPE', which is \
+             not one of its labels"
+        ),
+        "{msg}"
+    );
+    read(&alarmed("A"));
+}
+
+#[test]
+fn string_constraints_are_refused() {
+    let msg = refusal(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet>
+             <StringParameterType name="S" restrictionPattern="^A">
+               <StringDataEncoding><SizeInBits><Fixed>
+                 <FixedValue>32</FixedValue></Fixed>
+                 <TerminationChar>00</TerminationChar></SizeInBits>
+               </StringDataEncoding>
+             </StringParameterType>
+           </ParameterTypeSet>
+           <ParameterSet><Parameter name="X" parameterTypeRef="S"/>
+           </ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="X"/>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#,
+    );
+    assert!(
+        msg.contains("type /Sat/S: its restrictionPattern is not supported"),
+        "{msg}"
+    );
+}
+
+#[test]
+fn commanding_behaviour_is_ignored_with_a_warning() {
+    let m = Mission::read_from([commands(
+        r#"<MetaCommandSet><MetaCommand name="Go">
+             <CommandContainer name="GoC"><EntryList/></CommandContainer>
+             <DefaultSignificance consequenceLevel="vital"/>
+           </MetaCommand>
+           <MetaCommandRef>Go</MetaCommandRef></MetaCommandSet>"#,
+    )
+    .as_bytes()])
+    .unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    assert_eq!(
+        m.warnings(),
+        [
+            "meta-command /Sat/Go: its DefaultSignificance is ignored",
+            "SpaceSystem /Sat: MetaCommandRef Go is ignored",
+        ]
+    );
+}
+
+/// A mission whose container P has a relative time R and an 8-bit
+/// unsigned X of ValidRange 0 to 100, then Y, included when a comparison
+/// holds.
+///
+/// # Arguments
+///
+/// * `cmp` - The Comparison's attributes.
+///
+/// # Returns
+///
+/// The mission's document.
+fn compared(cmp: &str) -> String {
+    format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/>
+               <ValidRange minInclusive="0" maxInclusive="100"/>
+             </IntegerParameterType>
+             <RelativeTimeParameterType name="T"><Encoding>
+               <FloatDataEncoding sizeInBits="32"/>
+             </Encoding></RelativeTimeParameterType>
+           </ParameterTypeSet>
+           <ParameterSet><Parameter name="R" parameterTypeRef="T"/>
+             <Parameter name="X" parameterTypeRef="U8"/>
+             <Parameter name="Y" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="R"/>
+             <ParameterRefEntry parameterRef="X"/>
+             <ParameterRefEntry parameterRef="Y"><IncludeCondition>
+               <Comparison {cmp}/></IncludeCondition></ParameterRefEntry>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#
+    )
+}
+
+#[test]
+fn values_in_xtces_forms() {
+    // A relative time is an xs:duration.
+    let m = read(&compared(r#"parameterRef="R" value="PT1M30.5S""#));
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    // 90.5 as a binary32 is 42B5 0000.
+    m.unpack(p, &[0x42, 0xB5, 0, 0, 1, 2], &mut scratch)
+        .unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let y = m.parameter(m.top(), "/Sat/Y").unwrap();
+    assert_eq!(store.get(y), Some(Datum::Int(2)));
+    read(&compared(r#"parameterRef="R" value="5""#));
+    for (cmp, why) in [
+        (
+            r#"parameterRef="X" value="0x07""#,
+            "value '0x07' does not fit int type /Sat/U8",
+        ),
+        (
+            r#"parameterRef="X" value="200""#,
+            "value '200' is outside the ValidRange of type /Sat/U8",
+        ),
+        (
+            r#"parameterRef="X" value="300""#,
+            "value '300' is outside what the encoding of type /Sat/U8 holds",
+        ),
+        (
+            r#"parameterRef="R" value="PT""#,
+            "value 'PT' does not fit float type /Sat/T",
+        ),
+    ] {
+        let msg = refusal(&compared(cmp));
+        assert!(msg.contains(why), "{msg}");
+    }
+}
+
+#[test]
+fn a_repeat_count_of_zero_is_refused() {
+    // XTCE: a RepeatEntry Count "must be positive".
+    let m = read(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
+             <IntegerDataEncoding sizeInBits="8"/>
+           </IntegerParameterType></ParameterTypeSet>
+           <ParameterSet><Parameter name="N" parameterTypeRef="U8"/>
+             <Parameter name="X" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="N"/>
+             <ParameterRefEntry parameterRef="X"><RepeatEntry><Count>
+               <DynamicValue><ParameterInstanceRef parameterRef="N"/>
+               </DynamicValue></Count></RepeatEntry></ParameterRefEntry>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#,
+    );
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    assert!(m.unpack(p, &[2, 7, 8], &mut scratch).is_ok());
+    assert!(matches!(
+        m.unpack(p, &[0], &mut scratch),
+        Err(RunError::Packet(CodecError {
+            error: PacketError::BadSize { .. },
+            ..
+        }))
+    ));
+}
+
+#[test]
+fn a_check_wider_than_its_field_is_refused() {
+    let msg = refusal(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
+             <IntegerDataEncoding sizeInBits="8"/>
+           </IntegerParameterType></ParameterTypeSet>
+           <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+             <Parameter name="K" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P">
+             <BinaryEncoding><ErrorDetectCorrect>
+               <CRC width="16" parameterRef="K">
+                 <Polynomial>1021</Polynomial></CRC>
+             </ErrorDetectCorrect></BinaryEncoding>
+             <EntryList><ParameterRefEntry parameterRef="A"/>
+               <ParameterRefEntry parameterRef="K"/></EntryList>
+           </SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#,
+    );
+    assert!(
+        msg.contains(
+            "the 16-bit value of its CRC doesn't fit its 8-bit field K"
+        ),
+        "{msg}"
+    );
+}
+
+#[test]
+fn negative_locations_draw_a_warning() {
+    let m = read(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
+             <IntegerDataEncoding sizeInBits="8"/>
+           </IntegerParameterType></ParameterTypeSet>
+           <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+             <Parameter name="B" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="A"/>
+             <ParameterRefEntry parameterRef="B">
+               <LocationInContainerInBits referenceLocation="containerStart">
+                 <FixedValue>-8</FixedValue>
+               </LocationInContainerInBits></ParameterRefEntry>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#,
+    );
+    assert_eq!(
+        m.warnings(),
+        ["container /Sat/P: an entry located -8 bits from its \
+             containerStart, before the container, which XTCE says is \
+             likely an error"]
+    );
+}
+
+#[test]
+fn a_store_starts_with_the_initial_values() {
+    // As in Yamcs's PUS document, where ackflags has initialValue="7".
+    let m = read(&commands(
+        r#"<ArgumentTypeSet>
+             <IntegerArgumentType name="uint4" signed="false"
+                                  initialValue="3">
+               <IntegerDataEncoding sizeInBits="4"/>
+             </IntegerArgumentType>
+           </ArgumentTypeSet>
+           <MetaCommandSet><MetaCommand name="Go"><ArgumentList>
+             <Argument name="ackflags" argumentTypeRef="uint4"
+                       initialValue="7"/>
+             <Argument name="spare" argumentTypeRef="uint4"/>
+           </ArgumentList><CommandContainer name="GoC"><EntryList>
+             <ArgumentRefEntry argumentRef="ackflags"/>
+             <ArgumentRefEntry argumentRef="spare"/>
+           </EntryList></CommandContainer></MetaCommand></MetaCommandSet>"#,
+    ));
+    let go = m.meta_command(m.top(), "/Sat/Go").unwrap();
+    let ack = m.argument(go, "ackflags").unwrap();
+    let spare = m.argument(go, "spare").unwrap();
+    let mut store = m.store();
+    // The argument's own, then its type's.
+    assert_eq!(store.get(ack), Some(Datum::Int(7)));
+    assert_eq!(store.get(spare), Some(Datum::Int(3)));
+    let mut out = Buffer::with_capacity(16);
+    assert_eq!(m.pack(go, &store, &mut out).unwrap(), &[0x73]);
+    store.set(ack, Datum::Int(1)).unwrap();
+    assert_eq!(m.pack(go, &store, &mut out).unwrap(), &[0x13]);
+    let msg = refusal(&commands(
+        r#"<ArgumentTypeSet>
+             <IntegerArgumentType name="uint4" signed="false">
+               <IntegerDataEncoding sizeInBits="4"/>
+             </IntegerArgumentType>
+           </ArgumentTypeSet>
+           <MetaCommandSet><MetaCommand name="Go"><ArgumentList>
+             <Argument name="ackflags" argumentTypeRef="uint4"
+                       initialValue="16"/>
+           </ArgumentList><CommandContainer name="GoC"><EntryList>
+             <ArgumentRefEntry argumentRef="ackflags"/>
+           </EntryList></CommandContainer></MetaCommand></MetaCommandSet>"#,
+    ));
+    assert!(
+        msg.contains(
+            "argument /Sat/Go#ackflags's initialValue: value '16' is outside \
+             what the encoding of type /Sat/uint4 holds"
+        ),
+        "{msg}"
+    );
+}
+
+#[test]
+fn duplicate_names_are_refused() {
+    let types = r#"<ParameterTypeSet><IntegerParameterType name="T">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType></ParameterTypeSet>"#;
+    let msg = refusal(&format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>{types}</TelemetryMetaData>
+           <CommandMetaData>{types}</CommandMetaData></SpaceSystem>"#
+    ));
+    assert!(
+        msg.contains("SpaceSystem /Sat: two parameter types are named 'T'"),
+        "{msg}"
+    );
+    let msg = refusal(&commands(
+        r#"<ArgumentTypeSet><IntegerArgumentType name="T">
+             <IntegerDataEncoding sizeInBits="8"/>
+           </IntegerArgumentType></ArgumentTypeSet>
+           <MetaCommandSet><MetaCommand name="Go"><ArgumentList>
+             <Argument name="A" argumentTypeRef="T"/>
+             <Argument name="A" argumentTypeRef="T"/>
+           </ArgumentList></MetaCommand></MetaCommandSet>"#,
+    ));
+    assert!(
+        msg.contains("meta-command /Sat/Go: two arguments are named 'A'"),
+        "{msg}"
+    );
+    let msg = refusal(&commands(
+        r#"<MetaCommandSet><MetaCommand name="Go"/><MetaCommand name="Go"/>
+           </MetaCommandSet>"#,
+    ));
+    assert!(
+        msg.contains("SpaceSystem /Sat: two meta-commands are named 'Go'"),
+        "{msg}"
+    );
 }

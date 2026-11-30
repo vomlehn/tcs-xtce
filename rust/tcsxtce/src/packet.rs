@@ -564,6 +564,9 @@ pub struct BitReader<'a> {
     end: usize,         // the furthest bit read
     lsb: bool, // strings and binary data are least significant bit first
     check_unused: bool, // bits no entry occupies must be zero
+    // The bits of the packet a read that ran past its end wanted, for
+    // BitReader::wanted.
+    wanted: std::cell::Cell<usize>,
 }
 
 impl<'a> BitReader<'a> {
@@ -583,7 +586,28 @@ impl<'a> BitReader<'a> {
             end: 0,
             lsb: false,
             check_unused: false,
+            wanted: std::cell::Cell::new(0),
         }
+    }
+
+    /// Gives how many bytes the packet needed when a read ran past its
+    /// end (failing with `Truncated`): at least that many, as later reads
+    /// may need more.
+    ///
+    /// # Returns
+    ///
+    /// The bytes, or 0 if no read ran past the end.
+    pub fn wanted(&self) -> usize {
+        self.wanted.get().div_ceil(8)
+    }
+
+    /// Notes that a read wanted the packet to have a number of bits.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The bits, from the packet's start.
+    fn want(&self, bits: usize) {
+        self.wanted.set(self.wanted.get().max(bits));
     }
 
     /// Checks the bits that no entry occupies, for `--resolve-open
@@ -763,6 +787,7 @@ impl<'a> BitReader<'a> {
     /// `Truncated` if the packet ends first.
     fn need(&self, bits: usize, field: &'static str) -> Result<()> {
         if bits > (self.data.len() * 8).saturating_sub(self.pos) {
+            self.want(self.pos.saturating_add(bits));
             Err(PacketError::Truncated { field })
         } else {
             Ok(())
@@ -1027,6 +1052,7 @@ impl<'a> BitReader<'a> {
         }
         let total = self.pos.div_ceil(8) as i128 + after;
         if total > self.data.len() as i128 {
+            self.want(usize::try_from(total * 8).unwrap_or(usize::MAX));
             return Err(PacketError::Truncated { field });
         }
         self.data = &self.data[..total as usize];
@@ -1056,6 +1082,7 @@ impl<'a> BitReader<'a> {
         let start = self.pos / 8;
         let n = n.unwrap_or(self.data.len().saturating_sub(start));
         if start + n > self.data.len() {
+            self.want((start + n) * 8);
             return Err(PacketError::Truncated { field });
         }
         let data: &'a [u8] = self.data;
@@ -4601,6 +4628,27 @@ pub fn element_at<'a, T>(
     v.get(i + stride * d).ok_or(PacketError::BadSize { field })
 }
 
+/// Checks a RepeatEntry count, which XTCE says "must be positive".
+///
+/// # Arguments
+///
+/// * `n`     - The count.
+/// * `field` - The repeated field's name, for errors.
+///
+/// # Returns
+///
+/// `n`.
+///
+/// # Errors
+///
+/// `BadSize` if `n` is 0.
+pub fn positive(n: usize, field: &'static str) -> Result<usize> {
+    if n == 0 {
+        return Err(PacketError::BadSize { field });
+    }
+    Ok(n)
+}
+
 /// Computes the value of the field that gives a size or count (the
 /// inverse of [`dynamic_size`] followed by multiplying by `factor`), for
 /// encoding a field computed from the length of the value it sizes.
@@ -5260,9 +5308,10 @@ fn contains_term(cs: Charset, s: &str, term: &[u8]) -> Result<bool> {
 /// # Errors
 ///
 /// `InvalidString` if the character set can't hold a character of `s`
-/// or `s` contains the terminator, `TooLong` if it does not fit in the
-/// field or its size tag, and `OutOfRange` if it must fill its fixed
-/// size, having neither a terminator nor a size tag, and is shorter.
+/// or `s` contains the terminator, and `TooLong` if it does not fit in
+/// the field or its size tag.  A fixed size with neither a terminator nor
+/// a size tag is the whole field: a shorter string is followed by zeros,
+/// as Yamcs writes it.
 pub fn write_string(
     w: &mut BitWriter<'_>,
     spec: &StringSpec,
@@ -5280,10 +5329,8 @@ pub fn write_string(
             if len > room {
                 return Err(PacketError::TooLong { field });
             }
-            if len < room {
-                return Err(PacketError::OutOfRange { field });
-            }
             write_wire(w, cs, s);
+            w.zeros((room - len) * 8);
         }
         Some(term) => {
             if contains_term(cs, s, term).unwrap_or(true) {
