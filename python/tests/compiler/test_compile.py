@@ -2453,6 +2453,34 @@ class CommandContainerTests(unittest.TestCase):
         self.assertEqual([name for name, _ in ping.fields], ["level"])
         self.assertEqual(ping.max_bytes, 2)
 
+    def test_a_command_may_share_a_containers_name(self):
+        # As the Yamcs quickstart's CCSDSPacket does: Go extends the
+        # meta-command Pkt, not the container Pkt.
+        text = mission(tm="""
+            <ParameterTypeSet>
+              <IntegerParameterType name="P8" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/>
+              </IntegerParameterType>
+            </ParameterTypeSet>
+            <ParameterSet><Parameter name="H" parameterTypeRef="P8"/>
+            </ParameterSet>
+            <ContainerSet><SequenceContainer name="Pkt"><EntryList>
+              <ParameterRefEntry parameterRef="H"/>
+            </EntryList></SequenceContainer></ContainerSet>""", tc=f"""
+            {U8_ARG}
+            <MetaCommandSet>
+            {command("Pkt", '<Argument name="Op" argumentTypeRef="U8"/>',
+                     '<ArgumentRefEntry argumentRef="Op"/>')}
+            {command("Go", base="Pkt").replace(
+                "/>", '><ArgumentAssignmentList><ArgumentAssignment '
+                'argumentName="Op" argumentValue="7"/>'
+                '</ArgumentAssignmentList></BaseMetaCommand>', 1)}
+            </MetaCommandSet>""")
+        nodes = {(n.kind, n.name): n for n in compile_xml(text).nodes}
+        go = nodes[("tc", "Go")]
+        self.assertIs(go.base, nodes[("tc", "Pkt")])
+        self.assertEqual([c.text for c in go.all_criteria()], ["Op = 7"])
+
     def test_a_derived_commands_assignment_replaces_its_bases(self):
         # Mid assigns Op 3; Again, derived from it, assigns Op 4, which
         # replaces Mid's (Green Book Table 4-20); Same keeps it.  Late is

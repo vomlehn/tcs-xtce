@@ -33,6 +33,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use tcs_xtce::{Document, SpaceSystemType};
+use tcs_xtce_model::compile::commands::mc_node_key;
 use tcs_xtce_model::compile::types::member_path;
 use tcs_xtce_model::compile::{candidates, qname, Compiler, TypeTable};
 use tcs_xtce_model::dump::Shared;
@@ -782,7 +783,13 @@ impl Mission {
             .map(|k| (k, false))
             .chain(commands.iter().map(|k| (k, true)))
         {
-            let node = c.nodes.get(key).unwrap().clone();
+            // Meta-commands' nodes are named apart from containers'.
+            let nkey = if command {
+                mc_node_key(key)
+            } else {
+                key.clone()
+            };
+            let node = c.nodes.get(&nkey).unwrap().clone();
             let mut names = Vec::new();
             if command {
                 let scope = c.arg_scope(key, &[])?;

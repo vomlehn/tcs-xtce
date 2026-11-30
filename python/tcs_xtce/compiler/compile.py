@@ -4508,8 +4508,11 @@ class Compiler:
         Raises:
             Cycle: Its inheritance chain is a loop.
         """
-        if key in self.nodes:
-            n = self.nodes[key]
+        # Meta-commands are named apart from containers, which may have
+        # the same names.
+        nkey = ("meta-command",) + key
+        if nkey in self.nodes:
+            n = self.nodes[nkey]
             if getattr(n, "_building", False):
                 raise Cycle("meta-command inheritance loop through "
                             f"{qname(key)}")
@@ -4520,7 +4523,7 @@ class Compiler:
         # The argument assignments that hold for it, by argument key:
         # (name, value), its own replacing its bases'.
         node._assigned = {}
-        self.nodes[key] = node
+        self.nodes[nkey] = node
         where = f"meta-command {node.key}"
         try:
             base = None
@@ -4567,7 +4570,9 @@ class Compiler:
                                                            for t in terms)))
                 elif cc.base_container is not None:
                     owner = self.mc_containers[bc]
-                    if base is None or self.nodes.get(owner) is not base:
+                    if (base is None
+                            or self.nodes.get(("meta-command",)
+                                              + owner) is not base):
                         raise Unsupported(f"{where}: CommandContainer extends "
                                           f"{qname(bc)}, which is not the "
                                           "container of its BaseMetaCommand")

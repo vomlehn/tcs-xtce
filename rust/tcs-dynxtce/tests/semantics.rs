@@ -359,6 +359,55 @@ const ASSIGNED: &str = r#"<ArgumentTypeSet>
       </MetaCommand>
     </MetaCommandSet>"#;
 
+/// A container Pkt and a meta-command Pkt, placing Op, with Go, derived
+/// from the meta-command, assigning Op 7.
+const SAME_NAME: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="P8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet><Parameter name="H" parameterTypeRef="P8"/></ParameterSet>
+    <ContainerSet><SequenceContainer name="Pkt"><EntryList>
+      <ParameterRefEntry parameterRef="H"/>
+    </EntryList></SequenceContainer></ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Pkt" abstract="true">
+        <ArgumentList><Argument name="Op" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="PktC"><EntryList>
+          <ArgumentRefEntry argumentRef="Op"/>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Go">
+        <BaseMetaCommand metaCommandRef="Pkt"><ArgumentAssignmentList>
+          <ArgumentAssignment argumentName="Op" argumentValue="7"/>
+        </ArgumentAssignmentList></BaseMetaCommand>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>"#;
+
+#[test]
+fn a_command_may_share_a_containers_name() {
+    let m = read(SAME_NAME);
+    let root = m.meta_command(m.top(), "/Sat/Pkt").unwrap();
+    let mut scratch = m.scratch();
+    let got = m.unpack(root, &[7], &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(got), "/Sat/Go");
+    let go = m.meta_command(m.top(), "/Sat/Go").unwrap();
+    let mut out = Buffer::with_capacity(16);
+    assert_eq!(m.pack(go, &m.store(), &mut out).unwrap(), &[7]);
+}
+
 #[test]
 fn a_derived_commands_assignment_replaces_its_bases() {
     let m = read(&commands(ASSIGNED));
