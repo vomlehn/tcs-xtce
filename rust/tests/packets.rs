@@ -261,6 +261,44 @@ fn codec_reuses_its_buffers() {
     assert_eq!(codec.output_capacity(), output);
 }
 
+// The generated packets, kinds and alarm monitor, and the runtime's codec
+// and reader, can be sent to other threads and shared between them.  The
+// generated module checks every one of its types the same way.
+const _: () = {
+    tcsxtce::assert_send_sync::<Housekeeping>();
+    tcsxtce::assert_send_sync::<CCSDSPacketKind>();
+    tcsxtce::assert_send_sync::<CCSDSCommandKind>();
+    tcsxtce::assert_send_sync::<AlarmMonitor>();
+    tcsxtce::assert_send_sync::<Codec>();
+    tcsxtce::assert_send_sync::<tcsxtce::packet::BitReader<'static>>();
+};
+
+#[test]
+fn threads_share_codecs_and_packets() {
+    let bytes = housekeeping().to_bytes().unwrap();
+    let mut codec = Codec::for_packet::<CCSDSPacketKind>();
+    codec.load(&bytes);
+    let want = codec.decode::<CCSDSPacketKind>().unwrap();
+    // Several threads decode from one codec at once.
+    let (codec, want) = (&codec, &want);
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(move || {
+                for _ in 0..100 {
+                    let got = codec.decode::<CCSDSPacketKind>().unwrap();
+                    assert_eq!(&got, want);
+                }
+            });
+        }
+    });
+    // A packet decoded on one thread is encoded on another.
+    let copy = bytes.clone();
+    let p = std::thread::spawn(move || Housekeeping::decode(&copy).unwrap())
+        .join()
+        .unwrap();
+    assert_eq!(p.to_bytes().unwrap(), bytes);
+}
+
 #[test]
 fn include_condition() {
     let mut ev = Event {

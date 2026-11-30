@@ -1370,6 +1370,7 @@ class RustEmitter:
             self.kind(k)
         for st in m.streams:
             self.stream(st)
+        self.send_sync()
         for name, dfa in self.dfas:
             self.line()
             self.line(f"/// The automaton matching `{dfa.pattern}`.")
@@ -1382,6 +1383,24 @@ class RustEmitter:
                       + ", ".join(str(a).lower() for a in dfa.accept) + "],", 1)
             self.line("};")
         return "\n".join(self.out) + "\n"
+
+    def send_sync(self) -> None:
+        """Writes a constant that refuses to build unless every type the
+        module defines can be sent to another thread and shared between
+        threads.  Its statics need no check: Rust makes every static Sync.
+        """
+        m = self.m
+        idents = ([vt.ident for vt in m.types]
+                  + [vt.ident for vt in m.aggregates] + ["AlarmMonitor"]
+                  + [n.ident for n in m.nodes] + [k.ident for k in m.kinds]
+                  + [st.ident for st in m.streams])
+        self.line()
+        self.line("// Every type here can be sent to another thread and shared "
+                  "between threads.")
+        self.line("const _: () = {")
+        for ident in idents:
+            self.line(f"tcsxtce::assert_send_sync::<{ident}>();", 1)
+        self.line("};")
 
     def stream(self, st) -> None:
         """Writes a stream's type: its frame
