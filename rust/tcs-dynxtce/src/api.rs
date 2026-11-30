@@ -19,9 +19,10 @@ use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
 
+use num_traits::ToPrimitive;
 use tcs_xtce::buffer::Buffer;
 use tcs_xtce_model::dump::Shared;
-use tcs_xtce_model::model::{Count, Encoding, Local, Node, VType};
+use tcs_xtce_model::model::{Count, Encoding, Lit, Local, Node, VType};
 
 use crate::interp::{self, CodecError, Look, Val, Values, Workspace};
 use crate::{
@@ -796,7 +797,7 @@ impl Mission {
     ///
     /// The store.
     pub fn store(&self) -> Store {
-        Store {
+        let mut store = Store {
             mission: self.id,
             types: self.slot_types.clone(),
             raw_types: self.slot_raw_types.clone(),
@@ -806,7 +807,43 @@ impl Mission {
             raw_set: vec![false; self.slots.len()],
             work: RefCell::new(Workspace::new(&self.plan)),
             wholes: Values::like(&self.whole_templates),
+        };
+        // The slots with an initialValue start with it.
+        for (index, init) in self.slot_initials.iter().enumerate() {
+            let Some(lit) = init else {
+                continue;
+            };
+            let vt = &self.slot_types[index];
+            let wide;
+            let d = match lit {
+                Lit::Int(b) if vt.kind == "enum" => {
+                    Datum::Enum(b.to_i128().expect("a label's value"))
+                }
+                Lit::Int(b) => match b.to_i128() {
+                    Some(v) if vt.width() <= 128 => Datum::Int(v),
+                    _ => {
+                        wide = crate::wide::from_big(b)
+                            .expect("an integer its type holds");
+                        Datum::Big(&wide)
+                    }
+                },
+                Lit::Float(x) if crate::time_kind(vt).is_some() => {
+                    Datum::Time(*x)
+                }
+                Lit::Float(x) => Datum::Float(*x),
+                Lit::Bool(b) => Datum::Bool(*b),
+                Lit::Str(s) => Datum::Str(s),
+                Lit::Bytes(b) => Datum::Binary(b),
+            };
+            let slot = SlotId {
+                mission: self.id,
+                index,
+            };
+            store
+                .set(slot, d)
+                .expect("an initialValue the compiler checked");
         }
+        store
     }
 
     /// Makes a scratch for unpacking packets into, with all the storage

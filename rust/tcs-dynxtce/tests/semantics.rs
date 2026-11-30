@@ -742,6 +742,58 @@ fn negative_locations_draw_a_warning() {
 }
 
 #[test]
+fn a_store_starts_with_the_initial_values() {
+    // As in Yamcs's PUS document, where ackflags has initialValue="7".
+    let m = read(&commands(
+        r#"<ArgumentTypeSet>
+             <IntegerArgumentType name="uint4" signed="false"
+                                  initialValue="3">
+               <IntegerDataEncoding sizeInBits="4"/>
+             </IntegerArgumentType>
+           </ArgumentTypeSet>
+           <MetaCommandSet><MetaCommand name="Go"><ArgumentList>
+             <Argument name="ackflags" argumentTypeRef="uint4"
+                       initialValue="7"/>
+             <Argument name="spare" argumentTypeRef="uint4"/>
+           </ArgumentList><CommandContainer name="GoC"><EntryList>
+             <ArgumentRefEntry argumentRef="ackflags"/>
+             <ArgumentRefEntry argumentRef="spare"/>
+           </EntryList></CommandContainer></MetaCommand></MetaCommandSet>"#,
+    ));
+    let go = m.meta_command(m.top(), "/Sat/Go").unwrap();
+    let ack = m.argument(go, "ackflags").unwrap();
+    let spare = m.argument(go, "spare").unwrap();
+    let mut store = m.store();
+    // The argument's own, then its type's.
+    assert_eq!(store.get(ack), Some(Datum::Int(7)));
+    assert_eq!(store.get(spare), Some(Datum::Int(3)));
+    let mut out = Buffer::with_capacity(16);
+    assert_eq!(m.pack(go, &store, &mut out).unwrap(), &[0x73]);
+    store.set(ack, Datum::Int(1)).unwrap();
+    assert_eq!(m.pack(go, &store, &mut out).unwrap(), &[0x13]);
+    let msg = refusal(&commands(
+        r#"<ArgumentTypeSet>
+             <IntegerArgumentType name="uint4" signed="false">
+               <IntegerDataEncoding sizeInBits="4"/>
+             </IntegerArgumentType>
+           </ArgumentTypeSet>
+           <MetaCommandSet><MetaCommand name="Go"><ArgumentList>
+             <Argument name="ackflags" argumentTypeRef="uint4"
+                       initialValue="16"/>
+           </ArgumentList><CommandContainer name="GoC"><EntryList>
+             <ArgumentRefEntry argumentRef="ackflags"/>
+           </EntryList></CommandContainer></MetaCommand></MetaCommandSet>"#,
+    ));
+    assert!(
+        msg.contains(
+            "argument /Sat/Go#ackflags's initialValue: value '16' is outside \
+             what the encoding of type /Sat/uint4 holds"
+        ),
+        "{msg}"
+    );
+}
+
+#[test]
 fn duplicate_names_are_refused() {
     let types = r#"<ParameterTypeSet><IntegerParameterType name="T">
         <IntegerDataEncoding sizeInBits="8"/>
