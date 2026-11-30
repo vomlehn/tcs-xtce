@@ -25,7 +25,7 @@ NS = "http://www.omg.org/spec/XTCE/20250214"
 # the manual lists them.
 YAMCS = ("bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs,"
          "fixed-value-short:refuse,container-size:none,base-type:yamcs,"
-         "alarm-bounds:yamcs,command-base:yamcs")
+         "alarm-bounds:yamcs,command-base:yamcs,name-path:yamcs")
 SPP = ("bit-order:ignore,little-endian:spp,byte-order-mark:none,"
        "charset-byte-order:byte-order")
 

@@ -124,7 +124,7 @@ impl<'a> Compiler<'a> {
             }
         };
         let params = |k: &[String]| self.params.contains(k);
-        let pkey = qname(&Self::resolve(
+        let pkey = qname(&self.resolve(
             pref.as_deref().expect("a parameter"),
             path,
             &params,

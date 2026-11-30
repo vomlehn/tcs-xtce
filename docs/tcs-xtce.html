@@ -1462,10 +1462,19 @@ is one such mission):</p>
 <ul class="simple">
 <li>An absolute reference, such as <tt class="docutils literal"><span class="pre">/PUS/pus-tm</span></tt>, starts with the name of a
 document's root SpaceSystem.</li>
-<li>A relative reference, such as <tt class="docutils literal"><span class="pre">cfs-ccsds/cfs-cmd</span></tt>, is looked up from
-the SpaceSystem it appears in and then from each enclosing one, up to
-the top of the tree, as an unqualified name is. A reference that starts
-with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> is relative to where it appears only.</li>
+<li>A relative path, such as <tt class="docutils literal"><span class="pre">../cfs-ccsds/cfs-cmd</span></tt>, names exactly what
+it points to from the SpaceSystem it appears in, as XTCE and the
+Element Description (3.3.1 b: &quot;a qualified NameReference refers to an
+item specifically pointed to by the path&quot;) say. Yamcs also looks one
+that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>, such as <tt class="docutils literal"><span class="pre">cfs-ccsds/cfs-cmd</span></tt>,
+up from each enclosing SpaceSystem, to the top of the tree, which
+documents written for it rely on; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-path:yamcs</span></tt>
+does the same.</li>
+<li>An unqualified name is looked up in the SpaceSystem it appears in and
+then in each enclosing one, as the Element Description (3.3.1 a)
+says; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope:local</span></tt> looks in that SpaceSystem
+alone, as the schema says (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues:
+--resolve-open</a>).</li>
 <li>Two documents can't have root SpaceSystems with the same name.</li>
 </ul>
 <p>Code is generated for the packets of every document, in one file. List the
@@ -3738,6 +3747,12 @@ range is -5 &lt; x &lt; 5; the warning range is -20 &lt; x &lt;= -5 and 5 &lt;= 
 20&quot;, and &quot;the 'min' specification always implies that it 'points'
 towards -Infinity&quot;. tcs-xtce follows the Element Description: an
 inclusive bound is in alarm.</li>
+<li><strong>Where an unqualified name is looked up.</strong> The schema: &quot;The
+unqualified form refers to an item in the SpaceSystem the reference is
+used in.&quot; The Element Description (3.3.1 a): &quot;Unqualified
+NameReferences refer first to an item in the local SpaceSystem. If the
+name does not exist, then all SpaceSystems in the SpaceSystem tree
+above it will be searched.&quot; tcs-xtce searches upward, as Yamcs does.</li>
 <li><strong>What a type inherits from its</strong> <tt class="docutils literal">baseType</tt>. The schema: a type
 &quot;will inherit all the attributes from the baseType any of which may be
 redefined in this type definition&quot;. The Element Description (4.3.2.2.3,
@@ -3902,7 +3917,7 @@ is written followed by a zero: tcs-xtce's reading before 0.8.0.</td>
 <tr><td><tt class="docutils literal"><span class="pre">base-type</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
 <td>A type inherits from its <tt class="docutils literal">baseType</tt> as the Element Description's
-Tables 4-1 and 4-2 say (contradictory 7; see <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</td>
+Tables 4-1 and 4-2 say (contradictory 8; see <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">yamcs</tt></td>
@@ -3934,6 +3949,25 @@ says (see <a class="reference internal" href="#supported-xtce">Supported XTCE</a
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">yamcs</tt></td>
 <td>It does, as Yamcs reads it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">name-path</span></tt></td>
+<td><tt class="docutils literal">xtce</tt></td>
+<td>A relative path names exactly what it points to (see <a class="reference internal" href="#missions-in-several-documents">Missions in
+several documents</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>One that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> is also looked up from
+each enclosing SpaceSystem, as Yamcs does.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">name-scope</span></tt></td>
+<td><tt class="docutils literal">upward</tt></td>
+<td>An unqualified name is looked up in its SpaceSystem, then in each
+enclosing one, as the Element Description says (contradictory 7).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">local</tt></td>
+<td>It is looked up in its SpaceSystem alone, as the schema says.</td>
 </tr>
 <tr><td><tt class="docutils literal">overlap</tt></td>
 <td><tt class="docutils literal">overwrite</tt></td>
@@ -4034,13 +4068,16 @@ processed.</li>
 round it up to whole octets are zero; it isn't padded to a container's
 <tt class="docutils literal">SizeInBits</tt>.</li>
 <li><tt class="docutils literal">RelativeTimeParameterType</tt> is skipped.</li>
+<li>A relative path that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> is looked
+up from the SpaceSystem it is in, then from each enclosing one, as an
+unqualified name is (<tt class="docutils literal">ReferenceFinder</tt>).</li>
 <li>A meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> always extends its base's
 container; a <tt class="docutils literal">BaseContainer</tt> of its <tt class="docutils literal">CommandContainer</tt> isn't
 encoded at all.</li>
 <li>An alarm range's bounds are the normal values' (contradictory 6): with
 <tt class="docutils literal"><span class="pre">minInclusive=&quot;-5&quot;</span> <span class="pre">maxInclusive=&quot;5&quot;</span></tt>, -5 and 5 are normal. It never
 reads <tt class="docutils literal">rangeForm</tt>, so every range is outside.</li>
-<li>A type with a <tt class="docutils literal">baseType</tt> (contradictory 7) keeps what its base
+<li>A type with a <tt class="docutils literal">baseType</tt> (contradictory 8) keeps what its base
 type's attributes are only where it gives none, takes its base type's
 enumerations, alarms and context calibrators only if it gives none of
 its own, and fills in what its data encoding leaves out from its base
@@ -4051,6 +4088,7 @@ type's, if that is of the same kind.</li>
 --resolve-open=bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs
 --resolve-open=fixed-value-short:refuse,container-size:none
 --resolve-open=base-type:yamcs,alarm-bounds:yamcs,command-base:yamcs
+--resolve-open=name-path:yamcs
 </pre>
 <p>With it, tcs-xtce gives the values Yamcs gave for every packet of
 <tt class="docutils literal">tests/interop</tt> (see <a class="reference internal" href="#how-the-implementations-compare">How the implementations compare</a>). It doesn't

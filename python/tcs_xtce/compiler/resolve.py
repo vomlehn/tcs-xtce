@@ -16,7 +16,8 @@ ISSUES = {
     "fixed-value-short": ("pad", "refuse"), "container-size": ("pad", "none"),
     "unused-bits": ("ignore", "check"), "overlap": ("overwrite", "refuse"),
     "fixed-string": ("field", "zero"), "base-type": ("green-book", "yamcs"),
-    "alarm-bounds": ("green-book", "yamcs"), "command-base": ("xtce", "yamcs")}
+    "alarm-bounds": ("green-book", "yamcs"), "command-base": ("xtce", "yamcs"),
+    "name-path": ("xtce", "yamcs"), "name-scope": ("upward", "local")}
 
 
 class Resolutions:

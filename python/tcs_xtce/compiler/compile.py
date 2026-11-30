@@ -887,11 +887,16 @@ class Compiler:
         """Resolves an XTCE name reference relative to SpaceSystem ``cur``.
 
         Absolute paths start with ``/`` and the name of a document's root
-        SpaceSystem.  Relative paths may use ``.`` and ``..``.  An unqualified
-        name, or a relative path that doesn't start with ``.`` or ``..``, is
-        looked up from ``cur`` and then from each enclosing SpaceSystem, as
-        Yamcs does, so ``cfs-ccsds/cfs-cmd`` can name a meta-command in
-        another document whose root SpaceSystem is ``cfs-ccsds``.
+        SpaceSystem.  Relative paths may use ``.`` and ``..``, and name
+        exactly what they point to from ``cur``, as XTCE and the Element
+        Description (3.3.1 b) say; with ``name-path:yamcs`` one that doesn't
+        start with ``.`` or ``..`` is also looked up from each enclosing
+        SpaceSystem, as Yamcs does, so ``cfs-ccsds/cfs-cmd`` can name a
+        meta-command in another document whose root SpaceSystem is
+        ``cfs-ccsds``.  An unqualified name is looked up from ``cur`` and
+        then from each enclosing SpaceSystem, as the Element Description
+        (3.3.1 a) says, or, with ``name-scope:local``, in ``cur`` alone, as
+        the schema says.
 
         Args:
             ref:   The reference.
@@ -912,13 +917,16 @@ class Compiler:
             if key in table:
                 return key
         elif len(parts) == 1:
-            for i in range(len(cur), 0, -1):
+            top = (0 if self.resolutions["name-scope"] == "upward"
+                   else max(len(cur) - 1, 0))
+            for i in range(len(cur), top, -1):
                 key = cur[:i] + (ref,)
                 if key in table:
                     return key
         else:
             starts = [cur]
-            if parts[0] not in (".", ".."):
+            if (parts[0] not in (".", "..")
+                    and self.resolutions["name-path"] == "yamcs"):
                 starts = [cur[:i] for i in range(len(cur), -1, -1)]
             for start in starts:
                 base = list(start)

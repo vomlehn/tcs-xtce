@@ -271,5 +271,11 @@ mission pus (9 documents): 87 packets, 1 not supported
   digest 98800cd14e818edf63bdfb4168bf7632
 mission pus-verifiers (2 documents): 9 packets, 0 not supported
   digest 6aada7e9d6a206b424f7360fa678e71e
-mission cfs-evs (2 documents): 7 packets, 0 not supported
+mission cfs-evs (2 documents): 1 packet, 6 not supported
+    unsupported: /CFE_EVS/CFE_EVS_TlmPkt_t: unresolved container reference 'cfs-ccsds/cfs-tlm-hdr' in /CFE_EVS
+    unsupported: /CFE_EVS/NoOp: unresolved meta-command reference 'cfs-ccsds/cfs-cmd' in /CFE_EVS
+    unsupported: /CFE_EVS/ResetCounters: unresolved meta-command reference 'cfs-ccsds/cfs-cmd' in /CFE_EVS
+    unsupported: /CFE_EVS/EnableEventType: unresolved meta-command reference 'cfs-ccsds/cfs-cmd' in /CFE_EVS
+    unsupported: /CFE_EVS/DisableEventType: unresolved meta-command reference 'cfs-ccsds/cfs-cmd' in /CFE_EVS
+    unsupported: /CFE_EVS/CFE_EVS_TlmPkt_Payload_t: base container /CFE_EVS/CFE_EVS_TlmPkt_t is not supported
   digest 41d1d27c9d7d408db62e317c0b938349

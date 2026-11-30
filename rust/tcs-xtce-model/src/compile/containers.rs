@@ -244,7 +244,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, if it names none.
     pub fn container_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
         let has = |k: &[String]| self.containers.contains(k);
-        Self::resolve(ref_, path, &has, "container")
+        self.resolve(ref_, path, &has, "container")
     }
 
     /// Gives the BinaryEncoding that sizes a container: its own if it has
@@ -817,7 +817,7 @@ impl<'a> Compiler<'a> {
     pub fn segment_ref(&self, e: SegRef<'_>, path: &Key) -> Result<String> {
         let has = |k: &[String]| self.params.contains(k);
         match e {
-            SegRef::Param(_) | SegRef::AParam(_) => Ok(qname(&Self::resolve(
+            SegRef::Param(_) | SegRef::AParam(_) => Ok(qname(&self.resolve(
                 e.parameter_ref().unwrap(),
                 path,
                 &has,
@@ -1074,7 +1074,7 @@ impl<'a> Compiler<'a> {
                         a.iter().find(|x| x.0 == lab.label).map(|x| x.1.clone())
                     }
                     None => {
-                        Self::resolve(&lab.label, path, &has, "parameter").ok()
+                        self.resolve(&lab.label, path, &has, "parameter").ok()
                     }
                 };
                 if let Some(k) = key {
@@ -1290,7 +1290,7 @@ impl<'a> Compiler<'a> {
         for key in self.params.keys() {
             let mut names = Vec::new();
             let last = key.last().unwrap();
-            if Self::resolve(last, path, &has, "parameter").ok().as_ref()
+            if self.resolve(last, path, &has, "parameter").ok().as_ref()
                 == Some(key)
             {
                 names.push(last.clone());

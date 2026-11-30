@@ -985,10 +985,19 @@ is one such mission):
 
 * An absolute reference, such as ``/PUS/pus-tm``, starts with the name of a
   document's root SpaceSystem.
-* A relative reference, such as ``cfs-ccsds/cfs-cmd``, is looked up from
-  the SpaceSystem it appears in and then from each enclosing one, up to
-  the top of the tree, as an unqualified name is. A reference that starts
-  with ``.`` or ``..`` is relative to where it appears only.
+* A relative path, such as ``../cfs-ccsds/cfs-cmd``, names exactly what
+  it points to from the SpaceSystem it appears in, as XTCE and the
+  Element Description (3.3.1 b: "a qualified NameReference refers to an
+  item specifically pointed to by the path") say. Yamcs also looks one
+  that doesn't start with ``.`` or ``..``, such as ``cfs-ccsds/cfs-cmd``,
+  up from each enclosing SpaceSystem, to the top of the tree, which
+  documents written for it rely on; ``--resolve-open name-path:yamcs``
+  does the same.
+* An unqualified name is looked up in the SpaceSystem it appears in and
+  then in each enclosing one, as the Element Description (3.3.1 a)
+  says; ``--resolve-open name-scope:local`` looks in that SpaceSystem
+  alone, as the schema says (see `Resolving open issues:
+  --resolve-open`_).
 * Two documents can't have root SpaceSystems with the same name.
 
 Code is generated for the packets of every document, in one file. List the
@@ -3309,7 +3318,13 @@ Contradictory
    20", and "the 'min' specification always implies that it 'points'
    towards -Infinity". tcs-xtce follows the Element Description: an
    inclusive bound is in alarm.
-7. **What a type inherits from its** ``baseType``. The schema: a type
+7. **Where an unqualified name is looked up.** The schema: "The
+   unqualified form refers to an item in the SpaceSystem the reference is
+   used in." The Element Description (3.3.1 a): "Unqualified
+   NameReferences refer first to an item in the local SpaceSystem. If the
+   name does not exist, then all SpaceSystems in the SpaceSystem tree
+   above it will be searched." tcs-xtce searches upward, as Yamcs does.
+8. **What a type inherits from its** ``baseType``. The schema: a type
    "will inherit all the attributes from the baseType any of which may be
    redefined in this type definition". The Element Description (4.3.2.2.3,
    Tables 4-1 and 4-2): "Empty or unspecified content does not override
@@ -3452,7 +3467,7 @@ The issues, each with its resolutions, the default first:
    * - ``base-type``
      - ``green-book``
      - A type inherits from its ``baseType`` as the Element Description's
-       Tables 4-1 and 4-2 say (contradictory 7; see `Supported XTCE`_).
+       Tables 4-1 and 4-2 say (contradictory 8; see `Supported XTCE`_).
    * -
      - ``yamcs``
      - As Yamcs reads it, and as the schema's "any of which may be
@@ -3479,6 +3494,21 @@ The issues, each with its resolutions, the default first:
    * -
      - ``yamcs``
      - It does, as Yamcs reads it.
+   * - ``name-path``
+     - ``xtce``
+     - A relative path names exactly what it points to (see `Missions in
+       several documents`_).
+   * -
+     - ``yamcs``
+     - One that doesn't start with ``.`` or ``..`` is also looked up from
+       each enclosing SpaceSystem, as Yamcs does.
+   * - ``name-scope``
+     - ``upward``
+     - An unqualified name is looked up in its SpaceSystem, then in each
+       enclosing one, as the Element Description says (contradictory 7).
+   * -
+     - ``local``
+     - It is looked up in its SpaceSystem alone, as the schema says.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when
@@ -3579,13 +3609,16 @@ a test document (Yamcs 5.14.1, November 2026):
   round it up to whole octets are zero; it isn't padded to a container's
   ``SizeInBits``.
 * ``RelativeTimeParameterType`` is skipped.
+* A relative path that doesn't start with ``.`` or ``..`` is looked
+  up from the SpaceSystem it is in, then from each enclosing one, as an
+  unqualified name is (``ReferenceFinder``).
 * A meta-command with a ``BaseMetaCommand`` always extends its base's
   container; a ``BaseContainer`` of its ``CommandContainer`` isn't
   encoded at all.
 * An alarm range's bounds are the normal values' (contradictory 6): with
   ``minInclusive="-5" maxInclusive="5"``, -5 and 5 are normal. It never
   reads ``rangeForm``, so every range is outside.
-* A type with a ``baseType`` (contradictory 7) keeps what its base
+* A type with a ``baseType`` (contradictory 8) keeps what its base
   type's attributes are only where it gives none, takes its base type's
   enumerations, alarms and context calibrators only if it gives none of
   its own, and fills in what its data encoding leaves out from its base
@@ -3596,6 +3629,7 @@ To lay out and read packets as Yamcs does, give all of::
    --resolve-open=bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs
    --resolve-open=fixed-value-short:refuse,container-size:none
    --resolve-open=base-type:yamcs,alarm-bounds:yamcs,command-base:yamcs
+   --resolve-open=name-path:yamcs
 
 With it, tcs-xtce gives the values Yamcs gave for every packet of
 ``tests/interop`` (see `How the implementations compare`_). It doesn't

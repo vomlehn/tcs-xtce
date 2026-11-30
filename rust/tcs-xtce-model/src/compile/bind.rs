@@ -1060,7 +1060,7 @@ impl Compiler<'_> {
         path: &[String],
     ) -> Result<Shared<Local>> {
         let params = |k: &[String]| self.params.contains(k);
-        let pkey = Self::resolve(ref_, path, &params, "parameter")?;
+        let pkey = self.resolve(ref_, path, &params, "parameter")?;
         let (ppath, p) = self.params.get(&pkey).expect("a parameter").clone();
         let tkey = self.resolve_type(
             &p.parameter_type_ref,

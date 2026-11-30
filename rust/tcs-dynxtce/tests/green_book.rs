@@ -321,7 +321,7 @@ fn restriction_criteria_in_commanding_fix_their_values() {
                  <Comparison parameterRef="K" value="3"/>
                </RestrictionCriteria></BaseContainer></CommandContainer>
            </MetaCommand></MetaCommandSet></CommandMetaData>
-         </SpaceSystem>"#
+         </SpaceSystem>"#,
     );
     assert_eq!(packed(&read(&doc, ""), "/Sat/C"), [0x03, 0xaa]);
 }
@@ -365,4 +365,49 @@ fn a_base_containers_size_sizes_the_packet() {
     assert_eq!(m.pack(kid, &store, &mut out).unwrap(), &[0x01, 0xaa, 0, 0]);
     assert!(refusal(&doc("false"), "")
         .contains("a SizeInBits on a concrete container"));
+}
+
+/// A mission whose root Sat has parameter X, of type U8, and whose
+/// SpaceSystem Sub has container P, holding the parameter `ref_` names.
+///
+/// # Arguments
+///
+/// * `ref_` - The ParameterRefEntry's parameterRef.
+///
+/// # Returns
+///
+/// The document.
+fn nested(ref_: &str) -> String {
+    format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData><ParameterTypeSet>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+           </ParameterTypeSet><ParameterSet>
+             <Parameter name="X" parameterTypeRef="U8"/></ParameterSet>
+           </TelemetryMetaData>
+           <SpaceSystem name="Sub"><TelemetryMetaData><ContainerSet>
+             <SequenceContainer name="P"><EntryList>
+               <ParameterRefEntry parameterRef="{ref_}"/></EntryList>
+             </SequenceContainer></ContainerSet></TelemetryMetaData>
+             <SpaceSystem name="Deep"/>
+           </SpaceSystem></SpaceSystem>"#
+    )
+}
+
+#[test]
+fn names_and_paths() {
+    // An unqualified name is searched upward (Element Description,
+    // 3.3.1 a), or, as the schema says, only where it is used.
+    assert_eq!(refusal(&nested("X"), ""), "");
+    assert!(refusal(&nested("X"), "name-scope:local")
+        .contains("unresolved parameter reference 'X' in /Sat/Sub"));
+    // A path names exactly what it points to (3.3.1 b): from /Sat/Sub,
+    // ../X is /Sat/X, and Sat/X would be /Sat/Sub/Sat/X; as Yamcs reads
+    // it, Sat/X is also looked for from /Sat and from the top, which
+    // finds /Sat/X.
+    assert_eq!(refusal(&nested("../X"), ""), "");
+    assert!(refusal(&nested("Sat/X"), "")
+        .contains("unresolved parameter reference 'Sat/X'"));
+    assert_eq!(refusal(&nested("Sat/X"), "name-path:yamcs"), "");
 }

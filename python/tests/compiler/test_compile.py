@@ -2640,9 +2640,8 @@ HEADER = space(
     + command("Cmd", '<Argument name="Op" argumentTypeRef="/dt/U8"/>',
               '<ArgumentRefEntry argumentRef="Op"/>').replace(
         "<MetaCommand ", '<MetaCommand abstract="true" ') + "</MetaCommandSet>")
-# The application's references: an absolute path, a relative path that
-# climbs with .., and one that is found from an enclosing SpaceSystem, as
-# yamcs-cfs's cfs-ccsds/cfs-cmd is.
+# The application's references: an absolute path, and relative paths that
+# climb with ..
 APP = space("app", tm="""<ParameterSet>
                   <Parameter name="Temp" parameterTypeRef="../dt/U8"/>
                   </ParameterSet>
@@ -2650,7 +2649,7 @@ APP = space("app", tm="""<ParameterSet>
                     <SequenceContainer name="Status">
                       <EntryList><ParameterRefEntry parameterRef="Temp"/>
                       </EntryList>
-                      <BaseContainer containerRef="hdr/Packet">
+                      <BaseContainer containerRef="../hdr/Packet">
                         <RestrictionCriteria>
                           <Comparison parameterRef="/hdr/Id" value="5"/>
                         </RestrictionCriteria>
@@ -2706,9 +2705,48 @@ class MultiDocumentTests(unittest.TestCase):
         m = compile_xmls(mission())
         self.assertEqual((m.name, m.spaces), ("Sat", ["Sat"]))
 
+    def test_paths_name_exactly_what_they_point_to(self):
+        # "a qualified NameReference refers to an item specifically pointed
+        # to by the path" (Element Description, 3.3.1 b): from /app,
+        # hdr/Packet is /app/hdr/Packet.  As Yamcs reads it, it is also
+        # looked for from each enclosing SpaceSystem, as yamcs-cfs's
+        # cfs-ccsds/cfs-cmd is, and so is /hdr/Packet.
+        app = APP.replace('containerRef="../hdr/Packet"',
+                          'containerRef="hdr/Packet"')
+        with self.assertRaises(Unsupported) as cm:
+            compile_xmls(TYPES, HEADER, app)
+        self.assertIn("unresolved container reference 'hdr/Packet'",
+                      str(cm.exception))
+        m = compile_xmls(TYPES, HEADER, app,
+                         resolve=resolve.parse(["name-path:yamcs"]))
+        status = next(n for n in m.nodes if n.key == "/app/Status")
+        self.assertEqual(status.base.key, "/hdr/Packet")
+
+    def test_unqualified_names_are_searched_upward(self):
+        # The Element Description (3.3.1 a): "If the name does not exist,
+        # then all SpaceSystems in the SpaceSystem tree above it will be
+        # searched"; the schema: "The unqualified form refers to an item in
+        # the SpaceSystem the reference is used in."
+        text = mission(tm=f"""
+            <ParameterTypeSet>{U16}</ParameterTypeSet>
+            <ParameterSet>
+              <Parameter name="X" parameterTypeRef="U16"/></ParameterSet>
+            """).replace("</SpaceSystem>", """<SpaceSystem name="Sub">
+            <TelemetryMetaData><ContainerSet>
+              <SequenceContainer name="P"><EntryList>
+                <ParameterRefEntry parameterRef="X"/></EntryList>
+              </SequenceContainer></ContainerSet></TelemetryMetaData>
+            </SpaceSystem></SpaceSystem>""")
+        (p,) = compile_xml(text).nodes
+        self.assertEqual(p.fields[0][1].key, "/Sat/X")
+        with self.assertRaises(Unsupported) as cm:
+            compile_xml(text, resolve=resolve.parse(["name-scope:local"]))
+        self.assertIn("unresolved parameter reference 'X' in /Sat/Sub",
+                      str(cm.exception))
+
     def test_dot_paths_are_not_searched_upward(self):
         # ./Packet names only a container in the current SpaceSystem.
-        app = APP.replace('containerRef="hdr/Packet"',
+        app = APP.replace('containerRef="../hdr/Packet"',
                           'containerRef="./Packet"')
         with self.assertRaises(Unsupported) as cm:
             compile_xmls(TYPES, HEADER, app)

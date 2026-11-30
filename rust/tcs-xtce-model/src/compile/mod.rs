@@ -69,6 +69,32 @@ pub const YAMCS_IGNORE: &str = "_yamcs_ignore";
 ///
 /// The keys, the first to try first.
 pub fn candidates(r: &str, cur: &[String]) -> Vec<Key> {
+    candidates_with(r, cur, true, true)
+}
+
+/// Lists the keys a reference may name, in the order they are tried:
+/// an absolute path names one; an unqualified name is looked for in the
+/// SpaceSystem it is written in, then, if `upward_names`, in each one that
+/// encloses it; a relative path is taken from that SpaceSystem, then, if
+/// `upward_paths` and it doesn't start with `.` or `..`, from each one
+/// that encloses it, up to the top.
+///
+/// # Arguments
+///
+/// * `r`            - The reference, trimmed.
+/// * `cur`          - The key of the SpaceSystem it is written in.
+/// * `upward_names` - Whether unqualified names are looked for upward.
+/// * `upward_paths` - Whether relative paths are looked for upward.
+///
+/// # Returns
+///
+/// The keys, the first to try first.
+pub fn candidates_with(
+    r: &str,
+    cur: &[String],
+    upward_names: bool,
+    upward_paths: bool,
+) -> Vec<Key> {
     let parts: Vec<&str> = r.split('/').collect();
     let mut out = Vec::new();
     if r.starts_with('/') {
@@ -80,15 +106,17 @@ pub fn candidates(r: &str, cur: &[String]) -> Vec<Key> {
                 .collect(),
         );
     } else if parts.len() == 1 {
-        for i in (1..=cur.len()).rev() {
+        let top = if upward_names { 1 } else { cur.len().max(1) };
+        for i in (top..=cur.len()).rev() {
             out.push(child(&cur[..i], r));
         }
     } else {
-        let starts: Vec<&[String]> = if matches!(parts[0], "." | "..") {
-            vec![cur]
-        } else {
-            (0..=cur.len()).rev().map(|i| &cur[..i]).collect()
-        };
+        let starts: Vec<&[String]> =
+            if matches!(parts[0], "." | "..") || !upward_paths {
+                vec![cur]
+            } else {
+                (0..=cur.len()).rev().map(|i| &cur[..i]).collect()
+            };
         for start in starts {
             let mut base: Vec<String> = start.to_vec();
             for p in &parts[..parts.len() - 1] {
@@ -936,13 +964,16 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if it names nothing.
     pub fn resolve(
+        &self,
         ref_: &str,
         cur: &[String],
         has: &dyn Fn(&[String]) -> bool,
         what: &str,
     ) -> Result<Key> {
         let r = ref_.trim();
-        for key in candidates(r, cur) {
+        let upward_names = self.resolve.get("name-scope") == "upward";
+        let upward_paths = self.resolve.get("name-path") == "yamcs";
+        for key in candidates_with(r, cur, upward_names, upward_paths) {
             if has(&key) {
                 return Ok(key);
             }
@@ -978,7 +1009,7 @@ impl<'a> Compiler<'a> {
         what: &str,
     ) -> Result<Key> {
         let t = self.types(table);
-        Self::resolve(ref_, cur, &|k| t.contains(k), what)
+        self.resolve(ref_, cur, &|k| t.contains(k), what)
     }
 
     /// Gives a table of types.
@@ -1020,7 +1051,7 @@ impl<'a> Compiler<'a> {
     ) -> Result<(Key, Vec<crate::model::Step>)> {
         let (base, members) = types::member_path(ref_)?;
         let params = |k: &[String]| self.params.contains(k);
-        match Self::resolve(&base, cur, &params, "parameter") {
+        match self.resolve(&base, cur, &params, "parameter") {
             Ok(k) => Ok((k, members)),
             Err(e) => {
                 if self.dialect.as_deref() != Some("yamcs")
@@ -1038,7 +1069,7 @@ impl<'a> Compiler<'a> {
                         continue;
                     }
                     if let Ok(key) =
-                        Self::resolve(&head, cur, &params, "parameter")
+                        self.resolve(&head, cur, &params, "parameter")
                     {
                         return Ok((
                             key,

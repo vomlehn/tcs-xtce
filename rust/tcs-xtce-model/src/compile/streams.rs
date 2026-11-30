@@ -145,7 +145,7 @@ impl Compiler<'_> {
         let mut service = Vec::new();
         let ckey = if let Some(sref) = choice_service {
             let has = |k: &[String]| self.services.contains(k);
-            let skey = Self::resolve(sref, &path, &has, "service")?;
+            let skey = self.resolve(sref, &path, &has, "service")?;
             let (spath, sv) = self.services.get(&skey).unwrap().clone();
             let mut refs: Vec<(Key, String)> = Vec::new();
             match &sv.choice {
@@ -157,7 +157,7 @@ impl Compiler<'_> {
                 x::ServiceChoice::MessageRefSet(s) => {
                     let has = |k: &[String]| self.messages.contains(k);
                     for m in &s.message_ref {
-                        let mkey = Self::resolve(
+                        let mkey = self.resolve(
                             &m.message_ref,
                             &spath,
                             &has,
@@ -314,7 +314,7 @@ impl Compiler<'_> {
         where_: &str,
     ) -> Result<Mut<Stream>> {
         let has = |k: &[String]| self.streams.contains(k);
-        let key = qname(&Self::resolve(ref_, path, &has, "stream")?);
+        let key = qname(&self.resolve(ref_, path, &has, "stream")?);
         match streams.iter().find(|s| s.0.get().key == key) {
             Some(s) => Ok(s.0.clone()),
             None => {

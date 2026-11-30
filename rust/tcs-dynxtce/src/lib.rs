@@ -854,7 +854,7 @@ impl Mission {
                     match &m.base_meta_command {
                         Some(b) => {
                             let has = |x: &[String]| c.mcs.contains(x);
-                            k = Compiler::resolve(
+                            k = c.resolve(
                                 &b.meta_command_ref,
                                 &path,
                                 &has,

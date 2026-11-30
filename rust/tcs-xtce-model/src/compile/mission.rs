@@ -1145,7 +1145,7 @@ impl Compiler<'_> {
                     };
                     (
                         "OnContainerUpdateTrigger",
-                        Self::resolve(
+                        self.resolve(
                             &t.container_ref,
                             &path,
                             &has,
@@ -1249,7 +1249,7 @@ impl Compiler<'_> {
             let mo = &m.math_operation;
             let got: Result<(String, Expr)> = (|| {
                 let has = |k: &[String]| self.params.contains(k);
-                let out = qname(&Self::resolve(
+                let out = qname(&self.resolve(
                     &mo.output_parameter_ref,
                     &path,
                     &has,
@@ -1335,7 +1335,7 @@ impl Compiler<'_> {
                 .iter()
                 .flat_map(|s| s.output_parameter_ref.iter())
             {
-                outs.push(qname(&Self::resolve(
+                outs.push(qname(&self.resolve(
                     &o.parameter_ref,
                     path,
                     &has,

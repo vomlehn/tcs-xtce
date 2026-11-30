@@ -473,7 +473,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, if it names none.
     fn mc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
         let has = |k: &[String]| self.mcs.contains(k);
-        Self::resolve(ref_, path, &has, "meta-command")
+        self.resolve(ref_, path, &has, "meta-command")
     }
 
     /// Resolves a reference to a container a command may include.
@@ -492,7 +492,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, if it names none.
     fn tc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
         let has = |k: &[String]| self.tc_containers.contains(k);
-        Self::resolve(ref_, path, &has, "container")
+        self.resolve(ref_, path, &has, "container")
     }
 
     /// Resolves a reference to a meta-command's CommandContainer.
@@ -511,7 +511,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, if it names none.
     fn mcc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
         let has = |k: &[String]| self.mc_containers.contains_key(k);
-        Self::resolve(ref_, path, &has, "command container")
+        self.resolve(ref_, path, &has, "command container")
     }
 
     /// Collects the arguments visible in a MetaCommand: its own and its

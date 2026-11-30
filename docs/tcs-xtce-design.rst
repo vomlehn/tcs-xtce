@@ -299,12 +299,14 @@ into the model in ``model.py``:
    in the following order:
 
    * absolute paths;
-   * relative paths that start with ``.`` or ``..``, from the current
-     SpaceSystem only;
-   * unqualified names, and other relative paths, from the current
-     SpaceSystem, then from each enclosing one. Yamcs looks relative
-     paths up this way, and missions such as the cFS ones for Yamcs rely
-     on it (``cfs-ccsds/cfs-cmd`` from ``/CFE_EVS``).
+   * relative paths, from the current SpaceSystem only, as XTCE says;
+     with ``--resolve-open name-path:yamcs``, those that don't start
+     with ``.`` or ``..`` also from each enclosing one, as Yamcs looks
+     them up, which missions such as the cFS ones for Yamcs rely on
+     (``cfs-ccsds/cfs-cmd`` from ``/CFE_EVS``);
+   * unqualified names, from the current SpaceSystem, then from each
+     enclosing one, as the Element Description says (or, with
+     ``name-scope:local``, from the current one only).
 
    The mission is named for its last document, so that the documents it
    builds on can be listed first; otherwise the order of the documents
