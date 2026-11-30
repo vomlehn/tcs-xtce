@@ -3049,6 +3049,12 @@ class Compiler:
                 if ckey in stack:
                     raise Cycle(f"{where}: container includes itself, a loop")
                 cpath, inc = self.containers[ckey]
+                if inc.abstract and ckey in self.derived_keys():
+                    raise Unsupported(f"{where}: it includes abstract "
+                                      f"container {qname(ckey)}, which others "
+                                      "derive from: dynamic container "
+                                      "matching (Element Description, "
+                                      "4.3.4.8.5.2) is not supported")
                 if (inc.base_container is not None
                         and e.repeat_entry is not None):
                     raise Unsupported(f"{where}: repeated container "

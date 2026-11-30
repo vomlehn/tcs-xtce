@@ -2328,6 +2328,13 @@ Containers
    ``RestrictionCriteria``. One with a ``NextContainer`` also depends on
    the container that follows it in a stream, which a packet codec can't
    see: decoding its base never picks it, so decode it directly.
+   Including an abstract container that others derive from is not
+   supported: the Element Description (4.3.4.8.5.2, 5.5) would put in
+   its place the derived container whose ``RestrictionCriteria`` match,
+   a union of several, or the abstract one when none does (dynamic
+   container matching), which tcs-xtce doesn't do, so it refuses the
+   container rather than read only the abstract one's entries. A
+   concrete container is included as itself.
 
    A ``BinaryEncoding`` with a ``SizeInBits`` makes a telemetry container,
    whether a packet (with its base containers' entries) or an included
@@ -3189,6 +3196,11 @@ Known limitations
 * A field that gives a size or count is computed when encoding only in
   the cases described under `Generated packet types`_; otherwise set the
   field and the data to agree.
+* Dynamic container matching, the Element Description's inclusion of a
+  derived container in place of an abstract one (4.3.4.8.5.2), is not
+  supported: a container that includes such an abstract container is
+  refused (see `Supported XTCE`_). Yamcs does it, starting from the root
+  of the included container's tree.
 
 
 Where XTCE is undefined, ambiguous or contradictory

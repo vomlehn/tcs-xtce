@@ -515,3 +515,28 @@ fn instance_zero() {
     let first = read(&doc, "instance-zero:first");
     assert_eq!(again(&first, &data), [1, 2, 0xaa]);
 }
+
+#[test]
+fn dynamic_container_matching_is_refused() {
+    // Main includes abstract Abs, from which CA derives: the Element
+    // Description (4.3.4.8.5.2) would include CA if its criteria match.
+    let doc = container(
+        U8,
+        r#"<Parameter name="X" parameterTypeRef="U8"/>
+           <Parameter name="Id" parameterTypeRef="U8"/>"#,
+        r#"<ContainerRefEntry containerRef="Abs"/>"#,
+    )
+    .replace(
+        "</ContainerSet>",
+        r#"<SequenceContainer name="Abs" abstract="true"><EntryList>
+             <ParameterRefEntry parameterRef="X"/></EntryList>
+           </SequenceContainer>
+           <SequenceContainer name="CA"><EntryList>
+             <ParameterRefEntry parameterRef="Id"/></EntryList>
+             <BaseContainer containerRef="Abs"><RestrictionCriteria>
+               <Comparison parameterRef="X" value="1"/>
+             </RestrictionCriteria></BaseContainer></SequenceContainer>
+           </ContainerSet>"#,
+    );
+    assert!(refusal(&doc, "").contains("dynamic container matching"));
+}

@@ -645,9 +645,9 @@ class ResolutionTests(unittest.TestCase):
         doc = container(
             U.format(8)
             + '<BinaryParameterType name="B"><BinaryDataEncoding><SizeInBits>'
-              '<DynamicValue><ParameterInstanceRef '
-              'parameterRef="N"/><LinearAdjustment slope="8"/></DynamicValue>'
-              '</SizeInBits></BinaryDataEncoding></BinaryParameterType>',
+              '<DynamicValue><ParameterInstanceRef parameterRef="N"/>'
+              '<LinearAdjustment slope="8"/></DynamicValue></SizeInBits>'
+              '</BinaryDataEncoding></BinaryParameterType>',
             '<Parameter name="N" parameterTypeRef="U8"/><Parameter name="D" '
             'parameterTypeRef="B"/>',
             '<ParameterRefEntry parameterRef="N"/><ParameterRefEntry '
@@ -665,6 +665,45 @@ class ResolutionTests(unittest.TestCase):
                          sc)
                 st.commit(sc)
                 self.assertEqual(st.get(m.parameter(m.top, "/Sat/D")).hex(), d)
+
+    def test_dynamic_container_matching_is_refused(self):
+        # Main includes abstract Abs, from which CA derives: the Element
+        # Description (4.3.4.8.5.2) would include CA if its criteria
+        # match, which tcs-xtce doesn't do, so it refuses Main.
+        def doc(abstract: str) -> str:
+            """Main, including Abs, and CA, derived from Abs.
+
+            Args:
+                abstract: Abs's abstract attribute.
+
+            Returns:
+                The document.
+            """
+            return mission(
+                tm=(f"<ParameterTypeSet>{U.format(8)}</ParameterTypeSet>"
+                    '<ParameterSet><Parameter name="X" parameterTypeRef="U8"/>'
+                    '<Parameter name="Id" parameterTypeRef="U8"/>'
+                    '</ParameterSet><ContainerSet><SequenceContainer '
+                    'name="Main"><EntryList><ContainerRefEntry '
+                    'containerRef="Abs"/></EntryList></SequenceContainer>'
+                    f'<SequenceContainer name="Abs" abstract="{abstract}">'
+                    '<EntryList><ParameterRefEntry parameterRef="X"/>'
+                    '</EntryList></SequenceContainer><SequenceContainer '
+                    'name="CA"><EntryList><ParameterRefEntry '
+                    'parameterRef="Id"/></EntryList><BaseContainer '
+                    'containerRef="Abs"><RestrictionCriteria><Comparison '
+                    'parameterRef="X" value="1"/></RestrictionCriteria>'
+                    '</BaseContainer></SequenceContainer></ContainerSet>'))
+        says = "dynamic container matching"
+        with self.assertRaises(Unsupported) as cm:
+            generated(doc("true"), "", "dm1")
+        self.assertIn(says, str(cm.exception))
+        with self.assertRaises(Exception) as cm:
+            Mission([doc("true")])
+        self.assertIn(says, str(cm.exception))
+        # A concrete container is included as itself.
+        mod, _ = generated(doc("false"), "", "dm2")
+        self.assertEqual(mod.Main.decode(bytes([1])).x, 1)
 
 
 if __name__ == "__main__":

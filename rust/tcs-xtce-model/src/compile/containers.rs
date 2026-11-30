@@ -573,6 +573,15 @@ impl<'a> Compiler<'a> {
             )));
         }
         let (cpath, inc) = self.containers.get(&ckey).unwrap().clone();
+        if inc.abstract_.unwrap_or(false) && self.derived_keys().contains(&ckey)
+        {
+            return unsupported(format!(
+                "{where_}: it includes abstract container {}, which others \
+                 derive from: dynamic container matching (Element \
+                 Description, 4.3.4.8.5.2) is not supported",
+                qname(&ckey)
+            ));
+        }
         if inc.base_container.is_some() && e.repeat_entry.is_some() {
             return unsupported(format!(
                 "{where_}: repeated container {} has a BaseContainer",

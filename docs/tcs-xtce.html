@@ -2781,7 +2781,14 @@ encoding fail with <tt class="docutils literal">Mismatch</tt> otherwise (a repea
 <tt class="docutils literal">BaseContainer</tt>). <tt class="docutils literal">BaseContainer</tt> inheritance uses
 <tt class="docutils literal">RestrictionCriteria</tt>. One with a <tt class="docutils literal">NextContainer</tt> also depends on
 the container that follows it in a stream, which a packet codec can't
-see: decoding its base never picks it, so decode it directly.</p>
+see: decoding its base never picks it, so decode it directly.
+Including an abstract container that others derive from is not
+supported: the Element Description (4.3.4.8.5.2, 5.5) would put in
+its place the derived container whose <tt class="docutils literal">RestrictionCriteria</tt> match,
+a union of several, or the abstract one when none does (dynamic
+container matching), which tcs-xtce doesn't do, so it refuses the
+container rather than read only the abstract one's entries. A
+concrete container is included as itself.</p>
 <p class="last">A <tt class="docutils literal">BinaryEncoding</tt> with a <tt class="docutils literal">SizeInBits</tt> makes a telemetry container,
 whether a packet (with its base containers' entries) or an included
 one, occupy that many bits: a <tt class="docutils literal">FixedValue</tt>, or a <tt class="docutils literal">DynamicValue</tt>
@@ -3617,6 +3624,11 @@ elements their type gives, even when it is fixed.</li>
 <li>A field that gives a size or count is computed when encoding only in
 the cases described under <a class="reference internal" href="#generated-packet-types">Generated packet types</a>; otherwise set the
 field and the data to agree.</li>
+<li>Dynamic container matching, the Element Description's inclusion of a
+derived container in place of an abstract one (4.3.4.8.5.2), is not
+supported: a container that includes such an abstract container is
+refused (see <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Yamcs does it, starting from the root
+of the included container's tree.</li>
 </ul>
 </div>
 </div>
