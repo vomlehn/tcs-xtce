@@ -6,6 +6,7 @@ import re
 import unittest
 
 from tests.compiler.test_compile import compile_xml, mission
+from tcs_xtce.compiler import resolve
 from tcs_xtce.compiler.compile import int_band
 from tcs_xtce.compiler.model import Band, IntEnc, Unsupported, VType
 from tcs_xtce.compiler.regex import compile_pattern, matches
@@ -108,10 +109,18 @@ class AlarmTests(unittest.TestCase):
         n = compile_xml(alarm_mission(RANGES + CONTEXT, "B A")).nodes[0]
         ((name, lc, a),) = n.alarms
         self.assertEqual((name, lc.name), ("a", "A"))
-        self.assertEqual(a.default.bands, [Band(2, 10, True, 20, True)])
+        # An inclusive bound is in alarm, as the Element Description's
+        # example (4.3.2.3.7.2.1) has it: the normal values are 11 to 19.
+        self.assertEqual(a.default.bands, [Band(2, 11, True, 19, True)])
         ((terms, d),) = a.contexts
         self.assertEqual(terms[0].text, "/Sat/B == 1")
-        self.assertEqual(d.bands, [Band(1, None, True, 5, True)])
+        self.assertEqual(d.bands, [Band(1, None, True, 4, True)])
+        # As Yamcs reads it, an inclusive bound is normal.
+        n = compile_xml(alarm_mission(RANGES + CONTEXT, "B A"),
+                        resolve=resolve.parse(["alarm-bounds:yamcs"])).nodes[0]
+        ((_, _, a),) = n.alarms
+        self.assertEqual(a.default.bands, [Band(2, 10, True, 20, True)])
+        self.assertEqual(a.contexts[0][1].bands, [Band(1, None, True, 5, True)])
 
     def test_monitored(self):
         change = """<DefaultAlarm minViolations="3"><ChangeAlarmRanges

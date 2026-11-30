@@ -3096,8 +3096,14 @@ what the definition says:</p>
 <li><tt class="docutils literal">StaticAlarmRanges</tt> of integers, floats and relative times (with
 <tt class="docutils literal">timeUnits</tt>): with <tt class="docutils literal"><span class="pre">rangeForm=&quot;outside&quot;</span></tt> (the default) a value
 outside a level's range raises that level, so the ranges nest, watch
-innermost; with <tt class="docutils literal">&quot;inside&quot;</tt>, a value inside it does. A missing bound
-is infinite, and a NaN is outside every range. A range, here or in
+innermost; with <tt class="docutils literal">&quot;inside&quot;</tt>, a value inside it does. Outside, an
+inclusive bound is in alarm and an exclusive one isn't, as the
+Element Description's example (4.3.2.3.7.2.1) has it: a
+<tt class="docutils literal">WarningRange</tt> with <tt class="docutils literal"><span class="pre">minInclusive=&quot;-5&quot;</span> <span class="pre">maxInclusive=&quot;5&quot;</span></tt> leaves
+-5 &lt; x &lt; 5 normal (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:yamcs</span></tt> makes
+-5 &lt;= x &lt;= 5 normal, as Yamcs does). Inside, the bounds are the alarm
+range's. A missing bound is infinite, and a NaN is outside every
+range. A range, here or in
 a <tt class="docutils literal">ValidRange</tt>, with both <tt class="docutils literal">minInclusive</tt> and <tt class="docutils literal">minExclusive</tt>
 (or both maximums) is not supported, as XTCE says two would &quot;not
 make sense&quot;: the message names the range.</li>
@@ -3700,6 +3706,15 @@ ten.</li>
 <li><strong>A location example.</strong> The Element Description puts a parameter &quot;44
 bits past the end of&quot; a 16-bit one at bit &quot;50 = 44 + 16&quot; (5.3.2.2.2,
 table 5-1). tcs-xtce does the arithmetic: 60.</li>
+<li><strong>Which side of an outside alarm range its bounds are on.</strong> The
+schema says &quot;each min, max pair are a range: (-inf, min) or (-inf,
+min], and [max, inf) or (max, inf)&quot;, without saying which attribute
+gives which. The Element Description's example (4.3.2.3.7.2.1) has
+<tt class="docutils literal">WarningRange <span class="pre">minInclusive=&quot;-5&quot;</span> <span class="pre">maxInclusive=&quot;5&quot;</span></tt> give &quot;the normal
+range is -5 &lt; x &lt; 5; the warning range is -20 &lt; x &lt;= -5 and 5 &lt;= x &lt;
+20&quot;, and &quot;the 'min' specification always implies that it 'points'
+towards -Infinity&quot;. tcs-xtce follows the Element Description: an
+inclusive bound is in alarm.</li>
 <li><strong>What a type inherits from its</strong> <tt class="docutils literal">baseType</tt>. The schema: a type
 &quot;will inherit all the attributes from the baseType any of which may be
 redefined in this type definition&quot;. The Element Description (4.3.2.2.3,
@@ -3864,7 +3879,7 @@ is written followed by a zero: tcs-xtce's reading before 0.8.0.</td>
 <tr><td><tt class="docutils literal"><span class="pre">base-type</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
 <td>A type inherits from its <tt class="docutils literal">baseType</tt> as the Element Description's
-Tables 4-1 and 4-2 say (contradictory 6; see <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</td>
+Tables 4-1 and 4-2 say (contradictory 7; see <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">yamcs</tt></td>
@@ -3875,6 +3890,17 @@ base type's, whose attributes and child elements it gives replace
 the base type's one by one, and an empty enumeration list, which
 inherits the base type's. A data encoding where the base type has
 none is allowed.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-bounds</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td>Outside, an alarm range's inclusive bound is in alarm, its
+exclusive one normal, as the Element Description's example has it
+(contradictory 6).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>The bounds are the normal values', as Yamcs reads them: an
+inclusive bound is normal, an exclusive one in alarm.</td>
 </tr>
 <tr><td><tt class="docutils literal">overlap</tt></td>
 <td><tt class="docutils literal">overwrite</tt></td>
@@ -3975,16 +4001,20 @@ processed.</li>
 round it up to whole octets are zero; it isn't padded to a container's
 <tt class="docutils literal">SizeInBits</tt>.</li>
 <li><tt class="docutils literal">RelativeTimeParameterType</tt> is skipped.</li>
-<li>A type with a <tt class="docutils literal">baseType</tt> (contradictory 6) keeps what its base
+<li>An alarm range's bounds are the normal values' (contradictory 6): with
+<tt class="docutils literal"><span class="pre">minInclusive=&quot;-5&quot;</span> <span class="pre">maxInclusive=&quot;5&quot;</span></tt>, -5 and 5 are normal. It never
+reads <tt class="docutils literal">rangeForm</tt>, so every range is outside.</li>
+<li>A type with a <tt class="docutils literal">baseType</tt> (contradictory 7) keeps what its base
 type's attributes are only where it gives none, takes its base type's
 enumerations, alarms and context calibrators only if it gives none of
 its own, and fills in what its data encoding leaves out from its base
 type's, if that is of the same kind.</li>
 </ul>
-<p>To lay out and read packets as Yamcs does, give both of:</p>
+<p>To lay out and read packets as Yamcs does, give all of:</p>
 <pre class="literal-block">
 --resolve-open=bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs
---resolve-open=fixed-value-short:refuse,container-size:none,base-type:yamcs
+--resolve-open=fixed-value-short:refuse,container-size:none
+--resolve-open=base-type:yamcs,alarm-bounds:yamcs
 </pre>
 <p>With it, tcs-xtce gives the values Yamcs gave for every packet of
 <tt class="docutils literal">tests/interop</tt> (see <a class="reference internal" href="#how-the-implementations-compare">How the implementations compare</a>). It doesn't

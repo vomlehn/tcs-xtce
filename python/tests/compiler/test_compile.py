@@ -822,7 +822,8 @@ class WideIntegerTests(unittest.TestCase):
         self.assertIn("unsigned encoding can't hold", str(cm.exception))
 
     def test_alarm(self):
-        # Its range's bounds are whole numbers, compared exactly.
+        # Its range's bounds are whole numbers, compared exactly; the
+        # inclusive maximum is in alarm, so the normal values end below it.
         alarm = ('<IntegerParameterType name="A" signed="false">'
                  '<IntegerDataEncoding sizeInBits="72"/><DefaultAlarm>'
                  '<StaticAlarmRanges><WarningRange maxInclusive="1e20"/>'
@@ -832,7 +833,7 @@ class WideIntegerTests(unittest.TestCase):
                          '<Parameter name="X" parameterTypeRef="A"/>'))
         self.assertEqual(m.nodes[0].alarm_notes, [])
         _, _, a = m.nodes[0].alarms[0]
-        self.assertEqual(a.default.bands[0].hi, 10**20)
+        self.assertEqual(a.default.bands[0].hi, 10**20 - 1)
 
 
 def calibrated_mission(itype: str,

@@ -1127,7 +1127,7 @@ class Compiler:
             if cr.span_of_interest_in_seconds:
                 raise Unsupported(f"{where}: ChangeAlarmRanges with a "
                                   "spanOfInterestInSeconds")
-            d.change = Change(range_bands(cr, 1.0),
+            d.change = Change(range_bands(cr, 1.0, self.resolutions),
                               cr.change_type is None
                               or cr.change_type.value == "changePerSecond",
                               cr.change_basis is not None
@@ -1140,17 +1140,19 @@ class Compiler:
                                   "time held as text or bytes")
             tu = cr.time_units
             d.change = Change(
-                range_bands(cr, TIME_UNITS[tu.value if tu else "seconds"]))
+                range_bands(cr, TIME_UNITS[tu.value if tu else "seconds"],
+                            self.resolutions))
         ranges = getattr(a, "static_alarm_ranges", None)
         if ranges is not None:
             tu = getattr(ranges, "time_units", None)
             d.bands += range_bands(ranges,
-                                   TIME_UNITS[tu.value if tu else "seconds"])
+                                   TIME_UNITS[tu.value if tu else "seconds"],
+                                   self.resolutions)
         multi = getattr(a, "alarm_multi_ranges", None)
         for r in multi.range if multi is not None else []:
             level = LEVELS.index(r.level.value) if r.level else 0
             inside = r.range_form is not None and r.range_form.value == "inside"
-            d.bands.append(band(r, level, inside, 1.0))
+            d.bands.append(band(r, level, inside, 1.0, self.resolutions))
         if getattr(a, "default_alarm_level", None) is not None:
             d.default = LEVELS.index(a.default_alarm_level.value)
         el = getattr(a, "enumeration_alarm_list", None)
@@ -6785,24 +6787,29 @@ def label_term(local: Local, op: str, spans: list, text: str, member: tuple,
                   for lo, hi in spans], text)
 
 
-def range_bands(ranges, unit: float) -> list[Band]:
+def range_bands(ranges, unit: float, res: Resolutions) -> list[Band]:
     """Converts an AlarmRanges to Bands.
 
     Args:
         ranges: The XTCE AlarmRanges.
         unit:   The seconds in its units, for a time; 1 otherwise.
+        res:    The resolutions of what XTCE leaves open.
 
     Returns:
         A Band for each level it gives a range for.
     """
     inside = (ranges.range_form is not None
               and ranges.range_form.value == "inside")
-    return [band(r, level, inside, unit) for level, name in enumerate(LEVELS)
+    return [band(r, level, inside, unit, res)
+            for level, name in enumerate(LEVELS)
             if (r := getattr(ranges, f"{name}_range", None)) is not None]
 
 
-def band(r, level: int, inside: bool, unit: float) -> Band:
-    """Converts one alarm range to a Band.
+def band(r, level: int, inside: bool, unit: float, res: Resolutions) -> Band:
+    """Converts one alarm range to a Band.  Outside, an inclusive bound
+    is on the side in alarm, as the Element Description's example
+    (4.3.2.3.7.2.1) has it, unless ``alarm-bounds:yamcs`` puts it on the
+    normal side.
 
     Args:
         r:      The XTCE range.
@@ -6810,6 +6817,7 @@ def band(r, level: int, inside: bool, unit: float) -> Band:
         inside: Whether a value inside the range is in alarm, rather than
                 one outside it.
         unit:   The seconds in its units, for a time; 1 otherwise.
+        res:    The resolutions of what XTCE leaves open.
 
     Returns:
         The Band.
@@ -6818,6 +6826,10 @@ def band(r, level: int, inside: bool, unit: float) -> Band:
         return None if x is None else x * unit
     lo = r.min_inclusive if r.min_inclusive is not None else r.min_exclusive
     hi = r.max_inclusive if r.max_inclusive is not None else r.max_exclusive
+    if not inside and res["alarm-bounds"] == "green-book":
+        # The Band's bounds are the normal values'.
+        return Band(level, scaled(lo), r.min_inclusive is None, scaled(hi),
+                    r.max_inclusive is None, inside)
     return Band(level, scaled(lo), r.min_exclusive is None, scaled(hi),
                 r.max_exclusive is None, inside)
 

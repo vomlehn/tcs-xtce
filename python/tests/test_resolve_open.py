@@ -24,7 +24,8 @@ NS = "http://www.omg.org/spec/XTCE/20250214"
 # The resolutions that make tcs-xtce read as each implementation does, as
 # the manual lists them.
 YAMCS = ("bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs,"
-         "fixed-value-short:refuse,container-size:none,base-type:yamcs")
+         "fixed-value-short:refuse,container-size:none,base-type:yamcs,"
+         "alarm-bounds:yamcs")
 SPP = ("bit-order:ignore,little-endian:spp,byte-order-mark:none,"
        "charset-byte-order:byte-order")
 
@@ -438,6 +439,35 @@ class ResolutionTests(unittest.TestCase):
         self.assertIn("its base type has none", str(cm.exception))
         generated(bare, "base-type:yamcs", "btc4")
         Mission([bare], resolve_open=["base-type:yamcs"])
+
+    def test_alarm_bounds(self):
+        # The Element Description's example (4.3.2.3.7.2.1): "the normal
+        # range is -5 < x < 5; the warning range is -20 < x <= -5 and
+        # 5 <= x < 20; the critical range is x <= -20 and x >= 20".
+        doc = container('<FloatParameterType name="F"><FloatDataEncoding '
+                        'sizeInBits="32"/><DefaultAlarm><StaticAlarmRanges>'
+                        '<WarningRange minInclusive="-5" maxInclusive="5"/>'
+                        '<CriticalRange minInclusive="-20" maxInclusive="20"/>'
+                        '</StaticAlarmRanges></DefaultAlarm>'
+                        '</FloatParameterType>',
+                        '<Parameter name="X" parameterTypeRef="F"/>',
+                        '<ParameterRefEntry parameterRef="X"/>')
+        cases = ((4.5, "NORMAL", "NORMAL"), (5.0, "WARNING", "NORMAL"),
+                 (-5.0, "WARNING", "NORMAL"), (19.5, "WARNING", "WARNING"),
+                 (20.0, "CRITICAL", "WARNING"), (-20.0, "CRITICAL", "WARNING"))
+        for i, flags in enumerate(("", "alarm-bounds:yamcs")):
+            mod, _ = generated(doc, flags, f"ab{i}")
+            m = Mission([doc], resolve_open=[flags])
+            for case in cases:
+                x, want = case[0], case[1 + i]
+                with self.subTest(flags=flags, x=x):
+                    wire = mod.P(x=x).to_bytes()
+                    ((_, level),) = mod.P.decode(wire).alarms()
+                    self.assertEqual(level.name, want)
+                    s = m.scratch()
+                    m.unpack(m.container(m.top, "/Sat/P"), wire, s)
+                    ((_, lv),) = m.alarms(s)
+                    self.assertEqual((lv or "normal").upper(), want)
 
 
 if __name__ == "__main__":

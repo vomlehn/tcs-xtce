@@ -2660,8 +2660,14 @@ Alarms
    * ``StaticAlarmRanges`` of integers, floats and relative times (with
      ``timeUnits``): with ``rangeForm="outside"`` (the default) a value
      outside a level's range raises that level, so the ranges nest, watch
-     innermost; with ``"inside"``, a value inside it does. A missing bound
-     is infinite, and a NaN is outside every range. A range, here or in
+     innermost; with ``"inside"``, a value inside it does. Outside, an
+     inclusive bound is in alarm and an exclusive one isn't, as the
+     Element Description's example (4.3.2.3.7.2.1) has it: a
+     ``WarningRange`` with ``minInclusive="-5" maxInclusive="5"`` leaves
+     -5 < x < 5 normal (``--resolve-open alarm-bounds:yamcs`` makes
+     -5 <= x <= 5 normal, as Yamcs does). Inside, the bounds are the alarm
+     range's. A missing bound is infinite, and a NaN is outside every
+     range. A range, here or in
      a ``ValidRange``, with both ``minInclusive`` and ``minExclusive``
      (or both maximums) is not supported, as XTCE says two would "not
      make sense": the message names the range.
@@ -3271,7 +3277,16 @@ Contradictory
 5. **A location example.** The Element Description puts a parameter "44
    bits past the end of" a 16-bit one at bit "50 = 44 + 16" (5.3.2.2.2,
    table 5-1). tcs-xtce does the arithmetic: 60.
-6. **What a type inherits from its** ``baseType``. The schema: a type
+6. **Which side of an outside alarm range its bounds are on.** The
+   schema says "each min, max pair are a range: (-inf, min) or (-inf,
+   min], and [max, inf) or (max, inf)", without saying which attribute
+   gives which. The Element Description's example (4.3.2.3.7.2.1) has
+   ``WarningRange minInclusive="-5" maxInclusive="5"`` give "the normal
+   range is -5 < x < 5; the warning range is -20 < x <= -5 and 5 <= x <
+   20", and "the 'min' specification always implies that it 'points'
+   towards -Infinity". tcs-xtce follows the Element Description: an
+   inclusive bound is in alarm.
+7. **What a type inherits from its** ``baseType``. The schema: a type
    "will inherit all the attributes from the baseType any of which may be
    redefined in this type definition". The Element Description (4.3.2.2.3,
    Tables 4-1 and 4-2): "Empty or unspecified content does not override
@@ -3414,7 +3429,7 @@ The issues, each with its resolutions, the default first:
    * - ``base-type``
      - ``green-book``
      - A type inherits from its ``baseType`` as the Element Description's
-       Tables 4-1 and 4-2 say (contradictory 6; see `Supported XTCE`_).
+       Tables 4-1 and 4-2 say (contradictory 7; see `Supported XTCE`_).
    * -
      - ``yamcs``
      - As Yamcs reads it, and as the schema's "any of which may be
@@ -3424,6 +3439,15 @@ The issues, each with its resolutions, the default first:
        the base type's one by one, and an empty enumeration list, which
        inherits the base type's. A data encoding where the base type has
        none is allowed.
+   * - ``alarm-bounds``
+     - ``green-book``
+     - Outside, an alarm range's inclusive bound is in alarm, its
+       exclusive one normal, as the Element Description's example has it
+       (contradictory 6).
+   * -
+     - ``yamcs``
+     - The bounds are the normal values', as Yamcs reads them: an
+       inclusive bound is normal, an exclusive one in alarm.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when
@@ -3524,16 +3548,20 @@ a test document (Yamcs 5.14.1, November 2026):
   round it up to whole octets are zero; it isn't padded to a container's
   ``SizeInBits``.
 * ``RelativeTimeParameterType`` is skipped.
-* A type with a ``baseType`` (contradictory 6) keeps what its base
+* An alarm range's bounds are the normal values' (contradictory 6): with
+  ``minInclusive="-5" maxInclusive="5"``, -5 and 5 are normal. It never
+  reads ``rangeForm``, so every range is outside.
+* A type with a ``baseType`` (contradictory 7) keeps what its base
   type's attributes are only where it gives none, takes its base type's
   enumerations, alarms and context calibrators only if it gives none of
   its own, and fills in what its data encoding leaves out from its base
   type's, if that is of the same kind.
 
-To lay out and read packets as Yamcs does, give both of::
+To lay out and read packets as Yamcs does, give all of::
 
    --resolve-open=bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs
-   --resolve-open=fixed-value-short:refuse,container-size:none,base-type:yamcs
+   --resolve-open=fixed-value-short:refuse,container-size:none
+   --resolve-open=base-type:yamcs,alarm-bounds:yamcs
 
 With it, tcs-xtce gives the values Yamcs gave for every packet of
 ``tests/interop`` (see `How the implementations compare`_). It doesn't

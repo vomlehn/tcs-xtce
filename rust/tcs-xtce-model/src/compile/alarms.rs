@@ -13,6 +13,7 @@ use crate::model::{
 };
 use crate::pyfmt::repr;
 use crate::regex::compile_pattern;
+use crate::resolve::Resolutions;
 
 /// Gives the index of a concern level.
 ///
@@ -42,7 +43,10 @@ struct Bounds {
     max_exclusive: Option<f64>,
 }
 
-/// Converts one alarm range to a band.
+/// Converts one alarm range to a band. Outside, an inclusive bound is on
+/// the side in alarm, as the Element Description's example
+/// (4.3.2.3.7.2.1) has it, unless `alarm-bounds:yamcs` puts it on the
+/// normal side.
 ///
 /// # Arguments
 ///
@@ -50,19 +54,36 @@ struct Bounds {
 /// * `level`  - The alarm level, an index into [`LEVELS`].
 /// * `inside` - Whether a value inside the range is in alarm.
 /// * `unit`   - The seconds in its units, for a time; 1 otherwise.
+/// * `res`    - The resolutions of what XTCE leaves open.
 ///
 /// # Returns
 ///
 /// The band.
-fn band(r: &Bounds, level: i64, inside: bool, unit: f64) -> Band {
+fn band(
+    r: &Bounds,
+    level: i64,
+    inside: bool,
+    unit: f64,
+    res: &Resolutions,
+) -> Band {
     let lo = r.min_inclusive.or(r.min_exclusive);
     let hi = r.max_inclusive.or(r.max_exclusive);
+    // The band's bounds are the normal values'.
+    let alarm_side = !inside && res.get("alarm-bounds") == "green-book";
     Band {
         level,
         lo: lo.map(|v| Num::Float(v * unit)),
-        lo_incl: r.min_exclusive.is_none(),
+        lo_incl: if alarm_side {
+            r.min_inclusive.is_none()
+        } else {
+            r.min_exclusive.is_none()
+        },
         hi: hi.map(|v| Num::Float(v * unit)),
-        hi_incl: r.max_exclusive.is_none(),
+        hi_incl: if alarm_side {
+            r.max_inclusive.is_none()
+        } else {
+            r.max_exclusive.is_none()
+        },
         inside,
     }
 }
@@ -246,11 +267,16 @@ pub fn check_bounds(t: &XType, where_: &str) -> Result<()> {
 ///
 /// * `ranges` - The XTCE ranges.
 /// * `unit`   - The seconds in its units, for a time; 1 otherwise.
+/// * `res`    - The resolutions of what XTCE leaves open.
 ///
 /// # Returns
 ///
 /// A band for each level it gives a range for.
-fn range_bands(ranges: RangesRef<'_>, unit: f64) -> Vec<Band> {
+fn range_bands(
+    ranges: RangesRef<'_>,
+    unit: f64,
+    res: &Resolutions,
+) -> Vec<Band> {
     let inside = ranges.range_form() == Some(x::RangeFormType::Inside);
     ranges
         .levels()
@@ -268,6 +294,7 @@ fn range_bands(ranges: RangesRef<'_>, unit: f64) -> Vec<Band> {
                     i as i64 + 1,
                     inside,
                     unit,
+                    res,
                 )
             })
         })
@@ -419,7 +446,7 @@ impl Compiler<'_> {
                 ));
             }
             d.change = Some(Change {
-                bands: range_bands(RangesRef::Change(cr), 1.0),
+                bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
                 per_second: cr
                     .change_type
                     .map_or(true, |c| c == x::ChangeSpanType::ChangePerSecond),
@@ -440,7 +467,11 @@ impl Compiler<'_> {
             }
             let tu = cr.time_units.map(|u| u.as_str()).unwrap_or("seconds");
             d.change = Some(Change {
-                bands: range_bands(RangesRef::Time(cr), time_unit(tu)),
+                bands: range_bands(
+                    RangesRef::Time(cr),
+                    time_unit(tu),
+                    &self.resolve,
+                ),
                 per_second: true,
                 percent: false,
                 samples: 1,
@@ -449,7 +480,8 @@ impl Compiler<'_> {
         if let Some(ranges) = a.static_ranges {
             let tu =
                 ranges.time_units().map(|u| u.as_str()).unwrap_or("seconds");
-            d.bands.extend(range_bands(ranges, time_unit(tu)));
+            d.bands
+                .extend(range_bands(ranges, time_unit(tu), &self.resolve));
         }
         for r in a.multi.iter().flat_map(|m| m.range.iter()) {
             let level = r.level.map(level_of).unwrap_or(0);
@@ -464,6 +496,7 @@ impl Compiler<'_> {
                 level,
                 inside,
                 1.0,
+                &self.resolve,
             ));
         }
         if let Some(l) = a.default_level {

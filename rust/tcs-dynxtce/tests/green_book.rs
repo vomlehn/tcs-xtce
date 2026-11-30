@@ -175,3 +175,56 @@ fn base_type_calibrators_and_missing_encodings() {
     );
     assert_eq!(refusal(&bare, "base-type:yamcs"), "");
 }
+
+/// Gives the alarm level of the one parameter of a decoded packet of P.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `data` - The packet.
+///
+/// # Returns
+///
+/// Its level, as text.
+fn level(m: &Mission, data: &[u8]) -> String {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, data, &mut scratch).unwrap();
+    let mut levels = Vec::new();
+    m.alarms(&scratch, |_, l| levels.push(format!("{l:?}")))
+        .unwrap();
+    assert_eq!(levels.len(), 1);
+    levels.remove(0)
+}
+
+#[test]
+fn inclusive_alarm_bounds() {
+    // The Element Description's example (4.3.2.3.7.2.1): "the normal
+    // range is -5 < x < 5; the warning range is -20 < x <= -5 and
+    // 5 <= x < 20; the critical range is x <= -20 and x >= 20".
+    let doc = container(
+        r#"<FloatParameterType name="F">
+             <FloatDataEncoding sizeInBits="32"/>
+             <DefaultAlarm><StaticAlarmRanges>
+               <WarningRange minInclusive="-5" maxInclusive="5"/>
+               <CriticalRange minInclusive="-20" maxInclusive="20"/>
+             </StaticAlarmRanges></DefaultAlarm></FloatParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="F"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+    );
+    // Each value, its level, and its level as Yamcs reads it.
+    let cases: [(f32, &str, &str); 6] = [
+        (4.5, "Some(Normal)", "Some(Normal)"),
+        (5.0, "Some(Warning)", "Some(Normal)"),
+        (-5.0, "Some(Warning)", "Some(Normal)"),
+        (19.5, "Some(Warning)", "Some(Warning)"),
+        (20.0, "Some(Critical)", "Some(Warning)"),
+        (-20.0, "Some(Critical)", "Some(Warning)"),
+    ];
+    let gb = read(&doc, "");
+    let yamcs = read(&doc, "alarm-bounds:yamcs");
+    for (x, want, want_yamcs) in cases {
+        assert_eq!(level(&gb, &x.to_be_bytes()), want, "{x}");
+        assert_eq!(level(&yamcs, &x.to_be_bytes()), want_yamcs, "{x}");
+    }
+}
