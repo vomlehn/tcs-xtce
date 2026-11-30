@@ -3970,8 +3970,11 @@ class CommandContainerSetTests(unittest.TestCase):
         return next(n for n in compile_xml(text).nodes if n.name == "C")
 
     def test_extends_shared(self):
+        # Body's K == 3 is an assertion, which fixes K (Element
+        # Description, 4.4.5.2.4.8).
         n = self.node(shared_mission("Body"))
-        self.assertEqual([lc.name for _, lc in n.fields], ["K", "T", "X"])
+        self.assertEqual([lc.name for _, lc in n.fields], ["T", "X"])
+        self.assertEqual({lc.name: v for lc, v in n.fixed.items()}, {"K": 3})
         self.assertTrue(any(isinstance(it, Require) for it in n.items))
         # Padded up to the container's 40 bits.
         self.assertEqual(n.max_bytes, 5)
@@ -3980,7 +3983,8 @@ class CommandContainerSetTests(unittest.TestCase):
     def test_includes_shared(self):
         n = self.node(
             shared_mission("", '<ContainerRefEntry containerRef="Body"/>'))
-        self.assertEqual([lc.name for _, lc in n.fields], ["X", "K", "T"])
+        self.assertEqual([lc.name for _, lc in n.fields], ["X", "T"])
+        self.assertEqual({lc.name: v for lc, v in n.fixed.items()}, {"K": 3})
 
     @staticmethod
     def fragment_mission(entries: str) -> str:

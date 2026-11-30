@@ -2556,13 +2556,21 @@ Commands
 
    A command container may also hold ``ContainerRefEntry``, naming a
    container of a ``CommandContainerSet`` or of telemetry, whose entries
-   (and its bases', each base's ``RestrictionCriteria`` checked after its
+   (and its bases', each base's ``RestrictionCriteria`` after its
    entries) are included as in telemetry. A ``CommandContainer`` of a
    meta-command without a ``BaseMetaCommand`` may extend such a container
-   through its ``BaseContainer``. A ``SizeInBits`` pads a command, or an
+   through its ``BaseContainer``. In commanding, as the Element
+   Description says (4.4.5.2.4.8), "RestrictionCriteria are assertions.
+   The system processes the expressions to determine which values will
+   make the expressions true": the ``==`` comparisons that such a
+   ``RestrictionCriteria``, or an included meta-command's
+   ``BaseContainer``'s, ANDs fix their values, as argument assignments
+   do, unless in an included container with an ``IncludeCondition``,
+   where they are checked; other comparisons are checked, and encoding
+   and decoding fail with ``Mismatch`` when they don't hold. A ``SizeInBits`` pads a command, or an
    included container, as in telemetry. The demo's ``Stamp`` includes
-   ``Trailer``, which extends ``TrailerBase`` and must have a
-   ``TrailerKind`` of 7, and is padded to 16 bytes. A repeated container
+   ``Trailer``, which extends ``TrailerBase`` with a ``TrailerKind`` of
+   7, which encoding writes, and is padded to 16 bytes. A repeated container
    is an array of aggregates, as in telemetry: the demo's ``Pairs`` sends
    ``PairCount`` copies of ``Pair``.
 

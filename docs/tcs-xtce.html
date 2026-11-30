@@ -2997,13 +2997,21 @@ the same way. The demo's <tt class="docutils literal">Arm</tt> has an optional a
 72-bit pattern sent twice.</p>
 <p>A command container may also hold <tt class="docutils literal">ContainerRefEntry</tt>, naming a
 container of a <tt class="docutils literal">CommandContainerSet</tt> or of telemetry, whose entries
-(and its bases', each base's <tt class="docutils literal">RestrictionCriteria</tt> checked after its
+(and its bases', each base's <tt class="docutils literal">RestrictionCriteria</tt> after its
 entries) are included as in telemetry. A <tt class="docutils literal">CommandContainer</tt> of a
 meta-command without a <tt class="docutils literal">BaseMetaCommand</tt> may extend such a container
-through its <tt class="docutils literal">BaseContainer</tt>. A <tt class="docutils literal">SizeInBits</tt> pads a command, or an
+through its <tt class="docutils literal">BaseContainer</tt>. In commanding, as the Element
+Description says (4.4.5.2.4.8), &quot;RestrictionCriteria are assertions.
+The system processes the expressions to determine which values will
+make the expressions true&quot;: the <tt class="docutils literal">==</tt> comparisons that such a
+<tt class="docutils literal">RestrictionCriteria</tt>, or an included meta-command's
+<tt class="docutils literal">BaseContainer</tt>'s, ANDs fix their values, as argument assignments
+do, unless in an included container with an <tt class="docutils literal">IncludeCondition</tt>,
+where they are checked; other comparisons are checked, and encoding
+and decoding fail with <tt class="docutils literal">Mismatch</tt> when they don't hold. A <tt class="docutils literal">SizeInBits</tt> pads a command, or an
 included container, as in telemetry. The demo's <tt class="docutils literal">Stamp</tt> includes
-<tt class="docutils literal">Trailer</tt>, which extends <tt class="docutils literal">TrailerBase</tt> and must have a
-<tt class="docutils literal">TrailerKind</tt> of 7, and is padded to 16 bytes. A repeated container
+<tt class="docutils literal">Trailer</tt>, which extends <tt class="docutils literal">TrailerBase</tt> with a <tt class="docutils literal">TrailerKind</tt> of
+7, which encoding writes, and is padded to 16 bytes. A repeated container
 is an array of aggregates, as in telemetry: the demo's <tt class="docutils literal">Pairs</tt> sends
 <tt class="docutils literal">PairCount</tt> copies of <tt class="docutils literal">Pair</tt>.</p>
 <p class="last">A <tt class="docutils literal">ContainerRefEntry</tt> may also name the <tt class="docutils literal">CommandContainer</tt> of

@@ -518,14 +518,14 @@ class ResolutionTests(unittest.TestCase):
                     '</ParameterSet><ContainerSet><SequenceContainer '
                     f'name="Hdr" abstract="{abstract}"><BinaryEncoding>'
                     '<SizeInBits><FixedValue>32</FixedValue></SizeInBits>'
-                    '</BinaryEncoding>'
-                    '<EntryList><ParameterRefEntry parameterRef="I"/>'
-                    '</EntryList></SequenceContainer><SequenceContainer '
-                    'name="Kid"><EntryList><ParameterRefEntry '
-                    'parameterRef="X"/></EntryList><BaseContainer '
-                    'containerRef="Hdr"><RestrictionCriteria><Comparison '
-                    'parameterRef="I" value="1"/></RestrictionCriteria>'
-                    '</BaseContainer></SequenceContainer></ContainerSet>'))
+                    '</BinaryEncoding><EntryList><ParameterRefEntry '
+                    'parameterRef="I"/></EntryList></SequenceContainer>'
+                    '<SequenceContainer name="Kid"><EntryList>'
+                    '<ParameterRefEntry parameterRef="X"/></EntryList>'
+                    '<BaseContainer containerRef="Hdr"><RestrictionCriteria>'
+                    '<Comparison parameterRef="I" value="1"/>'
+                    '</RestrictionCriteria></BaseContainer>'
+                    '</SequenceContainer></ContainerSet>'))
         mod, _ = generated(doc("true"), "", "csi1")
         self.assertEqual(mod.Kid(x=0xAA).to_bytes().hex(), "01aa0000")
         self.assertEqual(mod.Kid.decode(bytes.fromhex("01aa0000")).x, 0xAA)
@@ -543,6 +543,30 @@ class ResolutionTests(unittest.TestCase):
         with self.assertRaises(Exception) as cm:
             Mission([doc("false")])
         self.assertIn("a SizeInBits on a concrete container", str(cm.exception))
+
+    def test_restriction_criteria_in_commanding_fix_values(self):
+        # "In CommandMetaData, RestrictionCriteria are assertions"
+        # (Element Description, 4.4.5.2.4.8): K == 3 is written.
+        doc = mission(
+            tm=(f"<ParameterTypeSet>{U.format(8)}</ParameterTypeSet>"
+                '<ParameterSet><Parameter name="K" parameterTypeRef="U8"/>'
+                '</ParameterSet><ContainerSet><SequenceContainer name="Head">'
+                '<EntryList><ParameterRefEntry parameterRef="K"/></EntryList>'
+                '</SequenceContainer></ContainerSet>'),
+            tc=('<MetaCommandSet><MetaCommand name="C"><CommandContainer '
+                'name="CC"><EntryList><FixedValueEntry binaryValue="AA" '
+                'sizeInBits="8"/></EntryList><BaseContainer '
+                'containerRef="Head"><RestrictionCriteria><Comparison '
+                'parameterRef="K" value="3"/></RestrictionCriteria>'
+                '</BaseContainer></CommandContainer></MetaCommand>'
+                '</MetaCommandSet>'))
+        mod, _ = generated(doc, "", "rc1")
+        self.assertEqual(mod.C().to_bytes().hex(), "03aa")
+        self.assertEqual(mod.C.decode(bytes.fromhex("03aa")).to_bytes().hex(),
+                         "03aa")
+        m = Mission([doc])
+        c = m.meta_command(m.top, "/Sat/C")
+        self.assertEqual(m.pack(c, m.store()).hex(), "03aa")
 
 
 if __name__ == "__main__":

@@ -4911,9 +4911,7 @@ class Compiler:
                         terms = self.match(
                             rc, path, values, where,
                             lambda name: self.arg_key_of(scope, name, where))
-                        prefix.append(Require(terms, qname(shared),
-                                              " and ".join(t.text
-                                                           for t in terms)))
+                        prefix += asserted(terms, qname(shared))
                 elif cc.base_container is not None:
                     owner = self.nodes.get(("meta-command",)
                                            + self.mc_containers[bc])
@@ -5245,8 +5243,7 @@ class Compiler:
                   if c.base_container is not None else None)
             if rc is not None:
                 terms = self.match(rc, kpath, values, where, arg_key)
-                inner.append(Require(terms, qname(key),
-                                     " and ".join(t.text for t in terms)))
+                inner += asserted(terms, qname(key))
         cpath, inc = self.tc_containers[ckey]
         for _, c, key in chain[1:]:
             if self.has_transform(c, where):
@@ -5394,8 +5391,7 @@ class Compiler:
                 raise Unsupported(f"{where}: NextContainer on a "
                                   "CommandContainer")
             terms = self.match(rc, path, values, where, arg_key)
-            inner.append(Require(terms, qname(key),
-                                 " and ".join(t.text for t in terms)))
+            inner += asserted(terms, qname(key))
         mid = len(values)
         inner += self.tc_items(cc, scope, path, where, values, m, stack)
         inner += self.assignment_require(assigned, values[mid:], key, where)
@@ -6546,6 +6542,29 @@ def green_book_encoding(own, base) -> tuple:
                                                    "context_calibrator")
     return (dataclasses.replace(base, value=dataclasses.replace(b, **mine)),
             changed)
+
+
+def asserted(terms: list, container: str) -> list[Item]:
+    """Makes the Requires of a RestrictionCriteria in commanding, where,
+    as the Element Description says (4.4.5.2.4.8), "RestrictionCriteria
+    are assertions. The system processes the expressions to determine
+    which values will make the expressions true": the ``==`` comparisons
+    it ANDs fix their values when encoding, as argument assignments do,
+    and the rest are checked.
+
+    Args:
+        terms:     The criteria, ANDed.
+        container: The container they restrict, for messages.
+
+    Returns:
+        A Require that fixes the values, then one that checks the rest,
+        each left out if it would have no criteria.
+    """
+    fix = [t for t in terms if isinstance(t, Criterion) and t.op == "=="
+           and not t.path and t.other is None]
+    rest = [t for t in terms if not any(t is f for f in fix)]
+    return [Require(ts, container, " and ".join(t.text for t in ts), fixes)
+            for ts, fixes in ((fix, True), (rest, False)) if ts]
 
 
 def check_bounds(t, where: str) -> None:

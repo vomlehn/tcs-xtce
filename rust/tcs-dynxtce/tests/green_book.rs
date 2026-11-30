@@ -298,3 +298,71 @@ fn a_command_container_without_a_base_container() {
     let m = read(&doc, "command-base:yamcs");
     assert_eq!(packed(&m, "/Sat/Ping"), [0x01, 0xaa]);
 }
+
+#[test]
+fn restriction_criteria_in_commanding_fix_their_values() {
+    // "In CommandMetaData, RestrictionCriteria are assertions. The system
+    // processes the expressions to determine which values will make the
+    // expressions true." (Element Description, 4.4.5.2.4.8)
+    let doc = String::from(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData><ParameterTypeSet>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+           </ParameterTypeSet><ParameterSet>
+             <Parameter name="K" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="Head"><EntryList>
+             <ParameterRefEntry parameterRef="K"/></EntryList>
+           </SequenceContainer></ContainerSet></TelemetryMetaData>
+           <CommandMetaData><MetaCommandSet><MetaCommand name="C">
+             <CommandContainer name="CC"><EntryList>
+               <FixedValueEntry binaryValue="AA" sizeInBits="8"/></EntryList>
+               <BaseContainer containerRef="Head"><RestrictionCriteria>
+                 <Comparison parameterRef="K" value="3"/>
+               </RestrictionCriteria></BaseContainer></CommandContainer>
+           </MetaCommand></MetaCommandSet></CommandMetaData>
+         </SpaceSystem>"#
+    );
+    assert_eq!(packed(&read(&doc, ""), "/Sat/C"), [0x03, 0xaa]);
+}
+
+#[test]
+fn a_base_containers_size_sizes_the_packet() {
+    // Table 4-19: Kid gets Hdr's 32 bits, for the whole packet.
+    let doc = |abstract_: &str| {
+        format!(
+            r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+                 name="Sat"><TelemetryMetaData><ParameterTypeSet>
+                 <IntegerParameterType name="U8" signed="false">
+                   <IntegerDataEncoding sizeInBits="8"/>
+                 </IntegerParameterType></ParameterTypeSet><ParameterSet>
+                 <Parameter name="I" parameterTypeRef="U8"/>
+                 <Parameter name="X" parameterTypeRef="U8"/></ParameterSet>
+               <ContainerSet>
+                 <SequenceContainer name="Hdr" abstract="{abstract_}">
+                   <BinaryEncoding><SizeInBits><FixedValue>32</FixedValue>
+                   </SizeInBits></BinaryEncoding><EntryList>
+                   <ParameterRefEntry parameterRef="I"/></EntryList>
+                 </SequenceContainer>
+                 <SequenceContainer name="Kid"><EntryList>
+                   <ParameterRefEntry parameterRef="X"/></EntryList>
+                   <BaseContainer containerRef="Hdr"><RestrictionCriteria>
+                     <Comparison parameterRef="I" value="1"/>
+                   </RestrictionCriteria></BaseContainer>
+                 </SequenceContainer></ContainerSet></TelemetryMetaData>
+             </SpaceSystem>"#
+        )
+    };
+    let m = read(&doc("true"), "");
+    let hdr = m.container(m.top(), "/Sat/Hdr").unwrap();
+    let mut scratch = m.scratch();
+    let got = m.unpack(hdr, &[0x01, 0xaa, 0, 0], &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(got), "/Sat/Kid");
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let kid = m.container(m.top(), "/Sat/Kid").unwrap();
+    let mut out = Buffer::with_capacity(16);
+    assert_eq!(m.pack(kid, &store, &mut out).unwrap(), &[0x01, 0xaa, 0, 0]);
+    assert!(refusal(&doc("false"), "")
+        .contains("a SizeInBits on a concrete container"));
+}

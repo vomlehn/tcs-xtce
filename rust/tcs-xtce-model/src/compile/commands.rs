@@ -827,13 +827,7 @@ impl<'a> Compiler<'a> {
                         &where_,
                         Some(&ak),
                     )?;
-                    let text = and_text(&terms);
-                    prefix.push(Item::Require(Require {
-                        criteria: terms,
-                        container: qname(sh),
-                        text,
-                        fixes: false,
-                    }));
+                    prefix.extend(asserted(terms, qname(sh)));
                 }
             } else if let Some(bc) = &bc {
                 let owner = self.mc_containers.get(bc).unwrap().clone();
@@ -1422,13 +1416,7 @@ impl<'a> Compiler<'a> {
                     where_,
                     Some(&ak),
                 )?;
-                let text = and_text(&terms);
-                inner.push(Item::Require(Require {
-                    criteria: terms,
-                    container: qname(key),
-                    text,
-                    fixes: false,
-                }));
+                inner.extend(asserted(terms, qname(key)));
             }
         }
         let (cpath, inc) = self.tc_containers.get(ckey).unwrap().clone();
@@ -1601,13 +1589,7 @@ impl<'a> Compiler<'a> {
                 where_,
                 Some(&ak),
             )?;
-            let text = and_text(&terms);
-            inner.push(Item::Require(Require {
-                criteria: terms,
-                container: qname(key),
-                text,
-                fixes: false,
-            }));
+            inner.extend(asserted(terms, qname(key)));
         }
         let entries = tc_entries(cc);
         let mid = values.len();
@@ -1817,4 +1799,45 @@ impl<'a> Compiler<'a> {
         }
         Ok(out)
     }
+}
+
+/// Makes the Requires of a RestrictionCriteria in commanding, where, as
+/// the Element Description says (4.4.5.2.4.8), "RestrictionCriteria are
+/// assertions. The system processes the expressions to determine which
+/// values will make the expressions true": the `==` comparisons it ANDs
+/// fix their values when encoding, as argument assignments do, and the
+/// rest are checked.
+///
+/// # Arguments
+///
+/// * `terms`     - The criteria, ANDed.
+/// * `container` - The container they restrict, for messages.
+///
+/// # Returns
+///
+/// A Require that fixes the values, then one that checks the rest, each
+/// left out if it would have no criteria.
+fn asserted(terms: Vec<Term>, container: String) -> Vec<Item> {
+    let fixes = |t: &Term| match t {
+        Term::Criterion(c) => {
+            let c = c.get();
+            c.op == "==" && c.path.is_empty() && c.other.is_none()
+        }
+        _ => false,
+    };
+    let (fix, rest): (Vec<Term>, Vec<Term>) =
+        terms.into_iter().partition(|t| fixes(t));
+    [(fix, true), (rest, false)]
+        .into_iter()
+        .filter(|(ts, _)| !ts.is_empty())
+        .map(|(ts, fixes)| {
+            let text = and_text(&ts);
+            Item::Require(Require {
+                criteria: ts,
+                container: container.clone(),
+                text,
+                fixes,
+            })
+        })
+        .collect()
 }
