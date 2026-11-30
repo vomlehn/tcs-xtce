@@ -3221,7 +3221,8 @@ Known limitations
   derived container in place of an abstract one (4.3.4.8.5.2), is not
   supported: a container that includes such an abstract container is
   refused (see `Supported XTCE`_). Yamcs does it, starting from the root
-  of the included container's tree.
+  of the included container's tree; matching as Yamcs does may be added
+  later, as a ``--resolve-open`` issue ``dynamic-match``.
 
 
 Where XTCE is undefined, ambiguous or contradictory
