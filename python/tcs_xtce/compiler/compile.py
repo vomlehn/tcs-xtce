@@ -1196,6 +1196,7 @@ class Compiler:
                                            names.take(upper(ev.label)),
                                            ev.value, hi))
             self.check_enum_values(vt, where)
+            check_alarm_labels(t, vt, where)
         if vt.kind == "bool":
             vt.one_string = (t.one_string_value
                              if t.one_string_value is not None else "True")
@@ -6166,6 +6167,36 @@ def check_bounds(t, where: str) -> None:
         for i, r in enumerate(multi.range if multi is not None else []):
             both_bounds(r, f"range {i + 1} of {owner}'s AlarmMultiRanges",
                         where)
+
+
+def check_alarm_labels(t, vt: VType, where: str) -> None:
+    """Refuses an enumeration type whose alarms name a label it doesn't
+    have.  XTCE asks for the check: "An additional check needs to be
+    performed to ensure that the enumeration values in the alarms are
+    valid enumeration values for the Parameter."
+
+    Args:
+        t:     The XTCE type, with what it inherits.
+        vt:    Its compiled type, with its labels.
+        where: What it is, for the message.
+
+    Raises:
+        Unsupported: One names a label it doesn't have.
+    """
+    labels = {lab.label for lab in vt.labels}
+    da = getattr(t, "default_alarm", None)
+    cl = getattr(t, "context_alarm_list", None)
+    owners = (([("its DefaultAlarm", da)] if da is not None else [])
+              + [(f"its ContextAlarm {i + 1}", ca)
+                 for i, ca in enumerate(cl.context_alarm if cl is not None
+                                        else [])])
+    for owner, a in owners:
+        el = getattr(a, "enumeration_alarm_list", None)
+        for ea in el.enumeration_alarm if el is not None else []:
+            if ea.enumeration_label not in labels:
+                raise Unsupported(f"{where}: {owner} has an alarm on "
+                                  f"{ea.enumeration_label!r}, which is not one "
+                                  "of its labels")
 
 
 def label_term(local: Local, op: str, spans: list, text: str, member: tuple,

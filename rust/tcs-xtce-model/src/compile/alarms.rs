@@ -94,6 +94,49 @@ fn both_bounds(r: &Bounds, what: &str, where_: &str) -> Result<()> {
     Ok(())
 }
 
+/// Refuses an enumeration type whose alarms name a label it doesn't
+/// have. XTCE asks for the check: "An additional check needs to be
+/// performed to ensure that the enumeration values in the alarms are
+/// valid enumeration values for the Parameter."
+///
+/// # Arguments
+///
+/// * `t`      - The XTCE type, with what it inherits.
+/// * `vt`     - Its compiled type, with its labels.
+/// * `where_` - What it is, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if one names a label it doesn't have.
+pub fn check_alarm_labels(t: &XType, vt: &VType, where_: &str) -> Result<()> {
+    let (da, cl) = t.alarms();
+    let owners = da
+        .into_iter()
+        .map(|a| ("its DefaultAlarm".to_string(), a))
+        .chain(
+            cl.into_iter()
+                .flatten()
+                .enumerate()
+                .map(|(i, a)| (format!("its ContextAlarm {}", i + 1), a)),
+        );
+    for (owner, a) in owners {
+        for ea in a.enum_list.iter().flat_map(|l| l.enumeration_alarm.iter()) {
+            if !vt
+                .labels
+                .iter()
+                .any(|lab| lab.label == ea.enumeration_label)
+            {
+                return unsupported(format!(
+                    "{where_}: {owner} has an alarm on {}, which is not one \
+                     of its labels",
+                    repr(&ea.enumeration_label)
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Refuses a type whose ValidRange, a range of its ValidRangeSet or a
 /// range of one of its alarms has two minimums or two maximums.
 ///

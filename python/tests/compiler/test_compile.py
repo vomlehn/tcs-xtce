@@ -341,6 +341,50 @@ class ErrorTests(unittest.TestCase):
                          '<Enumeration value="5" maxValue="6" label="D"/>'
                          '<Enumeration value="9" label="D"/>'))
 
+    def test_an_alarm_on_an_unknown_label_is_refused(self):
+        # XTCE: "ensure that the enumeration values in the alarms are valid
+        # enumeration values for the Parameter".
+        def alarmed(alarms: str) -> str:
+            """Builds a mission whose parameter X is an enumeration of
+            labels A and B, with alarms.
+
+            Args:
+                alarms: The XML of its DefaultAlarm and ContextAlarmList.
+
+            Returns:
+                The mission.
+            """
+            return mission(tm=f"""
+                <ParameterTypeSet><EnumeratedParameterType name="E">
+                  <IntegerDataEncoding sizeInBits="8"/>
+                  <EnumerationList><Enumeration value="0" label="A"/>
+                    <Enumeration value="1" label="B"/></EnumerationList>
+                  {alarms}
+                </EnumeratedParameterType></ParameterTypeSet>
+                <ParameterSet><Parameter name="X" parameterTypeRef="E"/>
+                </ParameterSet>
+                <ContainerSet><SequenceContainer name="P"><EntryList>
+                  <ParameterRefEntry parameterRef="X"/>
+                </EntryList></SequenceContainer></ContainerSet>""")
+
+        def alarm(label: str) -> str:
+            """Gives an EnumerationAlarmList with an alarm on a label."""
+            return ('<EnumerationAlarmList><EnumerationAlarm '
+                    f'alarmLevel="warning" enumerationLabel="{label}"/>'
+                    '</EnumerationAlarmList>')
+
+        msg = self.unsupported(alarmed(f"<DefaultAlarm>{alarm('NOPE')}"
+                                       "</DefaultAlarm>"))
+        self.assertIn("type /Sat/E: its DefaultAlarm has an alarm on 'NOPE', "
+                      "which is not one of its labels", msg)
+        context = ("<ContextAlarmList><ContextAlarm>" + alarm("C")
+                   + '<ContextMatch><Comparison parameterRef="X" value="A"/>'
+                     '</ContextMatch></ContextAlarm></ContextAlarmList>')
+        msg = self.unsupported(alarmed(f"<DefaultAlarm>{alarm('B')}"
+                                       f"</DefaultAlarm>{context}"))
+        self.assertIn("its ContextAlarm 1 has an alarm on 'C'", msg)
+        compile_xml(alarmed(f"<DefaultAlarm>{alarm('B')}</DefaultAlarm>"))
+
     def test_duplicate_names_are_refused(self):
         # XTCE's xs:keys on SpaceSystem: names are unique in a SpaceSystem,
         # across its TelemetryMetaData and CommandMetaData.

@@ -501,6 +501,40 @@ fn dangling_triggers_are_refused() {
 }
 
 #[test]
+fn an_alarm_on_an_unknown_label_is_refused() {
+    let alarmed = |label: &str| {
+        format!(
+            r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+                 name="Sat"><TelemetryMetaData>
+               <ParameterTypeSet><EnumeratedParameterType name="E">
+                 <IntegerDataEncoding sizeInBits="8"/>
+                 <EnumerationList><Enumeration value="0" label="A"/>
+                 </EnumerationList>
+                 <DefaultAlarm><EnumerationAlarmList>
+                   <EnumerationAlarm alarmLevel="warning"
+                     enumerationLabel="{label}"/>
+                 </EnumerationAlarmList></DefaultAlarm>
+               </EnumeratedParameterType></ParameterTypeSet>
+               <ParameterSet><Parameter name="X" parameterTypeRef="E"/>
+               </ParameterSet>
+               <ContainerSet><SequenceContainer name="P"><EntryList>
+                 <ParameterRefEntry parameterRef="X"/>
+               </EntryList></SequenceContainer></ContainerSet>
+             </TelemetryMetaData></SpaceSystem>"#
+        )
+    };
+    let msg = refusal(&alarmed("NOPE"));
+    assert!(
+        msg.contains(
+            "type /Sat/E: its DefaultAlarm has an alarm on 'NOPE', which is \
+             not one of its labels"
+        ),
+        "{msg}"
+    );
+    read(&alarmed("A"));
+}
+
+#[test]
 fn duplicate_names_are_refused() {
     let types = r#"<ParameterTypeSet><IntegerParameterType name="T">
         <IntegerDataEncoding sizeInBits="8"/>

@@ -3060,7 +3060,9 @@ make sense&quot;: the message names the range.</li>
 <li><tt class="docutils literal">AlarmMultiRanges</tt>: each <tt class="docutils literal">Range</tt> raises its own <tt class="docutils literal">level</tt>, by its
 own <tt class="docutils literal">rangeForm</tt>.</li>
 <li><tt class="docutils literal">EnumerationAlarmList</tt>: the level of the value's label, else
-<tt class="docutils literal">defaultAlarmLevel</tt>.</li>
+<tt class="docutils literal">defaultAlarmLevel</tt>. An <tt class="docutils literal">enumerationLabel</tt> that is none of the
+type's labels is unsupported, as XTCE asks for that check, rather
+than leaving the alarm out.</li>
 <li><tt class="docutils literal">StringAlarmList</tt>: the level of the first <tt class="docutils literal">matchPattern</tt> that the
 whole string matches, else <tt class="docutils literal">defaultAlarmLevel</tt>. Patterns use
 Python's syntax (as Java's mostly does), without backreferences or

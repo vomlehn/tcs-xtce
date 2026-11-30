@@ -2623,7 +2623,9 @@ Alarms
    * ``AlarmMultiRanges``: each ``Range`` raises its own ``level``, by its
      own ``rangeForm``.
    * ``EnumerationAlarmList``: the level of the value's label, else
-     ``defaultAlarmLevel``.
+     ``defaultAlarmLevel``. An ``enumerationLabel`` that is none of the
+     type's labels is unsupported, as XTCE asks for that check, rather
+     than leaving the alarm out.
    * ``StringAlarmList``: the level of the first ``matchPattern`` that the
      whole string matches, else ``defaultAlarmLevel``. Patterns use
      Python's syntax (as Java's mostly does), without backreferences or
