@@ -13,7 +13,23 @@ autogen_warning = """\
 header = """\
 /* The C interface to tcs-dynxtce, the tcs-xtce run-time codec, which
  * reads OMG XTCE documents while a program runs and packs and unpacks
- * their packets.  See docs/runtime-codec-design.rst. */"""
+ * their packets.  See docs/runtime-codec-design.rst.
+ *
+ * Threads:
+ * - A tcs_dynxtce_mission may be used from several threads at once, by
+ *   every function that takes it const, once its functions are set:
+ *   tcs_dynxtce_set_* need it alone, used by no other thread at the
+ *   time, and no deframer made from it.
+ * - A tcs_dynxtce_store, tcs_dynxtce_scratch, tcs_dynxtce_monitor,
+ *   tcs_dynxtce_deframer or tcs_dynxtce_values may be passed to another
+ *   thread, but is used by one thread at a time: give each thread its
+ *   own, or lock it.
+ * - Handles and datums are plain data, which any thread may copy.
+ * - A function the application supplies, with its context, may be
+ *   called from any thread that packs or unpacks with the mission, at
+ *   the same time as from others; its free function from whichever
+ *   thread drops the mission or what holds it last.
+ * - tcs_dynxtce_last_error gives the calling thread's own message. */"""
 
 [export]
 prefix = ""
