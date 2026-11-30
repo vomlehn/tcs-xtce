@@ -302,6 +302,45 @@ class ErrorTests(unittest.TestCase):
                 </ContainerSet>""")
             self.assertIn(why, self.unsupported(text))
 
+    def test_duplicate_enumeration_values_are_refused(self):
+        # XTCE: "label/value pairs where values cannot be duplicated".
+        def enum(labels: str) -> str:
+            """Builds a mission whose parameter X is an enumeration.
+
+            Args:
+                labels: The XML in its EnumerationList.
+
+            Returns:
+                The mission.
+            """
+            return mission(tm=f"""
+                <ParameterTypeSet><EnumeratedParameterType name="E">
+                  <IntegerDataEncoding sizeInBits="8"/>
+                  <EnumerationList>{labels}</EnumerationList>
+                </EnumeratedParameterType></ParameterTypeSet>
+                <ParameterSet><Parameter name="X" parameterTypeRef="E"/>
+                </ParameterSet>
+                <ContainerSet><SequenceContainer name="P"><EntryList>
+                  <ParameterRefEntry parameterRef="X"/>
+                </EntryList></SequenceContainer></ContainerSet>""")
+
+        msg = self.unsupported(enum('<Enumeration value="1" label="A"/>'
+                                    '<Enumeration value="1" label="B"/>'))
+        self.assertIn("type /Sat/E: labels 'A' and 'B' both have value 1", msg)
+        msg = self.unsupported(enum('<Enumeration value="7" label="A"/>'
+                                    '<Enumeration value="0" maxValue="9" '
+                                    'label="C"/>'))
+        self.assertIn("labels 'C' and 'A' both have value 7", msg)
+        msg = self.unsupported(enum('<Enumeration value="0" maxValue="4" '
+                                    'label="C"/><Enumeration value="4" '
+                                    'maxValue="6" label="D"/>'))
+        self.assertIn("labels 'C' and 'D' both have value 4", msg)
+        # Ranges that touch but don't overlap, and one label of two
+        # values, are fine.
+        compile_xml(enum('<Enumeration value="0" maxValue="4" label="C"/>'
+                         '<Enumeration value="5" maxValue="6" label="D"/>'
+                         '<Enumeration value="9" label="D"/>'))
+
     def test_duplicate_names_are_refused(self):
         # XTCE's xs:keys on SpaceSystem: names are unique in a SpaceSystem,
         # across its TelemetryMetaData and CommandMetaData.
@@ -313,40 +352,40 @@ class ErrorTests(unittest.TestCase):
               'parameterRef="X"/></EntryList></SequenceContainer>')
         tc = ('<CommandContainer name="P"><EntryList/></CommandContainer>')
         base = (f"<ParameterTypeSet>{ptype}</ParameterTypeSet>"
-                f"<ParameterSet>{param}</ParameterSet>"
-                f"<ContainerSet>{tm}</ContainerSet>")
+                f"<ParameterSet>{param}</ParameterSet><ContainerSet>{tm}"
+                "</ContainerSet>")
         for text, why in (
-                (mission(tm=base, tc=f"<ParameterTypeSet>{ptype}"
-                                     "</ParameterTypeSet>"),
+                (mission(tm=base,
+                         tc=f"<ParameterTypeSet>{ptype}</ParameterTypeSet>"),
                  "SpaceSystem /Sat: two parameter types are named 'T'"),
                 (mission(tm=base, tc=f"<ParameterSet>{param}</ParameterSet>"),
                  "SpaceSystem /Sat: two parameters are named 'X'"),
                 (mission(tm=base.replace(tm, tm + tm)),
                  "SpaceSystem /Sat: two containers are named 'P'"),
-                (mission(tm=base, tc=f"<CommandContainerSet>{tc}"
-                                     "</CommandContainerSet>"),
+                (mission(tm=base,
+                         tc=f"<CommandContainerSet>{tc}</CommandContainerSet>"),
                  "SpaceSystem /Sat: two containers are named 'P'"),
                 (mission(tc=f"<ArgumentTypeSet>{atype}{atype}"
                             "</ArgumentTypeSet>"),
                  "SpaceSystem /Sat: two argument types are named 'T'"),
                 (mission(tc=f"<ArgumentTypeSet>{atype}</ArgumentTypeSet>"
-                            "<MetaCommandSet>"
-                            + command("Go") + command("Go")
-                            + "</MetaCommandSet>"),
+                            "<MetaCommandSet>" + command("Go") + command("Go")
+                         + "</MetaCommandSet>"),
                  "SpaceSystem /Sat: two meta-commands are named 'Go'"),
-                (mission(tc=f"<ArgumentTypeSet>{atype}</ArgumentTypeSet>"
-                            "<MetaCommandSet>"
+                (
+                    mission(tc=f"<ArgumentTypeSet>{atype}</ArgumentTypeSet>"
+                               "<MetaCommandSet>"
                             + command("Go",
                                       args='<Argument name="A" '
                                            'argumentTypeRef="T"/>' * 2)
                             + "</MetaCommandSet>"),
-                 "meta-command /Sat/Go: two arguments are named 'A'")):
+                    "meta-command /Sat/Go: two arguments are named 'A'")):
             with self.subTest(why=why):
                 self.assertIn(why, self.unsupported(text))
         # A parameter type and an argument type may share a name, as may
         # two definitions in different SpaceSystems (TypeTests).
-        compile_xml(mission(tm=base, tc=f"<ArgumentTypeSet>{atype}"
-                                        "</ArgumentTypeSet>"))
+        compile_xml(mission(tm=base,
+                            tc=f"<ArgumentTypeSet>{atype}</ArgumentTypeSet>"))
 
 
 def wide_mission(types: str, entries: str, params: str = "") -> str:

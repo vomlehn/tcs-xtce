@@ -2378,11 +2378,16 @@ describe)</tt>, which the other languages generate inline.</dd>
 unsupported, naming the construct and its location.</p>
 <dl class="docutils">
 <dt>Parameter and argument types</dt>
-<dd>Integer, Float, Enumerated, Boolean, String, Binary, AbsoluteTime,
+<dd><p class="first">Integer, Float, Enumerated, Boolean, String, Binary, AbsoluteTime,
 RelativeTime, Array and Aggregate. A type with a <tt class="docutils literal">baseType</tt>
 inherits every attribute and child element it leaves out from its base
 type, which must be the same kind of type, possibly in another document;
-those it gives replace the base's, whole.</dd>
+those it gives replace the base's, whole.</p>
+<p class="last">An enumeration's labels may not share a value: XTCE says its
+&quot;values cannot be duplicated&quot;, so two entries of one value, or whose
+<tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt> ranges overlap, are unsupported. One label
+may have several entries of different values.</p>
+</dd>
 <dt>Ancillary data</dt>
 <dd><tt class="docutils literal"><span class="pre">tcs-xtce.length</span></tt> on a parameter or argument marks a packet length
 field, and <tt class="docutils literal"><span class="pre">tcs-xtce.max-field-bytes</span></tt> on a root <tt class="docutils literal">SpaceSystem</tt> sets

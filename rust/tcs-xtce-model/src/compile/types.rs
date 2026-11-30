@@ -2686,9 +2686,11 @@ fn is_date(s: &str) -> bool {
     }
 }
 
-/// Checks that an enumeration on an integer encoding of more than 64 bits
-/// holds its labels' values in the type a wide integer of that encoding
-/// has: for an unsigned encoding, that none is negative.
+/// Checks an enumeration's labels' values: XTCE says that "values cannot
+/// be duplicated", so no two labels' values (or ranges, with a maxValue)
+/// may overlap; and on an integer encoding of more than 64 bits, the
+/// values must be in the type a wide integer of that encoding has: for an
+/// unsigned encoding, none may be negative.
 ///
 /// # Arguments
 ///
@@ -2697,8 +2699,32 @@ fn is_date(s: &str) -> bool {
 ///
 /// # Errors
 ///
-/// Unsupported, if a label's value is negative and the encoding unsigned.
+/// Unsupported, if two labels share a value, or a label's value is
+/// negative and the encoding unsigned.
 fn check_enum_values(vt: &VType, where_: &str) -> Result<()> {
+    let mut labels: Vec<_> = vt.labels.iter().collect();
+    // Stable, so labels of one value keep their order, as in Python.
+    labels.sort_by_key(|lab| lab.value);
+    // The label with the highest value so far, which any later one that
+    // overlaps another overlaps.
+    let mut top: Option<(&str, i64)> = None;
+    for lab in labels {
+        let hi = lab.value.max(lab.max_value);
+        if let Some((name, top_hi)) = top {
+            if lab.value <= top_hi {
+                return unsupported(format!(
+                    "{where_}: labels {} and {} both have value {}, but XTCE \
+                     says that values cannot be duplicated",
+                    repr(name),
+                    repr(&lab.label),
+                    lab.value
+                ));
+            }
+        }
+        if top.is_none_or(|(_, top_hi)| hi > top_hi) {
+            top = Some((&lab.label, hi));
+        }
+    }
     if !vt.wide() || vt.signed() {
         return Ok(());
     }

@@ -1905,6 +1905,11 @@ Parameter and argument types
    type, which must be the same kind of type, possibly in another document;
    those it gives replace the base's, whole.
 
+   An enumeration's labels may not share a value: XTCE says its
+   "values cannot be duplicated", so two entries of one value, or whose
+   ``value`` to ``maxValue`` ranges overlap, are unsupported. One label
+   may have several entries of different values.
+
 Ancillary data
    ``tcs-xtce.length`` on a parameter or argument marks a packet length
    field, and ``tcs-xtce.max-field-bytes`` on a root ``SpaceSystem`` sets

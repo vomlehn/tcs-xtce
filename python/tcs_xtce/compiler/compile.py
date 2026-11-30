@@ -1244,9 +1244,11 @@ class Compiler:
 
     @staticmethod
     def check_enum_values(vt: VType, where: str) -> None:
-        """Checks that an enumeration on an integer encoding of more than 64
-        bits holds its labels' values in the type a wide integer of that
-        encoding has: for an unsigned encoding, that none is negative.
+        """Checks an enumeration's labels' values: XTCE says that "values
+        cannot be duplicated", so no two labels' values (or ranges, with a
+        maxValue) may overlap; and on an integer encoding of more than 64
+        bits, the values must be in the type a wide integer of that
+        encoding has: for an unsigned encoding, none may be negative.
         (XTCE gives the values as xs:long, which the reader checks.)
 
         Args:
@@ -1254,9 +1256,21 @@ class Compiler:
             where: What it is, for error messages.
 
         Raises:
-            Unsupported: A label's value is negative and the encoding
-                         unsigned.
+            Unsupported: Two labels share a value, or a label's value is
+                         negative and the encoding unsigned.
         """
+        # In order of their lowest value, the one with the highest value
+        # so far, which any later one that overlaps another overlaps.
+        top = None
+        for lab in sorted(vt.labels, key=lambda lab: lab.value):
+            hi = max(lab.value, lab.max_value)
+            if top is not None and lab.value <= top[1]:
+                raise Unsupported(f"{where}: labels {top[0]!r} and "
+                                  f"{lab.label!r} both have value {lab.value}, "
+                                  "but XTCE says that values cannot be "
+                                  "duplicated")
+            if top is None or hi > top[1]:
+                top = (lab.label, hi)
         if not vt.wide or vt.signed:
             return
         for lab in vt.labels:

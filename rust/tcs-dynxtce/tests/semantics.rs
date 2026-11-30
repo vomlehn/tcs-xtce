@@ -428,6 +428,43 @@ fn a_derived_commands_assignment_replaces_its_bases() {
 }
 
 #[test]
+fn duplicate_enumeration_values_are_refused() {
+    let enum_type = |labels: &str| {
+        format!(
+            r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+                 name="Sat"><TelemetryMetaData>
+               <ParameterTypeSet><EnumeratedParameterType name="E">
+                 <IntegerDataEncoding sizeInBits="8"/>
+                 <EnumerationList>{labels}</EnumerationList>
+               </EnumeratedParameterType></ParameterTypeSet>
+               <ParameterSet><Parameter name="X" parameterTypeRef="E"/>
+               </ParameterSet>
+               <ContainerSet><SequenceContainer name="P"><EntryList>
+                 <ParameterRefEntry parameterRef="X"/>
+               </EntryList></SequenceContainer></ContainerSet>
+             </TelemetryMetaData></SpaceSystem>"#
+        )
+    };
+    let msg = refusal(&enum_type(
+        r#"<Enumeration value="1" label="A"/>
+           <Enumeration value="1" label="B"/>"#,
+    ));
+    assert!(
+        msg.contains("type /Sat/E: labels 'A' and 'B' both have value 1"),
+        "{msg}"
+    );
+    let msg = refusal(&enum_type(
+        r#"<Enumeration value="7" label="A"/>
+           <Enumeration value="0" maxValue="9" label="C"/>"#,
+    ));
+    assert!(msg.contains("labels 'C' and 'A' both have value 7"), "{msg}");
+    read(&enum_type(
+        r#"<Enumeration value="0" maxValue="4" label="C"/>
+           <Enumeration value="5" maxValue="6" label="D"/>"#,
+    ));
+}
+
+#[test]
 fn duplicate_names_are_refused() {
     let types = r#"<ParameterTypeSet><IntegerParameterType name="T">
         <IntegerDataEncoding sizeInBits="8"/>
