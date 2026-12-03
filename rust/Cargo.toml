@@ -32,20 +32,22 @@ tcs-xtce-format = { path = "tcs-xtce-format" }
 clap = { version = "4", features = ["derive"] }
 
 [dev-dependencies]
-# The examples that check tcsxtce-bnum.h against bnum print with bnum's own
-# formatting.
+# The examples that check the xtce_bn_ functions against bnum print with
+# bnum's own formatting.
 bnum = { version = "0.14", features = ["alloc"] }
 
 [lib]
 path = "src/lib.rs"
 
-# Two operational crates: tcsxtce, the runtime, which is all that a vehicle
-# that parses no XTCE carries, and tcsxtce-parse, which reads XTCE. The
+# Three operational crates: tcsxtce, the runtime, which is all that a vehicle
+# that parses no XTCE carries; tcsxtce-c, its C and C++ interface, libtcsxtce;
+# and tcsxtce-parse, which reads XTCE. The
 # generated code's tests, which run on tcsxtce, are this crate's.
 [workspace]
 members = [
 	".",
 	"tcsxtce",
+	"tcsxtce-c",
 	"tcsxtce-parse",
 	"tcs-xtce-format",
 	"tcs-xtce-binding",

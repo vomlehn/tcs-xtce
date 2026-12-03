@@ -1,0 +1,35 @@
+[package]
+name = "tcsxtce-c"
+version = "0.8.0"
+edition = "2021"
+description = """\
+    Operational code: the C and C++ interface to tcsxtce, the runtime of \
+    the packet codecs tcs-xtce generates, which C and C++ programs link \
+    as libtcsxtce\
+"""
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/vomlehn/tcs-xtce"
+# It reaches users as a C library and its header, not as a crate.
+publish = false
+
+[lib]
+name = "tcsxtce_c"
+path = "src/lib.rs"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+# The packet runtime, whose functions this crate's give C.
+tcsxtce = { path = "../tcsxtce", version = "=0.8.0" }
+# Functions with C linkage, and the C types they take, without unsafe
+# code: safer_ffi checks at compile time that every type crossing into C
+# has a C layout.
+safer-ffi = { version = "0.1.13", default-features = false }
+
+[features]
+# Has safer_ffi write the C declarations it would give, which `make
+# tcsxtce-h-check` compares with cpp/include/tcsxtce.h.
+headers = ["safer-ffi/headers"]
+
+[[example]]
+name = "ffi_header"
+required-features = ["headers"]

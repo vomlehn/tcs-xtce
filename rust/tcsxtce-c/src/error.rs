@@ -1,0 +1,360 @@
+//! Errors: `xtce_pk_error`, its codes, and the conversion of the Rust
+//! runtime's [`PacketError`] to them.
+
+use core::ffi::c_int;
+use core::fmt::Write;
+
+use safer_ffi::prelude::*;
+use tcsxtce::flat::Text;
+use tcsxtce::packet::PacketError;
+
+/// The name of a field, container or criterion, as C gives one: a
+/// NUL-terminated string constant, or NULL.
+pub type Name = Option<char_p::Ref<'static>>;
+
+/// The field name the bridge gives the Rust runtime in place of C's own,
+/// which it puts back in the errors the Rust runtime gives: a string no
+/// field has.
+pub const FIELD: &str = "\u{0}tcsxtce-c: the C caller's field";
+
+/// The packet decoded or encoded with no error.
+pub const XTCE_PK_OK: c_int = 0;
+/// The packet ends before a field does.
+pub const XTCE_PK_TRUNCATED: c_int = 1;
+/// A field is placed before the start of the packet.
+pub const XTCE_PK_BAD_POSITION: c_int = 2;
+/// No container derived from one matches.
+pub const XTCE_PK_NO_MATCH: c_int = 3;
+/// A restriction criterion isn't met.
+pub const XTCE_PK_MISMATCH: c_int = 4;
+/// A value is outside its range or encoding.
+pub const XTCE_PK_OUT_OF_RANGE: c_int = 5;
+/// A string is invalid.
+pub const XTCE_PK_INVALID_STRING: c_int = 6;
+/// A string or binary value is too long for its encoding.
+pub const XTCE_PK_TOO_LONG: c_int = 7;
+/// A value is outside its calibration range.
+pub const XTCE_PK_CALIBRATION: c_int = 8;
+/// A calibrator can't be inverted.
+pub const XTCE_PK_NOT_INVERTIBLE: c_int = 9;
+/// A value its include condition needs is missing.
+pub const XTCE_PK_MISSING: c_int = 10;
+/// A size or count is invalid.
+pub const XTCE_PK_BAD_SIZE: c_int = 11;
+/// A length field doesn't match the packet.
+pub const XTCE_PK_BAD_LENGTH: c_int = 12;
+/// The bits of a field are no value of its encoding.
+pub const XTCE_PK_INVALID_VALUE: c_int = 13;
+/// A checksum doesn't match.
+pub const XTCE_PK_BAD_CHECKSUM: c_int = 14;
+/// No function is registered for a custom algorithm.
+pub const XTCE_PK_NO_ALGORITHM: c_int = 15;
+/// Bits no entry occupies aren't zero.
+pub const XTCE_PK_UNUSED: c_int = 16;
+/// The output buffer is too small.
+pub const XTCE_PK_NO_SPACE: c_int = 17;
+
+/// Why a packet could not be decoded or encoded, as C code lays it out
+/// and reads it.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_pk_error {
+    /// An `XTCE_PK_*` code.
+    pub code: c_int,
+    /// The field or container involved, a string constant, or NULL.
+    pub field: Name,
+    /// The criterion of a Mismatch, a string constant, or NULL.
+    pub detail: Name,
+}
+
+/// Gives the C name of a field name that the Rust runtime chose itself,
+/// rather than taking the C caller's.
+///
+/// # Arguments
+///
+/// * `s` - The Rust runtime's name.
+///
+/// # Returns
+///
+/// The same name as a C string constant, or `None` if it isn't one the
+/// bridge knows.
+fn static_name(s: &str) -> Name {
+    match s {
+        tcsxtce::flat::writer::PACKET => Some(c!("packet")),
+        _ => None,
+    }
+}
+
+/// Gives the C name for a name in an error of the Rust runtime.
+///
+/// # Arguments
+///
+/// * `s` - The name in the error.
+/// * `f` - The C caller's name, which [`FIELD`] stands for.
+///
+/// # Returns
+///
+/// The C name: `f` for [`FIELD`] or a name the bridge doesn't know.
+fn c_name(s: &str, f: Name) -> Name {
+    if s == FIELD {
+        f
+    } else {
+        static_name(s).or(f)
+    }
+}
+
+/// Gives the C code of an error of the Rust runtime, and the names in it.
+///
+/// # Arguments
+///
+/// * `e` - The error.
+///
+/// # Returns
+///
+/// The code, the field or container the error names, and the criterion
+/// of a Mismatch.
+pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
+    match *e {
+        PacketError::Truncated { field } => (XTCE_PK_TRUNCATED, field, None),
+        PacketError::BadPosition { field } => {
+            (XTCE_PK_BAD_POSITION, field, None)
+        }
+        PacketError::NoMatch { container } => {
+            (XTCE_PK_NO_MATCH, container, None)
+        }
+        PacketError::Mismatch {
+            container,
+            criterion,
+        } => (XTCE_PK_MISMATCH, container, Some(criterion)),
+        PacketError::OutOfRange { field } => {
+            (XTCE_PK_OUT_OF_RANGE, field, None)
+        }
+        PacketError::InvalidString { field } => {
+            (XTCE_PK_INVALID_STRING, field, None)
+        }
+        PacketError::TooLong { field } => (XTCE_PK_TOO_LONG, field, None),
+        PacketError::Calibration { field } => {
+            (XTCE_PK_CALIBRATION, field, None)
+        }
+        PacketError::NotInvertible { field } => {
+            (XTCE_PK_NOT_INVERTIBLE, field, None)
+        }
+        // C has no Unset: its fields always hold a value.
+        PacketError::Missing { field } | PacketError::Unset { field } => {
+            (XTCE_PK_MISSING, field, None)
+        }
+        PacketError::BadSize { field } => (XTCE_PK_BAD_SIZE, field, None),
+        PacketError::BadLength { field } => (XTCE_PK_BAD_LENGTH, field, None),
+        PacketError::InvalidValue { field } => {
+            (XTCE_PK_INVALID_VALUE, field, None)
+        }
+        PacketError::BadChecksum { field } => {
+            (XTCE_PK_BAD_CHECKSUM, field, None)
+        }
+        PacketError::NoAlgorithm { name } => (XTCE_PK_NO_ALGORITHM, name, None),
+        PacketError::Unused { field } => (XTCE_PK_UNUSED, field, None),
+        PacketError::NoSpace { field } => (XTCE_PK_NO_SPACE, field, None),
+    }
+}
+
+/// Records an error of the Rust runtime in a C error, if there is one.
+///
+/// # Arguments
+///
+/// * `err` - The C error, or `None` to record nothing.
+/// * `e`   - The error.
+/// * `f`   - The C caller's name for the field, which [`FIELD`] stands
+///           for.
+///
+/// # Returns
+///
+/// The error's code.
+pub fn record(
+    err: Option<&mut xtce_pk_error>,
+    e: &PacketError,
+    f: Name,
+) -> c_int {
+    let (code, field, detail) = parts(e);
+    if let Some(err) = err {
+        err.code = code;
+        err.field = c_name(field, f);
+        err.detail = detail.and_then(|d| c_name(d, None));
+    }
+    code
+}
+
+/// Gives C the status of something that gives nothing back.
+///
+/// # Arguments
+///
+/// * `err`  - Where to record an error, or `None`.
+/// * `done` - What the Rust runtime gave.
+/// * `f`    - The C caller's name for the field, which [`FIELD`] stands
+///            for.
+///
+/// # Returns
+///
+/// 0, or the error's code.
+pub fn status(
+    err: Option<&mut xtce_pk_error>,
+    done: tcsxtce::packet::Result<()>,
+    f: Name,
+) -> c_int {
+    match done {
+        Ok(()) => XTCE_PK_OK,
+        Err(e) => record(err, &e, f),
+    }
+}
+
+/// Gives C what the Rust runtime gave, through an out parameter.
+///
+/// # Arguments
+///
+/// * `err`  - Where to record an error, or `None`.
+/// * `got`  - What the Rust runtime gave.
+/// * `f`    - The C caller's name for the field, which [`FIELD`] stands
+///            for.
+/// * `out`  - Filled in with the value, if there is one.
+///
+/// # Returns
+///
+/// 0, or the error's code.
+pub fn give<T>(
+    err: Option<&mut xtce_pk_error>,
+    got: tcsxtce::packet::Result<T>,
+    f: Name,
+    out: &mut T,
+) -> c_int {
+    match got {
+        Ok(v) => {
+            *out = v;
+            XTCE_PK_OK
+        }
+        Err(e) => record(err, &e, f),
+    }
+}
+
+/// Names an error code as every runtime names it.
+///
+/// # Arguments
+///
+/// * `code` - An `XTCE_PK_*` error code.
+///
+/// # Returns
+///
+/// The kind's name, such as "Truncated", a string constant; "Unknown" if
+/// `code` is not an error code.
+#[ffi_export]
+pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
+    match code {
+        XTCE_PK_OK => c!("Ok"),
+        XTCE_PK_TRUNCATED => c!("Truncated"),
+        XTCE_PK_BAD_POSITION => c!("BadPosition"),
+        XTCE_PK_NO_MATCH => c!("NoMatch"),
+        XTCE_PK_MISMATCH => c!("Mismatch"),
+        XTCE_PK_OUT_OF_RANGE => c!("OutOfRange"),
+        XTCE_PK_INVALID_STRING => c!("InvalidString"),
+        XTCE_PK_TOO_LONG => c!("TooLong"),
+        XTCE_PK_CALIBRATION => c!("Calibration"),
+        XTCE_PK_NOT_INVERTIBLE => c!("NotInvertible"),
+        XTCE_PK_MISSING => c!("Missing"),
+        XTCE_PK_BAD_SIZE => c!("BadSize"),
+        XTCE_PK_BAD_LENGTH => c!("BadLength"),
+        XTCE_PK_INVALID_VALUE => c!("InvalidValue"),
+        XTCE_PK_BAD_CHECKSUM => c!("BadChecksum"),
+        XTCE_PK_NO_ALGORITHM => c!("NoAlgorithm"),
+        XTCE_PK_UNUSED => c!("Unused"),
+        XTCE_PK_NO_SPACE => c!("NoSpace"),
+        _ => c!("Unknown"),
+    }
+}
+
+/// Makes the Rust runtime's error that a C error describes.
+///
+/// # Arguments
+///
+/// * `e` - The C error.
+///
+/// # Returns
+///
+/// The error, or `None` for `XTCE_PK_OK` or a code that is no error's.
+fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
+    let field = e.field.map_or("", |f| f.to_str());
+    Some(match e.code {
+        XTCE_PK_TRUNCATED => PacketError::Truncated { field },
+        XTCE_PK_BAD_POSITION => PacketError::BadPosition { field },
+        XTCE_PK_NO_MATCH => PacketError::NoMatch { container: field },
+        XTCE_PK_MISMATCH => PacketError::Mismatch {
+            container: field,
+            criterion: e.detail.map_or("", |d| d.to_str()),
+        },
+        XTCE_PK_OUT_OF_RANGE => PacketError::OutOfRange { field },
+        XTCE_PK_INVALID_STRING => PacketError::InvalidString { field },
+        XTCE_PK_TOO_LONG => PacketError::TooLong { field },
+        XTCE_PK_CALIBRATION => PacketError::Calibration { field },
+        XTCE_PK_NOT_INVERTIBLE => PacketError::NotInvertible { field },
+        XTCE_PK_MISSING => PacketError::Missing { field },
+        XTCE_PK_BAD_SIZE => PacketError::BadSize { field },
+        XTCE_PK_BAD_LENGTH => PacketError::BadLength { field },
+        XTCE_PK_INVALID_VALUE => PacketError::InvalidValue { field },
+        XTCE_PK_BAD_CHECKSUM => PacketError::BadChecksum { field },
+        XTCE_PK_NO_ALGORITHM => PacketError::NoAlgorithm { name: field },
+        XTCE_PK_UNUSED => PacketError::Unused { field },
+        XTCE_PK_NO_SPACE => PacketError::NoSpace { field },
+        _ => return None,
+    })
+}
+
+/// Writes an error's message into a buffer, as `snprintf` does.
+///
+/// # Arguments
+///
+/// * `e`   - The error to describe.
+/// * `buf` - Where to write the message, NUL-terminated.
+///
+/// # Returns
+///
+/// The message's length, as `snprintf` returns it: more than the
+/// buffer's size less one if it was cut short.
+#[ffi_export]
+pub fn xtce_pk_error_message(
+    e: &xtce_pk_error,
+    buf: c_slice::Mut<'_, u8>,
+) -> c_int {
+    let mut t = Text::new(buf.as_slice());
+    // Writing to a Text can't fail.
+    let _ = match rust_error(e) {
+        Some(r) => write!(t, "{r}"),
+        None if e.code == XTCE_PK_OK => write!(t, "no error"),
+        None => write!(t, "unknown error {}", e.code),
+    };
+    t.len as c_int
+}
+
+/// Records an error and returns its code, for `return xtce_pk_fail(...)`.
+///
+/// # Arguments
+///
+/// * `e`      - The error to fill in, or NULL to record nothing.
+/// * `code`   - The `XTCE_PK_*` error code.
+/// * `field`  - The field or container involved, a string constant.
+/// * `detail` - The criterion of a Mismatch, a string constant, or NULL.
+///
+/// # Returns
+///
+/// `code`.
+#[ffi_export]
+pub fn xtce_pk_fail(
+    e: Option<&mut xtce_pk_error>,
+    code: c_int,
+    field: Name,
+    detail: Name,
+) -> c_int {
+    if let Some(e) = e {
+        e.code = code;
+        e.field = field;
+        e.detail = detail;
+    }
+    code
+}

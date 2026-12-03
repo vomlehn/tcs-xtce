@@ -1,0 +1,1069 @@
+//! Reading packets: `xtce_pk_reader` and its functions, on
+//! [`tcsxtce::packet::BitReader`].
+
+use core::ffi::c_int;
+
+use safer_ffi::prelude::*;
+use tcsxtce::flat;
+use tcsxtce::packet::{BitReader, ByteOrder, ReaderState, Result};
+
+use crate::checksum::{self, xtce_pk_checksum_spec};
+use crate::error::{give, xtce_pk_error, Name, FIELD};
+
+/// What C passes for `XTCE_PK_NO_TRANSFORM`: a transform that can't.
+pub const NO_TRANSFORM: usize = usize::MAX;
+
+/// Reads big-endian bit fields from `len` bytes at `data`; `pos` is in
+/// bits, and `end` is the furthest bit read.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug)]
+pub struct xtce_pk_reader<'a> {
+    /// The packet's bytes, and how many there are (C's `data` and `len`).
+    pub data: c_slice::Ref<'a, u8>,
+    /// The position, in bits from the start of the packet.
+    pub pos: usize,
+    /// The furthest bit read.
+    pub end: usize,
+    /// Where the reader records errors, or NULL.
+    pub err: Option<&'a mut xtce_pk_error>,
+    /// Whether strings and binary data are read least significant bit
+    /// first.
+    pub lsb: bool,
+    /// Whether bits no entry occupies must be zero.
+    pub check_unused: bool,
+}
+
+/// A FromBinaryTransformAlgorithm that makes bytes: puts what it makes of
+/// the first of the `n` bytes at `in` into the `cap` bytes at `out`, sets
+/// `*consumed` to how many it took, and returns how many bytes it made, or
+/// `XTCE_PK_NO_TRANSFORM` if it can't.
+pub type xtce_pk_binary_from_fn = Option<
+    extern "C" fn(*const u8, usize, *mut usize, *mut u8, usize) -> usize,
+>;
+
+/// A FromBinaryTransformAlgorithm that makes a time: sets `*consumed` to
+/// how many of the `n` bytes at `in` it took and `*s` to the time, in
+/// seconds, and returns true, or false if it can't.
+pub type xtce_pk_time_from_fn =
+    Option<extern "C" fn(*const u8, usize, *mut usize, *mut f64) -> bool>;
+
+impl<'a> xtce_pk_reader<'a> {
+    /// Runs a function of the Rust reader on this one, keeping where it
+    /// leaves the reader, and records its error.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`  - The C caller's name for the field.
+    /// * `op` - What to do with the Rust reader.
+    ///
+    /// # Returns
+    ///
+    /// What `op` gave.
+    ///
+    /// # Errors
+    ///
+    /// The code of the error `op` gave, which is recorded.
+    pub(crate) fn with<T>(
+        &mut self,
+        f: Name,
+        op: impl FnOnce(&mut BitReader<'a>) -> Result<T>,
+    ) -> core::result::Result<T, c_int> {
+        let mut r = BitReader::resume(
+            self.data.as_slice(),
+            ReaderState {
+                pos: self.pos,
+                end: self.end,
+                lsb: self.lsb,
+                check_unused: self.check_unused,
+            },
+        );
+        let got = op(&mut r);
+        let state = r.state();
+        self.pos = state.pos;
+        self.end = state.end;
+        self.data = r.data().into();
+        got.map_err(|e| crate::error::record(self.err.as_deref_mut(), &e, f))
+    }
+
+    /// Runs a function of the Rust reader that gives nothing back.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`  - The C caller's name for the field.
+    /// * `op` - What to do with the Rust reader.
+    ///
+    /// # Returns
+    ///
+    /// 0, or the error's code.
+    fn run(
+        &mut self,
+        f: Name,
+        op: impl FnOnce(&mut BitReader<'a>) -> Result<()>,
+    ) -> c_int {
+        self.with(f, op).err().unwrap_or(0)
+    }
+
+    /// Runs a function of the Rust reader that gives a value back.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`   - The C caller's name for the field.
+    /// * `out` - Filled in with the value.
+    /// * `op`  - What to do with the Rust reader.
+    ///
+    /// # Returns
+    ///
+    /// 0, or the error's code.
+    fn get<T>(
+        &mut self,
+        f: Name,
+        out: &mut T,
+        op: impl FnOnce(&mut BitReader<'a>) -> Result<T>,
+    ) -> c_int {
+        match self.with(f, op) {
+            Ok(v) => {
+                *out = v;
+                0
+            }
+            Err(code) => code,
+        }
+    }
+}
+
+/// Makes a reader of a packet, positioned at its first bit.
+///
+/// # Arguments
+///
+/// * `data` - The packet's bytes, which must outlive the reader.
+/// * `err`  - Where the reader records errors, or NULL.
+///
+/// # Returns
+///
+/// The reader.
+#[ffi_export]
+pub fn xtce_pk_reader_init<'a>(
+    data: c_slice::Ref<'a, u8>,
+    err: Option<&'a mut xtce_pk_error>,
+) -> xtce_pk_reader<'a> {
+    xtce_pk_reader {
+        data,
+        pos: 0,
+        end: 0,
+        err,
+        lsb: false,
+        check_unused: false,
+    }
+}
+
+/// Notes that the reader has moved, making its position the furthest
+/// bit read if it is past it.
+///
+/// # Arguments
+///
+/// * `r` - The reader.
+#[ffi_export]
+pub fn xtce_pk_read_moved<'a>(r: &'a mut xtce_pk_reader<'a>) {
+    let _ = r.with(None, |_| Ok(()));
+    r.end = r.end.max(r.pos);
+}
+
+/// Checks the bits no entry occupies when `check`: padding, gaps that
+/// locations leave, and the bits after the last entry in its byte must be
+/// zero.
+///
+/// # Arguments
+///
+/// * `r`     - The reader.
+/// * `check` - Whether to check them.
+#[ffi_export]
+pub fn xtce_pk_read_set_check_unused<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    check: bool,
+) {
+    r.check_unused = check;
+}
+
+/// Checks that bits no entry occupies are zero, when asked to.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `from` - The first of them, in bits.
+/// * `to`   - The bit after the last of them.
+/// * `f`    - What they are before, for the error.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_UNUSED` if one is not zero.
+#[ffi_export]
+pub fn xtce_pk_read_unused<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    from: usize,
+    to: usize,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.unused(from, to, FIELD))
+}
+
+/// Moves to `offset` bits from `start`.  Bits skipped over count as part
+/// of the packet.
+///
+/// # Arguments
+///
+/// * `r`      - The reader.
+/// * `start`  - The bit position the offset is from.
+/// * `offset` - The offset in bits, which may be negative.
+/// * `f`      - The entry being located, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_BAD_POSITION` or `XTCE_PK_UNUSED`.
+#[ffi_export]
+pub fn xtce_pk_read_seek<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    start: usize,
+    offset: i64,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.seek(start, offset, FIELD))
+}
+
+/// Moves `offset` bits from the position.
+///
+/// # Arguments
+///
+/// * `r`      - The reader.
+/// * `offset` - The offset in bits, which may be negative.
+/// * `f`      - The entry being located, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_BAD_POSITION` or `XTCE_PK_UNUSED`.
+#[ffi_export]
+pub fn xtce_pk_read_skip<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    offset: i64,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.skip(offset, FIELD))
+}
+
+/// Moves to `offset` bits from `start`, but not back past the position.
+///
+/// # Arguments
+///
+/// * `r`      - The reader.
+/// * `start`  - The bit position the offset is from.
+/// * `offset` - The offset in bits, which may be negative.
+/// * `f`      - The entry being located, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_BAD_POSITION` or `XTCE_PK_UNUSED`.
+#[ffi_export]
+pub fn xtce_pk_read_seek_ahead<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    start: usize,
+    offset: i64,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.seek_ahead(start, offset, FIELD))
+}
+
+/// Moves to `back` bits before the end of the packet, which must not be
+/// before the position.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `back` - How many bits before the end of the packet to move to.
+/// * `f`    - The entry being located, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_BAD_POSITION` or `XTCE_PK_UNUSED`.
+#[ffi_export]
+pub fn xtce_pk_read_seek_end<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    back: usize,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.seek_end(back, FIELD))
+}
+
+/// Checks that the packet has `bits` bits left after the position.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `bits` - The bits about to be read.
+/// * `f`    - The field, for the error.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_TRUNCATED`.
+#[ffi_export]
+pub fn xtce_pk_read_need<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: usize,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.need(bits, FIELD))
+}
+
+/// Reads an unsigned big-endian field at the position.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `bits` - The field's size in bits, 1 to 64.
+/// * `f`    - The field, for the error.
+/// * `out`  - Filled in with the field's value.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
+#[ffi_export]
+pub fn xtce_pk_read_bits<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: u32,
+    f: Name,
+    out: &mut u64,
+) -> c_int {
+    r.get(f, out, |b| b.uint(bits, FIELD))
+}
+
+/// Reads an unsigned field, its bytes swapped when `le`.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `bits` - The field's size in bits, 1 to 64.
+/// * `le`   - Whether the field is little endian.
+/// * `f`    - The field, for the error.
+/// * `out`  - Filled in with the field's value.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
+#[ffi_export]
+pub fn xtce_pk_read_uint<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: u32,
+    le: bool,
+    f: Name,
+    out: &mut u64,
+) -> c_int {
+    let got = r.with(f, |b| b.uint(bits, FIELD));
+    match got {
+        Ok(v) => {
+            *out = if le { flat::swap_bytes(v, bits) } else { v };
+            0
+        }
+        Err(code) => code,
+    }
+}
+
+/// ORs `v` << `shift` into a 128-bit value; bits shifted past bit 127
+/// are lost.
+///
+/// # Arguments
+///
+/// * `hi`    - The value's high 64 bits, updated.
+/// * `lo`    - The value's low 64 bits, updated.
+/// * `v`     - The bits to OR in.
+/// * `shift` - How far to shift them left; 128 or more ORs nothing.
+#[ffi_export]
+pub fn xtce_pk_or128(hi: &mut u64, lo: &mut u64, v: u64, shift: u32) {
+    let x = flat::or128((u128::from(*hi) << 64) | u128::from(*lo), v, shift);
+    *hi = (x >> 64) as u64;
+    *lo = x as u64;
+}
+
+/// Shifts a 128-bit value right.
+///
+/// # Arguments
+///
+/// * `hi`    - The value's high 64 bits.
+/// * `lo`    - The value's low 64 bits.
+/// * `shift` - How far to shift it right, in bits.
+///
+/// # Returns
+///
+/// The low 64 bits of the shifted value.
+#[ffi_export]
+pub fn xtce_pk_shr128(hi: u64, lo: u64, shift: u32) -> u64 {
+    flat::shr128((u128::from(hi) << 64) | u128::from(lo), shift)
+}
+
+/// Reads an unsigned field of up to 128 bits in any bit and byte order.
+///
+/// # Arguments
+///
+/// * `r`     - The reader.
+/// * `bits`  - The field's size in bits, 1 to 128.
+/// * `lsb`   - Whether each group's first bit is its least significant.
+/// * `order` - `XTCE_PK_BIG`, `XTCE_PK_LITTLE` or `XTCE_PK_LIST`.
+/// * `list`  - For `XTCE_PK_LIST`, each group's significance in bytes.
+/// * `f`     - The field, for the error.
+/// * `hi`    - Filled in with the value's high 64 bits.
+/// * `lo`    - Filled in with the value's low 64 bits.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
+#[allow(clippy::too_many_arguments)]
+#[ffi_export]
+pub fn xtce_pk_read_ordered<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: u32,
+    lsb: bool,
+    order: c_int,
+    list: c_slice::Ref<'_, u8>,
+    f: Name,
+    hi: &mut u64,
+    lo: &mut u64,
+) -> c_int {
+    let order = flat::byte_order(order, list.as_slice());
+    match r.with(f, |b| b.uint_bits(bits, lsb, order, FIELD)) {
+        Ok(v) => {
+            *hi = (v >> 64) as u64;
+            *lo = v as u64;
+            0
+        }
+        Err(code) => code,
+    }
+}
+
+/// Reads an unsigned field of at most 64 bits in any bit and byte order.
+///
+/// # Arguments
+///
+/// * `r`     - The reader.
+/// * `bits`  - The field's size in bits, 1 to 64.
+/// * `lsb`   - Whether each group's first bit is its least significant.
+/// * `order` - `XTCE_PK_BIG`, `XTCE_PK_LITTLE` or `XTCE_PK_LIST`.
+/// * `list`  - For `XTCE_PK_LIST`, each group's significance in bytes.
+/// * `f`     - The field, for the error.
+/// * `out`   - Filled in with the value.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
+#[ffi_export]
+pub fn xtce_pk_read_ordered64<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: u32,
+    lsb: bool,
+    order: c_int,
+    list: c_slice::Ref<'_, u8>,
+    f: Name,
+    out: &mut u64,
+) -> c_int {
+    let order = flat::byte_order(order, list.as_slice());
+    r.get(f, out, |b| Ok(b.uint_bits(bits, lsb, order, FIELD)? as u64))
+}
+
+/// Reverses the bytes of a value of `bits` bits, padded to whole bytes.
+///
+/// # Arguments
+///
+/// * `v`    - The value, in the low 8 * ceil(bits / 8) bits.
+/// * `bits` - Its size in bits, 1 to 64.
+///
+/// # Returns
+///
+/// The value with those bytes in the other order.
+#[ffi_export]
+pub fn xtce_pk_swap_padded(v: u64, bits: u32) -> u64 {
+    flat::swap_bytes_padded(v, bits)
+}
+
+/// Reverses the order of the whole bytes of a field.
+///
+/// # Arguments
+///
+/// * `v`    - The field's value, in its low `bits` bits.
+/// * `bits` - The field's size in bits, a multiple of 8 up to 64.
+///
+/// # Returns
+///
+/// `v` with its low `bits` / 8 bytes in reverse order.
+#[ffi_export]
+pub fn xtce_pk_swap_bytes(v: u64, bits: u32) -> u64 {
+    flat::swap_bytes(v, bits)
+}
+
+/// Gives a mask of the low `bits` bits.
+///
+/// # Arguments
+///
+/// * `bits` - How many low bits to set; 64 or more sets them all.
+///
+/// # Returns
+///
+/// The mask.
+#[ffi_export]
+pub fn xtce_pk_mask(bits: u32) -> u64 {
+    flat::mask(bits)
+}
+
+/// Finds the bit position `offset` bits from `base`.
+///
+/// # Arguments
+///
+/// * `base`   - The bit position the offset is from.
+/// * `offset` - The offset in bits, which may be negative.
+/// * `f`      - The field placed there, for the error.
+/// * `err`    - The error to fill in, or NULL.
+/// * `out`    - Filled in with the position on success.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_BAD_POSITION` if the position is before the start of
+/// the packet.
+#[ffi_export]
+pub fn xtce_pk_position(
+    base: usize,
+    offset: i64,
+    f: Name,
+    err: Option<&mut xtce_pk_error>,
+    out: &mut usize,
+) -> c_int {
+    give(err, flat::position(base, offset, FIELD), f, out)
+}
+
+/// Reads a little-endian field as Yamcs lays one out.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `bits` - The field's size in bits, 1 to 64.
+/// * `f`    - The field, for the error.
+/// * `out`  - Filled in with the value.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
+#[ffi_export]
+pub fn xtce_pk_read_yamcs<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: u32,
+    f: Name,
+    out: &mut u64,
+) -> c_int {
+    r.get(f, out, |b| b.uint_yamcs(bits, FIELD))
+}
+
+/// Reads a little-endian field as space_packet_parser reads one.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `bits` - The field's size in bits, 1 to 64.
+/// * `f`    - The field, for the error.
+/// * `out`  - Filled in with the value.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
+#[ffi_export]
+pub fn xtce_pk_read_spp<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: u32,
+    f: Name,
+    out: &mut u64,
+) -> c_int {
+    r.get(f, out, |b| b.uint_spp(bits, FIELD))
+}
+
+/// Gives the end of the packet in bits: the end of the last byte read.
+///
+/// # Arguments
+///
+/// * `r` - The reader.
+///
+/// # Returns
+///
+/// The end.
+#[ffi_export]
+pub fn xtce_pk_read_packet_end<'a>(r: &'a xtce_pk_reader<'a>) -> usize {
+    r.end.div_ceil(8) * 8
+}
+
+/// Skips padding, which must be in the packet.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `bits` - How many bits of padding to skip.
+/// * `f`    - The padding's entry, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_TRUNCATED` or `XTCE_PK_UNUSED`.
+#[ffi_export]
+pub fn xtce_pk_read_pad<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: usize,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.pad(bits, FIELD))
+}
+
+/// Finds the next `raw` whole bytes (the rest of the packet unless
+/// `has_raw`), which must start on a byte boundary, without reading them.
+///
+/// # Arguments
+///
+/// * `r`       - The reader.
+/// * `has_raw` - Whether `raw` gives the number of bytes.
+/// * `raw`     - The number of bytes when `has_raw`.
+/// * `f`       - The field, for the error.
+/// * `out`     - Filled in with where the bytes start in the packet.
+/// * `n`       - Filled in with how many bytes there are.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_BAD_POSITION` or `XTCE_PK_TRUNCATED`.
+#[ffi_export]
+pub fn xtce_pk_read_offer<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    has_raw: bool,
+    raw: usize,
+    f: Name,
+    out: &mut *const u8,
+    n: &mut usize,
+) -> c_int {
+    match r.with(f, |b| b.offer(has_raw.then_some(raw), FIELD)) {
+        Ok(bytes) => {
+            *out = bytes.as_ptr();
+            *n = bytes.len();
+            0
+        }
+        Err(code) => code,
+    }
+}
+
+/// Moves past the bytes a transform took of those `xtce_pk_read_offer`
+/// gave.
+///
+/// # Arguments
+///
+/// * `r`       - The reader.
+/// * `k`       - How many bytes the transform took.
+/// * `n`       - How many bytes `xtce_pk_read_offer` gave.
+/// * `has_raw` - Whether the field's size is given.
+/// * `raw`     - The field's size in bytes when `has_raw`.
+/// * `f`       - The field, for the error.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_BAD_SIZE`.
+#[ffi_export]
+pub fn xtce_pk_read_took<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    k: usize,
+    n: usize,
+    has_raw: bool,
+    raw: usize,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.took(k, n, has_raw.then_some(raw), FIELD))
+}
+
+/// Reads data that a transform decodes.
+///
+/// # Arguments
+///
+/// * `r`       - The reader.
+/// * `fn_`     - The transform, or NULL when the document gives only the
+///               other direction.
+/// * `has_raw` - Whether `raw` gives the encoded size.
+/// * `raw`     - The encoded size in bytes when `has_raw`.
+/// * `out`     - Where the transform puts the bytes it makes.
+/// * `f`       - The field, for the error.
+/// * `len`     - Filled in with how many bytes the transform made.
+///
+/// # Returns
+///
+/// 0, or an `XTCE_PK_*` error code.
+#[ffi_export]
+pub fn xtce_pk_read_binary_from<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    fn_: xtce_pk_binary_from_fn,
+    has_raw: bool,
+    raw: usize,
+    out: c_slice::Mut<'_, u8>,
+    f: Name,
+    len: &mut usize,
+) -> c_int {
+    let t = fn_.map(|t| {
+        move |data: &[u8], out: &mut [u8]| {
+            let mut k = 0;
+            let m = t(
+                data.as_ptr(),
+                data.len(),
+                &mut k as *mut usize,
+                out.as_mut_ptr(),
+                out.len(),
+            );
+            (m != NO_TRANSFORM).then_some((k, m))
+        }
+    });
+    let out = out.as_slice();
+    r.get(f, len, |b| {
+        b.binary_from_with(t, has_raw.then_some(raw), out, FIELD)
+    })
+}
+
+/// Reads a time that a transform decodes.
+///
+/// # Arguments
+///
+/// * `r`       - The reader.
+/// * `fn_`     - The transform, or NULL when the document gives only the
+///               other direction.
+/// * `has_raw` - Whether `raw` gives the encoded size.
+/// * `raw`     - The encoded size in bytes when `has_raw`.
+/// * `f`       - The field, for the error.
+/// * `s`       - Filled in with the time, in seconds.
+///
+/// # Returns
+///
+/// 0, or an `XTCE_PK_*` error code.
+#[ffi_export]
+pub fn xtce_pk_read_time_from<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    fn_: xtce_pk_time_from_fn,
+    has_raw: bool,
+    raw: usize,
+    f: Name,
+    s: &mut f64,
+) -> c_int {
+    let t = fn_.map(|t| {
+        move |data: &[u8]| {
+            let (mut k, mut s) = (0, 0.0);
+            let done = t(
+                data.as_ptr(),
+                data.len(),
+                &mut k as *mut usize,
+                &mut s as *mut f64,
+            );
+            done.then_some((k, s))
+        }
+    });
+    r.get(f, s, |b| b.time_from_with(t, has_raw.then_some(raw), FIELD))
+}
+
+/// Finds where the container that a length field measures ends.
+///
+/// # Arguments
+///
+/// * `r`      - The reader, just past the length field.
+/// * `v`      - The length field's value.
+/// * `adjust` - What to subtract from `v` to get the bytes after the field.
+/// * `f`      - The length field, for the error.
+/// * `end`    - Filled in with the end, in bytes from the packet's start.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_BAD_LENGTH`.
+#[ffi_export]
+pub fn xtce_pk_read_span_end<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    v: u64,
+    adjust: i64,
+    f: Name,
+    end: &mut i64,
+) -> c_int {
+    r.get(f, end, |b| flat::span_end(b, v, adjust, FIELD))
+}
+
+/// Fails unless the container that `f` measures ends at byte `end`, here.
+///
+/// # Arguments
+///
+/// * `r`   - The reader.
+/// * `end` - Where the container ends, in bytes.
+/// * `f`   - The length field, for the error.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_BAD_LENGTH`.
+#[ffi_export]
+pub fn xtce_pk_read_check_span<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    end: i64,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.check_span(i128::from(end), FIELD))
+}
+
+/// Ends the packet where the packet length field `f` says.
+///
+/// # Arguments
+///
+/// * `r`      - The reader, just past the length field.
+/// * `v`      - The length field's value.
+/// * `adjust` - What to subtract from `v` to get the bytes after the field.
+/// * `f`      - The length field, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_BAD_LENGTH` or `XTCE_PK_TRUNCATED`.
+#[ffi_export]
+pub fn xtce_pk_read_limit<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    v: u64,
+    adjust: i64,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.limit(v, adjust, FIELD))
+}
+
+/// Gives the bytes of the packet read so far.
+///
+/// # Arguments
+///
+/// * `r` - The reader.
+///
+/// # Returns
+///
+/// The bytes, up to the furthest bit read.
+#[ffi_export]
+pub fn xtce_pk_read_used<'a>(r: &'a xtce_pk_reader<'a>) -> usize {
+    r.end.div_ceil(8)
+}
+
+/// Gives the bytes of the packet read so far after checking, when asked
+/// to, that the bits after the last entry in its byte are zero.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `f`    - The packet, for the error.
+/// * `used` - Filled in with the bytes.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_UNUSED`.
+#[ffi_export]
+pub fn xtce_pk_read_used_checked<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    f: Name,
+    used: &mut usize,
+) -> c_int {
+    r.get(f, used, |b| b.used_checked(FIELD))
+}
+
+/// Checks that the packet's entries reach the end that the packet length
+/// field `f` gave.
+///
+/// # Arguments
+///
+/// * `r` - The reader.
+/// * `f` - The length field, for the error.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_BAD_LENGTH`.
+#[ffi_export]
+pub fn xtce_pk_read_finish<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.finish(FIELD))
+}
+
+/// Finds the bytes from the position to `tail` bits before the end of the
+/// packet.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `max`  - The most bytes the field may have.
+/// * `tail` - The size in bits of the entries after the field.
+/// * `f`    - The field, for the error.
+/// * `out`  - Filled in with the field's size in bytes.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_BAD_SIZE`.
+#[ffi_export]
+pub fn xtce_pk_read_rest<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    max: usize,
+    tail: usize,
+    f: Name,
+    out: &mut usize,
+) -> c_int {
+    r.get(f, out, |b| b.rest_bytes(max, tail, FIELD))
+}
+
+/// Finds the size of the CCSDS packet that starts here, from its packet
+/// length field.  The reader does not move.
+///
+/// # Arguments
+///
+/// * `r`   - The reader, at the embedded packet's first bit.
+/// * `max` - The most bytes the embedded packet may have.
+/// * `f`   - The field holding the packet, for the error.
+/// * `out` - Filled in with the embedded packet's size in bytes.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_TRUNCATED`, `XTCE_PK_UNUSED` or `XTCE_PK_TOO_LONG`.
+#[ffi_export]
+pub fn xtce_pk_read_embedded<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    max: usize,
+    f: Name,
+    out: &mut usize,
+) -> c_int {
+    r.get(f, out, |b| b.embedded_bytes(max, FIELD))
+}
+
+/// Reads strings and binary data, and their size tags, least significant
+/// bit first when `lsb`.
+///
+/// # Arguments
+///
+/// * `r`   - The reader.
+/// * `lsb` - Whether to.
+#[ffi_export]
+pub fn xtce_pk_read_set_lsb<'a>(r: &'a mut xtce_pk_reader<'a>, lsb: bool) {
+    r.lsb = lsb;
+}
+
+/// Reads a string's size tag in the reader's bit order.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `bits` - The tag's size in bits, 1 to 64.
+/// * `f`    - The string, for the error.
+/// * `out`  - Filled in with the tag's value.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
+#[ffi_export]
+pub fn xtce_pk_read_tag<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: u32,
+    f: Name,
+    out: &mut u64,
+) -> c_int {
+    r.get(f, out, |b| b.tag(bits, FIELD))
+}
+
+/// Reads bytes of a string or binary data in the reader's bit order.
+///
+/// # Arguments
+///
+/// * `r`   - The reader.
+/// * `f`   - The field, for the error.
+/// * `out` - Filled in with as many bytes as it holds.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
+#[ffi_export]
+pub fn xtce_pk_read_bytes<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    f: Name,
+    out: c_slice::Mut<'_, u8>,
+) -> c_int {
+    let out = out.as_slice();
+    r.run(f, |b| b.bytes_to(out, FIELD))
+}
+
+/// Puts a value's encoding, which its segments gathered into one integer,
+/// at the start of 8 bytes, first bit first.
+///
+/// # Arguments
+///
+/// * `b`     - Filled in with 8 bytes; it has 8.
+/// * `raw`   - The encoding, its last bit least significant.
+/// * `total` - The encoding's size in bits, 1 to 64.
+#[ffi_export]
+pub fn xtce_pk_segment_bytes(b: c_slice::Mut<'_, u8>, raw: u64, total: u32) {
+    b.as_slice()[..8].copy_from_slice(&flat::segment_bytes(raw, total));
+}
+
+/// Gets the encoding at the start of 8 bytes, as `xtce_pk_segment_bytes`
+/// puts it there.
+///
+/// # Arguments
+///
+/// * `b`     - The 8 bytes holding the encoding.
+/// * `total` - The encoding's size in bits, 1 to 64.
+///
+/// # Returns
+///
+/// The encoding, its last bit least significant.
+#[ffi_export]
+pub fn xtce_pk_segment_bits(b: c_slice::Ref<'_, u8>, total: u32) -> u64 {
+    let mut bytes = [0u8; 8];
+    bytes.copy_from_slice(&b.as_slice()[..8]);
+    flat::segment_bits(bytes, total)
+}
+
+/// Computes the checksum `spec` of bits of the packet read.
+///
+/// # Arguments
+///
+/// * `r`     - The reader.
+/// * `spec`  - The algorithm and its parameters.
+/// * `start` - The first bit the checksum covers.
+/// * `end`   - The bit past the last it covers.
+/// * `f`     - The checksum field, for the error.
+/// * `out`   - Filled in with the checksum.
+///
+/// # Returns
+///
+/// 0, or an error from `xtce_pk_checksum`.
+#[ffi_export]
+pub fn xtce_pk_read_checksum<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    spec: &xtce_pk_checksum_spec,
+    start: usize,
+    end: usize,
+    f: Name,
+    out: &mut u64,
+) -> c_int {
+    let got = checksum::compute(spec, r.data.as_slice(), start, end);
+    checksum::answer(spec, got, f, r.err.as_deref_mut(), out)
+}
+
+/// Reads an unsigned field of more than 64 bits.
+///
+/// # Arguments
+///
+/// * `r`     - The reader.
+/// * `bits`  - The field's size in bits, at most 8 times `out`'s size.
+/// * `lsb`   - Whether each group's first bit is its least significant.
+/// * `order` - `XTCE_PK_BIG`, `XTCE_PK_LITTLE` or `XTCE_PK_LIST`.
+/// * `list`  - For `XTCE_PK_LIST`, each group's significance in bytes.
+/// * `f`     - The field, for the error.
+/// * `out`   - Filled in with the field, least significant byte first.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
+#[ffi_export]
+pub fn xtce_pk_read_wide<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: u32,
+    lsb: bool,
+    order: c_int,
+    list: c_slice::Ref<'_, u8>,
+    f: Name,
+    out: c_slice::Mut<'_, u8>,
+) -> c_int {
+    let order: ByteOrder<'_> = flat::byte_order(order, list.as_slice());
+    let out = out.as_slice();
+    r.run(f, |b| b.wide_into(bits, lsb, order, FIELD, out))
+}

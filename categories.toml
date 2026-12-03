@@ -11,8 +11,10 @@
 # aboard and in the MOC.
 operational = [
 	"rust/tcsxtce",
+	"rust/tcsxtce-c",
 	"rust/tcsxtce-parse",
 	"python/tcsxtce",
+	"cpp/include/tcsxtce.h",
 	"cpp/include/tcsxtce-*",
 	"ccsds",
 ]
