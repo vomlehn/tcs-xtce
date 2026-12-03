@@ -31,9 +31,9 @@ Filters = [
 	# The licence texts are shipped with the documents and again in each
 	# Python package's metadata, where pip puts them.
 	' files-duplicate /opt/tcs/share/doc/tcs-?xtce/LICENSE-[A-Z]+ ',
-	# The Python packages, tcs_xtce, tcsxtce and tcsccsds, each have the
-	# INSTALLER and WHEEL files pip writes, which say the same thing.
-	' files-duplicate \S+/(tcs_xtce|tcsxtce|tcsccsds)-[^/]+\.dist-info/(INSTALLER|WHEEL) ',
+	# The Python packages, tcsxtce_parse, tcsxtce and tcsccsds, each have
+	# the INSTALLER and WHEEL files pip writes, which say the same thing.
+	' files-duplicate \S+/(tcsxtce(_parse)?|tcsccsds)-[^/]+\.dist-info/(INSTALLER|WHEEL) ',
 	# An example script finds python3 on the path of whoever runs it, so
 	# that it runs as well in a virtual environment as with the system's.
 	' env-script-interpreter /opt/tcs/share/examples/tcs-xtce/',

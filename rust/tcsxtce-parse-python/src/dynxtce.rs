@@ -1,8 +1,8 @@
-//! `tcs_xtce._native.dynxtce`: the run-time codec, tcs-dynxtce, for
-//! Python, which `tcs_xtce.dynxtce` gives. A thin layer that does nothing
-//! the Rust codec doesn't: values pass as Python's own, the functions a
-//! mission's algorithms need are any Python callable, and failures are
-//! raised.
+//! `tcsxtce_parse._native.dynxtce`: the run-time codec,
+//! `tcsxtce_parse::dynxtce`, for Python, which `tcsxtce_parse.dynxtce`
+//! gives. A thin layer that does nothing the Rust codec doesn't: values
+//! pass as Python's own, the functions a mission's algorithms need are any
+//! Python callable, and failures are raised.
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -129,7 +129,7 @@ fn lookup_error(e: xd::LookupError) -> PyErr {
 }
 
 /// A SpaceSystem of a mission.
-#[pyclass(frozen, eq, hash, module = "tcs_xtce.dynxtce")]
+#[pyclass(frozen, eq, hash, module = "tcsxtce_parse.dynxtce")]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Space {
     /// The mission's number.
@@ -139,7 +139,7 @@ pub struct Space {
 }
 
 /// A container or meta-command of a mission.
-#[pyclass(frozen, eq, hash, module = "tcs_xtce.dynxtce")]
+#[pyclass(frozen, eq, hash, module = "tcsxtce_parse.dynxtce")]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Node {
     /// The mission's number.
@@ -149,7 +149,7 @@ pub struct Node {
 }
 
 /// One scalar value of a mission.
-#[pyclass(frozen, eq, hash, module = "tcs_xtce.dynxtce")]
+#[pyclass(frozen, eq, hash, module = "tcsxtce_parse.dynxtce")]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Slot {
     /// The mission's number.
@@ -159,7 +159,7 @@ pub struct Slot {
 }
 
 /// A type of a mission: one of the types its slots have.
-#[pyclass(frozen, eq, hash, module = "tcs_xtce.dynxtce")]
+#[pyclass(frozen, eq, hash, module = "tcsxtce_parse.dynxtce")]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Type {
     /// The mission's number.
@@ -214,7 +214,7 @@ fn py_slot(h: xd::SlotId) -> Slot {
 const FOREIGN: &str = "a handle of another mission";
 
 /// A mission, read and resolved, and what it is asked.
-#[pyclass(module = "tcs_xtce.dynxtce")]
+#[pyclass(module = "tcsxtce_parse.dynxtce")]
 pub struct Mission {
     /// The mission.
     m: xd::Mission,
@@ -504,7 +504,7 @@ fn to_py(py: Python<'_>, d: Datum<'_>) -> PyResult<Py<PyAny>> {
 }
 
 /// The current value of every slot of a mission.
-#[pyclass(module = "tcs_xtce.dynxtce")]
+#[pyclass(module = "tcsxtce_parse.dynxtce")]
 pub struct Store {
     /// The store.
     s: xd::Store,
@@ -515,21 +515,21 @@ pub struct Store {
 }
 
 /// A packet decoded and not yet committed.
-#[pyclass(module = "tcs_xtce.dynxtce")]
+#[pyclass(module = "tcsxtce_parse.dynxtce")]
 pub struct Scratch {
     /// The scratch.
     s: xd::Scratch,
 }
 
 /// The alarm state that change ranges and minimum violations count.
-#[pyclass(module = "tcs_xtce.dynxtce")]
+#[pyclass(module = "tcsxtce_parse.dynxtce")]
 pub struct Monitor {
     /// The monitor.
     m: xd::Monitor,
 }
 
 /// A stream's frame synchronizer, which keeps its mission alive.
-#[pyclass(module = "tcs_xtce.dynxtce")]
+#[pyclass(module = "tcsxtce_parse.dynxtce")]
 pub struct Deframer {
     /// The synchronizer, which borrows the mission below.
     d: Option<xd::Deframer<'static>>,
@@ -1222,7 +1222,7 @@ impl Mission {
     }
 
     /// Supplies the function for one of the mission's algorithms. It is
-    /// called with Python values, as `tcs_xtce.dynxtce` describes; an
+    /// called with Python values, as `tcsxtce_parse.dynxtce` describes; an
     /// exception it raises is raised from the call of the codec that
     /// called it.
     ///
@@ -1789,7 +1789,7 @@ impl Store {
     }
 }
 
-/// Makes the module `tcs_xtce._native.dynxtce`.
+/// Makes the module `tcsxtce_parse._native.dynxtce`.
 ///
 /// # Arguments
 ///

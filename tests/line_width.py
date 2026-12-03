@@ -19,8 +19,9 @@ SOURCE = {".py", ".rs", ".c", ".h", ".cpp", ".hpp", ".sh"}
 
 # Generated code, which git doesn't keep; see .gitignore.
 GENERATED = ["rust/tcsxtce-parse/src/generated.rs",
+             "rust/tcsxtce-parse-python/src/generated.rs",
              "cpp/include/tcs-xtce-generated.hpp", "cpp/src/generated.cpp",
-             "python/tcs_xtce/generated.py", "rust/tests/mission/demo*.rs",
+             "python/tcsxtce_parse/generated.py", "rust/tests/mission/demo*.rs",
              "cpp/tests/mission/demo*.h", "python/tests/mission/demo*.py",
              "examples/*/rust/src/*.rs", "examples/*/c/*.h",
              "examples/*/cxx/*.h", "examples/*/python/*.py"]

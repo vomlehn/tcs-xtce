@@ -1,7 +1,7 @@
 //! Writes the Python binding's dataclasses and enumerations.
 //!
-//! The tcs-xtce crate reads and writes the XML, through the extension
-//! module `tcs_xtce._native`; this module only defines the classes the
+//! The tcsxtce-parse crate reads and writes the XML, through the extension
+//! module `tcsxtce_parse._native`; this module only defines the classes the
 //! objects it reads are of (see [`crate::emit_pyo3`]).
 
 use std::collections::{HashMap, HashSet};

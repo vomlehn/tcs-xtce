@@ -1,13 +1,13 @@
 [package]
-name = "tcs-xtce-python"
-# The tcs-xtce Python distribution's version, in pyproject.toml, which is
-# the tcs-xtce crate's too.
+name = "tcsxtce-parse-python"
+# The tcsxtce-parse Python distribution's version, in pyproject.toml, which
+# is the tcsxtce-parse crate's too.
 version = "0.8.0"
 edition = "2021"
 description = """\
-    The Python interface to the tcs-xtce crate: the extension module \
-    tcs_xtce._native, which reads and writes XTCE for the tcs-xtce Python \
-    distribution\
+    The Python interface to the tcsxtce-parse crate: the extension module \
+    tcsxtce_parse._native, which reads and writes XTCE and runs the \
+    run-time codec, for the tcsxtce-parse Python distribution\
 """
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/vomlehn/tcs-xtce"
@@ -23,7 +23,7 @@ crate-type = ["cdylib"]
 [dependencies]
 # abi3 from Python 3.10, so one wheel serves every Python from 3.10 on.
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
-# Reads and writes XTCE, and the run-time codec, which tcs_xtce.dynxtce
+# Reads and writes XTCE, and the run-time codec, which tcsxtce_parse
 # gives Python.
 tcsxtce-parse = { path = "../tcsxtce-parse", version = "=0.8.0" }
 

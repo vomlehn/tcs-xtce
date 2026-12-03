@@ -39,8 +39,8 @@ for f in "$@"; do
     "$rust_tool" "$f" "$out/$b.rust.xtce"
     "$cpp_tool" "$f" "$out/$b.cpp.xtce"
     PYTHONPATH="$top/python" python3 -c \
-        'import sys, tcs_xtce
-doc = tcs_xtce.Document.from_file(sys.argv[1])
+        'import sys, tcsxtce_parse
+doc = tcsxtce_parse.Document.from_file(sys.argv[1])
 doc.write_to(open(sys.argv[2], "wb"))' \
         "$f" "$out/$b.py.xtce"
     for lang in cpp py; do

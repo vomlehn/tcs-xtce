@@ -1,4 +1,4 @@
-"""Tests of tcs_xtce.dynxtce, the run-time codec, on the demo mission: the
+"""Tests of tcsxtce_parse.dynxtce, the run-time codec, on the demo mission: the
 demo's custom algorithms supplied as Python functions, every vector
 unpacking and packing again to the bytes the generated codecs give, with
 the alarm levels they give, and lookups, values and a stream."""
@@ -8,7 +8,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from tcs_xtce.dynxtce import Mission, PacketError, SetError
+from tcsxtce_parse.dynxtce import Mission, PacketError, SetError
 
 MISSION = Path(__file__).resolve().parents[2] / "tests" / "mission"
 

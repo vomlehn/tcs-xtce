@@ -33,8 +33,9 @@
 #                        into dist/, check them with twine, and try them
 #   make python-versions try them on each Python from 3.10 to 3.14, in
 #                        containers (needs podman)
-#   make wheel           build tcs-xtce's wheel into build/wheel, which
-#                        installing and the packages take tcs_xtce from
+#   make wheel           build tcsxtce-parse's and tcsxtce's wheels into
+#                        build/wheel, which installing and the packages
+#                        take tcsxtce_parse and tcsxtce from
 #   make install-tools   install the tools building, testing and packaging
 #                        need, with apt-get or dnf; DRY_RUN=1 shows what it
 #                        would do, PACKAGING=0 leaves out the packaging tools
@@ -81,17 +82,18 @@ GEN_SRC := $(wildcard python/tcs_xtce/binding/*.py)
 
 RUST_GEN := rust/tcsxtce-parse/src/generated.rs
 CPP_GEN  := cpp/include/tcs-xtce-generated.hpp cpp/src/generated.cpp
-PY_GEN   := python/tcs_xtce/generated.py
+PY_GEN   := python/tcsxtce_parse/generated.py
 # The Rust that converts the XML binding between Rust and Python, for the
-# extension module tcs_xtce._native, which reads and writes XTCE for the
-# Python package; make builds the module in place, where tcs_xtce finds it.
-PYO3_GEN := rust/tcs-xtce-python/src/generated.rs
-NATIVE   := python/tcs_xtce/_native.abi3.so
+# extension module tcsxtce_parse._native: the tcsxtce-parse crate for
+# Python, which reads and writes XTCE and runs the run-time codec; make
+# builds the module in place, where tcsxtce_parse finds it.
+PYO3_GEN := rust/tcsxtce-parse-python/src/generated.rs
+NATIVE   := python/tcsxtce_parse/_native.abi3.so
 NATIVE_LIB := lib_native.$(if $(filter Darwin,$(shell uname -s)),dylib,so)
 # The extension module tcsxtce._native, the packet runtime for Python:
 # the tcsxtce crate, through rust/tcsxtce-python, built in place, where
-# tcsxtce finds it. Everything that imports tcsxtce, or tcs_xtce, which
-# imports it, needs it first: the generators too.
+# tcsxtce finds it. Everything that imports tcsxtce, or tcsxtce_parse,
+# which imports it, needs it first: the generators too.
 RT_NATIVE := python/tcsxtce/_native.abi3.so
 SAMPLES  := tests/samples/COVERAGE.txt
 
@@ -169,11 +171,13 @@ $(PYO3_GEN): $(XSD) $(BINDING)
 # Built by cargo, as maturin builds it for the wheels, and copied where
 # Python looks for it: a shared library is .so to Python on Linux and
 # macOS alike.
-$(NATIVE): $(PYO3_GEN) $(RUST_GEN) $(wildcard rust/tcs-xtce-python/src/*.rs \
-           rust/tcs-xtce-python/Cargo.toml rust/tcsxtce/src/*.rs \
-           rust/tcsxtce-parse/src/*.rs rust/tcsxtce-parse/src/*/*.rs)
-	cd rust/tcs-xtce-python && $(CARGO) build --release
-	cp rust/tcs-xtce-python/target/release/$(NATIVE_LIB) $@
+$(NATIVE): $(PYO3_GEN) $(RUST_GEN) \
+           $(wildcard rust/tcsxtce-parse-python/src/*.rs \
+                      rust/tcsxtce-parse-python/Cargo.toml \
+                      rust/tcsxtce/src/*.rs rust/tcsxtce-parse/src/*.rs \
+                      rust/tcsxtce-parse/src/*/*.rs)
+	cd rust/tcsxtce-parse-python && $(CARGO) build --release
+	cp rust/tcsxtce-parse-python/target/release/$(NATIVE_LIB) $@
 	@touch $@
 
 # Built by cargo, as maturin builds it for the wheels, and copied where
@@ -219,7 +223,7 @@ cpp: $(CPP_GEN) $(PKT_CPP)
 
 .PHONY: python
 python: $(PY_GEN) $(PKT_PY) $(NATIVE) $(RT_NATIVE)
-	$(PYTHON) -m compileall -q python/tcsxtce python/tcs_xtce
+	$(PYTHON) -m compileall -q python/tcsxtce python/tcsxtce_parse
 
 EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
 
@@ -377,15 +381,15 @@ built-editor:
 	    exit 1; \
 	}
 
-# The wheels installing takes tcs_xtce and tcsxtce from, built by maturin
-# into build/wheel: the wheels PyPI would have, their Rust extension
-# modules included, so that pip, given them, builds nothing. As root they
-# are taken as built, as the editor is, and make wheel, as yourself,
-# builds them first.
+# The wheels installing takes tcsxtce_parse and tcsxtce from, built by
+# maturin into build/wheel: the wheels PyPI would have, their Rust
+# extension modules included, so that pip, given them, builds nothing. As
+# root they are taken as built, as the editor is, and make wheel, as
+# yourself, builds them first.
 WHEEL_DIR := build/wheel
 # Patterns, for the shell to expand: the platform's tag ends the names.
-WHEEL      = $(WHEEL_DIR)/tcs_xtce-$(VERSION)-*.whl
-RT_WHEEL   = $(WHEEL_DIR)/tcsxtce-$(RT_PY_VERSION)-*.whl
+PARSE_WHEEL = $(WHEEL_DIR)/tcsxtce_parse-$(VERSION)-*.whl
+RT_WHEEL    = $(WHEEL_DIR)/tcsxtce-$(RT_PY_VERSION)-*.whl
 ifeq ($(shell id -u),0)
 INSTALLED_WHEEL := built-wheel
 else
@@ -395,19 +399,20 @@ endif
 .PHONY: wheel
 wheel: $(PY_GEN) $(PYO3_GEN)
 	@$(PYTHON) -m maturin --version > /dev/null 2>&1 || { \
-	    echo "make wheel builds tcs-xtce and tcsxtce with maturin," \
-	        "which is not installed: make install-tools installs it" >&2; \
+	    echo "make wheel builds tcsxtce-parse and tcsxtce with" \
+	        "maturin, which is not installed: make install-tools" \
+	        "installs it" >&2; \
 	    exit 1; \
 	}
-	rm -f $(WHEEL_DIR)/tcs_xtce-*.whl $(WHEEL_DIR)/tcsxtce-*.whl
+	rm -f $(WHEEL_DIR)/tcsxtce_parse-*.whl $(WHEEL_DIR)/tcsxtce-*.whl
 	$(PYTHON) -m maturin build --release --quiet --out $(WHEEL_DIR)
 	cd python && $(PYTHON) -m maturin build --release --quiet \
 		--out ../$(WHEEL_DIR)
 
 .PHONY: built-wheel
 built-wheel:
-	@ls $(WHEEL) $(RT_WHEEL) > /dev/null 2>&1 || { \
-	    echo "$(WHEEL_DIR) lacks the tcs_xtce $(VERSION) or tcsxtce" \
+	@ls $(PARSE_WHEEL) $(RT_WHEEL) > /dev/null 2>&1 || { \
+	    echo "$(WHEEL_DIR) lacks the tcsxtce_parse $(VERSION) or tcsxtce" \
 	        "$(RT_PY_VERSION) wheel: run make wheel as yourself, then" \
 	        "this again" >&2; \
 	    exit 1; \
@@ -473,14 +478,14 @@ bnum-check: rust cpp
 		cpp/build/bnum_tool cpp/build/bnum_tool_cxx
 
 # The Python distributions, each as a wheel and an sdist in dist/, all
-# libraries that install no commands: tcs-xtce, the XML binding
+# libraries that install no commands: tcsxtce-parse, which reads XTCE
 # (pyproject.toml); tcsxtce, the packet runtime it depends on
 # (python/pyproject.toml); and tcsccsds (ccsds/python/pyproject.toml).
-# tcsxtce's and tcsccsds's versions must be their crates'. twine checks
-# that PyPI would take them, their pages included, and then they are
-# installed in a fresh virtual environment and tried: see
-# tests/python_dist_check.sh. tcs-xtce and tcsxtce, whose extension
-# modules are Rust, are built by maturin; tcsccsds, which is Python alone,
+# Each one's version must be its crate's. twine checks that PyPI would
+# take them, their pages included, and then they are installed in a fresh
+# virtual environment and tried: see tests/python_dist_check.sh.
+# tcsxtce-parse and tcsxtce, whose extension modules are Rust, are built
+# by maturin; tcsccsds, which is Python alone,
 # by setuptools in place, without pip's isolated build environment, so
 # nothing is downloaded; maturin, setuptools 77 or later and twine have to
 # be installed: make install-tools installs the system's, and the README
@@ -500,6 +505,12 @@ CCSDS_CRATE_VERSION := $(shell sed -n \
                            ccsds/rust/Cargo.toml)
 .PHONY: python-dist
 python-dist: $(PY_GEN) $(PYO3_GEN) $(TCS_XTCE)
+	@[ "$(VERSION)" = "$(PARSE_CRATE_VERSION)" ] || { \
+	    echo "pyproject.toml is $(VERSION) and" \
+	        "rust/tcsxtce-parse/Cargo.toml $(PARSE_CRATE_VERSION); make" \
+	        "them agree" >&2; \
+	    exit 1; \
+	}
 	@[ "$(RT_PY_VERSION)" = "$(RT_CRATE_VERSION)" ] || { \
 	    echo "python/pyproject.toml is $(RT_PY_VERSION) and" \
 	        "rust/tcsxtce/Cargo.toml $(RT_CRATE_VERSION); make them" \
@@ -518,8 +529,9 @@ python-dist: $(PY_GEN) $(PYO3_GEN) $(TCS_XTCE)
 	    exit 1; \
 	}
 	@$(PYTHON) -m maturin --version > /dev/null 2>&1 || { \
-	    echo "python-dist builds tcs-xtce and tcsxtce with maturin," \
-	        "which is not installed: make install-tools installs it" >&2; \
+	    echo "python-dist builds tcsxtce-parse and tcsxtce with" \
+	        "maturin, which is not installed: make install-tools" \
+	        "installs it" >&2; \
 	    exit 1; \
 	}
 	rm -rf dist
@@ -543,7 +555,7 @@ python-dist: $(PY_GEN) $(PYO3_GEN) $(TCS_XTCE)
 # Needs podman, and the network the first time each image is pulled.
 .PHONY: python-versions
 python-versions:
-	@ls dist/tcs_xtce-*.whl > /dev/null 2>&1 || { \
+	@ls dist/tcsxtce_parse-*.whl > /dev/null 2>&1 || { \
 	    echo "python-versions tries what make python-dist builds: run it" \
 	        "first" >&2; \
 	    exit 1; \
@@ -617,7 +629,7 @@ fmt: $(TCS_XTCE) pyalign
 	cd rust && $(CARGO) fmt
 	cd editor && $(CARGO) fmt
 	cd ccsds/rust && $(CARGO) fmt
-	cd rust/tcs-xtce-python && $(CARGO) fmt
+	cd rust/tcsxtce-parse-python && $(CARGO) fmt
 	cd rust/tcsxtce-python && $(CARGO) fmt
 	for d in $(EXAMPLES); do \
 	    $(MAKE) -C $$d generate && \
@@ -632,7 +644,7 @@ fmt-check: $(TCS_XTCE) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check
-	cd rust/tcs-xtce-python && $(CARGO) fmt --check
+	cd rust/tcsxtce-parse-python && $(CARGO) fmt --check
 	cd rust/tcsxtce-python && $(CARGO) fmt --check
 	for d in $(EXAMPLES); do \
 	    $(MAKE) -C $$d generate && \
@@ -659,10 +671,10 @@ index.html: README.md
 		--metadata toc-title="Table of Contents" \
 		--metadata pagetitle=tcs-xtce README.md -o index.html
 
-# The tcs-xtce distribution's PyPI page, README-pypi.md, as HTML, reachable
-# from the top page as the other package pages are.
+# The tcsxtce-parse distribution's PyPI page, README-pypi.md, as HTML,
+# reachable from the top page as the other package pages are.
 README-pypi.html: README-pypi.md
-	pandoc --standalone --metadata pagetitle="tcs-xtce on PyPI" \
+	pandoc --standalone --metadata pagetitle="tcsxtce-parse on PyPI" \
 		README-pypi.md -o README-pypi.html
 
 # How to contribute, CONTRIBUTING.md, as HTML, for the pages that link it.
@@ -693,6 +705,7 @@ operational-names: tcs-helpers
 		--manifest ccsds/rust/Cargo.toml \
 		--manifest editor/Cargo.toml \
 		--manifest rust/tcsxtce-python/Cargo.toml \
+		--manifest rust/tcsxtce-parse-python/Cargo.toml \
 		--pyproject pyproject.toml \
 		--pyproject ccsds/python/pyproject.toml
 
@@ -718,14 +731,19 @@ hooks-if-there:
 # Installing, and the .deb and .rpm packages, as tcslog, tcslog-tools and
 # tcspecial do them.
 #
-# The version is the Python package's, which rust/Cargo.toml keeps in step
-# by hand; install checks that they agree. The shared library's soname
-# carries its ABI version, from cpp/abi-version, which cpp/Makefile reads
-# too and which is not the package's version: see cpp/Makefile for when it
-# changes. tcsccsds has a version of its own, its crate's.
+# The version is the tcsxtce-parse Python distribution's, in
+# pyproject.toml, which rust/Cargo.toml and rust/tcsxtce-parse/Cargo.toml
+# keep in step by hand; install and python-dist check that they agree.
+# The shared library's soname carries its ABI version, from
+# cpp/abi-version, which cpp/Makefile reads too and which is not the
+# package's version: see cpp/Makefile for when it changes. tcsccsds has a
+# version of its own, its crate's.
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
 RUST_VERSION := $(shell sed -n '1,/^version/s/^version = "\(.*\)"/\1/p' \
                         rust/Cargo.toml)
+PARSE_CRATE_VERSION := $(shell sed -n \
+                           '1,/^version/s/^version = "\(.*\)"/\1/p' \
+                           rust/tcsxtce-parse/Cargo.toml)
 CCSDS_VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' \
                          ccsds/python/pyproject.toml)
 ABI     := $(shell cat cpp/abi-version)
@@ -795,8 +813,9 @@ HEADERS := $(sort $(wildcard cpp/include/*.h cpp/include/*.hpp \
                   cpp/include/tcs-xtce-generated.hpp)
 # The two packages, since a package with operational code holds nothing
 # else: tcsxtce, the operational code -- the packet runtime and digest,
-# a library and headers for C and C++ and a Python package, and tcsccsds's time
-# codes -- and tcs-xtce, the software tools, the C/C++ XTCE library and
+# a library and headers for C and C++ and a Python package, the Python
+# package tcsxtce_parse, which reads XTCE, and tcsccsds's time codes --
+# and tcs-xtce, the software tools, the C/C++ XTCE library and
 # the examples. Each is installed by its install-<package>.
 PACKAGES := tcsxtce tcs-xtce
 RT_HEADERS := $(filter cpp/include/tcsxtce.h cpp/include/tcsxtce-% \
@@ -900,14 +919,21 @@ install-tools:
 install-files: $(addprefix install-,$(PACKAGES))
 
 # The operational code: the tcsxtce header, libtcsxtce (static and shared)
-# and Python package, tcsccsds's header and Python package, their pkg-config
-# files and a README. Each Python package is a distribution of its own,
-# installed with pip: tcsxtce from the wheel make wheel builds, extension
-# module and all, and tcsccsds from a copy of its sources, the licence
-# files given as the repository's, which the links beside its
+# and Python package, the Python package tcsxtce_parse, which reads XTCE,
+# tcsccsds's header and Python package, their pkg-config files and a
+# README. Each Python package is a distribution of its own, installed with
+# pip: tcsxtce and tcsxtce_parse from the wheels make wheel builds,
+# extension modules and all, and tcsccsds from a copy of its sources, the
+# licence files given as the repository's, which the links beside its
 # pyproject.toml name, since a link would not survive the copy.
 .PHONY: install-tcsxtce
 install-tcsxtce: $(PY_GEN) $(RT_LIBS) $(INSTALLED_WHEEL) tcs-helpers
+	@[ "$(VERSION)" = "$(PARSE_CRATE_VERSION)" ] || { \
+	    echo "pyproject.toml is $(VERSION) and" \
+	        "rust/tcsxtce-parse/Cargo.toml $(PARSE_CRATE_VERSION); make" \
+	        "them agree" >&2; \
+	    exit 1; \
+	}
 	@echo "Installing tcsxtce $(VERSION) to $(DESTDIR)$(PREFIX)..."
 	install -D -m 644 -t $(INCDIR) $(RT_HEADERS)
 	install -D -m 644 -t $(LIBDIR) $(RT_LIBS)
@@ -923,6 +949,7 @@ install-tcsxtce: $(PY_GEN) $(RT_LIBS) $(INSTALLED_WHEEL) tcs-helpers
 	chmod 644 $(PCDIR)/tcsxtce.pc $(PCDIR)/tcsccsds.pc
 	install -d $(DESTDIR)$(PYDIR)
 	set -e; $(call pip_target,tcsxtce,$(RT_PY_VERSION),$(RT_WHEEL))
+	set -e; $(call pip_target,tcsxtce_parse,$(VERSION),$(PARSE_WHEEL))
 	$(call pyinstall,tcsccsds,$(CCSDS_VERSION), \
 		ccsds/python/pyproject.toml ccsds/python/README-pypi.md \
 		LICENSE-APACHE LICENSE-MIT ccsds/python/tcsccsds)
@@ -937,9 +964,8 @@ install-tcsxtce: $(PY_GEN) $(RT_LIBS) $(INSTALLED_WHEEL) tcs-helpers
 # sbin tcs-xtce-links, which links them into /usr/local/bin; the
 # library's headers, straight into include; the shared library under its
 # soname, with its development name linked to it, and the static one; its
-# pkg-config file naming the real prefix; the Python package tcs_xtce,
-# from the wheel make wheel builds, extension module and all; and the
-# documents and examples. The Rust crates are not
+# pkg-config file naming the real prefix; and the documents and
+# examples. The Rust crates are not
 # installed, a Rust program taking them through cargo. The HTML is
 # installed as committed, not remade, so that installing needs no
 # rst2html; `make html` before a commit keeps it current. An example that
@@ -949,8 +975,8 @@ install-tcsxtce: $(PY_GEN) $(RT_LIBS) $(INSTALLED_WHEEL) tcs-helpers
 # the one Rust program installed, with the licence notices each requires
 # to go with every copy.
 .PHONY: install-tcs-xtce
-install-tcs-xtce: $(PY_GEN) $(CPP_GEN) $(INSTALLED_EDITOR) \
-                  $(INSTALLED_COMMANDS) $(INSTALLED_WHEEL) tcs-helpers
+install-tcs-xtce: $(CPP_GEN) $(INSTALLED_EDITOR) $(INSTALLED_COMMANDS) \
+                  tcs-helpers
 	@[ "$(VERSION)" = "$(RUST_VERSION)" ] || { \
 	    echo "pyproject.toml is $(VERSION) and rust/Cargo.toml" \
 	        "$(RUST_VERSION); make them agree" >&2; \
@@ -979,7 +1005,6 @@ install-tcs-xtce: $(PY_GEN) $(CPP_GEN) $(INSTALLED_EDITOR) \
 	sed -e 's|@PREFIX@|$(PREFIX)|' -e 's|@VERSION@|$(VERSION)|' \
 		packaging/tcs-xtce.pc.in > $(PCDIR)/tcs-xtce.pc
 	chmod 644 $(PCDIR)/tcs-xtce.pc
-	set -e; $(call pip_target,tcs_xtce,$(VERSION),$(WHEEL))
 	install -D -m 644 -t $(DOCDIR) $(DOCS)
 	install -D -m 644 -t $(DOCDIR)/shots $(SHOTS)
 	$(THIRD_PARTY_NOTICES) editor $(DOCDIR)/THIRD-PARTY-NOTICES tcs-xtce
@@ -1002,9 +1027,7 @@ install-tcs-xtce: $(PY_GEN) $(CPP_GEN) $(INSTALLED_EDITOR) \
 	@echo "     Run $(PREFIX)/bin/tcs-xtce; compile against it with:"
 	@echo "       cc  prog.c   \$$(pkg-config --cflags --libs tcs-xtce)"
 	@echo "       c++ prog.cpp \$$(pkg-config --cflags --libs tcs-xtce)"
-	@echo "     with PKG_CONFIG_PATH=$(PREFIX)/lib/pkgconfig, and from"
-	@echo "     Python 3, with $(PYDIR) on PYTHONPATH:"
-	@echo "       import tcs_xtce"
+	@echo "     with PKG_CONFIG_PATH=$(PREFIX)/lib/pkgconfig"
 
 # Removes what install-files put there, honouring the same variables,
 # HOOKS included. Nothing else in those directories is touched. The links `make
@@ -1022,8 +1045,10 @@ uninstall-files:
 		$(LIBDIR)/libtcs-xtce.a $(PCDIR)/tcs-xtce.pc \
 		$(LIBDIR)/libtcsxtce.a $(LIBDIR)/libtcsxtce.so \
 		$(PCDIR)/tcsxtce.pc $(PCDIR)/tcsccsds.pc
-	rm -rf $(DESTDIR)$(PYDIR)/tcsxtce $(DESTDIR)$(PYDIR)/tcs_xtce \
-		$(DESTDIR)$(PYDIR)/tcs_xtce-$(VERSION).dist-info \
+	rm -rf $(DESTDIR)$(PYDIR)/tcsxtce \
+		$(DESTDIR)$(PYDIR)/tcsxtce-$(RT_PY_VERSION).dist-info \
+		$(DESTDIR)$(PYDIR)/tcsxtce_parse \
+		$(DESTDIR)$(PYDIR)/tcsxtce_parse-$(VERSION).dist-info \
 		$(DESTDIR)$(PYDIR)/tcsccsds \
 		$(DESTDIR)$(PYDIR)/tcsccsds-$(CCSDS_VERSION).dist-info
 	rm -rf $(DOCDIR) $(RT_DOCDIR) $(EXDIR)
@@ -1086,7 +1111,7 @@ endif
 clean:
 	cd rust && $(CARGO) clean
 	cd editor && $(CARGO) clean
-	cd rust/tcs-xtce-python && $(CARGO) clean
+	cd rust/tcsxtce-parse-python && $(CARGO) clean
 	cd rust/tcsxtce-python && $(CARGO) clean
 	rm -f $(NATIVE) $(RT_NATIVE)
 	$(MAKE) -C cpp clean
@@ -1094,7 +1119,7 @@ clean:
 	for d in $(EXAMPLES); do $(MAKE) -C $$d clean; done
 	$(MAKE) -C references clean
 	find python -name __pycache__ -type d -prune -exec rm -rf {} +
-	rm -rf dist build python/tcs_xtce.egg-info
+	rm -rf dist build python/tcsxtce_parse.egg-info
 
 .PHONY: distclean
 distclean: clean

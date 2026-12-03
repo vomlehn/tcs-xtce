@@ -1,15 +1,16 @@
 //! Writes the Rust that converts the XML binding between Rust and Python.
 //!
-//! The Python binding's classes (`tcs_xtce.generated`) and the Rust
+//! The Python binding's classes (`tcsxtce_parse.generated`) and the Rust
 //! binding's types (`tcsxtce_parse::generated`) are written from the same
 //! model, so each Python class has a Rust type with the same name and
 //! fields. This module writes, for every record, choice and enumeration,
 //! an implementation of the `ToPy` and `FromPy` traits of the
-//! `tcs-xtce-python` crate, which build a Python object from a Rust value
-//! and a Rust value from a Python object, and the two functions that read
-//! and write any of them as XML by its class's name. The Rust binding
+//! `tcsxtce-parse-python` crate, which build a Python object from a Rust
+//! value and a Rust value from a Python object, and the two functions that
+//! read and write any of them as XML by its class's name. The Rust binding
 //! does the reading and writing; the Python objects are the classes
 //! Python code has always used.
+
 
 use crate::binding::{Binding, ChoiceType, Record};
 use crate::emit_python::ident as py_ident;

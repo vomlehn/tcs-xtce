@@ -174,7 +174,7 @@ class Codec:
 
     @property
     def input(self) -> ManagedBuffer:
-        """The input buffer (as for :attr:`tcs_xtce.Document.input`)."""
+        """The input buffer (as for :attr:`tcsxtce_parse.Document.input`)."""
         return self._input
 
     @property

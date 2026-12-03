@@ -32,14 +32,13 @@ License:	MIT OR Apache-2.0
 URL:		https://github.com/vomlehn/tcs-xtce
 %global tcs_maintainer David VomLehn <dvomlehn@gmail.com>
 Packager:	%{tcs_maintainer}
-# The parser is Rust, but the package holds the tcs_xtce Python package,
-# and the editor's tester runs the Python codecs the parser writes, so
-# unlike tcslog's this is a Requires. Any Python 3.10 or later will do:
+# The parser is Rust, but the editor's tester runs the Python codecs the
+# parser writes, so unlike tcslog's this is a Requires. Any Python 3.10 or later will do:
 # the package's directory has no Python version in it. The libraries the
 # editor links with RPM finds for itself.
 Requires:	python3 >= 3.10
-# The packet runtime and digest the generated code runs on: the
-# operational code, packaged apart.
+# The packet runtime and digest the generated code runs on, and the
+# Python package that reads XTCE: the operational code, packaged apart.
 Requires:	tcsxtce = %{version}-%{release}
 # The editor opens its windows through libraries it loads when it runs,
 # which RPM cannot see that it needs: the keyboard, X11 or Wayland, EGL
@@ -146,8 +145,6 @@ fi
 /opt/tcs/lib/libtcs-xtce.so.%{tcs_abi}
 /opt/tcs/lib/libtcs-xtce.a
 /opt/tcs/lib/pkgconfig/tcs-xtce.pc
-/opt/tcs/lib/python3/site-packages/tcs_xtce/
-/opt/tcs/lib/python3/site-packages/tcs_xtce-%{version}.dist-info/
 %doc /opt/tcs/share/doc/tcs-xtce/
 /opt/tcs/share/examples/tcs-xtce/
 %config(noreplace) /etc/ld.so.conf.d/tcs-xtce.conf

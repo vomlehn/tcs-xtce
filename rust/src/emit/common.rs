@@ -949,8 +949,7 @@ pub fn header_lines(mission: &Mission, source: &str) -> Vec<String> {
             .into(),
     );
     out.push(format!(
-        "change the XTCE document{plural} instead and rerun `python3 -m \
-         tcs_xtce`."
+        "change the XTCE document{plural} instead and rerun `tcs-xtce`."
     ));
     out.push(format!("tcs-xtce: {REPOSITORY}"));
     out.push(format!("Runtime crate: {RUNTIME_CRATE}"));

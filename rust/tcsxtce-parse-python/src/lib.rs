@@ -1,10 +1,11 @@
-//! `tcs_xtce._native`: the tcs-xtce crate's XML binding, for Python.
+//! `tcsxtce_parse._native`: the tcsxtce-parse crate, for Python.
 //!
-//! The tcs-xtce Python distribution reads and writes XTCE with this
-//! module. The Rust binding parses and checks the XML and writes it; the
-//! conversions in `generated` turn what it reads into objects of the
-//! Python binding's classes, `tcs_xtce.generated`, and those objects back
-//! into Rust values to write. Python code sees the classes it always has.
+//! The tcsxtce-parse Python distribution, the package `tcsxtce_parse`, is
+//! only a bridge to the Rust, and this module is the bridge. The Rust
+//! binding parses and checks the XML and writes it; the conversions in
+//! `generated` turn what it reads into objects of the Python binding's
+//! classes, `tcsxtce_parse.generated`, and those objects back into Rust
+//! values to write; `dynxtce` is the run-time codec.
 
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
@@ -125,7 +126,7 @@ impl<T: FromPy> FromPy for Box<T> {
 ///
 /// * `py`   - The Python interpreter.
 /// * `cell` - Where the class is kept once found.
-/// * `name` - Its name in `tcs_xtce.generated`.
+/// * `name` - Its name in `tcsxtce_parse.generated`.
 ///
 /// # Returns
 ///
@@ -133,14 +134,14 @@ impl<T: FromPy> FromPy for Box<T> {
 ///
 /// # Errors
 ///
-/// Fails if `tcs_xtce.generated` can't be imported or has no such name.
+/// Fails if `tcsxtce_parse.generated` can't be imported or has no such name.
 pub(crate) fn class<'py>(
     py: Python<'py>,
     cell: &'static PyOnceLock<Py<PyAny>>,
     name: &str,
 ) -> PyResult<Bound<'py, PyAny>> {
     let c = cell.get_or_try_init(py, || -> PyResult<Py<PyAny>> {
-        Ok(py.import("tcs_xtce.generated")?.getattr(name)?.unbind())
+        Ok(py.import("tcsxtce_parse.generated")?.getattr(name)?.unbind())
     })?;
     Ok(c.bind(py).clone())
 }
@@ -201,7 +202,7 @@ pub(crate) fn xml_error(message: String) -> PyErr {
 ///
 /// * `py`   - The Python interpreter.
 /// * `data` - The XML of a whole document.
-/// * `cls`  - The name of the record's class in `tcs_xtce.generated`.
+/// * `cls`  - The name of the record's class in `tcsxtce_parse.generated`.
 /// * `tag`  - The name the root element must have.
 ///
 /// # Returns
@@ -228,7 +229,7 @@ fn from_xml<'py>(
 /// # Arguments
 ///
 /// * `py`     - The Python interpreter.
-/// * `value`  - The record, an object of a class of `tcs_xtce.generated`.
+/// * `value`  - The record, an object of a class of `tcsxtce_parse.generated`.
 /// * `cls`    - The name of its class.
 /// * `tag`    - The name of its element.
 /// * `indent` - Whether to indent the XML.
@@ -257,7 +258,7 @@ fn to_xml<'py>(
     Ok(PyBytes::new(py, buf.as_bytes()))
 }
 
-/// The module `tcs_xtce._native`.
+/// The module `tcsxtce_parse._native`.
 ///
 /// # Arguments
 ///

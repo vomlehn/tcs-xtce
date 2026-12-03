@@ -47,7 +47,7 @@ TOP = Path(__file__).resolve().parents[1]
 EXTERNAL = TOP / "tests" / "external"
 sys.path[:0] = [str(TOP / "python")]
 
-import tcs_xtce  # noqa: E402
+import tcsxtce_parse  # noqa: E402
 from tcsxtce.digest import digest_file, digest_files  # noqa: E402
 
 XSD = TOP / "references" / "SpaceSystem.xsd"
@@ -291,7 +291,7 @@ def digests(paths: list[Path]) -> dict:
     for i, p in enumerate(paths):
         try:
             mine = digest_file(p)
-        except (OSError, tcs_xtce.XtceError):
+        except (OSError, tcsxtce_parse.XtceError):
             mine = "error"
         others = {r[i] for r in results}
         out[p] = (f"digest {mine}" if others == {mine}
@@ -316,7 +316,7 @@ def set_digest(paths: list[Path]) -> str:
     """
     try:
         mine = digest_files(paths)
-    except (OSError, tcs_xtce.XtceError):
+    except (OSError, tcsxtce_parse.XtceError):
         mine = "error"
     others = {subprocess.run([str(t), "--set"] + [str(p) for p in paths],
                              capture_output=True, text=True,
@@ -389,8 +389,8 @@ def check_mission(tcs_xtce_bin: str, paths: list[Path], stem: str,
     """
     for p in paths:
         try:
-            tcs_xtce.Document.from_file(str(p))
-        except tcs_xtce.XtceError:
+            tcsxtce_parse.Document.from_file(str(p))
+        except tcsxtce_parse.XtceError:
             return [f"not compiled: the binding rejects {p.name}"]
     return compiled(tcs_xtce_bin, paths, stem, out, dialect(paths))
 
@@ -412,15 +412,15 @@ def check(tcs_xtce_bin: str, path: Path, out: Path) -> list[str]:
     schema = {"valid": "schema valid", "invalid": "schema invalid",
               "facets": "schema invalid (facets only)"}[verdict]
     try:
-        doc = tcs_xtce.Document.from_file(str(path))
-    except tcs_xtce.XtceError:
+        doc = tcsxtce_parse.Document.from_file(str(path))
+    except tcsxtce_parse.XtceError:
         return ([f"{schema}; rejected by the binding"]
                 + (["DISAGREE: the schema accepts it"] if verdict == "valid"
                    else []))
     lines = [f"{schema}; loaded by the binding"]
     if verdict == "invalid":
         lines.append("DISAGREE: the schema rejects it")
-    if tcs_xtce.Document.from_bytes(doc.to_bytes()).root != doc.root:
+    if tcsxtce_parse.Document.from_bytes(doc.to_bytes()).root != doc.root:
         lines.append("ROUND TRIP DIFFERS")
     stem = re.sub(r"\W", "_", path.stem).lower()
     return lines + compiled(tcs_xtce_bin, [path], stem, out, dialect([path]))

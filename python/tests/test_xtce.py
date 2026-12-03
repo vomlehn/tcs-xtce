@@ -8,8 +8,8 @@ import io
 import os
 import unittest
 
-import tcs_xtce
-from tcs_xtce import Document, ManagedBuffer, SpaceSystemType, XtceError
+import tcsxtce_parse
+from tcsxtce_parse import Document, ManagedBuffer, SpaceSystemType, XtceError
 
 SAMPLES = sorted(glob.glob(os.path.join(os.path.dirname(__file__), "..", "..",
                                         "tests", "samples", "*.xtce")))
@@ -36,10 +36,10 @@ class RoundTrip(unittest.TestCase):
         self.assertEqual(back.root, ss)
 
     def test_choice_constructors(self):
-        names = [name for name in dir(tcs_xtce) if name.endswith("Choice")]
+        names = [name for name in dir(tcsxtce_parse) if name.endswith("Choice")]
         self.assertTrue(names)
         for name in names:
-            cls = getattr(tcs_xtce, name)
+            cls = getattr(tcsxtce_parse, name)
             self.assertIn(cls().name, cls.NAMES)
 
 
@@ -119,7 +119,7 @@ class Errors(unittest.TestCase):
 
 
 def load_tests(loader, tests, ignore):
-    tests.addTests(doctest.DocTestSuite(tcs_xtce))
+    tests.addTests(doctest.DocTestSuite(tcsxtce_parse))
     return tests
 
 

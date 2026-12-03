@@ -11,8 +11,8 @@ from .generated import ROOT_ELEMENT, SpaceSystemType
 try:
     from . import _native
 except ImportError as e:
-    raise ImportError("tcs_xtce reads and writes XTCE with its extension "
-                      "module, tcs_xtce._native, which is not built: in a "
+    raise ImportError("tcsxtce_parse reads and writes XTCE with its extension "
+                      "module, tcsxtce_parse._native, which is not built: in a "
                       "tcs-xtce checkout, run make python; a wheel always has "
                       "it", name=__name__) from e
 
@@ -24,7 +24,7 @@ def _record_name(cls: type) -> str:
         cls: The class.
 
     Returns:
-        Its name in :mod:`tcs_xtce.generated`.
+        Its name in :mod:`tcsxtce_parse.generated`.
 
     Raises:
         KeyError: The class is not one of the binding's records.

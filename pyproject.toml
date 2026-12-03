@@ -1,45 +1,51 @@
-# tcs-xtce's Python distribution, a library installable with pip: the XML
-# binding that reads and writes XTCE documents. It has no parser and
-# installs no commands: the parser, tcs-xtce, and xtce-digest are Rust
+# tcsxtce-parse's Python distribution, a library installable with pip:
+# operational code, the tcsxtce-parse crate for Python. It reads XTCE
+# documents into a tree of the XML binding's classes, or through typed
+# callbacks, one for each element type, and writes them; runs the
+# run-time codec; and computes the digest of what a document means. It is
+# only a bridge to the Rust: the extension module tcsxtce_parse._native.
+# It installs no commands: the parser, tcs-xtce, and xtce-digest are Rust
 # programs, which the tcs-xtce crate (`cargo install tcs-xtce`), the .deb
-# and the RPM install.
-# Software tools; the packet runtime that generated Python code imports,
-# tcsxtce, is operational code and a distribution of its own, in
-# python/pyproject.toml, which this one depends on.
+# and the RPM install. The packet runtime that generated Python code
+# imports, tcsxtce, is a distribution of its own, in python/pyproject.toml,
+# which this one depends on.
 #
-# In python/: tcs_xtce, with the XML binding at its top and the XML
-# binding's generator in tcs_xtce.binding. This file is at the
-# repository's root so that the package can carry the license files.
-# README-pypi.md is its page on PyPI, with every link absolute; README.md
-# is the repository's. python/tcs_xtce/generated.py and
-# rust/tcs-xtce-python/src/generated.rs are not in git -- `make generate`
-# writes them from the XTCE schema -- so build the package with `make
-# python-dist`, which writes them first and checks that the wheel holds
-# them.
+# In python/: tcsxtce_parse. This file is at the repository's root so that
+# the package can carry the license files. README-pypi.md is its page on
+# PyPI, with every link absolute; README.md is the repository's.
+# python/tcsxtce_parse/generated.py and
+# rust/tcsxtce-parse-python/src/generated.rs are not in git -- `make
+# generate` writes them from the XTCE schema -- so build the package with
+# `make python-dist`, which writes them first and checks that the wheel
+# holds them.
 #
-# It reads and writes XML through the tcs-xtce crate: maturin builds the
-# extension module tcs_xtce._native from rust/tcs-xtce-python, with PyO3's
-# stable ABI from Python 3.10, so each wheel is for one platform and every
-# Python from 3.10 on, and building the sdist needs a Rust toolchain.
+# maturin builds the extension module tcsxtce_parse._native from
+# rust/tcsxtce-parse-python, with PyO3's stable ABI from Python 3.10, so
+# each wheel is for one platform and every Python from 3.10 on, and
+# building the sdist needs a Rust toolchain.
 
 [build-system]
 requires = ["maturin>=1.9,<2"]
 build-backend = "maturin"
 
 [project]
-name = "tcs-xtce"
-# tcs-xtce's version, which the Makefile reads for the .deb and the RPM
-# too, and the same as the tcs-xtce crate's, in rust/Cargo.toml.
+name = "tcsxtce-parse"
+# tcsxtce-parse's version, which the Makefile reads for the .deb and the
+# RPM too, and the same as the tcsxtce-parse crate's, in
+# rust/tcsxtce-parse/Cargo.toml, and the tcs-xtce crate's, in
+# rust/Cargo.toml.
 version = "0.8.0"
 description = """\
-    An XTCE library: reads, writes and builds OMG XTCE documents\
+    Reads OMG XTCE documents into a tree or through typed callbacks, \
+    writes them, packs and unpacks their packets at run time, and computes \
+    their digest\
 """
 readme = "README-pypi.md"
 requires-python = ">=3.10"
 license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-APACHE", "LICENSE-MIT"]
-# The runtime generated Python code imports, of the same minor version,
-# which is what the parser, tcs-xtce, generates for.
+# The packet runtime, whose buffers and error the package uses, of the
+# same minor version.
 dependencies = ["tcsxtce ~= 0.8.0"]
 authors = [{ name = "David VomLehn" }]
 keywords = ["xtce", "ccsds", "telemetry", "omg", "spacecraft"]
@@ -55,7 +61,6 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering",
-    "Topic :: Software Development :: Code Generators",
     "Topic :: Software Development :: Libraries",
     "Typing :: Typed",
 ]
@@ -63,21 +68,22 @@ classifiers = [
 [project.urls]
 Repository = "https://github.com/vomlehn/tcs-xtce"
 Documentation = "https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html"
-"Rust crate" = "https://crates.io/crates/tcs-xtce"
+"Rust crate" = "https://crates.io/crates/tcsxtce-parse"
 
 [tool.maturin]
-# The package tcs_xtce in python/, with its subpackage tcs_xtce.binding,
-# the XML binding's generator.
+# The package tcsxtce_parse in python/; the other packages there are not
+# this distribution's.
 python-source = "python"
-module-name = "tcs_xtce._native"
-manifest-path = "rust/tcs-xtce-python/Cargo.toml"
+module-name = "tcsxtce_parse._native"
+manifest-path = "rust/tcsxtce-parse-python/Cargo.toml"
 # Without its symbols, which a user's wheel has no use for.
 strip = true
 # Generated, so not in git, but in the wheel and the sdist.
 include = [
-    { path = "python/tcs_xtce/generated.py", format = ["sdist", "wheel"] },
-    { path = "rust/tcs-xtce-python/src/generated.rs", format = "sdist" },
+    { path = "python/tcsxtce_parse/generated.py", format = ["sdist", "wheel"] },
+    { path = "rust/tcsxtce-parse-python/src/generated.rs", format = "sdist" },
 ]
 # The extension module make builds in place, which the wheel's own build
-# replaces.
-exclude = ["python/tcs_xtce/_native*.so"]
+# replaces, and the bytecode make compiles.
+exclude = ["python/tcsxtce_parse/_native*.so",
+           "python/tcsxtce_parse/__pycache__/**"]

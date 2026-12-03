@@ -1,9 +1,9 @@
-"""The tcs-xtce run-time codec: reads XTCE documents while a program runs
-and packs and unpacks their packets, with no code generated for them.
+"""The run-time codec: reads XTCE documents while a program runs and packs
+and unpacks their packets, with no code generated for them.
 
-This is the Rust codec, tcs-dynxtce, through the extension module
-``tcs_xtce._native``; it does nothing the Rust codec doesn't.  See
-docs/runtime-codec-design.rst.
+This is the Rust codec, ``tcsxtce_parse::dynxtce``, through the extension
+module ``tcsxtce_parse._native``; it does nothing the Rust codec
+doesn't.  See docs/runtime-codec-design.rst.
 
     m = Mission([open("demo.xtce", "rb").read()])
     root = m.container(m.top, "/Demo/CCSDSPacket")

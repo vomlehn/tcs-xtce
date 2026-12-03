@@ -1,7 +1,8 @@
 # The tcsxtce RPM, built by `make rpm` from the tree `make stage`
 # installed under build/stage/tcsxtce. Nothing is compiled here: %install copies
 # that tree, so the RPM and the .deb hold the same files, built once.
-# The Makefile passes tcs_version, from pyproject.toml; tcs_release, the
+# The Makefile passes tcs_version, from pyproject.toml, which is
+# tcsxtce_parse's version too; tcs_release, the
 # Debian revision, so that the two are named alike; tcs_abi, from
 # cpp/abi-version; tcsccsds_version, from ccsds/python/pyproject.toml;
 # tcsxtce_py_version, the tcsxtce Python package's, from
@@ -43,8 +44,10 @@ Conflicts:	tcs-xtce < 0.7.1
 Tcsxtce is what the packet code tcs-xtce generates from a mission's XTCE
 runs on, aboard a vehicle and in the mission operations center: the
 packet runtime and the digest two programs check each other's XTCE with,
-as a library and headers for C and C++ and as a Python 3 package. tcsccsds's CCSDS time
-codes for C, C++ and Python come with it.
+as a library and headers for C and C++ and as a Python 3 package, and
+tcsxtce_parse, the Python 3 package that reads XTCE documents, runs the
+run-time codec and computes the digest. tcsccsds's CCSDS time codes for
+C, C++ and Python come with it.
 
 This package is operational code alone, under /opt/tcs; the compiler that
 generates the code is the tcs-xtce package.
@@ -99,6 +102,8 @@ fi
 /opt/tcs/lib/pkgconfig/tcsccsds.pc
 /opt/tcs/lib/python3/site-packages/tcsxtce/
 /opt/tcs/lib/python3/site-packages/tcsxtce-%{tcsxtce_py_version}.dist-info/
+/opt/tcs/lib/python3/site-packages/tcsxtce_parse/
+/opt/tcs/lib/python3/site-packages/tcsxtce_parse-%{version}.dist-info/
 /opt/tcs/lib/python3/site-packages/tcsccsds/
 /opt/tcs/lib/python3/site-packages/tcsccsds-%{tcsccsds_version}.dist-info/
 %doc /opt/tcs/share/doc/tcsxtce/
