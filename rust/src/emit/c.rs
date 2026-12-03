@@ -1,9 +1,6774 @@
-//! The C and C++ generator: to be ported from
-//! `python/tcs_xtce/compiler/emit_c.py`.
+//! The C and C++ generator: writes a header of a mission's packet codecs
+//! that compiles both as C11 and as C++. Ported from
+//! `python/tcs_xtce/compiler/emit_c.py`, giving the same text.
+//!
+//! The header uses only `tcsxtce-packet.h`, which is itself plain C. C has
+//! no namespaces, so every name the header defines starts with a prefix
+//! (by default the root SpaceSystem's name in snake case followed by `_`).
+//! Fallible functions return 0 or an `XTCE_PK_*` error code instead of
+//! throwing, and nothing is allocated: callers supply the buffers.
+//!
+//! The text is written before layout: the command line wraps it.
 
-use tcsxtce_parse::model::Mission;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
+use num_bigint::BigInt;
+use num_traits::ToPrimitive;
+use tcsxtce_parse::compile::layout::tree;
+use tcsxtce_parse::compile::types::eng_limits;
+use tcsxtce_parse::dump::{self, Mut, Shared};
+use tcsxtce_parse::model::{
+    stream_functions, walk, AggregateEnc, Alarm, AlarmContext, AlarmCriteria,
+    AlarmDef, ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal, Count,
+    Criterion, CustomAlarm, Dfa, DynSize, Encoding, Expr, Fill, Hook, Index,
+    Input, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
+    Records, Require, Seek, Span, Spec, Stream, TailSeek, Term, VType,
+    NARROW_MAX_BYTES,
+};
+use tcsxtce_parse::names::snake;
+
+use super::common::{
+    binary_cap, check_unused, checks_hooks, doc_header, empty, fast_order,
+    field_range, flt, header_lines, hex_items, hook_doc, ident, inputs,
+    int_bytes, int_enc, int_encoding, invertible, items_hooks,
+    leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
+    math_value, notes, num_lit, py_opt, rounding, size_args, str_cap,
+    stream_capacity, stream_doc, stream_fn, string_spec, terms_hooks, tf,
+    written, Doc, Lang, RawEnc, Ref,
+};
 use super::Error;
+
+/// One level of indentation in the generated C.
+const INDENT: &str = "        ";
+
+/// Gives how generated code reaches a Local.
+type Place<'a> = &'a (dyn Fn(&Shared<Local>) -> Acc + Sync + 'a);
+
+/// Gives the value a size or location uses, and how generated code
+/// reaches a Local.
+type CRef<'a> = Ref<'a, Acc>;
+
+/// How generated code reaches a value: an expression, and the expression
+/// telling whether it is present when it is optional.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Acc {
+    /// The expression for the value.
+    expr: String,
+    /// The expression telling whether it is present, or `None` when it
+    /// always is.
+    present: Option<String>,
+}
+
+impl Acc {
+    /// Makes the Acc of a value that is always present.
+    ///
+    /// # Arguments
+    ///
+    /// * `expr` - The expression for the value.
+    ///
+    /// # Returns
+    ///
+    /// The Acc.
+    fn new(expr: impl Into<String>) -> Self {
+        Acc {
+            expr: expr.into(),
+            present: None,
+        }
+    }
+}
+
+/// Names the C runtime's integer encoding of a runtimes' one.
+///
+/// # Arguments
+///
+/// * `name` - The runtimes' name ([`int_enc`]), such as `TwosComplement`.
+///
+/// # Returns
+///
+/// The C constant, such as `XTCE_PK_TWOS_COMPLEMENT`.
+///
+/// # Panics
+///
+/// For a name [`int_enc`] never gives.
+fn enc_const(name: &str) -> &'static str {
+    match name {
+        "Unsigned" => "XTCE_PK_UNSIGNED",
+        "TwosComplement" => "XTCE_PK_TWOS_COMPLEMENT",
+        "SignMagnitude" => "XTCE_PK_SIGN_MAGNITUDE",
+        "OnesComplement" => "XTCE_PK_ONES_COMPLEMENT",
+        e => panic!("unknown integer encoding {e}"),
+    }
+}
+
+/// Names the C runtime's integer encoding of a type.
+///
+/// # Arguments
+///
+/// * `vt` - The type, whose encoding is an IntEnc.
+///
+/// # Returns
+///
+/// The C constant.
+fn enc_of(vt: &VType) -> &'static str {
+    enc_const(int_enc(vt))
+}
+
+/// Names the C runtime's character set of an XTCE string encoding.
+///
+/// # Arguments
+///
+/// * `cs` - The XTCE encoding.
+///
+/// # Returns
+///
+/// The `XTCE_PK_` constant.
+///
+/// # Panics
+///
+/// For an encoding XTCE doesn't have.
+fn charset(cs: &str) -> &'static str {
+    match cs {
+        "UTF-8" => "XTCE_PK_UTF8",
+        "US-ASCII" => "XTCE_PK_ASCII",
+        "ISO-8859-1" => "XTCE_PK_LATIN1",
+        "Windows-1252" => "XTCE_PK_WINDOWS1252",
+        "UTF-16" => "XTCE_PK_UTF16",
+        "UTF-16/LE" => "XTCE_PK_UTF16_BOM_LE",
+        "UTF-16BE" => "XTCE_PK_UTF16BE",
+        "UTF-16LE" => "XTCE_PK_UTF16LE",
+        "UTF-32" => "XTCE_PK_UTF32",
+        "UTF-32/LE" => "XTCE_PK_UTF32_BOM_LE",
+        "UTF-32BE" => "XTCE_PK_UTF32BE",
+        "UTF-32LE" => "XTCE_PK_UTF32LE",
+        "UTF-16/J" => "XTCE_PK_UTF16_JAVA",
+        "UTF-32/J" => "XTCE_PK_UTF32_JAVA",
+        c => panic!("unknown character set {c}"),
+    }
+}
+
+/// Names the C runtime's float format of an XTCE one.
+///
+/// # Arguments
+///
+/// * `fmt` - The XTCE format.
+///
+/// # Returns
+///
+/// The `XTCE_PK_` constant.
+///
+/// # Panics
+///
+/// For a format XTCE doesn't have.
+fn float_format(fmt: &str) -> &'static str {
+    match fmt {
+        "IEEE754" => "XTCE_PK_IEEE",
+        "MILSTD_1750A" => "XTCE_PK_MIL1750A",
+        "DEC" => "XTCE_PK_DEC",
+        "IBM" => "XTCE_PK_IBM",
+        "TI" => "XTCE_PK_TI",
+        f => panic!("unknown float format {f}"),
+    }
+}
+
+/// Names the C type of a kind of hook.
+///
+/// # Arguments
+///
+/// * `kind` - The kind, such as `checksum`.
+///
+/// # Returns
+///
+/// The function pointer type.
+///
+/// # Panics
+///
+/// For a kind of hook the parser doesn't make.
+fn hook_type(kind: &str) -> &'static str {
+    match kind {
+        "criterion" => "xtce_pk_criterion_fn",
+        "algorithm" => "xtce_pk_algorithm_fn",
+        "alarm" => "xtce_pk_alarm_fn",
+        "checksum" => "xtce_pk_checksum_fn",
+        "binary_from" => "xtce_pk_binary_from_fn",
+        "binary_to" => "xtce_pk_binary_to_fn",
+        "time_from" => "xtce_pk_time_from_fn",
+        "time_to" => "xtce_pk_time_to_fn",
+        k => panic!("unknown kind of hook {k}"),
+    }
+}
+
+/// Says whether the C value of an integer or an enumeration is signed: an
+/// enumeration's int64_t is, and a wide one's type is as its encoding.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it is.
+fn int_signed(vt: &VType) -> bool {
+    if vt.kind == "int" || vt.wide() {
+        vt.signed()
+    } else {
+        true
+    }
+}
+
+/// Writes the initializer of an xtce_pk_checksum_spec.
+///
+/// # Arguments
+///
+/// * `spec`   - The check's algorithm.
+/// * `prefix` - The prefix of the generated names, which a custom
+///              checksum's hook variable starts with.
+/// * `recs`   - The records of the model.
+///
+/// # Returns
+///
+/// The braced initializer: kind, bits, polynomial, init, final XOR,
+/// reflect data, reflect remainder, odd and custom function.
+fn checksum_spec(spec: &Spec, prefix: &str, recs: &Records) -> String {
+    let (kind, bits, odd) = match spec {
+        Spec::Crc(width, poly, init, fin, ref_in, ref_out) => {
+            return format!(
+                "{{XTCE_PK_CRC, {width}, UINT64_C(0x{poly:x}), \
+                 UINT64_C(0x{init:x}), UINT64_C(0x{fin:x}), {}, {}, false, \
+                 NULL}}",
+                tf(*ref_in),
+                tf(*ref_out)
+            );
+        }
+        Spec::Custom(h) => {
+            return format!(
+                "{{XTCE_PK_CUSTOM, 0, 0, 0, 0, false, false, false, \
+                 {prefix}hook_{}}}",
+                h.get(recs).ident
+            );
+        }
+        Spec::Named(n, b) => (n.as_str(), b.unwrap_or(0), false),
+        Spec::Xor(b) => ("xor", *b, false),
+        Spec::Parity(odd) => ("parity", 0, *odd),
+    };
+    format!(
+        "{{XTCE_PK_{}, {bits}, 0, 0, 0, false, false, {}, NULL}}",
+        kind.to_uppercase(),
+        tf(odd)
+    )
+}
+
+/// Gives the declaration of xtce_pk_checksum_spec `k`.
+///
+/// # Arguments
+///
+/// * `spec` - The check's algorithm.
+///
+/// # Returns
+///
+/// A constant, but for a custom checksum, whose function is the
+/// application's.
+fn spec_decl(spec: &Spec) -> &'static str {
+    if matches!(spec, Spec::Custom(_)) {
+        "const"
+    } else {
+        "static const"
+    }
+}
+
+/// Quotes bytes as a C string literal.
+///
+/// # Arguments
+///
+/// * `s` - The bytes; text is given as its UTF-8.
+///
+/// # Returns
+///
+/// The literal, with quotes and backslashes escaped and other bytes
+/// outside printable ASCII as hex escapes, each ending its piece of the
+/// literal so that no following character extends it.
+fn cstr(s: &[u8]) -> String {
+    let mut out = String::from("\"");
+    for &b in s {
+        match b {
+            b'"' | b'\\' => {
+                out.push('\\');
+                out.push(b as char);
+            }
+            0..=0x1f | 0x7f..=0xff => out.push_str(&format!("\\x{b:02x}\"\"")),
+            _ => out.push(b as char),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Quotes text as a C string literal.
+///
+/// # Arguments
+///
+/// * `s` - The text, written as its UTF-8 bytes.
+///
+/// # Returns
+///
+/// The literal, as [`cstr`] writes it.
+fn cs(s: &str) -> String {
+    cstr(s.as_bytes())
+}
+
+/// Gives the bytes of a text or bytes literal, as the Python's `bytes`
+/// and `encode` give them.
+///
+/// # Arguments
+///
+/// * `v` - The literal.
+///
+/// # Returns
+///
+/// Its bytes: a string's UTF-8.
+///
+/// # Panics
+///
+/// For a literal that is neither.
+fn lit_bytes(v: &Lit) -> &[u8] {
+    match v {
+        Lit::Str(s) => s.as_bytes(),
+        Lit::Bytes(b) => b,
+        _ => panic!("a text or bytes literal, not {v:?}"),
+    }
+}
+
+/// Gives the length of a text or bytes literal as Python's `len` does.
+///
+/// # Arguments
+///
+/// * `v` - The literal.
+///
+/// # Returns
+///
+/// A string's characters, or the bytes.
+fn py_len(v: &Lit) -> usize {
+    match v {
+        Lit::Str(s) => s.chars().count(),
+        _ => lit_bytes(v).len(),
+    }
+}
+
+/// Writes a literal as Python's `str` does, for an integer constant.
+///
+/// # Arguments
+///
+/// * `v` - The literal.
+///
+/// # Returns
+///
+/// Its text.
+fn py_str(v: &Lit) -> String {
+    match v {
+        Lit::Int(i) => i.to_string(),
+        Lit::Float(x) => dump::float(*x),
+        Lit::Bool(b) => if *b { "True" } else { "False" }.into(),
+        _ => panic!("a number literal, not {v:?}"),
+    }
+}
+
+/// Writes a signed 64-bit C constant.
+///
+/// # Arguments
+///
+/// * `v` - The value.
+///
+/// # Returns
+///
+/// `INT64_C(v)`, or an expression for the smallest int64_t, which has no
+/// literal.
+fn slit(v: &BigInt) -> String {
+    if *v == BigInt::from(i64::MIN) {
+        "(-INT64_C(9223372036854775807) - 1)".into()
+    } else {
+        format!("INT64_C({v})")
+    }
+}
+
+/// Writes a signed 64-bit C constant of a 64-bit value.
+///
+/// # Arguments
+///
+/// * `v` - The value.
+///
+/// # Returns
+///
+/// The constant, as [`slit`] writes it.
+fn islit(v: i64) -> String {
+    slit(&BigInt::from(v))
+}
+
+/// Writes an unsigned 64-bit C constant.
+///
+/// # Arguments
+///
+/// * `v` - The value.
+///
+/// # Returns
+///
+/// `UINT64_C(v)`.
+fn ulit(v: &BigInt) -> String {
+    format!("UINT64_C({v})")
+}
+
+/// Writes a 64-bit C constant of a literal, as the Python's `slit` and
+/// `ulit` write whatever they are given.
+///
+/// # Arguments
+///
+/// * `v`      - The literal.
+/// * `signed` - Whether the constant is signed.
+///
+/// # Returns
+///
+/// The constant.
+fn lit_c(v: &Lit, signed: bool) -> String {
+    match (v, signed) {
+        (Lit::Int(i), true) => slit(i),
+        (Lit::Int(i), false) => ulit(i),
+        (_, true) => format!("INT64_C({})", py_str(v)),
+        (_, false) => format!("UINT64_C({})", py_str(v)),
+    }
+}
+
+/// Writes a 64-bit C constant of a number of the model.
+///
+/// # Arguments
+///
+/// * `n`      - The number.
+/// * `signed` - Whether the constant is signed.
+///
+/// # Returns
+///
+/// The constant.
+fn num_c(n: &Num, signed: bool) -> String {
+    lit_c(&num_lit(n), signed)
+}
+
+/// Writes a double literal, infinities included.
+///
+/// # Arguments
+///
+/// * `x` - The value.
+///
+/// # Returns
+///
+/// The literal, or `HUGE_VAL` or `-HUGE_VAL`.
+fn cflt(x: f64) -> String {
+    if x.is_infinite() {
+        return if x > 0.0 { "HUGE_VAL" } else { "-HUGE_VAL" }.into();
+    }
+    flt(x)
+}
+
+/// Writes an integer as a double literal, as the Python's `flt` writes
+/// one.
+///
+/// # Arguments
+///
+/// * `v` - The integer.
+///
+/// # Returns
+///
+/// The literal.
+fn int_flt(v: &BigInt) -> String {
+    flt(v.to_f64().unwrap_or(f64::INFINITY))
+}
+
+/// Builds the expression for a member or element inside a value.
+///
+/// # Arguments
+///
+/// * `x`    - The expression for the value.
+/// * `path` - The steps to take: member names, and Index steps into
+///            arrays (with a stride, an index counted from each group of
+///            `per` elements).
+///
+/// # Returns
+///
+/// The expression for what `path` reaches.
+fn access(x: &str, path: &[PathStep]) -> String {
+    let mut x = x.to_string();
+    for p in path {
+        match p {
+            PathStep::Field(n) => {
+                x.push('.');
+                x.push_str(n);
+            }
+            PathStep::Index(p) if p.stride != 0 => {
+                let step = format!(
+                    ".data[{} + {} * ({x}.len / {})]",
+                    p.i, p.stride, p.per
+                );
+                x.push_str(&step);
+            }
+            PathStep::Index(p) => x.push_str(&format!(".data[{}]", p.i)),
+        }
+    }
+    x
+}
+
+/// Gives the runtime's constant for how a value of a type is rounded to
+/// an integer (see [`rounding`]).
+///
+/// # Arguments
+///
+/// * `vt`      - The value's type.
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// The constant's name.
+fn round_mode(vt: &VType, mission: &Mission) -> &'static str {
+    match rounding(vt, mission) {
+        "half-away" => "XTCE_PK_ROUND_HALF_AWAY",
+        "half-up" => "XTCE_PK_ROUND_HALF_UP",
+        _ => "XTCE_PK_ROUND_TRUNC",
+    }
+}
+
+/// Says whether a binary value's size varies from packet to packet.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether its encoding is a transform's, or binary whose size varies.
+fn variable(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::Binary(e) => e.variable(),
+        Encoding::Xform(e) => e.variable(),
+        _ => false,
+    }
+}
+
+/// Joins conditions with `&&`, each in parentheses.
+///
+/// # Arguments
+///
+/// * `conds` - The C conditions.
+///
+/// # Returns
+///
+/// The conjunction, empty for none.
+fn all_of(conds: &[String]) -> String {
+    conds
+        .iter()
+        .map(|c| format!("({c})"))
+        .collect::<Vec<_>>()
+        .join(" && ")
+}
+
+/// Gives the address of a value, which names it while the generator
+/// runs as the Python's `id` does.
+///
+/// # Arguments
+///
+/// * `x` - The value.
+///
+/// # Returns
+///
+/// Its address.
+fn addr<T>(x: &T) -> usize {
+    std::ptr::from_ref(x) as usize
+}
+
+/// What the free-standing parts of the generator read: the mission and
+/// the prefix of the names.
+#[derive(Clone, Copy)]
+struct Cx<'m> {
+    /// The compiled mission.
+    m: &'m Mission,
+    /// Its records, which its handles are indices into.
+    recs: &'m Records,
+    /// What every generated name starts with.
+    p: &'m str,
+}
+
+impl<'m> Cx<'m> {
+    /// Gives a value's Local.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc` - Its handle.
+    ///
+    /// # Returns
+    ///
+    /// The Local.
+    fn local(&self, lc: &Shared<Local>) -> &'m Local {
+        lc.get(self.recs)
+    }
+
+    /// Names the variable of a hook.
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The hook.
+    ///
+    /// # Returns
+    ///
+    /// The prefix, `hook_` and the hook's name.
+    fn hook(&self, h: &Shared<Hook>) -> String {
+        format!("{}hook_{}", self.p, h.get(self.recs).ident)
+    }
+
+    /// Names a transform hook.
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The hook, or `None` for a way the document doesn't give.
+    ///
+    /// # Returns
+    ///
+    /// Its variable, or `NULL`.
+    fn transform_hook(&self, h: Option<&Shared<Hook>>) -> String {
+        h.map_or_else(|| "NULL".into(), |h| self.hook(h))
+    }
+
+    /// Names the C type that holds a value.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The value's type.
+    ///
+    /// # Returns
+    ///
+    /// The C type: a fixed-width integer, double or bool, or a generated
+    /// list, string, bytes, wide integer, aggregate or enumeration type.
+    fn ctype(&self, vt: &VType) -> String {
+        let p = self.p;
+        let u = if vt.signed() { "" } else { "u" };
+        match (vt.kind.as_str(), &vt.enc) {
+            ("array", Encoding::Array(e)) => {
+                format!("{p}{}_list{}", self.tname(&e.elem), e.max_count())
+            }
+            ("aggregate", _) => format!("{p}{}", ident(vt)),
+            ("binary", _) if variable(vt) => {
+                format!("{p}varbytes{}", binary_cap(vt))
+            }
+            ("int", _) if vt.wide() => format!("{p}{u}int{}", vt.width()),
+            ("int", _) => format!("{u}int{}_t", vt.width()),
+            ("float", _) => "double".into(),
+            ("bool", _) => "bool".into(),
+            ("string", _) => format!("{p}str{}", str_cap(vt)),
+            ("binary", e) => format!("{p}bytes{}", e.bits() / 8),
+            _ => format!("{p}{}", ident(vt)),
+        }
+    }
+
+    /// Names an element type inside the names of list types.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The element type.
+    ///
+    /// # Returns
+    ///
+    /// Its C type, without the prefix or a `_t` suffix.
+    fn tname(&self, vt: &VType) -> String {
+        let t = self.ctype(vt);
+        let t = t.strip_prefix(self.p).unwrap_or(&t);
+        t.strip_suffix("_t").unwrap_or(t).to_string()
+    }
+
+    /// Gives the initializer of a local holding a value of a type.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// `XTCE_PK_ZERO` for a struct, else `0`.
+    fn zero(&self, vt: &VType) -> &'static str {
+        if matches!(
+            vt.kind.as_str(),
+            "string" | "binary" | "array" | "aggregate"
+        ) || vt.wide()
+        {
+            "XTCE_PK_ZERO"
+        } else {
+            "0"
+        }
+    }
+
+    /// Writes a constant of a type as a C expression.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The constant's type.
+    /// * `v`  - Its value.
+    ///
+    /// # Returns
+    ///
+    /// The C literal; a wide integer's is an XTCE_BN_LIT of its bytes,
+    /// least significant first.
+    fn literal(&self, vt: &VType, v: &Lit) -> String {
+        let k = vt.kind.as_str();
+        if matches!(k, "int" | "enum") && vt.wide() {
+            let n = (vt.width() / 8) as usize;
+            let b = int_bytes(&lit_int(v), n, true, vt.signed());
+            return format!(
+                "XTCE_BN_LIT({}, {{{{{}}}}})",
+                self.ctype(vt),
+                hex_items(&b)
+            );
+        }
+        match k {
+            "int" => lit_c(v, vt.signed()),
+            "float" => flt(lit_f64(v)),
+            "enum" => lit_c(v, true),
+            "bool" => tf(lit_truth(v)).into(),
+            _ => cstr(lit_bytes(v)),
+        }
+    }
+
+    /// Gives the bytes of an integer, to compare it with tcsxtce-bnum.h.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The integer's type (or an enumeration's).
+    /// * `x`  - The expression for the value.
+    ///
+    /// # Returns
+    ///
+    /// The arguments: the bytes, least significant first, and how many
+    /// there are.
+    fn int_bytes(&self, vt: &VType, x: &str) -> String {
+        if vt.wide() {
+            format!("({x}).bytes, {}", vt.width() / 8)
+        } else if int_signed(vt) {
+            format!("xtce_pk_le64_i((int64_t)({x})).bytes, 8")
+        } else {
+            format!("xtce_pk_le64_u((uint64_t)({x})).bytes, 8")
+        }
+    }
+
+    /// Lists the statements that set a field to its initialValue, and an
+    /// aggregate's members to theirs.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`  - The field's type.
+    /// * `v`   - Its initialValue, as the model holds it, or `None`.
+    /// * `x`   - The C expression of the field.
+    /// * `out` - Receives the statements.
+    fn initial(
+        &self,
+        vt: &VType,
+        v: Option<&Lit>,
+        x: &str,
+        out: &mut Vec<String>,
+    ) {
+        if let Encoding::Aggregate(e) = &vt.enc {
+            if vt.kind == "aggregate" {
+                for m in &e.members {
+                    self.initial(
+                        &m.vtype,
+                        m.initial.as_ref(),
+                        &format!("{x}.{}", m.ident),
+                        out,
+                    );
+                }
+                return;
+            }
+        }
+        let Some(v) = v else {
+            return;
+        };
+        match vt.kind.as_str() {
+            "array" => {}
+            "string" => {
+                let n = lit_bytes(v).len();
+                out.push(format!("{x}.len = {n};"));
+                out.push(format!(
+                    "memcpy({x}.data, {}, {n});",
+                    cstr(lit_bytes(v))
+                ));
+            }
+            "binary" => out.push(format!(
+                "memcpy({x}.data, {}, {});",
+                cstr(lit_bytes(v)),
+                py_len(v)
+            )),
+            _ => out.push(format!("{x} = {};", self.literal(vt, v))),
+        }
+    }
+
+    /// Builds the C expression for a MathOperation tree.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`     - The tree.
+    /// * `x`     - The expression for the value being calibrated.
+    /// * `place` - Gives the Acc of a Local that the tree uses.
+    ///
+    /// # Returns
+    ///
+    /// The expression, a double.
+    fn math_expr(&self, e: &Expr, x: &str, place: Place<'_>) -> String {
+        match e {
+            Expr::Const(c) => format!("({})", flt(*c)),
+            Expr::Raw => x.into(),
+            Expr::Value(r) => {
+                let r = r.get(self.recs);
+                let lc = r.local.expect("a bound value");
+                math_value(
+                    r.vtype.as_ref().expect("a bound value's type"),
+                    &access(&place(&lc).expr, &r.member),
+                    Lang::C,
+                )
+            }
+            Expr::Op(op, a) => {
+                let args: Vec<String> =
+                    a.iter().map(|a| self.math_expr(a, x, place)).collect();
+                if matches!(op.as_str(), "+" | "-" | "*") {
+                    return format!("({} {op} {})", args[0], args[1]);
+                }
+                let b = args.get(1).map_or("0.0", String::as_str);
+                format!(
+                    "xtce_pk_math({}, {}, {b})",
+                    super::common::c_op(op),
+                    args[0]
+                )
+            }
+        }
+    }
+
+    /// Builds the C expression for a criterion or a tree of them.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`     - The criterion, an AllOf or AnyOf of them, or a Custom
+    ///             criterion (which is false while its hook isn't set).
+    /// * `place` - Gives the Acc of a Local.
+    ///
+    /// # Returns
+    ///
+    /// The condition.
+    fn term(&self, t: &Term, place: Place<'_>) -> String {
+        let recs = self.recs;
+        let join = |terms: &[Term], sep: &str| {
+            terms
+                .iter()
+                .map(|x| format!("({})", self.term(x, place)))
+                .collect::<Vec<_>>()
+                .join(sep)
+        };
+        match t {
+            Term::AllOf(a) => join(&a.get(recs).terms, " && "),
+            Term::AnyOf(a) => join(&a.get(recs).terms, " || "),
+            Term::Custom(c) => {
+                let c = c.get(recs);
+                let f = self.hook(&c.hook);
+                format!("({f} && {f}({}))", self.hook_inputs(&c.inputs, place))
+            }
+            Term::Criterion(c) => {
+                let c = c.get(recs);
+                let other = c.other.map(|o| place(&o));
+                self.condition(c, &place(&c.local), other.as_ref())
+            }
+        }
+    }
+
+    /// Builds the C expression for a list of criteria that all must
+    /// hold.
+    ///
+    /// # Arguments
+    ///
+    /// * `terms` - The criteria.
+    /// * `place` - Gives the Acc of a Local.
+    ///
+    /// # Returns
+    ///
+    /// Each condition in parentheses, joined with `&&`; empty for none.
+    fn terms(&self, terms: &[Term], place: Place<'_>) -> String {
+        let t: Vec<String> =
+            terms.iter().map(|t| self.term(t, place)).collect();
+        all_of(&t)
+    }
+
+    /// Builds the C expression for one comparison criterion.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The criterion: a value compared with a constant or with
+    ///             another value.
+    /// * `acc`   - How to reach the value compared.
+    /// * `other` - How to reach the value it is compared with, or `None`
+    ///             when that is a constant.
+    ///
+    /// # Returns
+    ///
+    /// The condition. An absent optional value compares as
+    /// std::optional's empty value does (see [`empty`]); a constant
+    /// outside the field's range gives a constant result.
+    fn condition(
+        &self,
+        c: &Criterion,
+        acc: &Acc,
+        other: Option<&Acc>,
+    ) -> String {
+        let vt: &VType = c.vtype(self.recs);
+        let x = access(&acc.expr, &c.path);
+        let op = &c.op;
+        let k = vt.kind.as_str();
+        if let Some(other) = other {
+            // Both values are present: the compiler rejects optional ones.
+            let y = access(&other.expr, &c.other_path);
+            let ovt: &VType = match &c.other_target {
+                Some(t) => t,
+                None => self
+                    .local(&c.other.expect("a comparison of two values"))
+                    .vt(),
+            };
+            let int = matches!(k, "int" | "enum");
+            if int && (vt.wide() || ovt.wide()) {
+                return format!(
+                    "xtce_bn_cmp_mixed({}, {}, {}, {}) {op} 0",
+                    self.int_bytes(vt, &x),
+                    tf(int_signed(vt)),
+                    self.int_bytes(ovt, &y),
+                    tf(int_signed(ovt))
+                );
+            }
+            if int {
+                let a = if k == "enum" || vt.signed() { "i" } else { "u" };
+                let b = if k == "enum" || ovt.signed() {
+                    "i"
+                } else {
+                    "u"
+                };
+                let s = if a == b {
+                    a.to_string()
+                } else {
+                    format!("{a}{b}")
+                };
+                return format!("xtce_pk_cmp_{s}({x}, {y}) {op} 0");
+            }
+            if k == "string" {
+                return format!(
+                    "xtce_pk_bytes_cmp({x}.data, {x}.len, {y}.data, {y}.len) \
+                     {op} 0"
+                );
+            }
+            return format!("{x} {op} {y}");
+        }
+        let v = c.value.as_ref().expect("a criterion's value");
+        let cond = match k {
+            "int" | "enum" => {
+                let signed = int_signed(vt);
+                let (lo, hi) = if vt.wide() {
+                    field_range(vt)
+                } else if signed {
+                    (BigInt::from(i64::MIN), BigInt::from(i64::MAX))
+                } else {
+                    (BigInt::from(0), BigInt::from(u64::MAX))
+                };
+                let vi = lit_int(v);
+                if vi < lo || vi > hi {
+                    // Every value of the field compares the same way.
+                    let below = vi < lo;
+                    let holds = match op.as_str() {
+                        "==" => false,
+                        "!=" => true,
+                        "<" | "<=" => !below,
+                        ">" | ">=" => below,
+                        o => panic!("unknown comparison {o}"),
+                    };
+                    format!("((void)({x}), {})", u8::from(holds))
+                } else if vt.wide() {
+                    format!(
+                        "xtce_bn_cmp(({x}).bytes, ({}).bytes, {}, {}) {op} 0",
+                        self.literal(vt, v),
+                        vt.width() / 8,
+                        tf(signed)
+                    )
+                } else if signed {
+                    format!("xtce_pk_cmp_i({x}, {}) {op} 0", slit(&vi))
+                } else {
+                    format!("xtce_pk_cmp_u({x}, {}) {op} 0", ulit(&vi))
+                }
+            }
+            "string" => format!(
+                "xtce_pk_bytes_cmp({x}.data, {x}.len, {}, {}) {op} 0",
+                cstr(lit_bytes(v)),
+                lit_bytes(v).len()
+            ),
+            "binary" => format!(
+                "xtce_pk_bytes_cmp({x}.data, {}, {}, {}) {op} 0",
+                vt.enc.bits() / 8,
+                cstr(lit_bytes(v)),
+                py_len(v)
+            ),
+            _ => format!("{x} {op} {}", self.literal(vt, v)),
+        };
+        match &acc.present {
+            None => cond,
+            Some(p) if empty(op) => format!("!{p} || ({cond})"),
+            Some(p) => format!("{p} && ({cond})"),
+        }
+    }
+
+    /// Builds the xtce_pk_inputs of a custom algorithm's inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `inputs` - Each input: a constant, or a value given by its Local,
+    ///              path and type.
+    /// * `place`  - Gives the Acc of a Local.
+    ///
+    /// # Returns
+    ///
+    /// The xtce_pk_inputs_of call, each input as a double.
+    fn hook_inputs(&self, inputs: &[Input], place: Place<'_>) -> String {
+        let args: String = inputs
+            .iter()
+            .map(|i| match i {
+                Input::Const(x) => format!(", {}", flt(lit_f64(x))),
+                Input::Value(lc, path, vt) => format!(
+                    ", (double){}",
+                    math_value(vt, &access(&place(lc).expr, path), Lang::C)
+                ),
+            })
+            .collect();
+        format!("xtce_pk_inputs_of({}{args})", inputs.len())
+    }
+
+    /// Says how encoding code reaches a value.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet being encoded.
+    /// * `lc`    - The value's Local.
+    /// * `names` - The Acc of each of the packet's fields, by Local.
+    ///
+    /// # Returns
+    ///
+    /// The Acc of the field, of the computed size or count `d<id>`, or of
+    /// the fixed constant's literal.
+    fn place(
+        &self,
+        n: &Node,
+        lc: &Shared<Local>,
+        names: &HashMap<Shared<Local>, Acc>,
+    ) -> Acc {
+        if let Some(a) = names.get(lc) {
+            return a.clone();
+        }
+        let l = self.local(lc);
+        if n.derived.contains_key(lc) {
+            return Acc::new(format!("d{}", l.id));
+        }
+        Acc::new(self.literal(l.vt(), n.fixed.get(lc).expect("a fixed value")))
+    }
+
+    /// Says how decoding code reaches a value.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc` - The value's Local.
+    ///
+    /// # Returns
+    ///
+    /// `v<id>`, with `h<id>` saying whether an optional one is present.
+    fn read_acc(&self, lc: &Shared<Local>) -> Acc {
+        let l = self.local(lc);
+        Acc {
+            expr: format!("v{}", l.id),
+            present: l.optional.then(|| format!("h{}", l.id)),
+        }
+    }
+
+    /// Builds the expression for the value a bound DynSize adjusts.
+    ///
+    /// # Arguments
+    ///
+    /// * `d`     - The DynSize.
+    /// * `place` - Gives the Acc of a Local.
+    ///
+    /// # Returns
+    ///
+    /// The field's value, or the first matching value of a
+    /// DiscreteLookupList (its default if none matches).
+    fn size_source(&self, d: &DynSize, place: Place<'_>) -> String {
+        let Some(lookup) = &d.lookup else {
+            let lc = d.local.expect("a bound DynSize");
+            return access(&place(&lc).expr, &d.path);
+        };
+        let mut x = islit(d.default);
+        for (criteria, v) in lookup.iter().rev() {
+            x = format!(
+                "({}) ? {} : {x}",
+                self.terms(criteria, place),
+                islit(*v)
+            );
+        }
+        format!("({x})")
+    }
+
+    /// Builds the test that a value lies in a band.
+    ///
+    /// # Arguments
+    ///
+    /// * `b`  - The band.
+    /// * `x`  - The expression for the value.
+    /// * `vt` - The value's type, or `None` when `x` is a double whatever
+    ///          the type is, as a change is.
+    ///
+    /// # Returns
+    ///
+    /// The test, and whether it is a conjunction of bounds (`true` for
+    /// none) rather than an xtce_pk_in_band call.
+    fn band_test(
+        &self,
+        b: &Band,
+        x: &str,
+        vt: Option<&VType>,
+    ) -> (String, bool) {
+        let bounds = |f: &dyn Fn(&Num) -> String| {
+            let mut parts = Vec::new();
+            if let Some(lo) = &b.lo {
+                parts.push(format!("{} >= 0", f(lo)));
+            }
+            if let Some(hi) = &b.hi {
+                parts.push(format!("{} <= 0", f(hi)));
+            }
+            parts
+        };
+        let joined = |parts: Vec<String>| {
+            if parts.is_empty() {
+                "true".to_string()
+            } else {
+                parts.join(" && ")
+            }
+        };
+        match vt {
+            Some(vt) if vt.wide() => {
+                let cmp = |v: &Num| {
+                    format!(
+                        "xtce_bn_cmp(({x}).bytes, ({}).bytes, {}, {})",
+                        self.literal(vt, &num_lit(v)),
+                        vt.width() / 8,
+                        tf(vt.signed())
+                    )
+                };
+                (joined(bounds(&cmp)), true)
+            }
+            Some(vt) if vt.kind == "int" => {
+                let mut parts = Vec::new();
+                if let Some(lo) = &b.lo {
+                    parts.push(format!("{x} >= {}", num_c(lo, vt.signed())));
+                }
+                if let Some(hi) = &b.hi {
+                    parts.push(format!("{x} <= {}", num_c(hi, vt.signed())));
+                }
+                (joined(parts), true)
+            }
+            _ => {
+                let bound = |v: &Option<Num>| match v {
+                    None => "false, 0.0".to_string(),
+                    Some(v) => format!("true, {}", cflt(v.as_f64())),
+                };
+                (
+                    format!(
+                        "xtce_pk_in_band({x}, {}, {}, {}, {})",
+                        bound(&b.lo),
+                        tf(b.lo_incl),
+                        bound(&b.hi),
+                        tf(b.hi_incl)
+                    ),
+                    false,
+                )
+            }
+        }
+    }
+
+    /// Builds the C condition that a value lies in one of its type's valid
+    /// ranges.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The value's type, an integer or a float with ranges.
+    /// * `x`  - The expression for the value.
+    ///
+    /// # Returns
+    ///
+    /// The condition.
+    fn valid_test(&self, vt: &VType, x: &str) -> String {
+        vt.valid
+            .iter()
+            .map(|b| format!("({})", self.band_test(b, x, Some(vt)).0))
+            .collect::<Vec<_>>()
+            .join(" || ")
+    }
+}
+
+/// The constant table of a calibrator's polynomial or spline.
+#[derive(Debug, Clone)]
+struct Table {
+    /// The calibrator's address.
+    addr: usize,
+    /// The constant's name.
+    name: String,
+    /// The table's length.
+    count: usize,
+    /// The name of a spline's table of its segments' orders, if it has
+    /// one.
+    orders: Option<String>,
+}
+
+/// Writes the C header of a mission's packet codecs, line by line.
+struct CEmitter<'m> {
+    /// What the generator reads.
+    cx: Cx<'m>,
+    /// The name of the XTCE documents, for the notice at the top.
+    source: &'m str,
+    /// The types of the values the mission's packets hold, inner ones
+    /// first, each once.
+    vtypes: Vec<Arc<VType>>,
+    /// The name of each string type's spec constant, by the type's
+    /// address: a parameter type and an argument type may share a
+    /// qualified name.
+    strings: Vec<(usize, String)>,
+    /// The constant tables of the calibrators.
+    tables: Vec<Table>,
+    /// The automata of the string alarms' patterns, each with the name of
+    /// its constant.
+    dfas: Vec<(Arc<Dfa>, String)>,
+    /// The lines written.
+    out: Vec<String>,
+}
+
+impl<'m> CEmitter<'m> {
+    /// Writes a line.
+    ///
+    /// # Arguments
+    ///
+    /// * `s`     - The line, or nothing for an empty one.
+    /// * `depth` - Its indentation level, eight spaces each.
+    fn line(&mut self, s: &str, depth: usize) {
+        if s.is_empty() {
+            self.out.push(String::new());
+        } else {
+            self.out.push(format!("{}{s}", INDENT.repeat(depth)));
+        }
+    }
+
+    /// Writes an empty line.
+    fn blank(&mut self) {
+        self.out.push(String::new());
+    }
+
+    /// Writes the Doxygen header of a generated function, which starts a
+    /// line.
+    ///
+    /// # Arguments
+    ///
+    /// * `summary` - What the function does.
+    /// * `params`  - Each parameter, with what it means.
+    /// * `returns` - What it returns, the error codes included, or `None`
+    ///               if it returns nothing.
+    fn doc(
+        &mut self,
+        summary: &str,
+        params: &[(&str, &str)],
+        returns: Option<&str>,
+    ) {
+        let fix = |s: &str| s.replace("*/", "* /");
+        let ps: Vec<(String, String)> = params
+            .iter()
+            .map(|(n, d)| (n.to_string(), fix(d)))
+            .collect();
+        let ps: Vec<(&str, &str)> =
+            ps.iter().map(|(n, d)| (n.as_str(), d.as_str())).collect();
+        let returns = returns.map(fix);
+        let lines = doc_header(
+            Lang::C,
+            &Doc {
+                summary: &fix(summary),
+                params: &ps,
+                returns: returns.as_deref(),
+                ..Doc::default()
+            },
+            0,
+        );
+        for text in lines {
+            self.line(&text, 0);
+        }
+    }
+
+    // -- types and constants --
+
+    /// Lists the types of the values the mission's packets hold.
+    ///
+    /// # Returns
+    ///
+    /// Every type of a value and the types inside it, inner ones first,
+    /// each once.
+    fn list_vtypes(&self) -> Vec<Arc<VType>> {
+        let recs = self.cx.recs;
+        let mut seen: HashSet<usize> = HashSet::new();
+        let mut out = Vec::new();
+        for n in &self.cx.m.nodes {
+            for it in walk(&n.all_items(recs), true, recs) {
+                if let Item::Value(v) = it {
+                    for vt in tree(v.local.get(recs).vt()) {
+                        if seen.insert(addr::<VType>(&vt)) {
+                            out.push(vt);
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Writes the typedefs of the wide integers, strings and binary
+    /// buffers that the packets' fields use, one for each size.
+    fn declare_buffers(&mut self) {
+        let p = self.cx.p;
+        let vts = self.vtypes.clone();
+        let strs: BTreeSet<i64> = vts
+            .iter()
+            .filter(|vt| vt.kind == "string")
+            .map(|vt| str_cap(vt))
+            .collect();
+        let bins: BTreeSet<i64> = vts
+            .iter()
+            .filter(|vt| vt.kind == "binary" && !variable(vt))
+            .map(|vt| vt.enc.bits() / 8)
+            .collect();
+        let vbins: BTreeSet<i64> = vts
+            .iter()
+            .filter(|vt| vt.kind == "binary" && variable(vt))
+            .map(|vt| binary_cap(vt))
+            .collect();
+        let wides: BTreeSet<(i64, bool)> = vts
+            .iter()
+            .filter(|vt| vt.wide())
+            .map(|vt| (vt.width(), vt.signed()))
+            .collect();
+        if !wides.is_empty() {
+            self.blank();
+            self.line(
+                "/** Integers of N bits, tcsxtce-bnum.h's: whole bytes, least \
+                 significant first. */",
+                0,
+            );
+            for (bits, signed) in wides {
+                let u = if signed { "" } else { "u" };
+                self.line(
+                    &format!("XTCE_BN_TYPEDEF({p}{u}int{bits}, {});", bits / 8),
+                    0,
+                );
+            }
+        }
+        if !strs.is_empty() {
+            self.blank();
+            self.line(
+                "/* Strings of at most N bytes of UTF-8; `data` is always \
+                 NUL-terminated. */",
+                0,
+            );
+            for n in strs {
+                self.line(&format!("typedef struct {p}str{n} {{"), 0);
+                self.line("size_t len;", 1);
+                self.line(&format!("char data[{}];", n + 1), 1);
+                self.line(&format!("}} {p}str{n};"), 0);
+            }
+        }
+        if !bins.is_empty() {
+            self.blank();
+            self.line("/* Binary fields of exactly N bytes. */", 0);
+            for n in bins {
+                self.line(&format!("typedef struct {p}bytes{n} {{"), 0);
+                self.line(&format!("uint8_t data[{}];", n.max(1)), 1);
+                self.line(&format!("}} {p}bytes{n};"), 0);
+            }
+        }
+        if !vbins.is_empty() {
+            self.blank();
+            self.line(
+                "/* Binary fields of at most N bytes, whose size another \
+                 field gives. */",
+                0,
+            );
+            for n in vbins {
+                self.line(&format!("typedef struct {p}varbytes{n} {{"), 0);
+                self.line("size_t len;", 1);
+                self.line(&format!("uint8_t data[{}];", n.max(1)), 1);
+                self.line(&format!("}} {p}varbytes{n};"), 0);
+            }
+        }
+    }
+
+    /// Writes the array and aggregate types, each after the types inside
+    /// it.
+    fn declare_composites(&mut self) {
+        let cx = self.cx;
+        let mut done: HashSet<String> = HashSet::new();
+        for vt in self.vtypes.clone() {
+            let name = cx.ctype(&vt);
+            if !matches!(vt.kind.as_str(), "array" | "aggregate")
+                || !done.insert(name.clone())
+            {
+                continue;
+            }
+            self.blank();
+            match &vt.enc {
+                Encoding::Array(e) if vt.kind == "array" => {
+                    let et = cx.ctype(&e.elem);
+                    self.line(
+                        &format!(
+                            "/* Arrays of {et}: `len` values of `data`, in \
+                             encoding order. */"
+                        ),
+                        0,
+                    );
+                    self.line(&format!("typedef struct {name} {{"), 0);
+                    self.line("size_t len;", 1);
+                    self.line(
+                        &format!("{et} data[{}];", e.max_count().max(1)),
+                        1,
+                    );
+                }
+                Encoding::Aggregate(e) => {
+                    self.line(
+                        &format!(
+                            "/* Aggregate {}; its members are encoded in \
+                             this order. */",
+                            vt.key
+                        ),
+                        0,
+                    );
+                    self.line(&format!("typedef struct {name} {{"), 0);
+                    for m in &e.members {
+                        self.line(
+                            &format!(
+                                "{} {}; /* {} ({}) */",
+                                cx.ctype(&m.vtype),
+                                m.ident,
+                                m.name,
+                                m.vtype.key
+                            ),
+                            1,
+                        );
+                    }
+                }
+                _ => panic!("a composite type without its encoding"),
+            }
+            self.line(&format!("}} {name};"), 0);
+        }
+    }
+
+    /// Writes the constant tables of the calibrators' polynomials and
+    /// splines and the specs of the string types, and records their names,
+    /// lengths and spline orders.
+    fn declare_consts(&mut self) {
+        let p = self.cx.p;
+        let mut strings: Vec<(String, Arc<VType>)> = Vec::new();
+        let mut cals: Vec<(String, &Calibrator, Arc<VType>)> = Vec::new();
+        let vts = self.vtypes.clone();
+        for vt in &vts {
+            if let Encoding::String(_) = &vt.enc {
+                let name =
+                    format!("{p}k{}", self.strings.len() + self.tables.len());
+                self.strings.push((addr::<VType>(vt), name.clone()));
+                strings.push((name, vt.clone()));
+            }
+            for cal in leaf_calibrators(vt.calibrator.as_ref()) {
+                if self.tables.iter().any(|t| t.addr == addr(cal)) {
+                    continue;
+                }
+                let name =
+                    format!("{p}k{}", self.strings.len() + self.tables.len());
+                self.tables.push(Table {
+                    addr: addr(cal),
+                    name: name.clone(),
+                    count: 0,
+                    orders: None,
+                });
+                cals.push((name, cal, vt.clone()));
+            }
+        }
+        if strings.is_empty() && cals.is_empty() {
+            return;
+        }
+        self.blank();
+        for (name, cal, vt) in &cals {
+            let k = self
+                .tables
+                .iter()
+                .position(|t| t.addr == addr(*cal))
+                .expect("a table just named");
+            match cal {
+                Calibrator::Poly(poly) => {
+                    let terms: Vec<String> = poly
+                        .terms
+                        .iter()
+                        .map(|(c, e)| format!("{{{}, {e}}}", flt(*c)))
+                        .collect();
+                    self.tables[k].count = poly.terms.len();
+                    self.line(
+                        &format!(
+                            "static const xtce_pk_term {name}[{}] = {{{}}}; \
+                             /* {} */",
+                            poly.terms.len(),
+                            terms.join(", "),
+                            vt.key
+                        ),
+                        0,
+                    );
+                }
+                Calibrator::Spline(s) => {
+                    let pts: Vec<String> = s
+                        .points
+                        .iter()
+                        .map(|(a, b)| format!("{{{}, {}}}", flt(*a), flt(*b)))
+                        .collect();
+                    self.tables[k].count = s.points.len();
+                    self.line(
+                        &format!(
+                            "static const xtce_pk_point {name}[{}] = {{{}}}; \
+                             /* {} */",
+                            s.points.len(),
+                            pts.join(", "),
+                            vt.key
+                        ),
+                        0,
+                    );
+                    if !s.orders.is_empty() {
+                        self.tables[k].orders = Some(format!("{name}_orders"));
+                        let orders: Vec<String> =
+                            s.orders.iter().map(i64::to_string).collect();
+                        self.line(
+                            &format!(
+                                "static const unsigned {name}_orders[{}] = \
+                                 {{{}}};",
+                                s.orders.len(),
+                                orders.join(", ")
+                            ),
+                            0,
+                        );
+                    }
+                }
+                _ => panic!("a table of a polynomial or spline"),
+            }
+        }
+        for (name, vt) in &strings {
+            let s = string_spec(vt);
+            let lit = s.term.map_or_else(
+                || "NULL".to_string(),
+                |t| format!("(const uint8_t*){}", cstr(t)),
+            );
+            let Encoding::String(e) = &vt.enc else {
+                unreachable!("a string type")
+            };
+            let spec = [
+                tf(s.fixed.is_some()).to_string(),
+                s.fixed.unwrap_or(0).to_string(),
+                s.max.to_string(),
+                tf(s.term.is_some()).to_string(),
+                lit,
+                s.term.map_or(0, <[u8]>::len).to_string(),
+                s.tag.to_string(),
+                charset(&e.charset).to_string(),
+            ];
+            self.line(
+                &format!(
+                    "static const xtce_pk_string_spec {name} = {{{}}}; /* {} \
+                     */",
+                    spec.join(", "),
+                    vt.key
+                ),
+                0,
+            );
+        }
+    }
+
+    /// Finds a calibrator's constant table.
+    ///
+    /// # Arguments
+    ///
+    /// * `cal` - The calibrator, a polynomial or spline.
+    ///
+    /// # Returns
+    ///
+    /// The table.
+    ///
+    /// # Panics
+    ///
+    /// If the calibrator has none, which every one of a packet's values
+    /// has.
+    fn table_of(&self, cal: &Calibrator) -> &Table {
+        self.tables
+            .iter()
+            .find(|t| t.addr == addr(cal))
+            .expect("a calibrator's table")
+    }
+
+    /// Gives the arguments naming a calibrator's table.
+    ///
+    /// # Arguments
+    ///
+    /// * `cal` - The calibrator, a polynomial or spline.
+    ///
+    /// # Returns
+    ///
+    /// The table's name and length.
+    fn table(&self, cal: &Calibrator) -> String {
+        let t = self.table_of(cal);
+        format!("{}, {}", t.name, t.count)
+    }
+
+    // -- reading and writing one value --
+
+    /// Sets `dst` to `x` calibrated.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `x`     - The expression for the raw value.
+    /// * `dst`   - What receives the engineering value, a double.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the Acc of a Local the calibrator uses.
+    #[allow(clippy::too_many_arguments)]
+    fn calibrate(
+        &mut self,
+        vt: &VType,
+        x: &str,
+        dst: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+    ) {
+        self.apply_cal(
+            vt.calibrator.as_ref(),
+            x,
+            dst,
+            f,
+            depth,
+            r.place,
+            "r->err",
+        );
+    }
+
+    /// Declares `double y`, the raw value whose calibration is `y`.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `y`     - The expression for the engineering value.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the Acc of a Local the calibrator uses.
+    fn uncalibrate(
+        &mut self,
+        vt: &VType,
+        y: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+    ) {
+        self.line("double y;", depth);
+        self.invert_cal(vt.calibrator.as_ref(), y, "y", f, depth, r.place);
+    }
+
+    /// Writes an if-else chain over a context calibrator's cases.
+    ///
+    /// # Arguments
+    ///
+    /// * `cal`   - The context calibrator.
+    /// * `x`     - The expression for the value, which the chain copies
+    ///             into a double first.
+    /// * `depth` - The indentation level.
+    /// * `place` - Gives the Acc of a Local that a case's criteria use.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `body`  - Writes, as `body(self, c, v, depth)`, the statements for
+    ///             calibrator `c` of the first case that holds (or the
+    ///             default) on the copy `v`.
+    fn cases(
+        &mut self,
+        cal: &ContextCal,
+        x: &str,
+        depth: usize,
+        place: Place<'_>,
+        err: &str,
+        body: &dyn Fn(&mut Self, Option<&Calibrator>, &str, usize),
+    ) {
+        let recs = self.cx.recs;
+        let v = format!("c{depth}");
+        self.line("{", depth);
+        self.line(&format!("double {v} = {x};"), depth + 1);
+        self.line(&format!("(void){v};"), depth + 1);
+        let refs: Vec<(Shared<Local>, Vec<PathStep>)> = cal
+            .cases
+            .iter()
+            .flat_map(|case| match case {
+                CalCase::Bound(terms, _) => {
+                    terms.iter().flat_map(|t| t.paths(recs)).collect()
+                }
+                CalCase::Unbound(..) => Vec::new(),
+            })
+            .collect();
+        self.element_guards(&refs, place, err, depth + 1);
+        for (k, case) in cal.cases.iter().enumerate() {
+            let CalCase::Bound(terms, c) = case else {
+                panic!("a context calibrator bound to the packet")
+            };
+            let cond = self.cx.terms(terms, place);
+            let keyword = if k == 0 { "if" } else { "} else if" };
+            let cond = if cond.is_empty() { "true".into() } else { cond };
+            self.line(&format!("{keyword} ({cond}) {{"), depth + 1);
+            body(self, Some(c), &v, depth + 2);
+        }
+        self.line("} else {", depth + 1);
+        body(self, cal.default.as_deref(), &v, depth + 2);
+        self.line("}", depth + 1);
+        self.line("}", depth);
+    }
+
+    /// Writes the statements that calibrate a raw value.
+    ///
+    /// # Arguments
+    ///
+    /// * `cal`   - The calibrator, or `None` to copy the value.
+    /// * `x`     - The expression for the raw value.
+    /// * `dst`   - What receives the engineering value, a double.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `place` - Gives the Acc of a Local that the calibrator uses.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with, for
+    ///             a spline that doesn't cover the value.
+    #[allow(clippy::too_many_arguments)]
+    fn apply_cal(
+        &mut self,
+        cal: Option<&Calibrator>,
+        x: &str,
+        dst: &str,
+        f: &str,
+        depth: usize,
+        place: Place<'_>,
+        err: &str,
+    ) {
+        match cal {
+            None => self.line(&format!("{dst} = {x};"), depth),
+            Some(c @ Calibrator::Poly(_)) => {
+                let t = self.table(c);
+                self.line(
+                    &format!("{dst} = xtce_pk_polynomial({x}, {t});"),
+                    depth,
+                );
+            }
+            Some(c @ Calibrator::Spline(s)) => {
+                let ext = tf(s.extrapolate);
+                let t = self.table(c);
+                let text = match &self.table_of(c).orders {
+                    Some(o) => format!(
+                        "XTCE_PK_TRY(xtce_pk_spline_orders({x}, {t}, {o}, \
+                         {ext}, {f}, {err}, &{dst}));"
+                    ),
+                    None => format!(
+                        "XTCE_PK_TRY(xtce_pk_spline({x}, {t}, {}, {ext}, {f}, \
+                         {err}, &{dst}));",
+                        s.order
+                    ),
+                };
+                self.line(&text, depth);
+            }
+            Some(Calibrator::Math(m)) => {
+                let recs = self.cx.recs;
+                let refs: Vec<(Shared<Local>, Vec<PathStep>)> = m
+                    .refs()
+                    .iter()
+                    .map(|r| {
+                        let r = r.get(recs);
+                        (r.local.expect("a bound value"), r.member.clone())
+                    })
+                    .collect();
+                self.element_guards(&refs, place, err, depth);
+                let e = self.cx.math_expr(&m.expr, x, place);
+                self.line(&format!("{dst} = {e};"), depth);
+            }
+            Some(Calibrator::Context(c)) => {
+                self.cases(c, x, depth, place, err, &|s: &mut Self, c, v, d| {
+                    s.apply_cal(c, v, dst, f, d, place, err)
+                })
+            }
+        }
+    }
+
+    /// Writes the statements that find the raw value of an engineering
+    /// value, when encoding; a calibrator that can't be inverted fails
+    /// with XTCE_PK_NOT_INVERTIBLE.
+    ///
+    /// # Arguments
+    ///
+    /// * `cal`   - The calibrator, or `None` to copy the value.
+    /// * `y`     - The expression for the engineering value.
+    /// * `dst`   - What receives the raw value, a double.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `place` - Gives the Acc of a Local that the calibrator uses.
+    fn invert_cal(
+        &mut self,
+        cal: Option<&Calibrator>,
+        y: &str,
+        dst: &str,
+        f: &str,
+        depth: usize,
+        place: Place<'_>,
+    ) {
+        let Some(cal) = cal else {
+            self.line(&format!("{dst} = {y};"), depth);
+            return;
+        };
+        if !cal.invertible() {
+            self.line(
+                &format!(
+                    "return xtce_pk_fail(w->err, XTCE_PK_NOT_INVERTIBLE, {f}, \
+                     NULL);"
+                ),
+                depth,
+            );
+            return;
+        }
+        match cal {
+            Calibrator::Poly(p) => self.line(
+                &format!(
+                    "{dst} = xtce_pk_polynomial_inverse({y}, {}, {});",
+                    flt(p.intercept()),
+                    flt(p.slope())
+                ),
+                depth,
+            ),
+            Calibrator::Spline(s) => {
+                let t = self.table(cal);
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_spline_inverse({y}, {t}, {}, {f}, \
+                         w->err, &{dst}));",
+                        tf(s.extrapolate)
+                    ),
+                    depth,
+                );
+            }
+            Calibrator::Context(c) => self.cases(
+                c,
+                y,
+                depth,
+                place,
+                "w->err",
+                &|s: &mut Self, c, v, d| s.invert_cal(c, v, dst, f, d, place),
+            ),
+            Calibrator::Math(_) => unreachable!("a MathOp isn't invertible"),
+        }
+    }
+
+    /// Declares `size_t n`: a count, or the size or count that a value
+    /// gives.
+    ///
+    /// # Arguments
+    ///
+    /// * `d`     - The count.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `r`     - Gives the expression for the value of a DynSize, and the
+    ///             Acc of a Local.
+    /// * `depth` - The indentation level.
+    fn size(
+        &mut self,
+        d: &Count,
+        err: &str,
+        f: &str,
+        r: CRef<'_>,
+        depth: usize,
+    ) {
+        match d {
+            Count::Int(n) => self.line(&format!("size_t n = {n};"), depth),
+            Count::Dyn(d) => self.size_dyn(d, err, f, r, depth),
+        }
+    }
+
+    /// Declares `size_t n`: the size or count that a value gives.
+    ///
+    /// # Arguments
+    ///
+    /// * `d`     - The DynSize that gives it.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `r`     - Gives the expression for the value of a DynSize, and the
+    ///             Acc of a Local.
+    /// * `depth` - The indentation level.
+    fn size_dyn(
+        &mut self,
+        d: &DynSize,
+        err: &str,
+        f: &str,
+        r: CRef<'_>,
+        depth: usize,
+    ) {
+        let recs = self.cx.recs;
+        if d.member.is_none() {
+            let refs: Vec<(Shared<Local>, Vec<PathStep>)> = match &d.lookup {
+                None => {
+                    vec![(d.local.expect("a bound DynSize"), d.path.clone())]
+                }
+                Some(lookup) => lookup
+                    .iter()
+                    .flat_map(|(criteria, _)| criteria.iter())
+                    .flat_map(|c| c.paths(recs))
+                    .collect(),
+            };
+            self.element_guards(&refs, r.place, err, depth);
+        }
+        self.line("size_t n;", depth);
+        let x = match &d.wide_type {
+            Some(wt) => math_value(wt, &r.call(d), Lang::C),
+            None => format!("(double)({})", r.call(d)),
+        };
+        let args = format!(
+            "{x}, {}, {}, {}, {}, {f}, {err}, &n",
+            flt(d.slope),
+            flt(d.intercept),
+            d.unit,
+            d.max
+        );
+        self.line(
+            &format!("XTCE_PK_TRY(xtce_pk_dynamic_size({args}));"),
+            depth,
+        );
+        if d.positive {
+            self.line(
+                &format!("XTCE_PK_TRY(xtce_pk_positive(n, {f}, {err}));"),
+                depth,
+            );
+        }
+        if d.factor != 1 {
+            self.line(&format!("n *= {};", d.factor), depth);
+        }
+    }
+
+    /// Writes checks that the array elements a set of references reads are
+    /// there, for arrays whose count varies.
+    ///
+    /// # Arguments
+    ///
+    /// * `refs`  - The references: (Local, path) pairs.
+    /// * `place` - Gives the Acc of a Local.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `depth` - The indentation level.
+    fn element_guards(
+        &mut self,
+        refs: &[(Shared<Local>, Vec<PathStep>)],
+        place: Place<'_>,
+        err: &str,
+        depth: usize,
+    ) {
+        let mut strided: Vec<(String, Index)> = Vec::new();
+        let mut counted: Vec<(String, i64)> = Vec::new();
+        for (lc, path) in refs {
+            let mut x = place(lc).expr;
+            let name = cs(&self.cx.local(lc).name);
+            for p in path {
+                let ix = match p {
+                    PathStep::Field(n) => {
+                        x.push('.');
+                        x.push_str(n);
+                        continue;
+                    }
+                    PathStep::Index(ix) => ix,
+                };
+                let sk = (x.clone(), ix.clone());
+                let ck = (x.clone(), ix.i);
+                if ix.stride != 0 && !strided.contains(&sk) {
+                    strided.push(sk);
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_element_at({x}.len, {}, {}, \
+                             {name}, {err}));",
+                            ix.per, ix.need
+                        ),
+                        depth,
+                    );
+                } else if ix.count.is_none() && !counted.contains(&ck) {
+                    counted.push(ck);
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_element({x}.len, {}, {name}, \
+                             {err}));",
+                            ix.i
+                        ),
+                        depth,
+                    );
+                }
+                x = access(&x, std::slice::from_ref(p));
+            }
+        }
+    }
+
+    /// Gives the spec of a string type, declaring a sized copy `s` when
+    /// another value gives its size.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The string type.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `r`     - Gives the expression for the value of a DynSize.
+    /// * `depth` - The indentation level.
+    ///
+    /// # Returns
+    ///
+    /// The expression for the spec's address.
+    fn string_spec(
+        &mut self,
+        vt: &VType,
+        err: &str,
+        f: &str,
+        r: CRef<'_>,
+        depth: usize,
+    ) -> String {
+        let k = self
+            .strings
+            .iter()
+            .find(|s| s.0 == addr(vt))
+            .map(|s| s.1.clone())
+            .expect("a string type's spec");
+        let Encoding::String(e) = &vt.enc else {
+            panic!("a string type")
+        };
+        match &e.dyn_ {
+            None => format!("&{k}"),
+            Some(d) => {
+                self.size_dyn(d, err, f, r, depth);
+                self.line(
+                    &format!(
+                        "xtce_pk_string_spec s = \
+                         xtce_pk_string_spec_sized(&{k}, n);"
+                    ),
+                    depth,
+                );
+                "&s".into()
+            }
+        }
+    }
+
+    /// Writes the statements reading one value, with reader `r`.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `dst`   - What receives the value.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the expression for a value that gives a size or
+    ///             count.
+    fn read_value(
+        &mut self,
+        vt: &VType,
+        dst: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+    ) {
+        if lsb_bytes(vt) {
+            self.line("xtce_pk_read_set_lsb(r, true);", depth);
+            self.read_bytes(vt, dst, f, depth, r);
+            self.line("xtce_pk_read_set_lsb(r, false);", depth);
+        } else {
+            self.read_bytes(vt, dst, f, depth, r);
+        }
+    }
+
+    /// Writes the statements reading one value, like `read_value`, in the
+    /// reader's usual bit order.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `dst`   - What receives the value.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the expression for a value that gives a size or
+    ///             count.
+    fn read_bytes(
+        &mut self,
+        vt: &VType,
+        dst: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+    ) {
+        let cx = self.cx;
+        match &vt.enc {
+            Encoding::Aggregate(e) if e.transform.is_some() => {
+                // Read the members from what the transform makes of its
+                // bytes.
+                let x = e.transform.as_ref().expect("a transform");
+                let d = depth + 1;
+                self.line("{", depth);
+                self.line(&format!("size_t k{d};"), d);
+                self.line(&format!("uint8_t t{d}[{}];", x.cap), d);
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_read_binary_from(r, {}, true, {}, \
+                         t{d}, {}, {f}, &k{d}));",
+                        cx.transform_hook(x.decode.as_ref()),
+                        py_opt(x.raw),
+                        x.cap
+                    ),
+                    d,
+                );
+                self.line(
+                    &format!(
+                        "xtce_pk_reader s{d} = xtce_pk_reader_init(t{d}, k{d}, \
+                         r->err);"
+                    ),
+                    d,
+                );
+                self.line(&format!("xtce_pk_reader* rr{d} = r;"), d);
+                self.line(&format!("r = &s{d};"), d);
+                self.read_value(&untransformed(vt), dst, f, d, r);
+                self.line(&format!("r = rr{d};"), d);
+                self.line("}", depth);
+            }
+            Encoding::Aggregate(e) => {
+                self.read_aggregate(e, dst, f, depth, r);
+            }
+            Encoding::Array(e) => self.read_array(e, dst, f, depth, r),
+            Encoding::Xform(e) => {
+                let h = cx.transform_hook(e.decode.as_ref());
+                let has = tf(e.raw.is_some());
+                let raw = e.raw.unwrap_or(0);
+                let text = if e.time {
+                    format!(
+                        "XTCE_PK_TRY(xtce_pk_read_time_from(r, {h}, {has}, \
+                         {raw}, {f}, &{dst}));"
+                    )
+                } else {
+                    format!(
+                        "XTCE_PK_TRY(xtce_pk_read_binary_from(r, {h}, {has}, \
+                         {raw}, {dst}.data, {}, {f}, &{dst}.len));",
+                        e.cap
+                    )
+                };
+                self.line(&text, depth);
+            }
+            Encoding::Binary(e) if e.variable() => {
+                self.line("{", depth);
+                let d = depth + 1;
+                if e.rest {
+                    self.line("size_t n;", d);
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_read_rest(r, {}, {}, {f}, \
+                             &n));",
+                            e.bits / 8,
+                            e.tail
+                        ),
+                        d,
+                    );
+                } else if e.embedded {
+                    self.line("size_t n;", d);
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_read_embedded(r, {}, {f}, \
+                             &n));",
+                            e.bits / 8
+                        ),
+                        d,
+                    );
+                } else {
+                    let dy = e.dyn_.as_ref().expect("a binary size");
+                    self.size_dyn(dy, "r->err", f, r, d);
+                }
+                if vt.kind == "string" {
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_read_utf8(r, n, {f}, \
+                             {dst}.data, &{dst}.len));"
+                        ),
+                        d,
+                    );
+                } else {
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_read_bytes(r, n, {f}, \
+                             {dst}.data));"
+                        ),
+                        d,
+                    );
+                    self.line(&format!("{dst}.len = n;"), d);
+                }
+                self.line("}", depth);
+            }
+            Encoding::Int(_) if vt.wide() => self.read_wide(vt, dst, f, depth),
+            Encoding::Int(e) if e.bits > 64 && vt.kind == "bool" => {
+                self.read_wide_flag(vt, dst, f, depth)
+            }
+            Encoding::Int(e) if e.bits > 64 => {
+                self.read_wide_f64(vt, dst, f, depth, r)
+            }
+            Encoding::Float(e) => {
+                self.line("{", depth);
+                let d = depth + 1;
+                self.read_raw(e, f, d, true);
+                if e.fmt == "IEEE754" && matches!(e.bits, 32 | 64) {
+                    let x = format!("xtce_pk_float_from_raw(raw, {})", e.bits);
+                    self.calibrate(vt, &x, dst, f, d, r);
+                } else {
+                    self.line("double x;", d);
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_float_decode({}, {}, hi, raw, \
+                             {f}, r->err, &x));",
+                            float_format(&e.fmt),
+                            e.bits
+                        ),
+                        d,
+                    );
+                    self.calibrate(vt, "x", dst, f, d, r);
+                }
+                self.line("}", depth);
+            }
+            Encoding::Int(e) => {
+                self.line("{", depth);
+                let d = depth + 1;
+                self.read_raw(e, f, d, false);
+                let bits = e.bits;
+                if e.bcd() {
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_bcd_decode(raw, {bits}, {}, \
+                             {f}, r->err, &raw));",
+                            tf(e.encoding == "packedBCD")
+                        ),
+                        d,
+                    );
+                }
+                let enc = enc_of(vt);
+                let signed = format!("xtce_pk_to_signed(raw, {bits}, {enc})");
+                let to_double =
+                    format!("xtce_pk_int_to_double(raw, {bits}, {enc})");
+                match vt.kind.as_str() {
+                    "int" if vt.calibrator.is_some() => {
+                        let (lo, lim) = eng_limits(vt);
+                        self.line("double y, v;", d);
+                        self.calibrate(vt, &to_double, "y", f, d, r);
+                        self.line(
+                            &format!(
+                                "XTCE_PK_TRY(xtce_pk_round_to_int(y, {}, {}, \
+                                 {}, {f}, r->err, &v));",
+                                int_flt(&lo),
+                                int_flt(&lim),
+                                round_mode(vt, cx.m)
+                            ),
+                            d,
+                        );
+                        self.line(&format!("{dst} = ({})v;", cx.ctype(vt)), d);
+                    }
+                    "int" => {
+                        let raw =
+                            if vt.signed() { signed.as_str() } else { "raw" };
+                        self.line(
+                            &format!("{dst} = ({})({raw});", cx.ctype(vt)),
+                            d,
+                        );
+                    }
+                    "enum" => {
+                        let raw = if vt.signed() {
+                            signed.as_str()
+                        } else {
+                            "(int64_t)raw"
+                        };
+                        self.line(&format!("{dst} = {raw};"), d);
+                    }
+                    "bool" => self.line(&format!("{dst} = raw != 0;"), d),
+                    _ => self.calibrate(vt, &to_double, dst, f, d, r),
+                }
+                self.line("}", depth);
+            }
+            Encoding::Binary(e) if vt.kind == "string" => self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_read_utf8(r, {}, {f}, {dst}.data, \
+                     &{dst}.len));",
+                    e.bits / 8
+                ),
+                depth,
+            ),
+            Encoding::Binary(e) => self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_read_bytes(r, {}, {f}, {dst}.data));",
+                    e.bits / 8
+                ),
+                depth,
+            ),
+            Encoding::String(_) if vt.kind == "bool" => {
+                // One of two strings.
+                let cap = str_cap(vt);
+                self.line("{", depth);
+                let d = depth + 1;
+                self.line(&format!("char s[{}];", cap + 1), d);
+                self.line("size_t n;", d);
+                let spec = self.string_spec(vt, "r->err", f, r, d);
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_read_string(r, {spec}, {f}, s, \
+                         {cap}, &n));"
+                    ),
+                    d,
+                );
+                let (one, zero) = (&vt.one_string, &vt.zero_string);
+                self.line(
+                    &format!(
+                        "if (n == {} && memcmp(s, {}, n) == 0) {dst} = true;",
+                        one.len(),
+                        cs(one)
+                    ),
+                    d,
+                );
+                self.line(
+                    &format!(
+                        "else if (n == {} && memcmp(s, {}, n) == 0) {dst} = \
+                         false;",
+                        zero.len(),
+                        cs(zero)
+                    ),
+                    d,
+                );
+                self.line(
+                    &format!(
+                        "else return xtce_pk_fail(r->err, \
+                         XTCE_PK_OUT_OF_RANGE, {f}, NULL);"
+                    ),
+                    d,
+                );
+                self.line("}", depth);
+            }
+            Encoding::String(_) => {
+                self.line("{", depth);
+                let spec = self.string_spec(vt, "r->err", f, r, depth + 1);
+                let args = format!(
+                    "r, {spec}, {f}, {dst}.data, {}, &{dst}.len",
+                    str_cap(vt)
+                );
+                self.line(
+                    &format!("XTCE_PK_TRY(xtce_pk_read_string({args}));"),
+                    depth + 1,
+                );
+                self.line("}", depth);
+            }
+        }
+    }
+
+    /// Writes the statements reading an aggregate's members.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`     - The aggregate's encoding, without a transform.
+    /// * `dst`   - What receives the value.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the expression for a value that gives a size or
+    ///             count.
+    fn read_aggregate(
+        &mut self,
+        e: &AggregateEnc,
+        dst: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+    ) {
+        let size = |d: &DynSize| match &d.member {
+            Some(m) if !m.is_empty() => format!("{dst}.{m}"),
+            _ => r.call(d),
+        };
+        let inner = Ref {
+            size: &size,
+            place: r.place,
+        };
+        for m in &e.members {
+            if m.skip != 0 {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_read_pad(r, {}, {f}));",
+                        m.skip
+                    ),
+                    depth,
+                );
+            }
+            self.read_value(
+                &m.vtype,
+                &format!("{dst}.{}", m.ident),
+                f,
+                depth,
+                inner,
+            );
+        }
+        if e.pad != 0 {
+            self.line(
+                &format!("XTCE_PK_TRY(xtce_pk_read_pad(r, {}, {f}));", e.pad),
+                depth,
+            );
+        }
+        for c in &e.checks {
+            // A repeated container's own criteria, on each copy.
+            self.require(c, &|_| Acc::new(dst), "r->err", depth);
+        }
+    }
+
+    /// Writes the statements reading an array's elements.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`     - The array's encoding.
+    /// * `dst`   - What receives the value.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the expression for a value that gives a size or
+    ///             count.
+    fn read_array(
+        &mut self,
+        e: &ArrayEnc,
+        dst: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+    ) {
+        // Indexes are numbered by depth: an aggregate element may hold
+        // another array.
+        let i = format!("i{depth}");
+        // A fixed count needs no block to hold it.
+        let (d, n) = match &e.count {
+            Count::Int(c) => (depth, c.to_string()),
+            Count::Dyn(_) => {
+                self.line("{", depth);
+                self.size(&e.count, "r->err", f, r, depth + 1);
+                (depth + 1, "n".to_string())
+            }
+        };
+        self.line(&format!("{dst}.len = {n};"), d);
+        self.line(&format!("for (size_t {i} = 0; {i} < {n}; ++{i}) {{"), d);
+        if has_gap(e) {
+            self.gap(e, "read", f, r, &i, d + 1);
+        }
+        self.read_value(&e.elem, &format!("{dst}.data[{i}]"), f, d + 1, r);
+        self.line("}", d);
+        if d != depth {
+            self.line("}", depth);
+        }
+    }
+
+    /// Writes the statements reading an integer of more than 64 bits.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The integer's type.
+    /// * `dst`   - What receives the value, a tcsxtce-bnum.h integer.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    fn read_wide(&mut self, vt: &VType, dst: &str, f: &str, depth: usize) {
+        let e = int_encoding(vt);
+        let (n, d) = (vt.width() / 8, depth + 1);
+        self.line("{", depth);
+        self.line(&format!("uint8_t raw[{n}];"), d);
+        let args = self.order_args(e, d);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_read_wide(r, {}, {args}, {f}, raw, {n}));",
+                e.bits
+            ),
+            d,
+        );
+        if e.bcd() {
+            self.line(&format!("uint8_t s[{n}];"), d);
+            self.wide_bcd(e, n, f, "r", "decode", d);
+        }
+        if vt.signed() {
+            self.line(
+                &format!(
+                    "xtce_pk_wide_to_signed(raw, {n}, {}, {});",
+                    e.bits,
+                    enc_of(vt)
+                ),
+                d,
+            );
+        }
+        self.line(&format!("memcpy({dst}.bytes, raw, {n});"), d);
+        self.line("}", depth);
+    }
+
+    /// Writes the statement decoding or encoding a wide integer's BCD
+    /// digits in `raw`, with the scratch bytes `s`.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`     - The integer encoding.
+    /// * `n`     - The bytes of `raw`.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `rw`    - `r` when decoding, `w` when encoding.
+    /// * `what`  - `decode` or `encode`.
+    /// * `depth` - The indentation level.
+    fn wide_bcd(
+        &mut self,
+        e: &tcsxtce_parse::model::IntEnc,
+        n: i64,
+        f: &str,
+        rw: &str,
+        what: &str,
+        depth: usize,
+    ) {
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_wide_bcd_{what}(raw, {n}, {}, {}, {f}, \
+                 {rw}->err, s));",
+                e.bits,
+                tf(e.encoding == "packedBCD")
+            ),
+            depth,
+        );
+    }
+
+    /// Writes the statements reading a boolean whose integer encoding has
+    /// more than 64 bits: true for any raw value but 0.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The type, whose encoding is an IntEnc.
+    /// * `dst`   - The place to read into.
+    /// * `f`     - The field's name, as a C string literal, for errors.
+    /// * `depth` - The indentation of the statements.
+    fn read_wide_flag(&mut self, vt: &VType, dst: &str, f: &str, depth: usize) {
+        let e = int_encoding(vt);
+        let d = depth + 1;
+        // A byte more than the field, so that an unsigned value stays
+        // positive.
+        let n = e.bits / 8 + 1;
+        self.line("{", depth);
+        self.line(&format!("uint8_t raw[{n}], s[{n}];"), d);
+        self.line("(void)s;", d);
+        let args = self.order_args(e, d);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_read_wide(r, {}, {args}, {f}, raw, {n}));",
+                e.bits
+            ),
+            d,
+        );
+        if e.bcd() {
+            self.wide_bcd(e, n, f, "r", "decode", d);
+        }
+        self.line(&format!("{dst} = !xtce_bn_is_zero(raw, {n});"), d);
+        self.line("}", depth);
+    }
+
+    /// Writes the statements writing a boolean whose integer encoding has
+    /// more than 64 bits, as 1 or 0.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The type, whose encoding is an IntEnc.
+    /// * `x`     - The value to write.
+    /// * `depth` - The indentation of the statements.
+    fn write_wide_flag(&mut self, vt: &VType, x: &str, depth: usize) {
+        let e = int_encoding(vt);
+        let d = depth + 1;
+        let n = e.bits / 8 + 1;
+        self.line("{", depth);
+        self.line(&format!("uint8_t raw[{n}];"), d);
+        self.line(&format!("xtce_bn_from_u64(raw, {n}, ({x}) ? 1u : 0u);"), d);
+        let args = self.order_args(e, d);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_write_wide(w, {}, {args}, raw));",
+                e.bits
+            ),
+            d,
+        );
+        self.line("}", depth);
+    }
+
+    /// Writes the statements reading a float or calibrated integer whose
+    /// integer encoding has more than 64 bits, through a double.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The type, whose encoding is an IntEnc.
+    /// * `dst`   - The place to read into.
+    /// * `f`     - The field's name, as a C string literal, for errors.
+    /// * `depth` - The indentation of the statements.
+    /// * `r`     - The expressions for values its calibrator uses.
+    fn read_wide_f64(
+        &mut self,
+        vt: &VType,
+        dst: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+    ) {
+        let cx = self.cx;
+        let e = int_encoding(vt);
+        let d = depth + 1;
+        let n = (e.bits + 7) / 8;
+        let enc = enc_of(vt);
+        self.line("{", depth);
+        self.line(&format!("uint8_t raw[{n}], s[{n}];"), d);
+        let args = self.order_args(e, d);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_read_wide(r, {}, {args}, {f}, raw, {n}));",
+                e.bits
+            ),
+            d,
+        );
+        if e.bcd() {
+            self.wide_bcd(e, n, f, "r", "decode", d);
+        }
+        let x =
+            format!("xtce_pk_wide_to_double(raw, {n}, {}, {enc}, s)", e.bits);
+        if vt.kind == "int" {
+            let (lo, lim) = eng_limits(vt);
+            self.line("double y, v;", d);
+            self.calibrate(vt, &x, "y", f, d, r);
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_round_to_int(y, {}, {}, {}, {f}, \
+                     r->err, &v));",
+                    int_flt(&lo),
+                    int_flt(&lim),
+                    round_mode(vt, cx.m)
+                ),
+                d,
+            );
+            self.line(&format!("{dst} = ({})v;", cx.ctype(vt)), d);
+        } else {
+            self.calibrate(vt, &x, dst, f, d, r);
+        }
+        self.line("}", depth);
+    }
+
+    /// Writes the statements writing a float or calibrated integer whose
+    /// integer encoding has more than 64 bits, through a double. They fail
+    /// with XTCE_PK_OUT_OF_RANGE when the encoding can't hold the value.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The type, whose encoding is an IntEnc.
+    /// * `x`     - The value to write.
+    /// * `f`     - The field's name, as a C string literal, for errors.
+    /// * `depth` - The indentation of the statements.
+    /// * `r`     - The expressions for values its inverse calibrator uses.
+    fn write_wide_f64(
+        &mut self,
+        vt: &VType,
+        x: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+    ) {
+        let cx = self.cx;
+        let e = int_encoding(vt);
+        let d = depth + 1;
+        let n = (e.bits + 7) / 8;
+        self.line("{", depth);
+        self.line(&format!("uint8_t raw[{n}], s[{n}];"), d);
+        self.line("(void)s;", d);
+        let y = if vt.kind == "int" {
+            format!("(double)({x})")
+        } else {
+            x.to_string()
+        };
+        self.uncalibrate(vt, &y, f, d, r);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_double_to_wide(y, {}, {}, {}, {f}, \
+                 w->err, raw, {n}));",
+                e.bits,
+                enc_of(vt),
+                round_mode(vt, cx.m)
+            ),
+            d,
+        );
+        if e.bcd() {
+            self.wide_bcd(e, n, f, "w", "encode", d);
+        }
+        let args = self.order_args(e, d);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_write_wide(w, {}, {args}, raw));",
+                e.bits
+            ),
+            d,
+        );
+        self.line("}", depth);
+    }
+
+    /// Writes the statements writing an integer of more than 64 bits, which
+    /// fail when the encoding can't hold it.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The integer's type.
+    /// * `x`     - The expression for the value, a tcsxtce-bnum.h integer.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    fn write_wide(&mut self, vt: &VType, x: &str, f: &str, depth: usize) {
+        let e = int_encoding(vt);
+        let (n, d) = (vt.width() / 8, depth + 1);
+        self.line("{", depth);
+        self.line(&format!("uint8_t raw[{n}];"), d);
+        self.line(&format!("memcpy(raw, ({x}).bytes, {n});"), d);
+        if e.bcd() {
+            self.line(&format!("uint8_t s[{n}];"), d);
+            self.wide_bcd(e, n, f, "w", "encode", d);
+        } else if vt.signed() {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_wide_from_signed(raw, {n}, {}, {}, \
+                     {f}, w->err));",
+                    e.bits,
+                    enc_of(vt)
+                ),
+                d,
+            );
+        } else {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_wide_from_unsigned(raw, {n}, {}, {f}, \
+                     w->err));",
+                    e.bits
+                ),
+                d,
+            );
+        }
+        let args = self.order_args(e, d);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_write_wide(w, {}, {args}, raw));",
+                e.bits
+            ),
+            d,
+        );
+        self.line("}", depth);
+    }
+
+    /// Gives the bit order, byte order and order list arguments of the
+    /// runtime's general reader and writer, declaring the list `order`
+    /// when the encoding has one.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`     - The integer or float encoding.
+    /// * `depth` - The indentation level of the declaration.
+    ///
+    /// # Returns
+    ///
+    /// The three arguments, comma-separated.
+    fn order_args(&mut self, e: &impl RawEnc, depth: usize) -> String {
+        let (order, lst) = match e.order() {
+            Order::List(v) => {
+                let items: Vec<String> = v.iter().map(i64::to_string).collect();
+                self.line(
+                    &format!(
+                        "static const uint8_t order[] = {{{}}};",
+                        items.join(", ")
+                    ),
+                    depth,
+                );
+                ("XTCE_PK_LIST", "order")
+            }
+            Order::Be => ("XTCE_PK_BIG", "NULL"),
+            _ => ("XTCE_PK_LITTLE", "NULL"),
+        };
+        format!("{}, {order}, {lst}", tf(e.lsb()))
+    }
+
+    /// Declares `raw` (and `hi`, for floats) and reads the raw value of an
+    /// integer or float encoding into them.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`     - The encoding.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `float` - Whether it is a float encoding, whose raw value may have
+    ///             more than 64 bits.
+    fn read_raw(
+        &mut self,
+        e: &impl RawEnc,
+        f: &str,
+        depth: usize,
+        float: bool,
+    ) {
+        let bits = e.bits();
+        if float {
+            self.line("uint64_t raw, hi = 0;", depth);
+            self.line("(void)hi;", depth);
+        } else {
+            self.line("uint64_t raw;", depth);
+        }
+        if fast_order(e) {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_read_uint(r, {bits}, {}, {f}, &raw));",
+                    tf(e.little_endian())
+                ),
+                depth,
+            );
+            return;
+        }
+        let special = match e.order() {
+            Order::LeYamcs => Some("yamcs"),
+            Order::LeSpp => Some("spp"),
+            _ => None,
+        };
+        if let Some(s) = special {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_read_{s}(r, {bits}, {f}, &raw));"
+                ),
+                depth,
+            );
+            return;
+        }
+        let args = self.order_args(e, depth);
+        let text = if float {
+            format!(
+                "XTCE_PK_TRY(xtce_pk_read_ordered(r, {bits}, {args}, {f}, &hi, \
+                 &raw));"
+            )
+        } else {
+            format!(
+                "XTCE_PK_TRY(xtce_pk_read_ordered64(r, {bits}, {args}, {f}, \
+                 &raw));"
+            )
+        };
+        self.line(&text, depth);
+    }
+
+    /// Writes the statement writing `raw` as the raw value of an integer
+    /// or float encoding.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`     - The encoding.
+    /// * `depth` - The indentation level.
+    /// * `hi`    - The expression for the bits above the low 64 of a
+    ///             float's raw value.
+    /// * `f`     - The C string literal naming the field, for errors.
+    fn write_raw(&mut self, e: &impl RawEnc, depth: usize, hi: &str, f: &str) {
+        let bits = e.bits();
+        if fast_order(e) {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_write_uint(w, {bits}, {}, raw));",
+                    tf(e.little_endian())
+                ),
+                depth,
+            );
+            return;
+        }
+        match e.order() {
+            Order::LeYamcs => {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_yamcs(w, {bits}, raw));"
+                    ),
+                    depth,
+                );
+                return;
+            }
+            Order::LeSpp => {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_spp(w, {bits}, raw, {f}));"
+                    ),
+                    depth,
+                );
+                return;
+            }
+            _ => {}
+        }
+        let args = self.order_args(e, depth);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_write_ordered(w, {bits}, {args}, {hi}, \
+                 raw));"
+            ),
+            depth,
+        );
+    }
+
+    /// Writes the statements writing one value, with writer `w`.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `x`     - The expression for the value: a field access, or the
+    ///             literal of `fixed`.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the expression for a value that gives a size or
+    ///             count.
+    /// * `fixed` - The value when `x` is its literal, else `None`.
+    fn write_value(
+        &mut self,
+        vt: &VType,
+        x: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+        fixed: Option<&Lit>,
+    ) {
+        if lsb_bytes(vt) {
+            self.line("xtce_pk_write_set_lsb(w, true);", depth);
+            self.write_bytes(vt, x, f, depth, r, fixed);
+            self.line("xtce_pk_write_set_lsb(w, false);", depth);
+        } else {
+            self.write_bytes(vt, x, f, depth, r, fixed);
+        }
+    }
+
+    /// Writes the statements writing one value, like `write_value`, in the
+    /// writer's usual bit order.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `x`     - The expression for the value: a field access, or the
+    ///             literal of `fixed`.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the expression for a value that gives a size or
+    ///             count.
+    /// * `fixed` - The value when `x` is its literal, else `None`.
+    fn write_bytes(
+        &mut self,
+        vt: &VType,
+        x: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+        fixed: Option<&Lit>,
+    ) {
+        let cx = self.cx;
+        let bad = format!(
+            "return xtce_pk_fail(w->err, XTCE_PK_BAD_SIZE, {f}, NULL);"
+        );
+        // The data and length of a binary value: the literal's, or the
+        // field's.
+        let bin = || match fixed {
+            Some(v) => (format!("(const uint8_t*){x}"), py_len(v).to_string()),
+            None => (format!("{x}.data"), format!("{x}.len")),
+        };
+        // The same of a string value: its UTF-8.
+        let text = || match fixed {
+            Some(v) => (x.to_string(), lit_bytes(v).len().to_string()),
+            None => (format!("{x}.data"), format!("{x}.len")),
+        };
+        let too_long = |n: &str, cap: i64| {
+            format!(
+                "if ({n} > {cap}) return xtce_pk_fail(w->err, \
+                 XTCE_PK_TOO_LONG, {f}, NULL);"
+            )
+        };
+        match &vt.enc {
+            Encoding::Aggregate(e) if e.transform.is_some() => {
+                // Write the members, then what the transform makes of them.
+                let t = e.transform.as_ref().expect("a transform");
+                let d = depth + 1;
+                self.line("{", depth);
+                self.line(&format!("size_t t{d} = w->pos;"), d);
+                self.write_value(&untransformed(vt), x, f, d, r, None);
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_transform(w, t{d}, {}, \
+                         true, {}, {}, {f}));",
+                        cx.transform_hook(t.encode.as_ref()),
+                        py_opt(t.raw),
+                        py_opt(t.raw)
+                    ),
+                    d,
+                );
+                self.line("}", depth);
+                return;
+            }
+            Encoding::Aggregate(e) => {
+                let size = |d: &DynSize| match &d.member {
+                    Some(m) if !m.is_empty() => format!("{x}.{m}"),
+                    _ => r.call(d),
+                };
+                let inner = Ref {
+                    size: &size,
+                    place: r.place,
+                };
+                for c in &e.checks {
+                    self.require(c, &|_| Acc::new(x), "w->err", depth);
+                }
+                for m in &e.members {
+                    if m.skip != 0 {
+                        self.line(
+                            &format!(
+                                "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
+                                m.skip
+                            ),
+                            depth,
+                        );
+                    }
+                    self.write_value(
+                        &m.vtype,
+                        &format!("{x}.{}", m.ident),
+                        f,
+                        depth,
+                        inner,
+                        None,
+                    );
+                }
+                if e.pad != 0 {
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
+                            e.pad
+                        ),
+                        depth,
+                    );
+                }
+                return;
+            }
+            Encoding::Array(e) => {
+                let i = format!("i{depth}");
+                // A fixed count needs no block to hold it.
+                let (d, n) = match &e.count {
+                    Count::Int(c) => (depth, c.to_string()),
+                    Count::Dyn(_) => {
+                        self.line("{", depth);
+                        self.size(&e.count, "w->err", f, r, depth + 1);
+                        (depth + 1, "n".to_string())
+                    }
+                };
+                self.line(&format!("if ({x}.len != {n}) {bad}"), d);
+                self.line(
+                    &format!("for (size_t {i} = 0; {i} < {n}; ++{i}) {{"),
+                    d,
+                );
+                if has_gap(e) {
+                    self.gap(e, "write", f, r, &i, d + 1);
+                }
+                self.write_value(
+                    &e.elem,
+                    &format!("{x}.data[{i}]"),
+                    f,
+                    d + 1,
+                    r,
+                    None,
+                );
+                self.line("}", d);
+                if d != depth {
+                    self.line("}", depth);
+                }
+                return;
+            }
+            Encoding::Xform(e) => {
+                let h = cx.transform_hook(e.encode.as_ref());
+                let has = tf(e.raw.is_some());
+                let raw = e.raw.unwrap_or(0);
+                if e.time {
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_write_time_to(w, {h}, {x}, \
+                             {has}, {raw}, {}, {f}));",
+                            e.bits() / 8
+                        ),
+                        depth,
+                    );
+                    return;
+                }
+                let (data, n) = bin();
+                self.line(&too_long(&n, e.cap), depth);
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_binary_to(w, {h}, {data}, \
+                         {n}, {has}, {raw}, {}, {f}));",
+                        e.bits() / 8
+                    ),
+                    depth,
+                );
+                return;
+            }
+            Encoding::Binary(e) if e.embedded => {
+                let (data, n) = bin();
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_embedded(w, {data}, {n}, \
+                         {}, {f}));",
+                        e.bits / 8
+                    ),
+                    depth,
+                );
+                return;
+            }
+            Encoding::Binary(e) if e.rest => {
+                let (data, n) = bin();
+                self.line(&too_long(&n, e.bits / 8), depth);
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_bytes(w, {data}, {n}));"
+                    ),
+                    depth,
+                );
+                return;
+            }
+            Encoding::Binary(e) if e.dyn_.is_some() => {
+                let (n, put) = if vt.kind == "string" {
+                    let (data, n) = text();
+                    (n, format!("xtce_pk_write_utf8(w, {data}, n, {f})"))
+                } else {
+                    let (data, n) = bin();
+                    (n, format!("xtce_pk_write_bytes(w, {data}, n)"))
+                };
+                self.line("{", depth);
+                let dy = e.dyn_.as_ref().expect("a binary size");
+                self.size_dyn(dy, "w->err", f, r, depth + 1);
+                self.line(&format!("if ({n} != n) {bad}"), depth + 1);
+                self.line(&format!("XTCE_PK_TRY({put});"), depth + 1);
+                self.line("}", depth);
+                return;
+            }
+            _ => {}
+        }
+        if !vt.valid.is_empty() && matches!(vt.kind.as_str(), "int" | "float") {
+            self.line(&format!("if (!({}))", cx.valid_test(vt, x)), depth);
+            self.line(
+                &format!(
+                    "return xtce_pk_fail(w->err, XTCE_PK_OUT_OF_RANGE, {f}, \
+                     NULL);"
+                ),
+                depth + 1,
+            );
+        }
+        if matches!(vt.enc, Encoding::Int(_) | Encoding::Float(_))
+            && matches!(vt.kind.as_str(), "float" | "int")
+            && !invertible(vt)
+        {
+            self.line(
+                &format!(
+                    "return xtce_pk_fail(w->err, XTCE_PK_NOT_INVERTIBLE, {f}, \
+                     NULL);"
+                ),
+                depth,
+            );
+            return;
+        }
+        match &vt.enc {
+            Encoding::Int(_) if vt.wide() => self.write_wide(vt, x, f, depth),
+            Encoding::Int(e) if e.bits > 64 && vt.kind == "bool" => {
+                self.write_wide_flag(vt, x, depth)
+            }
+            Encoding::Int(e) if e.bits > 64 => {
+                self.write_wide_f64(vt, x, f, depth, r)
+            }
+            Encoding::Float(e) => {
+                self.line("{", depth);
+                let d = depth + 1;
+                self.uncalibrate(vt, x, f, d, r);
+                if e.fmt == "IEEE754" && matches!(e.bits, 32 | 64) {
+                    self.line(
+                        &format!(
+                            "uint64_t raw = xtce_pk_float_to_raw(y, {});",
+                            e.bits
+                        ),
+                        d,
+                    );
+                    self.write_raw(e, d, "0", f);
+                } else {
+                    self.line("uint64_t raw, hi;", d);
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_float_encode({}, {}, y, {f}, \
+                             w->err, &hi, &raw));",
+                            float_format(&e.fmt),
+                            e.bits
+                        ),
+                        d,
+                    );
+                    self.write_raw(e, d, "hi", f);
+                }
+                self.line("}", depth);
+            }
+            Encoding::Int(e) => {
+                let (bits, enc) = (e.bits, enc_of(vt));
+                self.line("{", depth);
+                let d = depth + 1;
+                self.line("uint64_t raw;", d);
+                let round = round_mode(vt, cx.m);
+                let to_int = format!(
+                    "XTCE_PK_TRY(xtce_pk_double_to_int(y, {bits}, {enc}, \
+                     {round}, {f}, w->err, &raw));"
+                );
+                match vt.kind.as_str() {
+                    "int" if vt.calibrator.is_some() => {
+                        let y = format!("(double)({x})");
+                        self.uncalibrate(vt, &y, f, d, r);
+                        self.line(&to_int, d);
+                    }
+                    "int" if vt.signed() => self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_from_signed((int64_t)({x}), \
+                             {bits}, {enc}, {f}, w->err, &raw));"
+                        ),
+                        d,
+                    ),
+                    "int" => self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_from_unsigned(\
+                             (uint64_t)({x}), {bits}, {f}, w->err, &raw));"
+                        ),
+                        d,
+                    ),
+                    "enum" => self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_from_signed({x}, {bits}, \
+                             {enc}, {f}, w->err, &raw));"
+                        ),
+                        d,
+                    ),
+                    "bool" => self.line(&format!("raw = ({x}) ? 1u : 0u;"), d),
+                    _ => {
+                        self.uncalibrate(vt, x, f, d, r);
+                        self.line(&to_int, d);
+                    }
+                }
+                if e.bcd() {
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_bcd_encode(raw, {bits}, {}, \
+                             {f}, w->err, &raw));",
+                            tf(e.encoding == "packedBCD")
+                        ),
+                        d,
+                    );
+                }
+                self.write_raw(e, d, "0", f);
+                self.line("}", depth);
+            }
+            Encoding::Binary(e) if vt.kind == "string" => {
+                // Exactly the field's bytes, like binary values.
+                let (data, n) = text();
+                let size = e.bits / 8;
+                self.line(&too_long(&n, size), depth);
+                self.line(
+                    &format!(
+                        "if ({n} < {size}) return xtce_pk_fail(w->err, \
+                         XTCE_PK_OUT_OF_RANGE, {f}, NULL);"
+                    ),
+                    depth,
+                );
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_utf8(w, {data}, {size}, \
+                         {f}));"
+                    ),
+                    depth,
+                );
+            }
+            Encoding::Binary(e) => {
+                let (data, _) = bin();
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_bytes(w, {data}, {}));",
+                        e.bits / 8
+                    ),
+                    depth,
+                );
+            }
+            Encoding::String(_) if vt.kind == "bool" => {
+                let (one, zero) = (&vt.one_string, &vt.zero_string);
+                self.line("{", depth);
+                let spec = self.string_spec(vt, "w->err", f, r, depth + 1);
+                let args = format!(
+                    "({x}) ? {} : {}, ({x}) ? {} : {}",
+                    cs(one),
+                    cs(zero),
+                    one.len(),
+                    zero.len()
+                );
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_string(w, {spec}, {args}, \
+                         {f}));"
+                    ),
+                    depth + 1,
+                );
+                self.line("}", depth);
+            }
+            _ => {
+                let (data, n) = text();
+                self.line("{", depth);
+                let spec = self.string_spec(vt, "w->err", f, r, depth + 1);
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_string(w, {spec}, {data}, \
+                         {n}, {f}));"
+                    ),
+                    depth + 1,
+                );
+                self.line("}", depth);
+            }
+        }
+    }
+
+    // -- output --
+
+    /// Writes the whole header.
+    ///
+    /// # Returns
+    ///
+    /// The header's text, one statement to a line; the caller wraps it to
+    /// 80 columns.
+    fn emit(mut self) -> String {
+        let cx = self.cx;
+        let (m, p, recs) = (cx.m, cx.p, cx.recs);
+        let guard = if p.is_empty() {
+            "XTCE_PACKETS_H".to_string()
+        } else {
+            format!("{}TCS_XTCE_H", p.to_uppercase())
+        };
+        for (i, h) in header_lines(m, self.source).iter().enumerate() {
+            let lead = if i == 0 { "/* " } else { " * " };
+            self.line(&format!("{lead}{h}"), 0);
+        }
+        self.line(" *", 0);
+        self.line(
+            &format!(
+                " * Packet codecs for the {} mission, for C11 and C++. */",
+                m.name
+            ),
+            0,
+        );
+        self.line(&format!("#ifndef {guard}"), 0);
+        self.line(&format!("#define {guard}"), 0);
+        self.blank();
+        for h in ["stdbool.h", "stddef.h", "stdint.h", "string.h"] {
+            self.line(&format!("#include <{h}>"), 0);
+        }
+        self.blank();
+        self.line("#include \"tcsxtce-packet.h\"", 0);
+        self.blank();
+        self.fp_contract(true);
+        self.blank();
+        self.line("#ifdef __cplusplus", 0);
+        self.line("extern \"C\" {", 0);
+        self.line("#endif", 0);
+        // Wide enumerations hold the wide integers declared here.
+        self.declare_buffers();
+        for vt in &m.types {
+            self.enum_type(vt);
+        }
+        self.declare_composites();
+        self.declare_consts();
+        self.declare_hooks();
+        self.declare_monitor();
+        for n in &m.nodes {
+            self.declare(n);
+        }
+        for k in &m.kinds {
+            self.declare_kind(k.get(recs));
+        }
+        self.declare_dfas();
+        for n in &m.nodes {
+            self.define(n);
+        }
+        for k in &m.kinds {
+            self.define_kind(k.get(recs));
+        }
+        for st in &m.streams {
+            self.stream(st);
+        }
+        self.blank();
+        self.line("#ifdef __cplusplus", 0);
+        self.line("}", 0);
+        self.line("#endif", 0);
+        self.blank();
+        self.fp_contract(false);
+        self.blank();
+        self.line(&format!("#endif /* {guard} */"), 0);
+        self.out.join("\n") + "\n"
+    }
+
+    /// Writes the pragmas that keep fused multiply-adds out of the code.
+    ///
+    /// A fused multiply-add rounds a * b + c once, where Rust and Python
+    /// round the product first, so the generated code could give other
+    /// values on a processor that has one. The pragmas are GCC's and
+    /// clang's, as tcsxtce-packet.h has them.
+    ///
+    /// # Arguments
+    ///
+    /// * `start` - True for the pragmas that turn contraction off, before
+    ///             the code; false for those that put it back, after it.
+    fn fp_contract(&mut self, start: bool) {
+        if start {
+            self.line(
+                "/* No fused multiply-adds in this code, so that it rounds as \
+                 Rust and",
+                0,
+            );
+            self.line(" * Python do: see tcsxtce-packet.h. */", 0);
+        }
+        self.line("#if defined(__clang__)", 0);
+        self.line(
+            if start {
+                "#pragma float_control(push)"
+            } else {
+                "#pragma float_control(pop)"
+            },
+            0,
+        );
+        if start {
+            self.line("#pragma clang fp contract(off)", 0);
+        }
+        self.line("#elif defined(__GNUC__)", 0);
+        if start {
+            self.line("#pragma GCC push_options", 0);
+            self.line("#pragma GCC optimize(\"fp-contract=off\")", 0);
+        } else {
+            self.line("#pragma GCC pop_options", 0);
+        }
+        self.line("#endif", 0);
+    }
+
+    /// Writes an enumeration's typedef, its labels' macros and its _label
+    /// and _describe functions.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The enumeration type.
+    fn enum_type(&mut self, vt: &VType) {
+        let cx = self.cx;
+        let p = cx.p;
+        let t = format!("{p}{}", ident(vt));
+        let wide = vt.wide();
+        let n = vt.width() / 8;
+        self.blank();
+        self.line(
+            &format!(
+                "/* Enumeration {}.  Holds the raw value, so values the \
+                 enumeration",
+                vt.key
+            ),
+            0,
+        );
+        self.line(" * does not list survive decoding. */", 0);
+        if wide {
+            // The wide integer of its encoding's width.
+            let u = if vt.signed() { "" } else { "u" };
+            self.line(&format!("typedef {p}{u}int{} {t};", vt.width()), 0);
+        } else {
+            self.line(&format!("typedef int64_t {t};"), 0);
+        }
+        for lab in &vt.labels {
+            if wide {
+                self.wide_define(&format!("{t}_{}", lab.ident), vt, lab.value);
+            } else {
+                self.line(
+                    &format!("#define {t}_{} {}", lab.ident, islit(lab.value)),
+                    0,
+                );
+            }
+        }
+        self.blank();
+        self.doc(
+            &format!("Names a value of enumeration {}.", vt.key),
+            &[("x", "The value.")],
+            Some(
+                "The value's label, or NULL if the enumeration doesn't list \
+                 it.",
+            ),
+        );
+        self.line(&format!("static inline const char* {t}_label({t} x) {{"), 0);
+        for lab in &vt.labels {
+            let test = if wide {
+                let cmp = |lit: &str| {
+                    format!(
+                        "xtce_bn_cmp(x.bytes, ({lit}).bytes, {n}, {})",
+                        tf(vt.signed())
+                    )
+                };
+                let lo = cmp(&format!("{t}_{}", lab.ident));
+                if lab.value == lab.max_value {
+                    format!("{lo} == 0")
+                } else {
+                    let hi = cx.literal(vt, &Lit::Int(lab.max_value.into()));
+                    format!("{lo} >= 0 && {} <= 0", cmp(&hi))
+                }
+            } else if lab.value == lab.max_value {
+                format!("x == {}", islit(lab.value))
+            } else {
+                format!(
+                    "x >= {} && x <= {}",
+                    islit(lab.value),
+                    islit(lab.max_value)
+                )
+            };
+            self.line(&format!("if ({test})"), 1);
+            self.line(&format!("return {};", cs(&lab.label)), 2);
+        }
+        self.line("return NULL;", 1);
+        self.line("}", 0);
+        self.blank();
+        self.doc(
+            &format!(
+                "Appends a value of enumeration {} to a packet's canonical \
+                 text form: its label, or its number if the enumeration \
+                 doesn't list it.",
+                vt.key
+            ),
+            &[("t", "The text being written."), ("x", "The value.")],
+            None,
+        );
+        self.line(
+            &format!(
+                "static inline void {t}_describe(xtce_pk_text* t, {t} x) {{"
+            ),
+            0,
+        );
+        self.line(&format!("const char* l = {t}_label(x);"), 1);
+        self.line("if (l) {", 1);
+        self.line("xtce_pk_text_puts(t, l);", 2);
+        self.line("} else {", 1);
+        if wide {
+            self.describe_wide(vt, "x", 2);
+        } else {
+            self.line("xtce_pk_text_int(t, x);", 2);
+        }
+        self.line("}", 1);
+        self.line("}", 0);
+    }
+
+    /// Writes a packet's struct, its NAME, MAX_BYTES, ALARMS and
+    /// ALGORITHMS macros and the prototypes of its functions.
+    ///
+    /// # Arguments
+    ///
+    /// * `ns` - The concrete container or meta-command.
+    fn declare(&mut self, ns: &Shared<Node>) {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let n = ns.get(recs);
+        let t = format!("{}{}", cx.p, n.ident);
+        let what = if n.kind == "tm" {
+            "Sequence container"
+        } else {
+            "Meta-command"
+        };
+        self.blank();
+        self.line(&format!("/* {what} {}.", n.key), 0);
+        if !n.fixed.0.is_empty() {
+            let fixed: Vec<String> = n
+                .fixed
+                .0
+                .iter()
+                .map(|(lc, v)| {
+                    format!("{} = {}", cx.local(lc).name, lit_repr(v))
+                })
+                .collect();
+            self.line(
+                &format!(" * Fixed by its inheritance: {}.", fixed.join(", ")),
+                0,
+            );
+        }
+        if let Some(l) = ns.length_field(recs) {
+            self.line(
+                &format!(
+                    " * {} is the packet length: computed when encoding, \
+                     checked when decoding.",
+                    cx.local(&l).name
+                ),
+                0,
+            );
+        }
+        for (lc, (c, _)) in &n.derived.0 {
+            self.line(
+                &format!(
+                    " * {} gives the size of {}: computed from its length \
+                     when encoding.",
+                    cx.local(lc).name,
+                    cx.local(c).name
+                ),
+                0,
+            );
+        }
+        for note in notes(n) {
+            for text in tcs_xtce_format::textwrap::wrap(&note, 72, "", "") {
+                self.line(&format!(" * {}", text.replace("*/", "* /")), 0);
+            }
+        }
+        self.line(" */", 0);
+        self.line(&format!("#define {t}_NAME {}", cs(&n.key)), 0);
+        self.max_bytes(&t, &n.key, n.max_bytes);
+        self.line(&format!("typedef struct {t} {{"), 0);
+        for (name, lc) in &n.fields {
+            let l = cx.local(lc);
+            let vt = l.vt();
+            let doc = if vt.doc.is_empty() {
+                String::new()
+            } else {
+                format!("; {}", vt.doc)
+            };
+            if l.optional {
+                self.line(
+                    &format!(
+                        "bool has_{name}; /* whether {name} is present (its \
+                         include condition holds) */"
+                    ),
+                    1,
+                );
+            }
+            self.line(
+                &format!(
+                    "{} {name}; /* {} ({}{doc}) */",
+                    cx.ctype(vt),
+                    l.key,
+                    vt.key
+                ),
+                1,
+            );
+        }
+        if n.fields.is_empty() {
+            self.line("char unused_; /* C structs need a member */", 1);
+        }
+        self.line(&format!("}} {t};"), 0);
+        self.line("/* The number of fields with an alarm. */", 0);
+        self.line(&format!("#define {t}_ALARMS {}", n.alarms.len()), 0);
+        self.line("/* The number of MathAlgorithms it triggers. */", 0);
+        self.line(&format!("#define {t}_ALGORITHMS {}", n.algorithms.len()), 0);
+        self.packet_prototypes(&t, &n.key, false, &n.fields);
+    }
+
+    /// Declares the functions of a packet type, with their headers.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The C type of the packet.
+    /// * `key`    - The qualified XTCE name of its container or
+    ///              meta-command, or for a kind the root container's.
+    /// * `kind`   - Whether `t` is a kind: any concrete packet derived from
+    ///              `key`.
+    /// * `fields` - The packet's fields, as a Node's `fields` gives them,
+    ///              whose initialValues its `_init` sets; none for a kind.
+    fn packet_prototypes(
+        &mut self,
+        t: &str,
+        key: &str,
+        kind: bool,
+        fields: &[(String, Shared<Local>)],
+    ) {
+        let cx = self.cx;
+        let p = cx.p;
+        let what = if kind {
+            format!("packet derived from {key}")
+        } else {
+            format!("{key} packet")
+        };
+        let fail = "0 on success, else the XTCE_PK_ code of the error, which \
+                    is also stored in `*err`.";
+        let err = "Receives the error's code, the field or container it \
+                   concerns and its detail on failure; may be NULL.";
+        self.blank();
+        let mut sets: Vec<String> = Vec::new();
+        for (name, lc) in fields {
+            let l = cx.local(lc);
+            if !l.optional {
+                cx.initial(
+                    l.vt(),
+                    l.initial.as_ref(),
+                    &format!("p->{name}"),
+                    &mut sets,
+                );
+            }
+        }
+        if sets.is_empty() {
+            self.doc(
+                &format!("Zeroes every field of a {what}."),
+                &[("p", "The packet.")],
+                None,
+            );
+            self.line(
+                &format!(
+                    "static inline void {t}_init({t}* p) {{ memset(p, 0, \
+                     sizeof *p); }}"
+                ),
+                0,
+            );
+        } else {
+            self.doc(
+                &format!(
+                    "Sets every field of a {what} to its initialValue, or \
+                     else zero."
+                ),
+                &[("p", "The packet.")],
+                None,
+            );
+            self.line(&format!("static inline void {t}_init({t}* p) {{"), 0);
+            self.line("memset(p, 0, sizeof *p);", 1);
+            for s in &sets {
+                self.line(s, 1);
+            }
+            self.line("}", 0);
+        }
+        let pick = if kind {
+            " Reads the root's entries, then picks the first child (in \
+             document order) whose criteria match, recursively."
+        } else {
+            ""
+        };
+        self.doc(
+            &format!(
+                "Decodes a {what} that starts at the first byte of \
+                 `data`.{pick}"
+            ),
+            &[
+                ("out", "Receives the packet."),
+                ("data", "The packet's bytes, and any after it."),
+                ("len", "The number of bytes at `data`."),
+                ("err", err),
+            ],
+            Some(fail),
+        );
+        self.line(
+            &format!(
+                "static inline int {t}_decode({t}* out, const uint8_t* data, \
+                 size_t len, xtce_pk_error* err);"
+            ),
+            0,
+        );
+        self.doc(
+            &format!(
+                "Decodes a {what} that starts at the first byte of `data`, \
+                 like _decode, and says how many bytes it takes."
+            ),
+            &[
+                ("out", "Receives the packet."),
+                ("data", "The packet's bytes, and any after it."),
+                ("len", "The number of bytes at `data`."),
+                (
+                    "used",
+                    "Receives the number of bytes the packet takes, on \
+                     success.",
+                ),
+                ("err", err),
+            ],
+            Some(fail),
+        );
+        self.line(
+            &format!(
+                "static inline int {t}_decode_prefix({t}* out, const uint8_t* \
+                 data, size_t len, size_t* used, xtce_pk_error* err);"
+            ),
+            0,
+        );
+        self.doc(
+            &format!(
+                "Encodes a {what} with a writer, after what it has written."
+            ),
+            &[
+                ("p", "The packet."),
+                (
+                    "w",
+                    "The writer, whose `err` receives the error on failure.",
+                ),
+            ],
+            Some("0 on success, else the XTCE_PK_ code of the error."),
+        );
+        self.line(
+            &format!(
+                "static inline int {t}_encode_into(const {t}* p, \
+                 xtce_pk_writer* w);"
+            ),
+            0,
+        );
+        self.doc(
+            &format!("Encodes a {what} into a buffer."),
+            &[
+                ("p", "The packet."),
+                ("buf", "Where the packet's bytes go."),
+                (
+                    "cap",
+                    "The number of bytes at `buf`; fewer than the packet \
+                     needs fail with XTCE_PK_NO_SPACE.",
+                ),
+                ("len", "Receives the packet's size in bytes, on success."),
+                ("err", err),
+            ],
+            Some(fail),
+        );
+        self.line(
+            &format!(
+                "static inline int {t}_encode(const {t}* p, uint8_t* buf, \
+                 size_t cap, size_t* len, xtce_pk_error* err);"
+            ),
+            0,
+        );
+        self.doc(
+            &format!(
+                "Writes the canonical text form of a {what}, identical in \
+                 every generated language, like snprintf."
+            ),
+            &[
+                ("p", "The packet."),
+                (
+                    "buf",
+                    "Where the text goes, truncated to fit and \
+                     NUL-terminated when `cap` isn't 0.",
+                ),
+                ("cap", "The number of bytes at `buf`."),
+            ],
+            Some("The length of the whole text, without its NUL."),
+        );
+        self.line(
+            &format!(
+                "static inline size_t {t}_describe(const {t}* p, char* buf, \
+                 size_t cap);"
+            ),
+            0,
+        );
+        let alarms_out = format!(
+            "Receives the level of each field with an alarm, {t}_ALARMS of \
+             them at most."
+        );
+        self.doc(
+            &format!(
+                "Evaluates the alarms of a {what}'s fields.  Alarms that \
+                 depend on earlier samples count only this one (see \
+                 _monitor)."
+            ),
+            &[("p", "The packet."), ("out", &alarms_out)],
+            Some("The number of alarms stored in `out`."),
+        );
+        self.line(
+            &format!(
+                "static inline size_t {t}_alarms(const {t}* p, xtce_pk_alarm* \
+                 out);"
+            ),
+            0,
+        );
+        self.doc(
+            &format!(
+                "Evaluates the alarms of a {what}'s fields like _alarms, \
+                 counting the earlier samples for change ranges, \
+                 minViolations and minConformance."
+            ),
+            &[
+                ("p", "The packet."),
+                (
+                    "m",
+                    "The state of the alarms that depend on earlier samples, \
+                     which it reads and updates.",
+                ),
+                ("t", "This sample's time, in seconds."),
+                ("out", &alarms_out),
+            ],
+            Some("The number of alarms stored in `out`."),
+        );
+        self.line(
+            &format!(
+                "static inline size_t {t}_monitor(const {t}* p, \
+                 {p}AlarmMonitor* m, double t, xtce_pk_alarm* out);"
+            ),
+            0,
+        );
+        let algs_out = format!(
+            "Receives the output of each, {t}_ALGORITHMS of them at most; one \
+             that can't be computed is marked not present."
+        );
+        self.doc(
+            &format!("Evaluates the MathAlgorithms that a {what} triggers."),
+            &[("p", "The packet."), ("out", &algs_out)],
+            Some("The number of outputs stored in `out`."),
+        );
+        self.line(
+            &format!(
+                "static inline size_t {t}_algorithms(const {t}* p, \
+                 xtce_pk_output* out);"
+            ),
+            0,
+        );
+    }
+
+    /// Defines a packet type's MAX_BYTES, refusing to build where its size
+    /// in bits doesn't fit in a size_t.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`   - The packet's C type.
+    /// * `key` - The qualified XTCE name of its container, for the error.
+    /// * `n`   - The most bytes the packet takes.
+    fn max_bytes(&mut self, t: &str, key: &str, n: i64) {
+        self.line(&format!("#define {t}_MAX_BYTES {n}"), 0);
+        if n > NARROW_MAX_BYTES {
+            self.line(&format!("#if SIZE_MAX / 8 < {t}_MAX_BYTES"), 0);
+            self.line(
+                &format!(
+                    "#error {}",
+                    cs(&format!("{key} is too large for this size_t"))
+                ),
+                0,
+            );
+            self.line("#endif", 0);
+        }
+    }
+
+    /// Writes the tagged union of a kind's members, its macros and the
+    /// prototypes of its functions.
+    ///
+    /// # Arguments
+    ///
+    /// * `k` - The kind: every concrete packet derived from a root.
+    fn declare_kind(&mut self, k: &Kind) {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let root = k.root.get(recs);
+        let members: Vec<&Node> =
+            k.members.iter().map(|m| m.get(recs)).collect();
+        let t = format!("{}{}", cx.p, k.ident);
+        self.blank();
+        self.line(
+            &format!("/* Every concrete packet derived from {}. */", root.key),
+            0,
+        );
+        self.line(&format!("#define {t}_NAME {}", cs(&root.key)), 0);
+        self.max_bytes(&t, &root.key, k.max_bytes);
+        self.line(&format!("typedef enum {t}_tag {{"), 0);
+        for mem in &members {
+            self.line(&format!("{t}_{}_tag,", mem.ident), 1);
+        }
+        self.line(&format!("}} {t}_tag;"), 0);
+        self.line(&format!("typedef struct {t} {{"), 0);
+        self.line(&format!("{t}_tag tag;"), 1);
+        self.line("union {", 1);
+        for mem in &members {
+            self.line(&format!("{}{} {};", cx.p, mem.ident, mem.ident), 2);
+        }
+        self.line("} u;", 1);
+        self.line(&format!("}} {t};"), 0);
+        self.line("/* The most fields with an alarm that a member has. */", 0);
+        let alarms = members.iter().map(|m| m.alarms.len()).max().unwrap_or(0);
+        self.line(&format!("#define {t}_ALARMS {alarms}"), 0);
+        self.line("/* The most MathAlgorithms that a member triggers. */", 0);
+        let algs = members
+            .iter()
+            .map(|m| m.algorithms.len())
+            .max()
+            .unwrap_or(0);
+        self.line(&format!("#define {t}_ALGORITHMS {algs}"), 0);
+        self.packet_prototypes(&t, &root.key, true, &[]);
+    }
+
+    /// Writes the statements that move the reader or writer for a Seek.
+    ///
+    /// # Arguments
+    ///
+    /// * `it`     - The Seek.
+    /// * `side`   - `read` for the reader `r`, `write` for the writer `w`.
+    /// * `r`      - Gives the value of an offset that a DynSize gives.
+    /// * `where_` - The qualified name of the container, for errors.
+    /// * `depth`  - The indentation level.
+    fn seek(
+        &mut self,
+        it: &Seek,
+        side: &str,
+        r: CRef<'_>,
+        where_: &str,
+        mut depth: usize,
+    ) {
+        let obj = if side == "read" { "r" } else { "w" };
+        let f = cs(where_);
+        let mut off = match &it.offset {
+            Count::Int(o) => (o - it.back).to_string(),
+            Count::Dyn(_) => String::new(),
+        };
+        let varies = it.varies();
+        if varies {
+            self.line("{", depth);
+            depth += 1;
+        }
+        if let Some(sp) = &it.span {
+            self.span(sp, &format!("{obj}->err"), &f, r, depth);
+        }
+        if let Count::Dyn(d) = &it.offset {
+            self.size_dyn(d, &format!("{obj}->err"), &f, r, depth);
+            off = if it.back != 0 {
+                format!("(int64_t)n - {}", it.back)
+            } else {
+                "(int64_t)n".into()
+            };
+        }
+        if it.span.is_some() {
+            off += " - (int64_t)span_bits";
+        }
+        let seek = if it.ahead { "seek_ahead" } else { "seek" };
+        let text = match it.from_start {
+            None if it.ahead => format!(
+                "XTCE_PK_TRY(xtce_pk_{side}_seek_ahead({obj}, {obj}->pos, \
+                 {off}, {f}));"
+            ),
+            None => {
+                format!("XTCE_PK_TRY(xtce_pk_{side}_skip({obj}, {off}, {f}));")
+            }
+            Some(m) => format!(
+                "XTCE_PK_TRY(xtce_pk_{side}_{seek}({obj}, {}, {off}, {f}));",
+                mark(m)
+            ),
+        };
+        self.line(&text, depth);
+        if varies {
+            self.line("}", depth - 1);
+        }
+    }
+
+    /// Declares `size_t span_bits`: the bits of a Span.
+    ///
+    /// # Arguments
+    ///
+    /// * `sp`    - The Span.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `r`     - Gives the expression for the value of a count or gap,
+    ///             and the Acc of a Local.
+    /// * `depth` - The indentation level.
+    fn span(
+        &mut self,
+        sp: &Span,
+        err: &str,
+        f: &str,
+        r: CRef<'_>,
+        depth: usize,
+    ) {
+        let mut parts = Vec::new();
+        for (name, d) in [("span_count", &sp.count), ("span_gap", &sp.gap)] {
+            if let Count::Int(n) = d {
+                parts.push(n.to_string());
+                continue;
+            }
+            self.line(&format!("size_t {name};"), depth);
+            self.line("{", depth);
+            self.size(d, err, f, r, depth + 1);
+            self.line(&format!("{name} = n;"), depth + 1);
+            self.line("}", depth);
+            parts.push(name.to_string());
+        }
+        self.line(
+            &format!(
+                "size_t span_bits = xtce_pk_span_bits({}, {}, {});",
+                parts[0], sp.each, parts[1]
+            ),
+            depth,
+        );
+    }
+
+    /// Writes the statements that move the reader, or pad the writer, for
+    /// a TailSeek.
+    ///
+    /// # Arguments
+    ///
+    /// * `it`     - The TailSeek.
+    /// * `side`   - `read` for the reader `r`, `write` for the writer `w`.
+    /// * `r`      - Gives the value of a count or gap that its span uses.
+    /// * `where_` - The qualified name of the container, for errors.
+    /// * `depth`  - The indentation level.
+    fn tail_seek(
+        &mut self,
+        it: &TailSeek,
+        side: &str,
+        r: CRef<'_>,
+        where_: &str,
+        mut depth: usize,
+    ) {
+        let obj = if side == "read" { "r" } else { "w" };
+        let f = cs(where_);
+        let mut back = it.back.to_string();
+        if let Some(sp) = &it.span {
+            self.line("{", depth);
+            depth += 1;
+            self.span(sp, &format!("{obj}->err"), &f, r, depth);
+            back = format!("{} + span_bits", it.back);
+        }
+        if side == "read" {
+            self.line(
+                &format!("XTCE_PK_TRY(xtce_pk_read_seek_end(r, {back}, {f}));"),
+                depth,
+            );
+        } else {
+            self.line(
+                &format!("XTCE_PK_TRY(xtce_pk_write_seek_tail(w, {back}));"),
+                depth,
+            );
+        }
+        if it.span.is_some() {
+            self.line("}", depth - 1);
+        }
+    }
+
+    /// Writes the statements that decode a container's entries with reader
+    /// `r`, declaring `v<id>` for each value (and `h<id>` saying whether a
+    /// conditional one is present).
+    ///
+    /// # Arguments
+    ///
+    /// * `items`  - The entries.
+    /// * `depth`  - The indentation level.
+    /// * `where_` - The qualified name of the container, for errors.
+    /// * `nested` - Whether the entries are inside a condition, whose values
+    ///              were declared before it.
+    fn read_items(
+        &mut self,
+        items: &[Item],
+        depth: usize,
+        where_: &str,
+        nested: bool,
+    ) {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let read_acc = |lc: &Shared<Local>| cx.read_acc(lc);
+        let read_size = |d: &DynSize| cx.size_source(d, &read_acc);
+        let read_ref = Ref {
+            size: &read_size,
+            place: &read_acc,
+        };
+        let w = cs(where_);
+        for it in items {
+            match it {
+                Item::Seek(s) => self.seek(s, "read", read_ref, where_, depth),
+                Item::Mark(m) => {
+                    self.line(&format!("size_t m{} = r->pos;", m.id), depth);
+                    self.line(&format!("(void)m{};", m.id), depth);
+                }
+                Item::Require(q) => self.require(q, &read_acc, "r->err", depth),
+                Item::Verify(v) => self.verify(v.check.get(recs), depth),
+                Item::Fill(fl) => self.fill(fl, "r", read_ref, depth),
+                Item::Pad(p) => self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_read_pad(r, {}, {w}));",
+                        p.bits
+                    ),
+                    depth,
+                ),
+                Item::TailSeek(t) => {
+                    self.tail_seek(t, "read", read_ref, where_, depth)
+                }
+                Item::LengthEnd(l) => {
+                    let lc = cx.local(&l.local);
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_read_check_span(r, e{}, {}));",
+                            lc.id,
+                            cs(&lc.name)
+                        ),
+                        depth,
+                    );
+                }
+                Item::Transform(t) => {
+                    // Read its items from what the transform makes of its
+                    // bytes.
+                    let t = t.get(recs);
+                    let (s, f) = (t.start, cs(&t.name));
+                    self.line(&format!("size_t k{s};"), depth);
+                    self.line(&format!("uint8_t t{s}[{}];", t.cap), depth);
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_read_binary_from(r, {}, {}, \
+                             {}, t{s}, {}, {f}, &k{s}));",
+                            cx.transform_hook(t.decode.as_ref()),
+                            tf(t.raw.is_some()),
+                            t.raw.unwrap_or(0),
+                            t.cap
+                        ),
+                        depth,
+                    );
+                    self.line(
+                        &format!(
+                            "xtce_pk_reader s{s} = xtce_pk_reader_init(t{s}, \
+                             k{s}, r->err);"
+                        ),
+                        depth,
+                    );
+                    self.line(&format!("xtce_pk_reader* rr{s} = r;"), depth);
+                    self.line(&format!("r = &s{s};"), depth);
+                    self.read_items(&t.items, depth, where_, nested);
+                    if let Some(l) = &t.length {
+                        self.line(
+                            &format!(
+                                "XTCE_PK_TRY(xtce_pk_read_finish(r, {}));",
+                                cs(&cx.local(l).name)
+                            ),
+                            depth,
+                        );
+                    }
+                    self.line(&format!("r = rr{s};"), depth);
+                }
+                Item::TailPad(p) => {
+                    // The packet's last bits, which encoding fills with
+                    // zeros.
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_read_skip(r, {}, {w}));",
+                            p.bits
+                        ),
+                        depth,
+                    );
+                }
+                Item::Segment(s) => {
+                    let s = s.get(recs);
+                    let lc = cx.local(&s.local);
+                    if s.first {
+                        self.line(&format!("uint64_t s{} = 0;", lc.id), depth);
+                    }
+                    self.line("{", depth);
+                    self.line("uint64_t b;", depth + 1);
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_read_bits(r, {}, {}, &b));",
+                            s.bits,
+                            cs(&lc.name)
+                        ),
+                        depth + 1,
+                    );
+                    self.line(
+                        &format!("s{} |= b << {};", lc.id, s.shift),
+                        depth + 1,
+                    );
+                    self.line("}", depth);
+                }
+                Item::Value(v) => {
+                    self.read_item_value(v, depth, nested, read_ref)
+                }
+                Item::Cond(c) => {
+                    if !nested {
+                        for v in walk(&c.items, true, recs) {
+                            if let Item::Value(v) = v {
+                                let l = cx.local(&v.local);
+                                self.line(
+                                    &format!("bool h{} = false;", l.id),
+                                    depth,
+                                );
+                                self.line(&format!("(void)h{};", l.id), depth);
+                                self.declare_local(
+                                    l.vt(),
+                                    &format!("v{}", l.id),
+                                    depth,
+                                );
+                            }
+                        }
+                    }
+                    let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
+                        c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
+                    self.element_guards(&refs, &read_acc, "r->err", depth);
+                    let cond = cx.terms(&c.criteria, &read_acc);
+                    self.line(&format!("if ({cond}) {{"), depth);
+                    self.read_items(&c.items, depth + 1, where_, true);
+                    self.line("}", depth);
+                }
+                Item::Fixed(fx) => {
+                    self.line("{", depth);
+                    self.line("uint64_t pad;", depth + 1);
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_read_bits(r, {}, {w}, &pad));",
+                            fx.bits
+                        ),
+                        depth + 1,
+                    );
+                    self.line("}", depth);
+                }
+                Item::EndSeek(_) | Item::NextSeek(_) => {
+                    panic!("an item that only compiling has")
+                }
+            }
+        }
+    }
+
+    /// Writes the statements that decode one value of a container's
+    /// entries into `v<id>`.
+    ///
+    /// # Arguments
+    ///
+    /// * `v`        - The Value.
+    /// * `depth`    - The indentation level.
+    /// * `nested`   - Whether it is inside a condition, so that `v<id>` was
+    ///                declared before it and `h<id>` is set.
+    /// * `read_ref` - Gives the value that gives a size or count.
+    fn read_item_value(
+        &mut self,
+        v: &tcsxtce_parse::model::Value,
+        depth: usize,
+        nested: bool,
+        read_ref: CRef<'_>,
+    ) {
+        let cx = self.cx;
+        let lc = cx.local(&v.local);
+        let id = lc.id;
+        let name = cs(&lc.name);
+        if lc.checksum {
+            self.line(&format!("size_t p{id} = r->pos;"), depth);
+            self.line(&format!("(void)p{id};"), depth);
+        }
+        if !nested {
+            self.declare_local(lc.vt(), &format!("v{id}"), depth);
+        }
+        if v.assembled != 0 {
+            // Decode the value from its segments' bits.
+            self.line("{", depth);
+            let d = depth + 1;
+            self.line("uint8_t b[8];", d);
+            self.line("xtce_pk_reader sub;", d);
+            self.line(
+                &format!("xtce_pk_segment_bytes(b, s{id}, {});", v.assembled),
+                d,
+            );
+            self.line("sub = xtce_pk_reader_init(b, 8, r->err);", d);
+            self.line("{", d);
+            self.line("xtce_pk_reader* r = &sub;", d + 1);
+            self.read_value(lc.vt(), &format!("v{id}"), &name, d + 1, read_ref);
+            self.line("}", d);
+            self.line("}", depth);
+            return;
+        }
+        self.read_value(lc.vt(), &format!("v{id}"), &name, depth, read_ref);
+        let mut n = format!("v{id}");
+        if lc.length.is_some() && lc.vt().wide() {
+            // Its value, which a uint64_t must hold.
+            n = format!("n{id}");
+            self.line(&format!("uint64_t {n} = 0;"), depth);
+            self.line(
+                &format!(
+                    "if (!xtce_bn_to_u64(v{id}.bytes, {}, false, &{n}))",
+                    lc.vt().width() / 8
+                ),
+                depth,
+            );
+            self.line(
+                &format!(
+                    "return xtce_pk_fail(r->err, XTCE_PK_BAD_LENGTH, {name}, \
+                     NULL);"
+                ),
+                depth + 1,
+            );
+        }
+        match lc.length {
+            Some(len) if lc.measures => {
+                self.line(&format!("int64_t e{id};"), depth);
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_read_span_end(r, {n}, \
+                         INT64_C({len}), {name}, &e{id}));"
+                    ),
+                    depth,
+                );
+            }
+            Some(len) => self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_read_limit(r, {n}, INT64_C({len}), \
+                     {name}));"
+                ),
+                depth,
+            ),
+            None => {}
+        }
+        if nested {
+            self.line(&format!("h{id} = true;"), depth);
+        }
+    }
+
+    /// Declares a local holding a value, initialized to zero.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `name`  - The local's name.
+    /// * `depth` - The indentation level.
+    fn declare_local(&mut self, vt: &VType, name: &str, depth: usize) {
+        let cx = self.cx;
+        self.line(
+            &format!("{} {name} = {};", cx.ctype(vt), cx.zero(vt)),
+            depth,
+        );
+        self.line(&format!("(void){name};"), depth);
+    }
+
+    /// Writes the statements that encode a container's entries with writer
+    /// `w`.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`      - The packet being encoded.
+    /// * `items`  - The entries.
+    /// * `depth`  - The indentation level.
+    /// * `where_` - The qualified name of the container, for errors.
+    /// * `names`  - The Acc of each of the packet's fields, by Local.
+    fn write_items(
+        &mut self,
+        n: &Node,
+        items: &[Item],
+        depth: usize,
+        where_: &str,
+        names: &HashMap<Shared<Local>, Acc>,
+    ) {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let size = |d: &DynSize| cx.size_source(d, &place);
+        let write_ref = Ref {
+            size: &size,
+            place: &place,
+        };
+        for it in items {
+            match it {
+                Item::Seek(s) => {
+                    self.seek(s, "write", write_ref, where_, depth)
+                }
+                Item::Mark(m) => {
+                    self.line(&format!("size_t m{} = w->pos;", m.id), depth);
+                    self.line(&format!("(void)m{};", m.id), depth);
+                }
+                Item::Fixed(fx) => self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_bits(w, {}, \
+                         UINT64_C(0x{:x})));",
+                        fx.bits, fx.value
+                    ),
+                    depth,
+                ),
+                Item::Require(q) => self.require(q, &place, "w->err", depth),
+                Item::Verify(v) => self.patch(v.check.get(recs), depth, false),
+                Item::Fill(fl) => self.fill(fl, "w", write_ref, depth),
+                Item::Pad(p) => self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
+                        p.bits
+                    ),
+                    depth,
+                ),
+                Item::TailPad(p) => self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
+                        p.bits
+                    ),
+                    depth,
+                ),
+                Item::TailSeek(t) => {
+                    self.tail_seek(t, "write", write_ref, where_, depth)
+                }
+                Item::LengthEnd(l) => {
+                    let lc = cx.local(&l.local);
+                    let e = int_encoding(lc.vt());
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_patch_span(w, l{}, {}, {}, \
+                             INT64_C({}), {}));",
+                            lc.id,
+                            e.bits,
+                            tf(e.little_endian()),
+                            py_opt(lc.length),
+                            cs(&lc.name)
+                        ),
+                        depth,
+                    );
+                }
+                Item::Transform(t) => {
+                    // Write its items, then what the transform makes of
+                    // them.
+                    let t = t.get(recs);
+                    let s = t.start;
+                    self.line(&format!("size_t t{s} = w->pos;"), depth);
+                    self.write_items(n, &t.items, depth, where_, names);
+                    if let Some(l) = &t.length {
+                        self.patch_length(l, depth);
+                    }
+                    for c in &t.patches {
+                        self.patch(c.get(recs), depth, true);
+                    }
+                    if t.keeps {
+                        // For checks of what follows it (see late_patch).
+                        self.line(&format!("uint8_t p{s}[{}];", t.cap), depth);
+                        self.line(&format!("size_t n{s};"), depth);
+                        self.line(
+                            &format!(
+                                "XTCE_PK_TRY(xtce_pk_write_copy_out(w, t{s}, \
+                                 p{s}, {}, &n{s}, {}));",
+                                t.cap,
+                                cs(&t.name)
+                            ),
+                            depth,
+                        );
+                    }
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_write_transform(w, t{s}, {}, \
+                             {}, {}, {}, {}));",
+                            cx.transform_hook(t.encode.as_ref()),
+                            tf(t.raw.is_some()),
+                            t.raw.unwrap_or(0),
+                            t.out_cap,
+                            cs(&t.name)
+                        ),
+                        depth,
+                    );
+                }
+                Item::Cond(c) => {
+                    let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
+                        c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
+                    self.element_guards(&refs, &place, "w->err", depth);
+                    let cond = cx.terms(&c.criteria, &place);
+                    self.line(&format!("if ({cond}) {{"), depth);
+                    self.write_items(n, &c.items, depth + 1, where_, names);
+                    self.line("}", depth);
+                }
+                Item::Segment(s) => {
+                    let s = s.get(recs);
+                    let lc = cx.local(&s.local);
+                    let id = lc.id;
+                    if s.first {
+                        // Encode the whole value, then write each segment's
+                        // bits.
+                        self.line(&format!("uint64_t s{id};"), depth);
+                        self.line("{", depth);
+                        let d = depth + 1;
+                        self.line("uint8_t b[8] = {0};", d);
+                        self.line(
+                            "xtce_pk_writer sub = xtce_pk_writer_init(b, 8, \
+                             w->err);",
+                            d,
+                        );
+                        self.line("{", d);
+                        self.line("xtce_pk_writer* w = &sub;", d + 1);
+                        self.write_place(n, &s.local, names, d + 1);
+                        self.line("}", d);
+                        self.line(
+                            &format!(
+                                "s{id} = xtce_pk_segment_bits(b, {});",
+                                s.total
+                            ),
+                            d,
+                        );
+                        self.line("}", depth);
+                    }
+                    let mask: BigInt = (BigInt::from(1) << s.bits as u32) - 1;
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_write_bits(w, {}, (s{id} >> \
+                             {}) & UINT64_C(0x{mask:x})));",
+                            s.bits, s.shift
+                        ),
+                        depth,
+                    );
+                }
+                Item::Value(v) if v.assembled != 0 => {}
+                Item::Value(v) => {
+                    let lc = cx.local(&v.local);
+                    if lc.computed() {
+                        self.line(
+                            &format!("size_t l{} = w->pos;", lc.id),
+                            depth,
+                        );
+                        self.line(
+                            &format!(
+                                "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
+                                lc.vt().enc.bits()
+                            ),
+                            depth,
+                        );
+                    } else {
+                        self.write_place(n, &v.local, names, depth);
+                    }
+                }
+                Item::EndSeek(_) | Item::NextSeek(_) => {
+                    panic!("an item that only compiling has")
+                }
+            }
+        }
+    }
+
+    /// Writes the statements writing a value: a field, a computed size or
+    /// count, or a fixed constant. An absent optional field fails with
+    /// XTCE_PK_MISSING.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet being encoded.
+    /// * `lc`    - The value's Local.
+    /// * `names` - The Acc of each of the packet's fields, by Local.
+    /// * `depth` - The indentation level.
+    fn write_place(
+        &mut self,
+        n: &Node,
+        lc: &Shared<Local>,
+        names: &HashMap<Shared<Local>, Acc>,
+        depth: usize,
+    ) {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let l = cx.local(lc);
+        let f = cs(&l.name);
+        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let size = |d: &DynSize| cx.size_source(d, &place);
+        let r = Ref {
+            size: &size,
+            place: &place,
+        };
+        if let Some(acc) = names.get(lc) {
+            if let Some(p) = &acc.present {
+                self.line(
+                    &format!(
+                        "if (!{p}) return xtce_pk_fail(w->err, \
+                         XTCE_PK_MISSING, {f}, NULL);"
+                    ),
+                    depth,
+                );
+            }
+            self.write_value(l.vt(), &acc.expr, &f, depth, r, None);
+        } else if n.derived.contains_key(lc) {
+            let vt = written(n, lc, recs);
+            // A copy of the type shares its calibrators' tables.
+            let keep = self.tables.len();
+            let pairs: Vec<(usize, usize)> =
+                leaf_calibrators(l.vt().calibrator.as_ref())
+                    .into_iter()
+                    .zip(leaf_calibrators(vt.calibrator.as_ref()))
+                    .map(|(a, b)| (addr(a), addr(b)))
+                    .collect();
+            for (a, b) in pairs {
+                if a != b {
+                    let mut t = self
+                        .tables
+                        .iter()
+                        .find(|t| t.addr == a)
+                        .expect("a calibrator's table")
+                        .clone();
+                    t.addr = b;
+                    self.tables.push(t);
+                }
+            }
+            self.write_value(&vt, &format!("d{}", l.id), &f, depth, r, None);
+            self.tables.truncate(keep);
+        } else {
+            let v = n.fixed.get(lc).expect("a fixed value");
+            let x = cx.literal(l.vt(), v);
+            self.write_value(l.vt(), &x, &f, depth, r, Some(v));
+        }
+    }
+
+    /// Writes the statements padding to the end of a container with a size,
+    /// which fail with XTCE_PK_BAD_SIZE if its entries go past it.
+    ///
+    /// # Arguments
+    ///
+    /// * `it`    - The Fill.
+    /// * `rw`    - `r` for the reader, `w` for the writer.
+    /// * `r`     - Gives the value of a size that a DynSize gives.
+    /// * `depth` - The indentation level.
+    fn fill(&mut self, it: &Fill, rw: &str, r: CRef<'_>, depth: usize) {
+        let f = cs(&it.container);
+        self.line("{", depth);
+        let d = depth + 1;
+        self.size(&it.size, &format!("{rw}->err"), &f, r, d);
+        self.line(&format!("size_t e = (size_t){} + n;", mark(it.start)), d);
+        self.line(&format!("if ({rw}->pos > e)"), d);
+        self.line(
+            &format!(
+                "return xtce_pk_fail({rw}->err, XTCE_PK_BAD_SIZE, {f}, NULL);"
+            ),
+            d + 1,
+        );
+        if rw == "r" {
+            self.line(
+                &format!("XTCE_PK_TRY(xtce_pk_read_pad(r, e - r->pos, {f}));"),
+                d,
+            );
+        } else {
+            self.line("XTCE_PK_TRY(xtce_pk_write_zeros(w, e - w->pos));", d);
+        }
+        self.line("}", depth);
+    }
+
+    /// Writes the statements skipping the bits between an array's
+    /// elements, before each but the first.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`     - The array's encoding.
+    /// * `side`  - `read` for the reader `r`, `write` for the writer `w`.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `r`     - Gives the value of a gap that a DynSize gives.
+    /// * `i`     - The C variable holding the element's index.
+    /// * `depth` - The indentation level.
+    fn gap(
+        &mut self,
+        e: &ArrayEnc,
+        side: &str,
+        f: &str,
+        r: CRef<'_>,
+        i: &str,
+        depth: usize,
+    ) {
+        let obj = if side == "read" { "r" } else { "w" };
+        if let Count::Int(g) = &e.gap {
+            self.line(
+                &format!(
+                    "if ({i}) XTCE_PK_TRY(xtce_pk_{side}_skip({obj}, {g}, \
+                     {f}));"
+                ),
+                depth,
+            );
+            return;
+        }
+        self.line(&format!("if ({i}) {{"), depth);
+        self.size(&e.gap, &format!("{obj}->err"), f, r, depth + 1);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_{side}_skip({obj}, (int64_t)n, {f}));"
+            ),
+            depth + 1,
+        );
+        self.line("}", depth);
+    }
+
+    /// Writes the statements failing with XTCE_PK_MISMATCH unless an
+    /// included container's criteria hold.
+    ///
+    /// # Arguments
+    ///
+    /// * `it`    - The Require.
+    /// * `place` - Gives the Acc of a Local.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `depth` - The indentation level.
+    fn require(
+        &mut self,
+        it: &Require,
+        place: Place<'_>,
+        err: &str,
+        depth: usize,
+    ) {
+        let recs = self.cx.recs;
+        let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
+            it.criteria.iter().flat_map(|t| t.paths(recs)).collect();
+        self.element_guards(&refs, place, err, depth);
+        let cond = self.cx.terms(&it.criteria, place);
+        self.line(&format!("if (!({cond}))"), depth);
+        self.line(
+            &format!(
+                "return xtce_pk_fail({err}, XTCE_PK_MISMATCH, {}, {});",
+                cs(&it.container),
+                cs(&it.text)
+            ),
+            depth + 1,
+        );
+    }
+
+    /// Writes the statement filling in a packet length field from what has
+    /// been written.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`     - The field.
+    /// * `depth` - The statement's indentation level.
+    fn patch_length(&mut self, l: &Shared<Local>, depth: usize) {
+        let lc = self.cx.local(l);
+        let e = int_encoding(lc.vt());
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_patch_length(w, l{}, {}, {}, INT64_C({}), \
+                 {}));",
+                lc.id,
+                e.bits,
+                tf(e.little_endian()),
+                py_opt(lc.length),
+                cs(&lc.name)
+            ),
+            depth,
+        );
+    }
+
+    /// Writes the statements checking the packet length field and the
+    /// checksums when decoding ends.
+    ///
+    /// # Arguments
+    ///
+    /// * `ns`    - The packet being decoded.
+    /// * `depth` - The indentation level.
+    fn finish(&mut self, ns: &Shared<Node>, depth: usize) {
+        let recs = self.cx.recs;
+        if let Some(l) = ns.length_field(recs) {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_read_finish(r, {}));",
+                    cs(&self.cx.local(&l).name)
+                ),
+                depth,
+            );
+        }
+        for c in &ns.get(recs).checks {
+            self.verify(c.get(recs), depth);
+        }
+    }
+
+    /// Writes the statements failing with XTCE_PK_BAD_CHECKSUM unless a
+    /// check holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The check: its field's Local, spec and region.
+    /// * `depth` - The indentation level.
+    fn verify(&mut self, c: &Check, depth: usize) {
+        let cx = self.cx;
+        let lc = cx.local(&c.local);
+        let f = cs(&lc.name);
+        self.line("{", depth);
+        let d = depth + 1;
+        self.line(
+            &format!(
+                "{} xtce_pk_checksum_spec k = {};",
+                spec_decl(&c.spec),
+                checksum_spec(&c.spec, cx.p, cx.recs)
+            ),
+            d,
+        );
+        let (start, end) = self.region(c, "r");
+        self.line("uint64_t c;", d);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_read_checksum(r, &k, {start}, {end}, {f}, \
+                 &c));"
+            ),
+            d,
+        );
+        let vt = lc.vt();
+        if vt.wide() {
+            // A wider field holds the value with zeros above it.
+            self.line("uint64_t got = 0;", d);
+            self.line(
+                &format!(
+                    "if (!xtce_bn_to_u64(v{}.bytes, {}, false, &got) || c != \
+                     got)",
+                    lc.id,
+                    vt.width() / 8
+                ),
+                d,
+            );
+        } else {
+            let mask: BigInt = (BigInt::from(1) << vt.enc.bits() as u32) - 1;
+            self.line(
+                &format!(
+                    "if ((c & UINT64_C(0x{mask:x})) != (uint64_t)v{})",
+                    lc.id
+                ),
+                d,
+            );
+        }
+        self.line(
+            &format!(
+                "return xtce_pk_fail(r->err, XTCE_PK_BAD_CHECKSUM, {f}, NULL);"
+            ),
+            d + 1,
+        );
+        self.line("}", depth);
+    }
+
+    /// Writes the statement that computes a check and writes its value
+    /// into its field, which was written as zeros, unless it is computed
+    /// elsewhere: before a transform when it has a `stop`, and otherwise
+    /// where the packet or its container ends.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The check: its field's Local, spec and region.
+    /// * `depth` - The indentation level.
+    /// * `early` - Whether this is before the transform of its field.
+    fn patch(&mut self, c: &Check, depth: usize, early: bool) {
+        if c.late.is_some() || c.stop.is_some() != early {
+            return;
+        }
+        let cx = self.cx;
+        let lc = cx.local(&c.local);
+        let e = lc.vt().enc.bits();
+        self.line("{", depth);
+        self.line(
+            &format!(
+                "{} xtce_pk_checksum_spec k = {};",
+                spec_decl(&c.spec),
+                checksum_spec(&c.spec, cx.p, cx.recs)
+            ),
+            depth + 1,
+        );
+        let (start, end) = self.region(c, "w");
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_patch_checksum(w, &k, {start}, {end}, \
+                 l{}, {e}, {}, {}));",
+                lc.id,
+                tf(super::common::le(lc.vt())),
+                cs(&lc.name)
+            ),
+            depth + 1,
+        );
+        self.line("}", depth);
+    }
+
+    /// Writes the statement writing a late check's value (see model.Check)
+    /// into its transformed data, which it transforms again.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The check: its field's Local, spec, region and data.
+    /// * `depth` - The indentation level.
+    fn late_patch(&mut self, c: &Check, depth: usize) {
+        let cx = self.cx;
+        let lc = cx.local(&c.local);
+        let late = c.late.expect("a late check").get(cx.recs);
+        let t = late.start;
+        self.line("{", depth);
+        self.line(
+            &format!(
+                "{} xtce_pk_checksum_spec k = {};",
+                spec_decl(&c.spec),
+                checksum_spec(&c.spec, cx.p, cx.recs)
+            ),
+            depth + 1,
+        );
+        let (start, end) = self.region(c, "w");
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_patch_transformed_checksum(w, &k, \
+                 {start}, {end}, p{t}, n{t}, l{} - t{t}, {}, {}, t{t}, {}, {}, \
+                 {}, {}));",
+                lc.id,
+                lc.vt().enc.bits(),
+                tf(super::common::le(lc.vt())),
+                cx.transform_hook(late.encode.as_ref()),
+                py_opt(late.raw),
+                late.out_cap,
+                cs(&lc.name)
+            ),
+            depth + 1,
+        );
+        self.line("}", depth);
+    }
+
+    /// Gives the start and end of the bits a check covers.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`  - The check.
+    /// * `rw` - `r` for the reader, whose `p<id>` holds the position of the
+    ///          check's field, or `w` for the writer, whose `l<id>` does.
+    ///
+    /// # Returns
+    ///
+    /// The C expressions for the start and end, in bits.
+    fn region(&self, c: &Check, rw: &str) -> (String, String) {
+        let id = self.cx.local(&c.local).id;
+        let pos = format!("{}{id}", if rw == "r" { 'p' } else { 'l' });
+        let base = mark(c.start);
+        let start = if c.skip != 0 && !c.from_end {
+            format!("(size_t){base} + {}", c.skip)
+        } else {
+            format!("(size_t){base}")
+        };
+        let side = if rw == "r" { "read" } else { "write" };
+        let mut end = match c.end {
+            Some(e) => format!("m{e}"),
+            None => format!("xtce_pk_{side}_packet_end({rw})"),
+        };
+        if let Some(stop) = c.stop {
+            end = format!("(m{stop} > {0} ? m{stop} - {0} : 0)", c.stop_back);
+        } else if c.late.is_some() {
+            // The field is before the bits, which run to the end.
+        } else if c.from_end {
+            end = format!("({end} > {0} ? {end} - {0} : 0)", c.skip);
+        } else if start == "(size_t)0" {
+            // The field always follows the packet's start.
+            end = pos;
+        } else {
+            end = format!("({pos} >= {start} ? {pos} : {end})");
+        }
+        (format!("({start})"), end)
+    }
+
+    /// Writes the statements storing the decoded values in a packet's
+    /// struct.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet.
+    /// * `out`   - The C expression for the pointer to the struct.
+    /// * `depth` - The indentation level.
+    fn construct(&mut self, n: &Node, out: &str, depth: usize) {
+        for (name, lc) in &n.fields {
+            let l = self.cx.local(lc);
+            if l.optional {
+                self.line(&format!("{out}->has_{name} = h{};", l.id), depth);
+            }
+            self.line(&format!("{out}->{name} = v{};", l.id), depth);
+        }
+    }
+
+    /// Declares the reader `r` of a decoding function's `data`, `len`
+    /// bytes long, which fails with `err`.
+    fn reader(&mut self) {
+        self.line(
+            "xtce_pk_reader r_ = xtce_pk_reader_init(data, len, err);",
+            1,
+        );
+        self.line("xtce_pk_reader* r = &r_;", 1);
+        self.line("(void)r;", 1);
+        if check_unused(self.cx.m) {
+            self.line("xtce_pk_read_set_check_unused(r, true);", 1);
+        }
+    }
+
+    /// Writes the statements failing with XTCE_PK_MISMATCH unless a
+    /// criterion holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The criterion.
+    /// * `key`   - The container whose it is, for the error.
+    /// * `place` - Gives the Acc of a Local.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    fn mismatch(&mut self, c: &Term, key: &str, place: Place<'_>, err: &str) {
+        let recs = self.cx.recs;
+        self.line(&format!("if (!({})) {{", self.cx.term(c, place)), 1);
+        self.line(
+            &format!(
+                "return xtce_pk_fail({err}, XTCE_PK_MISMATCH, {}, {});",
+                cs(key),
+                cs(&c.text(recs))
+            ),
+            2,
+        );
+        self.line("}", 1);
+    }
+
+    /// Writes the definitions of a packet's functions: _decode,
+    /// _decode_prefix, _encode_into, _encode, _batch_add, _batch_next,
+    /// _describe, _algorithms, _alarms and _monitor.
+    ///
+    /// # Arguments
+    ///
+    /// * `ns` - The concrete container or meta-command.
+    fn define(&mut self, ns: &Shared<Node>) {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let n = ns.get(recs);
+        let t = format!("{}{}", cx.p, n.ident);
+        self.decode(&t);
+        self.blank();
+        self.line(
+            &format!(
+                "static inline int {t}_decode_prefix({t}* out, const uint8_t* \
+                 data, size_t len, size_t* used, xtce_pk_error* err) {{"
+            ),
+            0,
+        );
+        self.reader();
+        self.need_hooks(&n.hooks, "err", 1);
+        self.line("(void)out;", 1);
+        let read_acc = |lc: &Shared<Local>| cx.read_acc(lc);
+        let chain = ns.chain(recs);
+        for node in &chain {
+            let node = node.get(recs);
+            for c in &node.criteria {
+                self.element_guards(&c.paths(recs), &read_acc, "r->err", 1);
+                self.mismatch(c, &node.key, &read_acc, "err");
+            }
+            self.read_items(&node.items, 1, &node.key, false);
+        }
+        for c in &n.own_criteria {
+            self.element_guards(&c.paths(recs), &read_acc, "r->err", 1);
+            self.mismatch(c, &n.key, &read_acc, "err");
+        }
+        self.finish(ns, 1);
+        self.construct(n, "out", 1);
+        self.used(n, 1);
+        self.line("return 0;", 1);
+        self.line("}", 0);
+        self.blank();
+        self.line(
+            &format!(
+                "static inline int {t}_encode_into(const {t}* p, \
+                 xtce_pk_writer* w) {{"
+            ),
+            0,
+        );
+        self.line("(void)p;", 1);
+        self.line("(void)w;", 1);
+        self.need_hooks(&n.hooks, "w->err", 1);
+        let names = field_accs(cx, n);
+        for (lc, (c, d)) in &n.derived.0 {
+            // Sizes and counts come from the lengths of what they size.
+            let l = cx.local(lc);
+            let s = format!("s{}", l.id);
+            let f = cs(&l.name);
+            let cname = cs(&cx.local(c).name);
+            let sized = &names[c].expr;
+            self.line(&format!("int64_t {s};"), 1);
+            if d.positive {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_positive({sized}.len, {cname}, \
+                         w->err));"
+                    ),
+                    1,
+                );
+            }
+            let args =
+                format!("{sized}.len, {}, {cname}, w->err, &{s}", size_args(d));
+            self.line(&format!("XTCE_PK_TRY(xtce_pk_size_source({args}));"), 1);
+            let (lo, hi) = field_range(l.vt());
+            let mut checks = Vec::new();
+            if lo > BigInt::from(i64::MIN) {
+                checks.push(format!("{s} < {}", slit(&lo)));
+            }
+            if hi < BigInt::from(i64::MAX) {
+                checks.push(format!("{s} > {}", slit(&hi)));
+            }
+            if !checks.is_empty() {
+                self.line(
+                    &format!(
+                        "if ({}) return xtce_pk_fail(w->err, \
+                         XTCE_PK_OUT_OF_RANGE, {f}, NULL);",
+                        checks.join(" || ")
+                    ),
+                    1,
+                );
+            }
+            let ct = cx.ctype(l.vt());
+            self.line(&format!("{ct} d{} = ({ct}){s};", l.id), 1);
+        }
+        let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
+        for node in &chain {
+            for c in &node.get(recs).criteria {
+                self.element_guards(&c.paths(recs), &place, "w->err", 1);
+            }
+        }
+        let mut guards: Vec<((String, i64), String)> = Vec::new();
+        for node in &chain {
+            for c in &node.get(recs).criteria {
+                for (lc, prefix, count) in c.indexes(recs) {
+                    if let Some(acc) = names.get(&lc) {
+                        let key = (access(&acc.expr, &prefix), count);
+                        let name = cx.local(&lc).name.clone();
+                        match guards.iter_mut().find(|g| g.0 == key) {
+                            Some(g) => g.1 = name,
+                            None => guards.push((key, name)),
+                        }
+                    }
+                }
+            }
+        }
+        for ((x, count), name) in &guards {
+            // Criteria are checked before the arrays they index are
+            // written.
+            self.line(
+                &format!(
+                    "if ({x}.len != {count}) return xtce_pk_fail(w->err, \
+                     XTCE_PK_BAD_SIZE, {}, NULL);",
+                    cs(name)
+                ),
+                1,
+            );
+        }
+        for node in &chain {
+            let node = node.get(recs);
+            for c in &node.criteria {
+                if c.locals(recs).iter().any(|lc| names.contains_key(lc)) {
+                    self.mismatch(c, &node.key, &place, "w->err");
+                }
+            }
+        }
+        for node in &chain {
+            let node = node.get(recs);
+            self.write_items(n, &node.items, 1, &node.key, &names);
+        }
+        if let Some(l) = ns.length_field(recs) {
+            self.patch_length(&l, 1);
+        }
+        // Late checks first: transforming their data again changes what
+        // the others cover.
+        for c in &n.checks {
+            let c = c.get(recs);
+            if c.late.is_some() {
+                self.late_patch(c, 1);
+            }
+        }
+        for c in &n.checks {
+            self.patch(c.get(recs), 1, false);
+        }
+        self.line("return 0;", 1);
+        self.line("}", 0);
+        self.encode(&t);
+        self.batch(&t, &n.key);
+        self.blank();
+        self.line(
+            &format!(
+                "static inline size_t {t}_describe(const {t}* p, char* buf, \
+                 size_t cap) {{"
+            ),
+            0,
+        );
+        self.line("xtce_pk_text t_ = xtce_pk_text_init(buf, cap);", 1);
+        self.line("xtce_pk_text* t = &t_;", 1);
+        self.line("(void)p;", 1);
+        self.line(
+            &format!(
+                "xtce_pk_text_puts(t, {});",
+                cs(&format!("{}{{", n.ident))
+            ),
+            1,
+        );
+        for (i, (name, lc)) in n.fields.iter().enumerate() {
+            let sep = if i > 0 { ", " } else { "" };
+            self.line(
+                &format!(
+                    "xtce_pk_text_puts(t, {});",
+                    cs(&format!("{sep}{name}="))
+                ),
+                1,
+            );
+            let l = cx.local(lc);
+            if l.optional {
+                self.line(&format!("if (p->has_{name}) {{"), 1);
+                self.describe_value(l.vt(), &format!("p->{name}"), 2);
+                self.line("} else {", 1);
+                self.line("xtce_pk_text_puts(t, \"none\");", 2);
+                self.line("}", 1);
+            } else {
+                self.describe_value(l.vt(), &format!("p->{name}"), 1);
+            }
+        }
+        self.line("xtce_pk_text_putc(t, '}');", 1);
+        self.line("return t->len;", 1);
+        self.line("}", 0);
+        self.alarms(n, &t);
+    }
+
+    /// Writes the definitions of a packet's _algorithms, _alarms and
+    /// _monitor functions.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The concrete container or meta-command.
+    /// * `t` - Its C type.
+    fn alarms(&mut self, n: &'m Node, t: &str) {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let names = field_accs(cx, n);
+        let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
+        let monitored: HashMap<&str, &str> =
+            cx.m.monitored
+                .iter()
+                .map(|(k, ident, _)| (k.as_str(), ident.as_str()))
+                .collect();
+        self.blank();
+        self.line(
+            &format!(
+                "static inline size_t {t}_algorithms(const {t}* p, \
+                 xtce_pk_output* out) {{"
+            ),
+            0,
+        );
+        self.line("(void)p;", 1);
+        self.line("(void)out;", 1);
+        for (i, alg) in n.algorithms.iter().enumerate() {
+            self.line(&format!("out[{i}].name = {};", cs(&alg.name)), 1);
+            if let Some(h) = &alg.hook {
+                let f = cx.hook(h);
+                self.line("{", 1);
+                self.line(&format!("double o[{}];", h.get(recs).outputs), 2);
+                self.line(
+                    &format!(
+                        "out[{i}].present = {f} && {f}({}, o);",
+                        cx.hook_inputs(&alg.inputs, &place)
+                    ),
+                    2,
+                );
+                self.line(
+                    &format!(
+                        "out[{i}].value = out[{i}].present ? o[{}] : 0.0;",
+                        alg.index
+                    ),
+                    2,
+                );
+                self.line("}", 1);
+                continue;
+            }
+            let expr = alg.expr.as_ref().expect("a MathAlgorithm's expression");
+            let present: Vec<String> = inputs(expr, recs)
+                .iter()
+                .filter(|lc| cx.local(lc).optional)
+                .map(|lc| place(lc).present.expect("an optional field's flag"))
+                .collect();
+            let all = if present.is_empty() {
+                "true".to_string()
+            } else {
+                present.join(" && ")
+            };
+            self.line(&format!("out[{i}].present = {all};"), 1);
+            let value = cx.math_expr(expr, "x", &place);
+            if present.is_empty() {
+                self.line(&format!("out[{i}].value = {value};"), 1);
+            } else {
+                self.line(
+                    &format!(
+                        "out[{i}].value = out[{i}].present ? {value} : 0.0;"
+                    ),
+                    1,
+                );
+            }
+        }
+        self.line(&format!("return {};", n.algorithms.len()), 1);
+        self.line("}", 0);
+        for live in [false, true] {
+            self.blank();
+            if live {
+                self.line(
+                    &format!(
+                        "static inline size_t {t}_monitor(const {t}* p, \
+                         {}AlarmMonitor* m, double t, xtce_pk_alarm* out) {{",
+                        cx.p
+                    ),
+                    0,
+                );
+                self.line("(void)m;", 1);
+                self.line("(void)t;", 1);
+            } else {
+                self.line(
+                    &format!(
+                        "static inline size_t {t}_alarms(const {t}* p, \
+                         xtce_pk_alarm* out) {{"
+                    ),
+                    0,
+                );
+            }
+            self.line("(void)p;", 1);
+            self.line("(void)out;", 1);
+            for (i, (name, lc, a)) in n.alarms.iter().enumerate() {
+                let state = if live && a.stateful() {
+                    Some(
+                        *monitored
+                            .get(a.key.as_str())
+                            .expect("a monitored parameter"),
+                    )
+                } else {
+                    None
+                };
+                self.alarm_body(i, name, lc, a, &place, state);
+            }
+            self.line(&format!("return {};", n.alarms.len()), 1);
+            self.line("}", 0);
+        }
+    }
+
+    /// Writes the statements storing a field's alarm in `out[i]`:
+    /// XTCE_PK_ABSENT for an absent field, the worst of the elements' for
+    /// an array.
+    ///
+    /// # Arguments
+    ///
+    /// * `i`     - The alarm's place in `out`.
+    /// * `name`  - The field's name in the packet's struct.
+    /// * `lc`    - The field's Local.
+    /// * `a`     - The alarm, bound to the packet's values.
+    /// * `place` - Gives the Acc of a Local.
+    /// * `state` - The AlarmMonitor field that keeps the parameter's earlier
+    ///             samples, or `None` to count only this one.
+    fn alarm_body(
+        &mut self,
+        i: usize,
+        name: &str,
+        lc: &Shared<Local>,
+        a: &'m Alarm,
+        place: Place<'_>,
+        state: Option<&str>,
+    ) {
+        let cx = self.cx;
+        let l = cx.local(lc);
+        let vt: &VType = l.vt();
+        let elem = vt.elem();
+        self.line("{", 1);
+        let mut d = 2;
+        self.line(&format!("out[{i}].field = {};", cs(name)), d);
+        if l.optional {
+            self.line(&format!("if (!p->has_{name}) {{"), d);
+            self.line(&format!("out[{i}].level = XTCE_PK_ABSENT;"), d + 1);
+            self.line("} else {", d);
+            d += 1;
+        }
+        if let Some(s) = state {
+            self.line(&format!("xtce_pk_alarm_state* s = &m->{s};"), d);
+            self.line("uint32_t mv = 1, mc = 1;", d);
+        }
+        if vt.kind == "array" {
+            self.line("int worst = 0;", d);
+            self.line("size_t k;", d);
+            self.line(&format!("for (k = 0; k < p->{name}.len; ++k) {{"), d);
+            d += 1;
+            self.line(&format!("{} x = p->{name}.data[k];", cx.ctype(elem)), d);
+        } else {
+            self.line(
+                &format!("{} x = {};", cx.ctype(elem), place(lc).expr),
+                d,
+            );
+        }
+        self.line("int lv = 0;", d);
+        self.line("(void)x;", d);
+        let live = state.map(|s| (s, a.history()));
+        for (k, (ctx, ad)) in a.contexts.iter().enumerate() {
+            let AlarmContext::Bound(terms) = ctx else {
+                panic!("an alarm bound to the packet")
+            };
+            let cond = cx.terms(terms, place);
+            let kw = if k == 0 { "if" } else { "} else if" };
+            self.line(&format!("{kw} ({cond}) {{"), d);
+            self.alarm_def(ad, elem, place, d + 1, live);
+        }
+        if !a.contexts.is_empty() {
+            if let Some(def) = &a.default {
+                self.line("} else {", d);
+                self.alarm_def(def, elem, place, d + 1, live);
+            }
+            self.line("}", d);
+        } else if let Some(def) = &a.default {
+            self.alarm_def(def, elem, place, d, live);
+        }
+        if vt.kind == "array" {
+            self.line("if (lv > worst) worst = lv;", d);
+            d -= 1;
+            self.line("}", d);
+            self.line("{", d);
+            self.line("int lv = worst;", d + 1);
+            self.level(i, state, a, d + 1, elem);
+            self.line("}", d);
+        } else {
+            self.level(i, state, a, d, elem);
+        }
+        if l.optional {
+            d -= 1;
+            self.line("}", d);
+        }
+        self.line("}", 1);
+    }
+
+    /// Writes the statements storing `lv` in `out[i]`; with `state`,
+    /// through the alarm's state, after recording `x` in its history.
+    ///
+    /// # Arguments
+    ///
+    /// * `i`     - The alarm's place in `out`.
+    /// * `state` - The AlarmMonitor field that keeps the parameter's earlier
+    ///             samples, or `None`.
+    /// * `a`     - The alarm.
+    /// * `depth` - The indentation of the statements.
+    /// * `vt`    - The type of the value `x` (an array's element's).
+    fn level(
+        &mut self,
+        i: usize,
+        state: Option<&str>,
+        a: &Alarm,
+        depth: usize,
+        vt: &VType,
+    ) {
+        let Some(state) = state else {
+            self.line(&format!("out[{i}].level = lv;"), depth);
+            return;
+        };
+        let history = a.history();
+        if history != 0 {
+            self.line(
+                &format!(
+                    "xtce_pk_alarm_push(s, m->{state}_values, \
+                     m->{state}_times, {history}, {}, t);",
+                    math_value(vt, "x", Lang::C)
+                ),
+                depth,
+            );
+        }
+        self.line(
+            &format!("out[{i}].level = xtce_pk_alarm_update(s, lv, mv, mc);"),
+            depth,
+        );
+    }
+
+    /// Writes the statements raising `lv` to the level that an alarm
+    /// definition gives the value `x`.
+    ///
+    /// # Arguments
+    ///
+    /// * `ad`    - The alarm definition.
+    /// * `vt`    - The type of `x`.
+    /// * `place` - Gives the Acc of a Local that its conditions use.
+    /// * `depth` - The indentation level.
+    /// * `live`  - The AlarmMonitor field and its history's length, to apply
+    ///             the change ranges too (on AlarmState `s`, at time `t`)
+    ///             and set `mv` and `mc` to the minViolations and
+    ///             minConformance; `None` for neither.
+    fn alarm_def(
+        &mut self,
+        ad: &'m AlarmDef,
+        vt: &VType,
+        place: Place<'_>,
+        depth: usize,
+        live: Option<(&str, i64)>,
+    ) {
+        let cx = self.cx;
+        let kind = vt.kind.as_str();
+        if let (Some((state, history)), Some(c)) = (live, &ad.change) {
+            self.line("{", depth);
+            self.line("double d;", depth + 1);
+            self.line(
+                &format!(
+                    "if (xtce_pk_alarm_change(s, m->{state}_values, \
+                     m->{state}_times, {history}, {}, t, {}, {}, {}, &d)) {{",
+                    math_value(vt, "x", Lang::C),
+                    c.samples,
+                    tf(c.per_second),
+                    tf(c.percent)
+                ),
+                depth + 1,
+            );
+            for b in &c.bands {
+                self.band(b, "d", vt, depth + 2, true);
+            }
+            self.line("}", depth + 1);
+            self.line("}", depth);
+        }
+        if live.is_some() && (ad.min_violations, ad.min_conformance) != (1, 1) {
+            self.line(&format!("mv = {};", ad.min_violations), depth);
+            self.line(&format!("mc = {};", ad.min_conformance), depth);
+        }
+        for b in &ad.bands {
+            self.band(b, "x", vt, depth, false);
+        }
+        let labelled = !ad.labels.is_empty() || ad.default != 0;
+        if kind == "enum" && vt.wide() && labelled {
+            // The first range holding the value gives its level.
+            let n = vt.width() / 8;
+            let cmp = |v: i64| {
+                format!(
+                    "xtce_bn_cmp(x.bytes, ({}).bytes, {n}, {})",
+                    cx.literal(vt, &Lit::Int(v.into())),
+                    tf(vt.signed())
+                )
+            };
+            self.line("{", depth);
+            self.line(&format!("int l = {};", ad.default), depth + 1);
+            for (i, (lo, hi, lv)) in ad.labels.iter().enumerate() {
+                let el = if i > 0 { "else " } else { "" };
+                self.line(
+                    &format!("{el}if ({} >= 0 && {} <= 0)", cmp(*lo), cmp(*hi)),
+                    depth + 1,
+                );
+                self.line(&format!("l = {lv};"), depth + 2);
+            }
+            self.line("if (l > lv) lv = l;", depth + 1);
+            self.line("}", depth);
+        } else if kind == "enum" && labelled {
+            self.line("{", depth);
+            if !ad.labels.is_empty() {
+                self.line(
+                    "static const xtce_pk_label_alarm labels[] = {",
+                    depth + 1,
+                );
+                for (lo, hi, lv) in &ad.labels {
+                    self.line(
+                        &format!("{{{}, {}, {lv}}},", islit(*lo), islit(*hi)),
+                        depth + 2,
+                    );
+                }
+                self.line("};", depth + 1);
+            }
+            let args = if ad.labels.is_empty() {
+                "NULL, 0".to_string()
+            } else {
+                format!("labels, {}", ad.labels.len())
+            };
+            self.line(
+                &format!(
+                    "int l = xtce_pk_enum_alarm(x, {args}, {});",
+                    ad.default
+                ),
+                depth + 1,
+            );
+            self.line("if (l > lv) lv = l;", depth + 1);
+            self.line("}", depth);
+        }
+        if kind == "string" && (!ad.patterns.is_empty() || ad.default != 0) {
+            self.line("{", depth);
+            if !ad.patterns.is_empty() {
+                self.line(
+                    "static const xtce_pk_pattern patterns[] = {",
+                    depth + 1,
+                );
+                for (dfa, lv) in &ad.patterns {
+                    let name = self.dfa(dfa);
+                    self.line(&format!("{{&{name}, {lv}}},"), depth + 2);
+                }
+                self.line("};", depth + 1);
+            }
+            let args = if ad.patterns.is_empty() {
+                "NULL, 0".to_string()
+            } else {
+                format!("patterns, {}", ad.patterns.len())
+            };
+            self.line(
+                &format!(
+                    "int l = xtce_pk_pattern_alarm(x.data, x.len, {args}, {});",
+                    ad.default
+                ),
+                depth + 1,
+            );
+            self.line("if (l > lv) lv = l;", depth + 1);
+            self.line("}", depth);
+        }
+        if let Some(custom) = &ad.custom {
+            let CustomAlarm::Bound(h, ins) = custom else {
+                panic!("a custom alarm bound to the packet")
+            };
+            let f = cx.hook(h);
+            self.line(&format!("if ({f}) {{"), depth);
+            self.line(
+                &format!("int l = {f}({});", cx.hook_inputs(ins, place)),
+                depth + 1,
+            );
+            self.line("if (l > 5) l = 5;", depth + 1);
+            self.line("if (l > lv) lv = l;", depth + 1);
+            self.line("}", depth);
+        }
+        for (level, terms) in &ad.conditions {
+            let AlarmCriteria::Bound(terms) = terms else {
+                panic!("alarm conditions bound to the packet")
+            };
+            let cond = cx.terms(terms, place);
+            self.line(&format!("if ({cond}) {{"), depth);
+            self.line(&format!("if (lv < {level}) lv = {level};"), depth + 1);
+            self.line("}", depth);
+        }
+    }
+
+    /// Writes the statements raising `lv` to a Band's level if a value
+    /// violates it.
+    ///
+    /// # Arguments
+    ///
+    /// * `b`           - The Band.
+    /// * `x`           - The expression for the value.
+    /// * `vt`          - The value's type.
+    /// * `depth`       - The indentation level.
+    /// * `float_value` - Whether `x` is a double whatever `vt` is, as a
+    ///                   change is.
+    fn band(
+        &mut self,
+        b: &Band,
+        x: &str,
+        vt: &VType,
+        depth: usize,
+        float_value: bool,
+    ) {
+        let int = vt.kind == "int" && !float_value;
+        let (test, parts) = self.cx.band_test(b, x, int.then_some(vt));
+        let test = if parts { format!("({test})") } else { test };
+        let test = if b.inside { test } else { format!("!{test}") };
+        self.line(&format!("if ({test}) {{"), depth);
+        self.line(&format!("if (lv < {0}) lv = {0};", b.level), depth + 1);
+        self.line("}", depth);
+    }
+
+    /// Names the constant holding a pattern's automaton.
+    ///
+    /// # Arguments
+    ///
+    /// * `dfa` - The automaton.
+    ///
+    /// # Returns
+    ///
+    /// The constant's name.
+    fn dfa(&self, dfa: &Arc<Dfa>) -> String {
+        self.dfas
+            .iter()
+            .find(|(d, _)| Arc::ptr_eq(d, dfa))
+            .map(|(_, n)| n.clone())
+            .expect("an automaton declared")
+    }
+
+    /// Writes a stream's struct, its sync spec and its _init and _push
+    /// functions (and, for a stream fed by another, the link between
+    /// them).
+    ///
+    /// # Arguments
+    ///
+    /// * `sm` - The FixedFrameStream, VariableFrameStream or CustomStream.
+    fn stream(&mut self, sm: &Mut<Stream>) {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let p = cx.p;
+        let st = sm.get(recs);
+        let t = format!("{p}{}", st.ident);
+        let functions =
+            stream_functions(sm, recs).expect("the parser refuses loops");
+        let fns: Vec<(&str, String)> = functions
+            .iter()
+            .map(|(k, x)| (*k, stream_fn(k, x.get(recs))))
+            .collect();
+        let ctx =
+            |n: &str| format!("{}ctx", n.strip_suffix("decode").unwrap_or(n));
+        let params: String = fns
+            .iter()
+            .map(|(k, n)| {
+                if *k == "decode" {
+                    format!(", xtce_pk_stream_decode_fn {n}, void* {}", ctx(n))
+                } else {
+                    format!(", uint8_t (*{n})(uint8_t bit)")
+                }
+            })
+            .collect();
+        self.blank();
+        let mut doc = stream_doc(st);
+        let feeder = st.feeder.map(|f| f.get(recs));
+        if let Some(fd) = feeder {
+            doc += &format!(
+                " Its input is what stream {} gives, from the bytes pushed.",
+                fd.key
+            );
+        }
+        if !fns.is_empty() {
+            let names: Vec<&str> =
+                fns.iter().map(|(_, n)| n.as_str()).collect();
+            doc += &format!(
+                " The application gives it its functions: {} (a decoding \
+                 function with the context it is called with).",
+                names.join(", ")
+            );
+        }
+        doc +=
+            &format!(" Initialize it with {t}_init, and don't copy it after.");
+        for (k, text) in tcs_xtce_format::textwrap::wrap(&doc, 72, "", "")
+            .iter()
+            .enumerate()
+        {
+            let lead = if k == 0 { "/* " } else { " * " };
+            self.line(&format!("{lead}{text}"), 0);
+        }
+        self.line(" */", 0);
+        if !st.custom {
+            self.line(
+                &format!("#define {t}_CONTAINER {}", cs(&st.container)),
+                0,
+            );
+        }
+        self.line(&format!("typedef struct {t} {{"), 0);
+        let sync = if st.fixed { "frame" } else { "flag" };
+        if st.custom {
+            self.line("xtce_pk_stream_decode_fn decode;", 1);
+            self.line("void* ctx;", 1);
+        } else {
+            let (bits, size) = stream_capacity(st);
+            self.line(&format!("xtce_pk_{sync}_sync sync;"), 1);
+            self.line(&format!("uint8_t bits[{bits}];"), 1);
+            self.line(&format!("uint8_t frame[{size}];"), 1);
+        }
+        if let Some(fd) = feeder {
+            self.line(&format!("{p}{} feeder;", fd.ident), 1);
+        }
+        self.line(&format!("}} {t};"), 0);
+        self.blank();
+        let pcm = format!("XTCE_PK_{}", st.pcm.to_uppercase())
+            .replace("BIPHASE", "BIPHASE_");
+        if st.custom {
+            // The application's decoding function finds what it gives.
+        } else if st.fixed {
+            let n = ((st.pattern_bits + 7) / 8) as usize;
+            for (name, v) in [("pattern", &st.pattern), ("mask", &st.mask)] {
+                let b = hex_items(&int_bytes(v, n, false, false));
+                self.line(
+                    &format!("static const uint8_t {t}_{name}[{n}] = {{{b}}};"),
+                    0,
+                );
+            }
+            self.line(
+                &format!(
+                    "static const xtce_pk_frame_spec {t}_spec = {{{}, \
+                     {t}_pattern, {t}_mask, {}, {}, {}, {}, {}, {}, \
+                     UINT64_C({}), {pcm}, {}}};",
+                    st.frame_bits,
+                    st.pattern_bits,
+                    st.location,
+                    st.max_errors,
+                    st.aperture,
+                    st.verify,
+                    st.check,
+                    st.invert_after,
+                    tf(st.inverted)
+                ),
+                0,
+            );
+            self.blank();
+        } else {
+            self.line(
+                &format!(
+                    "static const xtce_pk_flag_spec {t}_spec = {{{}, {}, {}, \
+                     {pcm}, {}}};",
+                    st.flag_bits,
+                    tf(st.flag_ones),
+                    st.max_bits,
+                    tf(st.inverted)
+                ),
+                0,
+            );
+            self.blank();
+        }
+        let mut fparams: Vec<(String, String)> =
+            vec![("s".into(), "The stream.".into())];
+        for (k, x) in &functions {
+            let x = x.get(recs);
+            let n = stream_fn(k, x);
+            if *k == "decode" {
+                fparams.push((
+                    n.clone(),
+                    format!(
+                        "The DecodingAlgorithm {} of stream {}, which gives \
+                         the bytes it decodes from those it is given.",
+                        x.decoder, x.key
+                    ),
+                ));
+                fparams.push((ctx(&n), format!("What {n} is called with.")));
+            } else {
+                fparams.push((
+                    n,
+                    format!(
+                        "The InvertAlgorithm {} of stream {}: what a bit is \
+                         once AutoInvert has inverted the stream.",
+                        x.inverter, x.key
+                    ),
+                ));
+            }
+        }
+        let fp: Vec<(&str, &str)> = fparams
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect();
+        self.doc(
+            &format!(
+                "Initializes a stream {} with nothing pushed to it yet.",
+                st.key
+            ),
+            &fp,
+            None,
+        );
+        self.line(
+            &format!("static inline void {t}_init({t}* s{params}) {{"),
+            0,
+        );
+        if st.custom {
+            let n = stream_fn("decode", st);
+            self.line(&format!("s->decode = {n};"), 1);
+            self.line(&format!("s->ctx = {};", ctx(&n)), 1);
+        } else {
+            let (bits, _) = stream_capacity(st);
+            self.line(
+                &format!(
+                    "xtce_pk_{sync}_sync_init(&s->sync, &{t}_spec, s->bits, \
+                     {bits}, s->frame);"
+                ),
+                1,
+            );
+            if !st.inverter.is_empty() {
+                self.line(
+                    &format!("s->sync.invert = {};", stream_fn("invert", st)),
+                    1,
+                );
+            }
+        }
+        if let (Some(fm), Some(fd)) = (st.feeder, feeder) {
+            let args: String = stream_functions(&fm, recs)
+                .expect("the parser refuses loops")
+                .iter()
+                .map(|(k, x)| {
+                    let n = stream_fn(k, x.get(recs));
+                    if *k == "decode" {
+                        format!(", {n}, {}", ctx(&n))
+                    } else {
+                        format!(", {n}")
+                    }
+                })
+                .collect();
+            self.line(&format!("{p}{}_init(&s->feeder{args});", fd.ident), 1);
+        }
+        self.line("}", 0);
+        if let Some(fd) = feeder {
+            // What the feeder gives goes on to this stream.
+            self.blank();
+            self.line(&format!("typedef struct {t}_link_ {{"), 0);
+            self.line(&format!("{t}* s;"), 1);
+            self.line("xtce_pk_frame_fn f;", 1);
+            self.line("void* ctx;", 1);
+            self.line(&format!("}} {t}_link_;"), 0);
+            self.blank();
+            let c_doc = format!(
+                "The {t}_link_ that says which stream, and where its output \
+                 goes."
+            );
+            self.doc(
+                &format!(
+                    "Passes what stream {} gives on to stream {}.",
+                    fd.key, st.key
+                ),
+                &[
+                    ("c", &c_doc),
+                    ("data", "The bytes given."),
+                    ("len", "The number of bytes at `data`."),
+                ],
+                None,
+            );
+            self.line(
+                &format!(
+                    "static inline void {t}_feed_(void* c, const uint8_t* \
+                     data, size_t len) {{"
+                ),
+                0,
+            );
+            self.line(&format!("{t}_link_* k = ({t}_link_*)c;"), 1);
+            if st.custom {
+                self.line(
+                    "k->s->decode(k->s->ctx, data, len, k->f, k->ctx);",
+                    1,
+                );
+            } else {
+                self.line(
+                    &format!(
+                        "xtce_pk_{sync}_sync_push(&k->s->sync, data, len, \
+                         k->f, k->ctx);"
+                    ),
+                    1,
+                );
+            }
+            self.line("}", 0);
+        }
+        self.blank();
+        let what = if st.custom {
+            "the bytes it decodes"
+        } else {
+            "each frame they complete"
+        };
+        let f_doc = if st.custom {
+            format!(
+                "Called with each piece of the bytes that {} decodes.",
+                st.decoder
+            )
+        } else {
+            format!(
+                "Called with the bytes of each frame, a {} packet, padded \
+                 with zeros.",
+                st.container
+            )
+        };
+        self.doc(
+            &format!(
+                "Takes the next bytes of stream {}, and gives `f` {what}.",
+                st.key
+            ),
+            &[
+                ("s", "The stream."),
+                ("data", "The stream's next bytes, in the order they arrive."),
+                ("len", "The number of bytes at `data`."),
+                ("f", &f_doc),
+                ("ctx", "What `f` is called with."),
+            ],
+            None,
+        );
+        self.line(
+            &format!(
+                "static inline void {t}_push({t}* s, const uint8_t* data, \
+                 size_t len, xtce_pk_frame_fn f, void* ctx) {{"
+            ),
+            0,
+        );
+        if let Some(fd) = feeder {
+            self.line(&format!("{t}_link_ k;"), 1);
+            self.line("k.s = s;", 1);
+            self.line("k.f = f;", 1);
+            self.line("k.ctx = ctx;", 1);
+            self.line(
+                &format!(
+                    "{p}{}_push(&s->feeder, data, len, {t}_feed_, &k);",
+                    fd.ident
+                ),
+                1,
+            );
+        } else if st.custom {
+            self.line("s->decode(s->ctx, data, len, f, ctx);", 1);
+        } else {
+            self.line(
+                &format!(
+                    "xtce_pk_{sync}_sync_push(&s->sync, data, len, f, ctx);"
+                ),
+                1,
+            );
+        }
+        self.line("}", 0);
+    }
+
+    /// Writes the statements failing with XTCE_PK_NO_ALGORITHM while any
+    /// of the hooks a function calls isn't set.
+    ///
+    /// # Arguments
+    ///
+    /// * `hooks` - The hooks.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `depth` - The indentation level.
+    fn need_hooks(&mut self, hooks: &[Shared<Hook>], err: &str, depth: usize) {
+        let cx = self.cx;
+        for h in hooks {
+            self.line(
+                &format!(
+                    "if (!{}) return xtce_pk_fail({err}, XTCE_PK_NO_ALGORITHM, \
+                     {}, NULL);",
+                    cx.hook(h),
+                    cs(&h.get(cx.recs).ident)
+                ),
+                depth,
+            );
+        }
+    }
+
+    /// Declares the function pointers the application sets for the
+    /// document's custom algorithms, defined in the one file that defines
+    /// the HOOKS macro before including the header.
+    fn declare_hooks(&mut self) {
+        let cx = self.cx;
+        let up = cx.p.to_uppercase();
+        let macro_ = format!("{up}HOOKS");
+        self.blank();
+        self.line(
+            "/* The functions the application supplies for the document's \
+             custom algorithms:",
+            0,
+        );
+        self.line(
+            " * set them before decoding or encoding a packet that needs \
+             them, or it fails",
+            0,
+        );
+        self.line(
+            &format!(
+                " * with XTCE_PK_NO_ALGORITHM.  Define {macro_} in exactly one \
+                 file before it"
+            ),
+            0,
+        );
+        self.line(" * includes this header, to define them there. */", 0);
+        self.line(&format!("#ifdef {macro_}"), 0);
+        self.line(&format!("#define {up}HOOK"), 0);
+        self.line("#else", 0);
+        self.line(&format!("#define {up}HOOK extern"), 0);
+        self.line("#endif", 0);
+        for h in &cx.m.hooks {
+            let hk = h.get(cx.recs);
+            let text = format!("{}, {}", hk.name, hook_doc(&hk.kind));
+            for (k, t) in tcs_xtce_format::textwrap::wrap(&text, 72, "", "")
+                .iter()
+                .enumerate()
+            {
+                let lead = if k == 0 { "/* " } else { " * " };
+                self.line(&format!("{lead}{t}"), 0);
+            }
+            self.line(" */", 0);
+            self.line(
+                &format!("{up}HOOK {} {};", hook_type(&hk.kind), cx.hook(h)),
+                0,
+            );
+        }
+    }
+
+    /// Writes the AlarmMonitor struct, which keeps the state of each
+    /// parameter whose alarms depend on earlier samples, and its _init
+    /// function.
+    fn declare_monitor(&mut self) {
+        let cx = self.cx;
+        let t = format!("{}AlarmMonitor", cx.p);
+        self.blank();
+        self.line(
+            "/* The alarm state of each parameter whose alarms depend on \
+             earlier samples,",
+            0,
+        );
+        self.line(
+            &format!(
+                " * which the packets' _monitor functions read and update; \
+                 {t}_init"
+            ),
+            0,
+        );
+        self.line(" * clears it. */", 0);
+        self.line(&format!("typedef struct {t} {{"), 0);
+        for (key, ident, history) in &cx.m.monitored {
+            self.line(&format!("xtce_pk_alarm_state {ident}; /* {key} */"), 1);
+            if *history != 0 {
+                self.line(&format!("double {ident}_values[{history}];"), 1);
+                self.line(&format!("double {ident}_times[{history}];"), 1);
+            }
+        }
+        if cx.m.monitored.is_empty() {
+            self.line("char unused_; /* C structs need a member */", 1);
+        }
+        self.line(&format!("}} {t};"), 0);
+        self.blank();
+        self.doc(
+            "Clears the state of every alarm that depends on earlier samples.",
+            &[("m", "The state.")],
+            None,
+        );
+        self.line(&format!("static inline void {t}_init({t}* m) {{"), 0);
+        self.line("memset(m, 0, sizeof *m);", 1);
+        self.line("}", 0);
+    }
+
+    /// Writes the automata of the string alarms' patterns, and records
+    /// their names.
+    fn declare_dfas(&mut self) {
+        let cx = self.cx;
+        let recs = cx.recs;
+        for n in &cx.m.nodes {
+            for (_, _, a) in &n.get(recs).alarms {
+                for d in a.defs() {
+                    for (dfa, _) in &d.patterns {
+                        if self.dfas.iter().any(|(x, _)| Arc::ptr_eq(x, dfa)) {
+                            continue;
+                        }
+                        let name = format!("{}dfa{}", cx.p, self.dfas.len());
+                        self.dfas.push((dfa.clone(), name.clone()));
+                        self.blank();
+                        self.line(
+                            &format!(
+                                "/* The automaton matching {}. */",
+                                dfa.pattern.replace("*/", "* /")
+                            ),
+                            0,
+                        );
+                        let starts: Vec<String> =
+                            dfa.starts.iter().map(i64::to_string).collect();
+                        self.line(
+                            &format!(
+                                "static const uint16_t {name}_starts[] = \
+                                 {{{}}};",
+                                starts.join(", ")
+                            ),
+                            0,
+                        );
+                        let none = [(0, 0, 0)];
+                        let trans = if dfa.trans.is_empty() {
+                            &none[..]
+                        } else {
+                            &dfa.trans[..]
+                        };
+                        let trans: Vec<String> = trans
+                            .iter()
+                            .map(|(a, b, c)| format!("{{{a}, {b}, {c}}}"))
+                            .collect();
+                        self.line(
+                            &format!(
+                                "static const xtce_pk_dfa_trans {name}_trans[] \
+                                 = {{{}}};",
+                                trans.join(", ")
+                            ),
+                            0,
+                        );
+                        let accept: Vec<&str> =
+                            dfa.accept.iter().map(|a| tf(*a)).collect();
+                        self.line(
+                            &format!(
+                                "static const bool {name}_accept[] = {{{}}};",
+                                accept.join(", ")
+                            ),
+                            0,
+                        );
+                        self.line(
+                            &format!(
+                                "static const xtce_pk_dfa {name} = \
+                                 {{{name}_starts, {name}_trans, \
+                                 {name}_accept}};"
+                            ),
+                            0,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Writes the definition of a packet type's _decode, which calls its
+    /// _decode_prefix.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - The packet's C type.
+    fn decode(&mut self, t: &str) {
+        self.blank();
+        self.line(
+            &format!(
+                "static inline int {t}_decode({t}* out, const uint8_t* data, \
+                 size_t len, xtce_pk_error* err) {{"
+            ),
+            0,
+        );
+        self.line("size_t used;", 1);
+        self.line(
+            &format!("return {t}_decode_prefix(out, data, len, &used, err);"),
+            1,
+        );
+        self.line("}", 0);
+    }
+
+    /// Writes the definitions of a packet type's _batch_add and
+    /// _batch_next, with their headers.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`   - The packet's C type.
+    /// * `key` - What the headers call the packet: its container's
+    ///           qualified XTCE name, or for a kind the root's followed by
+    ///           "derived".
+    fn batch(&mut self, t: &str, key: &str) {
+        self.blank();
+        let err = "Receives the error's code, the field or container it \
+                   concerns and its detail on failure; may be NULL.";
+        let fail = "0 on success, else the XTCE_PK_ code of the error, which \
+                    is also stored in `*err`.";
+        self.doc(
+            &format!(
+                "Encodes a {key} packet after the packets already in a batch."
+            ),
+            &[
+                ("p", "The packet."),
+                (
+                    "b",
+                    "The batch; it is left as it was on failure, \
+                     XTCE_PK_NO_SPACE if the packet doesn't fit.",
+                ),
+                ("err", err),
+            ],
+            Some(fail),
+        );
+        self.line(
+            &format!(
+                "static inline int {t}_batch_add(const {t}* p, xtce_pk_batch* \
+                 b, xtce_pk_error* err) {{"
+            ),
+            0,
+        );
+        self.line("size_t n;", 1);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY({t}_encode(p, xtce_pk_batch_tail(b), \
+                 xtce_pk_batch_room(b), &n, err));"
+            ),
+            1,
+        );
+        self.line("xtce_pk_batch_added(b, n);", 1);
+        self.line("return 0;", 1);
+        self.line("}", 0);
+        self.blank();
+        self.doc(
+            &format!(
+                "Decodes the next packet of a batch, which must be a {key} \
+                 packet."
+            ),
+            &[
+                ("out", "Receives the packet."),
+                ("b", "The batch, which moves past the packet on success."),
+                ("err", err),
+            ],
+            Some(fail),
+        );
+        self.line(
+            &format!(
+                "static inline int {t}_batch_next({t}* out, xtce_pk_batch* b, \
+                 xtce_pk_error* err) {{"
+            ),
+            0,
+        );
+        self.line("size_t used;", 1);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY({t}_decode_prefix(out, b->buf + b->pos, \
+                 xtce_pk_batch_remaining(b), &used, err));"
+            ),
+            1,
+        );
+        self.line("b->pos += used;", 1);
+        self.line("return 0;", 1);
+        self.line("}", 0);
+    }
+
+    /// Writes the definition of a packet type's _encode, which calls its
+    /// _encode_into with a writer over the caller's buffer.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - The packet's C type.
+    fn encode(&mut self, t: &str) {
+        self.blank();
+        self.line(
+            &format!(
+                "static inline int {t}_encode(const {t}* p, uint8_t* buf, \
+                 size_t cap, size_t* len, xtce_pk_error* err) {{"
+            ),
+            0,
+        );
+        self.line("xtce_pk_writer w = xtce_pk_writer_init(buf, cap, err);", 1);
+        self.line(&format!("XTCE_PK_TRY({t}_encode_into(p, &w));"), 1);
+        self.line("*len = w.len;", 1);
+        self.line("return 0;", 1);
+        self.line("}", 0);
+    }
+
+    /// Writes the statements appending a value's canonical text to the text
+    /// `t`.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `x`     - The expression for the value.
+    /// * `depth` - The indentation level.
+    fn describe_value(&mut self, vt: &VType, x: &str, depth: usize) {
+        let p = self.cx.p;
+        match (vt.kind.as_str(), &vt.enc) {
+            ("aggregate", Encoding::Aggregate(e)) => {
+                self.line("xtce_pk_text_putc(t, '{');", depth);
+                for (j, m) in e.members.iter().enumerate() {
+                    let sep = if j > 0 { ", " } else { "" };
+                    self.line(
+                        &format!(
+                            "xtce_pk_text_puts(t, {});",
+                            cs(&format!("{sep}{}=", m.ident))
+                        ),
+                        depth,
+                    );
+                    self.describe_value(
+                        &m.vtype,
+                        &format!("{x}.{}", m.ident),
+                        depth,
+                    );
+                }
+                self.line("xtce_pk_text_putc(t, '}');", depth);
+            }
+            ("array", Encoding::Array(e)) => {
+                let i = format!("i{depth}");
+                self.line("xtce_pk_text_putc(t, '[');", depth);
+                // `len` is checked against the storage, as callers may set
+                // it.
+                let cap = format!("sizeof {x}.data / sizeof {x}.data[0]");
+                self.line(
+                    &format!(
+                        "for (size_t {i} = 0; {i} < {x}.len && {i} < {cap}; \
+                         ++{i}) {{"
+                    ),
+                    depth,
+                );
+                self.line(
+                    &format!("if ({i}) xtce_pk_text_puts(t, \", \");"),
+                    depth + 1,
+                );
+                self.describe_value(
+                    &e.elem,
+                    &format!("{x}.data[{i}]"),
+                    depth + 1,
+                );
+                self.line("}", depth);
+                self.line("xtce_pk_text_putc(t, ']');", depth);
+            }
+            ("binary", _) if variable(vt) => {
+                let n = format!(
+                    "({x}.len < sizeof {x}.data ? {x}.len : sizeof {x}.data)"
+                );
+                self.line(
+                    &format!("xtce_pk_text_bytes(t, {x}.data, {n});"),
+                    depth,
+                );
+            }
+            ("float", _) => {
+                self.line(&format!("xtce_pk_text_double(t, {x});"), depth)
+            }
+            ("string", _) => self.line(
+                &format!("xtce_pk_text_str(t, {x}.data, {x}.len);"),
+                depth,
+            ),
+            ("binary", e) => self.line(
+                &format!("xtce_pk_text_bytes(t, {x}.data, {});", e.bits() / 8),
+                depth,
+            ),
+            ("enum", _) => {
+                self.line(&format!("{p}{}_describe(t, {x});", ident(vt)), depth)
+            }
+            ("bool", _) => self.line(
+                &format!("xtce_pk_text_puts(t, {x} ? \"true\" : \"false\");"),
+                depth,
+            ),
+            _ if vt.wide() => self.describe_wide(vt, x, depth),
+            _ if vt.signed() => {
+                self.line(&format!("xtce_pk_text_int(t, {x});"), depth)
+            }
+            _ => self.line(&format!("xtce_pk_text_uint(t, {x});"), depth),
+        }
+    }
+
+    /// Writes a macro for a constant of a wide enumeration, wrapped to fit
+    /// 80 columns, as the macro's lines are not reflowed.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The macro's name.
+    /// * `vt`   - The enumeration's type.
+    /// * `v`    - The constant's value.
+    fn wide_define(&mut self, name: &str, vt: &VType, v: i64) {
+        let n = (vt.width() / 8) as usize;
+        let b: Vec<String> = int_bytes(&BigInt::from(v), n, true, vt.signed())
+            .iter()
+            .map(|x| format!("0x{x:02x}"))
+            .collect();
+        let rows: Vec<String> = b.chunks(8).map(|r| r.join(", ")).collect();
+        self.line(&format!("#define {name} \\"), 0);
+        let ct = self.cx.ctype(vt);
+        self.line(&format!("XTCE_BN_LIT({ct}, {{{{ \\"), 1);
+        for (i, row) in rows.iter().enumerate() {
+            let end = if i == rows.len() - 1 { "}})" } else { ", \\" };
+            self.line(&format!("{row}{end}"), 2);
+        }
+    }
+
+    /// Writes the statements appending a wide integer, or a wide
+    /// enumeration's value, to the text `t` in decimal.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type.
+    /// * `x`     - The expression for the value, a tcsxtce-bnum.h integer.
+    /// * `depth` - The indentation level.
+    fn describe_wide(&mut self, vt: &VType, x: &str, depth: usize) {
+        let n = vt.width() / 8;
+        // A sign, and fewer than 2.41 digits a byte.
+        self.line("{", depth);
+        self.line(&format!("uint8_t s[{n}];"), depth + 1);
+        self.line(&format!("char d[{}];", 3 * n + 2), depth + 1);
+        self.line(
+            &format!(
+                "xtce_bn_to_str_radix(({x}).bytes, {n}, {}, 10, s, d, sizeof \
+                 d);",
+                tf(vt.signed())
+            ),
+            depth + 1,
+        );
+        self.line("xtce_pk_text_puts(t, d);", depth + 1);
+        self.line("}", depth);
+    }
+
+    /// Writes the definitions of a kind's functions, which decode the root
+    /// and its children and hand the rest to the member the tag names.
+    ///
+    /// # Arguments
+    ///
+    /// * `k` - The kind: every concrete packet derived from a root.
+    fn define_kind(&mut self, k: &Kind) {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let p = cx.p;
+        let root = k.root.get(recs);
+        let members: Vec<&Node> =
+            k.members.iter().map(|m| m.get(recs)).collect();
+        let t = format!("{p}{}", k.ident);
+        self.decode(&t);
+        self.blank();
+        self.line(
+            &format!(
+                "static inline int {t}_decode_prefix({t}* out, const uint8_t* \
+                 data, size_t len, size_t* used, xtce_pk_error* err) {{"
+            ),
+            0,
+        );
+        self.reader();
+        self.need_hooks(&items_hooks(&root.items, recs), "err", 1);
+        self.read_items(&root.items, 1, &root.key, false);
+        self.dispatch(k, &k.root, 1);
+        self.line("}", 0);
+        self.blank();
+        self.line(
+            &format!(
+                "static inline int {t}_encode_into(const {t}* p, \
+                 xtce_pk_writer* w) {{"
+            ),
+            0,
+        );
+        self.line("switch (p->tag) {", 1);
+        for mem in &members {
+            let i = &mem.ident;
+            self.line(&format!("case {t}_{i}_tag:"), 2);
+            self.line(&format!("return {p}{i}_encode_into(&p->u.{i}, w);"), 3);
+        }
+        self.line("}", 1);
+        self.line(
+            &format!(
+                "return xtce_pk_fail(w->err, XTCE_PK_NO_MATCH, {t}_NAME, \
+                 NULL);"
+            ),
+            1,
+        );
+        self.line("}", 0);
+        self.encode(&t);
+        self.batch(&t, &format!("{} derived", root.key));
+        self.blank();
+        self.line(
+            &format!(
+                "static inline size_t {t}_describe(const {t}* p, char* buf, \
+                 size_t cap) {{"
+            ),
+            0,
+        );
+        self.switch(&t, &members, "describe", "buf, cap");
+        self.line("if (cap) buf[0] = 0;", 1);
+        self.line("return 0;", 1);
+        self.line("}", 0);
+        self.blank();
+        self.line(
+            &format!(
+                "static inline size_t {t}_alarms(const {t}* p, xtce_pk_alarm* \
+                 out) {{"
+            ),
+            0,
+        );
+        self.switch(&t, &members, "alarms", "out");
+        self.line("(void)out;", 1);
+        self.line("return 0;", 1);
+        self.line("}", 0);
+        self.blank();
+        self.line(
+            &format!(
+                "static inline size_t {t}_algorithms(const {t}* p, \
+                 xtce_pk_output* out) {{"
+            ),
+            0,
+        );
+        self.switch(&t, &members, "algorithms", "out");
+        self.line("(void)out;", 1);
+        self.line("return 0;", 1);
+        self.line("}", 0);
+        self.blank();
+        self.line(
+            &format!(
+                "static inline size_t {t}_monitor(const {t}* p, \
+                 {p}AlarmMonitor* m, double t, xtce_pk_alarm* out) {{"
+            ),
+            0,
+        );
+        self.switch(&t, &members, "monitor", "m, t, out");
+        self.line("(void)m;", 1);
+        self.line("(void)t;", 1);
+        self.line("(void)out;", 1);
+        self.line("return 0;", 1);
+        self.line("}", 0);
+    }
+
+    /// Writes a switch on a kind's tag that returns what the member's own
+    /// function gives.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`       - The kind's C type.
+    /// * `members` - Its concrete packets.
+    /// * `func`    - The function, such as `describe`.
+    /// * `args`    - Its arguments after the packet.
+    fn switch(&mut self, t: &str, members: &[&Node], func: &str, args: &str) {
+        let p = self.cx.p;
+        self.line("switch (p->tag) {", 1);
+        for mem in members {
+            let i = &mem.ident;
+            self.line(&format!("case {t}_{i}_tag:"), 2);
+            self.line(&format!("return {p}{i}_{func}(&p->u.{i}, {args});"), 3);
+        }
+        self.line("}", 1);
+    }
+
+    /// Writes the statement setting `*used` to the bytes a decoded packet
+    /// took, checking the bits after its last entry with `--resolve-open
+    /// unused-bits:check`.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet's node.
+    /// * `depth` - The indentation level.
+    fn used(&mut self, n: &Node, depth: usize) {
+        if check_unused(self.cx.m) {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_read_used_checked(r, {}, used));",
+                    cs(&n.key)
+                ),
+                depth,
+            );
+        } else {
+            self.line("*used = xtce_pk_read_used(r);", depth);
+        }
+    }
+
+    /// Writes the statements that, after a container's entries are read,
+    /// read those of the first child whose criteria hold, recursively; at
+    /// a concrete container they check it and store the packet in `out`,
+    /// and at an abstract one with no child matching they fail with
+    /// XTCE_PK_NO_MATCH.
+    ///
+    /// # Arguments
+    ///
+    /// * `k`     - The kind being decoded.
+    /// * `ns`    - The container whose entries were just read.
+    /// * `depth` - The indentation level.
+    fn dispatch(&mut self, k: &Kind, ns: &Shared<Node>, depth: usize) {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let n = ns.get(recs);
+        let read_acc = |lc: &Shared<Local>| cx.read_acc(lc);
+        for cs_ in &n.children {
+            let c = cs_.get(recs);
+            if c.error.as_deref().is_some_and(|e| !e.is_empty()) {
+                continue;
+            }
+            let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
+                c.criteria.iter().flat_map(|x| x.paths(recs)).collect();
+            self.element_guards(&refs, &read_acc, "r->err", depth);
+            let conds: Vec<String> =
+                c.criteria.iter().map(|x| cx.term(x, &read_acc)).collect();
+            let cond = match conds.len() {
+                0 => "1".to_string(),
+                1 => conds[0].clone(),
+                _ => all_of(&conds),
+            };
+            self.need_hooks(&terms_hooks(&c.criteria, recs), "err", depth);
+            self.line(&format!("if ({cond}) {{"), depth);
+            self.need_hooks(&items_hooks(&c.items, recs), "err", depth + 1);
+            self.read_items(&c.items, depth + 1, &c.key, false);
+            self.dispatch(k, cs_, depth + 1);
+            self.line("}", depth);
+        }
+        if n.abstract_ {
+            self.line(
+                &format!(
+                    "return xtce_pk_fail(err, XTCE_PK_NO_MATCH, {}, NULL);",
+                    cs(&n.key)
+                ),
+                depth,
+            );
+            return;
+        }
+        let t = format!("{}{}", cx.p, k.ident);
+        if !n.own_criteria.is_empty() {
+            // Assignments that a derived command replaces hold only for
+            // this one.
+            let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
+                n.own_criteria.iter().flat_map(|x| x.paths(recs)).collect();
+            self.element_guards(&refs, &read_acc, "r->err", depth);
+            let cond = cx.terms(&n.own_criteria, &read_acc);
+            self.line(&format!("if (!({cond})) {{"), depth);
+            self.line(
+                &format!(
+                    "return xtce_pk_fail(err, XTCE_PK_NO_MATCH, {}, NULL);",
+                    cs(&n.key)
+                ),
+                depth + 1,
+            );
+            self.line("}", depth);
+        }
+        self.need_hooks(&checks_hooks(&n.checks, recs), "err", depth);
+        self.finish(ns, depth);
+        self.line(&format!("out->tag = {t}_{}_tag;", n.ident), depth);
+        self.line("{", depth);
+        self.line(
+            &format!("{}{}* o = &out->u.{};", cx.p, n.ident, n.ident),
+            depth + 1,
+        );
+        // A packet without fields leaves o unused.
+        self.line("(void)o;", depth + 1);
+        self.construct(n, "o", depth + 1);
+        self.line("}", depth);
+        self.used(n, depth);
+        self.line("return 0;", depth);
+    }
+}
+
+/// Copies an aggregate type without its transform, whose members are read
+/// and written from what the transform makes of its bytes.
+///
+/// # Arguments
+///
+/// * `vt` - The aggregate type.
+///
+/// # Returns
+///
+/// The copy, which shares the members' types.
+fn untransformed(vt: &VType) -> VType {
+    let mut c = vt.clone();
+    if let Encoding::Aggregate(e) = &mut c.enc {
+        e.transform = None;
+    }
+    c
+}
+
+/// Says whether an array has bits between its elements, as the Python's
+/// truth test of its gap does.
+///
+/// # Arguments
+///
+/// * `e` - The array's encoding.
+///
+/// # Returns
+///
+/// True for a gap another value gives, or a fixed one but 0.
+fn has_gap(e: &ArrayEnc) -> bool {
+    !matches!(e.gap, Count::Int(0))
+}
+
+/// Says how encoding code reaches a packet's fields.
+///
+/// # Arguments
+///
+/// * `cx` - What the generator reads.
+/// * `n`  - The packet.
+///
+/// # Returns
+///
+/// The Acc of each field, `p-><name>`, by Local, with `p->has_<name>` for
+/// an optional one.
+fn field_accs(cx: Cx<'_>, n: &Node) -> HashMap<Shared<Local>, Acc> {
+    n.fields
+        .iter()
+        .map(|(name, lc)| {
+            let present =
+                cx.local(lc).optional.then(|| format!("p->has_{name}"));
+            (
+                *lc,
+                Acc {
+                    expr: format!("p->{name}"),
+                    present,
+                },
+            )
+        })
+        .collect()
+}
 
 /// Writes the C/C++ header of a mission's packet codecs.
 ///
@@ -20,14 +6785,26 @@ use super::Error;
 ///
 /// # Errors
 ///
-/// Always, for now: the C generator is not ported yet.
+/// None yet: the Result is the generators' common contract.
 pub fn emit(
     mission: &Mission,
     source: &str,
     prefix: Option<&str>,
 ) -> Result<String, Error> {
-    let _ = (mission, source, prefix);
-    Err(Error {
-        message: "--lang c and --lang c++ are not ported to Rust yet".into(),
-    })
+    let p = prefix.map_or_else(|| snake(&mission.name) + "_", str::to_string);
+    let mut e = CEmitter {
+        cx: Cx {
+            m: mission,
+            recs: &mission.recs,
+            p: &p,
+        },
+        source,
+        vtypes: Vec::new(),
+        strings: Vec::new(),
+        tables: Vec::new(),
+        dfas: Vec::new(),
+        out: Vec::new(),
+    };
+    e.vtypes = e.list_vtypes();
+    Ok(e.emit())
 }

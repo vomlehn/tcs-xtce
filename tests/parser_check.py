@@ -8,9 +8,10 @@ differ by a byte.
 
 The modes are those of MODES: ``--lang rust`` with ``--dynamic-allocations
 true`` and ``false`` and with ``--skip-unsupported``, ``--size-report``,
-``--dump-types``, ``--dump-containers``, ``--dump-commands`` and
-``--dump-model``. The languages whose generators are not ported yet are in
-UNPORTED; when one is, its modes move to MODES.
+``--dump-types``, ``--dump-containers``, ``--dump-commands``,
+``--dump-model``, and ``--lang c`` and ``--lang c++``. The languages whose
+generators are not ported yet are in UNPORTED; when one is, its modes move
+to MODES.
 
 With ``--before-layout``, the code the two write is compared before it is
 laid out (before rustfmt, or wrapping) instead: the Python generator's
@@ -58,16 +59,17 @@ from tcs_xtce.compiler.model import Cycle, Unsupported  # noqa: E402
 # Each mode: its name, the options it gives, and for one that writes code
 # the language, then whether it may allocate; OUTPUT is a file for code
 # and standard output otherwise.
-MODES = [("rust", ["--lang", "rust"], ("rust", True)),
-         ("rust without allocation",
-          ["--lang", "rust", "--dynamic-allocations", "false"],
-          ("rust", False)),
-         ("rust skipping", ["--lang", "rust", "--skip-unsupported"],
-          ("rust", True)), ("size report", ["--size-report"], None),
-         ("dump types", ["--dump-types"], None),
-         ("dump containers", ["--dump-containers"], None),
-         ("dump commands", ["--dump-commands"], None),
-         ("dump model", ["--dump-model"], None)]
+MODES = [
+    ("rust", ["--lang", "rust"], ("rust", True)),
+    ("rust without allocation",
+     ["--lang", "rust", "--dynamic-allocations", "false"], ("rust", False)),
+    ("rust skipping", ["--lang", "rust", "--skip-unsupported"], ("rust", True)),
+    ("size report", ["--size-report"], None),
+    ("dump types", ["--dump-types"], None),
+    ("dump containers", ["--dump-containers"], None),
+    ("dump commands", ["--dump-commands"], None),
+    ("dump model", ["--dump-model"], None), ("c", ["--lang", "c"], ("c", True)),
+    ("c++", ["--lang", "c++"], ("c++", True))]
 
 # Command lines whose usage errors, messages and exit statuses are
 # compared too, each with its name; DEMO stands for the demo mission.
@@ -100,9 +102,7 @@ COMMAND_LINES = [
 
 # The modes of the generators not ported yet, which move to MODES as they
 # are.
-UNPORTED = [("c", ["--lang", "c"], ("c", True)),
-            ("c++", ["--lang", "c++"], ("c++", True)),
-            ("python", ["--lang", "python"], ("python", True))]
+UNPORTED = [("python", ["--lang", "python"], ("python", True))]
 
 
 def placeholder_wrap(text: str, width: int = 70, initial_indent: str = "",
