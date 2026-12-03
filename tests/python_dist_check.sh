@@ -134,8 +134,10 @@ t = CdsTime(0x123456, 86399999, 999999999)
 assert decode_cds_exact(layout.encode_exact(t)) == (12, t)
 EOF
 
-installed=$("$bin/python" -m tcs_xtce.digest_cli "$demo")
-ours=$(cd "$top/python" && python3 -m tcs_xtce.digest_cli "$demo")
+digest='import sys; from tcsxtce.digest import digest_file
+print(digest_file(sys.argv[1]))'
+installed=$("$bin/python" -c "$digest" "$demo")
+ours=$(cd "$top/python" && python3 -c "$digest" "$demo")
 [ "$installed" = "$ours" ] ||
     fail "the digest is $installed installed and $ours in the repository"
 

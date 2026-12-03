@@ -311,9 +311,27 @@ editor: $(RUST_GEN)
 # taken as built, and make editor, as yourself, builds it first.
 ifeq ($(shell id -u),0)
 INSTALLED_EDITOR := built-editor
+INSTALLED_COMMANDS := built-commands
 else
 INSTALLED_EDITOR := editor
+INSTALLED_COMMANDS := commands
 endif
+
+# The Rust commands, built by cargo; installing as root takes them as they
+# were built, as it does the editor.
+DIGEST_BIN := rust/target/release/xtce-digest
+
+.PHONY: commands
+commands:
+	cd rust && $(CARGO) build --release --bin xtce-digest
+
+.PHONY: built-commands
+built-commands:
+	@[ -x $(DIGEST_BIN) ] || { \
+	    echo "$(DIGEST_BIN) is not built: run make commands as yourself," \
+	        "then this again" >&2; \
+	    exit 1; \
+	}
 
 .PHONY: built-editor
 built-editor:
@@ -703,8 +721,7 @@ EXDIR   := $(DESTDIR)$(PREFIX)/share/examples/tcs-xtce
 # Where the Python packages go: the same directory for every Python 3, so
 # the path has no minor version in it to go stale when Python is upgraded.
 # Python does not search it unless told to, by PYTHONPATH or by the .pth
-# file HOOKS=1 installs; bin/tcs-xtce and bin/xtce-digest find it
-# themselves.
+# file HOOKS=1 installs; bin/tcs-xtce finds it itself.
 PYDIR   ?= $(PREFIX)/lib/python3/site-packages
 # What install puts there besides the libraries and the Python. The
 # examples are their sources as git has them, without what building them
@@ -719,7 +736,7 @@ SHOTS   := $(wildcard docs/shots/*.png)
 # The editor is the one command built rather than copied; `make editor`
 # builds it.
 EDITOR_BIN := editor/target/release/tcs-xtcee
-COMMANDS := packaging/bin/tcs-xtce packaging/bin/xtce-digest $(EDITOR_BIN)
+COMMANDS := packaging/bin/tcs-xtce $(DIGEST_BIN) $(EDITOR_BIN)
 # The headers go straight into include, each named with its library's
 # prefix, xtce- or ccsds-, so that none can be mistaken for another
 # library's. The generated one is named because it may not have been
@@ -870,7 +887,7 @@ install-tcsxtce: $(PY_GEN) tcs-helpers
 # to go with every copy.
 .PHONY: install-tcs-xtce
 install-tcs-xtce: $(PY_GEN) $(CPP_GEN) $(INSTALLED_EDITOR) \
-                  $(INSTALLED_WHEEL) tcs-helpers
+                  $(INSTALLED_COMMANDS) $(INSTALLED_WHEEL) tcs-helpers
 	@[ "$(VERSION)" = "$(RUST_VERSION)" ] || { \
 	    echo "pyproject.toml is $(VERSION) and rust/Cargo.toml" \
 	        "$(RUST_VERSION); make them agree" >&2; \
@@ -892,6 +909,7 @@ install-tcs-xtce: $(PY_GEN) $(CPP_GEN) $(INSTALLED_EDITOR) \
 	    strip --strip-unneeded $(LIBDIR)/$(SONAME); \
 	    strip --strip-debug $(LIBDIR)/libtcs-xtce.a; \
 	    strip --strip-unneeded $(BINDIR)/$(notdir $(EDITOR_BIN)); \
+	    strip --strip-unneeded $(BINDIR)/$(notdir $(DIGEST_BIN)); \
 	fi
 	install -d $(PCDIR)
 	sed -e 's|@PREFIX@|$(PREFIX)|' -e 's|@VERSION@|$(VERSION)|' \

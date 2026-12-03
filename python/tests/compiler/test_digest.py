@@ -1,16 +1,15 @@
-"""Tests of xtce-digest."""
+"""Tests of the Python runtime's digest, tcsxtce.digest; the xtce-digest
+command is Rust, and rust/tests/xtce_digest.rs tests it."""
 
-import contextlib
-import io
 import tempfile
 import unittest
 from pathlib import Path
 
 import hashlib
 
-from tcs_xtce.digest_cli import (XtceError, digest, digest_file, digest_files,
-                                 digest_set, digest_string, encoding)
-from tcs_xtce.digest_cli.__main__ import main
+from tcsxtce import XtceError
+from tcsxtce.digest import (digest, digest_file, digest_files, digest_set,
+                            digest_string, encoding)
 
 NS = "http://www.omg.org/spec/XTCE/20250214"
 
@@ -145,72 +144,6 @@ class SetTests(unittest.TestCase):
             digest_set([doc(), "<other/>"])
         with self.assertRaises(OSError):
             digest_files(["/nonexistent/x.xtce"])
-
-
-class CommandLineTests(unittest.TestCase):
-    def run_main(self, *texts_or_paths, opts=()):
-        """Runs xtce-digest on documents or files.
-
-        Each string is written to a temporary file first.
-
-        Args:
-            *texts_or_paths: The documents, as strings, or files, as Paths.
-            opts:            Command-line options to put before the names.
-
-        Returns:
-            Its exit status, its standard output, its standard error, and the
-            file names it was given.
-        """
-        with tempfile.TemporaryDirectory() as d:
-            names = []
-            for i, t in enumerate(texts_or_paths):
-                if isinstance(t, Path):
-                    names.append(str(t))
-                else:
-                    p = Path(d) / f"f{i}.xtce"
-                    p.write_text(t)
-                    names.append(str(p))
-            out, err = io.StringIO(), io.StringIO()
-            with (contextlib.redirect_stdout(out),
-                  contextlib.redirect_stderr(err)):
-                status = main([*opts, *names])
-            return status, out.getvalue(), err.getvalue(), names
-
-    def test_prints_each_file_and_its_digest_in_order(self):
-        a, b = doc(), doc(entries=ENTRIES[::-1])
-        status, out, _, names = self.run_main(a, b, a)
-        self.assertEqual(status, 0)
-        # Each file is digested on its own, so the same document repeats.
-        self.assertEqual(out.splitlines(),
-                         [f"{names[0]}: {md5(a)}", f"{names[1]}: {md5(b)}",
-                          f"{names[2]}: {md5(a)}"])
-
-    def test_errors_end_with_failure(self):
-        bad = [
-            "<SpaceSystem",  # not well-formed
-            "<other/>",  # not XTCE
-            Path("/nonexistent/x.xtce")  # can't be read
-        ]
-        for b in bad:
-            status, out, err, names = self.run_main(doc(), b, doc())
-            self.assertEqual(status, 1)
-            # The files before it are reported, and none after it.
-            self.assertEqual(out.splitlines(), [f"{names[0]}: {md5(doc())}"])
-            self.assertTrue(err.startswith(f"xtce-digest: {names[1]}: "), err)
-
-    def test_set(self):
-        a, b = doc(), doc(root=f'xmlns="{NS}" name="Other"')
-        status, out, _, _ = self.run_main(b, a, opts=["--set"])
-        self.assertEqual((status, out), (0, digest_set([a, b]) + "\n"))
-        status, out, err, names = self.run_main(a, "<other/>", opts=["--set"])
-        self.assertEqual((status, out), (1, ""))
-        self.assertTrue(err.startswith(f"xtce-digest: {names[1]}: "), err)
-
-    def test_needs_a_file(self):
-        with (contextlib.redirect_stderr(io.StringIO()),
-              self.assertRaises(SystemExit) as cm):
-            main([])
-        self.assertNotEqual(cm.exception.code, 0)
 
 
 if __name__ == "__main__":

@@ -40,8 +40,8 @@ _OWN = ["DEFAULT_CAPACITY", "Document", "ManagedBuffer", "XtceError",
 # The package's modules and subpackages, which an import loads rather than
 # the XML binding: `from tcsxtce import digest` asks for one of these by
 # name before importing it.
-_MODULES = {"_native", "binding", "compiler", "digest_cli", "document",
-            "dynxtce", "generated", "__main__"}
+_MODULES = {"_native", "binding", "compiler", "document", "dynxtce",
+            "generated", "__main__"}
 
 
 def __getattr__(name: str):

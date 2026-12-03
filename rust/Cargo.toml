@@ -24,6 +24,11 @@ include = ["src/**/*.rs", "LICENSE-APACHE", "LICENSE-MIT"]
 [dependencies]
 # The packet runtime, which the definitions generated run on.
 tcsxtce = { path = "tcsxtce", version = "=0.8.0" }
+# Reads the documents, and computes their digests.
+tcsxtce-parse = { path = "tcsxtce-parse", version = "=0.8.0" }
+# The commands' command lines.
+clap = { version = "4", features = ["derive"] }
+
 [dev-dependencies]
 # The examples that check tcsxtce-bnum.h against bnum print with bnum's own
 # formatting.

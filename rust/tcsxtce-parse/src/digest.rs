@@ -187,6 +187,26 @@ pub fn digest_files<P: AsRef<Path>>(paths: &[P]) -> Result<String> {
     Ok(hex(&digest_files_bytes(paths)?))
 }
 
+/// The digest of the XTCE document `data`, in lowercase hex, after
+/// checking that it is valid XTCE: what `xtce-digest` prints.
+///
+/// # Arguments
+///
+/// * `data` - The document's bytes, UTF-8.
+///
+/// # Returns
+///
+/// The digest.
+///
+/// # Errors
+///
+/// Fails if the document isn't valid XTCE, as
+/// [`Document::from_bytes`](crate::Document::from_bytes) reads it.
+pub fn checked_digest(data: &[u8]) -> Result<String> {
+    crate::Document::from_bytes(data)?;
+    digest(data)
+}
+
 /// 16 bytes as lowercase hex.
 pub fn hex(d: &[u8; 16]) -> String {
     d.iter().map(|b| format!("{b:02x}")).collect()

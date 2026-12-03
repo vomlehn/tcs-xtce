@@ -32,7 +32,7 @@ License:	MIT OR Apache-2.0
 URL:		https://github.com/vomlehn/tcs-xtce
 %global tcs_maintainer David VomLehn <dvomlehn@gmail.com>
 Packager:	%{tcs_maintainer}
-# The compiler and xtce-digest are Python, and the editor runs the
+# The compiler is Python, and the editor runs the
 # compiler, so unlike tcslog's this is a Requires. Any Python 3.10 or later
 # will do: the package's directory has no Python version in it. The
 # libraries the editor links with RPM finds for itself.
