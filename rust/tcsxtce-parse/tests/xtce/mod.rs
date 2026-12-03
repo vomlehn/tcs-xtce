@@ -1,0 +1,943 @@
+//! What the parser's compile tests share: building small XTCE documents,
+//! compiling them into the model and finding one's way about it. Ported
+//! from the helpers of the Python parser's
+//! `python/tests/compiler/test_compile.py`.
+//!
+//! Each test file that uses it says `mod xtce;`, and not every one uses all
+//! of it.
+#![allow(dead_code)]
+
+use std::sync::Arc;
+
+use tcsxtce_parse::compile::compile_documents;
+use tcsxtce_parse::model::{
+    AggregateEnc, ArrayEnc, Criterion, Encoding, Error, Item, Lit, Local,
+    Mission, Node, Term, VType,
+};
+use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::Document;
+
+/// The namespace of XTCE 1.3.
+pub const NS: &str = "http://www.omg.org/spec/XTCE/20250214";
+
+/// How to compile: the options the command line gives the compiler.
+#[derive(Debug, Clone, Default)]
+pub struct Options {
+    /// Whether to leave out what can't be compiled instead of failing.
+    pub skip: bool,
+    /// The dialect the documents follow when they don't say, if any.
+    pub dialect: Option<&'static str>,
+    /// How to resolve what XTCE leaves open, as `--resolve-open` gives it.
+    pub resolve: Vec<&'static str>,
+}
+
+/// Makes a document whose root SpaceSystem is `name`.
+///
+/// # Arguments
+///
+/// * `name` - The root SpaceSystem's name.
+/// * `tm`   - What its TelemetryMetaData holds; nothing for none.
+/// * `tc`   - What its CommandMetaData holds; nothing for none.
+///
+/// # Returns
+///
+/// The document's XML.
+pub fn space(name: &str, tm: &str, tc: &str) -> String {
+    let tm = if tm.is_empty() {
+        String::new()
+    } else {
+        format!("<TelemetryMetaData>{tm}</TelemetryMetaData>")
+    };
+    let tc = if tc.is_empty() {
+        String::new()
+    } else {
+        format!("<CommandMetaData>{tc}</CommandMetaData>")
+    };
+    format!(r#"<SpaceSystem xmlns="{NS}" name="{name}">{tm}{tc}</SpaceSystem>"#)
+}
+
+/// Makes a document whose root SpaceSystem is `Sat`.
+///
+/// # Arguments
+///
+/// * `tm` - What its TelemetryMetaData holds; nothing for none.
+/// * `tc` - What its CommandMetaData holds; nothing for none.
+///
+/// # Returns
+///
+/// The document's XML.
+pub fn mission(tm: &str, tc: &str) -> String {
+    space("Sat", tm, tc)
+}
+
+/// Builds a MetaCommand with its arguments and command container entries.
+///
+/// # Arguments
+///
+/// * `name`           - The MetaCommand's name; its container is `name` +
+///                      `C`.
+/// * `args`           - The XML inside its ArgumentList; nothing for no
+///                      list.
+/// * `entries`        - The XML of its container's entries.
+/// * `base`           - The name of the MetaCommand it extends; nothing for
+///                      none.
+/// * `base_container` - Whether, with a base, its container extends the
+///                      base's, as the Element Description says it must to
+///                      inherit its entries.
+///
+/// # Returns
+///
+/// The MetaCommand's XML.
+pub fn command_with(
+    name: &str,
+    args: &str,
+    entries: &str,
+    base: &str,
+    base_container: bool,
+) -> String {
+    let bc = if !base.is_empty() && base_container {
+        format!(r#"<BaseContainer containerRef="{base}C"/>"#)
+    } else {
+        String::new()
+    };
+    let base = if base.is_empty() {
+        String::new()
+    } else {
+        format!(r#"<BaseMetaCommand metaCommandRef="{base}"/>"#)
+    };
+    let args = if args.is_empty() {
+        String::new()
+    } else {
+        format!("<ArgumentList>{args}</ArgumentList>")
+    };
+    format!(r#"<MetaCommand name="{name}">{base}{args}<CommandContainer "#)
+        + &format!(r#"name="{name}C"><EntryList>{entries}</EntryList>{bc}"#)
+        + "</CommandContainer></MetaCommand>"
+}
+
+/// Builds a MetaCommand with no base, as [`command_with`] does.
+///
+/// # Arguments
+///
+/// * `name`    - The MetaCommand's name; its container is `name` + `C`.
+/// * `args`    - The XML inside its ArgumentList; nothing for no list.
+/// * `entries` - The XML of its container's entries.
+///
+/// # Returns
+///
+/// The MetaCommand's XML.
+pub fn command(name: &str, args: &str, entries: &str) -> String {
+    command_with(name, args, entries, "", true)
+}
+
+/// Compiles a mission from the text of its documents.
+///
+/// # Arguments
+///
+/// * `texts` - The documents, those others build on first.
+/// * `opts`  - How to compile.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Errors
+///
+/// What the compiler says is wrong. A document that can't be read panics,
+/// as it is the test that is wrong.
+pub fn try_compile_with(
+    texts: &[&str],
+    opts: &Options,
+) -> Result<Mission, Error> {
+    let docs: Vec<Document> = texts
+        .iter()
+        .map(|t| Document::from_bytes(t.as_bytes()).expect("readable XTCE"))
+        .collect();
+    let roots = docs.iter().map(|d| &d.root).collect();
+    let resolve = Resolutions::parse(opts.resolve.iter().copied())
+        .expect("valid --resolve-open");
+    compile_documents(roots, opts.skip, opts.dialect, resolve)
+}
+
+/// Compiles a mission from one document, with the default options.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// The mission, or what the compiler says is wrong.
+///
+/// # Errors
+///
+/// What the compiler says is wrong.
+pub fn try_compile(text: &str) -> Result<Mission, Error> {
+    try_compile_with(&[text], &Options::default())
+}
+
+/// Compiles a mission from one document, which must compile.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Panics
+///
+/// If the compiler refuses it.
+pub fn compile(text: &str) -> Mission {
+    try_compile(text).unwrap_or_else(|e| panic!("{}: {e}", e.class()))
+}
+
+/// Compiles a mission from documents, which must compile.
+///
+/// # Arguments
+///
+/// * `texts` - The documents, those others build on first.
+/// * `opts`  - How to compile.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Panics
+///
+/// If the compiler refuses them.
+pub fn compile_with(texts: &[&str], opts: &Options) -> Mission {
+    try_compile_with(texts, opts)
+        .unwrap_or_else(|e| panic!("{}: {e}", e.class()))
+}
+
+/// Checks that a document is refused as unsupported, and gives why.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// What the error says.
+///
+/// # Panics
+///
+/// If it compiles, or fails with a loop.
+pub fn unsupported(text: &str) -> String {
+    match try_compile(text) {
+        Ok(_) => panic!("compiled, but should be unsupported"),
+        Err(Error::Cycle(m)) => panic!("Cycle, not Unsupported: {m}"),
+        Err(Error::Unsupported(m)) => m,
+    }
+}
+
+/// Checks that a document is refused as unsupported, saying something.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+/// * `want` - What the error must say, in part.
+///
+/// # Panics
+///
+/// If it compiles, fails with a loop, or says something else.
+pub fn assert_unsupported(text: &str, want: &str) {
+    let got = unsupported(text);
+    assert!(got.contains(want), "{got:?} does not say {want:?}");
+}
+
+/// Checks that a document with a loop in it fails to compile, with
+/// `--skip-unsupported` as without it.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `message` - What the error must say, in part.
+///
+/// # Panics
+///
+/// If it compiles, fails otherwise, or says something else.
+pub fn assert_loop(text: &str, message: &str) {
+    for skip in [false, true] {
+        let opts = Options {
+            skip,
+            ..Options::default()
+        };
+        match try_compile_with(&[text], &opts) {
+            Err(Error::Cycle(m)) => assert!(
+                m.contains(message),
+                "skip {skip}: {m:?} does not say {message:?}"
+            ),
+            Err(e) => panic!("skip {skip}: {}: {e}", e.class()),
+            Ok(_) => panic!("skip {skip}: compiled, but has a loop"),
+        }
+    }
+}
+
+/// Compiles a mission from one document with `--skip-unsupported`.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// The mission, without what can't be compiled.
+///
+/// # Panics
+///
+/// If the compiler refuses it all the same.
+pub fn compile_skipping(text: &str) -> Mission {
+    compile_with(&[text], &Options::skipping())
+}
+
+/// Compiles a mission from documents with the default options, which must
+/// compile.
+///
+/// # Arguments
+///
+/// * `texts` - The documents, those others build on first.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Panics
+///
+/// If the compiler refuses them.
+pub fn compile_all(texts: &[&str]) -> Mission {
+    compile_with(texts, &Options::default())
+}
+
+/// Checks that documents are refused as unsupported, saying something.
+///
+/// # Arguments
+///
+/// * `texts` - The documents, those others build on first.
+/// * `want`  - What the error must say, in part.
+///
+/// # Panics
+///
+/// If they compile, or fail otherwise, or the error says something else.
+pub fn assert_refused(texts: &[&str], want: &str) {
+    match try_compile_with(texts, &Options::default()) {
+        Err(Error::Unsupported(m)) => {
+            assert!(m.contains(want), "{m:?} does not say {want:?}")
+        }
+        Err(e) => panic!("{want}: {}: {e}", e.class()),
+        Ok(_) => panic!("{want}: compiled, but should be unsupported"),
+    }
+}
+
+impl Options {
+    /// The options of `--skip-unsupported`.
+    ///
+    /// # Returns
+    ///
+    /// The default options, but skipping what can't be compiled.
+    pub fn skipping() -> Self {
+        Options {
+            skip: true,
+            ..Options::default()
+        }
+    }
+
+    /// The options of one `--resolve-open` value.
+    ///
+    /// # Arguments
+    ///
+    /// * `flags` - The value, as `issue:resolution`, several separated by
+    ///             commas.
+    ///
+    /// # Returns
+    ///
+    /// The default options, but resolving as `flags` says.
+    pub fn resolving(flags: &'static str) -> Self {
+        Options {
+            resolve: vec![flags],
+            ..Options::default()
+        }
+    }
+}
+
+// --- document pieces ----------------------------------------------------
+
+/// The argument types of the command tests: an 8-bit integer U8.
+pub const U8_ARG: &str = r#"
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="U8"><IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>"#;
+
+/// Builds a ParameterRefEntry for each of some parameters.
+///
+/// # Arguments
+///
+/// * `names` - The parameters' names, in order.
+///
+/// # Returns
+///
+/// The entries' XML.
+pub fn param_refs<'a>(names: impl IntoIterator<Item = &'a str>) -> String {
+    names
+        .into_iter()
+        .map(|n| format!(r#"<ParameterRefEntry parameterRef="{n}"/>"#))
+        .collect()
+}
+
+/// Builds an array Dimension.
+///
+/// # Arguments
+///
+/// * `start` - The XML inside its StartingIndex.
+/// * `end`   - The XML inside its EndingIndex.
+///
+/// # Returns
+///
+/// The Dimension's XML.
+pub fn dim(start: &str, end: &str) -> String {
+    format!(
+        "<Dimension><StartingIndex>{start}</StartingIndex>\
+         <EndingIndex>{end}</EndingIndex></Dimension>"
+    )
+}
+
+/// Builds a FixedValue.
+///
+/// # Arguments
+///
+/// * `v` - Its value.
+///
+/// # Returns
+///
+/// Its XML.
+pub fn fixed(v: i64) -> String {
+    format!("<FixedValue>{v}</FixedValue>")
+}
+
+/// Builds a DynamicValue of a parameter with a LinearAdjustment.
+///
+/// # Arguments
+///
+/// * `param`     - The parameter's name.
+/// * `slope`     - The adjustment's slope.
+/// * `intercept` - The adjustment's intercept.
+///
+/// # Returns
+///
+/// The DynamicValue's XML.
+pub fn dynamic_with(param: &str, slope: &str, intercept: &str) -> String {
+    format!(r#"<DynamicValue><ParameterInstanceRef parameterRef="{param}"/>"#)
+        + &format!(
+            r#"<LinearAdjustment slope="{slope}" intercept="{intercept}"/>"#
+        )
+        + "</DynamicValue>"
+}
+
+/// Builds a DynamicValue of a parameter, unadjusted.
+///
+/// # Arguments
+///
+/// * `param` - The parameter's name.
+///
+/// # Returns
+///
+/// The DynamicValue's XML.
+pub fn dynamic(param: &str) -> String {
+    dynamic_with(param, "1", "0")
+}
+
+/// Builds telemetry with arrays: an array type A of `element`, an array
+/// AA of two A, the parameters N (a count), F (a float), Arr (an A) and
+/// Nested (an AA), and a container P with `entries`.
+///
+/// # Arguments
+///
+/// * `dims`       - The XML inside A's DimensionList.
+/// * `entries`    - The XML of the container's entries.
+/// * `count_type` - The type of N.
+/// * `element`    - The type of A's elements.
+///
+/// # Returns
+///
+/// The XTCE document.
+pub fn array_mission(
+    dims: &str,
+    entries: &str,
+    count_type: &str,
+    element: &str,
+) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/>
+          </IntegerParameterType>
+          <IntegerParameterType name="Small" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/>
+            <ValidRange minInclusive="0" maxInclusive="5"/>
+          </IntegerParameterType>
+          <IntegerParameterType name="U32" signed="false">
+            <IntegerDataEncoding sizeInBits="32"/>
+          </IntegerParameterType>
+          <IntegerParameterType name="U16" signed="false">
+            <IntegerDataEncoding sizeInBits="16"/>
+          </IntegerParameterType>
+          <FloatParameterType name="F32">
+            <FloatDataEncoding sizeInBits="32"/>
+          </FloatParameterType>
+          <ArrayParameterType name="A" arrayTypeRef="{element}">
+            <DimensionList>{dims}</DimensionList>
+          </ArrayParameterType>
+          <ArrayParameterType name="AA" arrayTypeRef="A">
+            <DimensionList>{}</DimensionList>
+          </ArrayParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="N" parameterTypeRef="{count_type}"/>
+          <Parameter name="F" parameterTypeRef="F32"/>
+          <Parameter name="Arr" parameterTypeRef="A"/>
+          <Parameter name="Nested" parameterTypeRef="AA"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>{entries}</EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#,
+            dim(&fixed(0), &fixed(1))
+        ),
+        "",
+    )
+}
+
+/// Builds telemetry with an aggregate parameter Agg of type A, and a U8
+/// parameter N.
+///
+/// # Arguments
+///
+/// * `types`   - More parameter types' XML, which must define A.
+/// * `entries` - The XML of container P's entries.
+///
+/// # Returns
+///
+/// The XTCE document.
+pub fn aggregate_mission(types: &str, entries: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/>
+          </IntegerParameterType>
+          {types}
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="N" parameterTypeRef="U8"/>
+          <Parameter name="Agg" parameterTypeRef="A"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>{entries}</EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// Builds an AggregateParameterType.
+///
+/// # Arguments
+///
+/// * `name`    - The type's name.
+/// * `members` - Each member's name and type.
+///
+/// # Returns
+///
+/// The type's XML.
+pub fn aggregate(name: &str, members: &[(&str, &str)]) -> String {
+    let body: String = members
+        .iter()
+        .map(|(n, t)| format!(r#"<Member name="{n}" typeRef="{t}"/>"#))
+        .collect();
+    format!(r#"<AggregateParameterType name="{name}"><MemberList>{body}"#)
+        + "</MemberList></AggregateParameterType>"
+}
+
+/// Builds a mission with one packet P holding a parameter X.
+///
+/// # Arguments
+///
+/// * `types` - The parameter types' XML.
+/// * `ref_`  - The name of X's type.
+///
+/// # Returns
+///
+/// The XTCE document.
+pub fn typed(types: &str, ref_: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>{types}</ParameterTypeSet>
+        <ParameterSet><Parameter name="X" parameterTypeRef="{ref_}"/>
+        </ParameterSet>
+        <ContainerSet><SequenceContainer name="P">
+          <EntryList><ParameterRefEntry parameterRef="X"/></EntryList>
+        </SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// A mission's data types, the first of three documents, as Yamcs's PUS
+/// example is split: a parameter type and an argument type U8.
+///
+/// # Returns
+///
+/// The XTCE document.
+pub fn types_doc() -> String {
+    space(
+        "dt",
+        r#"<ParameterTypeSet>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/>
+             </IntegerParameterType></ParameterTypeSet>"#,
+        r#"<ArgumentTypeSet>
+             <IntegerArgumentType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/>
+             </IntegerArgumentType></ArgumentTypeSet>"#,
+    )
+}
+
+/// The packet header and abstract command of the mission of
+/// [`types_doc`], which build on its types.
+///
+/// # Returns
+///
+/// The XTCE document.
+pub fn header_doc() -> String {
+    let cmd = command(
+        "Cmd",
+        r#"<Argument name="Op" argumentTypeRef="/dt/U8"/>"#,
+        r#"<ArgumentRefEntry argumentRef="Op"/>"#,
+    )
+    .replace("<MetaCommand ", r#"<MetaCommand abstract="true" "#);
+    space(
+        "hdr",
+        r#"<ParameterSet>
+             <Parameter name="Id" parameterTypeRef="/dt/U8"/>
+           </ParameterSet>
+           <ContainerSet>
+             <SequenceContainer name="Packet" abstract="true">
+               <EntryList><ParameterRefEntry parameterRef="Id"/>
+               </EntryList>
+             </SequenceContainer>
+           </ContainerSet>"#,
+        &format!("<MetaCommandSet>{cmd}</MetaCommandSet>"),
+    )
+}
+
+/// The application's packets of the mission of [`types_doc`], which
+/// build on both other documents, by an absolute path and by relative
+/// paths that climb with `..`.
+///
+/// # Returns
+///
+/// The XTCE document.
+pub fn app_doc() -> String {
+    space(
+        "app",
+        r#"<ParameterSet>
+             <Parameter name="Temp" parameterTypeRef="../dt/U8"/>
+           </ParameterSet>
+           <ContainerSet>
+             <SequenceContainer name="Status">
+               <EntryList><ParameterRefEntry parameterRef="Temp"/>
+               </EntryList>
+               <BaseContainer containerRef="../hdr/Packet">
+                 <RestrictionCriteria>
+                   <Comparison parameterRef="/hdr/Id" value="5"/>
+                 </RestrictionCriteria>
+               </BaseContainer>
+             </SequenceContainer>
+           </ContainerSet>"#,
+        r#"<MetaCommandSet>
+             <MetaCommand name="Ping">
+               <BaseMetaCommand metaCommandRef="/hdr/Cmd">
+                 <ArgumentAssignmentList>
+                   <ArgumentAssignment argumentName="Op"
+                     argumentValue="1"/>
+                 </ArgumentAssignmentList>
+               </BaseMetaCommand>
+             </MetaCommand>
+           </MetaCommandSet>"#,
+    )
+}
+
+// --- finding things in the model ----------------------------------------
+
+/// Gives a mission's first node.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The node.
+///
+/// # Panics
+///
+/// If the mission has none.
+pub fn first(m: &Mission) -> &Node {
+    m.nodes[0].get(&m.recs)
+}
+
+/// Finds a node of a mission by its name.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `name` - The node's XTCE name.
+///
+/// # Returns
+///
+/// The first node of that name.
+///
+/// # Panics
+///
+/// If there is none.
+pub fn node<'m>(m: &'m Mission, name: &str) -> &'m Node {
+    m.nodes
+        .iter()
+        .map(|n| n.get(&m.recs))
+        .find(|n| n.name == name)
+        .unwrap_or_else(|| panic!("no node {name}"))
+}
+
+/// Gives a field of a mission's first node.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `i` - The field's place among the node's.
+///
+/// # Returns
+///
+/// The field's value.
+///
+/// # Panics
+///
+/// If there is no such field.
+pub fn field(m: &Mission, i: usize) -> &Local {
+    first(m).fields[i].1.get(&m.recs)
+}
+
+/// Gives the type of a field of a mission's first node.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `i` - The field's place among the node's.
+///
+/// # Returns
+///
+/// Its type.
+///
+/// # Panics
+///
+/// If there is no such field.
+pub fn field_vt(m: &Mission, i: usize) -> &Arc<VType> {
+    field(m, i).vt()
+}
+
+/// Gives the type of the last field of a mission's first node.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// Its type.
+///
+/// # Panics
+///
+/// If the node has no fields.
+pub fn last_vt(m: &Mission) -> &Arc<VType> {
+    first(m).fields.last().expect("a field").1.get(&m.recs).vt()
+}
+
+/// Gives the field names of a node: the generated struct's.
+///
+/// # Arguments
+///
+/// * `n` - The node.
+///
+/// # Returns
+///
+/// The names, in order.
+pub fn field_names(n: &Node) -> Vec<&str> {
+    n.fields.iter().map(|(f, _)| f.as_str()).collect()
+}
+
+/// Gives the names of the values of a node's fields, as the document has
+/// them.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `n` - The node.
+///
+/// # Returns
+///
+/// The names, in the fields' order.
+pub fn local_names<'r>(m: &'r Mission, n: &Node) -> Vec<&'r str> {
+    n.fields
+        .iter()
+        .map(|(_, lc)| lc.get(&m.recs).name.as_str())
+        .collect()
+}
+
+/// Gives the values a node fixes, by name.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `n` - The node.
+///
+/// # Returns
+///
+/// Each fixed value's name and value, in the node's order.
+pub fn fixed_values(m: &Mission, n: &Node) -> Vec<(String, Lit)> {
+    n.fixed
+        .0
+        .iter()
+        .map(|(lc, v)| (lc.get(&m.recs).name.clone(), v.clone()))
+        .collect()
+}
+
+/// Gives the text of each of some terms.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `terms` - The terms.
+///
+/// # Returns
+///
+/// Each one as written.
+pub fn texts(m: &Mission, terms: &[Term]) -> Vec<String> {
+    terms.iter().map(|t| t.text(&m.recs)).collect()
+}
+
+/// Gives the name of an item's kind, as the Python class has it.
+///
+/// # Arguments
+///
+/// * `it` - The item.
+///
+/// # Returns
+///
+/// Its kind's name.
+pub fn kind(it: &Item) -> &'static str {
+    match it {
+        Item::Seek(_) => "Seek",
+        Item::Mark(_) => "Mark",
+        Item::Value(_) => "Value",
+        Item::Segment(_) => "Segment",
+        Item::Fixed(_) => "Fixed",
+        Item::Pad(_) => "Pad",
+        Item::Cond(_) => "Cond",
+        Item::Require(_) => "Require",
+        Item::Fill(_) => "Fill",
+        Item::Verify(_) => "Verify",
+        Item::Transform(_) => "Transform",
+        Item::LengthEnd(_) => "LengthEnd",
+        Item::EndSeek(_) => "EndSeek",
+        Item::NextSeek(_) => "NextSeek",
+        Item::TailSeek(_) => "TailSeek",
+        Item::TailPad(_) => "TailPad",
+    }
+}
+
+/// Gives the aggregate encoding of a type.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Its encoding.
+///
+/// # Panics
+///
+/// If it isn't an aggregate.
+pub fn agg(vt: &VType) -> &AggregateEnc {
+    match &vt.enc {
+        Encoding::Aggregate(a) => a,
+        e => panic!("not an aggregate: {e:?}"),
+    }
+}
+
+/// Gives the array encoding of a type.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Its encoding.
+///
+/// # Panics
+///
+/// If it isn't an array.
+pub fn array(vt: &VType) -> &ArrayEnc {
+    match &vt.enc {
+        Encoding::Array(a) => a,
+        e => panic!("not an array: {e:?}"),
+    }
+}
+
+/// Gives a term's comparison.
+///
+/// # Arguments
+///
+/// * `t` - The term.
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The comparison.
+///
+/// # Panics
+///
+/// If it isn't one.
+pub fn criterion<'r>(t: &Term, m: &'r Mission) -> &'r Criterion {
+    match t {
+        Term::Criterion(c) => c.get(&m.recs),
+        _ => panic!("not a comparison"),
+    }
+}
+
+/// Makes an integer literal.
+///
+/// # Arguments
+///
+/// * `v` - Its value.
+///
+/// # Returns
+///
+/// The literal.
+pub fn int(v: i64) -> Lit {
+    Lit::Int(v.into())
+}
+
+/// Container P's entries for a count N, then the array Arr it counts.
+pub const COUNT_THEN_ARRAY: &str = concat!(
+    r#"<ParameterRefEntry parameterRef="N"/>"#,
+    r#"<ArrayParameterRefEntry parameterRef="Arr"/>"#
+);

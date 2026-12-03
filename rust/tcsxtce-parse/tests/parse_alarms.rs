@@ -1,0 +1,518 @@
+//! Tests of alarms: the patterns the parser compiles to automata, the
+//! integer bands it makes of alarm ranges, the alarms it binds to each
+//! packet, and the valid ranges of types. Ported from the Python parser's
+//! `python/tests/compiler/test_alarms.py`.
+
+mod xtce;
+
+use tcsxtce_parse::compile::types::int_band;
+use tcsxtce_parse::model::{
+    AlarmContext, Band, Dfa, Encoding, IntEnc, Num, Order, Term, VType,
+};
+use tcsxtce_parse::regex::compile_pattern;
+use xtce::{compile, compile_with, mission, param_refs, Options};
+
+/// Runs an automaton over a string, as the runtimes do.
+///
+/// # Arguments
+///
+/// * `dfa` - The automaton.
+/// * `s`   - The string.
+///
+/// # Returns
+///
+/// Whether the whole of it matches.
+fn matches(dfa: &Dfa, s: &str) -> bool {
+    let mut q = 0usize;
+    for &b in s.as_bytes() {
+        let lo = dfa.starts[q] as usize;
+        let hi = dfa.starts[q + 1] as usize;
+        let b = i64::from(b);
+        match dfa.trans[lo..hi].iter().find(|t| t.0 <= b && b <= t.1) {
+            Some(t) => q = t.2 as usize,
+            None => return false,
+        }
+    }
+    dfa.accept[q]
+}
+
+/// The patterns of the Python test, each with strings that Python's `re`
+/// (ASCII classes, as Java's are, but for the Greek pattern) matches in
+/// full and strings it doesn't. The strings were drawn from the Python
+/// test's random strings and a few chosen ones, and `re` decided which
+/// match.
+const PATTERNS: &[(&str, &[&str], &[&str])] = &[
+    (
+        "OK",
+        &["OK"],
+        &[
+            "AB1", "aabb", "αa", "aaab", "x", "\nx", "Oα  ", "izαbZ9", "",
+        ],
+    ),
+    (
+        "ERR.*",
+        &["ERR"],
+        &[
+            "1..",
+            "FAULT",
+            "αβω",
+            "ab_9 Z",
+            "ABCDE1",
+            "a  α",
+            "αé\nFzdd",
+            "é",
+            "A0dxLK",
+        ],
+    ),
+    (
+        "[A-Z]{2,4}\\d+",
+        &["ABCD09", "AB1", "FE9", "IA1", "AI9"],
+        &[
+            "FAULT", "aab", "fail", "xéy", "0.9", "Rd1IfAA", "REf ", "x\n", "β",
+        ],
+    ),
+    (
+        "^a+b?$",
+        &["aab", "a", "ab", "aaab", "aa"],
+        &[
+            "aabb", "faults", "abababab", "a\nx", "a b", "ldz", "", "y ω9u",
+            "O9",
+        ],
+    ),
+    (
+        "[^x]*x",
+        &["a\nx", "abx", "x", "lx", "ffx", "EcFx", "αe Zx", "Eax"],
+        &[
+            "a", "abcd", "OK\n", "a\tb", "ABCD09", "eé a", "A \nyy", "αaéx ",
+            "dZ_é",
+        ],
+    ),
+    (
+        "\\w+\\s\\w+",
+        &[
+            "a b", "a\tb", "ab_9 Z", "a\nx", "FlOO eb", "aO ee", "Rdi K1a",
+            "zLi aZA",
+        ],
+        &[
+            "ABCD09", "b", "\né\n", "FaIlEd", "", "Kbβ_", "ceO", "FxIω", "Oc",
+        ],
+    ),
+    (
+        ".é.",
+        &["xéy", "ué ", "ωéa", "Oéz", " é "],
+        &[
+            "abx", "ab_9 Z", "ABCD09", "", "αa", "a", "éωO", "OZi α", "αlK_Lx",
+        ],
+    ),
+    (
+        "[α-ω]+",
+        &["αβω", "ω", "β", "ββ", "α", "ωβ"],
+        &[
+            "abcd", "a", "abcdab", "a\tb", "FAULT", "9OO", "z ", "éfRd", "y_",
+        ],
+    ),
+    (
+        "(ab|cd){1,3}",
+        &["ab", "abcdab", "abcd"],
+        &[
+            "αa", "b", "é", "αβω", "abababab", "α", "9ωZ A", "", "ZRFA.αZ",
+        ],
+    ),
+    (
+        "a*?b",
+        &["ab", "b", "aaab", "aab"],
+        &[
+            "AB1",
+            "αa",
+            "a\nx",
+            "faults",
+            "fail",
+            "é",
+            "",
+            "é R0alf",
+            "é\naO AF",
+        ],
+    ),
+    (
+        "[\\d.]+",
+        &["0.9", "1..", ".", "1", "9", "0", "99", ".."],
+        &[
+            "ERR",
+            "OK\n",
+            "abb\n",
+            "\né\n",
+            "FAULT",
+            "ωaéZadx",
+            "a ",
+            " x0",
+            "AEZ1R",
+        ],
+    ),
+    (
+        "",
+        &[""],
+        &[
+            "a b", "é", "aaab", "fail", "1..", "F ic _", "β_", "xFIdia",
+            " RRIi",
+        ],
+    ),
+    (
+        "(a|b)*abb",
+        &["aabb", "babb", "abb"],
+        &[
+            "aaab", "ABCDE1", "abcd", "a\nx", "é", "bc1", "x 99y ", "ωEcFI9x",
+            "zLKyL",
+        ],
+    ),
+];
+
+/// The Python test's pattern whose `(?i)` starts an alternation, with
+/// strings as in [`PATTERNS`].
+const CASELESS_ALTERNATION: &[(&str, &[&str], &[&str])] = &[(
+    "(?i)fault|fail(ed)?",
+    &["FaIlEd", "FAULT", "fail"],
+    &[
+        "a\tb", "aab", "1..", "xéy", "abcdab", "ezαLu", "A", "lωE1FE", "x1",
+    ],
+)];
+
+/// Checks that patterns compile, and that each matches the strings it
+/// should and no others.
+///
+/// # Arguments
+///
+/// * `patterns` - Each pattern, with strings it matches and strings it
+///                doesn't.
+///
+/// # Panics
+///
+/// If a pattern doesn't compile or matches wrongly.
+fn check_patterns(patterns: &[(&str, &[&str], &[&str])]) {
+    for (p, yes, no) in patterns {
+        let dfa =
+            compile_pattern(p).unwrap_or_else(|e| panic!("pattern {p:?}: {e}"));
+        for s in *yes {
+            assert!(matches(&dfa, s), "pattern {p:?} should match {s:?}");
+        }
+        for s in *no {
+            assert!(!matches(&dfa, s), "pattern {p:?} matches {s:?}");
+        }
+    }
+}
+
+#[test]
+fn patterns_match_as_python_re_does() {
+    check_patterns(PATTERNS);
+}
+
+#[test]
+fn a_caseless_alternation_matches_as_python_re_does() {
+    check_patterns(CASELESS_ALTERNATION);
+}
+
+/// Makes the type of an unsigned 8-bit integer.
+///
+/// # Returns
+///
+/// The type.
+fn u8_type() -> VType {
+    let enc = IntEnc {
+        bits: 8,
+        encoding: "unsigned".into(),
+        order: Order::Be,
+        lsb: false,
+    };
+    VType::new("U8", "U8", "int", Encoding::Int(enc))
+}
+
+/// Gives a bound as a float, whatever kind of number it is.
+///
+/// # Arguments
+///
+/// * `n` - The bound, if there is one.
+///
+/// # Returns
+///
+/// It as a float.
+fn num(n: &Option<Num>) -> Option<f64> {
+    n.as_ref().map(Num::as_f64)
+}
+
+/// Makes a band, as the Python's `Band(level, lo, lo_incl, hi, hi_incl,
+/// inside)` does.
+///
+/// # Arguments
+///
+/// * `level`   - The level.
+/// * `lo`      - The lower bound, if any.
+/// * `lo_incl` - Whether the lower bound is in the range.
+/// * `hi`      - The upper bound, if any.
+/// * `hi_incl` - Whether the upper bound is in the range.
+/// * `inside`  - Whether a value inside raises the level.
+///
+/// # Returns
+///
+/// The band.
+fn band(
+    level: i64,
+    lo: Option<f64>,
+    lo_incl: bool,
+    hi: Option<f64>,
+    hi_incl: bool,
+    inside: bool,
+) -> Band {
+    Band {
+        level,
+        lo: lo.map(Num::Float),
+        lo_incl,
+        hi: hi.map(Num::Float),
+        hi_incl,
+        inside,
+    }
+}
+
+/// Checks that bands are those wanted, comparing their bounds as numbers,
+/// as Python does, whether ints or floats.
+///
+/// # Arguments
+///
+/// * `got`  - The bands.
+/// * `want` - The bands wanted.
+/// * `what` - Which bands they are, for the message.
+///
+/// # Panics
+///
+/// If they differ.
+fn assert_bands(got: &[Band], want: &[Band], what: &str) {
+    let key = |b: &Band| {
+        (
+            b.level,
+            num(&b.lo),
+            b.lo_incl,
+            num(&b.hi),
+            b.hi_incl,
+            b.inside,
+        )
+    };
+    let got: Vec<_> = got.iter().map(key).collect();
+    let want: Vec<_> = want.iter().map(key).collect();
+    assert_eq!(got, want, "{what}");
+}
+
+#[test]
+fn int_band_bounds() {
+    let bounds = |lo: Option<f64>, lo_incl, hi: Option<f64>, hi_incl| {
+        let b = int_band(&band(2, lo, lo_incl, hi, hi_incl, false), &u8_type());
+        (num(&b.lo), num(&b.hi))
+    };
+    assert_eq!(
+        bounds(Some(9.5), true, Some(20.0), false),
+        (Some(10.0), Some(19.0))
+    );
+    assert_eq!(
+        bounds(Some(10.0), false, Some(20.5), true),
+        (Some(11.0), Some(20.0))
+    );
+    // At or beyond the type's limits, a bound is no bound.
+    assert_eq!(bounds(Some(-3.0), true, Some(255.0), true), (None, None));
+    assert_eq!(bounds(None, true, Some(1e9), true), (None, None));
+    // Empty ranges, inside the type or out of it.
+    assert_eq!(
+        bounds(Some(5.5), true, Some(5.7), true),
+        (Some(1.0), Some(0.0))
+    );
+    assert_eq!(
+        bounds(Some(300.0), true, None, true),
+        (Some(1.0), Some(0.0))
+    );
+    assert_eq!(
+        bounds(Some(f64::NEG_INFINITY), true, Some(f64::INFINITY), true),
+        (None, None)
+    );
+}
+
+/// Builds telemetry for alarm tests: a U8 parameter A whose type has
+/// `alarm`, U8 B, and a packet P of `entries`.
+///
+/// # Arguments
+///
+/// * `alarm`   - The XML that follows the encoding in A's type: its alarms.
+/// * `entries` - The names of the parameters in P, separated by spaces.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn alarm_mission(alarm: &str, entries: &str) -> String {
+    let refs = param_refs(entries.split_whitespace());
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="AT" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/>{alarm}</IntegerParameterType>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="A" parameterTypeRef="AT"/>
+          <Parameter name="B" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>{refs}</EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// A warning range of 10 to 20.
+const RANGES: &str = r#"<DefaultAlarm><StaticAlarmRanges>
+    <WarningRange minInclusive="10" maxInclusive="20"/>
+    </StaticAlarmRanges></DefaultAlarm>"#;
+
+/// A watch range to 5 when B is 1.
+const CONTEXT: &str = r#"<ContextAlarmList><ContextAlarm><StaticAlarmRanges>
+    <WatchRange maxInclusive="5"/></StaticAlarmRanges>
+    <ContextMatch><Comparison parameterRef="B" value="1"/></ContextMatch>
+    </ContextAlarm></ContextAlarmList>"#;
+
+#[test]
+fn alarms_are_bound() {
+    let text = alarm_mission(&format!("{RANGES}{CONTEXT}"), "B A");
+    let m = compile(&text);
+    let n = m.nodes[0].get(&m.recs);
+    assert_eq!(n.alarms.len(), 1);
+    let (name, lc, a) = &n.alarms[0];
+    assert_eq!((name.as_str(), lc.get(&m.recs).name.as_str()), ("a", "A"));
+    // An inclusive bound is in alarm, as the Element Description's
+    // example (4.3.2.3.7.2.1) has it: the normal values are 11 to 19.
+    let d = a.default.as_ref().expect("a default alarm");
+    assert_bands(
+        &d.bands,
+        &[band(2, Some(11.0), true, Some(19.0), true, false)],
+        "default",
+    );
+    assert_eq!(a.contexts.len(), 1);
+    let (ctx, cd) = &a.contexts[0];
+    let AlarmContext::Bound(terms) = ctx else {
+        panic!("context not bound: {ctx:?}");
+    };
+    let Term::Criterion(c) = &terms[0] else {
+        panic!("not a comparison: {:?}", terms[0]);
+    };
+    assert_eq!(c.get(&m.recs).text, "/Sat/B == 1");
+    assert_bands(
+        &cd.bands,
+        &[band(1, None, true, Some(4.0), true, false)],
+        "context",
+    );
+    // As Yamcs reads it, an inclusive bound is normal.
+    let opts = Options::resolving("alarm-bounds:yamcs");
+    let m = compile_with(&[&text], &opts);
+    let n = m.nodes[0].get(&m.recs);
+    let (_, _, a) = &n.alarms[0];
+    assert_bands(
+        &a.default.as_ref().expect("a default alarm").bands,
+        &[band(2, Some(10.0), true, Some(20.0), true, false)],
+        "yamcs default",
+    );
+    assert_bands(
+        &a.contexts[0].1.bands,
+        &[band(1, None, true, Some(5.0), true, false)],
+        "yamcs context",
+    );
+}
+
+#[test]
+fn change_alarms_are_monitored() {
+    let change = r#"<DefaultAlarm minViolations="3"><ChangeAlarmRanges
+        changeBasis="percentageChange" spanOfInterestInSamples="4">
+        <WarningRange maxInclusive="3"/></ChangeAlarmRanges>
+        </DefaultAlarm>"#;
+    let m = compile(&alarm_mission(change, "A A"));
+    assert_eq!(m.monitored, vec![("/Sat/A".into(), "a".into(), 4)]);
+    let n = m.nodes[0].get(&m.recs);
+    assert_eq!(n.alarms.len(), 2);
+    let (a1, a2) = (&n.alarms[0].2, &n.alarms[1].2);
+    let d = a1.default.as_ref().expect("a default alarm");
+    let c = d.change.as_ref().expect("change ranges");
+    assert_eq!((c.per_second, c.percent, c.samples), (true, true, 4));
+    assert_eq!(d.min_violations, 3);
+    assert!(a1.stateful() && a2.stateful());
+    // Stateless alarms need no state.
+    assert!(compile(&alarm_mission(RANGES, "A")).monitored.is_empty());
+}
+
+#[test]
+fn alarms_that_cannot_be_evaluated_are_noted() {
+    // The context's B isn't in the packet; a span in seconds needs times
+    // the packets don't give.
+    let change = r#"<DefaultAlarm><ChangeAlarmRanges
+        spanOfInterestInSeconds="10"><WarningRange maxInclusive="3"/>
+        </ChangeAlarmRanges></DefaultAlarm>"#;
+    let context = format!("{RANGES}{CONTEXT}");
+    let cases = [
+        (
+            context.as_str(),
+            "criterion on /Sat/B, which is not decoded before it",
+        ),
+        (change, "ChangeAlarmRanges"),
+    ];
+    for (alarm, why) in cases {
+        let m = compile(&alarm_mission(alarm, "A"));
+        let n = m.nodes[0].get(&m.recs);
+        assert!(n.alarms.is_empty(), "{why}: {:?}", n.alarms);
+        assert_eq!(n.alarm_notes.len(), 1, "{why}");
+        assert!(
+            n.alarm_notes[0].contains(why),
+            "{:?} does not say {why:?}",
+            n.alarm_notes[0]
+        );
+    }
+}
+
+#[test]
+fn valid_ranges_are_bands() {
+    let m = compile(&mission(
+        r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="I" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/>
+          <ValidRange minInclusive="2" maxInclusive="300"/>
+          </IntegerParameterType>
+          <FloatParameterType name="F">
+          <FloatDataEncoding sizeInBits="32"/>
+          <ValidRange minExclusive="-1.5" maxInclusive="2.5"/>
+          </FloatParameterType>
+        </ParameterTypeSet>
+        <ParameterSet><Parameter name="A" parameterTypeRef="I"/>
+          <Parameter name="B" parameterTypeRef="F"/></ParameterSet>
+        <ContainerSet><SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/></EntryList>
+        </SequenceContainer></ContainerSet>"#,
+        "",
+    ));
+    let n = m.nodes[0].get(&m.recs);
+    assert_eq!(n.fields.len(), 2);
+    let vtype = |i: usize| {
+        n.fields[i]
+            .1
+            .get(&m.recs)
+            .vtype
+            .clone()
+            .expect("a field's type")
+    };
+    // 300 is beyond what the field holds, so the top is no bound.
+    assert_bands(
+        &vtype(0).valid,
+        &[band(0, Some(2.0), true, None, true, true)],
+        "A",
+    );
+    assert_bands(
+        &vtype(1).valid,
+        &[band(0, Some(-1.5), false, Some(2.5), true, true)],
+        "B",
+    );
+}

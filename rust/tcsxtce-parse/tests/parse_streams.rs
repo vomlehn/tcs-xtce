@@ -1,0 +1,272 @@
+//! Tests of the streams the parser takes from a StreamSet: what it makes
+//! of their sync strategies, and how they feed one another. Ported from
+//! the Python parser's `python/tests/compiler/test_streams.py`.
+
+mod xtce;
+
+use tcsxtce_parse::model::{stream_functions, Mission, Stream};
+use xtce::{assert_loop, compile, compile_with, mission, Options};
+
+/// Builds telemetry with a container F and a StreamSet.
+///
+/// # Arguments
+///
+/// * `stream` - The XML inside the StreamSet.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn stream_mission(stream: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet><SequenceContainer name="F"><EntryList>
+          <ParameterRefEntry parameterRef="A"/></EntryList>
+        </SequenceContainer></ContainerSet>
+        <StreamSet>{stream}</StreamSet>"#
+        ),
+        "",
+    )
+}
+
+/// Builds a FixedFrameStream S carrying container F.
+///
+/// # Arguments
+///
+/// * `pattern`    - The SyncPattern element's attributes.
+/// * `extra`      - XML to put in the SyncStrategy before the SyncPattern.
+/// * `attrs`      - More attributes of the FixedFrameStream.
+/// * `frame_bits` - The frame length in bits.
+///
+/// # Returns
+///
+/// The FixedFrameStream's XML.
+fn fixed(pattern: &str, extra: &str, attrs: &str, frame_bits: i64) -> String {
+    format!(
+        r#"<FixedFrameStream name="S" frameLengthInBits="{frame_bits}"
+        {attrs}>
+        <ContainerRef containerRef="F"/>
+        <SyncStrategy>{extra}<SyncPattern {pattern}/></SyncStrategy>
+        </FixedFrameStream>"#
+    )
+}
+
+/// Gives a mission's only stream.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The stream.
+///
+/// # Panics
+///
+/// If the mission has more or fewer streams than one.
+fn only(m: &Mission) -> &Stream {
+    assert_eq!(m.streams.len(), 1);
+    m.streams[0].get(&m.recs)
+}
+
+#[test]
+fn a_fixed_frame_stream() {
+    let m = compile(&stream_mission(&fixed(
+        concat!(
+            r#"pattern="FF1ACFFC1D" patternLengthInBits="32" "#,
+            r#"mask="F0F0" maskLengthInBits="12""#,
+        ),
+        r#"<AutoInvert badFramesToAutoInvert="2"/>"#,
+        r#"syncApertureInBits="2" pcmType="NRZS" inverted="true""#,
+        64,
+    )));
+    let st = only(&m);
+    assert_eq!(
+        (st.ident.as_str(), st.container.as_str(), st.fixed),
+        ("SStream", "/Sat/F", true)
+    );
+    // Truncated from the left: the pattern to 32 bits, the mask to 12, and
+    // the bits the mask doesn't reach are compared.
+    assert_eq!(
+        (format!("{:X}", st.pattern), format!("{:X}", st.mask)),
+        ("1ACFFC1D".to_owned(), "FFFFF0F0".to_owned())
+    );
+    assert_eq!(
+        (st.aperture, st.invert_after, st.pcm.as_str(), st.inverted),
+        (2, 128, "NRZS", true)
+    );
+    assert_eq!((st.verify, st.check), (4, 1));
+}
+
+#[test]
+fn a_variable_frame_stream() {
+    let m = compile(&stream_mission(concat!(
+        r#"<VariableFrameStream name="V">"#,
+        r#"<ContainerRef containerRef="F"/>"#,
+        r#"<SyncStrategy><Flag flagSizeInBits="7" "#,
+        r#"flagBitType="zeros"/></SyncStrategy>"#,
+        r#"</VariableFrameStream>"#,
+    )));
+    let st = only(&m);
+    assert_eq!(
+        (st.fixed, st.flag_bits, st.flag_ones, st.max_bits),
+        (false, 7, false, 8)
+    );
+}
+
+#[test]
+fn a_stream_of_a_service() {
+    let text = stream_mission(concat!(
+        r#"<VariableFrameStream name="V"><ServiceRef "#,
+        r#"serviceRef="Svc"/><SyncStrategy><Flag/>"#,
+        r#"</SyncStrategy></VariableFrameStream>"#,
+    ))
+    .replace(
+        "</TelemetryMetaData>",
+        concat!(
+            "</TelemetryMetaData>",
+            r#"<ServiceSet><Service name="Svc"><ContainerRefSet>"#,
+            r#"<ContainerRef containerRef="F"/></ContainerRefSet>"#,
+            r#"</Service></ServiceSet>"#,
+        ),
+    );
+    let m = compile(&text);
+    let st = only(&m);
+    assert_eq!(
+        (st.container.as_str(), st.service.clone(), st.max_bits),
+        ("/Sat/Svc", vec!["/Sat/F".to_owned()], 8)
+    );
+}
+
+#[test]
+fn biphase_and_long_patterns() {
+    for pcm in ["BiPhaseL", "BiPhaseM", "BiPhaseS"] {
+        let m = compile(&stream_mission(&fixed(
+            r#"pattern="FAF320034ACFFC1D5A5A" patternLengthInBits="80""#,
+            "",
+            &format!(r#"pcmType="{pcm}""#),
+            160,
+        )));
+        let st = m.streams[0].get(&m.recs);
+        assert_eq!((st.pcm.as_str(), st.pattern_bits), (pcm, 80), "{pcm}");
+        assert_eq!(
+            format!("{:X}", st.pattern),
+            "FAF320034ACFFC1D5A5A",
+            "{pcm}"
+        );
+    }
+}
+
+#[test]
+fn a_wide_aperture() {
+    let m = compile(&stream_mission(&fixed(
+        r#"pattern="1ACF" patternLengthInBits="16""#,
+        "",
+        r#"syncApertureInBits="100""#,
+        64,
+    )));
+    assert_eq!(m.streams[0].get(&m.recs).aperture, 100);
+}
+
+#[test]
+fn streams_feed_one_another() {
+    let custom = concat!(
+        r#"<CustomStream name="C" encodedStreamRef="C" "#,
+        r#"decodedStreamRef="S"><EncodingAlgorithm name="E"/>"#,
+        r#"<DecodingAlgorithm name="D"/></CustomStream>"#,
+    );
+    let nested = concat!(
+        r#"<VariableFrameStream name="V"><ContainerRef "#,
+        r#"containerRef="F"/><StreamRef streamRef="S"/><SyncStrategy>"#,
+        r#"<Flag/></SyncStrategy></VariableFrameStream>"#,
+    );
+    let inverted = fixed(
+        r#"pattern="1ACF" patternLengthInBits="16""#,
+        r#"<AutoInvert><InvertAlgorithm name="I"/></AutoInvert>"#,
+        "",
+        64,
+    );
+    let m = compile(&stream_mission(&format!("{nested}{inverted}{custom}")));
+    // Each after the streams that feed it.
+    assert_eq!(m.streams.len(), 3);
+    let (ch, sh, vh) = (m.streams[0], m.streams[1], m.streams[2]);
+    let (c, s, v) = (ch.get(&m.recs), sh.get(&m.recs), vh.get(&m.recs));
+    assert_eq!(
+        (c.key.as_str(), c.custom, c.decoder.as_str(), c.feeder),
+        ("/Sat/C", true, "D", None)
+    );
+    assert_eq!((s.feeder, s.inverter.as_str()), (Some(ch), "I"));
+    assert_eq!(v.feeder, Some(sh));
+    let functions: Vec<(&str, String)> = stream_functions(&vh, &m.recs)
+        .expect("no loop")
+        .into_iter()
+        .map(|(k, x)| (k, x.get(&m.recs).key.clone()))
+        .collect();
+    assert_eq!(
+        functions,
+        [
+            ("decode", "/Sat/C".to_owned()),
+            ("invert", "/Sat/S".to_owned())
+        ]
+    );
+}
+
+#[test]
+fn streams_in_a_loop_are_refused() {
+    let custom = concat!(
+        r#"<CustomStream name="C" encodedStreamRef="C" "#,
+        r#"decodedStreamRef="C"><EncodingAlgorithm name="E"/>"#,
+        r#"<DecodingAlgorithm name="D"/></CustomStream>"#,
+    );
+    let looped = concat!(
+        r#"<VariableFrameStream name="V"><ContainerRef "#,
+        r#"containerRef="F"/><StreamRef streamRef="W"/><SyncStrategy>"#,
+        r#"<Flag/></SyncStrategy></VariableFrameStream>"#,
+        r#"<VariableFrameStream name="W"><ContainerRef "#,
+        r#"containerRef="F"/><StreamRef streamRef="V"/><SyncStrategy>"#,
+        r#"<Flag/></SyncStrategy></VariableFrameStream>"#,
+    );
+    let cases = [
+        (custom, "stream /Sat/C: decodes into itself, a loop"),
+        (
+            looped,
+            "streams feed one another in a loop: /Sat/V <- /Sat/W <- \
+             /Sat/V",
+        ),
+    ];
+    for (stream, why) in cases {
+        assert_loop(&stream_mission(stream), why);
+    }
+}
+
+#[test]
+fn unsupported_streams_are_skipped() {
+    let cases = [(
+        fixed(
+            concat!(
+                r#"pattern="1ACF" patternLengthInBits="16" "#,
+                r#"bitLocationFromStartOfContainer="50""#,
+            ),
+            "",
+            "",
+            64,
+        ),
+        "a sync pattern outside the frame",
+    )];
+    let opts = Options::skipping();
+    for (stream, why) in cases {
+        let m = compile_with(&[&stream_mission(&stream)], &opts);
+        assert!(m.streams.is_empty(), "{why}");
+        assert!(
+            m.skipped[0].contains(why),
+            "{:?} does not say {why:?}",
+            m.skipped[0]
+        );
+    }
+}

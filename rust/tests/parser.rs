@@ -5,98 +5,20 @@
 //! than how the Python does it.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
+#[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
+mod xtce;
+
+mod support;
+
+use support::{assert_compiles, demo, have_cc, run_python};
 use tcs_xtce::cli::run;
 use tcs_xtce::emit::c;
 use tcs_xtce::emit::python;
 use tcs_xtce::emit::rust::emit;
 use tcs_xtce::report::{report, rows, Row};
-use tcsxtce_parse::compile::compile_documents;
 use tcsxtce_parse::model::Mission;
-use tcsxtce_parse::resolve::Resolutions;
-use tcsxtce_parse::Document;
-
-/// The namespace of XTCE 1.3.
-const NS: &str = "http://www.omg.org/spec/XTCE/20250214";
-
-/// Gives the demo mission's path.
-///
-/// # Returns
-///
-/// `tests/mission/demo.xtce`, at the top of the repository.
-fn demo() -> String {
-    let top = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    top.join("tests/mission/demo.xtce")
-        .to_string_lossy()
-        .into_owned()
-}
-
-/// Makes a document whose root SpaceSystem is `name`.
-///
-/// # Arguments
-///
-/// * `name` - The root SpaceSystem's name.
-/// * `tm`   - What its TelemetryMetaData holds; nothing for none.
-/// * `tc`   - What its CommandMetaData holds; nothing for none.
-///
-/// # Returns
-///
-/// The document's XML.
-fn space(name: &str, tm: &str, tc: &str) -> String {
-    let tm = if tm.is_empty() {
-        String::new()
-    } else {
-        format!("<TelemetryMetaData>{tm}</TelemetryMetaData>")
-    };
-    let tc = if tc.is_empty() {
-        String::new()
-    } else {
-        format!("<CommandMetaData>{tc}</CommandMetaData>")
-    };
-    format!(r#"<SpaceSystem xmlns="{NS}" name="{name}">{tm}{tc}</SpaceSystem>"#)
-}
-
-/// Builds a MetaCommand with its arguments and command container entries.
-///
-/// # Arguments
-///
-/// * `name`    - The MetaCommand's name; its container is `name` + `C`.
-/// * `args`    - The XML inside its ArgumentList; nothing for no list.
-/// * `entries` - The XML of its container's entries.
-///
-/// # Returns
-///
-/// The MetaCommand's XML.
-fn command(name: &str, args: &str, entries: &str) -> String {
-    let args = if args.is_empty() {
-        String::new()
-    } else {
-        format!("<ArgumentList>{args}</ArgumentList>")
-    };
-    format!(
-        r#"<MetaCommand name="{name}">{args}<CommandContainer name="{name}C">"#
-    ) + &format!("<EntryList>{entries}</EntryList></CommandContainer>")
-        + "</MetaCommand>"
-}
-
-/// Compiles a mission from the text of its documents.
-///
-/// # Arguments
-///
-/// * `texts` - The documents.
-///
-/// # Returns
-///
-/// The mission.
-fn compile(texts: &[&str]) -> Mission {
-    let docs: Vec<Document> = texts
-        .iter()
-        .map(|t| Document::from_bytes(t.as_bytes()).unwrap())
-        .collect();
-    let roots = docs.iter().map(|d| &d.root).collect();
-    compile_documents(roots, false, None, Resolutions::default()).unwrap()
-}
+use xtce::{command, compile, space, NS};
 
 /// Runs the command line.
 ///
@@ -576,7 +498,7 @@ fn report_mission() -> Mission {
             r#"<ArgumentRefEntry argumentRef="A"/>"#
         )
     );
-    compile(&[&space("Sat", tm, &tc)])
+    compile(&space("Sat", tm, &tc))
 }
 
 /// Makes the size report's rows for one of a mission's packets.
@@ -709,7 +631,7 @@ fn no_entries() -> String {
 
 #[test]
 fn rust_refuses_a_narrow_usize() {
-    let code = emit(&compile(&[&huge()]), "test.xtce", true);
+    let code = emit(&compile(&huge()), "test.xtce", true);
     assert!(code.contains(
         "const _: () = assert!(536870915u64 <= usize::MAX as u64 / 8, \
          \"/Sat/Big is too large for this usize\");"
@@ -718,60 +640,11 @@ fn rust_refuses_a_narrow_usize() {
 
 #[test]
 fn small_packets_have_no_check() {
-    let code = emit(&compile(&[&no_entries()]), "test.xtce", true);
+    let code = emit(&compile(&no_entries()), "test.xtce", true);
     assert!(!code.contains("usize::MAX as u64 / 8"));
     // A packet without entries reads and writes nothing.
     assert!(code.contains("let _ = data;"));
     assert!(code.contains("let _ = w;"));
-}
-
-/// Says whether a C compiler is at hand, for the tests that compile the
-/// generated header.
-///
-/// # Returns
-///
-/// Whether `cc` runs.
-fn have_cc() -> bool {
-    std::process::Command::new("cc")
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
-}
-
-/// Checks that a generated header compiles without warnings.
-///
-/// # Arguments
-///
-/// * `code`  - The header.
-/// * `langs` - The languages to compile it as: `c`, `c++` or both.
-///
-/// # Panics
-///
-/// If the compiler fails or warns, with what it said.
-fn assert_compiles(code: &str, langs: &[&str]) {
-    let d = tempfile::tempdir().unwrap();
-    let header = d.path().join("sat.h");
-    std::fs::write(&header, code).unwrap();
-    let top = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let include = format!("-I{}", top.join("cpp/include").display());
-    for lang in langs {
-        let (cc, std) = if *lang == "c" {
-            ("cc", "-std=c11")
-        } else {
-            ("c++", "-std=c++20")
-        };
-        let out = std::process::Command::new(cc)
-            .args(["-x", lang, std, "-Wall", "-Wextra", "-Werror"])
-            .args(["-fsyntax-only", &include])
-            .arg(&header)
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "{lang}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-    }
 }
 
 #[test]
@@ -779,13 +652,13 @@ fn c_compiles_without_warnings() {
     if !have_cc() {
         return;
     }
-    let code = c::emit(&compile(&[&no_entries()]), "test.xtce", None).unwrap();
+    let code = c::emit(&compile(&no_entries()), "test.xtce", None).unwrap();
     assert_compiles(&code, &["c", "c++"]);
 }
 
 #[test]
 fn c_refuses_a_narrow_size_t() {
-    let code = c::emit(&compile(&[&huge()]), "test.xtce", None).unwrap();
+    let code = c::emit(&compile(&huge()), "test.xtce", None).unwrap();
     assert!(code.contains(
         "#if SIZE_MAX / 8 < sat_Big_MAX_BYTES\n\
          #error \"/Sat/Big is too large for this size_t\"\n\
@@ -798,13 +671,13 @@ fn c_compiles_with_a_wide_size_t() {
     if !have_cc() {
         return;
     }
-    let code = c::emit(&compile(&[&huge()]), "test.xtce", None).unwrap();
+    let code = c::emit(&compile(&huge()), "test.xtce", None).unwrap();
     assert_compiles(&code, &["c"]);
 }
 
 #[test]
 fn small_c_packets_have_no_check() {
-    let code = c::emit(&compile(&[&no_entries()]), "test.xtce", None).unwrap();
+    let code = c::emit(&compile(&no_entries()), "test.xtce", None).unwrap();
     assert!(!code.contains("SIZE_MAX / 8"));
 }
 
@@ -840,56 +713,17 @@ fn c_storage() {
             <ArrayParameterRefEntry parameterRef="Arr"/>
           </EntryList></SequenceContainer>
         </ContainerSet>"#;
-    let m = compile(&[&space("Sat", tm, "")]);
+    let m = compile(&space("Sat", tm, ""));
     let header = c::emit(&m, "t.xtce", None).unwrap();
     assert!(header.contains("typedef struct sat_uint16_list5 {"));
     assert!(header.contains("uint16_t data[5];"));
-}
-
-/// Runs Python on a generated module, with the repository's `tcsxtce`
-/// runtime on its path.
-///
-/// # Arguments
-///
-/// * `code`   - The module's source, imported as `sat`.
-/// * `script` - The Python to run after the module is written.
-///
-/// # Returns
-///
-/// What the script printed, or `None` if there is no `python3` to run it.
-///
-/// # Panics
-///
-/// If the script fails.
-fn run_python(code: &str, script: &str) -> Option<String> {
-    let d = tempfile::tempdir().unwrap();
-    std::fs::write(d.path().join("sat.py"), code).unwrap();
-    let top = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let path = format!(
-        "import sys; sys.path[:0] = [{:?}, {:?}]\n",
-        top.join("python").to_string_lossy(),
-        d.path().to_string_lossy()
-    );
-    let out = match Command::new("python3")
-        .args(["-I", "-c", &(path + script)])
-        .output()
-    {
-        Ok(o) => o,
-        Err(_) => {
-            eprintln!("no python3: not run");
-            return None;
-        }
-    };
-    let err = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "{err}");
-    Some(String::from_utf8(out.stdout).unwrap())
 }
 
 #[test]
 fn python_compiles() {
     // A meta-command with arguments but no command container once left
     // an empty Python function body.
-    let code = python::emit(&compile(&[&no_entries()]), "test.xtce").unwrap();
+    let code = python::emit(&compile(&no_entries()), "test.xtce").unwrap();
     assert!(code.contains("def encode_into(self, w: pk.BitWriter) -> None:"));
     run_python(
         &code,
@@ -913,7 +747,7 @@ fn a_yamcs_initial_value_is_the_default() {
         )
         + "</MetaCommandSet>";
     let code =
-        python::emit(&compile(&[&space("Sat", "", &tc)]), "sat.xtce").unwrap();
+        python::emit(&compile(&space("Sat", "", &tc)), "sat.xtce").unwrap();
     assert!(code.contains("ackflags: int = 7"), "{code}");
     if let Some(out) =
         run_python(&code, "import sat; print(sat.PusTc().ackflags)")

@@ -1,0 +1,866 @@
+//! Tests of how the parser compiles types, and of the bad documents it
+//! refuses as unsupported, or as a loop, rather than crashing. Ported from
+//! the `TypeTests` and `ErrorTests` of the Python parser's
+//! `python/tests/compiler/test_compile.py`.
+
+mod xtce;
+
+use tcsxtce_parse::compile::criteria::literal;
+use tcsxtce_parse::compile::{Compiler, TypeTable};
+use tcsxtce_parse::model::{Int, Item, Lit};
+use tcsxtce_parse::Document;
+use xtce::{
+    assert_loop, command, compile, compile_skipping, mission, node,
+    unsupported, U8_ARG,
+};
+
+/// Checks that a document is refused as unsupported, saying something.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+/// * `want` - What the error must say, in part.
+/// * `case` - The case, for the message if it fails.
+///
+/// # Panics
+///
+/// If the document compiles, or the error says something else.
+fn refused(text: &str, want: &str, case: &str) {
+    let got = unsupported(text);
+    assert!(got.contains(want), "{case}: {got:?} does not say {want:?}");
+}
+
+/// Builds a mission whose container P holds a parameter X of a type.
+///
+/// # Arguments
+///
+/// * `types` - The XML of the parameter types, among them X's.
+/// * `xtype` - The name of X's type.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn one_param(types: &str, xtype: &str) -> String {
+    mission(
+        &format!(
+            r#"
+            <ParameterTypeSet>{types}</ParameterTypeSet>
+            <ParameterSet><Parameter name="X" parameterTypeRef="{xtype}"/>
+            </ParameterSet>
+            <ContainerSet><SequenceContainer name="P"><EntryList>
+              <ParameterRefEntry parameterRef="X"/>
+            </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn parameter_and_argument_types_with_one_name_stay_apart() {
+    let text = mission(
+        r#"
+            <ParameterTypeSet>
+              <IntegerParameterType name="ModeType" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/>
+              </IntegerParameterType>
+            </ParameterTypeSet>
+            <ParameterSet><Parameter name="Mode" parameterTypeRef="ModeType"/>
+            </ParameterSet>
+            <ContainerSet>
+              <SequenceContainer name="Status">
+                <EntryList><ParameterRefEntry parameterRef="Mode"/></EntryList>
+              </SequenceContainer>
+            </ContainerSet>"#,
+        &(r#"
+            <ArgumentTypeSet>
+              <IntegerArgumentType name="ModeType">
+                <IntegerDataEncoding sizeInBits="16"
+                  encoding="twosComplement"/>
+              </IntegerArgumentType>
+            </ArgumentTypeSet>
+            <MetaCommandSet>"#
+            .to_string()
+            + &command(
+                "SetMode",
+                r#"<Argument name="Mode" argumentTypeRef="ModeType"/>"#,
+                r#"<ArgumentRefEntry argumentRef="Mode"/>"#,
+            )
+            + "</MetaCommandSet>"),
+    );
+    let m = compile(&text);
+    let param = node(&m, "Status").fields[0].1.get(&m.recs).vt();
+    let arg = node(&m, "SetMode").fields[0].1.get(&m.recs).vt();
+    assert_eq!((param.enc.bits(), param.signed()), (8, false));
+    assert_eq!((arg.enc.bits(), arg.signed()), (16, true));
+    assert_eq!(node(&m, "SetMode").max_bytes, 2);
+}
+
+#[test]
+fn two_minimums_or_maximums_are_refused() {
+    // XTCE: "It would not make sense to set two mins or maxes."
+    let float_type = |inner: &str| {
+        one_param(
+            &format!(
+                r#"<FloatParameterType name="F">
+                  <FloatDataEncoding sizeInBits="32"/>{inner}
+                </FloatParameterType>"#
+            ),
+            "F",
+        )
+    };
+    for (inner, why) in [
+        (
+            r#"<ValidRange minInclusive="10" minExclusive="12"/>"#,
+            "type /Sat/F: its ValidRange has both minInclusive and \
+             minExclusive",
+        ),
+        (
+            r#"<DefaultAlarm><StaticAlarmRanges><WarningRange
+                 maxInclusive="5" maxExclusive="6"/></StaticAlarmRanges>
+               </DefaultAlarm>"#,
+            "the WarningRange of its DefaultAlarm's StaticAlarmRanges has \
+             both maxInclusive and maxExclusive",
+        ),
+        (
+            r#"<DefaultAlarm><AlarmMultiRanges><Range minInclusive="1"
+                 minExclusive="2" level="watch"/></AlarmMultiRanges>
+               </DefaultAlarm>"#,
+            "range 1 of its DefaultAlarm's AlarmMultiRanges",
+        ),
+    ] {
+        refused(&float_type(inner), why, why);
+    }
+    // One of each is fine.
+    compile(&float_type(
+        r#"<ValidRange minExclusive="10" maxInclusive="12"/>"#,
+    ));
+}
+
+/// Builds a SequenceContainer.
+///
+/// # Arguments
+///
+/// * `name`    - The container's name.
+/// * `entries` - The XML of its entries.
+/// * `base`    - The name of the container it extends; nothing for none.
+///
+/// # Returns
+///
+/// The container's XML.
+fn container(name: &str, entries: &str, base: &str) -> String {
+    let base = if base.is_empty() {
+        String::new()
+    } else {
+        format!(r#"<BaseContainer containerRef="{base}"/>"#)
+    };
+    format!(r#"<SequenceContainer name="{name}"><EntryList>{entries}"#)
+        + &format!("</EntryList>{base}</SequenceContainer>")
+}
+
+#[test]
+fn container_loops() {
+    let tm = |containers: &str| {
+        mission(&format!("<ContainerSet>{containers}</ContainerSet>"), "")
+    };
+    assert_loop(
+        &tm(&container(
+            "P",
+            r#"<ContainerRefEntry containerRef="P"/>"#,
+            "",
+        )),
+        "container includes itself, a loop",
+    );
+    assert_loop(
+        &tm(&(container("P", "", "Q") + &container("Q", "", "P"))),
+        "container inheritance loop through",
+    );
+}
+
+#[test]
+fn meta_command_inheritance_loop() {
+    let text = mission(
+        "",
+        &(U8_ARG.to_string()
+            + "<MetaCommandSet>"
+            + &xtce::command_with(
+                "A",
+                r#"<Argument name="X" argumentTypeRef="U8"/>"#,
+                r#"<ArgumentRefEntry argumentRef="X"/>"#,
+                "B",
+                true,
+            )
+            + &xtce::command_with("B", "", "", "A", true)
+            + "</MetaCommandSet>"),
+    );
+    assert_loop(&text, "meta-command inheritance loop through");
+}
+
+/// Builds a mission with a command Ping of one FixedValueEntry.
+///
+/// # Arguments
+///
+/// * `value` - The entry's binaryValue.
+/// * `bits`  - Its sizeInBits.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn ping(value: &str, bits: i64) -> String {
+    mission(
+        "",
+        &("<MetaCommandSet>".to_string()
+            + &command(
+                "Ping",
+                "",
+                &(format!(r#"<FixedValueEntry binaryValue="{value}" "#)
+                    + &format!(r#"sizeInBits="{bits}"/>"#)),
+            )
+            + "</MetaCommandSet>"),
+    )
+}
+
+#[test]
+fn malformed_fixed_value() {
+    for value in ["0xZZ", "0x10", "1_0", "zz"] {
+        let text = ping(value, 8);
+        refused(&text, "is not hexBinary", value);
+        assert!(compile_skipping(&text).nodes.is_empty(), "{value}");
+    }
+}
+
+#[test]
+fn fixed_values() {
+    // XTCE: "If the value is larger, the most significant unnecessary
+    // bits are dropped."
+    for (value, bits, expect) in [
+        ("A5", 8, 0xA5),
+        ("3", 2, 3),
+        ("", 4, 0),
+        ("0102", 16, 0x102),
+        ("A5", 4, 5),
+        ("FF", 3, 7),
+        ("5A", 7, 0x5A),
+        ("1234", 12, 0x234),
+    ] {
+        let m = compile(&ping(value, bits));
+        let Item::Fixed(fixed) = &m.nodes[0].get(&m.recs).items[0] else {
+            panic!("{value}: not a Fixed");
+        };
+        assert_eq!(
+            (fixed.bits, fixed.value.clone()),
+            (bits, Int::from(expect)),
+            "{value}"
+        );
+    }
+}
+
+#[test]
+fn malformed_termination_char() {
+    let text = mission(
+        r#"
+            <ParameterTypeSet>
+              <StringParameterType name="S">
+                <StringDataEncoding>
+                  <Variable maxSizeInBits="64">
+                  <TerminationChar>GG</TerminationChar></Variable>
+                </StringDataEncoding>
+              </StringParameterType>
+            </ParameterTypeSet>
+            <ParameterSet><Parameter name="Name" parameterTypeRef="S"/>
+            </ParameterSet>
+            <ContainerSet>
+              <SequenceContainer name="Status">
+                <EntryList><ParameterRefEntry parameterRef="Name"/></EntryList>
+              </SequenceContainer>
+            </ContainerSet>"#,
+        "",
+    );
+    refused(&text, "is not hexBinary", "GG");
+}
+
+#[test]
+fn reports_root_causes() {
+    let derived: String = (0..3)
+        .map(|i| {
+            format!(
+                r#"<SequenceContainer name="D{i}">
+                  <EntryList/>
+                  <BaseContainer containerRef="Base"/>
+                </SequenceContainer>"#
+            )
+        })
+        .collect();
+    let text = mission(
+        &format!(
+            r#"
+            <ParameterTypeSet>
+              <EnumeratedParameterType name="EC">
+                <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
+                <PolynomialCalibrator><Term coefficient="2" exponent="1"/>
+                </PolynomialCalibrator></DefaultCalibrator>
+                </IntegerDataEncoding>
+                <EnumerationList><Enumeration value="0" label="A"/>
+                </EnumerationList>
+              </EnumeratedParameterType>
+            </ParameterTypeSet>
+            <ParameterSet><Parameter name="X" parameterTypeRef="EC"/>
+            </ParameterSet>
+            <ContainerSet>
+              <SequenceContainer name="Base" abstract="true">
+                <EntryList><ParameterRefEntry parameterRef="X"/></EntryList>
+              </SequenceContainer>
+              {derived}
+            </ContainerSet>"#
+        ),
+        "",
+    );
+    let msg = unsupported(&text);
+    let why = "calibrator on an enumerated type";
+    assert_eq!(msg.matches(why).count(), 1, "{msg}");
+    assert!(!msg.contains("/Sat/D0"), "{msg}");
+    assert!(
+        msg.contains("3 containers or meta-commands derived from them"),
+        "{msg}"
+    );
+    // Skipping still names every node left out.
+    let skipped = compile_skipping(&text).skipped;
+    assert_eq!(skipped.len(), 4, "{skipped:?}");
+    assert!(skipped[0].contains(why), "{skipped:?}");
+}
+
+#[test]
+fn negative_sizes() {
+    // -1 is a Yamcs convention for binary values (RestTests); other
+    // negative sizes are errors.
+    for (ptype, why) in [
+        (
+            "<BinaryParameterType name='T'><BinaryDataEncoding>\
+             <SizeInBits><FixedValue>-8</FixedValue></SizeInBits>\
+             </BinaryDataEncoding></BinaryParameterType>",
+            "binary size -8 is negative",
+        ),
+        (
+            "<StringParameterType name='T'><StringDataEncoding>\
+             <SizeInBits><Fixed><FixedValue>-8</FixedValue></Fixed>\
+             <TerminationChar>00</TerminationChar></SizeInBits>\
+             </StringDataEncoding></StringParameterType>",
+            "string size -8 is negative",
+        ),
+        (
+            "<StringParameterType name='T'><StringDataEncoding><Variable \
+             maxSizeInBits='-8'><TerminationChar>00</TerminationChar>\
+             </Variable></StringDataEncoding></StringParameterType>",
+            "string size -8 is negative",
+        ),
+    ] {
+        refused(&one_param(ptype, "T"), why, ptype);
+    }
+}
+
+#[test]
+fn duplicate_enumeration_values_are_refused() {
+    // XTCE: "label/value pairs where values cannot be duplicated".
+    let enum_type = |labels: &str| {
+        one_param(
+            &format!(
+                r#"<EnumeratedParameterType name="E">
+                  <IntegerDataEncoding sizeInBits="8"/>
+                  <EnumerationList>{labels}</EnumerationList>
+                </EnumeratedParameterType>"#
+            ),
+            "E",
+        )
+    };
+    for (labels, why) in [
+        (
+            r#"<Enumeration value="1" label="A"/>
+               <Enumeration value="1" label="B"/>"#,
+            "type /Sat/E: labels 'A' and 'B' both have value 1",
+        ),
+        (
+            r#"<Enumeration value="7" label="A"/>
+               <Enumeration value="0" maxValue="9" label="C"/>"#,
+            "labels 'C' and 'A' both have value 7",
+        ),
+        (
+            r#"<Enumeration value="0" maxValue="4" label="C"/>
+               <Enumeration value="4" maxValue="6" label="D"/>"#,
+            "labels 'C' and 'D' both have value 4",
+        ),
+    ] {
+        refused(&enum_type(labels), why, why);
+    }
+    // Ranges that touch but don't overlap, and one label of two values,
+    // are fine.
+    compile(&enum_type(
+        r#"<Enumeration value="0" maxValue="4" label="C"/>
+           <Enumeration value="5" maxValue="6" label="D"/>
+           <Enumeration value="9" label="D"/>"#,
+    ));
+}
+
+/// Gives an EnumerationAlarmList with a warning on a label.
+///
+/// # Arguments
+///
+/// * `label` - The label.
+///
+/// # Returns
+///
+/// The list's XML.
+fn label_alarm(label: &str) -> String {
+    r#"<EnumerationAlarmList><EnumerationAlarm alarmLevel="warning" "#
+        .to_string()
+        + &format!(r#"enumerationLabel="{label}"/></EnumerationAlarmList>"#)
+}
+
+#[test]
+fn an_alarm_on_an_unknown_label_is_refused() {
+    // XTCE: "ensure that the enumeration values in the alarms are valid
+    // enumeration values for the Parameter".
+    let alarmed = |alarms: &str| {
+        one_param(
+            &format!(
+                r#"<EnumeratedParameterType name="E">
+                  <IntegerDataEncoding sizeInBits="8"/>
+                  <EnumerationList><Enumeration value="0" label="A"/>
+                    <Enumeration value="1" label="B"/></EnumerationList>
+                  {alarms}
+                </EnumeratedParameterType>"#
+            ),
+            "E",
+        )
+    };
+    let default_b =
+        format!("<DefaultAlarm>{}</DefaultAlarm>", label_alarm("B"));
+    refused(
+        &alarmed(&format!(
+            "<DefaultAlarm>{}</DefaultAlarm>",
+            label_alarm("NOPE")
+        )),
+        "type /Sat/E: its DefaultAlarm has an alarm on 'NOPE', which is \
+         not one of its labels",
+        "NOPE",
+    );
+    let context =
+        format!("<ContextAlarmList><ContextAlarm>{}", label_alarm("C"))
+            + r#"<ContextMatch><Comparison parameterRef="X" value="A"/>"#
+            + "</ContextMatch></ContextAlarm></ContextAlarmList>";
+    refused(
+        &alarmed(&(default_b.clone() + &context)),
+        "its ContextAlarm 1 has an alarm on 'C'",
+        "C",
+    );
+    compile(&alarmed(&default_b));
+}
+
+#[test]
+fn string_constraints_are_refused() {
+    // A restrictionPattern or SizeRangeInCharacters makes other strings
+    // invalid, which the codecs don't check.
+    for (attrs, inner, tag) in [
+        (r#" restrictionPattern="^A""#, "", "restrictionPattern"),
+        (
+            "",
+            r#"<SizeRangeInCharacters minInclusive="1" maxInclusive="3"/>"#,
+            "SizeRangeInCharacters",
+        ),
+    ] {
+        let text = one_param(
+            &format!(
+                r#"<StringParameterType name="S"{attrs}>
+                  <StringDataEncoding><SizeInBits><Fixed>
+                    <FixedValue>32</FixedValue></Fixed>
+                    <TerminationChar>00</TerminationChar></SizeInBits>
+                  </StringDataEncoding>{inner}
+                </StringParameterType>"#
+            ),
+            "S",
+        );
+        let why = format!("type /Sat/S: its {tag} is not supported");
+        refused(&text, &why, tag);
+        let m = compile_skipping(&text);
+        assert!(m.nodes.is_empty(), "{tag}");
+        assert!(
+            m.skipped.contains(&format!("/Sat/P: {why}")),
+            "{tag}: {:?}",
+            m.skipped
+        );
+    }
+}
+
+/// A mission's parameter types for `values_in_xtces_forms`: an integer, an
+/// enumeration, a boolean, a relative time and absolute times of three
+/// epochs.
+const FORMS: &str = r#"
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <ValidRange minInclusive="0" maxInclusive="100"/>
+      </IntegerParameterType>
+      <EnumeratedParameterType name="E">
+        <IntegerDataEncoding sizeInBits="8"/><EnumerationList>
+        <Enumeration value="0" label="OFF"/>
+        <Enumeration value="1" label="ON"/></EnumerationList>
+      </EnumeratedParameterType>
+      <BooleanParameterType name="B">
+        <IntegerDataEncoding sizeInBits="8"/></BooleanParameterType>
+      <RelativeTimeParameterType name="R"><Encoding>
+        <FloatDataEncoding sizeInBits="32"/>
+      </Encoding></RelativeTimeParameterType>
+      <AbsoluteTimeParameterType name="Unix"><Encoding>
+        <FloatDataEncoding sizeInBits="32"/>
+      </Encoding><ReferenceTime><Epoch>UNIX</Epoch></ReferenceTime>
+      </AbsoluteTimeParameterType>
+      <AbsoluteTimeParameterType name="Day"><Encoding>
+        <FloatDataEncoding sizeInBits="32"/>
+      </Encoding><ReferenceTime><Epoch>2020-01-01</Epoch>
+      </ReferenceTime></AbsoluteTimeParameterType>
+      <AbsoluteTimeParameterType name="Tai"><Encoding>
+        <FloatDataEncoding sizeInBits="32"/>
+      </Encoding><ReferenceTime><Epoch>TAI</Epoch></ReferenceTime>
+      </AbsoluteTimeParameterType>
+    </ParameterTypeSet>"#;
+
+#[test]
+fn values_in_xtces_forms() {
+    // A Comparison's or ArgumentAssignment's value is "a string compliant
+    // with the XML schema (xs) type specified for each XTCE type ...
+    // Supplied value must be within the ValidRange specified for the
+    // type."
+    let text = mission(FORMS, "");
+    let doc = Document::from_bytes(text.as_bytes()).unwrap();
+    let mut c = Compiler::new(vec![&doc.root], false, None).unwrap();
+    // Reads a value of a type as a comparison would.
+    let mut value = |t: &str, v: &str, raw: bool| {
+        let key = vec!["Sat".to_string(), t.to_string()];
+        let vt = c.vtype(&key, TypeTable::Param).unwrap();
+        literal(&vt, v, raw, "here")
+    };
+    let int = |i: i64| Lit::Int(Int::from(i));
+    let fine = [
+        ("U8", "+07", false, int(7)),
+        ("U8", "200", true, int(200)),
+        ("E", "ON", false, int(1)),
+        ("E", "1", false, int(1)),
+        ("B", "true", false, Lit::Bool(true)),
+        ("B", "True", false, Lit::Bool(true)),
+        ("B", "0", false, Lit::Bool(false)),
+        ("R", "PT5S", false, Lit::Float(5.0)),
+        ("R", "PT1M30.5S", false, Lit::Float(90.5)),
+        ("R", "-P1D", false, Lit::Float(-86400.0)),
+        ("R", "P1Y", false, Lit::Float(31556952.0)),
+        ("R", "2.5", false, Lit::Float(2.5)),
+        ("Unix", "1970-01-01T00:01:00.5Z", false, Lit::Float(60.5)),
+        ("Unix", "1970-01-01T01:00:00+01:00", false, Lit::Float(0.0)),
+        ("Day", "2019-12-31T00:00:00", false, Lit::Float(-86400.0)),
+    ];
+    for (t, v, raw, want) in fine {
+        match value(t, v, raw) {
+            Ok(got) => assert_eq!(got, want, "{t} {v}"),
+            Err(e) => panic!("{t} {v}: {e}"),
+        }
+    }
+    let bad = [
+        ("U8", "0x07", false, "does not fit int type /Sat/U8"),
+        ("U8", "1_0", false, "does not fit int type /Sat/U8"),
+        (
+            "U8",
+            "200",
+            false,
+            "is outside the ValidRange of type /Sat/U8",
+        ),
+        (
+            "U8",
+            "300",
+            false,
+            "is outside what the encoding of type /Sat/U8 holds",
+        ),
+        ("U8", "256", true, "is outside what the encoding"),
+        (
+            "E",
+            "5",
+            false,
+            "is none of the labels or values of type /Sat/E",
+        ),
+        ("E", "0x1", false, "does not fit enum type /Sat/E"),
+        ("R", "PT", false, "does not fit float type /Sat/R"),
+        (
+            "R",
+            "2020-01-01T00:00:00Z",
+            false,
+            "does not fit float type",
+        ),
+        (
+            "Day",
+            "2019-02-29T00:00:00",
+            false,
+            "does not fit float type",
+        ),
+        (
+            "Tai",
+            "2020-01-01T00:00:00Z",
+            false,
+            "is a date and time, but counting it from epoch TAI needs leap \
+             seconds",
+        ),
+        ("Unix", "PT5S", false, "does not fit float type"),
+    ];
+    for (t, v, raw, why) in bad {
+        let want = format!("here: value '{v}' {why}");
+        match value(t, v, raw) {
+            Ok(got) => panic!("{t} {v}: gave {got:?}"),
+            Err(e) => assert!(
+                e.message().contains(&want),
+                "{t} {v}: {e} does not say {want:?}"
+            ),
+        }
+    }
+}
+
+/// Compiles a container P whose second entry, B, has a location.
+///
+/// # Arguments
+///
+/// * `reference` - The location's referenceLocation.
+/// * `off`       - Its FixedValue.
+///
+/// # Returns
+///
+/// The warnings.
+fn located(reference: &str, off: i64) -> Vec<String> {
+    compile(&mission(
+        &format!(
+            r#"
+            <ParameterTypeSet><IntegerParameterType name="U8"
+              signed="false"><IntegerDataEncoding sizeInBits="8"/>
+            </IntegerParameterType></ParameterTypeSet>
+            <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+              <Parameter name="B" parameterTypeRef="U8"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="P"><EntryList>
+              <ParameterRefEntry parameterRef="A"/>
+              <ParameterRefEntry parameterRef="B">
+                <LocationInContainerInBits referenceLocation="{reference}">
+                  <FixedValue>{off}</FixedValue>
+                </LocationInContainerInBits></ParameterRefEntry>
+            </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    ))
+    .warnings
+}
+
+#[test]
+fn negative_locations_draw_a_warning() {
+    // XTCE: negative containerStart and containerEnd locations "should be
+    // flagged as likely errors"; a negative previousEntry one is an
+    // overlap, which it allows.
+    assert_eq!(
+        located("containerStart", -8),
+        ["container /Sat/P: an entry located -8 bits from its \
+             containerStart, before the container, which XTCE says is \
+             likely an error"]
+    );
+    assert_eq!(located("containerStart", 8), Vec::<String>::new());
+    assert_eq!(located("previousEntry", -4), Vec::<String>::new());
+}
+
+/// Builds a command Go with one argument A of a type T.
+///
+/// # Arguments
+///
+/// * `atype` - The XML of the argument type T.
+/// * `arg`   - The argument's extra attributes.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn go(atype: &str, arg: &str) -> String {
+    mission(
+        "",
+        &(format!("<ArgumentTypeSet>{atype}</ArgumentTypeSet>")
+            + "<MetaCommandSet>"
+            + &command(
+                "Go",
+                &format!(r#"<Argument name="A" argumentTypeRef="T"{arg}/>"#),
+                r#"<ArgumentRefEntry argumentRef="A"/>"#,
+            )
+            + "</MetaCommandSet>"),
+    )
+}
+
+/// Gives the initial value of Go's argument A, as [`go`] builds it.
+///
+/// # Arguments
+///
+/// * `atype` - The XML of the argument type T.
+/// * `arg`   - The argument's extra attributes.
+///
+/// # Returns
+///
+/// The initial value, if it has one.
+fn initial(atype: &str, arg: &str) -> Option<Lit> {
+    let m = compile(&go(atype, arg));
+    assert_eq!(m.nodes.len(), 1);
+    let n = m.nodes[0].get(&m.recs);
+    n.fields[0].1.get(&m.recs).initial.clone()
+}
+
+/// An 8-bit unsigned argument type T, its attributes after `{}`.
+const U8_T: &str = r#"<IntegerArgumentType name="T" signed="false"{}>
+    <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>"#;
+
+/// A 32-bit string argument type T, its attributes after `{}`.
+const STRING_T: &str = r#"<StringArgumentType name="T"{}><StringDataEncoding>
+    <SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>
+    <TerminationChar>00</TerminationChar></SizeInBits>
+    </StringDataEncoding></StringArgumentType>"#;
+
+/// A 16-bit binary argument type T, its attributes after `{}`.
+const BINARY_T: &str = r#"<BinaryArgumentType name="T"{}><BinaryDataEncoding>
+    <SizeInBits><FixedValue>16</FixedValue></SizeInBits>
+    </BinaryDataEncoding></BinaryArgumentType>"#;
+
+/// Gives an argument type with attributes.
+///
+/// # Arguments
+///
+/// * `form`  - The type, with `{}` where its attributes go.
+/// * `attrs` - The attributes, with a space before.
+///
+/// # Returns
+///
+/// The type's XML.
+fn with(form: &str, attrs: &str) -> String {
+    form.replace("{}", attrs)
+}
+
+#[test]
+fn initial_values() {
+    // XTCE's initialValue is the value a field starts with: the
+    // parameter's or argument's own, else its type's.
+    let five = with(U8_T, r#" initialValue="5""#);
+    assert_eq!(initial(&five, ""), Some(Lit::Int(Int::from(5))));
+    assert_eq!(
+        initial(&five, r#" initialValue="6""#),
+        Some(Lit::Int(Int::from(6)))
+    );
+    assert_eq!(initial(&with(U8_T, ""), ""), None);
+    assert_eq!(
+        initial(&with(STRING_T, r#" initialValue="a\tb""#), ""),
+        Some(Lit::Str("a\tb".into()))
+    );
+    // "Extra bits are truncated from the MSB (leftmost)."
+    assert_eq!(
+        initial(&with(BINARY_T, r#" initialValue="ABCDEF""#), ""),
+        Some(Lit::Bytes(vec![0xcd, 0xef]))
+    );
+    assert_eq!(
+        initial(&with(BINARY_T, r#" initialValue="0A""#), ""),
+        Some(Lit::Bytes(vec![0x00, 0x0a]))
+    );
+    for (atype, arg, why) in [
+        (
+            with(U8_T, r#" initialValue="300""#),
+            "",
+            "type /Sat/T's initialValue: value '300' is outside what the \
+             encoding",
+        ),
+        (
+            with(U8_T, ""),
+            r#" initialValue="0x5""#,
+            "argument /Sat/Go#A's initialValue: value '0x5' does not fit",
+        ),
+        (
+            with(STRING_T, r#" initialValue="abcde""#),
+            "",
+            "value 'abcde' does not fit the field of type /Sat/T",
+        ),
+        (
+            with(STRING_T, r#" initialValue="a\x41""#),
+            "",
+            r"has an escape, \x, that tcs-xtce doesn't read",
+        ),
+    ] {
+        refused(&go(&atype, arg), why, why);
+    }
+}
+
+#[test]
+fn duplicate_names_are_refused() {
+    // XTCE's xs:keys on SpaceSystem: names are unique in a SpaceSystem,
+    // across its TelemetryMetaData and CommandMetaData.
+    let i8 = r#"<IntegerDataEncoding sizeInBits="8"/>"#;
+    let ptype = format!(r#"<IntegerParameterType name="T">{i8}"#)
+        + "</IntegerParameterType>";
+    let atype = format!(r#"<IntegerArgumentType name="T">{i8}"#)
+        + "</IntegerArgumentType>";
+    let param = r#"<Parameter name="X" parameterTypeRef="T"/>"#;
+    let tm = r#"<SequenceContainer name="P"><EntryList><ParameterRefEntry
+        parameterRef="X"/></EntryList></SequenceContainer>"#;
+    let tc = r#"<CommandContainer name="P"><EntryList/></CommandContainer>"#;
+    let base = format!(
+        "<ParameterTypeSet>{ptype}</ParameterTypeSet>\
+         <ParameterSet>{param}</ParameterSet><ContainerSet>{tm}\
+         </ContainerSet>"
+    );
+    let atypes = format!("<ArgumentTypeSet>{atype}</ArgumentTypeSet>");
+    let two_args = r#"<Argument name="A" argumentTypeRef="T"/>"#.repeat(2);
+    for (text, why) in [
+        (
+            mission(
+                &base,
+                &format!("<ParameterTypeSet>{ptype}</ParameterTypeSet>"),
+            ),
+            "SpaceSystem /Sat: two parameter types are named 'T'",
+        ),
+        (
+            mission(&base, &format!("<ParameterSet>{param}</ParameterSet>")),
+            "SpaceSystem /Sat: two parameters are named 'X'",
+        ),
+        (
+            mission(&base.replace(tm, &tm.repeat(2)), ""),
+            "SpaceSystem /Sat: two containers are named 'P'",
+        ),
+        (
+            mission(
+                &base,
+                &format!("<CommandContainerSet>{tc}</CommandContainerSet>"),
+            ),
+            "SpaceSystem /Sat: two containers are named 'P'",
+        ),
+        (
+            mission(
+                "",
+                &format!("<ArgumentTypeSet>{atype}{atype}</ArgumentTypeSet>"),
+            ),
+            "SpaceSystem /Sat: two argument types are named 'T'",
+        ),
+        (
+            mission(
+                "",
+                &(atypes.clone()
+                    + "<MetaCommandSet>"
+                    + &command("Go", "", "")
+                    + &command("Go", "", "")
+                    + "</MetaCommandSet>"),
+            ),
+            "SpaceSystem /Sat: two meta-commands are named 'Go'",
+        ),
+        (
+            mission(
+                "",
+                &(atypes.clone()
+                    + "<MetaCommandSet>"
+                    + &command("Go", &two_args, "")
+                    + "</MetaCommandSet>"),
+            ),
+            "meta-command /Sat/Go: two arguments are named 'A'",
+        ),
+    ] {
+        refused(&text, why, why);
+    }
+    // A parameter type and an argument type may share a name, as may two
+    // definitions in different SpaceSystems (TypeTests).
+    compile(&mission(&base, &atypes));
+}

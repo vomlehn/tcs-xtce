@@ -1,26 +1,13 @@
 //! Checks what small missions mean, one XTCE rule at a time, through the
 //! run-time codec.
 
+mod xtce;
+
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::CodecError;
 use tcsxtce_parse::dynxtce::{Datum, Mission, RunError, SetError};
 use tcsxtce_parse::packet::PacketError;
-
-/// Wraps command metadata in a mission.
-///
-/// # Arguments
-///
-/// * `tc` - The XML inside the CommandMetaData.
-///
-/// # Returns
-///
-/// The mission's document.
-fn commands(tc: &str) -> String {
-    format!(
-        "<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\" \
-         name=\"Sat\"><CommandMetaData>{tc}</CommandMetaData></SpaceSystem>"
-    )
-}
+use xtce::{mission, typed};
 
 /// Reads a mission from its document.
 ///
@@ -48,8 +35,10 @@ fn read(text: &str) -> Mission {
 ///
 /// The mission's document.
 fn calibrated_set(applies: &str) -> String {
-    commands(&format!(
-        r#"<ArgumentTypeSet>
+    mission(
+        "",
+        &format!(
+            r#"<ArgumentTypeSet>
              <IntegerArgumentType name="T">
                <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
                  <PolynomialCalibrator>
@@ -69,7 +58,8 @@ fn calibrated_set(applies: &str) -> String {
                <ArgumentRefEntry argumentRef="X"/>
              </EntryList></CommandContainer>
            </MetaCommand></MetaCommandSet>"#
-    ))
+        ),
+    )
 }
 
 #[test]
@@ -225,18 +215,13 @@ fn refusal(text: &str) -> String {
 ///
 /// The mission's document.
 fn float_type(inner: &str) -> String {
-    format!(
-        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
-             name="Sat"><TelemetryMetaData>
-           <ParameterTypeSet><FloatParameterType name="F">
+    typed(
+        &format!(
+            r#"<FloatParameterType name="F">
              <FloatDataEncoding sizeInBits="32"/>{inner}
-           </FloatParameterType></ParameterTypeSet>
-           <ParameterSet><Parameter name="X" parameterTypeRef="F"/>
-           </ParameterSet>
-           <ContainerSet><SequenceContainer name="P"><EntryList>
-             <ParameterRefEntry parameterRef="X"/>
-           </EntryList></SequenceContainer></ContainerSet>
-         </TelemetryMetaData></SpaceSystem>"#
+           </FloatParameterType>"#
+        ),
+        "F",
     )
 }
 
@@ -401,7 +386,7 @@ fn a_command_may_share_a_containers_name() {
 
 #[test]
 fn a_derived_commands_assignment_replaces_its_bases() {
-    let m = read(&commands(ASSIGNED));
+    let m = read(&mission("", ASSIGNED));
     let top = m.top();
     let root = m.meta_command(top, "/Sat/Cmd").unwrap();
     let mut scratch = m.scratch();
@@ -553,7 +538,8 @@ fn string_constraints_are_refused() {
 
 #[test]
 fn commanding_behaviour_is_ignored_with_a_warning() {
-    let m = Mission::read_from([commands(
+    let m = Mission::read_from([mission(
+        "",
         r#"<MetaCommandSet><MetaCommand name="Go">
              <CommandContainer name="GoC"><EntryList/></CommandContainer>
              <DefaultSignificance consequenceLevel="vital"/>
@@ -735,7 +721,8 @@ fn negative_locations_draw_a_warning() {
 #[test]
 fn a_store_starts_with_the_initial_values() {
     // As in Yamcs's PUS document, where ackflags has initialValue="7".
-    let m = read(&commands(
+    let m = read(&mission(
+        "",
         r#"<ArgumentTypeSet>
              <IntegerArgumentType name="uint4" signed="false"
                                   initialValue="3">
@@ -762,7 +749,8 @@ fn a_store_starts_with_the_initial_values() {
     assert_eq!(m.pack(go, &store, &mut out).unwrap(), &[0x73]);
     store.set(ack, Datum::Int(1)).unwrap();
     assert_eq!(m.pack(go, &store, &mut out).unwrap(), &[0x13]);
-    let msg = refusal(&commands(
+    let msg = refusal(&mission(
+        "",
         r#"<ArgumentTypeSet>
              <IntegerArgumentType name="uint4" signed="false">
                <IntegerDataEncoding sizeInBits="4"/>
@@ -798,7 +786,8 @@ fn duplicate_names_are_refused() {
         msg.contains("SpaceSystem /Sat: two parameter types are named 'T'"),
         "{msg}"
     );
-    let msg = refusal(&commands(
+    let msg = refusal(&mission(
+        "",
         r#"<ArgumentTypeSet><IntegerArgumentType name="T">
              <IntegerDataEncoding sizeInBits="8"/>
            </IntegerArgumentType></ArgumentTypeSet>
@@ -811,7 +800,8 @@ fn duplicate_names_are_refused() {
         msg.contains("meta-command /Sat/Go: two arguments are named 'A'"),
         "{msg}"
     );
-    let msg = refusal(&commands(
+    let msg = refusal(&mission(
+        "",
         r#"<MetaCommandSet><MetaCommand name="Go"/><MetaCommand name="Go"/>
            </MetaCommandSet>"#,
     ));

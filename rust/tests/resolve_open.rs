@@ -1,0 +1,1066 @@
+//! Tests of `--resolve-open`: its errors, the generated header naming the
+//! resolutions, the values Yamcs and space_packet_parser gave for
+//! tests/interop's documents (which tcs-xtce must give with the
+//! resolutions that copy them), and each resolution's effect on what the
+//! parser accepts, on the generated Python, Rust and C, and on the
+//! run-time codec. Ported from the Python's
+//! `python/tests/test_resolve_open.py`.
+//!
+//! Where tcsxtce-parse's `tests/green_book.rs` already checks a
+//! resolution in the run-time codec, only the generated code is checked
+//! here.
+
+#[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
+mod xtce;
+
+mod support;
+
+use tcs_xtce::emit::{c, python, rust};
+use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
+use tcsxtce_parse::model::{Error, Mission};
+use xtce::{compile_with, mission, try_compile_with, Options};
+
+/// The resolutions that make tcs-xtce read as Yamcs does, as the manual
+/// lists them.
+const YAMCS: &str = "bit-order:ignore,little-endian:yamcs,\
+                     byte-order-mark:yamcs,fixed-value-short:refuse,\
+                     container-size:none,base-type:yamcs,alarm-bounds:yamcs,\
+                     command-base:yamcs,name-path:yamcs";
+
+/// The resolutions that make tcs-xtce read as space_packet_parser does, as
+/// the manual lists them.
+const SPP: &str = "bit-order:ignore,little-endian:spp,byte-order-mark:none,\
+                   charset-byte-order:byte-order";
+
+/// What every Python script run on a generated module starts with: the
+/// module, imported as `sat`, and two helpers. `vals` gives a decoded
+/// packet's field values in order; `attempt` gives what a function
+/// returns, or `error` and the kind of the PacketError it raises.
+const PRELUDE: &str = r#"import dataclasses
+import sat
+pk = sat.pk
+
+
+def vals(p):
+    return [getattr(p, f.name) for f in dataclasses.fields(p)]
+
+
+def attempt(f):
+    try:
+        return f()
+    except pk.PacketError as e:
+        return "error " + e.kind
+"#;
+
+/// Compiles a document with resolutions, which must compile.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - A `--resolve-open` value.
+///
+/// # Returns
+///
+/// The mission.
+fn generated(text: &str, flags: &'static str) -> Mission {
+    compile_with(&[text], &Options::resolving(flags))
+}
+
+/// Checks that a document is refused as unsupported with resolutions, and
+/// gives why.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - A `--resolve-open` value.
+///
+/// # Returns
+///
+/// What the error says.
+///
+/// # Panics
+///
+/// If it compiles, or fails with a loop.
+fn refused(text: &str, flags: &'static str) -> String {
+    match try_compile_with(&[text], &Options::resolving(flags)) {
+        Err(Error::Unsupported(m)) => m,
+        Err(e) => panic!("{flags}: {}, not Unsupported: {e}", e.class()),
+        Ok(_) => panic!("{flags}: compiled, but should be unsupported"),
+    }
+}
+
+/// Generates Python for a document with resolutions and runs a script on
+/// it, after [`PRELUDE`].
+///
+/// # Arguments
+///
+/// * `text`   - The document.
+/// * `flags`  - A `--resolve-open` value.
+/// * `script` - The Python to run.
+///
+/// # Returns
+///
+/// The lines the script printed, or `None` if there is no `python3`.
+///
+/// # Panics
+///
+/// If the document doesn't compile or the script fails.
+fn in_python(
+    text: &str,
+    flags: &'static str,
+    script: &str,
+) -> Option<Vec<String>> {
+    let code = python::emit(&generated(text, flags), "test.xtce").unwrap();
+    let out = support::run_python(&code, &format!("{PRELUDE}{script}"))?;
+    Some(out.lines().map(String::from).collect())
+}
+
+/// Reads a document into the run-time codec, with resolutions.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - A `--resolve-open` value.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Panics
+///
+/// If it can't be read.
+fn runtime(text: &str, flags: &str) -> dynxtce::Mission {
+    let r = Resolutions::parse([flags]).unwrap();
+    dynxtce::Mission::read_from_with([text.as_bytes()], &r)
+        .unwrap_or_else(|e| panic!("{flags}: {e}"))
+}
+
+/// Decodes a packet with the run-time codec and gives some parameters'
+/// values.
+///
+/// # Arguments
+///
+/// * `m`         - The mission.
+/// * `container` - The container's path.
+/// * `data`      - The packet.
+/// * `params`    - The parameters' paths.
+/// * `show`      - How to give a value as text.
+///
+/// # Returns
+///
+/// The values as text.
+///
+/// # Errors
+///
+/// What decoding says, as text.
+fn unpacked(
+    m: &dynxtce::Mission,
+    container: &str,
+    data: &[u8],
+    params: &[String],
+    show: fn(&Datum) -> String,
+) -> Result<Vec<String>, String> {
+    let node = m.container(m.top(), container).unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(node, data, &mut scratch)
+        .map_err(|e| e.to_string())?;
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    Ok(params
+        .iter()
+        .map(|p| show(&store.get(m.parameter(m.top(), p).unwrap()).unwrap()))
+        .collect())
+}
+
+/// Gives a value as its Debug text.
+///
+/// # Arguments
+///
+/// * `d` - The value.
+///
+/// # Returns
+///
+/// The text.
+fn debug(d: &Datum) -> String {
+    format!("{d:?}")
+}
+
+/// Turns hexadecimal text into bytes.
+///
+/// # Arguments
+///
+/// * `h` - The text, two digits a byte.
+///
+/// # Returns
+///
+/// The bytes.
+fn unhex(h: &str) -> Vec<u8> {
+    (0..h.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+/// Builds a document with one telemetry container, P.
+///
+/// # Arguments
+///
+/// * `types`   - The ParameterTypeSet's content.
+/// * `params`  - The ParameterSet's content.
+/// * `entries` - The container's EntryList content.
+/// * `binary`  - The container's BinaryEncoding, or "".
+///
+/// # Returns
+///
+/// The document.
+fn container(types: &str, params: &str, entries: &str, binary: &str) -> String {
+    mission(
+        &format!(
+            "<ParameterTypeSet>{types}</ParameterTypeSet>\
+             <ParameterSet>{params}</ParameterSet><ContainerSet>\
+             <SequenceContainer name=\"P\">{binary}\
+             <EntryList>{entries}</EntryList></SequenceContainer>\
+             </ContainerSet>"
+        ),
+        "",
+    )
+}
+
+/// An unsigned integer parameter type, `U` and its size.
+///
+/// # Arguments
+///
+/// * `bits` - Its size in bits.
+///
+/// # Returns
+///
+/// The type's XML.
+fn u(bits: u32) -> String {
+    format!(
+        r#"<IntegerParameterType name="U{bits}" signed="false">
+            <IntegerDataEncoding sizeInBits="{bits}"/></IntegerParameterType>"#
+    )
+}
+
+#[test]
+fn parse_errors_say_what_is_wrong() {
+    // That items parse, and a later one wins, is resolve.rs's own test.
+    for (bad, says) in [
+        ("bit-order=ignore", "is not issue:resolution"),
+        ("nope:x", "no issue 'nope'"),
+        ("bit-order:maybe", "has no resolution 'maybe'"),
+    ] {
+        match Resolutions::parse([bad]) {
+            Err(Error::Unsupported(m)) => {
+                assert!(m.contains(says), "{bad}: {m}")
+            }
+            other => panic!("{bad}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn the_generated_header_names_them() {
+    let m = generated(&mission("", ""), "overlap:refuse");
+    assert_eq!(m.resolve_open, ["overlap:refuse"]);
+    let codes = [
+        ("python", python::emit(&m, "test.xtce").unwrap()),
+        ("rust", rust::emit(&m, "test.xtce", true)),
+        ("c", c::emit(&m, "test.xtce", None).unwrap()),
+    ];
+    for (lang, code) in codes {
+        let head: String = code.chars().take(2000).collect();
+        assert!(
+            head.contains("--resolve-open=overlap:refuse"),
+            "{lang}: {head}"
+        );
+    }
+}
+
+/// Decodes a tests/interop document's vectors with the generated Python
+/// and the run-time codec, and compares them with the values another
+/// implementation gave.
+///
+/// # Arguments
+///
+/// * `doc`      - The document's name in tests/interop.
+/// * `flags`    - The `--resolve-open` value.
+/// * `expected` - The suffix of the file of values to compare with.
+///
+/// # Panics
+///
+/// If either codec gives other values, or, but for space_packet_parser's
+/// values, the generated Python doesn't encode a packet back to what
+/// decodes to the same values.
+fn check_interop(doc: &str, flags: &'static str, expected: &str) {
+    let dir = support::top().join("tests/interop");
+    let read = |s: &str| std::fs::read_to_string(dir.join(s)).unwrap();
+    let text = read(&format!("{doc}.xtce"));
+    let want: Vec<String> = read(&format!("{doc}.{expected}"))
+        .lines()
+        .map(String::from)
+        .collect();
+    let vectors = read(&format!("{doc}.vectors"));
+    let vectors: Vec<&str> = vectors.split_whitespace().collect();
+    let orders = ["BeMsb", "BeLsb", "LeMsb", "LeLsb"];
+    // space_packet_parser can't encode, and its values of more than a
+    // byte that isn't whole bytes may not fit their bits.
+    let check = if expected == "spp" { "False" } else { "True" };
+    let script = format!(
+        r#"for c in {orders:?}:
+    k = getattr(sat, c)
+    for h in {vectors:?}:
+        p = k.decode(bytes.fromhex(h))
+        print(f"{{c}} {{h}}: " + " ".join(f"{{v:x}}" for v in vals(p)))
+        if {check}:
+            assert vals(k.decode(p.to_bytes())) == vals(p), (c, h)
+"#
+    );
+    if let Some(got) = in_python(&text, flags, &script) {
+        assert_eq!(got, want, "{doc} {expected}: generated Python");
+    }
+    let m = runtime(&text, flags);
+    let mut got = Vec::new();
+    for c in orders {
+        let mut slots = Vec::new();
+        loop {
+            let path = format!("/Orders/{c}F{}", slots.len());
+            if m.parameter(m.top(), &path).is_err() {
+                break;
+            }
+            slots.push(path);
+        }
+        for h in &vectors {
+            let hex = |d: &Datum| match d {
+                Datum::Int(v) => format!("{v:x}"),
+                other => panic!("not an integer: {other:?}"),
+            };
+            let vs =
+                unpacked(&m, &format!("/Orders/{c}"), &unhex(h), &slots, hex)
+                    .unwrap();
+            got.push(format!("{c} {h}: {}", vs.join(" ")));
+        }
+    }
+    assert_eq!(got, want, "{doc} {expected}: run-time codec");
+}
+
+#[test]
+fn yamcs() {
+    // The values Yamcs 5.14.1 gave, which tools/ in tests/interop made.
+    for doc in ["orders", "aligned"] {
+        check_interop(doc, YAMCS, "yamcs");
+    }
+}
+
+#[test]
+fn space_packet_parser() {
+    // The values space_packet_parser 6.2.0 gave.
+    for doc in ["orders", "aligned"] {
+        check_interop(doc, SPP, "spp");
+    }
+}
+
+/// A container with one string of a character set, after an 8-bit size
+/// tag.
+///
+/// # Arguments
+///
+/// * `cs` - The character set.
+/// * `bo` - The byteOrder, or "".
+///
+/// # Returns
+///
+/// The document.
+fn string_doc(cs: &str, bo: &str) -> String {
+    let bo = if bo.is_empty() {
+        String::new()
+    } else {
+        format!(r#" byteOrder="{bo}""#)
+    };
+    container(
+        &format!(
+            r#"<StringParameterType name="T"><StringDataEncoding
+                encoding="{cs}"{bo}><Variable maxSizeInBits="128"><LeadingSize
+                sizeInBitsOfSizeTag="8"/></Variable></StringDataEncoding>
+                </StringParameterType>"#
+        ),
+        r#"<Parameter name="S" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn byte_order_mark() {
+    // Each resolution, character set, what "A" is on the wire, and
+    // whether a string without a byte order mark is read.
+    for (flags, cs, wire, bare) in [
+        ("", "UTF-16", "04feff0041", false),
+        ("byte-order-mark:yamcs", "UTF-16", "04feff0041", true),
+        ("byte-order-mark:yamcs", "UTF-32", "0400000041", true),
+        ("byte-order-mark:none", "UTF-16", "020041", true),
+        ("", "UTF-32", "080000feff00000041", false),
+    ] {
+        // "A" big endian after its size, without a byte order mark.
+        let plain = if cs == "UTF-16" {
+            "020041"
+        } else {
+            "0400000041"
+        };
+        let script = format!(
+            r#"print(sat.P(s="A").to_bytes().hex())
+print(sat.P.decode(bytes.fromhex("{wire}")).s)
+print(attempt(lambda: sat.P.decode(bytes.fromhex("{plain}")).s))
+"#
+        );
+        let bare = if bare { "A" } else { "error InvalidString" };
+        if let Some(got) = in_python(&string_doc(cs, ""), flags, &script) {
+            assert_eq!(got, [wire, "A", bare], "{flags} {cs}");
+        }
+    }
+}
+
+#[test]
+fn fixed_string() {
+    let doc = container(
+        r#"<StringParameterType name="T"><StringDataEncoding><SizeInBits><Fixed>
+            <FixedValue>32</FixedValue></Fixed></SizeInBits>
+            </StringDataEncoding></StringParameterType>"#,
+        r#"<Parameter name="S" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>"#,
+        "",
+    );
+    let s = ["/Sat/S".to_string()];
+    let script = r#"print(repr(sat.P.decode(b"AB\0C").s))
+print(sat.P(s="AB").to_bytes())
+"#;
+    // The whole field, as the Green Book says, a shorter string padded
+    // with zeros, as Yamcs writes it.
+    if let Some(got) = in_python(&doc, "", script) {
+        assert_eq!(got, ["'AB\\x00C'", "b'AB\\x00\\x00'"]);
+    }
+    let m = runtime(&doc, "");
+    let got = unpacked(&m, "/Sat/P", b"AB\0C", &s, debug).unwrap();
+    assert_eq!(got, [format!("{:?}", Datum::Str("AB\0C"))]);
+    // Or ending at the first zero byte, as a TerminationChar of 00.
+    if let Some(got) = in_python(&doc, "fixed-string:zero", script) {
+        assert_eq!(got[0], "'AB'");
+    }
+    let m = runtime(&doc, "fixed-string:zero");
+    let got = unpacked(&m, "/Sat/P", b"AB\0C", &s, debug).unwrap();
+    assert_eq!(got, [format!("{:?}", Datum::Str("AB"))]);
+}
+
+#[test]
+fn charset_byte_order() {
+    let doc = string_doc("UTF-16LE", "mostSignificantByteFirst");
+    let script = "print(sat.P(s=\"A\").to_bytes().hex())\n";
+    if let Some(got) = in_python(&doc, "", script) {
+        assert_eq!(got, ["024100"]);
+    }
+    let m = generated(&doc, "");
+    assert!(
+        m.warnings
+            .iter()
+            .any(|w| w.contains("UTF-16LE's own byte order")),
+        "{:?}",
+        m.warnings
+    );
+    if let Some(got) = in_python(&doc, "charset-byte-order:byte-order", script)
+    {
+        assert_eq!(got, ["020041"]);
+    }
+    refused(&doc, "charset-byte-order:refuse");
+}
+
+/// A document with one meta-command, C, of one 8-bit argument A.
+///
+/// # Arguments
+///
+/// * `entries` - Its container's entries after A.
+/// * `binary`  - Its container's BinaryEncoding, or "".
+///
+/// # Returns
+///
+/// The document.
+fn command_doc(entries: &str, binary: &str) -> String {
+    mission(
+        "",
+        &format!(
+            r#"<ArgumentTypeSet><IntegerArgumentType name="U8" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+                </ArgumentTypeSet><MetaCommandSet><MetaCommand name="C">
+                <ArgumentList><Argument name="A" argumentTypeRef="U8"/>
+                </ArgumentList><CommandContainer name="CC">{binary}<EntryList>
+                <ArgumentRefEntry argumentRef="A"/>{entries}</EntryList>
+                </CommandContainer></MetaCommand></MetaCommandSet>"#
+        ),
+    )
+}
+
+#[test]
+fn fixed_value_short() {
+    let doc = command_doc(
+        r#"<FixedValueEntry binaryValue="01" sizeInBits="16"/>"#,
+        "",
+    );
+    let script = "print(sat.C(a=7).to_bytes().hex())\n";
+    if let Some(got) = in_python(&doc, "", script) {
+        assert_eq!(got, ["070001"]);
+    }
+    let got = refused(&doc, "fixed-value-short:refuse");
+    assert!(got.contains("fewer than its 16 bits"), "{got}");
+}
+
+#[test]
+fn container_size() {
+    let doc = command_doc(
+        "",
+        "<BinaryEncoding><SizeInBits><FixedValue>32</FixedValue>\
+         </SizeInBits></BinaryEncoding>",
+    );
+    let script = "print(sat.C(a=7).to_bytes().hex())\n";
+    for (flags, want) in [("", "07000000"), ("container-size:none", "07")] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, [want], "{flags}");
+        }
+    }
+}
+
+#[test]
+fn unused_bits() {
+    // A 4-bit field, then an 8-bit one 4 bits later.
+    let doc = container(
+        &(u(4) + &u(8)),
+        r#"<Parameter name="A" parameterTypeRef="U4"/><Parameter name="B"
+            parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="A"/><ParameterRefEntry
+            parameterRef="B"><LocationInContainerInBits
+            referenceLocation="previousEntry"><FixedValue>4</FixedValue>
+            </LocationInContainerInBits></ParameterRefEntry>"#,
+        "",
+    );
+    let script = r#"print(vals(sat.P.decode(bytes.fromhex("a055"))))
+print(attempt(lambda: vals(sat.P.decode(bytes.fromhex("a555")))))
+"#;
+    for (flags, set) in
+        [("", "[10, 85]"), ("unused-bits:check", "error Unused")]
+    {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, ["[10, 85]", set], "{flags}");
+        }
+        let m = runtime(&doc, flags);
+        let none: [String; 0] = [];
+        unpacked(&m, "/Sat/P", &[0xa0, 0x55], &none, debug).unwrap();
+        let got = unpacked(&m, "/Sat/P", &[0xa5, 0x55], &none, debug);
+        if flags.is_empty() {
+            got.unwrap();
+        } else {
+            let e = got.unwrap_err();
+            assert!(e.contains("aren't zero"), "{e}");
+        }
+    }
+}
+
+#[test]
+fn unused_bits_at_the_end() {
+    let doc = container(
+        &u(4),
+        r#"<Parameter name="A" parameterTypeRef="U4"/>"#,
+        r#"<ParameterRefEntry parameterRef="A"/>"#,
+        "",
+    );
+    let script = r#"print(vals(sat.P.decode(bytes.fromhex("a0"))))
+print(attempt(lambda: sat.P.decode(bytes.fromhex("a1"))))
+"#;
+    if let Some(got) = in_python(&doc, "unused-bits:check", script) {
+        assert_eq!(got, ["[10]", "error Unused"]);
+    }
+}
+
+#[test]
+fn overlap() {
+    // B starts 4 bits before A ends.
+    let doc = container(
+        &u(8),
+        r#"<Parameter name="A" parameterTypeRef="U8"/><Parameter name="B"
+            parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="A"/><ParameterRefEntry
+            parameterRef="B"><LocationInContainerInBits
+            referenceLocation="previousEntry"><FixedValue>-4</FixedValue>
+            </LocationInContainerInBits></ParameterRefEntry>"#,
+        "",
+    );
+    let script =
+        "print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(\"1234\")))))\n";
+    // B is the last 4 bits of A and 4 more.
+    if let Some(got) = in_python(&doc, "", script) {
+        assert_eq!(got, ["[18, 35]"]);
+    }
+    if let Some(got) = in_python(&doc, "overlap:refuse", script) {
+        assert_eq!(got, ["error BadPosition"]);
+    }
+    let m = runtime(&doc, "overlap:refuse");
+    let e = unpacked(&m, "/Sat/P", &[0x12, 0x34], &[], debug).unwrap_err();
+    assert!(e.contains("before the packet start"), "{e}");
+}
+
+/// A container P of X, of C, an 8-bit signed type based on I, a 16-bit
+/// unsigned one, and Y, of F, an enumeration based on E, each with a
+/// label of its own.
+///
+/// # Returns
+///
+/// The document.
+fn base_type_doc() -> String {
+    container(
+        r#"<IntegerParameterType name="I" signed="false"><IntegerDataEncoding
+            sizeInBits="16"/></IntegerParameterType><IntegerParameterType
+            name="C" baseType="I" signed="true"><IntegerDataEncoding
+            sizeInBits="8"/></IntegerParameterType><EnumeratedParameterType
+            name="E"><IntegerDataEncoding sizeInBits="8"/><EnumerationList>
+            <Enumeration value="1" label="A"/></EnumerationList>
+            </EnumeratedParameterType><EnumeratedParameterType name="F"
+            baseType="E"><EnumerationList><Enumeration value="2" label="B"/>
+            </EnumerationList></EnumeratedParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="C"/><Parameter name="Y"
+            parameterTypeRef="F"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/><ParameterRefEntry
+            parameterRef="Y"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn base_type() {
+    let doc = base_type_doc();
+    // The Element Description's Tables 4-1 and 4-2: C's encoding and
+    // signed="true" don't change I's, and F has both labels.
+    let script = r#"p = sat.P.decode(bytes.fromhex("ffff01"))
+print(p.x, p.y.name)
+print(sat.P(x=1, y=sat.F.B).to_bytes().hex())
+"#;
+    if let Some(got) = in_python(&doc, "", script) {
+        assert_eq!(got, ["65535 A", "000102"]);
+    }
+    let m = generated(&doc, "");
+    assert!(
+        m.warnings
+            .iter()
+            .any(|w| w.contains("signed isn't its base type's")),
+        "{:?}",
+        m.warnings
+    );
+    // As Yamcs reads it: C's encoding is 8 bits, and F has only its own
+    // label.
+    let script = r#"p = sat.P.decode(bytes.fromhex("ff02"))
+print(p.x, p.y.name)
+print(hasattr(sat.F, "A"))
+"#;
+    if let Some(got) = in_python(&doc, "base-type:yamcs", script) {
+        assert_eq!(got, ["255 B", "False"]);
+    }
+}
+
+#[test]
+fn base_type_calibrators() {
+    let doc = container(
+        r#"<IntegerParameterType name="I" signed="false"><IntegerDataEncoding
+            sizeInBits="8"/></IntegerParameterType><IntegerParameterType
+            name="C" baseType="I"><IntegerDataEncoding sizeInBits="16">
+            <DefaultCalibrator><PolynomialCalibrator><Term coefficient="2"
+            exponent="1"/></PolynomialCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="C"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    // The calibrator is C's, the 8 bits I's, with a warning.
+    let script = "print(sat.P.decode(bytes.fromhex(\"03\")).x)\n";
+    if let Some(got) = in_python(&doc, "", script) {
+        assert_eq!(got, ["6"]);
+    }
+    let m = generated(&doc, "");
+    assert!(
+        m.warnings
+            .iter()
+            .any(|w| w.contains("data encoding it gives isn't")),
+        "{:?}",
+        m.warnings
+    );
+    let script = "print(sat.P.decode(bytes.fromhex(\"0003\")).x)\n";
+    if let Some(got) = in_python(&doc, "base-type:yamcs", script) {
+        assert_eq!(got, ["6"]);
+    }
+    // A type may not give an encoding its base type hasn't got.
+    let bare = container(
+        r#"<IntegerParameterType name="I"/><IntegerParameterType name="C"
+            baseType="I"><IntegerDataEncoding/></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="C"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let got = refused(&bare, "");
+    assert!(got.contains("its base type has none"), "{got}");
+    generated(&bare, "base-type:yamcs");
+}
+
+#[test]
+fn alarm_bounds() {
+    // The Element Description's example (4.3.2.3.7.2.1): "the normal
+    // range is -5 < x < 5; the warning range is -20 < x <= -5 and
+    // 5 <= x < 20; the critical range is x <= -20 and x >= 20".
+    let doc = container(
+        r#"<FloatParameterType name="F"><FloatDataEncoding sizeInBits="32"/>
+            <DefaultAlarm><StaticAlarmRanges><WarningRange minInclusive="-5"
+            maxInclusive="5"/><CriticalRange minInclusive="-20"
+            maxInclusive="20"/></StaticAlarmRanges></DefaultAlarm>
+            </FloatParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="F"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let script = r#"for x in (4.5, 5.0, -5.0, 19.5, 20.0, -20.0):
+    ((_, level),) = sat.P.decode(sat.P(x=x).to_bytes()).alarms()
+    print(level.name)
+"#;
+    for (flags, want) in [
+        (
+            "",
+            [
+                "NORMAL", "WARNING", "WARNING", "WARNING", "CRITICAL",
+                "CRITICAL",
+            ],
+        ),
+        (
+            "alarm-bounds:yamcs",
+            [
+                "NORMAL", "NORMAL", "NORMAL", "WARNING", "WARNING", "WARNING",
+            ],
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+    }
+}
+
+#[test]
+fn command_base() {
+    // Ping derives from Cmd, which places Op, and assigns Op 1, but its
+    // CommandContainer has no BaseContainer.
+    let doc = mission(
+        "",
+        r#"<ArgumentTypeSet><IntegerArgumentType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+            </ArgumentTypeSet><MetaCommandSet><MetaCommand name="Cmd"
+            abstract="true"><ArgumentList><Argument name="Op"
+            argumentTypeRef="U8"/></ArgumentList><CommandContainer name="CmdC">
+            <EntryList><ArgumentRefEntry argumentRef="Op"/></EntryList>
+            </CommandContainer></MetaCommand><MetaCommand name="Ping">
+            <BaseMetaCommand metaCommandRef="Cmd"><ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="Op" argumentValue="1"/>
+            </ArgumentAssignmentList></BaseMetaCommand><CommandContainer
+            name="PingC"><EntryList><FixedValueEntry binaryValue="AA"
+            sizeInBits="8"/></EntryList></CommandContainer></MetaCommand>
+            </MetaCommandSet>"#,
+    );
+    // Its container is "only inherited if the BaseContainer is explicitly
+    // set" (Element Description, 4.4.5.2.3.4); as Yamcs reads it, it is
+    // inherited anyway.
+    let script = "print(sat.Ping().to_bytes().hex())\n";
+    for (flags, wire) in [("", "aa"), ("command-base:yamcs", "01aa")] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, [wire], "{flags}");
+        }
+    }
+}
+
+#[test]
+fn container_size_is_inherited() {
+    // The Element Description's Table 4-19: Kid, without a
+    // BinaryEncoding, gets Hdr's 32 bits, which size the whole packet.
+    let doc = |abstract_: &str| {
+        mission(
+            &format!(
+                r#"<ParameterTypeSet>{}</ParameterTypeSet><ParameterSet>
+                    <Parameter name="I" parameterTypeRef="U8"/><Parameter
+                    name="X" parameterTypeRef="U8"/></ParameterSet>
+                    <ContainerSet><SequenceContainer name="Hdr"
+                    abstract="{abstract_}"><BinaryEncoding><SizeInBits>
+                    <FixedValue>32</FixedValue></SizeInBits></BinaryEncoding>
+                    <EntryList><ParameterRefEntry parameterRef="I"/></EntryList>
+                    </SequenceContainer><SequenceContainer name="Kid">
+                    <EntryList><ParameterRefEntry parameterRef="X"/></EntryList>
+                    <BaseContainer containerRef="Hdr"><RestrictionCriteria>
+                    <Comparison parameterRef="I" value="1"/>
+                    </RestrictionCriteria></BaseContainer></SequenceContainer>
+                    </ContainerSet>"#,
+                u(8)
+            ),
+            "",
+        )
+    };
+    let script = r#"print(sat.Kid(x=0xAA).to_bytes().hex())
+print(sat.Kid.decode(bytes.fromhex("01aa0000")).x)
+"#;
+    if let Some(got) = in_python(&doc("true"), "", script) {
+        assert_eq!(got, ["01aa0000", "170"]);
+    }
+    // A concrete Hdr would be a packet of 32 bits too, as would Kid.
+    let got = refused(&doc("false"), "");
+    assert!(
+        got.contains("a SizeInBits on a concrete container"),
+        "{got}"
+    );
+}
+
+#[test]
+fn restriction_criteria_in_commanding_fix_values() {
+    // "In CommandMetaData, RestrictionCriteria are assertions" (Element
+    // Description, 4.4.5.2.4.8): K == 3 is written.
+    let doc = mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet><ParameterSet><Parameter
+                name="K" parameterTypeRef="U8"/></ParameterSet><ContainerSet>
+                <SequenceContainer name="Head"><EntryList><ParameterRefEntry
+                parameterRef="K"/></EntryList></SequenceContainer>
+                </ContainerSet>"#,
+            u(8)
+        ),
+        r#"<MetaCommandSet><MetaCommand name="C"><CommandContainer name="CC">
+            <EntryList><FixedValueEntry binaryValue="AA" sizeInBits="8"/>
+            </EntryList><BaseContainer containerRef="Head"><RestrictionCriteria>
+            <Comparison parameterRef="K" value="3"/></RestrictionCriteria>
+            </BaseContainer></CommandContainer></MetaCommand>
+            </MetaCommandSet>"#,
+    );
+    let script = r#"print(sat.C().to_bytes().hex())
+print(sat.C.decode(bytes.fromhex("03aa")).to_bytes().hex())
+"#;
+    if let Some(got) = in_python(&doc, "", script) {
+        assert_eq!(got, ["03aa", "03aa"]);
+    }
+}
+
+#[test]
+fn repeat_count() {
+    // XTCE 1.3: "A Count of 1 indicates no repetition"; the Element
+    // Description (5.3.3): "the original entry + (the original entry x
+    // repeat count)", and 0 is no RepeatEntry.
+    let doc = |count: &str| {
+        container(
+            &u(8),
+            r#"<Parameter name="N" parameterTypeRef="U8"/><Parameter name="X"
+                parameterTypeRef="U8"/>"#,
+            &format!(
+                r#"<ParameterRefEntry parameterRef="N"/><ParameterRefEntry
+                    parameterRef="X"><RepeatEntry><Count>{count}</Count>
+                    </RepeatEntry></ParameterRefEntry>"#
+            ),
+            "",
+        )
+    };
+    let fixed = doc("<FixedValue>2</FixedValue>");
+    let dynamic =
+        doc(r#"<DynamicValue><ParameterInstanceRef parameterRef="N"/>
+            </DynamicValue>"#);
+    for (flags, fixed_x, dynamic_x) in [
+        ("", "[2, 3]", "[7, 8]"),
+        ("repeat-count:green-book", "[2, 3, 4]", "[7, 8, 9]"),
+    ] {
+        let script = "print(sat.P.decode(bytes(range(1, 5))).x)\n";
+        if let Some(got) = in_python(&fixed, flags, script) {
+            assert_eq!(got, [fixed_x], "{flags}: fixed");
+        }
+        let script = "print(sat.P.decode(bytes([2, 7, 8, 9])).x)\n";
+        if let Some(got) = in_python(&dynamic, flags, script) {
+            assert_eq!(got, [dynamic_x], "{flags}: dynamic");
+        }
+    }
+    // A Count of 0: refused as not positive, or a single X.
+    let zero = doc("<FixedValue>0</FixedValue>");
+    refused(&zero, "");
+    let script = "print(sat.P.decode(bytes([1, 2])).x)\n";
+    if let Some(got) = in_python(&zero, "repeat-count:green-book", script) {
+        assert_eq!(got, ["2"]);
+    }
+}
+
+#[test]
+fn range_form() {
+    // The schema's default rangeForm is outside; the Element Description
+    // (4.3.2.3.7.6): "Inside, the default".
+    let doc = container(
+        &u(8).replace(
+            "</IntegerParameterType>",
+            r#"<DefaultAlarm><StaticAlarmRanges><WarningRange minInclusive="0"
+                maxInclusive="10"/></StaticAlarmRanges></DefaultAlarm>
+                </IntegerParameterType>"#,
+        ),
+        r#"<Parameter name="X" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let script = r#"for x in (5, 20):
+    ((_, level),) = sat.P.decode(bytes([x])).alarms()
+    print(level.name)
+"#;
+    for (flags, want) in [
+        ("", ["NORMAL", "WARNING"]),
+        ("range-form:inside", ["WARNING", "NORMAL"]),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+    }
+}
+
+#[test]
+fn instance_zero() {
+    // The Element Description (3.4.4): "An instance of zero means the last
+    // decommutated value"; the schema: "the first value in a container".
+    // N is twice, then D, of N bytes.
+    let doc = container(
+        &(u(8)
+            + r#"<BinaryParameterType name="B"><BinaryDataEncoding><SizeInBits>
+                <DynamicValue><ParameterInstanceRef parameterRef="N"/>
+                <LinearAdjustment slope="8"/></DynamicValue></SizeInBits>
+                </BinaryDataEncoding></BinaryParameterType>"#),
+        r#"<Parameter name="N" parameterTypeRef="U8"/><Parameter name="D"
+            parameterTypeRef="B"/>"#,
+        r#"<ParameterRefEntry parameterRef="N"/><ParameterRefEntry
+            parameterRef="N"/><ParameterRefEntry parameterRef="D"/>"#,
+        "",
+    );
+    for (flags, d) in [("", "aabb"), ("instance-zero:first", "aa")] {
+        let script = format!(
+            "print(sat.P.decode(bytes.fromhex(\"0102{d}\")).d.hex())\n"
+        );
+        if let Some(got) = in_python(&doc, flags, &script) {
+            assert_eq!(got, [d], "{flags}");
+        }
+    }
+}
+
+#[test]
+fn dynamic_container_matching_is_refused() {
+    // Main includes abstract Abs, from which CA derives: the Element
+    // Description (4.3.4.8.5.2) would include CA if its criteria match,
+    // which tcs-xtce doesn't do, so it refuses Main.
+    let doc = |abstract_: &str| {
+        mission(
+            &format!(
+                r#"<ParameterTypeSet>{}</ParameterTypeSet><ParameterSet>
+                    <Parameter name="X" parameterTypeRef="U8"/><Parameter
+                    name="Id" parameterTypeRef="U8"/></ParameterSet>
+                    <ContainerSet><SequenceContainer name="Main"><EntryList>
+                    <ContainerRefEntry containerRef="Abs"/></EntryList>
+                    </SequenceContainer><SequenceContainer name="Abs"
+                    abstract="{abstract_}"><EntryList><ParameterRefEntry
+                    parameterRef="X"/></EntryList></SequenceContainer>
+                    <SequenceContainer name="CA"><EntryList><ParameterRefEntry
+                    parameterRef="Id"/></EntryList><BaseContainer
+                    containerRef="Abs"><RestrictionCriteria><Comparison
+                    parameterRef="X" value="1"/></RestrictionCriteria>
+                    </BaseContainer></SequenceContainer></ContainerSet>"#,
+                u(8)
+            ),
+            "",
+        )
+    };
+    let got = refused(&doc("true"), "");
+    assert!(got.contains("dynamic container matching"), "{got}");
+    // A concrete container is included as itself.
+    let script = "print(sat.Main.decode(bytes([1])).x)\n";
+    if let Some(got) = in_python(&doc("false"), "", script) {
+        assert_eq!(got, ["1"]);
+    }
+}
+
+/// P holds C, an 8-bit integer calibrated as half its raw value, then F,
+/// a float on an 8-bit signed integer encoding.
+///
+/// # Arguments
+///
+/// * `signed` - C's type's signed attribute.
+///
+/// # Returns
+///
+/// The document.
+fn rounded_doc(signed: &str) -> String {
+    container(
+        &format!(
+            r#"<IntegerParameterType name="CT" signed="{signed}" sizeInBits="8">
+                <IntegerDataEncoding sizeInBits="8" encoding="twosComplement">
+                <DefaultCalibrator><PolynomialCalibrator><Term coefficient="0.5"
+                exponent="1"/></PolynomialCalibrator></DefaultCalibrator>
+                </IntegerDataEncoding></IntegerParameterType><FloatParameterType
+                name="FT"><IntegerDataEncoding sizeInBits="8"
+                encoding="twosComplement"/></FloatParameterType>"#
+        ),
+        r#"<Parameter name="C" parameterTypeRef="CT"/><Parameter name="F"
+            parameterTypeRef="FT"/>"#,
+        r#"<ParameterRefEntry parameterRef="C"/><ParameterRefEntry
+            parameterRef="F"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn rounding() {
+    // As Yamcs does: a calibrated value half up (Math.round), a float into
+    // an integer encoding without a calibrator towards zero; or half away
+    // from zero everywhere. Raw 5 is 2.5, fb -2.5, ff -0.5.
+    let script = r#"for raw in (0x05, 0xFB, 0xFF):
+    print(sat.P.decode(bytes([raw, 0])).c)
+for f in (2.5, -2.5):
+    print(sat.P(c=3, f=f).to_bytes().hex())
+"#;
+    // A negative calibrated value of an unsigned type, raw f9, -3.5: 0 as
+    // Yamcs makes it, or out of range.
+    let unsigned = "print(attempt(lambda: sat.P.decode(bytes([0xF9, 0])).c))\n";
+    for (flags, want, negative) in [
+        ("", ["3", "-2", "0", "0602", "06fe"], "0"),
+        (
+            "rounding:half-away",
+            ["3", "-3", "-1", "0603", "06fd"],
+            "error OutOfRange",
+        ),
+    ] {
+        if let Some(got) = in_python(&rounded_doc("true"), flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        if let Some(got) = in_python(&rounded_doc("false"), flags, unsigned) {
+            assert_eq!(got, [negative], "{flags}: unsigned");
+        }
+    }
+}
+
+#[test]
+fn rounding_in_rust_and_c() {
+    // The generated Rust and C pass the chosen rounding to their runtimes.
+    let doc = rounded_doc("true");
+    let all = ["HalfAway", "HalfUp", "Trunc"];
+    for (flags, rs_names, c_names) in [
+        ("", &["HalfUp", "Trunc"][..], &["HALF_UP", "TRUNC"][..]),
+        ("rounding:half-away", &["HalfAway"][..], &["HALF_AWAY"][..]),
+    ] {
+        let m = generated(&doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        for name in rs_names {
+            assert!(rs.contains(&format!("pk::Rounding::{name})")), "{name}");
+        }
+        for name in c_names {
+            assert!(cs.contains(&format!("XTCE_PK_ROUND_{name},")), "{name}");
+        }
+        for name in all.iter().filter(|n| !rs_names.contains(n)) {
+            assert!(!rs.contains(&format!("pk::Rounding::{name})")), "{name}");
+        }
+        // And the C compiles.
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
