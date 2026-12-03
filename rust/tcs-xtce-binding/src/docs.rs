@@ -8,9 +8,8 @@
 //! The phrases that say what a writer of a schema type accepts and how it
 //! fails are built here too.
 //!
-//! The Python generator's `docs` also formats Doxygen and Google style
-//! headers and the phrases that only its C++ emitter uses; the C++ binding
-//! is being replaced, so those aren't ported.
+//! The C binding's comments, which describe structs rather than
+//! functions, are filled by [`c_comment`].
 
 use std::collections::HashMap;
 
@@ -143,6 +142,31 @@ pub fn rust(
     }
     out.into_iter()
         .map(|line| format!("{lead}{line}").trim_end().to_string())
+        .collect()
+}
+
+/// Formats a C comment, filled to the line width.
+///
+/// # Arguments
+///
+/// * `text`   - What it says.
+/// * `indent` - Its indentation, in spaces.
+///
+/// # Returns
+///
+/// The comment's lines: `/* ` and the text, its other lines starting
+/// ` * `, the last ending ` */`.
+pub fn c_comment(text: &str, indent: &str) -> Vec<String> {
+    let width = WIDTH - len(indent) - 3;
+    let body = fill(text, width - 3);
+    let last = body.len() - 1;
+    body.iter()
+        .enumerate()
+        .map(|(i, line)| {
+            let lead = if i == 0 { "/* " } else { " * " };
+            let end = if i == last { " */" } else { "" };
+            format!("{indent}{lead}{line}{end}").trim_end().to_string()
+        })
         .collect()
 }
 

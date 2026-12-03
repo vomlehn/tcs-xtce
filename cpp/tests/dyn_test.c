@@ -4,13 +4,13 @@
  * supplied as C functions; and lookups, values, alarms and a stream work
  * as the Rust tests find them.
  *
- * Usage: c_test MISSION_DIR */
+ * Usage: dyn_test MISSION_DIR */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "tcs-dynxtce.h"
+#include "tcsxtce.h"
 
 /** The checks that failed. */
 static int failures;
@@ -21,9 +21,11 @@ static int failures;
  * @param what  What it checked. */
 static void check(int ok, const char *what)
 {
+        char msg[256];
+
         if (!ok) {
-                fprintf(stderr, "FAIL: %s: %s\n", what,
-                        tcs_dynxtce_last_error());
+                xtce_dyn_last_error(msg, sizeof msg);
+                fprintf(stderr, "FAIL: %s: %s\n", what, msg);
                 failures++;
         }
 }
@@ -416,15 +418,13 @@ static bool var_to(void *ctx, double s, uint8_t *out, size_t cap,
         return true;
 }
 
-/** XORs each byte with 0x55, in pieces.
+/** XORs each byte with 0x55, giving the codec what it decodes in
+ * pieces.
  *
- * @param ctx       Unused.
- * @param b         The bytes.
- * @param n         How many.
- * @param emit      Called with each piece.
- * @param emit_ctx  What it is given first. */
-static void descramble(void *ctx, const uint8_t *b, size_t n,
-                       tcs_dynxtce_emit_fn emit, void *emit_ctx)
+ * @param ctx  Unused.
+ * @param b    The bytes.
+ * @param n    How many. */
+static void descramble(void *ctx, const uint8_t *b, size_t n)
 {
         uint8_t buf[64];
         size_t i, k;
@@ -433,7 +433,7 @@ static void descramble(void *ctx, const uint8_t *b, size_t n,
         for (i = 0; i < n; i += k) {
                 for (k = 0; k < sizeof buf && i + k < n; k++)
                         buf[k] = b[i + k] ^ 0x55;
-                emit(emit_ctx, buf, k);
+                check(xtce_dyn_emit(buf, k), "a decoder is running");
         }
 }
 
@@ -463,42 +463,42 @@ static void free_ctx(void *ctx)
 /** Supplies the demo mission's custom algorithms.
  *
  * @param m  The mission. */
-static void set_algorithms(tcs_dynxtce_mission *m)
+static void set_algorithms(xtce_dyn_mission *m)
 {
-        check(tcs_dynxtce_set_criterion(m, "/Demo/IsEven", is_even, NULL,
+        check(xtce_dyn_set_criterion(m, "/Demo/IsEven", is_even, NULL,
                                         free_ctx) == 0, "IsEven");
-        check(tcs_dynxtce_set_outputs(m, "/Demo/MinMax", min_max, NULL, NULL)
+        check(xtce_dyn_set_outputs(m, "/Demo/MinMax", min_max, NULL, NULL)
               == 0, "MinMax");
-        check(tcs_dynxtce_set_alarm(m, "/Demo/Bands", bands, NULL, NULL) == 0,
+        check(xtce_dyn_set_alarm(m, "/Demo/Bands", bands, NULL, NULL) == 0,
               "Bands");
-        check(tcs_dynxtce_set_checksum(m, "/Demo/Twice", twice, NULL, NULL)
+        check(xtce_dyn_set_checksum(m, "/Demo/Twice", twice, NULL, NULL)
               == 0, "Twice");
-        check(tcs_dynxtce_set_binary_to(m, "Expand", expand, NULL, NULL) == 0,
+        check(xtce_dyn_set_binary_to(m, "Expand", expand, NULL, NULL) == 0,
               "Expand");
-        check(tcs_dynxtce_set_binary_from(m, "Shrink", shrink, NULL, NULL) == 0,
+        check(xtce_dyn_set_binary_from(m, "Shrink", shrink, NULL, NULL) == 0,
               "Shrink");
-        check(tcs_dynxtce_set_binary_to(m, "Mask", mask, NULL, NULL) == 0,
+        check(xtce_dyn_set_binary_to(m, "Mask", mask, NULL, NULL) == 0,
               "Mask");
-        check(tcs_dynxtce_set_binary_from(m, "Unmask", unmask, NULL, NULL) == 0,
+        check(xtce_dyn_set_binary_from(m, "Unmask", unmask, NULL, NULL) == 0,
               "Unmask");
-        check(tcs_dynxtce_set_binary_to(m, "Stuff", stuff, NULL, NULL) == 0,
+        check(xtce_dyn_set_binary_to(m, "Stuff", stuff, NULL, NULL) == 0,
               "Stuff");
-        check(tcs_dynxtce_set_binary_from(m, "Unstuff", unstuff, NULL, NULL)
+        check(xtce_dyn_set_binary_from(m, "Unstuff", unstuff, NULL, NULL)
               == 0, "Unstuff");
-        check(tcs_dynxtce_set_time_from(m, "MsFrom", ms_from, NULL, NULL) == 0,
+        check(xtce_dyn_set_time_from(m, "MsFrom", ms_from, NULL, NULL) == 0,
               "MsFrom");
-        check(tcs_dynxtce_set_time_to(m, "MsTo", ms_to, NULL, NULL) == 0,
+        check(xtce_dyn_set_time_to(m, "MsTo", ms_to, NULL, NULL) == 0,
               "MsTo");
-        check(tcs_dynxtce_set_time_from(m, "VarFrom", var_from, NULL, NULL)
+        check(xtce_dyn_set_time_from(m, "VarFrom", var_from, NULL, NULL)
               == 0, "VarFrom");
-        check(tcs_dynxtce_set_time_to(m, "VarTo", var_to, NULL, NULL) == 0,
+        check(xtce_dyn_set_time_to(m, "VarTo", var_to, NULL, NULL) == 0,
               "VarTo");
-        check(tcs_dynxtce_set_stream_decode(m, "Descramble", descramble, NULL,
+        check(xtce_dyn_set_stream_decode(m, "Descramble", descramble, NULL,
                                             NULL) == 0, "Descramble");
-        check(tcs_dynxtce_set_bit_invert(m, "Invert", invert, NULL, NULL) == 0,
+        check(xtce_dyn_set_bit_invert(m, "Invert", invert, NULL, NULL) == 0,
               "Invert");
-        check(tcs_dynxtce_set_criterion(m, "/Demo/Nothing", is_even, NULL, NULL)
-              == TCS_DYNXTCE_STATUS_LOOKUP, "an algorithm the mission lacks");
+        check(xtce_dyn_set_criterion(m, "/Demo/Nothing", is_even, NULL, NULL)
+              == XTCE_DYN_STATUS_LOOKUP, "an algorithm the mission lacks");
 }
 
 /** Runs every vector: unpacks it, and packs it again to the bytes the
@@ -506,24 +506,24 @@ static void set_algorithms(tcs_dynxtce_mission *m)
  *
  * @param m    The mission.
  * @param dir  The directory of the demo mission's files. */
-static void run_vectors(tcs_dynxtce_mission *m, const char *dir)
+static void run_vectors(xtce_dyn_mission *m, const char *dir)
 {
         char path[4096];
         size_t vlen, elen;
         unsigned char *vectors, *expected;
         char *v, *e, *vnext, *enext;
-        tcs_dynxtce_space top = tcs_dynxtce_top(m);
-        tcs_dynxtce_node roots[3];
-        tcs_dynxtce_scratch *scratch = tcs_dynxtce_scratch_new(m);
-        tcs_dynxtce_store *store = tcs_dynxtce_store_new(m);
+        xtce_dyn_space top = xtce_dyn_top(m);
+        xtce_dyn_node roots[3];
+        xtce_dyn_scratch *scratch = xtce_dyn_scratch_new(m);
+        xtce_dyn_store *store = xtce_dyn_store_new(m);
         unsigned char data[70000], want[70000];
         int matched = 0;
 
-        check(tcs_dynxtce_container(m, top, "/Demo/CCSDSPacket", &roots[0])
+        check(xtce_dyn_container(m, top, "/Demo/CCSDSPacket", &roots[0])
               == 0, "the telemetry root");
-        check(tcs_dynxtce_meta_command(m, top, "/Demo/CCSDSCommand", &roots[1])
+        check(xtce_dyn_meta_command(m, top, "/Demo/CCSDSCommand", &roots[1])
               == 0, "the command root");
-        check(tcs_dynxtce_container(m, top, "/Demo/Housekeeping", &roots[2])
+        check(xtce_dyn_container(m, top, "/Demo/Housekeeping", &roots[2])
               == 0, "Housekeeping");
         snprintf(path, sizeof path, "%s/vectors.txt", dir);
         vectors = slurp(path, &vlen);
@@ -536,9 +536,8 @@ static void run_vectors(tcs_dynxtce_mission *m, const char *dir)
              v = vnext, e = enext) {
                 char kind[8], *hex, *again;
                 size_t n, wn;
-                tcs_dynxtce_node root, got;
-                const uint8_t *out;
-                size_t olen;
+                xtce_dyn_node root, got;
+                xtce_bytes_ref out;
                 int r;
 
                 vnext = strchr(v, '\n');
@@ -559,7 +558,7 @@ static void run_vectors(tcs_dynxtce_mission *m, const char *dir)
                 n = unhex(hex, data, sizeof data);
                 again = strstr(e, " | ");
                 again = again != NULL ? again + 3 : e;
-                r = tcs_dynxtce_unpack(m, root, data, n, scratch, &got);
+                r = xtce_dyn_unpack(m, root, data, n, scratch, &got);
                 if (strncmp(e, "error:", 6) == 0) {
                         check(r != 0, v);
                         matched += r != 0;
@@ -570,26 +569,26 @@ static void run_vectors(tcs_dynxtce_mission *m, const char *dir)
                         continue;
                 /* A store of its own, so that nothing an earlier packet
                  * set is packed. */
-                tcs_dynxtce_store_free(store);
-                store = tcs_dynxtce_store_new(m);
-                check(tcs_dynxtce_commit(store, scratch) == 0, "commit");
-                r = tcs_dynxtce_pack(m, got, store, &out, &olen);
+                xtce_dyn_store_free(store);
+                store = xtce_dyn_store_new(m);
+                check(xtce_dyn_commit(store, scratch) == 0, "commit");
+                r = xtce_dyn_pack(m, got, store, &out);
                 if (strncmp(again, "error:", 6) == 0) {
                         check(r != 0, v);
                         matched += r != 0;
                         continue;
                 }
                 wn = unhex(again, want, sizeof want);
-                r = r == 0 && olen == wn && memcmp(out, want, wn) == 0;
+                r = r == 0 && out.len == wn && memcmp(out.ptr, want, wn) == 0;
                 check(r, v);
                 matched += r;
         }
-        printf("c_test: %d vectors unpack and pack as expected\n", matched);
+        printf("dyn_test: %d vectors unpack and pack as expected\n", matched);
         check(matched > 290, "the vectors");
         free(vectors);
         free(expected);
-        tcs_dynxtce_store_free(store);
-        tcs_dynxtce_scratch_free(scratch);
+        xtce_dyn_store_free(store);
+        xtce_dyn_scratch_free(scratch);
 }
 
 /** Counts alarm levels.
@@ -621,113 +620,112 @@ static void count_frame(void *ctx, const uint8_t *frame, size_t len)
 /** Checks lookups, values, alarms and a stream.
  *
  * @param m  The mission. */
-static void run_interface(tcs_dynxtce_mission *m)
+static void run_interface(xtce_dyn_mission *m)
 {
         static const char hk[] =
                 "0864c02a001201a04e2805dc040302013fc00000fffe8050fc";
-        tcs_dynxtce_space top = tcs_dynxtce_top(m);
-        tcs_dynxtce_node root, got;
-        tcs_dynxtce_slot seq, mode;
-        tcs_dynxtce_type ta, tb;
+        xtce_dyn_space top = xtce_dyn_top(m);
+        xtce_dyn_node root, got;
+        xtce_dyn_slot seq, mode;
+        xtce_dyn_type ta, tb;
         int safe = 0;
-        tcs_dynxtce_slots probes;
-        tcs_dynxtce_datum d;
-        tcs_dynxtce_scratch *scratch = tcs_dynxtce_scratch_new(m);
-        tcs_dynxtce_store *store = tcs_dynxtce_store_new(m);
-        tcs_dynxtce_deframer *dl;
+        xtce_dyn_slots probes;
+        xtce_dyn_datum d;
+        xtce_dyn_scratch *scratch = xtce_dyn_scratch_new(m);
+        xtce_dyn_store *store = xtce_dyn_store_new(m);
+        xtce_dyn_deframer *dl;
         unsigned char data[64];
         char path[256];
         size_t n = unhex(hk, data, sizeof data);
-        const uint8_t *out;
-        size_t olen;
+        xtce_bytes_ref out;
         int count = 0, frames = 0;
         static const uint8_t frame[] = {
                 0x1a, 0xcf, 0xfc, 0x1d, 0x01, 0x11, 0x11, 0x11, 0x11, 0x11,
                 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
         };
 
-        check(tcs_dynxtce_container(m, top, "/Demo/CCSDSPacket", &root) == 0,
+        check(xtce_dyn_container(m, top, "/Demo/CCSDSPacket", &root) == 0,
               "root");
-        check(tcs_dynxtce_parameter(m, top, "/Demo/SeqCount", &seq) == 0,
+        check(xtce_dyn_parameter(m, top, "/Demo/SeqCount", &seq) == 0,
               "SeqCount");
-        check(tcs_dynxtce_parameter(m, top, "/Demo/Mode", &mode) == 0, "Mode");
-        check(tcs_dynxtce_parameter(m, top, "/Demo/NoSuch", &seq)
-              == TCS_DYNXTCE_STATUS_LOOKUP, "a missing parameter");
-        check(tcs_dynxtce_parameter(m, top, "/Demo/SeqCount", &seq) == 0,
+        check(xtce_dyn_parameter(m, top, "/Demo/Mode", &mode) == 0, "Mode");
+        check(xtce_dyn_parameter(m, top, "/Demo/NoSuch", &seq)
+              == XTCE_DYN_STATUS_LOOKUP, "a missing parameter");
+        check(xtce_dyn_parameter(m, top, "/Demo/SeqCount", &seq) == 0,
               "SeqCount again");
-        check(tcs_dynxtce_parameter_slots(m, top, "/Demo/Probes", &probes) == 0
+        check(xtce_dyn_parameter_slots(m, top, "/Demo/Probes", &probes) == 0
               && probes.count == 6, "Probes");
-        tcs_dynxtce_path_of_slot(m, tcs_dynxtce_slots_get(probes, 4), path,
+        xtce_dyn_path_of_slot(m, xtce_dyn_slots_get(probes, 4), path,
                                  sizeof path);
         check(strcmp(path, "/Demo/Probes[1].Gains[0]") == 0, path);
-        check(tcs_dynxtce_slot_type(m, tcs_dynxtce_slots_get(probes, 4), &ta)
-              == 0 && tcs_dynxtce_slot_type(m, tcs_dynxtce_slots_get(probes, 5),
+        check(xtce_dyn_slot_type(m, xtce_dyn_slots_get(probes, 4), &ta)
+              == 0 && xtce_dyn_slot_type(m, xtce_dyn_slots_get(probes, 5),
                                            &tb) == 0
               && ta.index == tb.index, "elements of one array, one type");
-        check(tcs_dynxtce_slot_type(m, mode, &ta) == 0, "Mode's type");
-        tcs_dynxtce_type_kind(m, ta, path, sizeof path);
+        check(xtce_dyn_slot_type(m, mode, &ta) == 0, "Mode's type");
+        xtce_dyn_type_kind(m, ta, path, sizeof path);
         check(strcmp(path, "enum") == 0, path);
-        for (size_t i = 0; i < tcs_dynxtce_type_label_count(m, ta); i++) {
+        for (size_t i = 0; i < xtce_dyn_type_label_count(m, ta); i++) {
                 int64_t v = -1;
 
-                tcs_dynxtce_type_label(m, ta, i, path, sizeof path, &v);
+                xtce_dyn_type_label(m, ta, i, path, sizeof path, &v);
                 if (strcmp(path, "Safe") == 0 && v == 0)
                         safe = 1;
         }
         check(safe, "Mode's label Safe is 0");
-        check(!tcs_dynxtce_type_calibrated(m, ta), "Mode isn't calibrated");
+        check(!xtce_dyn_type_calibrated(m, ta), "Mode isn't calibrated");
         tb.index = SIZE_MAX;
-        check(tcs_dynxtce_type_kind(m, tb, path, sizeof path) == 0
-              && tcs_dynxtce_type_label_count(m, tb) == 0, "not a type");
-        check(tcs_dynxtce_store_get(m, store, seq, &d) == 0, "nothing yet");
+        check(xtce_dyn_type_kind(m, tb, path, sizeof path) == 0
+              && xtce_dyn_type_label_count(m, tb) == 0, "not a type");
+        check(xtce_dyn_store_get(m, store, seq, &d) == 0, "nothing yet");
         {
                 /* Measured from its first 6 bytes, the packet length field
                  * says how many more there are. */
-                tcs_dynxtce_measured what;
+                xtce_dyn_measured what;
                 size_t count;
-                check(tcs_dynxtce_measure(m, root, data, 6, scratch, &what,
+                check(xtce_dyn_measure(m, root, data, 6, scratch, &what,
                                           &count) == 0 &&
-                              what == TCS_DYNXTCE_MEASURED_NEED &&
+                              what == XTCE_DYN_MEASURED_NEED &&
                               count == n - 6,
                       "measure a header");
-                check(tcs_dynxtce_measure(m, root, data, n, scratch, &what,
+                check(xtce_dyn_measure(m, root, data, n, scratch, &what,
                                           &count) == 0 &&
-                              what == TCS_DYNXTCE_MEASURED_LENGTH &&
+                              what == XTCE_DYN_MEASURED_LENGTH &&
                               count == n,
                       "measure a packet");
         }
-        check(tcs_dynxtce_unpack(m, root, data, n, scratch, &got) == 0,
+        check(xtce_dyn_unpack(m, root, data, n, scratch, &got) == 0,
               "unpack");
-        tcs_dynxtce_path_of_node(m, got, path, sizeof path);
+        xtce_dyn_path_of_node(m, got, path, sizeof path);
         check(strcmp(path, "/Demo/Housekeeping") == 0, path);
-        check(tcs_dynxtce_commit(store, scratch) == 0, "commit");
-        check(tcs_dynxtce_store_get(m, store, seq, &d) == 1
-              && d.kind == TCS_DYNXTCE_KIND_INT && d.i == 42, "SeqCount is 42");
-        d.kind = TCS_DYNXTCE_KIND_ENUM;
+        check(xtce_dyn_commit(store, scratch) == 0, "commit");
+        check(xtce_dyn_store_get(m, store, seq, &d) == 1
+              && d.kind == XTCE_DYN_KIND_INT && d.i == 42, "SeqCount is 42");
+        d.kind = XTCE_DYN_KIND_ENUM;
         d.i = 99;
-        check(tcs_dynxtce_store_set(m, store, mode, &d)
-              == TCS_DYNXTCE_STATUS_SET, "Mode 99 is refused");
-        d.kind = TCS_DYNXTCE_KIND_INT;
+        check(xtce_dyn_store_set(m, store, mode, &d)
+              == XTCE_DYN_STATUS_SET, "Mode 99 is refused");
+        d.kind = XTCE_DYN_KIND_INT;
         d.i = 7;
-        check(tcs_dynxtce_store_set(m, store, seq, &d) == 0, "SeqCount 7");
-        check(tcs_dynxtce_pack(m, got, store, &out, &olen) == 0, "pack");
-        check(tcs_dynxtce_unpack(m, root, out, olen, scratch, &got) == 0
-              && tcs_dynxtce_commit(store, scratch) == 0
-              && tcs_dynxtce_store_get(m, store, seq, &d) == 1 && d.i == 7,
+        check(xtce_dyn_store_set(m, store, seq, &d) == 0, "SeqCount 7");
+        check(xtce_dyn_pack(m, got, store, &out) == 0, "pack");
+        check(xtce_dyn_unpack(m, root, out.ptr, out.len, scratch, &got) == 0
+              && xtce_dyn_commit(store, scratch) == 0
+              && xtce_dyn_store_get(m, store, seq, &d) == 1 && d.i == 7,
               "SeqCount 7 packed");
         /* Housekeeping has no alarms of its own. */
-        check(tcs_dynxtce_alarms(m, scratch, count_level, &count) == 0
+        check(xtce_dyn_alarms(m, scratch, count_level, &count) == 0
               && count == 0, "alarms");
-        check(tcs_dynxtce_stream(m, "/Demo/Downlink", &dl) == 0, "Downlink");
+        check(xtce_dyn_stream(m, "/Demo/Downlink", &dl) == 0, "Downlink");
         /* The stream keeps the mission while it lives. */
-        tcs_dynxtce_store_free(store);
-        tcs_dynxtce_scratch_free(scratch);
-        tcs_dynxtce_mission_free(m);
+        xtce_dyn_store_free(store);
+        xtce_dyn_scratch_free(scratch);
+        xtce_dyn_mission_free(m);
         for (int i = 0; i < 3; i++)
-                tcs_dynxtce_deframer_push(dl, frame, sizeof frame, count_frame,
+                xtce_dyn_deframer_push(dl, frame, sizeof frame, count_frame,
                                           &frames);
         check(frames > 0, "frames from Downlink");
-        tcs_dynxtce_deframer_free(dl);
+        xtce_dyn_deframer_free(dl);
         check(freed == 1, "IsEven's context is freed with the mission");
 }
 
@@ -736,69 +734,64 @@ static void run_interface(tcs_dynxtce_mission *m)
  * enumeration.
  *
  * @param m  The mission. */
-static void run_values(tcs_dynxtce_mission *m)
+static void run_values(xtce_dyn_mission *m)
 {
-        tcs_dynxtce_space top = tcs_dynxtce_top(m);
-        tcs_dynxtce_type probes, u4, elem, mode;
-        tcs_dynxtce_values *s;
-        tcs_dynxtce_datum vals[6], got[6];
+        xtce_dyn_space top = xtce_dyn_top(m);
+        xtce_dyn_type probes, u4, elem, mode;
+        xtce_dyn_values *s;
+        xtce_dyn_datum vals[6], got[6];
         uint8_t out[8];
         size_t n = 0, used = 0, plen = 0;
         char path[64];
         int64_t v = -1;
 
-        check(tcs_dynxtce_parameter_type(m, top, "/Demo/ProbesType", &probes)
+        check(xtce_dyn_parameter_type(m, top, "/Demo/ProbesType", &probes)
               == 0, "ProbesType");
-        check(tcs_dynxtce_parameter_type(m, top, "/Demo/NoSuchType", &u4)
-              == TCS_DYNXTCE_STATUS_LOOKUP, "a missing type");
-        check(tcs_dynxtce_parameter_type(m, top, "/Demo/U4", &u4) == 0, "U4");
-        check(tcs_dynxtce_value_count(m, probes, &n) && n == 6, "6 scalars");
-        check(tcs_dynxtce_max_encoded_bytes(m, probes, &n) && n == 3,
+        check(xtce_dyn_parameter_type(m, top, "/Demo/NoSuchType", &u4)
+              == XTCE_DYN_STATUS_LOOKUP, "a missing type");
+        check(xtce_dyn_parameter_type(m, top, "/Demo/U4", &u4) == 0, "U4");
+        check(xtce_dyn_value_count(m, probes, &n) && n == 6, "6 scalars");
+        check(xtce_dyn_max_encoded_bytes(m, probes, &n) && n == 3,
               "3 bytes");
-        check(tcs_dynxtce_value_type(m, probes, 4, &elem, path, sizeof path,
+        check(xtce_dyn_value_type(m, probes, 4, &elem, path, sizeof path,
                                      &plen) == 0
               && strcmp(path, "[1].Gains[0]") == 0 && plen == 12
               && elem.index == u4.index, path);
-        check(tcs_dynxtce_value_type(m, probes, 6, &elem, path, sizeof path,
-                                     &plen) == TCS_DYNXTCE_STATUS_ARGUMENT,
+        check(xtce_dyn_value_type(m, probes, 6, &elem, path, sizeof path,
+                                     &plen) == XTCE_DYN_STATUS_ARGUMENT,
               "past the last scalar");
-        s = tcs_dynxtce_values_new(m, probes);
+        s = xtce_dyn_values_new(m, probes);
         check(s != NULL, "storage");
-        for (int i = 0; i < 6; i++) {
-                memset(&vals[i], 0, sizeof vals[i]);
-                vals[i].kind = TCS_DYNXTCE_KIND_INT;
-                vals[i].i = i + 1;
-        }
-        check(tcs_dynxtce_encode(m, probes, s, vals, 6, out, sizeof out, &n)
+        for (int i = 0; i < 6; i++)
+                vals[i] = xtce_dyn_int_datum(i + 1);
+        check(xtce_dyn_encode(m, probes, s, vals, 6, out, sizeof out, &n)
               == 0 && n == 3 && out[0] == 0x12 && out[1] == 0x34
               && out[2] == 0x56, "the probes encode");
-        check(tcs_dynxtce_decode(m, probes, s, out, n, got, 6, &used) == 0
-              && used == 3 && got[5].kind == TCS_DYNXTCE_KIND_INT
+        check(xtce_dyn_decode(m, probes, s, out, n, got, 6, &used) == 0
+              && used == 3 && got[5].kind == XTCE_DYN_KIND_INT
               && got[5].i == 6, "the probes decode");
-        check(tcs_dynxtce_encode(m, probes, s, vals, 5, out, sizeof out, &n)
-              == TCS_DYNXTCE_STATUS_SET, "too few scalars");
-        check(tcs_dynxtce_encode(m, probes, s, vals, 6, out, 2, &n)
-              == TCS_DYNXTCE_STATUS_SET, "too little room");
+        check(xtce_dyn_encode(m, probes, s, vals, 5, out, sizeof out, &n)
+              == XTCE_DYN_STATUS_SET, "too few scalars");
+        check(xtce_dyn_encode(m, probes, s, vals, 6, out, 2, &n)
+              == XTCE_DYN_STATUS_SET, "too little room");
         vals[0].i = 16;
-        check(tcs_dynxtce_encode(m, probes, s, vals, 6, out, sizeof out, &n)
-              == TCS_DYNXTCE_STATUS_SET, "16 doesn't fit 4 bits");
-        check(tcs_dynxtce_decode(m, probes, s, out, 2, got, 6, &used)
-              == TCS_DYNXTCE_STATUS_PACKET, "too few bytes");
-        check(tcs_dynxtce_encode(m, u4, s, vals, 1, out, sizeof out, &n)
-              == TCS_DYNXTCE_STATUS_ARGUMENT, "storage of another type");
-        tcs_dynxtce_values_free(s);
+        check(xtce_dyn_encode(m, probes, s, vals, 6, out, sizeof out, &n)
+              == XTCE_DYN_STATUS_SET, "16 doesn't fit 4 bits");
+        check(xtce_dyn_decode(m, probes, s, out, 2, got, 6, &used)
+              == XTCE_DYN_STATUS_PACKET, "too few bytes");
+        check(xtce_dyn_encode(m, u4, s, vals, 1, out, sizeof out, &n)
+              == XTCE_DYN_STATUS_ARGUMENT, "storage of another type");
+        xtce_dyn_values_free(s);
 
-        check(tcs_dynxtce_parameter_type(m, top, "/Demo/ModeType", &mode) == 0,
+        check(xtce_dyn_parameter_type(m, top, "/Demo/ModeType", &mode) == 0,
               "ModeType");
-        tcs_dynxtce_type_label(m, mode, 0, path, sizeof path, &v);
-        s = tcs_dynxtce_values_new(m, mode);
-        memset(&vals[0], 0, sizeof vals[0]);
-        vals[0].kind = TCS_DYNXTCE_KIND_ENUM;
-        vals[0].i = v;
-        check(tcs_dynxtce_encode(m, mode, s, vals, 1, out, sizeof out, &n) == 0
-              && tcs_dynxtce_decode(m, mode, s, out, n, got, 1, &used) == 0
-              && got[0].kind == TCS_DYNXTCE_KIND_ENUM && got[0].i == v, path);
-        tcs_dynxtce_values_free(s);
+        xtce_dyn_type_label(m, mode, 0, path, sizeof path, &v);
+        s = xtce_dyn_values_new(m, mode);
+        vals[0] = xtce_dyn_enum_datum(v);
+        check(xtce_dyn_encode(m, mode, s, vals, 1, out, sizeof out, &n) == 0
+              && xtce_dyn_decode(m, mode, s, out, n, got, 1, &used) == 0
+              && got[0].kind == XTCE_DYN_KIND_ENUM && got[0].i == v, path);
+        xtce_dyn_values_free(s);
 }
 
 /** Runs the tests.
@@ -811,11 +804,12 @@ int main(int argc, char **argv)
         char path[4096];
         size_t len;
         unsigned char *doc;
-        const uint8_t *docs[1];
-        tcs_dynxtce_mission *m;
+        xtce_bytes_ref docs[1];
+        xtce_dyn_mission *m;
+        char msg[256];
 
         if (argc != 2) {
-                fprintf(stderr, "usage: c_test MISSION_DIR\n");
+                fprintf(stderr, "usage: dyn_test MISSION_DIR\n");
                 return 2;
         }
         snprintf(path, sizeof path, "%s/demo.xtce", argv[1]);
@@ -823,33 +817,35 @@ int main(int argc, char **argv)
         check(doc != NULL, path);
         if (doc == NULL)
                 return 1;
-        docs[0] = doc;
-        check(tcs_dynxtce_mission_read(docs, &len, 1, &m) == 0, "read");
+        docs[0] = XTCE_REF(doc, len);
+        check(xtce_dyn_mission_read(docs, 1, &m) == 0, "read");
         {
                 /* --resolve-open values, known and not. */
-                tcs_dynxtce_mission *r = NULL;
-                check(tcs_dynxtce_mission_read_resolved(
-                              docs, &len, 1, "overlap:refuse", &r) == 0 &&
+                xtce_dyn_mission *r = NULL;
+                check(xtce_dyn_mission_read_resolved(
+                              docs, 1, "overlap:refuse", &r) == 0 &&
                               r != NULL,
                       "read resolved");
-                tcs_dynxtce_mission_free(r);
+                xtce_dyn_mission_free(r);
                 r = NULL;
-                check(tcs_dynxtce_mission_read_resolved(docs, &len, 1,
-                                                        "overlap:maybe", &r) ==
-                                      TCS_DYNXTCE_STATUS_ARGUMENT &&
-                              strstr(tcs_dynxtce_last_error(),
-                                     "no resolution") != NULL,
+                check(xtce_dyn_mission_read_resolved(docs, 1, "overlap:maybe",
+                                                     &r) ==
+                                      XTCE_DYN_STATUS_ARGUMENT &&
+                              r == NULL &&
+                              xtce_dyn_last_error(msg, sizeof msg) > 0 &&
+                              strstr(msg, "no resolution") != NULL,
                       "an unknown resolution");
         }
         free(doc);
+        check(!xtce_dyn_emit("x", 1), "no decoder runs to take bytes");
         set_algorithms(m);
         run_vectors(m, argv[1]);
         run_values(m);
         run_interface(m);
         if (failures != 0) {
-                fprintf(stderr, "c_test: %d checks failed\n", failures);
+                fprintf(stderr, "dyn_test: %d checks failed\n", failures);
                 return 1;
         }
-        printf("c_test: all checks hold\n");
+        printf("dyn_test: all checks hold\n");
         return 0;
 }

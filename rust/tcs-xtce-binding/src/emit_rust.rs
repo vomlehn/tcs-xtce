@@ -84,6 +84,34 @@ fn doc(text: &str, indent: &str) -> Vec<String> {
     }
 }
 
+/// Gives the identifiers of an enumeration's values, as the Rust enum's
+/// variants name them.
+///
+/// # Arguments
+///
+/// * `values` - The values, as the schema spells them.
+///
+/// # Returns
+///
+/// An identifier for each value, in order: its [`pascal_ident`], with a
+/// number after it where an earlier value has the same.
+pub fn enum_idents(values: &[String]) -> Vec<String> {
+    let mut idents = Vec::new();
+    let mut used = HashSet::new();
+    for v in values {
+        let base = pascal_ident(v);
+        let mut i = base.clone();
+        let mut n = 2;
+        while used.contains(&i) {
+            i = format!("{base}{n}");
+            n += 1;
+        }
+        used.insert(i.clone());
+        idents.push(i);
+    }
+    idents
+}
+
 /// Gives the Rust type of a value of a schema type, before boxing.
 ///
 /// # Arguments
@@ -240,19 +268,7 @@ impl RustEmitter<'_> {
     /// * `name` - The simple type's name.
     fn enumeration(&mut self, name: &str) {
         let e = &self.b.schema.enums[name];
-        let mut idents = Vec::new();
-        let mut used = HashSet::new();
-        for v in &e.values {
-            let base = pascal_ident(v);
-            let mut i = base.clone();
-            let mut n = 2;
-            while used.contains(&i) {
-                i = format!("{base}{n}");
-                n += 1;
-            }
-            used.insert(i.clone());
-            idents.push(i);
-        }
+        let idents = enum_idents(&e.values);
         let o = &mut self.out;
         o.add(doc(&e.doc, ""));
         w!(

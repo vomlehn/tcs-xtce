@@ -44,10 +44,11 @@ bnum = { version = "0.14", features = ["alloc"] }
 [lib]
 path = "src/lib.rs"
 
-# Three operational crates: tcsxtce, the runtime, which is all that a vehicle
-# that parses no XTCE carries; tcsxtce-c, its C and C++ interface, libtcsxtce;
-# and tcsxtce-parse, which reads XTCE. The
-# generated code's tests, which run on tcsxtce, are this crate's.
+# Four operational crates: tcsxtce, the runtime, which is all that a vehicle
+# that parses no XTCE carries; tcsxtce-c, its C and C++ interface,
+# libtcsxtce; tcsxtce-parse, which reads XTCE; and tcsxtce-parse-c, its C
+# and C++ interface, libtcsxtce-parse. The generated code's tests, which
+# run on tcsxtce, are this crate's.
 [workspace]
 members = [
 	".",
@@ -56,5 +57,5 @@ members = [
 	"tcsxtce-parse",
 	"tcs-xtce-format",
 	"tcs-xtce-binding",
-	"tcs-dynxtce-c",
+	"tcsxtce-parse-c",
 ]

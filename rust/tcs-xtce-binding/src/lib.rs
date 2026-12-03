@@ -1,6 +1,7 @@
 //! The binding generator: reads the XTCE schema and writes the Rust types,
-//! reader and typed callbacks of tcsxtce-parse, and the Python binding's
-//! classes and conversions: a port of the Python `tcs_xtce.binding`,
+//! reader and typed callbacks of tcsxtce-parse, the Python binding's
+//! classes and conversions, and the C binding of libtcsxtce-parse (see
+//! [`emit_c`]). It was ported from the Python generator that it replaced,
 //! giving the same bytes. It doesn't depend on tcsxtce-parse, whose
 //! generated code it writes.
 //!
@@ -23,6 +24,7 @@ macro_rules! w {
 
 pub mod binding;
 pub mod docs;
+pub mod emit_c;
 pub mod emit_pyo3;
 pub mod emit_python;
 pub mod emit_rust;
@@ -82,12 +84,12 @@ impl From<tcs_xtce_format::Error> for Error {
 /// to edit it, and where tcs-xtce and its crate are.
 pub fn header_lines() -> Vec<String> {
     vec![
-        "@generated automatically by tcs-xtce (python/tcs_xtce/binding) from \
+        "@generated automatically by tcs-xtce (rust/tcs-xtce-binding) from \
          references/SpaceSystem.xsd."
             .to_string(),
         "Any changes made to this file will be lost when it is regenerated;"
             .to_string(),
-        "change python/tcs_xtce/binding instead and run `make generate`."
+        "change rust/tcs-xtce-binding instead and run `make generate`."
             .to_string(),
         format!("tcs-xtce: {REPOSITORY}"),
         format!("Rust crate: {CRATE}"),
@@ -154,8 +156,14 @@ pub struct Request {
     pub pyo3: Option<PathBuf>,
     /// The directory to write the sample documents to, if any.
     pub sample: Option<PathBuf>,
+    /// Where to write the Rust of the C binding, tcsxtce-parse-c's
+    /// generated module, if anywhere.
+    pub c_rust: Option<PathBuf>,
+    /// The C header whose marked part the C binding's declarations
+    /// replace, if any.
+    pub c_header: Option<PathBuf>,
     /// Whether to lay out the code; without, it is as the emitters write
-    /// it, for comparing with the Python generator's emitters.
+    /// it.
     pub layout: bool,
 }
 
@@ -168,9 +176,8 @@ pub struct Request {
 ///
 /// # Returns
 ///
-/// Each file's path and contents, in the order the Python generator
-/// writes them: the Rust module, the Python module, the conversions and
-/// the samples.
+/// Each file's path and contents: the Rust module, the Python module,
+/// the conversions, the C binding's Rust and header, and the samples.
 ///
 /// # Errors
 ///
@@ -205,6 +212,14 @@ pub fn generate(
     }
     if let Some(p) = &req.pyo3 {
         out.push((p.clone(), rustfmt(emit_pyo3::emit(&b))?));
+    }
+    if let Some(p) = &req.c_rust {
+        out.push((p.clone(), rustfmt(emit_c::emit_rust(&b)?)?));
+    }
+    if let Some(p) = &req.c_header {
+        let old = std::fs::read_to_string(p)
+            .map_err(|e| Error::Io(p.to_path_buf(), e))?;
+        out.push((p.clone(), emit_c::splice(&old, &emit_c::emit_header(&b)?)?));
     }
     if let Some(dir) = &req.sample {
         for (name, text) in sample::generate(&b) {

@@ -1,7 +1,9 @@
 //! `tcs-xtce-binding --xsd SCHEMA [--rust FILE] [--python FILE]
-//! [--pyo3 FILE] [--sample DIR]`: generates the XTCE binding from the
-//! schema, as `python3 -m tcs_xtce.binding` does, without its C++. Each
-//! file is written only if it changes, and its name printed when it is.
+//! [--pyo3 FILE] [--c-rust FILE] [--c-header FILE] [--sample DIR]`:
+//! generates the XTCE binding from the schema: tcsxtce-parse's Rust
+//! types, reader and typed callbacks, the Python binding, and the C
+//! binding of libtcsxtce-parse. Each file is written only if it changes,
+//! and its name printed when it is.
 //!
 //! The command line only: the generator is the `tcs_xtce_binding`
 //! library's.
@@ -32,6 +34,14 @@ struct Args {
     /// Python bindings.
     #[arg(long, value_name = "FILE")]
     pyo3: Option<PathBuf>,
+    /// Output path of the Rust of the C binding: tcsxtce-parse-c's
+    /// generated module.
+    #[arg(long, value_name = "FILE")]
+    c_rust: Option<PathBuf>,
+    /// The C header whose marked part the C binding's declarations
+    /// replace.
+    #[arg(long, value_name = "FILE")]
+    c_header: Option<PathBuf>,
     /// Write schema-covering sample documents to this directory.
     #[arg(long, value_name = "DIR")]
     sample: Option<PathBuf>,
@@ -53,6 +63,8 @@ fn main() -> ExitCode {
         python: args.python,
         pyo3: args.pyo3,
         sample: args.sample,
+        c_rust: args.c_rust,
+        c_header: args.c_header,
         layout: !args.no_layout,
     };
     let run = || -> Result<(), tcs_xtce_binding::Error> {
