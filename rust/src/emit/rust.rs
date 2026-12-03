@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use num_bigint::BigInt;
-use num_traits::{ToPrimitive, Zero};
+use num_traits::ToPrimitive;
 use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
@@ -19,11 +19,13 @@ use tcsxtce_parse::model::{
 };
 
 use super::common::{
-    binary_cap, check_unused, checks_hooks, doc_header, fast_order,
-    field_range, flt, header_lines, hook_doc, inputs, int_enc, invertible,
-    items_hooks, lit_repr, math_op, math_value, notes, rounding, size_args,
-    str_cap, stream_capacity, stream_doc, stream_fn, string_spec, terms_hooks,
-    wire_region, written, Doc, Lang, RawEnc, Ref,
+    binary_cap, check_unused, checks_hooks, doc_header, empty, fast_order,
+    field_range, flt, header_lines, hex_items, hook_doc, ident, inputs,
+    int_bytes, int_enc, int_encoding, invertible, items_hooks, lit_f64,
+    lit_int, lit_repr, lit_truth, lsb_bytes, mark, math_op, math_value, notes,
+    num_lit, num_str, py_opt, rounding, size_args, str_cap, stream_capacity,
+    stream_doc, stream_fn, string_spec, terms_hooks, tf, wire_region, written,
+    Doc, Lang, RawEnc, Ref,
 };
 
 /// Gives how generated code reaches a Local.
@@ -53,190 +55,6 @@ pub fn rstr(s: &str) -> String {
     }
     out.push('"');
     out
-}
-
-/// Gives the generated name of an enumeration or aggregate type.
-///
-/// # Arguments
-///
-/// * `vt` - The type.
-///
-/// # Returns
-///
-/// The name the mission gave it, or nothing if it gave none.
-fn ident(vt: &VType) -> &str {
-    vt.ident.get().map_or("", String::as_str)
-}
-
-/// Writes a boolean as Rust and Python's `str(...).lower()` write it.
-///
-/// # Arguments
-///
-/// * `b` - The boolean.
-///
-/// # Returns
-///
-/// `true` or `false`.
-fn tf(b: bool) -> &'static str {
-    if b {
-        "true"
-    } else {
-        "false"
-    }
-}
-
-/// Writes an optional number as Python's `str` does.
-///
-/// # Arguments
-///
-/// * `n` - The number, if any.
-///
-/// # Returns
-///
-/// The number, or `None`.
-fn py_opt(n: Option<i64>) -> String {
-    n.map_or_else(|| "None".into(), |n| n.to_string())
-}
-
-/// Writes a number of the model as Python's `str` does.
-///
-/// # Arguments
-///
-/// * `n` - The number.
-///
-/// # Returns
-///
-/// An int in decimal, a float as Python's `repr`.
-fn num_str(n: &Num) -> String {
-    match n {
-        Num::Int(i) => i.to_string(),
-        Num::Float(x) => tcsxtce_parse::dump::float(*x),
-    }
-}
-
-/// Turns a number of the model into a literal value.
-///
-/// # Arguments
-///
-/// * `n` - The number.
-///
-/// # Returns
-///
-/// The literal.
-fn num_lit(n: &Num) -> Lit {
-    match n {
-        Num::Int(i) => Lit::Int(i.clone()),
-        Num::Float(x) => Lit::Float(*x),
-    }
-}
-
-/// Gives a literal's value as an integer.
-///
-/// # Arguments
-///
-/// * `v` - The literal: an int, or a boolean.
-///
-/// # Returns
-///
-/// The integer.
-///
-/// # Panics
-///
-/// For a literal that isn't an integer, where the Python would fail too.
-fn lit_int(v: &Lit) -> BigInt {
-    match v {
-        Lit::Int(i) => i.clone(),
-        Lit::Bool(b) => BigInt::from(u8::from(*b)),
-        _ => panic!("an integer literal, not {v:?}"),
-    }
-}
-
-/// Gives a literal's value as a float.
-///
-/// # Arguments
-///
-/// * `v` - The literal: a number, or a boolean.
-///
-/// # Returns
-///
-/// The float.
-///
-/// # Panics
-///
-/// For a literal that isn't a number.
-fn lit_f64(v: &Lit) -> f64 {
-    match v {
-        Lit::Float(x) => *x,
-        Lit::Int(i) => i.to_f64().unwrap_or(f64::INFINITY),
-        Lit::Bool(b) => f64::from(u8::from(*b)),
-        _ => panic!("a number literal, not {v:?}"),
-    }
-}
-
-/// Says whether a literal is true, as Python's truth testing does.
-///
-/// # Arguments
-///
-/// * `v` - The literal.
-///
-/// # Returns
-///
-/// False for false, zero and empty values.
-fn lit_truth(v: &Lit) -> bool {
-    match v {
-        Lit::Bool(b) => *b,
-        Lit::Int(i) => !i.is_zero(),
-        Lit::Float(x) => *x != 0.0,
-        Lit::Str(s) => !s.is_empty(),
-        Lit::Bytes(b) => !b.is_empty(),
-    }
-}
-
-/// Writes an integer's bytes, as Python's `int.to_bytes` does.
-///
-/// # Arguments
-///
-/// * `v`      - The integer.
-/// * `n`      - The bytes to write.
-/// * `little` - Whether the least significant byte is first.
-/// * `signed` - Whether it is two's complement.
-///
-/// # Returns
-///
-/// The `n` bytes.
-fn int_bytes(v: &BigInt, n: usize, little: bool, signed: bool) -> Vec<u8> {
-    let mut b = if signed {
-        v.to_signed_bytes_le()
-    } else {
-        v.to_bytes_le().1
-    };
-    let fill = if signed && v.sign() == num_bigint::Sign::Minus {
-        0xff
-    } else {
-        0
-    };
-    b.resize(n.max(b.len()), fill);
-    b.truncate(n);
-    if !little {
-        b.reverse();
-    }
-    b
-}
-
-/// Writes bytes as the items of a Rust array.
-///
-/// # Arguments
-///
-/// * `b` - The bytes.
-///
-/// # Returns
-///
-/// Each as `0x` and two hexadecimal digits, separated by commas.
-fn hex_items(b: &[u8]) -> String {
-    b.iter()
-        .map(|x| format!("0x{x:02x}"))
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 /// Names the Rust type of a value's generated field.
@@ -615,28 +433,6 @@ fn opt_size(n: Option<i64>) -> String {
     n.map_or_else(|| "None".into(), |n| format!("Some({n})"))
 }
 
-/// What `<absent value> op <value>` gives, as with `std::optional` in
-/// C++.
-///
-/// # Arguments
-///
-/// * `op` - The comparison operator.
-///
-/// # Returns
-///
-/// `true` or `false`.
-///
-/// # Panics
-///
-/// For an operator criteria don't have.
-fn empty(op: &str) -> &'static str {
-    match op {
-        "==" | ">" | ">=" => "false",
-        "!=" | "<" | "<=" => "true",
-        o => panic!("unknown comparison {o}"),
-    }
-}
-
 /// Names the runtime's character set of an XTCE string encoding.
 ///
 /// # Arguments
@@ -792,24 +588,6 @@ fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
     )
 }
 
-/// Says whether a type is a string or binary value whose bytes are least
-/// significant bit first.
-///
-/// # Arguments
-///
-/// * `vt` - The type.
-///
-/// # Returns
-///
-/// Whether it is.
-fn lsb_bytes(vt: &VType) -> bool {
-    match &vt.enc {
-        Encoding::String(e) => e.lsb,
-        Encoding::Binary(e) => e.lsb,
-        _ => false,
-    }
-}
-
 /// Gives the bytes of the bnum integer that holds a raw field.
 ///
 /// # Arguments
@@ -825,26 +603,6 @@ fn wide_bytes(bits: i64) -> i64 {
         16
     } else {
         (bits + 7) / 8
-    }
-}
-
-/// Gives the integer encoding of a type.
-///
-/// # Arguments
-///
-/// * `vt` - The type, whose encoding is an IntEnc.
-///
-/// # Returns
-///
-/// The encoding.
-///
-/// # Panics
-///
-/// If its encoding isn't an integer's.
-fn int_encoding(vt: &VType) -> &IntEnc {
-    match &vt.enc {
-        Encoding::Int(e) => e,
-        _ => panic!("a type encoded as an integer"),
     }
 }
 
@@ -2428,7 +2186,7 @@ impl<'m> Cx<'m> {
                     return format!(
                         "{}.as_ref().map_or({}, |o| {})",
                         place(&c.local),
-                        empty(&c.op),
+                        tf(empty(&c.op)),
                         self.condition(c, "(*o)", None)
                     );
                 }
@@ -5113,23 +4871,6 @@ impl<'m> RustEmitter<'m> {
             ),
             depth,
         );
-    }
-}
-
-/// Names the position of a Mark.
-///
-/// # Arguments
-///
-/// * `i` - The Mark, 0 for the packet's start.
-///
-/// # Returns
-///
-/// `0`, or `m` and its number.
-fn mark(i: i64) -> String {
-    if i == 0 {
-        "0".into()
-    } else {
-        format!("m{i}")
     }
 }
 

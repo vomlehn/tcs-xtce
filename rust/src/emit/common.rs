@@ -8,10 +8,11 @@
 use std::sync::Arc;
 
 use num_bigint::BigInt;
+use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
-    CalCase, Calibrator, DynSize, Encoding, Expr, FloatEnc, IntEnc, Item,
-    Local, Mission, Node, Order, Records, Stream, VType,
+    CalCase, Calibrator, DynSize, Encoding, Expr, FloatEnc, IntEnc, Item, Lit,
+    Local, Mission, Node, Num, Order, Records, Stream, VType,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::pyfmt;
@@ -1144,6 +1145,268 @@ pub fn lit_repr(v: &tcsxtce_parse::model::Lit) -> String {
         Lit::Bool(b) => if *b { "True" } else { "False" }.into(),
         Lit::Str(s) => pyfmt::repr(s),
         Lit::Bytes(b) => pyfmt::repr_bytes(b),
+    }
+}
+
+/// Writes a boolean as C, Rust and Python's `str(...).lower()` write it:
+/// the Python generators' `bool_lit` and `str(b).lower()`.
+///
+/// # Arguments
+///
+/// * `b` - The boolean.
+///
+/// # Returns
+///
+/// `true` or `false`.
+pub fn tf(b: bool) -> &'static str {
+    if b {
+        "true"
+    } else {
+        "false"
+    }
+}
+
+/// Writes a number of the model as Python's `str` does.
+///
+/// # Arguments
+///
+/// * `n` - The number.
+///
+/// # Returns
+///
+/// An int in decimal, a float as Python's `repr`.
+pub fn num_str(n: &Num) -> String {
+    match n {
+        Num::Int(i) => i.to_string(),
+        Num::Float(x) => dump::float(*x),
+    }
+}
+
+/// Turns a number of the model into a literal value.
+///
+/// # Arguments
+///
+/// * `n` - The number.
+///
+/// # Returns
+///
+/// The literal.
+pub fn num_lit(n: &Num) -> Lit {
+    match n {
+        Num::Int(i) => Lit::Int(i.clone()),
+        Num::Float(x) => Lit::Float(*x),
+    }
+}
+
+/// Gives a literal's value as an integer.
+///
+/// # Arguments
+///
+/// * `v` - The literal: an int, or a boolean.
+///
+/// # Returns
+///
+/// The integer.
+///
+/// # Panics
+///
+/// For a literal that isn't an integer, where the Python would fail too.
+pub fn lit_int(v: &Lit) -> BigInt {
+    match v {
+        Lit::Int(i) => i.clone(),
+        Lit::Bool(b) => BigInt::from(u8::from(*b)),
+        _ => panic!("an integer literal, not {v:?}"),
+    }
+}
+
+/// Gives a literal's value as a float.
+///
+/// # Arguments
+///
+/// * `v` - The literal: a number, or a boolean.
+///
+/// # Returns
+///
+/// The float.
+///
+/// # Panics
+///
+/// For a literal that isn't a number.
+pub fn lit_f64(v: &Lit) -> f64 {
+    match v {
+        Lit::Float(x) => *x,
+        Lit::Int(i) => i.to_f64().unwrap_or(f64::INFINITY),
+        Lit::Bool(b) => f64::from(u8::from(*b)),
+        _ => panic!("a number literal, not {v:?}"),
+    }
+}
+
+/// Says whether a literal is true, as Python's truth testing does.
+///
+/// # Arguments
+///
+/// * `v` - The literal.
+///
+/// # Returns
+///
+/// False for false, zero and empty values.
+pub fn lit_truth(v: &Lit) -> bool {
+    match v {
+        Lit::Bool(b) => *b,
+        Lit::Int(i) => !i.is_zero(),
+        Lit::Float(x) => *x != 0.0,
+        Lit::Str(s) => !s.is_empty(),
+        Lit::Bytes(b) => !b.is_empty(),
+    }
+}
+
+/// Writes an integer's bytes, as Python's `int.to_bytes` does.
+///
+/// # Arguments
+///
+/// * `v`      - The integer.
+/// * `n`      - The bytes to write.
+/// * `little` - Whether the least significant byte is first.
+/// * `signed` - Whether it is two's complement.
+///
+/// # Returns
+///
+/// The `n` bytes.
+pub fn int_bytes(v: &BigInt, n: usize, little: bool, signed: bool) -> Vec<u8> {
+    let mut b = if signed {
+        v.to_signed_bytes_le()
+    } else {
+        v.to_bytes_le().1
+    };
+    let fill = if signed && v.sign() == num_bigint::Sign::Minus {
+        0xff
+    } else {
+        0
+    };
+    b.resize(n.max(b.len()), fill);
+    b.truncate(n);
+    if !little {
+        b.reverse();
+    }
+    b
+}
+
+/// Writes bytes as the items of a C or Rust array.
+///
+/// # Arguments
+///
+/// * `b` - The bytes.
+///
+/// # Returns
+///
+/// Each as `0x` and two hexadecimal digits, separated by commas.
+pub fn hex_items(b: &[u8]) -> String {
+    b.iter()
+        .map(|x| format!("0x{x:02x}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Says what `<absent value> op <value>` gives, as with `std::optional`
+/// in C++: an absent value is less than any.
+///
+/// # Arguments
+///
+/// * `op` - The comparison operator.
+///
+/// # Returns
+///
+/// Whether the comparison holds.
+///
+/// # Panics
+///
+/// For an operator criteria don't have.
+pub fn empty(op: &str) -> bool {
+    match op {
+        "==" | ">" | ">=" => false,
+        "!=" | "<" | "<=" => true,
+        o => panic!("unknown comparison {o}"),
+    }
+}
+
+/// Says whether a type is a string or binary value whose bytes are least
+/// significant bit first.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it is.
+pub fn lsb_bytes(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::String(e) => e.lsb,
+        Encoding::Binary(e) => e.lsb,
+        _ => false,
+    }
+}
+
+/// Gives the integer encoding of a type.
+///
+/// # Arguments
+///
+/// * `vt` - The type, whose encoding is an IntEnc.
+///
+/// # Returns
+///
+/// The encoding.
+///
+/// # Panics
+///
+/// If its encoding isn't an integer's.
+pub fn int_encoding(vt: &VType) -> &IntEnc {
+    match &vt.enc {
+        Encoding::Int(e) => e,
+        _ => panic!("a type encoded as an integer"),
+    }
+}
+
+/// Gives the generated name of an enumeration or aggregate type.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// The name the mission gave it, or nothing if it gave none.
+pub fn ident(vt: &VType) -> &str {
+    vt.ident.get().map_or("", String::as_str)
+}
+
+/// Writes an optional number as Python's `str` does.
+///
+/// # Arguments
+///
+/// * `n` - The number, if any.
+///
+/// # Returns
+///
+/// The number, or `None`.
+pub fn py_opt(n: Option<i64>) -> String {
+    n.map_or_else(|| "None".into(), |n| n.to_string())
+}
+
+/// Names the position of a Mark in generated code.
+///
+/// # Arguments
+///
+/// * `i` - The Mark, 0 for the packet's start.
+///
+/// # Returns
+///
+/// `0`, or `m` and its number.
+pub fn mark(i: i64) -> String {
+    if i == 0 {
+        "0".into()
+    } else {
+        format!("m{i}")
     }
 }
 

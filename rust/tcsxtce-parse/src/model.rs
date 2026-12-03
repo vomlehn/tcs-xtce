@@ -488,6 +488,16 @@ impl BinaryEnc {
             transform: None,
         }
     }
+
+    /// Says whether the number of bytes varies from packet to packet.
+    ///
+    /// # Returns
+    ///
+    /// True when another value gives the size, or it is the rest of the
+    /// packet or an embedded packet.
+    pub fn variable(&self) -> bool {
+        self.dyn_.is_some() || self.rest || self.embedded
+    }
 }
 
 /// A count or gap: a number, or a size another value gives.
@@ -637,6 +647,16 @@ impl XformEnc {
     /// 8 times `raw`, or `cap` when `raw` is not given.
     pub fn bits(&self) -> i64 {
         8 * self.raw.unwrap_or(self.cap)
+    }
+
+    /// Says whether the number of bytes varies from packet to packet,
+    /// which it always may.
+    ///
+    /// # Returns
+    ///
+    /// True.
+    pub fn variable(&self) -> bool {
+        true
     }
 }
 
@@ -854,6 +874,36 @@ pub struct MathOp {
     pub expr: Expr,
 }
 value_record!(MathOp, "MathOp", [expr]);
+
+impl MathOp {
+    /// Lists the other values of the packet the expression uses.
+    ///
+    /// # Returns
+    ///
+    /// Its ValueRefs, in the order the expression tree holds them.
+    pub fn refs(&self) -> Vec<Shared<ValueRef>> {
+        /// Adds the ValueRefs in a subtree to `out`.
+        ///
+        /// # Arguments
+        ///
+        /// * `e`   - The subtree.
+        /// * `out` - Receives them.
+        fn visit(e: &Expr, out: &mut Vec<Shared<ValueRef>>) {
+            match e {
+                Expr::Value(r) => out.push(*r),
+                Expr::Op(_, args) => {
+                    for a in args {
+                        visit(a, out);
+                    }
+                }
+                Expr::Const(_) | Expr::Raw => {}
+            }
+        }
+        let mut out = Vec::new();
+        visit(&self.expr, &mut out);
+        out
+    }
+}
 
 /// One case of a ContextCalibratorList.
 #[derive(Debug, Clone)]
