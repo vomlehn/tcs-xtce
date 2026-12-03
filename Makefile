@@ -138,8 +138,21 @@ $(XSD):
 .PHONY: generate
 generate: $(RUST_GEN) $(CPP_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN)
 
-$(RUST_GEN): $(XSD) $(GEN_SRC)
-	cd python && $(GEN) --rust ../$@
+# The binding generator, rust/tcs-xtce-binding, which needs nothing
+# generated to be built.
+BINDING     := rust/target/release/tcs-xtce-binding
+BINDING_SRC := $(wildcard rust/tcs-xtce-binding/src/*.rs \
+                          rust/tcs-xtce-binding/Cargo.toml \
+                          rust/tcs-xtce-format/src/*.rs \
+                          rust/tcs-xtce-format/src/*/*.rs)
+RS_GEN      := $(BINDING) --xsd $(XSD)
+
+$(BINDING): $(BINDING_SRC)
+	cd rust && $(CARGO) build --release -p tcs-xtce-binding
+	@touch $@
+
+$(RUST_GEN): $(XSD) $(BINDING)
+	$(RS_GEN) --rust $@
 	@touch $@
 
 $(CPP_GEN) &: $(XSD) $(GEN_SRC)
@@ -147,11 +160,11 @@ $(CPP_GEN) &: $(XSD) $(GEN_SRC)
 		--cpp-source ../cpp/src/generated.cpp
 	@touch $(CPP_GEN)
 
-$(PY_GEN): $(XSD) $(GEN_SRC)
-	cd python && $(GEN) --python ../$@
+$(PY_GEN): $(XSD) $(BINDING)
+	$(RS_GEN) --python $@
 
-$(PYO3_GEN): $(XSD) $(GEN_SRC)
-	cd python && $(GEN) --pyo3 ../$@
+$(PYO3_GEN): $(XSD) $(BINDING)
+	$(RS_GEN) --pyo3 $@
 	@touch $@
 
 # Built by cargo, as maturin builds it for the wheels, and copied where
@@ -164,8 +177,8 @@ $(NATIVE): $(PYO3_GEN) $(RUST_GEN) $(wildcard rust/tcs-xtce-python/src/*.rs \
 	cp rust/tcs-xtce-python/target/release/$(NATIVE_LIB) $@
 	@touch $@
 
-$(SAMPLES): $(XSD) $(GEN_SRC)
-	cd python && $(GEN) --sample ../tests/samples
+$(SAMPLES): $(XSD) $(BINDING)
+	$(RS_GEN) --sample tests/samples
 	@touch $@
 
 .PHONY: samples
