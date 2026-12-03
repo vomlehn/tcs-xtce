@@ -27,6 +27,8 @@
 #   make examples        build and run every example in examples/
 #   make model-check     compare the Rust model, being ported from the
 #                        Python compiler, with the Python's
+#   make format-check    compare tcs-xtce-format, the Rust port of the
+#                        generators' formatters, with the Python's
 #   make fmt             format Rust and Python code;  make fmt-check
 #                        verify it
 #   make python-dist     build the Python distributions' wheels and sdists
@@ -286,6 +288,16 @@ model-dump: $(RUST_GEN)
 .PHONY: model-check
 model-check: model-dump $(PY_GEN) $(NATIVE)
 	$(PYTHON) -I tests/model_check.py $(MODEL_DUMP)
+
+# tcs-xtce-format, the Rust port of the generators' formatters (wrap,
+# rustfmt, pyalign and textwrap), against the Python, on what the
+# generators format for every mission the tests compile and for the
+# binding, and on every Python file: see tests/format_check.py.
+.PHONY: format-check
+format-check: $(PY_GEN) $(NATIVE)
+	cd rust && $(CARGO) build --release -p tcs-xtce-format --bins --examples
+	$(PYTHON) -I tests/format_check.py \
+		rust/target/release/examples/format_check $(PYALIGN)
 
 # The XTCE editor, tcs-xtcee.  It carries none of OMG's files, which OMG
 # does not allow to be redistributed: it reads each version's schema when
@@ -548,8 +560,9 @@ examples: cpp python
 	done
 	for d in $(EXAMPLES); do $(MAKE) -C $$d || exit 1; done
 
-# Hand-written Python in git, laid out by tcs_xtce.binding.pyalign as the
-# generated Python is.
+# Hand-written Python in git, laid out by pyalign, tcs-xtce-format's port of
+# tcs_xtce.binding.pyalign, as the generated Python is.
+PYALIGN := rust/target/release/pyalign
 PY_FILES = $$(git -C .. ls-files '*.py' | sed 's|^|../|') \
            ../examples/to-from/to-from
 
@@ -566,8 +579,12 @@ ccsds-check: ccsds
 	sh tests/ccsds_check.sh ccsds/rust/target/release/examples/time_tool \
 		ccsds/build/time_tool ccsds/build/time_tool_cxx
 
+.PHONY: pyalign
+pyalign:
+	cd rust && $(CARGO) build --release -p tcs-xtce-format --bin pyalign
+
 .PHONY: fmt
-fmt: $(NATIVE)
+fmt: $(NATIVE) pyalign
 	cd rust && $(CARGO) fmt
 	cd editor && $(CARGO) fmt
 	cd ccsds/rust && $(CARGO) fmt
@@ -576,12 +593,12 @@ fmt: $(NATIVE)
 	    $(MAKE) -C $$d generate && \
 	        (cd $$d/rust && $(CARGO) fmt) || exit 1; \
 	done
-	cd python && $(PYTHON) -m tcs_xtce.binding.pyalign $(PY_FILES)
+	cd python && ../$(PYALIGN) $(PY_FILES)
 
 # It runs the compiler, through the extension module, to regenerate the
 # examples' code, as fmt does.
 .PHONY: fmt-check
-fmt-check: $(NATIVE)
+fmt-check: $(NATIVE) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check
@@ -590,7 +607,7 @@ fmt-check: $(NATIVE)
 	    $(MAKE) -C $$d generate && \
 	        (cd $$d/rust && $(CARGO) fmt --check) || exit 1; \
 	done
-	cd python && $(PYTHON) -m tcs_xtce.binding.pyalign --check $(PY_FILES)
+	cd python && ../$(PYALIGN) --check $(PY_FILES)
 
 # The documents as HTML: docs/ and the examples' READMEs. Committed beside
 # their sources and served by GitHub Pages, so remade before a commit that
