@@ -1,0 +1,2627 @@
+//! The tcs-xtce run-time codec: reads a mission's XTCE documents while a
+//! program runs, resolves them with the compiler's own analysis
+//! (`tcs-xtce-model`), and packs and unpacks their packets with values
+//! held dynamically, for tools that are given their XTCE when they run,
+//! such as expectb. See `docs/runtime-codec-design.rst`.
+//!
+//! This first part reads and resolves a mission and looks names up in
+//! it: SpaceSystems, containers, meta-commands, parameters and
+//! arguments, and the members and elements of aggregates and arrays,
+//! by the rules XTCE documents use for their own references.
+
+// Shared between threads by ownership alone.
+#![forbid(unsafe_code)]
+
+mod alarms;
+pub mod api;
+mod funcs;
+pub mod interp;
+mod streams;
+mod values;
+mod wide;
+pub use wide::{from_big, from_le_bytes, to_big, WideInt};
+
+pub use crate::packet::AlarmLevel;
+pub use alarms::Monitor;
+pub use api::{Datum, Measured, RunError, Scratch, SetError, Store};
+pub use funcs::{
+    AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,
+    CriterionFn, OutputsFn, StreamDecodeFn, TimeFromFn, TimeToFn,
+};
+pub use streams::Deframer;
+pub use values::ValueSpace;
+
+use std::fmt;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+use crate::compile::commands::mc_node_key;
+use crate::compile::types::member_path;
+use crate::compile::{candidates, qname, Compiler, TypeTable};
+use crate::dump::Shared;
+use crate::model::Records;
+use crate::model::{
+    Count, Encoding, Error as ModelError, Key, Lit, Node, Step, Stream, VType,
+};
+pub use crate::resolve::Resolutions;
+use crate::{Document, SpaceSystemType};
+
+/// The number of the next mission made, so that a handle names the
+/// mission that gave it out.
+static NEXT_MISSION: AtomicU64 = AtomicU64::new(1);
+
+/// Why a mission can't be read or resolved.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Error {
+    /// A document isn't valid XTCE, or can't be read.
+    Read {
+        /// Which document, from 0, in the order given.
+        document: usize,
+        /// What is wrong, and where.
+        message: String,
+    },
+    /// The mission uses something that isn't supported.
+    Unsupported(String),
+    /// The documents define something in terms of itself.
+    Cycle(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Read { document, message } => {
+                write!(f, "document {}: {message}", document + 1)
+            }
+            Error::Unsupported(m) | Error::Cycle(m) => f.write_str(m),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<ModelError> for Error {
+    fn from(e: ModelError) -> Self {
+        match e {
+            ModelError::Unsupported(m) => Error::Unsupported(m),
+            ModelError::Cycle(m) => Error::Cycle(m),
+        }
+    }
+}
+
+/// Why a lookup found nothing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LookupError {
+    /// What was looked for: `SpaceSystem`, `container`, `meta-command`,
+    /// `parameter`, `argument` or `entry`.
+    pub what: &'static str,
+    /// The path as given.
+    pub path: String,
+    /// The absolute paths tried, in the order they were tried.
+    pub tried: Vec<String>,
+    /// Why what was found can't be used, if something was found.
+    pub reason: Option<String>,
+}
+
+impl fmt::Display for LookupError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.reason {
+            Some(r) => write!(f, "{} {}: {r}", self.what, self.path),
+            None if self.tried.is_empty() => {
+                write!(f, "no {} {}", self.what, self.path)
+            }
+            None => write!(
+                f,
+                "no {} {}: looked for {}",
+                self.what,
+                self.path,
+                self.tried.join(", ")
+            ),
+        }
+    }
+}
+
+impl std::error::Error for LookupError {}
+
+/// A SpaceSystem of a mission, as the mission that gave it out names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SpaceSystemId {
+    /// The mission's number.
+    mission: u64,
+    /// The SpaceSystem's place in the mission's list; 0 is the top.
+    index: usize,
+}
+
+/// A container or meta-command of a mission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NodeId {
+    /// The mission's number.
+    mission: u64,
+    /// The node's place in the mission's list.
+    index: usize,
+}
+
+/// One scalar value of a mission: a parameter or argument, or a member
+/// or element of one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SlotId {
+    /// The mission's number.
+    mission: u64,
+    /// The slot's place in the mission's list.
+    index: usize,
+}
+
+/// The slots of a whole value: a parameter or argument, or a member or
+/// element of one, scalar or not. An aggregate's are its members' in
+/// order, an array's its elements', the last index fastest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Slots {
+    /// The mission's number.
+    mission: u64,
+    /// The first slot's place in the mission's list.
+    first: usize,
+    /// How many slots.
+    count: usize,
+}
+
+impl Slots {
+    /// Gives how many slots the value has.
+    ///
+    /// # Returns
+    ///
+    /// The number.
+    pub fn len(&self) -> usize {
+        self.count
+    }
+
+    /// Says whether the value has no slots.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has none.
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    /// Gives one of the slots.
+    ///
+    /// # Arguments
+    ///
+    /// * `i` - Its place, from 0.
+    ///
+    /// # Returns
+    ///
+    /// Its handle, or `None` past the last.
+    pub fn get(&self, i: usize) -> Option<SlotId> {
+        (i < self.count).then_some(SlotId {
+            mission: self.mission,
+            index: self.first + i,
+        })
+    }
+
+    /// Gives the slots in order.
+    ///
+    /// # Returns
+    ///
+    /// Their handles.
+    pub fn iter(&self) -> impl Iterator<Item = SlotId> + '_ {
+        (0..self.count).filter_map(|i| self.get(i))
+    }
+}
+
+/// A type of a mission: one of the types its slots have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TypeId {
+    /// The mission's number.
+    mission: u64,
+    /// The type's place in the mission's list.
+    index: usize,
+}
+
+/// The type of a slot: what a program needs to check a value before it
+/// gives one.
+#[derive(Debug, Clone)]
+pub struct Type {
+    /// Its handle.
+    id: TypeId,
+    /// The model's type.
+    vt: Arc<VType>,
+}
+
+impl Type {
+    /// Gives the type's handle, which stands for it as a number, as
+    /// [`Mission::type_raw`] gives it, and finds it again with
+    /// [`Mission::type_of`].
+    ///
+    /// # Returns
+    ///
+    /// The handle.
+    pub fn id(&self) -> TypeId {
+        self.id
+    }
+
+    /// Gives the kind of value.
+    ///
+    /// # Returns
+    ///
+    /// `int`, `float`, `enum`, `bool`, `string` or `binary`.
+    pub fn kind(&self) -> &str {
+        &self.vt.kind
+    }
+
+    /// Gives an enumeration's labels.
+    ///
+    /// # Returns
+    ///
+    /// Each label and its value; none for other kinds.
+    pub fn labels(&self) -> Vec<(&str, i64)> {
+        self.vt
+            .labels
+            .iter()
+            .map(|l| (l.label.as_str(), l.value))
+            .collect()
+    }
+
+    /// Gives an integer's smallest and largest valid values.
+    ///
+    /// # Returns
+    ///
+    /// The range, if the type gives one.
+    pub fn valid_range(&self) -> Option<(i64, i64)> {
+        self.vt.valid_range
+    }
+
+    /// Says whether the value is a time, and which kind.
+    ///
+    /// # Returns
+    ///
+    /// `absolute` or `relative` for a time in seconds, which values of the
+    /// slot are as [`Datum::Time`]; `None` for anything else, a time
+    /// encoded as text or bytes included, which keeps its text or bytes.
+    pub fn time(&self) -> Option<&'static str> {
+        time_kind(&self.vt)
+    }
+
+    /// Says whether the value is calibrated: whether its engineering
+    /// value differs from its raw one.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has a calibrator.
+    pub fn calibrated(&self) -> bool {
+        self.vt.calibrator.is_some()
+    }
+
+    /// Gives the model's type, which says everything about the encoding.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    pub fn model(&self) -> &VType {
+        &self.vt
+    }
+}
+
+/// A container or meta-command, as a mission holds it.
+#[derive(Debug, Clone)]
+struct NodeEntry {
+    /// Its key.
+    key: Key,
+    /// Its absolute path.
+    path: String,
+    /// The node.
+    node: Shared<Node>,
+    /// Whether it is a meta-command.
+    command: bool,
+    /// Whether it is a Message, which packets are classified as but
+    /// which a container lookup doesn't find.
+    message: bool,
+    /// Its arguments, a meta-command's: each name, with the key of the
+    /// meta-command that has it.
+    args: Vec<(String, String)>,
+    /// The values it holds that aren't its fields, which packing computes
+    /// (packet lengths and checksums), and unpacking keeps.
+    computed: Vec<Shared<crate::model::Local>>,
+}
+
+/// Finds the values a packet holds that aren't its fields and that
+/// packing computes: packet lengths and checksums.
+///
+/// # Arguments
+///
+/// * `node` - The packet's node.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Their locals, each once, in the order the packet holds them.
+fn computed_of(
+    node: &Shared<Node>,
+    recs: &Records,
+) -> Vec<Shared<crate::model::Local>> {
+    let fields: Vec<i64> = node
+        .get(recs)
+        .fields
+        .iter()
+        .map(|(_, l)| l.get(recs).id)
+        .collect();
+    let mut out: Vec<Shared<crate::model::Local>> = Vec::new();
+    for it in crate::model::walk(&node.all_items(recs), true, recs) {
+        if let crate::model::Item::Value(v) = it {
+            let (id, computed) = {
+                let l = v.local.get(recs);
+                (l.id, l.computed())
+            };
+            if computed
+                && !fields.contains(&id)
+                && !out.iter().any(|l| l.get(recs).id == id)
+            {
+                out.push(v.local.clone());
+            }
+        }
+    }
+    out
+}
+
+/// A scalar value, as a mission holds it.
+#[derive(Debug, Clone)]
+struct SlotEntry {
+    /// The member and index steps into it.
+    steps: Vec<Step>,
+    /// Its absolute path.
+    path: String,
+    /// Its type.
+    vt: Arc<VType>,
+    /// The value it starts with: its initialValue, if it has one.
+    initial: Option<Lit>,
+}
+
+/// A parameter or argument, with its slots or why it has none.
+#[derive(Debug, Clone)]
+struct Owner {
+    /// Its key.
+    key: String,
+    /// Its slots, or why it has none.
+    slots: std::result::Result<Vec<usize>, String>,
+}
+
+/// A mission, read and resolved: its packets and the names they use.
+#[derive(Debug)]
+pub struct Mission {
+    /// The mission's number, which its handles carry.
+    id: u64,
+    /// The resolved model.
+    model: Arc<crate::model::Mission>,
+    /// The key of each SpaceSystem, the top (empty) first.
+    spaces: Vec<Key>,
+    /// The containers and meta-commands.
+    nodes: Vec<NodeEntry>,
+    /// The parameters.
+    params: Vec<Owner>,
+    /// The arguments.
+    args: Vec<Owner>,
+    /// The slots.
+    slots: Vec<SlotEntry>,
+    /// The digest of the documents.
+    digest: [u8; 16],
+    /// What the interpreter knows of the nodes, made once.
+    plan: interp::Plan,
+    /// Each slot's storage, as it starts.
+    slot_templates: Vec<interp::Val>,
+    /// Each slot's initialValue, which a store starts with.
+    slot_initials: Vec<Option<Lit>>,
+    /// Each slot's raw type.
+    slot_raw_types: std::sync::Arc<Vec<Arc<VType>>>,
+    /// Each slot's raw storage, as it starts.
+    slot_raw_templates: Vec<interp::Val>,
+    /// Each slot's type.
+    slot_types: std::sync::Arc<Vec<Arc<VType>>>,
+    /// The distinct types of the slots, which a `TypeId` indexes.
+    types: Vec<Arc<VType>>,
+    /// Each type's place in `types`, by the address of its `VType` (a
+    /// number, not a pointer, so that it doesn't keep the mission from
+    /// being sent to another thread).
+    type_index: std::collections::HashMap<usize, usize>,
+    /// Each slot's place in `types`.
+    slot_type_index: Vec<usize>,
+    /// Each ParameterType of the documents: its qualified name, and its
+    /// place in `types`, or why it couldn't be resolved.
+    ptypes: Vec<(String, std::result::Result<usize, String>)>,
+    /// The most bytes each string or binary slot holds.
+    slot_caps: std::sync::Arc<Vec<usize>>,
+    /// Each algorithm whose function the application supplies: its
+    /// qualified name, its kind and its hook's name in the generated
+    /// code.
+    hooks: Vec<(String, String, String)>,
+    /// The parameters whose alarms an alarm monitor keeps.
+    monitored: alarms::Monitored,
+    /// The sync patterns and masks its streams' deframers borrow.
+    patterns: streams::Patterns,
+    /// The string and binary slots with no maximum size of their own.
+    unbounded: Vec<SlotId>,
+    /// The first slot of each parameter and argument, and how many it
+    /// has, by its key.
+    owner_slots: std::collections::HashMap<String, (usize, usize)>,
+    /// The place of the whole value of each field that has no slots, or
+    /// is a second copy of a value in its packet, by its Local's number.
+    whole_by_id: std::collections::HashMap<i64, usize>,
+    /// The storage of each such whole value, as it starts.
+    whole_templates: Vec<interp::Val>,
+}
+
+/// Adds a SpaceSystem and those inside it to a list, each once.
+///
+/// # Arguments
+///
+/// * `ss`   - The SpaceSystem.
+/// * `path` - The key of the SpaceSystem it is in.
+/// * `out`  - The list.
+fn add_spaces(ss: &SpaceSystemType, path: &[String], out: &mut Vec<Key>) {
+    let mut key = path.to_vec();
+    key.push(ss.name.clone());
+    if !out.contains(&key) {
+        out.push(key.clone());
+    }
+    for c in &ss.space_system {
+        add_spaces(c, &key, out);
+    }
+}
+
+/// Writes a member or index step, as a path writes it.
+///
+/// # Arguments
+///
+/// * `s` - The step.
+///
+/// # Returns
+///
+/// `.name` or `[index]`.
+fn step_text(s: &Step) -> String {
+    match s {
+        Step::Name(n) => format!(".{n}"),
+        Step::Index(i) => format!("[{i}]"),
+    }
+}
+
+/// Says whether a type is a time in seconds, and which kind. The model
+/// keeps times as floats, saying what they are only in the type's
+/// description, which the compiler writes as `absolute time, seconds
+/// ...` or `relative time, seconds ...`; this is the one place that reads
+/// it, and the tests check it against the demo mission's times.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// `absolute` or `relative`, or `None` for anything but a time in
+/// seconds.
+pub(crate) fn time_kind(vt: &VType) -> Option<&'static str> {
+    if vt.kind != "float" {
+        return None;
+    }
+    if vt.doc.starts_with("absolute time, seconds") {
+        Some("absolute")
+    } else if vt.doc.starts_with("relative time, seconds") {
+        Some("relative")
+    } else {
+        None
+    }
+}
+
+/// Gives the most bytes a string or binary value takes on the wire.
+///
+/// # Arguments
+///
+/// * `vt` - Its type.
+///
+/// # Returns
+///
+/// The bytes, or `None` for a type of another kind.
+fn wire_room(vt: &VType) -> Option<usize> {
+    let bits = match &vt.enc {
+        Encoding::String(e) => e.fixed_bits.unwrap_or(e.max_bits),
+        Encoding::Binary(e) => e.bits,
+        Encoding::Xform(e) if !e.time => 8 * e.raw.unwrap_or(e.cap),
+        _ => return None,
+    };
+    Some((bits / 8).max(0) as usize)
+}
+
+/// Makes the slots of a value: one for a scalar, one for each member of
+/// an aggregate, and one for each element of an array.
+///
+/// # Arguments
+///
+/// * `path`    - The path of the value.
+/// * `steps`   - The steps to it from the parameter or argument.
+/// * `vt`      - Its type.
+/// * `initial` - The value it starts with, for a scalar, if it has one.
+/// * `out`     - Where the slots go.
+///
+/// # Errors
+///
+/// Why it can't have slots: it is an array with no largest size.
+fn expand(
+    path: &str,
+    steps: &[Step],
+    vt: &Arc<VType>,
+    initial: Option<&Lit>,
+    out: &mut Vec<SlotEntry>,
+) -> std::result::Result<(), String> {
+    match &vt.enc {
+        Encoding::Aggregate(a) => {
+            for m in &a.members {
+                let mut st = steps.to_vec();
+                st.push(Step::Name(m.name.clone()));
+                expand(
+                    &format!("{path}.{}", m.name),
+                    &st,
+                    &m.vtype,
+                    m.initial.as_ref(),
+                    out,
+                )?;
+            }
+            Ok(())
+        }
+        Encoding::Array(a) => {
+            let shape: Vec<i64> = if !a.shape.is_empty() {
+                a.shape.clone()
+            } else {
+                match (&a.count, a.dims) {
+                    (Count::Dyn(d), 1) if d.max > 0 => vec![d.max],
+                    _ => {
+                        return Err(format!(
+                            "{path} is an array with no largest size"
+                        ))
+                    }
+                }
+            };
+            let mut index = vec![0i64; shape.len()];
+            loop {
+                let mut st = steps.to_vec();
+                let mut p = path.to_string();
+                for (k, i) in index.iter().enumerate() {
+                    let at = a.starts.get(k).copied().unwrap_or(0) + i;
+                    st.push(Step::Index(at));
+                    p.push_str(&format!("[{at}]"));
+                }
+                expand(&p, &st, &a.elem, None, out)?;
+                // The last index fastest, as XTCE flattens arrays.
+                let mut k = shape.len();
+                loop {
+                    if k == 0 {
+                        return Ok(());
+                    }
+                    k -= 1;
+                    index[k] += 1;
+                    if index[k] < shape[k] {
+                        break;
+                    }
+                    index[k] = 0;
+                }
+            }
+        }
+        _ => {
+            out.push(SlotEntry {
+                steps: steps.to_vec(),
+                path: path.to_string(),
+                vt: vt.clone(),
+                initial: initial.cloned(),
+            });
+            Ok(())
+        }
+    }
+}
+
+/// Gives the value a parameter's or argument's slots start with: its own
+/// initialValue, which takes precedence, or its type's.
+///
+/// # Arguments
+///
+/// * `vt`     - Its type.
+/// * `own`    - Its own initialValue, if it has one.
+/// * `where_` - Names it, for the message.
+///
+/// # Returns
+///
+/// The value, if either gives one.
+///
+/// # Errors
+///
+/// Unsupported, if its own isn't a valid value of its type.
+fn starting(
+    vt: &VType,
+    own: Option<&str>,
+    where_: impl Fn() -> String,
+) -> crate::model::Result<Option<Lit>> {
+    match own {
+        Some(v) => Ok(Some(crate::compile::criteria::initial(
+            vt,
+            crate::compile::xtype::InitialValue::Text(v),
+            &where_(),
+        )?)),
+        None => Ok(vt.initial.clone()),
+    }
+}
+
+impl Mission {
+    /// Reads and resolves a mission from its documents.
+    ///
+    /// # Arguments
+    ///
+    /// * `readers` - Each document, as anything that reads its text, in the
+    ///               order the mission's documents build on one another.
+    ///
+    /// # Returns
+    ///
+    /// The mission.
+    ///
+    /// # Errors
+    ///
+    /// Read, if a document can't be read or isn't valid XTCE; Unsupported,
+    /// if the mission uses something that isn't supported; Cycle, if it
+    /// defines something in terms of itself.
+    pub fn read_from<I, R>(readers: I) -> Result<Mission, Error>
+    where
+        I: IntoIterator<Item = R>,
+        R: std::io::Read,
+    {
+        Self::read_from_with(readers, &Resolutions::default())
+    }
+
+    /// Reads and resolves a mission from its documents, resolving what
+    /// XTCE leaves open as `--resolve-open` does.
+    ///
+    /// # Arguments
+    ///
+    /// * `readers` - Each document, as anything that reads its text, in the
+    ///               order the mission's documents build on one another.
+    /// * `resolve` - How to resolve what XTCE leaves undefined, ambiguous or
+    ///               contradictory.
+    ///
+    /// # Returns
+    ///
+    /// The mission.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::read_from`]'s.
+    pub fn read_from_with<I, R>(
+        readers: I,
+        resolve: &Resolutions,
+    ) -> Result<Mission, Error>
+    where
+        I: IntoIterator<Item = R>,
+        R: std::io::Read,
+    {
+        let mut docs = Vec::new();
+        for (i, r) in readers.into_iter().enumerate() {
+            let mut d = Document::new(SpaceSystemType::default());
+            d.read_from(r).map_err(|e| Error::Read {
+                document: i,
+                message: e.to_string(),
+            })?;
+            docs.push(d);
+        }
+        Self::from_documents_with(&docs, None, resolve)
+    }
+
+    /// Resolves a mission from documents already read. The mission keeps
+    /// nothing of them, so they can be dropped as soon as it returns.
+    ///
+    /// # Arguments
+    ///
+    /// * `docs` - The documents, in the order they build on one another.
+    ///
+    /// # Returns
+    ///
+    /// The mission.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the mission uses something that isn't supported;
+    /// Cycle, if it defines something in terms of itself.
+    pub fn from_documents(docs: &[Document]) -> Result<Mission, Error> {
+        Self::from_documents_in(docs, None)
+    }
+
+    /// Resolves a mission from documents already read, in a dialect of
+    /// XTCE.
+    ///
+    /// # Arguments
+    ///
+    /// * `docs`    - The documents, in the order they build on one another.
+    /// * `dialect` - The dialect they follow, such as `yamcs`, when they don't
+    ///               say; `None` for none.
+    ///
+    /// # Returns
+    ///
+    /// The mission.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::from_documents`]'s.
+    pub fn from_documents_in(
+        docs: &[Document],
+        dialect: Option<&str>,
+    ) -> Result<Mission, Error> {
+        Self::from_documents_with(docs, dialect, &Resolutions::default())
+    }
+
+    /// Resolves a mission from documents already read, in a dialect of
+    /// XTCE, resolving what XTCE leaves open as `--resolve-open` does.
+    ///
+    /// # Arguments
+    ///
+    /// * `docs`    - The documents, in the order they build on one another.
+    /// * `dialect` - The dialect they follow, such as `yamcs`, when they don't
+    ///               say; `None` for none.
+    /// * `resolve` - How to resolve what XTCE leaves undefined, ambiguous or
+    ///               contradictory; [`Resolutions::parse`] reads it from
+    ///               `--resolve-open` values.
+    ///
+    /// # Returns
+    ///
+    /// The mission.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::from_documents`]'s.
+    pub fn from_documents_with(
+        docs: &[Document],
+        dialect: Option<&str>,
+        resolve: &Resolutions,
+    ) -> Result<Mission, Error> {
+        let roots: Vec<&SpaceSystemType> =
+            docs.iter().map(|d| &d.root).collect();
+        let mut spaces = vec![Key::new()];
+        for r in &roots {
+            add_spaces(r, &[], &mut spaces);
+        }
+        let digest = Self::digest_of(docs)?;
+        let mut c = Compiler::new(roots, false, dialect)?;
+        c.resolve = resolve.clone();
+        let mut model = c.compile()?;
+        // The compiler keeps the model's records while the mission is
+        // made, as finding the parameters' types may add to them.
+        c.recs = std::mem::take(&mut model.recs);
+        let monitored = alarms::Monitored::new(&model.monitored);
+        let patterns = streams::Patterns::new(&model.streams, &c.recs);
+        let mut slots = Vec::new();
+        let mut params = Vec::new();
+        for key in c.params.keys().to_vec() {
+            let (ppath, p) = c.params.get(&key).unwrap().clone();
+            let pkey = qname(&key);
+            let got = c
+                .resolve_type(
+                    &p.parameter_type_ref,
+                    &ppath,
+                    TypeTable::Param,
+                    "parameter type",
+                )
+                .and_then(|t| c.vtype(&t, TypeTable::Param))
+                .and_then(|vt| {
+                    let init =
+                        starting(&vt, p.initial_value.as_deref(), || {
+                            format!("parameter {pkey}")
+                        })?;
+                    Ok((vt, init))
+                })
+                .map_err(|e| e.message().to_string())
+                .and_then(|(vt, init)| {
+                    let first = slots.len();
+                    expand(&pkey, &[], &vt, init.as_ref(), &mut slots)?;
+                    Ok((first..slots.len()).collect())
+                });
+            params.push(Owner {
+                key: pkey,
+                slots: got,
+            });
+        }
+        // Every ParameterType, those no parameter has too, which a program
+        // can name for values of its own.
+        let mut ptype_vts = Vec::new();
+        for key in c.types(TypeTable::Param).keys().to_vec() {
+            let got = c
+                .vtype(&key, TypeTable::Param)
+                .map_err(|e| e.message().to_string());
+            ptype_vts.push((qname(&key), got));
+        }
+        let mut nodes = Vec::new();
+        let mut args = Vec::new();
+        let containers = c.containers.keys().to_vec();
+        let commands = c.mcs.keys().to_vec();
+        for (key, command) in containers
+            .iter()
+            .map(|k| (k, false))
+            .chain(commands.iter().map(|k| (k, true)))
+        {
+            // Meta-commands' nodes are named apart from containers'.
+            let nkey = if command {
+                mc_node_key(key)
+            } else {
+                key.clone()
+            };
+            let node = c.nodes.get(&nkey).unwrap().clone();
+            let mut names = Vec::new();
+            if command {
+                let scope = c.arg_scope(key, &[])?;
+                // In the order the meta-command and its bases list them.
+                let mut order: Vec<&str> = Vec::new();
+                let mut k = key.clone();
+                let mut chain = vec![];
+                loop {
+                    let (path, m) = c.mcs.get(&k).unwrap().clone();
+                    chain.push(m);
+                    match &m.base_meta_command {
+                        Some(b) => {
+                            let has = |x: &[String]| c.mcs.contains(x);
+                            k = c.resolve(
+                                &b.meta_command_ref,
+                                &path,
+                                &has,
+                                "meta-command",
+                            )?;
+                        }
+                        None => break,
+                    }
+                }
+                for m in chain.iter().rev() {
+                    for a in
+                        m.argument_list.iter().flat_map(|l| l.argument.iter())
+                    {
+                        if !order.contains(&a.name.as_str()) {
+                            order.push(&a.name);
+                        }
+                    }
+                }
+                for name in order {
+                    let (owner, a) = scope.get(name).unwrap().clone();
+                    let akey = format!("{}#{name}", qname(&owner));
+                    names.push((name.to_string(), akey.clone()));
+                    if args.iter().any(|o: &Owner| o.key == akey) {
+                        continue;
+                    }
+                    let opath = c.mcs.get(&owner).unwrap().0.clone();
+                    let got = c
+                        .resolve_type(
+                            &a.argument_type_ref,
+                            &opath,
+                            TypeTable::Arg,
+                            "argument type",
+                        )
+                        .and_then(|t| c.vtype(&t, TypeTable::Arg))
+                        .and_then(|vt| {
+                            let init = starting(
+                                &vt,
+                                a.initial_value.as_deref(),
+                                || format!("argument {akey}"),
+                            )?;
+                            Ok((vt, init))
+                        })
+                        .map_err(|e| e.message().to_string())
+                        .and_then(|(vt, init)| {
+                            let first = slots.len();
+                            expand(&akey, &[], &vt, init.as_ref(), &mut slots)?;
+                            Ok((first..slots.len()).collect())
+                        });
+                    args.push(Owner {
+                        key: akey,
+                        slots: got,
+                    });
+                }
+            }
+            nodes.push(NodeEntry {
+                key: key.clone(),
+                path: qname(key),
+                computed: computed_of(&node, &c.recs),
+                node,
+                command,
+                message: false,
+                args: names,
+            });
+        }
+        // Messages, which packets are classified as.
+        for key in c.messages.keys().to_vec() {
+            let mut mkey = vec!["message".to_string()];
+            mkey.extend(key.iter().cloned());
+            let Some(node) = c.nodes.get(&mkey).cloned() else {
+                continue;
+            };
+            nodes.push(NodeEntry {
+                key: key.clone(),
+                path: qname(&key),
+                computed: computed_of(&node, &c.recs),
+                node,
+                command: false,
+                message: true,
+                args: Vec::new(),
+            });
+        }
+        let all: Vec<_> = c.nodes.iter().map(|(_, n)| n.clone()).collect();
+        let mut plan = interp::Plan::new(
+            all.iter(),
+            (c.ids + 1) as usize,
+            &c.hook_order,
+            &c.recs,
+        );
+        plan.check_unused = c.resolve.get("unused-bits") == "check";
+        plan.half_away = c.resolve.get("rounding") == "half-away";
+        let mut hooks: Vec<(String, String, String)> = c
+            .hook_order
+            .iter()
+            .map(|h| {
+                let h = h.get(&c.recs);
+                (h.name.clone(), h.kind.clone(), h.ident.clone())
+            })
+            .collect();
+        // The functions streams take.
+        for st in &model.streams {
+            let st = st.get(&c.recs);
+            for (name, kind) in
+                [(&st.decoder, "stream_decode"), (&st.inverter, "bit_invert")]
+            {
+                let ident = format!("stream {kind} {name}");
+                if !name.is_empty() && !hooks.iter().any(|h| h.2 == ident) {
+                    plan.add_hook(&ident);
+                    hooks.push((name.clone(), kind.to_string(), ident));
+                }
+            }
+        }
+        let slot_types: Vec<Arc<VType>> =
+            slots.iter().map(|s| s.vt.clone()).collect();
+        let slot_initials: Vec<Option<Lit>> =
+            slots.iter().map(|s| s.initial.clone()).collect();
+        let slot_raw_types: Vec<Arc<VType>> = slot_types
+            .iter()
+            .map(|t| Arc::new(interp::raw_type(t)))
+            .collect();
+        let slot_templates =
+            slot_types.iter().map(|t| interp::template(t)).collect();
+        let slot_raw_templates =
+            slot_raw_types.iter().map(|t| interp::template(t)).collect();
+        let slot_caps = slot_types
+            .iter()
+            .map(|t| match t.kind.as_str() {
+                "string" => interp::str_cap(t),
+                "binary" => interp::bytes_cap(t),
+                _ => 0,
+            })
+            .collect();
+        let mut types: Vec<Arc<VType>> = Vec::new();
+        let mut type_index = std::collections::HashMap::new();
+        let slot_type_index = slot_types
+            .iter()
+            .map(|t| {
+                *type_index.entry(Arc::as_ptr(t) as usize).or_insert_with(
+                    || {
+                        types.push(t.clone());
+                        types.len() - 1
+                    },
+                )
+            })
+            .collect();
+        let ptypes = ptype_vts
+            .into_iter()
+            .map(|(name, got)| {
+                let got = got.map(|t| {
+                    // Its scalars' types too, which value_types gives.
+                    let mut leaves = Vec::new();
+                    let _ = values::scalars("", &t, &mut leaves);
+                    for vt in leaves.iter().map(|l| &l.1).chain([&t]) {
+                        type_index
+                            .entry(Arc::as_ptr(vt) as usize)
+                            .or_insert_with(|| {
+                                types.push(vt.clone());
+                                types.len() - 1
+                            });
+                    }
+                    type_index[&(Arc::as_ptr(&t) as usize)]
+                });
+                (name, got)
+            })
+            .collect();
+        let id = NEXT_MISSION.fetch_add(1, Ordering::Relaxed);
+        // Those the documents give no maximum size: the maximum field size
+        // bounds them instead.
+        let field = (c.max_field_bits / 8).max(0) as usize;
+        let unbounded = slot_types
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| wire_room(t).is_some_and(|n| n >= field))
+            .map(|(index, _)| SlotId { mission: id, index })
+            .collect();
+        let mut owner_slots = std::collections::HashMap::new();
+        for o in params.iter().chain(args.iter()) {
+            if let Ok(s) = &o.slots {
+                if let Some(first) = s.first() {
+                    owner_slots.insert(o.key.clone(), (*first, s.len()));
+                }
+            }
+        }
+        // Lone values' errors are about their types.
+        for t in &types {
+            plan.register(&t.key);
+        }
+        // Made: the model is only read from now on, and shared by the
+        // mission and every store and scratch made from it.
+        model.recs = std::mem::take(&mut c.recs);
+        let model = Arc::new(model);
+        plan.set_model(Arc::clone(&model));
+        let mut m = Mission {
+            id,
+            model,
+            spaces,
+            nodes,
+            params,
+            args,
+            slots,
+            digest,
+            plan,
+            slot_templates,
+            slot_initials,
+            slot_raw_types: Arc::new(slot_raw_types),
+            slot_raw_templates,
+            slot_types: Arc::new(slot_types),
+            types,
+            type_index,
+            slot_type_index,
+            ptypes,
+            slot_caps: Arc::new(slot_caps),
+            owner_slots,
+            whole_by_id: std::collections::HashMap::new(),
+            whole_templates: Vec::new(),
+            hooks,
+            monitored,
+            patterns,
+            unbounded,
+        };
+        m.find_wholes();
+        Ok(m)
+    }
+
+    /// Computes the digest of a mission's documents, as `xtce-digest`
+    /// does: the bytes each was read from, or for one made in a program,
+    /// the bytes it is written as.
+    ///
+    /// # Arguments
+    ///
+    /// * `docs` - The documents.
+    ///
+    /// # Returns
+    ///
+    /// The digest.
+    ///
+    /// # Errors
+    ///
+    /// Read, if a document's bytes aren't XML the digest takes, such as
+    /// one with a DOCTYPE.
+    fn digest_of(docs: &[Document]) -> Result<[u8; 16], Error> {
+        let mut texts: Vec<Vec<u8>> = Vec::new();
+        for (i, d) in docs.iter().enumerate() {
+            let read = |e: crate::Error| Error::Read {
+                document: i,
+                message: e.to_string(),
+            };
+            if d.input().is_empty() {
+                let mut buf = crate::Buffer::new();
+                crate::to_xml(&d.root, crate::ROOT_ELEMENT, &mut buf, false)
+                    .map_err(read)?;
+                texts.push(buf.as_bytes().to_vec());
+            } else {
+                texts.push(d.input().as_bytes().to_vec());
+            }
+        }
+        crate::digest::digest_set_bytes(&texts).map_err(|e| Error::Read {
+            document: 0,
+            message: e.to_string(),
+        })
+    }
+
+    /// Gives the mission's digest: the MD5 digest of what its documents
+    /// mean, which `xtce-digest` and every language's runtime compute the
+    /// same, so that two programs can check that they were built from the
+    /// same XTCE.
+    ///
+    /// # Returns
+    ///
+    /// The digest.
+    pub fn digest(&self) -> [u8; 16] {
+        self.digest
+    }
+
+    /// Lists what the documents have that the codec ignores or can only
+    /// guess at, as the compiler's warnings do: such as a meta-command's
+    /// VerifierSet, or binary data of no maximum size.
+    ///
+    /// # Returns
+    ///
+    /// The warnings, one each, in the order found.
+    pub fn warnings(&self) -> &[String] {
+        &self.model.warnings
+    }
+
+    /// Gives the top: the SpaceSystem above every document's root.
+    ///
+    /// # Returns
+    ///
+    /// Its handle.
+    pub fn top(&self) -> SpaceSystemId {
+        SpaceSystemId {
+            mission: self.id,
+            index: 0,
+        }
+    }
+
+    /// Gives the key of a SpaceSystem a handle names.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The handle.
+    /// * `what` - What is being looked up, for the error.
+    /// * `path` - The path being looked up, for the error.
+    ///
+    /// # Returns
+    ///
+    /// The key.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if the handle is another mission's.
+    fn base(
+        &self,
+        base: SpaceSystemId,
+        what: &'static str,
+        path: &str,
+    ) -> Result<&Key, LookupError> {
+        if base.mission != self.id {
+            return Err(LookupError {
+                what,
+                path: path.to_string(),
+                tried: Vec::new(),
+                reason: Some(
+                    "the base SpaceSystem is another mission's".into(),
+                ),
+            });
+        }
+        Ok(&self.spaces[base.index])
+    }
+
+    /// Lists the keys a path from a base may name, as the documents' own
+    /// references are resolved; from the top, a relative path means what
+    /// it means as an absolute one.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The key of the base SpaceSystem.
+    /// * `path` - The path.
+    ///
+    /// # Returns
+    ///
+    /// The keys, the first to try first.
+    fn tries(base: &Key, path: &str) -> Vec<Key> {
+        let p = path.trim();
+        if base.is_empty() && !p.starts_with('/') {
+            candidates(&format!("/{p}"), base)
+        } else {
+            candidates(p, base)
+        }
+    }
+
+    /// Finds the first of the keys a path may name that a table holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `base`  - The key of the base SpaceSystem.
+    /// * `path`  - The path.
+    /// * `what`  - What is looked for, for the error.
+    /// * `found` - Gives what a key names, if anything.
+    ///
+    /// # Returns
+    ///
+    /// What the first key that names something names.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError listing the paths tried, if none names anything.
+    fn find<T>(
+        base: &Key,
+        path: &str,
+        what: &'static str,
+        found: impl Fn(&Key) -> Option<T>,
+    ) -> Result<T, LookupError> {
+        let tries = Self::tries(base, path);
+        for k in &tries {
+            if let Some(t) = found(k) {
+                return Ok(t);
+            }
+        }
+        Err(LookupError {
+            what,
+            path: path.to_string(),
+            tried: tries.iter().map(|k| qname(k)).collect(),
+            reason: None,
+        })
+    }
+
+    /// Looks a SpaceSystem up from a base.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path; `/` names the top.
+    ///
+    /// # Returns
+    ///
+    /// Its handle.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if no SpaceSystem has the path.
+    pub fn space_system(
+        &self,
+        base: SpaceSystemId,
+        path: &str,
+    ) -> Result<SpaceSystemId, LookupError> {
+        let b = self.base(base, "SpaceSystem", path)?;
+        let p = path.trim();
+        if p == "/" {
+            return Ok(self.top());
+        }
+        if matches!(p.rsplit('/').next(), Some("." | "..")) {
+            // A path that ends at a SpaceSystem it moves to, such as
+            // `..`: it is walked from the base, or from the top.
+            let mut key = if p.starts_with('/') {
+                Key::new()
+            } else {
+                b.clone()
+            };
+            for part in p.split('/') {
+                match part {
+                    "" | "." => {}
+                    ".." => {
+                        key.pop();
+                    }
+                    name => key.push(name.to_string()),
+                }
+            }
+            return match self.spaces.iter().position(|s| *s == key) {
+                Some(index) => Ok(SpaceSystemId {
+                    mission: self.id,
+                    index,
+                }),
+                None => Err(LookupError {
+                    what: "SpaceSystem",
+                    path: path.to_string(),
+                    tried: vec![qname(&key)],
+                    reason: None,
+                }),
+            };
+        }
+        let index = Self::find(b, path, "SpaceSystem", |k| {
+            self.spaces.iter().position(|s| s == k)
+        })?;
+        Ok(SpaceSystemId {
+            mission: self.id,
+            index,
+        })
+    }
+
+    /// Looks a node of one kind up from a base.
+    ///
+    /// # Arguments
+    ///
+    /// * `base`    - The SpaceSystem the path is relative to.
+    /// * `path`    - The path.
+    /// * `command` - Whether it is a meta-command rather than a container.
+    ///
+    /// # Returns
+    ///
+    /// Its handle.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if none has the path, or the one found isn't
+    /// supported.
+    fn node(
+        &self,
+        base: SpaceSystemId,
+        path: &str,
+        command: bool,
+    ) -> Result<NodeId, LookupError> {
+        let what = if command { "meta-command" } else { "container" };
+        let b = self.base(base, what, path)?;
+        let index = Self::find(b, path, what, |k| {
+            self.nodes
+                .iter()
+                .position(|n| n.command == command && !n.message && &n.key == k)
+        })?;
+        if let Some(e) = &self.nodes[index].node.get(self.plan.recs()).error {
+            return Err(LookupError {
+                what,
+                path: path.to_string(),
+                tried: Vec::new(),
+                reason: Some(format!(
+                    "{} is not supported: {e}",
+                    self.nodes[index].path
+                )),
+            });
+        }
+        Ok(NodeId {
+            mission: self.id,
+            index,
+        })
+    }
+
+    /// Looks a container up from a base.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path.
+    ///
+    /// # Returns
+    ///
+    /// Its handle.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if no container has the path, or it isn't
+    /// supported.
+    pub fn container(
+        &self,
+        base: SpaceSystemId,
+        path: &str,
+    ) -> Result<NodeId, LookupError> {
+        self.node(base, path, false)
+    }
+
+    /// Looks a meta-command up from a base.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path.
+    ///
+    /// # Returns
+    ///
+    /// Its handle.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if no meta-command has the path, or it isn't
+    /// supported.
+    pub fn meta_command(
+        &self,
+        base: SpaceSystemId,
+        path: &str,
+    ) -> Result<NodeId, LookupError> {
+        self.node(base, path, true)
+    }
+
+    /// Finds the slot of a parameter or argument at some steps.
+    ///
+    /// # Arguments
+    ///
+    /// * `owner` - The parameter or argument.
+    /// * `steps` - The member and index steps into it.
+    /// * `what`  - What is looked for, for the error.
+    /// * `path`  - The path given, for the error.
+    ///
+    /// # Returns
+    ///
+    /// The slot's handle.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if it has no slots, or none at the steps.
+    fn slot(
+        &self,
+        owner: &Owner,
+        steps: &[Step],
+        what: &'static str,
+        path: &str,
+    ) -> Result<SlotId, LookupError> {
+        let fail = |reason: String| LookupError {
+            what,
+            path: path.to_string(),
+            tried: Vec::new(),
+            reason: Some(reason),
+        };
+        let slots = owner.slots.as_ref().map_err(|e| fail(e.clone()))?;
+        if let Some(&i) = slots.iter().find(|&&i| self.slots[i].steps == steps)
+        {
+            return Ok(SlotId {
+                mission: self.id,
+                index: i,
+            });
+        }
+        let at: String = steps.iter().map(step_text).collect();
+        let inside = slots
+            .iter()
+            .any(|&i| self.slots[i].steps.starts_with(steps));
+        Err(fail(if inside {
+            format!(
+                "{}{at} is an aggregate or array: name one of its members \
+                 or elements, or look its slots up",
+                owner.key
+            )
+        } else {
+            format!("{} has no member or element {at}", owner.key)
+        }))
+    }
+
+    /// Finds the slots of a parameter or argument, or of a member or
+    /// element of one, at some steps.
+    ///
+    /// # Arguments
+    ///
+    /// * `owner` - The parameter or argument.
+    /// * `steps` - The member and index steps into it.
+    /// * `what`  - What is looked for, for the error.
+    /// * `path`  - The path given, for the error.
+    ///
+    /// # Returns
+    ///
+    /// The slots.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if it has no slots, or none at the steps.
+    fn slots_at(
+        &self,
+        owner: &Owner,
+        steps: &[Step],
+        what: &'static str,
+        path: &str,
+    ) -> Result<Slots, LookupError> {
+        let fail = |reason: String| LookupError {
+            what,
+            path: path.to_string(),
+            tried: Vec::new(),
+            reason: Some(reason),
+        };
+        let slots = owner.slots.as_ref().map_err(|e| fail(e.clone()))?;
+        let mut inside = slots
+            .iter()
+            .copied()
+            .filter(|&i| self.slots[i].steps.starts_with(steps));
+        let Some(first) = inside.next() else {
+            let at: String = steps.iter().map(step_text).collect();
+            return Err(fail(format!(
+                "{} has no member or element {at}",
+                owner.key
+            )));
+        };
+        // Depth first, so a value's slots are together.
+        let last = inside.last().unwrap_or(first);
+        Ok(Slots {
+            mission: self.id,
+            first,
+            count: last + 1 - first,
+        })
+    }
+
+    /// Finds the parameter a path names from a base, and the member and
+    /// index steps into it.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path.
+    ///
+    /// # Returns
+    ///
+    /// The parameter and the steps.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if no parameter has the path.
+    fn parameter_owner(
+        &self,
+        base: SpaceSystemId,
+        path: &str,
+    ) -> Result<(&Owner, Vec<Step>), LookupError> {
+        let b = self.base(base, "parameter", path)?;
+        let (head, steps) = member_path(path).map_err(|e| LookupError {
+            what: "parameter",
+            path: path.to_string(),
+            tried: Vec::new(),
+            reason: Some(e.message().to_string()),
+        })?;
+        let owner = Self::find(b, &head, "parameter", |k| {
+            let key = qname(k);
+            self.params.iter().find(|p| p.key == key)
+        })
+        .map_err(|e| LookupError {
+            path: path.to_string(),
+            ..e
+        })?;
+        Ok((owner, steps))
+    }
+
+    /// Looks the slots of a parameter, or of a member or element of one,
+    /// up from a base: a scalar's one, or all of an aggregate's or
+    /// array's.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path, which may end in member and index steps, such as
+    ///            `Attitude` or `Probes[1]`.
+    ///
+    /// # Returns
+    ///
+    /// The slots.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if no parameter has the path, or it has no such
+    /// member or element.
+    pub fn parameter_slots(
+        &self,
+        base: SpaceSystemId,
+        path: &str,
+    ) -> Result<Slots, LookupError> {
+        let (owner, steps) = self.parameter_owner(base, path)?;
+        self.slots_at(owner, &steps, "parameter", path)
+    }
+
+    /// Finds the argument of a meta-command a name gives, and the member
+    /// and index steps into it.
+    ///
+    /// # Arguments
+    ///
+    /// * `cmd`  - The meta-command.
+    /// * `name` - The name.
+    ///
+    /// # Returns
+    ///
+    /// The argument and the steps.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if the meta-command has no such argument.
+    fn argument_owner(
+        &self,
+        cmd: NodeId,
+        name: &str,
+    ) -> Result<(&Owner, Vec<Step>), LookupError> {
+        let n = self.node_entry(cmd, "argument", name)?;
+        let fail = |reason: String| LookupError {
+            what: "argument",
+            path: name.to_string(),
+            tried: Vec::new(),
+            reason: Some(reason),
+        };
+        if !n.command {
+            return Err(fail(format!(
+                "{} is a container, not a meta-command",
+                n.path
+            )));
+        }
+        let (head, steps) =
+            member_path(name).map_err(|e| fail(e.message().to_string()))?;
+        let Some((_, akey)) = n.args.iter().find(|a| a.0 == head) else {
+            return Err(fail(format!("{} has no argument {head}", n.path)));
+        };
+        let owner = self.args.iter().find(|o| &o.key == akey).unwrap();
+        Ok((owner, steps))
+    }
+
+    /// Looks the slots of an argument of a meta-command, or of a member or
+    /// element of one, up, as [`Mission::argument`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `cmd`  - The meta-command.
+    /// * `name` - The argument's name, which may end in member and index
+    ///            steps.
+    ///
+    /// # Returns
+    ///
+    /// The slots.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if the meta-command has no such argument, member or
+    /// element.
+    pub fn argument_slots(
+        &self,
+        cmd: NodeId,
+        name: &str,
+    ) -> Result<Slots, LookupError> {
+        let (owner, steps) = self.argument_owner(cmd, name)?;
+        self.slots_at(owner, &steps, "argument", name)
+    }
+
+    /// Finds the parameter or argument an entry name of a node gives, and
+    /// the member and index steps into it.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The container or meta-command.
+    /// * `name` - The name.
+    ///
+    /// # Returns
+    ///
+    /// The parameter or argument and the steps, or `None` for a
+    /// meta-command's argument, which [`Mission::argument_owner`] finds.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if the node holds no such value.
+    fn entry_owner(
+        &self,
+        node: NodeId,
+        name: &str,
+    ) -> Result<Option<(&Owner, Vec<Step>)>, LookupError> {
+        let n = self.node_entry(node, "entry", name)?;
+        let fail = |reason: String| LookupError {
+            what: "entry",
+            path: name.to_string(),
+            tried: Vec::new(),
+            reason: Some(reason),
+        };
+        let (head, steps) =
+            member_path(name).map_err(|e| fail(e.message().to_string()))?;
+        let held = n
+            .node
+            .scope(&self.model.recs)
+            .into_iter()
+            .rev()
+            .find(|l| l.get(&self.model.recs).name == head)
+            .map(|l| l.get(&self.model.recs).key.clone());
+        let owner = match held {
+            Some(k) => self
+                .params
+                .iter()
+                .chain(self.args.iter())
+                .find(|o| o.key == k),
+            None => None,
+        };
+        match owner {
+            Some(o) => Ok(Some((o, steps))),
+            None if n.command => Ok(None),
+            None => Err(fail(format!("{} holds no {head}", n.path))),
+        }
+    }
+
+    /// Looks the slots of an entry of a container or meta-command, or of a
+    /// member or element of one, up, as [`Mission::entry`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The container or meta-command.
+    /// * `name` - The name, which may end in member and index steps.
+    ///
+    /// # Returns
+    ///
+    /// The slots.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if the node holds no such value, member or element.
+    pub fn entry_slots(
+        &self,
+        node: NodeId,
+        name: &str,
+    ) -> Result<Slots, LookupError> {
+        match self.entry_owner(node, name)? {
+            Some((o, steps)) => self.slots_at(o, &steps, "entry", name),
+            None => self
+                .argument_slots(node, name)
+                .map_err(|e| LookupError { what: "entry", ..e }),
+        }
+    }
+
+    /// Looks a parameter, or a member or element of one, up from a base.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path, which may end in member and index steps, such as
+    ///            `Attitude.q[2]`.
+    ///
+    /// # Returns
+    ///
+    /// The slot's handle.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if no parameter has the path, or it names an
+    /// aggregate or array rather than a scalar, or a member or element it
+    /// doesn't have.
+    pub fn parameter(
+        &self,
+        base: SpaceSystemId,
+        path: &str,
+    ) -> Result<SlotId, LookupError> {
+        let (owner, steps) = self.parameter_owner(base, path)?;
+        self.slot(owner, &steps, "parameter", path)
+    }
+
+    /// Gives the entry of a node a handle names.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The handle.
+    /// * `what` - What is looked for, for the error.
+    /// * `name` - The name looked for, for the error.
+    ///
+    /// # Returns
+    ///
+    /// The entry.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if the handle is another mission's.
+    fn node_entry(
+        &self,
+        node: NodeId,
+        what: &'static str,
+        name: &str,
+    ) -> Result<&NodeEntry, LookupError> {
+        if node.mission != self.id {
+            return Err(LookupError {
+                what,
+                path: name.to_string(),
+                tried: Vec::new(),
+                reason: Some("the node is another mission's".into()),
+            });
+        }
+        Ok(&self.nodes[node.index])
+    }
+
+    /// Looks an argument of a meta-command up: one of its own or its
+    /// bases', or a member or element of one.
+    ///
+    /// # Arguments
+    ///
+    /// * `cmd`  - The meta-command.
+    /// * `name` - The argument's name, which may end in member and index
+    ///            steps.
+    ///
+    /// # Returns
+    ///
+    /// The slot's handle.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if the meta-command has no such argument, or it
+    /// names an aggregate or array rather than a scalar.
+    pub fn argument(
+        &self,
+        cmd: NodeId,
+        name: &str,
+    ) -> Result<SlotId, LookupError> {
+        let (owner, steps) = self.argument_owner(cmd, name)?;
+        self.slot(owner, &steps, "argument", name)
+    }
+
+    /// Looks an entry of a container or meta-command up: a parameter or
+    /// argument its entry list, or one of its bases', holds, by the name
+    /// the parameter or argument has, or a member or element of one; or,
+    /// for a meta-command, any of its arguments.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The container or meta-command.
+    /// * `name` - The name, which may end in member and index steps.
+    ///
+    /// # Returns
+    ///
+    /// The slot's handle.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if the node holds no such value, or it names an
+    /// aggregate or array rather than a scalar.
+    pub fn entry(
+        &self,
+        node: NodeId,
+        name: &str,
+    ) -> Result<SlotId, LookupError> {
+        match self.entry_owner(node, name)? {
+            Some((o, steps)) => self.slot(o, &steps, "entry", name),
+            None => self
+                .argument(node, name)
+                .map_err(|e| LookupError { what: "entry", ..e }),
+        }
+    }
+
+    /// Gives the absolute path of a SpaceSystem.
+    ///
+    /// # Arguments
+    ///
+    /// * `ss` - Its handle, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The path; `/` for the top.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn path_of_space_system(&self, ss: SpaceSystemId) -> String {
+        assert_eq!(ss.mission, self.id, "a SpaceSystemId of another mission");
+        if ss.index == 0 {
+            "/".into()
+        } else {
+            qname(&self.spaces[ss.index])
+        }
+    }
+
+    /// Gives the absolute path of a container or meta-command.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - Its handle, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The path.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn path_of_node(&self, node: NodeId) -> &str {
+        assert_eq!(node.mission, self.id, "a NodeId of another mission");
+        &self.nodes[node.index].path
+    }
+
+    /// Gives the absolute path of a slot: its parameter's, or for an
+    /// argument its meta-command's, `#` and its name, then its member and
+    /// index steps.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot` - Its handle, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The path.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn path_of_slot(&self, slot: SlotId) -> &str {
+        assert_eq!(slot.mission, self.id, "a SlotId of another mission");
+        &self.slots[slot.index].path
+    }
+
+    /// Gives the type of a slot.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot` - Its handle, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn slot_type(&self, slot: SlotId) -> Type {
+        assert_eq!(slot.mission, self.id, "a SlotId of another mission");
+        self.type_of(TypeId {
+            mission: self.id,
+            index: self.slot_type_index[slot.index],
+        })
+    }
+
+    /// Looks a ParameterType up from a base, by its own path, as
+    /// [`Mission::parameter`] looks a parameter up: one the documents
+    /// define, whether or not a parameter has it.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path, such as `/Demo/ModeType` or `ModeType`.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if no ParameterType has the path, or the one that
+    /// has it can't be resolved.
+    pub fn parameter_type(
+        &self,
+        base: SpaceSystemId,
+        path: &str,
+    ) -> Result<Type, LookupError> {
+        let b = self.base(base, "parameter type", path)?;
+        let (name, got) = Self::find(b, path, "parameter type", |k| {
+            let key = qname(k);
+            self.ptypes.iter().find(|p| p.0 == key)
+        })?;
+        match got {
+            Ok(index) => Ok(self.type_of(TypeId {
+                mission: self.id,
+                index: *index,
+            })),
+            Err(e) => Err(LookupError {
+                what: "parameter type",
+                path: name.clone(),
+                tried: Vec::new(),
+                reason: Some(e.clone()),
+            }),
+        }
+    }
+
+    /// Gives how many scalar values a value of a type is: 1 for a scalar,
+    /// an aggregate's members, nested ones flattened depth-first, and an
+    /// array's elements.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty` - The type, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The number, or `None` if an array in the type has no fixed size.
+    ///
+    /// # Panics
+    ///
+    /// If the type is another mission's.
+    pub fn value_count(&self, ty: &Type) -> Option<usize> {
+        self.value_types(ty).map(|v| v.len())
+    }
+
+    /// Lists the scalar values a value of a type is, in the order
+    /// [`Mission::encode`] takes them and [`Mission::decode`] gives them.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty` - The type, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// Each one's path within the value, such as `Att.x` or `[2]`, empty
+    /// for a scalar type, and its type; `None` if an array in the type has
+    /// no fixed size.
+    ///
+    /// # Panics
+    ///
+    /// If the type is another mission's.
+    pub fn value_types(&self, ty: &Type) -> Option<Vec<(String, Type)>> {
+        assert_eq!(ty.id.mission, self.id, "a Type of another mission");
+        let mut out = Vec::new();
+        values::scalars("", &ty.vt, &mut out)?;
+        Some(
+            out.into_iter()
+                .map(|(p, vt)| {
+                    let index = *self
+                        .type_index
+                        .get(&(Arc::as_ptr(&vt) as usize))
+                        .expect("every scalar's type is in the list");
+                    let id = TypeId {
+                        mission: self.id,
+                        index,
+                    };
+                    (p, Type { id, vt })
+                })
+                .collect(),
+        )
+    }
+
+    /// Gives the most bytes a value of a type encodes into: its most bits,
+    /// rounded up to whole bytes.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty` - The type.
+    ///
+    /// # Returns
+    ///
+    /// The bytes, or `None` if nothing bounds them.
+    pub fn max_encoded_bytes(&self, ty: &Type) -> Option<usize> {
+        values::most_bits(&ty.vt).map(|b| ((b + 7) / 8).max(0) as usize)
+    }
+
+    /// Makes storage for encoding and decoding values of a type, once, so
+    /// that [`Mission::encode`] and [`Mission::decode`] don't allocate.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty` - The type, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The storage.
+    ///
+    /// # Panics
+    ///
+    /// If the type is another mission's.
+    pub fn value_space(&self, ty: &Type) -> ValueSpace {
+        assert_eq!(ty.id.mission, self.id, "a Type of another mission");
+        ValueSpace::new(self.id, ty.id.index, &ty.vt, self.plan.hooks())
+    }
+
+    /// Encodes a value of a type, outside any container, as a container
+    /// packs a field of the type: its scalars checked as setting a slot
+    /// checks them, then written bit after bit, padded with zero bits at
+    /// the end to whole bytes. It doesn't allocate.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty`     - The type.
+    /// * `values` - Its scalars, in the order [`Mission::value_types`] lists
+    ///              them.
+    /// * `space`  - Storage [`Mission::value_space`] made for the type.
+    /// * `out`    - Where the bytes go.
+    ///
+    /// # Returns
+    ///
+    /// How many bytes were written.
+    ///
+    /// # Errors
+    ///
+    /// Count, for the wrong number of values; Kind or OutOfRange, as
+    /// [`Store::set`] gives; Short, if `out` is too small; Encode, if the
+    /// runtime can't encode the value, as one whose size another value
+    /// gives; Foreign, for another mission's type, or storage made for
+    /// another type.
+    pub fn encode(
+        &self,
+        ty: &Type,
+        values: &[Datum<'_>],
+        space: &mut ValueSpace,
+        out: &mut [u8],
+    ) -> std::result::Result<usize, SetError> {
+        if ty.id.mission != self.id
+            || space.mission != self.id
+            || space.ty != ty.id.index
+        {
+            return Err(SetError::Foreign);
+        }
+        self.encode_from(ty, values.len(), &mut |i| Ok(values[i]), space, out)
+    }
+
+    /// Encodes a value of a type as [`Mission::encode`] does, taking its
+    /// scalars one at a time from a function, for an interface that holds
+    /// them another way, as C does.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty`    - The type.
+    /// * `count` - How many scalars are given.
+    /// * `value` - Gives each scalar by its place, or an error to give back.
+    /// * `space` - Storage [`Mission::value_space`] made for the type.
+    /// * `out`   - Where the bytes go.
+    ///
+    /// # Returns
+    ///
+    /// How many bytes were written.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::encode`]'s, or the function's.
+    pub fn encode_from<'v>(
+        &self,
+        ty: &Type,
+        count: usize,
+        value: &mut dyn FnMut(
+            usize,
+        )
+            -> std::result::Result<Datum<'v>, SetError>,
+        space: &mut ValueSpace,
+        out: &mut [u8],
+    ) -> std::result::Result<usize, SetError> {
+        if ty.id.mission != self.id
+            || space.mission != self.id
+            || space.ty != ty.id.index
+        {
+            return Err(SetError::Foreign);
+        }
+        values::encode(&ty.vt, count, value, space, self.plan.hooks(), out)
+    }
+
+    /// Decodes a value of a type, outside any container, as unpacking
+    /// decodes a field of the type. It doesn't allocate: strings and
+    /// binary values are kept in the storage, which the scalars borrow.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty`    - The type.
+    /// * `bytes` - The bytes, the value first.
+    /// * `space` - Storage [`Mission::value_space`] made for the type.
+    /// * `out`   - Where the scalars go, as many as
+    ///             [`Mission::value_count`] gives, in its order.
+    ///
+    /// # Returns
+    ///
+    /// How many bytes the value took, its last one counted whole.
+    ///
+    /// # Errors
+    ///
+    /// Packet, if the bytes don't decode as the type, or `out` isn't the
+    /// type's number of values; Foreign, for another mission's type, or
+    /// storage made for another type.
+    pub fn decode<'s>(
+        &self,
+        ty: &Type,
+        bytes: &[u8],
+        space: &'s mut ValueSpace,
+        out: &mut [Datum<'s>],
+    ) -> std::result::Result<usize, RunError> {
+        if ty.id.mission != self.id
+            || space.mission != self.id
+            || space.ty != ty.id.index
+        {
+            return Err(RunError::Foreign);
+        }
+        let want = out.len();
+        let mut room = true;
+        let (used, n) =
+            self.decode_each(
+                ty,
+                bytes,
+                space,
+                &mut |i, d| match out.get_mut(i) {
+                    Some(o) => *o = d,
+                    None => room = false,
+                },
+            )?;
+        if !room || n != want {
+            return Err(values::wrong_count(self.plan.name_id(&ty.vt.key)));
+        }
+        Ok(used)
+    }
+
+    /// Decodes a value of a type as [`Mission::decode`] does, giving its
+    /// scalars one at a time to a function, for an interface that holds
+    /// them another way, as C does.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty`    - The type.
+    /// * `bytes` - The bytes, the value first.
+    /// * `space` - Storage [`Mission::value_space`] made for the type.
+    /// * `each`  - Given each scalar's place and value, in the order
+    ///             [`Mission::value_types`] lists them.
+    ///
+    /// # Returns
+    ///
+    /// How many bytes the value took, its last one counted whole, and how
+    /// many scalars it has.
+    ///
+    /// # Errors
+    ///
+    /// Packet, if the bytes don't decode as the type; Foreign, for another
+    /// mission's type, or storage made for another type.
+    pub fn decode_each<'s>(
+        &self,
+        ty: &Type,
+        bytes: &[u8],
+        space: &'s mut ValueSpace,
+        each: &mut dyn FnMut(usize, Datum<'s>),
+    ) -> std::result::Result<(usize, usize), RunError> {
+        if ty.id.mission != self.id
+            || space.mission != self.id
+            || space.ty != ty.id.index
+        {
+            return Err(RunError::Foreign);
+        }
+        let field = self.plan.name_id(&ty.vt.key);
+        values::decode(&ty.vt, field, bytes, space, self.plan.hooks(), each)
+    }
+
+    /// Gives the type a handle stands for.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty` - Its handle, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn type_of(&self, ty: TypeId) -> Type {
+        assert_eq!(ty.mission, self.id, "a TypeId of another mission");
+        Type {
+            id: ty,
+            vt: self.types[ty.index].clone(),
+        }
+    }
+
+    /// Says whether a container or meta-command is abstract: whether it is
+    /// only ever the base of others, and so is unpacked by classifying a
+    /// packet as one of them.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - Its handle, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn is_abstract(&self, node: NodeId) -> bool {
+        assert_eq!(node.mission, self.id, "a NodeId of another mission");
+        self.nodes[node.index].node.get(self.plan.recs()).abstract_
+    }
+
+    /// Gives the most bytes a packet of a concrete container or
+    /// meta-command takes.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - Its handle, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The bytes, or `None` for an abstract node.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn max_bytes(&self, node: NodeId) -> Option<usize> {
+        assert_eq!(node.mission, self.id, "a NodeId of another mission");
+        let n = self.nodes[node.index].node.get(self.plan.recs());
+        (!n.abstract_).then_some(n.max_bytes as usize)
+    }
+
+    /// Gives a handle as numbers, for an interface to another language
+    /// that holds handles as plain data.
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The handle.
+    ///
+    /// # Returns
+    ///
+    /// Its mission's number and its place.
+    pub fn space_system_raw(h: SpaceSystemId) -> (u64, usize) {
+        (h.mission, h.index)
+    }
+
+    /// Gives a handle as numbers (see [`Mission::space_system_raw`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The handle.
+    ///
+    /// # Returns
+    ///
+    /// Its mission's number and its place.
+    pub fn node_raw(h: NodeId) -> (u64, usize) {
+        (h.mission, h.index)
+    }
+
+    /// Gives a handle as numbers (see [`Mission::space_system_raw`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The handle.
+    ///
+    /// # Returns
+    ///
+    /// Its mission's number and its place.
+    pub fn slot_raw(h: SlotId) -> (u64, usize) {
+        (h.mission, h.index)
+    }
+
+    /// Gives a run of slots as numbers (see
+    /// [`Mission::space_system_raw`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The slots.
+    ///
+    /// # Returns
+    ///
+    /// Their mission's number, the first one's place and how many.
+    pub fn slots_raw(h: Slots) -> (u64, usize, usize) {
+        (h.mission, h.first, h.count)
+    }
+
+    /// Gives a handle as numbers (see [`Mission::space_system_raw`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The handle.
+    ///
+    /// # Returns
+    ///
+    /// Its mission's number and its place.
+    pub fn type_raw(h: TypeId) -> (u64, usize) {
+        (h.mission, h.index)
+    }
+
+    /// Makes a handle of this mission from numbers, checking them.
+    ///
+    /// # Arguments
+    ///
+    /// * `mission` - Its mission's number.
+    /// * `index`   - Its place.
+    ///
+    /// # Returns
+    ///
+    /// The handle, or `None` if the numbers aren't one of this mission's.
+    pub fn space_system_from_raw(
+        &self,
+        mission: u64,
+        index: usize,
+    ) -> Option<SpaceSystemId> {
+        (mission == self.id && index < self.spaces.len())
+            .then_some(SpaceSystemId { mission, index })
+    }
+
+    /// Makes a handle of this mission from numbers, checking them.
+    ///
+    /// # Arguments
+    ///
+    /// * `mission` - Its mission's number.
+    /// * `index`   - Its place.
+    ///
+    /// # Returns
+    ///
+    /// The handle, or `None` if the numbers aren't one of this mission's.
+    pub fn node_from_raw(&self, mission: u64, index: usize) -> Option<NodeId> {
+        (mission == self.id && index < self.nodes.len())
+            .then_some(NodeId { mission, index })
+    }
+
+    /// Makes a handle of this mission from numbers, checking them.
+    ///
+    /// # Arguments
+    ///
+    /// * `mission` - Its mission's number.
+    /// * `index`   - Its place.
+    ///
+    /// # Returns
+    ///
+    /// The handle, or `None` if the numbers aren't one of this mission's.
+    pub fn slot_from_raw(&self, mission: u64, index: usize) -> Option<SlotId> {
+        (mission == self.id && index < self.slots.len())
+            .then_some(SlotId { mission, index })
+    }
+
+    /// Makes a handle of this mission from numbers, checking them.
+    ///
+    /// # Arguments
+    ///
+    /// * `mission` - Its mission's number.
+    /// * `index`   - Its place.
+    ///
+    /// # Returns
+    ///
+    /// The handle, or `None` if the numbers aren't one of this mission's.
+    pub fn type_from_raw(&self, mission: u64, index: usize) -> Option<TypeId> {
+        (mission == self.id && index < self.types.len())
+            .then_some(TypeId { mission, index })
+    }
+
+    /// Makes a run of this mission's slots from numbers, checking them.
+    ///
+    /// # Arguments
+    ///
+    /// * `mission` - Its mission's number.
+    /// * `first`   - The first slot's place.
+    /// * `count`   - How many.
+    ///
+    /// # Returns
+    ///
+    /// The slots, or `None` if the numbers aren't this mission's.
+    pub fn slots_from_raw(
+        &self,
+        mission: u64,
+        first: usize,
+        count: usize,
+    ) -> Option<Slots> {
+        let end = first.checked_add(count)?;
+        (mission == self.id && end <= self.slots.len()).then_some(Slots {
+            mission,
+            first,
+            count,
+        })
+    }
+
+    /// Lists the mission's streams.
+    ///
+    /// # Returns
+    ///
+    /// Each one's qualified name.
+    pub fn streams(&self) -> Vec<String> {
+        self.model
+            .streams
+            .iter()
+            .map(|s| s.get(&self.model.recs).key.clone())
+            .collect()
+    }
+
+    /// Finds a stream by its qualified name.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - The name.
+    ///
+    /// # Returns
+    ///
+    /// The stream.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if the mission has none of that name.
+    fn find_stream(
+        &self,
+        path: &str,
+    ) -> Result<crate::dump::Mut<Stream>, LookupError> {
+        self.model
+            .streams
+            .iter()
+            .find(|s| s.get(&self.model.recs).key == path)
+            .cloned()
+            .ok_or_else(|| LookupError {
+                what: "stream",
+                path: path.to_string(),
+                tried: Vec::new(),
+                reason: None,
+            })
+    }
+
+    /// Makes a stream's frame synchronizer, fed by the streams its input
+    /// comes from, as the generated code's stream types are; the
+    /// functions of a CustomStream's DecodingAlgorithm and of an
+    /// InvertAlgorithm must be set first (see [`Mission::algorithms`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - The stream's qualified name, as [`Mission::streams`]
+    ///            lists it.
+    ///
+    /// # Returns
+    ///
+    /// The stream, with nothing pushed to it yet.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if the mission has no such stream, a function it
+    /// needs isn't set, or its synchronizer is too large to run.
+    pub fn stream(&self, path: &str) -> Result<Deframer<'_>, LookupError> {
+        let st = self.find_stream(path)?;
+        let fns = |name: &str, kind: &str| {
+            self.plan.hook(&format!("stream {kind} {name}"))
+        };
+        let st = st.get(&self.model.recs);
+        streams::deframer(&st, &self.patterns, &fns, &self.model.recs).map_err(
+            |reason| LookupError {
+                what: "stream",
+                path: path.to_string(),
+                tried: Vec::new(),
+                reason: Some(reason),
+            },
+        )
+    }
+
+    /// Gives the container each frame of a stream is.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - The stream's qualified name.
+    ///
+    /// # Returns
+    ///
+    /// The container, or `None` for a CustomStream, whose output is
+    /// another stream's input.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if the mission has no such stream.
+    pub fn stream_container(
+        &self,
+        path: &str,
+    ) -> Result<Option<NodeId>, LookupError> {
+        let st = self.find_stream(path)?;
+        let st = st.get(&self.model.recs);
+        Ok(self
+            .nodes
+            .iter()
+            .position(|n| !n.command && !n.message && n.path == st.container)
+            .map(|index| NodeId {
+                mission: self.id,
+                index,
+            }))
+    }
+
+    /// Lists the string and binary slots whose documents give them no
+    /// maximum size, so that the maximum field size bounds them: each
+    /// gets that much room in every store and scratch, so that a program
+    /// that must stay small can refuse the mission before it starts.
+    /// Arrays with no largest count have no slots at all, and their
+    /// lookups say so.
+    ///
+    /// # Returns
+    ///
+    /// The slots.
+    pub fn unbounded(&self) -> &[SlotId] {
+        &self.unbounded
+    }
+
+    /// Lists the algorithms whose functions the application supplies:
+    /// custom algorithms in criteria, custom checksums, the algorithms of
+    /// transforms, and CustomAlgorithms.
+    ///
+    /// # Returns
+    ///
+    /// Each one's qualified name, the kind of function it needs (as
+    /// [`Algorithm::kind`] names it), and whether one is set.
+    pub fn algorithms(&self) -> Vec<(&str, &str, bool)> {
+        self.hooks
+            .iter()
+            .map(|(name, kind, ident)| {
+                (name.as_str(), kind.as_str(), self.plan.hook_set(ident))
+            })
+            .collect()
+    }
+
+    /// Supplies the function for one of the mission's algorithms, which
+    /// decoding and encoding the packets that use it call.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The algorithm's qualified name, as [`Mission::algorithms`]
+    ///            lists it.
+    /// * `f`    - The function, of the kind its use needs.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if the mission has no algorithm of that name used
+    /// in that way.
+    pub fn set_algorithm(
+        &mut self,
+        name: &str,
+        f: Algorithm,
+    ) -> Result<(), LookupError> {
+        let found = self
+            .hooks
+            .iter()
+            .find(|(n, k, _)| n == name && k == f.kind());
+        match found {
+            Some((_, _, ident)) => {
+                let ident = ident.clone();
+                self.plan.set_hook(&ident, f);
+                Ok(())
+            }
+            None => Err(LookupError {
+                what: "algorithm",
+                path: name.to_string(),
+                tried: Vec::new(),
+                reason: self
+                    .hooks
+                    .iter()
+                    .find(|(n, _, _)| n == name)
+                    .map(|(_, k, _)| format!("it is used as a {k}")),
+            }),
+        }
+    }
+
+    /// Gives what the interpreter knows of the mission's nodes.
+    ///
+    /// # Returns
+    ///
+    /// The plan.
+    pub fn plan(&self) -> &interp::Plan {
+        &self.plan
+    }
+
+    /// Gives the resolved model the mission was made from.
+    ///
+    /// # Returns
+    ///
+    /// The model.
+    pub fn model(&self) -> &crate::model::Mission {
+        &self.model
+    }
+}

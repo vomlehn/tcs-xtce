@@ -3,7 +3,7 @@ name = "tcsxtce"
 version = "0.8.0"
 edition = "2021"
 description = """\
-    Flight software: the runtime for the packet codecs tcs-xtce generates \
+    Operational code: the runtime for the packet codecs tcs-xtce generates \
     from OMG XTCE documents, packing and unpacking bit-packed packets in \
     preallocated buffers\
 """
@@ -20,6 +20,9 @@ include = ["src/**/*.rs", "LICENSE-APACHE", "LICENSE-MIT"]
 # nothing, which the packet codecs promise; its formatting needs alloc, so
 # tcsxtce::packet formats them itself.
 bnum = { version = "0.14", default-features = false }
+# asinh, acosh and atanh, correctly rounded: CORE-MATH's, as glibc's are,
+# with the unsafe calls to its C inside that crate; it allocates nothing.
+core-math = "1.4"
 
 [lib]
 path = "src/lib.rs"

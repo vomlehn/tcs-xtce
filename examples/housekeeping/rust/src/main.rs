@@ -22,8 +22,8 @@ mod housekeeping;
 use std::process;
 
 use housekeeping::Status;
-use tcsxtce::digest::{digest_file_bytes, hex as digest_hex};
 use tcsxtce::packet::Codec;
+use tcsxtce_parse::digest::{digest_file_bytes, hex as digest_hex};
 
 /// The XTCE file that describes a `Status`, and the size of its digest.
 const XTCE: &str = "housekeeping.xtce";

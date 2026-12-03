@@ -177,7 +177,7 @@ fn xtce_error(message: &str, line: usize) -> PyErr {
 /// # Returns
 ///
 /// The `XtceError` saying the same.
-pub(crate) fn error(e: tcs_xtce::Error) -> PyErr {
+pub(crate) fn error(e: tcsxtce_parse::Error) -> PyErr {
     xtce_error(&e.message, e.line)
 }
 
@@ -250,7 +250,7 @@ fn to_xml<'py>(
     tag: &str,
     indent: bool,
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let mut buf = tcs_xtce::Buffer::new();
+    let mut buf = tcsxtce_parse::Buffer::new();
     if !generated::write(value, cls, tag, indent, &mut buf)? {
         return Err(PyKeyError::new_err(cls.to_string()));
     }

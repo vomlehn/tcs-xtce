@@ -3,9 +3,9 @@ name = "tcs-xtce"
 version = "0.8.0"
 edition = "2021"
 description = """\
-    A software tool: serialization and deserialization of OMG XTCE documents \
-    into managed, preallocated buffers, and their digests; the packet runtime \
-    that operational code runs is the tcsxtce crate\
+    A software tool: the tcs-xtce parser, which reads a mission's OMG XTCE \
+    documents with tcsxtce-parse and generates Rust, C/C++ and Python \
+    definitions of its packets, which run on tcsxtce\
 """
 license = "MIT OR Apache-2.0"
 # The repository's README, which is the crate's page on crates.io.
@@ -17,20 +17,12 @@ categories = [
     "encoding",
     "parser-implementations",
 ]
-# What crates.io gets. Listing the files also packages src/generated.rs,
-# which .gitignore leaves out because `make generate` writes it, so run
-# `make generate` before `cargo publish`. The tests and the other examples
-# need files from outside this directory, so they stay in the repository.
-include = [
-    "src/**/*.rs",
-    "examples/xtce_roundtrip.rs",
-    "LICENSE-APACHE",
-    "LICENSE-MIT",
-]
+# What crates.io gets. The tests and the examples need files from outside
+# this directory, so they stay in the repository.
+include = ["src/**/*.rs", "LICENSE-APACHE", "LICENSE-MIT"]
 
 [dependencies]
-# The packet runtime, which flies: buffer, fixed, packet and value are its,
-# and are re-exported here so that ground code finds them where it did.
+# The packet runtime, which the definitions generated run on.
 tcsxtce = { path = "tcsxtce", version = "=0.8.0" }
 [dev-dependencies]
 # The examples that check tcsxtce-bnum.h against bnum print with bnum's own
@@ -40,14 +32,13 @@ bnum = { version = "0.14", features = ["alloc"] }
 [lib]
 path = "src/lib.rs"
 
-# The runtime is a crate of its own, so that what flies is only what
-# generated code runs on; both are tested from here, as is the compiler's
-# analysis, tcs-xtce-model, which is being ported from the Python.
+# Two operational crates: tcsxtce, the runtime, which is all that a vehicle
+# that parses no XTCE carries, and tcsxtce-parse, which reads XTCE. The
+# generated code's tests, which run on tcsxtce, are this crate's.
 [workspace]
 members = [
 	".",
 	"tcsxtce",
-	"tcs-xtce-model",
-	"tcs-dynxtce",
+	"tcsxtce-parse",
 	"tcs-dynxtce-c",
 ]

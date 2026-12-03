@@ -9,8 +9,10 @@ description = """\
 """
 
 [dependencies]
-# The packet runtime the generated code runs on, and the digest.
+# The packet runtime the generated code runs on.
 tcsxtce = { path = "../../../rust/tcsxtce" }
+# The digest of the XTCE the code was generated from, checked at start-up.
+tcsxtce-parse = { path = "../../../rust/tcsxtce-parse" }
 
 # A stand-alone crate, not part of any enclosing workspace.
 [workspace]

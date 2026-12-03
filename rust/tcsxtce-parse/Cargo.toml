@@ -1,0 +1,36 @@
+[package]
+name = "tcsxtce-parse"
+version = "0.8.0"
+edition = "2021"
+description = """\
+    Operational code: reads OMG XTCE documents, by typed callbacks or into \
+    a tree, resolves a mission's model, packs and unpacks its packets at run \
+    time, and computes the digest of what a document means\
+"""
+license = "MIT OR Apache-2.0"
+# Its page on crates.io.
+readme = "README.md"
+repository = "https://github.com/vomlehn/tcs-xtce"
+keywords = ["xtce", "ccsds", "telemetry", "omg", "spacecraft"]
+categories = [
+	"aerospace::space-protocols",
+	"encoding",
+	"parser-implementations",
+]
+# What crates.io gets. Listing the files also packages src/generated.rs,
+# which .gitignore leaves out because `make generate` writes it, so run
+# `make generate` before `cargo publish`.
+include = ["src/**/*.rs", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
+
+[dependencies]
+# The packet runtime, whose buffers, values and packet types this crate
+# reads and writes with.
+tcsxtce = { path = "../tcsxtce", version = "=0.8.0" }
+# The model's integers of any size, as the Python parser's are.
+num-bigint = "0.4"
+num-traits = "0.2"
+# The parser of a string alarm's matchPattern.
+regex-syntax = { version = "0.8", default-features = false, features = ["std"] }
+
+[lib]
+path = "src/lib.rs"

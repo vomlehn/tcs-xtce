@@ -1,0 +1,69 @@
+//! Reading OMG XTCE (XML Telemetric and Command Exchange) documents, and
+//! what is built on it: operational code, which a program uses while it
+//! initializes. Reading may allocate memory; nothing here is meant for a
+//! loop that must not.
+//!
+//! - [`generated`] holds a Rust type for each XTCE 1.3 schema type, made
+//!   from the schema (`references/SpaceSystem.xsd`) by the binding
+//!   generator; do not edit them by hand.
+//! - [`handler`] reads a document by typed callbacks, one for each element
+//!   type; its [`handler::Tree`] builds the tree of [`generated`] types,
+//!   which [`Document`] holds. Serialization writes into managed
+//!   [`Buffer`]s that are preallocated and reused for as long as their
+//!   owner is alive.
+//! - [`compile`] and [`model`] resolve a mission's documents into the
+//!   model of its packets, which [`dump`] writes as canonical text.
+//! - [`dynxtce`] is the run-time codec: it reads a mission's documents
+//!   while a program runs and packs and unpacks their packets with values
+//!   held dynamically.
+//! - [`digest`] is the MD5 digest of what a document means, which two
+//!   programs compare to check that they were built from the same XTCE.
+//!
+//! The packet runtime that the definitions `tcs-xtce` generates run on is
+//! the `tcsxtce` crate, which a vehicle that parses no XTCE carries alone;
+//! its modules [`buffer`], [`fixed`], [`packet`] and [`value`] are
+//! re-exported here.
+//!
+//! ```
+//! use tcsxtce_parse::{Document, SpaceSystemType};
+//!
+//! let mut doc = Document::new(SpaceSystemType {
+//!     name: "Demo".into(),
+//!     ..Default::default()
+//! });
+//! let xml = doc.serialize().unwrap().to_vec();
+//! let back = Document::from_bytes(&xml).unwrap();
+//! assert_eq!(back.root, doc.root);
+//! ```
+
+// Shared between threads by ownership alone.
+#![forbid(unsafe_code)]
+
+pub mod compile;
+pub mod digest;
+pub mod document;
+pub mod dump;
+pub mod dynxtce;
+pub mod generated;
+pub mod model;
+pub mod names;
+pub mod pyfmt;
+pub mod pyparse;
+pub mod regex;
+pub mod resolve;
+pub mod stages;
+pub mod text;
+pub mod xml;
+
+pub use tcsxtce::{buffer, fixed, packet, value};
+
+pub use buffer::{Buffer, DEFAULT_CAPACITY};
+pub use document::{from_xml, to_xml, Document};
+pub use generated::*;
+pub use packet::{Codec, Packet, PacketError};
+pub use stages::{
+    describe, dump_commands, dump_containers, dump_mission, dump_types, Built,
+    Commands, Containers, Failed, Resolved, Types,
+};
+pub use value::Value;
+pub use xml::{Error, Reader, Result, Writer, XmlElement};

@@ -12,7 +12,7 @@ use pyo3::exceptions::{PyException, PyLookupError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyList};
 
-use tcs_dynxtce as xd;
+use tcsxtce_parse::dynxtce as xd;
 use xd::{Algorithm, Datum};
 
 create_exception!(
@@ -509,7 +509,7 @@ pub struct Store {
     /// The store.
     s: xd::Store,
     /// Where packing puts its bytes, kept from one packing to the next.
-    out: tcs_xtce::buffer::Buffer,
+    out: tcsxtce_parse::buffer::Buffer,
     /// The mission, which checks the slots given.
     mission: Py<Mission>,
 }
@@ -1289,7 +1289,7 @@ impl Mission {
         let s = slf.borrow().m.store();
         Store {
             s,
-            out: tcs_xtce::buffer::Buffer::with_capacity(4096),
+            out: tcsxtce_parse::buffer::Buffer::with_capacity(4096),
             mission: slf.unbind(),
         }
     }

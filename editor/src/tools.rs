@@ -37,7 +37,7 @@ impl Meaning {
     fn of(e: &Element) -> Meaning {
         let mut children: Vec<Meaning> =
             e.elements().map(Meaning::of).collect();
-        if tcs_xtce::digest::UNORDERED.contains(&e.local()) {
+        if tcsxtce_parse::digest::UNORDERED.contains(&e.local()) {
             children.sort_by_key(Meaning::key);
         }
         Meaning {
@@ -171,7 +171,8 @@ fn diff_into(a: &Meaning, b: &Meaning, path: &str, out: &mut Vec<String>) {
 ///
 /// Why it could not be computed.
 pub fn digest(doc: &Document) -> Result<String, String> {
-    tcs_xtce::digest::digest(doc.write().as_bytes()).map_err(|e| e.to_string())
+    tcsxtce_parse::digest::digest(doc.write().as_bytes())
+        .map_err(|e| e.to_string())
 }
 
 /// A ready-made part to put in a document.

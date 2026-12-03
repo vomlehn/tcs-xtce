@@ -17,5 +17,4 @@ path = "src/lib.rs"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
-tcs-xtce = { path = "..", version = "=0.8.0" }
-tcs-dynxtce = { path = "../tcs-dynxtce" }
+tcsxtce-parse = { path = "../tcsxtce-parse", version = "=0.8.0" }

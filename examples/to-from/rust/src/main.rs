@@ -20,8 +20,8 @@ use std::env;
 use std::io::{self, Read, Write};
 use std::process;
 
-use tcsxtce::digest::{digest_file_bytes, hex};
 use tcsxtce::packet::{Codec, Packet};
+use tcsxtce_parse::digest::{digest_file_bytes, hex};
 use to_from::Word;
 
 const LOREM_IPSUM: &str = "Lorem ipsum dolor sit amet, consectetur adipiscing \

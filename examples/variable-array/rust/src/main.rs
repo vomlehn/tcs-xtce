@@ -22,8 +22,8 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::process;
 use std::thread;
 
-use tcsxtce::digest::{digest_file_bytes, hex};
 use tcsxtce::packet::{Codec, Packet};
+use tcsxtce_parse::digest::{digest_file_bytes, hex};
 use variable_array::{Length, Line, Paragraph};
 
 /// The lorem ipsum paragraph in five lines, as two arrays: three lines, then

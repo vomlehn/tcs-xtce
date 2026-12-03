@@ -1,0 +1,652 @@
+//! Checks the points where tcs-xtce follows the XTCE Element Description
+//! (CCSDS 660.1-G-2), and the `--resolve-open` resolutions that read them
+//! as the schema or Yamcs does, through the run-time codec.
+
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
+
+/// Reads a mission from its document, with resolutions.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - A `--resolve-open` value.
+///
+/// # Returns
+///
+/// The mission.
+fn read(text: &str, flags: &str) -> Mission {
+    let r = Resolutions::parse([flags]).unwrap();
+    let m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    m
+}
+
+/// Gives why a mission can't be read, with resolutions.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - A `--resolve-open` value.
+///
+/// # Returns
+///
+/// The error's message, or "" if it can be read.
+fn refusal(text: &str, flags: &str) -> String {
+    let r = Resolutions::parse([flags]).unwrap();
+    match Mission::read_from_with([text.as_bytes()], &r) {
+        Ok(m) => m.unsupported().join("\n"),
+        Err(e) => e.to_string(),
+    }
+}
+
+/// Builds a document with one telemetry container, P.
+///
+/// # Arguments
+///
+/// * `types`   - The ParameterTypeSet's content.
+/// * `params`  - The ParameterSet's content.
+/// * `entries` - P's EntryList content.
+///
+/// # Returns
+///
+/// The document.
+fn container(types: &str, params: &str, entries: &str) -> String {
+    format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet>{types}</ParameterTypeSet>
+           <ParameterSet>{params}</ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             {entries}
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#
+    )
+}
+
+/// Decodes a packet of P and gives the values of some parameters.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `data`  - The packet.
+/// * `names` - The parameters' names, in /Sat.
+///
+/// # Returns
+///
+/// Their values, as text.
+fn decoded(m: &Mission, data: &[u8], names: &[&str]) -> Vec<String> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, data, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    names
+        .iter()
+        .map(|n| {
+            let x = m.parameter(m.top(), &format!("/Sat/{n}")).unwrap();
+            format!("{:?}", store.get(x).unwrap())
+        })
+        .collect()
+}
+
+/// The types of `base_type_inheritance`: I, 16 bits; C, from I, giving
+/// signed and an 8-bit encoding; E, with label A; F, from E, adding B.
+const BASE_TYPES: &str = r#"
+    <IntegerParameterType name="I" signed="false">
+      <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
+    <IntegerParameterType name="C" baseType="I" signed="true">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    <EnumeratedParameterType name="E">
+      <IntegerDataEncoding sizeInBits="8"/>
+      <EnumerationList><Enumeration value="1" label="A"/></EnumerationList>
+    </EnumeratedParameterType>
+    <EnumeratedParameterType name="F" baseType="E">
+      <EnumerationList><Enumeration value="2" label="B"/></EnumerationList>
+    </EnumeratedParameterType>"#;
+
+#[test]
+fn base_type_inheritance() {
+    let doc = container(
+        BASE_TYPES,
+        r#"<Parameter name="X" parameterTypeRef="C"/>
+           <Parameter name="Y" parameterTypeRef="F"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>
+           <ParameterRefEntry parameterRef="Y"/>"#,
+    );
+    // The Element Description: C keeps I's encoding and signed, with a
+    // warning for each, and F has both labels.
+    let m = read(&doc, "");
+    assert_eq!(
+        decoded(&m, &[0xff, 0xff, 0x01], &["X", "Y"]),
+        [
+            format!("{:?}", Datum::Int(0xffff)),
+            format!("{:?}", Datum::Enum(1)),
+        ]
+    );
+    assert_eq!(m.warnings().len(), 2, "{:?}", m.warnings());
+    // As Yamcs reads it: C's own 8 bits, and F only B.
+    let m = read(&doc, "base-type:yamcs");
+    assert_eq!(
+        decoded(&m, &[0xff, 0x02], &["X", "Y"]),
+        [
+            format!("{:?}", Datum::Int(0xff)),
+            format!("{:?}", Datum::Enum(2)),
+        ]
+    );
+    assert!(m.warnings().is_empty());
+}
+
+#[test]
+fn base_type_calibrators_and_missing_encodings() {
+    let doc = container(
+        r#"<IntegerParameterType name="I" signed="false">
+             <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+           <IntegerParameterType name="C" baseType="I">
+             <IntegerDataEncoding sizeInBits="16"><DefaultCalibrator>
+               <PolynomialCalibrator><Term coefficient="2" exponent="1"/>
+               </PolynomialCalibrator></DefaultCalibrator>
+             </IntegerDataEncoding></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="C"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+    );
+    // The calibrator is C's, the 8 bits I's.
+    let m = read(&doc, "");
+    assert_eq!(
+        decoded(&m, &[0x03], &["X"]),
+        [format!("{:?}", Datum::Int(6))]
+    );
+    let m = read(&doc, "base-type:yamcs");
+    assert_eq!(
+        decoded(&m, &[0x00, 0x03], &["X"]),
+        [format!("{:?}", Datum::Int(6))]
+    );
+    // A type may not give an encoding its base type hasn't got.
+    let bare = container(
+        r#"<IntegerParameterType name="I"/>
+           <IntegerParameterType name="C" baseType="I">
+             <IntegerDataEncoding/></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="C"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+    );
+    assert!(
+        refusal(&bare, "").contains("its base type has none"),
+        "{}",
+        refusal(&bare, "")
+    );
+    assert_eq!(refusal(&bare, "base-type:yamcs"), "");
+}
+
+/// Gives the alarm level of the one parameter of a decoded packet of P.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `data` - The packet.
+///
+/// # Returns
+///
+/// Its level, as text.
+fn level(m: &Mission, data: &[u8]) -> String {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, data, &mut scratch).unwrap();
+    let mut levels = Vec::new();
+    m.alarms(&scratch, |_, l| levels.push(format!("{l:?}")))
+        .unwrap();
+    assert_eq!(levels.len(), 1);
+    levels.remove(0)
+}
+
+#[test]
+fn inclusive_alarm_bounds() {
+    // The Element Description's example (4.3.2.3.7.2.1): "the normal
+    // range is -5 < x < 5; the warning range is -20 < x <= -5 and
+    // 5 <= x < 20; the critical range is x <= -20 and x >= 20".
+    let doc = container(
+        r#"<FloatParameterType name="F">
+             <FloatDataEncoding sizeInBits="32"/>
+             <DefaultAlarm><StaticAlarmRanges>
+               <WarningRange minInclusive="-5" maxInclusive="5"/>
+               <CriticalRange minInclusive="-20" maxInclusive="20"/>
+             </StaticAlarmRanges></DefaultAlarm></FloatParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="F"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+    );
+    // Each value, its level, and its level as Yamcs reads it.
+    let cases: [(f32, &str, &str); 6] = [
+        (4.5, "Some(Normal)", "Some(Normal)"),
+        (5.0, "Some(Warning)", "Some(Normal)"),
+        (-5.0, "Some(Warning)", "Some(Normal)"),
+        (19.5, "Some(Warning)", "Some(Warning)"),
+        (20.0, "Some(Critical)", "Some(Warning)"),
+        (-20.0, "Some(Critical)", "Some(Warning)"),
+    ];
+    let gb = read(&doc, "");
+    let yamcs = read(&doc, "alarm-bounds:yamcs");
+    for (x, want, want_yamcs) in cases {
+        assert_eq!(level(&gb, &x.to_be_bytes()), want, "{x}");
+        assert_eq!(level(&yamcs, &x.to_be_bytes()), want_yamcs, "{x}");
+    }
+}
+
+/// Builds a document of command metadata.
+///
+/// # Arguments
+///
+/// * `tc` - The CommandMetaData's content.
+///
+/// # Returns
+///
+/// The document.
+fn commands(tc: &str) -> String {
+    format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><CommandMetaData>{tc}</CommandMetaData>
+           </SpaceSystem>"#
+    )
+}
+
+/// Encodes a meta-command with no arguments to set.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `name` - The meta-command's path.
+///
+/// # Returns
+///
+/// Its bytes.
+fn packed(m: &Mission, name: &str) -> Vec<u8> {
+    let c = m.meta_command(m.top(), name).unwrap();
+    let mut out = Buffer::with_capacity(64);
+    m.pack(c, &m.store(), &mut out).unwrap().to_vec()
+}
+
+/// U8, an 8-bit argument type, and Cmd, an abstract meta-command placing
+/// Op of it.
+const CMD: &str = r#"<ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Cmd" abstract="true">
+        <ArgumentList><Argument name="Op" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="CmdC"><EntryList>
+          <ArgumentRefEntry argumentRef="Op"/></EntryList></CommandContainer>
+      </MetaCommand>"#;
+
+#[test]
+fn a_command_container_without_a_base_container() {
+    // Ping derives from Cmd and assigns Op 1, but its container has no
+    // BaseContainer: it is "only inherited if the BaseContainer is
+    // explicitly set" (Element Description, 4.4.5.2.3.4).
+    let doc = commands(&format!(
+        r#"{CMD}
+      <MetaCommand name="Ping">
+        <BaseMetaCommand metaCommandRef="Cmd"><ArgumentAssignmentList>
+          <ArgumentAssignment argumentName="Op" argumentValue="1"/>
+        </ArgumentAssignmentList></BaseMetaCommand>
+        <CommandContainer name="PingC"><EntryList>
+          <FixedValueEntry binaryValue="AA" sizeInBits="8"/>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>"#
+    ));
+    assert_eq!(packed(&read(&doc, ""), "/Sat/Ping"), [0xaa]);
+    // As Yamcs reads it, Ping still extends Cmd's container.
+    let m = read(&doc, "command-base:yamcs");
+    assert_eq!(packed(&m, "/Sat/Ping"), [0x01, 0xaa]);
+}
+
+#[test]
+fn restriction_criteria_in_commanding_fix_their_values() {
+    // "In CommandMetaData, RestrictionCriteria are assertions. The system
+    // processes the expressions to determine which values will make the
+    // expressions true." (Element Description, 4.4.5.2.4.8)
+    let doc = String::from(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData><ParameterTypeSet>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+           </ParameterTypeSet><ParameterSet>
+             <Parameter name="K" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="Head"><EntryList>
+             <ParameterRefEntry parameterRef="K"/></EntryList>
+           </SequenceContainer></ContainerSet></TelemetryMetaData>
+           <CommandMetaData><MetaCommandSet><MetaCommand name="C">
+             <CommandContainer name="CC"><EntryList>
+               <FixedValueEntry binaryValue="AA" sizeInBits="8"/></EntryList>
+               <BaseContainer containerRef="Head"><RestrictionCriteria>
+                 <Comparison parameterRef="K" value="3"/>
+               </RestrictionCriteria></BaseContainer></CommandContainer>
+           </MetaCommand></MetaCommandSet></CommandMetaData>
+         </SpaceSystem>"#,
+    );
+    assert_eq!(packed(&read(&doc, ""), "/Sat/C"), [0x03, 0xaa]);
+}
+
+#[test]
+fn a_base_containers_size_sizes_the_packet() {
+    // Table 4-19: Kid gets Hdr's 32 bits, for the whole packet.
+    let doc = |abstract_: &str| {
+        format!(
+            r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+                 name="Sat"><TelemetryMetaData><ParameterTypeSet>
+                 <IntegerParameterType name="U8" signed="false">
+                   <IntegerDataEncoding sizeInBits="8"/>
+                 </IntegerParameterType></ParameterTypeSet><ParameterSet>
+                 <Parameter name="I" parameterTypeRef="U8"/>
+                 <Parameter name="X" parameterTypeRef="U8"/></ParameterSet>
+               <ContainerSet>
+                 <SequenceContainer name="Hdr" abstract="{abstract_}">
+                   <BinaryEncoding><SizeInBits><FixedValue>32</FixedValue>
+                   </SizeInBits></BinaryEncoding><EntryList>
+                   <ParameterRefEntry parameterRef="I"/></EntryList>
+                 </SequenceContainer>
+                 <SequenceContainer name="Kid"><EntryList>
+                   <ParameterRefEntry parameterRef="X"/></EntryList>
+                   <BaseContainer containerRef="Hdr"><RestrictionCriteria>
+                     <Comparison parameterRef="I" value="1"/>
+                   </RestrictionCriteria></BaseContainer>
+                 </SequenceContainer></ContainerSet></TelemetryMetaData>
+             </SpaceSystem>"#
+        )
+    };
+    let m = read(&doc("true"), "");
+    let hdr = m.container(m.top(), "/Sat/Hdr").unwrap();
+    let mut scratch = m.scratch();
+    let got = m.unpack(hdr, &[0x01, 0xaa, 0, 0], &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(got), "/Sat/Kid");
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let kid = m.container(m.top(), "/Sat/Kid").unwrap();
+    let mut out = Buffer::with_capacity(16);
+    assert_eq!(m.pack(kid, &store, &mut out).unwrap(), &[0x01, 0xaa, 0, 0]);
+    assert!(refusal(&doc("false"), "")
+        .contains("a SizeInBits on a concrete container"));
+}
+
+/// A mission whose root Sat has parameter X, of type U8, and whose
+/// SpaceSystem Sub has container P, holding the parameter `ref_` names.
+///
+/// # Arguments
+///
+/// * `ref_` - The ParameterRefEntry's parameterRef.
+///
+/// # Returns
+///
+/// The document.
+fn nested(ref_: &str) -> String {
+    format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData><ParameterTypeSet>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+           </ParameterTypeSet><ParameterSet>
+             <Parameter name="X" parameterTypeRef="U8"/></ParameterSet>
+           </TelemetryMetaData>
+           <SpaceSystem name="Sub"><TelemetryMetaData><ContainerSet>
+             <SequenceContainer name="P"><EntryList>
+               <ParameterRefEntry parameterRef="{ref_}"/></EntryList>
+             </SequenceContainer></ContainerSet></TelemetryMetaData>
+             <SpaceSystem name="Deep"/>
+           </SpaceSystem></SpaceSystem>"#
+    )
+}
+
+#[test]
+fn names_and_paths() {
+    // An unqualified name is searched upward (Element Description,
+    // 3.3.1 a), or, as the schema says, only where it is used.
+    assert_eq!(refusal(&nested("X"), ""), "");
+    assert!(refusal(&nested("X"), "name-scope:local")
+        .contains("unresolved parameter reference 'X' in /Sat/Sub"));
+    // A path names exactly what it points to (3.3.1 b): from /Sat/Sub,
+    // ../X is /Sat/X, and Sat/X would be /Sat/Sub/Sat/X; as Yamcs reads
+    // it, Sat/X is also looked for from /Sat and from the top, which
+    // finds /Sat/X.
+    assert_eq!(refusal(&nested("../X"), ""), "");
+    assert!(refusal(&nested("Sat/X"), "")
+        .contains("unresolved parameter reference 'Sat/X'"));
+    assert_eq!(refusal(&nested("Sat/X"), "name-path:yamcs"), "");
+}
+
+/// An 8-bit unsigned parameter type, U8.
+const U8: &str = r#"<IntegerParameterType name="U8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>"#;
+
+/// Decodes a packet of P and encodes it again.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `data` - The packet, perhaps with bytes after it.
+///
+/// # Returns
+///
+/// The bytes encoding gives.
+fn again(m: &Mission, data: &[u8]) -> Vec<u8> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, data, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let mut out = Buffer::with_capacity(64);
+    m.pack(p, &store, &mut out).unwrap().to_vec()
+}
+
+#[test]
+fn repeat_counts() {
+    // XTCE 1.3: a Count of 2 is two entries; the Element Description
+    // (5.3.3): the entry and two repeats, three.
+    let doc = |count: &str| {
+        container(
+            U8,
+            r#"<Parameter name="N" parameterTypeRef="U8"/>
+               <Parameter name="X" parameterTypeRef="U8"/>"#,
+            &format!(
+                r#"<ParameterRefEntry parameterRef="N"/>
+                   <ParameterRefEntry parameterRef="X"><RepeatEntry>
+                   <Count>{count}</Count></RepeatEntry></ParameterRefEntry>"#
+            ),
+        )
+    };
+    let fixed = doc("<FixedValue>2</FixedValue>");
+    let data = [1, 2, 3, 4];
+    assert_eq!(again(&read(&fixed, ""), &data), [1, 2, 3]);
+    let gb = read(&fixed, "repeat-count:green-book");
+    assert_eq!(again(&gb, &data), [1, 2, 3, 4]);
+    let dynamic =
+        doc(r#"<DynamicValue><ParameterInstanceRef parameterRef="N"/>
+           </DynamicValue>"#);
+    assert_eq!(again(&read(&dynamic, ""), &[2, 7, 8, 9]), [2, 7, 8]);
+    let gb = read(&dynamic, "repeat-count:green-book");
+    assert_eq!(again(&gb, &[2, 7, 8, 9]), [2, 7, 8, 9]);
+    // A Count of 0 isn't positive, or is no RepeatEntry.
+    let zero = doc("<FixedValue>0</FixedValue>");
+    assert!(refusal(&zero, "").contains("is not positive"));
+    let gb = read(&zero, "repeat-count:green-book");
+    assert_eq!(again(&gb, &[1, 2, 3]), [1, 2]);
+}
+
+#[test]
+fn the_default_range_form() {
+    // Outside, the schema's default, or inside, the Element
+    // Description's.
+    let doc = container(
+        &U8.replace(
+            "</IntegerParameterType>",
+            r#"<DefaultAlarm><StaticAlarmRanges>
+                 <WarningRange minInclusive="0" maxInclusive="10"/>
+               </StaticAlarmRanges></DefaultAlarm></IntegerParameterType>"#,
+        ),
+        r#"<Parameter name="X" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+    );
+    let outside = read(&doc, "");
+    let inside = read(&doc, "range-form:inside");
+    assert_eq!(level(&outside, &[5]), "Some(Normal)");
+    assert_eq!(level(&outside, &[20]), "Some(Warning)");
+    assert_eq!(level(&inside, &[5]), "Some(Warning)");
+    assert_eq!(level(&inside, &[20]), "Some(Normal)");
+}
+
+#[test]
+fn instance_zero() {
+    // N twice, then D of N bytes: the last N, as the Element Description
+    // (3.4.4) says, or the first, as the schema says.
+    let doc = container(
+        &format!(
+            r#"{U8}<BinaryParameterType name="B"><BinaryDataEncoding>
+               <SizeInBits><DynamicValue>
+                 <ParameterInstanceRef parameterRef="N"/>
+                 <LinearAdjustment slope="8"/></DynamicValue></SizeInBits>
+               </BinaryDataEncoding></BinaryParameterType>"#
+        ),
+        r#"<Parameter name="N" parameterTypeRef="U8"/>
+           <Parameter name="D" parameterTypeRef="B"/>"#,
+        r#"<ParameterRefEntry parameterRef="N"/>
+           <ParameterRefEntry parameterRef="N"/>
+           <ParameterRefEntry parameterRef="D"/>"#,
+    );
+    let data = [1, 2, 0xaa, 0xbb];
+    assert_eq!(again(&read(&doc, ""), &data), data);
+    let first = read(&doc, "instance-zero:first");
+    assert_eq!(again(&first, &data), [1, 2, 0xaa]);
+}
+
+#[test]
+fn dynamic_container_matching_is_refused() {
+    // Main includes abstract Abs, from which CA derives: the Element
+    // Description (4.3.4.8.5.2) would include CA if its criteria match.
+    let doc = container(
+        U8,
+        r#"<Parameter name="X" parameterTypeRef="U8"/>
+           <Parameter name="Id" parameterTypeRef="U8"/>"#,
+        r#"<ContainerRefEntry containerRef="Abs"/>"#,
+    )
+    .replace(
+        "</ContainerSet>",
+        r#"<SequenceContainer name="Abs" abstract="true"><EntryList>
+             <ParameterRefEntry parameterRef="X"/></EntryList>
+           </SequenceContainer>
+           <SequenceContainer name="CA"><EntryList>
+             <ParameterRefEntry parameterRef="Id"/></EntryList>
+             <BaseContainer containerRef="Abs"><RestrictionCriteria>
+               <Comparison parameterRef="X" value="1"/>
+             </RestrictionCriteria></BaseContainer></SequenceContainer>
+           </ContainerSet>"#,
+    );
+    assert!(refusal(&doc, "").contains("dynamic container matching"));
+}
+
+/// A mission whose container P holds C, an 8-bit integer calibrated as
+/// half its raw value, of an engineering type signed or not, then F, a
+/// float on an 8-bit signed integer encoding with no calibrator.
+///
+/// # Arguments
+///
+/// * `signed` - C's type's signed attribute.
+///
+/// # Returns
+///
+/// The document.
+fn rounded_doc(signed: &str) -> String {
+    container(
+        &format!(
+            r#"<IntegerParameterType name="CT" signed="{signed}"
+                 sizeInBits="8"><IntegerDataEncoding sizeInBits="8"
+                 encoding="twosComplement"><DefaultCalibrator>
+                 <PolynomialCalibrator><Term coefficient="0.5" exponent="1"/>
+                 </PolynomialCalibrator></DefaultCalibrator>
+               </IntegerDataEncoding></IntegerParameterType>
+               <FloatParameterType name="FT"><IntegerDataEncoding
+                 sizeInBits="8" encoding="twosComplement"/>
+               </FloatParameterType>"#
+        ),
+        r#"<Parameter name="C" parameterTypeRef="CT"/>
+           <Parameter name="F" parameterTypeRef="FT"/>"#,
+        r#"<ParameterRefEntry parameterRef="C"/>
+           <ParameterRefEntry parameterRef="F"/>"#,
+    )
+}
+
+/// Decodes C from a raw value, as text.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `raw` - C's raw byte.
+///
+/// # Returns
+///
+/// C's value, or the error.
+fn decoded_c(m: &Mission, raw: u8) -> String {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    if let Err(e) = m.unpack(p, &[raw, 0], &mut scratch) {
+        return format!("{e}");
+    }
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let c = m.parameter(m.top(), "/Sat/C").unwrap();
+    format!("{:?}", store.get(c).unwrap())
+}
+
+/// Encodes P with C and F set, giving their bytes.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `c` - C's value.
+/// * `f` - F's value.
+///
+/// # Returns
+///
+/// The bytes, or the error.
+fn encoded(m: &Mission, c: i128, f: f64) -> String {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut store = m.store();
+    store
+        .set(m.parameter(m.top(), "/Sat/C").unwrap(), Datum::Int(c))
+        .unwrap();
+    store
+        .set(m.parameter(m.top(), "/Sat/F").unwrap(), Datum::Float(f))
+        .unwrap();
+    let mut out = Buffer::with_capacity(16);
+    match m.pack(p, &store, &mut out) {
+        Ok(b) => format!("{b:02x?}"),
+        Err(e) => format!("{e}"),
+    }
+}
+
+#[test]
+fn rounding() {
+    // As Yamcs does: a calibrated value half up, Math.round, and a float
+    // into an integer encoding without a calibrator towards zero; or half
+    // away from zero everywhere.
+    let yamcs = read(&rounded_doc("true"), "");
+    let away = read(&rounded_doc("true"), "rounding:half-away");
+    let int = |v: i128| format!("{:?}", Datum::Int(v));
+    // Raw 5 is 2.5; raw -5 is -2.5; raw -1 is -0.5.
+    assert_eq!(decoded_c(&yamcs, 5), int(3));
+    assert_eq!(decoded_c(&away, 5), int(3));
+    assert_eq!(decoded_c(&yamcs, 0xfb), int(-2));
+    assert_eq!(decoded_c(&away, 0xfb), int(-3));
+    assert_eq!(decoded_c(&yamcs, 0xff), int(0));
+    assert_eq!(decoded_c(&away, 0xff), int(-1));
+    // Encoding C through the inverse calibrator, 2 * value, is exact; F,
+    // 2.5 and -2.5, is truncated or rounded.
+    assert_eq!(encoded(&yamcs, 3, 2.5), "[06, 02]");
+    assert_eq!(encoded(&away, 3, 2.5), "[06, 03]");
+    assert_eq!(encoded(&yamcs, 3, -2.5), "[06, fe]");
+    assert_eq!(encoded(&away, 3, -2.5), "[06, fd]");
+    // A negative calibrated value of an unsigned type is 0, as Yamcs
+    // makes it, or out of range: raw -7 is -3.5.
+    let yamcs = read(&rounded_doc("false"), "");
+    let away = read(&rounded_doc("false"), "rounding:half-away");
+    assert_eq!(decoded_c(&yamcs, 0xf9), int(0));
+    let got = decoded_c(&away, 0xf9);
+    assert!(got.contains("outside its valid range"), "{got}");
+}

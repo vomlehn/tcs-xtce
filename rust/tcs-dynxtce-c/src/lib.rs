@@ -34,11 +34,11 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
-use tcs_dynxtce::{
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::{
     AlarmLevel, Algorithm, Datum, Deframer, Mission, NodeId, Resolutions,
     Scratch, SlotId, Slots, SpaceSystemId, Store, Type,
 };
-use tcs_xtce::buffer::Buffer;
 
 /// What a function of the interface gives back.
 #[repr(C)]
@@ -182,7 +182,7 @@ pub struct tcs_dynxtce_scratch {
 /// The alarm state that change ranges and minimum violations count.
 pub struct tcs_dynxtce_monitor {
     /// The monitor.
-    m: tcs_dynxtce::Monitor,
+    m: tcsxtce_parse::dynxtce::Monitor,
 }
 
 /// A stream's frame synchronizer.
@@ -2140,8 +2140,8 @@ pub unsafe extern "C" fn tcs_dynxtce_scratch_free(s: *mut tcs_dynxtce_scratch) {
 /// # Returns
 ///
 /// Its status, as an `int`.
-fn run_error(m: &Mission, e: tcs_dynxtce::RunError) -> c_int {
-    use tcs_dynxtce::RunError as E;
+fn run_error(m: &Mission, e: tcsxtce_parse::dynxtce::RunError) -> c_int {
+    use tcsxtce_parse::dynxtce::RunError as E;
     let status = match &e {
         E::Packet(_) => tcs_dynxtce_status::Packet,
         E::Unsupported(_) => tcs_dynxtce_status::Unsupported,
@@ -2257,13 +2257,13 @@ pub unsafe extern "C" fn tcs_dynxtce_measure(
         match m.m.measure(n, unsafe { bytes(data, len) }, &mut s.s) {
             Ok(got) => {
                 let (w, c) = match got {
-                    tcs_dynxtce::Measured::Need(k) => {
+                    tcsxtce_parse::dynxtce::Measured::Need(k) => {
                         (tcs_dynxtce_measured::Need, k)
                     }
-                    tcs_dynxtce::Measured::Length(k) => {
+                    tcsxtce_parse::dynxtce::Measured::Length(k) => {
                         (tcs_dynxtce_measured::Length, k)
                     }
-                    tcs_dynxtce::Measured::Not => {
+                    tcsxtce_parse::dynxtce::Measured::Not => {
                         (tcs_dynxtce_measured::Not, 0)
                     }
                 };
@@ -2577,15 +2577,20 @@ unsafe fn put(
                     )
                 }
             },
-            tcs_dynxtce_kind::Big => match tcs_dynxtce::from_le_bytes(b) {
-                Some(w) => {
-                    wide = w;
-                    Datum::Big(&wide)
+            tcs_dynxtce_kind::Big => {
+                match tcsxtce_parse::dynxtce::from_le_bytes(b) {
+                    Some(w) => {
+                        wide = w;
+                        Datum::Big(&wide)
+                    }
+                    None => {
+                        return fail(
+                            tcs_dynxtce_status::Set,
+                            "an integer too wide",
+                        )
+                    }
                 }
-                None => {
-                    return fail(tcs_dynxtce_status::Set, "an integer too wide")
-                }
-            },
+            }
         };
         let r = if raw {
             s.s.set_raw(h, datum)
@@ -3068,7 +3073,7 @@ pub unsafe extern "C" fn tcs_dynxtce_stream_container(
 /// that neither allocates.
 pub struct tcs_dynxtce_values {
     /// The storage.
-    s: tcs_dynxtce::ValueSpace,
+    s: tcsxtce_parse::dynxtce::ValueSpace,
     /// The bytes of each integer wider than an `int64_t` that decoding
     /// gives, 16 for each scalar.
     wide: Vec<u8>,
@@ -3315,7 +3320,7 @@ pub unsafe extern "C" fn tcs_dynxtce_values_free(s: *mut tcs_dynxtce_values) {
 /// the value.
 unsafe fn rust_datum<'a>(
     d: &tcs_dynxtce_datum,
-) -> Result<Datum<'a>, tcs_dynxtce::SetError> {
+) -> Result<Datum<'a>, tcsxtce_parse::dynxtce::SetError> {
     let b = unsafe { bytes(d.bytes, d.len) };
     Ok(match d.kind {
         tcs_dynxtce_kind::Int => Datum::Int(d.i as i128),
@@ -3327,14 +3332,14 @@ unsafe fn rust_datum<'a>(
         tcs_dynxtce_kind::Str => match std::str::from_utf8(b) {
             Ok(t) => Datum::Str(t),
             Err(_) => {
-                return Err(tcs_dynxtce::SetError::Kind {
+                return Err(tcsxtce_parse::dynxtce::SetError::Kind {
                     want: "a string of UTF-8".into(),
                 })
             }
         },
         tcs_dynxtce_kind::Big => {
             if b.is_empty() || b.len() > 16 {
-                return Err(tcs_dynxtce::SetError::OutOfRange);
+                return Err(tcsxtce_parse::dynxtce::SetError::OutOfRange);
             }
             // Sign-extended to 128 bits, least significant byte first.
             let fill = if b[b.len() - 1] & 0x80 != 0 { 0xff } else { 0 };
@@ -3420,7 +3425,7 @@ pub unsafe extern "C" fn tcs_dynxtce_encode(
                 unsafe { *written = n };
                 0
             }
-            Err(tcs_dynxtce::SetError::Foreign) => {
+            Err(tcsxtce_parse::dynxtce::SetError::Foreign) => {
                 fail(tcs_dynxtce_status::Argument, "storage of another type")
             }
             Err(e) => fail(tcs_dynxtce_status::Set, e),
@@ -3520,7 +3525,7 @@ pub unsafe extern "C" fn tcs_dynxtce_decode(
                 unsafe { *used = u };
                 0
             }
-            Err(tcs_dynxtce::RunError::Foreign) => {
+            Err(tcsxtce_parse::dynxtce::RunError::Foreign) => {
                 fail(tcs_dynxtce_status::Argument, "storage of another type")
             }
             Err(e) => run_error(&m.m, e),

@@ -1,0 +1,563 @@
+//! A parameter type's alarms: its DefaultAlarm and ContextAlarmList, as
+//! the Python compiler's `alarm` and `alarm_def` make them.
+
+use crate::generated as x;
+
+use super::types::{int_band, time_unit};
+use super::xtype::{AlarmView, RangesRef, XType};
+use super::{child, qname, Compiler};
+use crate::dump::Elem;
+use crate::model::{
+    unsupported, Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band, Change,
+    CustomAlarm, Error, Key, Num, Result, VType, LEVELS,
+};
+use crate::pyfmt::repr;
+use crate::regex::compile_pattern;
+use crate::resolve::Resolutions;
+
+/// Gives the index of a concern level.
+///
+/// # Arguments
+///
+/// * `level` - The level.
+///
+/// # Returns
+///
+/// Its index in [`LEVELS`].
+fn level_of(level: x::ConcernLevelsType) -> i64 {
+    LEVELS
+        .iter()
+        .position(|l| *l == level.as_str())
+        .expect("an XTCE concern level") as i64
+}
+
+/// The bounds of an alarm range, as the Python reads them.
+struct Bounds {
+    /// minInclusive.
+    min_inclusive: Option<f64>,
+    /// minExclusive.
+    min_exclusive: Option<f64>,
+    /// maxInclusive.
+    max_inclusive: Option<f64>,
+    /// maxExclusive.
+    max_exclusive: Option<f64>,
+}
+
+/// Converts one alarm range to a band. Outside, an inclusive bound is on
+/// the side in alarm, as the Element Description's example
+/// (4.3.2.3.7.2.1) has it, unless `alarm-bounds:yamcs` puts it on the
+/// normal side.
+///
+/// # Arguments
+///
+/// * `r`      - The range's bounds.
+/// * `level`  - The alarm level, an index into [`LEVELS`].
+/// * `inside` - Whether a value inside the range is in alarm.
+/// * `unit`   - The seconds in its units, for a time; 1 otherwise.
+/// * `res`    - The resolutions of what XTCE leaves open.
+///
+/// # Returns
+///
+/// The band.
+fn band(
+    r: &Bounds,
+    level: i64,
+    inside: bool,
+    unit: f64,
+    res: &Resolutions,
+) -> Band {
+    let lo = r.min_inclusive.or(r.min_exclusive);
+    let hi = r.max_inclusive.or(r.max_exclusive);
+    // The band's bounds are the normal values'.
+    let alarm_side = !inside && res.get("alarm-bounds") == "green-book";
+    Band {
+        level,
+        lo: lo.map(|v| Num::Float(v * unit)),
+        lo_incl: if alarm_side {
+            r.min_inclusive.is_none()
+        } else {
+            r.min_exclusive.is_none()
+        },
+        hi: hi.map(|v| Num::Float(v * unit)),
+        hi_incl: if alarm_side {
+            r.max_inclusive.is_none()
+        } else {
+            r.max_exclusive.is_none()
+        },
+        inside,
+    }
+}
+
+/// Refuses a range with two minimums or two maximums, which XTCE says
+/// "would not make sense".
+///
+/// # Arguments
+///
+/// * `r`      - The range's bounds.
+/// * `what`   - What it is, for the message.
+/// * `where_` - What has it, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if it has them.
+fn both_bounds(r: &Bounds, what: &str, where_: &str) -> Result<()> {
+    for (end, inc, exc) in [
+        ("min", r.min_inclusive, r.min_exclusive),
+        ("max", r.max_inclusive, r.max_exclusive),
+    ] {
+        if inc.is_some() && exc.is_some() {
+            return unsupported(format!(
+                "{where_}: {what} has both {end}Inclusive and {end}Exclusive, \
+                 which XTCE says would not make sense"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Refuses an enumeration type whose alarms name a label it doesn't
+/// have. XTCE asks for the check: "An additional check needs to be
+/// performed to ensure that the enumeration values in the alarms are
+/// valid enumeration values for the Parameter."
+///
+/// # Arguments
+///
+/// * `t`      - The XTCE type, with what it inherits.
+/// * `vt`     - Its compiled type, with its labels.
+/// * `where_` - What it is, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if one names a label it doesn't have.
+pub fn check_alarm_labels(t: &XType, vt: &VType, where_: &str) -> Result<()> {
+    let (da, cl) = t.alarms();
+    let owners = da
+        .into_iter()
+        .map(|a| ("its DefaultAlarm".to_string(), a))
+        .chain(
+            cl.into_iter()
+                .flatten()
+                .enumerate()
+                .map(|(i, a)| (format!("its ContextAlarm {}", i + 1), a)),
+        );
+    for (owner, a) in owners {
+        for ea in a.enum_list.iter().flat_map(|l| l.enumeration_alarm.iter()) {
+            if !vt
+                .labels
+                .iter()
+                .any(|lab| lab.label == ea.enumeration_label)
+            {
+                return unsupported(format!(
+                    "{where_}: {owner} has an alarm on {}, which is not one \
+                     of its labels",
+                    repr(&ea.enumeration_label)
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Refuses a type whose ValidRange, a range of its ValidRangeSet or a
+/// range of one of its alarms has two minimums or two maximums.
+///
+/// # Arguments
+///
+/// * `t`      - The XTCE type, with what it inherits.
+/// * `where_` - What it is, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if one has them.
+pub fn check_bounds(t: &XType, where_: &str) -> Result<()> {
+    use super::xtype::ValidRanges;
+    let bounds = |lo, lox, hi, hix| Bounds {
+        min_inclusive: lo,
+        min_exclusive: lox,
+        max_inclusive: hi,
+        max_exclusive: hix,
+    };
+    match t.valid_ranges() {
+        Some(ValidRanges::Float(r)) => both_bounds(
+            &bounds(
+                r.min_inclusive,
+                r.min_exclusive,
+                r.max_inclusive,
+                r.max_exclusive,
+            ),
+            "its ValidRange",
+            where_,
+        )?,
+        Some(ValidRanges::FloatSet(s)) => {
+            for (i, r) in s.valid_range.iter().enumerate() {
+                both_bounds(
+                    &bounds(
+                        r.min_inclusive,
+                        r.min_exclusive,
+                        r.max_inclusive,
+                        r.max_exclusive,
+                    ),
+                    &format!("range {} of its ValidRangeSet", i + 1),
+                    where_,
+                )?;
+            }
+        }
+        // An integer range has only inclusive bounds.
+        _ => {}
+    }
+    let (da, cl) = t.alarms();
+    let mut owners: Vec<(String, AlarmView<'_>)> = Vec::new();
+    if let Some(a) = da {
+        owners.push(("its DefaultAlarm".into(), a));
+    }
+    for (i, a) in cl.unwrap_or_default().into_iter().enumerate() {
+        owners.push((format!("its ContextAlarm {}", i + 1), a));
+    }
+    for (owner, a) in &owners {
+        let all = [
+            (a.static_ranges, "StaticAlarmRanges"),
+            (a.change.map(RangesRef::Change), "ChangeAlarmRanges"),
+            (
+                a.change_per_second.map(RangesRef::Time),
+                "ChangePerSecondAlarmRanges",
+            ),
+        ];
+        for (ranges, tag) in all {
+            let Some(ranges) = ranges else {
+                continue;
+            };
+            for (i, r) in ranges.levels().iter().enumerate() {
+                let Some(r) = r else {
+                    continue;
+                };
+                let name = LEVELS[i + 1];
+                let level =
+                    format!("{}{}", name[..1].to_uppercase(), &name[1..]);
+                both_bounds(
+                    &bounds(
+                        r.min_inclusive,
+                        r.min_exclusive,
+                        r.max_inclusive,
+                        r.max_exclusive,
+                    ),
+                    &format!("the {level}Range of {owner}'s {tag}"),
+                    where_,
+                )?;
+            }
+        }
+        for (i, r) in a.multi.iter().flat_map(|m| m.range.iter()).enumerate() {
+            both_bounds(
+                &bounds(
+                    r.min_inclusive,
+                    r.min_exclusive,
+                    r.max_inclusive,
+                    r.max_exclusive,
+                ),
+                &format!("range {} of {owner}'s AlarmMultiRanges", i + 1),
+                where_,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Tells whether a range is of the inside form: as its `rangeForm` says,
+/// or, without one, as `range-form` chooses (outside, the schema's
+/// default, or inside, the Element Description's).
+///
+/// # Arguments
+///
+/// * `form` - The range's rangeForm, if it has one.
+/// * `res`  - The resolutions of what XTCE leaves open.
+///
+/// # Returns
+///
+/// Whether a value inside the range is in alarm.
+fn inside_form(form: Option<x::RangeFormType>, res: &Resolutions) -> bool {
+    match form {
+        Some(f) => f == x::RangeFormType::Inside,
+        None => res.get("range-form") == "inside",
+    }
+}
+
+/// Converts an AlarmRanges to bands.
+///
+/// # Arguments
+///
+/// * `ranges` - The XTCE ranges.
+/// * `unit`   - The seconds in its units, for a time; 1 otherwise.
+/// * `res`    - The resolutions of what XTCE leaves open.
+///
+/// # Returns
+///
+/// A band for each level it gives a range for.
+fn range_bands(
+    ranges: RangesRef<'_>,
+    unit: f64,
+    res: &Resolutions,
+) -> Vec<Band> {
+    let inside = inside_form(ranges.range_form(), res);
+    ranges
+        .levels()
+        .iter()
+        .enumerate()
+        .filter_map(|(i, r)| {
+            r.map(|r| {
+                band(
+                    &Bounds {
+                        min_inclusive: r.min_inclusive,
+                        min_exclusive: r.min_exclusive,
+                        max_inclusive: r.max_inclusive,
+                        max_exclusive: r.max_exclusive,
+                    },
+                    i as i64 + 1,
+                    inside,
+                    unit,
+                    res,
+                )
+            })
+        })
+        .collect()
+}
+
+impl Compiler<'_> {
+    /// Compiles the DefaultAlarm and ContextAlarmList of a parameter type.
+    /// One that can't be evaluated is kept with a note saying why, so that
+    /// the packets still compile.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The XTCE parameter type, with what it inherits.
+    /// * `vt`     - Its compiled type.
+    /// * `path`   - The key of the SpaceSystem it is defined in.
+    /// * `where_` - What it is, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The alarm, or `None` if the type has none.
+    pub fn alarm(
+        &mut self,
+        t: &XType,
+        vt: &VType,
+        path: &Key,
+        where_: &str,
+    ) -> Option<Alarm> {
+        let (da, cl) = t.alarms();
+        if da.is_none() && cl.is_none() {
+            return None;
+        }
+        let mut build = || -> Result<Alarm> {
+            let default = match &da {
+                Some(a) => Some(self.alarm_def(a, vt, path, where_)?),
+                None => None,
+            };
+            let mut contexts = Vec::new();
+            for ca in cl.iter().flatten() {
+                let m = ca.context_match.expect("a context alarm's match");
+                contexts.push((
+                    AlarmContext::Unbound(Elem {
+                        value: m.clone(),
+                        class: "ContextMatchType",
+                    }),
+                    self.alarm_def(ca, vt, path, where_)?,
+                ));
+            }
+            Ok(Alarm {
+                path: path.clone(),
+                default,
+                contexts,
+                note: String::new(),
+                key: String::new(),
+            })
+        };
+        Some(match build() {
+            Ok(a) => a,
+            Err(Error::Unsupported(m)) | Err(Error::Cycle(m)) => Alarm {
+                path: path.clone(),
+                default: None,
+                contexts: Vec::new(),
+                note: m,
+                key: String::new(),
+            },
+        })
+    }
+
+    /// Compiles one DefaultAlarm or ContextAlarm.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`      - The XTCE alarm.
+    /// * `vt`     - The compiled type of the value it watches.
+    /// * `path`   - The key of the SpaceSystem the type is defined in.
+    /// * `where_` - What the type is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The alarm's conditions, ranges, change limits, label and pattern
+    /// levels; empty if it is disabled.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if it uses something not supported, or doesn't fit
+    /// the value's kind.
+    fn alarm_def(
+        &mut self,
+        a: &AlarmView<'_>,
+        vt: &VType,
+        path: &Key,
+        where_: &str,
+    ) -> Result<AlarmDef> {
+        let mut d = AlarmDef {
+            bands: Vec::new(),
+            labels: Vec::new(),
+            patterns: Vec::new(),
+            default: 0,
+            conditions: Vec::new(),
+            min_violations: a.min_violations.filter(|n| *n != 0).unwrap_or(1),
+            min_conformance: a.min_conformance.filter(|n| *n != 0).unwrap_or(1),
+            change: None,
+            custom: None,
+        };
+        if a.disabled == Some(true) {
+            return Ok(d);
+        }
+        if let Some(c) = a.custom {
+            let alg = &c.input_algorithm;
+            let h = self.hook("alarm", &qname(&child(path, &alg.name)), 0);
+            d.custom = Some(CustomAlarm::Unbound(
+                h,
+                Elem {
+                    value: alg.clone(),
+                    class: "InputAlgorithmType",
+                },
+            ));
+        } else if let Some(ac) = a.conditions {
+            let levels = [
+                &ac.watch_alarm,
+                &ac.warning_alarm,
+                &ac.distress_alarm,
+                &ac.critical_alarm,
+                &ac.severe_alarm,
+            ];
+            for (i, mc) in levels.iter().enumerate() {
+                if let Some(mc) = mc {
+                    d.conditions.push((
+                        i as i64 + 1,
+                        AlarmCriteria::Unbound(Elem {
+                            value: mc.clone(),
+                            class: "MatchCriteriaType",
+                        }),
+                    ));
+                }
+            }
+        }
+        if let Some(cr) = a.change {
+            if vt.kind != "int" && vt.kind != "float" {
+                return unsupported(format!(
+                    "{where_}: ChangeAlarmRanges on a {} value",
+                    vt.kind
+                ));
+            }
+            if cr.span_of_interest_in_seconds.is_some_and(|s| s != 0.0) {
+                return unsupported(format!(
+                    "{where_}: ChangeAlarmRanges with a \
+                     spanOfInterestInSeconds"
+                ));
+            }
+            d.change = Some(Change {
+                bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
+                per_second: cr
+                    .change_type
+                    .map_or(true, |c| c == x::ChangeSpanType::ChangePerSecond),
+                percent: cr.change_basis
+                    == Some(x::ChangeBasisType::PercentageChange),
+                samples: cr
+                    .span_of_interest_in_samples
+                    .filter(|n| *n != 0)
+                    .unwrap_or(1),
+            });
+        }
+        if let Some(cr) = a.change_per_second {
+            if vt.kind != "float" {
+                return unsupported(format!(
+                    "{where_}: ChangePerSecondAlarmRanges on a time held as \
+                     text or bytes"
+                ));
+            }
+            let tu = cr.time_units.map(|u| u.as_str()).unwrap_or("seconds");
+            d.change = Some(Change {
+                bands: range_bands(
+                    RangesRef::Time(cr),
+                    time_unit(tu),
+                    &self.resolve,
+                ),
+                per_second: true,
+                percent: false,
+                samples: 1,
+            });
+        }
+        if let Some(ranges) = a.static_ranges {
+            let tu =
+                ranges.time_units().map(|u| u.as_str()).unwrap_or("seconds");
+            d.bands
+                .extend(range_bands(ranges, time_unit(tu), &self.resolve));
+        }
+        for r in a.multi.iter().flat_map(|m| m.range.iter()) {
+            let level = r.level.map(level_of).unwrap_or(0);
+            let inside = inside_form(r.range_form, &self.resolve);
+            d.bands.push(band(
+                &Bounds {
+                    min_inclusive: r.min_inclusive,
+                    min_exclusive: r.min_exclusive,
+                    max_inclusive: r.max_inclusive,
+                    max_exclusive: r.max_exclusive,
+                },
+                level,
+                inside,
+                1.0,
+                &self.resolve,
+            ));
+        }
+        if let Some(l) = a.default_level {
+            d.default = level_of(l);
+        }
+        for ea in a.enum_list.iter().flat_map(|l| l.enumeration_alarm.iter()) {
+            // A label may stand for several raw values: the alarm is on
+            // each.
+            let labs: Vec<_> = vt
+                .labels
+                .iter()
+                .filter(|lab| lab.label == ea.enumeration_label)
+                .collect();
+            if labs.is_empty() {
+                return unsupported(format!(
+                    "{where_}: an alarm on unknown label {}",
+                    repr(&ea.enumeration_label)
+                ));
+            }
+            for lab in labs {
+                d.labels.push((
+                    lab.value,
+                    lab.max_value,
+                    level_of(ea.alarm_level),
+                ));
+            }
+        }
+        for sa in a.string_list.iter().flat_map(|l| l.string_alarm.iter()) {
+            d.patterns.push((
+                compile_pattern(&sa.match_pattern)?,
+                level_of(sa.alarm_level),
+            ));
+        }
+        if !d.bands.is_empty() && !matches!(vt.kind.as_str(), "int" | "float") {
+            return unsupported(format!(
+                "{where_}: alarm ranges on a {} value",
+                vt.kind
+            ));
+        }
+        if vt.kind == "int" {
+            d.bands = d.bands.iter().map(|b| int_band(b, vt)).collect();
+        }
+        Ok(d)
+    }
+}

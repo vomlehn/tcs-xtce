@@ -829,6 +829,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "core-math"
+version = "1.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6454166c441d8fcd5a3f9aa6abd46e2df728849426849733b8c0b4781edc54d6"
+dependencies = [
+ "core-math-sys",
+]
+
+[[package]]
+name = "core-math-sys"
+version = "1.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "07fcc675783e2866181bf63060b7983973bd6e93f042fb0f8ba544e84c26c3d4"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "countme"
 version = "3.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2780,6 +2798,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "num-bigint"
+version = "0.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367"
+dependencies = [
+ "num-integer",
+ "num-traits",
+]
+
+[[package]]
+name = "num-integer"
+version = "0.1.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7ce2d95d4b3734dc35aa2f45e1aa22cd416814592a4f9d9205e11affd5b8e10b"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
 name = "num-traits"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4338,13 +4375,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tcs-xtce"
-version = "0.8.0"
-dependencies = [
- "tcsxtce",
-]
-
-[[package]]
 name = "tcs-xtcee"
 version = "0.1.0"
 dependencies = [
@@ -4355,7 +4385,7 @@ dependencies = [
  "rfd",
  "slint",
  "slint-build",
- "tcs-xtce",
+ "tcsxtce-parse",
  "tempfile",
 ]
 
@@ -4364,6 +4394,17 @@ name = "tcsxtce"
 version = "0.8.0"
 dependencies = [
  "bnum",
+ "core-math",
+]
+
+[[package]]
+name = "tcsxtce-parse"
+version = "0.8.0"
+dependencies = [
+ "num-bigint",
+ "num-traits",
+ "regex-syntax",
+ "tcsxtce",
 ]
 
 [[package]]

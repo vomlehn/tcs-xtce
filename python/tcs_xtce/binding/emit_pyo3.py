@@ -1,7 +1,7 @@
 """Emit the Rust that converts the XML binding between Rust and Python.
 
 The Python binding's classes (``tcs_xtce.generated``) and the Rust
-binding's types (``tcs_xtce::generated``) are written from the same model,
+binding's types (``tcsxtce_parse::generated``) are written from the same model,
 so each Python class has a Rust type with the same name and fields.  This
 module writes, for every record, choice and enumeration, an implementation
 of the ``ToPy`` and ``FromPy`` traits of the ``tcs-xtce-python`` crate,
@@ -74,8 +74,8 @@ class Pyo3Emitter:
         self.w("use pyo3::prelude::*;")
         self.w("use pyo3::sync::PyOnceLock;")
         self.w("use pyo3::types::PyTuple;")
-        self.w("use tcs_xtce::generated as g;")
-        self.w("use tcs_xtce::Value;")
+        self.w("use tcsxtce_parse::generated as g;")
+        self.w("use tcsxtce_parse::Value;")
         self.w("")
         self.w("use crate::{class, xml_error, FromPy, ToPy};")
         self.w("")
@@ -230,7 +230,7 @@ class Pyo3Emitter:
                "&str, tag: &str) -> PyResult<Option<Bound<'py, PyAny>>> {")
         self.w("    Ok(Some(match cls {")
         for name in recs:
-            self.w(f"        {lit(name)} => tcs_xtce::from_xml::"
+            self.w(f"        {lit(name)} => tcsxtce_parse::from_xml::"
                    f"<g::{name}>(data, tag).map_err(crate::error)?.to_py(py)?,")
         self.w("        _ => return Ok(None),")
         self.w("    }))")
@@ -248,13 +248,13 @@ class Pyo3Emitter:
             errors="Fails if the object's fields are not of their types, or it "
                    "can't be written as XML.")
         self.w("pub(crate) fn write(value: &Bound<'_, PyAny>, cls: &str, tag: "
-               "&str, indent: bool, buf: &mut tcs_xtce::Buffer) -> PyResult"
-               "<bool> {")
+               "&str, indent: bool, buf: &mut tcsxtce_parse::Buffer) -> "
+               "PyResult<bool> {")
         self.w("    match cls {")
         for name in recs:
             self.w(f"        {lit(name)} => "
-                   f"tcs_xtce::to_xml(&g::{name}::from_py(value)?, tag, buf, "
-                   "indent).map_err(crate::error)?,")
+                   f"tcsxtce_parse::to_xml(&g::{name}::from_py(value)?, tag, "
+                   "buf, indent).map_err(crate::error)?,")
         self.w("        _ => return Ok(false),")
         self.w("    }")
         self.w("    Ok(true)")

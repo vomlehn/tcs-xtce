@@ -1,0 +1,783 @@
+//! How a type inherits from its `baseType`, as `--resolve-open base-type`
+//! chooses: as the Element Description's Tables 4-1 and 4-2 say
+//! (`green-book`), or as Yamcs reads it (`yamcs`). The Python compiler's
+//! `inherited` does the same.
+
+use crate::generated as x;
+
+use super::xtype::XType;
+use crate::model::Error;
+
+/// What inheriting one type found to say.
+pub struct Notes<'a> {
+    /// What the type is, for messages.
+    pub where_: &'a str,
+    /// Whether it inherits as the Element Description says.
+    pub green_book: bool,
+    /// The warnings found, in order.
+    pub warnings: Vec<String>,
+    /// Whether the type gives a data encoding where its base type has
+    /// none, which the Element Description doesn't allow.
+    pub no_base_encoding: bool,
+}
+
+impl Notes<'_> {
+    /// Notes that a type gives an attribute it can't change.
+    ///
+    /// # Arguments
+    ///
+    /// * `xml` - The attribute's name in XTCE.
+    fn fixed(&mut self, xml: &str) {
+        self.warnings.push(format!(
+            "{}: its {xml} isn't its base type's, which a type can't \
+             change (Element Description, Table 4-2): its base type's is used",
+            self.where_
+        ));
+    }
+
+    /// Notes that a type gives a data encoding it can't.
+    fn encoding(&mut self) {
+        self.warnings.push(format!(
+            "{}: the data encoding it gives isn't its base type's, which a \
+             type can't change (Element Description, Table 4-1): its base \
+             type's is used",
+            self.where_
+        ));
+    }
+}
+
+/// A data encoding, which a type inherits in parts.
+trait Encoding: Clone + PartialEq {
+    /// Puts what this encoding gives over another's, one by one.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The other encoding.
+    ///
+    /// # Returns
+    ///
+    /// The other, with what this one gives.
+    fn over(&self, base: &Self) -> Self;
+
+    /// Gives the encoding without its calibrators and transform
+    /// algorithms, the parts a type may change.
+    ///
+    /// # Returns
+    ///
+    /// The rest of the encoding.
+    fn rest(&self) -> Self;
+
+    /// Gives the base type's encoding with the calibrators and transform
+    /// algorithms this one gives: a default calibrator or algorithm
+    /// replaces the base's, and context calibrators come before the
+    /// base's.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The base type's encoding.
+    ///
+    /// # Returns
+    ///
+    /// The encoding.
+    fn calibrated(&self, base: &Self) -> Self;
+}
+
+/// Implements [`Encoding`] for an integer or float encoding.
+macro_rules! numeric {
+    ($t:ty) => {
+        impl Encoding for $t {
+            fn over(&self, b: &Self) -> Self {
+                Self {
+                    bit_order: self.bit_order.clone().or(b.bit_order.clone()),
+                    byte_order: self
+                        .byte_order
+                        .clone()
+                        .or(b.byte_order.clone()),
+                    encoding: self.encoding.clone().or(b.encoding.clone()),
+                    size_in_bits: self
+                        .size_in_bits
+                        .clone()
+                        .or(b.size_in_bits.clone()),
+                    change_threshold: self
+                        .change_threshold
+                        .clone()
+                        .or(b.change_threshold.clone()),
+                    error_detect_correct: self
+                        .error_detect_correct
+                        .clone()
+                        .or(b.error_detect_correct.clone()),
+                    default_calibrator: self
+                        .default_calibrator
+                        .clone()
+                        .or(b.default_calibrator.clone()),
+                    context_calibrator_list: self
+                        .context_calibrator_list
+                        .clone()
+                        .or(b.context_calibrator_list.clone()),
+                }
+            }
+
+            fn rest(&self) -> Self {
+                Self {
+                    default_calibrator: None,
+                    context_calibrator_list: None,
+                    ..self.clone()
+                }
+            }
+
+            fn calibrated(&self, b: &Self) -> Self {
+                let list = match (
+                    &self.context_calibrator_list,
+                    &b.context_calibrator_list,
+                ) {
+                    (Some(o), Some(b)) => {
+                        let mut o = o.clone();
+                        o.context_calibrator
+                            .extend(b.context_calibrator.iter().cloned());
+                        Some(o)
+                    }
+                    (o, b) => o.clone().or(b.clone()),
+                };
+                Self {
+                    default_calibrator: self
+                        .default_calibrator
+                        .clone()
+                        .or(b.default_calibrator.clone()),
+                    context_calibrator_list: list,
+                    ..b.clone()
+                }
+            }
+        }
+    };
+}
+
+numeric!(x::IntegerDataEncodingType);
+numeric!(x::FloatDataEncodingType);
+
+/// Implements [`Encoding`] for a string encoding.
+macro_rules! string {
+    ($t:ty) => {
+        impl Encoding for $t {
+            fn over(&self, b: &Self) -> Self {
+                Self {
+                    bit_order: self.bit_order.clone().or(b.bit_order.clone()),
+                    byte_order: self
+                        .byte_order
+                        .clone()
+                        .or(b.byte_order.clone()),
+                    encoding: self.encoding.clone().or(b.encoding.clone()),
+                    error_detect_correct: self
+                        .error_detect_correct
+                        .clone()
+                        .or(b.error_detect_correct.clone()),
+                    choice: self.choice.clone(),
+                }
+            }
+
+            fn rest(&self) -> Self {
+                self.clone()
+            }
+
+            fn calibrated(&self, b: &Self) -> Self {
+                b.clone()
+            }
+        }
+    };
+}
+
+string!(x::StringDataEncodingType);
+string!(x::ArgumentStringDataEncodingType);
+
+/// Implements [`Encoding`] for a binary encoding.
+macro_rules! binary {
+    ($t:ty) => {
+        impl Encoding for $t {
+            fn over(&self, b: &Self) -> Self {
+                Self {
+                    bit_order: self.bit_order.clone().or(b.bit_order.clone()),
+                    byte_order: self
+                        .byte_order
+                        .clone()
+                        .or(b.byte_order.clone()),
+                    error_detect_correct: self
+                        .error_detect_correct
+                        .clone()
+                        .or(b.error_detect_correct.clone()),
+                    size_in_bits: self.size_in_bits.clone(),
+                    from_binary_transform_algorithm: self
+                        .from_binary_transform_algorithm
+                        .clone()
+                        .or(b.from_binary_transform_algorithm.clone()),
+                    to_binary_transform_algorithm: self
+                        .to_binary_transform_algorithm
+                        .clone()
+                        .or(b.to_binary_transform_algorithm.clone()),
+                }
+            }
+
+            fn rest(&self) -> Self {
+                Self {
+                    from_binary_transform_algorithm: None,
+                    to_binary_transform_algorithm: None,
+                    ..self.clone()
+                }
+            }
+
+            fn calibrated(&self, b: &Self) -> Self {
+                Self {
+                    from_binary_transform_algorithm: self
+                        .from_binary_transform_algorithm
+                        .clone()
+                        .or(b.from_binary_transform_algorithm.clone()),
+                    to_binary_transform_algorithm: self
+                        .to_binary_transform_algorithm
+                        .clone()
+                        .or(b.to_binary_transform_algorithm.clone()),
+                    ..b.clone()
+                }
+            }
+        }
+    };
+}
+
+binary!(x::BinaryDataEncodingType);
+binary!(x::ArgumentBinaryDataEncodingType);
+
+/// Inherits one data encoding of the same kind as the base type's.
+///
+/// # Arguments
+///
+/// * `own`   - The type's encoding.
+/// * `base`  - Its base type's.
+/// * `notes` - Where to note what is found.
+///
+/// # Returns
+///
+/// The encoding.
+fn one<E: Encoding>(own: &E, base: &E, notes: &mut Notes) -> E {
+    if !notes.green_book {
+        return own.over(base);
+    }
+    let rest = base.rest();
+    if own.rest().over(&rest) != rest {
+        notes.encoding();
+    }
+    own.calibrated(base)
+}
+
+/// Inherits a type's choice of data encoding.
+macro_rules! choice {
+    ($own:expr, $base:expr, $m:ident, $notes:expr) => {{
+        use x::$m as C;
+        match (&$own, &$base) {
+            (
+                Some(C::BinaryDataEncoding(o)),
+                Some(C::BinaryDataEncoding(b)),
+            ) => Some(C::BinaryDataEncoding(one(o, b, $notes))),
+            (Some(C::FloatDataEncoding(o)), Some(C::FloatDataEncoding(b))) => {
+                Some(C::FloatDataEncoding(one(o, b, $notes)))
+            }
+            (
+                Some(C::IntegerDataEncoding(o)),
+                Some(C::IntegerDataEncoding(b)),
+            ) => Some(C::IntegerDataEncoding(one(o, b, $notes))),
+            (
+                Some(C::StringDataEncoding(o)),
+                Some(C::StringDataEncoding(b)),
+            ) => Some(C::StringDataEncoding(one(o, b, $notes))),
+            (Some(o), Some(b)) => {
+                if $notes.green_book {
+                    $notes.encoding();
+                    Some(b.clone())
+                } else {
+                    Some(o.clone())
+                }
+            }
+            (Some(o), None) => {
+                if $notes.green_book {
+                    $notes.no_base_encoding = true;
+                }
+                Some(o.clone())
+            }
+            (None, b) => b.clone(),
+        }
+    }};
+}
+
+/// Gives an element unless it is empty, when the base type's is used.
+///
+/// # Arguments
+///
+/// * `own`  - The type's element, if it gives one.
+/// * `base` - Its base type's.
+///
+/// # Returns
+///
+/// The element.
+fn unless_empty<T: Clone + PartialEq + Default>(
+    own: &Option<T>,
+    base: &Option<T>,
+) -> Option<T> {
+    match own {
+        Some(o) if *o != T::default() => Some(o.clone()),
+        _ => base.clone(),
+    }
+}
+
+/// Gives an attribute a type can't change: its base type's.
+///
+/// # Arguments
+///
+/// * `own`   - The type's attribute, if it gives one.
+/// * `base`  - Its base type's.
+/// * `xml`   - The attribute's name in XTCE.
+/// * `notes` - Where to note a type that gives another.
+///
+/// # Returns
+///
+/// The base type's attribute.
+fn fixed<T: Clone + PartialEq>(
+    own: &Option<T>,
+    base: &Option<T>,
+    xml: &str,
+    notes: &mut Notes,
+) -> Option<T> {
+    if own.is_some() && own != base {
+        notes.fixed(xml);
+    }
+    base.clone()
+}
+
+/// Puts a type's entries of a list before its base type's.
+macro_rules! prefixed {
+    ($own:expr, $base:expr, $items:ident) => {
+        match (&$own, &$base) {
+            (Some(o), Some(b)) => {
+                let mut o = o.clone();
+                o.$items.extend(b.$items.iter().cloned());
+                Some(o)
+            }
+            (o, b) => o.clone().or(b.clone()),
+        }
+    };
+}
+
+/// Inherits a ValidRange or ValidRangeSet: one that is empty doesn't
+/// count, and its validRangeAppliesToCalibrated is the base type's.
+macro_rules! valid {
+    ($out:ident, $t:ident, $b:ident, $f:ident, $notes:expr) => {
+        $out.$f = unless_empty(&$t.$f, &$b.$f);
+        if let (Some(o), Some(b)) = (&mut $out.$f, &$b.$f) {
+            let applies = &b.valid_range_applies_to_calibrated;
+            o.valid_range_applies_to_calibrated = fixed(
+                &o.valid_range_applies_to_calibrated,
+                applies,
+                "validRangeAppliesToCalibrated",
+                $notes,
+            );
+        }
+    };
+}
+
+/// Inherits what every kind of type with a baseType has, as the Element
+/// Description says: a UnitSet that isn't empty, its encoding (`choice`,
+/// of the kind `$m`), and its ancillary data before the base's.
+macro_rules! common {
+    ($out:ident, $t:ident, $b:ident, $m:ident, $notes:expr) => {{
+        $out.unit_set = unless_empty(&$t.unit_set, &$b.unit_set);
+        $out.ancillary_data_set = prefixed!(
+            $t.ancillary_data_set,
+            $b.ancillary_data_set,
+            ancillary_data
+        );
+        $out.choice = choice!($t.choice, $b.choice, $m, $notes);
+    }};
+}
+
+/// Inherits a type's context alarms, before the base's.
+macro_rules! alarms {
+    ($out:ident, $t:ident, $b:ident) => {
+        $out.context_alarm_list = prefixed!(
+            $t.context_alarm_list,
+            $b.context_alarm_list,
+            context_alarm
+        );
+    };
+}
+
+/// Inherits a type from its base type, of the same kind.
+///
+/// # Arguments
+///
+/// * `t`     - The type.
+/// * `base`  - Its base type, with what it inherits filled in.
+/// * `notes` - How to inherit, and where to note what is found.
+///
+/// # Returns
+///
+/// The type, with no baseType.
+///
+/// # Errors
+///
+/// Unsupported, with the Element Description's rules, if the type gives a
+/// data encoding and its base type has none.
+///
+/// # Panics
+///
+/// If the base type is of another kind, which the caller checks first.
+pub fn inherit(
+    t: &XType,
+    base: &XType,
+    notes: &mut Notes,
+) -> Result<XType, Error> {
+    let out = t.inherit(base);
+    let out = if notes.green_book {
+        green_book(t, base, out, notes)
+    } else {
+        yamcs(t, base, out, notes)
+    };
+    if notes.no_base_encoding {
+        return Err(Error::Unsupported(format!(
+            "{}: it gives a data encoding and its base type has none, which \
+             the Element Description doesn't allow (Table 4-1)",
+            notes.where_
+        )));
+    }
+    Ok(out)
+}
+
+/// Inherits as Yamcs does: what the type gives replaces its base type's,
+/// but for an encoding of the same kind, which takes what it leaves out
+/// from the base type's, and an empty enumeration list.
+///
+/// # Arguments
+///
+/// * `t`     - The type.
+/// * `base`  - Its base type.
+/// * `out`   - What it gives, over its base type's.
+/// * `notes` - Where to note what is found.
+///
+/// # Returns
+///
+/// The type.
+fn yamcs(t: &XType, base: &XType, mut out: XType, notes: &mut Notes) -> XType {
+    use x::ArgumentTypeSetChoice as A;
+    use x::ParameterTypeSetChoice as P;
+    /// Merges the encoding and the enumerations.
+    macro_rules! kind {
+        ($o:ident, $t:ident, $b:ident, $m:ident) => {
+            $o.choice = choice!($t.choice, $b.choice, $m, notes)
+        };
+        (enum $o:ident, $t:ident, $b:ident, $m:ident) => {{
+            $o.choice = choice!($t.choice, $b.choice, $m, notes);
+            if $t.enumeration_list.enumeration.is_empty() {
+                $o.enumeration_list = $b.enumeration_list.clone();
+            }
+        }};
+    }
+    match (&mut out, t, base) {
+        (XType::P(o), XType::P(t), XType::P(b)) => match (o, t, b) {
+            (
+                P::StringParameterType(o),
+                P::StringParameterType(t),
+                P::StringParameterType(b),
+            ) => kind!(o, t, b, StringParameterChoice),
+            (
+                P::EnumeratedParameterType(o),
+                P::EnumeratedParameterType(t),
+                P::EnumeratedParameterType(b),
+            ) => kind!(enum o, t, b, EnumeratedParameterChoice),
+            (
+                P::IntegerParameterType(o),
+                P::IntegerParameterType(t),
+                P::IntegerParameterType(b),
+            ) => kind!(o, t, b, IntegerParameterChoice),
+            (
+                P::BinaryParameterType(o),
+                P::BinaryParameterType(t),
+                P::BinaryParameterType(b),
+            ) => kind!(o, t, b, BinaryParameterChoice),
+            (
+                P::FloatParameterType(o),
+                P::FloatParameterType(t),
+                P::FloatParameterType(b),
+            ) => kind!(o, t, b, FloatParameterChoice),
+            (
+                P::BooleanParameterType(o),
+                P::BooleanParameterType(t),
+                P::BooleanParameterType(b),
+            ) => kind!(o, t, b, BooleanParameterChoice),
+            _ => {}
+        },
+        (XType::A(o), XType::A(t), XType::A(b)) => match (o, t, b) {
+            (
+                A::StringArgumentType(o),
+                A::StringArgumentType(t),
+                A::StringArgumentType(b),
+            ) => kind!(o, t, b, StringArgumentChoice),
+            (
+                A::EnumeratedArgumentType(o),
+                A::EnumeratedArgumentType(t),
+                A::EnumeratedArgumentType(b),
+            ) => kind!(enum o, t, b, EnumeratedArgumentChoice),
+            (
+                A::IntegerArgumentType(o),
+                A::IntegerArgumentType(t),
+                A::IntegerArgumentType(b),
+            ) => kind!(o, t, b, IntegerArgumentChoice),
+            (
+                A::BinaryArgumentType(o),
+                A::BinaryArgumentType(t),
+                A::BinaryArgumentType(b),
+            ) => kind!(o, t, b, BinaryArgumentChoice),
+            (
+                A::FloatArgumentType(o),
+                A::FloatArgumentType(t),
+                A::FloatArgumentType(b),
+            ) => kind!(o, t, b, FloatArgumentChoice),
+            (
+                A::BooleanArgumentType(o),
+                A::BooleanArgumentType(t),
+                A::BooleanArgumentType(b),
+            ) => kind!(o, t, b, BooleanArgumentChoice),
+            _ => {}
+        },
+        _ => {}
+    }
+    out
+}
+
+/// Inherits as the Element Description's Tables 4-1 and 4-2 say.
+///
+/// # Arguments
+///
+/// * `t`     - The type.
+/// * `base`  - Its base type.
+/// * `out`   - What it gives, over its base type's.
+/// * `notes` - Where to note what is found.
+///
+/// # Returns
+///
+/// The type.
+fn green_book(
+    t: &XType,
+    base: &XType,
+    mut out: XType,
+    notes: &mut Notes,
+) -> XType {
+    use x::ArgumentTypeSetChoice as A;
+    use x::ParameterTypeSetChoice as P;
+    /// A time type's Encoding: its base type's.
+    macro_rules! time {
+        ($o:ident, $t:ident, $b:ident) => {{
+            $o.ancillary_data_set = prefixed!(
+                $t.ancillary_data_set,
+                $b.ancillary_data_set,
+                ancillary_data
+            );
+            match (&$t.encoding, &$b.encoding) {
+                (Some(_), None) => notes.no_base_encoding = true,
+                (Some(e), Some(b)) => {
+                    if e != b {
+                        notes.encoding();
+                    }
+                    $o.encoding = Some(b.clone());
+                }
+                _ => {}
+            }
+        }};
+    }
+    match (&mut out, t, base) {
+        (XType::P(o), XType::P(t), XType::P(b)) => match (o, t, b) {
+            (
+                P::StringParameterType(o),
+                P::StringParameterType(t),
+                P::StringParameterType(b),
+            ) => {
+                common!(o, t, b, StringParameterChoice, notes);
+                alarms!(o, t, b);
+                o.character_width = fixed(
+                    &t.character_width,
+                    &b.character_width,
+                    "characterWidth",
+                    notes,
+                );
+            }
+            (
+                P::EnumeratedParameterType(o),
+                P::EnumeratedParameterType(t),
+                P::EnumeratedParameterType(b),
+            ) => {
+                common!(o, t, b, EnumeratedParameterChoice, notes);
+                alarms!(o, t, b);
+                o.enumeration_list
+                    .enumeration
+                    .extend(b.enumeration_list.enumeration.iter().cloned());
+            }
+            (
+                P::IntegerParameterType(o),
+                P::IntegerParameterType(t),
+                P::IntegerParameterType(b),
+            ) => {
+                common!(o, t, b, IntegerParameterChoice, notes);
+                alarms!(o, t, b);
+                o.size_in_bits = fixed(
+                    &t.size_in_bits,
+                    &b.size_in_bits,
+                    "sizeInBits",
+                    notes,
+                );
+                o.signed = fixed(&t.signed, &b.signed, "signed", notes);
+                valid!(o, t, b, valid_range, notes);
+            }
+            (
+                P::BinaryParameterType(o),
+                P::BinaryParameterType(t),
+                P::BinaryParameterType(b),
+            ) => {
+                common!(o, t, b, BinaryParameterChoice, notes);
+                alarms!(o, t, b);
+            }
+            (
+                P::FloatParameterType(o),
+                P::FloatParameterType(t),
+                P::FloatParameterType(b),
+            ) => {
+                common!(o, t, b, FloatParameterChoice, notes);
+                alarms!(o, t, b);
+                o.size_in_bits = fixed(
+                    &t.size_in_bits,
+                    &b.size_in_bits,
+                    "sizeInBits",
+                    notes,
+                );
+                valid!(o, t, b, valid_range, notes);
+            }
+            (
+                P::BooleanParameterType(o),
+                P::BooleanParameterType(t),
+                P::BooleanParameterType(b),
+            ) => {
+                common!(o, t, b, BooleanParameterChoice, notes);
+                alarms!(o, t, b);
+                o.one_string_value = fixed(
+                    &t.one_string_value,
+                    &b.one_string_value,
+                    "oneStringValue",
+                    notes,
+                );
+                o.zero_string_value = fixed(
+                    &t.zero_string_value,
+                    &b.zero_string_value,
+                    "zeroStringValue",
+                    notes,
+                );
+            }
+            (
+                P::RelativeTimeParameterType(o),
+                P::RelativeTimeParameterType(t),
+                P::RelativeTimeParameterType(b),
+            ) => {
+                time!(o, t, b);
+                alarms!(o, t, b);
+            }
+            (
+                P::AbsoluteTimeParameterType(o),
+                P::AbsoluteTimeParameterType(t),
+                P::AbsoluteTimeParameterType(b),
+            ) => time!(o, t, b),
+            _ => {}
+        },
+        (XType::A(o), XType::A(t), XType::A(b)) => match (o, t, b) {
+            (
+                A::StringArgumentType(o),
+                A::StringArgumentType(t),
+                A::StringArgumentType(b),
+            ) => {
+                common!(o, t, b, StringArgumentChoice, notes);
+                o.character_width = fixed(
+                    &t.character_width,
+                    &b.character_width,
+                    "characterWidth",
+                    notes,
+                );
+            }
+            (
+                A::EnumeratedArgumentType(o),
+                A::EnumeratedArgumentType(t),
+                A::EnumeratedArgumentType(b),
+            ) => {
+                common!(o, t, b, EnumeratedArgumentChoice, notes);
+                o.enumeration_list
+                    .enumeration
+                    .extend(b.enumeration_list.enumeration.iter().cloned());
+            }
+            (
+                A::IntegerArgumentType(o),
+                A::IntegerArgumentType(t),
+                A::IntegerArgumentType(b),
+            ) => {
+                common!(o, t, b, IntegerArgumentChoice, notes);
+                o.size_in_bits = fixed(
+                    &t.size_in_bits,
+                    &b.size_in_bits,
+                    "sizeInBits",
+                    notes,
+                );
+                o.signed = fixed(&t.signed, &b.signed, "signed", notes);
+                valid!(o, t, b, valid_range_set, notes);
+            }
+            (
+                A::BinaryArgumentType(o),
+                A::BinaryArgumentType(t),
+                A::BinaryArgumentType(b),
+            ) => common!(o, t, b, BinaryArgumentChoice, notes),
+            (
+                A::FloatArgumentType(o),
+                A::FloatArgumentType(t),
+                A::FloatArgumentType(b),
+            ) => {
+                common!(o, t, b, FloatArgumentChoice, notes);
+                o.size_in_bits = fixed(
+                    &t.size_in_bits,
+                    &b.size_in_bits,
+                    "sizeInBits",
+                    notes,
+                );
+                valid!(o, t, b, valid_range_set, notes);
+            }
+            (
+                A::BooleanArgumentType(o),
+                A::BooleanArgumentType(t),
+                A::BooleanArgumentType(b),
+            ) => {
+                common!(o, t, b, BooleanArgumentChoice, notes);
+                o.one_string_value = fixed(
+                    &t.one_string_value,
+                    &b.one_string_value,
+                    "oneStringValue",
+                    notes,
+                );
+                o.zero_string_value = fixed(
+                    &t.zero_string_value,
+                    &b.zero_string_value,
+                    "zeroStringValue",
+                    notes,
+                );
+            }
+            (
+                A::RelativeTimeArgumentType(o),
+                A::RelativeTimeArgumentType(t),
+                A::RelativeTimeArgumentType(b),
+            ) => time!(o, t, b),
+            (
+                A::AbsoluteTimeArgumentType(o),
+                A::AbsoluteTimeArgumentType(t),
+                A::AbsoluteTimeArgumentType(b),
+            ) => time!(o, t, b),
+            _ => {}
+        },
+        _ => {}
+    }
+    out
+}

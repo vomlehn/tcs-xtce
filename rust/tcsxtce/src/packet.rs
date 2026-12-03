@@ -4334,43 +4334,12 @@ pub enum MathOperator {
     Max,
 }
 
-// Rust's standard library computes these three with its own formulas, not
-// the C library's, which the C and Python runtimes use; they would differ in
-// the last bit.  Every other function of `math` calls the C library already.
-extern "C" {
-    /// Computes the inverse hyperbolic sine, as the C library does.
-    ///
-    /// # Arguments
-    ///
-    /// * `x` - The value.
-    ///
-    /// # Returns
-    ///
-    /// asinh(x).
-    fn asinh(x: f64) -> f64;
-
-    /// Computes the inverse hyperbolic cosine, as the C library does.
-    ///
-    /// # Arguments
-    ///
-    /// * `x` - The value, at least 1.
-    ///
-    /// # Returns
-    ///
-    /// acosh(x), or NaN below 1.
-    fn acosh(x: f64) -> f64;
-
-    /// Computes the inverse hyperbolic tangent, as the C library does.
-    ///
-    /// # Arguments
-    ///
-    /// * `x` - The value, from -1 to 1.
-    ///
-    /// # Returns
-    ///
-    /// atanh(x): infinite at -1 and 1, NaN beyond.
-    fn atanh(x: f64) -> f64;
-}
+// Rust's standard library computes these three with its own formulas,
+// which differ from the C library's in the last bit.  CORE-MATH's are
+// correctly rounded, as the C library's are where it uses CORE-MATH (glibc
+// from 2.43), so the result is the same on every platform.  Every other
+// function of `math` calls the C library already.
+use core_math::{acosh, asinh, atanh};
 
 /// Truncates a double to a 64-bit integer.
 ///
@@ -4475,11 +4444,9 @@ pub fn math(op: MathOperator, a: f64, b: f64) -> f64 {
         Tanh => a.tanh(),
         Cosh => a.cosh(),
         Sinh => a.sinh(),
-        // SAFETY: the C library's functions take and return a double, and
-        // have no other effects.
-        Atanh => unsafe { atanh(a) },
-        Acosh => unsafe { acosh(a) },
-        Asinh => unsafe { asinh(a) },
+        Atanh => atanh(a),
+        Acosh => acosh(a),
+        Asinh => asinh(a),
         Abs => a.abs(),
         Trunc => a.trunc(),
         Not => truth(a == 0.0),

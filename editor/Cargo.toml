@@ -18,7 +18,7 @@ path = "src/main.rs"
 [dependencies]
 # The digest of what a document means, which the editor shows and which
 # its semantic comparison agrees with: the same code xtce-digest runs.
-tcs-xtce = { path = "../rust" }
+tcsxtce-parse = { path = "../rust/tcsxtce-parse" }
 # The windows. 1.18 for its builtin menu bar, as tcs-cfge chose it.
 slint = "1.18"
 # The schemas' patterns, which are XSD regular expressions: those the XTCE

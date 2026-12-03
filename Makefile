@@ -79,7 +79,7 @@ XSD     := references/SpaceSystem.xsd
 GEN     := $(PYTHON) -m tcs_xtce.binding --xsd ../$(XSD)
 GEN_SRC := $(wildcard python/tcs_xtce/binding/*.py)
 
-RUST_GEN := rust/src/generated.rs
+RUST_GEN := rust/tcsxtce-parse/src/generated.rs
 CPP_GEN  := cpp/include/tcs-xtce-generated.hpp cpp/src/generated.cpp
 PY_GEN   := python/tcs_xtce/generated.py
 # The Rust that converts the XML binding between Rust and Python, for the
@@ -152,9 +152,8 @@ $(PYO3_GEN): $(XSD) $(GEN_SRC)
 # Python looks for it: a shared library is .so to Python on Linux and
 # macOS alike.
 $(NATIVE): $(PYO3_GEN) $(RUST_GEN) $(wildcard rust/tcs-xtce-python/src/*.rs \
-           rust/tcs-xtce-python/Cargo.toml rust/src/*.rs rust/tcsxtce/src/*.rs \
-           rust/tcs-dynxtce/src/*.rs rust/tcs-xtce-model/src/*.rs \
-           rust/tcs-xtce-model/src/*/*.rs)
+           rust/tcs-xtce-python/Cargo.toml rust/tcsxtce/src/*.rs \
+           rust/tcsxtce-parse/src/*.rs rust/tcsxtce-parse/src/*/*.rs)
 	cd rust/tcs-xtce-python && $(CARGO) build --release
 	cp rust/tcs-xtce-python/target/release/$(NATIVE_LIB) $@
 	@touch $@
@@ -183,7 +182,7 @@ packets: $(PKT_GEN)
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(PKT_RUST) fmt-check
-	cd rust && $(CARGO) build --release --all-targets
+	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
 cpp: $(CPP_GEN) $(PKT_CPP)
@@ -224,8 +223,8 @@ test-generator: $(PY_GEN)
 .PHONY: test-rust
 test-rust: rust $(SAMPLES)
 	cd rust && $(CARGO) test --release
-	cd rust && $(CARGO) test --release -p tcs-xtce-model
-	cd rust && $(CARGO) test --release -p tcs-dynxtce
+	cd rust && $(CARGO) test --release -p tcsxtce
+	cd rust && $(CARGO) test --release -p tcsxtce-parse
 
 
 # The C interface to the run-time codec: rust/tcs-dynxtce-c builds
@@ -282,7 +281,7 @@ MODEL_DUMP := rust/target/release/examples/model_dump
 
 .PHONY: model-dump
 model-dump: $(RUST_GEN)
-	cd rust && $(CARGO) build --release -p tcs-xtce-model --examples
+	cd rust && $(CARGO) build --release -p tcsxtce-parse --examples
 
 .PHONY: model-check
 model-check: model-dump $(PY_GEN) $(NATIVE)
@@ -585,8 +584,7 @@ html: index.html README-pypi.html CONTRIBUTING.html
 	$(MAKE) -C ccsds html
 	$(MAKE) -C python html
 	$(MAKE) -C ccsds/python html
-	$(MAKE) -C rust/tcs-dynxtce html
-	$(MAKE) -C rust/tcs-xtce-model html
+	$(MAKE) -C rust/tcsxtce-parse html
 
 # The top page, made from README.md: what the project's site gives at its
 # top, which GitHub Pages serves from this directory.
@@ -607,8 +605,7 @@ CONTRIBUTING.html: CONTRIBUTING.md
 		CONTRIBUTING.md -o CONTRIBUTING.html
 
 # The directories whose make builds the committed pages.
-HTML_DIRS := . docs examples ccsds python ccsds/python rust/tcs-dynxtce \
-	rust/tcs-xtce-model
+HTML_DIRS := . docs examples ccsds python ccsds/python rust/tcsxtce-parse
 
 # Fail where a committed page is behind its source, naming it, having made
 # every page again in place: tcs-helpers' html-pages check.
