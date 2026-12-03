@@ -20,17 +20,16 @@ RST2HTML ?= rst2html
 XML     := modes.xtce
 GEN     := rust/src/probe.rs c/probe.h cxx/probe.h \
            python/probe.py
-GEN_SRC := $(wildcard $(TOP)/python/tcs_xtce/compiler/*.py \
-                     $(TOP)/python/tcs_xtce/__main__.py \
-                     $(TOP)/python/tcs_xtce/binding/*.py)
+# The parser, tcs-xtce, built by cargo: TCS_XTCE.
+include $(TOP)/rust/tcs-xtce.mk
 PKT_H   := $(TOP)/cpp/include/tcsxtce.h \
            $(TOP)/cpp/include/tcsxtce-digest.h
 # libtcsxtce, the packet runtime that the C and C++ programs link, which
 # cpp/Makefile builds from rust/tcsxtce-c.
 RT_LIB  := $(TOP)/cpp/build/libtcsxtce.a
 RT_LIBS := $(RT_LIB) -lm -lpthread -ldl
-TCS_XTCE := cd $(TOP)/python && \
-            $(PYTHON) -m tcs_xtce ../examples/enum-labels/$(XML) \
+PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
+           examples/enum-labels/$(XML) \
            --source-name examples/enum-labels/$(XML)
 
 .PHONY: all
@@ -40,13 +39,13 @@ all: run
 generate: $(GEN)
 
 # tcs-xtce reads the XTCE file and writes one language per run.
-$(GEN) &: $(XML) $(GEN_SRC)
+$(GEN) &: $(XML) $(TCS_XTCE)
 	@mkdir -p cxx
-	$(TCS_XTCE) ../examples/enum-labels/rust/src/probe.rs \
+	$(PARSE) examples/enum-labels/rust/src/probe.rs \
 		--lang rust
-	$(TCS_XTCE) ../examples/enum-labels/c/probe.h --lang c
-	$(TCS_XTCE) ../examples/enum-labels/cxx/probe.h --lang c++
-	$(TCS_XTCE) ../examples/enum-labels/python/probe.py \
+	$(PARSE) examples/enum-labels/c/probe.h --lang c
+	$(PARSE) examples/enum-labels/cxx/probe.h --lang c++
+	$(PARSE) examples/enum-labels/python/probe.py \
 		--lang python
 	@touch $(GEN)
 

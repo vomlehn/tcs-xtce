@@ -20,17 +20,16 @@ RST2HTML ?= rst2html
 XML     := variable_array.xtce
 GEN     := rust/src/variable_array.rs c/variable_array.h cxx/variable_array.h \
            python/variable_array.py
-GEN_SRC := $(wildcard $(TOP)/python/tcs_xtce/compiler/*.py \
-                     $(TOP)/python/tcs_xtce/__main__.py \
-                     $(TOP)/python/tcs_xtce/binding/*.py)
+# The parser, tcs-xtce, built by cargo: TCS_XTCE.
+include $(TOP)/rust/tcs-xtce.mk
 PKT_H   := $(TOP)/cpp/include/tcsxtce.h \
            $(TOP)/cpp/include/tcsxtce-digest.h
 # libtcsxtce, the packet runtime that the C and C++ programs link, which
 # cpp/Makefile builds from rust/tcsxtce-c.
 RT_LIB  := $(TOP)/cpp/build/libtcsxtce.a
 RT_LIBS := $(RT_LIB) -lm -lpthread -ldl
-TCS_XTCE := cd $(TOP)/python && \
-            $(PYTHON) -m tcs_xtce ../examples/variable-array/$(XML) \
+PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
+           examples/variable-array/$(XML) \
            --source-name examples/variable-array/$(XML)
 
 .PHONY: all
@@ -40,13 +39,13 @@ all: run
 generate: $(GEN)
 
 # tcs-xtce reads the XTCE file and writes one language per run.
-$(GEN) &: $(XML) $(GEN_SRC)
+$(GEN) &: $(XML) $(TCS_XTCE)
 	@mkdir -p cxx
-	$(TCS_XTCE) ../examples/variable-array/rust/src/variable_array.rs \
+	$(PARSE) examples/variable-array/rust/src/variable_array.rs \
 		--lang rust
-	$(TCS_XTCE) ../examples/variable-array/c/variable_array.h --lang c
-	$(TCS_XTCE) ../examples/variable-array/cxx/variable_array.h --lang c++
-	$(TCS_XTCE) ../examples/variable-array/python/variable_array.py \
+	$(PARSE) examples/variable-array/c/variable_array.h --lang c
+	$(PARSE) examples/variable-array/cxx/variable_array.h --lang c++
+	$(PARSE) examples/variable-array/python/variable_array.py \
 		--lang python
 	@touch $(GEN)
 

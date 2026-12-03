@@ -1,5 +1,5 @@
-//! Helpers shared by the generators: ported from
-//! `python/tcs_xtce/compiler/common.py`, giving the same text.
+//! Helpers shared by the generators: ported from the Python parser's
+//! `common.py`, which it replaced, giving the same text.
 //!
 //! What `tcsxtce-parse` has already, the hooks that criteria, checks and
 //! entries call and the sizes of strings on the wire, is re-exported from

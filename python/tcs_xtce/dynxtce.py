@@ -18,7 +18,7 @@ any width), ``float`` (a time is its seconds), ``bool``, ``str`` and
 ``bytes``; ``Store.set`` also takes an enumeration's label.
 
 ``Mission(docs, resolve_open=["bit-order:ignore"])`` resolves what XTCE
-leaves undefined, ambiguous or contradictory as the compiler's
+leaves undefined, ambiguous or contradictory as the parser's
 ``--resolve-open`` does.
 
 A program can also hold values of its own of a ParameterType:

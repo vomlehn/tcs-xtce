@@ -23,17 +23,16 @@ RST2HTML ?= rst2html
 XML     := to_from.xtce
 GEN     := rust/src/to_from.rs c/to_from.h cxx/to_from.h \
            python/to_from.py
-GEN_SRC := $(wildcard $(TOP)/python/tcs_xtce/compiler/*.py \
-                     $(TOP)/python/tcs_xtce/__main__.py \
-                     $(TOP)/python/tcs_xtce/binding/*.py)
+# The parser, tcs-xtce, built by cargo: TCS_XTCE.
+include $(TOP)/rust/tcs-xtce.mk
 PKT_H   := $(TOP)/cpp/include/tcsxtce.h \
            $(TOP)/cpp/include/tcsxtce-digest.h
 # libtcsxtce, the packet runtime that the C and C++ programs link, which
 # cpp/Makefile builds from rust/tcsxtce-c.
 RT_LIB  := $(TOP)/cpp/build/libtcsxtce.a
 RT_LIBS := $(RT_LIB) -lm -lpthread -ldl
-TCS_XTCE := cd $(TOP)/python && \
-            $(PYTHON) -m tcs_xtce ../examples/to-from/$(XML) \
+PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
+           examples/to-from/$(XML) \
            --source-name examples/to-from/$(XML)
 
 .PHONY: all
@@ -43,12 +42,12 @@ all: run
 generate: $(GEN)
 
 # tcs-xtce reads the XTCE file and writes one language per run.
-$(GEN) &: $(XML) $(GEN_SRC)
+$(GEN) &: $(XML) $(TCS_XTCE)
 	@mkdir -p cxx
-	$(TCS_XTCE) ../examples/to-from/rust/src/to_from.rs --lang rust
-	$(TCS_XTCE) ../examples/to-from/c/to_from.h --lang c
-	$(TCS_XTCE) ../examples/to-from/cxx/to_from.h --lang c++
-	$(TCS_XTCE) ../examples/to-from/python/to_from.py --lang python
+	$(PARSE) examples/to-from/rust/src/to_from.rs --lang rust
+	$(PARSE) examples/to-from/c/to_from.h --lang c
+	$(PARSE) examples/to-from/cxx/to_from.h --lang c++
+	$(PARSE) examples/to-from/python/to_from.py --lang python
 	@touch $(GEN)
 
 .PHONY: rust

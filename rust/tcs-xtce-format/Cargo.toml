@@ -30,7 +30,3 @@ rustpython-ruff_text_size = "0.16.10"
 unicode-ident = "1"
 # Finds rustfmt on the PATH, as Python's shutil.which.
 which = "7"
-
-[dev-dependencies]
-# The cases and results examples/format_check passes as JSON.
-serde_json = "1"

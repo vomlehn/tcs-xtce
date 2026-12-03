@@ -6,26 +6,27 @@
 #      built from, and its wheel the module and py.typed; tcsxtce's wheel
 #      holds the packet runtime, its extension module and its py.typed,
 #      and its sdist the Rust the module is built from, and tcs-xtce's
-#      wheel holds none of them; each wheel holds both licence files, as
-#      files.
+#      wheel holds none of them, nor the parser, which is Rust alone;
+#      each wheel holds both licence files, as files.
 #   2. Installed in a fresh virtual environment, with nothing from the
 #      repository on the path, tcs-xtce is a library and installs no
-#      commands; it reads the demo mission through the tcs-xtce crate, its
-#      extension module, and writes it back unchanged;
-#      its compiler, run as a module, generates the demo mission's Python,
-#      C and Rust, and the Python it generated decodes a packet with the
-#      installed runtime; tcsccsds encodes and decodes a time. Without
-#      rustfmt, generating Rust must fail, saying it needs it.
+#      commands, nor can it be run as a module; it reads the demo mission
+#      through the tcs-xtce crate, its extension module, and writes it back
+#      unchanged; the Python the parser, the tcs-xtce command, generates
+#      for the demo mission decodes a packet with the installed runtime;
+#      tcsccsds encodes and decodes a time.
 #   3. The installed digest module gives the demo mission the digest the
 #      repository's own copy does.
 #
 # Nothing is downloaded: the wheels are installed from dist/ alone.
 #
-# Usage: tests/python_dist_check.sh DIST_DIR
+# Usage: tests/python_dist_check.sh DIST_DIR TCS_XTCE
+#   where TCS_XTCE is the parser, rust/target/release/tcs-xtce
 set -eu
 
 top=$(cd "$(dirname "$0")/.." && pwd)
 dist=$(cd "$1" && pwd)
+tcs_xtce=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 wheel=$(ls "$dist"/tcs_xtce-*.whl)
 sdist=$(ls "$dist"/tcs_xtce-*.tar.gz)
 rt_wheel=$(ls "$dist"/tcsxtce-*.whl)
@@ -62,6 +63,9 @@ grep -q 'tcs_xtce/py.typed' "$work/wheel.txt" ||
     fail "the wheel has no tcs_xtce/py.typed"
 if grep -q '^tcsxtce/' "$work/wheel.txt"; then
     fail "tcs-xtce's wheel holds tcsxtce, which is a distribution of its own"
+fi
+if grep -q 'tcs_xtce/compiler/\|tcs_xtce/__main__\.py' "$work/wheel.txt"; then
+    fail "tcs-xtce's wheel holds a Python parser; the parser is Rust alone"
 fi
 tar tzf "$sdist" | grep -q 'python/tcs_xtce/generated.py$' ||
     fail "the sdist has no python/tcs_xtce/generated.py"
@@ -115,22 +119,10 @@ doc = Document.from_file(sys.argv[1])
 assert doc.root.name == "Demo", doc.root.name
 assert Document.from_bytes(doc.to_bytes()).root == doc.root
 EOF
-# Runs the installed compiler, as a module.
-compile() {
-    "$bin/python" -m tcs_xtce "$@"
-}
-compile "$demo" demo.py --lang python
-compile "$demo" demo.h --lang c
-# Rust is laid out by rustfmt, which pip cannot install: without it, the
-# compiler must say so and fail, as its PyPI page says.
-if command -v rustfmt > /dev/null; then
-    compile "$demo" demo.rs --lang rust
-elif compile "$demo" demo.rs --lang rust 2> rustfmt.txt; then
-    fail "tcs-xtce generated Rust with no rustfmt to lay it out"
-else
-    grep -q 'rustfmt is required' rustfmt.txt ||
-        fail "tcs-xtce failed without rustfmt, without saying why"
+if "$bin/python" -m tcs_xtce > /dev/null 2>&1; then
+    fail "tcs_xtce runs as a module; the parser is the tcs-xtce command"
 fi
+"$tcs_xtce" "$demo" demo.py --lang python 2> /dev/null
 "$bin/python" - <<'EOF'
 import demo
 

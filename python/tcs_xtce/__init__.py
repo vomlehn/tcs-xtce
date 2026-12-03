@@ -1,5 +1,5 @@
 """Serialization and deserialization of OMG XTCE documents: part of tcs-xtce,
-whose compiler, binding and editor are software tools.
+whose parser, binding and editor are software tools.
 
 The data classes in :mod:`tcs_xtce.generated` are produced from the XTCE
 schema (``references/SpaceSystem.xsd``) by :mod:`tcs_xtce.binding`; do not
@@ -9,13 +9,13 @@ objects of these classes.  Serialization uses managed buffers that are
 preallocated and reused for as long as their owner (usually a
 :class:`Document`) lives.
 
-The package also holds the compiler that turns a mission's XTCE into packet
-codecs (:mod:`tcs_xtce.compiler`, run as ``python3 -m tcs_xtce``) and the
-digest's command line (:mod:`tcs_xtce.digest_cli`).  pip installs them as
-modules only; the ``tcs-xtce`` and ``xtce-digest`` commands come with the
-.deb and the RPM.
+The package also holds the digest's command line
+(:mod:`tcs_xtce.digest_cli`), which pip installs as a module only.  The
+parser that turns a mission's XTCE into packet codecs is the ``tcs-xtce``
+command, which is Rust: the tcs-xtce crate's, or the .deb's and the RPM's,
+which bring ``xtce-digest`` too.
 
-The packet runtime that the Python the compiler writes uses, and the digest
+The packet runtime that the Python the parser writes uses, and the digest
 (:mod:`tcsxtce.digest`), are the :mod:`tcsxtce` package, which is
 operational code; this one is a software tool.
 
@@ -40,8 +40,7 @@ _OWN = ["DEFAULT_CAPACITY", "Document", "ManagedBuffer", "XtceError",
 # The package's modules and subpackages, which an import loads rather than
 # the XML binding: `from tcsxtce import digest` asks for one of these by
 # name before importing it.
-_MODULES = {"_native", "binding", "compiler", "document", "dynxtce",
-            "generated", "__main__"}
+_MODULES = {"_native", "binding", "document", "dynxtce", "generated"}
 
 
 def __getattr__(name: str):

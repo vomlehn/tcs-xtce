@@ -25,14 +25,8 @@
 #   make samples-check   check tcs-xtce against public XTCE documents
 #                        (downloads them)
 #   make examples        build and run every example in examples/
-#   make model-check     compare the Rust model, being ported from the
-#                        Python compiler, with the Python's
 #   make binding-check   compare the Rust binding generator's output with
 #                        the Python one's, before and after layout
-#   make parser-check    compare the Rust parser's command line, and the
-#                        code it writes, with the Python's
-#   make format-check    compare tcs-xtce-format, the Rust port of the
-#                        generators' formatters, with the Python's
 #   make fmt             format Rust and Python code;  make fmt-check
 #                        verify it
 #   make python-dist     build the Python distributions' wheels and sdists
@@ -104,15 +98,15 @@ SAMPLES  := tests/samples/COVERAGE.txt
 RUST_TOOL := rust/target/release/examples/xtce_roundtrip
 CPP_TOOL  := cpp/build/xtce_roundtrip
 
+# The parser, tcs-xtce, built by cargo: TCS_XTCE, as rust/tcs-xtce.mk
+# says.
+TOP      := .
+include rust/tcs-xtce.mk
+
 # Packet codecs generated from a mission's XTCE document by tcs-xtce; the demo
 # mission exercises them in every language.
 MISSION  := tests/mission/demo.xtce
-PKT      := $(PYTHON) -m tcs_xtce ../$(MISSION) --source-name $(MISSION)
-# tcs-xtce also uses tcs_xtce.binding, which formats and wraps what it
-# writes.
-PKT_SRC  := $(wildcard python/tcs_xtce/compiler/*.py \
-                      python/tcs_xtce/__main__.py \
-                      python/tcs_xtce/binding/*.py)
+PKT      := $(TCS_XTCE) $(MISSION) --source-name $(MISSION)
 PKT_RUST := rust/tests/mission/demo.rs rust/tests/mission/demo_fixed.rs
 PKT_CPP  := cpp/tests/mission/demo.h
 PKT_PY   := python/tests/mission/demo.py
@@ -198,14 +192,16 @@ $(SAMPLES): $(XSD) $(BINDING)
 .PHONY: samples
 samples: $(SAMPLES)
 
-# tcs-xtce reads the mission with the generated Python binding, through the
-# extension module, and writes one language per run.
-$(PKT_GEN) &: $(MISSION) $(PKT_SRC) $(PY_GEN) $(NATIVE) $(RT_NATIVE)
-	cd python && $(PKT) ../rust/tests/mission/demo.rs --lang rust
-	cd python && $(PKT) ../rust/tests/mission/demo_fixed.rs --lang rust \
+# tcs-xtce is built on the Rust binding, so the binding is generated first.
+$(TCS_XTCE): $(RUST_GEN)
+
+# tcs-xtce reads the mission and writes one language per run.
+$(PKT_GEN) &: $(MISSION) $(TCS_XTCE)
+	$(PKT) rust/tests/mission/demo.rs --lang rust
+	$(PKT) rust/tests/mission/demo_fixed.rs --lang rust \
 		--dynamic-allocations false
-	cd python && $(PKT) ../$(PKT_CPP) --lang c
-	cd python && $(PKT) ../$(PKT_PY) --lang python
+	$(PKT) $(PKT_CPP) --lang c
+	$(PKT) $(PKT_PY) --lang python
 	@touch $(PKT_GEN)
 
 .PHONY: packets
@@ -231,7 +227,7 @@ EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
 test: test-rust test-cpp test-c-dynxtce tcsxtce-h-check test-python \
       cross-check packet-check \
       stream-check digest-check float-check bnum-check ccsds-check examples \
-      model-check parser-check test-editor line-width doc-headers html-check \
+      test-editor line-width doc-headers html-check \
       operational-names rust-current
 
 # Every non-trivial function, hand-written or generated, has a header that
@@ -246,12 +242,6 @@ doc-headers:
 .PHONY: line-width
 line-width:
 	$(PYTHON) -I tests/line_width.py
-
-# The packet compiler reads XTCE with the generated Python binding.
-# The compiler's tests alone; test-python runs them too.
-.PHONY: test-generator
-test-generator: $(PY_GEN)
-	cd python && $(PYTHON) -m unittest discover -s tests/compiler -t .
 
 .PHONY: test-rust
 test-rust: rust $(SAMPLES)
@@ -320,20 +310,6 @@ tcsxtce-h-check:
 	$(PYTHON) -I tests/tcsxtce_h_check.py $(TCSXTCE_FFI_H) \
 		cpp/include/tcsxtce.h
 
-# The Rust model, which is being ported from the Python compiler a stage at
-# a time, against the Python's, as canonical text, on every mission the
-# tests compile: see tests/model_check.py. samples-check does the same for
-# the public documents it downloads.
-MODEL_DUMP := rust/target/release/examples/model_dump
-
-.PHONY: model-dump
-model-dump: $(RUST_GEN)
-	cd rust && $(CARGO) build --release -p tcsxtce-parse --examples
-
-.PHONY: model-check
-model-check: model-dump $(PY_GEN) $(NATIVE)
-	$(PYTHON) -I tests/model_check.py $(MODEL_DUMP)
-
 # The Rust binding generator, rust/tcs-xtce-binding, against the Python
 # one it is ported from: both write the same bytes, before layout and
 # after. It builds the Rust generator with cargo.
@@ -341,42 +317,15 @@ model-check: model-dump $(PY_GEN) $(NATIVE)
 binding-check: $(XSD)
 	$(PYTHON) -I tests/binding_check.py
 
-# The Rust parser's command line, tcs-xtce, which is being ported from the
-# Python's, against the Python's, on every mission the tests compile: their
-# exit statuses, messages and what they write, in each mode; see
-# tests/parser_check.py. PARSER_CHECK_FLAGS=--placeholder-layout compares
-# the generators' code before it is laid out, while tcs-xtce-format is
-# placeholders. samples-check does the same for the public documents.
-TCS_XTCE_RS := rust/target/release/tcs-xtce
-EMIT_RAW    := rust/target/release/examples/emit_raw
-PARSER_CHECK_FLAGS ?=
-
-.PHONY: parser-tools
-parser-tools: $(RUST_GEN)
-	cd rust && $(CARGO) build --release --bin tcs-xtce --example emit_raw
-
-.PHONY: parser-check
-parser-check: parser-tools $(PY_GEN) $(NATIVE)
-	$(PYTHON) -I tests/parser_check.py $(TCS_XTCE_RS) $(EMIT_RAW) \
-		$(PARSER_CHECK_FLAGS)
-
-# tcs-xtce-format, the Rust port of the generators' formatters (wrap,
-# rustfmt, pyalign and textwrap), against the Python, on what the
-# generators format for every mission the tests compile and for the
-# binding, and on every Python file: see tests/format_check.py.
-.PHONY: format-check
-format-check: $(PY_GEN) $(NATIVE)
-	cd rust && $(CARGO) build --release -p tcs-xtce-format --bins --examples
-	$(PYTHON) -I tests/format_check.py \
-		rust/target/release/examples/format_check $(PYALIGN)
-
 # The XTCE editor, tcs-xtcee.  It carries none of OMG's files, which OMG
 # does not allow to be redistributed: it reads each version's schema when
 # a document of that version is first opened, from references/ in a
 # checkout or else from the user's data directory, where it downloads it
 # once the person agrees.  Its tests use the schemas in references/,
-# fetched once by address, so that they need no network and ask nothing,
-# and they ask the compiler, so they need the Python binding.
+# fetched once by address, so that they need no network and ask nothing.
+# They ask the parser, which the editor runs in its own process, and its
+# tester runs the Python codecs the parser writes on the tcsxtce package,
+# so they need that package's extension module.
 EDITOR_XSD := $(foreach v,1.1 1.2 1.3,references/xtce-$(v).xsd)
 
 $(EDITOR_XSD):
@@ -400,21 +349,25 @@ INSTALLED_EDITOR := editor
 INSTALLED_COMMANDS := commands
 endif
 
-# The Rust commands, built by cargo; installing as root takes them as they
-# were built, as it does the editor.
+# The Rust commands, built by cargo: the parser, tcs-xtce, and
+# xtce-digest. Installing as root takes them as they were built, as it
+# does the editor.
 DIGEST_BIN := rust/target/release/xtce-digest
+RUST_BINS  := $(TCS_XTCE) $(DIGEST_BIN)
 
 .PHONY: commands
-commands:
-	cd rust && $(CARGO) build --release --bin xtce-digest
+commands: $(RUST_GEN)
+	cd rust && $(CARGO) build --release --bin tcs-xtce --bin xtce-digest
 
 .PHONY: built-commands
 built-commands:
-	@[ -x $(DIGEST_BIN) ] || { \
-	    echo "$(DIGEST_BIN) is not built: run make commands as yourself," \
-	        "then this again" >&2; \
-	    exit 1; \
-	}
+	@for b in $(RUST_BINS); do \
+	    [ -x $$b ] || { \
+	        echo "$$b is not built: run make commands as yourself," \
+	            "then this again" >&2; \
+	        exit 1; \
+	    }; \
+	done
 
 .PHONY: built-editor
 built-editor:
@@ -461,7 +414,7 @@ built-wheel:
 	}
 
 .PHONY: test-editor
-test-editor: $(EDITOR_XSD) $(PY_GEN)
+test-editor: $(EDITOR_XSD) $(RUST_GEN) $(RT_NATIVE)
 	cd editor && $(CARGO) test --release
 
 .PHONY: editor-check
@@ -520,8 +473,8 @@ bnum-check: rust cpp
 		cpp/build/bnum_tool cpp/build/bnum_tool_cxx
 
 # The Python distributions, each as a wheel and an sdist in dist/, all
-# libraries that install no commands: tcs-xtce, the XML binding and the
-# compiler (pyproject.toml); tcsxtce, the packet runtime it depends on
+# libraries that install no commands: tcs-xtce, the XML binding
+# (pyproject.toml); tcsxtce, the packet runtime it depends on
 # (python/pyproject.toml); and tcsccsds (ccsds/python/pyproject.toml).
 # tcsxtce's and tcsccsds's versions must be their crates'. twine checks
 # that PyPI would take them, their pages included, and then they are
@@ -546,7 +499,7 @@ CCSDS_CRATE_VERSION := $(shell sed -n \
                            '1,/^version/s/^version = "\(.*\)"/\1/p' \
                            ccsds/rust/Cargo.toml)
 .PHONY: python-dist
-python-dist: $(PY_GEN) $(PYO3_GEN)
+python-dist: $(PY_GEN) $(PYO3_GEN) $(TCS_XTCE)
 	@[ "$(RT_PY_VERSION)" = "$(RT_CRATE_VERSION)" ] || { \
 	    echo "python/pyproject.toml is $(RT_PY_VERSION) and" \
 	        "rust/tcsxtce/Cargo.toml $(RT_CRATE_VERSION); make them" \
@@ -583,7 +536,7 @@ python-dist: $(PY_GEN) $(PYO3_GEN)
 	     { rmdir build 2>/dev/null || true; }) || exit 1; \
 	done
 	$(PYTHON) -m twine check --strict dist/*
-	sh tests/python_dist_check.sh dist
+	sh tests/python_dist_check.sh dist $(TCS_XTCE)
 
 # The distributions python-dist built, installed and tried on each Python
 # 3.10 to 3.14 in a clean container: see tests/python-versions-check.sh.
@@ -603,7 +556,7 @@ python-versions:
 EXTERNAL := tests/external/files
 
 .PHONY: samples-check
-samples-check: rust cpp model-dump parser-tools $(PY_GEN) $(NATIVE)
+samples-check: rust cpp $(TCS_XTCE)
 	@mkdir -p $(EXTERNAL)
 	@grep -v '^#' tests/external/sources.txt | \
 	while read -r name sha url; do \
@@ -614,10 +567,7 @@ samples-check: rust cpp model-dump parser-tools $(PY_GEN) $(NATIVE)
 	    $(CURL) -o $(EXTERNAL)/$$name.tmp "$$url" && \
 	        mv $(EXTERNAL)/$$name.tmp $(EXTERNAL)/$$name || exit 1; \
 	done
-	$(PYTHON) -I tests/samples_check.py
-	$(PYTHON) -I tests/model_check.py $(MODEL_DUMP) --external
-	$(PYTHON) -I tests/parser_check.py $(TCS_XTCE_RS) $(EMIT_RAW) \
-		--external $(PARSER_CHECK_FLAGS)
+	$(PYTHON) -I tests/samples_check.py $(TCS_XTCE)
 
 # Each example regenerates its code if needed, builds and runs it in Rust,
 # C, C++ and Python, and checks that the outputs match.
@@ -663,7 +613,7 @@ pyalign:
 	cd rust && $(CARGO) build --release -p tcs-xtce-format --bin pyalign
 
 .PHONY: fmt
-fmt: $(NATIVE) pyalign
+fmt: $(TCS_XTCE) pyalign
 	cd rust && $(CARGO) fmt
 	cd editor && $(CARGO) fmt
 	cd ccsds/rust && $(CARGO) fmt
@@ -675,10 +625,10 @@ fmt: $(NATIVE) pyalign
 	done
 	cd python && ../$(PYALIGN) $(PY_FILES)
 
-# It runs the compiler, through the extension module, to regenerate the
-# examples' code, as fmt does.
+# It runs the parser, tcs-xtce, to regenerate the examples' code, as fmt
+# does.
 .PHONY: fmt-check
-fmt-check: $(NATIVE) pyalign
+fmt-check: $(TCS_XTCE) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check
@@ -820,7 +770,7 @@ EXDIR   := $(DESTDIR)$(PREFIX)/share/examples/tcs-xtce
 # Where the Python packages go: the same directory for every Python 3, so
 # the path has no minor version in it to go stale when Python is upgraded.
 # Python does not search it unless told to, by PYTHONPATH or by the .pth
-# file HOOKS=1 installs; bin/tcs-xtce finds it itself.
+# file HOOKS=1 installs.
 PYDIR   ?= $(PREFIX)/lib/python3/site-packages
 # What install puts there besides the libraries and the Python. The
 # examples are their sources as git has them, without what building them
@@ -835,7 +785,7 @@ SHOTS   := $(wildcard docs/shots/*.png)
 # The editor is the one command built rather than copied; `make editor`
 # builds it.
 EDITOR_BIN := editor/target/release/tcs-xtcee
-COMMANDS := packaging/bin/tcs-xtce $(DIGEST_BIN) $(EDITOR_BIN)
+COMMANDS := $(RUST_BINS) $(EDITOR_BIN)
 # The headers go straight into include, each named with its library's
 # prefix, xtce- or ccsds-, so that none can be mistaken for another
 # library's. The generated one is named because it may not have been
@@ -1021,8 +971,9 @@ install-tcs-xtce: $(PY_GEN) $(CPP_GEN) $(INSTALLED_EDITOR) \
 	if [ "$(STRIP)" = 1 ]; then \
 	    strip --strip-unneeded $(LIBDIR)/$(SONAME); \
 	    strip --strip-debug $(LIBDIR)/libtcs-xtce.a; \
-	    strip --strip-unneeded $(BINDIR)/$(notdir $(EDITOR_BIN)); \
-	    strip --strip-unneeded $(BINDIR)/$(notdir $(DIGEST_BIN)); \
+	    for b in $(notdir $(COMMANDS)); do \
+	        strip --strip-unneeded $(BINDIR)/$$b || exit 1; \
+	    done; \
 	fi
 	install -d $(PCDIR)
 	sed -e 's|@PREFIX@|$(PREFIX)|' -e 's|@VERSION@|$(VERSION)|' \

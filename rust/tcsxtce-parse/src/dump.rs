@@ -1,6 +1,7 @@
-//! The resolved model as canonical text, as the Python compiler's
-//! `--dump-model` writes it, so that the two can be compared line for line
-//! while the compiler moves to Rust (see `docs/rust-migration-design.rst`).
+//! The resolved model as canonical text, as the parser's `--dump-model`
+//! writes it: the text the Python parser wrote, which the two were
+//! compared on, line for line, while the parser moved to Rust (see
+//! `docs/rust-migration-design.rst`).
 //!
 //! The text has one value to a line, indented two spaces for each level:
 //!

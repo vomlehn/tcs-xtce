@@ -26,19 +26,20 @@
 Name:		tcs-xtce
 Version:	%{tcs_version}
 Release:	%{tcs_release}%{?dist}
-Summary:	XTCE serialization libraries, packet compiler and editor
+Summary:	XTCE serialization libraries, packet parser and editor
 Group:		Development/Libraries
 License:	MIT OR Apache-2.0
 URL:		https://github.com/vomlehn/tcs-xtce
 %global tcs_maintainer David VomLehn <dvomlehn@gmail.com>
 Packager:	%{tcs_maintainer}
-# The compiler is Python, and the editor runs the
-# compiler, so unlike tcslog's this is a Requires. Any Python 3.10 or later
-# will do: the package's directory has no Python version in it. The
-# libraries the editor links with RPM finds for itself.
+# The parser is Rust, but the package holds the tcs_xtce Python package,
+# and the editor's tester runs the Python codecs the parser writes, so
+# unlike tcslog's this is a Requires. Any Python 3.10 or later will do:
+# the package's directory has no Python version in it. The libraries the
+# editor links with RPM finds for itself.
 Requires:	python3 >= 3.10
-# The packet runtime and digest the compiler's Python imports, and the
-# generated code runs on: the operational code, packaged apart.
+# The packet runtime and digest the generated code runs on: the
+# operational code, packaged apart.
 Requires:	tcsxtce = %{version}-%{release}
 # The editor opens its windows through libraries it loads when it runs,
 # which RPM cannot see that it needs: the keyboard, X11 or Wayland, EGL
@@ -59,7 +60,7 @@ Requires:	libdbus-1.so.3()(64bit)
 # The editor downloads OMG's schemas and specifications with curl, when
 # the person agrees, since OMG does not allow them to be packaged.
 Requires:	curl
-# What the .deb suggests: rustfmt, which the compiler runs the Rust it
+# What the .deb suggests: rustfmt, which the parser runs the Rust it
 # generates through, and pkgconf, which finds the C and C++ libraries
 # through /opt/tcs/lib/pkgconfig. Neither is needed to install it.
 Suggests:	rustfmt
@@ -71,7 +72,7 @@ documents, and compiles a mission's XTCE into typed telemetry and command
 structures with binary encoders and decoders, in Rust, C, C++ and Python,
 using managed, preallocated buffers.
 
-This package holds the software tools: the compiler (tcs-xtce),
+This package holds the software tools: the parser (tcs-xtce),
 xtce-digest, the graphical XTCE editor (tcs-xtcee), which keeps a document
 valid for its XTCE version and converts between versions 1.1, 1.2 and
 1.3, and the C/C++ XTCE library libtcs-xtce (shared and static) with its

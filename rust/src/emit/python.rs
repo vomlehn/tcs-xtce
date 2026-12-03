@@ -1,6 +1,6 @@
 //! The Python generator: writes a Python module of a mission's packet
-//! codecs, which run on `tcsxtce.packet`. Ported from
-//! `python/tcs_xtce/compiler/emit_python.py`, giving the same text.
+//! codecs, which run on `tcsxtce.packet`. Ported from the Python parser's
+//! `emit_python.py`, which it replaced, giving the same text.
 //!
 //! The text is written before it is wrapped: `emit::generate` lays it out.
 

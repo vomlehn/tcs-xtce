@@ -21,9 +21,8 @@ RST2HTML ?= rst2html
 XML     := dt.xtce pus.xtce rover.xtce
 GEN     := rust/src/rover.rs c/rover.h cxx/rover.h \
            python/rover.py
-GEN_SRC := $(wildcard $(TOP)/python/tcs_xtce/compiler/*.py \
-                     $(TOP)/python/tcs_xtce/__main__.py \
-                     $(TOP)/python/tcs_xtce/binding/*.py)
+# The parser, tcs-xtce, built by cargo: TCS_XTCE.
+include $(TOP)/rust/tcs-xtce.mk
 PKT_H   := $(TOP)/cpp/include/tcsxtce.h \
            $(TOP)/cpp/include/tcsxtce-digest.h
 # libtcsxtce, the packet runtime that the C and C++ programs link, which
@@ -32,8 +31,8 @@ RT_LIB  := $(TOP)/cpp/build/libtcsxtce.a
 RT_LIBS := $(RT_LIB) -lm -lpthread -ldl
 # The documents that others build on come first: the mission, and so the
 # generated files and the C prefix, are named for the last, Rover.
-TCS_XTCE := cd $(TOP)/python && \
-            $(PYTHON) -m tcs_xtce $(XML:%=../examples/split-mission/%)
+PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
+           $(XML:%=examples/split-mission/%)
 
 .PHONY: all
 all: run
@@ -42,13 +41,13 @@ all: run
 generate: $(GEN)
 
 # tcs-xtce reads the XTCE files and writes one language per run.
-$(GEN) &: $(XML) $(GEN_SRC)
+$(GEN) &: $(XML) $(TCS_XTCE)
 	@mkdir -p cxx
-	$(TCS_XTCE) ../examples/split-mission/rust/src/rover.rs \
+	$(PARSE) examples/split-mission/rust/src/rover.rs \
 		--lang rust
-	$(TCS_XTCE) ../examples/split-mission/c/rover.h --lang c
-	$(TCS_XTCE) ../examples/split-mission/cxx/rover.h --lang c++
-	$(TCS_XTCE) ../examples/split-mission/python/rover.py \
+	$(PARSE) examples/split-mission/c/rover.h --lang c
+	$(PARSE) examples/split-mission/cxx/rover.h --lang c++
+	$(PARSE) examples/split-mission/python/rover.py \
 		--lang python
 	@touch $(GEN)
 

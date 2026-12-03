@@ -10,8 +10,9 @@ which for each document checks that
    one, as 1.3; and since the binding leaves facets (patterns and ranges of
    values) to xmllint, a document that breaks only facets may be accepted;
 2. a document the binding accepts writes back to an equal document;
-3. the packet compiler, the size report and the three emitters never crash:
-   they either produce output or report an unsupported construct;
+3. the parser, tcs-xtce, never crashes: its size report and the code it
+   generates in each language are written, or it reports an unsupported
+   construct;
 4. the generated code compiles: the C header as C11 and as C++, the Rust
    module against the tcsxtce crate, and the Python module;
 5. the Rust, C, C++ and Python runtimes give it the same XTCE digest;
@@ -26,7 +27,8 @@ tests/external/expected.txt.  ``--update`` rewrites expected.txt instead.
 
 The documents are only parsed, never executed.
 
-Usage: python3 -I tests/samples_check.py [--update]
+Usage: python3 -I tests/samples_check.py TCS_XTCE [--update]
+       where TCS_XTCE is the parser, rust/target/release/tcs-xtce
 """
 
 from __future__ import annotations
@@ -46,11 +48,6 @@ EXTERNAL = TOP / "tests" / "external"
 sys.path[:0] = [str(TOP / "python")]
 
 import tcs_xtce  # noqa: E402
-from tcs_xtce.binding.__main__ import rustfmt  # noqa: E402
-from tcs_xtce.compiler import (  # noqa: E402
-    emit_c, emit_python, emit_rust, report)
-from tcs_xtce.compiler.compile import compile_documents  # noqa: E402
-from tcs_xtce.compiler.model import Unsupported  # noqa: E402
 from tcsxtce.digest import digest_file, digest_files  # noqa: E402
 
 XSD = TOP / "references" / "SpaceSystem.xsd"
@@ -58,6 +55,10 @@ CATALOG = TOP / "references" / "catalog.xml"
 NS13 = b"http://www.omg.org/spec/XTCE/20250214"
 OLD_NS = re.compile(rb"https?://www\.omg\.org/(space/xtce|spec/XTCE/\d{8})"
                     rb"(/SpaceSystem\.xsd)?")
+# The number of packets in a size report, from its summary.
+PACKETS = re.compile(r"^(?:None of the|\d+ of) (\d+) packets", re.M)
+# A construct the parser left out, in a size report.
+SKIPPED = "not analysed (unsupported): "
 # The digest tools of the other runtimes, which print one digest per file,
 # or with --set, the digest of the set.
 DIGEST_TOOLS = [TOP / "rust" / "target" / "release" / "examples"
@@ -133,7 +134,7 @@ def schema_verdict(path: Path) -> str:
 
 
 def run(cmd: list[str]) -> str:
-    """Runs a compiler.
+    """Runs a compiler of the generated code.
 
     Args:
         cmd: The command and its arguments.
@@ -188,45 +189,83 @@ def runtime_externs() -> tuple[str, ...]:
     return tuple(args)
 
 
-def build(mission, stem: str, out: Path) -> list[str]:
+class Unsupported(Exception):
+    """What the parser says when it can't compile a mission."""
+
+
+def parse(tcs_xtce_cmd: list[str], args: list[str]) -> str:
+    """Runs the parser, tcs-xtce.
+
+    Args:
+        tcs_xtce_cmd: The parser and the arguments every run takes: the
+                      documents and the options.
+        args:         What this run adds: the file to write and what to
+                      write.
+
+    Returns:
+        What it wrote to standard output.
+
+    Raises:
+        Unsupported: It failed; what it said is the exception's message,
+                     without the program's name.
+    """
+    r = subprocess.run(tcs_xtce_cmd + args, capture_output=True, text=True)
+    if r.returncode != 0:
+        lines = [x for x in r.stderr.splitlines()
+                 if not x.startswith("tcs-xtce: warning: ")]
+        raise Unsupported(lines[-1].removeprefix("tcs-xtce: ") if lines
+                          else f"exit {r.returncode}")
+    return r.stdout
+
+
+def build(tcs_xtce_cmd: list[str], stem: str, out: Path) -> list[str]:
     """Generates code in every language and compiles it: the C header as
     C11 and as C++20, the Rust module against the tcsxtce crate, and the
     Python module.
 
     Args:
-        mission: The compiled mission.
-        stem:    The generated files' and modules' base name.
-        out:     The directory to write the generated files in.
+        tcs_xtce_cmd: The parser and the arguments every run takes: the
+                      documents and the options.
+        stem:         The generated files' and modules' base name.
+        out:          The directory to write the generated files in.
 
     Returns:
         A line for each failure; empty if everything compiles.
     """
     bad = []
-    header = out / f"{stem}.h"
-    header.write_text(emit_c.emit(mission, stem))
-    for lang, compiler in (("c", "cc"), ("c++", "c++")):
-        std = "-std=c11" if lang == "c" else "-std=c++20"
-        cmd = [os.environ.get("CC" if lang == "c" else "CXX", compiler), std,
-               "-Wall", "-Wextra", "-Werror"]
-        cmd += [f"-I{TOP / 'cpp' / 'include'}", "-fsyntax-only", "-x", lang,
-                str(header)]
+    files = {}
+    for lang, ext in (("c", "h"), ("rust", "rs"), ("python", "py")):
+        files[lang] = out / f"{stem}.{ext}"
+        try:
+            parse(tcs_xtce_cmd,
+                  [str(files[lang]), "--lang", lang, "--source-name", stem])
+        except Unsupported as e:
+            bad.append(f"{lang} not generated: {e}")
+            files[lang] = None
+    if files["c"]:
+        for lang, compiler in (("c", "cc"), ("c++", "c++")):
+            std = "-std=c11" if lang == "c" else "-std=c++20"
+            cmd = [os.environ.get("CC" if lang == "c" else "CXX", compiler),
+                   std, "-Wall", "-Wextra", "-Werror"]
+            cmd += [f"-I{TOP / 'cpp' / 'include'}", "-fsyntax-only", "-x", lang,
+                    str(files["c"])]
+            err = run(cmd)
+            if err:
+                bad.append(f"C header as {lang}: {err}")
+    if files["rust"]:
+        cmd = ["rustc", "--edition", "2021", "--crate-type", "lib",
+               "--crate-name", "sample", "-D", "warnings"]
+        cmd += list(runtime_externs())
+        cmd += ["--emit", "metadata", "-o", str(out / f"lib{stem}.rmeta"),
+                str(files["rust"])]
         err = run(cmd)
         if err:
-            bad.append(f"C header as {lang}: {err}")
-    module = out / f"{stem}.rs"
-    module.write_text(rustfmt(emit_rust.emit(mission, stem)))
-    cmd = ["rustc", "--edition", "2021", "--crate-type", "lib", "--crate-name",
-           "sample", "-D", "warnings"]
-    cmd += list(runtime_externs())
-    cmd += ["--emit", "metadata", "-o", str(out / f"lib{stem}.rmeta"),
-            str(module)]
-    err = run(cmd)
-    if err:
-        bad.append(f"Rust module: {err}")
-    try:
-        compile(emit_python.emit(mission, stem), f"{stem}.py", "exec")
-    except SyntaxError as e:
-        bad.append(f"Python module: {e}")
+            bad.append(f"Rust module: {err}")
+    if files["python"]:
+        try:
+            compile(files["python"].read_text(), f"{stem}.py", "exec")
+        except SyntaxError as e:
+            bad.append(f"Python module: {e}")
     return bad
 
 
@@ -295,64 +334,76 @@ def dialect(paths: list[Path]) -> str | None:
     return "yamcs" if yamcs == {True} else None
 
 
-def compiled(roots: list, stem: str, out: Path,
+def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str, out: Path,
              dialect: str | None) -> list[str]:
     """The summary lines of compiling documents together and building the
     code generated from them.
 
     Args:
-        roots:   The documents' root SpaceSystems.
-        stem:    The generated files' base name.
-        out:     The directory to write the generated files in.
-        dialect: The XTCE dialect to compile in, or None for standard XTCE.
+        tcs_xtce_bin: The parser.
+        paths:        The documents.
+        stem:         The generated files' base name.
+        out:          The directory to write the generated files in.
+        dialect:      The XTCE dialect to compile in, or None for standard
+                      XTCE.
 
     Returns:
         The packet and unsupported counts, then each unsupported construct
         and each build failure; or only that it wasn't compiled.
     """
+    cmd = [tcs_xtce_bin] + [str(p) for p in paths] + ["--skip-unsupported"]
+    if dialect:
+        cmd += ["--dialect", dialect]
     try:
-        mission = compile_documents(roots, skip_unsupported=True,
-                                    dialect=dialect)
-        report.report(mission)
+        text = parse(cmd, ["-", "--size-report"])
     except Unsupported as e:
-        return [f"not compiled: {e}"]
-    n = len(mission.nodes)
-    lines = [f"{n} {'packet' if n == 1 else 'packets'}, {len(mission.skipped)} "
-             "not supported"]
-    lines += [f"  unsupported: {m}" for m in mission.skipped]
-    if mission.nodes:
-        lines += [f"  FAILED: {x}" for x in build(mission, stem, out)]
+        # The parser names the one document it read; the summary is
+        # already the document's.
+        msg = str(e)
+        if len(paths) == 1:
+            msg = msg.removeprefix(f"{paths[0]}: ")
+        return [f"not compiled: {msg}"]
+    n = int(PACKETS.findall(text)[-1])
+    skipped = [x.removeprefix(SKIPPED) for x in text.splitlines()
+               if x.startswith(SKIPPED)]
+    lines = [f"{n} {'packet' if n == 1 else 'packets'}, {len(skipped)} not "
+             "supported"]
+    lines += [f"  unsupported: {m}" for m in skipped]
+    if n:
+        lines += [f"  FAILED: {x}" for x in build(cmd, stem, out)]
     return lines
 
 
-def check_mission(paths: list[Path], stem: str, out: Path) -> list[str]:
+def check_mission(tcs_xtce_bin: str, paths: list[Path], stem: str,
+                  out: Path) -> list[str]:
     """The summary lines of one mission split across several documents.
 
     Args:
-        paths: The mission's documents.
-        stem:  The generated files' base name.
-        out:   The directory to write the generated files in.
+        tcs_xtce_bin: The parser.
+        paths:        The mission's documents.
+        stem:         The generated files' base name.
+        out:          The directory to write the generated files in.
 
     Returns:
         The lines compiled() gives, or that the binding rejects a document.
     """
-    roots = []
     for p in paths:
         try:
-            roots.append(tcs_xtce.Document.from_file(str(p)).root)
+            tcs_xtce.Document.from_file(str(p))
         except tcs_xtce.XtceError:
             return [f"not compiled: the binding rejects {p.name}"]
-    return compiled(roots, stem, out, dialect(paths))
+    return compiled(tcs_xtce_bin, paths, stem, out, dialect(paths))
 
 
-def check(path: Path, out: Path) -> list[str]:
+def check(tcs_xtce_bin: str, path: Path, out: Path) -> list[str]:
     """The summary lines of one document: its schema verdict, whether the
     binding loads it and agrees, whether it writes back to an equal
     document, and the lines compiled() gives.
 
     Args:
-        path: The document.
-        out:  The directory to write the generated files in.
+        tcs_xtce_bin: The parser.
+        path:         The document.
+        out:          The directory to write the generated files in.
 
     Returns:
         The lines, the first the schema verdict and the binding's.
@@ -372,7 +423,7 @@ def check(path: Path, out: Path) -> list[str]:
     if tcs_xtce.Document.from_bytes(doc.to_bytes()).root != doc.root:
         lines.append("ROUND TRIP DIFFERS")
     stem = re.sub(r"\W", "_", path.stem).lower()
-    return lines + compiled([doc.root], stem, out, dialect([path]))
+    return lines + compiled(tcs_xtce_bin, [path], stem, out, dialect([path]))
 
 
 def main() -> int:
@@ -380,11 +431,16 @@ def main() -> int:
     expected.txt, or with --update, rewrites it.
 
     Returns:
-        The exit status: 0 if the summaries match and flag nothing, else 1,
-        also when a tool is missing or a document's SHA-256 is wrong.
+        The exit status: 0 if the summaries match and flag nothing, 2 for
+        bad arguments, else 1, also when a tool is missing or a document's
+        SHA-256 is wrong.
     """
-    update = sys.argv[1:] == ["--update"]
-    for need in DIGEST_TOOLS:
+    if len(sys.argv) not in (2, 3) or sys.argv[2:] not in ([], ["--update"]):
+        print("usage: samples_check.py TCS_XTCE [--update]", file=sys.stderr)
+        return 2
+    tcs_xtce_bin = sys.argv[1]
+    update = sys.argv[2:] == ["--update"]
+    for need in [Path(tcs_xtce_bin)] + DIGEST_TOOLS:
         if not need.exists():
             print(f"samples_check: {need} is missing; run make rust cpp",
                   file=sys.stderr)
@@ -400,7 +456,7 @@ def main() -> int:
                       "sources.txt", file=sys.stderr)
                 return 1
             try:
-                lines = check(path, Path(tmp))
+                lines = check(tcs_xtce_bin, path, Path(tmp))
             except Exception as e:  # a crash is a finding, so keep going
                 lines = [f"CRASH {type(e).__name__}: {e}"]
             out_lines.append(f"{name}: {lines[0]}")
@@ -409,8 +465,9 @@ def main() -> int:
         for name, docs in missions():
             paths = [files / d for d in docs]
             try:
-                lines = check_mission(
-                    paths, "mission_" + re.sub(r"\W", "_", name), Path(tmp))
+                lines = check_mission(tcs_xtce_bin, paths,
+                                      "mission_" + re.sub(r"\W", "_", name),
+                                      Path(tmp))
             except Exception as e:  # a crash is a finding, so keep going
                 lines = [f"CRASH {type(e).__name__}: {e}"]
             out_lines.append(f"mission {name} ({len(docs)} documents): "

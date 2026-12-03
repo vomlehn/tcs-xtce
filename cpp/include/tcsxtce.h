@@ -2,7 +2,7 @@
  * macros that the packet codecs tcs-xtce generates from a mission's XTCE
  * document call, and that programs using them may call too.
  *
- * tcs-xtce (python/tcs_xtce/compiler) turns the containers and
+ * tcs-xtce, the parser, turns the containers and
  * meta-commands of a mission database into C structs and functions.  The
  * generated code reads packets with an xtce_pk_reader and writes them with
  * an xtce_pk_writer into a buffer the caller owns; this header declares

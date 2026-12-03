@@ -1,6 +1,7 @@
-//! The `tcs-xtce` command line: ported from `python/tcs_xtce/__main__.py`,
-//! with the same options, messages, warnings, exit statuses and rules for
-//! writing files. [`HELP`] says what it does.
+//! The `tcs-xtce` command line: the parser's options, messages, warnings,
+//! exit statuses and rules for writing files, in the form of the Python
+//! command it replaced, whose argparse set them. [`HELP`] says what it
+//! does.
 //!
 //! This is the command line only: it reads the documents with
 //! `tcsxtce-parse`, and the work is the generators' ([`crate::emit`]), the
@@ -21,8 +22,7 @@ use tcsxtce_parse::{dump, pyfmt, stages, Document};
 use crate::emit::{generate, LANGS};
 use crate::report::report;
 
-/// The usage line of every usage error, as Python's argparse writes it at
-/// 80 columns.
+/// The usage line of every usage error, in argparse's form at 80 columns.
 pub const USAGE: &str = "\
 usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
                 [--skip-unsupported] [--dialect {yamcs}]
@@ -33,7 +33,7 @@ usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
                 INPUT... OUTPUT [INPUT... OUTPUT ...]
 ";
 
-/// What `--help` prints, as Python's argparse writes it at 80 columns.
+/// What `--help` prints, in argparse's form at 80 columns.
 pub const HELP: &str = "\
 usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
                 [--skip-unsupported] [--dialect {yamcs}]
@@ -43,8 +43,7 @@ usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
                 [--fatal-warnings] [--source-name SOURCE_NAME]
                 INPUT... OUTPUT [INPUT... OUTPUT ...]
 
-Command line: ``python3 -m tcs_xtce INPUT... OUTPUT --lang
-{c,c++,rust,python}``.
+Command line: ``tcs-xtce INPUT... OUTPUT --lang {c,c++,rust,python}``.
 
 Reads the mission's XTCE documents INPUT... and writes their packet codecs
 to OUTPUT in one language; OUTPUT ``-`` is standard output.  ``c`` and
@@ -74,21 +73,18 @@ A loop in the document -- a type, container or meta-command that inherits
 from or includes itself, or streams that feed one another -- is always an
 error, which ``--skip-unsupported`` does not skip.
 
-``python3 -m tcs_xtce INPUT... [OUTPUT] --size-report`` instead reports, for
-each packet, the bits every field uses on the wire and the bits the document
-says it needs.  OUTPUT may be left out when there is only one INPUT, and the
+``tcs-xtce INPUT... [OUTPUT] --size-report`` instead reports, for each
+packet, the bits every field uses on the wire and the bits the document says
+it needs.  OUTPUT may be left out when there is only one INPUT, and the
 report goes to standard output.
 
-``python3 -m tcs_xtce INPUT... [OUTPUT] --dump-model`` instead writes the
-resolved model the code would be generated from, as the canonical text
-:mod:`tcs_xtce.compiler.dump` describes, for comparing the Python compiler
-with the Rust one.  OUTPUT may be left out, as for ``--size-report``.
-``--dump-types`` writes each parameter and argument type alone instead,
-resolved whether or not the rest of the mission compiles: the first stage
-the two compilers are compared on; ``--dump-containers`` writes each
-telemetry container as it is compiled alone, the second; and
-``--dump-commands`` each meta-command and message, compiled after the
-containers, the third.
+``tcs-xtce INPUT... [OUTPUT] --dump-model`` instead writes the resolved model
+the code would be generated from, as canonical text.  OUTPUT may be left out,
+as for ``--size-report``.  ``--dump-types`` writes each parameter and
+argument type alone instead, resolved whether or not the rest of the mission
+compiles; ``--dump-containers`` writes each telemetry container as it is
+compiled alone; and ``--dump-commands`` each meta-command and message,
+compiled after the containers.
 
 positional arguments:
   INPUT... OUTPUT       the mission's XTCE documents, then the file to write
@@ -116,7 +112,7 @@ options:
   --size-report         instead of code, report the bits each packet field
                         uses and the bits the document says it needs
   --dump-model          instead of code, write the resolved model as canonical
-                        text, for comparing compilers
+                        text
   --dump-types          instead of code, write each parameter and argument
                         type, resolved alone, as canonical text
   --dump-containers     instead of code, write each telemetry container,

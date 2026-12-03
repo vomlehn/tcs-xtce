@@ -1,6 +1,6 @@
 //! The Rust generator: writes a Rust module of a mission's packet codecs,
-//! which run on `tcsxtce::packet`. Ported from
-//! `python/tcs_xtce/compiler/emit_rust.py`, giving the same text.
+//! which run on `tcsxtce::packet`. Ported from the Python parser's
+//! `emit_rust.py`, which it replaced, giving the same text.
 //!
 //! The text is written before rustfmt: the command line formats it.
 

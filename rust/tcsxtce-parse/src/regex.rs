@@ -1,6 +1,6 @@
 //! A string alarm's `matchPattern`, compiled into a deterministic
 //! automaton over UTF-8 bytes ([`Dfa`]) that the runtimes walk byte by
-//! byte, as the Python compiler's `regex.py` does. A string matches when
+//! byte, as the Python parser's `regex.py` did. A string matches when
 //! the whole of it matches.
 //!
 //! Patterns are parsed by `regex-syntax`: literals, `.`, classes (`[a-z]`,
@@ -9,7 +9,7 @@
 //! strings), `^` at the start and `$` at the end, and `(?i)` at the start,
 //! which folds ASCII letters. Anything else is unsupported. The automaton
 //! is minimal and its states are numbered in the order they are first
-//! reached, so it is the one the Python compiler makes for the same
+//! reached, so it is the one the Python parser made for the same
 //! language.
 
 use std::collections::{BTreeSet, HashMap};

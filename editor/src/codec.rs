@@ -1,20 +1,22 @@
-//! What the `tcs-xtce` compiler makes of a mission, asked from the editor.
+//! What the `tcs-xtce` parser makes of a mission, asked from the editor.
 //!
-//! The packet codecs are the compiler's: it decides each field's size and
+//! The packet codecs are the parser's: it decides each field's size and
 //! place, what it supports and what it refuses.  So the editor asks it,
 //! rather than working any of that out again, which would be a second
-//! statement of the same rules to keep in step with the first.  Three
-//! things are asked:
+//! statement of the same rules to keep in step with the first.  It runs
+//! the parser's command line, [`tcs_xtce::cli::run`], in this process, as
+//! the `tcs-xtce` command would run it.  Three things are asked:
 //!
 //! * whether the mission compiles at all ([`compile`]), which the editor
 //!   reports beside the schema's problems;
 //! * the size report ([`size_report`]), each packet's fields with the bits
 //!   each takes, which the editor draws as the packet's layout;
-//! * encoding and decoding ([`Tester`]): the compiler writes the mission's
-//!   Python codecs, and a small program run with them encodes values the
-//!   person gives, or decodes bytes the person pastes.
+//! * encoding and decoding ([`Tester`]): the parser writes the mission's
+//!   Python codecs, and a small program, run by Python with them and the
+//!   `tcsxtce` packet runtime, encodes values the person gives, or decodes
+//!   bytes the person pastes.
 //!
-//! The compiler reads XTCE 1.3, so a mission in an older version is
+//! The parser reads XTCE 1.3, so a mission in an older version is
 //! converted to 1.3 in memory first; nothing is written to its files.
 
 use std::path::{Path, PathBuf};
@@ -80,15 +82,16 @@ except Exception as e:
     print(json.dumps({"error": f"{type(e).__name__}: {e}"}))
 "#;
 
-/// Where the `tcs_xtce` Python package is found.
+/// Where the `tcsxtce` Python package, the packet runtime the generated
+/// Python codecs run on, is found.
 ///
 /// # Returns
 ///
 /// The directory to put on `PYTHONPATH`, or `None` to rely on the
 /// package being on Python's own path.  `TCS_XTCE_PYTHONPATH` says
 /// where, if set; otherwise an installed editor uses the package installed
-/// with it, and a build in a checkout the checkout's own, if it has been
-/// generated.
+/// with it, and a build in a checkout the checkout's own, if its extension
+/// module has been built.
 fn python_path() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("TCS_XTCE_PYTHONPATH") {
         return Some(PathBuf::from(p));
@@ -97,10 +100,12 @@ fn python_path() -> Option<PathBuf> {
         return Some(p);
     }
     let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../python");
-    here.join("tcs_xtce/generated.py").exists().then_some(here)
+    here.join("tcsxtce/_native.abi3.so")
+        .exists()
+        .then_some(here)
 }
 
-/// Makes a command running Python with the `tcs_xtce` package on its
+/// Makes a command running Python with the `tcsxtce` package on its
 /// path.  `-P` and `-s` keep the working directory and the user's own
 /// packages off the path, so that only the package meant is imported;
 /// `-I` would do that too, but would also ignore `PYTHONPATH`.
@@ -117,7 +122,7 @@ fn python() -> Command {
     c
 }
 
-/// A mission written out where the compiler can read it.
+/// A mission written out where the parser can read it.
 #[derive(Debug)]
 pub struct Written {
     /// The directory the documents are written in, removed when this is
@@ -127,7 +132,7 @@ pub struct Written {
     pub files: Vec<PathBuf>,
 }
 
-/// Writes a mission's documents, in XTCE 1.3, for the compiler.
+/// Writes a mission's documents, in XTCE 1.3, for the parser.
 ///
 /// # Arguments
 ///
@@ -174,11 +179,11 @@ pub fn write(docs: &[(&str, &Document)]) -> Result<Written, String> {
     Ok(Written { dir, files })
 }
 
-/// Runs the compiler.
+/// Runs the parser's command line.
 ///
 /// # Arguments
 ///
-/// * `args` - Its arguments.
+/// * `args` - Its arguments, without the program's name.
 ///
 /// # Returns
 ///
@@ -186,28 +191,18 @@ pub fn write(docs: &[(&str, &Document)]) -> Result<Written, String> {
 ///
 /// # Errors
 ///
-/// What it wrote to standard error, or why it could not be run.
-fn run(args: &[&str]) -> Result<String, String> {
-    let out = python()
-        .args(["-m", "tcs_xtce"])
-        .args(args)
-        .output()
-        .map_err(|e| {
-            format!(
-                "python3 could not be run to ask the tcs-xtce compiler: {e}"
-            )
-        })?;
-    if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).to_string())
+/// What it wrote to standard error, if it failed.
+fn run(args: &[String]) -> Result<String, String> {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let status = tcs_xtce::cli::run(args, &mut out, &mut err);
+    if status == 0 {
+        Ok(String::from_utf8_lossy(&out).to_string())
     } else {
-        let err = String::from_utf8_lossy(&out.stderr);
-        // The last lines say why; the rest is a traceback.
-        let tail: Vec<&str> = err.lines().rev().take(3).collect();
-        Err(tail.into_iter().rev().collect::<Vec<_>>().join("\n"))
+        Err(String::from_utf8_lossy(&err).trim_end().to_string())
     }
 }
 
-/// Asks the compiler whether a mission compiles.
+/// Asks the parser whether a mission compiles.
 ///
 /// # Arguments
 ///
@@ -215,17 +210,15 @@ fn run(args: &[&str]) -> Result<String, String> {
 ///
 /// # Errors
 ///
-/// What the compiler says is wrong.
+/// What the parser says is wrong.
 pub fn compile(m: &Written) -> Result<(), String> {
     let mut args: Vec<String> =
         m.files.iter().map(|f| f.display().to_string()).collect();
-    args.push(m.dir.path().join("check.py").display().to_string());
-    args.extend(["--lang".into(), "python".into()]);
-    let a: Vec<&str> = args.iter().map(String::as_str).collect();
-    run(&a).map(|_| ())
+    args.extend(["-".into(), "--lang".into(), "python".into()]);
+    run(&args).map(|_| ())
 }
 
-/// Asks the compiler for a mission's size report.
+/// Asks the parser for a mission's size report.
 ///
 /// # Arguments
 ///
@@ -233,17 +226,16 @@ pub fn compile(m: &Written) -> Result<(), String> {
 ///
 /// # Returns
 ///
-/// The report, as the compiler writes it.
+/// The report, as the parser writes it.
 ///
 /// # Errors
 ///
-/// What the compiler says is wrong.
+/// What the parser says is wrong.
 pub fn size_report(m: &Written) -> Result<String, String> {
     let mut args: Vec<String> =
         m.files.iter().map(|f| f.display().to_string()).collect();
     args.extend(["-".into(), "--size-report".into()]);
-    let a: Vec<&str> = args.iter().map(String::as_str).collect();
-    run(&a)
+    run(&args)
 }
 
 /// One field of a packet, as the size report gives it.
@@ -336,7 +328,7 @@ pub fn layouts(report: &str) -> Vec<Layout> {
 /// The codecs of a mission, generated in Python, to encode and decode with.
 #[derive(Debug)]
 pub struct Tester {
-    /// The mission as written for the compiler, which holds the codecs too.
+    /// The mission as written for the parser, which holds the codecs too.
     m: Written,
 }
 
@@ -353,14 +345,13 @@ impl Tester {
     ///
     /// # Errors
     ///
-    /// What the compiler says is wrong.
+    /// What the parser says is wrong.
     pub fn new(m: Written) -> Result<Tester, String> {
         let mut args: Vec<String> =
             m.files.iter().map(|f| f.display().to_string()).collect();
         args.push(m.dir.path().join("mission_codecs.py").display().to_string());
         args.extend(["--lang".into(), "python".into()]);
-        let a: Vec<&str> = args.iter().map(String::as_str).collect();
-        run(&a)?;
+        run(&args)?;
         Ok(Tester { m })
     }
 
@@ -515,17 +506,17 @@ mod tests {
     }
 
     #[test]
-    fn asks_the_compiler() {
-        if python_path().is_none() {
-            eprintln!("tcs_xtce's Python binding is not generated; skipped");
-            return;
-        }
+    fn asks_the_parser() {
         let d = shipped("examples/housekeeping/housekeeping.xtce");
         let m = write(&[("housekeeping.xtce", &d)]).unwrap();
         compile(&m).unwrap();
         let r = size_report(&m).unwrap();
         let l = layouts(&r);
         assert_eq!(l[0].fields.len(), 5, "{r}");
+        if python_path().is_none() {
+            eprintln!("tcsxtce's extension module is not built; skipped");
+            return;
+        }
         let t = Tester::new(m).unwrap();
         assert!(t.list().unwrap().contains("/Housekeeping/Status"));
         let hex = t

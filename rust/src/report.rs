@@ -1,6 +1,6 @@
 //! The size report: the bits each packet field uses on the wire, and the
-//! bits it needs. Ported from `python/tcs_xtce/compiler/report.py`, giving
-//! the same text.
+//! bits it needs. Ported from the Python parser's `report.py`, which it
+//! replaced, giving the same text.
 //!
 //! The report reads only the mission's XTCE document. A field's need comes
 //! from what the document says about its values:

@@ -1,6 +1,6 @@
 //! The C and C++ generator: writes a header of a mission's packet codecs
-//! that compiles both as C11 and as C++. Ported from
-//! `python/tcs_xtce/compiler/emit_c.py`, giving the same text.
+//! that compiles both as C11 and as C++. Ported from the Python parser's
+//! `emit_c.py`, which it replaced, giving the same text.
 //!
 //! The header uses only `tcsxtce.h`, which is itself plain C. C has
 //! no namespaces, so every name the header defines starts with a prefix

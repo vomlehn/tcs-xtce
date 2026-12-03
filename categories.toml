@@ -21,7 +21,7 @@ operational = [
 	"ccsds",
 ]
 
-# The XML binding, the compiler and the XTCE editor, in every language.
+# The XML binding, the parser and the XTCE editor, in every language.
 software-tools = [
 	"rust",
 	"python",

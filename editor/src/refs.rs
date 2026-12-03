@@ -4,21 +4,23 @@
 //! containers, commands -- and refers to them by name from elsewhere, in
 //! the same document or in another document of the mission.  A mission
 //! split over several documents is read as Yamcs and the `tcs-xtce`
-//! compiler read it: each document's root SpaceSystem sits at the top of
+//! parser read it: each document's root SpaceSystem sits at the top of
 //! one tree, so `/PUS/pus-tm` names a container in the document whose root
 //! is `PUS`.
 //!
-//! How a reference finds what it names is the compiler's rule, `resolve` in
-//! `python/tcs_xtce/compiler/compile.py`, followed here exactly so that the
-//! editor and the compiler agree about what a document means: an absolute
-//! path from a root, a relative path with `.` and `..`, or a name looked up
-//! in the reference's SpaceSystem and then in each one enclosing it.
+//! How a reference finds what it names is the parser's rule,
+//! [`tcsxtce_parse::compile::candidates`], which the editor uses so that
+//! it and the parser agree about what a document means: an absolute path
+//! from a root, a relative path with `.` and `..`, or a name looked up in
+//! the reference's SpaceSystem and then in each one enclosing it.
 //!
 //! The schema cannot say whether a reference names anything, so one that
 //! names nothing is a warning, not an error: a mission's documents may be
 //! opened one at a time.
 
 use std::collections::HashMap;
+
+use tcsxtce_parse::compile::candidates;
 
 use crate::tree::{Document, Element, Id};
 use crate::validate::{Problem, Severity};
@@ -159,15 +161,14 @@ pub struct Index {
     /// The references, in document order.
     pub refs: Vec<Ref>,
     /// The names of every aggregate member, which a size inside a type
-    /// may name, as the compiler resolves it against the values decoded
+    /// may name, as the parser resolves it against the values decoded
     /// before it.
     members: std::collections::HashSet<String>,
 }
 
-/// The name the compiler takes, in the Yamcs dialect, for a size the
-/// schema asks for and a leading size replaces: `YAMCS_IGNORE` in
-/// `python/tcs_xtce/compiler/compile.py`.  It names nothing.
-pub const YAMCS_IGNORE: &str = "_yamcs_ignore";
+/// The name the parser takes, in the Yamcs dialect, for a size the
+/// schema asks for and a leading size replaces.  It names nothing.
+pub use tcsxtce_parse::compile::YAMCS_IGNORE;
 
 impl Index {
     /// Indexes a mission's documents.
@@ -235,7 +236,7 @@ impl Index {
         key: Vec<String>,
     ) {
         let i = self.defs.len();
-        // The first definition of a key wins, as the compiler's tables
+        // The first definition of a key wins, as the parser's tables
         // keep the first; a second is reported by `problems`.
         self.by_key.entry((kind, key.clone())).or_insert(i);
         self.defs.push(Def {
@@ -324,7 +325,7 @@ impl Index {
         }
     }
 
-    /// Finds what a reference names, by the compiler's rule.
+    /// Finds what a reference names, by the parser's rule.
     ///
     /// # Arguments
     ///
@@ -342,48 +343,9 @@ impl Index {
         kind: Kind,
     ) -> Option<usize> {
         let text = base_of(text.trim(), kind);
-        let parts: Vec<&str> = text.split('/').collect();
-        let look = |key: Vec<String>| self.by_key.get(&(kind, key)).copied();
-        if text.starts_with('/') {
-            let key: Vec<String> = parts[1..]
-                .iter()
-                .filter(|p| !p.is_empty())
-                .map(|p| p.to_string())
-                .collect();
-            return look(key);
-        }
-        if parts.len() == 1 {
-            for i in (1..=space.len()).rev() {
-                let mut key = space[..i].to_vec();
-                key.push(text.to_string());
-                if let Some(d) = look(key) {
-                    return Some(d);
-                }
-            }
-            return None;
-        }
-        let starts: Vec<&[String]> = if parts[0] == "." || parts[0] == ".." {
-            vec![space]
-        } else {
-            (0..=space.len()).rev().map(|i| &space[..i]).collect()
-        };
-        for start in starts {
-            let mut base: Vec<String> = start.to_vec();
-            for p in &parts[..parts.len() - 1] {
-                match *p {
-                    ".." => {
-                        base.pop();
-                    }
-                    "" | "." => {}
-                    other => base.push(other.to_string()),
-                }
-            }
-            base.push(parts[parts.len() - 1].to_string());
-            if let Some(d) = look(base) {
-                return Some(d);
-            }
-        }
-        None
+        candidates(text, space)
+            .into_iter()
+            .find_map(|key| self.by_key.get(&(kind, key)).copied())
     }
 
     /// The references that name a definition.
@@ -531,7 +493,7 @@ mod tests {
     }
 
     #[test]
-    fn resolves_as_the_compiler_does() {
+    fn resolves_as_the_parser_does() {
         let (_, ix) = index(&[
             "<SpaceSystem name=\"dt\"><TelemetryMetaData><ParameterTypeSet>\
              <IntegerParameterType name=\"u16\"/></ParameterTypeSet>\
@@ -587,8 +549,8 @@ mod tests {
     }
 
     #[test]
-    fn resolves_every_reference_the_compiler_does() {
-        // The compiler builds these, so every reference in them names
+    fn resolves_every_reference_the_parser_does() {
+        // The parser builds these, so every reference in them names
         // something; the order is the one the example's Makefile gives.
         for set in [
             &[

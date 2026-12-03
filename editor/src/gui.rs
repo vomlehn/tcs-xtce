@@ -3392,7 +3392,7 @@ fn apply_source(app: &Shared, key: u64, text: SharedString) {
     refresh_all(app);
 }
 
-/// The mission's documents, written for the compiler.
+/// The mission's documents, written for the parser.
 ///
 /// # Arguments
 ///
@@ -3417,7 +3417,7 @@ fn mission(a: &App) -> Result<codec::Written, String> {
     codec::write(&refs)
 }
 
-/// Shows each packet's layout, as the compiler lays it out.
+/// Shows each packet's layout, as the parser lays it out.
 ///
 /// # Arguments
 ///
@@ -3455,7 +3455,7 @@ fn show_layout(app: &Shared, key: u64) {
                 .collect();
             let w = LayoutWindow::new().expect("the window can be made");
             w.set_note(
-                "Each field at its place, as the tcs-xtce compiler lays the \
+                "Each field at its place, as the tcs-xtce parser lays the \
                  packet out.  A field there only when a condition holds is \
                  drawn where it goes when it is there."
                     .into(),
