@@ -38,6 +38,7 @@ Its executables are all Rust executables. Its libraries for C, C++ and
 Python have the full functionality of its Rust libraries, because they
 are simply front ends to them: each language gets everything the Rust
 library does, with nothing of its own to write, test or keep in step.
-Where tcs-xtce does not yet work this way (its XML binding's generator
-is still Python, and its C++ XML binding its own), it is moving to it;
-`tcs-xtce in Rust <rust-migration-design.html>`__ says how.
+C and C++ have two such libraries, declared by one header, ``tcsxtce.h``:
+``libtcsxtce``, the packet runtime, and ``libtcsxtce-parse``, which reads
+XTCE, computes digests and is the run-time codec. `tcs-xtce in Rust
+<rust-migration-design.html>`__ says how tcs-xtce came to work this way.

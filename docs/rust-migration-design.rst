@@ -99,7 +99,9 @@ The Rust workspace in ``rust/`` grows from two crates to seven:
     ``libtcsxtce.a``: operational code, what flies in C flight software.
 ``tcs-xtce-c``
     New: the C interface to ``tcs-xtce``, built as ``libtcs-xtce.a`` and
-    ``libtcs-xtce.so``, which the C++ classes are built on.
+    ``libtcs-xtce.so``, which the C++ classes are built on. As built, it
+    is ``tcsxtce-parse-c``, ``libtcsxtce-parse``, and there are no C++
+    classes: see `The C/C++ XML binding`_.
 
 Each depends only on those above it, except that the two C interfaces
 depend only on the crate each one wraps. ``tcs-xtce-model`` is the piece
@@ -189,6 +191,13 @@ the two compared. A Python piece is removed only at the end.
 8. **The C/C++ XML binding.** ``tcs-xtce-c`` gives the functions of
    ``tcs-xtce.h``, and the C++ classes are rebuilt on them. The
    round-trip tests and ``c_api_test`` must pass unchanged.
+
+   Done otherwise: the C++ binding was replaced rather than rebuilt.
+   ``rust/tcsxtce-parse-c`` builds ``libtcsxtce-parse``, which reads XTCE
+   into C structs generated from the schema, or by typed callbacks, and
+   gives C the digest and the run-time codec; ``tcsxtce.h`` declares it
+   beside ``libtcsxtce``. The round-trip tests and ``c_api_test`` were
+   ported to it (see `The C/C++ XML binding`_).
 9. **Retire the old code.** Remove the Python compiler, emitters,
    binding generator, runtime and binding, the C definitions in the
    runtime's headers, the C++ in ``cpp/src/``, and the comparisons that
@@ -208,10 +217,15 @@ the two compared. A Python piece is removed only at the end.
    the Python compiler's tests became Rust tests of the parser.
    ``python3 -m tcs_xtce`` no longer runs anything, and the ``tcs-xtce``
    Python distribution is the XML binding alone. The binding generator,
-   ``python/tcs_xtce/binding/``, remains, since it still writes the C++
-   binding until step 8 replaces it, and so does the Python XML binding
-   package, ``python/tcs_xtce``, with ``tests/binding_check.py``: both
-   are for later parts of this step.
+   ``python/tcs_xtce/binding/``, remained, since it still wrote the C++
+   binding until step 8 replaced it, and so did the Python XML binding
+   package, ``python/tcs_xtce``, with ``tests/binding_check.py``.
+
+   With step 8, the C++ in ``cpp/src/``, the ``tcs-xtce-*.hpp`` headers,
+   ``tcs-xtce.h``, ``tcsxtce-digest.h``, ``rust/tcs-dynxtce-c``, the
+   Python binding generator and ``tests/binding_check.py`` were removed:
+   ``rust/tcs-xtce-binding`` generates every binding, the C one with
+   them. The Python XML binding package remains.
 
 Steps 1 and 3 are what expectb needs, so step 3 comes before step 2:
 the run-time codec needs only the model, and the emitters follow it.
@@ -319,7 +333,7 @@ Packaging
   RPM install, as does ``cargo install tcs-xtce``. The Python packages
   are libraries and install no commands, and none of them is the
   parser: ``python3 -m tcs_xtce`` no longer runs it (done).
-- **``make install-tools``** gains maturin and cbindgen, and loses
+- **``make install-tools``** gains maturin, and loses
   nothing it needs for building C, C++ and Rust. The README's list of
   tools changes with it.
 - **The C runtime's package** ships ``libtcsxtce.a`` beside the
@@ -394,8 +408,9 @@ The C packet runtime
   linkage that ``tcsxtce-c`` defines, in ``libtcsxtce.a``. A type that
   C code lays out itself, such as a bit reader or writer, is
   ``#[repr(C)]`` in Rust, with the same layout. The headers are written
-  by hand, not by cbindgen, so they stay as readable as they are, and a
-  test checks them against what cbindgen would give.
+  by hand, not by a generator, so they stay as readable as they are, and
+  a test, ``make tcsxtce-h-check``, checks them against the declarations
+  safer_ffi gives.
 - **Flight software links the library.** A C mission now links
   ``libtcsxtce.a``, built by Rust for its target, as well as including
   the headers. ``tcsxtce`` and ``tcsxtce-c`` build with ``#![no_std]``
@@ -422,6 +437,25 @@ The C/C++ XML binding
 - **ABI.** The shared library's soname changes, from
   ``libtcs-xtce.so.1`` to ``libtcs-xtce.so.2``, since its definitions
   are new even where its declarations are the same.
+
+Done otherwise, in 0.8.0. Keeping the C++ classes meant a second tree, in
+C++, kept in step with the Rust one by generated C++; instead C and C++
+use the Rust tree's C mirror directly, and the library is operational,
+since a program reads its XTCE as it starts:
+
+- **One library, one header.** ``rust/tcsxtce-parse-c`` builds
+  ``libtcsxtce-parse.a`` and ``libtcsxtce-parse.so`` with safer_ffi, and
+  no unsafe code, and ``tcsxtce.h`` declares it beside ``libtcsxtce``,
+  whose functions the library carries too, so that a program links one
+  Rust library. ``tcs-xtce.h``, the ``tcs-xtce-*.hpp`` headers,
+  ``libtcs-xtce`` and its soname are gone.
+- **The tree.** ``rust/tcs-xtce-binding`` generates a C struct for each
+  element type, the Rust that makes it from tcsxtce-parse's reader and
+  gives tcsxtce-parse's tree back for writing, and a table of typed
+  callbacks, ``xtce_observer``, called with each element as it is made.
+- **The rest of tcsxtce-parse.** The digest, which ``tcsxtce-digest.h``
+  computed in C, and the run-time codec, which ``rust/tcs-dynxtce-c``
+  gave C through cbindgen and unsafe code, are libtcsxtce-parse's too.
 
 Testing
 =======

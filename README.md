@@ -41,12 +41,15 @@ Protocol Buffers.
 What the generated code runs on, the packet runtime, and the digest
 programs check each other with are a library of their own, `tcsxtce`, in
 each language: the `tcsxtce` crate, the `tcsxtce` Python package, and for
-C and C++ `libtcsxtce`, built from the crate by `rust/tcsxtce-c`, with its
-header `tcsxtce.h`, and the header-only `tcsxtce-digest.h`. It is
-operational code, run aboard and in the operations center, and is all of
-tcs-xtce that is, with tcsccsds; the rest -- the XML binding, the parser
-and the editor -- is software tools, which make what operational code is
-built from. `categories.toml` puts each directory in its category, as
+C and C++ `libtcsxtce`, built from the crate by `rust/tcsxtce-c`. Reading
+XTCE -- into a tree or by typed callbacks -- the digest and the run-time
+codec are the `tcsxtce-parse` crate, and for C and C++ `libtcsxtce-parse`,
+built from it by `rust/tcsxtce-parse-c`, which carries `libtcsxtce` too.
+One header, `tcsxtce.h`, declares both C/C++ libraries. They are
+operational code, run aboard and in the operations center, and are all of
+tcs-xtce that is, with tcsccsds; the rest -- the Python XML binding, the
+parser and the editor -- is software tools, which make what operational
+code is built from. `categories.toml` puts each directory in its category, as
 "Code categories" in
 [tcs-helpers' README](https://github.com/vomlehn/tcs-helpers#code-categories)
 defines them.
@@ -76,8 +79,8 @@ The plan, shared with [tcspecial](https://github.com/vomlehn/tcspecial) and
 |---------------|----------|
 | `references/` | Downloaded XTCE documents: `SpaceSystem.xsd`, `XTCE.pdf`, `VERSION`, plus `xml.xsd` and `catalog.xml` for offline validation |
 | `rust/`       | `tcs-xtce` Rust crate, with the `tcs-xtce` command, the parser that compiles a mission's XTCE into packet codecs (`rust/src`, on the reader and model in `rust/tcsxtce-parse`), and `xtce-digest` (an MD5 digest of what an XTCE document means, to spot changes); and in `rust/tcsxtce/` the `tcsxtce` crate, the packet runtime that generated Rust uses |
-| `cpp/`        | C++20 library (`libtcs-xtce.a`, `libtcs-xtce.so`) with a C API (`tcs-xtce.h`), and the header of the C/C++ packet runtime (`tcsxtce.h`), which `libtcsxtce` defines |
-| `python/`     | Two Python distributions (3.10+; `tcsxtce` is the Rust packet runtime through its extension module `tcsxtce._native`, from `rust/tcsxtce-python`, and `tcs-xtce` reads and writes XML through the Rust crate with its extension module `tcs_xtce._native`, from `rust/tcs-xtce-python`), each with a `README-pypi.md` for its PyPI page: `tcsxtce`, the packet runtime that generated Python uses (`python/pyproject.toml`), and `tcs-xtce` (the root `pyproject.toml`), whose `tcs_xtce` package is the XML binding, with `tcs_xtce.binding` (generates the XML binding from the XSD) |
+| `cpp/`        | `tcsxtce.h`, the one header of the two C/C++ libraries, built from Rust: `libtcsxtce`, the packet runtime (`rust/tcsxtce-c`), and `libtcsxtce-parse` (`rust/tcsxtce-parse-c`), which reads XTCE into a tree of C structs or by typed callbacks, computes digests and is the run-time codec; and their C and C++ tests |
+| `python/`     | Two Python distributions (3.10+; `tcsxtce` is the Rust packet runtime through its extension module `tcsxtce._native`, from `rust/tcsxtce-python`, and `tcs-xtce` reads and writes XML through the Rust crate with its extension module `tcs_xtce._native`, from `rust/tcs-xtce-python`), each with a `README-pypi.md` for its PyPI page: `tcsxtce`, the packet runtime that generated Python uses (`python/pyproject.toml`), and `tcs-xtce` (the root `pyproject.toml`), whose `tcs_xtce` package is the XML binding, which `rust/tcs-xtce-binding` generates from the XSD |
 | `tests/`      | The demo mission, packet vectors and the cross-language checks; `make` generates the schema-coverage samples into `tests/samples/` |
 | `editor/`     | `tcs-xtcee`, a graphical XTCE editor that keeps a document valid for its XTCE version (1.1, 1.2 or 1.3), its comments and layout as written, and converts between versions |
 | `docs/`       | The manuals, `manual.rst`, `tcs-xtce.rst` and `tcs-xtcee.rst`, and the designs, `design.rst`, `tcs-xtce-design.rst` and `tcs-xtcee-design.rst` |
@@ -160,20 +163,20 @@ writing that is XTCE 1.3, schema namespace
 Everything below installs under `/opt/tcs`, the tree the TCS packages
 share: the `tcs-xtce`, `xtce-digest` and `tcs-xtcee` commands in
 `bin/`, the C/C++
-headers in `include/`, `libtcs-xtce.so` and `libtcs-xtce.a` with `tcs-xtce.pc`,
-`libtcsxtce.so` and `libtcsxtce.a` with `tcsxtce.pc` (and
-`tcsccsds.pc`, for the header-only time codes) in `lib/`, and the Python
+headers in `include/`, `libtcsxtce.so` and `libtcsxtce.a` with
+`tcsxtce.pc`, `libtcsxtce-parse.so` and `libtcsxtce-parse.a` with
+`tcsxtce-parse.pc` (and `tcsccsds.pc`, for the header-only time codes) in
+`lib/`, and the Python
 packages `tcs_xtce` and `tcsccsds` in `lib/python3/site-packages/`.
 
 **Packages.** `make deb` and `make rpm` (or `make packages`, both) build
 two packages, version `<version>-1`, into `build/packages/`, since a
 package with operational code holds nothing else: `tcsxtce`, the
-operational code -- `libtcsxtce` and the `tcsxtce` headers, the `tcsxtce`
-Python package
-and tcsccsds's time codes, with `tcsxtce.pc` and `tcsccsds.pc` -- and
-`tcs-xtce`, the software tools -- the commands, `libtcs-xtce` with its
-headers and `tcs-xtce.pc`, the `tcs_xtce` Python package -- with the
-documents and examples. `tcs-xtce` requires the `tcsxtce` built with it,
+operational code -- `libtcsxtce`, `libtcsxtce-parse` and their header
+`tcsxtce.h`, the `tcsxtce` Python package and tcsccsds's time codes, with
+`tcsxtce.pc`, `tcsxtce-parse.pc` and `tcsccsds.pc` -- and `tcs-xtce`,
+the software tools -- the commands and the `tcs_xtce` Python package --
+with the documents and examples. `tcs-xtce` requires the `tcsxtce` built with it,
 and `python3` 3.10 or later. The packages also put `/opt/tcs/bin` on
 `PATH` and `/opt/tcs/lib/pkgconfig` on `PKG_CONFIG_PATH` for login
 shells, tell the loader about `/opt/tcs/lib`, and put the Python packages
@@ -244,8 +247,8 @@ install` takes neither variable, and stops if given one. `make stage`
 copies into `build/stage/<package>/`, from which the packages are made.
 
 `make install-files`, `make stage` and so the packages strip the
-libraries they install: `libtcs-xtce.so` of all a debugger needs (`strip
---strip-unneeded`), `libtcs-xtce.a` of its debugging information (`strip
+libraries they install: each `.so` of all a debugger needs (`strip
+--strip-unneeded`), each `.a` of its debugging information (`strip
 --strip-debug`). Give `STRIP=0`, as in `make packages STRIP=0`, to keep
 everything as built.
 
@@ -278,33 +281,43 @@ install them from the repository. None is on PyPI yet.
 come from crates.io and nothing here installs them. `cargo install
 tcs-xtce` installs the `tcs-xtce` and `xtce-digest` commands.
 
-**C and C++.** With `/opt/tcs/lib/pkgconfig` on `PKG_CONFIG_PATH`:
+**C and C++.** With `/opt/tcs/lib/pkgconfig` on `PKG_CONFIG_PATH`, a
+program that only runs generated codecs, as flight code does, links
+`libtcsxtce`; one that reads XTCE, computes digests or runs the run-time
+codec links `libtcsxtce-parse` alone, which carries `libtcsxtce` too:
 
 ```sh
-cc  prog.c   $(pkg-config --cflags --libs tcs-xtce)
-c++ prog.cpp $(pkg-config --cflags --libs tcs-xtce)
-cc  prog.c   $(pkg-config --cflags --libs --static tcs-xtce)   # libtcs-xtce.a
+cc  prog.c   $(pkg-config --cflags --libs tcsxtce)
+cc  prog.c   $(pkg-config --cflags --libs tcsxtce-parse)
+c++ prog.cpp $(pkg-config --cflags --libs tcsxtce-parse)
+cc  prog.c   $(pkg-config --cflags --libs --static tcsxtce-parse)  # .a
 ```
 
-The shared library's soname is `libtcs-xtce.so.N`, where N is the ABI version
-in `cpp/abi-version`, which changes only when a change breaks programs
-already linked against it; it is not the package's version.
+`tcsxtce-parse.pc` names no other library: naming `libtcsxtce` too would
+link a second copy of Rust's standard library into a static program.
 
 ## How it works
 
-1. **Parse.** `python/tcs_xtce/binding/xsd.py` reads `SpaceSystem.xsd` into a
+The binding generator, `rust/tcs-xtce-binding`, run by `make generate`,
+makes every language's XML binding from the schema:
+
+1. **Parse.** `xsd.rs` reads `SpaceSystem.xsd` into a
    language-neutral model and flattens type inheritance (`complexContent`
    extensions). XSD constructs it does not support raise an error, so schema
    changes cannot silently produce incomplete bindings.
-2. **Bind.** `binding.py` maps every complex type to a record with
+2. **Bind.** `binding.rs` maps every complex type to a record with
    attribute, text, element and `<choice>` fields. It checks that one element
    of lookahead is enough to decode each content model, boxes fields that
    would otherwise make recursive types infinitely large, orders types by
    dependency, and picks a finite default for every required choice.
-3. **Emit.** `emit_rust.py`, `emit_cpp.py` and `emit_python.py` generate the
-   types and their readers and writers. Generated Rust is run through
-   `rustfmt`.
-4. **Sample.** `sample.py` generates documents that use every element of
+3. **Emit.** `emit_rust.rs` and `emit_rust_handler.rs` generate
+   tcsxtce-parse's types, reader and typed callbacks; `emit_python.rs` and
+   `emit_pyo3.rs` the Python classes and their conversions; and `emit_c.rs`
+   the C binding of libtcsxtce-parse: its C structs and callback table,
+   between the marker lines of `cpp/include/tcsxtce.h`, and the Rust of
+   `rust/tcsxtce-parse-c` that makes them. Generated Rust is run through
+   `rustfmt`, generated Python through `pyalign` (`rust/tcs-xtce-format`).
+4. **Sample.** `sample.rs` generates documents that use every element of
    every type reachable from `<SpaceSystem>`, and every alternative of every
    choice (see `tests/samples/COVERAGE.txt`).
 
@@ -313,35 +326,37 @@ The tests check that:
 * every sample validates against the official XSD (`xmllint`);
 * each library round-trips every sample (deserialize, serialize, deserialize,
   then compare);
-* the Rust, C++ and Python outputs are **byte-identical**; and
+* the Rust, C (through the C tree) and Python outputs are
+  **byte-identical**; and
 * the serialized output also validates against the XSD.
 
 ### Type mapping
 
-| XSD                                   | Rust             | C++                     | Python           |
+| XSD                                   | Rust             | C and C++ (`tcsxtce.h`) | Python           |
 |---------------------------------------|------------------|-------------------------|------------------|
 | complex type                          | `struct`         | `struct`                | `@dataclass`     |
-| `<choice>`                            | `enum`           | `struct` + `std::variant` | `@dataclass` (`name`, `value`) |
-| enumeration                           | `enum`           | `enum class`            | `str` `Enum`     |
-| optional element or attribute         | `Option<T>`      | `std::optional<T>`      | `Optional[T]`    |
-| repeated element                      | `Vec<T>`         | `std::vector<T>`        | `list[T]`        |
-| recursive field                       | `Box<T>`         | `xtce::Box<T>`          | (plain reference) |
-| `string`, dates, durations, `hexBinary`, unions | `String` | `std::string`     | `str`            |
+| `<choice>`                            | `enum`           | `struct` of a `kind` and a pointer for each alternative | `@dataclass` (`name`, `value`) |
+| enumeration                           | `enum`           | `int32_t` typedef and `XTCE_<TYPE>_<VALUE>` constants | `str` `Enum`     |
+| optional element or attribute         | `Option<T>`      | `T*`, NULL when absent  | `Optional[T]`    |
+| repeated element                      | `Vec<T>`         | `T*` and `size_t <name>_len` | `list[T]`        |
+| recursive field                       | `Box<T>`         | `T*`                    | (plain reference) |
+| `string`, dates, durations, `hexBinary`, unions | `String` | `char*`, NUL-terminated UTF-8 | `str`            |
 | `boolean` / `long`, `integer` / `int` / `unsignedShort` / `double` | `bool` / `i64` / `i32` / `u16` / `f64` | `bool` / `int64_t` / `int32_t` / `uint16_t` / `double` | `bool` / `int` / `float` |
 
 Type names match the schema (`SpaceSystemType`, `IntegerParameterType`, ...),
-and field names are the snake_case form of the XML names.
+in C `xtce_` and the snake_case name (`xtce_space_system_type`), and field
+names are the snake_case form of the XML names.
 
 ### Managed buffers
 
-Each library has a buffer type (`tcs_xtce::Buffer` in Rust, `xtce::Buffer` in C++,
+Rust and Python have a buffer type (`tcs_xtce::Buffer` in Rust,
 `tcs_xtce.ManagedBuffer` in Python) that is preallocated (64 KiB by default) and
 keeps its allocation between uses. A `Document` owns one input buffer and one
 output buffer alongside the root `SpaceSystemType`:
 
 * `load` and `read_from` copy the input into the input buffer and parse it
-  in place; the Rust and C++ readers work on slices of that buffer and only
-  copy data into the fields they fill;
+  in place; the Rust reader works on slices of that buffer and only
+  copies data into the fields it fills;
 * `serialize` writes into the output buffer and returns a borrowed view of
   it, without allocating a new buffer;
 * both buffers are released when the `Document` is dropped, destroyed or
@@ -360,28 +375,46 @@ doc.root.short_description = Some("updated".into());
 let bytes: &[u8] = doc.serialize()?;      // view into the managed buffer
 ```
 
-C++:
-
-```cpp
-#include "tcs-xtce-document.hpp"
-
-xtce::Document doc = xtce::Document::from_bytes(bytes);
-doc.root.short_description = "updated";
-std::string_view out = doc.serialize();   // view into the managed buffer
-```
-
-C:
+C, with `libtcsxtce-parse`, which reads into a tree of C structs, one for
+each element type, that the library frees:
 
 ```c
-#include "tcs-xtce.h"
+#include <tcsxtce.h>
 
-xtce_document* doc = xtce_document_new(0, 0);
-if (xtce_document_load(doc, data, len) != XTCE_OK)
-        fprintf(stderr, "line %zu: %s\n", xtce_document_error_line(doc),
-                xtce_document_error(doc));
-const uint8_t* out; size_t n;
-xtce_document_serialize(doc, &out, &n);
-xtce_document_free(doc);
+xtce_parse_error err;
+xtce_space_system_type* t = xtce_read(data, len, NULL, NULL, &err);
+if (!t)
+        fprintf(stderr, "line %zu: %s\n", err.line, err.message);
+xtce_string_free(t->name);
+t->name = xtce_string_new("Renamed");
+xtce_xml* x = xtce_write(t, true, &err);  /* x->bytes, x->len */
+xtce_xml_free(x);
+xtce_tree_free(t);
+```
+
+Or by typed callbacks, one for each element type, each called with an
+element's struct as it is made, children before their parents:
+
+```c
+static int on_parameter(void* ctx, const xtce_parameter_type* p) {
+        printf("%s\n", p->name);
+        return 0;                 /* a positive status stops reading */
+}
+
+xtce_observer obs = {0};
+obs.parameter_type = on_parameter;
+int status = xtce_observe(data, len, &obs, NULL, &err);
+```
+
+C++ uses the same functions, with `xtce::read`, `xtce::write` and
+`xtce::tree`, a `std::unique_ptr` that frees the tree, which throw
+`xtce::parse_error`:
+
+```cpp
+#include <tcsxtce.h>
+
+xtce::tree t = xtce::read(bytes);
+std::string out = xtce::write(*t);
 ```
 
 Python:
@@ -517,15 +550,34 @@ random packets.
   [tcsxtce](https://vomlehn.github.io/tcs-xtce/python/README-pypi.html)
   and
   [tcsccsds](https://vomlehn.github.io/tcs-xtce/ccsds/python/README-pypi.html)
-  (PyPI), and of the crates not yet on crates.io,
-  [tcs-dynxtce](https://vomlehn.github.io/tcs-xtce/rust/tcs-dynxtce/index.html)
-  and
-  [tcs-xtce-model](https://vomlehn.github.io/tcs-xtce/rust/tcs-xtce-model/index.html).
+  (PyPI), and of the crate not yet on crates.io,
+  [tcsxtce-parse](https://vomlehn.github.io/tcs-xtce/rust/tcsxtce-parse/index.html),
+  which reads XTCE, and is the run-time codec and the digest.
 * [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
   relays commands and telemetry between an operations center and a
   vehicle's devices; tcs-xtce is one of the TCS projects around it.
 
 ## Incompatible changes
+
+**0.8.0: C and C++ read XTCE through `libtcsxtce-parse`.** The C++ XML
+binding -- `libtcs-xtce`, `tcs-xtce.h`, the `tcs-xtce-*.hpp` headers and
+`tcs-xtce.pc` -- the header-only `tcsxtce-digest.h`, and the run-time
+codec's `libtcs-dynxtce` with `tcs-dynxtce.h` and `tcs-dynxtce.hpp` are
+replaced by one library, `libtcsxtce-parse`, built from the Rust crate
+`tcsxtce-parse` by `rust/tcsxtce-parse-c` and declared by `tcsxtce.h`,
+which carries `libtcsxtce` too: link with `-ltcsxtce-parse`, as
+`tcsxtce-parse.pc` says. A document is read into a tree of C structs
+generated from the schema (`xtce_read`, `xtce_write`, `xtce_tree_free`)
+or by typed callbacks (`xtce_observer`, `xtce_observe`), in place of
+`xtce_document` and the C++ classes. The digest's functions keep their
+names and how they are called, but for `xtce_digest_set` and
+`xtce_digest_set_bytes`, which take an array of `xtce_bytes_ref`; their
+errors are `xtce_parse_error`, and C++'s `xtce::parse_error`. The
+run-time codec's `tcs_dynxtce_` names are `xtce_dyn_`, its C++ classes
+are gone, and its last error is copied into a buffer
+(`xtce_dyn_last_error`). The Python binding generator,
+`tcs_xtce.binding`, is gone: `rust/tcs-xtce-binding` generates every
+binding.
 
 **0.8.0: the C and C++ packet runtime is a library, `libtcsxtce`.** The
 header-only `tcsxtce-packet.h` and `tcsxtce-bnum.h` are replaced by one

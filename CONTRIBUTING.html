@@ -315,9 +315,9 @@ Don’t run black or <code>ruff format</code>, which would rewrite this
 style. Keep <code># noqa</code> and <code># pragma</code> comments on
 the line they apply to.</p></li>
 <li><p>The generators emit the same indentation and wrap their output at
-80 columns (<code>rust/tcs-xtce-format</code> for the parser,
-<code>python/tcs_xtce/binding/wrap.py</code> for the XML binding), so
-generated code needs no formatting.</p></li>
+80 columns (<code>rust/tcs-xtce-format</code>, for the parser and the
+binding generator, <code>rust/tcs-xtce-binding</code>), so generated
+code needs no formatting.</p></li>
 </ul>
 <p><strong>Every function has a header.</strong> Each function,
 hand-written or generated, whose body is more than three lines starts
@@ -338,34 +338,41 @@ the exact formats and the exemptions, such as tests and trait
 implementations, and names each function whose header is missing or
 wrong. The generators write such a header for every function they
 emit.</p>
-<p><strong>The shared library’s ABI version is raised only for a
-break.</strong> <code>libtcs-xtce.so</code>’s soname is
-<code>libtcs-xtce.so.N</code>, N being the whole number in
-<code>cpp/abi-version</code>, which <code>cpp/Makefile</code> and the
-top-level Makefile both read. It is not the package’s version. Raise it
-by one, in the same change, when a program already linked against the
-library would stop working: a function of <code>tcs-xtce.h</code>
-removed, or given other parameters or another meaning, or a C++ type of
-<code>tcs-xtce-*.hpp</code> changed in size or layout. Adding a function
-does not raise it.</p>
 <p><strong>C and C++ headers are named with their library’s
-prefix</strong>, <code>tcs-xtce-</code> (the library),
-<code>tcsxtce-</code> (the packet runtime) or <code>tcsccsds-</code>
-(the time codes), and live straight in <code>cpp/include/</code> or
+prefix</strong>, <code>tcsxtce</code> (the packet runtime,
+<code>libtcsxtce</code>, and <code>libtcsxtce-parse</code>, which share
+<code>tcsxtce.h</code>) or <code>tcsccsds-</code> (the time codes), and
+live straight in <code>cpp/include/</code> or
 <code>ccsds/include/</code>, as they are installed straight in
 <code>/opt/tcs/include</code>.</p>
+<p><strong><code>tcsxtce.h</code> agrees with the libraries.</strong> It
+is written by hand, but for the part between its
+<code>@generated-begin</code> and <code>@generated-end</code> lines,
+which <code>make generate</code> writes.
+<code>make tcsxtce-h-check</code> (part of <code>make test</code>)
+compares it with the declarations safer_ffi makes of what
+<code>libtcsxtce-parse</code> exports, which is everything
+<code>libtcsxtce</code> exports too. A function added to
+<code>rust/tcsxtce-c</code> or <code>rust/tcsxtce-parse-c</code> is
+declared there in the same change, with a function-like macro of the
+same name where it takes a buffer and its size as one slice. Neither
+crate holds <code>unsafe</code> code: safer_ffi checks the types that
+cross into C.</p>
 <p><strong>The digest is the same in every runtime.</strong>
-<code>python/tcsxtce/digest.py</code>,
-<code>rust/tcsxtce/src/digest.rs</code> and
-<code>cpp/include/tcsxtce-digest.h</code> compute the same XTCE digest,
-and <code>tests/digest_check.sh</code> (part of <code>make test</code>)
-checks that they agree with each other and with
-<code>tests/digest/expected.txt</code>. A change to what the digest
-covers, including the <code>UNORDERED</code> list, goes into all three,
-with the expected digests updated.</p>
+<code>python/tcsxtce/digest.py</code> and
+<code>rust/tcsxtce-parse/src/digest.rs</code> compute the same XTCE
+digest, which C and C++ get from the Rust through
+<code>libtcsxtce-parse</code>, and <code>tests/digest_check.sh</code>
+(part of <code>make test</code>) checks that they agree with each other
+and with <code>tests/digest/expected.txt</code>. A change to what the
+digest covers, including the <code>UNORDERED</code> list, goes into
+both, with the expected digests updated.</p>
 <p><strong>Don’t edit generated files.</strong> Files that start with
 <code>@generated</code> are rewritten by <code>make generate</code> (the
-XML binding, from <code>python/tcs_xtce/binding</code>) or
+XML bindings and the C binding of <code>libtcsxtce-parse</code>, from
+<code>rust/tcs-xtce-binding</code>; in
+<code>cpp/include/tcsxtce.h</code>, only what lies between its
+<code>@generated-begin</code> and <code>@generated-end</code> lines) or
 <code>make packets</code> (the demo mission’s codecs, from the parser,
 <code>tcs-xtce</code>, in <code>rust/</code>). Change the generator and
 regenerate instead.</p>

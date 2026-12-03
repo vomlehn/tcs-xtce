@@ -2,7 +2,7 @@
 tcs-xtce Run-time Codec Design
 ==============================
 
-Status: being implemented. The crate ``tcs-dynxtce`` reads and
+Status: being implemented. The module ``tcsxtce_parse::dynxtce`` reads and
 resolves a mission and looks its names up, as `Looking names up`_
 describes. Its interpreter (``interp``) decodes, classifies, encodes
 and describes packets by running their items through the tcsxtce
@@ -127,12 +127,13 @@ Goals
 Where it fits
 =============
 
-The run-time codec is a crate of its own, ``tcs-dynxtce``, one of
-those that `tcs-xtce in Rust <rust-migration-design.html>`__ adds. It
-reads XML, so it is a software tool, in the sense of
-``categories.toml``, and not operational code like ``tcsxtce``. Flight
-software still uses generated codecs, and still doesn't parse XML while
-it runs.
+The run-time codec was designed as a crate of its own, ``tcs-dynxtce``,
+one of those that `tcs-xtce in Rust <rust-migration-design.html>`__ adds;
+it is now the module ``dynxtce`` of ``tcsxtce-parse``, which reads XTCE,
+and is operational code, in the sense of ``categories.toml``, since a
+program in the operations center runs it, reading its XTCE as it starts.
+C and C++ reach it through ``libtcsxtce-parse``. Flight software still
+uses generated codecs, and still doesn't parse XML while it runs.
 
 It is built from three parts:
 
@@ -565,39 +566,42 @@ The run-time codec is written once, in Rust, and other languages reach
 it through interfaces to that one implementation, not through ports of
 it:
 
-- **C**: ``libtcs-dynxtce`` (``make c-dynxtce``), built from the
-  crate ``rust/tcs-dynxtce-c``: functions with C linkage over
-  opaque handles -- ``tcs_dynxtce_mission``, ``tcs_dynxtce_store``,
-  ``tcs_dynxtce_scratch``, ``tcs_dynxtce_monitor`` and
-  ``tcs_dynxtce_deframer`` -- each with a function to free it, return
-  codes and ``tcs_dynxtce_last_error`` for the message.
-  ``tcs_dynxtce_space``, ``tcs_dynxtce_node``, ``tcs_dynxtce_slot``,
-  ``tcs_dynxtce_slots`` and ``tcs_dynxtce_type`` are plain structs, the
-  last given by ``tcs_dynxtce_slot_type`` and
-  ``tcs_dynxtce_parameter_type`` and described by the
-  ``tcs_dynxtce_type_`` functions; they are checked against the mission on
-  every call, and every lookup takes a base SpaceSystem, as in Rust. A
-  lone value of a type is encoded and decoded as an array of datums with
-  ``tcs_dynxtce_encode`` and ``tcs_dynxtce_decode``, through a
-  ``tcs_dynxtce_values``, without allocating; an integer wider than
-  64 bits is given as at most 16 bytes there. A
-  function the application supplies takes a ``void *`` context and,
-  optionally, a function that frees it. A stream keeps its mission
-  alive, so they may be freed in either order. The header,
-  ``include/tcs-dynxtce.h``, is generated from the Rust with
-  cbindgen (``make c-header``), and ``doxygen.py`` puts its comments in
-  Doxygen's form; ``make test`` checks it is current and runs
-  ``tests/c_test.c``, which packs and unpacks every vector of the demo
-  mission through it.
-- **C++**: ``include/tcs-dynxtce.hpp``, a header-only wrapper over
-  the C API in namespace ``tcs::dynxtce``, with classes that free their
-  handles when destroyed, as ``tcs-xtce-document.hpp`` wraps the
-  document; a failure is thrown as ``tcs::dynxtce::Error``, and the
-  functions an application supplies are any callable; a
-  ``tcs::dynxtce::ValueSpace`` holds what encoding and decoding a lone
-  value need. ``tests/cpp_test.cpp``
-  supplies the demo's algorithms as lambdas and packs and unpacks every
-  vector through it.
+- **C**: ``libtcsxtce-parse`` (``libtcsxtce-parse.a`` and
+  ``libtcsxtce-parse.so``), built from the crate
+  ``rust/tcsxtce-parse-c`` with safer_ffi, so that the interface holds
+  no unsafe code: functions with C linkage over opaque handles --
+  ``xtce_dyn_mission``, ``xtce_dyn_store``, ``xtce_dyn_scratch``,
+  ``xtce_dyn_monitor``, ``xtce_dyn_deframer`` and ``xtce_dyn_values`` --
+  each with a function to free it, return codes (the
+  ``XTCE_DYN_STATUS_`` constants) and ``xtce_dyn_last_error``, which
+  copies the calling thread's message into a buffer the caller gives.
+  ``xtce_dyn_space``, ``xtce_dyn_node``, ``xtce_dyn_slot``,
+  ``xtce_dyn_slots`` and ``xtce_dyn_type`` are plain structs, the
+  last given by ``xtce_dyn_slot_type`` and ``xtce_dyn_parameter_type``
+  and described by the ``xtce_dyn_type_`` functions; they are checked
+  against the mission on every call, and every lookup takes a base
+  SpaceSystem, as in Rust. A value is an ``xtce_dyn_datum``, made by
+  the ``xtce_dyn_*_datum`` functions or given by the codec. A lone value
+  of a type is encoded and decoded as an array of datums with
+  ``xtce_dyn_encode`` and ``xtce_dyn_decode``, through an
+  ``xtce_dyn_values``, without allocating; an integer wider than 64 bits
+  is given as at most 16 bytes there. A function the application
+  supplies takes a ``void *`` context and, optionally, a function that
+  frees it; the codec keeps the context as its address, so that the
+  mission may still be shared between threads. A CustomStream's
+  decoding function gives what it decodes to ``xtce_dyn_emit`` while it
+  runs. A stream keeps its mission alive, through the Rust codec's
+  ``Mission::owned_stream``, so they may be freed in either order. The
+  declarations are the run-time codec's section of
+  ``cpp/include/tcsxtce.h``, written by hand, and ``make
+  tcsxtce-h-check`` checks them against those safer_ffi makes of the
+  library. ``cpp/tests/dyn_test.c`` packs and unpacks every vector of
+  the demo mission through it.
+- **C++**: the same header and library, which compile as C++; there is
+  no wrapper of their own. ``cpp/tests/dyn_test.cpp`` supplies the
+  demo's algorithms as lambdas, one keeping a count through its context,
+  frees the codec's objects with ``std::unique_ptr``, and packs and
+  unpacks every vector through it.
 - **Python**: ``tcs_xtce.dynxtce``, part of the ``tcs_xtce`` Python
   package, from the submodule ``dynxtce`` of its PyO3 extension module
   ``tcs_xtce._native`` (``rust/tcs-xtce-python/src/dynxtce.rs``), as

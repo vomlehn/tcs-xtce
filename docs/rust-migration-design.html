@@ -515,7 +515,9 @@ design</a>.</dd>
 <tt class="docutils literal">libtcsxtce.a</tt>: operational code, what flies in C flight software.</dd>
 <dt><tt class="docutils literal"><span class="pre">tcs-xtce-c</span></tt></dt>
 <dd>New: the C interface to <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, built as <tt class="docutils literal"><span class="pre">libtcs-xtce.a</span></tt> and
-<tt class="docutils literal"><span class="pre">libtcs-xtce.so</span></tt>, which the C++ classes are built on.</dd>
+<tt class="docutils literal"><span class="pre">libtcs-xtce.so</span></tt>, which the C++ classes are built on. As built, it
+is <tt class="docutils literal"><span class="pre">tcsxtce-parse-c</span></tt>, <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>, and there are no C++
+classes: see <a class="reference internal" href="#the-c-c-xml-binding">The C/C++ XML binding</a>.</dd>
 </dl>
 <p>Each depends only on those above it, except that the two C interfaces
 depend only on the crate each one wraps. <tt class="docutils literal"><span class="pre">tcs-xtce-model</span></tt> is the piece
@@ -609,6 +611,12 @@ built against the library.</p>
 <li><p class="first"><strong>The C/C++ XML binding.</strong> <tt class="docutils literal"><span class="pre">tcs-xtce-c</span></tt> gives the functions of
 <tt class="docutils literal"><span class="pre">tcs-xtce.h</span></tt>, and the C++ classes are rebuilt on them. The
 round-trip tests and <tt class="docutils literal">c_api_test</tt> must pass unchanged.</p>
+<p>Done otherwise: the C++ binding was replaced rather than rebuilt.
+<tt class="docutils literal"><span class="pre">rust/tcsxtce-parse-c</span></tt> builds <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>, which reads XTCE
+into C structs generated from the schema, or by typed callbacks, and
+gives C the digest and the run-time codec; <tt class="docutils literal">tcsxtce.h</tt> declares it
+beside <tt class="docutils literal">libtcsxtce</tt>. The round-trip tests and <tt class="docutils literal">c_api_test</tt> were
+ported to it (see <a class="reference internal" href="#the-c-c-xml-binding">The C/C++ XML binding</a>).</p>
 </li>
 <li><p class="first"><strong>Retire the old code.</strong> Remove the Python compiler, emitters,
 binding generator, runtime and binding, the C definitions in the
@@ -628,10 +636,14 @@ comparison tools <tt class="docutils literal">emit_raw</tt>, <tt class="docutils
 the Python compiler's tests became Rust tests of the parser.
 <tt class="docutils literal">python3 <span class="pre">-m</span> tcs_xtce</tt> no longer runs anything, and the <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>
 Python distribution is the XML binding alone. The binding generator,
-<tt class="docutils literal">python/tcs_xtce/binding/</tt>, remains, since it still writes the C++
-binding until step 8 replaces it, and so does the Python XML binding
-package, <tt class="docutils literal">python/tcs_xtce</tt>, with <tt class="docutils literal">tests/binding_check.py</tt>: both
-are for later parts of this step.</p>
+<tt class="docutils literal">python/tcs_xtce/binding/</tt>, remained, since it still wrote the C++
+binding until step 8 replaced it, and so did the Python XML binding
+package, <tt class="docutils literal">python/tcs_xtce</tt>, with <tt class="docutils literal">tests/binding_check.py</tt>.</p>
+<p>With step 8, the C++ in <tt class="docutils literal">cpp/src/</tt>, the <tt class="docutils literal"><span class="pre">tcs-xtce-*.hpp</span></tt> headers,
+<tt class="docutils literal"><span class="pre">tcs-xtce.h</span></tt>, <tt class="docutils literal"><span class="pre">tcsxtce-digest.h</span></tt>, <tt class="docutils literal"><span class="pre">rust/tcs-dynxtce-c</span></tt>, the
+Python binding generator and <tt class="docutils literal">tests/binding_check.py</tt> were removed:
+<tt class="docutils literal"><span class="pre">rust/tcs-xtce-binding</span></tt> generates every binding, the C one with
+them. The Python XML binding package remains.</p>
 </li>
 </ol>
 <p>Steps 1 and 3 are what expectb needs, so step 3 comes before step 2:
@@ -738,7 +750,7 @@ so that one wheel for each platform serves every Python from 3.10 on.
 RPM install, as does <tt class="docutils literal">cargo install <span class="pre">tcs-xtce</span></tt>. The Python packages
 are libraries and install no commands, and none of them is the
 parser: <tt class="docutils literal">python3 <span class="pre">-m</span> tcs_xtce</tt> no longer runs it (done).</li>
-<li><strong>``make install-tools``</strong> gains maturin and cbindgen, and loses
+<li><strong>``make install-tools``</strong> gains maturin, and loses
 nothing it needs for building C, C++ and Rust. The README's list of
 tools changes with it.</li>
 <li><strong>The C runtime's package</strong> ships <tt class="docutils literal">libtcsxtce.a</tt> beside the
@@ -843,8 +855,9 @@ define, <tt class="docutils literal">static inline</tt>, become declarations of 
 linkage that <tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt> defines, in <tt class="docutils literal">libtcsxtce.a</tt>. A type that
 C code lays out itself, such as a bit reader or writer, is
 <tt class="docutils literal">#[repr(C)]</tt> in Rust, with the same layout. The headers are written
-by hand, not by cbindgen, so they stay as readable as they are, and a
-test checks them against what cbindgen would give.</li>
+by hand, not by a generator, so they stay as readable as they are, and
+a test, <tt class="docutils literal">make <span class="pre">tcsxtce-h-check</span></tt>, checks them against the declarations
+safer_ffi gives.</li>
 <li><strong>Flight software links the library.</strong> A C mission now links
 <tt class="docutils literal">libtcsxtce.a</tt>, built by Rust for its target, as well as including
 the headers. <tt class="docutils literal">tcsxtce</tt> and <tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt> build with <tt class="docutils literal"><span class="pre">#![no_std]</span></tt>
@@ -872,6 +885,25 @@ them back, in place of the C++ parser and writer in <tt class="docutils literal"
 <li><strong>ABI.</strong> The shared library's soname changes, from
 <tt class="docutils literal"><span class="pre">libtcs-xtce.so.1</span></tt> to <tt class="docutils literal"><span class="pre">libtcs-xtce.so.2</span></tt>, since its definitions
 are new even where its declarations are the same.</li>
+</ul>
+<p>Done otherwise, in 0.8.0. Keeping the C++ classes meant a second tree, in
+C++, kept in step with the Rust one by generated C++; instead C and C++
+use the Rust tree's C mirror directly, and the library is operational,
+since a program reads its XTCE as it starts:</p>
+<ul class="simple">
+<li><strong>One library, one header.</strong> <tt class="docutils literal"><span class="pre">rust/tcsxtce-parse-c</span></tt> builds
+<tt class="docutils literal"><span class="pre">libtcsxtce-parse.a</span></tt> and <tt class="docutils literal"><span class="pre">libtcsxtce-parse.so</span></tt> with safer_ffi, and
+no unsafe code, and <tt class="docutils literal">tcsxtce.h</tt> declares it beside <tt class="docutils literal">libtcsxtce</tt>,
+whose functions the library carries too, so that a program links one
+Rust library. <tt class="docutils literal"><span class="pre">tcs-xtce.h</span></tt>, the <tt class="docutils literal"><span class="pre">tcs-xtce-*.hpp</span></tt> headers,
+<tt class="docutils literal"><span class="pre">libtcs-xtce</span></tt> and its soname are gone.</li>
+<li><strong>The tree.</strong> <tt class="docutils literal"><span class="pre">rust/tcs-xtce-binding</span></tt> generates a C struct for each
+element type, the Rust that makes it from tcsxtce-parse's reader and
+gives tcsxtce-parse's tree back for writing, and a table of typed
+callbacks, <tt class="docutils literal">xtce_observer</tt>, called with each element as it is made.</li>
+<li><strong>The rest of tcsxtce-parse.</strong> The digest, which <tt class="docutils literal"><span class="pre">tcsxtce-digest.h</span></tt>
+computed in C, and the run-time codec, which <tt class="docutils literal"><span class="pre">rust/tcs-dynxtce-c</span></tt>
+gave C through cbindgen and unsafe code, are libtcsxtce-parse's too.</li>
 </ul>
 </div>
 </div>

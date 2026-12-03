@@ -364,7 +364,7 @@ ul.auto-toc {
 <div class="document" id="tcs-xtce-run-time-codec-design">
 <h1 class="title">tcs-xtce Run-time Codec Design</h1>
 
-<p>Status: being implemented. The crate <tt class="docutils literal"><span class="pre">tcs-dynxtce</span></tt> reads and
+<p>Status: being implemented. The module <tt class="docutils literal"><span class="pre">tcsxtce_parse::dynxtce</span></tt> reads and
 resolves a mission and looks its names up, as <a class="reference internal" href="#looking-names-up">Looking names up</a>
 describes. Its interpreter (<tt class="docutils literal">interp</tt>) decodes, classifies, encodes
 and describes packets by running their items through the tcsxtce
@@ -509,12 +509,13 @@ gain a lifetime that generated code fills with <tt class="docutils literal">'sta
 </div>
 <div class="section" id="where-it-fits">
 <h1><a class="toc-backref" href="#toc-entry-3">Where it fits</a></h1>
-<p>The run-time codec is a crate of its own, <tt class="docutils literal"><span class="pre">tcs-dynxtce</span></tt>, one of
-those that <a class="reference external" href="rust-migration-design.html">tcs-xtce in Rust</a> adds. It
-reads XML, so it is a software tool, in the sense of
-<tt class="docutils literal">categories.toml</tt>, and not operational code like <tt class="docutils literal">tcsxtce</tt>. Flight
-software still uses generated codecs, and still doesn't parse XML while
-it runs.</p>
+<p>The run-time codec was designed as a crate of its own, <tt class="docutils literal"><span class="pre">tcs-dynxtce</span></tt>,
+one of those that <a class="reference external" href="rust-migration-design.html">tcs-xtce in Rust</a> adds;
+it is now the module <tt class="docutils literal">dynxtce</tt> of <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt>, which reads XTCE,
+and is operational code, in the sense of <tt class="docutils literal">categories.toml</tt>, since a
+program in the operations center runs it, reading its XTCE as it starts.
+C and C++ reach it through <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>. Flight software still
+uses generated codecs, and still doesn't parse XML while it runs.</p>
 <p>It is built from three parts:</p>
 <ul class="simple">
 <li>the <strong>model</strong>, <tt class="docutils literal"><span class="pre">tcs-xtce-model</span></tt>, the parser's analysis in Rust,
@@ -932,39 +933,42 @@ run, with a link here.</p>
 it through interfaces to that one implementation, not through ports of
 it:</p>
 <ul class="simple">
-<li><strong>C</strong>: <tt class="docutils literal"><span class="pre">libtcs-dynxtce</span></tt> (<tt class="docutils literal">make <span class="pre">c-dynxtce</span></tt>), built from the
-crate <tt class="docutils literal"><span class="pre">rust/tcs-dynxtce-c</span></tt>: functions with C linkage over
-opaque handles -- <tt class="docutils literal">tcs_dynxtce_mission</tt>, <tt class="docutils literal">tcs_dynxtce_store</tt>,
-<tt class="docutils literal">tcs_dynxtce_scratch</tt>, <tt class="docutils literal">tcs_dynxtce_monitor</tt> and
-<tt class="docutils literal">tcs_dynxtce_deframer</tt> -- each with a function to free it, return
-codes and <tt class="docutils literal">tcs_dynxtce_last_error</tt> for the message.
-<tt class="docutils literal">tcs_dynxtce_space</tt>, <tt class="docutils literal">tcs_dynxtce_node</tt>, <tt class="docutils literal">tcs_dynxtce_slot</tt>,
-<tt class="docutils literal">tcs_dynxtce_slots</tt> and <tt class="docutils literal">tcs_dynxtce_type</tt> are plain structs, the
-last given by <tt class="docutils literal">tcs_dynxtce_slot_type</tt> and
-<tt class="docutils literal">tcs_dynxtce_parameter_type</tt> and described by the
-<tt class="docutils literal">tcs_dynxtce_type_</tt> functions; they are checked against the mission on
-every call, and every lookup takes a base SpaceSystem, as in Rust. A
-lone value of a type is encoded and decoded as an array of datums with
-<tt class="docutils literal">tcs_dynxtce_encode</tt> and <tt class="docutils literal">tcs_dynxtce_decode</tt>, through a
-<tt class="docutils literal">tcs_dynxtce_values</tt>, without allocating; an integer wider than
-64 bits is given as at most 16 bytes there. A
-function the application supplies takes a <tt class="docutils literal">void *</tt> context and,
-optionally, a function that frees it. A stream keeps its mission
-alive, so they may be freed in either order. The header,
-<tt class="docutils literal"><span class="pre">include/tcs-dynxtce.h</span></tt>, is generated from the Rust with
-cbindgen (<tt class="docutils literal">make <span class="pre">c-header</span></tt>), and <tt class="docutils literal">doxygen.py</tt> puts its comments in
-Doxygen's form; <tt class="docutils literal">make test</tt> checks it is current and runs
-<tt class="docutils literal">tests/c_test.c</tt>, which packs and unpacks every vector of the demo
-mission through it.</li>
-<li><strong>C++</strong>: <tt class="docutils literal"><span class="pre">include/tcs-dynxtce.hpp</span></tt>, a header-only wrapper over
-the C API in namespace <tt class="docutils literal"><span class="pre">tcs::dynxtce</span></tt>, with classes that free their
-handles when destroyed, as <tt class="docutils literal"><span class="pre">tcs-xtce-document.hpp</span></tt> wraps the
-document; a failure is thrown as <tt class="docutils literal"><span class="pre">tcs::dynxtce::Error</span></tt>, and the
-functions an application supplies are any callable; a
-<tt class="docutils literal"><span class="pre">tcs::dynxtce::ValueSpace</span></tt> holds what encoding and decoding a lone
-value need. <tt class="docutils literal">tests/cpp_test.cpp</tt>
-supplies the demo's algorithms as lambdas and packs and unpacks every
-vector through it.</li>
+<li><strong>C</strong>: <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt> (<tt class="docutils literal"><span class="pre">libtcsxtce-parse.a</span></tt> and
+<tt class="docutils literal"><span class="pre">libtcsxtce-parse.so</span></tt>), built from the crate
+<tt class="docutils literal"><span class="pre">rust/tcsxtce-parse-c</span></tt> with safer_ffi, so that the interface holds
+no unsafe code: functions with C linkage over opaque handles --
+<tt class="docutils literal">xtce_dyn_mission</tt>, <tt class="docutils literal">xtce_dyn_store</tt>, <tt class="docutils literal">xtce_dyn_scratch</tt>,
+<tt class="docutils literal">xtce_dyn_monitor</tt>, <tt class="docutils literal">xtce_dyn_deframer</tt> and <tt class="docutils literal">xtce_dyn_values</tt> --
+each with a function to free it, return codes (the
+<tt class="docutils literal">XTCE_DYN_STATUS_</tt> constants) and <tt class="docutils literal">xtce_dyn_last_error</tt>, which
+copies the calling thread's message into a buffer the caller gives.
+<tt class="docutils literal">xtce_dyn_space</tt>, <tt class="docutils literal">xtce_dyn_node</tt>, <tt class="docutils literal">xtce_dyn_slot</tt>,
+<tt class="docutils literal">xtce_dyn_slots</tt> and <tt class="docutils literal">xtce_dyn_type</tt> are plain structs, the
+last given by <tt class="docutils literal">xtce_dyn_slot_type</tt> and <tt class="docutils literal">xtce_dyn_parameter_type</tt>
+and described by the <tt class="docutils literal">xtce_dyn_type_</tt> functions; they are checked
+against the mission on every call, and every lookup takes a base
+SpaceSystem, as in Rust. A value is an <tt class="docutils literal">xtce_dyn_datum</tt>, made by
+the <tt class="docutils literal">xtce_dyn_*_datum</tt> functions or given by the codec. A lone value
+of a type is encoded and decoded as an array of datums with
+<tt class="docutils literal">xtce_dyn_encode</tt> and <tt class="docutils literal">xtce_dyn_decode</tt>, through an
+<tt class="docutils literal">xtce_dyn_values</tt>, without allocating; an integer wider than 64 bits
+is given as at most 16 bytes there. A function the application
+supplies takes a <tt class="docutils literal">void *</tt> context and, optionally, a function that
+frees it; the codec keeps the context as its address, so that the
+mission may still be shared between threads. A CustomStream's
+decoding function gives what it decodes to <tt class="docutils literal">xtce_dyn_emit</tt> while it
+runs. A stream keeps its mission alive, through the Rust codec's
+<tt class="docutils literal"><span class="pre">Mission::owned_stream</span></tt>, so they may be freed in either order. The
+declarations are the run-time codec's section of
+<tt class="docutils literal">cpp/include/tcsxtce.h</tt>, written by hand, and <tt class="docutils literal">make
+<span class="pre">tcsxtce-h-check</span></tt> checks them against those safer_ffi makes of the
+library. <tt class="docutils literal">cpp/tests/dyn_test.c</tt> packs and unpacks every vector of
+the demo mission through it.</li>
+<li><strong>C++</strong>: the same header and library, which compile as C++; there is
+no wrapper of their own. <tt class="docutils literal">cpp/tests/dyn_test.cpp</tt> supplies the
+demo's algorithms as lambdas, one keeping a count through its context,
+frees the codec's objects with <tt class="docutils literal"><span class="pre">std::unique_ptr</span></tt>, and packs and
+unpacks every vector through it.</li>
 <li><strong>Python</strong>: <tt class="docutils literal">tcs_xtce.dynxtce</tt>, part of the <tt class="docutils literal">tcs_xtce</tt> Python
 package, from the submodule <tt class="docutils literal">dynxtce</tt> of its PyO3 extension module
 <tt class="docutils literal">tcs_xtce._native</tt> (<tt class="docutils literal"><span class="pre">rust/tcs-xtce-python/src/dynxtce.rs</span></tt>), as

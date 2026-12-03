@@ -14,8 +14,8 @@ It also computes the XTCE digest: an MD5 digest of what an XTCE document
 means, unchanged by comments, whitespace, attribute order and the order of
 unordered collections. Two programs that exchange packets compare digests
 to check that they were built from the same definitions, rather than
-describing the data in every message. The Rust crate and the C and C++
-headers compute the same digest.
+describing the data in every message. The Rust crate, and C and C++
+through its library `libtcsxtce-parse`, compute the same digest.
 
 > **Warning:** tcsxtce is an alpha release. It is not fully tested, it is
 > not feature complete, and it is subject to rapid change. Feedback is

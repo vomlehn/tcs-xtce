@@ -80,9 +80,9 @@ counting a tab as 8 columns, and names each line that is too wide.
   would rewrite this style. Keep `# noqa` and `# pragma` comments on the
   line they apply to.
 * The generators emit the same indentation and wrap their output at 80
-  columns (`rust/tcs-xtce-format` for the parser,
-  `python/tcs_xtce/binding/wrap.py` for the XML binding), so generated code
-  needs no formatting.
+  columns (`rust/tcs-xtce-format`, for the parser and the binding
+  generator, `rust/tcs-xtce-binding`), so generated code needs no
+  formatting.
 
 **Every function has a header.** Each function, hand-written or
 generated, whose body is more than three lines starts with a comment that
@@ -100,31 +100,35 @@ gives the exact formats and the exemptions, such as tests and trait
 implementations, and names each function whose header is missing or
 wrong. The generators write such a header for every function they emit.
 
-**The shared library's ABI version is raised only for a break.**
-`libtcs-xtce.so`'s soname is `libtcs-xtce.so.N`, N being the whole number in
-`cpp/abi-version`, which `cpp/Makefile` and the top-level Makefile both
-read. It is not the package's version. Raise it by one, in the same
-change, when a program already linked against the library would stop
-working: a function of `tcs-xtce.h` removed, or given other parameters or
-another meaning, or a C++ type of `tcs-xtce-*.hpp` changed in size or
-layout.
-Adding a function does not raise it.
+**C and C++ headers are named with their library's prefix**, `tcsxtce`
+(the packet runtime, `libtcsxtce`, and `libtcsxtce-parse`, which share
+`tcsxtce.h`) or `tcsccsds-` (the time codes), and live straight in
+`cpp/include/` or `ccsds/include/`, as they are installed straight in
+`/opt/tcs/include`.
 
-**C and C++ headers are named with their library's prefix**, `tcs-xtce-`
-(the library), `tcsxtce-` (the packet runtime) or `tcsccsds-` (the time
-codes), and live straight in `cpp/include/` or `ccsds/include/`, as they
-are installed straight in `/opt/tcs/include`.
+**`tcsxtce.h` agrees with the libraries.** It is written by hand, but for
+the part between its `@generated-begin` and `@generated-end` lines, which
+`make generate` writes. `make tcsxtce-h-check` (part of `make test`)
+compares it with the declarations safer_ffi makes of what
+`libtcsxtce-parse` exports, which is everything `libtcsxtce` exports too.
+A function added to `rust/tcsxtce-c` or `rust/tcsxtce-parse-c` is
+declared there in the same change, with a function-like macro of the same
+name where it takes a buffer and its size as one slice. Neither crate
+holds `unsafe` code: safer_ffi checks the types that cross into C.
 
-**The digest is the same in every runtime.** `python/tcsxtce/digest.py`,
-`rust/tcsxtce/src/digest.rs` and `cpp/include/tcsxtce-digest.h` compute the
-same XTCE digest, and `tests/digest_check.sh` (part of `make test`) checks
-that they agree with each other and with `tests/digest/expected.txt`. A change
-to what the digest covers, including the `UNORDERED` list, goes into all
-three, with the expected digests updated.
+**The digest is the same in every runtime.** `python/tcsxtce/digest.py` and
+`rust/tcsxtce-parse/src/digest.rs` compute the same XTCE digest, which C
+and C++ get from the Rust through `libtcsxtce-parse`, and
+`tests/digest_check.sh` (part of `make test`) checks that they agree with
+each other and with `tests/digest/expected.txt`. A change to what the
+digest covers, including the `UNORDERED` list, goes into both, with the
+expected digests updated.
 
 **Don't edit generated files.** Files that start with `@generated` are
-rewritten by `make generate` (the XML binding, from
-`python/tcs_xtce/binding`) or `make packets` (the demo mission's codecs,
+rewritten by `make generate` (the XML bindings and the C binding of
+`libtcsxtce-parse`, from `rust/tcs-xtce-binding`; in
+`cpp/include/tcsxtce.h`, only what lies between its `@generated-begin`
+and `@generated-end` lines) or `make packets` (the demo mission's codecs,
 from the parser, `tcs-xtce`, in `rust/`).
 Change the generator and regenerate instead.
 
