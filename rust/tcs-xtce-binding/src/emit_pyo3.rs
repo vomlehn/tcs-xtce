@@ -1,4 +1,5 @@
-//! Writes the Rust that converts the XML binding between Rust and Python.
+//! Writes the Rust that converts the XML binding between Rust and Python,
+//! and that reads XTCE with a Python handler's typed callbacks.
 //!
 //! The Python binding's classes (`tcsxtce_parse.generated`) and the Rust
 //! binding's types (`tcsxtce_parse::generated`) are written from the same
@@ -10,11 +11,17 @@
 //! read and write any of them as XML by its class's name. The Rust binding
 //! does the reading and writing; the Python objects are the classes
 //! Python code has always used.
+//!
+//! It also writes the Rust binding's `handler::Observer` for that crate's
+//! `PyObserver`, one method for each element type, each giving the element
+//! to the Python handler's method of the same name, and the names of those
+//! methods, so that Python reads a document with typed callbacks as Rust
+//! does.
 
-
-use crate::binding::{Binding, ChoiceType, Record};
+use crate::binding::{snake, Binding, ChoiceType, Record};
 use crate::emit_python::ident as py_ident;
 use crate::emit_rust::{ident as rust_ident, lit};
+use crate::emit_rust_handler::reachable;
 use crate::{docs, header_lines, sorted, Lines};
 
 /// Gives the static that caches a Python class.
@@ -297,6 +304,64 @@ fn dispatch(o: &mut Lines, b: &Binding) {
     w!(o, "}}");
 }
 
+/// Writes the typed callbacks for Python: the names of a Python handler's
+/// methods, one for each element type that can occur in a document, and
+/// the Rust binding's `handler::Observer` for `PyObserver`, whose method
+/// for each element type gives the element to the handler's method of the
+/// same name, by its index in the names.
+///
+/// # Arguments
+///
+/// * `o` - Where the lines go.
+/// * `b` - The binding.
+fn observer(o: &mut Lines, b: &Binding) {
+    let records = reachable(b);
+    w!(
+        o,
+        "/// The methods a Python handler may have, one for each element \
+         type, named"
+    );
+    w!(
+        o,
+        "/// as the Rust binding's `handler::Observer` names them: \
+         `PyObserver` calls"
+    );
+    w!(
+        o,
+        "/// the one at an index for the element type of that index."
+    );
+    w!(
+        o,
+        "pub(crate) const OBSERVED: [&str; {}] = [",
+        records.len()
+    );
+    for name in &records {
+        w!(o, "    {},", lit(&snake(name)));
+    }
+    w!(o, "];");
+    w!(o);
+    w!(
+        o,
+        "impl tcsxtce_parse::handler::Observer for \
+         crate::handler::PyObserver<'_> {{"
+    );
+    for (i, name) in records.iter().enumerate() {
+        w!(
+            o,
+            "    fn {}(&mut self, v: &g::{name}) -> tcsxtce_parse::Result<()> \
+             {{",
+            snake(name)
+        );
+        w!(o, "        self.see({i}, v)");
+        w!(o, "    }}");
+        if i + 1 < records.len() {
+            w!(o);
+        }
+    }
+    w!(o, "}}");
+    w!(o);
+}
+
 /// Writes the conversions for a binding.
 ///
 /// # Arguments
@@ -352,6 +417,7 @@ pub fn emit(b: &Binding) -> String {
     for name in choices {
         choice(&mut o, &b.choices[name]);
     }
+    observer(&mut o, b);
     dispatch(&mut o, b);
     o.text()
 }

@@ -12,10 +12,11 @@
 #   2. Installed in a fresh virtual environment, with nothing from the
 #      repository on the path, tcsxtce-parse is a library and installs no
 #      commands, nor can it be run as a module; it reads the demo mission
-#      through the tcsxtce-parse crate, its extension module, and writes it
-#      back unchanged; the Python the parser, the tcs-xtce command,
-#      generates for the demo mission decodes a packet with the installed
-#      runtime; tcsccsds encodes and decodes a time.
+#      through the tcsxtce-parse crate, its extension module, into a tree
+#      and with typed callbacks, and writes it back unchanged; the Python
+#      the parser, the tcs-xtce command, generates for the demo mission
+#      decodes a packet with the installed runtime; tcsccsds encodes and
+#      decodes a time.
 #   3. The installed digest module gives the demo mission the digest the
 #      repository's own copy does.
 #
@@ -119,10 +120,23 @@ done
 import sys
 
 from tcsxtce_parse import Document
+from tcsxtce_parse.handler import parse_file
+
+
+class Names:
+    def __init__(self):
+        self.names = []
+
+    def space_system_type(self, s):
+        self.names.append(s.name)
+
 
 doc = Document.from_file(sys.argv[1])
 assert doc.root.name == "Demo", doc.root.name
 assert Document.from_bytes(doc.to_bytes()).root == doc.root
+names = Names()
+assert parse_file(sys.argv[1], names) == doc.root
+assert names.names[-1] == "Demo", names.names
 EOF
 if "$bin/python" -m tcsxtce_parse > /dev/null 2>&1; then
     fail "tcsxtce_parse runs as a module; the parser is the tcs-xtce command"

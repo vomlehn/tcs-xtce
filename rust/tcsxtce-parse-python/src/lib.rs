@@ -5,8 +5,10 @@
 //! binding parses and checks the XML and writes it; the conversions in
 //! `generated` turn what it reads into objects of the Python binding's
 //! classes, `tcsxtce_parse.generated`, and those objects back into Rust
-//! values to write; `dynxtce` is the run-time codec, and `digest` the
-//! digest of what a document means.
+//! values to write. A document is read into a tree of those objects, or
+//! with typed callbacks, `handler`, one for each element type, as Rust
+//! reads it with `tcsxtce_parse::handler`; `dynxtce` is the run-time
+//! codec, and `digest` the digest of what a document means.
 
 // Shared between threads by ownership alone, with no unsafe code of its
 // own: PyO3's macros compile under this.
@@ -21,6 +23,7 @@ use pyo3::IntoPyObjectExt;
 mod digest;
 mod dynxtce;
 mod generated;
+mod handler;
 
 /// Builds the Python object for a Rust value of the XML binding.
 pub(crate) trait ToPy {
@@ -334,5 +337,6 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(to_xml, m)?)?;
     m.add_submodule(&dynxtce::module(m.py())?)?;
     m.add_submodule(&digest::module(m.py())?)?;
+    m.add_submodule(&handler::module(m.py())?)?;
     Ok(())
 }

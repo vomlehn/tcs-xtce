@@ -3,13 +3,18 @@ Python, operational code, run while a program initializes.
 
 This package is only a bridge to the Rust: the extension module
 ``tcsxtce_parse._native`` does the work, and nothing here does anything the
-Rust doesn't.  It reads a document into a tree of the data classes of
-:mod:`tcsxtce_parse.generated`, one for each type of the XTCE schema
-(``references/SpaceSystem.xsd``), from which the binding generator,
-``tcs-xtce-binding``, writes them; do not edit them by hand.
-:class:`Document` holds the tree, with the managed buffers it is read
-from and written to, which are preallocated and reused for as long as
-the document lives.
+Rust doesn't.  It reads a document two ways:
+
+* into a tree of the data classes of :mod:`tcsxtce_parse.generated`, one
+  for each type of the XTCE schema (``references/SpaceSystem.xsd``), from
+  which the binding generator, ``tcs-xtce-binding``, writes them; do not
+  edit them by hand.  :class:`Document` holds the tree, with the managed
+  buffers it is read from and written to, which are preallocated and
+  reused for as long as the document lives;
+* with typed callbacks, :func:`tcsxtce_parse.handler.parse`: a handler's
+  method for each element type, named as Rust's
+  ``tcsxtce_parse::handler::Observer`` names it, is called with each
+  element of that type as it is made.
 
 :mod:`tcsxtce_parse.dynxtce` is the run-time codec, which packs and
 unpacks a mission's packets with no code generated for them, and
@@ -39,7 +44,7 @@ _OWN = ["DEFAULT_CAPACITY", "Document", "ManagedBuffer", "XtceError",
 # The package's modules and subpackages, which an import loads rather than
 # the XML binding: `from tcsxtce_parse import digest` asks for one of these
 # by name before importing it.
-_MODULES = {"_native", "digest", "document", "dynxtce", "generated"}
+_MODULES = {"_native", "digest", "document", "dynxtce", "generated", "handler"}
 
 
 def __getattr__(name: str):

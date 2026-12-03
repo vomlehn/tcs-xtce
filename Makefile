@@ -83,11 +83,11 @@ GEN_SRC := $(wildcard python/tcs_xtce/binding/*.py)
 RUST_GEN := rust/tcsxtce-parse/src/generated.rs
 CPP_GEN  := cpp/include/tcs-xtce-generated.hpp cpp/src/generated.cpp
 PY_GEN   := python/tcsxtce_parse/generated.py
-# The Rust that converts the XML binding between Rust and Python, for the
-# extension module tcsxtce_parse._native: the tcsxtce-parse crate for
-# Python, which reads and writes XTCE, runs the run-time codec and
-# computes the digest; make builds the module in place, where
-# tcsxtce_parse finds it.
+# The Rust that converts the XML binding between Rust and Python, and calls
+# a Python handler's methods for each element read, for the extension
+# module tcsxtce_parse._native: the tcsxtce-parse crate for Python, which
+# reads and writes XTCE, runs the run-time codec and computes the digest;
+# make builds the module in place, where tcsxtce_parse finds it.
 PYO3_GEN := rust/tcsxtce-parse-python/src/generated.rs
 NATIVE   := python/tcsxtce_parse/_native.abi3.so
 NATIVE_LIB := lib_native.$(if $(filter Darwin,$(shell uname -s)),dylib,so)
