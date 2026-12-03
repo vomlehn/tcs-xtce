@@ -447,6 +447,34 @@ impl<K, V> Default for Dict<K, V> {
     }
 }
 
+impl<K: PartialEq, V> Dict<K, V> {
+    /// Finds the value of a key.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The key.
+    ///
+    /// # Returns
+    ///
+    /// Its value, if the dictionary has the key.
+    pub fn get(&self, key: &K) -> Option<&V> {
+        self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    }
+
+    /// Says whether the dictionary has a key.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The key.
+    ///
+    /// # Returns
+    ///
+    /// Whether it does.
+    pub fn contains_key(&self, key: &K) -> bool {
+        self.get(key).is_some()
+    }
+}
+
 impl<K: ToTree, V: ToTree> ToTree for Dict<K, V> {
     fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         Tree::Dict(

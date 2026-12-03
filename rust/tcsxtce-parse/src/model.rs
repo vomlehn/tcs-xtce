@@ -189,6 +189,15 @@ impl IntEnc {
     pub fn bcd(&self) -> bool {
         matches!(self.encoding.as_str(), "BCD" | "packedBCD")
     }
+
+    /// Says whether the encoding is little endian in whole bytes.
+    ///
+    /// # Returns
+    ///
+    /// True when its order is `le`.
+    pub fn little_endian(&self) -> bool {
+        self.order == Order::Le
+    }
 }
 
 /// A float on the wire.
@@ -204,6 +213,17 @@ pub struct FloatEnc {
     pub lsb: bool,
 }
 value_record!(FloatEnc, "FloatEnc", [bits, fmt, order, lsb]);
+
+impl FloatEnc {
+    /// Says whether the encoding is little endian in whole bytes.
+    ///
+    /// # Returns
+    ///
+    /// True when its order is `le`.
+    pub fn little_endian(&self) -> bool {
+        self.order == Order::Le
+    }
+}
 
 /// One step of a reference into a value, as written: a member name, or an
 /// index.
@@ -368,6 +388,26 @@ impl DynSize {
     pub fn max_total(&self) -> i64 {
         self.factor * self.max
     }
+
+    /// Names the value that gives the size, for messages and reports.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// `a DiscreteLookupList` for a lookup, the bound value's reference
+    /// with its member steps, or else the unbound name.
+    pub fn source(&self, recs: &Records) -> String {
+        if self.lookup.is_some() {
+            return "a DiscreteLookupList".into();
+        }
+        match &self.local {
+            Some(l) => ref_text(&l.get(recs).name, &self.members),
+            None => self.name.clone(),
+        }
+    }
 }
 
 /// A byte string on the wire.
@@ -506,6 +546,26 @@ value_record!(
     "ArrayEnc",
     [elem, count, gap, dims, starts, shape, sizes]
 );
+
+impl ArrayEnc {
+    /// Gives the most elements the array can have.
+    ///
+    /// # Returns
+    ///
+    /// Its count, or the most its DynSize allows.
+    pub fn max_count(&self) -> i64 {
+        self.count.max_total()
+    }
+
+    /// Gives the most bits there can be between two elements.
+    ///
+    /// # Returns
+    ///
+    /// Its gap, or the most its DynSize allows.
+    pub fn max_gap(&self) -> i64 {
+        self.gap.max_total()
+    }
+}
 
 /// One member of an aggregate.
 #[derive(Debug, Clone)]
@@ -653,6 +713,10 @@ impl Encoding {
 pub const MAX_FIELD_BITS: i64 = 65536 * 8;
 /// The largest `tcs-xtce.max-field-bytes`.
 pub const MAX_FIELD_BYTES_LIMIT: i64 = (1 << 32) - 1;
+/// The most bytes a packet can take and still count its bits in a 32-bit
+/// `size_t` or `usize`: the generated C and Rust refuse to build on such
+/// targets for larger packets.
+pub const NARROW_MAX_BYTES: i64 = ((1 << 32) - 1) / 8;
 
 // --- calibrators --------------------------------------------------------
 
@@ -712,6 +776,22 @@ pub struct Spline {
     pub orders: Vec<i64>,
 }
 value_record!(Spline, "Spline", [points, order, extrapolate, orders]);
+
+impl Spline {
+    /// Says whether the spline can be inverted for encoding.
+    ///
+    /// # Returns
+    ///
+    /// True when it is linear throughout (order 1, no per-segment orders)
+    /// and its calibrated values strictly increase or strictly decrease.
+    pub fn invertible(&self) -> bool {
+        if self.order != 1 || !self.orders.is_empty() {
+            return false;
+        }
+        let mut w = self.points.windows(2);
+        w.clone().all(|p| p[0].1 < p[1].1) || w.all(|p| p[0].1 > p[1].1)
+    }
+}
 
 /// Another value of the packet that a calibrator uses (a
 /// ParameterInstanceRefOperand).
@@ -820,6 +900,24 @@ pub enum Calibrator {
     Math(MathOp),
     /// Context calibrators.
     Context(ContextCal),
+}
+
+impl Calibrator {
+    /// Says whether the calibrator can be inverted for encoding: a math
+    /// operation can't, and a context calibrator says so of the
+    /// calibrator its criteria pick only when encoding.
+    ///
+    /// # Returns
+    ///
+    /// Whether it can.
+    pub fn invertible(&self) -> bool {
+        match self {
+            Calibrator::Poly(p) => p.invertible(),
+            Calibrator::Spline(s) => s.invertible(),
+            Calibrator::Math(_) => false,
+            Calibrator::Context(_) => true,
+        }
+    }
 }
 
 impl ToTree for Calibrator {
@@ -998,6 +1096,18 @@ impl VType {
             e => e.dyn_size(),
         }
     }
+
+    /// Gives the element type of an array.
+    ///
+    /// # Returns
+    ///
+    /// The elements' type, or for any other type the type itself.
+    pub fn elem(&self) -> &VType {
+        match &self.enc {
+            Encoding::Array(a) => &a.elem,
+            _ => self,
+        }
+    }
 }
 
 // --- alarms -------------------------------------------------------------
@@ -1081,8 +1191,10 @@ pub struct AlarmDef {
     pub bands: Vec<Band>,
     /// An enumeration's (first value, last value, level) for each label.
     pub labels: Vec<(i64, i64, i64)>,
-    /// A string's patterns and their levels.
-    pub patterns: Vec<(Dfa, i64)>,
+    /// A string's patterns and their levels. Each automaton is shared by
+    /// the copies of the definition, as the Python's are, so that a
+    /// generator writes it once.
+    pub patterns: Vec<(Arc<Dfa>, i64)>,
     /// The level when no label or pattern matches.
     pub default: i64,
     /// The AlarmConditions: each (level, criteria).
@@ -1120,6 +1232,20 @@ impl ToTree for CustomAlarm {
         }
     }
 }
+impl AlarmDef {
+    /// Says whether the definition's level depends on earlier samples.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has change ranges, or needs more than one violation or
+    /// conforming sample in a row.
+    pub fn stateful(&self) -> bool {
+        self.change.is_some()
+            || self.min_violations > 1
+            || self.min_conformance > 1
+    }
+}
+
 value_record!(
     AlarmDef,
     "AlarmDef",
@@ -1170,6 +1296,43 @@ pub struct Alarm {
     pub key: String,
 }
 value_record!(Alarm, "Alarm", [path, default, contexts, note, key]);
+
+impl Alarm {
+    /// Lists the alarm's definitions.
+    ///
+    /// # Returns
+    ///
+    /// Its contexts' definitions, then its default.
+    pub fn defs(&self) -> Vec<&AlarmDef> {
+        self.contexts
+            .iter()
+            .map(|c| &c.1)
+            .chain(self.default.iter())
+            .collect()
+    }
+
+    /// Says whether the alarm's level depends on earlier samples.
+    ///
+    /// # Returns
+    ///
+    /// Whether any of its definitions' does.
+    pub fn stateful(&self) -> bool {
+        self.defs().iter().any(|d| d.stateful())
+    }
+
+    /// Gives the samples of the value that its change ranges look back at.
+    ///
+    /// # Returns
+    ///
+    /// The most samples any of its change ranges needs, or 0.
+    pub fn history(&self) -> i64 {
+        self.defs()
+            .iter()
+            .filter_map(|d| d.change.as_ref().map(|c| c.samples))
+            .max()
+            .unwrap_or(0)
+    }
+}
 
 // --- what packets hold --------------------------------------------------
 
@@ -1379,6 +1542,23 @@ pub struct Span {
 }
 value_record!(Span, "Span", [count, each, gap]);
 
+impl Span {
+    /// Gives the DynSizes the span uses.
+    ///
+    /// # Returns
+    ///
+    /// Its count's and its gap's, where they are DynSizes.
+    pub fn dyns(&self) -> Vec<&DynSize> {
+        [&self.count, &self.gap]
+            .into_iter()
+            .filter_map(|c| match c {
+                Count::Dyn(d) => Some(d),
+                Count::Int(_) => None,
+            })
+            .collect()
+    }
+}
+
 /// Move the bit position before the next entry.
 #[derive(Debug, Clone)]
 pub struct Seek {
@@ -1423,6 +1603,15 @@ impl Seek {
     /// True if its offset or span is given by other values.
     pub fn varies(&self) -> bool {
         matches!(self.offset, Count::Dyn(_)) || self.span.is_some()
+    }
+
+    /// Gives the most bits it moves.
+    ///
+    /// # Returns
+    ///
+    /// Its offset, or the most its DynSize allows.
+    pub fn max_offset(&self) -> i64 {
+        self.offset.max_total()
     }
 }
 
@@ -1983,6 +2172,107 @@ impl Term {
     }
 }
 
+impl Criterion {
+    /// Gives the type of the value the criterion compares.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The type at its path, or its Local's.
+    pub fn vtype<'r>(&'r self, recs: &'r Records) -> &'r Arc<VType> {
+        match &self.target {
+            Some(t) => t,
+            None => self.local.get(recs).vt(),
+        }
+    }
+}
+
+impl Term {
+    /// Finds every value the term reads.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// Each value with the member and element steps into it, in the
+    /// term's order.
+    pub fn paths(&self, recs: &Records) -> Vec<(Shared<Local>, Vec<PathStep>)> {
+        match self {
+            Term::Criterion(t) => {
+                let c = t.get(recs);
+                let mut out = vec![(c.local, c.path.clone())];
+                if let Some(o) = c.other {
+                    out.push((o, c.other_path.clone()));
+                }
+                out
+            }
+            Term::Custom(t) => input_paths(&t.get(recs).inputs),
+            Term::AllOf(t) => t
+                .get(recs)
+                .terms
+                .iter()
+                .flat_map(|x| x.paths(recs))
+                .collect(),
+            Term::AnyOf(t) => t
+                .get(recs)
+                .terms
+                .iter()
+                .flat_map(|x| x.paths(recs))
+                .collect(),
+        }
+    }
+
+    /// Finds the array elements the term reads, so that encoding can check
+    /// those arrays' lengths before it indexes them.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// (value, path before the step, count) for each Index step with a
+    /// count in the paths the term reads.
+    pub fn indexes(
+        &self,
+        recs: &Records,
+    ) -> Vec<(Shared<Local>, Vec<PathStep>, i64)> {
+        let mut out = Vec::new();
+        for (lc, path) in self.paths(recs) {
+            for (k, s) in path.iter().enumerate() {
+                if let PathStep::Index(Index { count: Some(n), .. }) = s {
+                    out.push((lc, path[..k].to_vec(), *n));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Lists the values of a custom algorithm's inputs.
+///
+/// # Arguments
+///
+/// * `inputs` - The inputs.
+///
+/// # Returns
+///
+/// Each value input's Local and its path, in order.
+fn input_paths(inputs: &[Input]) -> Vec<(Shared<Local>, Vec<PathStep>)> {
+    inputs
+        .iter()
+        .filter_map(|i| match i {
+            Input::Value(l, p, _) => Some((*l, p.clone())),
+            Input::Const(_) => None,
+        })
+        .collect()
+}
+
 impl Local {
     /// Says whether generated code computes the value: it is not a field
     /// of the generated struct.
@@ -2084,6 +2374,47 @@ impl Shared<Node> {
                 _ => None,
             })
             .collect()
+    }
+
+    /// Finds the packet length field, if the packet has one: not one in
+    /// transformed data, which counts what the transform is given.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The field's Local.
+    pub fn length_field(&self, recs: &Records) -> Option<Shared<Local>> {
+        walk(&self.all_items(recs), false, recs)
+            .into_iter()
+            .find_map(|it| match it {
+                Item::Value(v) => {
+                    let l = v.local.get(recs);
+                    (l.length.is_some() && !l.measures).then_some(v.local)
+                }
+                _ => None,
+            })
+    }
+
+    /// Lists every node that inherits from this one.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The children and their descendants, depth first, each child before
+    /// its own descendants.
+    pub fn descendants(&self, recs: &Records) -> Vec<Shared<Node>> {
+        let mut out = Vec::new();
+        for c in &self.get(recs).children {
+            out.push(*c);
+            out.extend(c.descendants(recs));
+        }
+        out
     }
 }
 
@@ -2221,6 +2552,38 @@ pub fn stream_chain(
     Ok(out)
 }
 
+/// Lists the functions the application gives a stream's type, through
+/// its chain of feeders.
+///
+/// # Arguments
+///
+/// * `st`   - The stream.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// `("decode", s)` for each CustomStream `s` of the chain, then
+/// `("invert", s)` for each stream with an InvertAlgorithm.
+///
+/// # Errors
+///
+/// Cycle, if the streams feed one another in a loop.
+pub fn stream_functions(
+    st: &Mut<Stream>,
+    recs: &Records,
+) -> Result<Vec<(&'static str, Mut<Stream>)>> {
+    let chain = stream_chain(st, recs)?;
+    let decode = chain
+        .iter()
+        .filter(|s| s.get(recs).custom)
+        .map(|s| ("decode", *s));
+    let invert = chain
+        .iter()
+        .filter(|s| !s.get(recs).inverter.is_empty())
+        .map(|s| ("invert", *s));
+    Ok(decode.chain(invert).collect())
+}
+
 /// Dispatch over every concrete node in one inheritance tree.
 #[derive(Debug, Clone)]
 pub struct Kind {
@@ -2267,6 +2630,10 @@ pub struct Mission {
     pub hooks: Vec<Shared<Hook>>,
     /// The records that the model's handles are indices into.
     pub recs: Records,
+    /// The resolutions of what XTCE leaves open that differ from the
+    /// defaults, as `issue:resolution`: not part of the model the canonical
+    /// text writes, but the generated code's header names them.
+    pub resolve_open: Vec<String>,
 }
 value_record!(
     Mission,

@@ -1150,6 +1150,38 @@ impl<'a> Compiler<'a> {
     }
 }
 
+/// Compiles the mission whose definitions are in several documents, as
+/// the Python's `compile_documents` does.
+///
+/// # Arguments
+///
+/// * `roots`            - The root SpaceSystem of each document, in the order
+///                        given.
+/// * `skip_unsupported` - Whether to leave out what can't be compiled instead
+///                        of failing.
+/// * `dialect`          - The dialect of XTCE they follow when they don't say,
+///                        or `None`.
+/// * `resolve`          - How to resolve what XTCE leaves open.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Errors
+///
+/// Unsupported, for what can't be compiled unless `skip_unsupported`;
+/// Cycle, for a loop in the documents, always.
+pub fn compile_documents(
+    roots: Vec<&x::SpaceSystemType>,
+    skip_unsupported: bool,
+    dialect: Option<&str>,
+    resolve: crate::resolve::Resolutions,
+) -> Result<crate::model::Mission> {
+    let mut c = Compiler::new(roots, skip_unsupported, dialect)?;
+    c.resolve = resolve;
+    c.compile()
+}
+
 /// Keeps errors that are not cycles, so that the caller can tell them
 /// apart.
 ///

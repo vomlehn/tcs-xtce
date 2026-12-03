@@ -28,10 +28,15 @@ tcsxtce = { path = "tcsxtce", version = "=0.8.0" }
 tcsxtce-parse = { path = "tcsxtce-parse", version = "=0.8.0" }
 # Lays out the C and Python it writes.
 tcs-xtce-format = { path = "tcs-xtce-format" }
+# The model's integers of any size, as tcsxtce-parse holds them.
+num-bigint = "0.4"
+num-traits = "0.2"
 # The commands' command lines.
 clap = { version = "4", features = ["derive"] }
 
 [dev-dependencies]
+# The directories the command line's tests write into.
+tempfile = "3"
 # The examples that check tcsxtce-bnum.h against bnum print with bnum's own
 # formatting.
 bnum = { version = "0.14", features = ["alloc"] }

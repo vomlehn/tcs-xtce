@@ -89,7 +89,7 @@ fn add_hooks(
 /// # Returns
 ///
 /// The hooks of its Custom terms, in order.
-fn term_hooks(t: &Term, recs: &Records) -> Vec<Shared<Hook>> {
+pub fn term_hooks(t: &Term, recs: &Records) -> Vec<Shared<Hook>> {
     match t {
         Term::Custom(c) => vec![c.get(recs).hook.clone()],
         Term::Criterion(_) => Vec::new(),
@@ -118,7 +118,7 @@ fn term_hooks(t: &Term, recs: &Records) -> Vec<Shared<Hook>> {
 /// # Returns
 ///
 /// Each hook they call, once, in the order they first call it.
-fn terms_hooks(terms: &[Term], recs: &Records) -> Vec<Shared<Hook>> {
+pub fn terms_hooks(terms: &[Term], recs: &Records) -> Vec<Shared<Hook>> {
     let mut out = Vec::new();
     for t in terms {
         add_hooks(&mut out, term_hooks(t, recs));
@@ -136,7 +136,7 @@ fn terms_hooks(terms: &[Term], recs: &Records) -> Vec<Shared<Hook>> {
 /// # Returns
 ///
 /// Each custom checksum's hook, once, in order.
-fn checks_hooks(
+pub fn checks_hooks(
     checks: &[Shared<crate::model::Check>],
     recs: &Records,
 ) -> Vec<Shared<Hook>> {
@@ -217,7 +217,7 @@ fn span_dyns(s: &Option<crate::model::Span>) -> Vec<DynSize> {
 ///
 /// Each hook they call, once: first those that criteria call, then
 /// custom checksums', then transforms'.
-fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
+pub fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
     let mut terms: Vec<Term> = items.iter().flat_map(conds).collect();
     let mut checks = Vec::new();
     let mut transforms: Vec<Shared<Hook>> = Vec::new();
@@ -472,77 +472,6 @@ fn last(key: &str) -> &str {
     key.rsplit('/').next().unwrap_or(key)
 }
 
-/// Says whether an alarm definition's level depends on earlier samples.
-///
-/// # Arguments
-///
-/// * `d` - The definition.
-///
-/// # Returns
-///
-/// Whether it does.
-fn def_stateful(d: &AlarmDef) -> bool {
-    d.change.is_some() || d.min_violations > 1 || d.min_conformance > 1
-}
-
-/// Lists an alarm's definitions: its contexts', then its default.
-///
-/// # Arguments
-///
-/// * `a` - The alarm.
-///
-/// # Returns
-///
-/// The definitions.
-fn defs(a: &Alarm) -> Vec<&AlarmDef> {
-    a.contexts
-        .iter()
-        .map(|c| &c.1)
-        .chain(a.default.iter())
-        .collect()
-}
-
-/// Gives the samples of a value that an alarm's change ranges look back
-/// at.
-///
-/// # Arguments
-///
-/// * `a` - The alarm.
-///
-/// # Returns
-///
-/// The most samples any of its change ranges needs, or 0.
-fn history(a: &Alarm) -> i64 {
-    defs(a)
-        .iter()
-        .filter_map(|d| d.change.as_ref().map(|c| c.samples))
-        .max()
-        .unwrap_or(0)
-}
-
-/// Lists every node that inherits from one.
-///
-/// # Arguments
-///
-/// * `n`    - The node.
-/// * `recs` - The records of the model.
-///
-/// # Returns
-///
-/// The children and their descendants, depth first, each child before
-/// its own descendants.
-pub(crate) fn descendants(
-    n: &Shared<Node>,
-    recs: &Records,
-) -> Vec<Shared<Node>> {
-    let mut out = Vec::new();
-    for c in n.get(recs).children.clone() {
-        out.push(c.clone());
-        out.extend(descendants(&c, recs));
-    }
-    out
-}
-
 /// Adds a type to a list by identity, keeping the place of one already
 /// there.
 ///
@@ -697,7 +626,7 @@ impl Compiler<'_> {
         let mut kinds: Vec<Shared<Kind>> = Vec::new();
         for r in &tree_roots {
             let mut members = vec![r.clone()];
-            members.extend(descendants(r, &self.recs));
+            members.extend(r.descendants(&self.recs));
             members.retain(|m| !m.get(&self.recs).abstract_);
             if !members.is_empty() {
                 let a = camel(&r.get(&self.recs).name) + "Kind";
@@ -727,8 +656,8 @@ impl Compiler<'_> {
             self.bind_alarms(n)?;
             self.bind_algorithms(n)?;
             for (_, _, a) in n.get(&self.recs).alarms.iter() {
-                if defs(a).iter().any(|d| def_stateful(d)) {
-                    let h = history(a);
+                if a.stateful() {
+                    let h = a.history();
                     match monitored.iter_mut().find(|m| m.0 == a.key) {
                         Some(m) => m.1 = m.1.max(h),
                         None => monitored.push((a.key.clone(), h.max(0))),
@@ -836,6 +765,9 @@ impl Compiler<'_> {
             hooks: self.hook_order.clone(),
             // The model's records go with it: the compiler is done.
             recs: std::mem::take(&mut self.recs),
+            // Not part of the model the compilers compare: the generated
+            // header names them.
+            resolve_open: self.resolve.changed(),
         })
     }
 
@@ -1012,7 +944,7 @@ impl Compiler<'_> {
                 continue;
             }
             let where_ = format!("{nkey}: alarm of {lname}");
-            if vt.kind == "array" && history(&a) != 0 {
+            if vt.kind == "array" && a.history() != 0 {
                 n.get_mut(&mut self.recs)
                     .alarm_notes
                     .push(format!("{where_}: change ranges on an array"));
