@@ -8,7 +8,8 @@
 #      be byte-identical.  The C tool is the generated header compiled as C,
 #      the C++ tool the same header compiled as C++.  The second Rust tool
 #      uses codecs generated with --dynamic-allocations false and also
-#      fails if decoding, encoding or describing a packet allocates.
+#      fails if decoding, encoding or describing a packet allocates, as
+#      does the C tool, in the generated code or in libtcsxtce.
 #   4. Re-encoding is a fixed point: decoding a re-encoded packet gives the
 #      same values and re-encodes to the same bytes.
 #

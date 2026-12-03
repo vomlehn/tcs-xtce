@@ -23,8 +23,12 @@ GEN     := rust/src/housekeeping.rs c/housekeeping.h cxx/housekeeping.h \
 GEN_SRC := $(wildcard $(TOP)/python/tcs_xtce/compiler/*.py \
                      $(TOP)/python/tcs_xtce/__main__.py \
                      $(TOP)/python/tcs_xtce/binding/*.py)
-PKT_H   := $(TOP)/cpp/include/tcsxtce-packet.h \
+PKT_H   := $(TOP)/cpp/include/tcsxtce.h \
            $(TOP)/cpp/include/tcsxtce-digest.h
+# libtcsxtce, the packet runtime that the C and C++ programs link, which
+# cpp/Makefile builds from rust/tcsxtce-c.
+RT_LIB  := $(TOP)/cpp/build/libtcsxtce.a
+RT_LIBS := $(RT_LIB) -lm -lpthread -ldl
 TCS_XTCE := cd $(TOP)/python && \
             $(PYTHON) -m tcs_xtce ../examples/housekeeping/$(XML) \
            --source-name examples/housekeeping/$(XML)
@@ -52,13 +56,20 @@ rust: $(GEN)
 
 # The same source is built as C, against c/housekeeping.h, and as C++, against
 # cxx/housekeeping.h.  main.c includes <housekeeping.h> so that -Ic or -Icxx
-# picks the header.  Neither needs a library.
-$(BUILD)/housekeeping_c: c/main.c c/housekeeping.h $(PKT_H) | $(BUILD)
-	$(CC) -std=c11 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Ic $< -lm -o $@
+# picks the header.  Both link libtcsxtce.
+$(BUILD)/housekeeping_c: c/main.c c/housekeeping.h $(PKT_H) $(RT_LIB) | $(BUILD)
+	$(CC) -std=c11 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Ic \
+		$< $(RT_LIBS) -o $@
 
-$(BUILD)/housekeeping_cxx: c/main.c cxx/housekeeping.h $(PKT_H) | $(BUILD)
+$(BUILD)/housekeeping_cxx: c/main.c cxx/housekeeping.h $(PKT_H) \
+		$(RT_LIB) | $(BUILD)
 	$(CXX) -std=c++20 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Icxx -x c++ \
-		$< -o $@
+		$< -x none $(RT_LIBS) -o $@
+
+# Built, when missing, by cpp/Makefile; `make examples` at the top
+# rebuilds it first.
+$(RT_LIB):
+	$(MAKE) -C $(TOP)/cpp tcsxtce-lib
 
 .PHONY: c
 c: $(BUILD)/housekeeping_c $(BUILD)/housekeeping_cxx

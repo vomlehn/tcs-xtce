@@ -53,7 +53,7 @@ Overview
                                         │  mission.xtce (any XTCE 1.3 document)
    tcs-xtce (python/tcs_xtce/compiler)  ▼  (uses python/tcs_xtce to read it)
             <mission>.rs            <mission>.h (C and C++)         <mission>.py
-                    + hand-written runtimes: tcsxtce::packet / tcsxtce-packet.h / tcsxtce.packet
+                    + hand-written runtimes: tcsxtce::packet / tcsxtce.h / tcsxtce.packet
 
 Each language has two parts:
 
@@ -1168,13 +1168,13 @@ library, which promises codecs that allocate nothing, and bnum's
 formatting needs it, so the runtime formats bnum integers itself, with
 bnum's division.
 
-C and C++ have no such library that fits: GMP and mini-gmp allocate, and
-the runtime is a header with no library to link. ``tcsxtce-bnum.h`` is one,
-mirroring bnum so that the languages agree by construction: the same
-bytes (least significant first, two's complement), the same operation
-names, and the same results, including bnum's choices where Rust leaves
-room, such as which parse error wins. ``tcsxtce-bnum.hpp`` wraps it in a
-class template like bnum's ``Integer``.
+C and C++ have no such library that fits: GMP and mini-gmp allocate. The
+``xtce_bn_`` functions of ``tcsxtce.h`` are one, defined by
+``libtcsxtce`` in Rust (``tcsxtce::bn``), mirroring bnum so that the
+languages agree by construction: the same bytes (least significant
+first, two's complement), the same operation names, and the same
+results, including bnum's choices where Rust leaves room, such as which
+parse error wins.
 
 The C functions work on byte pointers with a size and a signedness, so
 one function serves every width without macros or generated code; that
@@ -1288,8 +1288,8 @@ differences, not deliberate collisions.
 Each language computes the digest itself, so a program in any language can
 send its digest and check the one it receives: ``tcsxtce.digest`` in
 Python, ``tcsxtce::digest`` in Rust, and ``tcsxtce-digest.h`` for C and
-C++, header-only like ``tcsxtce-packet.h`` so that C programs still link
-no library. It is part of the runtime, ``tcsxtce``, because programs that
+C++, header-only, so that a C program that only checks digests links no
+library. It is part of the runtime, ``tcsxtce``, because programs that
 are operational code compute it as they run; one that must not read
 XTCE, such as one that flies, can be given its digest as a constant
 computed when it is built instead. The encoding is specified in

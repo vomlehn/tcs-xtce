@@ -1,10 +1,9 @@
 """Prints the integer cases that tests/bnum_check.sh gives the bnum crate
-(the reference), tcsxtce-bnum.h and tcsxtce-bnum.hpp: every operation on every
-size, with each type's edge values and random ones, in the format
-rust/examples/bnum_tool.rs describes.  With --c, only the operations that
-the C functions have; the C++ class adds the rest.
+(the reference) and the xtce_bn_ functions of tcsxtce.h: every operation on
+every size, with each type's edge values and random ones, in the format
+rust/examples/bnum_tool.rs describes.
 
-Usage: python3 tests/bnum_cases.py SEED COUNT [--c]
+Usage: python3 tests/bnum_cases.py SEED COUNT
 """
 
 import random
@@ -14,7 +13,7 @@ import sys
 SIZES = (1, 2, 3, 8, 16, 17, 24, 32)
 
 # Operations by their operands: two integers, one, or one and a u32 (a
-# shift, power or radix).
+# shift or radix).
 BINARY = ["wrapping_add", "wrapping_sub", "wrapping_mul", "overflowing_add",
           "overflowing_sub", "overflowing_mul", "checked_add", "checked_sub",
           "checked_mul", "checked_div", "checked_rem", "checked_div_euclid",
@@ -33,9 +32,6 @@ UNSIGNED = ["is_power_of_two", "bit_width"]
 SHIFT = ["wrapping_shl", "wrapping_shr", "overflowing_shl", "overflowing_shr",
          "checked_shl", "checked_shr", "unbounded_shl", "unbounded_shr",
          "rotate_left", "rotate_right"]
-# Only in the C++ class.
-POW = ["wrapping_pow", "overflowing_pow", "checked_pow", "saturating_pow"]
-CXX_UNARY = ["isqrt", "checked_ilog2", "checked_ilog10"]
 
 
 def limits(signed: bool, n: int) -> tuple[int, int]:
@@ -191,7 +187,6 @@ def main() -> None:
     """
     rng = random.Random(int(sys.argv[1]))
     count = int(sys.argv[2])
-    c_only = "--c" in sys.argv[3:]
     out = []
     for n in SIZES:
         for signed in (False, True):
@@ -203,8 +198,6 @@ def main() -> None:
                 return rng.choice(vs)
             ops = BINARY + DIVIDE + UNARY + SHIFT
             ops += SIGNED if signed else UNSIGNED
-            if not c_only:
-                ops += POW + CXX_UNARY
             ops += ["to_str_radix", "from_str_radix", "cast", "from_le_slice",
                     "from_be_slice", "to_f64", "from_f64"]
             for _ in range(count):
@@ -217,15 +210,6 @@ def main() -> None:
                 elif op in SHIFT:
                     out.append(f"{op} {t} {pick()} "
                                f"{rng.randint(0, 2 * bits + 1)}")
-                elif op in POW:
-                    base = rng.choice([pick(),
-                                       rng.randint(-3, 3) if signed
-                                       else rng.randint(0, 3)])
-                    out.append(f"{op} {t} {base} {rng.randint(0, 2 * bits)}")
-                elif op == "isqrt":
-                    # bnum panics on a negative value.
-                    v = min(abs(pick()), limits(signed, n)[1])
-                    out.append(f"{op} {t} {v}")
                 elif op == "to_str_radix":
                     out.append(f"{op} {t} {pick()} {rng.randint(2, 36)}")
                 elif op == "from_str_radix":

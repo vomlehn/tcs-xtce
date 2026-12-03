@@ -629,8 +629,9 @@ reused for both arrays.</p>
 <h2>C and C++</h2>
 <p><a class="reference external" href="c/main.c">c/main.c</a> is built twice, once as C11 and once as C++20, and
 uses POSIX threads and sockets. It needs only the headers
-<tt class="docutils literal"><span class="pre">../../cpp/include/tcsxtce-packet.h</span></tt> and <tt class="docutils literal"><span class="pre">../../cpp/include/tcsxtce-digest.h</span></tt>
-and the generated header; it links with no tcs-xtce library.</p>
+<tt class="docutils literal"><span class="pre">../../cpp/include/tcsxtce.h</span></tt> and <tt class="docutils literal"><span class="pre">../../cpp/include/tcsxtce-digest.h</span></tt>
+and the generated header, and links with <tt class="docutils literal">libtcsxtce</tt>, the packet
+runtime, which <tt class="docutils literal">make</tt> builds first.</p>
 <pre class="code sh literal-block">
 make<span class="whitespace"> </span>c<span class="whitespace">
 </span>build/variable_array_c<span class="whitespace">       </span><span class="comment single"># the C build

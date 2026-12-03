@@ -10,8 +10,8 @@
 #   make test            run every language's tests, the cross-language
 #                        checks (packets and digests), the line-width
 #                        check and the naming check
-#   make bnum-check      check tcsxtce-bnum.h and tcsxtce-bnum.hpp against the
-#                        bnum crate
+#   make bnum-check      check tcsxtce.h's xtce_bn_ functions against the bnum
+#                        crate
 #   make ccsds-check     check tcsccsds's time codes in every language
 #   make line-width      check that no line of code is wider than 80 columns
 #   make html            remake the HTML pages of docs/ and the examples
@@ -195,8 +195,8 @@ python: $(PY_GEN) $(PKT_PY) $(NATIVE)
 EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
 
 .PHONY: test
-test: test-rust test-cpp test-c-dynxtce test-python cross-check \
-      packet-check \
+test: test-rust test-cpp test-c-dynxtce tcsxtce-h-check test-python \
+      cross-check packet-check \
       stream-check digest-check float-check bnum-check ccsds-check examples \
       model-check test-editor line-width doc-headers html-check \
       operational-names rust-current
@@ -272,6 +272,20 @@ test-c-dynxtce: c-dynxtce
 		$(DYN_C)/tests/cpp_test.cpp $(DYN_BUILD)/libtcs-dynxtce.a \
 		-lpthread -ldl -lm -o $(DYN_BUILD)/cpp_test
 	$(DYN_BUILD)/cpp_test tests/mission
+
+# cpp/include/tcsxtce.h, written by hand, against the declarations safer_ffi
+# makes of what libtcsxtce, built from rust/tcsxtce-c, exports: the same
+# functions with the same types, and the same structs.  See
+# tests/tcsxtce_h_check.py.
+TCSXTCE_FFI_H := build/tcsxtce-c/ffi.h
+
+.PHONY: tcsxtce-h-check
+tcsxtce-h-check:
+	mkdir -p $(dir $(TCSXTCE_FFI_H))
+	cd rust && $(CARGO) run -q --release -p tcsxtce-c --features headers \
+		--example ffi_header -- ../$(TCSXTCE_FFI_H)
+	$(PYTHON) -I tests/tcsxtce_h_check.py $(TCSXTCE_FFI_H) \
+		cpp/include/tcsxtce.h
 
 # The Rust model, which is being ported from the Python compiler a stage at
 # a time, against the Python's, as canonical text, on every mission the
@@ -429,8 +443,7 @@ float-check: rust cpp
 .PHONY: bnum-check
 bnum-check: rust cpp
 	sh tests/bnum_check.sh rust/target/release/examples/bnum_tool \
-		cpp/build/bnum_tool cpp/build/bnum_tool_cxx \
-		cpp/build/bnum_tool_hpp
+		cpp/build/bnum_tool cpp/build/bnum_tool_cxx
 
 # The Python distributions, each as a wheel and an sdist in dist/, all
 # libraries that install no commands: tcs-xtce, the XML binding and the
@@ -746,11 +759,20 @@ HEADERS := $(sort $(wildcard cpp/include/*.h cpp/include/*.hpp \
                   cpp/include/tcs-xtce-generated.hpp)
 # The two packages, since a package with operational code holds nothing
 # else: tcsxtce, the operational code -- the packet runtime and digest,
-# header-only for C and C++ and a Python package, and tcsccsds's time
+# a library and headers for C and C++ and a Python package, and tcsccsds's time
 # codes -- and tcs-xtce, the software tools, the C/C++ XTCE library and
 # the examples. Each is installed by its install-<package>.
 PACKAGES := tcsxtce tcs-xtce
-RT_HEADERS := $(filter cpp/include/tcsxtce-% ccsds/include/%,$(HEADERS))
+RT_HEADERS := $(filter cpp/include/tcsxtce.h cpp/include/tcsxtce-% \
+                        ccsds/include/%,$(HEADERS))
+# libtcsxtce, the packet runtime for C and C++ that tcsxtce.h declares,
+# which cpp/Makefile builds from rust/tcsxtce-c.
+RT_LIBS := cpp/build/libtcsxtce.a cpp/build/libtcsxtce.so
+
+# Built when missing, so that installing as root builds nothing that make
+# cpp has built.
+$(RT_LIBS) &:
+	$(MAKE) -C cpp tcsxtce-lib
 TOOL_HEADERS := $(filter-out $(RT_HEADERS),$(HEADERS))
 # The hooks HOOKS=1 installs name /opt/tcs, so they are refused with any
 # other PREFIX rather than installed pointing at the wrong tree.
@@ -841,15 +863,21 @@ install-tools:
 .PHONY: install-files
 install-files: $(addprefix install-,$(PACKAGES))
 
-# The operational code: the tcsxtce headers and Python package, tcsccsds's
-# header and Python package, their pkg-config files and a README. Each
+# The operational code: the tcsxtce header, libtcsxtce (static and shared)
+# and Python package, tcsccsds's header and Python package, their pkg-config
+# files and a README. Each
 # Python package is a distribution of its own, installed with pip; the
 # licence files are given as the repository's, which the links beside each
 # pyproject.toml name, since a link would not survive the copy.
 .PHONY: install-tcsxtce
-install-tcsxtce: $(PY_GEN) tcs-helpers
+install-tcsxtce: $(PY_GEN) $(RT_LIBS) tcs-helpers
 	@echo "Installing tcsxtce $(VERSION) to $(DESTDIR)$(PREFIX)..."
 	install -D -m 644 -t $(INCDIR) $(RT_HEADERS)
+	install -D -m 644 -t $(LIBDIR) $(RT_LIBS)
+	if [ "$(STRIP)" = 1 ]; then \
+	    strip --strip-debug $(LIBDIR)/libtcsxtce.a && \
+	    strip --strip-unneeded $(LIBDIR)/libtcsxtce.so; \
+	fi
 	install -d $(PCDIR)
 	sed -e 's|@PREFIX@|$(PREFIX)|' -e 's|@VERSION@|$(VERSION)|' \
 		packaging/tcsxtce.pc.in > $(PCDIR)/tcsxtce.pc
@@ -956,6 +984,7 @@ uninstall-files:
 	rm -f $(addprefix $(INCDIR)/,$(notdir $(HEADERS)))
 	rm -f $(LIBDIR)/$(SONAME) $(LIBDIR)/libtcs-xtce.so \
 		$(LIBDIR)/libtcs-xtce.a $(PCDIR)/tcs-xtce.pc \
+		$(LIBDIR)/libtcsxtce.a $(LIBDIR)/libtcsxtce.so \
 		$(PCDIR)/tcsxtce.pc $(PCDIR)/tcsccsds.pc
 	rm -rf $(DESTDIR)$(PYDIR)/tcsxtce $(DESTDIR)$(PYDIR)/tcs_xtce \
 		$(DESTDIR)$(PYDIR)/tcs_xtce-$(VERSION).dist-info \

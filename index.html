@@ -305,13 +305,15 @@ as JSON and 29 as Protocol Buffers.</p>
 <p>What the generated code runs on, the packet runtime, and the digest
 programs check each other with are a library of their own,
 <code>tcsxtce</code>, in each language: the <code>tcsxtce</code> crate,
-the <code>tcsxtce</code> Python package, and the header-only
-<code>tcsxtce-packet.h</code> and <code>tcsxtce-digest.h</code> for C
-and C++. It is operational code, run aboard and in the operations
-center, and is all of tcs-xtce that is, with tcsccsds; the rest – the
-XML binding, the compiler and the editor – is software tools, which make
-what operational code is built from. <code>categories.toml</code> puts
-each directory in its category, as “Code categories” in <a
+the <code>tcsxtce</code> Python package, and for C and C++
+<code>libtcsxtce</code>, built from the crate by
+<code>rust/tcsxtce-c</code>, with its header <code>tcsxtce.h</code>, and
+the header-only <code>tcsxtce-digest.h</code>. It is operational code,
+run aboard and in the operations center, and is all of tcs-xtce that is,
+with tcsccsds; the rest – the XML binding, the compiler and the editor –
+is software tools, which make what operational code is built from.
+<code>categories.toml</code> puts each directory in its category, as
+“Code categories” in <a
 href="https://github.com/vomlehn/tcs-helpers#code-categories">tcs-helpers’
 README</a> defines them.</p>
 <p>The full documentation is in <code>docs/</code>: <a
@@ -369,8 +371,8 @@ uses</td>
 <td><code>cpp/</code></td>
 <td>C++20 library (<code>libtcs-xtce.a</code>,
 <code>libtcs-xtce.so</code>) with a C API (<code>tcs-xtce.h</code>), and
-the header-only C/C++ packet runtime
-(<code>tcsxtce-packet.h</code>)</td>
+the header of the C/C++ packet runtime (<code>tcsxtce.h</code>), which
+<code>libtcsxtce</code> defines</td>
 </tr>
 <tr>
 <td><code>python/</code></td>
@@ -498,27 +500,29 @@ namespace <code>http://www.omg.org/spec/XTCE/20250214</code>.</p>
 TCS packages share: the <code>tcs-xtce</code>, <code>xtce-digest</code>
 and <code>tcs-xtcee</code> commands in <code>bin/</code>, the C/C++
 headers in <code>include/</code>, <code>libtcs-xtce.so</code> and
-<code>libtcs-xtce.a</code> with <code>tcs-xtce.pc</code> (and
-<code>tcsccsds.pc</code>, for the header-only time codes) in
-<code>lib/</code>, and the Python packages <code>tcs_xtce</code> and
-<code>tcsccsds</code> in <code>lib/python3/site-packages/</code>.</p>
+<code>libtcs-xtce.a</code> with <code>tcs-xtce.pc</code>,
+<code>libtcsxtce.so</code> and <code>libtcsxtce.a</code> with
+<code>tcsxtce.pc</code> (and <code>tcsccsds.pc</code>, for the
+header-only time codes) in <code>lib/</code>, and the Python packages
+<code>tcs_xtce</code> and <code>tcsccsds</code> in
+<code>lib/python3/site-packages/</code>.</p>
 <p><strong>Packages.</strong> <code>make deb</code> and
 <code>make rpm</code> (or <code>make packages</code>, both) build two
 packages, version <code>&lt;version&gt;-1</code>, into
 <code>build/packages/</code>, since a package with operational code
-holds nothing else: <code>tcsxtce</code>, the operational code – the
-<code>tcsxtce-*</code> headers, the <code>tcsxtce</code> Python package
-and tcsccsds’s time codes, with <code>tcsxtce.pc</code> and
-<code>tcsccsds.pc</code> – and <code>tcs-xtce</code>, the software tools
-– the commands, <code>libtcs-xtce</code> with its headers and
-<code>tcs-xtce.pc</code>, the <code>tcs_xtce</code> Python package –
-with the documents and examples. <code>tcs-xtce</code> requires the
-<code>tcsxtce</code> built with it, and <code>python3</code> 3.10 or
-later. The packages also put <code>/opt/tcs/bin</code> on
-<code>PATH</code> and <code>/opt/tcs/lib/pkgconfig</code> on
-<code>PKG_CONFIG_PATH</code> for login shells, tell the loader about
-<code>/opt/tcs/lib</code>, and put the Python packages on
-<code>python3</code>’s path.</p>
+holds nothing else: <code>tcsxtce</code>, the operational code –
+<code>libtcsxtce</code> and the <code>tcsxtce</code> headers, the
+<code>tcsxtce</code> Python package and tcsccsds’s time codes, with
+<code>tcsxtce.pc</code> and <code>tcsccsds.pc</code> – and
+<code>tcs-xtce</code>, the software tools – the commands,
+<code>libtcs-xtce</code> with its headers and <code>tcs-xtce.pc</code>,
+the <code>tcs_xtce</code> Python package – with the documents and
+examples. <code>tcs-xtce</code> requires the <code>tcsxtce</code> built
+with it, and <code>python3</code> 3.10 or later. The packages also put
+<code>/opt/tcs/bin</code> on <code>PATH</code> and
+<code>/opt/tcs/lib/pkgconfig</code> on <code>PKG_CONFIG_PATH</code> for
+login shells, tell the loader about <code>/opt/tcs/lib</code>, and put
+the Python packages on <code>python3</code>’s path.</p>
 <p>Installing and packaging use <a
 href="https://github.com/vomlehn/tcs-helpers">tcs-helpers</a>, the
 packaging scripts and make rules the TCS projects share, from a checkout
@@ -804,9 +808,11 @@ class="sourceCode sh"><code class="sourceCode bash"><span id="cb10-1"><a href="#
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="at">--find-links</span> dist dist/tcs_xtce-<span class="pp">*</span>.whl</span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> tcs_xtce mission.xtce mission.rs <span class="at">--lang</span> rust</span></code></pre></div>
 <p><code>--lang c</code> and <code>--lang c++</code> write the same
-header, which compiles both as C11 and as C++. It is self-contained (it
-includes only <code>tcsxtce-packet.h</code>), allocates nothing, and
-reports errors as return codes.</p>
+header, which compiles both as C11 and as C++. It includes only
+<code>tcsxtce.h</code>, whose functions <code>libtcsxtce</code> defines
+(link with <code>-ltcsxtce -lm</code>, or
+<code>pkg-config --libs tcsxtce</code>), allocates nothing, and reports
+errors as return codes.</p>
 <p>For each concrete <code>SequenceContainer</code> and
 <code>MetaCommand</code>, this generates a struct with
 <code>decode</code> and <code>encode</code> functions. Each inheritance
@@ -826,12 +832,12 @@ class="sourceCode rust"><code class="sourceCode rust"><span id="cb11-1"><a href=
 <p>Supported features:</p>
 <ul>
 <li>every XTCE data type: integers (any size, every signed encoding and
-BCD; past 64 bits they are held with the bnum crate in Rust and with
-<code>tcsxtce-bnum.h</code>, a C and C++ library that mirrors it),
-floats (IEEE 754 16 to 128 bits, MIL-STD-1750A, DEC, IBM, TI), strings
-in every character set, binary, enumerations, booleans, times, arrays
-and aggregates, in any bit and byte order, with valid ranges checked
-when encoding;</li>
+BCD; past 64 bits they are held with the bnum crate in Rust and with the
+<code>xtce_bn_</code> functions of <code>tcsxtce.h</code> in C and C++,
+which mirror it), floats (IEEE 754 16 to 128 bits, MIL-STD-1750A, DEC,
+IBM, TI), strings in every character set, binary, enumerations,
+booleans, times, arrays and aggregates, in any bit and byte order, with
+valid ranges checked when encoding;</li>
 <li>polynomial, spline, math operation and context calibrators, also in
 aggregate members;</li>
 <li>container inheritance with comparisons and boolean expressions,
@@ -928,6 +934,25 @@ and a vehicle’s devices; tcs-xtce is one of the TCS projects around
 it.</li>
 </ul>
 <h1 id="incompatible-changes">Incompatible changes</h1>
+<p><strong>0.8.0: the C and C++ packet runtime is a library,
+<code>libtcsxtce</code>.</strong> The header-only
+<code>tcsxtce-packet.h</code> and <code>tcsxtce-bnum.h</code> are
+replaced by one header, <code>tcsxtce.h</code>, for C and C++ alike,
+which declares the same functions, types, constants and macros; their
+definitions are now Rust’s, the <code>tcsxtce</code> crate’s, which
+<code>rust/tcsxtce-c</code> builds into <code>libtcsxtce.a</code> and
+<code>libtcsxtce.so</code>. Code that <code>tcs-xtce</code> generated
+has to be generated again, to include <code>tcsxtce.h</code>, and is
+linked with <code>-ltcsxtce -lm</code> (statically,
+<code>-lpthread -ldl</code> too), as <code>tcsxtce.pc</code> says. A
+function that takes a buffer and its size is a macro of the same name
+over the library’s function, which takes the two as one argument. The
+reader and the other objects that record an error through a pointer they
+hold are passed as <code>xtce_pk_reader *</code> rather than
+<code>const xtce_pk_reader *</code>. The C++ class
+<code>xtce::bnum::Integer</code> of <code>tcsxtce-bnum.hpp</code> is
+gone, since the header holds no code: C++ uses the <code>xtce_bn_</code>
+functions as C does.</p>
 <p><strong>0.8.0: tcsxtce’s frame and string types take a
 lifetime.</strong> In the Rust runtime, <code>ByteOrder</code>,
 <code>StringSpec</code>, <code>FrameSpec</code> and
@@ -1005,9 +1030,9 @@ rest (still re-exported by <code>tcs-xtce</code>)</td>
 </tr>
 </tbody>
 </table>
-<p>The header-only C/C++ runtime has a pkg-config file of its own,
-<code>tcsxtce.pc</code>, which needs no library. The functions, types
-and macros keep their names.</p>
+<p>The C/C++ runtime has a pkg-config file of its own,
+<code>tcsxtce.pc</code>. The functions, types and macros keep their
+names.</p>
 <p><strong>0.6.0: OMG’s documentation is no longer copied.</strong> The
 generated code describes each XTCE declaration in a line of its own,
 where it used to carry the schema’s documentation, which is OMG’s and

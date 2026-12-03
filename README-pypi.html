@@ -286,11 +286,13 @@ class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a hr
 <li><strong>Python</strong>: the <code>tcsxtce</code> package, which
 <code>pip install tcs-xtce</code> installs. A program that only uses the
 generated code can install <code>tcsxtce</code> alone.</li>
-<li><strong>C and C++</strong>: the header
-<code>tcsxtce-packet.h</code>, which is not on PyPI: it is in <a
-href="https://github.com/vomlehn/tcs-xtce/tree/main/cpp/include"><code>cpp/include</code></a>
-in the repository, and tcs-xtce’s tcsxtce <code>.deb</code> and RPM
-install it.</li>
+<li><strong>C and C++</strong>: the library <code>libtcsxtce</code> and
+its header <code>tcsxtce.h</code>, which are not on PyPI: the library is
+built from the <a
+href="https://github.com/vomlehn/tcs-xtce">repository</a>’s
+<code>rust/tcsxtce-c</code>, the header is in its
+<code>cpp/include</code>, and tcs-xtce’s tcsxtce <code>.deb</code> and
+RPM install both.</li>
 <li><strong>Rust</strong>: the <a
 href="https://crates.io/crates/tcsxtce">tcsxtce crate</a>. The compiler
 lays out the Rust it writes with <strong>rustfmt</strong>, which pip

@@ -450,7 +450,7 @@ references/Makefile ── curl ──&gt; SpaceSystem.xsd, XTCE.pdf, xml.xsd, c
                                      │  mission.xtce (any XTCE 1.3 document)
 tcs-xtce (python/tcs_xtce/compiler)  ▼  (uses python/tcs_xtce to read it)
          &lt;mission&gt;.rs            &lt;mission&gt;.h (C and C++)         &lt;mission&gt;.py
-                 + hand-written runtimes: tcsxtce::packet / tcsxtce-packet.h / tcsxtce.packet
+                 + hand-written runtimes: tcsxtce::packet / tcsxtce.h / tcsxtce.packet
 </pre>
 <p>Each language has two parts:</p>
 <ul class="simple">
@@ -1479,13 +1479,13 @@ signed and unsigned. Its default <tt class="docutils literal">alloc</tt> feature
 library, which promises codecs that allocate nothing, and bnum's
 formatting needs it, so the runtime formats bnum integers itself, with
 bnum's division.</p>
-<p>C and C++ have no such library that fits: GMP and mini-gmp allocate, and
-the runtime is a header with no library to link. <tt class="docutils literal"><span class="pre">tcsxtce-bnum.h</span></tt> is one,
-mirroring bnum so that the languages agree by construction: the same
-bytes (least significant first, two's complement), the same operation
-names, and the same results, including bnum's choices where Rust leaves
-room, such as which parse error wins. <tt class="docutils literal"><span class="pre">tcsxtce-bnum.hpp</span></tt> wraps it in a
-class template like bnum's <tt class="docutils literal">Integer</tt>.</p>
+<p>C and C++ have no such library that fits: GMP and mini-gmp allocate. The
+<tt class="docutils literal">xtce_bn_</tt> functions of <tt class="docutils literal">tcsxtce.h</tt> are one, defined by
+<tt class="docutils literal">libtcsxtce</tt> in Rust (<tt class="docutils literal"><span class="pre">tcsxtce::bn</span></tt>), mirroring bnum so that the
+languages agree by construction: the same bytes (least significant
+first, two's complement), the same operation names, and the same
+results, including bnum's choices where Rust leaves room, such as which
+parse error wins.</p>
 <p>The C functions work on byte pointers with a size and a signedness, so
 one function serves every width without macros or generated code; that
 costs nothing that matters for the widths XTCE uses. Signed
@@ -1585,8 +1585,8 @@ differences, not deliberate collisions.</p>
 <p>Each language computes the digest itself, so a program in any language can
 send its digest and check the one it receives: <tt class="docutils literal">tcsxtce.digest</tt> in
 Python, <tt class="docutils literal"><span class="pre">tcsxtce::digest</span></tt> in Rust, and <tt class="docutils literal"><span class="pre">tcsxtce-digest.h</span></tt> for C and
-C++, header-only like <tt class="docutils literal"><span class="pre">tcsxtce-packet.h</span></tt> so that C programs still link
-no library. It is part of the runtime, <tt class="docutils literal">tcsxtce</tt>, because programs that
+C++, header-only, so that a C program that only checks digests links no
+library. It is part of the runtime, <tt class="docutils literal">tcsxtce</tt>, because programs that
 are operational code compute it as they run; one that must not read
 XTCE, such as one that flies, can be given its digest as a constant
 computed when it is built instead. The encoding is specified in

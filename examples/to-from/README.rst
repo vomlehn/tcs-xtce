@@ -233,9 +233,9 @@ C and C++
 ~~~~~~~~~
 
 `c/main.c <c/main.c>`__ is built twice, once as C11 and once as C++20. It
-needs only the headers ``../../cpp/include/tcsxtce-packet.h`` and
-``../../cpp/include/tcsxtce-digest.h`` and the generated header; it links with
-no tcs-xtce library.
+needs only the headers ``../../cpp/include/tcsxtce.h`` and
+``../../cpp/include/tcsxtce-digest.h`` and the generated header, and links
+with ``libtcsxtce``, the packet runtime, which ``make`` builds first.
 
 .. code-block:: sh
 

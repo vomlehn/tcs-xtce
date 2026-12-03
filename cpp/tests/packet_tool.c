@@ -15,12 +15,114 @@
 #include "mission/demo.h"
 
 /* No fused multiply-adds in the transforms here either, so that they round
- * as the Rust and Python ones do: see tcsxtce-packet.h. */
+ * as the Rust and Python ones do, as the generated header says. */
 #if defined(__clang__)
 #pragma clang fp contract(off)
 #elif defined(__GNUC__)
 #pragma GCC optimize("fp-contract=off")
 #endif
+
+#ifdef TCSXTCE_COUNT_ALLOCATIONS
+/* The allocations made through the C library's allocators, which the
+ * linker's --wrap option (given by cpp/Makefile to the C build) sends
+ * through the wrappers here: libtcsxtce's, being Rust's, among them. */
+static size_t allocations;
+
+/** The C library's malloc, which the linker names so.
+ *
+ * @param n  The bytes wanted.
+ * @return   The memory, or NULL. */
+void* __real_malloc(size_t n);
+/** The C library's calloc.
+ *
+ * @param n     The elements wanted.
+ * @param size  The bytes of each.
+ * @return      The memory, or NULL. */
+void* __real_calloc(size_t n, size_t size);
+/** The C library's realloc.
+ *
+ * @param p  The memory to resize, or NULL.
+ * @param n  The bytes wanted.
+ * @return   The memory, or NULL. */
+void* __real_realloc(void* p, size_t n);
+/** The C library's posix_memalign.
+ *
+ * @param p      Filled in with the memory.
+ * @param align  The alignment wanted.
+ * @param n      The bytes wanted.
+ * @return       0, or an error number. */
+int __real_posix_memalign(void** p, size_t align, size_t n);
+/** The C library's aligned_alloc.
+ *
+ * @param align  The alignment wanted.
+ * @param n      The bytes wanted.
+ * @return       The memory, or NULL. */
+void* __real_aligned_alloc(size_t align, size_t n);
+
+/** Counts an allocation and makes it as malloc does.
+ *
+ * @param n  The bytes wanted.
+ * @return   The memory, or NULL. */
+void* __wrap_malloc(size_t n) {
+        ++allocations;
+        return __real_malloc(n);
+}
+
+/** Counts an allocation and makes it as calloc does.
+ *
+ * @param n     The elements wanted.
+ * @param size  The bytes of each.
+ * @return      The memory, zeroed, or NULL. */
+void* __wrap_calloc(size_t n, size_t size) {
+        ++allocations;
+        return __real_calloc(n, size);
+}
+
+/** Counts an allocation and makes it as realloc does.
+ *
+ * @param p  The memory to resize, or NULL.
+ * @param n  The bytes wanted.
+ * @return   The memory, or NULL. */
+void* __wrap_realloc(void* p, size_t n) {
+        ++allocations;
+        return __real_realloc(p, n);
+}
+
+/** Counts an allocation and makes it as posix_memalign does.
+ *
+ * @param p      Filled in with the memory.
+ * @param align  The alignment wanted.
+ * @param n      The bytes wanted.
+ * @return       0, or an error number. */
+int __wrap_posix_memalign(void** p, size_t align, size_t n) {
+        ++allocations;
+        return __real_posix_memalign(p, align, n);
+}
+
+/** Counts an allocation and makes it as aligned_alloc does.
+ *
+ * @param align  The alignment wanted.
+ * @param n      The bytes wanted.
+ * @return       The memory, or NULL. */
+void* __wrap_aligned_alloc(size_t align, size_t n) {
+        ++allocations;
+        return __real_aligned_alloc(align, n);
+}
+#define ALLOCATIONS() allocations
+#else
+#define ALLOCATIONS() ((size_t)0)
+#endif
+
+/** Exits with status 1 if anything was allocated since `before`.
+ *
+ * @param before  ALLOCATIONS() before.
+ * @param what    What was being done, for the message. */
+static void no_allocation(size_t before, const char* what) {
+        if (ALLOCATIONS() != before) {
+                fprintf(stderr, "%s a packet allocated heap memory\n", what);
+                exit(1);
+        }
+}
 
 /* Buffers for the largest packet and description, allocated once. */
 static uint8_t input[4096];
@@ -314,8 +416,12 @@ static void print_hex(const uint8_t* b, size_t n) {
                 type packet;                                                \
                 xtce_pk_error err;                                          \
                 size_t out_len;                                             \
+                size_t before = ALLOCATIONS();                              \
+                int failed;                                                 \
                 type##_init(&packet);                                       \
-                if (type##_decode(&packet, input, (len), &err)) {           \
+                failed = type##_decode(&packet, input, (len), &err);        \
+                no_allocation(before, "decoding");                          \
+                if (failed) {                                               \
                         printf("error:%s | -\n",                            \
                                xtce_pk_error_kind(err.code));               \
                         break;                                              \
@@ -325,9 +431,13 @@ static void print_hex(const uint8_t* b, size_t n) {
                         fprintf(stderr, "description too long\n");          \
                         exit(1);                                            \
                 }                                                           \
+                no_allocation(before, "describing");                        \
                 printf("%s | ", text);                                      \
-                if (type##_encode(&packet, output, sizeof output, &out_len, \
-                                  &err)) {                                  \
+                before = ALLOCATIONS();                                     \
+                failed = type##_encode(&packet, output, sizeof output,      \
+                                       &out_len, &err);                     \
+                no_allocation(before, "encoding");                          \
+                if (failed) {                                               \
                         printf("error:%s", xtce_pk_error_kind(err.code));   \
                 } else {                                                    \
                         print_hex(output, out_len);                         \

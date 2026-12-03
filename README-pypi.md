@@ -65,9 +65,11 @@ What the generated code needs:
 * **Python**: the `tcsxtce` package, which `pip install tcs-xtce`
   installs. A program that only uses the generated code can install
   `tcsxtce` alone.
-* **C and C++**: the header `tcsxtce-packet.h`, which is not on PyPI: it
-  is in [`cpp/include`](https://github.com/vomlehn/tcs-xtce/tree/main/cpp/include)
-  in the repository, and tcs-xtce's tcsxtce `.deb` and RPM install it.
+* **C and C++**: the library `libtcsxtce` and its header `tcsxtce.h`,
+  which are not on PyPI: the library is built from the
+  [repository](https://github.com/vomlehn/tcs-xtce)'s `rust/tcsxtce-c`,
+  the header is in its `cpp/include`, and tcs-xtce's tcsxtce `.deb` and
+  RPM install both.
 * **Rust**: the [tcsxtce crate](https://crates.io/crates/tcsxtce). The
   compiler lays out the Rust it writes with **rustfmt**, which pip cannot
   install: with `--lang rust` it stops with an error where `rustfmt` is

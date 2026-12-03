@@ -24,8 +24,12 @@ GEN     := rust/src/rover.rs c/rover.h cxx/rover.h \
 GEN_SRC := $(wildcard $(TOP)/python/tcs_xtce/compiler/*.py \
                      $(TOP)/python/tcs_xtce/__main__.py \
                      $(TOP)/python/tcs_xtce/binding/*.py)
-PKT_H   := $(TOP)/cpp/include/tcsxtce-packet.h \
+PKT_H   := $(TOP)/cpp/include/tcsxtce.h \
            $(TOP)/cpp/include/tcsxtce-digest.h
+# libtcsxtce, the packet runtime that the C and C++ programs link, which
+# cpp/Makefile builds from rust/tcsxtce-c.
+RT_LIB  := $(TOP)/cpp/build/libtcsxtce.a
+RT_LIBS := $(RT_LIB) -lm -lpthread -ldl
 # The documents that others build on come first: the mission, and so the
 # generated files and the C prefix, are named for the last, Rover.
 TCS_XTCE := cd $(TOP)/python && \
@@ -54,13 +58,19 @@ rust: $(GEN)
 
 # The same source is built as C, against c/rover.h, and as C++, against
 # cxx/rover.h.  main.c includes <rover.h> so that -Ic or -Icxx
-# picks the header.  Neither needs a library.
-$(BUILD)/split_mission_c: c/main.c c/rover.h $(PKT_H) | $(BUILD)
-	$(CC) -std=c11 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Ic $< -lm -o $@
+# picks the header.  Both link libtcsxtce.
+$(BUILD)/split_mission_c: c/main.c c/rover.h $(PKT_H) $(RT_LIB) | $(BUILD)
+	$(CC) -std=c11 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Ic \
+		$< $(RT_LIBS) -o $@
 
-$(BUILD)/split_mission_cxx: c/main.c cxx/rover.h $(PKT_H) | $(BUILD)
+$(BUILD)/split_mission_cxx: c/main.c cxx/rover.h $(PKT_H) $(RT_LIB) | $(BUILD)
 	$(CXX) -std=c++20 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Icxx -x c++ \
-		$< -o $@
+		$< -x none $(RT_LIBS) -o $@
+
+# Built, when missing, by cpp/Makefile; `make examples` at the top
+# rebuilds it first.
+$(RT_LIB):
+	$(MAKE) -C $(TOP)/cpp tcsxtce-lib
 
 .PHONY: c
 c: $(BUILD)/split_mission_c $(BUILD)/split_mission_cxx

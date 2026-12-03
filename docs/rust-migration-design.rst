@@ -334,6 +334,15 @@ do, so that every language runs the one implementation.
 The C packet runtime
 --------------------
 
+- **Done, in 0.8.0.** ``tcsxtce-packet.h`` and ``tcsxtce-bnum.h`` became
+  one header, ``tcsxtce.h``, for C and C++ alike, declaring what they
+  defined; ``rust/tcsxtce-c`` defines it, with ``safer_ffi``, so that the
+  crate has no unsafe code. A buffer and its size are one argument of
+  the library's function, and a macro of the function's name makes it
+  from the two C passes. ``tcsxtce-bnum.hpp``'s C++ class went, the header
+  holding no code. ``tcsxtce`` and ``tcsxtce-c`` still need ``std``: the
+  maths functions the calibrators call, which must round as the C
+  library's do, are ``std``'s.
 - **The headers stay.** ``tcsxtce-packet.h``, ``tcsxtce-bnum.h`` and
   ``tcsxtce-digest.h`` keep every declaration they have -- functions,
   types, constants and macros -- so generated C and C++ compile
