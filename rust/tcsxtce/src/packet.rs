@@ -7240,16 +7240,17 @@ pub fn dfa_match(dfa: &Dfa, data: &[u8]) -> bool {
 /// * `starts` - Where each state's transitions start in `trans`, and
 ///              where the last state's end.
 /// * `trans`  - Each transition: the lowest and highest byte it takes,
-///              and the state it goes to.
+///              and the state it goes to, as a tuple or as anything that
+///              gives one, such as the C library's `xtce_pk_dfa_trans`.
 /// * `accept` - Whether each state accepts.
 /// * `data`   - The bytes.
 ///
 /// # Returns
 ///
 /// Whether the automaton accepts `data`; false if it is malformed.
-pub fn dfa_accepts(
+pub fn dfa_accepts<T: Copy + Into<(u8, u8, u16)>>(
     starts: &[u16],
-    trans: &[(u8, u8, u16)],
+    trans: &[T],
     accept: &[bool],
     data: &[u8],
 ) -> bool {
@@ -7261,8 +7262,12 @@ pub fn dfa_accepts(
         let Some(row) = trans.get(a as usize..z as usize) else {
             return false;
         };
-        match row.iter().find(|&&(lo, hi, _)| lo <= b && b <= hi) {
-            Some(&(_, _, next)) => q = next as usize,
+        let found = row
+            .iter()
+            .map(|&t| t.into())
+            .find(|&(lo, hi, _)| lo <= b && b <= hi);
+        match found {
+            Some((_, _, next)) => q = next as usize,
             None => return false,
         }
     }

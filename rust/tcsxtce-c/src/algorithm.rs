@@ -2,8 +2,8 @@
 //! `xtce_pk_alarm_state` and their functions, on
 //! [`tcsxtce::flat::algorithm`].
 //!
-//! String alarms' automata, `xtce_pk_dfa`, stay in the header: C lays
-//! them out as pointers with no sizes, which safe Rust can't index.
+//! String alarms' automata, `xtce_pk_dfa`, which generated C lays out as
+//! constant tables, each with its size.
 
 use core::ffi::c_int;
 
@@ -294,4 +294,106 @@ pub fn xtce_pk_enum_alarm(
 ) -> c_int {
     let labels = labels.as_slice().iter().map(|l| (l.lo, l.hi, l.level));
     algorithm::enum_alarm(x, labels, def)
+}
+
+/// A transition of a string alarm's automaton: it takes the bytes `lo` to
+/// `hi` to state `next`.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_pk_dfa_trans {
+    /// The first byte.
+    pub lo: u8,
+    /// The last byte.
+    pub hi: u8,
+    /// The state they lead to.
+    pub next: u16,
+}
+
+impl From<xtce_pk_dfa_trans> for (u8, u8, u16) {
+    /// Gives a transition as the Rust runtime holds one.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - The transition.
+    ///
+    /// # Returns
+    ///
+    /// (first byte, last byte, next state).
+    fn from(t: xtce_pk_dfa_trans) -> Self {
+        (t.lo, t.hi, t.next)
+    }
+}
+
+/// An automaton over UTF-8 bytes that a string alarm's pattern compiles
+/// to: state `q`'s transitions are `trans[starts[q]..starts[q + 1]]`.  It
+/// starts in state 0.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_pk_dfa<'a> {
+    /// Where each state's transitions start, and where the last ends.
+    pub starts: c_slice::Ref<'a, u16>,
+    /// The transitions.
+    pub trans: c_slice::Ref<'a, xtce_pk_dfa_trans>,
+    /// Whether each state accepts.
+    pub accept: c_slice::Ref<'a, bool>,
+}
+
+/// A string alarm: strings that `dfa` accepts raise `level`.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_pk_pattern<'a> {
+    /// The automaton.
+    pub dfa: &'a xtce_pk_dfa<'a>,
+    /// The level the strings it accepts raise.
+    pub level: c_int,
+}
+
+/// Runs a string alarm's automaton over a string.
+///
+/// # Arguments
+///
+/// * `dfa` - The automaton.
+/// * `s`   - The string, UTF-8.
+///
+/// # Returns
+///
+/// Whether `dfa` accepts all of `s`; false if `dfa` is malformed.
+#[ffi_export]
+pub fn xtce_pk_dfa_match<'a>(
+    dfa: &'a xtce_pk_dfa<'a>,
+    s: c_slice::Ref<'a, u8>,
+) -> bool {
+    packet::dfa_accepts(
+        dfa.starts.as_slice(),
+        dfa.trans.as_slice(),
+        dfa.accept.as_slice(),
+        s.as_slice(),
+    )
+}
+
+/// Finds the alarm level of a string.
+///
+/// # Arguments
+///
+/// * `s`        - The string, UTF-8.
+/// * `patterns` - The string alarms.
+/// * `def`      - The level when none matches.
+///
+/// # Returns
+///
+/// The level of the first of `patterns` the string matches, else `def`.
+#[ffi_export]
+pub fn xtce_pk_pattern_alarm<'a>(
+    s: c_slice::Ref<'a, u8>,
+    patterns: c_slice::Ref<'a, xtce_pk_pattern<'a>>,
+    def: c_int,
+) -> c_int {
+    patterns
+        .as_slice()
+        .iter()
+        .find(|p| xtce_pk_dfa_match(p.dfa, s))
+        .map_or(def, |p| p.level)
 }

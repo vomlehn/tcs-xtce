@@ -12,12 +12,10 @@
  *
  * The functions are defined in Rust, by the crate rust/tcsxtce-c, on the
  * Rust runtime tcsxtce: link with -ltcsxtce (libtcsxtce.a or
- * libtcsxtce.so) and -lm.  The header itself holds declarations, constants
- * and macros -- but for xtce_pk_dfa_match and xtce_pk_pattern_alarm, which
- * stay here in C (see xtce_pk_dfa) -- and compiles both as C11 and as
- * C++.  Nothing is allocated:
- * callers preallocate buffers, typically of the generated *_MAX_BYTES
- * size, and reuse them for every packet.
+ * libtcsxtce.so) and -lm.  The header itself holds only declarations,
+ * constants and macros, and compiles both as C11 and as C++.  Nothing is
+ * allocated: callers preallocate buffers, typically of the generated
+ * *_MAX_BYTES size, and reuse them for every packet.
  *
  * Every fallible xtce_pk_ function returns 0 (XTCE_PK_OK) on success or an
  * error code, and fills in the xtce_pk_error it was given (which may be
@@ -3821,7 +3819,7 @@ typedef struct xtce_pk_label_alarms_ref {
  * def).
  *
  * @param x       The value.
- * @param labels  The enumeration alarms.
+ * @param labels  The enumeration alarms: `n` of them, at least one.
  * @param def     The level when none holds `x`.
  * @return        The level of the first of `labels` holding `x`, else
  *                `def`. */
@@ -3845,42 +3843,31 @@ typedef struct xtce_pk_dfa_trans {
 
 /* An automaton over UTF-8 bytes that a string alarm's pattern compiles to:
  * state q's transitions are trans[starts[q]] to trans[starts[q + 1] - 1].
- * It starts in state 0. */
+ * It starts in state 0.  Generated code lays out its tables and gives
+ * each one's size; no pointer is NULL, even to a table of none. */
 typedef struct xtce_pk_dfa {
         /* Where each state's transitions start, and where the last ends. */
         const uint16_t* starts;
+        /* How many there are: one more than the states. */
+        size_t n_starts;
         /* The transitions. */
         const xtce_pk_dfa_trans* trans;
+        /* How many there are. */
+        size_t n_trans;
         /* Whether each state accepts. */
         const bool* accept;
+        /* How many there are: one for each state. */
+        size_t n_accept;
 } xtce_pk_dfa;
 
-/* The two functions below are the only ones still defined in this header,
- * in C: xtce_pk_dfa, which generated code lays out, holds its tables as
- * pointers with no sizes, which the Rust library can't index without
- * unsafe code.  Moving them to the library needs the sizes in xtce_pk_dfa,
- * and so a change to the generated code (packet::dfa_match is the Rust). */
-
-/** Runs a string alarm's automaton over a string.
+/** Runs a string alarm's automaton over a string; called as (dfa, s, n).
  *
  * @param dfa  The automaton.
- * @param s    The string, UTF-8.
- * @param n    Its length in bytes.
- * @return     Whether `dfa` accepts all `n` bytes. */
-static inline bool xtce_pk_dfa_match(const xtce_pk_dfa* dfa, const char* s,
-                                     size_t n) {
-        size_t q = 0, k;
-        for (k = 0; k < n; ++k) {
-                uint8_t b = (uint8_t)s[k];
-                size_t i = dfa->starts[q], end = dfa->starts[q + 1];
-                while (i < end &&
-                       !(dfa->trans[i].lo <= b && b <= dfa->trans[i].hi))
-                        ++i;
-                if (i == end) return false;
-                q = dfa->trans[i].next;
-        }
-        return dfa->accept[q];
-}
+ * @param s    The string, UTF-8: `n` bytes at `s`, which isn't NULL.
+ * @return     Whether `dfa` accepts all of `s`; false if `dfa` is
+ *             malformed. */
+bool xtce_pk_dfa_match(const xtce_pk_dfa* dfa, xtce_bytes_ref s);
+#define xtce_pk_dfa_match(dfa, s, n) xtce_pk_dfa_match((dfa), XTCE_REF(s, n))
 
 /* A string alarm: strings that `dfa` accepts raise `level`. */
 typedef struct xtce_pk_pattern {
@@ -3890,24 +3877,31 @@ typedef struct xtce_pk_pattern {
         int level;
 } xtce_pk_pattern;
 
-/** Finds the alarm level of a string.
+/* String alarms the library reads: `len` of them at `ptr`, which is never
+ * NULL. */
+typedef struct xtce_pk_patterns_ref {
+        /* The first. */
+        const xtce_pk_pattern* ptr;
+        /* How many there are. */
+        size_t len;
+} xtce_pk_patterns_ref;
+
+/** Finds the alarm level of a string; called as (s, len, patterns, n,
+ * def).
  *
- * @param s         The string, UTF-8.
- * @param len       Its length in bytes.
- * @param patterns  The string alarms.
- * @param n         How many there are.
+ * @param s         The string, UTF-8: `len` bytes at `s`, which isn't
+ *                  NULL.
+ * @param patterns  The string alarms: `n` of them, at least one.
  * @param def       The level when none matches.
  * @return          The level of the first of `patterns` the string
  *                  matches, else `def`. */
-static inline int xtce_pk_pattern_alarm(const char* s, size_t len,
-                                        const xtce_pk_pattern* patterns,
-                                        size_t n, int def) {
-        size_t i;
-        for (i = 0; i < n; ++i)
-                if (xtce_pk_dfa_match(patterns[i].dfa, s, len))
-                        return patterns[i].level;
-        return def;
-}
+int xtce_pk_pattern_alarm(xtce_bytes_ref s, xtce_pk_patterns_ref patterns,
+                          int def);
+#define xtce_pk_pattern_alarm(s, len, patterns, n, def)                     \
+        xtce_pk_pattern_alarm(XTCE_REF(s, len),                             \
+                              XTCE_LIT_(xtce_pk_patterns_ref, (patterns),   \
+                                        (size_t)(n)),                       \
+                              (def))
 
 /* --- canonical text (identical in every runtime) ------------------------ */
 
@@ -3916,7 +3910,7 @@ static inline int xtce_pk_pattern_alarm(const char* s, size_t len,
  * xtce_pk_text_init, which never leaves `buf` NULL. */
 typedef struct xtce_pk_text {
         /* Where the text goes, NUL-terminated. */
-        char* buf;
+        uint8_t* buf;
         /* The size of `buf` in bytes. */
         size_t cap;
         /* The text's whole length so far, which may be `cap` or more. */

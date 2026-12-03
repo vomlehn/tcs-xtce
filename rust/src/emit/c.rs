@@ -5596,18 +5596,18 @@ impl<'m> CEmitter<'m> {
                 }
                 self.line("};", depth + 1);
             }
-            let args = if ad.labels.is_empty() {
-                "NULL, 0".to_string()
+            // The library takes at least one: with none, the level is
+            // the default.
+            let l = if ad.labels.is_empty() {
+                ad.default.to_string()
             } else {
-                format!("labels, {}", ad.labels.len())
-            };
-            self.line(
-                &format!(
-                    "int l = xtce_pk_enum_alarm(x, {args}, {});",
+                format!(
+                    "xtce_pk_enum_alarm(x, labels, {}, {})",
+                    ad.labels.len(),
                     ad.default
-                ),
-                depth + 1,
-            );
+                )
+            };
+            self.line(&format!("int l = {l};"), depth + 1);
             self.line("if (l > lv) lv = l;", depth + 1);
             self.line("}", depth);
         }
@@ -5624,18 +5624,18 @@ impl<'m> CEmitter<'m> {
                 }
                 self.line("};", depth + 1);
             }
-            let args = if ad.patterns.is_empty() {
-                "NULL, 0".to_string()
+            // The library takes at least one: with none, the level is
+            // the default.
+            let l = if ad.patterns.is_empty() {
+                ad.default.to_string()
             } else {
-                format!("patterns, {}", ad.patterns.len())
-            };
-            self.line(
-                &format!(
-                    "int l = xtce_pk_pattern_alarm(x.data, x.len, {args}, {});",
+                format!(
+                    "xtce_pk_pattern_alarm(x.data, x.len, patterns, {}, {})",
+                    ad.patterns.len(),
                     ad.default
-                ),
-                depth + 1,
-            );
+                )
+            };
+            self.line(&format!("int l = {l};"), depth + 1);
             self.line("if (l > lv) lv = l;", depth + 1);
             self.line("}", depth);
         }
@@ -6203,8 +6203,11 @@ impl<'m> CEmitter<'m> {
                         self.line(
                             &format!(
                                 "static const xtce_pk_dfa {name} = \
-                                 {{{name}_starts, {name}_trans, \
-                                 {name}_accept}};"
+                                 {{{name}_starts, {}, {name}_trans, {}, \
+                                 {name}_accept, {}}};",
+                                dfa.starts.len(),
+                                dfa.trans.len(),
+                                dfa.accept.len()
                             ),
                             0,
                         );
