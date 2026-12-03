@@ -23,9 +23,12 @@ crate-type = ["cdylib"]
 [dependencies]
 # abi3 from Python 3.10, so one wheel serves every Python from 3.10 on.
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
-# Reads and writes XTCE, and the run-time codec, which tcsxtce_parse
-# gives Python.
+# Reads and writes XTCE, the run-time codec and the digest, which
+# tcsxtce_parse gives Python.
 tcsxtce-parse = { path = "../tcsxtce-parse", version = "=0.8.0" }
+# A stream's frame synchronizer, which borrows its mission, kept with the
+# mission it borrows, without unsafe code of this crate's.
+self_cell = "1.3"
 
 # A workspace of its own: maturin builds it for Python, apart from the
 # crates in rust/, and its tests are the Python ones.

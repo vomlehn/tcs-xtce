@@ -5,7 +5,7 @@
 //! Python callable, and failures are raised.
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 use pyo3::create_exception;
 use pyo3::exceptions::{PyException, PyLookupError, PyTypeError, PyValueError};
@@ -216,10 +216,9 @@ const FOREIGN: &str = "a handle of another mission";
 /// A mission, read and resolved, and what it is asked.
 #[pyclass(module = "tcsxtce_parse.dynxtce")]
 pub struct Mission {
-    /// The mission.
-    m: xd::Mission,
-    /// How many of its streams exist, which borrow it.
-    streams: AtomicUsize,
+    /// The mission, shared with the streams made from it, each of which
+    /// holds it while it lives.
+    m: Arc<xd::Mission>,
 }
 
 impl Mission {
@@ -528,24 +527,28 @@ pub struct Monitor {
     m: xd::Monitor,
 }
 
+/// A stream's frame synchronizer, borrowing the mission it is made from,
+/// as the synchronizer of a mission's lifetime.
+type Synchronizer<'m> = xd::Deframer<'m>;
+
+self_cell::self_cell!(
+    /// A stream's frame synchronizer together with the mission it
+    /// borrows, which it holds a share of: the owner, the mission, is
+    /// dropped after the dependent, the synchronizer.
+    struct OwnedDeframer {
+        // The mission, shared with the Python object it came from.
+        owner: Arc<xd::Mission>,
+        // The synchronizer, which borrows the mission.
+        #[covariant]
+        dependent: Synchronizer,
+    }
+);
+
 /// A stream's frame synchronizer, which keeps its mission alive.
 #[pyclass(module = "tcsxtce_parse.dynxtce")]
 pub struct Deframer {
-    /// The synchronizer, which borrows the mission below.
-    d: Option<xd::Deframer<'static>>,
-    /// The mission.
-    mission: Py<Mission>,
-}
-
-impl Drop for Deframer {
-    fn drop(&mut self) {
-        // The synchronizer goes before the mission it borrows.
-        self.d = None;
-        Python::attach(|py| {
-            let m = self.mission.borrow(py);
-            m.streams.fetch_sub(1, Ordering::Relaxed);
-        });
-    }
+    /// The synchronizer, with the mission it borrows.
+    d: OwnedDeframer,
 }
 
 #[pymethods]
@@ -570,9 +573,9 @@ impl Deframer {
         data: &[u8],
     ) -> PyResult<Bound<'py, PyList>> {
         let mut frames = Vec::new();
-        if let Some(d) = &mut self.d {
-            d.push(data, |f| frames.push(f.to_vec()));
-        }
+        self.d.with_dependent_mut(|_, d| {
+            d.push(data, |f| frames.push(f.to_vec()))
+        });
         raise_kept()?;
         let list = PyList::empty(py);
         for f in frames {
@@ -622,10 +625,7 @@ impl Mission {
         let m =
             xd::Mission::read_from_with(texts.iter().map(|t| &t[..]), &resolve)
                 .map_err(|e| PyValueError::new_err(e.to_string()))?;
-        Ok(Mission {
-            m,
-            streams: AtomicUsize::new(0),
-        })
+        Ok(Mission { m: Arc::new(m) })
     }
 
     /// Gives the mission's top SpaceSystem.
@@ -1236,7 +1236,8 @@ impl Mission {
     /// # Errors
     ///
     /// `LookupError`, if the mission has no such algorithm;
-    /// `RuntimeError`, while a stream made from the mission exists.
+    /// `RuntimeError`, while a stream made from the mission exists, which
+    /// shares it.
     #[pyo3(signature = (name, f, kind=None))]
     fn set_algorithm(
         &mut self,
@@ -1244,12 +1245,6 @@ impl Mission {
         f: Py<PyAny>,
         kind: Option<&str>,
     ) -> PyResult<()> {
-        if self.streams.load(Ordering::Relaxed) > 0 {
-            return Err(pyo3::exceptions::PyRuntimeError::new_err(
-                "the mission's streams must be gone before its algorithms \
-                 are set",
-            ));
-        }
         let kinds: Vec<String> = self
             .m
             .algorithms()
@@ -1273,7 +1268,13 @@ impl Mission {
             }
         };
         let a = algorithm(&kind, f)?;
-        self.m.set_algorithm(name, a).map_err(lookup_error)
+        let Some(m) = Arc::get_mut(&mut self.m) else {
+            return Err(pyo3::exceptions::PyRuntimeError::new_err(
+                "the mission's streams must be gone before its algorithms \
+                 are set",
+            ));
+        };
+        m.set_algorithm(name, a).map_err(lookup_error)
     }
 
     /// Makes a store for the mission's slots, none with a value.
@@ -1516,29 +1517,19 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `slf`  - The mission.
     /// * `path` - The stream's qualified name.
     ///
     /// # Returns
     ///
-    /// The stream.
+    /// The stream, which holds a share of the mission.
     ///
     /// # Errors
     ///
     /// `LookupError`, if there is none or a function it needs isn't set.
-    fn stream(slf: Bound<'_, Self>, path: &str) -> PyResult<Deframer> {
-        let me = slf.borrow();
-        let d = me.m.stream(path).map_err(lookup_error)?;
-        // The deframer borrows the mission, which the Python object it is
-        // in keeps where it is, and which set_algorithm leaves alone while
-        // a stream exists; the deframer is dropped before the reference.
-        let d: xd::Deframer<'static> = unsafe { std::mem::transmute(d) };
-        me.streams.fetch_add(1, Ordering::Relaxed);
-        drop(me);
-        Ok(Deframer {
-            d: Some(d),
-            mission: slf.unbind(),
-        })
+    fn stream(&self, path: &str) -> PyResult<Deframer> {
+        let d = OwnedDeframer::try_new(Arc::clone(&self.m), |m| m.stream(path))
+            .map_err(lookup_error)?;
+        Ok(Deframer { d })
     }
 
     /// Gives the container each frame of a stream is.

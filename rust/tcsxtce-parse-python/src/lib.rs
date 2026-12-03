@@ -7,6 +7,10 @@
 //! classes, `tcsxtce_parse.generated`, and those objects back into Rust
 //! values to write; `dynxtce` is the run-time codec.
 
+// Shared between threads by ownership alone, with no unsafe code of its
+// own: PyO3's macros compile under this.
+#![forbid(unsafe_code)]
+
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
