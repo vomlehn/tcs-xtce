@@ -112,14 +112,7 @@ pub(crate) const MAX_BITS: usize = 1 << 22;
 ///
 /// The runtime's.
 fn pcm(pcm: &str) -> Pcm {
-    match pcm {
-        "NRZM" => Pcm::Nrzm,
-        "NRZS" => Pcm::Nrzs,
-        "BiPhaseL" => Pcm::BiphaseL,
-        "BiPhaseM" => Pcm::BiphaseM,
-        "BiPhaseS" => Pcm::BiphaseS,
-        _ => Pcm::Nrzl,
-    }
+    Pcm::from_name(pcm).unwrap_or(Pcm::Nrzl)
 }
 
 /// Gives the bytes of a pattern or mask, most significant first, as the

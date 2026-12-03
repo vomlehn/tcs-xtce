@@ -24,13 +24,7 @@ use tcsxtce::packet::{
 ///
 /// The format; any name not otherwise known is TI's.
 fn format(name: &str) -> FloatFormat {
-    match name {
-        "IEEE754" => FloatFormat::Ieee,
-        "MILSTD_1750A" => FloatFormat::Mil1750a,
-        "DEC" => FloatFormat::Dec,
-        "IBM" => FloatFormat::Ibm,
-        _ => FloatFormat::Ti,
-    }
+    FloatFormat::from_name(name).unwrap_or(FloatFormat::Ti)
 }
 
 /// Looks up a MathOperationCalibrator operator by its XTCE symbol.
@@ -47,51 +41,8 @@ fn format(name: &str) -> FloatFormat {
 ///
 /// If `name` isn't known.
 fn operator(name: &str) -> MathOperator {
-    match name {
-        "/" => MathOperator::Div,
-        "%" => MathOperator::Mod,
-        "^" => MathOperator::Pow,
-        "y^x" => MathOperator::RevPow,
-        "ln" => MathOperator::Ln,
-        "log" => MathOperator::Log10,
-        "e^x" => MathOperator::Exp,
-        "1/x" => MathOperator::Inv,
-        "x!" => MathOperator::Factorial,
-        "tan" => MathOperator::Tan,
-        "cos" => MathOperator::Cos,
-        "sin" => MathOperator::Sin,
-        "atan" => MathOperator::Atan,
-        "atan2" => MathOperator::Atan2,
-        "acos" => MathOperator::Acos,
-        "asin" => MathOperator::Asin,
-        "tanh" => MathOperator::Tanh,
-        "cosh" => MathOperator::Cosh,
-        "sinh" => MathOperator::Sinh,
-        "atanh" => MathOperator::Atanh,
-        "acosh" => MathOperator::Acosh,
-        "asinh" => MathOperator::Asinh,
-        "<<" => MathOperator::Shl,
-        ">>" => MathOperator::Shr,
-        "&" => MathOperator::BitAnd,
-        "|" => MathOperator::BitOr,
-        "xor" => MathOperator::BitXor,
-        "~" => MathOperator::BitNot,
-        "&&" => MathOperator::And,
-        "||" => MathOperator::Or,
-        "!" => MathOperator::Not,
-        "abs" => MathOperator::Abs,
-        "div" => MathOperator::EuclidDiv,
-        "int" => MathOperator::Trunc,
-        ">" => MathOperator::Gt,
-        ">=" => MathOperator::Ge,
-        "<" => MathOperator::Lt,
-        "<=" => MathOperator::Le,
-        "==" => MathOperator::Eq,
-        "!=" => MathOperator::Ne,
-        "min" => MathOperator::Min,
-        "max" => MathOperator::Max,
-        _ => panic!("unknown operator {name}"),
-    }
+    MathOperator::from_name(name)
+        .unwrap_or_else(|| panic!("unknown operator {name}"))
 }
 
 /// Gives the bits of a double, with one NaN for every NaN.

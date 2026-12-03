@@ -971,7 +971,7 @@ object.</li>
 <table border="1" class="docutils">
 <tbody valign="top">
 <tr><td><tt class="docutils literal">ManagedBuffer(capacity=DEFAULT_CAPACITY)</tt></td>
-<td>Preallocate a <tt class="docutils literal">bytearray</tt></td>
+<td>Preallocate the Rust runtime's <tt class="docutils literal">Buffer</tt>, which it holds</td>
 </tr>
 <tr><td><tt class="docutils literal">clear()</tt>, <tt class="docutils literal">reserve(n)</tt></td>
 <td>As in Rust</td>
@@ -986,7 +986,8 @@ object.</li>
 <td>Set the length, zero filling new bytes</td>
 </tr>
 <tr><td><tt class="docutils literal">view() <span class="pre">-&gt;</span> memoryview</tt></td>
-<td>Zero-copy view; release it before the buffer has to grow</td>
+<td>View of a copy of the contents, which later changes to the buffer
+leave as it is</td>
 </tr>
 <tr><td><tt class="docutils literal">getvalue() <span class="pre">-&gt;</span> bytes</tt></td>
 <td>Copy of the contents</td>
@@ -1167,7 +1168,7 @@ runtime):</p>
 <td>Replace <tt class="docutils literal">root</tt> by parsing</td>
 </tr>
 <tr><td><tt class="docutils literal">serialize() <span class="pre">-&gt;</span> memoryview</tt></td>
-<td>View of the output buffer; use it in a <tt class="docutils literal">with</tt> block</td>
+<td>View of a copy of the output buffer; use it in a <tt class="docutils literal">with</tt> block</td>
 </tr>
 <tr><td><tt class="docutils literal">to_bytes() <span class="pre">-&gt;</span> bytes</tt>, <tt class="docutils literal">write_to(stream)</tt></td>
 <td>Serialize to a copy or a stream</td>
@@ -1571,7 +1572,8 @@ path. The header and its runtime <tt class="docutils literal"><span class="pre">
 and need no library. In C, link with <tt class="docutils literal"><span class="pre">-lm</span></tt>.</li>
 <li><strong>Python</strong>: import the module with the <tt class="docutils literal">tcsxtce</tt> package, the packet
 runtime, on the path: the <tt class="docutils literal">tcsxtce</tt> package installs it, and in this
-repository it is in <tt class="docutils literal">python/</tt>.</li>
+repository it is in <tt class="docutils literal">python/</tt>, with its extension module, the Rust
+runtime, which <tt class="docutils literal">make python</tt> builds.</li>
 </ul>
 <p><tt class="docutils literal">make packets</tt> regenerates the demo mission
 (<tt class="docutils literal">tests/mission/demo.xtce</tt>) into <tt class="docutils literal">rust/tests/mission/demo.rs</tt>,
@@ -2040,7 +2042,7 @@ and as C++:</p>
 </span><span class="name">codec</span><span class="operator">.</span><span class="name">load</span><span class="punctuation">(</span><span class="name">frame</span><span class="punctuation">)</span><span class="whitespace">
 </span><span class="name">packet</span> <span class="operator">=</span> <span class="name">codec</span><span class="operator">.</span><span class="name">decode</span><span class="punctuation">(</span><span class="name">demo</span><span class="operator">.</span><span class="name">CCSDSPacketKind</span><span class="punctuation">)</span>     <span class="comment single"># a demo.Housekeeping, ...</span><span class="whitespace">
 </span><span class="keyword">with</span> <span class="name">codec</span><span class="operator">.</span><span class="name">encode</span><span class="punctuation">(</span><span class="name">demo</span><span class="operator">.</span><span class="name">SetMode</span><span class="punctuation">(</span><span class="name">seq_count</span><span class="operator">=</span><span class="literal number integer">5</span><span class="punctuation">,</span> <span class="name">mode</span><span class="operator">=</span><span class="name">demo</span><span class="operator">.</span><span class="name">ModeArgType</span><span class="operator">.</span><span class="name">SCIENCE</span><span class="punctuation">))</span> <span class="keyword">as</span> <span class="name">wire</span><span class="punctuation">:</span><span class="whitespace">
-</span>    <span class="name">sock</span><span class="operator">.</span><span class="name">send</span><span class="punctuation">(</span><span class="name">wire</span><span class="punctuation">)</span>                              <span class="comment single"># memoryview of the output buffer</span>
+</span>    <span class="name">sock</span><span class="operator">.</span><span class="name">send</span><span class="punctuation">(</span><span class="name">wire</span><span class="punctuation">)</span>                              <span class="comment single"># memoryview of a copy of it</span>
 </pre>
 <p><tt class="docutils literal">Codec(capacity=4096)</tt>: <tt class="docutils literal">Codec.for_packet(cls)</tt>, <tt class="docutils literal">load(data)</tt>,
 <tt class="docutils literal">read_from(stream)</tt>, <tt class="docutils literal">decode(cls)</tt>, <tt class="docutils literal">encode(packet) <span class="pre">-&gt;</span> memoryview</tt>,
@@ -4898,7 +4900,8 @@ programs that ran Yamcs and space_packet_parser on them.</p>
 wider ones, the Rust runtime uses the <a class="reference external" href="https://docs.rs/bnum">bnum</a>
 crate, and the C and C++ runtime its own header-only library that
 mirrors bnum, so that all of them hold and compute such integers alike.
-Python's <tt class="docutils literal">int</tt> has no size limit.</p>
+Python's <tt class="docutils literal">int</tt> has no size limit; the Python runtime, which is the
+Rust one, takes integer fields of up to 8192 bits.</p>
 <p>The library is two headers in <tt class="docutils literal">cpp/include</tt>, which need only the
 standard library and allocate nothing:</p>
 <dl class="docutils">

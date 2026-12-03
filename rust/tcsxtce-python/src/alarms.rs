@@ -1,0 +1,453 @@
+//! Alarms: ranges, enumeration and string alarms, alarm monitors, and
+//! how every runtime describes alarms, MathAlgorithm outputs and
+//! enumeration values.
+
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use pyo3::types::{PyInt, PyString};
+
+use tcsxtce::packet as pk;
+
+use crate::bytes_of;
+use crate::numbers::number;
+
+/// Gives a Python integer as an `i128`.
+///
+/// # Arguments
+///
+/// * `o` - The object.
+///
+/// # Returns
+///
+/// The integer, or `None` if `o` isn't one an `i128` holds.
+fn small_int(o: &Bound<'_, PyAny>) -> Option<i128> {
+    if o.is_instance_of::<PyInt>() {
+        o.extract::<i128>().ok()
+    } else {
+        None
+    }
+}
+
+/// Gives an optional bound of a range.
+///
+/// # Arguments
+///
+/// * `o`   - The bound, or None for none.
+/// * `get` - Converts it.
+///
+/// # Returns
+///
+/// The bound, or `None` for none; `Some(None)` if `get` can't convert
+/// it.
+fn bound_of<T>(
+    o: &Bound<'_, PyAny>,
+    get: impl Fn(&Bound<'_, PyAny>) -> Option<T>,
+) -> Option<Option<T>> {
+    if o.is_none() {
+        Some(None)
+    } else {
+        get(o).map(Some)
+    }
+}
+
+/// Says whether a value lies in an alarm range: exactly when the value
+/// and the bounds are integers, else as doubles.
+///
+/// # Arguments
+///
+/// * `x`       - The value.
+/// * `lo`      - The low bound, or None for none.
+/// * `lo_incl` - Whether the low bound is in the range.
+/// * `hi`      - The high bound, or None for none.
+/// * `hi_incl` - Whether the high bound is in the range.
+///
+/// # Returns
+///
+/// Whether it does.
+///
+/// # Errors
+///
+/// `TypeError` if a bound or the value isn't a number.
+#[pyfunction]
+fn in_band(
+    x: &Bound<'_, PyAny>,
+    lo: &Bound<'_, PyAny>,
+    lo_incl: bool,
+    hi: &Bound<'_, PyAny>,
+    hi_incl: bool,
+) -> PyResult<bool> {
+    if let (Some(x), Some(lo), Some(hi)) = (
+        small_int(x),
+        bound_of(lo, small_int),
+        bound_of(hi, small_int),
+    ) {
+        return Ok(pk::in_band(x, lo, lo_incl, hi, hi_incl));
+    }
+    let f = |o: &Bound<'_, PyAny>| number(o).ok();
+    let (Some(lo), Some(hi)) = (bound_of(lo, f), bound_of(hi, f)) else {
+        return Err(PyValueError::new_err("a bound that isn't a number"));
+    };
+    Ok(pk::in_band(number(x)?, lo, lo_incl, hi, hi_incl))
+}
+
+/// Gives the alarm level of an enumeration value.
+///
+/// # Arguments
+///
+/// * `x`       - The value.
+/// * `labels`  - The (first value, last value, level) of each alarm.
+/// * `default` - The level when none holds `x`.
+///
+/// # Returns
+///
+/// The level of the first in `labels` holding `x`, else `default`.
+///
+/// # Errors
+///
+/// `TypeError` if the labels aren't triples of integers.
+#[pyfunction]
+fn enum_alarm(
+    x: &Bound<'_, PyAny>,
+    labels: Vec<(i128, i128, u8)>,
+    default: u8,
+) -> PyResult<u8> {
+    Ok(match small_int(x) {
+        Some(x) => pk::enum_alarm(x, &labels, default),
+        None => {
+            let as_f = |v: i128| v as f64;
+            let labels: Vec<(f64, f64, u8)> = labels
+                .iter()
+                .map(|&(lo, hi, l)| (as_f(lo), as_f(hi), l))
+                .collect();
+            pk::enum_alarm(number(x)?, &labels, default)
+        }
+    })
+}
+
+/// An automaton over UTF-8 bytes, as generated code gives it.
+type Dfa = (Vec<u16>, Vec<(u8, u8, u16)>, Vec<bool>);
+
+/// Runs an automaton over bytes.
+///
+/// # Arguments
+///
+/// * `dfa`  - `(starts, trans, accept)`, as the generator's `model.Dfa`
+///            gives it.
+/// * `data` - The bytes.
+///
+/// # Returns
+///
+/// Whether the automaton accepts `data`.
+///
+/// # Errors
+///
+/// `TypeError` if `data` isn't bytes-like or the automaton is malformed.
+#[pyfunction]
+fn dfa_match(dfa: Dfa, data: &Bound<'_, PyAny>) -> PyResult<bool> {
+    Ok(pk::dfa_accepts(&dfa.0, &dfa.1, &dfa.2, &bytes_of(data)?))
+}
+
+/// Gives the alarm level of a string.
+///
+/// # Arguments
+///
+/// * `s`        - The string; its UTF-8 bytes are matched.
+/// * `patterns` - The (automaton, level) of each alarm.
+/// * `default`  - The level when it matches none.
+///
+/// # Returns
+///
+/// The level of the first in `patterns` it matches, else `default`.
+///
+/// # Errors
+///
+/// `TypeError` if the patterns are malformed.
+#[pyfunction]
+fn pattern_alarm(s: &str, patterns: Vec<(Dfa, u8)>, default: u8) -> u8 {
+    patterns
+        .iter()
+        .find(|(d, _)| pk::dfa_accepts(&d.0, &d.1, &d.2, s.as_bytes()))
+        .map_or(default, |p| p.1)
+}
+
+/// What an alarm monitor keeps for one parameter: the runtime's
+/// `AlarmState`, keeping as many samples as it is made to.
+#[pyclass(module = "tcsxtce._native", name = "AlarmState")]
+pub(crate) struct AlarmState {
+    /// The state.
+    s: pk::AlarmStateIn<Vec<f64>>,
+    /// How many samples it remembers.
+    history: usize,
+}
+
+#[pymethods]
+impl AlarmState {
+    /// Makes the state of a parameter not in alarm, with no samples.
+    ///
+    /// # Arguments
+    ///
+    /// * `history` - How many samples to remember.
+    ///
+    /// # Returns
+    ///
+    /// The state.
+    #[new]
+    #[pyo3(signature = (history = 0))]
+    fn new(history: usize) -> Self {
+        Self {
+            s: pk::AlarmStateIn::with_storage(
+                vec![0.0; history],
+                vec![0.0; history],
+            ),
+            history,
+        }
+    }
+
+    /// How many samples it remembers.
+    #[getter]
+    fn history(&self) -> usize {
+        self.history
+    }
+
+    /// The level last reported, 0 for none.
+    #[getter]
+    fn level(&self) -> u8 {
+        self.s.level()
+    }
+
+    /// The samples in alarm in a row.
+    #[getter]
+    fn violations(&self) -> u32 {
+        self.s.runs().0
+    }
+
+    /// The samples out of alarm in a row.
+    #[getter]
+    fn conformances(&self) -> u32 {
+        self.s.runs().1
+    }
+
+    /// The values of the samples remembered, the oldest first.
+    #[getter]
+    fn values(&self) -> Vec<f64> {
+        self.s.samples().map(|(x, _)| x).collect()
+    }
+
+    /// The times of the samples remembered, in seconds, the oldest first.
+    #[getter]
+    fn times(&self) -> Vec<f64> {
+        self.s.samples().map(|(_, t)| t).collect()
+    }
+
+    /// Gives the level to report for a sample.
+    ///
+    /// # Arguments
+    ///
+    /// * `level`           - The sample's own level, 0 for none.
+    /// * `min_violations`  - The samples in alarm in a row that raise it.
+    /// * `min_conformance` - The samples out of alarm in a row that clear
+    ///                       it.
+    ///
+    /// # Returns
+    ///
+    /// The level to report.
+    fn update(
+        &mut self,
+        level: u8,
+        min_violations: u32,
+        min_conformance: u32,
+    ) -> u8 {
+        self.s.update(level, min_violations, min_conformance)
+    }
+
+    /// Works out how much a sample changed, for a change range.
+    ///
+    /// # Arguments
+    ///
+    /// * `x`          - The sample's value.
+    /// * `t`          - Its time, in seconds.
+    /// * `k`          - How many samples before it to compare with.
+    /// * `per_second` - Whether to give the change per second.
+    /// * `percent`    - Whether to give it as a percentage of the earlier
+    ///                  value.
+    ///
+    /// # Returns
+    ///
+    /// The change, or None when there is no such sample, or no change can
+    /// be worked out.
+    fn change(
+        &self,
+        x: f64,
+        t: f64,
+        k: usize,
+        per_second: bool,
+        percent: bool,
+    ) -> Option<f64> {
+        self.s.change(x, t, k, per_second, percent)
+    }
+
+    /// Remembers a sample, for change ranges, forgetting the oldest
+    /// beyond `history`.
+    ///
+    /// # Arguments
+    ///
+    /// * `x` - The sample's value.
+    /// * `t` - Its time, in seconds.
+    fn push(&mut self, x: f64, t: f64) {
+        self.s.push(x, t);
+    }
+}
+
+/// Gives an alarm level from Python's: an `AlarmLevel`, or its number.
+///
+/// # Arguments
+///
+/// * `level` - The level, or None when the field is absent.
+///
+/// # Returns
+///
+/// The level, or `None` for None.
+///
+/// # Errors
+///
+/// `TypeError` if it isn't an integer.
+fn level_of(level: &Bound<'_, PyAny>) -> PyResult<Option<pk::AlarmLevel>> {
+    if level.is_none() {
+        return Ok(None);
+    }
+    Ok(Some(pk::AlarmLevel::from_index(level.extract::<u8>()?)))
+}
+
+/// Writes alarms as every runtime describes them.
+///
+/// # Arguments
+///
+/// * `alarms` - Each alarm's (field, level), the level None when the
+///              field is absent.
+///
+/// # Returns
+///
+/// `field=level` for each, separated by `, `.
+///
+/// # Errors
+///
+/// `TypeError` if they aren't pairs of a name and a level.
+#[pyfunction]
+fn describe_alarms(alarms: &Bound<'_, PyAny>) -> PyResult<String> {
+    let mut items = Vec::new();
+    for a in alarms.try_iter()? {
+        let (name, level) = a?.extract::<(String, Bound<'_, PyAny>)>()?;
+        items.push((name, level_of(&level)?));
+    }
+    let mut out = String::new();
+    // Writing to a String can't fail.
+    let _ =
+        pk::write_alarms(items.iter().map(|(n, l)| (n.as_str(), *l)), &mut out);
+    Ok(out)
+}
+
+/// Writes MathAlgorithm outputs as every runtime describes them.
+///
+/// # Arguments
+///
+/// * `outputs` - Each output's (name, value), the value None when it is
+///               absent.
+///
+/// # Returns
+///
+/// `name=value` for each, separated by `, `.
+///
+/// # Errors
+///
+/// `TypeError` if they aren't pairs of a name and a number.
+#[pyfunction]
+fn describe_outputs(outputs: Vec<(String, Option<f64>)>) -> String {
+    let mut out = String::new();
+    // Writing to a String can't fail.
+    let _ = pk::write_outputs(
+        outputs.iter().map(|(n, v)| (n.as_str(), *v)),
+        &mut out,
+    );
+    out
+}
+
+/// Finds an enumeration value's label.
+///
+/// # Arguments
+///
+/// * `v`      - The value.
+/// * `labels` - The (label, first value, last value) of each label.
+///
+/// # Returns
+///
+/// The first label whose range holds `v`, or None.
+///
+/// # Errors
+///
+/// `TypeError` if the labels aren't triples of a name and two numbers.
+#[pyfunction]
+fn find_label<'py>(
+    v: &Bound<'py, PyAny>,
+    labels: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyString>>> {
+    for l in labels.try_iter()? {
+        let (label, lo, hi) = l?.extract::<(
+            Bound<'py, PyString>,
+            Bound<'py, PyAny>,
+            Bound<'py, PyAny>,
+        )>()?;
+        if in_band(v, &lo, true, &hi, true)? {
+            return Ok(Some(label));
+        }
+    }
+    Ok(None)
+}
+
+/// Writes an enumeration value as every runtime describes it.
+///
+/// # Arguments
+///
+/// * `v`      - The value.
+/// * `labels` - The (label, first value, last value) of each label.
+///
+/// # Returns
+///
+/// Its label, or its number if it has none.
+///
+/// # Errors
+///
+/// `TypeError` if the labels are malformed or `v` isn't an integer.
+#[pyfunction]
+fn describe_enum<'py>(
+    v: &Bound<'py, PyAny>,
+    labels: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py = v.py();
+    let v = py.get_type::<PyInt>().call1((v,))?;
+    match find_label(&v, labels)? {
+        Some(l) => Ok(l.into_any()),
+        None => Ok(v.str()?.into_any()),
+    }
+}
+
+/// Adds the functions and classes to the module.
+///
+/// # Arguments
+///
+/// * `m` - The module.
+///
+/// # Errors
+///
+/// Fails if one can't be added.
+pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<AlarmState>()?;
+    m.add_function(wrap_pyfunction!(in_band, m)?)?;
+    m.add_function(wrap_pyfunction!(enum_alarm, m)?)?;
+    m.add_function(wrap_pyfunction!(dfa_match, m)?)?;
+    m.add_function(wrap_pyfunction!(pattern_alarm, m)?)?;
+    m.add_function(wrap_pyfunction!(describe_alarms, m)?)?;
+    m.add_function(wrap_pyfunction!(describe_outputs, m)?)?;
+    m.add_function(wrap_pyfunction!(find_label, m)?)?;
+    m.add_function(wrap_pyfunction!(describe_enum, m)?)?;
+    Ok(())
+}

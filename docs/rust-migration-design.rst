@@ -146,9 +146,19 @@ the two compared. A Python piece is removed only at the end.
    the documentation -- to a Rust program. Its output must be
    byte-identical to today's, for the XSD versions the project builds;
    the C++ it emits changes only in step 8.
-5. **The Python runtime.** A PyO3 module with the pure-Python
-   ``tcsxtce``'s API, on the Rust runtime. Every Python test, and every
-   cross-language check with generated Python, must pass unchanged.
+5. **The Python runtime** (done). The extension module
+   ``tcsxtce._native``, from the crate ``tcsxtce-python``, is the Rust
+   runtime with the pure-Python ``tcsxtce``'s API, and ``tcsxtce``'s
+   modules are thin layers over it; the digest stays Python's until it
+   moves. Every Python test and every cross-language check with
+   generated Python passed unchanged, and the Python agreed with the Rust
+   on 30,000 random packets, where the pure Python had differed on one.
+   What the Rust runtime lacked it gained: readers and writers that
+   resume where they were, transforms, synchronizers and alarm states
+   whose functions and storage are the caller's, and the names of its
+   encodings. Two things differ: a buffer's ``view()`` is of a copy,
+   since PyO3's stable ABI from Python 3.10 has no buffer protocol, and
+   integer fields are of at most 8192 bits.
 6. **The Python XML binding.** The extension module
    ``tcs_xtce._native``, from the crate ``tcs-xtce-python``, reads and
    writes XML through the Rust binding, and generated conversions turn

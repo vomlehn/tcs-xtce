@@ -1,0 +1,324 @@
+//! Frame synchronizers: the runtime's `FrameSync` and `FlagSync`, sized
+//! when they are made.
+
+use std::cell::RefCell;
+use std::sync::Mutex;
+
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use pyo3::types::{PyBytes, PyList};
+
+use tcsxtce::packet as pk;
+
+use crate::{bytes_of, Kept};
+
+/// The sync patterns and masks of the synchronizers made so far, each
+/// kept once for as long as the program runs, so that a synchronizer
+/// can borrow its own as the runtime's do: a mission has a few.
+static PATTERNS: Mutex<Vec<&'static [u8]>> = Mutex::new(Vec::new());
+
+/// Gives the kept copy of a pattern or mask, keeping it the first time.
+///
+/// # Arguments
+///
+/// * `b` - Its bytes.
+///
+/// # Returns
+///
+/// The kept copy.
+fn kept_pattern(b: Vec<u8>) -> &'static [u8] {
+    // A panic while the table was held leaves it whole.
+    let mut t = PATTERNS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(&p) = t.iter().find(|&&p| p == b.as_slice()) {
+        return p;
+    }
+    let p: &'static [u8] = Box::leak(b.into_boxed_slice());
+    t.push(p);
+    p
+}
+
+/// Gives a pattern or mask's bytes, right aligned, as the runtime takes
+/// them.
+///
+/// # Arguments
+///
+/// * `v`    - The pattern or mask, an integer.
+/// * `bits` - The pattern's size in bits.
+///
+/// # Returns
+///
+/// The kept copy of its bytes, most significant first.
+///
+/// # Errors
+///
+/// `OverflowError` if it has more bits, `TypeError` if it isn't an
+/// integer.
+fn pattern_of(v: &Bound<'_, PyAny>, bits: u32) -> PyResult<&'static [u8]> {
+    let n = bits.div_ceil(8).max(1) as usize;
+    let b = v.call_method1("to_bytes", (n, "big"))?;
+    Ok(kept_pattern(b.cast::<PyBytes>()?.as_bytes().to_vec()))
+}
+
+/// Looks up a PCM type by its XTCE name.
+///
+/// # Arguments
+///
+/// * `pcm` - The name.
+///
+/// # Returns
+///
+/// The PCM type.
+///
+/// # Errors
+///
+/// `ValueError` for a name that isn't one.
+fn pcm_of(pcm: &str) -> PyResult<pk::Pcm> {
+    pk::Pcm::from_name(pcm).ok_or_else(|| {
+        PyValueError::new_err(format!("{pcm:?} is not a PCM type"))
+    })
+}
+
+/// Gives the frames a synchronizer finds as a Python list, running it
+/// with an InvertAlgorithm of Python's.
+///
+/// # Arguments
+///
+/// * `py`     - The Python interpreter.
+/// * `invert` - The InvertAlgorithm, or None to complement bits.
+/// * `run`    - Runs the synchronizer, with the InvertAlgorithm and what
+///              takes each frame.
+///
+/// # Returns
+///
+/// The frames, each as bytes.
+///
+/// # Errors
+///
+/// What the InvertAlgorithm raises.
+fn frames<'py>(
+    py: Python<'py>,
+    invert: Option<&Bound<'py, PyAny>>,
+    run: impl FnOnce(Option<&dyn Fn(u8) -> u8>, &mut dyn FnMut(&[u8])),
+) -> PyResult<Bound<'py, PyList>> {
+    let out = PyList::empty(py);
+    let mut failed = None;
+    // Local to this call: the InvertAlgorithm is called through `Fn`.
+    let kept = RefCell::new(Kept::default());
+    let inv = |b: u8| -> u8 {
+        let f = invert.expect("called only with an InvertAlgorithm");
+        let got = f.call1((b,)).and_then(|r| r.extract::<u8>());
+        kept.borrow_mut().keep(got).unwrap_or(b ^ 1)
+    };
+    let mut add = |frame: &[u8]| {
+        if let Err(e) = out.append(PyBytes::new(py, frame)) {
+            failed.get_or_insert(e);
+        }
+    };
+    let inv: Option<&dyn Fn(u8) -> u8> = invert.map(|_| &inv as _);
+    run(inv, &mut add);
+    kept.into_inner().raise()?;
+    match failed {
+        Some(e) => Err(e),
+        None => Ok(out),
+    }
+}
+
+/// Finds the frames of a FixedFrameStream in a stream of bytes: the
+/// runtime's `FrameSync`, which `tcsxtce.packet.FrameSync` holds.
+#[pyclass(module = "tcsxtce._native", name = "FrameSync")]
+pub(crate) struct FrameSync {
+    /// The synchronizer.
+    s: pk::FrameSyncIn<'static, Vec<u8>, Vec<u8>>,
+}
+
+#[pymethods]
+impl FrameSync {
+    /// Makes a synchronizer in Search.
+    ///
+    /// # Arguments
+    ///
+    /// * `frame_bits`   - The frame's length in bits.
+    /// * `pattern`      - The sync pattern.
+    /// * `mask`         - The pattern's bits that must match, as set bits.
+    /// * `pattern_bits` - The pattern's length in bits.
+    /// * `location`     - Where the pattern is, in bits from the frame's
+    ///                    start.
+    /// * `max_errors`   - The most bits of the pattern that may be wrong.
+    /// * `aperture`     - How many bits a pattern may be from where it
+    ///                    should.
+    /// * `verify`       - The patterns in a row that lock from Search.
+    /// * `check`        - The patterns in a row that lock again from Check.
+    /// * `invert_after` - The bits searched without a pattern that invert
+    ///                    the stream, or 0 never to invert it.
+    /// * `pcm`          - The stream's PCM type.
+    /// * `inverted`     - Whether its levels are inverted.
+    ///
+    /// # Returns
+    ///
+    /// The synchronizer.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError` for a PCM type there is none of, and `OverflowError`
+    /// for a pattern or mask of more bits than `pattern_bits`.
+    #[new]
+    #[pyo3(signature = (frame_bits, pattern, mask, pattern_bits, location,
+                        max_errors, aperture, verify, check, invert_after,
+                        pcm = "NRZL", inverted = false))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        frame_bits: usize,
+        pattern: &Bound<'_, PyAny>,
+        mask: &Bound<'_, PyAny>,
+        pattern_bits: u32,
+        location: usize,
+        max_errors: u32,
+        aperture: usize,
+        verify: u32,
+        check: u32,
+        invert_after: u64,
+        pcm: &str,
+        inverted: bool,
+    ) -> PyResult<Self> {
+        let spec = pk::FrameSpec {
+            frame_bits,
+            pattern: pattern_of(pattern, pattern_bits)?,
+            mask: pattern_of(mask, pattern_bits)?,
+            pattern_bits,
+            location,
+            max_errors,
+            aperture,
+            verify,
+            check,
+            invert_after,
+            pcm: pcm_of(pcm)?,
+            inverted,
+        };
+        let bits = vec![0u8; spec.kept_bits()];
+        let frame = vec![0u8; frame_bits.div_ceil(8)];
+        Ok(Self {
+            s: pk::FrameSyncIn::with_storage(spec, bits, frame),
+        })
+    }
+
+    /// Finds the frames that the next bytes of the stream complete.
+    ///
+    /// # Arguments
+    ///
+    /// * `data`   - The bytes.
+    /// * `invert` - What a bit is once AutoInvert has inverted the
+    ///              stream, in place of its complement, or None.
+    ///
+    /// # Returns
+    ///
+    /// The frames, each as bytes (its bits padded with zeros).
+    ///
+    /// # Errors
+    ///
+    /// `TypeError` if `data` isn't bytes-like, and what `invert` raises.
+    #[pyo3(signature = (data, invert = None))]
+    fn push<'py>(
+        &mut self,
+        data: &Bound<'py, PyAny>,
+        invert: Option<&Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyList>> {
+        let d = bytes_of(data)?;
+        let invert = invert.filter(|f| !f.is_none());
+        frames(data.py(), invert, |inv, add| match inv {
+            Some(inv) => self.s.push_inverting(&d, Some(&inv), add),
+            None => self.s.push_inverting(&d, None::<&pk::BitInvert>, add),
+        })
+    }
+}
+
+/// Finds the frames of a VariableFrameStream in a stream of bytes: the
+/// runtime's `FlagSync`, which `tcsxtce.packet.FlagSync` holds.
+#[pyclass(module = "tcsxtce._native", name = "FlagSync")]
+pub(crate) struct FlagSync {
+    /// The synchronizer.
+    s: pk::FlagSyncIn<Vec<u8>, Vec<u8>>,
+}
+
+#[pymethods]
+impl FlagSync {
+    /// Makes a synchronizer hunting for a flag.
+    ///
+    /// # Arguments
+    ///
+    /// * `flag_bits` - The flag's run of bits.
+    /// * `flag_ones` - Whether the run is of ones, else zeros.
+    /// * `max_bits`  - The most bits a frame may have.
+    /// * `pcm`       - The stream's PCM type.
+    /// * `inverted`  - Whether its levels are inverted.
+    ///
+    /// # Returns
+    ///
+    /// The synchronizer.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError` for a PCM type there is none of, or a flag of fewer
+    /// than 2 bits.
+    #[new]
+    #[pyo3(signature = (flag_bits, flag_ones, max_bits, pcm = "NRZL",
+                        inverted = false))]
+    fn new(
+        flag_bits: u32,
+        flag_ones: bool,
+        max_bits: usize,
+        pcm: &str,
+        inverted: bool,
+    ) -> PyResult<Self> {
+        if flag_bits < 2 {
+            return Err(PyValueError::new_err("a flag of fewer than 2 bits"));
+        }
+        let spec = pk::FlagSpec {
+            flag_bits,
+            flag_ones,
+            max_bits,
+            pcm: pcm_of(pcm)?,
+            inverted,
+        };
+        let bits = vec![0u8; spec.kept_bits()];
+        let frame = vec![0u8; (max_bits + 8) / 8];
+        Ok(Self {
+            s: pk::FlagSyncIn::with_storage(spec, bits, frame),
+        })
+    }
+
+    /// Finds the frames that the next bytes of the stream complete.
+    ///
+    /// # Arguments
+    ///
+    /// * `data` - The bytes.
+    ///
+    /// # Returns
+    ///
+    /// The frames, each as bytes (its bits padded with zeros).
+    ///
+    /// # Errors
+    ///
+    /// `TypeError` if `data` isn't bytes-like.
+    fn push<'py>(
+        &mut self,
+        data: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyList>> {
+        let d = bytes_of(data)?;
+        frames(data.py(), None, |_, add| self.s.push(&d, add))
+    }
+}
+
+/// Adds the synchronizers to the module.
+///
+/// # Arguments
+///
+/// * `m` - The module.
+///
+/// # Errors
+///
+/// Fails if one can't be added.
+pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<FrameSync>()?;
+    m.add_class::<FlagSync>()?;
+    Ok(())
+}

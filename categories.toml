@@ -5,13 +5,15 @@
 # tracks, and to the names of the crates and Python packages in each.
 
 [categories]
-# tcsxtce, the packet runtime, in every language; tcsxtce-parse, which
-# reads XTCE, resolves a mission and computes its digest; and tcsccsds's
-# time codes: what the generated code and the run-time codec run on,
-# aboard and in the MOC.
+# tcsxtce, the packet runtime, in every language, and tcsxtce-python,
+# which gives Python the Rust one; tcsxtce-parse, which reads XTCE,
+# resolves a mission and computes its digest; and tcsccsds's time codes:
+# what the generated code and the run-time codec run on, aboard and in the
+# MOC.
 operational = [
 	"rust/tcsxtce",
 	"rust/tcsxtce-parse",
+	"rust/tcsxtce-python",
 	"python/tcsxtce",
 	"cpp/include/tcsxtce-*",
 	"ccsds",

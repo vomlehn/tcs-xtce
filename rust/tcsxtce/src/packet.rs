@@ -73,6 +73,28 @@ pub enum PacketError {
 }
 
 impl PacketError {
+    /// The name of every kind of error, as [`PacketError::kind`] gives
+    /// them.
+    pub const KINDS: [&'static str; 17] = [
+        "Truncated",
+        "BadPosition",
+        "NoMatch",
+        "Mismatch",
+        "OutOfRange",
+        "InvalidString",
+        "TooLong",
+        "Calibration",
+        "NotInvertible",
+        "Missing",
+        "BadSize",
+        "BadLength",
+        "InvalidValue",
+        "BadChecksum",
+        "NoAlgorithm",
+        "Unused",
+        "Unset",
+    ];
+
     /// Gives the error's name, identical in the Rust, C++ and Python
     /// runtimes.
     ///
@@ -102,76 +124,102 @@ impl PacketError {
     }
 }
 
-impl fmt::Display for PacketError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Truncated { field } => {
-                write!(f, "packet too short for {field}")
-            }
-            Self::BadPosition { field } => {
-                write!(f, "{field} is placed before the packet start")
-            }
-            Self::NoMatch { container } => {
-                write!(f, "no container derived from {container} matches")
-            }
+impl PacketError {
+    /// Gives the names the error's message holds, in the order it holds
+    /// them.
+    ///
+    /// # Returns
+    ///
+    /// The field, container or algorithm the error is about, and the
+    /// criterion of a `Mismatch` (empty for every other error).
+    pub fn names(&self) -> (&'static str, &'static str) {
+        match *self {
             Self::Mismatch {
                 container,
                 criterion,
-            } => write!(f, "{container} requires {criterion}"),
-            Self::OutOfRange { field } => {
-                write!(
-                    f,
-                    "value of {field} is outside its valid range or encoding"
-                )
-            }
-            Self::InvalidString { field } => {
-                write!(f, "invalid string in {field}")
-            }
-            Self::TooLong { field } => {
-                write!(f, "{field} is too long for its encoding")
-            }
-            Self::Calibration { field } => {
-                write!(f, "{field} is outside its calibration range")
-            }
-            Self::NotInvertible { field } => {
-                write!(
-                    f,
-                    "the calibrator of {field} cannot be inverted for encoding"
-                )
-            }
-            Self::Missing { field } => {
-                write!(
-                    f,
-                    "{field} has no value, but its include condition \
-                           requires one"
-                )
-            }
-            Self::BadSize { field } => {
-                write!(f, "invalid size or count for {field}")
-            }
-            Self::BadLength { field } => {
-                write!(f, "{field} does not match the length of the packet")
-            }
-            Self::InvalidValue { field } => {
-                write!(f, "the bits of {field} are not a value of its encoding")
-            }
-            Self::BadChecksum { field } => {
-                write!(f, "{field} does not match the data it checks")
-            }
-            Self::Unset { field } => {
-                write!(f, "{field} has no value: set it before packing")
-            }
-            Self::Unused { field } => {
-                write!(
-                    f,
-                    "bits that no entry occupies, at {field}, aren't zero"
-                )
-            }
-            Self::NoAlgorithm { name } => write!(
-                f,
-                "no function is registered for the custom algorithm {name}"
-            ),
+            } => (container, criterion),
+            Self::NoMatch { container: n }
+            | Self::NoAlgorithm { name: n }
+            | Self::Truncated { field: n }
+            | Self::BadPosition { field: n }
+            | Self::OutOfRange { field: n }
+            | Self::InvalidString { field: n }
+            | Self::TooLong { field: n }
+            | Self::Calibration { field: n }
+            | Self::NotInvertible { field: n }
+            | Self::Missing { field: n }
+            | Self::BadSize { field: n }
+            | Self::BadLength { field: n }
+            | Self::InvalidValue { field: n }
+            | Self::BadChecksum { field: n }
+            | Self::Unset { field: n }
+            | Self::Unused { field: n } => (n, ""),
         }
+    }
+}
+
+/// Writes the message of an error of a kind, about names known only at
+/// run time: [`PacketError`]'s own message, for runtimes, such as
+/// Python's, whose names aren't `'static`.
+///
+/// # Arguments
+///
+/// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
+/// * `first`  - The field, container or algorithm it is about.
+/// * `second` - The criterion of a `Mismatch`; ignored by the others.
+/// * `f`      - Where the message is written.
+///
+/// # Returns
+///
+/// `None` if no error has that name, else whether writing succeeded.
+pub fn write_error_message<W: fmt::Write + ?Sized>(
+    kind: &str,
+    first: &str,
+    second: &str,
+    f: &mut W,
+) -> Option<fmt::Result> {
+    let n = first;
+    Some(match kind {
+        "Truncated" => write!(f, "packet too short for {n}"),
+        "BadPosition" => write!(f, "{n} is placed before the packet start"),
+        "NoMatch" => write!(f, "no container derived from {n} matches"),
+        "Mismatch" => write!(f, "{n} requires {second}"),
+        "OutOfRange" => {
+            write!(f, "value of {n} is outside its valid range or encoding")
+        }
+        "InvalidString" => write!(f, "invalid string in {n}"),
+        "TooLong" => write!(f, "{n} is too long for its encoding"),
+        "Calibration" => write!(f, "{n} is outside its calibration range"),
+        "NotInvertible" => {
+            write!(f, "the calibrator of {n} cannot be inverted for encoding")
+        }
+        "Missing" => write!(
+            f,
+            "{n} has no value, but its include condition requires one"
+        ),
+        "BadSize" => write!(f, "invalid size or count for {n}"),
+        "BadLength" => {
+            write!(f, "{n} does not match the length of the packet")
+        }
+        "InvalidValue" => {
+            write!(f, "the bits of {n} are not a value of its encoding")
+        }
+        "BadChecksum" => write!(f, "{n} does not match the data it checks"),
+        "Unset" => write!(f, "{n} has no value: set it before packing"),
+        "Unused" => {
+            write!(f, "bits that no entry occupies, at {n}, aren't zero")
+        }
+        "NoAlgorithm" => {
+            write!(f, "no function is registered for the custom algorithm {n}")
+        }
+        _ => return None,
+    })
+}
+
+impl fmt::Display for PacketError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (first, second) = self.names();
+        write_error_message(self.kind(), first, second, f).unwrap_or(Ok(()))
     }
 }
 
@@ -376,14 +424,33 @@ impl Batch {
     /// its capacity.  On error the batch is left as it was.
     pub fn push<P: Packet>(&mut self, packet: &P) -> Result<()> {
         packet.encode(&mut self.scratch)?;
-        let len = self.len() + self.scratch.len();
-        if len > self.capacity {
-            return Err(PacketError::TooLong { field: P::NAME });
-        }
-        self.buf.extend_from_slice(self.scratch.as_bytes());
-        self.buf.as_mut_bytes()[..BATCH_LENGTH_BYTES]
-            .copy_from_slice(&(len as u32).to_be_bytes());
-        Ok(())
+        append_packet(
+            &mut self.buf,
+            self.capacity,
+            self.scratch.as_bytes(),
+            P::NAME,
+        )
+    }
+
+    /// Adds an encoded packet after the packets already in the batch and
+    /// updates the batch's length: [`Batch::push`] once the packet is
+    /// encoded, for packets that are not Rust's own, such as Python's.
+    ///
+    /// # Arguments
+    ///
+    /// * `packet` - The packet's bytes.
+    /// * `name`   - The packet's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `TooLong` if the batch would pass its capacity, leaving it as it
+    /// was.
+    pub fn push_bytes(
+        &mut self,
+        packet: &[u8],
+        name: &'static str,
+    ) -> Result<()> {
+        append_packet(&mut self.buf, self.capacity, packet, name)
     }
 
     /// The number of bytes of packets, after the length.
@@ -488,8 +555,30 @@ impl Batch {
 
     /// Decodes the next packet, which must be a `P`.
     pub fn next<P: Packet>(&mut self) -> Result<P> {
-        let (p, used) = P::decode_prefix(&self.buf.as_bytes()[self.pos..])?;
-        self.pos += used;
+        self.next_with(P::decode_prefix)
+    }
+
+    /// Decodes the next packet with a decoder of its own: [`Batch::next`]
+    /// for packets that are not Rust's own, such as Python's.
+    ///
+    /// # Arguments
+    ///
+    /// * `decode` - Decodes a packet that starts at the first of the bytes
+    ///              it is given, giving the packet and the bytes it takes.
+    ///
+    /// # Returns
+    ///
+    /// The packet.
+    ///
+    /// # Errors
+    ///
+    /// Whatever `decode` gives; the batch is left where it was.
+    pub fn next_with<T, E>(
+        &mut self,
+        decode: impl FnOnce(&[u8]) -> std::result::Result<(T, usize), E>,
+    ) -> std::result::Result<T, E> {
+        let (p, used) = decode(&self.buf.as_bytes()[self.pos..])?;
+        self.pos = (self.pos + used).min(self.buf.len());
         Ok(p)
     }
 
@@ -509,6 +598,35 @@ impl Batch {
         }
         Ok(())
     }
+}
+
+/// Adds an encoded packet to the end of a batch's buffer and updates the
+/// batch's length.
+///
+/// # Arguments
+///
+/// * `buf`      - The batch's buffer, its length first.
+/// * `capacity` - The most bytes of packets the batch holds.
+/// * `packet`   - The packet's bytes.
+/// * `name`     - The packet's name, for errors.
+///
+/// # Errors
+///
+/// `TooLong` if the batch would pass its capacity, leaving it as it was.
+fn append_packet(
+    buf: &mut Buffer,
+    capacity: usize,
+    packet: &[u8],
+    name: &'static str,
+) -> Result<()> {
+    let len = buf.len() - BATCH_LENGTH_BYTES + packet.len();
+    if len > capacity {
+        return Err(PacketError::TooLong { field: name });
+    }
+    buf.extend_from_slice(packet);
+    buf.as_mut_bytes()[..BATCH_LENGTH_BYTES]
+        .copy_from_slice(&(len as u32).to_be_bytes());
+    Ok(())
 }
 
 fn invalid_batch(why: &'static str) -> io::Error {
@@ -569,7 +687,71 @@ pub struct BitReader<'a> {
     wanted: std::cell::Cell<usize>,
 }
 
+/// Where a [`BitReader`] is in its packet and how it reads, apart from
+/// the packet's bytes: what [`BitReader::state`] gives and
+/// [`BitReader::resume`] takes, so that a reader whose bytes are kept
+/// elsewhere, such as Python's, can be made again for each call.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ReaderState {
+    /// The position, in bits from the packet's start.
+    pub pos: usize,
+    /// The furthest bit read.
+    pub end: usize,
+    /// Whether strings and binary data are least significant bit first.
+    pub lsb: bool,
+    /// Whether bits no entry occupies must be zero.
+    pub check_unused: bool,
+    /// The bits of the packet a read that ran past its end wanted.
+    pub wanted: usize,
+}
+
 impl<'a> BitReader<'a> {
+    /// Makes a reader again where another left off.
+    ///
+    /// # Arguments
+    ///
+    /// * `data`  - The packet's bytes, as [`BitReader::data`] gave them.
+    /// * `state` - Where the reader was, as [`BitReader::state`] gave it.
+    ///
+    /// # Returns
+    ///
+    /// The reader.
+    pub fn resume(data: &'a [u8], state: ReaderState) -> Self {
+        Self {
+            data,
+            pos: state.pos,
+            end: state.end,
+            lsb: state.lsb,
+            check_unused: state.check_unused,
+            wanted: std::cell::Cell::new(state.wanted),
+        }
+    }
+
+    /// Gives where the reader is, for [`BitReader::resume`].
+    ///
+    /// # Returns
+    ///
+    /// The state.
+    pub fn state(&self) -> ReaderState {
+        ReaderState {
+            pos: self.pos,
+            end: self.end,
+            lsb: self.lsb,
+            check_unused: self.check_unused,
+            wanted: self.wanted.get(),
+        }
+    }
+
+    /// Gives the packet's bytes: all those the reader was given, until a
+    /// packet length field ends the packet sooner ([`BitReader::limit`]).
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    pub fn data(&self) -> &'a [u8] {
+        self.data
+    }
+
     /// Creates a reader at the start of a packet.
     ///
     /// # Arguments
@@ -786,7 +968,11 @@ impl<'a> BitReader<'a> {
     ///
     /// `Truncated` if the packet ends first.
     fn need(&self, bits: usize, field: &'static str) -> Result<()> {
-        if bits > (self.data.len() * 8).saturating_sub(self.pos) {
+        // Even no bits are past the end once the position is, as the C
+        // runtime has it.
+        if self.pos > self.data.len() * 8
+            || bits > self.data.len() * 8 - self.pos
+        {
             self.want(self.pos.saturating_add(bits));
             Err(PacketError::Truncated { field })
         } else {
@@ -970,8 +1156,36 @@ impl<'a> BitReader<'a> {
         order: ByteOrder,
         field: &'static str,
     ) -> Result<Uint<N>> {
-        self.need(bits as usize, field)?;
         let mut out = [0u8; N];
+        self.wide_into(bits, lsb, order, &mut out, field)?;
+        Ok(Uint::<N>::from_le_bytes(out))
+    }
+
+    /// Reads an unsigned field of any size into little-endian bytes, as
+    /// [`BitReader::wide`] reads one into an integer.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, at most `8 * out.len()`.
+    /// * `lsb`   - Whether each group's first bit is its least
+    ///             significant.
+    /// * `order` - The order in which the 8-bit groups combine.
+    /// * `out`   - Gets the value, least significant byte first; it must
+    ///             be zero.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first.
+    pub fn wide_into(
+        &mut self,
+        bits: u32,
+        lsb: bool,
+        order: ByteOrder,
+        out: &mut [u8],
+        field: &'static str,
+    ) -> Result<()> {
+        self.need(bits as usize, field)?;
         let (mut q, mut done, mut j) = (self.pos, 0, 0);
         while done < bits {
             let n = (bits - done).min(8);
@@ -988,7 +1202,7 @@ impl<'a> BitReader<'a> {
         }
         self.pos = q;
         self.end = self.end.max(q);
-        Ok(Uint::<N>::from_le_bytes(out))
+        Ok(())
     }
 
     /// The end of the packet in bits: the end of the last byte read.
@@ -1146,11 +1360,52 @@ impl<'a> BitReader<'a> {
         out: &mut [u8],
         field: &'static str,
     ) -> Result<usize> {
+        let cap = out.len();
+        self.binary_from_with(
+            f.map(|f| move |d: &[u8]| f(d, out)),
+            raw,
+            cap,
+            field,
+        )
+    }
+
+    /// Reads data that a transform decodes, as [`BitReader::binary_from`]
+    /// does, with a transform that keeps what it makes itself: a closure,
+    /// such as one that calls Python.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The transform, or `None` if the document gives only the
+    ///             other direction: given the bytes offered, it gives how
+    ///             many it took and how many it made, or `None` if they
+    ///             are invalid.
+    /// * `raw`   - The encoded size in bytes, or `None` for the rest of the
+    ///             packet.
+    /// * `cap`   - The most bytes it may make.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// How many bytes the transform made.
+    ///
+    /// # Errors
+    ///
+    /// As [`BitReader::binary_from`].
+    pub fn binary_from_with<F>(
+        &mut self,
+        f: Option<F>,
+        raw: Option<usize>,
+        cap: usize,
+        field: &'static str,
+    ) -> Result<usize>
+    where
+        F: FnOnce(&'a [u8]) -> Option<(usize, usize)>,
+    {
         // None when the document gives only the other way.
         let f = f.ok_or(PacketError::NotInvertible { field })?;
         let data = self.offer(raw, field)?;
-        let (k, n) = f(data, out).ok_or(PacketError::InvalidValue { field })?;
-        if n > out.len() {
+        let (k, n) = f(data).ok_or(PacketError::InvalidValue { field })?;
+        if n > cap {
             return Err(PacketError::TooLong { field });
         }
         self.took(k, data.len(), raw, field)?;
@@ -1183,6 +1438,38 @@ impl<'a> BitReader<'a> {
         raw: Option<usize>,
         field: &'static str,
     ) -> Result<f64> {
+        self.time_from_with(f, raw, field)
+    }
+
+    /// Reads a time that a transform decodes, as [`BitReader::time_from`]
+    /// does, with any function or closure as the transform.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The transform, or `None` if the document gives only the
+    ///             other direction: given the bytes offered, it gives how
+    ///             many it took and the time, or `None` if they are
+    ///             invalid.
+    /// * `raw`   - The encoded size in bytes, or `None` for the rest of the
+    ///             packet.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The time in seconds.
+    ///
+    /// # Errors
+    ///
+    /// As [`BitReader::time_from`].
+    pub fn time_from_with<F>(
+        &mut self,
+        f: Option<F>,
+        raw: Option<usize>,
+        field: &'static str,
+    ) -> Result<f64>
+    where
+        F: FnOnce(&'a [u8]) -> Option<(usize, f64)>,
+    {
         let f = f.ok_or(PacketError::NotInvertible { field })?;
         let data = self.offer(raw, field)?;
         let (k, s) = f(data).ok_or(PacketError::InvalidValue { field })?;
@@ -1407,7 +1694,7 @@ impl<'a> BitReader<'a> {
     /// # Errors
     ///
     /// `Truncated` if the packet ends first.
-    fn tag(&mut self, bits: u32, field: &'static str) -> Result<u64> {
+    pub fn tag(&mut self, bits: u32, field: &'static str) -> Result<u64> {
         if self.lsb {
             Ok(self.uint_bits(bits, true, ByteOrder::Big, field)? as u64)
         } else {
@@ -1560,8 +1847,23 @@ pub fn segment_reader(
     raw: u64,
     total: u32,
 ) -> BitReader<'_> {
-    *buf = (raw << (64 - total)).to_be_bytes();
+    *buf = segment_bytes(raw, total);
     BitReader::new(buf)
+}
+
+/// Lays out a value's `total`-bit encoding, which its segments gathered
+/// into `raw`, as [`segment_reader`] reads it.
+///
+/// # Arguments
+///
+/// * `raw`   - The encoding, its last bit least significant.
+/// * `total` - Its size in bits, 1 to 64.
+///
+/// # Returns
+///
+/// The encoding's bits from the first byte's most significant bit on.
+pub fn segment_bytes(raw: u64, total: u32) -> [u8; 8] {
+    raw.checked_shl(64 - total).unwrap_or(0).to_be_bytes()
 }
 
 /// Writes big-endian bit fields into a managed [`Buffer`].
@@ -1587,11 +1889,25 @@ impl<'a> BitWriter<'a> {
     /// The writer, positioned at bit 0, most significant bit first.
     pub fn new(buf: &'a mut Buffer) -> Self {
         buf.clear();
-        Self {
-            buf,
-            pos: 0,
-            lsb: false,
-        }
+        Self::resume(buf, 0, false)
+    }
+
+    /// Makes a writer again where another left off, leaving what the
+    /// buffer holds: for a writer whose position is kept elsewhere, such
+    /// as Python's, between calls.
+    ///
+    /// # Arguments
+    ///
+    /// * `buf` - The buffer the packet goes in.
+    /// * `pos` - The position, in bits from the packet's start.
+    /// * `lsb` - Whether strings and binary data are least significant bit
+    ///           first.
+    ///
+    /// # Returns
+    ///
+    /// The writer.
+    pub fn resume(buf: &'a mut Buffer, pos: usize, lsb: bool) -> Self {
+        Self { buf, pos, lsb }
     }
 
     /// Writes the bytes of strings and binary data, and their size tags,
@@ -1620,7 +1936,7 @@ impl<'a> BitWriter<'a> {
     ///
     /// * `bits` - The tag's size in bits, 1 to 64.
     /// * `v`    - The tag's value.
-    fn tag(&mut self, bits: u32, v: u64) {
+    pub fn tag(&mut self, bits: u32, v: u64) {
         if self.lsb {
             self.uint_bits(bits, true, ByteOrder::Big, u128::from(v));
         } else {
@@ -1914,10 +2230,7 @@ impl<'a> BitWriter<'a> {
         if v < 0 || v > mask(bits) as i128 {
             return Err(PacketError::OutOfRange { field });
         }
-        let end = self.pos;
-        self.pos = at;
-        self.uint_order(bits, le, v as u64);
-        self.pos = end;
+        self.patch_uint(at, bits, le, v as u64);
         Ok(())
     }
 
@@ -1947,6 +2260,38 @@ impl<'a> BitWriter<'a> {
         cap: usize,
         field: &'static str,
     ) -> Result<()> {
+        self.transform_with(start, f, raw, cap, field)
+    }
+
+    /// Replaces the bytes written from `start` with what a transform makes
+    /// of them, as [`BitWriter::transform`] does, with any function or
+    /// closure as the transform.
+    ///
+    /// # Arguments
+    ///
+    /// * `start` - Where the bytes start, in bits, on a byte boundary.
+    /// * `f`     - The transform, or `None` if the document gives only the
+    ///             other direction: given the bytes and room for `cap`
+    ///             bytes, it gives how many it made, or `None` if it
+    ///             can't make them.
+    /// * `raw`   - The size it must make, or `None` for any size.
+    /// * `cap`   - The most bytes it may make.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// As [`BitWriter::transform`].
+    pub fn transform_with<F>(
+        &mut self,
+        start: usize,
+        f: Option<F>,
+        raw: Option<usize>,
+        cap: usize,
+        field: &'static str,
+    ) -> Result<()>
+    where
+        F: FnOnce(&[u8], &mut [u8]) -> Option<usize>,
+    {
         // None when the document gives only the other way.
         let f = f.ok_or(PacketError::NotInvertible { field })?;
         let (a, b) = (start / 8, self.pos.div_ceil(8));
@@ -1990,12 +2335,41 @@ impl<'a> BitWriter<'a> {
         cap: usize,
         field: &'static str,
     ) -> Result<()> {
+        self.binary_to_with(f, data, raw, cap, field)
+    }
+
+    /// Writes what a transform makes of bytes, as [`BitWriter::binary_to`]
+    /// does, with any function or closure as the transform.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The transform, as [`BitWriter::transform_with`] takes
+    ///             it.
+    /// * `data`  - The bytes to transform.
+    /// * `raw`   - The size it must make, or `None` for any size.
+    /// * `cap`   - The most bytes it may make.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// As [`BitWriter::binary_to`].
+    pub fn binary_to_with<F>(
+        &mut self,
+        f: Option<F>,
+        data: &[u8],
+        raw: Option<usize>,
+        cap: usize,
+        field: &'static str,
+    ) -> Result<()>
+    where
+        F: FnOnce(&[u8], &mut [u8]) -> Option<usize>,
+    {
         if self.pos % 8 != 0 {
             return Err(PacketError::BadPosition { field });
         }
         let start = self.pos;
         self.bytes(data);
-        self.transform(start, f, raw, cap, field)
+        self.transform_with(start, f, raw, cap, field)
     }
 
     /// Writes what a transform makes of a time, on a byte boundary.
@@ -2023,6 +2397,37 @@ impl<'a> BitWriter<'a> {
         cap: usize,
         field: &'static str,
     ) -> Result<()> {
+        self.time_to_with(f, s, raw, cap, field)
+    }
+
+    /// Writes what a transform makes of a time, as [`BitWriter::time_to`]
+    /// does, with any function or closure as the transform.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The transform, or `None` if the document gives only the
+    ///             other direction: given the time and room for `cap`
+    ///             bytes, it gives how many it made, or `None` if it can't
+    ///             make them.
+    /// * `s`     - The time in seconds.
+    /// * `raw`   - The size it must make, or `None` for any size.
+    /// * `cap`   - The most bytes it may make.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// As [`BitWriter::time_to`].
+    pub fn time_to_with<F>(
+        &mut self,
+        f: Option<F>,
+        s: f64,
+        raw: Option<usize>,
+        cap: usize,
+        field: &'static str,
+    ) -> Result<()>
+    where
+        F: FnOnce(f64, &mut [u8]) -> Option<usize>,
+    {
         let f = f.ok_or(PacketError::NotInvertible { field })?;
         if self.pos % 8 != 0 {
             return Err(PacketError::BadPosition { field });
@@ -2071,10 +2476,7 @@ impl<'a> BitWriter<'a> {
         if v < 0 || v > mask(bits) as i128 {
             return Err(PacketError::OutOfRange { field });
         }
-        let end = self.pos;
-        self.pos = at;
-        self.uint_order(bits, le, v as u64);
-        self.pos = end;
+        self.patch_uint(at, bits, le, v as u64);
         Ok(())
     }
 
@@ -2111,11 +2513,42 @@ impl<'a> BitWriter<'a> {
         field: &'static str,
     ) -> Result<()> {
         let v = checksum(spec, self.buf.as_bytes(), start, end, field)?;
-        let pos = self.pos;
-        self.pos = at;
-        self.uint_order(bits, le, v & mask(bits));
-        self.pos = pos;
+        self.patch_uint(at, bits, le, v & mask(bits));
         Ok(())
+    }
+
+    /// Gives the encoding of a value of at most 64 bits that the writer
+    /// holds, to split into segments: the inverse of [`segment_bytes`].
+    ///
+    /// # Arguments
+    ///
+    /// * `total` - The encoding's size in bits, 1 to 64.
+    ///
+    /// # Returns
+    ///
+    /// The encoding, its last bit least significant.
+    pub fn segment_bits(&self, total: u32) -> u64 {
+        let mut b = [0u8; 8];
+        let d = self.buf.as_bytes();
+        let n = d.len().min(8);
+        b[..n].copy_from_slice(&d[..n]);
+        u64::from_be_bytes(b).checked_shr(64 - total).unwrap_or(0)
+    }
+
+    /// Writes a value over a field already written, keeping the position:
+    /// a length or checksum once what it measures is written.
+    ///
+    /// # Arguments
+    ///
+    /// * `at`   - The field's position in bits.
+    /// * `bits` - Its size in bits.
+    /// * `le`   - Whether it is little endian.
+    /// * `v`    - The value, which must fit in `bits` bits.
+    pub fn patch_uint(&mut self, at: usize, bits: u32, le: bool, v: u64) {
+        let end = self.pos;
+        self.pos = at;
+        self.uint_order(bits, le, v);
+        self.pos = end;
     }
 
     /// Copies the bytes written from bit `start`, on a byte boundary, to
@@ -2141,7 +2574,8 @@ impl<'a> BitWriter<'a> {
         out: &mut [u8],
         field: &'static str,
     ) -> Result<usize> {
-        let (a, b) = (start / 8, self.pos.div_ceil(8));
+        let b = self.pos.div_ceil(8).min(self.buf.len());
+        let a = (start / 8).min(b);
         let n = b - a;
         if n > out.len() {
             return Err(PacketError::TooLong { field });
@@ -2194,6 +2628,53 @@ impl<'a> BitWriter<'a> {
         field: &'static str,
     ) -> Result<()> {
         let v = checksum(spec, self.buf.as_bytes(), start, end, field)?;
+        self.patch_transformed_value(
+            v, plain, at, bits, le, t, f, raw, cap, field,
+        )
+    }
+
+    /// Fills in a field in transformed data, as
+    /// [`BitWriter::patch_transformed_checksum`] fills in a checksum, with
+    /// a value already worked out and any function or closure as the
+    /// transform: for a checksum that a function of the application's,
+    /// such as Python's, computes.
+    ///
+    /// # Arguments
+    ///
+    /// * `v`     - The value; its low `bits` bits are written.
+    /// * `plain` - The data's bytes before the transform, as
+    ///             [`BitWriter::copy_out`] gave them.
+    /// * `at`    - The field's position in `plain`, in bits.
+    /// * `bits`  - Its size in bits.
+    /// * `le`    - Whether it is little endian.
+    /// * `t`     - Where the transformed data is, in bits.
+    /// * `f`     - The transform, as [`BitWriter::transform_with`] takes
+    ///             it.
+    /// * `raw`   - The data's size on the wire, in bytes.
+    /// * `cap`   - The most bytes the transform may make.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// As [`BitWriter::patch_transformed_checksum`], but for the
+    /// checksum's own errors.
+    #[allow(clippy::too_many_arguments)]
+    pub fn patch_transformed_value<F>(
+        &mut self,
+        v: u64,
+        plain: &[u8],
+        at: usize,
+        bits: u32,
+        le: bool,
+        t: usize,
+        f: Option<F>,
+        raw: usize,
+        cap: usize,
+        field: &'static str,
+    ) -> Result<()>
+    where
+        F: FnOnce(&[u8], &mut [u8]) -> Option<usize>,
+    {
         let f = f.ok_or(PacketError::NotInvertible { field })?;
         let (len, pos, n) = (self.buf.len(), self.pos, plain.len());
         // The bytes go after the packet, so the field is written in them
@@ -2758,6 +3239,27 @@ pub enum IntEncoding {
     TwosComplement,
     SignMagnitude,
     OnesComplement,
+}
+
+impl IntEncoding {
+    /// Looks up an integer encoding by its XTCE name.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name, such as `twosComplement`.
+    ///
+    /// # Returns
+    ///
+    /// The encoding, or `None` for a name that is not one.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "unsigned" => Self::Unsigned,
+            "twosComplement" => Self::TwosComplement,
+            "signMagnitude" => Self::SignMagnitude,
+            "onesComplement" => Self::OnesComplement,
+            _ => return None,
+        })
+    }
 }
 
 /// Converts a raw field to its signed value.
@@ -3537,6 +4039,30 @@ pub enum FloatFormat {
     Ti,
 }
 
+impl FloatFormat {
+    /// Looks up a float encoding by the name the runtimes give it, XTCE's
+    /// but for IEEE 754's.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name: `IEEE754`, `MILSTD_1750A`, `DEC`, `IBM` or
+    ///            `TI`.
+    ///
+    /// # Returns
+    ///
+    /// The format, or `None` for a name that is not one.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "IEEE754" => Self::Ieee,
+            "MILSTD_1750A" => Self::Mil1750a,
+            "DEC" => Self::Dec,
+            "IBM" => Self::Ibm,
+            "TI" => Self::Ti,
+            _ => return None,
+        })
+    }
+}
+
 /// Shifts an integer right, rounding to the nearest, ties to even.
 ///
 /// # Arguments
@@ -4261,7 +4787,7 @@ pub fn spline_orders(
         return Err(PacketError::Calibration { field });
     }
     let mut i = 0;
-    while i < n - 2 && x >= points[i + 1].0 {
+    while i + 2 < n && x >= points[i + 1].0 {
         i += 1;
     }
     let k = orders[i] as usize;
@@ -4332,6 +4858,66 @@ pub enum MathOperator {
     Ne,
     Min,
     Max,
+}
+
+impl MathOperator {
+    /// Looks up a MathOperationCalibrator operator by its XTCE symbol.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The symbol, such as `y^x`.
+    ///
+    /// # Returns
+    ///
+    /// The operator, or `None` for a symbol that is not one.
+    pub fn from_name(name: &str) -> Option<Self> {
+        use MathOperator::*;
+        Some(match name {
+            "/" => Div,
+            "%" => Mod,
+            "^" => Pow,
+            "y^x" => RevPow,
+            "ln" => Ln,
+            "log" => Log10,
+            "e^x" => Exp,
+            "1/x" => Inv,
+            "x!" => Factorial,
+            "tan" => Tan,
+            "cos" => Cos,
+            "sin" => Sin,
+            "atan" => Atan,
+            "atan2" => Atan2,
+            "acos" => Acos,
+            "asin" => Asin,
+            "tanh" => Tanh,
+            "cosh" => Cosh,
+            "sinh" => Sinh,
+            "atanh" => Atanh,
+            "acosh" => Acosh,
+            "asinh" => Asinh,
+            "<<" => Shl,
+            ">>" => Shr,
+            "&" => BitAnd,
+            "|" => BitOr,
+            "xor" => BitXor,
+            "~" => BitNot,
+            "&&" => And,
+            "||" => Or,
+            "!" => Not,
+            "abs" => Abs,
+            "div" => EuclidDiv,
+            "int" => Trunc,
+            ">" => Gt,
+            ">=" => Ge,
+            "<" => Lt,
+            "<=" => Le,
+            "==" => Eq,
+            "!=" => Ne,
+            "min" => Min,
+            "max" => Max,
+            _ => return None,
+        })
+    }
 }
 
 // Rust's standard library computes these three with its own formulas,
@@ -4751,6 +5337,38 @@ pub enum Charset {
 }
 
 impl Charset {
+    /// Looks up a string encoding by the name the runtimes give it: XTCE's,
+    /// or for the byte order mark's variants `UTF-16/LE` and `UTF-32/LE`
+    /// (little endian after the mark) and `UTF-16/J` and `UTF-32/J`
+    /// (Java's, whose mark is optional).
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name, such as `UTF-8`.
+    ///
+    /// # Returns
+    ///
+    /// The encoding, or `None` for a name that is not one.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "UTF-8" => Self::Utf8,
+            "US-ASCII" => Self::Ascii,
+            "ISO-8859-1" => Self::Latin1,
+            "Windows-1252" => Self::Windows1252,
+            "UTF-16" => Self::Utf16,
+            "UTF-16/LE" => Self::Utf16BomLe,
+            "UTF-16BE" => Self::Utf16Be,
+            "UTF-16LE" => Self::Utf16Le,
+            "UTF-32" => Self::Utf32,
+            "UTF-32/LE" => Self::Utf32BomLe,
+            "UTF-16/J" => Self::Utf16Java,
+            "UTF-32/J" => Self::Utf32Java,
+            "UTF-32BE" => Self::Utf32Be,
+            "UTF-32LE" => Self::Utf32Le,
+            _ => return None,
+        })
+    }
+
     /// Gives the bytes in one code unit.
     ///
     /// # Returns
@@ -5399,6 +6017,91 @@ fn write_wire(w: &mut BitWriter<'_>, cs: Charset, s: &str) {
     }
 }
 
+/// Decodes a string's bytes in an XTCE string encoding, as
+/// [`read_string`] does once it has them.
+///
+/// # Arguments
+///
+/// * `cs`    - The encoding.
+/// * `b`     - The bytes: after a byte order mark, if the encoding has
+///             one.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The string.
+///
+/// # Errors
+///
+/// `InvalidString` if the bytes aren't valid in the encoding, or lack a
+/// byte order mark it requires.
+pub fn decode_string(
+    cs: Charset,
+    b: &[u8],
+    field: &'static str,
+) -> Result<String> {
+    let mut out = Vec::new();
+    decode_text(cs, b, &mut out, field)?;
+    String::from_utf8(out).map_err(|_| PacketError::InvalidString { field })
+}
+
+/// Encodes a string in an XTCE string encoding, as [`write_string`]
+/// writes it, a byte order mark first where the encoding writes one.
+///
+/// # Arguments
+///
+/// * `cs`    - The encoding.
+/// * `s`     - The string.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The bytes.
+///
+/// # Errors
+///
+/// `InvalidString` if the encoding can't hold a character of `s`.
+pub fn encode_string(
+    cs: Charset,
+    s: &str,
+    field: &'static str,
+) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    wire_bytes(cs, s, |b| out.push(b), field)?;
+    Ok(out)
+}
+
+/// Decodes a boolean encoded as one of two strings.
+///
+/// # Arguments
+///
+/// * `s`     - The string read.
+/// * `one`   - The string for true.
+/// * `zero`  - The string for false.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The boolean.
+///
+/// # Errors
+///
+/// `OutOfRange` for any other string.
+pub fn bool_from_string(
+    s: &str,
+    one: &str,
+    zero: &str,
+    field: &'static str,
+) -> Result<bool> {
+    if s == one {
+        Ok(true)
+    } else if s == zero {
+        Ok(false)
+    } else {
+        Err(PacketError::OutOfRange { field })
+    }
+}
+
 /// The string a string field encoded as binary holds: all of its bytes,
 /// which must be UTF-8.
 pub fn string_from_bytes(b: Vec<u8>, field: &'static str) -> Result<String> {
@@ -5614,30 +6317,65 @@ impl<const N: usize> Alarms<N> {
 /// runtime writes it.
 impl<const N: usize> fmt::Display for Alarms<N> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (i, a) in self.as_slice().iter().enumerate() {
-            if i > 0 {
-                f.write_str(", ")?;
-            }
-            match a.level {
-                Some(l) => write!(f, "{}={}", a.field, l)?,
-                None => write!(f, "{}=none", a.field)?,
-            }
-        }
-        Ok(())
+        write_alarms(self.as_slice().iter().map(|a| (a.field, a.level)), f)
     }
+}
+
+/// Writes alarms as [`Alarms`] describes them, `field=level` (`none` when
+/// the field is absent) for each, separated by `, `: for alarms whose
+/// fields are named at run time, such as Python's.
+///
+/// # Arguments
+///
+/// * `alarms` - Each alarm's field and level.
+/// * `f`      - Where they are written.
+///
+/// # Returns
+///
+/// `Ok(())` once they are written.
+///
+/// # Errors
+///
+/// Fails if `f` does.
+pub fn write_alarms<'a, W: fmt::Write + ?Sized>(
+    alarms: impl IntoIterator<Item = (&'a str, Option<AlarmLevel>)>,
+    f: &mut W,
+) -> fmt::Result {
+    for (i, (field, level)) in alarms.into_iter().enumerate() {
+        if i > 0 {
+            f.write_str(", ")?;
+        }
+        match level {
+            Some(l) => write!(f, "{field}={l}")?,
+            None => write!(f, "{field}={DESCRIBE_NONE}")?,
+        }
+    }
+    Ok(())
 }
 
 /// What an alarm monitor keeps for one parameter: whether it is in alarm,
 /// its runs of samples in and out of alarm, and its last `H` values and
 /// their times, for change ranges.
+pub type AlarmState<const H: usize> = AlarmStateIn<[f64; H]>;
+
+/// An [`AlarmState`] that keeps its samples in `S`: an array, as
+/// `AlarmState`'s are, or vectors sized when it is made, for runtimes
+/// that know how many samples to keep only then, such as Python's.
 #[derive(Debug, Clone, Copy)]
-pub struct AlarmState<const H: usize> {
+pub struct AlarmStateIn<S> {
+    /// The samples in alarm in a row.
     violations: u32,
+    /// The samples out of alarm in a row.
     conformances: u32,
+    /// The level reported, 0 for none.
     level: u8,
-    values: [f64; H],
-    times: [f64; H],
+    /// The last samples' values, a ring.
+    values: S,
+    /// Their times, in seconds.
+    times: S,
+    /// How many samples are kept.
     len: usize,
+    /// Where the next sample goes in the ring.
     next: usize,
 }
 
@@ -5654,15 +6392,63 @@ impl<const H: usize> AlarmState<H> {
     ///
     /// The state.
     pub fn new() -> Self {
+        Self::with_storage([0.0; H], [0.0; H])
+    }
+}
+
+impl<S: AsRef<[f64]> + AsMut<[f64]>> AlarmStateIn<S> {
+    /// Creates the state of a parameter not in alarm, with no samples,
+    /// keeping as many samples as its storage holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `values` - Where the samples' values go.
+    /// * `times`  - Where their times go: as many as `values`.
+    ///
+    /// # Returns
+    ///
+    /// The state.
+    pub fn with_storage(values: S, times: S) -> Self {
         Self {
             violations: 0,
             conformances: 0,
             level: 0,
-            values: [0.0; H],
-            times: [0.0; H],
+            values,
+            times,
             len: 0,
             next: 0,
         }
+    }
+
+    /// Gives the level last reported.
+    ///
+    /// # Returns
+    ///
+    /// The level, 0 for none.
+    pub fn level(&self) -> u8 {
+        self.level
+    }
+
+    /// Gives the runs of samples in and out of alarm.
+    ///
+    /// # Returns
+    ///
+    /// The samples in alarm in a row, and those out of alarm in a row.
+    pub fn runs(&self) -> (u32, u32) {
+        (self.violations, self.conformances)
+    }
+
+    /// Gives the samples kept, for change ranges.
+    ///
+    /// # Returns
+    ///
+    /// Each sample's value and time, the oldest first.
+    pub fn samples(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
+        let h = self.values.as_ref().len();
+        (0..self.len).map(move |j| {
+            let i = (self.next + h - self.len + j) % h;
+            (self.values.as_ref()[i], self.times.as_ref()[i])
+        })
     }
 
     /// Takes a sample's own level and decides the level to report: an
@@ -5708,7 +6494,8 @@ impl<const H: usize> AlarmState<H> {
     ///
     /// * `x`          - The value.
     /// * `t`          - Its time, in seconds.
-    /// * `k`          - How many samples back the earlier one is, 1 to `H`.
+    /// * `k`          - How many samples back the earlier one is, 1 to
+    ///                  the most kept.
     /// * `per_second` - Whether to divide the change by the time between.
     /// * `percent`    - Whether the change is a percentage of the earlier
     ///                  value.
@@ -5728,8 +6515,9 @@ impl<const H: usize> AlarmState<H> {
         if k == 0 || self.len < k {
             return None;
         }
-        let i = (self.next + H - k) % H;
-        let (then, t_then) = (self.values[i], self.times[i]);
+        let h = self.values.as_ref().len();
+        let i = (self.next + h - k) % h;
+        let (then, t_then) = (self.values.as_ref()[i], self.times.as_ref()[i]);
         let mut d = x - then;
         if percent {
             if then == 0.0 {
@@ -5755,13 +6543,14 @@ impl<const H: usize> AlarmState<H> {
     /// * `x` - The value.
     /// * `t` - Its time, in seconds.
     pub fn push(&mut self, x: f64, t: f64) {
-        if H == 0 {
+        let h = self.values.as_ref().len();
+        if h == 0 {
             return;
         }
-        self.values[self.next] = x;
-        self.times[self.next] = t;
-        self.next = (self.next + 1) % H;
-        self.len = (self.len + 1).min(H);
+        self.values.as_mut()[self.next] = x;
+        self.times.as_mut()[self.next] = t;
+        self.next = (self.next + 1) % h;
+        self.len = (self.len + 1).min(h);
     }
 }
 
@@ -5781,6 +6570,29 @@ pub enum Pcm {
     BiphaseM,
     /// Bi-phase-S: a zero has a change of level in mid bit.
     BiphaseS,
+}
+
+impl Pcm {
+    /// Looks up a PCM type by its XTCE name.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name, such as `BiPhaseL`.
+    ///
+    /// # Returns
+    ///
+    /// The PCM type, or `None` for a name that is not one.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "NRZL" => Self::Nrzl,
+            "NRZM" => Self::Nrzm,
+            "NRZS" => Self::Nrzs,
+            "BiPhaseL" => Self::BiphaseL,
+            "BiPhaseM" => Self::BiphaseM,
+            "BiPhaseS" => Self::BiphaseS,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -5887,6 +6699,23 @@ pub struct FrameSpec<'a> {
     pub inverted: bool,
 }
 
+impl FrameSpec<'_> {
+    /// Gives how many bits a synchronizer of the stream keeps, as the
+    /// generated stream types size it: enough for its state machine to
+    /// look as far ahead as it does.
+    ///
+    /// # Returns
+    ///
+    /// The bits.
+    pub fn kept_bits(&self) -> usize {
+        (self.verify.max(2) as usize + 2) * self.frame_bits
+            + 2 * self.aperture
+            + self.location
+            + self.pattern_bits as usize
+            + 16
+    }
+}
+
 const SEARCH: u8 = 0;
 const VERIFY: u8 = 1;
 const LOCK: u8 = 2;
@@ -5902,24 +6731,48 @@ const CHECK: u8 = 3;
 /// bits (when not 0) without finding a pattern inverts the bits.  It keeps
 /// up to `BITS` bits and gives frames of `BYTES` bytes; the generated stream
 /// types choose both.
+pub type FrameSync<'a, const BITS: usize, const BYTES: usize> =
+    FrameSyncIn<'a, [u8; BITS], [u8; BYTES]>;
+
+/// A [`FrameSync`] that keeps its bits in `B` and its frame in `F`, which
+/// may be arrays, as `FrameSync`'s are, or vectors sized when it is made,
+/// for runtimes whose streams are sized only then, such as Python's.
 #[derive(Debug, Clone)]
-pub struct FrameSync<'a, const BITS: usize, const BYTES: usize> {
+pub struct FrameSyncIn<'a, B, F> {
+    /// The stream's parameters.
     spec: FrameSpec<'a>,
+    /// Turns the stream's levels into data bits.
     line: LineDecoder,
-    bits: [u8; BITS],
+    /// The bits kept, from the stream's bit `base` on.
+    bits: B,
+    /// How many of `bits` are kept.
     len: usize,
+    /// The stream position of `bits[0]`.
     base: usize,
+    /// SEARCH, VERIFY, LOCK or CHECK.
     state: u8,
+    /// Where Search looks next.
     pos: usize,
+    /// The pattern that started Verify.
     first: usize,
+    /// The start of the current frame.
     cur: usize,
+    /// Whether the current frame's pattern was found.
     cur_good: bool,
+    /// The last pattern found.
     last: usize,
+    /// The patterns found in a row in Verify or Check.
     good: u32,
+    /// The bits searched since a pattern, or since the bits were
+    /// inverted.
     searched: u64,
+    /// 1 once AutoInvert has inverted the stream.
     flip: u8,
+    /// What a bit is once the stream is inverted, in place of its
+    /// complement.
     invert: Option<BitInvert>,
-    frame: [u8; BYTES],
+    /// The last frame found.
+    frame: F,
 }
 
 /// A FromBinaryTransformAlgorithm that makes bytes: given the bytes on
@@ -6001,13 +6854,6 @@ pub type BitInvert = fn(u8) -> u8;
 pub type StreamDecode = fn(&[u8], &mut dyn FnMut(&[u8]));
 
 impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
-    /// The synchronizer, inverting bits with `f` rather than complementing
-    /// them once AutoInvert inverts the stream.
-    pub fn with_invert(mut self, f: BitInvert) -> Self {
-        self.invert = Some(f);
-        self
-    }
-
     /// Creates a synchronizer in Search, with no bits.
     ///
     /// # Arguments
@@ -6018,10 +6864,40 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
     ///
     /// The synchronizer, complementing bits when AutoInvert inverts.
     pub fn new(spec: FrameSpec<'a>) -> Self {
+        Self::with_storage(spec, [0; BITS], [0; BYTES])
+    }
+}
+
+impl<'a, B, F> FrameSyncIn<'a, B, F>
+where
+    B: AsRef<[u8]> + AsMut<[u8]>,
+    F: AsRef<[u8]> + AsMut<[u8]>,
+{
+    /// The synchronizer, inverting bits with `f` rather than complementing
+    /// them once AutoInvert inverts the stream.
+    pub fn with_invert(mut self, f: BitInvert) -> Self {
+        self.invert = Some(f);
+        self
+    }
+
+    /// Creates a synchronizer in Search, with no bits, in storage of the
+    /// caller's.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec`  - The stream's parameters.
+    /// * `bits`  - Where it keeps bits, one per byte: as many as the
+    ///             generator's stream types keep.
+    /// * `frame` - Where it puts a frame: `(frame_bits + 7) / 8` bytes.
+    ///
+    /// # Returns
+    ///
+    /// The synchronizer, complementing bits when AutoInvert inverts.
+    pub fn with_storage(spec: FrameSpec<'a>, bits: B, frame: F) -> Self {
         Self {
             spec,
             line: LineDecoder::new(spec.pcm, spec.inverted),
-            bits: [0; BITS],
+            bits,
             len: 0,
             base: 0,
             state: SEARCH,
@@ -6034,7 +6910,7 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
             searched: 0,
             flip: 0,
             invert: None,
-            frame: [0; BYTES],
+            frame,
         }
     }
 
@@ -6045,13 +6921,35 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
     ///
     /// * `data` - The next bytes, most significant bit first.
     /// * `f`    - Called with each frame.
-    pub fn push(&mut self, data: &[u8], mut f: impl FnMut(&[u8])) {
+    pub fn push(&mut self, data: &[u8], f: impl FnMut(&[u8])) {
+        match self.invert {
+            Some(inv) => self.push_inverting(data, Some(&inv), f),
+            None => self.push_inverting(data, None::<&BitInvert>, f),
+        }
+    }
+
+    /// Takes the next bytes of the stream, as [`FrameSyncIn::push`] does,
+    /// with any function or closure as the InvertAlgorithm in place of the
+    /// synchronizer's own.
+    ///
+    /// # Arguments
+    ///
+    /// * `data`   - The next bytes, most significant bit first.
+    /// * `invert` - What a bit is once AutoInvert inverts the stream, or
+    ///              `None` to complement it.
+    /// * `f`      - Called with each frame.
+    pub fn push_inverting<I: Fn(u8) -> u8>(
+        &mut self,
+        data: &[u8],
+        invert: Option<&I>,
+        mut f: impl FnMut(&[u8]),
+    ) {
         for &byte in data {
             for k in (0..8).rev() {
                 let Some(b) = self.line.decode((byte >> k) & 1) else {
                     continue;
                 };
-                if self.len == BITS {
+                if self.len == self.bits.as_ref().len() {
                     // Never, with the capacity the generator gives; start
                     // again rather than overrun.
                     self.base += self.len;
@@ -6059,10 +6957,10 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
                     self.state = SEARCH;
                     self.pos = self.base;
                 }
-                self.bits[self.len] = b;
+                self.bits.as_mut()[self.len] = b;
                 self.len += 1;
             }
-            self.run(&mut f);
+            self.run(invert, &mut f);
         }
     }
 
@@ -6070,17 +6968,15 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
     ///
     /// # Arguments
     ///
-    /// * `i` - The bit's position in the stream, at least the base.
+    /// * `i`      - The bit's position in the stream, at least the base.
+    /// * `invert` - What a bit is once the stream is inverted, or `None`
+    ///              to complement it.
     ///
     /// # Returns
     ///
     /// The bit.
-    fn bit(&self, i: usize) -> u8 {
-        let b = self.bits[i - self.base];
-        match self.invert {
-            Some(f) if self.flip == 1 => f(b),
-            _ => b ^ self.flip,
-        }
+    fn bit<I: Fn(u8) -> u8>(&self, i: usize, invert: Option<&I>) -> u8 {
+        sync_bit(self.bits.as_ref(), self.base, self.flip, invert, i)
     }
 
     /// Checks for the sync pattern in a frame, allowing `max_errors`
@@ -6088,12 +6984,14 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
     ///
     /// # Arguments
     ///
-    /// * `s` - Where the frame starts, in bits of the stream.
+    /// * `s`      - Where the frame starts, in bits of the stream.
+    /// * `invert` - What a bit is once the stream is inverted, or `None`
+    ///              to complement it.
     ///
     /// # Returns
     ///
     /// Whether the pattern is at its location in the frame.
-    fn matches(&self, s: usize) -> bool {
+    fn matches<I: Fn(u8) -> u8>(&self, s: usize, invert: Option<&I>) -> bool {
         let n = self.spec.pattern_bits;
         let at = s + self.spec.location;
         let mut errors = 0;
@@ -6103,7 +7001,8 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
         for j in 0..n {
             let shift = n - 1 - j;
             if get(self.spec.mask, shift) == 1
-                && self.bit(at + j as usize) != get(self.spec.pattern, shift)
+                && self.bit(at + j as usize, invert)
+                    != get(self.spec.pattern, shift)
             {
                 errors += 1;
                 if errors > self.spec.max_errors {
@@ -6118,16 +7017,23 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
     ///
     /// # Arguments
     ///
-    /// * `s` - Where the frame starts, in bits of the stream.
-    /// * `f` - Called with the frame.
-    fn emit(&mut self, s: usize, f: &mut impl FnMut(&[u8])) {
-        let mut frame = [0u8; BYTES];
+    /// * `s`      - Where the frame starts, in bits of the stream.
+    /// * `invert` - What a bit is once the stream is inverted, or `None`
+    ///              to complement it.
+    /// * `f`      - Called with the frame.
+    fn emit<I: Fn(u8) -> u8>(
+        &mut self,
+        s: usize,
+        invert: Option<&I>,
+        f: &mut impl FnMut(&[u8]),
+    ) {
+        let (bits, base, flip) = (self.bits.as_ref(), self.base, self.flip);
         let n = pack_bits(
-            (0..self.spec.frame_bits).map(|i| self.bit(s + i)),
-            &mut frame,
+            (0..self.spec.frame_bits)
+                .map(|i| sync_bit(bits, base, flip, invert, s + i)),
+            self.frame.as_mut(),
         );
-        self.frame = frame;
-        f(&self.frame[..n]);
+        f(&self.frame.as_ref()[..n]);
     }
 
     /// Runs the state machine over the bits kept, giving `f` each frame
@@ -6136,8 +7042,14 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
     ///
     /// # Arguments
     ///
-    /// * `f` - Called with each frame.
-    fn run(&mut self, f: &mut impl FnMut(&[u8])) {
+    /// * `invert` - What a bit is once the stream is inverted, or `None`
+    ///              to complement it.
+    /// * `f`      - Called with each frame.
+    fn run<I: Fn(u8) -> u8>(
+        &mut self,
+        invert: Option<&I>,
+        f: &mut impl FnMut(&[u8]),
+    ) {
         let span = self.spec.location + self.spec.pattern_bits as usize;
         loop {
             let end = self.base + self.len;
@@ -6145,7 +7057,7 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
                 if self.pos + span > end {
                     break;
                 }
-                if self.matches(self.pos) {
+                if self.matches(self.pos, invert) {
                     self.first = self.pos;
                     self.last = self.pos;
                     self.cur = self.pos;
@@ -6176,7 +7088,7 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
                 // could reach back to.
                 let back = (d < next - self.cur).then(|| next - d);
                 for at in [back, Some(next + d)].into_iter().flatten() {
-                    if self.matches(at) {
+                    if self.matches(at, invert) {
                         found = Some(at);
                         break 'search;
                     }
@@ -6198,14 +7110,14 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
                     }
                 }
                 if self.state == LOCK && self.cur_good {
-                    self.emit(self.cur, f);
+                    self.emit(self.cur, invert, f);
                 }
                 self.cur = at;
                 self.last = at;
                 self.cur_good = true;
             } else if self.state == LOCK {
                 if self.cur_good {
-                    self.emit(self.cur, f);
+                    self.emit(self.cur, invert, f);
                 }
                 self.state = CHECK;
                 self.good = 0;
@@ -6227,9 +7139,38 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
             _ => self.last,
         };
         let drop = keep - self.base;
-        self.bits.copy_within(drop..self.len, 0);
+        self.bits.as_mut().copy_within(drop..self.len, 0);
         self.len -= drop;
         self.base = keep;
+    }
+}
+
+/// Gives a bit a [`FrameSyncIn`] keeps, inverted if AutoInvert has inverted
+/// the stream.
+///
+/// # Arguments
+///
+/// * `bits`   - The bits kept.
+/// * `base`   - The stream position of `bits[0]`.
+/// * `flip`   - 1 once the stream is inverted, else 0.
+/// * `invert` - What a bit is once the stream is inverted, or `None` to
+///              complement it.
+/// * `i`      - The bit's position in the stream, at least `base`.
+///
+/// # Returns
+///
+/// The bit.
+fn sync_bit<I: Fn(u8) -> u8>(
+    bits: &[u8],
+    base: usize,
+    flip: u8,
+    invert: Option<&I>,
+    i: usize,
+) -> u8 {
+    let b = bits[i - base];
+    match invert {
+        Some(f) if flip == 1 => f(b),
+        _ => b ^ flip,
     }
 }
 
@@ -6243,6 +7184,18 @@ pub struct FlagSpec {
     pub inverted: bool,
 }
 
+impl FlagSpec {
+    /// Gives how many bits a synchronizer of the stream keeps, as the
+    /// generated stream types size it: a frame's, with a flag after it.
+    ///
+    /// # Returns
+    ///
+    /// The bits.
+    pub fn kept_bits(&self) -> usize {
+        self.max_bits + self.flag_bits as usize + 2
+    }
+}
+
 /// Finds the frames of a VariableFrameStream in a stream of bytes: frames
 /// lie between flags, each `flag_bits` ones (or zeros, unless `flag_ones`)
 /// with a bit of the other kind on either side, and a bit of the other kind
@@ -6251,15 +7204,28 @@ pub struct FlagSpec {
 /// of more than `max_bits`; frames are found again from the next flag.  It
 /// keeps up to `BITS` bits (`max_bits + flag_bits + 2`) and gives frames of
 /// up to `BYTES` bytes.
+pub type FlagSync<const BITS: usize, const BYTES: usize> =
+    FlagSyncIn<[u8; BITS], [u8; BYTES]>;
+
+/// A [`FlagSync`] that keeps its bits in `B` and its frame in `F`, which
+/// may be arrays, as `FlagSync`'s are, or vectors sized when it is made,
+/// for runtimes whose streams are sized only then, such as Python's.
 #[derive(Debug, Clone)]
-pub struct FlagSync<const BITS: usize, const BYTES: usize> {
+pub struct FlagSyncIn<B, F> {
+    /// The stream's parameters.
     spec: FlagSpec,
+    /// Turns the stream's levels into data bits.
     line: LineDecoder,
-    bits: [u8; BITS],
+    /// The bits of the frame so far, one per byte.
+    bits: B,
+    /// How many bits the frame has so far.
     len: usize,
+    /// The flag bits in a row just taken.
     run: u32,
+    /// Whether it is looking for a flag, outside any frame.
     hunting: bool,
-    frame: [u8; BYTES],
+    /// The last frame found.
+    frame: F,
 }
 
 impl<const BITS: usize, const BYTES: usize> FlagSync<BITS, BYTES> {
@@ -6273,14 +7239,37 @@ impl<const BITS: usize, const BYTES: usize> FlagSync<BITS, BYTES> {
     ///
     /// The synchronizer.
     pub fn new(spec: FlagSpec) -> Self {
+        Self::with_storage(spec, [0; BITS], [0; BYTES])
+    }
+}
+
+impl<B, F> FlagSyncIn<B, F>
+where
+    B: AsRef<[u8]> + AsMut<[u8]>,
+    F: AsRef<[u8]> + AsMut<[u8]>,
+{
+    /// Creates a synchronizer hunting for a flag, in storage of the
+    /// caller's.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec`  - The stream's parameters.
+    /// * `bits`  - Where it keeps a frame's bits, one per byte:
+    ///             `max_bits + flag_bits + 2`.
+    /// * `frame` - Where it puts a frame: `(max_bits + 8) / 8` bytes.
+    ///
+    /// # Returns
+    ///
+    /// The synchronizer.
+    pub fn with_storage(spec: FlagSpec, bits: B, frame: F) -> Self {
         Self {
             spec,
             line: LineDecoder::new(spec.pcm, spec.inverted),
-            bits: [0; BITS],
+            bits,
             len: 0,
             run: 0,
             hunting: true,
-            frame: [0; BYTES],
+            frame,
         }
     }
 
@@ -6317,8 +7306,8 @@ impl<const BITS: usize, const BYTES: usize> FlagSync<BITS, BYTES> {
                 self.hunting = true;
             }
             if !self.hunting {
-                if self.len < BITS {
-                    self.bits[self.len] = b;
+                if let Some(x) = self.bits.as_mut().get_mut(self.len) {
+                    *x = b;
                 }
                 self.len += 1;
                 if self.len > self.spec.max_bits + fb as usize + 1 {
@@ -6333,15 +7322,15 @@ impl<const BITS: usize, const BYTES: usize> FlagSync<BITS, BYTES> {
         if self.run == fb {
             if !self.hunting {
                 let mut n = self.len - fb as usize;
-                if n > 0 && self.bits[n - 1] != flag {
+                if n > 0 && self.bits.as_ref()[n - 1] != flag {
                     n -= 1;
                 }
                 if n > 0 {
-                    let mut frame = [0u8; BYTES];
-                    let bytes =
-                        pack_bits(self.bits[..n].iter().copied(), &mut frame);
-                    self.frame = frame;
-                    f(&self.frame[..bytes]);
+                    let bytes = pack_bits(
+                        self.bits.as_ref()[..n].iter().copied(),
+                        self.frame.as_mut(),
+                    );
+                    f(&self.frame.as_ref()[..bytes]);
                 }
             }
             self.hunting = false;
@@ -6349,8 +7338,8 @@ impl<const BITS: usize, const BYTES: usize> FlagSync<BITS, BYTES> {
         } else if self.run == fb - 1 && !self.hunting {
             // a stuffed bit
         } else if !self.hunting {
-            if self.len < BITS {
-                self.bits[self.len] = b;
+            if let Some(x) = self.bits.as_mut().get_mut(self.len) {
+                *x = b;
             }
             self.len += 1;
             if self.len > self.spec.max_bits + fb as usize + 1 {
@@ -6413,26 +7402,49 @@ impl<const N: usize> Outputs<N> {
 /// writes it.
 impl<const N: usize> fmt::Display for Outputs<N> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (i, o) in self.as_slice().iter().enumerate() {
-            if i > 0 {
-                f.write_str(", ")?;
-            }
-            write!(f, "{}=", o.name)?;
-            match o.value {
-                Some(v) => write_double(v, f)?,
-                None => f.write_str("none")?,
-            }
-        }
-        Ok(())
+        write_outputs(self.as_slice().iter().map(|o| (o.name, o.value)), f)
     }
 }
 
+/// Writes MathAlgorithm outputs as [`Outputs`] describes them,
+/// `name=value` (`none` when it is absent) for each, separated by `, `:
+/// for outputs named at run time, such as Python's.
+///
+/// # Arguments
+///
+/// * `outputs` - Each output's name and value.
+/// * `f`       - Where they are written.
+///
+/// # Returns
+///
+/// `Ok(())` once they are written.
+///
+/// # Errors
+///
+/// Fails if `f` does.
+pub fn write_outputs<'a, W: fmt::Write + ?Sized>(
+    outputs: impl IntoIterator<Item = (&'a str, Option<f64>)>,
+    f: &mut W,
+) -> fmt::Result {
+    for (i, (name, value)) in outputs.into_iter().enumerate() {
+        if i > 0 {
+            f.write_str(", ")?;
+        }
+        write!(f, "{name}=")?;
+        match value {
+            Some(v) => write_double(v, f)?,
+            None => f.write_str(DESCRIBE_NONE)?,
+        }
+    }
+    Ok(())
+}
+
 /// Whether `x` lies in an alarm range; a bound of `None` is infinite.
-pub fn in_band(
-    x: f64,
-    lo: Option<f64>,
+pub fn in_band<T: PartialOrd>(
+    x: T,
+    lo: Option<T>,
     lo_incl: bool,
-    hi: Option<f64>,
+    hi: Option<T>,
     hi_incl: bool,
 ) -> bool {
     lo.is_none_or(|lo| if lo_incl { x >= lo } else { x > lo })
@@ -6483,16 +7495,44 @@ pub struct Dfa {
 ///
 /// Whether `dfa` accepts all of `data`.
 pub fn dfa_match(dfa: &Dfa, data: &[u8]) -> bool {
+    dfa_accepts(dfa.starts, dfa.trans, dfa.accept, data)
+}
+
+/// Runs an automaton, given by its parts, over bytes, as [`dfa_match`]
+/// runs a [`Dfa`]: for automata made at run time, such as Python's.
+///
+/// # Arguments
+///
+/// * `starts` - Where each state's transitions start in `trans`, and
+///              where the last state's end.
+/// * `trans`  - Each transition: the lowest and highest byte it takes,
+///              and the state it goes to.
+/// * `accept` - Whether each state accepts.
+/// * `data`   - The bytes.
+///
+/// # Returns
+///
+/// Whether the automaton accepts `data`; false if it is malformed.
+pub fn dfa_accepts(
+    starts: &[u16],
+    trans: &[(u8, u8, u16)],
+    accept: &[bool],
+    data: &[u8],
+) -> bool {
     let mut q = 0usize;
     for &b in data {
-        let row =
-            &dfa.trans[dfa.starts[q] as usize..dfa.starts[q + 1] as usize];
+        let (Some(&a), Some(&z)) = (starts.get(q), starts.get(q + 1)) else {
+            return false;
+        };
+        let Some(row) = trans.get(a as usize..z as usize) else {
+            return false;
+        };
         match row.iter().find(|&&(lo, hi, _)| lo <= b && b <= hi) {
             Some(&(_, _, next)) => q = next as usize,
             None => return false,
         }
     }
-    dfa.accept[q]
+    accept.get(q).copied().unwrap_or(false)
 }
 
 /// Finds the alarm level of a string.
@@ -6966,5 +8006,121 @@ mod tests {
         assert!((x - 200.0).abs() < 1e-9);
         assert!(spline(300.0, &pts, 1, false, "t").is_err());
         assert_eq!(spline(10.0, &pts, 0, false, "t").unwrap(), -50.0);
+    }
+
+    #[test]
+    fn messages_for_names_known_only_at_run_time() {
+        let errors = [
+            PacketError::Truncated { field: "f" },
+            PacketError::Mismatch {
+                container: "c",
+                criterion: "x == 1",
+            },
+            PacketError::NoAlgorithm { name: "h" },
+            PacketError::Unset { field: "f" },
+        ];
+        for e in errors {
+            let (a, b) = e.names();
+            let mut text = String::new();
+            write_error_message(e.kind(), a, b, &mut text)
+                .unwrap()
+                .unwrap();
+            assert_eq!(text, e.to_string());
+            assert!(PacketError::KINDS.contains(&e.kind()));
+        }
+        let mut text = String::new();
+        assert!(write_error_message("Nonsense", "", "", &mut text).is_none());
+    }
+
+    #[test]
+    fn nothing_is_read_past_the_end() {
+        let data = [0u8; 2];
+        let mut r = BitReader::new(&data);
+        r.seek(24, 0, "s").unwrap();
+        let truncated = PacketError::Truncated { field: "f" };
+        assert_eq!(r.bytes(0, "f"), Err(truncated.clone()));
+        assert_eq!(r.uint(0, "f"), Err(truncated));
+        let mut r = BitReader::new(&data);
+        r.seek(16, 0, "s").unwrap();
+        assert_eq!(r.bytes(0, "f"), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn a_reader_resumes_where_it_was() {
+        let data = [0xab, 0xcd, 0xef];
+        let mut r = BitReader::new(&data);
+        assert_eq!(r.uint(4, "f"), Ok(0xa));
+        r.set_lsb(true);
+        let (d, st) = (r.data(), r.state());
+        let mut again = BitReader::resume(d, st);
+        assert_eq!(again.uint(8, "f"), Ok(0xbc));
+        assert_eq!(again.state().pos, 12);
+        assert!(again.state().lsb);
+    }
+
+    #[test]
+    fn a_writer_resumes_where_it_was() {
+        let mut buf = Buffer::with_capacity(4);
+        let pos = {
+            let mut w = BitWriter::new(&mut buf);
+            w.uint(4, 0xa);
+            w.position()
+        };
+        let mut w = BitWriter::resume(&mut buf, pos, false);
+        w.uint(12, 0xbcd);
+        assert_eq!(buf.as_bytes(), [0xab, 0xcd]);
+    }
+
+    #[test]
+    fn segments_lay_out_as_they_are_gathered() {
+        let b = segment_bytes(0x2d, 6);
+        assert_eq!(b, [0xb4, 0, 0, 0, 0, 0, 0, 0]);
+        let mut buf = Buffer::with_capacity(8);
+        let mut w = BitWriter::new(&mut buf);
+        w.uint(6, 0x2d);
+        assert_eq!(w.segment_bits(6), 0x2d);
+    }
+
+    #[test]
+    fn alarm_states_keep_their_samples_in_any_storage() {
+        let mut a = AlarmState::<2>::new();
+        let mut v = AlarmStateIn::with_storage(vec![0.0; 2], vec![0.0; 2]);
+        for (x, t) in [(1.0, 0.0), (2.0, 1.0), (4.0, 2.0)] {
+            a.push(x, t);
+            v.push(x, t);
+        }
+        assert_eq!(a.change(8.0, 3.0, 2, true, false), Some(3.0));
+        assert_eq!(v.change(8.0, 3.0, 2, true, false), Some(3.0));
+        let kept: Vec<_> = v.samples().collect();
+        assert_eq!(kept, [(2.0, 1.0), (4.0, 2.0)]);
+        assert_eq!(v.update(2, 1, 1), 2);
+        assert_eq!((v.level(), v.runs()), (2, (1, 0)));
+    }
+
+    #[test]
+    fn synchronizers_find_the_same_frames_in_any_storage() {
+        let spec = FrameSpec {
+            frame_bits: 16,
+            pattern: &[0xa5],
+            mask: &[0xff],
+            pattern_bits: 8,
+            location: 0,
+            max_errors: 0,
+            aperture: 0,
+            verify: 1,
+            check: 1,
+            invert_after: 0,
+            pcm: Pcm::Nrzl,
+            inverted: false,
+        };
+        let data = [0x00, 0xa5, 0x01, 0xa5, 0x02, 0xa5, 0x03];
+        let mut fixed = FrameSync::<128, 2>::new(spec);
+        let bits = vec![0u8; spec.kept_bits()];
+        let mut sized = FrameSyncIn::with_storage(spec, bits, vec![0u8; 2]);
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        fixed.push(&data, |f| a.push(f.to_vec()));
+        sized.push(&data, |f| b.push(f.to_vec()));
+        assert_eq!(a, [vec![0xa5, 0x01], vec![0xa5, 0x02]]);
+        assert_eq!(a, b);
     }
 }
