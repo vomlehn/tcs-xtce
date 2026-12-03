@@ -27,6 +27,8 @@
 #   make examples        build and run every example in examples/
 #   make model-check     compare the Rust model, being ported from the
 #                        Python compiler, with the Python's
+#   make binding-check   compare the Rust binding generator's output with
+#                        the Python one's, before and after layout
 #   make fmt             format Rust and Python code;  make fmt-check
 #                        verify it
 #   make python-dist     build the Python distributions' wheels and sdists
@@ -286,6 +288,13 @@ model-dump: $(RUST_GEN)
 .PHONY: model-check
 model-check: model-dump $(PY_GEN) $(NATIVE)
 	$(PYTHON) -I tests/model_check.py $(MODEL_DUMP)
+
+# The Rust binding generator, rust/tcs-xtce-binding, against the Python
+# one it is ported from: both write the same bytes, before layout and
+# after. It builds the Rust generator with cargo.
+.PHONY: binding-check
+binding-check: $(XSD)
+	$(PYTHON) -I tests/binding_check.py
 
 # The XTCE editor, tcs-xtcee.  It carries none of OMG's files, which OMG
 # does not allow to be redistributed: it reads each version's schema when
