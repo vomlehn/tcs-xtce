@@ -40,8 +40,9 @@ Protocol Buffers.
 
 What the generated code runs on, the packet runtime, and the digest
 programs check each other with are a library of their own, `tcsxtce`, in
-each language: the `tcsxtce` crate, the `tcsxtce` Python package, and the
-header-only `tcsxtce-packet.h` and `tcsxtce-digest.h` for C and C++. It is
+each language: the `tcsxtce` crate, the `tcsxtce` Python package, and for
+C and C++ `libtcsxtce`, built from the crate by `rust/tcsxtce-c`, with its
+header `tcsxtce.h`, and the header-only `tcsxtce-digest.h`. It is
 operational code, run aboard and in the operations center, and is all of
 tcs-xtce that is, with tcsccsds; the rest -- the XML binding, the compiler
 and the editor -- is software tools, which make what operational code is
@@ -75,7 +76,7 @@ The plan, shared with [tcspecial](https://github.com/vomlehn/tcspecial) and
 |---------------|----------|
 | `references/` | Downloaded XTCE documents: `SpaceSystem.xsd`, `XTCE.pdf`, `VERSION`, plus `xml.xsd` and `catalog.xml` for offline validation |
 | `rust/`       | `tcs-xtce` Rust crate, and in `rust/tcsxtce/` the `tcsxtce` crate, the packet runtime that generated Rust uses |
-| `cpp/`        | C++20 library (`libtcs-xtce.a`, `libtcs-xtce.so`) with a C API (`tcs-xtce.h`), and the header-only C/C++ packet runtime (`tcsxtce-packet.h`) |
+| `cpp/`        | C++20 library (`libtcs-xtce.a`, `libtcs-xtce.so`) with a C API (`tcs-xtce.h`), and the header of the C/C++ packet runtime (`tcsxtce.h`), which `libtcsxtce` defines |
 | `python/`     | Two Python distributions (3.10+; `tcsxtce` is the Rust packet runtime through its extension module `tcsxtce._native`, from `rust/tcsxtce-python`, and `tcs-xtce` reads and writes XML through the Rust crate with its extension module `tcs_xtce._native`, from `rust/tcs-xtce-python`), each with a `README-pypi.md` for its PyPI page: `tcsxtce`, the packet runtime that generated Python uses (`python/pyproject.toml`), and `tcs-xtce` (the root `pyproject.toml`), whose `tcs_xtce` package is the XML binding, `tcs_xtce.binding` (generates the XML binding from the XSD), `tcs-xtce` (compiles a mission's XTCE into packet codecs; compiler in `tcs_xtce.compiler`) and `xtce-digest` (an MD5 digest of what an XTCE document means, to spot changes) |
 | `tests/`      | The demo mission, packet vectors and the cross-language checks; `make` generates the schema-coverage samples into `tests/samples/` |
 | `editor/`     | `tcs-xtcee`, a graphical XTCE editor that keeps a document valid for its XTCE version (1.1, 1.2 or 1.3), its comments and layout as written, and converts between versions |
@@ -159,14 +160,16 @@ writing that is XTCE 1.3, schema namespace
 Everything below installs under `/opt/tcs`, the tree the TCS packages
 share: the `tcs-xtce`, `xtce-digest` and `tcs-xtcee` commands in
 `bin/`, the C/C++
-headers in `include/`, `libtcs-xtce.so` and `libtcs-xtce.a` with `tcs-xtce.pc` (and
+headers in `include/`, `libtcs-xtce.so` and `libtcs-xtce.a` with `tcs-xtce.pc`,
+`libtcsxtce.so` and `libtcsxtce.a` with `tcsxtce.pc` (and
 `tcsccsds.pc`, for the header-only time codes) in `lib/`, and the Python
 packages `tcs_xtce` and `tcsccsds` in `lib/python3/site-packages/`.
 
 **Packages.** `make deb` and `make rpm` (or `make packages`, both) build
 two packages, version `<version>-1`, into `build/packages/`, since a
 package with operational code holds nothing else: `tcsxtce`, the
-operational code -- the `tcsxtce-*` headers, the `tcsxtce` Python package
+operational code -- `libtcsxtce` and the `tcsxtce` headers, the `tcsxtce`
+Python package
 and tcsccsds's time codes, with `tcsxtce.pc` and `tcsccsds.pc` -- and
 `tcs-xtce`, the software tools -- the commands, `libtcs-xtce` with its
 headers and `tcs-xtce.pc`, the `tcs_xtce` Python package -- with the
@@ -411,8 +414,9 @@ python3 -m tcs_xtce mission.xtce mission.rs --lang rust
 ```
 
 `--lang c` and `--lang c++` write the same header, which compiles both as C11
-and as C++. It is self-contained (it includes only `tcsxtce-packet.h`), allocates
-nothing, and reports errors as return codes.
+and as C++. It includes only `tcsxtce.h`, whose functions `libtcsxtce`
+defines (link with `-ltcsxtce -lm`, or `pkg-config --libs tcsxtce`),
+allocates nothing, and reports errors as return codes.
 
 For each concrete `SequenceContainer` and `MetaCommand`, this generates a
 struct with `decode` and `encode` functions. Each inheritance tree also gets
@@ -435,7 +439,8 @@ Supported features:
 
 * every XTCE data type: integers (any size, every signed encoding and
   BCD; past 64 bits they are held with the bnum crate in Rust and with
-  `tcsxtce-bnum.h`, a C and C++ library that mirrors it), floats (IEEE 754
+  the `xtce_bn_` functions of `tcsxtce.h` in C and C++, which mirror it),
+  floats (IEEE 754
   16 to 128 bits, MIL-STD-1750A, DEC, IBM, TI), strings in every
   character set, binary, enumerations, booleans, times, arrays and
   aggregates, in any bit and byte order, with valid ranges checked when
@@ -526,6 +531,21 @@ random packets.
 
 ## Incompatible changes
 
+**0.8.0: the C and C++ packet runtime is a library, `libtcsxtce`.** The
+header-only `tcsxtce-packet.h` and `tcsxtce-bnum.h` are replaced by one
+header, `tcsxtce.h`, for C and C++ alike, which declares the same
+functions, types, constants and macros; their definitions are now Rust's,
+the `tcsxtce` crate's, which `rust/tcsxtce-c` builds into `libtcsxtce.a`
+and `libtcsxtce.so`. Code that `tcs-xtce` generated has to be generated
+again, to include `tcsxtce.h`, and is linked with `-ltcsxtce -lm`
+(statically, `-lpthread -ldl` too), as `tcsxtce.pc` says. A function that
+takes a buffer and its size is a macro of the same name over the
+library's function, which takes the two as one argument. The reader and
+the other objects that record an error through a pointer they hold are
+passed as `xtce_pk_reader *` rather than `const xtce_pk_reader *`.  The
+C++ class `xtce::bnum::Integer` of `tcsxtce-bnum.hpp` is gone, since the
+header holds no code: C++ uses the `xtce_bn_` functions as C does.
+
 **0.8.0: tcsxtce's frame and string types take a lifetime.** In the
 Rust runtime, `ByteOrder`, `StringSpec`, `FrameSpec` and `FrameSync` now
 borrow what they describe for a lifetime rather than for `'static`, so
@@ -561,9 +581,8 @@ to be generated again, and depends on the runtime rather than on
 | `xtce-buffer.hpp`, `xtce-xml.hpp`, `xtce-document.hpp`, `xtce-generated.hpp` | `tcs-xtce-buffer.hpp` and so on |
 | `libxtce.a`, `libxtce.so`, `xtce.pc` | `libtcs-xtce.a`, `libtcs-xtce.so`, `tcs-xtce.pc` |
 
-The header-only C/C++ runtime has a pkg-config file of its own,
-`tcsxtce.pc`, which needs no library. The functions, types and macros
-keep their names.
+The C/C++ runtime has a pkg-config file of its own, `tcsxtce.pc`. The
+functions, types and macros keep their names.
 
 **0.6.0: OMG's documentation is no longer copied.** The generated code
 describes each XTCE declaration in a line of its own, where it used to

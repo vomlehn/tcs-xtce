@@ -2,7 +2,7 @@
 //! that compiles both as C11 and as C++. Ported from
 //! `python/tcs_xtce/compiler/emit_c.py`, giving the same text.
 //!
-//! The header uses only `tcsxtce-packet.h`, which is itself plain C. C has
+//! The header uses only `tcsxtce.h`, which is itself plain C. C has
 //! no namespaces, so every name the header defines starts with a prefix
 //! (by default the root SpaceSystem's name in snake case followed by `_`).
 //! Fallible functions return 0 or an `XTCE_PK_*` error code instead of
@@ -730,7 +730,7 @@ impl<'m> Cx<'m> {
         }
     }
 
-    /// Gives the bytes of an integer, to compare it with tcsxtce-bnum.h.
+    /// Gives the bytes of an integer, to compare it with tcsxtce.h.
     ///
     /// # Arguments
     ///
@@ -2474,7 +2474,7 @@ impl<'m> CEmitter<'m> {
     /// # Arguments
     ///
     /// * `vt`    - The integer's type.
-    /// * `dst`   - What receives the value, a tcsxtce-bnum.h integer.
+    /// * `dst`   - What receives the value, a tcsxtce.h integer.
     /// * `f`     - The C string literal naming the field, for errors.
     /// * `depth` - The indentation level.
     fn read_wide(&mut self, vt: &VType, dst: &str, f: &str, depth: usize) {
@@ -2719,7 +2719,7 @@ impl<'m> CEmitter<'m> {
     /// # Arguments
     ///
     /// * `vt`    - The integer's type.
-    /// * `x`     - The expression for the value, a tcsxtce-bnum.h integer.
+    /// * `x`     - The expression for the value, a tcsxtce.h integer.
     /// * `f`     - The C string literal naming the field, for errors.
     /// * `depth` - The indentation level.
     fn write_wide(&mut self, vt: &VType, x: &str, f: &str, depth: usize) {
@@ -3362,7 +3362,7 @@ impl<'m> CEmitter<'m> {
             self.line(&format!("#include <{h}>"), 0);
         }
         self.blank();
-        self.line("#include \"tcsxtce-packet.h\"", 0);
+        self.line("#include \"tcsxtce.h\"", 0);
         self.blank();
         self.fp_contract(true);
         self.blank();
@@ -3410,7 +3410,7 @@ impl<'m> CEmitter<'m> {
     /// A fused multiply-add rounds a * b + c once, where Rust and Python
     /// round the product first, so the generated code could give other
     /// values on a processor that has one. The pragmas are GCC's and
-    /// clang's, as tcsxtce-packet.h has them.
+    /// clang's, as tcsxtce.h has them.
     ///
     /// # Arguments
     ///
@@ -6460,7 +6460,7 @@ impl<'m> CEmitter<'m> {
     /// # Arguments
     ///
     /// * `vt`    - The value's type.
-    /// * `x`     - The expression for the value, a tcsxtce-bnum.h integer.
+    /// * `x`     - The expression for the value, a tcsxtce.h integer.
     /// * `depth` - The indentation level.
     fn describe_wide(&mut self, vt: &VType, x: &str, depth: usize) {
         let n = vt.width() / 8;

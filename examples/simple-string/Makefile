@@ -22,7 +22,11 @@ GEN     := rust/src/simple_string.rs c/simple_string.h cxx/simple_string.h \
 GEN_SRC := $(wildcard $(TOP)/python/tcs_xtce/compiler/*.py \
                      $(TOP)/python/tcs_xtce/__main__.py \
                      $(TOP)/python/tcs_xtce/binding/*.py)
-PKT_H   := $(TOP)/cpp/include/tcsxtce-packet.h
+PKT_H   := $(TOP)/cpp/include/tcsxtce.h
+# libtcsxtce, the packet runtime that the C and C++ programs link, which
+# cpp/Makefile builds from rust/tcsxtce-c.
+RT_LIB  := $(TOP)/cpp/build/libtcsxtce.a
+RT_LIBS := $(RT_LIB) -lm -lpthread -ldl
 TCS_XTCE := cd $(TOP)/python && \
             $(PYTHON) -m tcs_xtce ../examples/simple-string/$(XML) \
            --source-name examples/simple-string/$(XML)
@@ -50,13 +54,21 @@ rust: $(GEN)
 
 # The same source is built as C, against c/simple_string.h, and as C++, against
 # cxx/simple_string.h.  main.c includes <simple_string.h> so that -Ic or -Icxx
-# picks the header.  Neither needs a library.
-$(BUILD)/simple_string_c: c/main.c c/simple_string.h $(PKT_H) | $(BUILD)
-	$(CC) -std=c11 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Ic $< -lm -o $@
+# picks the header.  Both link libtcsxtce.
+$(BUILD)/simple_string_c: c/main.c c/simple_string.h $(PKT_H) \
+		$(RT_LIB) | $(BUILD)
+	$(CC) -std=c11 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Ic \
+		$< $(RT_LIBS) -o $@
 
-$(BUILD)/simple_string_cxx: c/main.c cxx/simple_string.h $(PKT_H) | $(BUILD)
+$(BUILD)/simple_string_cxx: c/main.c cxx/simple_string.h $(PKT_H) \
+		$(RT_LIB) | $(BUILD)
 	$(CXX) -std=c++20 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Icxx -x c++ \
-		$< -o $@
+		$< -x none $(RT_LIBS) -o $@
+
+# Built, when missing, by cpp/Makefile; `make examples` at the top
+# rebuilds it first.
+$(RT_LIB):
+	$(MAKE) -C $(TOP)/cpp tcsxtce-lib
 
 .PHONY: c
 c: $(BUILD)/simple_string_c $(BUILD)/simple_string_cxx

@@ -1,0 +1,297 @@
+//! Custom algorithms' inputs and alarms: `xtce_pk_inputs`,
+//! `xtce_pk_alarm_state` and their functions, on
+//! [`tcsxtce::flat::algorithm`].
+//!
+//! String alarms' automata, `xtce_pk_dfa`, stay in the header: C lays
+//! them out as pointers with no sizes, which safe Rust can't index.
+
+use core::ffi::c_int;
+
+use safer_ffi::prelude::*;
+use tcsxtce::flat::algorithm::{self, AlarmState, MAX_INPUTS};
+use tcsxtce::packet;
+
+use crate::error::Name;
+
+/// The inputs of a custom algorithm, for the functions the application
+/// supplies.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_pk_inputs {
+    /// How many inputs there are; only the first `XTCE_PK_MAX_INPUTS` are
+    /// kept.
+    pub n: usize,
+    /// The inputs.
+    pub v: [f64; MAX_INPUTS],
+}
+
+/// Makes the inputs of a custom algorithm; the header's macro of the
+/// same name takes the number of inputs and the inputs.
+///
+/// # Arguments
+///
+/// * `args` - How many inputs there are, then the inputs.
+///
+/// # Returns
+///
+/// The inputs, zeros after them.
+#[ffi_export]
+pub fn xtce_pk_inputs_of(args: c_slice::Ref<'_, f64>) -> xtce_pk_inputs {
+    let mut x = xtce_pk_inputs {
+        n: 0,
+        v: [0.0; MAX_INPUTS],
+    };
+    x.n = algorithm::inputs_of(args.as_slice(), &mut x.v);
+    x
+}
+
+/// The alarm of one field: its level, or `XTCE_PK_ABSENT`.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_pk_alarm {
+    /// The field's name.
+    pub field: Name,
+    /// Its level.
+    pub level: c_int,
+}
+
+/// Names a concern level as XTCE does.
+///
+/// # Arguments
+///
+/// * `level` - The level, `XTCE_PK_NORMAL` to `XTCE_PK_SEVERE`, or
+///             `XTCE_PK_ABSENT`.
+///
+/// # Returns
+///
+/// Its name, such as "warning", a string constant; "none" for
+/// `XTCE_PK_ABSENT` or any other value.
+#[ffi_export]
+pub fn xtce_pk_alarm_name(level: c_int) -> char_p::Ref<'static> {
+    // The names are ASCII constants with their NUL, which converts.
+    let name = algorithm::alarm_name(level).to_bytes_with_nul();
+    core::str::from_utf8(name)
+        .ok()
+        .and_then(|s| char_p::Ref::try_from(s).ok())
+        .unwrap_or(c!("none"))
+}
+
+/// What an alarm monitor keeps for one parameter: whether it is in alarm,
+/// its runs of samples in and out of alarm, and how many of its last
+/// values (kept in arrays beside it) it holds.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_pk_alarm_state {
+    /// How many samples in a row have been in alarm.
+    pub violations: u32,
+    /// How many samples in a row have not been in alarm.
+    pub conformances: u32,
+    /// The level last reported.
+    pub level: c_int,
+    /// How many samples the arrays hold.
+    pub len: usize,
+    /// The slot the next sample goes in.
+    pub next: usize,
+}
+
+impl xtce_pk_alarm_state {
+    /// Runs a function of the Rust runtime's monitor state on this one,
+    /// keeping what it leaves.
+    ///
+    /// # Arguments
+    ///
+    /// * `op` - What to do with the Rust state.
+    ///
+    /// # Returns
+    ///
+    /// What `op` gives.
+    fn with<T>(&mut self, op: impl FnOnce(&mut AlarmState) -> T) -> T {
+        let mut s = self.rust();
+        let got = op(&mut s);
+        *self = xtce_pk_alarm_state {
+            violations: s.violations,
+            conformances: s.conformances,
+            level: s.level,
+            len: s.len,
+            next: s.next,
+        };
+        got
+    }
+
+    /// Gives the Rust runtime's form of the state.
+    ///
+    /// # Returns
+    ///
+    /// The state.
+    fn rust(&self) -> AlarmState {
+        AlarmState {
+            violations: self.violations,
+            conformances: self.conformances,
+            level: self.level,
+            len: self.len,
+            next: self.next,
+        }
+    }
+}
+
+/// Finds the level to report for a sample: an alarm is raised after
+/// `min_violations` samples in a row are in alarm, and cleared after
+/// `min_conformance` in a row are not; in between, the last level raised
+/// stands.
+///
+/// # Arguments
+///
+/// * `s`               - The parameter's monitor state, updated.
+/// * `level`           - The sample's own level.
+/// * `min_violations`  - How many samples in a row must be in alarm to
+///                       raise it.
+/// * `min_conformance` - How many in a row must not be to clear it.
+///
+/// # Returns
+///
+/// The level to report.
+#[ffi_export]
+pub fn xtce_pk_alarm_update(
+    s: &mut xtce_pk_alarm_state,
+    level: c_int,
+    min_violations: u32,
+    min_conformance: u32,
+) -> c_int {
+    s.with(|x| x.update(level, min_violations, min_conformance))
+}
+
+/// Works out how much a value changed since an earlier sample: as a
+/// percentage of that sample when `percent`, then per second when
+/// `per_second`.
+///
+/// # Arguments
+///
+/// * `s`          - The parameter's monitor state.
+/// * `values`     - The samples it keeps, one a slot.
+/// * `times`      - Their times, in seconds.
+/// * `x`          - The new value.
+/// * `t`          - Its time, in seconds.
+/// * `k`          - How many samples before `x` the earlier one is.
+/// * `per_second` - Whether to give the change per second.
+/// * `percent`    - Whether to give the change as a percentage.
+/// * `out`        - Filled in with the change.
+///
+/// # Returns
+///
+/// True, or false when there is no such sample, or no change can be
+/// worked out (no time between them, or a percentage of 0).
+#[ffi_export]
+#[allow(clippy::too_many_arguments)]
+pub fn xtce_pk_alarm_change(
+    s: &xtce_pk_alarm_state,
+    values: c_slice::Ref<'_, f64>,
+    times: c_slice::Ref<'_, f64>,
+    x: f64,
+    t: f64,
+    k: usize,
+    per_second: bool,
+    percent: bool,
+    out: &mut f64,
+) -> bool {
+    let (values, times) = (values.as_slice(), times.as_slice());
+    match s.rust().change(values, times, x, t, k, per_second, percent) {
+        Some(d) => {
+            *out = d;
+            true
+        }
+        None => false,
+    }
+}
+
+/// Remembers a sample, replacing the oldest when all slots are full.
+///
+/// # Arguments
+///
+/// * `s`      - The parameter's monitor state, updated.
+/// * `values` - The samples it keeps, one a slot.
+/// * `times`  - Their times, in seconds.
+/// * `x`      - The sample's value.
+/// * `t`      - Its time, in seconds.
+#[ffi_export]
+pub fn xtce_pk_alarm_push(
+    s: &mut xtce_pk_alarm_state,
+    values: c_slice::Mut<'_, f64>,
+    times: c_slice::Mut<'_, f64>,
+    x: f64,
+    t: f64,
+) {
+    let (values, times) = (values.as_slice(), times.as_slice());
+    s.with(|st| st.push(values, times, x, t));
+}
+
+/// Tells whether a value lies in an alarm range; a missing bound is
+/// infinite.
+///
+/// # Arguments
+///
+/// * `x`       - The value.
+/// * `has_lo`  - Whether there is a low bound.
+/// * `lo`      - The low bound.
+/// * `lo_incl` - Whether the low bound is in the range.
+/// * `has_hi`  - Whether there is a high bound.
+/// * `hi`      - The high bound.
+/// * `hi_incl` - Whether the high bound is in the range.
+///
+/// # Returns
+///
+/// Whether `x` lies in the range.
+#[ffi_export]
+pub fn xtce_pk_in_band(
+    x: f64,
+    has_lo: bool,
+    lo: f64,
+    lo_incl: bool,
+    has_hi: bool,
+    hi: f64,
+    hi_incl: bool,
+) -> bool {
+    packet::in_band(
+        x,
+        has_lo.then_some(lo),
+        lo_incl,
+        has_hi.then_some(hi),
+        hi_incl,
+    )
+}
+
+/// An enumeration alarm: the values `lo` to `hi` raise `level`.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_pk_label_alarm {
+    /// The first value.
+    pub lo: i64,
+    /// The last value.
+    pub hi: i64,
+    /// The level they raise.
+    pub level: c_int,
+}
+
+/// Finds the alarm level of an enumeration value.
+///
+/// # Arguments
+///
+/// * `x`      - The value.
+/// * `labels` - The enumeration alarms.
+/// * `def`    - The level when none holds `x`.
+///
+/// # Returns
+///
+/// The level of the first of `labels` holding `x`, else `def`.
+#[ffi_export]
+pub fn xtce_pk_enum_alarm(
+    x: i64,
+    labels: c_slice::Ref<'_, xtce_pk_label_alarm>,
+    def: c_int,
+) -> c_int {
+    let labels = labels.as_slice().iter().map(|l| (l.lo, l.hi, l.level));
+    algorithm::enum_alarm(x, labels, def)
+}

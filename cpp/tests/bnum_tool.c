@@ -1,10 +1,10 @@
-/* Computes integer operations with tcsxtce-bnum.h, one case per line of
+/* Computes integer operations with tcsxtce.h, one case per line of
  * standard input, as tests/bnum_check.sh asks; rust/examples/bnum_tool.rs
  * describes the cases and what it prints, and does the same with bnum.
  * Built as C and as C++. */
 #include <stdio.h>
 #include <stdlib.h>
-#include <tcsxtce-bnum.h>
+#include <tcsxtce.h>
 
 #define MAXN 32
 
@@ -93,7 +93,7 @@ static const char* const kinds[] = {"", "Empty", "InvalidDigit",
                                     "PosOverflow", "NegOverflow"};
 
 /** Computes one case with the C functions and prints its result, or
- * "skip" for an operation only the C++ class has.
+ * "skip" for an operation the C functions don't have.
  *
  * @param op   The operation's name, as bnum names it.
  * @param arg  Its operands, null-terminated: decimal integers of the
@@ -319,7 +319,7 @@ static void run(const char* op, char** arg) {
                 put(r.b, n2, s2);
                 putchar('\n');
         } else {
-                /* The rest are in the C++ class, not the C functions. */
+                /* Not an operation the C functions have. */
                 puts("skip");
         }
 #undef IS

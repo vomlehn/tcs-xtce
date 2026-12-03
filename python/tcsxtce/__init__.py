@@ -4,8 +4,7 @@ alike.
 
 Generated code packs and unpacks its packets through :mod:`tcsxtce.packet`,
 in the managed, preallocated buffers of :class:`ManagedBuffer`, as Rust's
-does with the ``tcsxtce`` crate and C's and C++'s with
-``tcsxtce-packet.h``.
+does with the ``tcsxtce`` crate and C's and C++'s with ``tcsxtce.h``.
 
 Two programs that exchange packets check that they were built from the same
 XTCE by comparing the digest of it, :mod:`tcsxtce.digest`, which reads only

@@ -7,9 +7,9 @@ and writes them with a :class:`BitWriter` into a
 :class:`~tcsxtce.ManagedBuffer`; this module provides those and the integer,
 float, string and calibration helpers they call.  They are
 ``tcsxtce::packet`` in Rust, through :mod:`tcsxtce._native`, so that
-Python packs and unpacks every packet as Rust, C and C++ do; what is
-written here in Python is only what calls the application's functions or
-builds Python's own classes.
+Python packs and unpacks every packet as Rust, C and C++ do, through
+``tcsxtce.h``; what is written here in Python is only what calls the
+application's functions or builds Python's own classes.
 
 A :class:`Codec` owns one input and one output buffer, preallocated for the
 largest packet it will see and reused until the codec is discarded.  A

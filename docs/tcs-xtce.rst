@@ -844,7 +844,9 @@ across, and generates, for one language:
   use.
 
 The generated code uses a small runtime: ``tcsxtce::packet`` in Rust,
-``tcsxtce-packet.h`` in C and C++, and ``tcsxtce.packet`` in Python.
+``libtcsxtce`` and its header ``tcsxtce.h`` in C and C++, and
+``tcsxtce.packet`` in Python. ``libtcsxtce`` is the Rust runtime, built
+for C by ``rust/tcsxtce-c``.
 
 Running the compiler
 --------------------
@@ -1097,8 +1099,11 @@ Using the generated code:
 * **Rust**: add the file as a module (``mod demo;``) in a crate that
   depends on ``tcsxtce``, the packet runtime.
 * **C and C++**: include the header with ``cpp/include`` on the include
-  path. The header and its runtime ``tcsxtce-packet.h`` are self-contained
-  and need no library. In C, link with ``-lm``.
+  path; it includes the runtime's header, ``tcsxtce.h``. Link with
+  ``libtcsxtce`` and ``-lm``: ``-ltcsxtce -lm``, adding ``-lpthread
+  -ldl`` for the static library, as ``pkg-config --libs --static
+  tcsxtce`` gives. In this repository ``make -C cpp tcsxtce-lib``
+  builds ``cpp/build/libtcsxtce.a`` and ``libtcsxtce.so``.
 * **Python**: import the module with the ``tcsxtce`` package, the packet
   runtime, on the path: the ``tcsxtce`` package installs it, and in this
   repository it is in ``python/``, with its extension module, the Rust
@@ -1605,7 +1610,7 @@ packet, and that has no packet length field, takes the rest of the
 batch, so it must come last.
 
 Rust has ``tcsxtce::packet::Batch`` and Python ``tcsxtce.packet.Batch``.
-In C/C++ (``tcsxtce-packet.h``) an ``xtce_pk_batch`` is kept in a buffer the
+In C/C++ (``tcsxtce.h``) an ``xtce_pk_batch`` is kept in a buffer the
 caller gives; each packet type ``T`` has ``T_batch_add`` and
 ``T_batch_next``. The C/C++ functions return ``0`` or an ``XTCE_PK_*``
 error code, filling in ``err``, the last argument, which may be ``NULL``.
@@ -1781,7 +1786,7 @@ Runtime reference
 Generated code calls these, and they are also available for hand-written
 codecs. The names are the same in every language unless noted.
 
-In C/C++ (``tcsxtce-packet.h``) every name has the prefix ``xtce_pk_``,
+In C/C++ (``tcsxtce.h``) every name has the prefix ``xtce_pk_``,
 types are structs operated on by functions, and fallible functions
 return an error code and their result through a pointer. Examples:
 ``xtce_pk_reader_init(data, len, err)`` and
@@ -1789,7 +1794,12 @@ return an error code and their result through a pointer. Examples:
 ``xtce_pk_writer_init(buf, cap, err)`` and
 ``xtce_pk_write_uint(&w, bits, little_endian, value)``.
 ``xtce_pk_text`` accumulates canonical text into a fixed buffer, like
-``snprintf``.
+``snprintf``. A function that takes a buffer and its size, such as
+``xtce_pk_write_bytes(&w, data, n)``, is a macro of the same name over the
+library's function, which takes the two as one ``xtce_bytes_ref`` or
+``xtce_bytes_mut``. Any function may be called from several threads at
+once on different objects; a reader, writer, error or other object that
+a function changes is used by one thread at a time.
 
 ``BitReader(data)``
    ``position()``, ``seek(start, offset, field)``, ``skip(offset, field)``;
@@ -4422,61 +4432,43 @@ Integers of any size
 
 Rust has integers of up to 128 bits, and C and C++ of up to 64. For
 wider ones, the Rust runtime uses the `bnum <https://docs.rs/bnum>`_
-crate, and the C and C++ runtime its own header-only library that
-mirrors bnum, so that all of them hold and compute such integers alike.
+crate, and the C and C++ runtime the ``xtce_bn_`` functions of
+``tcsxtce.h``, which ``libtcsxtce`` defines in Rust (``tcsxtce::bn``) to
+mirror bnum, so that all of them hold and compute such integers alike.
 Python's ``int`` has no size limit; the Python runtime, which is the
 Rust one, takes integer fields of up to 8192 bits.
 
-The library is two headers in ``cpp/include``, which need only the
-standard library and allocate nothing:
+The functions compile as C11 and as C++, allocate nothing, and work on
+integers of ``n`` bytes held least significant first, two's complement
+when signed. Each is named after the bnum method it mirrors
+(``xtce_bn_wrapping_add`` is bnum's ``wrapping_add``) and takes its
+integers as byte pointers with their size and signedness:
 
-``tcsxtce-bnum.h``
-   C11 functions, which also compile as C++, on integers of ``n`` bytes
-   held least significant first, two's complement when signed. Each is
-   named after the bnum method it mirrors (``xtce_bn_wrapping_add`` is
-   bnum's ``wrapping_add``) and takes its integers as byte pointers with
-   their size and signedness:
+.. code-block:: c
 
-   .. code-block:: c
+   #include <tcsxtce.h>
 
-      #include <tcsxtce-bnum.h>
+   XTCE_BN_TYPEDEF(u256, 32);  /* typedef struct { uint8_t bytes[32]; } */
 
-      XTCE_BN_TYPEDEF(u256, 32);  /* typedef struct { uint8_t bytes[32]; } */
+   u256 a, b, sum;
+   xtce_bn_from_str_radix(a.bytes, 32, false, "1e40", 4, 16);
+   xtce_bn_from_u64(b.bytes, 32, 1);
+   if (xtce_bn_overflowing_add(sum.bytes, a.bytes, b.bytes, 32, false))
+           /* it overflowed */;
 
-      u256 a, b, sum;
-      xtce_bn_from_str_radix(a.bytes, 32, false, "1e40", 4, 16);
-      xtce_bn_from_u64(b.bytes, 32, 1);
-      if (xtce_bn_overflowing_add(sum.bytes, a.bytes, b.bytes, 32, false))
-              /* it overflowed */;
-
-   They cover construction, casts between sizes, byte order, comparison,
-   bit operations, shifts and rotations, counting bits, and addition,
-   subtraction, multiplication, division (truncating and Euclidean),
-   remainders, negation and absolute values, each in bnum's wrapping,
-   overflowing, checked and saturating forms, and parsing and formatting
-   in any radix from 2 to 36. ``overflowing_`` functions return whether
-   the result overflowed, and ``checked_`` ones whether it succeeded.
-   Functions that need room to work take a ``scratch`` buffer of ``n``
-   bytes; the header says which may not be given the same integer twice.
-
-``tcsxtce-bnum.hpp``
-   For C++20, ``xtce::bnum::Integer<S, N>``, like bnum's
-   ``Integer<S, N>``: an integer of ``N`` bytes, signed if ``S``, with
-   ``Uint<N>`` and ``Int<N>`` for short. It has bnum's methods under the
-   same names, ``pow``, ``isqrt`` and the logarithms among them, and its
-   operators wrap on overflow, as bnum's do in its ``Wrap`` overflow
-   mode. Where bnum panics (dividing by zero, or a ``strict_`` method
-   overflowing) it calls ``XTCE_BNUM_PANIC``, which aborts unless defined
-   otherwise before the header is included.
-
-   .. code-block:: cpp
-
-      #include <tcsxtce-bnum.hpp>
-
-      using U256 = xtce::bnum::Uint<32>;
-      U256 x = U256::one() << 160;
-      std::optional<U256> y = x.checked_mul(x);  // none: 2^320 overflows
-      std::cout << x.pow(3) << "\n";               // 0: it wraps
+They cover construction, casts between sizes, byte order, comparison,
+bit operations, shifts and rotations, counting bits, and addition,
+subtraction, multiplication, division (truncating and Euclidean),
+remainders, negation and absolute values, each in bnum's wrapping,
+overflowing, checked and saturating forms, and parsing and formatting in
+any radix from 2 to 36. ``overflowing_`` functions return whether the
+result overflowed, and ``checked_`` ones whether it succeeded. Functions
+that need room to work take a ``scratch`` buffer of ``n`` bytes; the
+header says which may not be given the same integer twice. Each is a
+macro over the library's function, which takes each integer as one
+``xtce_bytes_ref`` or ``xtce_bytes_mut``; the macro passes an operand that
+is the result itself as no bytes, so that the library never reads and
+writes the same integer through two arguments.
 
 Generated packets hold integers of more than 64 bits in these types (see
 "Integer encoding" under `Supported XTCE`_): bnum's, past 128 bits, in
@@ -5171,9 +5163,8 @@ Testing
 * ``tests/ccsds_check.sh``: tcsccsds's time codes give the known results
   and the same results in Rust, C, C++ and Python (see `CCSDS time codes
   (tcsccsds)`_).
-* ``tests/bnum_check.sh``: the C functions of ``tcsxtce-bnum.h`` (built as
-  C and as C++) and the C++ class of ``tcsxtce-bnum.hpp`` give the same
-  results as the bnum crate for random cases from
+* ``tests/bnum_check.sh``: the ``xtce_bn_`` functions of ``tcsxtce.h``
+  (built as C and as C++) give the same results as the bnum crate for random cases from
   ``tests/bnum_cases.py``: every operation they have, on signed and
   unsigned integers of 1 to 32 bytes, with each type's edge values.
 

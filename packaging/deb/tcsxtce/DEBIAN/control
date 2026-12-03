@@ -14,7 +14,7 @@ Description: packet runtime for code tcs-xtce generates, and CCSDS time codes
  Tcsxtce is what the packet code tcs-xtce generates from a mission's XTCE
  runs on, aboard a vehicle and in the mission operations center: the
  packet runtime and the digest two programs check each other's XTCE
- with, header-only for C and C++ and as a Python 3 package. tcsccsds's
+ with, as a library and headers for C and C++ and as a Python 3 package. tcsccsds's
  CCSDS time codes for C, C++ and Python come with it.
  .
  This package is operational code alone, under /opt/tcs; the compiler

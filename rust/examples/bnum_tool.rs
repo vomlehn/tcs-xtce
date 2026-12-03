@@ -1,6 +1,6 @@
 //! Computes integer operations with the bnum crate, one case per line of
-//! standard input, as tests/bnum_check.sh asks: the reference that
-//! cpp/include/tcsxtce-bnum.h and tcsxtce-bnum.hpp must agree with.
+//! standard input, as tests/bnum_check.sh asks: the reference that the
+//! xtce_bn_ functions of cpp/include/tcsxtce.h must agree with.
 //!
 //! A case is `OP TYPE ARGS...`, where TYPE is `u` or `i` and a size in bytes
 //! (u17 is bnum's Uint<17>), and integers are in decimal.  It prints the
@@ -44,7 +44,7 @@ fn err(e: ParseIntError) -> String {
 /// # Arguments
 ///
 /// * `op`   - The operation's name, as bnum names the method.
-/// * `args` - Its operands in decimal; a shift, power or radix is the
+/// * `args` - Its operands in decimal; a shift or radix is the
 ///            second, and a slice or float is hexadecimal.
 ///
 /// # Returns
@@ -70,7 +70,6 @@ fn common<const S: bool, const N: usize>(op: &str, args: &[&str]) -> String {
         "wrapping_neg" => a().wrapping_neg().to_string(),
         "wrapping_shl" => a().wrapping_shl(k()).to_string(),
         "wrapping_shr" => a().wrapping_shr(k()).to_string(),
-        "wrapping_pow" => a().wrapping_pow(k()).to_string(),
         "overflowing_add" => ovf(a().overflowing_add(b())),
         "overflowing_sub" => ovf(a().overflowing_sub(b())),
         "overflowing_mul" => ovf(a().overflowing_mul(b())),
@@ -79,7 +78,6 @@ fn common<const S: bool, const N: usize>(op: &str, args: &[&str]) -> String {
         "overflowing_neg" => ovf(a().overflowing_neg()),
         "overflowing_shl" => ovf(a().overflowing_shl(k())),
         "overflowing_shr" => ovf(a().overflowing_shr(k())),
-        "overflowing_pow" => ovf(a().overflowing_pow(k())),
         "checked_add" => opt(a().checked_add(b())),
         "checked_sub" => opt(a().checked_sub(b())),
         "checked_mul" => opt(a().checked_mul(b())),
@@ -90,13 +88,9 @@ fn common<const S: bool, const N: usize>(op: &str, args: &[&str]) -> String {
         "checked_neg" => opt(a().checked_neg()),
         "checked_shl" => opt(a().checked_shl(k())),
         "checked_shr" => opt(a().checked_shr(k())),
-        "checked_pow" => opt(a().checked_pow(k())),
-        "checked_ilog2" => opt(a().checked_ilog2()),
-        "checked_ilog10" => opt(a().checked_ilog10()),
         "saturating_add" => a().saturating_add(b()).to_string(),
         "saturating_sub" => a().saturating_sub(b()).to_string(),
         "saturating_mul" => a().saturating_mul(b()).to_string(),
-        "saturating_pow" => a().saturating_pow(k()).to_string(),
         "unbounded_shl" => a().unbounded_shl(k()).to_string(),
         "unbounded_shr" => a().unbounded_shr(k()).to_string(),
         "rotate_left" => a().rotate_left(k()).to_string(),
@@ -117,7 +111,6 @@ fn common<const S: bool, const N: usize>(op: &str, args: &[&str]) -> String {
         "trailing_ones" => a().trailing_ones().to_string(),
         "swap_bytes" => a().swap_bytes().to_string(),
         "reverse_bits" => a().reverse_bits().to_string(),
-        "isqrt" => a().isqrt().to_string(),
         "to_be_bytes" => hex(&a().to_be_bytes()),
         "to_str_radix" => a().to_str_radix(k()),
         "from_str_radix" => {

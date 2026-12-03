@@ -26,8 +26,12 @@ GEN     := rust/src/to_from.rs c/to_from.h cxx/to_from.h \
 GEN_SRC := $(wildcard $(TOP)/python/tcs_xtce/compiler/*.py \
                      $(TOP)/python/tcs_xtce/__main__.py \
                      $(TOP)/python/tcs_xtce/binding/*.py)
-PKT_H   := $(TOP)/cpp/include/tcsxtce-packet.h \
+PKT_H   := $(TOP)/cpp/include/tcsxtce.h \
            $(TOP)/cpp/include/tcsxtce-digest.h
+# libtcsxtce, the packet runtime that the C and C++ programs link, which
+# cpp/Makefile builds from rust/tcsxtce-c.
+RT_LIB  := $(TOP)/cpp/build/libtcsxtce.a
+RT_LIBS := $(RT_LIB) -lm -lpthread -ldl
 TCS_XTCE := cd $(TOP)/python && \
             $(PYTHON) -m tcs_xtce ../examples/to-from/$(XML) \
            --source-name examples/to-from/$(XML)
@@ -53,18 +57,24 @@ rust: $(GEN)
 
 # The same source is built as C, against c/to_from.h, and as C++, against
 # cxx/to_from.h.  main.c includes <to_from.h> so that -Ic or -Icxx picks the
-# header.  Neither needs a library.
+# header.  Both link libtcsxtce.
 #
 # The build directory has no rule of its own, since "build" is the phony
 # target below; the recipes that write into it create it.
-$(BUILD)/to_from_c: c/main.c c/to_from.h $(PKT_H)
+$(BUILD)/to_from_c: c/main.c c/to_from.h $(PKT_H) $(RT_LIB)
 	@mkdir -p $(@D)
-	$(CC) -std=c11 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Ic $< -lm -o $@
+	$(CC) -std=c11 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Ic \
+		$< $(RT_LIBS) -o $@
 
-$(BUILD)/to_from_cxx: c/main.c cxx/to_from.h $(PKT_H)
+$(BUILD)/to_from_cxx: c/main.c cxx/to_from.h $(PKT_H) $(RT_LIB)
 	@mkdir -p $(@D)
 	$(CXX) -std=c++20 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Icxx -x c++ \
-		$< -o $@
+		$< -x none $(RT_LIBS) -o $@
+
+# Built, when missing, by cpp/Makefile; `make examples` at the top
+# rebuilds it first.
+$(RT_LIB):
+	$(MAKE) -C $(TOP)/cpp tcsxtce-lib
 
 .PHONY: c
 c: $(BUILD)/to_from_c $(BUILD)/to_from_cxx

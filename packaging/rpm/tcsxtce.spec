@@ -33,7 +33,7 @@ URL:		https://github.com/vomlehn/tcs-xtce
 %global tcs_maintainer David VomLehn <dvomlehn@gmail.com>
 Packager:	%{tcs_maintainer}
 # The Python package needs any Python 3.10 or later; the C and C++
-# headers need nothing.
+# library needs only the C library.
 Recommends:	python3 >= 3.10
 Suggests:	pkgconf
 # The runtime's files were tcs-xtce's before 0.7.1.
@@ -43,7 +43,7 @@ Conflicts:	tcs-xtce < 0.7.1
 Tcsxtce is what the packet code tcs-xtce generates from a mission's XTCE
 runs on, aboard a vehicle and in the mission operations center: the
 packet runtime and the digest two programs check each other's XTCE with,
-header-only for C and C++ and as a Python 3 package. tcsccsds's CCSDS time
+as a library and headers for C and C++ and as a Python 3 package. tcsccsds's CCSDS time
 codes for C, C++ and Python come with it.
 
 This package is operational code alone, under /opt/tcs; the compiler that
@@ -90,8 +90,10 @@ fi
 %dir /opt/tcs/lib/python3/site-packages
 %dir /opt/tcs/share
 %dir /opt/tcs/share/doc
+/opt/tcs/include/tcsxtce.h
 /opt/tcs/include/tcsxtce-*.h
-/opt/tcs/include/tcsxtce-*.hpp
+/opt/tcs/lib/libtcsxtce.a
+/opt/tcs/lib/libtcsxtce.so
 /opt/tcs/include/tcsccsds-time.h
 /opt/tcs/lib/pkgconfig/tcsxtce.pc
 /opt/tcs/lib/pkgconfig/tcsccsds.pc

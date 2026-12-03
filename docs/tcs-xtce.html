@@ -1314,7 +1314,9 @@ packet into whichever concrete container or command it matches;</li>
 use.</li>
 </ul>
 <p>The generated code uses a small runtime: <tt class="docutils literal"><span class="pre">tcsxtce::packet</span></tt> in Rust,
-<tt class="docutils literal"><span class="pre">tcsxtce-packet.h</span></tt> in C and C++, and <tt class="docutils literal">tcsxtce.packet</tt> in Python.</p>
+<tt class="docutils literal">libtcsxtce</tt> and its header <tt class="docutils literal">tcsxtce.h</tt> in C and C++, and
+<tt class="docutils literal">tcsxtce.packet</tt> in Python. <tt class="docutils literal">libtcsxtce</tt> is the Rust runtime, built
+for C by <tt class="docutils literal"><span class="pre">rust/tcsxtce-c</span></tt>.</p>
 </div>
 <div class="section" id="running-the-compiler">
 <h2><a class="toc-backref" href="#toc-entry-18">Running the compiler</a></h2>
@@ -1568,8 +1570,11 @@ is repacked.</p>
 <li><strong>Rust</strong>: add the file as a module (<tt class="docutils literal">mod demo;</tt>) in a crate that
 depends on <tt class="docutils literal">tcsxtce</tt>, the packet runtime.</li>
 <li><strong>C and C++</strong>: include the header with <tt class="docutils literal">cpp/include</tt> on the include
-path. The header and its runtime <tt class="docutils literal"><span class="pre">tcsxtce-packet.h</span></tt> are self-contained
-and need no library. In C, link with <tt class="docutils literal"><span class="pre">-lm</span></tt>.</li>
+path; it includes the runtime's header, <tt class="docutils literal">tcsxtce.h</tt>. Link with
+<tt class="docutils literal">libtcsxtce</tt> and <tt class="docutils literal"><span class="pre">-lm</span></tt>: <tt class="docutils literal"><span class="pre">-ltcsxtce</span> <span class="pre">-lm</span></tt>, adding <tt class="docutils literal"><span class="pre">-lpthread</span>
+<span class="pre">-ldl</span></tt> for the static library, as <tt class="docutils literal"><span class="pre">pkg-config</span> <span class="pre">--libs</span> <span class="pre">--static</span>
+tcsxtce</tt> gives. In this repository <tt class="docutils literal">make <span class="pre">-C</span> cpp <span class="pre">tcsxtce-lib</span></tt>
+builds <tt class="docutils literal">cpp/build/libtcsxtce.a</tt> and <tt class="docutils literal">libtcsxtce.so</tt>.</li>
 <li><strong>Python</strong>: import the module with the <tt class="docutils literal">tcsxtce</tt> package, the packet
 runtime, on the path: the <tt class="docutils literal">tcsxtce</tt> package installs it, and in this
 repository it is in <tt class="docutils literal">python/</tt>, with its extension module, the Rust
@@ -2061,7 +2066,7 @@ the sender added them. A packet whose last value takes the rest of the
 packet, and that has no packet length field, takes the rest of the
 batch, so it must come last.</p>
 <p>Rust has <tt class="docutils literal"><span class="pre">tcsxtce::packet::Batch</span></tt> and Python <tt class="docutils literal">tcsxtce.packet.Batch</tt>.
-In C/C++ (<tt class="docutils literal"><span class="pre">tcsxtce-packet.h</span></tt>) an <tt class="docutils literal">xtce_pk_batch</tt> is kept in a buffer the
+In C/C++ (<tt class="docutils literal">tcsxtce.h</tt>) an <tt class="docutils literal">xtce_pk_batch</tt> is kept in a buffer the
 caller gives; each packet type <tt class="docutils literal">T</tt> has <tt class="docutils literal">T_batch_add</tt> and
 <tt class="docutils literal">T_batch_next</tt>. The C/C++ functions return <tt class="docutils literal">0</tt> or an <tt class="docutils literal">XTCE_PK_*</tt>
 error code, filling in <tt class="docutils literal">err</tt>, the last argument, which may be <tt class="docutils literal">NULL</tt>.</p>
@@ -2267,7 +2272,7 @@ names.</li>
 <h2><a class="toc-backref" href="#toc-entry-28">Runtime reference</a></h2>
 <p>Generated code calls these, and they are also available for hand-written
 codecs. The names are the same in every language unless noted.</p>
-<p>In C/C++ (<tt class="docutils literal"><span class="pre">tcsxtce-packet.h</span></tt>) every name has the prefix <tt class="docutils literal">xtce_pk_</tt>,
+<p>In C/C++ (<tt class="docutils literal">tcsxtce.h</tt>) every name has the prefix <tt class="docutils literal">xtce_pk_</tt>,
 types are structs operated on by functions, and fallible functions
 return an error code and their result through a pointer. Examples:
 <tt class="docutils literal">xtce_pk_reader_init(data, len, err)</tt> and
@@ -2275,7 +2280,12 @@ return an error code and their result through a pointer. Examples:
 <tt class="docutils literal">xtce_pk_writer_init(buf, cap, err)</tt> and
 <tt class="docutils literal"><span class="pre">xtce_pk_write_uint(&amp;w,</span> bits, little_endian, value)</tt>.
 <tt class="docutils literal">xtce_pk_text</tt> accumulates canonical text into a fixed buffer, like
-<tt class="docutils literal">snprintf</tt>.</p>
+<tt class="docutils literal">snprintf</tt>. A function that takes a buffer and its size, such as
+<tt class="docutils literal"><span class="pre">xtce_pk_write_bytes(&amp;w,</span> data, n)</tt>, is a macro of the same name over the
+library's function, which takes the two as one <tt class="docutils literal">xtce_bytes_ref</tt> or
+<tt class="docutils literal">xtce_bytes_mut</tt>. Any function may be called from several threads at
+once on different objects; a reader, writer, error or other object that
+a function changes is used by one thread at a time.</p>
 <dl class="docutils">
 <dt><tt class="docutils literal">BitReader(data)</tt></dt>
 <dd><tt class="docutils literal">position()</tt>, <tt class="docutils literal">seek(start, offset, field)</tt>, <tt class="docutils literal">skip(offset, field)</tt>;
@@ -4898,21 +4908,18 @@ programs that ran Yamcs and space_packet_parser on them.</p>
 <h1><a class="toc-backref" href="#toc-entry-41">Integers of any size</a></h1>
 <p>Rust has integers of up to 128 bits, and C and C++ of up to 64. For
 wider ones, the Rust runtime uses the <a class="reference external" href="https://docs.rs/bnum">bnum</a>
-crate, and the C and C++ runtime its own header-only library that
-mirrors bnum, so that all of them hold and compute such integers alike.
+crate, and the C and C++ runtime the <tt class="docutils literal">xtce_bn_</tt> functions of
+<tt class="docutils literal">tcsxtce.h</tt>, which <tt class="docutils literal">libtcsxtce</tt> defines in Rust (<tt class="docutils literal"><span class="pre">tcsxtce::bn</span></tt>) to
+mirror bnum, so that all of them hold and compute such integers alike.
 Python's <tt class="docutils literal">int</tt> has no size limit; the Python runtime, which is the
 Rust one, takes integer fields of up to 8192 bits.</p>
-<p>The library is two headers in <tt class="docutils literal">cpp/include</tt>, which need only the
-standard library and allocate nothing:</p>
-<dl class="docutils">
-<dt><tt class="docutils literal"><span class="pre">tcsxtce-bnum.h</span></tt></dt>
-<dd><p class="first">C11 functions, which also compile as C++, on integers of <tt class="docutils literal">n</tt> bytes
-held least significant first, two's complement when signed. Each is
-named after the bnum method it mirrors (<tt class="docutils literal">xtce_bn_wrapping_add</tt> is
-bnum's <tt class="docutils literal">wrapping_add</tt>) and takes its integers as byte pointers with
-their size and signedness:</p>
+<p>The functions compile as C11 and as C++, allocate nothing, and work on
+integers of <tt class="docutils literal">n</tt> bytes held least significant first, two's complement
+when signed. Each is named after the bnum method it mirrors
+(<tt class="docutils literal">xtce_bn_wrapping_add</tt> is bnum's <tt class="docutils literal">wrapping_add</tt>) and takes its
+integers as byte pointers with their size and signedness:</p>
 <pre class="code c literal-block">
-<span class="comment preproc">#include</span><span class="whitespace"> </span><span class="comment preprocfile">&lt;tcsxtce-bnum.h&gt;</span><span class="comment preproc">
+<span class="comment preproc">#include</span><span class="whitespace"> </span><span class="comment preprocfile">&lt;tcsxtce.h&gt;</span><span class="comment preproc">
 </span><span class="whitespace">
 </span><span class="name">XTCE_BN_TYPEDEF</span><span class="punctuation">(</span><span class="name">u256</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="literal number integer">32</span><span class="punctuation">);</span><span class="whitespace">  </span><span class="comment multiline">/* typedef struct { uint8_t bytes[32]; } */</span><span class="whitespace">
 
@@ -4922,35 +4929,19 @@ their size and signedness:</p>
 </span><span class="keyword">if</span><span class="whitespace"> </span><span class="punctuation">(</span><span class="name">xtce_bn_overflowing_add</span><span class="punctuation">(</span><span class="name">sum</span><span class="punctuation">.</span><span class="name">bytes</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">a</span><span class="punctuation">.</span><span class="name">bytes</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">b</span><span class="punctuation">.</span><span class="name">bytes</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="literal number integer">32</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name builtin">false</span><span class="punctuation">))</span><span class="whitespace">
         </span><span class="comment multiline">/* it overflowed */</span><span class="punctuation">;</span>
 </pre>
-<p class="last">They cover construction, casts between sizes, byte order, comparison,
+<p>They cover construction, casts between sizes, byte order, comparison,
 bit operations, shifts and rotations, counting bits, and addition,
 subtraction, multiplication, division (truncating and Euclidean),
 remainders, negation and absolute values, each in bnum's wrapping,
-overflowing, checked and saturating forms, and parsing and formatting
-in any radix from 2 to 36. <tt class="docutils literal">overflowing_</tt> functions return whether
-the result overflowed, and <tt class="docutils literal">checked_</tt> ones whether it succeeded.
-Functions that need room to work take a <tt class="docutils literal">scratch</tt> buffer of <tt class="docutils literal">n</tt>
-bytes; the header says which may not be given the same integer twice.</p>
-</dd>
-<dt><tt class="docutils literal"><span class="pre">tcsxtce-bnum.hpp</span></tt></dt>
-<dd><p class="first">For C++20, <tt class="docutils literal"><span class="pre">xtce::bnum::Integer&lt;S,</span> N&gt;</tt>, like bnum's
-<tt class="docutils literal">Integer&lt;S, N&gt;</tt>: an integer of <tt class="docutils literal">N</tt> bytes, signed if <tt class="docutils literal">S</tt>, with
-<tt class="docutils literal">Uint&lt;N&gt;</tt> and <tt class="docutils literal">Int&lt;N&gt;</tt> for short. It has bnum's methods under the
-same names, <tt class="docutils literal">pow</tt>, <tt class="docutils literal">isqrt</tt> and the logarithms among them, and its
-operators wrap on overflow, as bnum's do in its <tt class="docutils literal">Wrap</tt> overflow
-mode. Where bnum panics (dividing by zero, or a <tt class="docutils literal">strict_</tt> method
-overflowing) it calls <tt class="docutils literal">XTCE_BNUM_PANIC</tt>, which aborts unless defined
-otherwise before the header is included.</p>
-<pre class="code cpp last literal-block">
-<span class="comment preproc">#include</span><span class="whitespace"> </span><span class="comment preprocfile">&lt;tcsxtce-bnum.hpp&gt;</span><span class="comment preproc">
-</span><span class="whitespace">
-</span><span class="keyword">using</span><span class="whitespace"> </span><span class="name">U256</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="name">xtce</span><span class="operator">::</span><span class="name">bnum</span><span class="operator">::</span><span class="name">Uint</span><span class="operator">&lt;</span><span class="literal number integer">32</span><span class="operator">&gt;</span><span class="punctuation">;</span><span class="whitespace">
-</span><span class="name">U256</span><span class="whitespace"> </span><span class="name">x</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="name">U256</span><span class="operator">::</span><span class="name">one</span><span class="punctuation">()</span><span class="whitespace"> </span><span class="operator">&lt;&lt;</span><span class="whitespace"> </span><span class="literal number integer">160</span><span class="punctuation">;</span><span class="whitespace">
-</span><span class="name">std</span><span class="operator">::</span><span class="name">optional</span><span class="operator">&lt;</span><span class="name">U256</span><span class="operator">&gt;</span><span class="whitespace"> </span><span class="name">y</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="name">x</span><span class="punctuation">.</span><span class="name">checked_mul</span><span class="punctuation">(</span><span class="name">x</span><span class="punctuation">);</span><span class="whitespace">  </span><span class="comment single">// none: 2^320 overflows
-</span><span class="name">std</span><span class="operator">::</span><span class="name">cout</span><span class="whitespace"> </span><span class="operator">&lt;&lt;</span><span class="whitespace"> </span><span class="name">x</span><span class="punctuation">.</span><span class="name">pow</span><span class="punctuation">(</span><span class="literal number integer">3</span><span class="punctuation">)</span><span class="whitespace"> </span><span class="operator">&lt;&lt;</span><span class="whitespace"> </span><span class="literal string">&quot;</span><span class="literal string escape">\n</span><span class="literal string">&quot;</span><span class="punctuation">;</span><span class="whitespace">               </span><span class="comment single">// 0: it wraps</span>
-</pre>
-</dd>
-</dl>
+overflowing, checked and saturating forms, and parsing and formatting in
+any radix from 2 to 36. <tt class="docutils literal">overflowing_</tt> functions return whether the
+result overflowed, and <tt class="docutils literal">checked_</tt> ones whether it succeeded. Functions
+that need room to work take a <tt class="docutils literal">scratch</tt> buffer of <tt class="docutils literal">n</tt> bytes; the
+header says which may not be given the same integer twice. Each is a
+macro over the library's function, which takes each integer as one
+<tt class="docutils literal">xtce_bytes_ref</tt> or <tt class="docutils literal">xtce_bytes_mut</tt>; the macro passes an operand that
+is the result itself as no bytes, so that the library never reads and
+writes the same integer through two arguments.</p>
 <p>Generated packets hold integers of more than 64 bits in these types (see
 &quot;Integer encoding&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): bnum's, past 128 bits, in
 Rust, and in C structs declared with <tt class="docutils literal">XTCE_BN_TYPEDEF</tt>, <tt class="docutils literal">demo_uint200</tt>
@@ -5590,9 +5581,8 @@ and the same results as each other for random values from
 <li><tt class="docutils literal">tests/ccsds_check.sh</tt>: tcsccsds's time codes give the known results
 and the same results in Rust, C, C++ and Python (see <a class="reference internal" href="#ccsds-time-codes-tcsccsds">CCSDS time codes
 (tcsccsds)</a>).</li>
-<li><tt class="docutils literal">tests/bnum_check.sh</tt>: the C functions of <tt class="docutils literal"><span class="pre">tcsxtce-bnum.h</span></tt> (built as
-C and as C++) and the C++ class of <tt class="docutils literal"><span class="pre">tcsxtce-bnum.hpp</span></tt> give the same
-results as the bnum crate for random cases from
+<li><tt class="docutils literal">tests/bnum_check.sh</tt>: the <tt class="docutils literal">xtce_bn_</tt> functions of <tt class="docutils literal">tcsxtce.h</tt>
+(built as C and as C++) give the same results as the bnum crate for random cases from
 <tt class="docutils literal">tests/bnum_cases.py</tt>: every operation they have, on signed and
 unsigned integers of 1 to 32 bytes, with each type's edge values.</li>
 </ul>

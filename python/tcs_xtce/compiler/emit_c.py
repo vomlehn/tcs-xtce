@@ -1448,7 +1448,7 @@ class CEmitter:
         for h in ("stdbool.h", "stddef.h", "stdint.h", "string.h"):
             self.line(f"#include <{h}>")
         self.line()
-        self.line('#include "tcsxtce-packet.h"')
+        self.line('#include "tcsxtce.h"')
         self.line()
         self.fp_contract(True)
         self.line()

@@ -1,0 +1,800 @@
+//! Writing packets: `xtce_pk_writer` and its functions, on
+//! [`tcsxtce::flat::FlatWriter`].
+
+use core::ffi::{c_int, c_uint};
+
+use safer_ffi::prelude::*;
+use tcsxtce::flat::{self, FlatWriter};
+use tcsxtce::packet::Result;
+
+use crate::checksum::{self, xtce_pk_checksum_spec};
+use crate::error::{xtce_pk_error, Name, FIELD};
+use crate::reader::NO_TRANSFORM;
+
+/// Writes big-endian bit fields into `cap` bytes at `buf`; `len` grows,
+/// zero filled, to cover the furthest bit written.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug)]
+pub struct xtce_pk_writer<'a> {
+    /// The buffer, and its size in bytes (C's `buf` and `cap`).
+    pub buf: c_slice::Mut<'a, u8>,
+    /// The bytes of the packet written so far.
+    pub len: usize,
+    /// The position, in bits from the start of the packet.
+    pub pos: usize,
+    /// Where the writer records errors, or NULL.
+    pub err: Option<&'a mut xtce_pk_error>,
+    /// Whether strings and binary data are written least significant bit
+    /// first.
+    pub lsb: bool,
+}
+
+/// A ToBinaryTransformAlgorithm that makes bytes of bytes: puts what it
+/// makes of the `n` bytes at `in` into the `cap` bytes at `out`, and
+/// returns how many bytes that is, or `XTCE_PK_NO_TRANSFORM` if it can't.
+pub type xtce_pk_binary_to_fn =
+    Option<extern "C" fn(*const u8, usize, *mut u8, usize) -> usize>;
+
+/// A ToBinaryTransformAlgorithm that encodes the time `s`, in seconds:
+/// puts its bytes into the `cap` bytes at `out` and returns how many it
+/// wrote, or `XTCE_PK_NO_TRANSFORM` if it can't.
+pub type xtce_pk_time_to_fn =
+    Option<extern "C" fn(f64, *mut u8, usize) -> usize>;
+
+/// Makes the Rust form of a C transform of bytes.
+///
+/// # Arguments
+///
+/// * `t` - The C transform, or NULL.
+///
+/// # Returns
+///
+/// A closure that calls it, or `None`.
+fn bytes_to(
+    t: xtce_pk_binary_to_fn,
+) -> Option<impl FnOnce(&[u8], &mut [u8]) -> flat::writer::Made> {
+    t.map(|t| {
+        move |data: &[u8], out: &mut [u8]| {
+            let m = t(data.as_ptr(), data.len(), out.as_mut_ptr(), out.len());
+            (m != NO_TRANSFORM).then_some(m)
+        }
+    })
+}
+
+impl<'a> xtce_pk_writer<'a> {
+    /// Runs a function of the Rust writer on this one, keeping where it
+    /// leaves the writer, and records its error.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`  - The C caller's name for the field.
+    /// * `op` - What to do with the Rust writer.
+    ///
+    /// # Returns
+    ///
+    /// What `op` gave.
+    ///
+    /// # Errors
+    ///
+    /// The code of the error `op` gave, which is recorded.
+    pub(crate) fn with<T>(
+        &mut self,
+        f: Name,
+        op: impl FnOnce(&mut FlatWriter<'_>) -> Result<T>,
+    ) -> core::result::Result<T, c_int> {
+        let mut w = FlatWriter {
+            buf: &mut self.buf[..],
+            len: self.len,
+            pos: self.pos,
+            lsb: self.lsb,
+        };
+        let got = op(&mut w);
+        let (len, pos) = (w.len, w.pos);
+        self.len = len;
+        self.pos = pos;
+        got.map_err(|e| crate::error::record(self.err.as_deref_mut(), &e, f))
+    }
+
+    /// Runs a function of the Rust writer that gives nothing back.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`  - The C caller's name for the field.
+    /// * `op` - What to do with the Rust writer.
+    ///
+    /// # Returns
+    ///
+    /// 0, or the error's code.
+    fn run(
+        &mut self,
+        f: Name,
+        op: impl FnOnce(&mut FlatWriter<'_>) -> Result<()>,
+    ) -> c_int {
+        self.with(f, op).err().unwrap_or(0)
+    }
+}
+
+/// Makes a writer into a buffer the caller owns, positioned at its first
+/// bit, with nothing written.
+///
+/// # Arguments
+///
+/// * `buf` - The buffer, which must outlive the writer.
+/// * `err` - Where the writer records errors, or NULL.
+///
+/// # Returns
+///
+/// The writer.
+#[ffi_export]
+pub fn xtce_pk_writer_init<'a>(
+    buf: c_slice::Mut<'a, u8>,
+    err: Option<&'a mut xtce_pk_error>,
+) -> xtce_pk_writer<'a> {
+    xtce_pk_writer {
+        buf,
+        len: 0,
+        pos: 0,
+        err,
+        lsb: false,
+    }
+}
+
+/// Moves to `offset` bits from `start`.
+///
+/// # Arguments
+///
+/// * `w`      - The writer.
+/// * `start`  - The bit position the offset is from.
+/// * `offset` - The offset in bits, which may be negative.
+/// * `f`      - The entry being located, for the error.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_BAD_POSITION`.
+#[ffi_export]
+pub fn xtce_pk_write_seek<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    start: usize,
+    offset: i64,
+    f: Name,
+) -> c_int {
+    w.run(f, |x| x.seek(start, offset, FIELD))
+}
+
+/// Moves `offset` bits from the position.
+///
+/// # Arguments
+///
+/// * `w`      - The writer.
+/// * `offset` - The offset in bits, which may be negative.
+/// * `f`      - The entry being located, for the error.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_BAD_POSITION`.
+#[ffi_export]
+pub fn xtce_pk_write_skip<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    offset: i64,
+    f: Name,
+) -> c_int {
+    w.run(f, |x| x.skip(offset, FIELD))
+}
+
+/// Moves to `offset` bits from `start`, but not back past the position.
+///
+/// # Arguments
+///
+/// * `w`      - The writer.
+/// * `start`  - The bit position the offset is from.
+/// * `offset` - The offset in bits, which may be negative.
+/// * `f`      - The entry being located, for the error.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_BAD_POSITION`.
+#[ffi_export]
+pub fn xtce_pk_write_seek_ahead<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    start: usize,
+    offset: i64,
+    f: Name,
+) -> c_int {
+    w.run(f, |x| x.seek_ahead(start, offset, FIELD))
+}
+
+/// Moves forward the fewest bits that put the end of the packet, `back`
+/// bits on, on a byte boundary.
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `back` - The bits from here to the packet's end.
+///
+/// # Returns
+///
+/// 0.
+#[ffi_export]
+pub fn xtce_pk_write_seek_tail<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    back: usize,
+) -> c_int {
+    w.run(None, |x| {
+        x.seek_tail(back);
+        Ok(())
+    })
+}
+
+/// Writes an unsigned big-endian field at the position.
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `bits` - The field's size in bits, 1 to 64.
+/// * `v`    - The value, in its low `bits` bits.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_bits<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    bits: c_uint,
+    v: u64,
+) -> c_int {
+    w.run(None, |x| x.bits(bits, v))
+}
+
+/// Writes a little-endian field as Yamcs lays one out.
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `bits` - The field's size in bits, 1 to 64.
+/// * `v`    - The value; only its low `bits` bits are written.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_yamcs<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    bits: c_uint,
+    v: u64,
+) -> c_int {
+    w.run(None, |x| x.yamcs(bits, v))
+}
+
+/// Writes a little-endian field as space_packet_parser would read it.
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `bits` - The field's size in bits, 1 to 64.
+/// * `v`    - The value.
+/// * `f`    - The field, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_OUT_OF_RANGE` or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_spp<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    bits: c_uint,
+    v: u64,
+    f: Name,
+) -> c_int {
+    w.run(f, |x| x.spp(bits, v, FIELD))
+}
+
+/// Writes the low `bits` bits of `v`, big endian, or little endian (whole
+/// bytes only) when `le`.
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `bits` - The bits of the field: past 64, `v` with zeros above it.
+/// * `le`   - Whether the field is little endian.
+/// * `v`    - The value.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_uint<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    bits: c_uint,
+    le: bool,
+    v: u64,
+) -> c_int {
+    w.run(None, |x| x.uint(bits, le, v))
+}
+
+/// Writes the low `bits` bits of a 128-bit value in any bit and byte
+/// order.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `bits`  - The field's size in bits, 1 to 128.
+/// * `lsb`   - Whether each group's first bit is its least significant.
+/// * `order` - `XTCE_PK_BIG`, `XTCE_PK_LITTLE` or `XTCE_PK_LIST`.
+/// * `list`  - For `XTCE_PK_LIST`, each group's significance in bytes.
+/// * `hi`    - The value's high 64 bits.
+/// * `lo`    - The value's low 64 bits.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_ordered<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    bits: c_uint,
+    lsb: bool,
+    order: c_int,
+    list: c_slice::Ref<'_, u8>,
+    hi: u64,
+    lo: u64,
+) -> c_int {
+    let order = flat::byte_order(order, list.as_slice());
+    let v = (u128::from(hi) << 64) | u128::from(lo);
+    w.run(None, |x| x.ordered(bits, lsb, order, v))
+}
+
+/// Gives bytes of the buffer to fill in directly, making the packet long
+/// enough, zero filled, to cover them.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `start` - The first byte's offset in the buffer.
+/// * `n`     - How many bytes.
+///
+/// # Returns
+///
+/// The bytes, or NULL, after failing with `XTCE_PK_NO_SPACE`, if they
+/// don't fit.
+#[ffi_export]
+pub fn xtce_pk_write_span<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    start: usize,
+    n: usize,
+) -> *mut u8 {
+    match w.with(None, |x| x.span(start, n).map(|_| ())) {
+        Ok(()) => w.buf[start..].as_mut_ptr(),
+        Err(_) => core::ptr::null_mut(),
+    }
+}
+
+/// Writes strings and binary data, and their size tags, least
+/// significant bit first when `lsb`.
+///
+/// # Arguments
+///
+/// * `w`   - The writer.
+/// * `lsb` - Whether to.
+#[ffi_export]
+pub fn xtce_pk_write_set_lsb<'a>(w: &'a mut xtce_pk_writer<'a>, lsb: bool) {
+    w.lsb = lsb;
+}
+
+/// Writes a string's size tag in the writer's bit order.
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `bits` - The tag's size in bits, 1 to 64.
+/// * `v`    - The tag's value.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_tag<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    bits: c_uint,
+    v: u64,
+) -> c_int {
+    w.run(None, |x| x.tag(bits, v))
+}
+
+/// Writes whole bytes, which need not be byte aligned, in the writer's bit
+/// order.
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `data` - The bytes.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_bytes<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    data: c_slice::Ref<'_, u8>,
+) -> c_int {
+    w.run(None, |x| x.bytes(data.as_slice()))
+}
+
+/// Replaces the bytes written from bit `start`, on a byte boundary, with
+/// what a transform makes of them.
+///
+/// # Arguments
+///
+/// * `w`       - The writer.
+/// * `start`   - The bit the bytes to transform start at.
+/// * `fn_`     - The transform, or NULL when the document gives only the
+///               other direction.
+/// * `has_raw` - Whether `raw` gives the encoded size.
+/// * `raw`     - How many bytes the transform must make when `has_raw`.
+/// * `cap`     - The most bytes the transform may make.
+/// * `f`       - The field, for the error.
+///
+/// # Returns
+///
+/// 0, or an `XTCE_PK_*` error code.
+#[ffi_export]
+pub fn xtce_pk_write_transform<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    start: usize,
+    fn_: xtce_pk_binary_to_fn,
+    has_raw: bool,
+    raw: usize,
+    cap: usize,
+    f: Name,
+) -> c_int {
+    let t = bytes_to(fn_);
+    w.run(f, |x| {
+        x.transform(start, t, has_raw.then_some(raw), cap, FIELD)
+    })
+}
+
+/// Writes an embedded CCSDS packet, with its packet length field set to
+/// its size.
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `data` - The embedded packet's bytes; its length field is ignored.
+/// * `max`  - The most bytes the embedded packet may have.
+/// * `f`    - The field holding the packet, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_TOO_LONG`, `XTCE_PK_BAD_SIZE` or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_embedded<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    data: c_slice::Ref<'_, u8>,
+    max: usize,
+    f: Name,
+) -> c_int {
+    w.run(f, |x| x.embedded(data.as_slice(), max, FIELD))
+}
+
+/// Writes what a transform makes of some bytes, on a byte boundary.
+///
+/// # Arguments
+///
+/// * `w`       - The writer.
+/// * `fn_`     - The transform, or NULL when the document gives only the
+///               other direction.
+/// * `data`    - The bytes to transform.
+/// * `has_raw` - Whether `raw` gives the encoded size.
+/// * `raw`     - How many bytes the transform must make when `has_raw`.
+/// * `cap`     - The most bytes the transform may make.
+/// * `f`       - The field, for the error.
+///
+/// # Returns
+///
+/// 0, or an `XTCE_PK_*` error code.
+#[ffi_export]
+pub fn xtce_pk_write_binary_to<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    fn_: xtce_pk_binary_to_fn,
+    data: c_slice::Ref<'_, u8>,
+    has_raw: bool,
+    raw: usize,
+    cap: usize,
+    f: Name,
+) -> c_int {
+    let t = bytes_to(fn_);
+    let data = data.as_slice();
+    w.run(f, |x| {
+        x.binary_to(t, data, has_raw.then_some(raw), cap, FIELD)
+    })
+}
+
+/// Writes what a transform makes of a time, on a byte boundary.
+///
+/// # Arguments
+///
+/// * `w`       - The writer.
+/// * `fn_`     - The transform, or NULL when the document gives only the
+///               other direction.
+/// * `s`       - The time, in seconds.
+/// * `has_raw` - Whether `raw` gives the encoded size.
+/// * `raw`     - How many bytes the transform must make when `has_raw`.
+/// * `cap`     - The most bytes the transform may make.
+/// * `f`       - The field, for the error.
+///
+/// # Returns
+///
+/// 0, or an `XTCE_PK_*` error code.
+#[ffi_export]
+pub fn xtce_pk_write_time_to<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    fn_: xtce_pk_time_to_fn,
+    s: f64,
+    has_raw: bool,
+    raw: usize,
+    cap: usize,
+    f: Name,
+) -> c_int {
+    let t = fn_.map(|t| {
+        move |s: f64, out: &mut [u8]| {
+            let m = t(s, out.as_mut_ptr(), out.len());
+            (m != NO_TRANSFORM).then_some(m)
+        }
+    });
+    w.run(f, |x| x.time_to(t, s, has_raw.then_some(raw), cap, FIELD))
+}
+
+/// Fills in a length field that measures an included container that ends
+/// here.  The position is kept.
+///
+/// # Arguments
+///
+/// * `w`      - The writer, at the end of the container.
+/// * `at`     - The bit the length field starts at.
+/// * `bits`   - The length field's size in bits.
+/// * `le`     - Whether the length field is little endian.
+/// * `adjust` - What to add to the bytes after the field.
+/// * `f`      - The length field, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_OUT_OF_RANGE` or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_patch_span<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    at: usize,
+    bits: c_uint,
+    le: bool,
+    adjust: i64,
+    f: Name,
+) -> c_int {
+    w.run(f, |x| x.patch_span(at, bits, le, adjust, FIELD))
+}
+
+/// Fills in a packet length field once the whole packet is written.  The
+/// position is kept.
+///
+/// # Arguments
+///
+/// * `w`      - The writer, the whole packet written.
+/// * `at`     - The bit the length field starts at.
+/// * `bits`   - The length field's size in bits.
+/// * `le`     - Whether the length field is little endian.
+/// * `adjust` - What to add to the bytes after the field; may be negative.
+/// * `f`      - The length field, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_OUT_OF_RANGE` or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_patch_length<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    at: usize,
+    bits: c_uint,
+    le: bool,
+    adjust: i64,
+    f: Name,
+) -> c_int {
+    w.run(f, |x| x.patch_length(at, bits, le, adjust, FIELD))
+}
+
+/// Writes zero bits, overwriting whatever a seek left there.
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `bits` - How many zero bits to write.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_zeros<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    bits: usize,
+) -> c_int {
+    w.run(None, |x| x.zeros(bits))
+}
+
+/// Gives the end of the packet written so far, in bits.
+///
+/// # Arguments
+///
+/// * `w` - The writer.
+///
+/// # Returns
+///
+/// The end.
+#[ffi_export]
+pub fn xtce_pk_write_packet_end<'a>(w: &'a xtce_pk_writer<'a>) -> usize {
+    w.len * 8
+}
+
+/// Fills in a checksum field: the low `bits` bits of the checksum of the
+/// bits from `start` to `end`.  The position is kept.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `spec`  - The algorithm and its parameters.
+/// * `start` - The first bit the checksum covers.
+/// * `end`   - The bit past the last it covers.
+/// * `at`    - The bit the checksum field starts at.
+/// * `bits`  - The checksum field's size in bits.
+/// * `le`    - Whether the checksum field is little endian.
+/// * `f`     - The checksum field, for the error.
+///
+/// # Returns
+///
+/// 0, or an error from `xtce_pk_checksum` or `xtce_pk_write_uint`.
+#[allow(clippy::too_many_arguments)]
+#[ffi_export]
+pub fn xtce_pk_patch_checksum<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    spec: &xtce_pk_checksum_spec,
+    start: usize,
+    end: usize,
+    at: usize,
+    bits: c_uint,
+    le: bool,
+    f: Name,
+) -> c_int {
+    let mut sum = 0;
+    let code = checksum::answer(
+        spec,
+        checksum::compute(spec, &w.buf[..], start, end),
+        f,
+        w.err.as_deref_mut(),
+        &mut sum,
+    );
+    if code != 0 {
+        return code;
+    }
+    w.run(f, |x| x.patch_checksum(|_| Ok(sum), at, bits, le))
+}
+
+/// Copies the bytes written from bit `start`, on a byte boundary, to the
+/// position.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `start` - Where they start, in bits.
+/// * `out`   - Where they go.
+/// * `n`     - Filled in with how many there are.
+/// * `f`     - The transformed data, for the error.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_TOO_LONG` if there are more than `out` holds.
+#[ffi_export]
+pub fn xtce_pk_write_copy_out<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    start: usize,
+    out: c_slice::Mut<'_, u8>,
+    n: &mut usize,
+    f: Name,
+) -> c_int {
+    let out = out.as_slice();
+    match w.with(f, |x| x.copy_out(start, out, FIELD)) {
+        Ok(m) => {
+            *n = m;
+            0
+        }
+        Err(code) => code,
+    }
+}
+
+/// Fills in a checksum field in transformed data with the checksum of
+/// bits after that data.  The position is kept.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `spec`  - The algorithm and its parameters.
+/// * `start` - The first bit the checksum covers.
+/// * `end`   - The bit past the last it covers.
+/// * `plain` - The data's bytes before the transform.
+/// * `at`    - The checksum field's position in `plain`, in bits.
+/// * `bits`  - The checksum field's size in bits.
+/// * `le`    - Whether the checksum field is little endian.
+/// * `t`     - Where the transformed data is, in bits.
+/// * `fn_`   - The transform, or NULL.
+/// * `raw`   - The data's size on the wire, in bytes.
+/// * `cap`   - The most bytes the transform may make.
+/// * `f`     - The checksum field, for the error.
+///
+/// # Returns
+///
+/// 0, or an `XTCE_PK_*` error code.
+#[allow(clippy::too_many_arguments)]
+#[ffi_export]
+pub fn xtce_pk_patch_transformed_checksum<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    spec: &xtce_pk_checksum_spec,
+    start: usize,
+    end: usize,
+    plain: c_slice::Ref<'_, u8>,
+    at: usize,
+    bits: c_uint,
+    le: bool,
+    t: usize,
+    fn_: xtce_pk_binary_to_fn,
+    raw: usize,
+    cap: usize,
+    f: Name,
+) -> c_int {
+    let mut sum = 0;
+    let code = checksum::answer(
+        spec,
+        checksum::compute(spec, &w.buf[..], start, end),
+        f,
+        w.err.as_deref_mut(),
+        &mut sum,
+    );
+    if code != 0 {
+        return code;
+    }
+    let tf = bytes_to(fn_);
+    let plain = plain.as_slice();
+    w.run(f, |x| {
+        x.patch_transformed_checksum(
+            |_| Ok(sum),
+            plain,
+            at,
+            bits,
+            le,
+            t,
+            tf,
+            raw,
+            cap,
+            FIELD,
+        )
+    })
+}
+
+/// Writes the low bits of a wide integer in the order `xtce_pk_read_wide`
+/// reads.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `bits`  - The field's size in bits.
+/// * `lsb`   - Whether each group's first bit is its least significant.
+/// * `order` - `XTCE_PK_BIG`, `XTCE_PK_LITTLE` or `XTCE_PK_LIST`.
+/// * `list`  - For `XTCE_PK_LIST`, each group's significance in bytes.
+/// * `v`     - The integer, least significant byte first.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_wide<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    bits: c_uint,
+    lsb: bool,
+    order: c_int,
+    list: c_slice::Ref<'_, u8>,
+    v: c_slice::Ref<'_, u8>,
+) -> c_int {
+    let order = flat::byte_order(order, list.as_slice());
+    w.run(None, |x| x.wide(bits, lsb, order, v.as_slice()))
+}

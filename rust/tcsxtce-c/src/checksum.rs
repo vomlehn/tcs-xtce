@@ -1,0 +1,239 @@
+//! Error detection: `xtce_pk_checksum_spec` and the checksums, on
+//! [`tcsxtce::packet::checksum`].
+
+use core::ffi::{c_int, c_uint};
+
+use safer_ffi::prelude::*;
+use tcsxtce::flat;
+use tcsxtce::packet::{self, Checksum, PacketError, Result};
+
+use crate::error::{give, xtce_pk_error, Name, FIELD, XTCE_PK_NO_ALGORITHM};
+
+/// A CRC, `XTCE_PK_CRC`.
+pub const XTCE_PK_CRC: c_int = 0;
+/// Bytes summed, modulo 2^bits.
+pub const XTCE_PK_SUM: c_int = 1;
+/// The BSD sum checksum.
+pub const XTCE_PK_UNIX_SUM: c_int = 2;
+/// Fletcher's checksum of `bits` bits.
+pub const XTCE_PK_FLETCHER: c_int = 3;
+/// Adler-32.
+pub const XTCE_PK_ADLER32: c_int = 4;
+/// Luhn's check digit of decimal digits, one per 4 bits.
+pub const XTCE_PK_LUHN: c_int = 5;
+/// Verhoeff's check digit.
+pub const XTCE_PK_VERHOEFF: c_int = 6;
+/// Damm's check digit.
+pub const XTCE_PK_DAMM: c_int = 7;
+/// The exclusive or of `bits`-bit words.
+pub const XTCE_PK_XOR: c_int = 8;
+/// The parity bit.
+pub const XTCE_PK_PARITY: c_int = 9;
+/// The application's function `custom`.
+pub const XTCE_PK_CUSTOM: c_int = 10;
+
+/// A custom checksum: the value of the bits from `start` to `end` of the
+/// packet at `data`.
+pub type xtce_pk_checksum_fn =
+    Option<extern "C" fn(*const u8, usize, usize) -> u64>;
+
+/// An XTCE ErrorDetectCorrect algorithm and its parameters.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_pk_checksum_spec {
+    /// The algorithm, an `XTCE_PK_*` kind.
+    pub kind: c_int,
+    /// The CRC's width, or the bits of a sum, Fletcher or XOR.
+    pub bits: c_uint,
+    /// The CRC's polynomial.
+    pub poly: u64,
+    /// The CRC's initial value.
+    pub init: u64,
+    /// What the CRC's remainder is XORed with.
+    pub final_xor: u64,
+    /// Whether the CRC reflects each byte of data.
+    pub reflect_data: bool,
+    /// Whether the CRC reflects its remainder.
+    pub reflect_remainder: bool,
+    /// Whether the parity is odd.
+    pub odd: bool,
+    /// The application's function, for `XTCE_PK_CUSTOM`.
+    pub custom: xtce_pk_checksum_fn,
+}
+
+/// Gives the Rust runtime's algorithm that a C spec gives, other than a
+/// custom one.
+///
+/// # Arguments
+///
+/// * `s` - The spec.
+///
+/// # Returns
+///
+/// The algorithm, or `None` for a custom one or a kind no runtime has.
+fn algorithm(s: &xtce_pk_checksum_spec) -> Option<Checksum> {
+    Some(match s.kind {
+        XTCE_PK_CRC => Checksum::Crc {
+            width: s.bits,
+            poly: s.poly,
+            init: s.init,
+            final_xor: s.final_xor,
+            reflect_data: s.reflect_data,
+            reflect_remainder: s.reflect_remainder,
+        },
+        XTCE_PK_SUM => Checksum::Sum(s.bits),
+        XTCE_PK_UNIX_SUM => Checksum::UnixSum,
+        XTCE_PK_FLETCHER => Checksum::Fletcher(s.bits),
+        XTCE_PK_ADLER32 => Checksum::Adler32,
+        XTCE_PK_LUHN => Checksum::Luhn,
+        XTCE_PK_VERHOEFF => Checksum::Verhoeff,
+        XTCE_PK_DAMM => Checksum::Damm,
+        XTCE_PK_XOR => Checksum::Xor(s.bits),
+        XTCE_PK_PARITY => Checksum::Parity(s.odd),
+        _ => return None,
+    })
+}
+
+/// Computes the checksum a C spec gives over bits of a packet.  A kind no
+/// runtime has fails as a custom checksum with no function does.
+///
+/// # Arguments
+///
+/// * `s`     - The spec.
+/// * `data`  - The packet.
+/// * `start` - The first bit the checksum covers.
+/// * `end`   - The bit past the last it covers.
+///
+/// # Returns
+///
+/// The checksum.
+///
+/// # Errors
+///
+/// `InvalidValue` for a Luhn, Verhoeff or Damm digit that isn't decimal,
+/// and `NoAlgorithm` for a custom checksum with no function or a kind no
+/// runtime has.
+pub fn compute(
+    s: &xtce_pk_checksum_spec,
+    data: &[u8],
+    start: usize,
+    end: usize,
+) -> Result<u64> {
+    match (algorithm(s), s.custom) {
+        (Some(a), _) => packet::checksum(&a, data, start, end, FIELD),
+        (None, Some(f)) if s.kind == XTCE_PK_CUSTOM => {
+            Ok(flat::custom_checksum(
+                |d: &[u8], a, b| f(d.as_ptr(), a, b),
+                data,
+                start,
+                end,
+            ))
+        }
+        _ => Err(PacketError::NoAlgorithm { name: FIELD }),
+    }
+}
+
+/// Gives C the checksum a C spec gives, recording the error: a kind no
+/// runtime has names itself as the error's detail.
+///
+/// # Arguments
+///
+/// * `s`   - The spec.
+/// * `got` - What [`compute`] gave.
+/// * `f`   - The checksum field, for the error.
+/// * `err` - The error to fill in, or `None`.
+/// * `out` - Filled in with the checksum.
+///
+/// # Returns
+///
+/// 0, or the error's code.
+pub fn answer(
+    s: &xtce_pk_checksum_spec,
+    got: Result<u64>,
+    f: Name,
+    mut err: Option<&mut xtce_pk_error>,
+    out: &mut u64,
+) -> c_int {
+    let code = give(err.as_deref_mut(), got, f, out);
+    let known = algorithm(s).is_some() || s.kind == XTCE_PK_CUSTOM;
+    if code == XTCE_PK_NO_ALGORITHM && !known {
+        if let Some(e) = err {
+            // Not from the generator, which writes only the kinds above: a
+            // spec built or damaged by hand.
+            e.detail = Some(c!("unknown checksum kind"));
+        }
+    }
+    code
+}
+
+/// Gets a word of data for a checksum, stopping at bit `end` and padding
+/// with zero bits.
+///
+/// # Arguments
+///
+/// * `data`  - The packet.
+/// * `q`     - The bit the word starts at.
+/// * `end`   - The bit past the last the checksum covers.
+/// * `width` - The word's size in bits, 1 to 64.
+/// * `n`     - Filled in with the number of data bits in the word.
+///
+/// # Returns
+///
+/// The word, its first bit most significant.
+#[ffi_export]
+pub fn xtce_pk_word_at(
+    data: c_slice::Ref<'_, u8>,
+    q: usize,
+    end: usize,
+    width: c_uint,
+    n: &mut c_uint,
+) -> u64 {
+    let (w, got) = flat::word_at(data.as_slice(), q, end, width);
+    *n = got;
+    w
+}
+
+/// Reverses the order of the low bits of a value, as reflected CRCs need.
+///
+/// # Arguments
+///
+/// * `v`    - The value.
+/// * `bits` - How many of its low bits to reverse, up to 64.
+///
+/// # Returns
+///
+/// Those bits in reverse order; higher bits of `v` are dropped.
+#[ffi_export]
+pub fn xtce_pk_reflect(v: u64, bits: c_uint) -> u64 {
+    flat::reflect(v, bits)
+}
+
+/// Computes an XTCE ErrorDetectCorrect algorithm over bits of a packet.
+///
+/// # Arguments
+///
+/// * `s`     - The algorithm and its parameters.
+/// * `data`  - The packet, at least to bit `end`.
+/// * `start` - The first bit the checksum covers.
+/// * `end`   - The bit past the last it covers; before `start`, none.
+/// * `f`     - The checksum field, for the error.
+/// * `err`   - The error to fill in, or NULL.
+/// * `out`   - Filled in with the checksum.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_INVALID_VALUE` or `XTCE_PK_NO_ALGORITHM`.
+#[ffi_export]
+pub fn xtce_pk_checksum(
+    s: &xtce_pk_checksum_spec,
+    data: c_slice::Ref<'_, u8>,
+    start: usize,
+    end: usize,
+    f: Name,
+    err: Option<&mut xtce_pk_error>,
+    out: &mut u64,
+) -> c_int {
+    let got = compute(s, data.as_slice(), start, end);
+    answer(s, got, f, err, out)
+}
