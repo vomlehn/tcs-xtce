@@ -69,12 +69,12 @@ runtime computes it the same way:
    * - Language
      - Function
    * - Rust
-     - ``tcsxtce::digest::digest_file_bytes(path)``, giving ``[u8; 16]``
+     - ``tcsxtce_parse::digest::digest_file_bytes(path)``, giving ``[u8; 16]``
    * - C, C++
      - ``xtce_digest_file_bytes(path, out, &err)``, from the header
        ``tcsxtce-digest.h``, which needs no library
    * - Python
-     - ``tcsxtce.digest.digest_file_bytes(path)``, giving ``bytes``
+     - ``tcsxtce_parse.digest.digest_file_bytes(path)``, giving ``bytes``
 
 ``xtce-digest housekeeping.xtce`` prints the same digest in hex. Each program reads
 ``housekeeping.xtce`` from the current directory, so run it from this one.
@@ -324,7 +324,7 @@ Python
 ~~~~~~
 
 `python/main.py <python/main.py>`__ needs Python 3.10 or later and the
-``tcs_xtce`` package in ``../../python``:
+``tcsxtce`` and ``tcsxtce_parse`` packages in ``../../python``:
 
 .. code-block:: sh
 

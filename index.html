@@ -380,18 +380,18 @@ the header of the C/C++ packet runtime (<code>tcsxtce.h</code>), which
 </tr>
 <tr>
 <td><code>python/</code></td>
-<td>Two Python distributions (3.10+; <code>tcsxtce</code> is the Rust
-packet runtime through its extension module
-<code>tcsxtce._native</code>, from <code>rust/tcsxtce-python</code>, and
-<code>tcs-xtce</code> reads and writes XML through the Rust crate with
-its extension module <code>tcs_xtce._native</code>, from
-<code>rust/tcs-xtce-python</code>), each with a
-<code>README-pypi.md</code> for its PyPI page: <code>tcsxtce</code>, the
-packet runtime that generated Python uses
-(<code>python/pyproject.toml</code>), and <code>tcs-xtce</code> (the
-root <code>pyproject.toml</code>), whose <code>tcs_xtce</code> package
-is the XML binding, with <code>tcs_xtce.binding</code> (generates the
-XML binding from the XSD)</td>
+<td>Two Python distributions (3.10+), each only a bridge to a Rust crate
+through its extension module, with a <code>README-pypi.md</code> for its
+PyPI page: <code>tcsxtce</code>, the packet runtime that generated
+Python uses (<code>python/pyproject.toml</code>; the
+<code>tcsxtce</code> crate, through <code>tcsxtce._native</code>, from
+<code>rust/tcsxtce-python</code>), and <code>tcsxtce-parse</code> (the
+root <code>pyproject.toml</code>; the <code>tcsxtce-parse</code> crate,
+through <code>tcsxtce_parse._native</code>, from
+<code>rust/tcsxtce-parse-python</code>), whose
+<code>tcsxtce_parse</code> package reads XTCE into a tree or with typed
+callbacks, writes it, runs the run-time codec and computes the digest;
+and <code>tcs_xtce.binding</code>, the binding’s Python generator</td>
 </tr>
 <tr>
 <td><code>tests/</code></td>
@@ -507,21 +507,21 @@ headers in <code>include/</code>, <code>libtcs-xtce.so</code> and
 <code>libtcsxtce.so</code> and <code>libtcsxtce.a</code> with
 <code>tcsxtce.pc</code> (and <code>tcsccsds.pc</code>, for the
 header-only time codes) in <code>lib/</code>, and the Python packages
-<code>tcs_xtce</code> and <code>tcsccsds</code> in
-<code>lib/python3/site-packages/</code>.</p>
+<code>tcsxtce</code>, <code>tcsxtce_parse</code> and
+<code>tcsccsds</code> in <code>lib/python3/site-packages/</code>.</p>
 <p><strong>Packages.</strong> <code>make deb</code> and
 <code>make rpm</code> (or <code>make packages</code>, both) build two
 packages, version <code>&lt;version&gt;-1</code>, into
 <code>build/packages/</code>, since a package with operational code
 holds nothing else: <code>tcsxtce</code>, the operational code –
 <code>libtcsxtce</code> and the <code>tcsxtce</code> headers, the
-<code>tcsxtce</code> Python package and tcsccsds’s time codes, with
-<code>tcsxtce.pc</code> and <code>tcsccsds.pc</code> – and
-<code>tcs-xtce</code>, the software tools – the commands,
-<code>libtcs-xtce</code> with its headers and <code>tcs-xtce.pc</code>,
-the <code>tcs_xtce</code> Python package – with the documents and
-examples. <code>tcs-xtce</code> requires the <code>tcsxtce</code> built
-with it, and <code>python3</code> 3.10 or later. The packages also put
+<code>tcsxtce</code> and <code>tcsxtce_parse</code> Python packages and
+tcsccsds’s time codes, with <code>tcsxtce.pc</code> and
+<code>tcsccsds.pc</code> – and <code>tcs-xtce</code>, the software tools
+– the commands, <code>libtcs-xtce</code> with its headers and
+<code>tcs-xtce.pc</code> – with the documents and examples.
+<code>tcs-xtce</code> requires the <code>tcsxtce</code> built with it,
+and <code>python3</code> 3.10 or later. The packages also put
 <code>/opt/tcs/bin</code> on <code>PATH</code> and
 <code>/opt/tcs/lib/pkgconfig</code> on <code>PKG_CONFIG_PATH</code> for
 login shells, tell the loader about <code>/opt/tcs/lib</code>, and put
@@ -618,7 +618,7 @@ each override says why it is intended, in
 <code>packaging/deb/tcs-xtce/lintian-overrides</code> and
 <code>packaging/rpm/rpmlint.toml</code>.</p>
 <p><strong>Python.</strong> Three distributions, all libraries, which
-install no commands: <code>tcs-xtce</code>, the XML binding;
+install no commands: <code>tcsxtce-parse</code>, which reads XTCE;
 <code>tcsxtce</code>, the packet runtime it depends on; and
 <code>tcsccsds</code>. The parser is not among them: the
 <code>tcs-xtce</code> command is Rust, from the packages above or the
@@ -626,10 +626,10 @@ crate. <code>make python-dist</code> builds each as a wheel and an sdist
 in <code>dist/</code>, checks them with twine and tries them, and
 <code>make python-versions</code> tries them on each Python from 3.10 to
 3.14, in containers.
-<code>pip install --find-links dist dist/tcs_xtce-*.whl</code> installs
-the XML binding and the runtime; <code>pip install ./python</code> and
-<code>pip install .</code>, in that order, install them from the
-repository. None is on PyPI yet.</p>
+<code>pip install --find-links dist dist/tcsxtce_parse-*.whl</code>
+installs the library that reads XTCE and the runtime;
+<code>pip install ./python</code> and <code>pip install .</code>, in
+that order, install them from the repository. None is on PyPI yet.</p>
 <p><strong>Rust.</strong> <code>cargo add tcs-xtce</code> (and
 <code>cargo add tcsccsds</code>); the crates come from crates.io and
 nothing here installs them. <code>cargo install tcs-xtce</code> installs
@@ -750,10 +750,10 @@ unions</td>
 <code>IntegerParameterType</code>, …), and field names are the
 snake_case form of the XML names.</p>
 <h2 id="managed-buffers">Managed buffers</h2>
-<p>Each library has a buffer type (<code>tcs_xtce::Buffer</code> in
+<p>Each library has a buffer type (<code>tcsxtce_parse::Buffer</code> in
 Rust, <code>xtce::Buffer</code> in C++,
-<code>tcs_xtce.ManagedBuffer</code> in Python) that is preallocated (64
-KiB by default) and keeps its allocation between uses. A
+<code>tcsxtce_parse.ManagedBuffer</code> in Python) that is preallocated
+(64 KiB by default) and keeps its allocation between uses. A
 <code>Document</code> owns one input buffer and one output buffer
 alongside the root <code>SpaceSystemType</code>:</p>
 <ul>
@@ -769,7 +769,7 @@ destroyed or garbage-collected (Python also has <code>close()</code> and
 <h1 id="usage">Usage</h1>
 <p>Rust:</p>
 <div class="sourceCode" id="cb5"><pre
-class="sourceCode rust"><code class="sourceCode rust"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">use</span> <span class="pp">tcs_xtce::</span><span class="op">{</span>Document<span class="op">,</span> SpaceSystemType<span class="op">};</span></span>
+class="sourceCode rust"><code class="sourceCode rust"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">use</span> <span class="pp">tcsxtce_parse::</span><span class="op">{</span>Document<span class="op">,</span> SpaceSystemType<span class="op">};</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> <span class="kw">mut</span> doc <span class="op">=</span> <span class="pp">Document::</span>from_bytes(<span class="op">&amp;</span><span class="pp">std::fs::</span>read(<span class="st">&quot;sat.xtce&quot;</span>)<span class="op">?</span>)<span class="op">?;</span></span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="pp">println!</span>(<span class="st">&quot;{}&quot;</span><span class="op">,</span> doc<span class="op">.</span>root<span class="op">.</span>name)<span class="op">;</span></span>
@@ -794,16 +794,30 @@ class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb6-1"><a href="#c
 <span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>xtce_document_free<span class="op">(</span>doc<span class="op">);</span></span></code></pre></div>
 <p>Python:</p>
 <div class="sourceCode" id="cb8"><pre
-class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tcs_xtce</span>
+class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tcsxtce_parse</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>doc <span class="op">=</span> tcs_xtce.Document.from_file(<span class="st">&quot;sat.xtce&quot;</span>)</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>doc <span class="op">=</span> tcsxtce_parse.Document.from_file(<span class="st">&quot;sat.xtce&quot;</span>)</span>
 <span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>doc.root.short_description <span class="op">=</span> <span class="st">&quot;updated&quot;</span></span>
 <span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> doc.serialize() <span class="im">as</span> view:             <span class="co"># memoryview of the managed buffer</span></span>
 <span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>    sys.stdout.<span class="bu">buffer</span>.write(view)</span></code></pre></div>
+<p>Python, with typed callbacks, as Rust’s
+<code>tcsxtce_parse::handler::Observer</code> reads: a handler’s method
+for an element type, named for the type in snake case, is called with
+each element of the type as it is made, and a method it lacks is a type
+it ignores:</p>
+<div class="sourceCode" id="cb9"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tcsxtce_parse.handler <span class="im">import</span> parse_file</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Parameters:</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> parameter_type(<span class="va">self</span>, p):</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(p.name, p.parameter_type_ref)</span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>root <span class="op">=</span> parse_file(<span class="st">&quot;sat.xtce&quot;</span>, Parameters())   <span class="co"># and the tree, too</span></span></code></pre></div>
 <h1 id="packet-codecs">Packet codecs</h1>
-<div class="sourceCode" id="cb9"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.rs <span class="at">--lang</span> rust</span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.h  <span class="at">--lang</span> c        <span class="co"># or --lang c++: same file</span></span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.py <span class="at">--lang</span> python</span></code></pre></div>
+<div class="sourceCode" id="cb10"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.rs <span class="at">--lang</span> rust</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.h  <span class="at">--lang</span> c        <span class="co"># or --lang c++: same file</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.py <span class="at">--lang</span> python</span></code></pre></div>
 <p><code>tcs-xtce</code>, the parser, is a Rust program: the packages
 install it (see <a href="#installing">Installing</a>), as does
 <code>cargo install tcs-xtce</code>, and in a checkout <code>make</code>
@@ -826,13 +840,13 @@ restriction criteria or argument assignments (such as an APID or opcode)
 are written automatically and are not fields. Packets are encoded into
 managed buffers. A <code>Codec</code> owns an input buffer and an output
 buffer, preallocated to the largest packet size.</p>
-<div class="sourceCode" id="cb10"><pre
-class="sourceCode rust"><code class="sourceCode rust"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> <span class="kw">mut</span> codec <span class="op">=</span> <span class="pp">Codec::for_packet::</span><span class="op">&lt;</span><span class="pp">demo::</span>CCSDSPacketKind<span class="op">&gt;</span>()<span class="op">;</span></span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>codec<span class="op">.</span>load(<span class="op">&amp;</span>frame)<span class="op">;</span></span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="kw">let</span> <span class="pp">demo::CCSDSPacketKind::</span>Housekeeping(hk) <span class="op">=</span> codec<span class="op">.</span><span class="pp">decode::</span><span class="op">&lt;</span><span class="pp">demo::</span>CCSDSPacketKind<span class="op">&gt;</span>()<span class="op">?</span> <span class="op">{</span></span>
-<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>    <span class="pp">println!</span>(<span class="st">&quot;{} degC&quot;</span><span class="op">,</span> hk<span class="op">.</span>temperature)<span class="op">;</span></span>
-<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> wire <span class="op">=</span> codec<span class="op">.</span>encode(<span class="op">&amp;</span><span class="pp">demo::</span>SetMode <span class="op">{</span> mode<span class="op">:</span> <span class="pp">demo::ModeArgType::</span>SCIENCE<span class="op">,</span> <span class="op">..</span><span class="bu">Default</span><span class="pp">::</span><span class="kw">default</span>() <span class="op">}</span>)<span class="op">?;</span></span></code></pre></div>
+<div class="sourceCode" id="cb11"><pre
+class="sourceCode rust"><code class="sourceCode rust"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> <span class="kw">mut</span> codec <span class="op">=</span> <span class="pp">Codec::for_packet::</span><span class="op">&lt;</span><span class="pp">demo::</span>CCSDSPacketKind<span class="op">&gt;</span>()<span class="op">;</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>codec<span class="op">.</span>load(<span class="op">&amp;</span>frame)<span class="op">;</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="kw">let</span> <span class="pp">demo::CCSDSPacketKind::</span>Housekeeping(hk) <span class="op">=</span> codec<span class="op">.</span><span class="pp">decode::</span><span class="op">&lt;</span><span class="pp">demo::</span>CCSDSPacketKind<span class="op">&gt;</span>()<span class="op">?</span> <span class="op">{</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    <span class="pp">println!</span>(<span class="st">&quot;{} degC&quot;</span><span class="op">,</span> hk<span class="op">.</span>temperature)<span class="op">;</span></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> wire <span class="op">=</span> codec<span class="op">.</span>encode(<span class="op">&amp;</span><span class="pp">demo::</span>SetMode <span class="op">{</span> mode<span class="op">:</span> <span class="pp">demo::ModeArgType::</span>SCIENCE<span class="op">,</span> <span class="op">..</span><span class="bu">Default</span><span class="pp">::</span><span class="kw">default</span>() <span class="op">}</span>)<span class="op">?;</span></span></code></pre></div>
 <p>Supported features:</p>
 <ul>
 <li>every XTCE data type: integers (any size, every signed encoding and
@@ -923,7 +937,7 @@ runtime the generated codecs and the tcs-xtce crate use.</li>
 <li>The package pages, as crates.io and PyPI show them: <a
 href="https://vomlehn.github.io/tcs-xtce/ccsds/index.html">tcsccsds</a>
 (crate), <a
-href="https://vomlehn.github.io/tcs-xtce/README-pypi.html">tcs-xtce</a>,
+href="https://vomlehn.github.io/tcs-xtce/README-pypi.html">tcsxtce-parse</a>,
 <a
 href="https://vomlehn.github.io/tcs-xtce/python/README-pypi.html">tcsxtce</a>
 and <a
@@ -938,6 +952,44 @@ and a vehicle’s devices; tcs-xtce is one of the TCS projects around
 it.</li>
 </ul>
 <h1 id="incompatible-changes">Incompatible changes</h1>
+<p><strong>0.8.0: the Python distribution tcs-xtce is
+tcsxtce-parse.</strong> It reads XTCE for programs that run aboard and
+in the operations center, and is only a bridge to the Rust crate
+<code>tcsxtce-parse</code>, so it takes that crate’s operational name:
+the distribution <code>tcs-xtce</code> is now
+<code>tcsxtce-parse</code>, its package <code>tcs_xtce</code> is
+<code>tcsxtce_parse</code>, and the packages install it with
+<code>tcsxtce</code>, in the <code>tcsxtce</code> package. The digest,
+which was Python’s own in <code>tcsxtce.digest</code>, is the Rust one,
+through <code>tcsxtce_parse.digest</code>, with the same functions and
+<code>checked_digest</code> besides. Reading with typed callbacks is
+new: <code>tcsxtce_parse.handler</code>.</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Was</th>
+<th>Now</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pip install tcs-xtce</code></td>
+<td><code>pip install tcsxtce-parse</code></td>
+</tr>
+<tr>
+<td><code>tcs_xtce</code>, <code>tcs_xtce.dynxtce</code></td>
+<td><code>tcsxtce_parse</code>, <code>tcsxtce_parse.dynxtce</code></td>
+</tr>
+<tr>
+<td><code>tcsxtce.digest</code></td>
+<td><code>tcsxtce_parse.digest</code></td>
+</tr>
+</tbody>
+</table>
 <p><strong>0.8.0: the C and C++ packet runtime is a library,
 <code>libtcsxtce</code>.</strong> The header-only
 <code>tcsxtce-packet.h</code> and <code>tcsxtce-bnum.h</code> are

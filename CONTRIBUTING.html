@@ -354,15 +354,15 @@ prefix</strong>, <code>tcs-xtce-</code> (the library),
 (the time codes), and live straight in <code>cpp/include/</code> or
 <code>ccsds/include/</code>, as they are installed straight in
 <code>/opt/tcs/include</code>.</p>
-<p><strong>The digest is the same in every runtime.</strong>
-<code>python/tcsxtce/digest.py</code>,
-<code>rust/tcsxtce/src/digest.rs</code> and
+<p><strong>The digest is the same in every language.</strong>
+<code>rust/tcsxtce-parse/src/digest.rs</code>, which Python uses through
+<code>tcsxtce_parse.digest</code>, and
 <code>cpp/include/tcsxtce-digest.h</code> compute the same XTCE digest,
 and <code>tests/digest_check.sh</code> (part of <code>make test</code>)
-checks that they agree with each other and with
+checks that Rust, C, C++ and Python agree with each other and with
 <code>tests/digest/expected.txt</code>. A change to what the digest
-covers, including the <code>UNORDERED</code> list, goes into all three,
-with the expected digests updated.</p>
+covers, including the <code>UNORDERED</code> list, goes into both, with
+the expected digests updated.</p>
 <p><strong>Don’t edit generated files.</strong> Files that start with
 <code>@generated</code> are rewritten by <code>make generate</code> (the
 XML binding, from <code>python/tcs_xtce/binding</code>) or

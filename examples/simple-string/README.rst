@@ -158,7 +158,7 @@ Python
 ~~~~~~
 
 `python/main.py <python/main.py>`__ needs Python 3.10 or later and the
-``tcs_xtce`` package in ``../../python``:
+``tcsxtce`` package in ``../../python``:
 
 .. code-block:: sh
 

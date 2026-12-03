@@ -598,9 +598,10 @@ it:
   value need. ``tests/cpp_test.cpp``
   supplies the demo's algorithms as lambdas and packs and unpacks every
   vector through it.
-- **Python**: ``tcs_xtce.dynxtce``, part of the ``tcs_xtce`` Python
-  package, from the submodule ``dynxtce`` of its PyO3 extension module
-  ``tcs_xtce._native`` (``rust/tcs-xtce-python/src/dynxtce.rs``), as
+- **Python**: ``tcsxtce_parse.dynxtce``, part of the ``tcsxtce_parse``
+  Python package, from the submodule ``dynxtce`` of its PyO3 extension
+  module ``tcsxtce_parse._native``
+  (``rust/tcsxtce-parse-python/src/dynxtce.rs``), as
   `tcs-xtce in Rust <rust-migration-design.html>`__ proposes for all of
   tcs-xtce's Python. It calls the Rust directly, not through the C API.
   Values are Python's own, the functions a mission's algorithms need are

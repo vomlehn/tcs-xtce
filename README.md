@@ -77,7 +77,7 @@ The plan, shared with [tcspecial](https://github.com/vomlehn/tcspecial) and
 | `references/` | Downloaded XTCE documents: `SpaceSystem.xsd`, `XTCE.pdf`, `VERSION`, plus `xml.xsd` and `catalog.xml` for offline validation |
 | `rust/`       | `tcs-xtce` Rust crate, with the `tcs-xtce` command, the parser that compiles a mission's XTCE into packet codecs (`rust/src`, on the reader and model in `rust/tcsxtce-parse`), and `xtce-digest` (an MD5 digest of what an XTCE document means, to spot changes); and in `rust/tcsxtce/` the `tcsxtce` crate, the packet runtime that generated Rust uses |
 | `cpp/`        | C++20 library (`libtcs-xtce.a`, `libtcs-xtce.so`) with a C API (`tcs-xtce.h`), and the header of the C/C++ packet runtime (`tcsxtce.h`), which `libtcsxtce` defines |
-| `python/`     | Two Python distributions (3.10+; `tcsxtce` is the Rust packet runtime through its extension module `tcsxtce._native`, from `rust/tcsxtce-python`, and `tcs-xtce` reads and writes XML through the Rust crate with its extension module `tcs_xtce._native`, from `rust/tcs-xtce-python`), each with a `README-pypi.md` for its PyPI page: `tcsxtce`, the packet runtime that generated Python uses (`python/pyproject.toml`), and `tcs-xtce` (the root `pyproject.toml`), whose `tcs_xtce` package is the XML binding, with `tcs_xtce.binding` (generates the XML binding from the XSD) |
+| `python/`     | Two Python distributions (3.10+), each only a bridge to a Rust crate through its extension module, with a `README-pypi.md` for its PyPI page: `tcsxtce`, the packet runtime that generated Python uses (`python/pyproject.toml`; the `tcsxtce` crate, through `tcsxtce._native`, from `rust/tcsxtce-python`), and `tcsxtce-parse` (the root `pyproject.toml`; the `tcsxtce-parse` crate, through `tcsxtce_parse._native`, from `rust/tcsxtce-parse-python`), whose `tcsxtce_parse` package reads XTCE into a tree or with typed callbacks, writes it, runs the run-time codec and computes the digest; and `tcs_xtce.binding`, the binding's Python generator |
 | `tests/`      | The demo mission, packet vectors and the cross-language checks; `make` generates the schema-coverage samples into `tests/samples/` |
 | `editor/`     | `tcs-xtcee`, a graphical XTCE editor that keeps a document valid for its XTCE version (1.1, 1.2 or 1.3), its comments and layout as written, and converts between versions |
 | `docs/`       | The manuals, `manual.rst`, `tcs-xtce.rst` and `tcs-xtcee.rst`, and the designs, `design.rst`, `tcs-xtce-design.rst` and `tcs-xtcee-design.rst` |
@@ -163,17 +163,17 @@ share: the `tcs-xtce`, `xtce-digest` and `tcs-xtcee` commands in
 headers in `include/`, `libtcs-xtce.so` and `libtcs-xtce.a` with `tcs-xtce.pc`,
 `libtcsxtce.so` and `libtcsxtce.a` with `tcsxtce.pc` (and
 `tcsccsds.pc`, for the header-only time codes) in `lib/`, and the Python
-packages `tcs_xtce` and `tcsccsds` in `lib/python3/site-packages/`.
+packages `tcsxtce`, `tcsxtce_parse` and `tcsccsds` in
+`lib/python3/site-packages/`.
 
 **Packages.** `make deb` and `make rpm` (or `make packages`, both) build
 two packages, version `<version>-1`, into `build/packages/`, since a
 package with operational code holds nothing else: `tcsxtce`, the
 operational code -- `libtcsxtce` and the `tcsxtce` headers, the `tcsxtce`
-Python package
-and tcsccsds's time codes, with `tcsxtce.pc` and `tcsccsds.pc` -- and
-`tcs-xtce`, the software tools -- the commands, `libtcs-xtce` with its
-headers and `tcs-xtce.pc`, the `tcs_xtce` Python package -- with the
-documents and examples. `tcs-xtce` requires the `tcsxtce` built with it,
+and `tcsxtce_parse` Python packages and tcsccsds's time codes, with
+`tcsxtce.pc` and `tcsccsds.pc` -- and `tcs-xtce`, the software tools --
+the commands, `libtcs-xtce` with its headers and `tcs-xtce.pc` -- with
+the documents and examples. `tcs-xtce` requires the `tcsxtce` built with it,
 and `python3` 3.10 or later. The packages also put `/opt/tcs/bin` on
 `PATH` and `/opt/tcs/lib/pkgconfig` on `PKG_CONFIG_PATH` for login
 shells, tell the loader about `/opt/tcs/lib`, and put the Python packages
@@ -264,14 +264,14 @@ finding that is not overridden; each override says why it is intended, in
 `packaging/rpm/rpmlint.toml`.
 
 **Python.** Three distributions, all libraries, which install no
-commands: `tcs-xtce`, the XML binding; `tcsxtce`, the packet runtime it
-depends on; and `tcsccsds`. The parser is not among them: the `tcs-xtce`
+commands: `tcsxtce-parse`, which reads XTCE; `tcsxtce`, the packet runtime
+it depends on; and `tcsccsds`. The parser is not among them: the `tcs-xtce`
 command is Rust, from the packages above or the crate.
 `make python-dist` builds each as a wheel and an sdist in `dist/`, checks
 them with twine and tries them, and `make python-versions` tries them on
 each Python from 3.10 to 3.14, in containers. `pip install
---find-links dist dist/tcs_xtce-*.whl` installs the XML binding and the
-runtime; `pip install ./python` and `pip install .`, in that order,
+--find-links dist dist/tcsxtce_parse-*.whl` installs the library that
+reads XTCE and the runtime; `pip install ./python` and `pip install .`, in that order,
 install them from the repository. None is on PyPI yet.
 
 **Rust.** `cargo add tcs-xtce` (and `cargo add tcsccsds`); the crates
@@ -334,8 +334,8 @@ and field names are the snake_case form of the XML names.
 
 ### Managed buffers
 
-Each library has a buffer type (`tcs_xtce::Buffer` in Rust, `xtce::Buffer` in C++,
-`tcs_xtce.ManagedBuffer` in Python) that is preallocated (64 KiB by default) and
+Each library has a buffer type (`tcsxtce_parse::Buffer` in Rust,
+`xtce::Buffer` in C++, `tcsxtce_parse.ManagedBuffer` in Python) that is preallocated (64 KiB by default) and
 keeps its allocation between uses. A `Document` owns one input buffer and one
 output buffer alongside the root `SpaceSystemType`:
 
@@ -352,7 +352,7 @@ output buffer alongside the root `SpaceSystemType`:
 Rust:
 
 ```rust
-use tcs_xtce::{Document, SpaceSystemType};
+use tcsxtce_parse::{Document, SpaceSystemType};
 
 let mut doc = Document::from_bytes(&std::fs::read("sat.xtce")?)?;
 println!("{}", doc.root.name);
@@ -387,12 +387,27 @@ xtce_document_free(doc);
 Python:
 
 ```python
-import tcs_xtce
+import tcsxtce_parse
 
-doc = tcs_xtce.Document.from_file("sat.xtce")
+doc = tcsxtce_parse.Document.from_file("sat.xtce")
 doc.root.short_description = "updated"
 with doc.serialize() as view:             # memoryview of the managed buffer
     sys.stdout.buffer.write(view)
+```
+
+Python, with typed callbacks, as Rust's `tcsxtce_parse::handler::Observer`
+reads: a handler's method for an element type, named for the type in
+snake case, is called with each element of the type as it is made, and a
+method it lacks is a type it ignores:
+
+```python
+from tcsxtce_parse.handler import parse_file
+
+class Parameters:
+    def parameter_type(self, p):
+        print(p.name, p.parameter_type_ref)
+
+root = parse_file("sat.xtce", Parameters())   # and the tree, too
 ```
 
 ## Packet codecs
@@ -513,7 +528,7 @@ random packets.
   generated codecs and the tcs-xtce crate use.
 * The package pages, as crates.io and PyPI show them:
   [tcsccsds](https://vomlehn.github.io/tcs-xtce/ccsds/index.html) (crate),
-  [tcs-xtce](https://vomlehn.github.io/tcs-xtce/README-pypi.html),
+  [tcsxtce-parse](https://vomlehn.github.io/tcs-xtce/README-pypi.html),
   [tcsxtce](https://vomlehn.github.io/tcs-xtce/python/README-pypi.html)
   and
   [tcsccsds](https://vomlehn.github.io/tcs-xtce/ccsds/python/README-pypi.html)
@@ -526,6 +541,22 @@ random packets.
   vehicle's devices; tcs-xtce is one of the TCS projects around it.
 
 ## Incompatible changes
+
+**0.8.0: the Python distribution tcs-xtce is tcsxtce-parse.** It reads
+XTCE for programs that run aboard and in the operations center, and is
+only a bridge to the Rust crate `tcsxtce-parse`, so it takes that crate's
+operational name: the distribution `tcs-xtce` is now `tcsxtce-parse`, its
+package `tcs_xtce` is `tcsxtce_parse`, and the packages install it with
+`tcsxtce`, in the `tcsxtce` package. The digest, which was Python's own
+in `tcsxtce.digest`, is the Rust one, through `tcsxtce_parse.digest`,
+with the same functions and `checked_digest` besides. Reading with typed
+callbacks is new: `tcsxtce_parse.handler`.
+
+| Was                                | Now                                |
+|------------------------------------|------------------------------------|
+| `pip install tcs-xtce`             | `pip install tcsxtce-parse`        |
+| `tcs_xtce`, `tcs_xtce.dynxtce`     | `tcsxtce_parse`, `tcsxtce_parse.dynxtce` |
+| `tcsxtce.digest`                   | `tcsxtce_parse.digest`             |
 
 **0.8.0: the C and C++ packet runtime is a library, `libtcsxtce`.** The
 header-only `tcsxtce-packet.h` and `tcsxtce-bnum.h` are replaced by one

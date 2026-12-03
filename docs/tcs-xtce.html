@@ -379,9 +379,9 @@ ul.auto-toc {
 </ul>
 </li>
 <li><a class="reference internal" href="#managed-buffers" id="toc-entry-8">Managed buffers</a><ul>
-<li><a class="reference internal" href="#rust-tcs-xtce-buffer" id="toc-entry-9">Rust: <tt class="docutils literal"><span class="pre">tcs_xtce::Buffer</span></tt></a></li>
+<li><a class="reference internal" href="#rust-tcsxtce-parse-buffer" id="toc-entry-9">Rust: <tt class="docutils literal"><span class="pre">tcsxtce_parse::Buffer</span></tt></a></li>
 <li><a class="reference internal" href="#c-xtce-buffer-tcs-xtce-buffer-hpp" id="toc-entry-10">C++: <tt class="docutils literal"><span class="pre">xtce::Buffer</span></tt> (<tt class="docutils literal"><span class="pre">tcs-xtce-buffer.hpp</span></tt>)</a></li>
-<li><a class="reference internal" href="#python-tcs-xtce-managedbuffer" id="toc-entry-11">Python: <tt class="docutils literal">tcs_xtce.ManagedBuffer</tt></a></li>
+<li><a class="reference internal" href="#python-tcsxtce-parse-managedbuffer" id="toc-entry-11">Python: <tt class="docutils literal">tcsxtce_parse.ManagedBuffer</tt></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#the-xml-binding" id="toc-entry-12">The XML binding</a><ul>
@@ -571,10 +571,13 @@ prints a digest of what an XTCE document means (see
 <tr><td><tt class="docutils literal">cpp/</tt></td>
 <td>The C++20 library (<tt class="docutils literal"><span class="pre">libtcs-xtce.a</span></tt>, <tt class="docutils literal"><span class="pre">libtcs-xtce.so</span></tt>) and its C API</td>
 </tr>
-<tr><td><tt class="docutils literal">python/tcs_xtce/</tt></td>
-<td>The <tt class="docutils literal">tcs_xtce</tt> Python package (3.10+): the Python binding's
-classes and the binding generator, reading and writing XML through
-the Rust crate with its extension module, <tt class="docutils literal">tcs_xtce._native</tt></td>
+<tr><td><tt class="docutils literal">python/tcsxtce_parse/</tt></td>
+<td>The <tt class="docutils literal">tcsxtce_parse</tt> Python package (3.10+), only a bridge to the
+<tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt> crate through its extension module,
+<tt class="docutils literal">tcsxtce_parse._native</tt>, built from <tt class="docutils literal"><span class="pre">rust/tcsxtce-parse-python</span></tt>:
+the Python binding's classes, reading XTCE into a tree of them or
+with typed callbacks and writing it, the run-time codec and the
+digest</td>
 </tr>
 <tr><td><tt class="docutils literal">tests/</tt></td>
 <td>Schema-coverage samples, the demo mission, packet vectors, the cross-language checks, and the list of public XTCE documents for <tt class="docutils literal">make <span class="pre">samples-check</span></tt></td>
@@ -703,8 +706,8 @@ the Python codecs it generates</td>
 only <tt class="docutils literal"><span class="pre">-I</span></tt></td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">lib/python3/site-packages/</span></tt></td>
-<td>The Python packages <tt class="docutils literal">tcs_xtce</tt> and <tt class="docutils literal">tcsccsds</tt>, for any
-Python 3.10 or later</td>
+<td>The Python packages <tt class="docutils literal">tcsxtce</tt>, <tt class="docutils literal">tcsxtce_parse</tt> and
+<tt class="docutils literal">tcsccsds</tt>, for any Python 3.10 or later</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">share/doc/tcs-xtce/</span></tt>, <tt class="docutils literal"><span class="pre">share/examples/tcs-xtce/</span></tt></td>
 <td>This manual, the design, the README and licences; the examples'
@@ -754,13 +757,13 @@ else:</p>
 <dt><tt class="docutils literal">tcsxtce</tt></dt>
 <dd>The operational code: the <tt class="docutils literal"><span class="pre">tcsxtce-*</span></tt> headers and the <tt class="docutils literal">tcsxtce</tt>
 Python package, the packet runtime and digest the generated code runs
-on, and tcsccsds's <tt class="docutils literal"><span class="pre">tcsccsds-time.h</span></tt> and Python package, with
+on; the <tt class="docutils literal">tcsxtce_parse</tt> Python package, which reads XTCE; and
+tcsccsds's <tt class="docutils literal"><span class="pre">tcsccsds-time.h</span></tt> and Python package, with
 <tt class="docutils literal">tcsxtce.pc</tt> and <tt class="docutils literal">tcsccsds.pc</tt>.</dd>
 <dt><tt class="docutils literal"><span class="pre">tcs-xtce</span></tt></dt>
 <dd>The software tools: the <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> and
-<tt class="docutils literal"><span class="pre">tcs-xtcee</span></tt> commands, <tt class="docutils literal"><span class="pre">libtcs-xtce</span></tt> with its headers and
-<tt class="docutils literal"><span class="pre">tcs-xtce.pc</span></tt>, and the <tt class="docutils literal">tcs_xtce</tt> Python package, with the
-documents and examples. It requires the <tt class="docutils literal">tcsxtce</tt> built with it.</dd>
+<tt class="docutils literal"><span class="pre">tcs-xtcee</span></tt> commands, and <tt class="docutils literal"><span class="pre">libtcs-xtce</span></tt> with its headers and
+<tt class="docutils literal"><span class="pre">tcs-xtce.pc</span></tt>, with the documents and examples. It requires the <tt class="docutils literal">tcsxtce</tt> built with it.</dd>
 </dl>
 <p><tt class="docutils literal">make packages</tt> builds both kinds, the RPMs only where <tt class="docutils literal">rpmbuild</tt> is
 installed and the .debs only where <tt class="docutils literal"><span class="pre">dpkg-deb</span></tt> is. Each is made from the
@@ -796,11 +799,11 @@ once did: under <tt class="docutils literal">PREFIX</tt> (<tt class="docutils li
 but nothing outside <tt class="docutils literal">PREFIX</tt> unless <tt class="docutils literal">HOOKS=1</tt> is given too, which
 needs <tt class="docutils literal"><span class="pre">PREFIX=/opt/tcs</span></tt>. <tt class="docutils literal">make <span class="pre">uninstall-files</span></tt>, with the same
 variables, removes them. <tt class="docutils literal">make install</tt> takes neither <tt class="docutils literal">PREFIX</tt> nor
-<tt class="docutils literal">DESTDIR</tt>, and stops if given one. The Python package <tt class="docutils literal">tcs_xtce</tt> is
-installed from its wheel, which <tt class="docutils literal">make wheel</tt> builds into
-<tt class="docutils literal">build/wheel</tt> with maturin, its Rust extension module included, so that
-installing compiles no Rust; as root, as under <tt class="docutils literal">sudo make
-<span class="pre">install-files</span></tt>, the wheel is taken as built, and <tt class="docutils literal">make wheel</tt>, as
+<tt class="docutils literal">DESTDIR</tt>, and stops if given one. The Python packages <tt class="docutils literal">tcsxtce</tt> and
+<tt class="docutils literal">tcsxtce_parse</tt> are installed from their wheels, which <tt class="docutils literal">make wheel</tt>
+builds into <tt class="docutils literal">build/wheel</tt> with maturin, their Rust extension modules
+included, so that installing compiles no Rust; as root, as under <tt class="docutils literal">sudo
+make <span class="pre">install-files</span></tt>, the wheels are taken as built, and <tt class="docutils literal">make wheel</tt>, as
 yourself, comes first. The Rust crates, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> and
 <tt class="docutils literal">tcsccsds</tt>, come from crates.io and are not installed.</p>
 <p><tt class="docutils literal"><span class="pre">install-files</span></tt>, stage and so the packages strip the libraries:
@@ -848,28 +851,31 @@ Incompatible changes say what each was called before.</p>
 </div>
 <div class="section" id="installing-the-python-package">
 <h2><a class="toc-backref" href="#toc-entry-7">Installing the Python package</a></h2>
-<p>The Python distribution <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> is a library, the XML binding, and
-installs no commands: the parser, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, and <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> are
+<p>The Python distribution <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt> is a library, which reads
+XTCE, and installs no commands: the parser, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, and <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> are
 Rust programs, which the tcs-xtce crate (<tt class="docutils literal">cargo install <span class="pre">tcs-xtce</span></tt>) and
 the .deb and RPM install. It depends on <tt class="docutils literal">tcsxtce</tt>, the packet runtime
 generated Python imports. Build them from the repository and install the
 wheels:</p>
 <pre class="code sh literal-block">
 make<span class="whitespace"> </span>python-dist<span class="whitespace">
-</span>pip<span class="whitespace"> </span>install<span class="whitespace"> </span>--find-links<span class="whitespace"> </span>dist<span class="whitespace"> </span>dist/tcs_xtce-*.whl
+</span>pip<span class="whitespace"> </span>install<span class="whitespace"> </span>--find-links<span class="whitespace"> </span>dist<span class="whitespace"> </span>dist/tcsxtce_parse-*.whl
 </pre>
 <p><tt class="docutils literal">make <span class="pre">python-dist</span></tt> writes the wheels and sdists to <tt class="docutils literal">dist/</tt>. It
-generates <tt class="docutils literal">python/tcs_xtce/generated.py</tt> first, which is not in git, and
-then installs the wheels in a fresh virtual environment and checks that
-<tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> installs no commands and cannot be run as a module, that it
-reads the demo mission and writes it back unchanged, and that the Python
+generates <tt class="docutils literal">python/tcsxtce_parse/generated.py</tt> first, which is not in
+git, and then installs the wheels in a fresh virtual environment and
+checks that <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt> installs no commands and cannot be run as a
+module, that it reads the demo mission, into a tree and with typed
+callbacks, and writes it back unchanged, and that the Python
 the parser generates for the demo mission decodes a packet with the
 installed runtime. It downloads nothing. The packages need nothing but
 Python 3.10 or later.</p>
-<p>It installs one Python package, <tt class="docutils literal">tcs_xtce</tt>: the XML binding at its top,
-reading and writing XML through its extension module,
-<tt class="docutils literal">tcs_xtce._native</tt>, and the XML binding's generator in
-<tt class="docutils literal">tcs_xtce.binding</tt>. Its version is the Rust crate's.</p>
+<p>It installs one Python package, <tt class="docutils literal">tcsxtce_parse</tt>, only a bridge to the
+<tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt> crate through its extension module,
+<tt class="docutils literal">tcsxtce_parse._native</tt>: the XML binding at its top, reading XTCE into a
+tree and writing it; <tt class="docutils literal">tcsxtce_parse.handler</tt>, reading it with typed
+callbacks; <tt class="docutils literal">tcsxtce_parse.dynxtce</tt>, the run-time codec; and
+<tt class="docutils literal">tcsxtce_parse.digest</tt>, the digest. Its version is the Rust crate's.</p>
 <p><tt class="docutils literal">references/Makefile</tt> reads the OMG specification page
 (<a class="reference external" href="https://www.omg.org/spec/XTCE/">https://www.omg.org/spec/XTCE/</a>) to find the latest version instead of
 using a fixed one. At the time of writing that is XTCE 1.3, schema
@@ -893,8 +899,8 @@ operations reuse the same memory.</li>
 <li>It is owned by a <tt class="docutils literal">Document</tt> or <tt class="docutils literal">Codec</tt> and is freed with that
 object.</li>
 </ul>
-<div class="section" id="rust-tcs-xtce-buffer">
-<h2><a class="toc-backref" href="#toc-entry-9">Rust: <tt class="docutils literal"><span class="pre">tcs_xtce::Buffer</span></tt></a></h2>
+<div class="section" id="rust-tcsxtce-parse-buffer">
+<h2><a class="toc-backref" href="#toc-entry-9">Rust: <tt class="docutils literal"><span class="pre">tcsxtce_parse::Buffer</span></tt></a></h2>
 <table border="1" class="docutils">
 <tbody valign="top">
 <tr><td><tt class="docutils literal"><span class="pre">Buffer::new()</span></tt></td>
@@ -967,8 +973,8 @@ object.</li>
 </tbody>
 </table>
 </div>
-<div class="section" id="python-tcs-xtce-managedbuffer">
-<h2><a class="toc-backref" href="#toc-entry-11">Python: <tt class="docutils literal">tcs_xtce.ManagedBuffer</tt></a></h2>
+<div class="section" id="python-tcsxtce-parse-managedbuffer">
+<h2><a class="toc-backref" href="#toc-entry-11">Python: <tt class="docutils literal">tcsxtce_parse.ManagedBuffer</tt></a></h2>
 <table border="1" class="docutils">
 <tbody valign="top">
 <tr><td><tt class="docutils literal">ManagedBuffer(capacity=DEFAULT_CAPACITY)</tt></td>
@@ -1006,7 +1012,7 @@ leave as it is</td>
 <h2><a class="toc-backref" href="#toc-entry-13">Documents</a></h2>
 <p>A <tt class="docutils literal">Document</tt> holds a root <tt class="docutils literal">SpaceSystemType</tt> together with an input
 buffer and an output buffer.</p>
-<p>Rust (<tt class="docutils literal"><span class="pre">tcs_xtce::Document</span></tt>):</p>
+<p>Rust (<tt class="docutils literal"><span class="pre">tcsxtce_parse::Document</span></tt>):</p>
 <table border="1" class="docutils">
 <tbody valign="top">
 <tr><td><tt class="docutils literal">root: SpaceSystemType</tt></td>
@@ -1041,16 +1047,16 @@ buffer and an output buffer.</p>
 </tr>
 </tbody>
 </table>
-<p><tt class="docutils literal"><span class="pre">tcs_xtce::to_xml(&amp;value,</span> tag, &amp;mut buf, indent)</tt> and
-<tt class="docutils literal"><span class="pre">tcs_xtce::from_xml::&lt;T&gt;(bytes,</span> tag)</tt> read and write any generated type as
-a stand-alone element.</p>
-<p>Errors are <tt class="docutils literal"><span class="pre">tcs_xtce::Error</span> { message, line, column }</tt>. <tt class="docutils literal">line</tt> is 1-based,
+<p><tt class="docutils literal"><span class="pre">tcsxtce_parse::to_xml(&amp;value,</span> tag, &amp;mut buf, indent)</tt> and
+<tt class="docutils literal"><span class="pre">tcsxtce_parse::from_xml::&lt;T&gt;(bytes,</span> tag)</tt> read and write any generated
+type as a stand-alone element.</p>
+<p>Errors are <tt class="docutils literal"><span class="pre">tcsxtce_parse::Error</span> { message, line, column }</tt>. <tt class="docutils literal">line</tt> is 1-based,
 or 0 when the error is not tied to a position in the input.</p>
 <div class="section" id="reading-with-callbacks">
 <h3>Reading with callbacks</h3>
 <p>In Rust the reader is driven by a handler, so a program can build whatever
 structure it wants from a document instead of the binding's structs.
-<tt class="docutils literal"><span class="pre">tcs_xtce::handler::parse(bytes,</span> &amp;mut h)</tt> reads a document, checks it
+<tt class="docutils literal"><span class="pre">tcsxtce_parse::handler::parse(bytes,</span> &amp;mut h)</tt> reads a document, checks it
 against the schema, and calls the handler <tt class="docutils literal">h</tt> once for each element it
 reads, bottom-up: it reads an element's attributes and children, calling
 the handler for each child first, then calls the handler for the element.</p>
@@ -1089,6 +1095,37 @@ binding's structs, for any handler whose types are those structs.</td>
 for associated types; the generated <tt class="docutils literal">Tree</tt> implementation is a template
 to start from, and an element type a handler has no use for can be <tt class="docutils literal">()</tt>.
 An error a callback returns stops reading, and <tt class="docutils literal">parse</tt> returns it.</p>
+<p>Python reads with an <tt class="docutils literal">Observer</tt>, through <tt class="docutils literal">tcsxtce_parse.handler</tt>:</p>
+<table border="1" class="docutils">
+<tbody valign="top">
+<tr><td><tt class="docutils literal">parse(data, handler)</tt>, <tt class="docutils literal">parse_file(path, handler)</tt></td>
+<td>Read a document, given as <tt class="docutils literal">str</tt> or bytes-like UTF-8, or the one
+in a file, calling the handler's methods, and give its root
+<tt class="docutils literal">SpaceSystemType</tt>, as <tt class="docutils literal">Document</tt> reads it</td>
+</tr>
+<tr><td><tt class="docutils literal">METHODS</tt></td>
+<td>The names of the methods a handler may have, one for each element
+type, as <tt class="docutils literal">Observer</tt> names its callbacks: <tt class="docutils literal">parameter_type</tt>,
+<tt class="docutils literal">space_system_type</tt> and so on</td>
+</tr>
+</tbody>
+</table>
+<p>A handler is any object. Its method for an element type is called with
+each element of the type as it is made, children before their parents,
+as an object of the class the tree uses; a method it lacks is a type it
+ignores, and what a method returns is ignored. An exception a method
+raises stops reading and is raised from <tt class="docutils literal">parse</tt>. The callbacks, like
+the reader, are the Rust: the binding generator writes the glue that
+calls a Python method for each of the Rust <tt class="docutils literal">Observer</tt>'s callbacks.</p>
+<pre class="code python literal-block">
+<span class="keyword namespace">from</span><span class="whitespace"> </span><span class="name namespace">tcsxtce_parse.handler</span><span class="whitespace"> </span><span class="keyword namespace">import</span> <span class="name">parse_file</span><span class="whitespace">
+
+</span><span class="keyword">class</span><span class="whitespace"> </span><span class="name class">Parameters</span><span class="punctuation">:</span><span class="whitespace">
+</span>    <span class="keyword">def</span><span class="whitespace"> </span><span class="name function">parameter_type</span><span class="punctuation">(</span><span class="name builtin pseudo">self</span><span class="punctuation">,</span> <span class="name">p</span><span class="punctuation">):</span><span class="whitespace">
+</span>        <span class="name builtin">print</span><span class="punctuation">(</span><span class="name">p</span><span class="operator">.</span><span class="name">name</span><span class="punctuation">,</span> <span class="name">p</span><span class="operator">.</span><span class="name">parameter_type_ref</span><span class="punctuation">)</span><span class="whitespace">
+
+</span><span class="name">root</span> <span class="operator">=</span> <span class="name">parse_file</span><span class="punctuation">(</span><span class="literal string double">&quot;sat.xtce&quot;</span><span class="punctuation">,</span> <span class="name">Parameters</span><span class="punctuation">())</span>
+</pre>
 <p>C++ (<tt class="docutils literal"><span class="pre">xtce::Document</span></tt>, <tt class="docutils literal">#include <span class="pre">&quot;tcs-xtce-document.hpp&quot;</span></tt>):</p>
 <table border="1" class="docutils">
 <tbody valign="top">
@@ -1153,7 +1190,7 @@ runtime):</p>
 </tr>
 </tbody>
 </table>
-<p>Python (<tt class="docutils literal">tcs_xtce.Document</tt>):</p>
+<p>Python (<tt class="docutils literal">tcsxtce_parse.Document</tt>):</p>
 <table border="1" class="docutils">
 <tbody valign="top">
 <tr><td><tt class="docutils literal">Document(root=None, *, <span class="pre">input_capacity=...,</span> <span class="pre">output_capacity=...,</span> indent=True)</tt></td>
@@ -1182,9 +1219,10 @@ runtime):</p>
 </tr>
 </tbody>
 </table>
-<p><tt class="docutils literal">xtce.to_xml</tt> and <tt class="docutils literal">xtce.from_xml</tt> work like their Rust
-counterparts. Errors are raised as <tt class="docutils literal">tcs_xtce.XtceError</tt> (a <tt class="docutils literal">ValueError</tt>)
-with <tt class="docutils literal">message</tt> and <tt class="docutils literal">line</tt> attributes.</p>
+<p><tt class="docutils literal">tcsxtce_parse.to_xml</tt> and <tt class="docutils literal">tcsxtce_parse.from_xml</tt> work like their
+Rust counterparts. Errors are raised as <tt class="docutils literal">tcsxtce.XtceError</tt> (a
+<tt class="docutils literal">ValueError</tt>), which <tt class="docutils literal">tcsxtce_parse</tt> gives too, with <tt class="docutils literal">message</tt> and
+<tt class="docutils literal">line</tt> attributes.</p>
 </div>
 </div>
 <div class="section" id="generated-data-structures">
@@ -1272,7 +1310,7 @@ Each record reads and writes itself as XML (<tt class="docutils literal">XmlElem
 Usually you don't call these directly.</p>
 <p>Example (Rust):</p>
 <pre class="code rust literal-block">
-<span class="keyword">use</span><span class="whitespace"> </span><span class="name">tcs_xtce</span><span class="punctuation">::{</span><span class="name">Document</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">SpaceSystemType</span><span class="punctuation">};</span><span class="whitespace">
+<span class="keyword">use</span><span class="whitespace"> </span><span class="name">tcsxtce_parse</span><span class="punctuation">::{</span><span class="name">Document</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">SpaceSystemType</span><span class="punctuation">};</span><span class="whitespace">
 
 </span><span class="keyword declaration">let</span><span class="whitespace"> </span><span class="keyword">mut</span><span class="whitespace"> </span><span class="name">doc</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="name">Document</span><span class="punctuation">::</span><span class="name">from_bytes</span><span class="punctuation">(</span><span class="operator">&amp;</span><span class="name">std</span><span class="punctuation">::</span><span class="name">fs</span><span class="punctuation">::</span><span class="name">read</span><span class="punctuation">(</span><span class="literal string">&quot;sat.xtce&quot;</span><span class="punctuation">)</span><span class="operator">?</span><span class="punctuation">)</span><span class="operator">?</span><span class="punctuation">;</span><span class="whitespace">
 </span><span class="name function magic">println!</span><span class="punctuation">(</span><span class="literal string">&quot;{}&quot;</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">doc</span><span class="punctuation">.</span><span class="name">root</span><span class="punctuation">.</span><span class="name">name</span><span class="punctuation">);</span><span class="whitespace">
@@ -5122,8 +5160,10 @@ xtce-digest<span class="whitespace"> </span>FILE...<span class="whitespace">
 </pre>
 <p><tt class="docutils literal"><span class="pre">xtce-digest</span></tt> is a Rust program, installed with the parser (see
 <a class="reference internal" href="#running-the-parser">Running the parser</a>); in a checkout, <tt class="docutils literal">make</tt> builds it as
-<tt class="docutils literal"><span class="pre">rust/target/release/xtce-digest</span></tt>. From Python, <tt class="docutils literal">tcsxtce.digest</tt>'s
-<tt class="docutils literal">digest_file</tt> and <tt class="docutils literal">digest_files</tt> compute the same digests.</p>
+<tt class="docutils literal"><span class="pre">rust/target/release/xtce-digest</span></tt>. From Python,
+<tt class="docutils literal">tcsxtce_parse.digest</tt>'s <tt class="docutils literal">digest_file</tt> and <tt class="docutils literal">digest_files</tt> compute
+the same digests, and its <tt class="docutils literal">checked_digest</tt> checks the document as
+<tt class="docutils literal"><span class="pre">xtce-digest</span></tt> does.</p>
 <p>It reads the files in the order given. For each one it prints the file
 name as given, a colon, a space and the digest, in hex:</p>
 <pre class="code text literal-block">
@@ -5157,14 +5197,15 @@ hex digits (to print):</p>
 </tr>
 </thead>
 <tbody valign="top">
-<tr><td>Rust (<tt class="docutils literal"><span class="pre">tcsxtce::digest</span></tt>)</td>
+<tr><td>Rust (<tt class="docutils literal"><span class="pre">tcsxtce_parse::digest</span></tt>)</td>
 <td><tt class="docutils literal"><span class="pre">digest_bytes(&amp;[u8])</span> <span class="pre">-&gt;</span> [u8; 16]</tt>, <tt class="docutils literal"><span class="pre">digest(&amp;[u8])</span></tt>,
 <tt class="docutils literal"><span class="pre">digest_string(&amp;str)</span></tt>, <tt class="docutils literal">digest_file_bytes(path)</tt>,
 <tt class="docutils literal">digest_file(path)</tt>, <tt class="docutils literal"><span class="pre">hex(&amp;[u8;</span> 16])</tt>; for a set,
 <tt class="docutils literal"><span class="pre">digest_set_bytes(&amp;[D])</span></tt>, <tt class="docutils literal"><span class="pre">digest_set(&amp;[D])</span></tt> (each <tt class="docutils literal">D</tt> bytes),
 <tt class="docutils literal"><span class="pre">digest_files_bytes(&amp;[P])</span></tt> and <tt class="docutils literal"><span class="pre">digest_files(&amp;[P])</span></tt> (each <tt class="docutils literal">P</tt>
-a path)</td>
-<td><tt class="docutils literal"><span class="pre">Err(tcs_xtce::Error)</span></tt></td>
+a path); <tt class="docutils literal"><span class="pre">checked_digest(&amp;[u8])</span></tt>, which checks the document
+first; <tt class="docutils literal"><span class="pre">encoding(&amp;[u8])</span></tt>, the canonical encoding</td>
+<td><tt class="docutils literal"><span class="pre">Err(tcsxtce_parse::Error)</span></tt></td>
 </tr>
 <tr><td>C and C++ (<tt class="docutils literal"><span class="pre">tcsxtce-digest.h</span></tt>, which needs no library)</td>
 <td><tt class="docutils literal">xtce_digest_bytes(data, len, out, &amp;err)</tt>,
@@ -5183,25 +5224,30 @@ a path)</td>
 <tt class="docutils literal"><span class="pre">std::vector&lt;std::string&gt;</span></tt>), returning <tt class="docutils literal"><span class="pre">std::string</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">-1</span></tt> and <tt class="docutils literal">err.message</tt>; C++ throws <tt class="docutils literal"><span class="pre">std::runtime_error</span></tt></td>
 </tr>
-<tr><td>Python (<tt class="docutils literal">tcsxtce.digest</tt>)</td>
+<tr><td>Python (<tt class="docutils literal">tcsxtce_parse.digest</tt>, the Rust through an extension
+module)</td>
 <td><tt class="docutils literal">digest_bytes(data)</tt>, <tt class="docutils literal">digest(data)</tt>, <tt class="docutils literal">digest_string(text)</tt>,
 <tt class="docutils literal">digest_file_bytes(path)</tt>, <tt class="docutils literal">digest_file(path)</tt>; for a set,
 <tt class="docutils literal">digest_set_bytes(documents)</tt>, <tt class="docutils literal">digest_set(documents)</tt>,
-<tt class="docutils literal">digest_files_bytes(paths)</tt> and <tt class="docutils literal">digest_files(paths)</tt></td>
+<tt class="docutils literal">digest_files_bytes(paths)</tt> and <tt class="docutils literal">digest_files(paths)</tt>;
+<tt class="docutils literal">checked_digest(data)</tt>, <tt class="docutils literal">encoding(data)</tt> and <tt class="docutils literal">UNORDERED</tt>, as
+in Rust. A document is <tt class="docutils literal">str</tt> or bytes-like UTF-8, a path <tt class="docutils literal">str</tt>
+or <tt class="docutils literal">os.PathLike</tt>, and a set any iterable</td>
 <td><tt class="docutils literal">XtceError</tt>, and <tt class="docutils literal">OSError</tt> for a file that can't be read</td>
 </tr>
 </tbody>
 </table>
 <pre class="code python literal-block">
-<span class="keyword namespace">from</span><span class="whitespace"> </span><span class="name namespace">tcsxtce.digest</span><span class="whitespace"> </span><span class="keyword namespace">import</span> <span class="name">digest_file</span><span class="punctuation">,</span> <span class="name">digest_file_bytes</span><span class="whitespace">
+<span class="keyword namespace">from</span><span class="whitespace"> </span><span class="name namespace">tcsxtce_parse.digest</span><span class="whitespace"> </span><span class="keyword namespace">import</span> <span class="name">digest_file</span><span class="punctuation">,</span> <span class="name">digest_file_bytes</span><span class="whitespace">
 
 </span><span class="name">digest_file</span><span class="punctuation">(</span><span class="literal string double">&quot;tests/mission/demo.xtce&quot;</span><span class="punctuation">)</span>        <span class="comment single"># '6d2d1d775d75a68089fddade8e95c585'</span><span class="whitespace">
 </span><span class="name">digest_file_bytes</span><span class="punctuation">(</span><span class="literal string double">&quot;tests/mission/demo.xtce&quot;</span><span class="punctuation">)</span>  <span class="comment single"># the same 16 bytes</span>
 </pre>
 <p>The document must be well-formed XML 1.0 in UTF-8 whose root element is
 <tt class="docutils literal">SpaceSystem</tt>; a document that declares another encoding, or has a
-DOCTYPE, is rejected. The functions don't check the document against the
-XTCE schema: <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> does, before it digests each file. Computing
+DOCTYPE, is rejected. The functions but <tt class="docutils literal">checked_digest</tt> don't check
+the document against the XTCE schema: <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> does, before it
+digests each file. Computing
 a digest allocates memory, so programs that must not allocate compute it
 at start-up.</p>
 <p>The digest covers every element, attribute and piece of text, but not

@@ -149,10 +149,13 @@ reads each field from where the document says it is.
        `xtce-digest`_); the digest itself is in each runtime
    * - ``cpp/``
      - The C++20 library (``libtcs-xtce.a``, ``libtcs-xtce.so``) and its C API
-   * - ``python/tcs_xtce/``
-     - The ``tcs_xtce`` Python package (3.10+): the Python binding's
-       classes and the binding generator, reading and writing XML through
-       the Rust crate with its extension module, ``tcs_xtce._native``
+   * - ``python/tcsxtce_parse/``
+     - The ``tcsxtce_parse`` Python package (3.10+), only a bridge to the
+       ``tcsxtce-parse`` crate through its extension module,
+       ``tcsxtce_parse._native``, built from ``rust/tcsxtce-parse-python``:
+       the Python binding's classes, reading XTCE into a tree of them or
+       with typed callbacks and writing it, the run-time codec and the
+       digest
    * - ``tests/``
      - Schema-coverage samples, the demo mission, packet vectors, the cross-language checks, and the list of public XTCE documents for ``make samples-check``
    * - ``docs/``
@@ -279,8 +282,8 @@ Everything installs under ``/opt/tcs``, the tree the TCS packages share
      - For ``pkg-config``; tcsccsds is header only, so its file gives
        only ``-I``
    * - ``lib/python3/site-packages/``
-     - The Python packages ``tcs_xtce`` and ``tcsccsds``, for any
-       Python 3.10 or later
+     - The Python packages ``tcsxtce``, ``tcsxtce_parse`` and
+       ``tcsccsds``, for any Python 3.10 or later
    * - ``share/doc/tcs-xtce/``, ``share/examples/tcs-xtce/``
      - This manual, the design, the README and licences; the examples'
        sources
@@ -331,13 +334,13 @@ else:
 ``tcsxtce``
     The operational code: the ``tcsxtce-*`` headers and the ``tcsxtce``
     Python package, the packet runtime and digest the generated code runs
-    on, and tcsccsds's ``tcsccsds-time.h`` and Python package, with
+    on; the ``tcsxtce_parse`` Python package, which reads XTCE; and
+    tcsccsds's ``tcsccsds-time.h`` and Python package, with
     ``tcsxtce.pc`` and ``tcsccsds.pc``.
 ``tcs-xtce``
     The software tools: the ``tcs-xtce``, ``xtce-digest`` and
-    ``tcs-xtcee`` commands, ``libtcs-xtce`` with its headers and
-    ``tcs-xtce.pc``, and the ``tcs_xtce`` Python package, with the
-    documents and examples. It requires the ``tcsxtce`` built with it.
+    ``tcs-xtcee`` commands, and ``libtcs-xtce`` with its headers and
+    ``tcs-xtce.pc``, with the documents and examples. It requires the ``tcsxtce`` built with it.
 
 ``make packages`` builds both kinds, the RPMs only where ``rpmbuild`` is
 installed and the .debs only where ``dpkg-deb`` is. Each is made from the
@@ -377,11 +380,11 @@ once did: under ``PREFIX`` (``/opt/tcs`` unless given) and ``DESTDIR``,
 but nothing outside ``PREFIX`` unless ``HOOKS=1`` is given too, which
 needs ``PREFIX=/opt/tcs``. ``make uninstall-files``, with the same
 variables, removes them. ``make install`` takes neither ``PREFIX`` nor
-``DESTDIR``, and stops if given one. The Python package ``tcs_xtce`` is
-installed from its wheel, which ``make wheel`` builds into
-``build/wheel`` with maturin, its Rust extension module included, so that
-installing compiles no Rust; as root, as under ``sudo make
-install-files``, the wheel is taken as built, and ``make wheel``, as
+``DESTDIR``, and stops if given one. The Python packages ``tcsxtce`` and
+``tcsxtce_parse`` are installed from their wheels, which ``make wheel``
+builds into ``build/wheel`` with maturin, their Rust extension modules
+included, so that installing compiles no Rust; as root, as under ``sudo
+make install-files``, the wheels are taken as built, and ``make wheel``, as
 yourself, comes first. The Rust crates, ``tcs-xtce`` and
 ``tcsccsds``, come from crates.io and are not installed.
 
@@ -437,8 +440,8 @@ Incompatible changes say what each was called before.
 Installing the Python package
 -----------------------------
 
-The Python distribution ``tcs-xtce`` is a library, the XML binding, and
-installs no commands: the parser, ``tcs-xtce``, and ``xtce-digest`` are
+The Python distribution ``tcsxtce-parse`` is a library, which reads
+XTCE, and installs no commands: the parser, ``tcs-xtce``, and ``xtce-digest`` are
 Rust programs, which the tcs-xtce crate (``cargo install tcs-xtce``) and
 the .deb and RPM install. It depends on ``tcsxtce``, the packet runtime
 generated Python imports. Build them from the repository and install the
@@ -447,21 +450,24 @@ wheels:
 .. code-block:: sh
 
    make python-dist
-   pip install --find-links dist dist/tcs_xtce-*.whl
+   pip install --find-links dist dist/tcsxtce_parse-*.whl
 
 ``make python-dist`` writes the wheels and sdists to ``dist/``. It
-generates ``python/tcs_xtce/generated.py`` first, which is not in git, and
-then installs the wheels in a fresh virtual environment and checks that
-``tcs-xtce`` installs no commands and cannot be run as a module, that it
-reads the demo mission and writes it back unchanged, and that the Python
+generates ``python/tcsxtce_parse/generated.py`` first, which is not in
+git, and then installs the wheels in a fresh virtual environment and
+checks that ``tcsxtce-parse`` installs no commands and cannot be run as a
+module, that it reads the demo mission, into a tree and with typed
+callbacks, and writes it back unchanged, and that the Python
 the parser generates for the demo mission decodes a packet with the
 installed runtime. It downloads nothing. The packages need nothing but
 Python 3.10 or later.
 
-It installs one Python package, ``tcs_xtce``: the XML binding at its top,
-reading and writing XML through its extension module,
-``tcs_xtce._native``, and the XML binding's generator in
-``tcs_xtce.binding``. Its version is the Rust crate's.
+It installs one Python package, ``tcsxtce_parse``, only a bridge to the
+``tcsxtce-parse`` crate through its extension module,
+``tcsxtce_parse._native``: the XML binding at its top, reading XTCE into a
+tree and writing it; ``tcsxtce_parse.handler``, reading it with typed
+callbacks; ``tcsxtce_parse.dynxtce``, the run-time codec; and
+``tcsxtce_parse.digest``, the digest. Its version is the Rust crate's.
 
 ``references/Makefile`` reads the OMG specification page
 (https://www.omg.org/spec/XTCE/) to find the latest version instead of
@@ -488,8 +494,8 @@ buffer:
 * It is owned by a ``Document`` or ``Codec`` and is freed with that
   object.
 
-Rust: ``tcs_xtce::Buffer``
---------------------------
+Rust: ``tcsxtce_parse::Buffer``
+-------------------------------
 
 .. list-table::
    :widths: auto
@@ -542,8 +548,8 @@ C++: ``xtce::Buffer`` (``tcs-xtce-buffer.hpp``)
    * - ``size()``, ``empty()``, ``capacity()``
      - Sizes
 
-Python: ``tcs_xtce.ManagedBuffer``
-----------------------------------
+Python: ``tcsxtce_parse.ManagedBuffer``
+---------------------------------------
 
 .. list-table::
    :widths: auto
@@ -576,7 +582,7 @@ Documents
 A ``Document`` holds a root ``SpaceSystemType`` together with an input
 buffer and an output buffer.
 
-Rust (``tcs_xtce::Document``):
+Rust (``tcsxtce_parse::Document``):
 
 .. list-table::
    :widths: auto
@@ -602,11 +608,11 @@ Rust (``tcs_xtce::Document``):
    * - ``input()``, ``output() -> &Buffer``
      - The managed buffers
 
-``tcs_xtce::to_xml(&value, tag, &mut buf, indent)`` and
-``tcs_xtce::from_xml::<T>(bytes, tag)`` read and write any generated type as
-a stand-alone element.
+``tcsxtce_parse::to_xml(&value, tag, &mut buf, indent)`` and
+``tcsxtce_parse::from_xml::<T>(bytes, tag)`` read and write any generated
+type as a stand-alone element.
 
-Errors are ``tcs_xtce::Error { message, line, column }``. ``line`` is 1-based,
+Errors are ``tcsxtce_parse::Error { message, line, column }``. ``line`` is 1-based,
 or 0 when the error is not tied to a position in the input.
 
 Reading with callbacks
@@ -614,7 +620,7 @@ Reading with callbacks
 
 In Rust the reader is driven by a handler, so a program can build whatever
 structure it wants from a document instead of the binding's structs.
-``tcs_xtce::handler::parse(bytes, &mut h)`` reads a document, checks it
+``tcsxtce_parse::handler::parse(bytes, &mut h)`` reads a document, checks it
 against the schema, and calls the handler ``h`` once for each element it
 reads, bottom-up: it reads an element's attributes and children, calling
 the handler for each child first, then calls the handler for the element.
@@ -649,6 +655,38 @@ A handler gives a type for every element type, since Rust has no defaults
 for associated types; the generated ``Tree`` implementation is a template
 to start from, and an element type a handler has no use for can be ``()``.
 An error a callback returns stops reading, and ``parse`` returns it.
+
+Python reads with an ``Observer``, through ``tcsxtce_parse.handler``:
+
+.. list-table::
+   :widths: auto
+
+   * - ``parse(data, handler)``, ``parse_file(path, handler)``
+     - Read a document, given as ``str`` or bytes-like UTF-8, or the one
+       in a file, calling the handler's methods, and give its root
+       ``SpaceSystemType``, as ``Document`` reads it
+   * - ``METHODS``
+     - The names of the methods a handler may have, one for each element
+       type, as ``Observer`` names its callbacks: ``parameter_type``,
+       ``space_system_type`` and so on
+
+A handler is any object. Its method for an element type is called with
+each element of the type as it is made, children before their parents,
+as an object of the class the tree uses; a method it lacks is a type it
+ignores, and what a method returns is ignored. An exception a method
+raises stops reading and is raised from ``parse``. The callbacks, like
+the reader, are the Rust: the binding generator writes the glue that
+calls a Python method for each of the Rust ``Observer``'s callbacks.
+
+.. code-block:: python
+
+   from tcsxtce_parse.handler import parse_file
+
+   class Parameters:
+       def parameter_type(self, p):
+           print(p.name, p.parameter_type_ref)
+
+   root = parse_file("sat.xtce", Parameters())
 
 C++ (``xtce::Document``, ``#include "tcs-xtce-document.hpp"``):
 
@@ -700,7 +738,7 @@ runtime):
    * - ``xtce::Document* xtce_document_cxx(doc)``
      - The C++ object, for typed access (C++ only)
 
-Python (``tcs_xtce.Document``):
+Python (``tcsxtce_parse.Document``):
 
 .. list-table::
    :widths: auto
@@ -722,9 +760,10 @@ Python (``tcs_xtce.Document``):
    * - ``close()``, ``with Document(...) as doc:``
      - Release the buffers early
 
-``xtce.to_xml`` and ``xtce.from_xml`` work like their Rust
-counterparts. Errors are raised as ``tcs_xtce.XtceError`` (a ``ValueError``)
-with ``message`` and ``line`` attributes.
+``tcsxtce_parse.to_xml`` and ``tcsxtce_parse.from_xml`` work like their
+Rust counterparts. Errors are raised as ``tcsxtce.XtceError`` (a
+``ValueError``), which ``tcsxtce_parse`` gives too, with ``message`` and
+``line`` attributes.
 
 Generated data structures
 -------------------------
@@ -804,7 +843,7 @@ Example (Rust):
 
 .. code-block:: rust
 
-   use tcs_xtce::{Document, SpaceSystemType};
+   use tcsxtce_parse::{Document, SpaceSystemType};
 
    let mut doc = Document::from_bytes(&std::fs::read("sat.xtce")?)?;
    println!("{}", doc.root.name);
@@ -4660,8 +4699,10 @@ digest, they agree on every packet's fields, types and order (see
 
 ``xtce-digest`` is a Rust program, installed with the parser (see
 `Running the parser`_); in a checkout, ``make`` builds it as
-``rust/target/release/xtce-digest``. From Python, ``tcsxtce.digest``'s
-``digest_file`` and ``digest_files`` compute the same digests.
+``rust/target/release/xtce-digest``. From Python,
+``tcsxtce_parse.digest``'s ``digest_file`` and ``digest_files`` compute
+the same digests, and its ``checked_digest`` checks the document as
+``xtce-digest`` does.
 
 It reads the files in the order given. For each one it prints the file
 name as given, a colon, a space and the digest, in hex:
@@ -4700,14 +4741,15 @@ hex digits (to print):
    * - Language
      - Functions
      - Errors
-   * - Rust (``tcsxtce::digest``)
+   * - Rust (``tcsxtce_parse::digest``)
      - ``digest_bytes(&[u8]) -> [u8; 16]``, ``digest(&[u8])``,
        ``digest_string(&str)``, ``digest_file_bytes(path)``,
        ``digest_file(path)``, ``hex(&[u8; 16])``; for a set,
        ``digest_set_bytes(&[D])``, ``digest_set(&[D])`` (each ``D`` bytes),
        ``digest_files_bytes(&[P])`` and ``digest_files(&[P])`` (each ``P``
-       a path)
-     - ``Err(tcs_xtce::Error)``
+       a path); ``checked_digest(&[u8])``, which checks the document
+       first; ``encoding(&[u8])``, the canonical encoding
+     - ``Err(tcsxtce_parse::Error)``
    * - C and C++ (``tcsxtce-digest.h``, which needs no library)
      - ``xtce_digest_bytes(data, len, out, &err)``,
        ``xtce_digest(data, len, hex, &err)``,
@@ -4724,24 +4766,29 @@ hex digits (to print):
        ``xtce::digest_files(paths)`` (each a
        ``std::vector<std::string>``), returning ``std::string``
      - ``-1`` and ``err.message``; C++ throws ``std::runtime_error``
-   * - Python (``tcsxtce.digest``)
+   * - Python (``tcsxtce_parse.digest``, the Rust through an extension
+       module)
      - ``digest_bytes(data)``, ``digest(data)``, ``digest_string(text)``,
        ``digest_file_bytes(path)``, ``digest_file(path)``; for a set,
        ``digest_set_bytes(documents)``, ``digest_set(documents)``,
-       ``digest_files_bytes(paths)`` and ``digest_files(paths)``
+       ``digest_files_bytes(paths)`` and ``digest_files(paths)``;
+       ``checked_digest(data)``, ``encoding(data)`` and ``UNORDERED``, as
+       in Rust. A document is ``str`` or bytes-like UTF-8, a path ``str``
+       or ``os.PathLike``, and a set any iterable
      - ``XtceError``, and ``OSError`` for a file that can't be read
 
 .. code-block:: python
 
-   from tcsxtce.digest import digest_file, digest_file_bytes
+   from tcsxtce_parse.digest import digest_file, digest_file_bytes
 
    digest_file("tests/mission/demo.xtce")        # '6d2d1d775d75a68089fddade8e95c585'
    digest_file_bytes("tests/mission/demo.xtce")  # the same 16 bytes
 
 The document must be well-formed XML 1.0 in UTF-8 whose root element is
 ``SpaceSystem``; a document that declares another encoding, or has a
-DOCTYPE, is rejected. The functions don't check the document against the
-XTCE schema: ``xtce-digest`` does, before it digests each file. Computing
+DOCTYPE, is rejected. The functions but ``checked_digest`` don't check
+the document against the XTCE schema: ``xtce-digest`` does, before it
+digests each file. Computing
 a digest allocates memory, so programs that must not allocate compute it
 at start-up.
 

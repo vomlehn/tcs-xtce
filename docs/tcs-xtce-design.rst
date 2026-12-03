@@ -47,7 +47,7 @@ Overview
                                         │
                python/tcs_xtce/binding  │  (XSD → model → binding → emitters)
                                         ▼
-            rust/src/generated.rs   cpp/{include,src}/generated.*   python/tcs_xtce/generated.py
+            rust/src/generated.rs   cpp/{include,src}/generated.*   python/tcsxtce_parse/generated.py
                     + hand-written runtimes: buffer, xml reader/writer, document
                                         │
                                         │  mission.xtce (any XTCE 1.3 document)
@@ -158,9 +158,13 @@ Reading and writing
   stored in a field. Entities are decoded only when a value contains
   them.
 * **Python** reads and writes through the Rust: its extension module,
-  ``tcs_xtce._native``, runs the Rust reader and writer and converts
+  ``tcsxtce_parse._native``, runs the Rust reader and writer and converts
   between the Rust values and the Python binding's classes, so Python
-  reports the same errors, at the same lines, as Rust.
+  reports the same errors, at the same lines, as Rust. Its typed
+  callbacks are the Rust reader's too: the binding generator writes an
+  implementation of the Rust ``Observer`` whose callback for each element
+  type converts the element and calls the Python handler's method of the
+  same name, if it has one.
 * **Writers** append directly to the output buffer. Attribute and text
   escaping is the same in every language.
 
@@ -183,8 +187,9 @@ random doubles now gives identical output in all three languages.
 Error handling
 --------------
 
-Malformed or schema-invalid input raises ``tcs_xtce::Error`` (Rust), ``xtce::Error`` (C++)
-or ``tcs_xtce.XtceError`` (Python), with a 1-based line number. The C API
+Malformed or schema-invalid input raises ``tcsxtce_parse::Error`` (Rust),
+``xtce::Error`` (C++) or ``tcsxtce.XtceError`` (Python), with a 1-based
+line number. The C API
 turns exceptions into status codes and keeps the message in the
 document.
 
@@ -1288,20 +1293,20 @@ the document; a missed change would cost corrupted data. MD5 is used for
 its speed and ubiquity, not for security: it detects accidental
 differences, not deliberate collisions.
 
-Each language computes the digest itself, so a program in any language can
-send its digest and check the one it receives: ``tcsxtce.digest`` in
-Python, ``tcsxtce::digest`` in Rust, and ``tcsxtce-digest.h`` for C and
-C++, header-only, so that a C program that only checks digests links no
-library. It is part of the runtime, ``tcsxtce``, because programs that
-are operational code compute it as they run; one that must not read
-XTCE, such as one that flies, can be given its digest as a constant
-computed when it is built instead. The encoding is specified in
-``python/tcsxtce/digest.py``, and each runtime has its own small XML
-reader for it: the readers the XML bindings use are driven by the schema
-and don't keep namespaces, and an implementation per language keeps each
-runtime free of dependencies (Rust and C have no MD5 either, so each has
-one, from RFC 1321, with the constant table written out rather than
-computed with ``sin``).
+A program in any language can compute its digest and check the one it
+receives: ``tcsxtce_parse::digest`` in Rust, ``tcsxtce_parse.digest`` in
+Python, which is the Rust through the extension module, and
+``tcsxtce-digest.h`` for C and C++, header-only, so that a C program that
+only checks digests links no library. It is operational code, because
+programs that are operational code compute it as they initialize; one
+that must not read XTCE, such as one that flies, can be given its digest
+as a constant computed when it is built instead. The encoding is
+specified in the Rust module's documentation. The Rust has its own small
+XML reader for it, since the reader the XML binding uses is driven by
+the schema and doesn't keep namespaces, and its own MD5, from RFC 1321,
+with the constant table written out rather than computed with ``sin``;
+the C header has its own reader and MD5 too, which is code the Rust
+duplicates.
 
 Byte-identical digests need every reader to agree on details XML leaves
 to the parser, so the encoding pins them down: the document must be

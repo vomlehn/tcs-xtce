@@ -187,13 +187,13 @@ and every runtime computes the digest of a set of documents the same way:
    * - Language
      - Function
    * - Rust
-     - ``tcsxtce::digest::digest_files_bytes(&paths)``, giving
+     - ``tcsxtce_parse::digest::digest_files_bytes(&paths)``, giving
        ``[u8; 16]``
    * - C, C++
      - ``xtce_digest_files_bytes(paths, n, out, &err)``, from the header
        ``tcsxtce-digest.h``, which needs no library
    * - Python
-     - ``tcsxtce.digest.digest_files_bytes(paths)``, giving ``bytes``
+     - ``tcsxtce_parse.digest.digest_files_bytes(paths)``, giving ``bytes``
 
 ``xtce-digest --set dt.xtce pus.xtce rover.xtce`` prints the same digest in
 hex. The digest of a set is the MD5 digest of its documents' canonical
@@ -267,7 +267,7 @@ Python
 ~~~~~~
 
 `python/main.py <python/main.py>`__ needs Python 3.10 or later and the
-``tcs_xtce`` package in ``../../python``:
+``tcsxtce`` and ``tcsxtce_parse`` packages in ``../../python``:
 
 .. code-block:: sh
 

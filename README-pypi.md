@@ -1,17 +1,25 @@
-# tcs-xtce: an XTCE library
+# tcsxtce-parse: reading XTCE
 
-tcs-xtce is a Python library for OMG **XTCE** (XML Telemetric and Command
-Exchange), the XML that describes a mission's commands and telemetry. It
-reads, writes and builds XTCE documents as Python objects, one class for
-each type of the XTCE schema.
+tcsxtce-parse is a Python library for OMG **XTCE** (XML Telemetric and
+Command Exchange), the XML that describes a mission's commands and
+telemetry. It reads XTCE documents, into a tree of Python objects, one
+class for each type of the XTCE schema, or through typed callbacks, one
+for each element type; writes and builds them; packs and unpacks a
+mission's packets at run time, with no code generated for them; and
+computes the digest of what a document means. It is operational code, run
+aboard and in the mission operations center while a program initializes.
+
+It is the Rust crate
+[tcsxtce-parse](https://crates.io/crates/tcsxtce-parse), through an
+extension module, so that Python reads XTCE exactly as Rust does: the
+Python is only a bridge to the Rust.
 
 This package has no parser. The parser, the `tcs-xtce` command, which
 turns a mission's documents into the data structures and code that pack
 and unpack its packets, in C/C++, Rust and Python, is a Rust program:
 install it with `cargo install tcs-xtce` (the
 [tcs-xtce crate](https://crates.io/crates/tcs-xtce)), or from the
-repository's `.deb` and RPM packages. It reads one XTCE document, or the
-several a mission is split across, as Yamcs loads them.
+repository's `.deb` and RPM packages.
 
 What one language writes, any other reads, byte for byte. The packets are
 bit-packed, so a field takes only the bits its encoding gives, and they
@@ -19,9 +27,9 @@ carry no field names or tags: two programs check that they were built
 from the same definitions by comparing a digest of them, which every
 language computes the same way.
 
-> **Warning:** tcs-xtce is an alpha release. It is not fully tested, it is
-> not feature complete, and it is subject to rapid change. Comments and
-> contributions are encouraged, even at this stage: open an issue at
+> **Warning:** tcsxtce-parse is an alpha release. It is not fully tested,
+> it is not feature complete, and it is subject to rapid change. Comments
+> and contributions are encouraged, even at this stage: open an issue at
 > https://github.com/vomlehn/tcs-xtce/issues, and see
 > [CONTRIBUTING.md](https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html)
 > for how to send changes.
@@ -29,20 +37,22 @@ language computes the same way.
 ## Installing
 
 ```sh
-pip install tcs-xtce
+pip install tcsxtce-parse
 ```
 
-This installs the library, `tcs_xtce`, and
+This installs the library, `tcsxtce_parse`, and
 [tcsxtce](https://pypi.org/project/tcsxtce/), the packet runtime that the
 generated Python code imports. It installs no commands. It needs Python
-3.10 or later and nothing else from PyPI.
+3.10 or later and nothing else from PyPI. Its wheels serve every Python
+from 3.10 on; where there is no wheel for the platform, pip builds it from
+source, which needs a Rust toolchain.
 
 ## Using it
 
-Reading and writing a document:
+Reading a document into a tree, and writing it:
 
 ```python
-from tcs_xtce import Document
+from tcsxtce_parse import Document
 
 doc = Document.from_file("mission.xtce")
 print(doc.root.name)
@@ -54,6 +64,36 @@ with open("edited.xtce", "wb") as f:
     doc.write_to(f)
 ```
 
+Reading it with typed callbacks: a handler's method for an element type,
+named for the type in snake case as the Rust crate's
+`tcsxtce_parse::handler::Observer` names it, is called with each element
+of the type as it is made, children before their parents. A method the
+handler lacks is a type it ignores, and an exception a method raises
+stops the read and is raised from it:
+
+```python
+from tcsxtce_parse.handler import METHODS, parse_file
+
+class Parameters:
+    def parameter_type(self, p):
+        print(p.name, p.parameter_type_ref)
+
+root = parse_file("mission.xtce", Parameters())
+print(len(METHODS), "element types")
+```
+
+The digest that programs built from the same documents compare:
+
+```python
+from tcsxtce_parse.digest import digest_file, digest_files
+
+print(digest_file("mission.xtce"))
+print(digest_files(["dt.xtce", "pus.xtce", "rover.xtce"]))
+```
+
+`xtce-digest mission.xtce`, a Rust command installed with `tcs-xtce`,
+prints the same.
+
 Generating code, with the parser, `tcs-xtce`, from the crate or the
 packages:
 
@@ -63,13 +103,9 @@ tcs-xtce mission.xtce mission.h --lang c
 tcs-xtce mission.xtce mission.rs --lang rust
 ```
 
-The digest that programs built from the same documents compare is
-`xtce-digest mission.xtce`, a Rust command installed with `tcs-xtce`;
-from Python, `tcsxtce.digest.digest_file` (or `digest_files`) computes it.
-
 What the generated code needs:
 
-* **Python**: the `tcsxtce` package, which `pip install tcs-xtce`
+* **Python**: the `tcsxtce` package, which `pip install tcsxtce-parse`
   installs. A program that only uses the generated code can install
   `tcsxtce` alone.
 * **C and C++**: the library `libtcsxtce` and its header `tcsxtce.h`,
@@ -98,7 +134,7 @@ What the generated code needs:
   generated codecs use.
 * [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
   relays commands and telemetry between an operations center and a
-  vehicle's devices; tcs-xtce is one of the TCS projects around it.
+  vehicle's devices; tcsxtce-parse is one of the TCS projects around it.
 
 ## License
 

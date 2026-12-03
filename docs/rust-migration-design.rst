@@ -213,6 +213,15 @@ the two compared. A Python piece is removed only at the end.
    package, ``python/tcs_xtce``, with ``tests/binding_check.py``: both
    are for later parts of this step.
 
+   The Python XML binding's part is done: the package ``tcs_xtce`` is
+   now ``tcsxtce_parse``, in the operational distribution
+   ``tcsxtce-parse``, only a bridge to the crate ``tcsxtce-parse``
+   through the extension module ``tcsxtce_parse._native``, from the crate
+   ``tcsxtce-parse-python``. Besides the tree, it reads with typed
+   callbacks, the Rust ``Observer``, whose glue the binding generator
+   writes, and its digest, ``tcsxtce_parse.digest``, is the Rust one, so
+   the Python digest, ``python/tcsxtce/digest.py``, is gone too.
+
 Steps 1 and 3 are what expectb needs, so step 3 comes before step 2:
 the run-time codec needs only the model, and the emitters follow it.
 Steps 4 to 9 can follow at their own pace, since nothing in them blocks

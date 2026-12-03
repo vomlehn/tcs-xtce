@@ -965,9 +965,10 @@ functions an application supplies are any callable; a
 value need. <tt class="docutils literal">tests/cpp_test.cpp</tt>
 supplies the demo's algorithms as lambdas and packs and unpacks every
 vector through it.</li>
-<li><strong>Python</strong>: <tt class="docutils literal">tcs_xtce.dynxtce</tt>, part of the <tt class="docutils literal">tcs_xtce</tt> Python
-package, from the submodule <tt class="docutils literal">dynxtce</tt> of its PyO3 extension module
-<tt class="docutils literal">tcs_xtce._native</tt> (<tt class="docutils literal"><span class="pre">rust/tcs-xtce-python/src/dynxtce.rs</span></tt>), as
+<li><strong>Python</strong>: <tt class="docutils literal">tcsxtce_parse.dynxtce</tt>, part of the <tt class="docutils literal">tcsxtce_parse</tt>
+Python package, from the submodule <tt class="docutils literal">dynxtce</tt> of its PyO3 extension
+module <tt class="docutils literal">tcsxtce_parse._native</tt>
+(<tt class="docutils literal"><span class="pre">rust/tcsxtce-parse-python/src/dynxtce.rs</span></tt>), as
 <a class="reference external" href="rust-migration-design.html">tcs-xtce in Rust</a> proposes for all of
 tcs-xtce's Python. It calls the Rust directly, not through the C API.
 Values are Python's own, the functions a mission's algorithms need are

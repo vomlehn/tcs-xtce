@@ -273,7 +273,12 @@ means (<code>digest</code>), which two programs compare to check that
 they were built from the same XTCE.</li>
 </ul>
 <p>C, C++ and Python use it through bridges to this crate, not code of
-their own.</p>
+their own. Python’s is the <code>tcsxtce-parse</code> distribution: its
+package, <code>tcsxtce_parse</code>, is this crate through an extension
+module, with the same tree, typed callbacks
+(<code>tcsxtce_parse.handler</code>), run-time codec
+(<code>tcsxtce_parse.dynxtce</code>) and digest
+(<code>tcsxtce_parse.digest</code>).</p>
 <h2 id="threads">Threads</h2>
 <p>Everything here is <code>Send</code> and <code>Sync</code>, and the
 crate has no <code>unsafe</code> code. A document, a resolved model and

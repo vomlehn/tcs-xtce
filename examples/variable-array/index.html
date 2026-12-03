@@ -458,14 +458,14 @@ runtime computes it the same way:</p>
 </thead>
 <tbody valign="top">
 <tr><td>Rust</td>
-<td><tt class="docutils literal"><span class="pre">tcsxtce::digest::digest_file_bytes(path)</span></tt>, giving <tt class="docutils literal">[u8; 16]</tt></td>
+<td><tt class="docutils literal"><span class="pre">tcsxtce_parse::digest::digest_file_bytes(path)</span></tt>, giving <tt class="docutils literal">[u8; 16]</tt></td>
 </tr>
 <tr><td>C, C++</td>
 <td><tt class="docutils literal">xtce_digest_file_bytes(path, out, &amp;err)</tt>, from the header
 <tt class="docutils literal"><span class="pre">tcsxtce-digest.h</span></tt>, which needs no library</td>
 </tr>
 <tr><td>Python</td>
-<td><tt class="docutils literal">tcsxtce.digest.digest_file_bytes(path)</tt>, giving <tt class="docutils literal">bytes</tt></td>
+<td><tt class="docutils literal">tcsxtce_parse.digest.digest_file_bytes(path)</tt>, giving <tt class="docutils literal">bytes</tt></td>
 </tr>
 </tbody>
 </table>
@@ -657,7 +657,7 @@ long.</p>
 <div class="section" id="python">
 <h2>Python</h2>
 <p><a class="reference external" href="python/main.py">python/main.py</a> needs Python 3.10 or later and the
-<tt class="docutils literal">tcs_xtce</tt> package in <tt class="docutils literal"><span class="pre">../../python</span></tt>.</p>
+<tt class="docutils literal">tcsxtce</tt> and <tt class="docutils literal">tcsxtce_parse</tt> packages in <tt class="docutils literal"><span class="pre">../../python</span></tt>.</p>
 <pre class="code sh literal-block">
 <span class="name variable">PYTHONPATH</span><span class="operator">=</span>../../python:python<span class="whitespace"> </span>python3<span class="whitespace"> </span>python/main.py
 </pre>

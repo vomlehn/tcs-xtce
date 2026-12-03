@@ -632,6 +632,14 @@ Python distribution is the XML binding alone. The binding generator,
 binding until step 8 replaces it, and so does the Python XML binding
 package, <tt class="docutils literal">python/tcs_xtce</tt>, with <tt class="docutils literal">tests/binding_check.py</tt>: both
 are for later parts of this step.</p>
+<p>The Python XML binding's part is done: the package <tt class="docutils literal">tcs_xtce</tt> is
+now <tt class="docutils literal">tcsxtce_parse</tt>, in the operational distribution
+<tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt>, only a bridge to the crate <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt>
+through the extension module <tt class="docutils literal">tcsxtce_parse._native</tt>, from the crate
+<tt class="docutils literal"><span class="pre">tcsxtce-parse-python</span></tt>. Besides the tree, it reads with typed
+callbacks, the Rust <tt class="docutils literal">Observer</tt>, whose glue the binding generator
+writes, and its digest, <tt class="docutils literal">tcsxtce_parse.digest</tt>, is the Rust one, so
+the Python digest, <tt class="docutils literal">python/tcsxtce/digest.py</tt>, is gone too.</p>
 </li>
 </ol>
 <p>Steps 1 and 3 are what expectb needs, so step 3 comes before step 2:

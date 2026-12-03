@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="generator" content="pandoc" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-  <title>tcs-xtce on PyPI</title>
+  <title>tcsxtce-parse on PyPI</title>
   <style>
     html {
       color: #1a1a1a;
@@ -234,42 +234,51 @@
   </style>
 </head>
 <body>
-<h1 id="tcs-xtce-an-xtce-library">tcs-xtce: an XTCE library</h1>
-<p>tcs-xtce is a Python library for OMG <strong>XTCE</strong> (XML
+<h1 id="tcsxtce-parse-reading-xtce">tcsxtce-parse: reading XTCE</h1>
+<p>tcsxtce-parse is a Python library for OMG <strong>XTCE</strong> (XML
 Telemetric and Command Exchange), the XML that describes a mission’s
-commands and telemetry. It reads, writes and builds XTCE documents as
-Python objects, one class for each type of the XTCE schema.</p>
+commands and telemetry. It reads XTCE documents, into a tree of Python
+objects, one class for each type of the XTCE schema, or through typed
+callbacks, one for each element type; writes and builds them; packs and
+unpacks a mission’s packets at run time, with no code generated for
+them; and computes the digest of what a document means. It is
+operational code, run aboard and in the mission operations center while
+a program initializes.</p>
+<p>It is the Rust crate <a
+href="https://crates.io/crates/tcsxtce-parse">tcsxtce-parse</a>, through
+an extension module, so that Python reads XTCE exactly as Rust does: the
+Python is only a bridge to the Rust.</p>
 <p>This package has no parser. The parser, the <code>tcs-xtce</code>
 command, which turns a mission’s documents into the data structures and
 code that pack and unpack its packets, in C/C++, Rust and Python, is a
 Rust program: install it with <code>cargo install tcs-xtce</code> (the
 <a href="https://crates.io/crates/tcs-xtce">tcs-xtce crate</a>), or from
-the repository’s <code>.deb</code> and RPM packages. It reads one XTCE
-document, or the several a mission is split across, as Yamcs loads
-them.</p>
+the repository’s <code>.deb</code> and RPM packages.</p>
 <p>What one language writes, any other reads, byte for byte. The packets
 are bit-packed, so a field takes only the bits its encoding gives, and
 they carry no field names or tags: two programs check that they were
 built from the same definitions by comparing a digest of them, which
 every language computes the same way.</p>
 <blockquote>
-<p><strong>Warning:</strong> tcs-xtce is an alpha release. It is not
-fully tested, it is not feature complete, and it is subject to rapid
+<p><strong>Warning:</strong> tcsxtce-parse is an alpha release. It is
+not fully tested, it is not feature complete, and it is subject to rapid
 change. Comments and contributions are encouraged, even at this stage:
 open an issue at https://github.com/vomlehn/tcs-xtce/issues, and see <a
 href="https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html">CONTRIBUTING.md</a>
 for how to send changes.</p>
 </blockquote>
 <h2 id="installing">Installing</h2>
-<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install tcs-xtce</span></code></pre></div>
-<p>This installs the library, <code>tcs_xtce</code>, and <a
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install tcsxtce-parse</span></code></pre></div>
+<p>This installs the library, <code>tcsxtce_parse</code>, and <a
 href="https://pypi.org/project/tcsxtce/">tcsxtce</a>, the packet runtime
 that the generated Python code imports. It installs no commands. It
-needs Python 3.10 or later and nothing else from PyPI.</p>
+needs Python 3.10 or later and nothing else from PyPI. Its wheels serve
+every Python from 3.10 on; where there is no wheel for the platform, pip
+builds it from source, which needs a Rust toolchain.</p>
 <h2 id="using-it">Using it</h2>
-<p>Reading and writing a document:</p>
+<p>Reading a document into a tree, and writing it:</p>
 <div class="sourceCode" id="cb2"><pre
-class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tcs_xtce <span class="im">import</span> Document</span>
+class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tcsxtce_parse <span class="im">import</span> Document</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>doc <span class="op">=</span> Document.from_file(<span class="st">&quot;mission.xtce&quot;</span>)</span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(doc.root.name)</span>
@@ -279,21 +288,39 @@ class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a hr
 <span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>doc.root.short_description <span class="op">=</span> <span class="st">&quot;Edited in Python&quot;</span></span>
 <span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> <span class="bu">open</span>(<span class="st">&quot;edited.xtce&quot;</span>, <span class="st">&quot;wb&quot;</span>) <span class="im">as</span> f:</span>
 <span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    doc.write_to(f)</span></code></pre></div>
+<p>Reading it with typed callbacks: a handler’s method for an element
+type, named for the type in snake case as the Rust crate’s
+<code>tcsxtce_parse::handler::Observer</code> names it, is called with
+each element of the type as it is made, children before their parents. A
+method the handler lacks is a type it ignores, and an exception a method
+raises stops the read and is raised from it:</p>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tcsxtce_parse.handler <span class="im">import</span> METHODS, parse_file</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Parameters:</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> parameter_type(<span class="va">self</span>, p):</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(p.name, p.parameter_type_ref)</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>root <span class="op">=</span> parse_file(<span class="st">&quot;mission.xtce&quot;</span>, Parameters())</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="bu">len</span>(METHODS), <span class="st">&quot;element types&quot;</span>)</span></code></pre></div>
+<p>The digest that programs built from the same documents compare:</p>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tcsxtce_parse.digest <span class="im">import</span> digest_file, digest_files</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(digest_file(<span class="st">&quot;mission.xtce&quot;</span>))</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(digest_files([<span class="st">&quot;dt.xtce&quot;</span>, <span class="st">&quot;pus.xtce&quot;</span>, <span class="st">&quot;rover.xtce&quot;</span>]))</span></code></pre></div>
+<p><code>xtce-digest mission.xtce</code>, a Rust command installed with
+<code>tcs-xtce</code>, prints the same.</p>
 <p>Generating code, with the parser, <code>tcs-xtce</code>, from the
 crate or the packages:</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.py <span class="at">--lang</span> python</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.h <span class="at">--lang</span> c</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.rs <span class="at">--lang</span> rust</span></code></pre></div>
-<p>The digest that programs built from the same documents compare is
-<code>xtce-digest mission.xtce</code>, a Rust command installed with
-<code>tcs-xtce</code>; from Python,
-<code>tcsxtce.digest.digest_file</code> (or <code>digest_files</code>)
-computes it.</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.py <span class="at">--lang</span> python</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.h <span class="at">--lang</span> c</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.rs <span class="at">--lang</span> rust</span></code></pre></div>
 <p>What the generated code needs:</p>
 <ul>
 <li><strong>Python</strong>: the <code>tcsxtce</code> package, which
-<code>pip install tcs-xtce</code> installs. A program that only uses the
-generated code can install <code>tcsxtce</code> alone.</li>
+<code>pip install tcsxtce-parse</code> installs. A program that only
+uses the generated code can install <code>tcsxtce</code> alone.</li>
 <li><strong>C and C++</strong>: the library <code>libtcsxtce</code> and
 its header <code>tcsxtce.h</code>, which are not on PyPI: the library is
 built from the <a
@@ -326,7 +353,7 @@ codes.</li>
 runtime the generated codecs use.</li>
 <li><a href="https://vomlehn.github.io/tcspecial/">TCSpecial</a>: flight
 software that relays commands and telemetry between an operations center
-and a vehicle’s devices; tcs-xtce is one of the TCS projects around
+and a vehicle’s devices; tcsxtce-parse is one of the TCS projects around
 it.</li>
 </ul>
 <h2 id="license">License</h2>
