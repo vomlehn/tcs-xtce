@@ -133,6 +133,38 @@ on random cases.
 * Leap seconds announced after the built-in table's expiry, 28 June 2027:
   give the conversions a newer table.
 
+## License
+
+MIT or Apache-2.0, at your option.
+
+## Deliverables
+
+- **crates.io:**
+  - [`tcsccsds`](https://crates.io/crates/tcsccsds), CCSDS CUC and CDS time
+    codes, with TAI and UTC, in Rust. Needs:
+    - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
+      supplied.
+- **rpm:**
+  - `tcsxtce`, the operational code: `libtcsxtce` and `libtcsxtce-parse`,
+    the C and C++ libraries, and their header `tcsxtce.h`; the `tcsxtce`
+    and `tcsxtce_parse` Python packages; and tcsccsds's time codes (not yet
+    published). Needs:
+    - Python 3.10 or later, for its Python packages: the distribution;
+      recommended, so installed unless weak dependencies are off.
+    - pkgconf: the distribution; suggested, not installed.
+- **deb:**
+  - `tcsxtce`, the operational code: `libtcsxtce` and `libtcsxtce-parse`,
+    the C and C++ libraries, and their header `tcsxtce.h`; the `tcsxtce`
+    and `tcsxtce_parse` Python packages; and tcsccsds's time codes (not yet
+    published). Needs:
+    - Python 3.10 or later, for its Python packages: the distribution;
+      recommended, so installed unless recommends are off.
+    - pkgconf: the distribution; suggested, not installed.
+- **PyPI:**
+  - `tcsccsds`, CCSDS CUC and CDS time codes, with TAI and UTC, in Python
+    (not yet published). Needs:
+    - Python 3.10 or later: the system; not supplied.
+
 ## See also
 
 * [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
@@ -140,7 +172,3 @@ on random cases.
   vehicle's devices; tcsccsds is one of the TCS projects around it.
 * [tcs-xtce](https://github.com/vomlehn/tcs-xtce): the XTCE compiler and
   packet runtime that tcsccsds is part of.
-
-## License
-
-MIT or Apache-2.0, at your option.

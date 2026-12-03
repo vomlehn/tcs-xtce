@@ -347,6 +347,65 @@ design</a>.</li>
 which also has tcs-xtcee, an XTCE editor, and tcsccsds, the CCSDS time
 codes.</li>
 </ul>
+<h2 id="license">License</h2>
+<p>MIT or Apache-2.0, at your option.</p>
+<h2 id="deliverables">Deliverables</h2>
+<ul>
+<li><strong>crates.io:</strong>
+<ul>
+<li><code>tcsxtce-parse</code>, which reads XTCE into a tree or by typed
+callbacks, and is the run-time codec and the digest (not yet published).
+Needs:
+<ul>
+<li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
+system; not supplied.</li>
+<li><code>tcsxtce</code>, the same version: crates.io; Cargo fetches
+it.</li>
+<li><code>num-bigint</code>, <code>num-traits</code>,
+<code>regex-syntax</code> and <code>self_cell</code>: crates.io; Cargo
+fetches them.</li>
+</ul></li>
+</ul></li>
+<li><strong>rpm:</strong>
+<ul>
+<li><code>tcsxtce</code>, the operational code: <code>libtcsxtce</code>
+and <code>libtcsxtce-parse</code>, the C and C++ libraries, and their
+header <code>tcsxtce.h</code>; the <code>tcsxtce</code> and
+<code>tcsxtce_parse</code> Python packages; and tcsccsds’s time codes
+(not yet published). Needs:
+<ul>
+<li>Python 3.10 or later, for its Python packages: the distribution;
+recommended, so installed unless weak dependencies are off.</li>
+<li>pkgconf: the distribution; suggested, not installed.</li>
+</ul></li>
+</ul></li>
+<li><strong>deb:</strong>
+<ul>
+<li><code>tcsxtce</code>, the operational code: <code>libtcsxtce</code>
+and <code>libtcsxtce-parse</code>, the C and C++ libraries, and their
+header <code>tcsxtce.h</code>; the <code>tcsxtce</code> and
+<code>tcsxtce_parse</code> Python packages; and tcsccsds’s time codes
+(not yet published). Needs:
+<ul>
+<li>Python 3.10 or later, for its Python packages: the distribution;
+recommended, so installed unless recommends are off.</li>
+<li>pkgconf: the distribution; suggested, not installed.</li>
+</ul></li>
+</ul></li>
+<li><strong>PyPI:</strong>
+<ul>
+<li><code>tcsxtce-parse</code>, which reads XTCE into a tree or by typed
+callbacks, and is the run-time codec and the digest, as a bridge to the
+Rust crate (not yet published). Needs:
+<ul>
+<li>Python 3.10 or later: the system; not supplied.</li>
+<li><code>tcsxtce</code> 0.8: PyPI; pip installs it.</li>
+<li>to build from source, a Rust toolchain: <a
+href="https://rustup.rs">rustup</a> or the system; not supplied.</li>
+<li>to build from source, maturin: PyPI; pip fetches it.</li>
+</ul></li>
+</ul></li>
+</ul>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="https://pypi.org/project/tcsxtce/">tcsxtce</a>: the packet
@@ -356,7 +415,5 @@ software that relays commands and telemetry between an operations center
 and a vehicle’s devices; tcsxtce-parse is one of the TCS projects around
 it.</li>
 </ul>
-<h2 id="license">License</h2>
-<p>MIT or Apache-2.0, at your option.</p>
 </body>
 </html>

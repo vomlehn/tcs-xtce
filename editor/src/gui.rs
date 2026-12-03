@@ -11,6 +11,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -108,7 +109,7 @@ struct App {
     /// Layout windows, kept so they stay open.
     layouts: Vec<LayoutWindow>,
     /// Tester windows and their codecs.
-    testers: Vec<(TesterWindow, Rc<codec::Tester>)>,
+    testers: Vec<(TesterWindow, Arc<codec::Tester>)>,
     /// Questions being asked.
     asks: Vec<AskDialog>,
     /// Questions answered in words being asked.
@@ -230,6 +231,12 @@ struct Cut {
 }
 
 /// The editor, shared among the callbacks.
+///
+/// Not Send or Sync, and on purpose: Slint's windows and models, which
+/// the editor holds, may be used only on the thread that runs its event
+/// loop, and the callbacks that share the editor are not Send, so it stays
+/// on that thread, where an `Arc<Mutex<_>>` would gain nothing.  Work done
+/// on another thread, such as a download, sends its result back.
 type Shared = Rc<RefCell<App>>;
 
 /// Where the editor's settings are kept: `$XDG_CONFIG_HOME/tcs-xtcee` or
@@ -722,7 +729,9 @@ fn after_download<T: Send + 'static>(
     then: impl FnOnce(&Shared, T) + 'static,
 ) {
     // The answer comes to a callback that may be called more than once,
-    // and the download and what follows it are done once.
+    // and the download and what follows it are done once.  A RefCell, as
+    // the callback and `then` stay on the windows' thread, as [`Shared`]
+    // does.
     let pending = RefCell::new(Some((fetch, then)));
     let question = m.question();
     ask(app, &question, &["Download", "Cancel"], move |app, i| {
@@ -3491,7 +3500,7 @@ fn status_of(app: &Shared, key: u64, msg: &str) {
 fn show_tester(app: &Shared, key: u64) {
     let made = mission(&app.borrow()).and_then(codec::Tester::new);
     let t = match made {
-        Ok(t) => Rc::new(t),
+        Ok(t) => Arc::new(t),
         Err(e) => return status_of(app, key, &e),
     };
     let listing = match t.list() {

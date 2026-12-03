@@ -289,6 +289,61 @@ repository</a>.</li>
 <li>The same runtime in Rust is the <a
 href="https://crates.io/crates/tcsxtce">tcsxtce crate</a>.</li>
 </ul>
+<h2 id="license">License</h2>
+<p>MIT or Apache-2.0, at your option.</p>
+<h2 id="deliverables">Deliverables</h2>
+<ul>
+<li><strong>crates.io:</strong>
+<ul>
+<li><a href="https://crates.io/crates/tcsxtce"><code>tcsxtce</code></a>,
+the runtime that packs and unpacks the packets of generated Rust, and
+that the C, C++ and Python runtimes bridge to. Needs:
+<ul>
+<li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
+system; not supplied.</li>
+<li><code>bnum</code> and <code>core-math</code>: crates.io; Cargo
+fetches them.</li>
+</ul></li>
+</ul></li>
+<li><strong>rpm:</strong>
+<ul>
+<li><code>tcsxtce</code>, the operational code: <code>libtcsxtce</code>
+and <code>libtcsxtce-parse</code>, the C and C++ libraries, and their
+header <code>tcsxtce.h</code>; the <code>tcsxtce</code> and
+<code>tcsxtce_parse</code> Python packages; and tcsccsds’s time codes
+(not yet published). Needs:
+<ul>
+<li>Python 3.10 or later, for its Python packages: the distribution;
+recommended, so installed unless weak dependencies are off.</li>
+<li>pkgconf: the distribution; suggested, not installed.</li>
+</ul></li>
+</ul></li>
+<li><strong>deb:</strong>
+<ul>
+<li><code>tcsxtce</code>, the operational code: <code>libtcsxtce</code>
+and <code>libtcsxtce-parse</code>, the C and C++ libraries, and their
+header <code>tcsxtce.h</code>; the <code>tcsxtce</code> and
+<code>tcsxtce_parse</code> Python packages; and tcsccsds’s time codes
+(not yet published). Needs:
+<ul>
+<li>Python 3.10 or later, for its Python packages: the distribution;
+recommended, so installed unless recommends are off.</li>
+<li>pkgconf: the distribution; suggested, not installed.</li>
+</ul></li>
+</ul></li>
+<li><strong>PyPI:</strong>
+<ul>
+<li><code>tcsxtce</code>, the runtime that packs and unpacks the packets
+of generated Python, as a bridge to the Rust crate (not yet published).
+Needs:
+<ul>
+<li>Python 3.10 or later: the system; not supplied.</li>
+<li>to build from source, a Rust toolchain: <a
+href="https://rustup.rs">rustup</a> or the system; not supplied.</li>
+<li>to build from source, maturin: PyPI; pip fetches it.</li>
+</ul></li>
+</ul></li>
+</ul>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="https://vomlehn.github.io/tcspecial/">TCSpecial</a>: flight
@@ -296,7 +351,5 @@ software that relays commands and telemetry between an operations center
 and a vehicle’s devices; tcsxtce is one of the TCS projects around
 it.</li>
 </ul>
-<h2 id="license">License</h2>
-<p>MIT or Apache-2.0, at your option.</p>
 </body>
 </html>

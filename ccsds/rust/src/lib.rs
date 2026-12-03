@@ -22,8 +22,12 @@
 //! and times held exactly. [`utc`] converts between TAI, which the binary
 //! codes count, and UTC, which the calendar codes give, with a table of leap
 //! seconds.
+//!
+//! Every type here is Send and Sync, so values can be handed to other
+//! threads and shared between them, and none of the crate's code is unsafe.
 
 #![no_std]
+#![forbid(unsafe_code)]
 // Each argument's description in a doc comment, continuation lines and all,
 // starts in one column, as the TCS projects' documentation rule has it, which
 // is deeper than this lint asks of a list item's continuation.
@@ -32,3 +36,28 @@
 pub mod calendar;
 pub mod time;
 pub mod utc;
+
+/// Refuses to build unless a type can be sent to and shared between
+/// threads.
+///
+/// # Type Parameters
+///
+/// * `T` - The type, which must be Send and Sync.
+const fn assert_send_sync<T: Send + Sync + ?Sized>() {}
+
+// Every public type can be sent to another thread and shared between
+// threads.
+const _: () = {
+    assert_send_sync::<time::Epoch>();
+    assert_send_sync::<time::CucTime>();
+    assert_send_sync::<time::CdsTime>();
+    assert_send_sync::<time::Cuc>();
+    assert_send_sync::<time::SubMs>();
+    assert_send_sync::<time::Cds>();
+    assert_send_sync::<calendar::CalendarTime>();
+    assert_send_sync::<calendar::Ccs>();
+    assert_send_sync::<calendar::AsciiForm>();
+    assert_send_sync::<utc::TaiTime>();
+    assert_send_sync::<utc::LeapSecond>();
+    assert_send_sync::<utc::LeapSeconds<'static>>();
+};

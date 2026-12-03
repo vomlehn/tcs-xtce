@@ -254,11 +254,12 @@ buffers</a></li>
 codecs</a></li>
 <li><a href="#behaviour-and-limitations"
 id="toc-behaviour-and-limitations">Behaviour and limitations</a></li>
-<li><a href="#see-also" id="toc-see-also">See also</a></li>
 <li><a href="#incompatible-changes"
 id="toc-incompatible-changes">Incompatible changes</a></li>
 <li><a href="#contributing" id="toc-contributing">Contributing</a></li>
 <li><a href="#license" id="toc-license">License</a></li>
+<li><a href="#deliverables" id="toc-deliverables">Deliverables</a></li>
+<li><a href="#see-also" id="toc-see-also">See also</a></li>
 </ul>
 </nav>
 <p>Software tools for XTCE (XML Telemetric and Command Exchange): a
@@ -955,39 +956,6 @@ comments.</li>
 written in their shortest round-trip form.</li>
 <li><code>xs:integer</code> is stored as a 64-bit integer.</li>
 </ul>
-<h1 id="see-also">See also</h1>
-<ul>
-<li><a href="https://vomlehn.github.io/tcs-xtce/docs/manual.html">The
-tcs-xtce manuals</a>: what each manual covers.</li>
-<li><a href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html">The
-tcs-xtce manual</a>: the code generator, every data structure and
-method, and the packet codecs.</li>
-<li><a href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtcee.html">The
-tcs-xtcee manual</a>: the XTCE editor.</li>
-<li><a href="https://vomlehn.github.io/tcs-xtce/docs/design.html">The
-tcs-xtce design</a>: the design and its rationale.</li>
-<li><a href="https://vomlehn.github.io/tcs-xtce/examples/index.html">The
-examples</a>: what each example shows, and how to build and run it.</li>
-<li><a href="https://crates.io/crates/tcs-xtce">The Rust crate on
-crates.io</a>: <code>cargo add tcs-xtce</code>.</li>
-<li><a href="https://crates.io/crates/tcsxtce">tcsxtce</a>: the packet
-runtime the generated codecs and the tcs-xtce crate use.</li>
-<li>The package pages, as crates.io and PyPI show them: <a
-href="https://vomlehn.github.io/tcs-xtce/ccsds/index.html">tcsccsds</a>
-(crate), <a
-href="https://vomlehn.github.io/tcs-xtce/README-pypi.html">tcsxtce-parse</a>,
-<a
-href="https://vomlehn.github.io/tcs-xtce/python/README-pypi.html">tcsxtce</a>
-and <a
-href="https://vomlehn.github.io/tcs-xtce/ccsds/python/README-pypi.html">tcsccsds</a>
-(PyPI), and of the crate not yet on crates.io, <a
-href="https://vomlehn.github.io/tcs-xtce/rust/tcsxtce-parse/index.html">tcsxtce-parse</a>,
-which reads XTCE, and is the run-time codec and the digest.</li>
-<li><a href="https://vomlehn.github.io/tcspecial/">TCSpecial</a>: flight
-software that relays commands and telemetry between an operations center
-and a vehicle’s devices; tcs-xtce is one of the TCS projects around
-it.</li>
-</ul>
 <h1 id="incompatible-changes">Incompatible changes</h1>
 <p><strong>0.8.0: the Python distribution tcs-xtce is
 tcsxtce-parse.</strong> It reads XTCE for programs that run aboard and
@@ -1258,5 +1226,168 @@ alt="Made with Slint" /></a></p>
 submitted for inclusion in the work by you, as defined in the Apache-2.0
 license, shall be dual licensed as above, without any additional terms
 or conditions.</p>
+<h1 id="deliverables">Deliverables</h1>
+<ul>
+<li><strong>crates.io:</strong>
+<ul>
+<li><a href="https://crates.io/crates/tcsxtce"><code>tcsxtce</code></a>,
+the runtime that packs and unpacks the packets of generated Rust, and
+that the C, C++ and Python runtimes bridge to. Needs:
+<ul>
+<li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
+system; not supplied.</li>
+<li><code>bnum</code> and <code>core-math</code>: crates.io; Cargo
+fetches them.</li>
+</ul></li>
+<li><code>tcsxtce-parse</code>, which reads XTCE into a tree or by typed
+callbacks, and is the run-time codec and the digest (not yet published).
+Needs:
+<ul>
+<li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
+system; not supplied.</li>
+<li><code>tcsxtce</code>, the same version: crates.io; Cargo fetches
+it.</li>
+<li><code>num-bigint</code>, <code>num-traits</code>,
+<code>regex-syntax</code> and <code>self_cell</code>: crates.io; Cargo
+fetches them.</li>
+</ul></li>
+<li><a
+href="https://crates.io/crates/tcs-xtce"><code>tcs-xtce</code></a>, the
+parser: the <code>tcs-xtce</code> command, which generates Rust, C/C++
+and Python packet definitions, and <code>xtce-digest</code> (0.8 not yet
+published). Needs:
+<ul>
+<li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
+system; not supplied.</li>
+<li><code>tcsxtce</code> and <code>tcsxtce-parse</code>, the same
+version: crates.io; Cargo fetches them.</li>
+<li><code>clap</code>, <code>num-bigint</code> and
+<code>num-traits</code>: crates.io; Cargo fetches them.</li>
+<li>rustfmt, for <code>--lang rust</code>: <a
+href="https://rustup.rs">rustup</a> or the system; not supplied.</li>
+</ul></li>
+<li><a
+href="https://crates.io/crates/tcsccsds"><code>tcsccsds</code></a>,
+CCSDS CUC and CDS time codes, with TAI and UTC, in Rust. Needs:
+<ul>
+<li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
+system; not supplied.</li>
+</ul></li>
+</ul></li>
+<li><strong>rpm:</strong>
+<ul>
+<li><code>tcsxtce</code>, the operational code: <code>libtcsxtce</code>
+and <code>libtcsxtce-parse</code>, the C and C++ libraries, and their
+header <code>tcsxtce.h</code>; the <code>tcsxtce</code> and
+<code>tcsxtce_parse</code> Python packages; and tcsccsds’s time codes
+(not yet published). Needs:
+<ul>
+<li>Python 3.10 or later, for its Python packages: the distribution;
+recommended, so installed unless weak dependencies are off.</li>
+<li>pkgconf: the distribution; suggested, not installed.</li>
+</ul></li>
+<li><code>tcs-xtce</code>, the tools: the <code>tcs-xtce</code> parser,
+<code>xtce-digest</code> and the <code>tcs-xtcee</code> editor, the
+documents and examples (not yet published). Needs:
+<ul>
+<li><code>tcsxtce</code>, the same version: built with it; installed
+with it.</li>
+<li>Python 3.10 or later: the distribution; installed with it.</li>
+<li>the editor’s display libraries (xkbcommon, X11 or Wayland, EGL,
+OpenGL, D-Bus): the distribution; installed with it.</li>
+<li>curl, for the editor’s downloads of OMG’s schemas: the distribution;
+installed with it.</li>
+<li>rustfmt and pkgconf: the distribution; suggested, not
+installed.</li>
+</ul></li>
+</ul></li>
+<li><strong>deb:</strong>
+<ul>
+<li><code>tcsxtce</code>, the operational code: <code>libtcsxtce</code>
+and <code>libtcsxtce-parse</code>, the C and C++ libraries, and their
+header <code>tcsxtce.h</code>; the <code>tcsxtce</code> and
+<code>tcsxtce_parse</code> Python packages; and tcsccsds’s time codes
+(not yet published). Needs:
+<ul>
+<li>Python 3.10 or later, for its Python packages: the distribution;
+recommended, so installed unless recommends are off.</li>
+<li>pkgconf: the distribution; suggested, not installed.</li>
+</ul></li>
+<li><code>tcs-xtce</code>, the tools: the <code>tcs-xtce</code> parser,
+<code>xtce-digest</code> and the <code>tcs-xtcee</code> editor, the
+documents and examples (not yet published). Needs:
+<ul>
+<li><code>tcsxtce</code>, the same version: built with it; installed
+with it.</li>
+<li>Python 3.10 or later: the distribution; installed with it.</li>
+<li>the editor’s display libraries (xkbcommon, X11 or Wayland, EGL,
+OpenGL, D-Bus): the distribution; installed with it.</li>
+<li>curl, for the editor’s downloads of OMG’s schemas: the distribution;
+installed with it.</li>
+<li>rustfmt and pkgconf: the distribution; suggested, not
+installed.</li>
+</ul></li>
+</ul></li>
+<li><strong>PyPI:</strong>
+<ul>
+<li><code>tcsxtce-parse</code>, which reads XTCE into a tree or by typed
+callbacks, and is the run-time codec and the digest, as a bridge to the
+Rust crate (not yet published). Needs:
+<ul>
+<li>Python 3.10 or later: the system; not supplied.</li>
+<li><code>tcsxtce</code> 0.8: PyPI; pip installs it.</li>
+<li>to build from source, a Rust toolchain: <a
+href="https://rustup.rs">rustup</a> or the system; not supplied.</li>
+<li>to build from source, maturin: PyPI; pip fetches it.</li>
+</ul></li>
+<li><code>tcsxtce</code>, the runtime that packs and unpacks the packets
+of generated Python, as a bridge to the Rust crate (not yet published).
+Needs:
+<ul>
+<li>Python 3.10 or later: the system; not supplied.</li>
+<li>to build from source, a Rust toolchain: <a
+href="https://rustup.rs">rustup</a> or the system; not supplied.</li>
+<li>to build from source, maturin: PyPI; pip fetches it.</li>
+</ul></li>
+<li><code>tcsccsds</code>, CCSDS CUC and CDS time codes, with TAI and
+UTC, in Python (not yet published). Needs:
+<ul>
+<li>Python 3.10 or later: the system; not supplied.</li>
+</ul></li>
+</ul></li>
+</ul>
+<h1 id="see-also">See also</h1>
+<ul>
+<li><a href="https://vomlehn.github.io/tcs-xtce/docs/manual.html">The
+tcs-xtce manuals</a>: what each manual covers.</li>
+<li><a href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html">The
+tcs-xtce manual</a>: the code generator, every data structure and
+method, and the packet codecs.</li>
+<li><a href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtcee.html">The
+tcs-xtcee manual</a>: the XTCE editor.</li>
+<li><a href="https://vomlehn.github.io/tcs-xtce/docs/design.html">The
+tcs-xtce design</a>: the design and its rationale.</li>
+<li><a href="https://vomlehn.github.io/tcs-xtce/examples/index.html">The
+examples</a>: what each example shows, and how to build and run it.</li>
+<li><a href="https://crates.io/crates/tcs-xtce">The Rust crate on
+crates.io</a>: <code>cargo add tcs-xtce</code>.</li>
+<li><a href="https://crates.io/crates/tcsxtce">tcsxtce</a>: the packet
+runtime the generated codecs and the tcs-xtce crate use.</li>
+<li>The package pages, as crates.io and PyPI show them: <a
+href="https://vomlehn.github.io/tcs-xtce/ccsds/index.html">tcsccsds</a>
+(crate), <a
+href="https://vomlehn.github.io/tcs-xtce/README-pypi.html">tcsxtce-parse</a>,
+<a
+href="https://vomlehn.github.io/tcs-xtce/python/README-pypi.html">tcsxtce</a>
+and <a
+href="https://vomlehn.github.io/tcs-xtce/ccsds/python/README-pypi.html">tcsccsds</a>
+(PyPI), and of the crate not yet on crates.io, <a
+href="https://vomlehn.github.io/tcs-xtce/rust/tcsxtce-parse/index.html">tcsxtce-parse</a>,
+which reads XTCE, and is the run-time codec and the digest.</li>
+<li><a href="https://vomlehn.github.io/tcspecial/">TCSpecial</a>: flight
+software that relays commands and telemetry between an operations center
+and a vehicle’s devices; tcs-xtce is one of the TCS projects around
+it.</li>
+</ul>
 </body>
 </html>

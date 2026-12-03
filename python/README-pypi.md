@@ -57,12 +57,45 @@ packet = mission.CCSDSPacketKind.decode(data)
 * The same runtime in Rust is the
   [tcsxtce crate](https://crates.io/crates/tcsxtce).
 
+## License
+
+MIT or Apache-2.0, at your option.
+
+## Deliverables
+
+- **crates.io:**
+  - [`tcsxtce`](https://crates.io/crates/tcsxtce), the runtime that packs
+    and unpacks the packets of generated Rust, and that the C, C++ and
+    Python runtimes bridge to. Needs:
+    - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
+      supplied.
+    - `bnum` and `core-math`: crates.io; Cargo fetches them.
+- **rpm:**
+  - `tcsxtce`, the operational code: `libtcsxtce` and `libtcsxtce-parse`,
+    the C and C++ libraries, and their header `tcsxtce.h`; the `tcsxtce`
+    and `tcsxtce_parse` Python packages; and tcsccsds's time codes (not yet
+    published). Needs:
+    - Python 3.10 or later, for its Python packages: the distribution;
+      recommended, so installed unless weak dependencies are off.
+    - pkgconf: the distribution; suggested, not installed.
+- **deb:**
+  - `tcsxtce`, the operational code: `libtcsxtce` and `libtcsxtce-parse`,
+    the C and C++ libraries, and their header `tcsxtce.h`; the `tcsxtce`
+    and `tcsxtce_parse` Python packages; and tcsccsds's time codes (not yet
+    published). Needs:
+    - Python 3.10 or later, for its Python packages: the distribution;
+      recommended, so installed unless recommends are off.
+    - pkgconf: the distribution; suggested, not installed.
+- **PyPI:**
+  - `tcsxtce`, the runtime that packs and unpacks the packets of generated
+    Python, as a bridge to the Rust crate (not yet published). Needs:
+    - Python 3.10 or later: the system; not supplied.
+    - to build from source, a Rust toolchain: [rustup](https://rustup.rs) or
+      the system; not supplied.
+    - to build from source, maturin: PyPI; pip fetches it.
+
 ## See also
 
 * [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
   relays commands and telemetry between an operations center and a
   vehicle's devices; tcsxtce is one of the TCS projects around it.
-
-## License
-
-MIT or Apache-2.0, at your option.

@@ -2495,6 +2495,7 @@ impl<'m> RustEmitter<'m> {
         for st in &m.streams {
             self.stream(st);
         }
+        self.send_sync();
         for (name, dfa) in std::mem::take(&mut self.dfas) {
             self.blank();
             self.line(
@@ -2516,6 +2517,35 @@ impl<'m> RustEmitter<'m> {
             self.line("};", 0);
         }
         self.out.join("\n") + "\n"
+    }
+
+    /// Writes a constant that refuses to build unless every type the module
+    /// defines can be sent to another thread and shared between threads.
+    /// Its statics need no check: Rust makes every static Sync.
+    fn send_sync(&mut self) {
+        let m = self.cx.m;
+        let recs = self.cx.recs;
+        let idents: Vec<String> = m
+            .types
+            .iter()
+            .chain(&m.aggregates)
+            .map(|vt| ident(vt).to_string())
+            .chain(["AlarmMonitor".to_string()])
+            .chain(m.nodes.iter().map(|n| n.get(recs).ident.clone()))
+            .chain(m.kinds.iter().map(|k| k.get(recs).ident.clone()))
+            .chain(m.streams.iter().map(|st| st.get(recs).ident.clone()))
+            .collect();
+        self.blank();
+        self.line(
+            "// Every type here can be sent to another thread and shared \
+             between threads.",
+            0,
+        );
+        self.line("const _: () = {", 0);
+        for id in idents {
+            self.line(&format!("tcsxtce::assert_send_sync::<{id}>();"), 1);
+        }
+        self.line("};", 0);
     }
 
     /// Writes a stream's type: its frame synchronizer, `new` and `push`.

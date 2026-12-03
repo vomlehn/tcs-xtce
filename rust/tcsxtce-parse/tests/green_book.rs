@@ -650,3 +650,51 @@ fn rounding() {
     let got = decoded_c(&away, 0xf9);
     assert!(got.contains("outside its valid range"), "{got}");
 }
+
+/// Encodes a lone value of FT, outside any container.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `f` - The value.
+///
+/// # Returns
+///
+/// The byte it encodes to.
+fn lone_f(m: &Mission, f: f64) -> u8 {
+    let ft = m.parameter_type(m.top(), "/Sat/FT").unwrap();
+    let mut space = m.value_space(&ft);
+    let mut out = [0u8; 1];
+    m.encode(&ft, &[Datum::Float(f)], &mut space, &mut out)
+        .unwrap();
+    out[0]
+}
+
+#[test]
+fn rounding_is_each_missions_own() {
+    let yamcs = read(&rounded_doc("true"), "");
+    let away = read(&rounded_doc("true"), "rounding:half-away");
+    // A lone value is rounded as its mission says, whatever was packed
+    // last.
+    for _ in 0..2 {
+        assert_eq!(encoded(&away, 3, 2.5), "[06, 03]");
+        assert_eq!(lone_f(&yamcs, 2.5), 0x02);
+        assert_eq!(encoded(&yamcs, 3, 2.5), "[06, 02]");
+        assert_eq!(lone_f(&away, 2.5), 0x03);
+    }
+    // Threads packing both missions at once each get their mission's.
+    std::thread::scope(|s| {
+        for i in 0..4 {
+            let (yamcs, away) = (&yamcs, &away);
+            s.spawn(move || {
+                for k in 0..200 {
+                    if (i + k) % 2 == 0 {
+                        assert_eq!(encoded(yamcs, 3, -2.5), "[06, fe]");
+                    } else {
+                        assert_eq!(encoded(away, 3, -2.5), "[06, fd]");
+                    }
+                }
+            });
+        }
+    });
+}

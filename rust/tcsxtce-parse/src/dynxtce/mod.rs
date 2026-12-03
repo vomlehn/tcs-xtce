@@ -2039,7 +2039,7 @@ impl Mission {
     /// If the type is another mission's.
     pub fn value_space(&self, ty: &Type) -> ValueSpace {
         assert_eq!(ty.id.mission, self.id, "a Type of another mission");
-        ValueSpace::new(self.id, ty.id.index, &ty.vt, self.plan.hooks())
+        ValueSpace::new(self.id, ty.id.index, &ty.vt, &self.plan)
     }
 
     /// Encodes a value of a type, outside any container, as a container
@@ -2118,7 +2118,7 @@ impl Mission {
         {
             return Err(SetError::Foreign);
         }
-        values::encode(&ty.vt, count, value, space, self.plan.hooks(), out)
+        values::encode(&ty.vt, count, value, space, &self.plan, out)
     }
 
     /// Decodes a value of a type, outside any container, as unpacking
@@ -2208,7 +2208,7 @@ impl Mission {
             return Err(RunError::Foreign);
         }
         let field = self.plan.name_id(&ty.vt.key);
-        values::decode(&ty.vt, field, bytes, space, self.plan.hooks(), each)
+        values::decode(&ty.vt, field, bytes, space, &self.plan, each)
     }
 
     /// Gives the type a handle stands for.

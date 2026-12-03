@@ -458,9 +458,11 @@ code (``#![forbid(unsafe_code)]``):
   called from every thread that packs or unpacks with the mission at
   once. The codec hands one to the tcsxtce runtime, which takes plain
   function pointers, through a slot of the calling thread's own.
-- **Rounding**, which ``--resolve-open rounding`` chooses, is set in
-  state of the calling thread's own at the start of each packing and
-  unpacking.
+- **Rounding**, which ``--resolve-open rounding`` chooses, is the
+  mission's plan's, which each packing, unpacking and lone value's
+  encoding or decoding puts in the storage it uses, beside the
+  functions: no thread holds it, so one thread can use missions that
+  round differently in turn.
 
 The C interface's header says which of its objects may be used from
 several threads at once, and the Python extension's objects may be used

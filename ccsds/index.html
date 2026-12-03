@@ -384,6 +384,55 @@ random cases.</p>
 <li>Leap seconds announced after the built-in table’s expiry, 28 June
 2027: give the conversions a newer table.</li>
 </ul>
+<h2 id="license">License</h2>
+<p>MIT or Apache-2.0, at your option.</p>
+<h2 id="deliverables">Deliverables</h2>
+<ul>
+<li><strong>crates.io:</strong>
+<ul>
+<li><a
+href="https://crates.io/crates/tcsccsds"><code>tcsccsds</code></a>,
+CCSDS CUC and CDS time codes, with TAI and UTC, in Rust. Needs:
+<ul>
+<li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
+system; not supplied.</li>
+</ul></li>
+</ul></li>
+<li><strong>rpm:</strong>
+<ul>
+<li><code>tcsxtce</code>, the operational code: <code>libtcsxtce</code>
+and <code>libtcsxtce-parse</code>, the C and C++ libraries, and their
+header <code>tcsxtce.h</code>; the <code>tcsxtce</code> and
+<code>tcsxtce_parse</code> Python packages; and tcsccsds’s time codes
+(not yet published). Needs:
+<ul>
+<li>Python 3.10 or later, for its Python packages: the distribution;
+recommended, so installed unless weak dependencies are off.</li>
+<li>pkgconf: the distribution; suggested, not installed.</li>
+</ul></li>
+</ul></li>
+<li><strong>deb:</strong>
+<ul>
+<li><code>tcsxtce</code>, the operational code: <code>libtcsxtce</code>
+and <code>libtcsxtce-parse</code>, the C and C++ libraries, and their
+header <code>tcsxtce.h</code>; the <code>tcsxtce</code> and
+<code>tcsxtce_parse</code> Python packages; and tcsccsds’s time codes
+(not yet published). Needs:
+<ul>
+<li>Python 3.10 or later, for its Python packages: the distribution;
+recommended, so installed unless recommends are off.</li>
+<li>pkgconf: the distribution; suggested, not installed.</li>
+</ul></li>
+</ul></li>
+<li><strong>PyPI:</strong>
+<ul>
+<li><code>tcsccsds</code>, CCSDS CUC and CDS time codes, with TAI and
+UTC, in Python (not yet published). Needs:
+<ul>
+<li>Python 3.10 or later: the system; not supplied.</li>
+</ul></li>
+</ul></li>
+</ul>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="https://vomlehn.github.io/tcspecial/">TCSpecial</a>: flight
@@ -393,7 +442,5 @@ it.</li>
 <li><a href="https://github.com/vomlehn/tcs-xtce">tcs-xtce</a>: the XTCE
 compiler and packet runtime that tcsccsds is part of.</li>
 </ul>
-<h2 id="license">License</h2>
-<p>MIT or Apache-2.0, at your option.</p>
 </body>
 </html>

@@ -688,16 +688,25 @@ pub fn position(
 }
 
 /// Reads big-endian bit fields from a byte slice.
+///
+/// Every read moves the reader, so reads take `&mut self`; a reader holds
+/// no cells, and is Send and Sync, so one may be handed to another thread
+/// or looked at from several at once.
 #[derive(Debug, Clone)]
 pub struct BitReader<'a> {
+    /// The packet's bytes, cut short by [`BitReader::limit`].
     data: &'a [u8],
+    /// The position of the next read, in bits from the packet's start.
     pos: usize,
-    end: usize,         // the furthest bit read
-    lsb: bool, // strings and binary data are least significant bit first
-    check_unused: bool, // bits no entry occupies must be zero
-    // The bits of the packet a read that ran past its end wanted, for
-    // BitReader::wanted.
-    wanted: std::cell::Cell<usize>,
+    /// The furthest bit read.
+    end: usize,
+    /// Whether strings and binary data are least significant bit first.
+    lsb: bool,
+    /// Whether bits no entry occupies must be zero.
+    check_unused: bool,
+    /// The bits of the packet a read that ran past its end wanted, for
+    /// [`BitReader::wanted`].
+    wanted: usize,
 }
 
 /// Where a [`BitReader`] is in its packet and how it reads, apart from
@@ -736,7 +745,7 @@ impl<'a> BitReader<'a> {
             end: state.end,
             lsb: state.lsb,
             check_unused: state.check_unused,
-            wanted: std::cell::Cell::new(state.wanted),
+            wanted: state.wanted,
         }
     }
 
@@ -751,7 +760,7 @@ impl<'a> BitReader<'a> {
             end: self.end,
             lsb: self.lsb,
             check_unused: self.check_unused,
-            wanted: self.wanted.get(),
+            wanted: self.wanted,
         }
     }
 
@@ -781,7 +790,7 @@ impl<'a> BitReader<'a> {
             end: 0,
             lsb: false,
             check_unused: false,
-            wanted: std::cell::Cell::new(0),
+            wanted: 0,
         }
     }
 
@@ -793,7 +802,7 @@ impl<'a> BitReader<'a> {
     ///
     /// The bytes, or 0 if no read ran past the end.
     pub fn wanted(&self) -> usize {
-        self.wanted.get().div_ceil(8)
+        self.wanted.div_ceil(8)
     }
 
     /// Notes that a read wanted the packet to have a number of bits.
@@ -801,8 +810,8 @@ impl<'a> BitReader<'a> {
     /// # Arguments
     ///
     /// * `bits` - The bits, from the packet's start.
-    fn want(&self, bits: usize) {
-        self.wanted.set(self.wanted.get().max(bits));
+    fn want(&mut self, bits: usize) {
+        self.wanted = self.wanted.max(bits);
     }
 
     /// Checks the bits that no entry occupies, for `--resolve-open
@@ -980,7 +989,7 @@ impl<'a> BitReader<'a> {
     /// # Errors
     ///
     /// `Truncated` if the packet ends first.
-    pub fn need(&self, bits: usize, field: &'static str) -> Result<()> {
+    pub fn need(&mut self, bits: usize, field: &'static str) -> Result<()> {
         // Even no bits are past the end once the position is, as the C
         // runtime has it.
         if self.pos > self.data.len() * 8
@@ -1304,7 +1313,7 @@ impl<'a> BitReader<'a> {
     /// `BadPosition` if the position is not on a byte boundary, and
     /// `Truncated` if the packet has fewer than `n` bytes left.
     pub fn offer(
-        &self,
+        &mut self,
         n: Option<usize>,
         field: &'static str,
     ) -> Result<&'a [u8]> {

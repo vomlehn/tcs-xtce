@@ -7,6 +7,9 @@
 //!
 //! The `tcs-xtce` command is its command line ([`cli`]); `xtce-digest`
 //! is `tcsxtce_parse::digest`'s.
+//!
+//! Every type here is Send and Sync, and none of the crate's code is
+//! unsafe.
 
 // Shared between threads by ownership alone.
 #![forbid(unsafe_code)]

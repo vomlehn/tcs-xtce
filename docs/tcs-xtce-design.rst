@@ -1182,6 +1182,12 @@ written a bit at a time; see `Integers of any size`_):
   ``Packet::encode`` takes the buffer to fill, and ``Codec`` supplies its
   own. In C the writer fills a caller-owned array and fails with
   ``NoSpace`` rather than grow it.
+* In Rust every type of the runtime is ``Send`` and ``Sync``: the reader
+  holds no cells, so its reads take ``&mut self``. Each generated module
+  ends with a constant that refuses to build unless all of its types
+  are ``Send`` and ``Sync`` too (``tcsxtce::assert_send_sync``); its
+  hooks are ``OnceLock`` statics of function pointers, which Rust makes
+  ``Sync``.
 
 Integers of any size
 ====================

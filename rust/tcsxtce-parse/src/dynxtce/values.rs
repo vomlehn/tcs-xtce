@@ -153,8 +153,9 @@ impl ValueSpace {
     /// * `mission` - The number of the type's mission.
     /// * `ty`      - The type's place in the mission's list.
     /// * `vt`      - The type.
-    /// * `hooks`   - The functions the application has supplied, copied now
-    ///               so that taking them again doesn't allocate.
+    /// * `plan`    - The mission's plan, whose functions the application
+    ///               has supplied are copied now so that taking them again
+    ///               doesn't allocate.
     ///
     /// # Returns
     ///
@@ -163,14 +164,14 @@ impl ValueSpace {
         mission: u64,
         ty: usize,
         vt: &VType,
-        hooks: &interp::HookTable,
+        plan: &interp::Plan,
     ) -> Self {
         let mut val = interp::template(vt);
         fill_counts(vt, &mut val);
         let bytes = most_bits(vt).map_or(0, |b| ((b + 7) / 8) as usize);
         let (depth, cap) = interp::xform_nesting(vt);
         let mut vals = Values::new(Vec::new());
-        vals.set_hooks(hooks);
+        vals.prepare(plan.hooks(), plan.half_away);
         ValueSpace {
             mission,
             ty,
@@ -254,7 +255,8 @@ fn each_scalar<E>(
 /// * `value`  - Gives each scalar by its place, in the order [`scalars`]
 ///              lists them.
 /// * `space`  - Storage made for the type.
-/// * `hooks`  - The functions the application has supplied.
+/// * `plan`   - The mission's plan: the functions the application has
+///              supplied, and how values are rounded.
 /// * `out`    - Where the bytes go.
 ///
 /// # Returns
@@ -273,7 +275,7 @@ pub(crate) fn encode<'v>(
     count: usize,
     value: &mut dyn FnMut(usize) -> Result<Datum<'v>, SetError>,
     space: &mut ValueSpace,
-    hooks: &interp::HookTable,
+    plan: &interp::Plan,
     out: &mut [u8],
 ) -> Result<usize, SetError> {
     let mut n = 0;
@@ -300,7 +302,7 @@ pub(crate) fn encode<'v>(
         }
         Ok(())
     })?;
-    space.vals.set_hooks(hooks);
+    space.vals.prepare(plan.hooks(), plan.half_away);
     let mut w = BitWriter::new(&mut space.buf);
     interp::write_value(&mut w, vt, &space.val, &space.vals).map_err(|e| {
         match e {
@@ -326,7 +328,8 @@ pub(crate) fn encode<'v>(
 /// * `bytes` - The bytes.
 /// * `space` - Storage made for the type, which strings and binary values
 ///             borrow from.
-/// * `hooks` - The functions the application has supplied.
+/// * `plan`  - The mission's plan: the functions the application has
+///             supplied, and how values are rounded.
 /// * `each`  - Given each scalar's place and value, in the order [`scalars`]
 ///             lists them.
 ///
@@ -342,10 +345,10 @@ pub(crate) fn decode<'s>(
     field: u32,
     bytes: &[u8],
     space: &'s mut ValueSpace,
-    hooks: &interp::HookTable,
+    plan: &interp::Plan,
     each: &mut dyn FnMut(usize, Datum<'s>),
 ) -> Result<(usize, usize), RunError> {
-    space.vals.set_hooks(hooks);
+    space.vals.prepare(plan.hooks(), plan.half_away);
     let mut r = BitReader::new(bytes);
     interp::read_value(
         &mut r,

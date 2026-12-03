@@ -35,6 +35,10 @@
 //! let back = Document::from_bytes(&xml).unwrap();
 //! assert_eq!(back.root, doc.root);
 //! ```
+//!
+//! Every type here is Send and Sync, so documents can be handed to other
+//! threads and shared between them, and none of the crate's code is
+//! unsafe.
 
 // Shared between threads by ownership alone.
 #![forbid(unsafe_code)]
@@ -67,3 +71,20 @@ pub use stages::{
 };
 pub use value::Value;
 pub use xml::{Error, Reader, Result, Writer, XmlElement};
+
+/// Refuses to build unless a type is Send and Sync: the runtime's check,
+/// for code built on this crate to use too.
+pub use tcsxtce::assert_send_sync;
+
+// The crate's public types can be sent to another thread and shared
+// between threads: a document holds every generated type that its root,
+// a SpaceSystem, can.  tests/threads.rs checks the run-time codec's.
+const _: () = {
+    assert_send_sync::<Document>();
+    assert_send_sync::<SpaceSystemType>();
+    assert_send_sync::<Error>();
+    assert_send_sync::<Reader<'static>>();
+    assert_send_sync::<Writer<'static>>();
+    assert_send_sync::<xml::Tag<'static>>();
+    assert_send_sync::<xml::Attrs<'static>>();
+};

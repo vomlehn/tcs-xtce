@@ -128,6 +128,46 @@ What the generated code needs:
 * [The repository](https://github.com/vomlehn/tcs-xtce), which also has
   tcs-xtcee, an XTCE editor, and tcsccsds, the CCSDS time codes.
 
+## License
+
+MIT or Apache-2.0, at your option.
+
+## Deliverables
+
+- **crates.io:**
+  - `tcsxtce-parse`, which reads XTCE into a tree or by typed callbacks,
+    and is the run-time codec and the digest (not yet published). Needs:
+    - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
+      supplied.
+    - `tcsxtce`, the same version: crates.io; Cargo fetches it.
+    - `num-bigint`, `num-traits`, `regex-syntax` and `self_cell`:
+      crates.io; Cargo fetches them.
+- **rpm:**
+  - `tcsxtce`, the operational code: `libtcsxtce` and `libtcsxtce-parse`,
+    the C and C++ libraries, and their header `tcsxtce.h`; the `tcsxtce`
+    and `tcsxtce_parse` Python packages; and tcsccsds's time codes (not yet
+    published). Needs:
+    - Python 3.10 or later, for its Python packages: the distribution;
+      recommended, so installed unless weak dependencies are off.
+    - pkgconf: the distribution; suggested, not installed.
+- **deb:**
+  - `tcsxtce`, the operational code: `libtcsxtce` and `libtcsxtce-parse`,
+    the C and C++ libraries, and their header `tcsxtce.h`; the `tcsxtce`
+    and `tcsxtce_parse` Python packages; and tcsccsds's time codes (not yet
+    published). Needs:
+    - Python 3.10 or later, for its Python packages: the distribution;
+      recommended, so installed unless recommends are off.
+    - pkgconf: the distribution; suggested, not installed.
+- **PyPI:**
+  - `tcsxtce-parse`, which reads XTCE into a tree or by typed callbacks,
+    and is the run-time codec and the digest, as a bridge to the Rust
+    crate (not yet published). Needs:
+    - Python 3.10 or later: the system; not supplied.
+    - `tcsxtce` 0.8: PyPI; pip installs it.
+    - to build from source, a Rust toolchain: [rustup](https://rustup.rs) or
+      the system; not supplied.
+    - to build from source, maturin: PyPI; pip fetches it.
+
 ## See also
 
 * [tcsxtce](https://pypi.org/project/tcsxtce/): the packet runtime the
@@ -136,6 +176,3 @@ What the generated code needs:
   relays commands and telemetry between an operations center and a
   vehicle's devices; tcsxtce-parse is one of the TCS projects around it.
 
-## License
-
-MIT or Apache-2.0, at your option.

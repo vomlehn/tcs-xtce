@@ -1492,6 +1492,12 @@ under a mask. Backward <tt class="docutils literal">containerStart</tt> seeks th
 <tt class="docutils literal"><span class="pre">Packet::encode</span></tt> takes the buffer to fill, and <tt class="docutils literal">Codec</tt> supplies its
 own. In C the writer fills a caller-owned array and fails with
 <tt class="docutils literal">NoSpace</tt> rather than grow it.</li>
+<li>In Rust every type of the runtime is <tt class="docutils literal">Send</tt> and <tt class="docutils literal">Sync</tt>: the reader
+holds no cells, so its reads take <tt class="docutils literal">&amp;mut self</tt>. Each generated module
+ends with a constant that refuses to build unless all of its types
+are <tt class="docutils literal">Send</tt> and <tt class="docutils literal">Sync</tt> too (<tt class="docutils literal"><span class="pre">tcsxtce::assert_send_sync</span></tt>); its
+hooks are <tt class="docutils literal">OnceLock</tt> statics of function pointers, which Rust makes
+<tt class="docutils literal">Sync</tt>.</li>
 </ul>
 </div>
 </div>
