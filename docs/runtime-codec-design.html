@@ -983,7 +983,8 @@ from <tt class="docutils literal">Mission.slot_type</tt>, is a handle as a <tt c
 <tt class="docutils literal">kind</tt>, <tt class="docutils literal">time</tt>, <tt class="docutils literal">labels</tt>, <tt class="docutils literal">calibrated</tt> and <tt class="docutils literal">valid_range</tt> take
 either. <tt class="docutils literal">Mission.encode</tt> and <tt class="docutils literal">Mission.decode</tt> turn a lone value of
 a type, a list of its scalars, into bytes and back, making the storage
-they need each time.
+they need each time. A <tt class="docutils literal">Deframer</tt>, from <tt class="docutils literal">Mission.stream</tt>, keeps its
+mission alive through <tt class="docutils literal"><span class="pre">Mission::owned_stream</span></tt>, as C's stream does.
 <tt class="docutils literal">python/tests/test_dynxtce.py</tt> supplies the demo's algorithms in
 Python and checks every vector's bytes and alarm levels.</li>
 </ul>

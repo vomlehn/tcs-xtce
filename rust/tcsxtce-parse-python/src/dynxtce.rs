@@ -527,28 +527,11 @@ pub struct Monitor {
     m: xd::Monitor,
 }
 
-/// A stream's frame synchronizer, borrowing the mission it is made from,
-/// as the synchronizer of a mission's lifetime.
-type Synchronizer<'m> = xd::Deframer<'m>;
-
-self_cell::self_cell!(
-    /// A stream's frame synchronizer together with the mission it
-    /// borrows, which it holds a share of: the owner, the mission, is
-    /// dropped after the dependent, the synchronizer.
-    struct OwnedDeframer {
-        // The mission, shared with the Python object it came from.
-        owner: Arc<xd::Mission>,
-        // The synchronizer, which borrows the mission.
-        #[covariant]
-        dependent: Synchronizer,
-    }
-);
-
 /// A stream's frame synchronizer, which keeps its mission alive.
 #[pyclass(module = "tcsxtce_parse.dynxtce")]
 pub struct Deframer {
-    /// The synchronizer, with the mission it borrows.
-    d: OwnedDeframer,
+    /// The synchronizer, with the share of the mission it borrows.
+    d: xd::OwnedDeframer,
 }
 
 #[pymethods]
@@ -573,9 +556,7 @@ impl Deframer {
         data: &[u8],
     ) -> PyResult<Bound<'py, PyList>> {
         let mut frames = Vec::new();
-        self.d.with_dependent_mut(|_, d| {
-            d.push(data, |f| frames.push(f.to_vec()))
-        });
+        self.d.push(data, |f| frames.push(f.to_vec()));
         raise_kept()?;
         let list = PyList::empty(py);
         for f in frames {
@@ -1527,8 +1508,7 @@ impl Mission {
     ///
     /// `LookupError`, if there is none or a function it needs isn't set.
     fn stream(&self, path: &str) -> PyResult<Deframer> {
-        let d = OwnedDeframer::try_new(Arc::clone(&self.m), |m| m.stream(path))
-            .map_err(lookup_error)?;
+        let d = self.m.owned_stream(path).map_err(lookup_error)?;
         Ok(Deframer { d })
     }
 

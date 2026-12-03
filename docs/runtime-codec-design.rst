@@ -616,7 +616,8 @@ it:
   ``kind``, ``time``, ``labels``, ``calibrated`` and ``valid_range`` take
   either. ``Mission.encode`` and ``Mission.decode`` turn a lone value of
   a type, a list of its scalars, into bytes and back, making the storage
-  they need each time.
+  they need each time. A ``Deframer``, from ``Mission.stream``, keeps its
+  mission alive through ``Mission::owned_stream``, as C's stream does.
   ``python/tests/test_dynxtce.py`` supplies the demo's algorithms in
   Python and checks every vector's bytes and alarm levels.
 
