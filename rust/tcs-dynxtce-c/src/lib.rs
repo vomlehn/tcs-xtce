@@ -3477,7 +3477,7 @@ unsafe fn rust_datum<'a>(
             Ok(t) => Datum::Str(t),
             Err(_) => {
                 return Err(tcs_dynxtce::SetError::Kind {
-                    want: "a string of UTF-8".into(),
+                    want: "a string of UTF-8",
                 })
             }
         },

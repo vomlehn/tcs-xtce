@@ -201,10 +201,10 @@ fn values_are_checked_when_set() {
     let top = m.top();
     let mut store = m.store();
     let mode = m.parameter(top, "/Demo/Mode").unwrap();
-    assert!(matches!(
+    assert_eq!(
         store.set(mode, Datum::Int(1)),
-        Err(SetError::Kind { .. })
-    ));
+        Err(SetError::Kind { want: "enum" })
+    );
     assert_eq!(store.set(mode, Datum::Enum(99)), Err(SetError::OutOfRange));
     let other = demo();
     let foreign = other.parameter(other.top(), "/Demo/Mode").unwrap();

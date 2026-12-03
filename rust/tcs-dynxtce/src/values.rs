@@ -307,7 +307,7 @@ pub(crate) fn encode<'v>(
     interp::write_value(&mut w, vt, &space.val, &space.vals).map_err(|e| {
         match e {
             PacketError::OutOfRange { .. } => SetError::OutOfRange,
-            e => SetError::Encode(e.to_string()),
+            e => SetError::Encode(e),
         }
     })?;
     drop(w);
