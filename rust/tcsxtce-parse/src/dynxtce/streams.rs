@@ -380,3 +380,32 @@ pub(crate) fn deframer<'m>(
     };
     Ok(Deframer { inner, feeder })
 }
+
+self_cell::self_cell!(
+    /// A stream of a mission that keeps the mission alive itself, so that
+    /// it can be held where the mission's lifetime can't be named, as in
+    /// another language's object: a [`Deframer`] and the `Arc` of the
+    /// mission it borrows from. [`Mission::owned_stream`] makes one.
+    ///
+    /// [`Mission::owned_stream`]: crate::dynxtce::Mission::owned_stream
+    pub struct OwnedDeframer {
+        owner: Arc<crate::dynxtce::Mission>,
+        #[covariant]
+        dependent: Deframer,
+    }
+
+    impl {Debug}
+);
+
+impl OwnedDeframer {
+    /// Takes the stream's next bytes, and gives `f` each frame they
+    /// complete, as [`Deframer::push`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `data` - The stream's next bytes, in the order they arrive.
+    /// * `f`    - Called with the bytes of each frame.
+    pub fn push(&mut self, data: &[u8], f: impl FnMut(&[u8])) {
+        self.with_dependent_mut(|_, d| d.push(data, f));
+    }
+}

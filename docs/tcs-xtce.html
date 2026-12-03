@@ -380,60 +380,59 @@ ul.auto-toc {
 </li>
 <li><a class="reference internal" href="#managed-buffers" id="toc-entry-8">Managed buffers</a><ul>
 <li><a class="reference internal" href="#rust-tcsxtce-parse-buffer" id="toc-entry-9">Rust: <tt class="docutils literal"><span class="pre">tcsxtce_parse::Buffer</span></tt></a></li>
-<li><a class="reference internal" href="#c-xtce-buffer-tcs-xtce-buffer-hpp" id="toc-entry-10">C++: <tt class="docutils literal"><span class="pre">xtce::Buffer</span></tt> (<tt class="docutils literal"><span class="pre">tcs-xtce-buffer.hpp</span></tt>)</a></li>
-<li><a class="reference internal" href="#python-tcsxtce-parse-managedbuffer" id="toc-entry-11">Python: <tt class="docutils literal">tcsxtce_parse.ManagedBuffer</tt></a></li>
+<li><a class="reference internal" href="#python-tcsxtce-parse-managedbuffer" id="toc-entry-10">Python: <tt class="docutils literal">tcsxtce_parse.ManagedBuffer</tt></a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#the-xml-binding" id="toc-entry-12">The XML binding</a><ul>
-<li><a class="reference internal" href="#documents" id="toc-entry-13">Documents</a></li>
-<li><a class="reference internal" href="#generated-data-structures" id="toc-entry-14">Generated data structures</a></li>
-<li><a class="reference internal" href="#behaviour" id="toc-entry-15">Behaviour</a></li>
+<li><a class="reference internal" href="#the-xml-binding" id="toc-entry-11">The XML binding</a><ul>
+<li><a class="reference internal" href="#documents" id="toc-entry-12">Documents</a></li>
+<li><a class="reference internal" href="#generated-data-structures" id="toc-entry-13">Generated data structures</a></li>
+<li><a class="reference internal" href="#behaviour" id="toc-entry-14">Behaviour</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#packet-codecs" id="toc-entry-16">Packet codecs</a><ul>
-<li><a class="reference internal" href="#overview" id="toc-entry-17">Overview</a></li>
-<li><a class="reference internal" href="#running-the-parser" id="toc-entry-18">Running the parser</a></li>
-<li><a class="reference internal" href="#missions-in-several-documents" id="toc-entry-19">Missions in several documents</a></li>
-<li><a class="reference internal" href="#code-without-dynamic-allocation" id="toc-entry-20">Code without dynamic allocation</a></li>
-<li><a class="reference internal" href="#size-report" id="toc-entry-21">Size report</a></li>
-<li><a class="reference internal" href="#generated-packet-types" id="toc-entry-22">Generated packet types</a></li>
-<li><a class="reference internal" href="#methods" id="toc-entry-23">Methods</a></li>
-<li><a class="reference internal" href="#the-codec" id="toc-entry-24">The codec</a></li>
-<li><a class="reference internal" href="#batches" id="toc-entry-25">Batches</a></li>
-<li><a class="reference internal" href="#errors" id="toc-entry-26">Errors</a></li>
-<li><a class="reference internal" href="#canonical-text" id="toc-entry-27">Canonical text</a></li>
-<li><a class="reference internal" href="#runtime-reference" id="toc-entry-28">Runtime reference</a></li>
-<li><a class="reference internal" href="#supported-xtce" id="toc-entry-29">Supported XTCE</a></li>
-<li><a class="reference internal" href="#known-limitations" id="toc-entry-30">Known limitations</a></li>
+<li><a class="reference internal" href="#packet-codecs" id="toc-entry-15">Packet codecs</a><ul>
+<li><a class="reference internal" href="#overview" id="toc-entry-16">Overview</a></li>
+<li><a class="reference internal" href="#running-the-parser" id="toc-entry-17">Running the parser</a></li>
+<li><a class="reference internal" href="#missions-in-several-documents" id="toc-entry-18">Missions in several documents</a></li>
+<li><a class="reference internal" href="#code-without-dynamic-allocation" id="toc-entry-19">Code without dynamic allocation</a></li>
+<li><a class="reference internal" href="#size-report" id="toc-entry-20">Size report</a></li>
+<li><a class="reference internal" href="#generated-packet-types" id="toc-entry-21">Generated packet types</a></li>
+<li><a class="reference internal" href="#methods" id="toc-entry-22">Methods</a></li>
+<li><a class="reference internal" href="#the-codec" id="toc-entry-23">The codec</a></li>
+<li><a class="reference internal" href="#batches" id="toc-entry-24">Batches</a></li>
+<li><a class="reference internal" href="#errors" id="toc-entry-25">Errors</a></li>
+<li><a class="reference internal" href="#canonical-text" id="toc-entry-26">Canonical text</a></li>
+<li><a class="reference internal" href="#runtime-reference" id="toc-entry-27">Runtime reference</a></li>
+<li><a class="reference internal" href="#supported-xtce" id="toc-entry-28">Supported XTCE</a></li>
+<li><a class="reference internal" href="#known-limitations" id="toc-entry-29">Known limitations</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#where-xtce-is-undefined-ambiguous-or-contradictory" id="toc-entry-31">Where XTCE is undefined, ambiguous or contradictory</a><ul>
-<li><a class="reference internal" href="#undefined" id="toc-entry-32">Undefined</a></li>
-<li><a class="reference internal" href="#ambiguous" id="toc-entry-33">Ambiguous</a></li>
-<li><a class="reference internal" href="#contradictory" id="toc-entry-34">Contradictory</a></li>
-<li><a class="reference internal" href="#resolving-open-issues-resolve-open" id="toc-entry-35">Resolving open issues: --resolve-open</a></li>
-<li><a class="reference internal" href="#what-the-ccsds-documents-say" id="toc-entry-36">What the CCSDS documents say</a></li>
-<li><a class="reference internal" href="#yamcs" id="toc-entry-37">Yamcs</a></li>
-<li><a class="reference internal" href="#space-packet-parser" id="toc-entry-38">space_packet_parser</a></li>
-<li><a class="reference internal" href="#other-xtce-parsers" id="toc-entry-39">Other XTCE parsers</a></li>
-<li><a class="reference internal" href="#how-the-implementations-compare" id="toc-entry-40">How the implementations compare</a></li>
+<li><a class="reference internal" href="#where-xtce-is-undefined-ambiguous-or-contradictory" id="toc-entry-30">Where XTCE is undefined, ambiguous or contradictory</a><ul>
+<li><a class="reference internal" href="#undefined" id="toc-entry-31">Undefined</a></li>
+<li><a class="reference internal" href="#ambiguous" id="toc-entry-32">Ambiguous</a></li>
+<li><a class="reference internal" href="#contradictory" id="toc-entry-33">Contradictory</a></li>
+<li><a class="reference internal" href="#resolving-open-issues-resolve-open" id="toc-entry-34">Resolving open issues: --resolve-open</a></li>
+<li><a class="reference internal" href="#what-the-ccsds-documents-say" id="toc-entry-35">What the CCSDS documents say</a></li>
+<li><a class="reference internal" href="#yamcs" id="toc-entry-36">Yamcs</a></li>
+<li><a class="reference internal" href="#space-packet-parser" id="toc-entry-37">space_packet_parser</a></li>
+<li><a class="reference internal" href="#other-xtce-parsers" id="toc-entry-38">Other XTCE parsers</a></li>
+<li><a class="reference internal" href="#how-the-implementations-compare" id="toc-entry-39">How the implementations compare</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#integers-of-any-size" id="toc-entry-41">Integers of any size</a></li>
-<li><a class="reference internal" href="#ccsds-time-codes-tcsccsds" id="toc-entry-42">CCSDS time codes (tcsccsds)</a></li>
-<li><a class="reference internal" href="#xtce-digest" id="toc-entry-43">xtce-digest</a></li>
-<li><a class="reference internal" href="#examples" id="toc-entry-44">Examples</a><ul>
-<li><a class="reference internal" href="#housekeeping" id="toc-entry-45"><tt class="docutils literal">housekeeping</tt></a></li>
-<li><a class="reference internal" href="#simple-string" id="toc-entry-46"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></li>
-<li><a class="reference internal" href="#to-from" id="toc-entry-47"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></li>
-<li><a class="reference internal" href="#variable-array" id="toc-entry-48"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></li>
-<li><a class="reference internal" href="#enum-labels" id="toc-entry-49"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></li>
-<li><a class="reference internal" href="#split-mission" id="toc-entry-50"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></li>
+<li><a class="reference internal" href="#integers-of-any-size" id="toc-entry-40">Integers of any size</a></li>
+<li><a class="reference internal" href="#ccsds-time-codes-tcsccsds" id="toc-entry-41">CCSDS time codes (tcsccsds)</a></li>
+<li><a class="reference internal" href="#xtce-digest" id="toc-entry-42">xtce-digest</a></li>
+<li><a class="reference internal" href="#examples" id="toc-entry-43">Examples</a><ul>
+<li><a class="reference internal" href="#housekeeping" id="toc-entry-44"><tt class="docutils literal">housekeeping</tt></a></li>
+<li><a class="reference internal" href="#simple-string" id="toc-entry-45"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></li>
+<li><a class="reference internal" href="#to-from" id="toc-entry-46"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></li>
+<li><a class="reference internal" href="#variable-array" id="toc-entry-47"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></li>
+<li><a class="reference internal" href="#enum-labels" id="toc-entry-48"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></li>
+<li><a class="reference internal" href="#split-mission" id="toc-entry-49"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#testing" id="toc-entry-51">Testing</a></li>
-<li><a class="reference internal" href="#license" id="toc-entry-52">License</a></li>
-<li><a class="reference internal" href="#see-also" id="toc-entry-53">See Also</a></li>
+<li><a class="reference internal" href="#testing" id="toc-entry-50">Testing</a></li>
+<li><a class="reference internal" href="#license" id="toc-entry-51">License</a></li>
+<li><a class="reference internal" href="#see-also" id="toc-entry-52">See Also</a></li>
 </ul>
 </div>
 <div class="section" id="summary">
@@ -557,8 +556,9 @@ reads each field from where the document says it is.</p>
 <tr><td><tt class="docutils literal">references/</tt></td>
 <td>Downloaded XTCE documents (<tt class="docutils literal">SpaceSystem.xsd</tt>, <tt class="docutils literal">XTCE.pdf</tt>, <tt class="docutils literal">VERSION</tt>) plus <tt class="docutils literal">xml.xsd</tt> and <tt class="docutils literal">catalog.xml</tt> for offline validation</td>
 </tr>
-<tr><td><tt class="docutils literal">python/tcs_xtce/binding/</tt></td>
-<td>Generates the XML binding from the schema</td>
+<tr><td><tt class="docutils literal"><span class="pre">rust/tcs-xtce-binding/</span></tt></td>
+<td>Generates the XML bindings from the schema: tcsxtce-parse's Rust
+types, the Python classes, and the C structs of libtcsxtce-parse</td>
 </tr>
 <tr><td><tt class="docutils literal">rust/</tt></td>
 <td>The <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> Rust crate (imported as <tt class="docutils literal">tcs_xtce</tt>), with the
@@ -566,10 +566,12 @@ reads each field from where the document says it is.</p>
 documents into packet codecs (<tt class="docutils literal">rust/src</tt>, on the reader and model
 of <tt class="docutils literal"><span class="pre">rust/tcsxtce-parse</span></tt>), and the <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> command, which
 prints a digest of what an XTCE document means (see
-<a class="reference internal" href="#xtce-digest">xtce-digest</a>); the digest itself is in each runtime</td>
+<a class="reference internal" href="#xtce-digest">xtce-digest</a>); the digest itself is in <tt class="docutils literal"><span class="pre">rust/tcsxtce-parse</span></tt></td>
 </tr>
 <tr><td><tt class="docutils literal">cpp/</tt></td>
-<td>The C++20 library (<tt class="docutils literal"><span class="pre">libtcs-xtce.a</span></tt>, <tt class="docutils literal"><span class="pre">libtcs-xtce.so</span></tt>) and its C API</td>
+<td><tt class="docutils literal">tcsxtce.h</tt>, the header of the two C and C++ libraries built
+from Rust, <tt class="docutils literal">libtcsxtce</tt> (<tt class="docutils literal"><span class="pre">rust/tcsxtce-c</span></tt>) and
+<tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt> (<tt class="docutils literal"><span class="pre">rust/tcsxtce-parse-c</span></tt>), and their tests</td>
 </tr>
 <tr><td><tt class="docutils literal">python/tcsxtce_parse/</tt></td>
 <td>The <tt class="docutils literal">tcsxtce_parse</tt> Python package (3.10+), only a bridge to the
@@ -694,14 +696,18 @@ the Python codecs it generates</td>
 <tr><td><tt class="docutils literal"><span class="pre">sbin/tcs-xtce-links</span></tt></td>
 <td>Links those three into <tt class="docutils literal">/usr/local/bin</tt>, or removes the links</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">include/tcs-xtce.h</span></tt>, <tt class="docutils literal"><span class="pre">include/xtce-*.h</span></tt>, <tt class="docutils literal"><span class="pre">include/xtce-*.hpp</span></tt>,
-<tt class="docutils literal"><span class="pre">include/tcsccsds-time.h</span></tt></td>
+<tr><td><tt class="docutils literal">include/tcsxtce.h</tt>, <tt class="docutils literal"><span class="pre">include/tcsccsds-time.h</span></tt></td>
 <td>The C and C++ headers</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">lib/libtcs-xtce.so.N</span></tt>, <tt class="docutils literal"><span class="pre">lib/libtcs-xtce.so</span></tt>, <tt class="docutils literal"><span class="pre">lib/libtcs-xtce.a</span></tt></td>
-<td>The C/C++ library, shared and static</td>
+<tr><td><tt class="docutils literal">lib/libtcsxtce.so</tt>, <tt class="docutils literal">lib/libtcsxtce.a</tt></td>
+<td>The packet runtime for C and C++, shared and static</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">lib/pkgconfig/tcs-xtce.pc</span></tt>, <tt class="docutils literal">lib/pkgconfig/tcsccsds.pc</tt></td>
+<tr><td><tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.so</span></tt>, <tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.a</span></tt></td>
+<td>Reading XTCE, the digest and the run-time codec for C and C++,
+shared and static, with the packet runtime's functions too</td>
+</tr>
+<tr><td><tt class="docutils literal">lib/pkgconfig/tcsxtce.pc</tt>, <tt class="docutils literal"><span class="pre">lib/pkgconfig/tcsxtce-parse.pc</span></tt>,
+<tt class="docutils literal">lib/pkgconfig/tcsccsds.pc</tt></td>
 <td>For <tt class="docutils literal"><span class="pre">pkg-config</span></tt>; tcsccsds is header only, so its file gives
 only <tt class="docutils literal"><span class="pre">-I</span></tt></td>
 </tr>
@@ -755,21 +761,23 @@ to install.</p>
 else:</p>
 <dl class="docutils">
 <dt><tt class="docutils literal">tcsxtce</tt></dt>
-<dd>The operational code: the <tt class="docutils literal"><span class="pre">tcsxtce-*</span></tt> headers and the <tt class="docutils literal">tcsxtce</tt>
-Python package, the packet runtime and digest the generated code runs
-on; the <tt class="docutils literal">tcsxtce_parse</tt> Python package, which reads XTCE; and
-tcsccsds's <tt class="docutils literal"><span class="pre">tcsccsds-time.h</span></tt> and Python package, with
-<tt class="docutils literal">tcsxtce.pc</tt> and <tt class="docutils literal">tcsccsds.pc</tt>.</dd>
+<dd>The operational code: the header <tt class="docutils literal">tcsxtce.h</tt>, the packet runtime
+the generated code runs on, <tt class="docutils literal">libtcsxtce</tt> and the <tt class="docutils literal">tcsxtce</tt> Python
+package, <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>, which reads XTCE, computes digests and
+is the run-time codec for C and C++, the <tt class="docutils literal">tcsxtce_parse</tt> Python
+package, which does the same for Python, and tcsccsds's
+<tt class="docutils literal"><span class="pre">tcsccsds-time.h</span></tt> and Python package, with <tt class="docutils literal">tcsxtce.pc</tt>,
+<tt class="docutils literal"><span class="pre">tcsxtce-parse.pc</span></tt> and <tt class="docutils literal">tcsccsds.pc</tt>.</dd>
 <dt><tt class="docutils literal"><span class="pre">tcs-xtce</span></tt></dt>
 <dd>The software tools: the <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> and
-<tt class="docutils literal"><span class="pre">tcs-xtcee</span></tt> commands, and <tt class="docutils literal"><span class="pre">libtcs-xtce</span></tt> with its headers and
-<tt class="docutils literal"><span class="pre">tcs-xtce.pc</span></tt>, with the documents and examples. It requires the <tt class="docutils literal">tcsxtce</tt> built with it.</dd>
+<tt class="docutils literal"><span class="pre">tcs-xtcee</span></tt> commands, with the documents and examples. It requires
+the <tt class="docutils literal">tcsxtce</tt> built with it.</dd>
 </dl>
 <p><tt class="docutils literal">make packages</tt> builds both kinds, the RPMs only where <tt class="docutils literal">rpmbuild</tt> is
 installed and the .debs only where <tt class="docutils literal"><span class="pre">dpkg-deb</span></tt> is. Each is made from the
 tree <tt class="docutils literal">make stage</tt> installs it into, <tt class="docutils literal"><span class="pre">build/stage/&lt;package&gt;/</span></tt>. Besides
 <tt class="docutils literal">/opt/tcs</tt>, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> installs <tt class="docutils literal"><span class="pre">/etc/ld.so.conf.d/tcs-xtce.conf</span></tt>, so
-the loader finds <tt class="docutils literal"><span class="pre">libtcs-xtce.so</span></tt>, and <tt class="docutils literal"><span class="pre">/etc/profile.d/tcs-xtce.sh</span></tt>,
+the loader finds the libraries in <tt class="docutils literal">/opt/tcs/lib</tt>, and <tt class="docutils literal"><span class="pre">/etc/profile.d/tcs-xtce.sh</span></tt>,
 which puts <tt class="docutils literal">/opt/tcs/bin</tt> on <tt class="docutils literal">PATH</tt> and <tt class="docutils literal">/opt/tcs/lib/pkgconfig</tt> on
 <tt class="docutils literal">PKG_CONFIG_PATH</tt>; <tt class="docutils literal">tcsxtce</tt> installs <tt class="docutils literal">/etc/profile.d/tcsxtce.sh</tt>,
 which puts <tt class="docutils literal">/opt/tcs/lib/pkgconfig</tt> on <tt class="docutils literal">PKG_CONFIG_PATH</tt>; and each
@@ -807,10 +815,9 @@ make <span class="pre">install-files</span></tt>, the wheels are taken as built,
 yourself, comes first. The Rust crates, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> and
 <tt class="docutils literal">tcsccsds</tt>, come from crates.io and are not installed.</p>
 <p><tt class="docutils literal"><span class="pre">install-files</span></tt>, stage and so the packages strip the libraries:
-<tt class="docutils literal"><span class="pre">libtcs-xtce.so</span></tt> with <tt class="docutils literal">strip <span class="pre">--strip-unneeded</span></tt>, of all only a debugger
-needs, and
-<tt class="docutils literal"><span class="pre">libtcs-xtce.a</span></tt> with <tt class="docutils literal">strip <span class="pre">--strip-debug</span></tt>, of its debugging information,
-keeping the symbols a link needs. The stage is stripped, so the .deb and
+each <tt class="docutils literal">.so</tt> with <tt class="docutils literal">strip <span class="pre">--strip-unneeded</span></tt>, of all only a debugger needs,
+and each <tt class="docutils literal">.a</tt> with <tt class="docutils literal">strip <span class="pre">--strip-debug</span></tt>, of its debugging
+information, keeping the symbols a link needs. The stage is stripped, so the .deb and
 the .rpm hold the same files, and <tt class="docutils literal">rpmbuild</tt> is kept from stripping
 again. <tt class="docutils literal">STRIP=0</tt>, as in <tt class="docutils literal">make packages STRIP=0</tt>, keeps everything as
 built. The .deb's version is <tt class="docutils literal"><span class="pre">&lt;version&gt;-1</span></tt> and the RPM's release 1;
@@ -832,21 +839,22 @@ three that is not installed, and fails on any finding that is not
 overridden. What is overridden is intended, and says why: for lintian in
 <tt class="docutils literal"><span class="pre">packaging/deb/tcs-xtce/lintian-overrides</span></tt>, which the .deb carries, and
 for rpmlint in <tt class="docutils literal">packaging/rpm/rpmlint.toml</tt>, which is not shipped.</p>
-<p>A C or C++ program compiles against the installed library with:</p>
+<p>A C or C++ program that only runs generated codecs, as flight software
+does, links <tt class="docutils literal">libtcsxtce</tt>; one that reads XTCE, computes digests or runs
+the run-time codec links <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt> alone, which carries
+<tt class="docutils literal">libtcsxtce</tt>'s functions too:</p>
 <pre class="code sh literal-block">
-cc<span class="whitespace">  </span>prog.c<span class="whitespace">   </span><span class="keyword">$(</span>pkg-config<span class="whitespace"> </span>--cflags<span class="whitespace"> </span>--libs<span class="whitespace"> </span>tcs-xtce<span class="keyword">)</span><span class="whitespace">
-</span>c++<span class="whitespace"> </span>prog.cpp<span class="whitespace"> </span><span class="keyword">$(</span>pkg-config<span class="whitespace"> </span>--cflags<span class="whitespace"> </span>--libs<span class="whitespace"> </span>tcs-xtce<span class="keyword">)</span><span class="whitespace">
-</span>cc<span class="whitespace">  </span>prog.c<span class="whitespace">   </span><span class="keyword">$(</span>pkg-config<span class="whitespace"> </span>--cflags<span class="whitespace"> </span>--libs<span class="whitespace"> </span>--static<span class="whitespace"> </span>tcs-xtce<span class="keyword">)</span><span class="whitespace">   </span><span class="comment single"># libtcs-xtce.a</span>
+cc<span class="whitespace">  </span>prog.c<span class="whitespace">   </span><span class="keyword">$(</span>pkg-config<span class="whitespace"> </span>--cflags<span class="whitespace"> </span>--libs<span class="whitespace"> </span>tcsxtce<span class="keyword">)</span><span class="whitespace">
+</span>cc<span class="whitespace">  </span>prog.c<span class="whitespace">   </span><span class="keyword">$(</span>pkg-config<span class="whitespace"> </span>--cflags<span class="whitespace"> </span>--libs<span class="whitespace"> </span>tcsxtce-parse<span class="keyword">)</span><span class="whitespace">
+</span>c++<span class="whitespace"> </span>prog.cpp<span class="whitespace"> </span><span class="keyword">$(</span>pkg-config<span class="whitespace"> </span>--cflags<span class="whitespace"> </span>--libs<span class="whitespace"> </span>tcsxtce-parse<span class="keyword">)</span><span class="whitespace">
+</span>cc<span class="whitespace">  </span>prog.c<span class="whitespace">   </span><span class="keyword">$(</span>pkg-config<span class="whitespace"> </span>--cflags<span class="whitespace"> </span>--libs<span class="whitespace"> </span>--static<span class="whitespace"> </span>tcsxtce-parse<span class="keyword">)</span>
 </pre>
-<p>The shared library's soname is <tt class="docutils literal"><span class="pre">libtcs-xtce.so.N</span></tt>. N is its ABI version,
-kept in <tt class="docutils literal"><span class="pre">cpp/abi-version</span></tt>, not the package's version: it is raised by
-one only when a change breaks programs already linked against the library
-(a function of <tt class="docutils literal"><span class="pre">tcs-xtce.h</span></tt> removed or changed in its parameters or meaning,
-or a C++ type in <tt class="docutils literal"><span class="pre">tcs-xtce-*.hpp</span></tt> changed in size or layout), and not when
-functions are added.</p>
+<p><tt class="docutils literal"><span class="pre">tcsxtce-parse.pc</span></tt> names no other library: naming <tt class="docutils literal">libtcsxtce</tt> too
+would link a second copy of Rust's standard library into a static
+program.</p>
 <p>The headers are straight in the include directory, each named with its
-library's prefix: <tt class="docutils literal">tcsxtce-</tt> for the runtime, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> for the rest
-of tcs-xtce, and <tt class="docutils literal">tcsccsds-</tt> for the CCSDS time codes. The README's
+library's prefix: <tt class="docutils literal">tcsxtce</tt> for both libraries of tcs-xtce, which share
+<tt class="docutils literal">tcsxtce.h</tt>, and <tt class="docutils literal">tcsccsds-</tt> for the CCSDS time codes. The README's
 Incompatible changes say what each was called before.</p>
 </div>
 <div class="section" id="installing-the-python-package">
@@ -939,42 +947,8 @@ object.</li>
 </tbody>
 </table>
 </div>
-<div class="section" id="c-xtce-buffer-tcs-xtce-buffer-hpp">
-<h2><a class="toc-backref" href="#toc-entry-10">C++: <tt class="docutils literal"><span class="pre">xtce::Buffer</span></tt> (<tt class="docutils literal"><span class="pre">tcs-xtce-buffer.hpp</span></tt>)</a></h2>
-<table border="1" class="docutils">
-<tbody valign="top">
-<tr><td><tt class="docutils literal"><span class="pre">Buffer(std::size_t</span> capacity = kDefaultCapacity)</tt></td>
-<td>Preallocate</td>
-</tr>
-<tr><td><tt class="docutils literal">clear()</tt>, <tt class="docutils literal">reserve(n)</tt></td>
-<td>As in Rust</td>
-</tr>
-<tr><td><tt class="docutils literal">load(const void*, n)</tt>, <tt class="docutils literal">load(string_view)</tt></td>
-<td>Replace the contents</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">load_from(std::istream&amp;)</span></tt></td>
-<td>Replace the contents with a stream's data</td>
-</tr>
-<tr><td><tt class="docutils literal">resize(n)</tt></td>
-<td>Set the length, zero filling new bytes</td>
-</tr>
-<tr><td><tt class="docutils literal">push(char)</tt>, <tt class="docutils literal">append(string_view)</tt></td>
-<td>Append</td>
-</tr>
-<tr><td><tt class="docutils literal">data()</tt>, <tt class="docutils literal">mutable_data()</tt></td>
-<td>Pointers to the bytes</td>
-</tr>
-<tr><td><tt class="docutils literal">view() <span class="pre">-&gt;</span> <span class="pre">std::string_view</span></tt></td>
-<td>View the contents</td>
-</tr>
-<tr><td><tt class="docutils literal">size()</tt>, <tt class="docutils literal">empty()</tt>, <tt class="docutils literal">capacity()</tt></td>
-<td>Sizes</td>
-</tr>
-</tbody>
-</table>
-</div>
 <div class="section" id="python-tcsxtce-parse-managedbuffer">
-<h2><a class="toc-backref" href="#toc-entry-11">Python: <tt class="docutils literal">tcsxtce_parse.ManagedBuffer</tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-10">Python: <tt class="docutils literal">tcsxtce_parse.ManagedBuffer</tt></a></h2>
 <table border="1" class="docutils">
 <tbody valign="top">
 <tr><td><tt class="docutils literal">ManagedBuffer(capacity=DEFAULT_CAPACITY)</tt></td>
@@ -1007,9 +981,9 @@ leave as it is</td>
 </div>
 </div>
 <div class="section" id="the-xml-binding">
-<h1><a class="toc-backref" href="#toc-entry-12">The XML binding</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-11">The XML binding</a></h1>
 <div class="section" id="documents">
-<h2><a class="toc-backref" href="#toc-entry-13">Documents</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-12">Documents</a></h2>
 <p>A <tt class="docutils literal">Document</tt> holds a root <tt class="docutils literal">SpaceSystemType</tt> together with an input
 buffer and an output buffer.</p>
 <p>Rust (<tt class="docutils literal"><span class="pre">tcsxtce_parse::Document</span></tt>):</p>
@@ -1126,67 +1100,85 @@ calls a Python method for each of the Rust <tt class="docutils literal">Observer
 
 </span><span class="name">root</span> <span class="operator">=</span> <span class="name">parse_file</span><span class="punctuation">(</span><span class="literal string double">&quot;sat.xtce&quot;</span><span class="punctuation">,</span> <span class="name">Parameters</span><span class="punctuation">())</span>
 </pre>
-<p>C++ (<tt class="docutils literal"><span class="pre">xtce::Document</span></tt>, <tt class="docutils literal">#include <span class="pre">&quot;tcs-xtce-document.hpp&quot;</span></tt>):</p>
+<p>C and C++ (<tt class="docutils literal">#include &lt;tcsxtce.h&gt;</tt>, link with <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>):
+a document is read into a tree of C structs, generated from the schema
+(see <a class="reference internal" href="#generated-data-structures">Generated data structures</a>), which the library owns and frees, or
+by typed callbacks. Both read with the Rust reader, so errors are Rust's.</p>
 <table border="1" class="docutils">
 <tbody valign="top">
-<tr><td><tt class="docutils literal">Document(SpaceSystemType root = {}, size_t in = kDefaultCapacity, size_t out = kDefaultCapacity)</tt></td>
-<td>Wrap <tt class="docutils literal">root</tt> and preallocate both buffers</td>
+<tr><td><tt class="docutils literal">xtce_space_system_type* xtce_read(xml, len, obs, ctx, &amp;err)</tt></td>
+<td>Read a document into a tree; NULL on failure. <tt class="docutils literal">obs</tt>, an
+<tt class="docutils literal">xtce_observer*</tt> or NULL, is called with each element as it is
+made, with <tt class="docutils literal">ctx</tt></td>
 </tr>
-<tr><td><tt class="docutils literal">root</tt>, <tt class="docutils literal">indent</tt></td>
-<td>Public members, as in Rust</td>
+<tr><td><tt class="docutils literal">xtce_space_system_type* xtce_read_file(path, obs, ctx, &amp;err)</tt></td>
+<td>Same, from a file</td>
 </tr>
-<tr><td><tt class="docutils literal">static Document <span class="pre">from_bytes(std::string_view)</span></tt></td>
-<td>Parse a document</td>
+<tr><td><tt class="docutils literal">int xtce_observe(xml, len, obs, ctx, &amp;err)</tt></td>
+<td>Read by callbacks alone; <tt class="docutils literal">XTCE_PARSE_OK</tt>, the status a callback
+stopped reading with, or <tt class="docutils literal">XTCE_PARSE_FAILED</tt></td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">load(std::string_view)</span></tt>, <tt class="docutils literal"><span class="pre">read_from(std::istream&amp;)</span></tt></td>
-<td>Replace <tt class="docutils literal">root</tt> by parsing</td>
+<tr><td><tt class="docutils literal">void xtce_tree_free(tree)</tt></td>
+<td>Free a tree the library made, and every struct and string in it</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">std::string_view</span> serialize()</tt></td>
-<td>View of the output buffer</td>
+<tr><td><tt class="docutils literal">xtce_xml* xtce_write(tree, indent, &amp;err)</tt></td>
+<td>Write a tree, the library's or the program's own, as XML:
+<tt class="docutils literal"><span class="pre">x-&gt;bytes</span></tt>, <tt class="docutils literal"><span class="pre">x-&gt;len</span></tt>; NULL on failure</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">write_to(std::ostream&amp;)</span></tt></td>
-<td>Serialize to a stream</td>
+<tr><td><tt class="docutils literal">void xtce_xml_free(xml)</tt></td>
+<td>Free what <tt class="docutils literal">xtce_write</tt> wrote</td>
 </tr>
-<tr><td><tt class="docutils literal">input()</tt>, <tt class="docutils literal">output()</tt></td>
-<td>The managed buffers</td>
+<tr><td><tt class="docutils literal">int xtce_tree_equal(a, b, &amp;err)</tt></td>
+<td>1 if two trees hold the same document, 0 if not</td>
+</tr>
+<tr><td><tt class="docutils literal">char* xtce_string_new(s)</tt>, <tt class="docutils literal">void xtce_string_free(s)</tt></td>
+<td>A string of the library's, for a tree it frees to hold</td>
+</tr>
+<tr><td><tt class="docutils literal">xtce_schema_version()</tt>, <tt class="docutils literal">xtce_namespace()</tt>,
+<tt class="docutils literal">xtce_root_element()</tt></td>
+<td>Schema information</td>
 </tr>
 </tbody>
 </table>
-<p>Errors are thrown as <tt class="docutils literal"><span class="pre">xtce::Error</span></tt>, with <tt class="docutils literal">message()</tt>, <tt class="docutils literal">line()</tt> and
-<tt class="docutils literal">column()</tt>.</p>
-<p>C (<tt class="docutils literal">#include <span class="pre">&quot;tcs-xtce.h&quot;</span></tt>, link with <tt class="docutils literal"><span class="pre">libtcs-xtce</span></tt> and the C++
-runtime):</p>
+<p>A function that fails fills in the <tt class="docutils literal">xtce_parse_error</tt> it was given, if
+not NULL: <tt class="docutils literal">message</tt>, <tt class="docutils literal">line</tt> and <tt class="docutils literal">column</tt>, as in Rust.</p>
+<p>A tree the library makes is the library's: what a program puts in it must
+be the library's too, a string from <tt class="docutils literal">xtce_string_new</tt> or a part of a
+tree it frees no longer. A tree a program makes in its own memory, such as
+a zeroed <tt class="docutils literal">xtce_space_system_type</tt> with <tt class="docutils literal">name</tt> set, may be written and
+compared, but not freed by the library.</p>
+<p>The typed callbacks are a struct, <tt class="docutils literal">xtce_observer</tt>, of one function
+pointer for each element type a document can hold, named for the type:</p>
+<pre class="code c literal-block">
+<span class="keyword">static</span><span class="whitespace"> </span><span class="keyword type">int</span><span class="whitespace"> </span><span class="name function">on_parameter</span><span class="punctuation">(</span><span class="keyword type">void</span><span class="operator">*</span><span class="whitespace"> </span><span class="name">ctx</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="keyword">const</span><span class="whitespace"> </span><span class="name">xtce_parameter_type</span><span class="operator">*</span><span class="whitespace"> </span><span class="name">p</span><span class="punctuation">)</span><span class="whitespace"> </span><span class="punctuation">{</span><span class="whitespace">
+        </span><span class="name">printf</span><span class="punctuation">(</span><span class="literal string">&quot;%s</span><span class="literal string escape">\n</span><span class="literal string">&quot;</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">p</span><span class="operator">-&gt;</span><span class="name">name</span><span class="punctuation">);</span><span class="whitespace">
+        </span><span class="keyword">return</span><span class="whitespace"> </span><span class="literal number integer">0</span><span class="punctuation">;</span><span class="whitespace">          </span><span class="comment multiline">/* or a positive status, which stops reading */</span><span class="whitespace">
+</span><span class="punctuation">}</span><span class="whitespace">
+
+</span><span class="name">xtce_observer</span><span class="whitespace"> </span><span class="name">obs</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="punctuation">{</span><span class="literal number integer">0</span><span class="punctuation">};</span><span class="whitespace">
+</span><span class="name">obs</span><span class="punctuation">.</span><span class="name">parameter_type</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="name">on_parameter</span><span class="punctuation">;</span><span class="whitespace">
+</span><span class="name">xtce_observe</span><span class="punctuation">(</span><span class="name">xml</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">len</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="operator">&amp;</span><span class="name">obs</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name builtin">NULL</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="operator">&amp;</span><span class="name">err</span><span class="punctuation">);</span>
+</pre>
+<p>Each callback not NULL is called with each element of its type as the
+element is made, children before their parents, as Rust's <tt class="docutils literal">Observer</tt>
+is; it may read the element but not keep it.</p>
+<p>Threads: any number of threads may read documents at once; a callback is
+called on the thread that reads. A tree is plain data, which any number
+of threads may read, write as XML or compare at once while none changes
+or frees it.</p>
+<p>C++ uses the same functions, with helpers that throw <tt class="docutils literal"><span class="pre">xtce::parse_error</span></tt>
+(a <tt class="docutils literal"><span class="pre">std::runtime_error</span></tt> with <tt class="docutils literal">line()</tt> and <tt class="docutils literal">column()</tt>):</p>
 <table border="1" class="docutils">
 <tbody valign="top">
-<tr><td><tt class="docutils literal">xtce_document* xtce_document_new(size_t in, size_t out)</tt></td>
-<td>Create a document (0 means the default size)</td>
+<tr><td><tt class="docutils literal"><span class="pre">xtce::tree</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">std::unique_ptr</span></tt> of a tree, which frees it</td>
 </tr>
-<tr><td><tt class="docutils literal">void xtce_document_free(xtce_document*)</tt></td>
-<td>Free the document and its buffers</td>
+<tr><td><tt class="docutils literal"><span class="pre">xtce::read(std::string_view,</span> obs = nullptr, ctx = nullptr)</tt>,
+<tt class="docutils literal"><span class="pre">xtce::read_file(path,</span> <span class="pre">...)</span></tt></td>
+<td>Read a document into a <tt class="docutils literal">tree</tt></td>
 </tr>
-<tr><td><tt class="docutils literal">int xtce_document_load(doc, const void* data, size_t len)</tt></td>
-<td>Parse; returns <tt class="docutils literal">XTCE_OK</tt> or <tt class="docutils literal">XTCE_ERROR</tt></td>
-</tr>
-<tr><td><tt class="docutils literal">int xtce_document_serialize(doc, const uint8_t** out, size_t* n)</tt></td>
-<td>Serialize; <tt class="docutils literal">*out</tt> points into the output buffer</td>
-</tr>
-<tr><td><tt class="docutils literal">xtce_document_set_indent(doc, int)</tt></td>
-<td>Pretty-print on or off</td>
-</tr>
-<tr><td><tt class="docutils literal">xtce_document_name</tt>, <tt class="docutils literal">xtce_document_set_name</tt></td>
-<td>Root <tt class="docutils literal">SpaceSystem</tt> name</td>
-</tr>
-<tr><td><tt class="docutils literal">xtce_document_error</tt>, <tt class="docutils literal">xtce_document_error_line</tt></td>
-<td>Last error message and line</td>
-</tr>
-<tr><td><tt class="docutils literal">xtce_document_input_capacity</tt>, <tt class="docutils literal">xtce_document_output_capacity</tt></td>
-<td>Buffer sizes</td>
-</tr>
-<tr><td><tt class="docutils literal">xtce_schema_version()</tt>, <tt class="docutils literal">xtce_namespace()</tt></td>
-<td>Schema information</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">xtce::Document*</span> xtce_document_cxx(doc)</tt></td>
-<td>The C++ object, for typed access (C++ only)</td>
+<tr><td><tt class="docutils literal"><span class="pre">std::string</span> <span class="pre">xtce::write(const</span> xtce_space_system_type&amp;, indent = true)</tt></td>
+<td>Write a tree as XML</td>
 </tr>
 </tbody>
 </table>
@@ -1226,7 +1218,7 @@ Rust counterparts. Errors are raised as <tt class="docutils literal">tcsxtce.Xtc
 </div>
 </div>
 <div class="section" id="generated-data-structures">
-<h2><a class="toc-backref" href="#toc-entry-14">Generated data structures</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-13">Generated data structures</a></h2>
 <p>Every complex type in <tt class="docutils literal">SpaceSystem.xsd</tt> becomes a record. Type names
 match the schema (<tt class="docutils literal">SpaceSystemType</tt>, <tt class="docutils literal">IntegerParameterType</tt>, ...).
 Field names are the snake_case form of the XML names. Inherited content
@@ -1235,44 +1227,44 @@ Field names are the snake_case form of the XML names. Inherited content
 <thead valign="bottom">
 <tr><th class="head">XSD</th>
 <th class="head">Rust</th>
-<th class="head">C++</th>
+<th class="head">C and C++</th>
 <th class="head">Python</th>
 </tr>
 </thead>
 <tbody valign="top">
 <tr><td>complex type</td>
 <td><tt class="docutils literal">struct</tt></td>
-<td><tt class="docutils literal">struct</tt></td>
+<td><tt class="docutils literal">struct</tt>, <tt class="docutils literal">xtce_</tt> and the type's name in snake case</td>
 <td><tt class="docutils literal">&#64;dataclass</tt></td>
 </tr>
 <tr><td><tt class="docutils literal">&lt;choice&gt;</tt></td>
 <td><tt class="docutils literal">enum</tt></td>
-<td><tt class="docutils literal">struct</tt> + <tt class="docutils literal"><span class="pre">std::variant</span></tt></td>
+<td><tt class="docutils literal">struct</tt> of a <tt class="docutils literal">kind</tt> and a pointer for each alternative</td>
 <td>dataclass with <tt class="docutils literal">name</tt> and <tt class="docutils literal">value</tt></td>
 </tr>
 <tr><td>enumeration</td>
 <td><tt class="docutils literal">enum</tt></td>
-<td><tt class="docutils literal">enum class</tt></td>
+<td><tt class="docutils literal">int32_t</tt> typedef and <tt class="docutils literal">XTCE_&lt;TYPE&gt;_&lt;VALUE&gt;</tt> constants</td>
 <td><tt class="docutils literal">str</tt> <tt class="docutils literal">Enum</tt></td>
 </tr>
 <tr><td>optional element or attribute</td>
 <td><tt class="docutils literal">Option&lt;T&gt;</tt></td>
-<td><tt class="docutils literal"><span class="pre">std::optional&lt;T&gt;</span></tt></td>
+<td><tt class="docutils literal">T*</tt>, NULL when absent</td>
 <td><tt class="docutils literal">Optional[T]</tt></td>
 </tr>
 <tr><td>repeated element</td>
 <td><tt class="docutils literal">Vec&lt;T&gt;</tt></td>
-<td><tt class="docutils literal"><span class="pre">std::vector&lt;T&gt;</span></tt></td>
+<td><tt class="docutils literal">T*</tt> and <tt class="docutils literal">size_t &lt;name&gt;_len</tt></td>
 <td><tt class="docutils literal">list[T]</tt></td>
 </tr>
 <tr><td>recursive field</td>
 <td><tt class="docutils literal">Box&lt;T&gt;</tt></td>
-<td><tt class="docutils literal"><span class="pre">xtce::Box&lt;T&gt;</span></tt></td>
+<td><tt class="docutils literal">T*</tt></td>
 <td>plain reference</td>
 </tr>
 <tr><td>string, dates, durations, hexBinary, unions</td>
 <td><tt class="docutils literal">String</tt></td>
-<td><tt class="docutils literal"><span class="pre">std::string</span></tt></td>
+<td><tt class="docutils literal">char*</tt>, NUL-terminated UTF-8</td>
 <td><tt class="docutils literal">str</tt></td>
 </tr>
 <tr><td>boolean</td>
@@ -1296,18 +1288,19 @@ Field names are the snake_case form of the XML names. Inherited content
 <ul class="simple">
 <li><strong>Rust</strong>: an <tt class="docutils literal">enum</tt> with one variant per alternative, for example
 <tt class="docutils literal"><span class="pre">EntryListChoice::ParameterRefEntry(ParameterRefEntryType)</span></tt>.</li>
-<li><strong>C++</strong>: a struct holding <tt class="docutils literal"><span class="pre">std::variant</span> value</tt>, with <tt class="docutils literal">kind()</tt>,
-<tt class="docutils literal">xml_name()</tt>, <tt class="docutils literal">make_X(v)</tt> constructors and <tt class="docutils literal">as_X()</tt> accessors
-that return <tt class="docutils literal">nullptr</tt> for another alternative.</li>
+<li><strong>C and C++</strong>: a struct whose <tt class="docutils literal">kind</tt> is a constant naming the
+alternative it holds, such as <tt class="docutils literal">XTCE_ENTRY_LIST_CHOICE_PARAMETER_REF_ENTRY</tt>,
+and a pointer for each alternative, all NULL but that one's.</li>
 <li><strong>Python</strong>: a dataclass with <tt class="docutils literal">name</tt> (the element name) and <tt class="docutils literal">value</tt>,
 plus class-method constructors such as
 <tt class="docutils literal">EntryListChoice.parameter_ref_entry(v)</tt>.</li>
 </ul>
 <p>Every record and choice has a default value that is schema-valid where
-the schema allows. All three languages support equality comparison.
-Each record reads and writes itself as XML (<tt class="docutils literal">XmlElement</tt> in Rust,
-<tt class="docutils literal">write_xml</tt>/<tt class="docutils literal">read_xml</tt> in C++, <tt class="docutils literal">to_xml</tt>/<tt class="docutils literal">from_xml</tt> in Python).
-Usually you don't call these directly.</p>
+the schema allows (in C, a zeroed struct is a start, but a required
+string or choice must still be set). Every language compares trees
+(<tt class="docutils literal">xtce_tree_equal</tt> in C). Each record reads and writes itself as XML
+(<tt class="docutils literal">XmlElement</tt> in Rust, <tt class="docutils literal">to_xml</tt>/<tt class="docutils literal">from_xml</tt> in Python); C reads and
+writes whole documents. Usually you don't call these directly.</p>
 <p>Example (Rust):</p>
 <pre class="code rust literal-block">
 <span class="keyword">use</span><span class="whitespace"> </span><span class="name">tcsxtce_parse</span><span class="punctuation">::{</span><span class="name">Document</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">SpaceSystemType</span><span class="punctuation">};</span><span class="whitespace">
@@ -1319,7 +1312,7 @@ Usually you don't call these directly.</p>
 </pre>
 </div>
 <div class="section" id="behaviour">
-<h2><a class="toc-backref" href="#toc-entry-15">Behaviour</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-14">Behaviour</a></h2>
 <ul class="simple">
 <li>The binding follows XTCE 1.3 strictly. Documents written for older
 versions are rejected wherever the schema changed, and errors give the
@@ -1338,9 +1331,9 @@ style), identically in every language.</li>
 </div>
 </div>
 <div class="section" id="packet-codecs">
-<h1><a class="toc-backref" href="#toc-entry-16">Packet codecs</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-15">Packet codecs</a></h1>
 <div class="section" id="overview">
-<h2><a class="toc-backref" href="#toc-entry-17">Overview</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-16">Overview</a></h2>
 <p><tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> reads a mission's XTCE document, or the documents it is split
 across, and generates, for one language:</p>
 <ul class="simple">
@@ -1358,7 +1351,7 @@ use.</li>
 for C by <tt class="docutils literal"><span class="pre">rust/tcsxtce-c</span></tt>.</p>
 </div>
 <div class="section" id="running-the-parser">
-<h2><a class="toc-backref" href="#toc-entry-18">Running the parser</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-17">Running the parser</a></h2>
 <pre class="code sh literal-block">
 tcs-xtce<span class="whitespace"> </span>INPUT...<span class="whitespace"> </span>OUTPUT<span class="whitespace"> </span>--lang<span class="whitespace"> </span>LANG<span class="whitespace">
 
@@ -1478,7 +1471,7 @@ warns of each construct it leaves out too. <tt class="docutils literal"><span cl
 warning into a failure, for a build that must know each buffer's size.</p>
 </div>
 <div class="section" id="missions-in-several-documents">
-<h2><a class="toc-backref" href="#toc-entry-19">Missions in several documents</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-18">Missions in several documents</a></h2>
 <p>Large missions often split their XTCE across documents: one of data types,
 one of the packet header, and one per service or application, each building
 on the others. Yamcs loads such a mission from a list of documents, and
@@ -1525,7 +1518,7 @@ else. Two programs agree on the mission's packets when they used the same
 set of documents, which the digest of the set checks (see <a class="reference internal" href="#xtce-digest">xtce-digest</a>).</p>
 </div>
 <div class="section" id="code-without-dynamic-allocation">
-<h2><a class="toc-backref" href="#toc-entry-20">Code without dynamic allocation</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-19">Code without dynamic allocation</a></h2>
 <p>Flight software often may not allocate heap memory once it has started.
 <tt class="docutils literal"><span class="pre">--dynamic-allocations</span> false</tt> generates code for those programs: it
 allocates nothing after initialization.</p>
@@ -1556,7 +1549,7 @@ code generated with <tt class="docutils literal">false</tt> allocates while deco
 describing a packet.</p>
 </div>
 <div class="section" id="size-report">
-<h2><a class="toc-backref" href="#toc-entry-21">Size report</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-20">Size report</a></h2>
 <p><tt class="docutils literal"><span class="pre">tcs-xtce</span> <span class="pre">INPUT...</span> <span class="pre">--size-report</span></tt> writes no code. For each
 packet it lists every field with the bits it takes on the wire and the
 bits the XTCE document says its values need, to show where the mission
@@ -1622,7 +1615,7 @@ runtime, which <tt class="docutils literal">make python</tt> builds.</li>
 <tt class="docutils literal">cpp/tests/mission/demo.h</tt> and <tt class="docutils literal">python/tests/mission/demo.py</tt>.</p>
 </div>
 <div class="section" id="generated-packet-types">
-<h2><a class="toc-backref" href="#toc-entry-22">Generated packet types</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-21">Generated packet types</a></h2>
 <p>Names are derived from XTCE names, and are the same in every language.
 In C and C++, every name the header defines also starts with the
 prefix (<tt class="docutils literal">demo_Housekeeping</tt>, <tt class="docutils literal">demo_Housekeeping_decode</tt>), because C
@@ -1934,7 +1927,7 @@ returns an instance of the matching member class.</li>
 </ul>
 </div>
 <div class="section" id="methods">
-<h2><a class="toc-backref" href="#toc-entry-23">Methods</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-22">Methods</a></h2>
 <p>Every packet struct and kind has the members below. Rust implements the
 <tt class="docutils literal"><span class="pre">tcsxtce::packet::Packet</span></tt> trait. Python classes derive from
 <tt class="docutils literal">tcsxtce.packet.Packet</tt> (structs) or <tt class="docutils literal">tcsxtce.packet.PacketKind</tt> (kinds).
@@ -2027,7 +2020,7 @@ demo's <tt class="docutils literal">Temperature &lt; 40</tt> for <tt class="docu
 fixed values and fails with <tt class="docutils literal">Mismatch</tt> if a criterion doesn't hold.</p>
 </div>
 <div class="section" id="the-codec">
-<h2><a class="toc-backref" href="#toc-entry-24">The codec</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-23">The codec</a></h2>
 <p>A <tt class="docutils literal">Codec</tt> owns one input and one output buffer, sized for the largest
 packet of its type. It reuses them for every packet until it is dropped.</p>
 <p>Rust:</p>
@@ -2092,7 +2085,7 @@ and the properties <tt class="docutils literal">input</tt>, <tt class="docutils 
 <tt class="docutils literal">output_capacity</tt>.</p>
 </div>
 <div class="section" id="batches">
-<h2><a class="toc-backref" href="#toc-entry-25">Batches</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-24">Batches</a></h2>
 <p>A batch sends several packets in one buffer: the number of bytes that
 follow, as a 32-bit big-endian integer, then the packets one after
 another. Because the length is always sent, a receiver needs only two
@@ -2201,7 +2194,7 @@ if bytes are left over</td>
 <p>Reading or loading a batch starts decoding again at its first packet.</p>
 </div>
 <div class="section" id="errors">
-<h2><a class="toc-backref" href="#toc-entry-26">Errors</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-25">Errors</a></h2>
 <p>Errors are <tt class="docutils literal"><span class="pre">tcsxtce::packet::PacketError</span></tt> (a Rust enum) and
 <tt class="docutils literal">tcsxtce.packet.PacketError</tt> (a Python <tt class="docutils literal">ValueError</tt>). In C and C++
 they are the code a function returns, plus the <tt class="docutils literal">xtce_pk_error</tt> it
@@ -2285,7 +2278,7 @@ last entry in its byte) aren't zero</td>
 </table>
 </div>
 <div class="section" id="canonical-text">
-<h2><a class="toc-backref" href="#toc-entry-27">Canonical text</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-26">Canonical text</a></h2>
 <p><tt class="docutils literal">describe()</tt> / <tt class="docutils literal">Display</tt> produce text that is identical in every
 language. The cross-language tests compare it directly.</p>
 <pre class="literal-block">
@@ -2306,7 +2299,7 @@ names.</li>
 </ul>
 </div>
 <div class="section" id="runtime-reference">
-<h2><a class="toc-backref" href="#toc-entry-28">Runtime reference</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-27">Runtime reference</a></h2>
 <p>Generated code calls these, and they are also available for hand-written
 codecs. The names are the same in every language unless noted.</p>
 <p>In C/C++ (<tt class="docutils literal">tcsxtce.h</tt>) every name has the prefix <tt class="docutils literal">xtce_pk_</tt>,
@@ -2436,7 +2429,7 @@ describe)</tt>, which the other languages generate inline.</dd>
 </dl>
 </div>
 <div class="section" id="supported-xtce">
-<h2><a class="toc-backref" href="#toc-entry-29">Supported XTCE</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-28">Supported XTCE</a></h2>
 <p>The parser supports the subset below. Anything else is reported as
 unsupported, naming the construct and its location.</p>
 <dl class="docutils">
@@ -3626,7 +3619,7 @@ there and gives <tt class="docutils literal">HistData</tt>'s size.</dd>
 <dt>Initial values</dt>
 <dd>An <tt class="docutils literal">initialValue</tt> is the value a field starts with: the default of
 the generated struct's or class's field in Rust, C (its <tt class="docutils literal">_init</tt>),
-C++ and Python, and the value a tcs-dynxtce <tt class="docutils literal">Store</tt> starts with, so
+C++ and Python, and the value a run-time codec <tt class="docutils literal">Store</tt> starts with, so
 <tt class="docutils literal">get</tt> gives it before anything is set or unpacked and <tt class="docutils literal">pack</tt>
 sends it for a value never set. As XTCE says, a parameter's,
 argument's or aggregate member's own <tt class="docutils literal">initialValue</tt> takes
@@ -3682,7 +3675,7 @@ that would resolve only through a <tt class="docutils literal">MetaCommandRef</t
 </dl>
 </div>
 <div class="section" id="known-limitations">
-<h2><a class="toc-backref" href="#toc-entry-30">Known limitations</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-29">Known limitations</a></h2>
 <ul class="simple">
 <li>A length field needs the <tt class="docutils literal"><span class="pre">tcs-xtce.length</span></tt> <tt class="docutils literal">AncillaryData</tt>; without
 it, it is an ordinary field that the application sets.</li>
@@ -3704,7 +3697,7 @@ later, as a <tt class="docutils literal"><span class="pre">--resolve-open</span>
 </div>
 </div>
 <div class="section" id="where-xtce-is-undefined-ambiguous-or-contradictory">
-<h1><a class="toc-backref" href="#toc-entry-31">Where XTCE is undefined, ambiguous or contradictory</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-30">Where XTCE is undefined, ambiguous or contradictory</a></h1>
 <p>These sections are about where XTCE's documents fall short in three
 ways:</p>
 <ul class="simple">
@@ -3732,7 +3725,7 @@ area. The sections after them say what other sources say or do about
 each, starting with the CCSDS documents. Quotations are from the XTCE 1.3
 schema's annotations unless noted.</p>
 <div class="section" id="undefined">
-<h2><a class="toc-backref" href="#toc-entry-32">Undefined</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-31">Undefined</a></h2>
 <div class="section" id="bit-layout">
 <h3>Bit layout</h3>
 <ol class="arabic simple">
@@ -3769,7 +3762,7 @@ CCSDS's whole octets need.</li>
 dependent - these should be flagged as likely errors&quot;. tcs-xtce writes
 entries in order, so a later one overwrites.</li>
 <li><strong>A value outside any container.</strong> XTCE has no such thing;
-tcs-dynxtce encodes one as a container holding only it, from bit 0,
+the run-time codec encodes one as a container holding only it, from bit 0,
 padded with zeros to whole octets.</li>
 <li><strong>How a</strong> <tt class="docutils literal">FixedValueEntry</tt> <strong>is ordered.</strong> It has no encoding, so
 no bit or byte order. tcs-xtce writes it big endian, most significant
@@ -3994,7 +3987,7 @@ a label of several.</li>
 </div>
 </div>
 <div class="section" id="ambiguous">
-<h2><a class="toc-backref" href="#toc-entry-33">Ambiguous</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-32">Ambiguous</a></h2>
 <div class="section" id="bit-layout-1">
 <h3>Bit layout</h3>
 <ol class="arabic simple">
@@ -4130,7 +4123,7 @@ definition.</li>
 </div>
 </div>
 <div class="section" id="contradictory">
-<h2><a class="toc-backref" href="#toc-entry-34">Contradictory</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-33">Contradictory</a></h2>
 <div class="section" id="bit-layout-2">
 <h3>Bit layout</h3>
 <ol class="arabic simple">
@@ -4417,7 +4410,7 @@ never reads <tt class="docutils literal">rangeForm</tt>, has all its ranges outs
 </div>
 </div>
 <div class="section" id="resolving-open-issues-resolve-open">
-<h2><a class="toc-backref" href="#toc-entry-35">Resolving open issues: --resolve-open</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-34">Resolving open issues: --resolve-open</a></h2>
 <p>Each point above has a default resolution, the one its entry describes,
 which follows the order at the start of this section. For the points of
 bit layout that the table below lists, <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> chooses
@@ -4436,7 +4429,7 @@ resolution is an error that lists the known ones. The generated code has
 the resolutions built in, and its header comment names those that aren't
 the defaults. The run-time codec takes the same values: in Rust,
 <tt class="docutils literal"><span class="pre">Mission::read_from_with</span></tt> or <tt class="docutils literal"><span class="pre">Mission::from_documents_with</span></tt> with
-<tt class="docutils literal"><span class="pre">Resolutions::parse</span></tt>; in C, <tt class="docutils literal">tcs_dynxtce_mission_read_resolved</tt>; in
+<tt class="docutils literal"><span class="pre">Resolutions::parse</span></tt>; in C, <tt class="docutils literal">xtce_dyn_mission_read_resolved</tt>; in
 Python, <tt class="docutils literal">Mission(docs, <span class="pre">resolve_open=[...])</span></tt>. <tt class="docutils literal"><span class="pre">--dialect</span></tt> is separate:
 it reads constructs a ground system adds to XTCE, and sets none of these.</p>
 <p>The issues, each with its resolutions, the default first:</p>
@@ -4671,7 +4664,7 @@ encoding, and reads them again when decoding (undefined 8).</td>
 </table>
 </div>
 <div class="section" id="what-the-ccsds-documents-say">
-<h2><a class="toc-backref" href="#toc-entry-36">What the CCSDS documents say</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-35">What the CCSDS documents say</a></h2>
 <p>CCSDS 133.0-B-2, Space Packet Protocol (June 2020), defines conventions
 XTCE leaves undefined. Section 1.6.3: &quot;The first bit in the field to be
 transmitted (i.e., the most left justified when drawing a figure) is
@@ -4818,7 +4811,7 @@ says, that is <tt class="docutils literal">1D</tt>, surely not what was meant.</
 nothing on these points.</p>
 </div>
 <div class="section" id="yamcs">
-<h2><a class="toc-backref" href="#toc-entry-37">Yamcs</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-36">Yamcs</a></h2>
 <p>Yamcs's XTCE loader and packet processing, read in its source and run on
 a test document (Yamcs 5.14.1, November 2026):</p>
 <ul class="simple">
@@ -4892,7 +4885,7 @@ refuses that tcs-xtce supports, such as integers of more than 64 bits,
 <tt class="docutils literal">BCD</tt>, byte order lists and strings off a byte boundary.</p>
 </div>
 <div class="section" id="space-packet-parser">
-<h2><a class="toc-backref" href="#toc-entry-38">space_packet_parser</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-37">space_packet_parser</a></h2>
 <p>LASP's space_packet_parser (6.2.0, November 2026), a Python decoder, read
 in its source and run on the same test document:</p>
 <ul class="simple">
@@ -4915,12 +4908,12 @@ detected.</li>
 packet of <tt class="docutils literal">tests/interop</tt>.</p>
 </div>
 <div class="section" id="other-xtce-parsers">
-<h2><a class="toc-backref" href="#toc-entry-39">Other XTCE parsers</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-38">Other XTCE parsers</a></h2>
 <p>XTCE Tools (xtcetools) and OpenC3 COSMOS also read XTCE; tcs-xtce hasn't
 been compared with them.</p>
 </div>
 <div class="section" id="how-the-implementations-compare">
-<h2><a class="toc-backref" href="#toc-entry-40">How the implementations compare</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-39">How the implementations compare</a></h2>
 <p>A test document with every byte and bit order, at sizes of 1 to 32 bits
 starting on and off byte boundaries, decoded with all three, gives for
 the values tcs-xtce accepts:</p>
@@ -4942,7 +4935,7 @@ programs that ran Yamcs and space_packet_parser on them.</p>
 </div>
 </div>
 <div class="section" id="integers-of-any-size">
-<h1><a class="toc-backref" href="#toc-entry-41">Integers of any size</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-40">Integers of any size</a></h1>
 <p>Rust has integers of up to 128 bits, and C and C++ of up to 64. For
 wider ones, the Rust runtime uses the <a class="reference external" href="https://docs.rs/bnum">bnum</a>
 crate, and the C and C++ runtime the <tt class="docutils literal">xtce_bn_</tt> functions of
@@ -4992,7 +4985,7 @@ value doesn't fit (<tt class="docutils literal"><span class="pre">I8::from_le_sl
 though the bytes are -251), where the library gives none.</p>
 </div>
 <div class="section" id="ccsds-time-codes-tcsccsds">
-<h1><a class="toc-backref" href="#toc-entry-42">CCSDS time codes (tcsccsds)</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-41">CCSDS time codes (tcsccsds)</a></h1>
 <div class="admonition warning">
 <p class="first admonition-title">Warning</p>
 <p class="last">tcsccsds is an alpha release. It is not fully tested, it is not
@@ -5142,7 +5135,7 @@ on random cases from <tt class="docutils literal">tests/ccsds_cases.py</tt> they
 other.</p>
 </div>
 <div class="section" id="xtce-digest">
-<h1><a class="toc-backref" href="#toc-entry-43">xtce-digest</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-42">xtce-digest</a></h1>
 <p><tt class="docutils literal"><span class="pre">xtce-digest</span></tt> prints an MD5 digest of what each XTCE document given to
 it means, so that a change to a mission database that would change the
 generated data structures and methods can be noticed, and an edit that
@@ -5207,22 +5200,24 @@ a path); <tt class="docutils literal"><span class="pre">checked_digest(&amp;[u8]
 first; <tt class="docutils literal"><span class="pre">encoding(&amp;[u8])</span></tt>, the canonical encoding</td>
 <td><tt class="docutils literal"><span class="pre">Err(tcsxtce_parse::Error)</span></tt></td>
 </tr>
-<tr><td>C and C++ (<tt class="docutils literal"><span class="pre">tcsxtce-digest.h</span></tt>, which needs no library)</td>
+<tr><td>C and C++ (<tt class="docutils literal">tcsxtce.h</tt>, from <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>)</td>
 <td><tt class="docutils literal">xtce_digest_bytes(data, len, out, &amp;err)</tt>,
 <tt class="docutils literal">xtce_digest(data, len, hex, &amp;err)</tt>,
 <tt class="docutils literal">xtce_digest_string(text, hex, &amp;err)</tt>,
 <tt class="docutils literal">xtce_digest_file_bytes(path, out, &amp;err)</tt>,
 <tt class="docutils literal">xtce_digest_file(path, hex, &amp;err)</tt>,
 <tt class="docutils literal">xtce_digest_hex(out, hex)</tt>; for a set,
-<tt class="docutils literal">xtce_digest_set_bytes(docs, lens, n, out, &amp;err)</tt>,
-<tt class="docutils literal">xtce_digest_set(docs, lens, n, hex, &amp;err)</tt>,
+<tt class="docutils literal">xtce_digest_set_bytes(docs, n, out, &amp;err)</tt>,
+<tt class="docutils literal">xtce_digest_set(docs, n, hex, &amp;err)</tt> (<tt class="docutils literal">docs</tt> an array of
+<tt class="docutils literal">xtce_bytes_ref</tt>, which <tt class="docutils literal">XTCE_REF(p, len)</tt> makes),
 <tt class="docutils literal">xtce_digest_files_bytes(paths, n, out, &amp;err)</tt> and
 <tt class="docutils literal">xtce_digest_files(paths, n, hex, &amp;err)</tt>; in C++ also
 <tt class="docutils literal"><span class="pre">xtce::digest(std::string_view)</span></tt>,
 <tt class="docutils literal"><span class="pre">xtce::digest_file(path)</span></tt>, <tt class="docutils literal"><span class="pre">xtce::digest_set(texts)</span></tt> and
 <tt class="docutils literal"><span class="pre">xtce::digest_files(paths)</span></tt> (each a
 <tt class="docutils literal"><span class="pre">std::vector&lt;std::string&gt;</span></tt>), returning <tt class="docutils literal"><span class="pre">std::string</span></tt></td>
-<td><tt class="docutils literal"><span class="pre">-1</span></tt> and <tt class="docutils literal">err.message</tt>; C++ throws <tt class="docutils literal"><span class="pre">std::runtime_error</span></tt></td>
+<td><tt class="docutils literal">XTCE_PARSE_FAILED</tt> (-1) and <tt class="docutils literal">err.message</tt>, an
+<tt class="docutils literal">xtce_parse_error</tt>; C++ throws <tt class="docutils literal"><span class="pre">xtce::parse_error</span></tt></td>
 </tr>
 <tr><td>Python (<tt class="docutils literal">tcsxtce_parse.digest</tt>, the Rust through an extension
 module)</td>
@@ -5281,7 +5276,7 @@ tcs-xtce ignores them. An attribute given its default value explicitly
 also changes the digest, though the meaning is the same.</p>
 </div>
 <div class="section" id="examples">
-<h1><a class="toc-backref" href="#toc-entry-44">Examples</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-43">Examples</a></h1>
 <p><tt class="docutils literal">examples/</tt> holds self-contained examples. Every example supports all
 four languages <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> generates: C, C++, Rust and Python 3, one for
 each <tt class="docutils literal"><span class="pre">--lang</span></tt> value. <tt class="docutils literal">make examples</tt> fails if an example is missing
@@ -5332,7 +5327,7 @@ thread to another, each after its length.</li>
 </ul>
 <p>Each is summarized below; its README has the details.</p>
 <div class="section" id="housekeeping">
-<h2><a class="toc-backref" href="#toc-entry-45"><tt class="docutils literal">housekeeping</tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-44"><tt class="docutils literal">housekeeping</tt></a></h2>
 <p><tt class="docutils literal">examples/housekeeping/housekeeping.xtce</tt> describes a container,
 <tt class="docutils literal">Status</tt>:</p>
 <pre class="literal-block">
@@ -5369,7 +5364,7 @@ encode Status{heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=n
 more.</p>
 </div>
 <div class="section" id="simple-string">
-<h2><a class="toc-backref" href="#toc-entry-46"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-45"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/simple-string/simple_string.xtce</span></tt> describes a container,
 <tt class="docutils literal">SimpleString</tt>, holding one parameter, <tt class="docutils literal">Text</tt>. <tt class="docutils literal">Text</tt> is a string
 that always occupies 64 bits and ends at a NUL byte, so it holds up to
@@ -5411,7 +5406,7 @@ buffers reused without reallocation: true
 for more.</p>
 </div>
 <div class="section" id="to-from">
-<h2><a class="toc-backref" href="#toc-entry-47"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-46"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/to-from/to_from.xtce</span></tt> describes a container, <tt class="docutils literal">Word</tt>,
 holding one parameter, <tt class="docutils literal">Text</tt>. <tt class="docutils literal">Text</tt> is a string of varying length
 with a 32-bit size tag before it. The tag and the string together occupy
@@ -5451,7 +5446,7 @@ same bytes, and runs all 16 pairs of reader and writer.</p>
 <p>See the <a class="reference external" href="../examples/to-from/index.html">to-from README</a> for more.</p>
 </div>
 <div class="section" id="variable-array">
-<h2><a class="toc-backref" href="#toc-entry-48"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-47"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/variable-array/variable_array.xtce</span></tt> describes a container,
 <tt class="docutils literal">Paragraph</tt>, holding a two-dimensional array whose dimensions both vary:
 an array of lines, each an array of words. A count before each array gives
@@ -5515,7 +5510,7 @@ cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est la
 for more.</p>
 </div>
 <div class="section" id="enum-labels">
-<h2><a class="toc-backref" href="#toc-entry-49"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-48"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/enum-labels/modes.xtce</span></tt> describes a probe's <tt class="docutils literal">Status</tt>, whose
 <tt class="docutils literal">Mode</tt> is an enumeration (<tt class="docutils literal">SAFE</tt>, <tt class="docutils literal">IDLE</tt>, <tt class="docutils literal">SCIENCE</tt>,
 <tt class="docutils literal">DOWNLINK</tt>, and <tt class="docutils literal">TEST</tt> for the values 16 to 31). Everything that
@@ -5549,7 +5544,7 @@ decode 2850 -&gt; Status{mode=40, battery=80, target=none, station=none} | alarm
 more.</p>
 </div>
 <div class="section" id="split-mission">
-<h2><a class="toc-backref" href="#toc-entry-50"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-49"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/split-mission</span></tt> describes a rover's PUS telemetry in three
 documents, as Yamcs's PUS example lays them out: <tt class="docutils literal">dt.xtce</tt> holds data
 types, <tt class="docutils literal">pus.xtce</tt> the CCSDS primary header and PUS telemetry secondary
@@ -5580,19 +5575,27 @@ for more.</p>
 </div>
 </div>
 <div class="section" id="testing">
-<h1><a class="toc-backref" href="#toc-entry-51">Testing</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-50">Testing</a></h1>
 <p><tt class="docutils literal">make test</tt> runs:</p>
 <ul class="simple">
 <li>the unit tests of every language (<tt class="docutils literal">cargo test</tt>, <tt class="docutils literal">cpp/tests</tt>,
-<tt class="docutils literal">python <span class="pre">-m</span> unittest</tt>);</li>
+<tt class="docutils literal">python <span class="pre">-m</span> unittest</tt>); in C and C++, <tt class="docutils literal">make <span class="pre">test-cpp</span></tt> runs
+<tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>'s tests, of the tree (<tt class="docutils literal">c_api_test.c</tt>,
+<tt class="docutils literal">roundtrip_test.cpp</tt>), the typed callbacks (<tt class="docutils literal">observe_test.c</tt>, built
+as C and as C++) and the run-time codec (<tt class="docutils literal">dyn_test.c</tt>,
+<tt class="docutils literal">dyn_test.cpp</tt>), and the packet runtime's;</li>
+<li><tt class="docutils literal">make <span class="pre">tcsxtce-h-check</span></tt>: <tt class="docutils literal">tcsxtce.h</tt> declares exactly what
+<tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>, and so <tt class="docutils literal">libtcsxtce</tt>, defines, as safer_ffi
+declares it;</li>
 <li>the parser's tests (<tt class="docutils literal"><span class="pre">rust/tcsxtce-parse/tests</span></tt> and <tt class="docutils literal">rust/tests</tt>),
 which compile small XTCE documents and check the model and the size
 report, including that malformed documents are reported as unsupported
 rather than crashing the parser;</li>
 <li><tt class="docutils literal">tests/cross_check.sh</tt>: 21 generated XML documents that together use
 every element and every choice alternative of the schema. Each must
-validate with <tt class="docutils literal">xmllint</tt>. Each must round-trip through every
-language, with byte-identical output that also validates.</li>
+validate with <tt class="docutils literal">xmllint</tt>. Each must round-trip through Rust, the C
+tree (<tt class="docutils literal">cpp/tests/xtce_roundtrip.cpp</tt>) and Python, with byte-identical
+output that also validates.</li>
 <li><tt class="docutils literal">tests/packet_check.sh</tt>, which checks that:<ul>
 <li>the demo mission validates;</li>
 <li>every language turns the hand-built packets in
@@ -5680,7 +5683,7 @@ tests/samples_check.py <span class="pre">rust/target/release/tcs-xtce</span> <sp
 <a class="reference external" href="tcs-xtcee.html#testing">tcs-xtcee manual</a>.</p>
 </div>
 <div class="section" id="license">
-<h1><a class="toc-backref" href="#toc-entry-52">License</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-51">License</a></h1>
 <p>tcs-xtce -- the parser, the Rust crate, the C/C++ library and the Python
 package -- is licensed under either of the Apache License, Version 2.0
 (<tt class="docutils literal"><span class="pre">LICENSE-APACHE</span></tt>, or <a class="reference external" href="http://www.apache.org/licenses/LICENSE-2.0">http://www.apache.org/licenses/LICENSE-2.0</a>) or the MIT
@@ -5692,7 +5695,7 @@ for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
 dual licensed as above, without any additional terms or conditions.</p>
 </div>
 <div class="section" id="see-also">
-<h1><a class="toc-backref" href="#toc-entry-53">See Also</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-52">See Also</a></h1>
 <dl class="docutils">
 <dt><a class="reference external" href="https://www.omg.org/spec/XTCE/">XTCE, the OMG specification</a></dt>
 <dd>The Object Management Group's XML Telemetric and Command Exchange

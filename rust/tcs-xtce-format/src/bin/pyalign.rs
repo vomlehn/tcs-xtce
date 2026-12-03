@@ -1,7 +1,7 @@
 //! `pyalign [--check] FILE...`: lays out each Python file in the compact
 //! aligned style, or with `--check` reports the files whose layout would
-//! change. It takes the command line of `python3 -m
-//! tcs_xtce.binding.pyalign` and gives its messages and exit statuses.
+//! change. It takes the command line, and gives the messages and exit
+//! statuses, of the Python `pyalign` it replaced.
 
 // Shared between threads by ownership alone.
 #![forbid(unsafe_code)]

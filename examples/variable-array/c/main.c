@@ -31,7 +31,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <variable_array.h>
-#include <tcsxtce-digest.h>
+#include <tcsxtce.h>
 
 /* The lorem ipsum paragraph in five lines, as two arrays: three lines, then
  * two.  Each array ends with NULL. */
@@ -168,7 +168,7 @@ static void* send_paragraphs(void* arg) {
         uint8_t length_output[variable_array_Length_MAX_BYTES];
         static variable_array_Paragraph value;
         uint8_t digest[DIGEST_BYTES];
-        xtce_digest_error derr;
+        xtce_parse_error derr;
         size_t n;
         int fd = socket(AF_INET, SOCK_STREAM, 0);
 
@@ -257,7 +257,7 @@ static void receive_paragraphs(int listener) {
         size_t n = 0, i, j;
         uint8_t theirs[DIGEST_BYTES], ours[DIGEST_BYTES];
         char theirs_hex[33], ours_hex[33];
-        xtce_digest_error derr;
+        xtce_parse_error derr;
         int fd = accept(listener, NULL, NULL);
 
         if (fd < 0) fail("accept: %s", strerror(errno));

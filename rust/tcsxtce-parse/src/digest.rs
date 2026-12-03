@@ -4,8 +4,8 @@
 //! definitions if their XTCE documents have the same digest, so each can
 //! send the other its digest and compare, rather than describing the data
 //! in every message.  Python's `tcsxtce_parse.digest` is this module,
-//! through an extension module, and the C/C++ header `tcsxtce-digest.h`
-//! computes the same digest.
+//! through an extension module, and so is C and C++'s, through
+//! `libtcsxtce-parse`.
 //!
 //! The digest covers the document's elements, attributes and text, but
 //! not what leaves its meaning the same: comments and processing

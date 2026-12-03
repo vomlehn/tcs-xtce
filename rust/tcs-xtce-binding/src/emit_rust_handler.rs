@@ -66,10 +66,10 @@ pub struct HandlerEmitter<'b> {
     pub choices: Vec<String>,
     /// The choices whose parts depend on the handler: those with an
     /// alternative of a complex type.
-    generic_choices: HashSet<String>,
+    pub generic_choices: HashSet<String>,
     /// The records whose parts depend on the handler: those holding an
     /// element of a complex type, or a generic choice.
-    generic: HashSet<String>,
+    pub generic: HashSet<String>,
 }
 
 impl<'b> HandlerEmitter<'b> {
@@ -148,7 +148,7 @@ impl<'b> HandlerEmitter<'b> {
     /// # Returns
     ///
     /// The Rust type.
-    fn parts(name: &str, generic: bool, h: &str) -> String {
+    pub fn parts(name: &str, generic: bool, h: &str) -> String {
         if generic {
             format!("{name}Parts<{h}>")
         } else {

@@ -36,10 +36,14 @@ the packet runtime, and need not carry this crate.
   built from the same XTCE.
 
 C, C++ and Python use it through bridges to this crate, not code of
-their own. Python's is the `tcsxtce-parse` distribution: its package,
-`tcsxtce_parse`, is this crate through an extension module, with the
-same tree, typed callbacks (`tcsxtce_parse.handler`), run-time codec
-(`tcsxtce_parse.dynxtce`) and digest (`tcsxtce_parse.digest`).
+their own. For C and C++, `libtcsxtce-parse`, built by
+`rust/tcsxtce-parse-c` and declared by `cpp/include/tcsxtce.h`, gives the
+tree as generated C structs, the typed callbacks as a table of function
+pointers, the digest and the run-time codec. Python's is the
+`tcsxtce-parse` distribution: its package, `tcsxtce_parse`, is this
+crate through an extension module, with the same tree, typed callbacks
+(`tcsxtce_parse.handler`), run-time codec (`tcsxtce_parse.dynxtce`) and
+digest (`tcsxtce_parse.digest`).
 
 ## Threads
 

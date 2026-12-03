@@ -26,7 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <tcsxtce-digest.h>
+#include <tcsxtce.h>
 
 #define N_READINGS 4
 
@@ -160,7 +160,7 @@ int main(void) {
         housekeeping_Status s;
         uint8_t digest[DIGEST_BYTES];
         char digest_text[33], stream_text[33];
-        xtce_digest_error derr;
+        xtce_parse_error derr;
 
         /* The stream starts with the digest of the XTCE file.  Then encode
          * each reading and append it, as a recorder would store packets: one

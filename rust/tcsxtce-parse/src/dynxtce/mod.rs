@@ -28,7 +28,7 @@ pub use funcs::{
     AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,
     CriterionFn, OutputsFn, StreamDecodeFn, TimeFromFn, TimeToFn,
 };
-pub use streams::Deframer;
+pub use streams::{Deframer, OwnedDeframer};
 pub use values::ValueSpace;
 
 use std::fmt;
@@ -2503,6 +2503,28 @@ impl Mission {
                 reason: Some(reason),
             },
         )
+    }
+
+    /// Makes a stream's frame synchronizer, as [`Mission::stream`] does,
+    /// that holds the mission itself rather than borrowing it.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - The stream's qualified name, as [`Mission::streams`]
+    ///            lists it.
+    ///
+    /// # Returns
+    ///
+    /// The stream, with nothing pushed to it yet.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, as [`Mission::stream`] gives.
+    pub fn owned_stream(
+        self: &Arc<Self>,
+        path: &str,
+    ) -> Result<OwnedDeframer, LookupError> {
+        OwnedDeframer::try_new(Arc::clone(self), |m| m.stream(path))
     }
 
     /// Gives the container each frame of a stream is.

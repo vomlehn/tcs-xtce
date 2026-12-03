@@ -7,19 +7,20 @@
 [categories]
 # tcsxtce, the packet runtime, in every language, and tcsxtce-python,
 # which gives Python the Rust one; tcsxtce-parse, which reads XTCE,
-# resolves a mission and computes its digest, and tcsxtce-parse-python,
-# which gives it Python as tcsxtce_parse; and tcsccsds's time codes: what
-# the generated code and the run-time codec run on, aboard and in the MOC.
+# resolves a mission and computes its digest; tcsxtce-parse-c, which
+# gives it C and C++; and tcsxtce-parse-python, which gives it Python as
+# tcsxtce_parse. And tcsccsds's time codes: what the generated code and
+# the run-time codec run on, aboard and in the MOC.
 operational = [
 	"rust/tcsxtce",
 	"rust/tcsxtce-c",
 	"rust/tcsxtce-parse",
+	"rust/tcsxtce-parse-c",
 	"rust/tcsxtce-parse-python",
 	"rust/tcsxtce-python",
 	"python/tcsxtce",
 	"python/tcsxtce_parse",
 	"cpp/include/tcsxtce.h",
-	"cpp/include/tcsxtce-*",
 	"ccsds",
 ]
 

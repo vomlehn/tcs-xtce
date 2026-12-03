@@ -22,8 +22,7 @@ GEN     := rust/src/probe.rs c/probe.h cxx/probe.h \
            python/probe.py
 # The parser, tcs-xtce, built by cargo: TCS_XTCE.
 include $(TOP)/rust/tcs-xtce.mk
-PKT_H   := $(TOP)/cpp/include/tcsxtce.h \
-           $(TOP)/cpp/include/tcsxtce-digest.h
+PKT_H   := $(TOP)/cpp/include/tcsxtce.h
 # libtcsxtce, the packet runtime that the C and C++ programs link, which
 # cpp/Makefile builds from rust/tcsxtce-c.
 RT_LIB  := $(TOP)/cpp/build/libtcsxtce.a

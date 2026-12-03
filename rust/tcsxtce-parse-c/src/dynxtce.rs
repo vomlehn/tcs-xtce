@@ -1,0 +1,3081 @@
+//! The run-time codec, [`tcsxtce_parse::dynxtce`], for C: the
+//! `xtce_dyn_` functions. It holds the Rust codec's objects behind opaque
+//! pointers and its handles as plain structs, and does nothing the Rust
+//! codec doesn't.
+//!
+//! Conventions:
+//!
+//! - A function that can fail returns an `int`: 0 for success, or a
+//!   negative `XTCE_DYN_STATUS_` code; `xtce_dyn_last_error` then copies
+//!   out the message, which is the thread's own and stays until the
+//!   thread's next failure.
+//! - Text the codec gives is copied into a buffer the caller gives, as
+//!   `snprintf` does: the function returns the bytes the whole text
+//!   takes, without its NUL, and writes as much as fits, with a NUL.
+//! - Names passed to callbacks are a pointer and a length, without a NUL.
+//! - A function the application supplies takes a `void *` context first;
+//!   a `free` function given with it, if not NULL, is called with the
+//!   context once the codec no longer needs it. The context is kept as
+//!   its address, so that the mission holding it may be sent to and
+//!   shared between threads, as the header says the application allows.
+//! - Handles (`xtce_dyn_space`, `xtce_dyn_node`, `xtce_dyn_slot`,
+//!   `xtce_dyn_type`, `xtce_dyn_slots`) are plain data, checked against
+//!   the mission on every call.
+//! - Threads: a mission may be used from several threads at once, once
+//!   its functions are set (setting one needs the mission alone); a
+//!   store, scratch, monitor, deframer or values may be passed to another
+//!   thread, but is used by one thread at a time (the header says so).
+
+use core::ffi::{c_char, c_int, c_void};
+use std::cell::RefCell;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Arc;
+
+use safer_ffi::prelude::*;
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::{
+    AlarmLevel, Algorithm, Datum, Measured, Mission, Monitor, NodeId,
+    OwnedDeframer, Resolutions, RunError, Scratch, SetError, SlotId, Slots,
+    SpaceSystemId, Store, Type, ValueSpace,
+};
+
+use crate::text::put;
+
+/// It succeeded.
+pub const XTCE_DYN_STATUS_OK: c_int = 0;
+/// A document couldn't be read, or isn't XTCE the codec resolves.
+pub const XTCE_DYN_STATUS_READ: c_int = -1;
+/// A name wasn't found.
+pub const XTCE_DYN_STATUS_LOOKUP: c_int = -2;
+/// A packet didn't decode or encode.
+pub const XTCE_DYN_STATUS_PACKET: c_int = -3;
+/// A packet uses what the codec doesn't run yet.
+pub const XTCE_DYN_STATUS_UNSUPPORTED: c_int = -4;
+/// A value can't be given to a slot.
+pub const XTCE_DYN_STATUS_SET: c_int = -5;
+/// An argument is NULL, or a handle isn't the mission's.
+pub const XTCE_DYN_STATUS_ARGUMENT: c_int = -6;
+/// The codec failed inside; this is a bug.
+pub const XTCE_DYN_STATUS_INTERNAL: c_int = -7;
+
+/// The kind of value an `xtce_dyn_datum` holds: one of the
+/// `XTCE_DYN_KIND_` constants.
+pub type xtce_dyn_kind = i32;
+
+/// An integer that an `int64_t` holds, in `i`.
+pub const XTCE_DYN_KIND_INT: xtce_dyn_kind = 0;
+/// A wider integer, in `bytes`: two's complement, least significant byte
+/// first.
+pub const XTCE_DYN_KIND_BIG: xtce_dyn_kind = 1;
+/// A float, in `f`.
+pub const XTCE_DYN_KIND_FLOAT: xtce_dyn_kind = 2;
+/// An enumeration's value, in `i`.
+pub const XTCE_DYN_KIND_ENUM: xtce_dyn_kind = 3;
+/// A boolean, in `b`.
+pub const XTCE_DYN_KIND_BOOL: xtce_dyn_kind = 4;
+/// A string of UTF-8, in `bytes`, without a NUL.
+pub const XTCE_DYN_KIND_STR: xtce_dyn_kind = 5;
+/// Binary data, in `bytes`.
+pub const XTCE_DYN_KIND_BINARY: xtce_dyn_kind = 6;
+/// A time in seconds, in `f`.
+pub const XTCE_DYN_KIND_TIME: xtce_dyn_kind = 7;
+
+/// What `xtce_dyn_measure` makes of a packet's first bytes: one of the
+/// `XTCE_DYN_MEASURED_` constants.
+pub type xtce_dyn_measured = i32;
+
+/// Too few bytes to tell: at least the count more are needed.
+pub const XTCE_DYN_MEASURED_NEED: xtce_dyn_measured = 0;
+/// The packet is the count's bytes long.
+pub const XTCE_DYN_MEASURED_LENGTH: xtce_dyn_measured = 1;
+/// The bytes can't start a packet of the container.
+pub const XTCE_DYN_MEASURED_NOT: xtce_dyn_measured = 2;
+
+/// A SpaceSystem of a mission.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_dyn_space {
+    /// The mission's number.
+    pub mission: u64,
+    /// Its place in the mission's list.
+    pub index: usize,
+}
+
+/// A container or meta-command of a mission.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_dyn_node {
+    /// The mission's number.
+    pub mission: u64,
+    /// Its place in the mission's list.
+    pub index: usize,
+}
+
+/// One scalar value of a mission.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_dyn_slot {
+    /// The mission's number.
+    pub mission: u64,
+    /// Its place in the mission's list.
+    pub index: usize,
+}
+
+/// A type of a mission: one of the types its slots have.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_dyn_type {
+    /// The mission's number.
+    pub mission: u64,
+    /// Its place in the mission's list.
+    pub index: usize,
+}
+
+/// The slots of a whole value: an aggregate's members, an array's
+/// elements, or a scalar's one.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_dyn_slots {
+    /// The mission's number.
+    pub mission: u64,
+    /// The first slot's place.
+    pub first: usize,
+    /// How many.
+    pub count: usize,
+}
+
+/// A value of a slot. The bytes it gives back are the store's or the
+/// storage's, valid until that next changes; `bytes` is never NULL, but
+/// is empty for a value that has none.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_dyn_datum<'a> {
+    /// Which of the others holds the value: an `XTCE_DYN_KIND_`
+    /// constant.
+    pub kind: xtce_dyn_kind,
+    /// An integer or enumeration's value.
+    pub i: i64,
+    /// A float or time.
+    pub f: f64,
+    /// A boolean.
+    pub b: bool,
+    /// A wide integer's, string's or binary value's bytes, and how many.
+    pub bytes: c_slice::Ref<'a, u8>,
+}
+
+/// A mission, which its streams keep alive while they exist.
+#[derive_ReprC]
+#[repr(opaque)]
+pub struct xtce_dyn_mission {
+    /// The mission.
+    m: Arc<Mission>,
+}
+
+/// The current value of every slot of a mission.
+#[derive_ReprC]
+#[repr(opaque)]
+pub struct xtce_dyn_store {
+    /// The store.
+    s: Store,
+    /// Where packing puts its bytes, kept from one packing to the next.
+    out: Buffer,
+    /// A wide integer's bytes, as `xtce_dyn_store_get` gives them.
+    wide: Vec<u8>,
+}
+
+/// A packet decoded and not yet committed.
+#[derive_ReprC]
+#[repr(opaque)]
+pub struct xtce_dyn_scratch {
+    /// The scratch.
+    s: Scratch,
+}
+
+/// The alarm state that change ranges and minimum violations count.
+#[derive_ReprC]
+#[repr(opaque)]
+pub struct xtce_dyn_monitor {
+    /// The monitor.
+    m: Monitor,
+}
+
+/// A stream's frame synchronizer, which keeps its mission alive.
+#[derive_ReprC]
+#[repr(opaque)]
+pub struct xtce_dyn_deframer {
+    /// The stream.
+    d: OwnedDeframer,
+}
+
+/// Storage for encoding and decoding lone values of one type.
+#[derive_ReprC]
+#[repr(opaque)]
+pub struct xtce_dyn_values {
+    /// The storage.
+    s: ValueSpace,
+    /// The bytes of each integer wider than an `int64_t` that decoding
+    /// gives, 16 for each scalar.
+    wide: Vec<u8>,
+}
+
+thread_local! {
+    /// The message of the thread's last failure.
+    static LAST: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// Records why a call failed.
+///
+/// # Arguments
+///
+/// * `status` - The `XTCE_DYN_STATUS_` code.
+/// * `msg`    - Its message.
+///
+/// # Returns
+///
+/// The status.
+fn fail(status: c_int, msg: impl ToString) -> c_int {
+    let text = msg.to_string();
+    LAST.with(|l| *l.borrow_mut() = text);
+    status
+}
+
+/// Runs the body of a call, turning a panic into an internal error.
+///
+/// # Arguments
+///
+/// * `f` - The body.
+///
+/// # Returns
+///
+/// What it returns, or `XTCE_DYN_STATUS_INTERNAL` if it panics.
+fn guard(f: impl FnOnce() -> c_int) -> c_int {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| {
+        fail(XTCE_DYN_STATUS_INTERNAL, "the codec panicked")
+    })
+}
+
+/// Gives a C string as Rust's.
+///
+/// # Arguments
+///
+/// * `p` - The string, or NULL.
+///
+/// # Returns
+///
+/// It, or `None` if it is NULL or not UTF-8.
+fn text(p: Option<char_p::Ref<'_>>) -> Option<&str> {
+    p.and_then(|p| std::str::from_utf8(p.to_bytes()).ok())
+}
+
+/// Copies out the message of the thread's last failure, as `snprintf`
+/// does.
+///
+/// # Arguments
+///
+/// * `buf` - Where the message goes.
+///
+/// # Returns
+///
+/// The bytes the message takes, without its NUL; 0 if there has been no
+/// failure.
+#[ffi_export]
+pub fn xtce_dyn_last_error(buf: c_slice::Mut<'_, u8>) -> usize {
+    LAST.with(|l| put(buf, l.borrow().as_bytes()))
+}
+
+// --- missions ----------------------------------------------------------
+
+/// Reads and resolves a mission from documents in memory.
+///
+/// # Arguments
+///
+/// * `docs`    - The documents, in the order they build on one another.
+/// * `resolve` - How to resolve what XTCE leaves open.
+/// * `out`     - Where the mission goes; NULL on failure.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_READ`.
+fn read(
+    docs: c_slice::Ref<'_, c_slice::Ref<'_, u8>>,
+    resolve: &Resolutions,
+    out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
+) -> c_int {
+    let readers = docs.as_slice().iter().map(|d| d.as_slice());
+    match Mission::read_from_with(readers, resolve) {
+        Ok(m) => {
+            out.write(Some(
+                Box::new(xtce_dyn_mission { m: Arc::new(m) }).into(),
+            ));
+            0
+        }
+        Err(e) => {
+            out.write(None);
+            fail(XTCE_DYN_STATUS_READ, e)
+        }
+    }
+}
+
+/// Reads and resolves a mission from documents in memory.
+///
+/// # Arguments
+///
+/// * `docs` - The documents, in the order they build on one another.
+/// * `out`  - Where the mission goes, to free with
+///            `xtce_dyn_mission_free`; NULL on failure.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_READ`.
+#[ffi_export]
+pub fn xtce_dyn_mission_read(
+    docs: c_slice::Ref<'_, c_slice::Ref<'_, u8>>,
+    out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
+) -> c_int {
+    guard(move || read(docs, &Resolutions::default(), out))
+}
+
+/// Reads and resolves a mission from documents in memory, resolving what
+/// XTCE leaves open as `--resolve-open` does.
+///
+/// # Arguments
+///
+/// * `docs`    - The documents, in the order they build on one another.
+/// * `resolve` - A `--resolve-open` value: a comma-separated list of
+///               `issue:resolution`, or NULL for the defaults.
+/// * `out`     - Where the mission goes, to free with
+///               `xtce_dyn_mission_free`; NULL on failure.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_ARGUMENT` for a resolution that isn't known, or
+/// `XTCE_DYN_STATUS_READ`.
+#[ffi_export]
+pub fn xtce_dyn_mission_read_resolved(
+    docs: c_slice::Ref<'_, c_slice::Ref<'_, u8>>,
+    resolve: Option<char_p::Ref<'_>>,
+    out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
+) -> c_int {
+    guard(move || {
+        let spec = match resolve {
+            None => "",
+            Some(r) => match std::str::from_utf8(r.to_bytes()) {
+                Ok(t) => t,
+                Err(_) => {
+                    out.write(None);
+                    return fail(XTCE_DYN_STATUS_ARGUMENT, "not UTF-8");
+                }
+            },
+        };
+        match Resolutions::parse([spec]) {
+            Ok(r) => read(docs, &r, out),
+            Err(e) => {
+                out.write(None);
+                fail(XTCE_DYN_STATUS_ARGUMENT, e)
+            }
+        }
+    })
+}
+
+/// Frees a mission; its streams keep what they need until they are
+/// freed.
+///
+/// # Arguments
+///
+/// * `m` - The mission, or NULL.
+#[ffi_export]
+pub fn xtce_dyn_mission_free(m: Option<repr_c::Box<xtce_dyn_mission>>) {
+    drop(m);
+}
+
+/// Gives a mission's digest, as xtce-digest computes it.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `out` - Where its 16 bytes go; nothing is written if it is smaller.
+#[ffi_export]
+pub fn xtce_dyn_mission_digest(
+    m: &xtce_dyn_mission,
+    out: c_slice::Mut<'_, u8>,
+) {
+    let d = m.m.digest();
+    if let Some(o) = out.as_slice().get_mut(..d.len()) {
+        o.copy_from_slice(&d);
+    }
+}
+
+/// Gives the mission's top SpaceSystem.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// Its handle.
+#[ffi_export]
+pub fn xtce_dyn_top(m: &xtce_dyn_mission) -> xtce_dyn_space {
+    c_space(m.m.top())
+}
+
+/// Gives the Rust handle of a SpaceSystem.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The handle.
+///
+/// # Returns
+///
+/// It, or `None` if it isn't the mission's.
+fn space(m: &Mission, h: xtce_dyn_space) -> Option<SpaceSystemId> {
+    m.space_system_from_raw(h.mission, h.index)
+}
+
+/// Gives the Rust handle of a node.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The handle.
+///
+/// # Returns
+///
+/// It, or `None` if it isn't the mission's.
+fn node(m: &Mission, h: xtce_dyn_node) -> Option<NodeId> {
+    m.node_from_raw(h.mission, h.index)
+}
+
+/// Gives the Rust handle of a slot.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The handle.
+///
+/// # Returns
+///
+/// It, or `None` if it isn't the mission's.
+fn slot(m: &Mission, h: xtce_dyn_slot) -> Option<SlotId> {
+    m.slot_from_raw(h.mission, h.index)
+}
+
+/// Gives the type a C handle stands for.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The handle.
+///
+/// # Returns
+///
+/// The type, or `None` if the handle isn't the mission's.
+fn ty(m: &Mission, h: xtce_dyn_type) -> Option<Type> {
+    m.type_from_raw(h.mission, h.index).map(|t| m.type_of(t))
+}
+
+/// Gives a SpaceSystem's C handle.
+///
+/// # Arguments
+///
+/// * `h` - The Rust handle.
+///
+/// # Returns
+///
+/// The C handle.
+fn c_space(h: SpaceSystemId) -> xtce_dyn_space {
+    let (mission, index) = Mission::space_system_raw(h);
+    xtce_dyn_space { mission, index }
+}
+
+/// Gives a node's C handle.
+///
+/// # Arguments
+///
+/// * `n` - The Rust handle.
+///
+/// # Returns
+///
+/// The C handle.
+fn c_node(n: NodeId) -> xtce_dyn_node {
+    let (mission, index) = Mission::node_raw(n);
+    xtce_dyn_node { mission, index }
+}
+
+/// Gives a slot's C handle.
+///
+/// # Arguments
+///
+/// * `s` - The Rust handle.
+///
+/// # Returns
+///
+/// The C handle.
+fn c_slot(s: SlotId) -> xtce_dyn_slot {
+    let (mission, index) = Mission::slot_raw(s);
+    xtce_dyn_slot { mission, index }
+}
+
+/// Gives a run of slots' C handle.
+///
+/// # Arguments
+///
+/// * `s` - The Rust handle.
+///
+/// # Returns
+///
+/// The C handle.
+fn c_slots(s: Slots) -> xtce_dyn_slots {
+    let (mission, first, count) = Mission::slots_raw(s);
+    xtce_dyn_slots {
+        mission,
+        first,
+        count,
+    }
+}
+
+/// Gives a type's C handle.
+///
+/// # Arguments
+///
+/// * `t` - The type.
+///
+/// # Returns
+///
+/// The C handle.
+fn c_type(t: &Type) -> xtce_dyn_type {
+    let (mission, index) = Mission::type_raw(t.id());
+    xtce_dyn_type { mission, index }
+}
+
+/// Runs a lookup and writes what it finds.
+///
+/// # Arguments
+///
+/// * `out` - Where the handle goes, or `None` for C's NULL.
+/// * `f`   - The lookup.
+///
+/// # Returns
+///
+/// 0, or the failure's status.
+fn lookup<T>(
+    out: Option<&mut T>,
+    f: impl FnOnce() -> Result<T, String>,
+) -> c_int {
+    guard(|| {
+        let Some(out) = out else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, "a NULL argument");
+        };
+        match f() {
+            Ok(h) => {
+                *out = h;
+                0
+            }
+            Err(e) => fail(XTCE_DYN_STATUS_LOOKUP, e),
+        }
+    })
+}
+
+/// The message for a handle that isn't the mission's.
+const FOREIGN: &str = "a handle of another mission, or not a handle";
+/// The message for a path that is NULL or not UTF-8.
+const BAD_PATH: &str = "a NULL or non-UTF-8 path";
+/// The message for a name that is NULL or not UTF-8.
+const BAD_NAME: &str = "a NULL or non-UTF-8 name";
+
+/// Looks a SpaceSystem up from a base.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `base` - The SpaceSystem the path is relative to.
+/// * `path` - The path, NUL-terminated.
+/// * `out`  - Where the handle goes.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_LOOKUP`.
+#[ffi_export]
+pub fn xtce_dyn_space_system(
+    m: &xtce_dyn_mission,
+    base: xtce_dyn_space,
+    path: Option<char_p::Ref<'_>>,
+    out: Option<&mut xtce_dyn_space>,
+) -> c_int {
+    lookup(out, || {
+        let b = space(&m.m, base).ok_or(FOREIGN)?;
+        let p = text(path).ok_or(BAD_PATH)?;
+        m.m.space_system(b, p)
+            .map(c_space)
+            .map_err(|e| e.to_string())
+    })
+}
+
+/// Looks a container up from a base.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `base` - The SpaceSystem the path is relative to.
+/// * `path` - The path, NUL-terminated.
+/// * `out`  - Where the handle goes.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_LOOKUP`.
+#[ffi_export]
+pub fn xtce_dyn_container(
+    m: &xtce_dyn_mission,
+    base: xtce_dyn_space,
+    path: Option<char_p::Ref<'_>>,
+    out: Option<&mut xtce_dyn_node>,
+) -> c_int {
+    lookup(out, || {
+        let b = space(&m.m, base).ok_or(FOREIGN)?;
+        let p = text(path).ok_or(BAD_PATH)?;
+        m.m.container(b, p).map(c_node).map_err(|e| e.to_string())
+    })
+}
+
+/// Looks a meta-command up from a base.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `base` - The SpaceSystem the path is relative to.
+/// * `path` - The path, NUL-terminated.
+/// * `out`  - Where the handle goes.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_LOOKUP`.
+#[ffi_export]
+pub fn xtce_dyn_meta_command(
+    m: &xtce_dyn_mission,
+    base: xtce_dyn_space,
+    path: Option<char_p::Ref<'_>>,
+    out: Option<&mut xtce_dyn_node>,
+) -> c_int {
+    lookup(out, || {
+        let b = space(&m.m, base).ok_or(FOREIGN)?;
+        let p = text(path).ok_or(BAD_PATH)?;
+        m.m.meta_command(b, p)
+            .map(c_node)
+            .map_err(|e| e.to_string())
+    })
+}
+
+/// Looks a parameter's slot up from a base.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `base` - The SpaceSystem the path is relative to.
+/// * `path` - The path, NUL-terminated, to a scalar.
+/// * `out`  - Where the handle goes.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_LOOKUP`.
+#[ffi_export]
+pub fn xtce_dyn_parameter(
+    m: &xtce_dyn_mission,
+    base: xtce_dyn_space,
+    path: Option<char_p::Ref<'_>>,
+    out: Option<&mut xtce_dyn_slot>,
+) -> c_int {
+    lookup(out, || {
+        let b = space(&m.m, base).ok_or(FOREIGN)?;
+        let p = text(path).ok_or(BAD_PATH)?;
+        m.m.parameter(b, p).map(c_slot).map_err(|e| e.to_string())
+    })
+}
+
+/// Looks the slots of a parameter's whole value up from a base.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `base` - The SpaceSystem the path is relative to.
+/// * `path` - The path, NUL-terminated.
+/// * `out`  - Where the slots go.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_LOOKUP`.
+#[ffi_export]
+pub fn xtce_dyn_parameter_slots(
+    m: &xtce_dyn_mission,
+    base: xtce_dyn_space,
+    path: Option<char_p::Ref<'_>>,
+    out: Option<&mut xtce_dyn_slots>,
+) -> c_int {
+    lookup(out, || {
+        let b = space(&m.m, base).ok_or(FOREIGN)?;
+        let p = text(path).ok_or(BAD_PATH)?;
+        m.m.parameter_slots(b, p)
+            .map(c_slots)
+            .map_err(|e| e.to_string())
+    })
+}
+
+/// Looks an argument's slot of a meta-command up.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `n`    - The meta-command.
+/// * `name` - The argument's name, NUL-terminated, to a scalar.
+/// * `out`  - Where the handle goes.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_LOOKUP`.
+#[ffi_export]
+pub fn xtce_dyn_argument(
+    m: &xtce_dyn_mission,
+    n: xtce_dyn_node,
+    name: Option<char_p::Ref<'_>>,
+    out: Option<&mut xtce_dyn_slot>,
+) -> c_int {
+    lookup(out, || {
+        let n = node(&m.m, n).ok_or(FOREIGN)?;
+        let p = text(name).ok_or(BAD_NAME)?;
+        m.m.argument(n, p).map(c_slot).map_err(|e| e.to_string())
+    })
+}
+
+/// Looks the slots of an argument's whole value of a meta-command up.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `n`    - The meta-command.
+/// * `name` - The argument's name, NUL-terminated.
+/// * `out`  - Where the slots go.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_LOOKUP`.
+#[ffi_export]
+pub fn xtce_dyn_argument_slots(
+    m: &xtce_dyn_mission,
+    n: xtce_dyn_node,
+    name: Option<char_p::Ref<'_>>,
+    out: Option<&mut xtce_dyn_slots>,
+) -> c_int {
+    lookup(out, || {
+        let n = node(&m.m, n).ok_or(FOREIGN)?;
+        let p = text(name).ok_or(BAD_NAME)?;
+        m.m.argument_slots(n, p)
+            .map(c_slots)
+            .map_err(|e| e.to_string())
+    })
+}
+
+/// Looks the slot of a fixed value or an argument of a container or
+/// meta-command up by its name in the node.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `n`    - The container or meta-command.
+/// * `name` - The entry's name, NUL-terminated, to a scalar.
+/// * `out`  - Where the handle goes.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_LOOKUP`.
+#[ffi_export]
+pub fn xtce_dyn_entry(
+    m: &xtce_dyn_mission,
+    n: xtce_dyn_node,
+    name: Option<char_p::Ref<'_>>,
+    out: Option<&mut xtce_dyn_slot>,
+) -> c_int {
+    lookup(out, || {
+        let n = node(&m.m, n).ok_or(FOREIGN)?;
+        let p = text(name).ok_or(BAD_NAME)?;
+        m.m.entry(n, p).map(c_slot).map_err(|e| e.to_string())
+    })
+}
+
+/// Looks the slots of an entry's whole value up by its name in the node.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `n`    - The container or meta-command.
+/// * `name` - The entry's name, NUL-terminated.
+/// * `out`  - Where the slots go.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_LOOKUP`.
+#[ffi_export]
+pub fn xtce_dyn_entry_slots(
+    m: &xtce_dyn_mission,
+    n: xtce_dyn_node,
+    name: Option<char_p::Ref<'_>>,
+    out: Option<&mut xtce_dyn_slots>,
+) -> c_int {
+    lookup(out, || {
+        let n = node(&m.m, n).ok_or(FOREIGN)?;
+        let p = text(name).ok_or(BAD_NAME)?;
+        m.m.entry_slots(n, p)
+            .map(c_slots)
+            .map_err(|e| e.to_string())
+    })
+}
+
+/// Gives one slot of a run.
+///
+/// # Arguments
+///
+/// * `s` - The run.
+/// * `i` - The slot's place in it.
+///
+/// # Returns
+///
+/// The slot's handle, which is no slot of the mission if `i` is past the
+/// run's end.
+#[ffi_export]
+pub fn xtce_dyn_slots_get(s: xtce_dyn_slots, i: usize) -> xtce_dyn_slot {
+    xtce_dyn_slot {
+        mission: s.mission,
+        index: if i < s.count {
+            s.first.saturating_add(i)
+        } else {
+            usize::MAX
+        },
+    }
+}
+
+/// Writes a SpaceSystem's path.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The SpaceSystem.
+/// * `buf` - Where the path goes.
+///
+/// # Returns
+///
+/// The bytes the path takes, without its NUL; 0 for a handle that isn't
+/// the mission's.
+#[ffi_export]
+pub fn xtce_dyn_path_of_space(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_space,
+    buf: c_slice::Mut<'_, u8>,
+) -> usize {
+    let p = space(&m.m, h).map(|h| m.m.path_of_space_system(h));
+    put(buf, p.as_deref().unwrap_or("").as_bytes())
+}
+
+/// Writes a container's or meta-command's path.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The node.
+/// * `buf` - Where the path goes.
+///
+/// # Returns
+///
+/// The bytes the path takes, without its NUL; 0 for a handle that isn't
+/// the mission's.
+#[ffi_export]
+pub fn xtce_dyn_path_of_node(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    buf: c_slice::Mut<'_, u8>,
+) -> usize {
+    let p = node(&m.m, h).map_or("", |h| m.m.path_of_node(h));
+    put(buf, p.as_bytes())
+}
+
+/// Writes a slot's path.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The slot.
+/// * `buf` - Where the path goes.
+///
+/// # Returns
+///
+/// The bytes the path takes, without its NUL; 0 for a handle that isn't
+/// the mission's.
+#[ffi_export]
+pub fn xtce_dyn_path_of_slot(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_slot,
+    buf: c_slice::Mut<'_, u8>,
+) -> usize {
+    let p = slot(&m.m, h).map_or("", |h| m.m.path_of_slot(h));
+    put(buf, p.as_bytes())
+}
+
+/// Writes the kind of a slot's type: `int`, `float`, `enum`, `bool`,
+/// `string`, `binary` or `time`.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The slot.
+/// * `buf` - Where the kind goes.
+///
+/// # Returns
+///
+/// The bytes the kind takes, without its NUL; 0 for a handle that isn't
+/// the mission's.
+#[ffi_export]
+pub fn xtce_dyn_slot_kind(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_slot,
+    buf: c_slice::Mut<'_, u8>,
+) -> usize {
+    let t = slot(&m.m, h).map(|h| m.m.slot_type(h));
+    put(buf, t.as_ref().map_or("", |t| t.kind()).as_bytes())
+}
+
+/// Gives a time's kind.
+///
+/// # Arguments
+///
+/// * `time` - The kind, as the Rust codec names it, if it is a time.
+///
+/// # Returns
+///
+/// 1 for an absolute time, 2 for a relative one, 0 for no time.
+fn time_kind(time: Option<&str>) -> c_int {
+    match time {
+        Some("absolute") => 1,
+        Some(_) => 2,
+        None => 0,
+    }
+}
+
+/// Says whether a slot holds a time.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The slot.
+///
+/// # Returns
+///
+/// 1 for an absolute time, 2 for a relative one, 0 for neither or a
+/// handle that isn't the mission's.
+#[ffi_export]
+pub fn xtce_dyn_slot_time(m: &xtce_dyn_mission, h: xtce_dyn_slot) -> c_int {
+    let t = slot(&m.m, h).map(|h| m.m.slot_type(h));
+    time_kind(t.as_ref().and_then(|t| t.time()))
+}
+
+/// Gives a slot's type.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The slot.
+/// * `out` - Where the type goes.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_LOOKUP` for a handle that isn't the
+/// mission's.
+#[ffi_export]
+pub fn xtce_dyn_slot_type(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_slot,
+    out: Option<&mut xtce_dyn_type>,
+) -> c_int {
+    lookup(out, || {
+        let h = slot(&m.m, h).ok_or(FOREIGN)?;
+        Ok(c_type(&m.m.slot_type(h)))
+    })
+}
+
+/// Writes a type's kind, as `xtce_dyn_slot_kind` does.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The type.
+/// * `buf` - Where the kind goes.
+///
+/// # Returns
+///
+/// The bytes the kind takes, without its NUL; 0 for a handle that isn't
+/// the mission's.
+#[ffi_export]
+pub fn xtce_dyn_type_kind(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_type,
+    buf: c_slice::Mut<'_, u8>,
+) -> usize {
+    let t = ty(&m.m, h);
+    put(buf, t.as_ref().map_or("", |t| t.kind()).as_bytes())
+}
+
+/// Says whether a type is a time, as `xtce_dyn_slot_time` does.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The type.
+///
+/// # Returns
+///
+/// 1 for an absolute time, 2 for a relative one, 0 for neither or a
+/// handle that isn't the mission's.
+#[ffi_export]
+pub fn xtce_dyn_type_time(m: &xtce_dyn_mission, h: xtce_dyn_type) -> c_int {
+    time_kind(ty(&m.m, h).as_ref().and_then(|t| t.time()))
+}
+
+/// Says whether a type is calibrated.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The type.
+///
+/// # Returns
+///
+/// Whether it is; false for a handle that isn't the mission's.
+#[ffi_export]
+pub fn xtce_dyn_type_calibrated(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_type,
+) -> bool {
+    ty(&m.m, h).is_some_and(|t| t.calibrated())
+}
+
+/// Gives the range of the values of an integer type, from its
+/// ValidRange or its encoding.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The type.
+/// * `min` - Where the least goes, or NULL.
+/// * `max` - Where the greatest goes, or NULL.
+///
+/// # Returns
+///
+/// Whether the type has one.
+#[ffi_export]
+pub fn xtce_dyn_type_valid_range(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_type,
+    min: Option<&mut i64>,
+    max: Option<&mut i64>,
+) -> bool {
+    let Some((lo, hi)) = ty(&m.m, h).and_then(|t| t.valid_range()) else {
+        return false;
+    };
+    if let Some(min) = min {
+        *min = lo;
+    }
+    if let Some(max) = max {
+        *max = hi;
+    }
+    true
+}
+
+/// Gives how many labels an enumerated type has.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The type.
+///
+/// # Returns
+///
+/// The count; 0 for another type or a handle that isn't the mission's.
+#[ffi_export]
+pub fn xtce_dyn_type_label_count(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_type,
+) -> usize {
+    ty(&m.m, h).map_or(0, |t| t.labels().len())
+}
+
+/// Writes one label of an enumerated type, and gives its value.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The type.
+/// * `i`     - The label's place.
+/// * `buf`   - Where the label goes.
+/// * `value` - Where its value goes, or NULL.
+///
+/// # Returns
+///
+/// The bytes the label takes, without its NUL; 0 if there is no such
+/// label.
+#[ffi_export]
+pub fn xtce_dyn_type_label(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_type,
+    i: usize,
+    buf: c_slice::Mut<'_, u8>,
+    value: Option<&mut i64>,
+) -> usize {
+    let t = ty(&m.m, h);
+    let Some((label, v)) = t.as_ref().and_then(|t| t.labels().get(i).copied())
+    else {
+        return put(buf, b"");
+    };
+    if let Some(value) = value {
+        *value = v;
+    }
+    put(buf, label.as_bytes())
+}
+
+/// Says whether a container is abstract: one that no packet is, but that
+/// others extend.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The container or meta-command.
+///
+/// # Returns
+///
+/// Whether it is; false for a handle that isn't the mission's.
+#[ffi_export]
+pub fn xtce_dyn_is_abstract(m: &xtce_dyn_mission, h: xtce_dyn_node) -> bool {
+    node(&m.m, h).is_some_and(|h| m.m.is_abstract(h))
+}
+
+/// Gives the most bytes a packet of a node takes.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The container or meta-command.
+///
+/// # Returns
+///
+/// The bytes, or 0 if there is no bound or the handle isn't the
+/// mission's.
+#[ffi_export]
+pub fn xtce_dyn_max_bytes(m: &xtce_dyn_mission, h: xtce_dyn_node) -> usize {
+    node(&m.m, h).and_then(|h| m.m.max_bytes(h)).unwrap_or(0)
+}
+
+/// Gives how many slots hold values of no bounded size.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The count.
+#[ffi_export]
+pub fn xtce_dyn_unbounded_count(m: &xtce_dyn_mission) -> usize {
+    m.m.unbounded().len()
+}
+
+/// Gives one of the slots that hold values of no bounded size.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `i` - Its place in the list.
+///
+/// # Returns
+///
+/// The slot, which is no slot of the mission if `i` is past the end.
+#[ffi_export]
+pub fn xtce_dyn_unbounded(m: &xtce_dyn_mission, i: usize) -> xtce_dyn_slot {
+    match m.m.unbounded().get(i) {
+        Some(&s) => c_slot(s),
+        None => xtce_dyn_slot {
+            mission: 0,
+            index: usize::MAX,
+        },
+    }
+}
+
+/// Writes what the mission uses that the codec doesn't run yet, a line
+/// for each.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `buf` - Where the lines go.
+///
+/// # Returns
+///
+/// The bytes the lines take, without their NUL.
+#[ffi_export]
+pub fn xtce_dyn_unsupported(
+    m: &xtce_dyn_mission,
+    buf: c_slice::Mut<'_, u8>,
+) -> usize {
+    let lines: String =
+        m.m.unsupported().into_iter().map(|l| l + "\n").collect();
+    put(buf, lines.as_bytes())
+}
+
+// --- algorithms --------------------------------------------------------
+
+/// Gives how many algorithms the mission's packets need functions for.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The count.
+#[ffi_export]
+pub fn xtce_dyn_algorithm_count(m: &xtce_dyn_mission) -> usize {
+    m.m.algorithms().len()
+}
+
+/// Writes the name and the kind of function of one algorithm the
+/// mission's packets need a function for.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `i`    - Its place in the list.
+/// * `name` - Where its name goes.
+/// * `kind` - Where its kind goes: `criterion`, `outputs`, `alarm`,
+///            `checksum`, `binary_from`, `binary_to`, `time_from`,
+///            `time_to`, `stream_decode` or `bit_invert`.
+///
+/// # Returns
+///
+/// 1 if its function is set, 0 if not, or `XTCE_DYN_STATUS_ARGUMENT`
+/// past the end of the list.
+#[ffi_export]
+pub fn xtce_dyn_algorithm(
+    m: &xtce_dyn_mission,
+    i: usize,
+    name: c_slice::Mut<'_, u8>,
+    kind: c_slice::Mut<'_, u8>,
+) -> c_int {
+    let all = m.m.algorithms();
+    let Some(&(n, k, set)) = all.get(i) else {
+        return fail(XTCE_DYN_STATUS_ARGUMENT, "no such algorithm");
+    };
+    put(name, n.as_bytes());
+    put(kind, k.as_bytes());
+    c_int::from(set)
+}
+
+/// An application's context for its functions, kept as its address, and
+/// what frees it once no function needs it.
+struct Context {
+    /// The context's address.
+    ctx: usize,
+    /// What frees it, if anything.
+    free: Option<xtce_dyn_free_fn>,
+}
+
+impl Context {
+    /// Gives the context as C's pointer.
+    ///
+    /// # Returns
+    ///
+    /// The pointer.
+    fn ptr(&self) -> *mut c_void {
+        self.ctx as *mut c_void
+    }
+}
+
+impl Drop for Context {
+    fn drop(&mut self) {
+        if let Some(f) = self.free {
+            f(self.ptr());
+        }
+    }
+}
+
+/// Keeps an application's context, to share with the function that uses
+/// it.
+///
+/// # Arguments
+///
+/// * `ctx`  - The context.
+/// * `free` - What frees it, or `None`.
+///
+/// # Returns
+///
+/// The context, which frees itself when the last function holding it is
+/// dropped.
+fn context(ctx: *mut c_void, free: Option<xtce_dyn_free_fn>) -> Arc<Context> {
+    Arc::new(Context {
+        ctx: ctx as usize,
+        free,
+    })
+}
+
+/// Sets the function of an algorithm.
+///
+/// # Arguments
+///
+/// * `m`    - The mission, used by nothing else.
+/// * `name` - The algorithm's qualified name, NUL-terminated.
+/// * `f`    - The function.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such algorithm, or
+/// `XTCE_DYN_STATUS_ARGUMENT` if one of its streams is still alive.
+fn set(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: Algorithm,
+) -> c_int {
+    guard(move || {
+        let Some(name) = text(name) else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, BAD_NAME);
+        };
+        let Some(mm) = Arc::get_mut(&mut m.m) else {
+            return fail(
+                XTCE_DYN_STATUS_ARGUMENT,
+                "the mission's streams must be freed before its algorithms \
+                 are set",
+            );
+        };
+        match mm.set_algorithm(name, f) {
+            Ok(()) => 0,
+            Err(e) => fail(XTCE_DYN_STATUS_LOOKUP, e),
+        }
+    })
+}
+
+/// Frees an application's context.
+pub type xtce_dyn_free_fn = extern "C" fn(ctx: *mut c_void);
+
+/// A boolean MathAlgorithm of a criterion: whether its inputs, `n` of
+/// them, meet it.
+pub type xtce_dyn_criterion_fn =
+    extern "C" fn(ctx: *mut c_void, inputs: *const f64, n: usize) -> bool;
+
+/// A MathAlgorithm of several outputs: fills `outputs`, `m` of them,
+/// from the inputs, `n` of them, and says whether it could.
+pub type xtce_dyn_outputs_fn = extern "C" fn(
+    ctx: *mut c_void,
+    inputs: *const f64,
+    n: usize,
+    outputs: *mut f64,
+    m: usize,
+) -> bool;
+
+/// An alarm's algorithm: the level of its inputs, `n` of them.
+pub type xtce_dyn_alarm_fn =
+    extern "C" fn(ctx: *mut c_void, inputs: *const f64, n: usize) -> u8;
+
+/// A custom checksum of the bits `start` to `end` of a packet of `len`
+/// bytes.
+pub type xtce_dyn_checksum_fn = extern "C" fn(
+    ctx: *mut c_void,
+    data: *const u8,
+    len: usize,
+    start: usize,
+    end: usize,
+) -> u64;
+
+/// Decodes binary data: from the bytes `data`, `n` of them, into `out`,
+/// of `cap` bytes, setting the bytes it took and the bytes it made (or
+/// needs, if more than `cap`); false if they don't decode.
+pub type xtce_dyn_binary_from_fn = extern "C" fn(
+    ctx: *mut c_void,
+    data: *const u8,
+    n: usize,
+    out: *mut u8,
+    cap: usize,
+    took: *mut usize,
+    made: *mut usize,
+) -> bool;
+
+/// Encodes binary data: from the bytes `data`, `n` of them, into `out`,
+/// of `cap` bytes, setting the bytes it made (or needs, if more than
+/// `cap`); false if they don't encode.
+pub type xtce_dyn_binary_to_fn = extern "C" fn(
+    ctx: *mut c_void,
+    data: *const u8,
+    n: usize,
+    out: *mut u8,
+    cap: usize,
+    made: *mut usize,
+) -> bool;
+
+/// Decodes a time: from the bytes `data`, `n` of them, setting the bytes
+/// it took and the seconds; false if they don't decode.
+pub type xtce_dyn_time_from_fn = extern "C" fn(
+    ctx: *mut c_void,
+    data: *const u8,
+    n: usize,
+    took: *mut usize,
+    seconds: *mut f64,
+) -> bool;
+
+/// Encodes a time: the seconds into `out`, of `cap` bytes, setting the
+/// bytes it made (or needs, if more than `cap`); false if they don't
+/// encode.
+pub type xtce_dyn_time_to_fn = extern "C" fn(
+    ctx: *mut c_void,
+    seconds: f64,
+    out: *mut u8,
+    cap: usize,
+    made: *mut usize,
+) -> bool;
+
+/// A CustomStream's DecodingAlgorithm: decodes the bytes `data`, `n` of
+/// them, giving what they decode to `xtce_dyn_emit`, in pieces.
+pub type xtce_dyn_stream_decode_fn =
+    extern "C" fn(ctx: *mut c_void, data: *const u8, n: usize);
+
+/// An InvertAlgorithm: the bit a bit stands for.
+pub type xtce_dyn_bit_invert_fn =
+    extern "C" fn(ctx: *mut c_void, bit: u8) -> u8;
+
+/// Sets the function of a boolean MathAlgorithm of a criterion.
+///
+/// # Arguments
+///
+/// * `m`    - The mission, used by no other thread and no stream.
+/// * `name` - The algorithm's qualified name, NUL-terminated.
+/// * `f`    - The function.
+/// * `ctx`  - What `f` is given first.
+/// * `free` - What frees `ctx` once the mission no longer needs it, or
+///            NULL.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such algorithm, or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_criterion(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_criterion_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+) -> c_int {
+    let c = context(ctx, free);
+    let a = Algorithm::criterion(move |x| f(c.ptr(), x.as_ptr(), x.len()));
+    set(m, name, a)
+}
+
+/// Sets the function of a MathAlgorithm of several outputs.
+///
+/// # Arguments
+///
+/// * `m`    - The mission, used by no other thread and no stream.
+/// * `name` - The algorithm's qualified name, NUL-terminated.
+/// * `f`    - The function.
+/// * `ctx`  - What `f` is given first.
+/// * `free` - What frees `ctx` once the mission no longer needs it, or
+///            NULL.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such algorithm, or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_outputs(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_outputs_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+) -> c_int {
+    let c = context(ctx, free);
+    let a = Algorithm::outputs(move |x, o| {
+        f(c.ptr(), x.as_ptr(), x.len(), o.as_mut_ptr(), o.len())
+    });
+    set(m, name, a)
+}
+
+/// Sets the function of an alarm's algorithm.
+///
+/// # Arguments
+///
+/// * `m`    - The mission, used by no other thread and no stream.
+/// * `name` - The algorithm's qualified name, NUL-terminated.
+/// * `f`    - The function.
+/// * `ctx`  - What `f` is given first.
+/// * `free` - What frees `ctx` once the mission no longer needs it, or
+///            NULL.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such algorithm, or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_alarm(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_alarm_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+) -> c_int {
+    let c = context(ctx, free);
+    let a = Algorithm::alarm(move |x| f(c.ptr(), x.as_ptr(), x.len()));
+    set(m, name, a)
+}
+
+/// Sets the function of a custom checksum.
+///
+/// # Arguments
+///
+/// * `m`    - The mission, used by no other thread and no stream.
+/// * `name` - The algorithm's qualified name, NUL-terminated.
+/// * `f`    - The function.
+/// * `ctx`  - What `f` is given first.
+/// * `free` - What frees `ctx` once the mission no longer needs it, or
+///            NULL.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such algorithm, or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_checksum(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_checksum_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+) -> c_int {
+    let c = context(ctx, free);
+    let a = Algorithm::checksum(move |d, s, e| {
+        f(c.ptr(), d.as_ptr(), d.len(), s, e)
+    });
+    set(m, name, a)
+}
+
+/// Sets the function of a binary data's FromBinaryTransformAlgorithm.
+///
+/// # Arguments
+///
+/// * `m`    - The mission, used by no other thread and no stream.
+/// * `name` - The algorithm's name, NUL-terminated.
+/// * `f`    - The function.
+/// * `ctx`  - What `f` is given first.
+/// * `free` - What frees `ctx` once the mission no longer needs it, or
+///            NULL.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such algorithm, or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_binary_from(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_binary_from_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+) -> c_int {
+    let c = context(ctx, free);
+    let a = Algorithm::binary_from(move |b, o| {
+        let (mut took, mut made) = (0, 0);
+        let (op, ol) = (o.as_mut_ptr(), o.len());
+        f(c.ptr(), b.as_ptr(), b.len(), op, ol, &mut took, &mut made)
+            .then_some((took, made))
+    });
+    set(m, name, a)
+}
+
+/// Sets the function of a binary data's ToBinaryTransformAlgorithm.
+///
+/// # Arguments
+///
+/// * `m`    - The mission, used by no other thread and no stream.
+/// * `name` - The algorithm's name, NUL-terminated.
+/// * `f`    - The function.
+/// * `ctx`  - What `f` is given first.
+/// * `free` - What frees `ctx` once the mission no longer needs it, or
+///            NULL.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such algorithm, or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_binary_to(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_binary_to_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+) -> c_int {
+    let c = context(ctx, free);
+    let a = Algorithm::binary_to(move |b, o| {
+        let mut made = 0;
+        f(
+            c.ptr(),
+            b.as_ptr(),
+            b.len(),
+            o.as_mut_ptr(),
+            o.len(),
+            &mut made,
+        )
+        .then_some(made)
+    });
+    set(m, name, a)
+}
+
+/// Sets the function that decodes a time of a custom encoding.
+///
+/// # Arguments
+///
+/// * `m`    - The mission, used by no other thread and no stream.
+/// * `name` - The algorithm's name, NUL-terminated.
+/// * `f`    - The function.
+/// * `ctx`  - What `f` is given first.
+/// * `free` - What frees `ctx` once the mission no longer needs it, or
+///            NULL.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such algorithm, or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_time_from(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_time_from_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+) -> c_int {
+    let c = context(ctx, free);
+    let a = Algorithm::time_from(move |b| {
+        let (mut took, mut s) = (0, 0.0);
+        f(c.ptr(), b.as_ptr(), b.len(), &mut took, &mut s).then_some((took, s))
+    });
+    set(m, name, a)
+}
+
+/// Sets the function that encodes a time of a custom encoding.
+///
+/// # Arguments
+///
+/// * `m`    - The mission, used by no other thread and no stream.
+/// * `name` - The algorithm's name, NUL-terminated.
+/// * `f`    - The function.
+/// * `ctx`  - What `f` is given first.
+/// * `free` - What frees `ctx` once the mission no longer needs it, or
+///            NULL.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such algorithm, or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_time_to(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_time_to_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+) -> c_int {
+    let c = context(ctx, free);
+    let a = Algorithm::time_to(move |s, o| {
+        let mut made = 0;
+        f(c.ptr(), s, o.as_mut_ptr(), o.len(), &mut made).then_some(made)
+    });
+    set(m, name, a)
+}
+
+/// The buffers that the stream decoders the application supplies give
+/// what they decode to, through `xtce_dyn_emit`.
+#[derive(Default)]
+struct Sinks {
+    /// One for each decoder running on the thread, the innermost last.
+    live: Vec<Vec<u8>>,
+    /// Those not in use, kept for the next decoder, so that decoding
+    /// allocates nothing once they are large enough.
+    spare: Vec<Vec<u8>>,
+}
+
+thread_local! {
+    /// The thread's buffers for stream decoders.
+    static SINKS: RefCell<Sinks> = RefCell::new(Sinks::default());
+}
+
+/// Gives bytes a CustomStream's DecodingAlgorithm decodes: called by the
+/// function given to `xtce_dyn_set_stream_decode`, while it runs and on
+/// its thread, with each piece, in order.
+///
+/// # Arguments
+///
+/// * `data` - The piece.
+///
+/// # Returns
+///
+/// Whether a decoding algorithm is running on the thread to take them;
+/// they are dropped if not.
+#[ffi_export]
+pub fn xtce_dyn_emit(data: c_slice::Ref<'_, u8>) -> bool {
+    SINKS.with(|s| match s.borrow_mut().live.last_mut() {
+        Some(b) => {
+            b.extend_from_slice(data.as_slice());
+            true
+        }
+        None => false,
+    })
+}
+
+/// Runs a stream decoder the application supplies, collecting what it
+/// gives `xtce_dyn_emit`.
+///
+/// # Arguments
+///
+/// * `run` - Calls the decoder.
+/// * `out` - Given what it decoded.
+fn decode_stream(run: impl FnOnce(), out: &mut dyn FnMut(&[u8])) {
+    SINKS.with(|s| {
+        let mut s = s.borrow_mut();
+        let b = s.spare.pop().unwrap_or_default();
+        s.live.push(b);
+    });
+    run();
+    let b = SINKS.with(|s| s.borrow_mut().live.pop());
+    let Some(mut b) = b else { return };
+    if !b.is_empty() {
+        out(&b);
+    }
+    b.clear();
+    SINKS.with(|s| s.borrow_mut().spare.push(b));
+}
+
+/// Sets the function of a CustomStream's DecodingAlgorithm, which gives
+/// what it decodes to `xtce_dyn_emit`.
+///
+/// # Arguments
+///
+/// * `m`    - The mission, used by no other thread and no stream.
+/// * `name` - The algorithm's name, NUL-terminated.
+/// * `f`    - The function.
+/// * `ctx`  - What `f` is given first.
+/// * `free` - What frees `ctx` once the mission no longer needs it, or
+///            NULL.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such algorithm, or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_stream_decode(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_stream_decode_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+) -> c_int {
+    let c = context(ctx, free);
+    let a = Algorithm::stream_decode(move |b, out| {
+        decode_stream(|| f(c.ptr(), b.as_ptr(), b.len()), out)
+    });
+    set(m, name, a)
+}
+
+/// Sets the function of a stream's InvertAlgorithm.
+///
+/// # Arguments
+///
+/// * `m`    - The mission, used by no other thread and no stream.
+/// * `name` - The algorithm's name, NUL-terminated.
+/// * `f`    - The function.
+/// * `ctx`  - What `f` is given first.
+/// * `free` - What frees `ctx` once the mission no longer needs it, or
+///            NULL.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such algorithm, or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_bit_invert(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_bit_invert_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+) -> c_int {
+    let c = context(ctx, free);
+    let a = Algorithm::bit_invert(move |b| f(c.ptr(), b));
+    set(m, name, a)
+}
+
+// --- stores and scratches ----------------------------------------------
+
+/// Makes a store of a mission's values, with no value set.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The store, to free with `xtce_dyn_store_free`.
+#[ffi_export]
+pub fn xtce_dyn_store_new(m: &xtce_dyn_mission) -> repr_c::Box<xtce_dyn_store> {
+    Box::new(xtce_dyn_store {
+        s: m.m.store(),
+        out: Buffer::with_capacity(4096),
+        wide: Vec::new(),
+    })
+    .into()
+}
+
+/// Frees a store.
+///
+/// # Arguments
+///
+/// * `s` - The store, or NULL.
+#[ffi_export]
+pub fn xtce_dyn_store_free(s: Option<repr_c::Box<xtce_dyn_store>>) {
+    drop(s);
+}
+
+/// Makes a scratch, which unpacking decodes a packet into.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The scratch, to free with `xtce_dyn_scratch_free`.
+#[ffi_export]
+pub fn xtce_dyn_scratch_new(
+    m: &xtce_dyn_mission,
+) -> repr_c::Box<xtce_dyn_scratch> {
+    Box::new(xtce_dyn_scratch { s: m.m.scratch() }).into()
+}
+
+/// Frees a scratch.
+///
+/// # Arguments
+///
+/// * `s` - The scratch, or NULL.
+#[ffi_export]
+pub fn xtce_dyn_scratch_free(s: Option<repr_c::Box<xtce_dyn_scratch>>) {
+    drop(s);
+}
+
+/// Records why packing or unpacking failed.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `e` - The failure.
+///
+/// # Returns
+///
+/// Its status.
+fn run_error(m: &Mission, e: RunError) -> c_int {
+    let status = match &e {
+        RunError::Packet(_) => XTCE_DYN_STATUS_PACKET,
+        RunError::Unsupported(_) => XTCE_DYN_STATUS_UNSUPPORTED,
+        RunError::Foreign => XTCE_DYN_STATUS_ARGUMENT,
+    };
+    fail(status, m.describe(&e))
+}
+
+/// Unpacks a packet of a container or meta-command, or of the one of
+/// those derived from it that it is, into a scratch.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `n`       - The container or meta-command.
+/// * `data`    - The packet.
+/// * `scratch` - Where its values go.
+/// * `out`     - Where the node it turned out to be goes, or NULL.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_PACKET`, `XTCE_DYN_STATUS_UNSUPPORTED` or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_unpack(
+    m: &xtce_dyn_mission,
+    n: xtce_dyn_node,
+    data: c_slice::Ref<'_, u8>,
+    scratch: &mut xtce_dyn_scratch,
+    out: Option<&mut xtce_dyn_node>,
+) -> c_int {
+    guard(|| {
+        let Some(n) = node(&m.m, n) else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, FOREIGN);
+        };
+        match m.m.unpack(n, data.as_slice(), &mut scratch.s) {
+            Ok(got) => {
+                if let Some(out) = out {
+                    *out = c_node(got);
+                }
+                0
+            }
+            Err(e) => run_error(&m.m, e),
+        }
+    })
+}
+
+/// Measures a packet of a container from its first bytes.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `n`       - The container.
+/// * `data`    - The bytes so far.
+/// * `scratch` - Working space.
+/// * `what`    - Where what was found goes: an `XTCE_DYN_MEASURED_`
+///               constant.
+/// * `count`   - Where its count goes.
+///
+/// # Returns
+///
+/// 0, or a failure's status.
+#[ffi_export]
+pub fn xtce_dyn_measure(
+    m: &xtce_dyn_mission,
+    n: xtce_dyn_node,
+    data: c_slice::Ref<'_, u8>,
+    scratch: &mut xtce_dyn_scratch,
+    what: Option<&mut xtce_dyn_measured>,
+    count: Option<&mut usize>,
+) -> c_int {
+    guard(|| {
+        let (Some(what), Some(count)) = (what, count) else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, "a NULL argument");
+        };
+        let Some(n) = node(&m.m, n) else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, FOREIGN);
+        };
+        match m.m.measure(n, data.as_slice(), &mut scratch.s) {
+            Ok(got) => {
+                (*what, *count) = match got {
+                    Measured::Need(k) => (XTCE_DYN_MEASURED_NEED, k),
+                    Measured::Length(k) => (XTCE_DYN_MEASURED_LENGTH, k),
+                    Measured::Not => (XTCE_DYN_MEASURED_NOT, 0),
+                };
+                0
+            }
+            Err(e) => run_error(&m.m, e),
+        }
+    })
+}
+
+/// Commits a scratch's values to a store.
+///
+/// # Arguments
+///
+/// * `s`       - The store.
+/// * `scratch` - The scratch, unpacked into.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_ARGUMENT` for a scratch of another mission.
+#[ffi_export]
+pub fn xtce_dyn_commit(
+    s: &mut xtce_dyn_store,
+    scratch: &xtce_dyn_scratch,
+) -> c_int {
+    guard(|| match s.s.commit(&scratch.s) {
+        Ok(()) => 0,
+        Err(e) => fail(XTCE_DYN_STATUS_ARGUMENT, e),
+    })
+}
+
+/// Packs a packet of a container or meta-command from a store's values.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `n`   - The container or meta-command.
+/// * `s`   - The store.
+/// * `out` - Where the packet's bytes go: the store's, valid until it is
+///           next packed with or freed.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_PACKET`, `XTCE_DYN_STATUS_UNSUPPORTED` or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_pack<'a>(
+    m: &xtce_dyn_mission,
+    n: xtce_dyn_node,
+    s: &'a mut xtce_dyn_store,
+    out: Out<'a, c_slice::Ref<'a, u8>>,
+) -> c_int {
+    let Some(n) = node(&m.m, n) else {
+        out.write(c_slice::Ref::from(&[][..]));
+        return fail(XTCE_DYN_STATUS_ARGUMENT, FOREIGN);
+    };
+    let s = &mut *s;
+    match m.m.pack(n, &s.s, &mut s.out) {
+        Ok(b) => {
+            out.write(b.into());
+            0
+        }
+        Err(e) => {
+            out.write(c_slice::Ref::from(&[][..]));
+            run_error(&m.m, e)
+        }
+    }
+}
+
+/// A datum of no bytes of the given kind.
+///
+/// # Arguments
+///
+/// * `kind` - Its kind.
+///
+/// # Returns
+///
+/// The datum, all else zero.
+fn datum(kind: xtce_dyn_kind) -> xtce_dyn_datum<'static> {
+    xtce_dyn_datum {
+        kind,
+        i: 0,
+        f: 0.0,
+        b: false,
+        bytes: c_slice::Ref::from(&[][..]),
+    }
+}
+
+/// Gives a Rust value as a C datum.
+///
+/// # Arguments
+///
+/// * `d`    - The value.
+/// * `wide` - Where a wide integer's bytes go.
+///
+/// # Returns
+///
+/// The datum, which borrows from `d` and `wide`.
+fn c_datum<'a>(d: Datum<'a>, wide: &'a mut [u8; 16]) -> xtce_dyn_datum<'a> {
+    let big = |w: &'a mut [u8; 16], b: [u8; 16]| {
+        *w = b;
+        xtce_dyn_datum {
+            bytes: c_slice::Ref::from(&w[..]),
+            ..datum(XTCE_DYN_KIND_BIG)
+        }
+    };
+    match d {
+        Datum::Int(i) => match i64::try_from(i) {
+            Ok(i) => xtce_dyn_datum {
+                i,
+                ..datum(XTCE_DYN_KIND_INT)
+            },
+            Err(_) => big(wide, i.to_le_bytes()),
+        },
+        Datum::Big(w) => {
+            let b = w.to_le_bytes();
+            let mut le = [0u8; 16];
+            let n = b.len().min(16);
+            le[..n].copy_from_slice(&b[..n]);
+            big(wide, le)
+        }
+        Datum::Float(f) => xtce_dyn_datum {
+            f,
+            ..datum(XTCE_DYN_KIND_FLOAT)
+        },
+        Datum::Time(f) => xtce_dyn_datum {
+            f,
+            ..datum(XTCE_DYN_KIND_TIME)
+        },
+        Datum::Enum(i) => xtce_dyn_datum {
+            i: i as i64,
+            ..datum(XTCE_DYN_KIND_ENUM)
+        },
+        Datum::Bool(b) => xtce_dyn_datum {
+            b,
+            ..datum(XTCE_DYN_KIND_BOOL)
+        },
+        Datum::Str(s) => xtce_dyn_datum {
+            bytes: c_slice::Ref::from(s.as_bytes()),
+            ..datum(XTCE_DYN_KIND_STR)
+        },
+        Datum::Binary(b) => xtce_dyn_datum {
+            bytes: c_slice::Ref::from(b),
+            ..datum(XTCE_DYN_KIND_BINARY)
+        },
+    }
+}
+
+/// Gives a slot's value.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `s`   - The store.
+/// * `h`   - The slot.
+/// * `raw` - Whether to give the raw value rather than the engineering
+///           one.
+/// * `out` - Where the value goes.
+///
+/// # Returns
+///
+/// 1 if the slot has a value, 0 if not, or `XTCE_DYN_STATUS_ARGUMENT`.
+fn get<'a>(
+    m: &xtce_dyn_mission,
+    s: &'a mut xtce_dyn_store,
+    h: xtce_dyn_slot,
+    raw: bool,
+    out: Out<'a, xtce_dyn_datum<'a>>,
+) -> c_int {
+    let Some(h) = slot(&m.m, h) else {
+        out.write(datum(XTCE_DYN_KIND_INT));
+        return fail(XTCE_DYN_STATUS_ARGUMENT, FOREIGN);
+    };
+    let xtce_dyn_store { s, wide, .. } = s;
+    let d = if raw { s.get_raw(h) } else { s.get(h) };
+    match d {
+        Some(Datum::Big(w)) => {
+            wide.clear();
+            wide.extend_from_slice(&w.to_le_bytes());
+            out.write(xtce_dyn_datum {
+                bytes: c_slice::Ref::from(&wide[..]),
+                ..datum(XTCE_DYN_KIND_BIG)
+            });
+            1
+        }
+        Some(d) => {
+            wide.resize(16, 0);
+            let w: &mut [u8; 16] = match (&mut wide[..16]).try_into() {
+                Ok(w) => w,
+                Err(_) => return fail(XTCE_DYN_STATUS_INTERNAL, "no room"),
+            };
+            out.write(c_datum(d, w));
+            1
+        }
+        None => {
+            out.write(datum(XTCE_DYN_KIND_INT));
+            0
+        }
+    }
+}
+
+/// Gives a slot's engineering value.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `s`   - The store.
+/// * `h`   - The slot.
+/// * `out` - Where the value goes; its bytes are the store's, valid until
+///           it next changes.
+///
+/// # Returns
+///
+/// 1 if the slot has a value, 0 if not, or `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_store_get<'a>(
+    m: &xtce_dyn_mission,
+    s: &'a mut xtce_dyn_store,
+    h: xtce_dyn_slot,
+    out: Out<'a, xtce_dyn_datum<'a>>,
+) -> c_int {
+    get(m, s, h, false, out)
+}
+
+/// Gives a slot's raw value: what its encoding holds, before calibration;
+/// its engineering value if it has no other.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `s`   - The store.
+/// * `h`   - The slot.
+/// * `out` - Where the value goes; its bytes are the store's, valid until
+///           it next changes.
+///
+/// # Returns
+///
+/// 1 if the slot has a value, 0 if not, or `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_store_get_raw<'a>(
+    m: &xtce_dyn_mission,
+    s: &'a mut xtce_dyn_store,
+    h: xtce_dyn_slot,
+    out: Out<'a, xtce_dyn_datum<'a>>,
+) -> c_int {
+    get(m, s, h, true, out)
+}
+
+/// Gives a C datum as a Rust value.
+///
+/// # Arguments
+///
+/// * `d` - The datum.
+///
+/// # Returns
+///
+/// The value; a wide integer of up to 16 bytes is given as an `Int`.
+///
+/// # Errors
+///
+/// A string not of UTF-8, a wide integer of no bytes or more than 16, or
+/// a kind that isn't one.
+fn rust_datum<'a>(d: &xtce_dyn_datum<'a>) -> Result<Datum<'a>, SetError> {
+    let b = d.bytes.as_slice();
+    Ok(match d.kind {
+        XTCE_DYN_KIND_INT => Datum::Int(d.i as i128),
+        XTCE_DYN_KIND_ENUM => Datum::Enum(d.i as i128),
+        XTCE_DYN_KIND_FLOAT => Datum::Float(d.f),
+        XTCE_DYN_KIND_TIME => Datum::Time(d.f),
+        XTCE_DYN_KIND_BOOL => Datum::Bool(d.b),
+        XTCE_DYN_KIND_BINARY => Datum::Binary(b),
+        XTCE_DYN_KIND_STR => match std::str::from_utf8(b) {
+            Ok(t) => Datum::Str(t),
+            Err(_) => {
+                return Err(SetError::Kind {
+                    want: "a string of UTF-8".into(),
+                })
+            }
+        },
+        XTCE_DYN_KIND_BIG => {
+            let Some(&last) = b.last().filter(|_| b.len() <= 16) else {
+                return Err(SetError::OutOfRange);
+            };
+            // Sign-extended to 128 bits, least significant byte first.
+            let fill = if last & 0x80 != 0 { 0xff } else { 0 };
+            let mut le = [fill; 16];
+            le[..b.len()].copy_from_slice(b);
+            Datum::Int(i128::from_le_bytes(le))
+        }
+        _ => {
+            return Err(SetError::Kind {
+                want: "a datum of a known kind".into(),
+            })
+        }
+    })
+}
+
+/// Sets a slot's value.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `s`   - The store.
+/// * `h`   - The slot.
+/// * `raw` - Whether the value is raw rather than engineering.
+/// * `d`   - The value.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_SET` if the value can't be the slot's, or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+fn put_value(
+    m: &xtce_dyn_mission,
+    s: &mut xtce_dyn_store,
+    h: xtce_dyn_slot,
+    raw: bool,
+    d: &xtce_dyn_datum<'_>,
+) -> c_int {
+    guard(|| {
+        let Some(h) = slot(&m.m, h) else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, FOREIGN);
+        };
+        let wide;
+        let datum = if d.kind == XTCE_DYN_KIND_BIG && d.bytes.len() > 16 {
+            match tcsxtce_parse::dynxtce::from_le_bytes(d.bytes.as_slice()) {
+                Some(w) => {
+                    wide = w;
+                    Datum::Big(&wide)
+                }
+                None => {
+                    return fail(XTCE_DYN_STATUS_SET, "an integer too wide")
+                }
+            }
+        } else {
+            match rust_datum(d) {
+                Ok(v) => v,
+                Err(e) => return fail(XTCE_DYN_STATUS_SET, e),
+            }
+        };
+        let r = if raw {
+            s.s.set_raw(h, datum)
+        } else {
+            s.s.set(h, datum)
+        };
+        match r {
+            Ok(()) => 0,
+            Err(e) => fail(XTCE_DYN_STATUS_SET, e),
+        }
+    })
+}
+
+/// Sets a slot's engineering value.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `s` - The store.
+/// * `h` - The slot.
+/// * `d` - The value.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_SET` if the value can't be the slot's, or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_store_set<'a>(
+    m: &xtce_dyn_mission,
+    s: &mut xtce_dyn_store,
+    h: xtce_dyn_slot,
+    d: &'a xtce_dyn_datum<'a>,
+) -> c_int {
+    put_value(m, s, h, false, d)
+}
+
+/// Sets a slot's raw value, from which its engineering value is
+/// calibrated.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `s` - The store.
+/// * `h` - The slot.
+/// * `d` - The value.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_SET` if the value can't be the slot's, or
+/// `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_store_set_raw<'a>(
+    m: &xtce_dyn_mission,
+    s: &mut xtce_dyn_store,
+    h: xtce_dyn_slot,
+    d: &'a xtce_dyn_datum<'a>,
+) -> c_int {
+    put_value(m, s, h, true, d)
+}
+
+/// Clears a slot's value.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `s` - The store.
+/// * `h` - The slot; one that isn't the mission's does nothing.
+#[ffi_export]
+pub fn xtce_dyn_store_clear(
+    m: &xtce_dyn_mission,
+    s: &mut xtce_dyn_store,
+    h: xtce_dyn_slot,
+) {
+    if let Some(h) = slot(&m.m, h) {
+        s.s.clear(h);
+    }
+}
+
+/// Makes a datum of an integer.
+///
+/// # Arguments
+///
+/// * `i` - The integer.
+///
+/// # Returns
+///
+/// The datum.
+#[ffi_export]
+pub fn xtce_dyn_int_datum(i: i64) -> xtce_dyn_datum<'static> {
+    xtce_dyn_datum {
+        i,
+        ..datum(XTCE_DYN_KIND_INT)
+    }
+}
+
+/// Makes a datum of an enumeration's value.
+///
+/// # Arguments
+///
+/// * `i` - The value.
+///
+/// # Returns
+///
+/// The datum.
+#[ffi_export]
+pub fn xtce_dyn_enum_datum(i: i64) -> xtce_dyn_datum<'static> {
+    xtce_dyn_datum {
+        i,
+        ..datum(XTCE_DYN_KIND_ENUM)
+    }
+}
+
+/// Makes a datum of a float.
+///
+/// # Arguments
+///
+/// * `f` - The float.
+///
+/// # Returns
+///
+/// The datum.
+#[ffi_export]
+pub fn xtce_dyn_float_datum(f: f64) -> xtce_dyn_datum<'static> {
+    xtce_dyn_datum {
+        f,
+        ..datum(XTCE_DYN_KIND_FLOAT)
+    }
+}
+
+/// Makes a datum of a time.
+///
+/// # Arguments
+///
+/// * `f` - The time in seconds.
+///
+/// # Returns
+///
+/// The datum.
+#[ffi_export]
+pub fn xtce_dyn_time_datum(f: f64) -> xtce_dyn_datum<'static> {
+    xtce_dyn_datum {
+        f,
+        ..datum(XTCE_DYN_KIND_TIME)
+    }
+}
+
+/// Makes a datum of a boolean.
+///
+/// # Arguments
+///
+/// * `b` - The boolean.
+///
+/// # Returns
+///
+/// The datum.
+#[ffi_export]
+pub fn xtce_dyn_bool_datum(b: bool) -> xtce_dyn_datum<'static> {
+    xtce_dyn_datum {
+        b,
+        ..datum(XTCE_DYN_KIND_BOOL)
+    }
+}
+
+/// Makes a datum of bytes: a string, binary data or a wide integer.
+///
+/// # Arguments
+///
+/// * `kind`  - `XTCE_DYN_KIND_STR`, `XTCE_DYN_KIND_BINARY` or
+///             `XTCE_DYN_KIND_BIG`.
+/// * `bytes` - The bytes, which the datum borrows.
+///
+/// # Returns
+///
+/// The datum.
+#[ffi_export]
+pub fn xtce_dyn_bytes_datum<'a>(
+    kind: xtce_dyn_kind,
+    bytes: c_slice::Ref<'a, u8>,
+) -> xtce_dyn_datum<'a> {
+    xtce_dyn_datum {
+        bytes,
+        ..datum(kind)
+    }
+}
+
+// --- alarms and algorithms ---------------------------------------------
+
+/// Called with each field's alarm level: the field's name, `len` bytes
+/// without a NUL, and its `xtce_pk_level`, or -1 if it has no value.
+pub type xtce_dyn_level_fn = extern "C" fn(
+    ctx: *mut c_void,
+    name: *const c_char,
+    len: usize,
+    level: c_int,
+);
+
+/// Called with each output of an algorithm: its name, `len` bytes
+/// without a NUL, whether it has a value, and the value.
+pub type xtce_dyn_output_fn = extern "C" fn(
+    ctx: *mut c_void,
+    name: *const c_char,
+    len: usize,
+    present: bool,
+    value: f64,
+);
+
+/// Gives an alarm level to C.
+///
+/// # Arguments
+///
+/// * `l` - The level, if the field has a value.
+///
+/// # Returns
+///
+/// The level, or -1.
+fn level(l: Option<AlarmLevel>) -> c_int {
+    l.map_or(-1, |l| l as c_int)
+}
+
+/// Gives the alarm level of each field of the packet last unpacked into
+/// a scratch.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `scratch` - The scratch.
+/// * `f`       - Called with each.
+/// * `ctx`     - What `f` is given first.
+///
+/// # Returns
+///
+/// 0, or a failure's status.
+#[ffi_export]
+pub fn xtce_dyn_alarms(
+    m: &xtce_dyn_mission,
+    scratch: &xtce_dyn_scratch,
+    f: xtce_dyn_level_fn,
+    ctx: *mut c_void,
+) -> c_int {
+    guard(|| {
+        let r = m.m.alarms(&scratch.s, |n, l| {
+            f(ctx, n.as_ptr().cast(), n.len(), level(l))
+        });
+        match r {
+            Ok(()) => 0,
+            Err(e) => run_error(&m.m, e),
+        }
+    })
+}
+
+/// Makes a monitor, the alarm state that change ranges and minimum
+/// violations count from one packet to the next.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The monitor, to free with `xtce_dyn_monitor_free`.
+#[ffi_export]
+pub fn xtce_dyn_monitor_new(
+    m: &xtce_dyn_mission,
+) -> repr_c::Box<xtce_dyn_monitor> {
+    Box::new(xtce_dyn_monitor { m: m.m.monitor() }).into()
+}
+
+/// Frees a monitor.
+///
+/// # Arguments
+///
+/// * `mon` - The monitor, or NULL.
+#[ffi_export]
+pub fn xtce_dyn_monitor_free(mon: Option<repr_c::Box<xtce_dyn_monitor>>) {
+    drop(mon);
+}
+
+/// Gives the alarm level of each field of the packet last unpacked into
+/// a scratch, counting change ranges and minimum violations in a
+/// monitor.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `scratch` - The scratch.
+/// * `mon`     - The monitor.
+/// * `t`       - The packet's time, in seconds.
+/// * `f`       - Called with each.
+/// * `ctx`     - What `f` is given first.
+///
+/// # Returns
+///
+/// 0, or a failure's status.
+#[ffi_export]
+pub fn xtce_dyn_monitor_alarms(
+    m: &xtce_dyn_mission,
+    scratch: &xtce_dyn_scratch,
+    mon: &mut xtce_dyn_monitor,
+    t: f64,
+    f: xtce_dyn_level_fn,
+    ctx: *mut c_void,
+) -> c_int {
+    guard(|| {
+        let r = m.m.monitor_alarms(&scratch.s, &mut mon.m, t, |n, l| {
+            f(ctx, n.as_ptr().cast(), n.len(), level(l))
+        });
+        match r {
+            Ok(()) => 0,
+            Err(e) => run_error(&m.m, e),
+        }
+    })
+}
+
+/// Gives each output of the MathAlgorithms of the packet last unpacked
+/// into a scratch.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `scratch` - The scratch.
+/// * `f`       - Called with each.
+/// * `ctx`     - What `f` is given first.
+///
+/// # Returns
+///
+/// 0, or a failure's status.
+#[ffi_export]
+pub fn xtce_dyn_derived(
+    m: &xtce_dyn_mission,
+    scratch: &xtce_dyn_scratch,
+    f: xtce_dyn_output_fn,
+    ctx: *mut c_void,
+) -> c_int {
+    guard(|| {
+        let r = m.m.derived(&scratch.s, |n, v| {
+            let (p, l) = (n.as_ptr().cast(), n.len());
+            f(ctx, p, l, v.is_some(), v.unwrap_or(0.0))
+        });
+        match r {
+            Ok(()) => 0,
+            Err(e) => run_error(&m.m, e),
+        }
+    })
+}
+
+// --- streams -----------------------------------------------------------
+
+/// Gives how many streams the mission has.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The count.
+#[ffi_export]
+pub fn xtce_dyn_stream_count(m: &xtce_dyn_mission) -> usize {
+    m.m.streams().len()
+}
+
+/// Writes one stream's qualified name.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `i`   - Its place in the list.
+/// * `buf` - Where the name goes.
+///
+/// # Returns
+///
+/// The bytes the name takes, without its NUL; 0 past the end.
+#[ffi_export]
+pub fn xtce_dyn_stream_name(
+    m: &xtce_dyn_mission,
+    i: usize,
+    buf: c_slice::Mut<'_, u8>,
+) -> usize {
+    let names = m.m.streams();
+    put(buf, names.get(i).map_or("", |n| n.as_str()).as_bytes())
+}
+
+/// Makes a stream's frame synchronizer, which keeps the mission alive
+/// until it is freed; the functions of the stream's algorithms must be
+/// set first.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `path` - The stream's qualified name.
+/// * `out`  - Where the stream goes, to free with
+///            `xtce_dyn_deframer_free`; NULL on failure.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_LOOKUP` or `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_stream(
+    m: &xtce_dyn_mission,
+    path: Option<char_p::Ref<'_>>,
+    out: Out<'_, Option<repr_c::Box<xtce_dyn_deframer>>>,
+) -> c_int {
+    guard(move || {
+        let Some(p) = text(path) else {
+            out.write(None);
+            return fail(XTCE_DYN_STATUS_ARGUMENT, BAD_PATH);
+        };
+        match m.m.owned_stream(p) {
+            Ok(d) => {
+                out.write(Some(Box::new(xtce_dyn_deframer { d }).into()));
+                0
+            }
+            Err(e) => {
+                out.write(None);
+                fail(XTCE_DYN_STATUS_LOOKUP, e)
+            }
+        }
+    })
+}
+
+/// Frees a stream's frame synchronizer.
+///
+/// # Arguments
+///
+/// * `d` - The stream, or NULL.
+#[ffi_export]
+pub fn xtce_dyn_deframer_free(d: Option<repr_c::Box<xtce_dyn_deframer>>) {
+    drop(d);
+}
+
+/// Called with each frame a stream completes, `len` bytes.
+pub type xtce_dyn_frame_fn =
+    extern "C" fn(ctx: *mut c_void, frame: *const u8, len: usize);
+
+/// Takes a stream's next bytes, calling a function with each frame they
+/// complete.
+///
+/// # Arguments
+///
+/// * `d`    - The stream.
+/// * `data` - The bytes, in the order they arrive.
+/// * `f`    - Called with each frame.
+/// * `ctx`  - What `f` is given first.
+#[ffi_export]
+pub fn xtce_dyn_deframer_push(
+    d: &mut xtce_dyn_deframer,
+    data: c_slice::Ref<'_, u8>,
+    f: xtce_dyn_frame_fn,
+    ctx: *mut c_void,
+) {
+    d.d.push(data.as_slice(), |fr| f(ctx, fr.as_ptr(), fr.len()));
+}
+
+/// Gives the container each frame of a stream is.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `path` - The stream's qualified name.
+/// * `out`  - Where the container goes, or NULL.
+///
+/// # Returns
+///
+/// 1 if its frames are a container's, 0 for a CustomStream, or
+/// `XTCE_DYN_STATUS_LOOKUP`.
+#[ffi_export]
+pub fn xtce_dyn_stream_container(
+    m: &xtce_dyn_mission,
+    path: Option<char_p::Ref<'_>>,
+    out: Option<&mut xtce_dyn_node>,
+) -> c_int {
+    guard(|| {
+        let Some(p) = text(path) else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, BAD_PATH);
+        };
+        match m.m.stream_container(p) {
+            Ok(Some(n)) => {
+                if let Some(out) = out {
+                    *out = c_node(n);
+                }
+                1
+            }
+            Ok(None) => 0,
+            Err(e) => fail(XTCE_DYN_STATUS_LOOKUP, e),
+        }
+    })
+}
+
+// --- lone values -------------------------------------------------------
+
+/// Looks a parameter type up from a base.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `base` - The SpaceSystem the path is relative to.
+/// * `path` - The type's path, NUL-terminated.
+/// * `out`  - Where the type goes.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_LOOKUP`.
+#[ffi_export]
+pub fn xtce_dyn_parameter_type(
+    m: &xtce_dyn_mission,
+    base: xtce_dyn_space,
+    path: Option<char_p::Ref<'_>>,
+    out: Option<&mut xtce_dyn_type>,
+) -> c_int {
+    lookup(out, || {
+        let b = space(&m.m, base).ok_or(FOREIGN)?;
+        let p = text(path).ok_or(BAD_PATH)?;
+        let t = m.m.parameter_type(b, p).map_err(|e| e.to_string())?;
+        Ok(c_type(&t))
+    })
+}
+
+/// Gives how many scalars a value of a type has.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The type.
+/// * `n` - Where the count goes.
+///
+/// # Returns
+///
+/// Whether the count is fixed and `n` isn't NULL.
+#[ffi_export]
+pub fn xtce_dyn_value_count(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_type,
+    n: Option<&mut usize>,
+) -> bool {
+    match (ty(&m.m, h).and_then(|t| m.m.value_count(&t)), n) {
+        (Some(c), Some(n)) => {
+            *n = c;
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Gives one scalar of a value of a type: its path within the value, and
+/// its type.
+///
+/// # Arguments
+///
+/// * `m`        - The mission.
+/// * `h`        - The type.
+/// * `i`        - The scalar's place.
+/// * `ty_out`   - Where its type goes, or NULL.
+/// * `buf`      - Where its path goes.
+/// * `path_len` - Where the bytes its path takes go, or NULL.
+///
+/// # Returns
+///
+/// 0, or `XTCE_DYN_STATUS_ARGUMENT` if there is no such scalar.
+#[ffi_export]
+pub fn xtce_dyn_value_type(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_type,
+    i: usize,
+    ty_out: Option<&mut xtce_dyn_type>,
+    buf: c_slice::Mut<'_, u8>,
+    path_len: Option<&mut usize>,
+) -> c_int {
+    guard(|| {
+        let all = ty(&m.m, h).and_then(|t| m.m.value_types(&t));
+        let Some((path, t)) = all.as_ref().and_then(|a| a.get(i)) else {
+            return fail(
+                XTCE_DYN_STATUS_ARGUMENT,
+                "no such scalar of the type",
+            );
+        };
+        if let Some(o) = ty_out {
+            *o = c_type(t);
+        }
+        let n = put(buf, path.as_bytes());
+        if let Some(l) = path_len {
+            *l = n;
+        }
+        0
+    })
+}
+
+/// Gives the most bytes a value of a type takes.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The type.
+/// * `n` - Where the bytes go.
+///
+/// # Returns
+///
+/// Whether there is a bound and `n` isn't NULL.
+#[ffi_export]
+pub fn xtce_dyn_max_encoded_bytes(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_type,
+    n: Option<&mut usize>,
+) -> bool {
+    match (ty(&m.m, h).and_then(|t| m.m.max_encoded_bytes(&t)), n) {
+        (Some(b), Some(n)) => {
+            *n = b;
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Makes storage for encoding and decoding values of a type.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The type.
+///
+/// # Returns
+///
+/// The storage, to free with `xtce_dyn_values_free`, or NULL with
+/// `XTCE_DYN_STATUS_ARGUMENT` for a handle that isn't the mission's.
+#[ffi_export]
+pub fn xtce_dyn_values_new(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_type,
+) -> Option<repr_c::Box<xtce_dyn_values>> {
+    let Some(t) = ty(&m.m, h) else {
+        fail(XTCE_DYN_STATUS_ARGUMENT, FOREIGN);
+        return None;
+    };
+    let n = m.m.value_count(&t).unwrap_or(0);
+    Some(
+        Box::new(xtce_dyn_values {
+            s: m.m.value_space(&t),
+            wide: vec![0; 16 * n],
+        })
+        .into(),
+    )
+}
+
+/// Frees storage for values.
+///
+/// # Arguments
+///
+/// * `s` - The storage, or NULL.
+#[ffi_export]
+pub fn xtce_dyn_values_free(s: Option<repr_c::Box<xtce_dyn_values>>) {
+    drop(s);
+}
+
+/// Encodes a value of a type from its scalars.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `h`       - The type.
+/// * `s`       - Storage made for the type.
+/// * `values`  - The scalars, in the order `xtce_dyn_value_type` lists
+///               them.
+/// * `out`     - Where the bytes go.
+/// * `written` - Where the bytes written go.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_SET` if the scalars don't encode or don't fit,
+/// or `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_encode(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_type,
+    s: &mut xtce_dyn_values,
+    values: c_slice::Ref<'_, xtce_dyn_datum<'_>>,
+    out: c_slice::Mut<'_, u8>,
+    written: Option<&mut usize>,
+) -> c_int {
+    guard(|| {
+        let Some(written) = written else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, "a NULL argument");
+        };
+        let Some(t) = ty(&m.m, h) else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, FOREIGN);
+        };
+        let vs = values.as_slice();
+        let r = m.m.encode_from(
+            &t,
+            vs.len(),
+            &mut |i| rust_datum(&vs[i]),
+            &mut s.s,
+            out.as_slice(),
+        );
+        match r {
+            Ok(n) => {
+                *written = n;
+                0
+            }
+            Err(SetError::Foreign) => {
+                fail(XTCE_DYN_STATUS_ARGUMENT, "storage of another type")
+            }
+            Err(e) => fail(XTCE_DYN_STATUS_SET, e),
+        }
+    })
+}
+
+/// Decodes a value of a type into its scalars.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `h`    - The type.
+/// * `s`    - Storage made for the type; the strings, binary values and
+///            wide integers decoded are its, valid until it is next used.
+/// * `data` - The bytes, the value first.
+/// * `out`  - Where the scalars go, as many as the type has, in the order
+///            `xtce_dyn_value_type` lists them; what they held isn't
+///            read.
+/// * `used` - Where the bytes the value took go.
+///
+/// # Returns
+///
+/// 0, `XTCE_DYN_STATUS_PACKET` if the bytes don't decode or `out` has
+/// room for another number of scalars, or `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_decode<'a>(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_type,
+    s: &'a mut xtce_dyn_values,
+    data: c_slice::Ref<'_, u8>,
+    out: c_slice::Mut<'_, xtce_dyn_datum<'a>>,
+    used: Option<&mut usize>,
+) -> c_int {
+    guard(move || {
+        let Some(used) = used else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, "a NULL argument");
+        };
+        let Some(t) = ty(&m.m, h) else {
+            return fail(XTCE_DYN_STATUS_ARGUMENT, FOREIGN);
+        };
+        let dst = out.as_slice();
+        let count = dst.len();
+        let xtce_dyn_values { s: space, wide } = s;
+        // Each scalar's 16 bytes for a wide integer, taken in order.
+        let mut chunks = wide.as_chunks_mut::<16>().0.iter_mut().enumerate();
+        let mut bad = false;
+        let r = m.m.decode_each(&t, data.as_slice(), space, &mut |i, d| {
+            let w = chunks.by_ref().find(|(k, _)| *k == i).map(|(_, w)| w);
+            match (dst.get_mut(i), w, d) {
+                (_, _, Datum::Big(_)) | (None, _, _) | (_, None, _) => {
+                    bad = true
+                }
+                (Some(o), Some(w), d) => *o = c_datum(d, w),
+            }
+        });
+        match r {
+            Ok((_, n)) if bad || n != count => fail(
+                XTCE_DYN_STATUS_PACKET,
+                "room for another number of scalars than the type has, or \
+                 an integer wider than 128 bits",
+            ),
+            Ok((u, _)) => {
+                *used = u;
+                0
+            }
+            Err(RunError::Foreign) => {
+                fail(XTCE_DYN_STATUS_ARGUMENT, "storage of another type")
+            }
+            Err(e) => run_error(&m.m, e),
+        }
+    })
+}

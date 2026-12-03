@@ -24,7 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <to_from.h>
-#include <tcsxtce-digest.h>
+#include <tcsxtce.h>
 
 static const char LOREM_IPSUM[] =
         "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do "
@@ -84,7 +84,7 @@ static void write_words(void) {
         uint8_t digest[DIGEST_BYTES];
         size_t pos = 0, n, len;
         const char* text;
-        xtce_digest_error derr;
+        xtce_parse_error derr;
 
         /* First the digest of the XTCE file, so the reader can check that it
          * uses the same definition of a Word. */
@@ -140,7 +140,7 @@ static void read_words(void) {
         const char* want;
         uint8_t theirs[DIGEST_BYTES], ours[DIGEST_BYTES];
         char theirs_hex[33], ours_hex[33];
-        xtce_digest_error derr;
+        xtce_parse_error derr;
 
         /* The writer's digest must be the digest of this program's XTCE
          * file: then both read and write a Word the same way. */

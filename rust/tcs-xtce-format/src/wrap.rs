@@ -1,5 +1,5 @@
-//! Wraps generated code to a maximum line width: a port of the Python
-//! `tcs_xtce.binding.wrap`, giving the same bytes.
+//! Wraps generated code to a maximum line width, as the Python binding
+//! generator's `wrap`, which this replaced, did.
 //!
 //! The generators build each statement on one line and call [`wrap`] on
 //! the finished text, so that every line fits in [`WIDTH`] columns where it

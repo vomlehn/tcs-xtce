@@ -17,7 +17,6 @@ Description: XTCE serialization libraries, packet compiler and editor
  This package holds the software tools: the compiler (tcs-xtce),
  xtce-digest, the graphical XTCE editor (tcs-xtcee), which keeps a
  document valid for its XTCE version and converts between versions 1.1,
- 1.2 and 1.3, and the C/C++ XTCE library libtcs-xtce (shared and static)
- with its headers and pkg-config file, and the documentation and examples,
- all under /opt/tcs. The packet runtime the generated code runs on is the
- tcsxtce package.
+ 1.2 and 1.3, and the documentation and examples, all under /opt/tcs. The
+ packet runtime the generated code runs on, and the C/C++ library that
+ reads XTCE, are the tcsxtce package.

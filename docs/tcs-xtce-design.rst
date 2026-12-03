@@ -45,10 +45,10 @@ Overview
 
    references/Makefile ── curl ──> SpaceSystem.xsd, XTCE.pdf, xml.xsd, catalog.xml
                                         │
-               python/tcs_xtce/binding  │  (XSD → model → binding → emitters)
+             rust/tcs-xtce-binding      │  (XSD → model → binding → emitters)
                                         ▼
-            rust/src/generated.rs   cpp/{include,src}/generated.*   python/tcsxtce_parse/generated.py
-                    + hand-written runtimes: buffer, xml reader/writer, document
+   tcsxtce-parse/src/generated.rs   tcsxtce.h + tcsxtce-parse-c/src/generated.rs   python/tcsxtce_parse/generated.py
+                    + hand-written: buffer, xml reader/writer, document (Rust; C and Python call it)
                                         │
                                         │  mission.xtce (any XTCE 1.3 document)
     tcs-xtce (rust/src, tcsxtce-parse)  ▼  (reads it with the Rust binding)
@@ -58,13 +58,15 @@ Overview
 Each language has two parts:
 
 * a small **hand-written runtime**: buffers, an XML reader and writer,
-  and the packet bit reader and writer;
+  and the packet bit reader and writer, written once, in Rust, which C,
+  C++ and Python reach through libraries of their own (``libtcsxtce`` and
+  ``libtcsxtce-parse``, the Python extension modules);
 * **generated code** that only calls into the runtime.
 
-The XML binding's generator is written in Python, using only the
-standard library; the parser, which generates the packet codecs, is
-written in Rust. Each emits text for all three languages from a single
-language-neutral model, so the three outputs can't drift apart.
+The XML binding's generator, ``rust/tcs-xtce-binding``, and the parser,
+which generates the packet codecs, are written in Rust. Each emits text
+for all three languages from a single language-neutral model, so the
+three outputs can't drift apart.
 
 Fetching the references
 =======================
@@ -81,13 +83,13 @@ offline (``--nonet``).
 The top-level ``make references`` always checks for a newer release.
 Other targets download only when nothing has been downloaded yet.
 
-The XML binding (tcs_xtce.binding)
-==================================
+The XML binding (rust/tcs-xtce-binding)
+=======================================
 
 Pipeline
 --------
 
-``xsd.py`` — parse
+``xsd.rs`` — parse
    Reads ``SpaceSystem.xsd`` into a language-neutral model of named
    simple and complex types, elements, attributes, sequences and
    choices. ``complexContent`` extensions are flattened, so a derived
@@ -95,7 +97,7 @@ Pipeline
    represent raises an error. A future schema can therefore fail the
    build, but never produce a binding that silently drops content.
 
-``binding.py`` — bind
+``binding.rs`` — bind
    Turns each complex type into a record of fields. A field is an
    attribute, text content, a child element, or a ``<choice>``, and has
    a cardinality: ONE, OPT or MANY. The binding is then checked and
@@ -107,29 +109,43 @@ Pipeline
      parsers with no backtracking.
    * **Recursion.** Strongly connected components of the type graph are
      computed with Tarjan's algorithm. Fields that close a cycle are
-     *boxed* (``Box<T>`` in Rust, ``xtce::Box<T>`` in C++) so that types
+     *boxed* (``Box<T>`` in Rust, a pointer in C) so that types
      have a finite size.
-   * **Order.** Types are emitted in dependency order, which C++ needs.
+   * **Order.** Types are emitted in dependency order, which C needs.
    * **Defaults.** Every required choice gets a default alternative. The
      default is chosen by a cost function (the size of the smallest valid
      instance, with ``min × cost`` for repeated fields), which guarantees
      that default values are finite and schema-valid.
 
-``emit_rust.py``, ``emit_cpp.py``, ``emit_python.py`` — emit
-   Generate the types, enumerations with their lexical forms, and one
-   reader and one writer per record and choice. The Rust output is run
-   through ``rustfmt``.
+``emit_rust.rs``, ``emit_rust_handler.rs``, ``emit_python.rs``, ``emit_pyo3.rs`` — emit
+   Generate the types, enumerations with their lexical forms, one reader
+   and one writer per record and choice, the typed callbacks of reading,
+   and the conversions between the Rust tree and the Python classes. The
+   Rust output is run through ``rustfmt``.
 
-``wrap.py`` — wrap
+``emit_c.rs`` — the C binding
+   Generates what libtcsxtce-parse gives C and C++ from one description
+   of each field: the C structs of the tree, one per element type a
+   document can hold, and one per ``<choice>`` (a ``kind`` and a pointer
+   for each alternative); each enumeration as an ``int32_t`` and its
+   constants; the table of typed callbacks, ``xtce_observer``; and the
+   Rust of ``rust/tcsxtce-parse-c`` that lays the same structs out with
+   safer_ffi, makes them from the reader's parts, calling the callbacks,
+   and turns a C tree back into the Rust one to write it. The C
+   declarations go between the ``@generated-begin`` and ``@generated-end``
+   lines of the hand-written ``cpp/include/tcsxtce.h``. safer_ffi can't
+   lay out a type that holds itself, so every pointer from one struct to
+   another goes through an opaque wrapper with the struct's layout.
+
+``tcs-xtce-format`` — wrap
    Keeps generated code within 80 columns, for every language, after the
    emitters (and ``rustfmt``) have run. It breaks long lines inside
    brackets, splits string literals into adjacent literals (Rust: with
    backslash-newline continuations, which ``rustfmt`` keeps), moves
    trailing comments above their line and rewraps comments and
-   docstrings. ``tcs-xtce`` uses its Rust port, in
-   ``rust/tcs-xtce-format``, for the packet codecs.
+   docstrings. ``tcs-xtce`` uses it for the packet codecs too.
 
-``pyalign.py`` — lay out Python
+``pyalign`` — lay out Python
    Lays out the Python that ``wrap.py`` has broken, and the hand-written
    Python, in one compact aligned style: continuation lines under the
    bracket they continue, packed items, and closers at the end of the last
@@ -141,7 +157,7 @@ Pipeline
    parentheses and splits long strings, and it checks that the code's AST
    is unchanged.
 
-``sample.py`` — sample
+``sample.rs`` — sample
    Generates test documents from the model. Together they use every
    element slot of every type reachable from ``<SpaceSystem>`` (834 of
    834), and every alternative of every choice. The generator prefers
@@ -152,7 +168,7 @@ Pipeline
 Reading and writing
 -------------------
 
-* **Rust and C++** parse *in place*. ``Reader`` is a pull parser over the
+* **Rust** parses *in place*. ``Reader`` is a pull parser over the
   bytes of the document's input buffer. Element names, attribute values
   and text are slices of that buffer, so data is only copied when it is
   stored in a field. Entities are decoded only when a value contains
@@ -165,6 +181,10 @@ Reading and writing
   implementation of the Rust ``Observer`` whose callback for each element
   type converts the element and calls the Python handler's method of the
   same name, if it has one.
+* **C and C++** read and write through the Rust too: libtcsxtce-parse
+  reads with a handler that makes each element's C struct from its parts,
+  children first, calling the callbacks of an ``xtce_observer`` as it
+  goes, and writes a C tree by turning it into the Rust tree.
 * **Writers** append directly to the output buffer. Attribute and text
   escaping is the same in every language.
 
@@ -173,25 +193,24 @@ shortest string that reads back to the same value, in Python ``repr``
 style:
 
 * Python uses ``repr``.
-* C++ uses ``std::to_chars``.
 * Rust takes the shortest digit count from ``{:e}``, then re-formats at
   that precision.
 
 The re-formatting step matters when two candidates of that length are
 equally close to the exact value. Rust's shortest formatter may then
 pick either one, while precision formatting rounds the exact binary
-value half to even, as Python and C++ do. The packet tests found such a
+value half to even, as Python does. The packet tests found such a
 case (the binary32 value -830.72296142578125), and a check of 200,000
-random doubles now gives identical output in all three languages.
+random doubles gave identical output in every language.
 
 Error handling
 --------------
 
-Malformed or schema-invalid input raises ``tcsxtce_parse::Error`` (Rust),
-``xtce::Error`` (C++) or ``tcsxtce.XtceError`` (Python), with a 1-based
-line number. The C API
-turns exceptions into status codes and keeps the message in the
-document.
+Malformed or schema-invalid input raises ``tcsxtce_parse::Error`` (Rust)
+or ``tcsxtce.XtceError`` (Python), with a 1-based line number. In C, the
+function fails, giving NULL or ``XTCE_PARSE_FAILED``, and fills in the
+``xtce_parse_error`` it was given with the Rust message, line and column;
+C++'s helpers throw it as ``xtce::parse_error``.
 
 
 Managed buffers
@@ -203,9 +222,9 @@ advance:
 * Clearing it resets the length but keeps the memory.
 * Loading or writing reuses the existing capacity, and grows it only
   when needed.
-* Rust and C++ build ``Buffer`` on ``Vec<u8>`` and ``std::string``,
-  whose ``clear()`` keeps capacity. Python uses a ``bytearray`` and its
-  own length counter, writing with slice assignment.
+* Rust builds ``Buffer`` on ``Vec<u8>``, whose ``clear()`` keeps
+  capacity. Python uses a ``bytearray`` and its own length counter,
+  writing with slice assignment.
 
 Buffers are *owned*, never global:
 
@@ -214,11 +233,10 @@ Buffers are *owned*, never global:
   generated ``MAX_BYTES``.
 
 Their lifetime is therefore that of the owning object. Rust frees them
-on ``Drop``, C++ in the destructor, and Python on garbage collection or
-explicitly with ``close()`` / ``with``.
+on ``Drop``, and Python on garbage collection or explicitly with
+``close()`` / ``with``.
 
-Results are **views into the buffers**: ``&[u8]``, ``std::string_view``
-or ``std::span``, and ``memoryview``. They stay valid until the owner
+Results are **views into the buffers**: ``&[u8]`` and ``memoryview``. They stay valid until the owner
 next changes. Python's ``ManagedBuffer`` refuses to grow while a view is
 held, because a ``bytearray`` can't be resized while exported. This is
 why the API hands out views for use in ``with`` blocks.
@@ -1294,19 +1312,16 @@ its speed and ubiquity, not for security: it detects accidental
 differences, not deliberate collisions.
 
 A program in any language can compute its digest and check the one it
-receives: ``tcsxtce_parse::digest`` in Rust, ``tcsxtce_parse.digest`` in
-Python, which is the Rust through the extension module, and
-``tcsxtce-digest.h`` for C and C++, header-only, so that a C program that
-only checks digests links no library. It is operational code, because
+receives: ``tcsxtce_parse::digest`` in Rust, and the same Rust through
+``tcsxtce_parse.digest`` in Python, by the extension module, and through
+``libtcsxtce-parse`` in C and C++. It is operational code, because
 programs that are operational code compute it as they initialize; one
 that must not read XTCE, such as one that flies, can be given its digest
 as a constant computed when it is built instead. The encoding is
 specified in the Rust module's documentation. The Rust has its own small
 XML reader for it, since the reader the XML binding uses is driven by
 the schema and doesn't keep namespaces, and its own MD5, from RFC 1321,
-with the constant table written out rather than computed with ``sin``;
-the C header has its own reader and MD5 too, which is code the Rust
-duplicates.
+with the constant table written out rather than computed with ``sin``.
 
 Byte-identical digests need every reader to agree on details XML leaves
 to the parser, so the encoding pins them down: the document must be
@@ -1314,7 +1329,7 @@ UTF-8 and may not declare another encoding; DOCTYPEs are rejected, so no
 reader has to expand entities from a DTD; text is trimmed of the four XML
 whitespace characters only, not of everything a language calls
 whitespace; and line ends and attribute values are normalized as XML
-requires. ``tests/digest_check.sh`` runs all four runtimes on the test
+requires. ``tests/digest_check.sh`` runs Rust, C, C++ and Python on the test
 documents, including edge cases in ``tests/digest``, and checks them
 against each other and against known digests. The ``UNORDERED`` list is
 written out in each runtime and must stay the same in all of them.

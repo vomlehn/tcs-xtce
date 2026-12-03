@@ -13,8 +13,10 @@ C preprocessor has run on each:
 
 Names may differ where safer_ffi names a type its own way: a struct
 ``x`` is ``x_t`` there, a slice of ``T`` is a struct of a pointer and a
-length that each header names differently, and a C ``int`` or ``unsigned``
-is ``int32_t`` or ``uint32_t``.  Constants, enums and macros are the
+length, members ``ptr`` and ``len``, that each header names differently,
+and a C ``int`` or ``unsigned`` is ``int32_t`` or ``uint32_t``.  A struct
+``x`` that libtcsxtce-parse's structs point to is ``x__ref`` there: the
+opaque type through which they point to it.  Constants, enums and macros are the
 header's alone and aren't compared.
 
 usage: python3 -I tests/tcsxtce_h_check.py FFI_HEADER TCSXTCE_H
@@ -112,6 +114,23 @@ def matching(s: str, i: int) -> int:
     raise ValueError(f"unbalanced: {s}")
 
 
+def member_name(decl: str) -> str:
+    """Gives the name in a declaration of one parameter or member.
+
+    Args:
+        decl: The declaration, such as ``const char* f`` or
+              ``uint64_t (*custom)(const uint8_t*, size_t)``.
+
+    Returns:
+        The name, such as ``f`` or ``custom``; empty if there is none.
+    """
+    m = re.search(r"\(\s*\*\s*(\w+)\s*\)", decl)
+    if m:
+        return m.group(1)
+    m = re.search(r"(\w+)\s*(\[\s*\w*\s*\])*\s*$", decl)
+    return m.group(1) if m else ""
+
+
 def unnamed(decl: str) -> str:
     """Drops the name from a declaration of one parameter or member.
 
@@ -142,6 +161,7 @@ class Header:
     def __init__(self, text: str):
         self.functions: dict[str, tuple[str, list[str]]] = {}
         self.structs: dict[str, list[str]] = {}
+        self.member_names: dict[str, list[str]] = {}
         self.aliases: dict[str, str] = {}
         for st in statements(text):
             self.statement(st)
@@ -154,9 +174,9 @@ class Header:
         """
         m = re.fullmatch(r"typedef struct (\w+)? ?\{(.*)\} (\w+)", st)
         if m:
-            members = [unnamed(d.strip()).strip()
-                       for d in split_top(m.group(2), ";") if d.strip()]
-            self.structs[m.group(3)] = members
+            decls = [d.strip() for d in split_top(m.group(2), ";") if d.strip()]
+            self.structs[m.group(3)] = [unnamed(d).strip() for d in decls]
+            self.member_names[m.group(3)] = [member_name(d) for d in decls]
             if m.group(1):
                 self.aliases["struct " + m.group(1)] = m.group(3)
             return
@@ -166,7 +186,10 @@ class Header:
                 self.aliases[m.group(2)] = m.group(1) + m.group(3)
             else:
                 m = re.fullmatch(r"typedef (.*?)\s*(\w+)", st)
-                if m and not m.group(1).startswith(("enum", "struct")):
+                if m and m.group(1).startswith("struct "):
+                    # An opaque struct, whose members C never sees.
+                    self.aliases.setdefault(m.group(1), m.group(2))
+                elif m and not m.group(1).startswith("enum"):
                     self.aliases[m.group(2)] = m.group(1)
             return
         m = re.search(r"\b(xtce_\w+)\s*\(", st)
@@ -235,7 +258,8 @@ def name(w: str, h: Header) -> str:
     if w in h.structs:
         members = h.structs[w]
         if (len(members) == 2 and members[0].endswith("*")
-                and members[1] == "size_t"):
+                and members[1] == "size_t"
+                and h.member_names[w] == ["ptr", "len"]):
             return f"slice<{canonical(members[0], h, h)}>"
         if (len(members) == 1 and w.endswith("_array_t")
                 and re.search(r"\[\s*\w+\s*\]$", members[0])):
@@ -244,8 +268,15 @@ def name(w: str, h: Header) -> str:
     if (w in h.aliases and "(*)" in h.aliases[w]
             or (w in h.aliases and re.search(r"\(\s*\*", h.aliases[w]))):
         return canonical(re.sub(r"\(\s*\*\s*\)", "(*)", h.aliases[w]), h, h)
+    if w.endswith(("__ref", "__ref_t")):
+        # The opaque type through which libtcsxtce-parse's structs point
+        # to a struct, which stands for the struct.
+        return w[:w.rindex("__ref")]
     if w.endswith("_t") and "struct " + w[:-2] in h.aliases:
         return w[:-2]
+    if w in h.aliases and re.fullmatch(r"u?int\d+_t", h.aliases[w]):
+        # A typedef of an integer, such as a kind of an enumeration.
+        return SAME.get(h.aliases[w], h.aliases[w])
     return w
 
 

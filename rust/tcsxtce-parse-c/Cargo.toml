@@ -1,0 +1,42 @@
+[package]
+name = "tcsxtce-parse-c"
+version = "0.8.0"
+edition = "2021"
+description = """\
+    Operational code: the C and C++ interface to tcsxtce-parse, which \
+    reads OMG XTCE documents into a tree or by typed callbacks, computes \
+    their digests and packs and unpacks their packets at run time, which \
+    C and C++ programs link as libtcsxtce-parse\
+"""
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/vomlehn/tcs-xtce"
+# It reaches users as a C library and its header, not as a crate.
+publish = false
+
+[lib]
+name = "tcsxtce_parse_c"
+path = "src/lib.rs"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+# Reads XTCE, and is the run-time codec and the digest this crate's
+# functions give C.
+tcsxtce-parse = { path = "../tcsxtce-parse", version = "=0.8.0" }
+# The packet runtime's text, which copies text into C's buffers.
+tcsxtce = { path = "../tcsxtce", version = "=0.8.0" }
+# libtcsxtce, whose functions libtcsxtce-parse carries too, so that a
+# program that reads XTCE and runs generated codecs links one library.
+tcsxtce-c = { path = "../tcsxtce-c", version = "=0.8.0" }
+# Functions with C linkage, and the C types they take, without unsafe
+# code, as in tcsxtce-c; with the standard library, as the strings,
+# boxes and slices of the trees it gives C allocate.
+safer-ffi = { version = "0.1.13" }
+
+[features]
+# Has safer_ffi write the C declarations it would give, which `make
+# tcsxtce-h-check` compares with cpp/include/tcsxtce.h.
+headers = ["safer-ffi/headers", "tcsxtce-c/headers"]
+
+[[example]]
+name = "ffi_header"
+required-features = ["headers"]

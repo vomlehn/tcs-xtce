@@ -1,0 +1,23 @@
+# libtcsxtce-parse for C and C++, which runs in a mission operations
+# center or aboard at start-up: it reads XTCE into a tree or by typed
+# callbacks, computes digests and is the run-time codec, built from the
+# Rust crate tcsxtce-parse-c and declared by tcsxtce.h. Installed by
+# `make install` with @PREFIX@ and @VERSION@ replaced by the prefix it
+# installed under and the package's version.
+#
+# It carries libtcsxtce's functions too, so it names no other package's
+# library: a program that reads XTCE and runs generated codecs links this
+# one alone, which, linked statically, keeps two copies of Rust's
+# standard library out of it. Linked statically, the library needs the
+# maths and threads libraries and libdl, as Rust's standard library does.
+prefix=@PREFIX@
+includedir=${prefix}/include
+libdir=${prefix}/lib
+
+Name: tcsxtce-parse
+Description: Reading XTCE, digests and the run-time codec for C and C++ (tcs-xtce)
+URL: https://github.com/vomlehn/tcs-xtce
+Version: @VERSION@
+Libs: -L${libdir} -ltcsxtce-parse -lm
+Libs.private: -lpthread -ldl
+Cflags: -I${includedir}

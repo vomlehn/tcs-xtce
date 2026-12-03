@@ -16,7 +16,9 @@ the same definitions, rather than describing the data in every message.
 The generated code carries its document's digest; computing the digest of
 a document is
 [tcsxtce-parse](https://pypi.org/project/tcsxtce-parse/)'s, which reads
-XTCE.
+XTCE. The Rust crate
+[tcsxtce-parse](https://crates.io/crates/tcsxtce-parse), and C and C++
+through its library `libtcsxtce-parse`, compute the same digest.
 
 > **Warning:** tcsxtce is an alpha release. It is not fully tested, it is
 > not feature complete, and it is subject to rapid change. Feedback is

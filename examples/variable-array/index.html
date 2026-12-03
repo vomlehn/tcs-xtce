@@ -461,8 +461,8 @@ runtime computes it the same way:</p>
 <td><tt class="docutils literal"><span class="pre">tcsxtce_parse::digest::digest_file_bytes(path)</span></tt>, giving <tt class="docutils literal">[u8; 16]</tt></td>
 </tr>
 <tr><td>C, C++</td>
-<td><tt class="docutils literal">xtce_digest_file_bytes(path, out, &amp;err)</tt>, from the header
-<tt class="docutils literal"><span class="pre">tcsxtce-digest.h</span></tt>, which needs no library</td>
+<td><tt class="docutils literal">xtce_digest_file_bytes(path, out, &amp;err)</tt>, from
+<tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>, declared by <tt class="docutils literal">tcsxtce.h</tt></td>
 </tr>
 <tr><td>Python</td>
 <td><tt class="docutils literal">tcsxtce_parse.digest.digest_file_bytes(path)</tt>, giving <tt class="docutils literal">bytes</tt></td>
@@ -634,10 +634,10 @@ reused for both arrays.</p>
 <div class="section" id="c-and-c">
 <h2>C and C++</h2>
 <p><a class="reference external" href="c/main.c">c/main.c</a> is built twice, once as C11 and once as C++20, and
-uses POSIX threads and sockets. It needs only the headers
-<tt class="docutils literal"><span class="pre">../../cpp/include/tcsxtce.h</span></tt> and <tt class="docutils literal"><span class="pre">../../cpp/include/tcsxtce-digest.h</span></tt>
-and the generated header, and links with <tt class="docutils literal">libtcsxtce</tt>, the packet
-runtime, which <tt class="docutils literal">make</tt> builds first.</p>
+uses POSIX threads and sockets. It needs only the header
+<tt class="docutils literal"><span class="pre">../../cpp/include/tcsxtce.h</span></tt> and the generated header, and links with
+<tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>, for the digest, which carries <tt class="docutils literal">libtcsxtce</tt>, the
+packet runtime, too; <tt class="docutils literal">make</tt> builds it first.</p>
 <pre class="code sh literal-block">
 make<span class="whitespace"> </span>c<span class="whitespace">
 </span>build/variable_array_c<span class="whitespace">       </span><span class="comment single"># the C build

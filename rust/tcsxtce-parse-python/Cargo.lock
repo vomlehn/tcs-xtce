@@ -260,6 +260,7 @@ dependencies = [
  "num-bigint",
  "num-traits",
  "regex-syntax",
+ "self_cell",
  "tcsxtce",
 ]
 

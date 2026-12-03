@@ -6,15 +6,16 @@ send the other its digest and compare, rather than describing the data in
 every message.
 
 This is the Rust digest, ``tcsxtce_parse::digest``, through the extension
-module ``tcsxtce_parse._native``; it does nothing the Rust doesn't, and the
-C and C++ header ``tcsxtce-digest.h`` computes the same digest. The Rust
-module's documentation gives the encoding whose MD5 digest it is.  In
-short, the digest covers the document's elements, attributes and text, but
-not what leaves its meaning the same: comments and processing
-instructions, whitespace between elements and at the start and end of
-text, the order of attributes, the namespace prefixes used, and the order
-of the children of elements that hold unordered collections
-(``UNORDERED``), such as the parameters of a ``ParameterSet``.
+module ``tcsxtce_parse._native``; it does nothing the Rust doesn't, and C
+and C++ compute the same digest with the same Rust, through
+``libtcsxtce-parse``. The Rust module's documentation gives the encoding
+whose MD5 digest it is.  In short, the digest covers the document's
+elements, attributes and text, but not what leaves its meaning the same:
+comments and processing instructions, whitespace between elements and at
+the start and end of text, the order of attributes, the namespace
+prefixes used, and the order of the children of elements that hold
+unordered collections (``UNORDERED``), such as the parameters of a
+``ParameterSet``.
 
 The document is read as XML 1.0 in UTF-8.  It is an error, raised as
 :class:`tcsxtce.XtceError`, for it to be malformed, to declare another

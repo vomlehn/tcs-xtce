@@ -2,8 +2,8 @@
 # installed under build/stage/tcs-xtce. Nothing is compiled here: %install copies
 # that tree, so the RPM and the .deb hold the same files, built once.
 # The Makefile passes tcs_version, from pyproject.toml; tcs_release, the
-# Debian revision, so that the two are named alike; tcs_abi, from
-# cpp/abi-version; tcsccsds_version, from ccsds/python/pyproject.toml;
+# Debian revision, so that the two are named alike; tcsccsds_version,
+# from ccsds/python/pyproject.toml;
 # tcsxtce_py_version, the tcsxtce Python package's, from
 # python/pyproject.toml; tcs_stage; and tcs_date, the date of the commit
 # built, for the %changelog.
@@ -33,12 +33,13 @@ URL:		https://github.com/vomlehn/tcs-xtce
 %global tcs_maintainer David VomLehn <dvomlehn@gmail.com>
 Packager:	%{tcs_maintainer}
 # The parser is Rust, but the editor's tester runs the Python codecs the
-# parser writes, so unlike tcslog's this is a Requires. Any Python 3.10 or later will do:
-# the package's directory has no Python version in it. The libraries the
+# parser writes, so unlike tcslog's this is a Requires. Any Python 3.10
+# or later will do: the package's directory has no Python version in it. The libraries the
 # editor links with RPM finds for itself.
 Requires:	python3 >= 3.10
-# The packet runtime and digest the generated code runs on, and the
-# Python package that reads XTCE: the operational code, packaged apart.
+# The packet runtime and digest the generated code runs on, and the C
+# library and Python package that read XTCE: the operational code,
+# packaged apart.
 Requires:	tcsxtce = %{version}-%{release}
 # The editor opens its windows through libraries it loads when it runs,
 # which RPM cannot see that it needs: the keyboard, X11 or Wayland, EGL
@@ -74,19 +75,15 @@ using managed, preallocated buffers.
 This package holds the software tools: the parser (tcs-xtce),
 xtce-digest, the graphical XTCE editor (tcs-xtcee), which keeps a document
 valid for its XTCE version and converts between versions 1.1, 1.2 and
-1.3, and the C/C++ XTCE library libtcs-xtce (shared and static) with its
-headers and pkg-config file, and the documentation and examples, all
-under /opt/tcs. The packet runtime the generated code runs on is the
-tcsxtce package.
+1.3, and the documentation and examples, all under /opt/tcs. The packet
+runtime the generated code runs on, and the C/C++ library and the Python
+package that read XTCE, are the tcsxtce package.
 
 %install
 cp -a %{tcs_stage}/. %{buildroot}/
 # The stage has the .pth where Debian's python3 looks; this one's is
 # written when it is installed, by the trigger below.
 rm -rf %{buildroot}/usr/lib/python3
-# RPM finds what a shared library provides only in an executable file,
-# where Debian wants one that is not.
-chmod 755 %{buildroot}/opt/tcs/lib/libtcs-xtce.so.%{tcs_abi}
 
 # On removal, not upgrade, the links tcs-xtce-links may have made go
 # first, while it is still there to run, so that none is left pointing at
@@ -127,9 +124,7 @@ fi
 %dir /opt/tcs
 %dir /opt/tcs/bin
 %dir /opt/tcs/sbin
-%dir /opt/tcs/include
 %dir /opt/tcs/lib
-%dir /opt/tcs/lib/pkgconfig
 %dir /opt/tcs/lib/python3
 %dir /opt/tcs/lib/python3/site-packages
 %dir /opt/tcs/share
@@ -139,12 +134,6 @@ fi
 /opt/tcs/bin/xtce-digest
 /opt/tcs/bin/tcs-xtcee
 /opt/tcs/sbin/tcs-xtce-links
-/opt/tcs/include/tcs-xtce.h
-/opt/tcs/include/tcs-xtce-*.hpp
-/opt/tcs/lib/libtcs-xtce.so
-/opt/tcs/lib/libtcs-xtce.so.%{tcs_abi}
-/opt/tcs/lib/libtcs-xtce.a
-/opt/tcs/lib/pkgconfig/tcs-xtce.pc
 %doc /opt/tcs/share/doc/tcs-xtce/
 /opt/tcs/share/examples/tcs-xtce/
 %config(noreplace) /etc/ld.so.conf.d/tcs-xtce.conf

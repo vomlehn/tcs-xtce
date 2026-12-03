@@ -10,9 +10,10 @@
 # imports, tcsxtce, is a distribution of its own, in python/pyproject.toml,
 # which this one depends on.
 #
-# In python/: tcsxtce_parse. This file is at the repository's root so that
-# the package can carry the license files. README-pypi.md is its page on
-# PyPI, with every link absolute; README.md is the repository's.
+# In python/: tcsxtce_parse, whose XML binding rust/tcs-xtce-binding
+# generates. This file is at the repository's root so that the package
+# can carry the license files. README-pypi.md is its page on PyPI, with
+# every link absolute; README.md is the repository's.
 # python/tcsxtce_parse/generated.py and
 # rust/tcsxtce-parse-python/src/generated.rs are not in git -- `make
 # generate` writes them from the XTCE schema -- so build the package with

@@ -273,9 +273,13 @@ means (<code>digest</code>), which two programs compare to check that
 they were built from the same XTCE.</li>
 </ul>
 <p>C, C++ and Python use it through bridges to this crate, not code of
-their own. Python’s is the <code>tcsxtce-parse</code> distribution: its
-package, <code>tcsxtce_parse</code>, is this crate through an extension
-module, with the same tree, typed callbacks
+their own. For C and C++, <code>libtcsxtce-parse</code>, built by
+<code>rust/tcsxtce-parse-c</code> and declared by
+<code>cpp/include/tcsxtce.h</code>, gives the tree as generated C
+structs, the typed callbacks as a table of function pointers, the digest
+and the run-time codec. Python’s is the <code>tcsxtce-parse</code>
+distribution: its package, <code>tcsxtce_parse</code>, is this crate
+through an extension module, with the same tree, typed callbacks
 (<code>tcsxtce_parse.handler</code>), run-time codec
 (<code>tcsxtce_parse.dynxtce</code>) and digest
 (<code>tcsxtce_parse.digest</code>).</p>

@@ -1,7 +1,11 @@
-# Builds the C/C++ XTCE library (static and shared) and its tests.
-#
-# include/tcs-xtce-generated.hpp and src/generated.cpp are produced from the
-# XTCE schema by the top-level `make generate`.
+# Builds the C and C++ programs that test the two libraries for C and C++,
+# and runs the tests.  Both libraries are built by cargo from Rust and
+# declared by include/tcsxtce.h: libtcsxtce, the packet runtime, from
+# rust/tcsxtce-c, and libtcsxtce-parse, which reads XTCE, computes digests
+# and is the run-time codec, from rust/tcsxtce-parse-c.  The part of
+# tcsxtce.h that declares the XTCE tree, and the Rust of
+# rust/tcsxtce-parse-c that defines it, are made by the top-level `make
+# generate`.
 
 CXX      ?= g++
 CC       ?= gcc
@@ -12,46 +16,14 @@ WARN     := -Wall -Wextra
 BUILD    := build
 SAMPLES  := $(sort $(wildcard ../tests/samples/*.xtce))
 
-LIB_SRCS := src/xml.cpp src/generated.cpp src/c_api.cpp
-LIB_OBJS := $(LIB_SRCS:src/%.cpp=$(BUILD)/%.o)
-HEADERS  := $(wildcard include/*.hpp include/*.h)
-
-# The shared library's ABI version, which its soname carries: a program
-# linked against libtcs-xtce.so.N keeps working with any library of that soname.
-# It is kept in abi-version, and the top-level Makefile reads the same file
-# for the names it installs, so the two cannot disagree. It is not the
-# package's version, and is raised by one only when a change breaks
-# programs already linked against the library: a function of tcs-xtce.h
-# removed, or given other parameters or another meaning, or a C++ type of
-# xtce-*.hpp changed in size or layout. Adding a function does not raise it.
-ABI      := $(shell cat abi-version)
-SONAME   := libtcs-xtce.so.$(ABI)
-
 .PHONY: all
-all: lib $(BUILD)/xtce_roundtrip $(BUILD)/packet_tool $(BUILD)/packet_tool_cxx \
-     $(BUILD)/digest_tool $(BUILD)/digest_tool_cxx $(BUILD)/float_tool \
-     $(BUILD)/float_tool_cxx $(BUILD)/stream_tool $(BUILD)/stream_tool_cxx \
-     $(BUILD)/bnum_tool $(BUILD)/bnum_tool_cxx
+all: libs $(BUILD)/xtce_roundtrip $(BUILD)/packet_tool \
+     $(BUILD)/packet_tool_cxx $(BUILD)/digest_tool $(BUILD)/digest_tool_cxx \
+     $(BUILD)/float_tool $(BUILD)/float_tool_cxx $(BUILD)/stream_tool \
+     $(BUILD)/stream_tool_cxx $(BUILD)/bnum_tool $(BUILD)/bnum_tool_cxx
 
-.PHONY: lib
-lib: $(BUILD)/libtcs-xtce.a $(BUILD)/libtcs-xtce.so
-
-$(BUILD)/%.o: src/%.cpp $(HEADERS) | $(BUILD)
-	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -fPIC -Iinclude -c $< -o $@
-
-$(BUILD)/libtcs-xtce.a: $(LIB_OBJS)
-	$(AR) rcs $@ $^
-
-$(BUILD)/libtcs-xtce.so: $(LIB_OBJS) abi-version
-	$(CXX) -shared -Wl,-soname,$(SONAME) -o $@ $(LIB_OBJS)
-
-$(BUILD)/xtce_roundtrip: tests/xtce_roundtrip.cpp $(BUILD)/libtcs-xtce.a
-	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude $< \
-		$(BUILD)/libtcs-xtce.a -o $@
-
-$(BUILD)/roundtrip_test: tests/roundtrip_test.cpp $(BUILD)/libtcs-xtce.a
-	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude $< \
-		$(BUILD)/libtcs-xtce.a -o $@
+.PHONY: libs
+libs: tcsxtce-lib parse-lib
 
 # libtcsxtce, the packet runtime that tcsxtce.h declares, built by cargo from
 # rust/tcsxtce-c.  Cargo decides what to rebuild, so it is asked every time.
@@ -69,6 +41,59 @@ tcsxtce-lib: | $(BUILD)
 	cp ../rust/target/release/libtcsxtce_c.so $(BUILD)/libtcsxtce.so
 
 $(TCSXTCE_LIB): tcsxtce-lib
+
+# libtcsxtce-parse, which reads XTCE, computes digests and is the run-time
+# codec, built by cargo from rust/tcsxtce-parse-c, as libtcsxtce is.  It
+# carries libtcsxtce's functions too, so a program that uses both links it
+# alone.
+PARSE_LIB   := $(BUILD)/libtcsxtce-parse.a
+# What a program linked with the static library needs besides it.
+PARSE_LIBS  := $(PARSE_LIB) -lm -lpthread -ldl
+
+.PHONY: parse-lib
+parse-lib: | $(BUILD)
+	cd ../rust && $(CARGO) build --release -p tcsxtce-parse-c
+	cp ../rust/target/release/libtcsxtce_parse_c.a $(PARSE_LIB).tmp
+	cmp -s $(PARSE_LIB).tmp $(PARSE_LIB) 2>/dev/null && \
+		rm $(PARSE_LIB).tmp || mv $(PARSE_LIB).tmp $(PARSE_LIB)
+	cp ../rust/target/release/libtcsxtce_parse_c.so \
+		$(BUILD)/libtcsxtce-parse.so
+
+$(PARSE_LIB): parse-lib
+
+# What a program of libtcsxtce-parse's depends on.
+PARSE_DEPS := include/tcsxtce.h $(PARSE_LIB)
+
+# Reads a document into the C tree and writes it again: what
+# tests/cross_check.sh compares with the other languages.
+$(BUILD)/xtce_roundtrip: tests/xtce_roundtrip.cpp $(PARSE_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude $< $(PARSE_LIBS) -o $@
+
+# The C tree from C++: the samples, errors, trees built by hand, and
+# callbacks given as lambdas.
+$(BUILD)/roundtrip_test: tests/roundtrip_test.cpp $(PARSE_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude $< $(PARSE_LIBS) -o $@
+
+# The C tree from C.
+$(BUILD)/c_api_test: tests/c_api_test.c $(PARSE_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude $< $(PARSE_LIBS) -o $@
+
+# The typed callbacks, built both ways.
+$(BUILD)/observe_test: tests/observe_test.c $(PARSE_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude $< $(PARSE_LIBS) -o $@
+
+$(BUILD)/observe_test_cxx: tests/observe_test.c $(PARSE_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -x c++ $< -x none \
+		$(PARSE_LIBS) -o $@
+
+# The run-time codec, from C and from C++, on tests/mission.
+$(BUILD)/dyn_test: tests/dyn_test.c $(PARSE_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Werror -Iinclude $< $(PARSE_LIBS) \
+		-o $@
+
+$(BUILD)/dyn_test_cxx: tests/dyn_test.cpp $(PARSE_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Werror -Iinclude $< \
+		$(PARSE_LIBS) -o $@
 
 # Packet codecs generated by tcs-xtce from tests/mission/demo.xtce.  The
 # generated header and the runtime's tcsxtce.h are plain C that also
@@ -104,14 +129,13 @@ $(BUILD)/packet_test_cxx: tests/packet_test.c $(PKT_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
-# The XTCE digest, from the header tcsxtce-digest.h alone, built both ways.
-$(BUILD)/digest_tool: tests/digest_tool.c include/tcsxtce-digest.h \
-		| $(BUILD)
-	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude $< -o $@
+# The XTCE digest, from libtcsxtce-parse, built both ways.
+$(BUILD)/digest_tool: tests/digest_tool.c $(PARSE_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude $< $(PARSE_LIBS) -o $@
 
-$(BUILD)/digest_tool_cxx: tests/digest_tool.c include/tcsxtce-digest.h \
-		| $(BUILD)
-	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -x c++ $< -o $@
+$(BUILD)/digest_tool_cxx: tests/digest_tool.c $(PARSE_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -x c++ $< -x none \
+		$(PARSE_LIBS) -o $@
 
 # Float conversions, from tcsxtce.h and libtcsxtce, built both ways.
 $(BUILD)/float_tool: tests/float_tool.c include/tcsxtce.h $(TCSXTCE_LIB) \
@@ -133,17 +157,16 @@ $(BUILD)/bnum_tool_cxx: tests/bnum_tool.c include/tcsxtce.h \
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -x c++ $< -x none \
 		$(RT_LIBS) -o $@
 
-# The C test is compiled as C and linked with the C++ runtime.
-$(BUILD)/c_api_test: tests/c_api_test.c $(BUILD)/libtcs-xtce.a
-	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) $(WARN) -Iinclude -c $< \
-		-o $(BUILD)/c_api_test.o
-	$(CXX) $(BUILD)/c_api_test.o $(BUILD)/libtcs-xtce.a -o $@
-
 .PHONY: test
-test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/packet_test \
-      $(BUILD)/packet_test_cxx
+test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
+      $(BUILD)/observe_test_cxx $(BUILD)/dyn_test $(BUILD)/dyn_test_cxx \
+      $(BUILD)/packet_test $(BUILD)/packet_test_cxx
 	$(BUILD)/roundtrip_test $(SAMPLES)
 	$(BUILD)/c_api_test
+	$(BUILD)/observe_test
+	$(BUILD)/observe_test_cxx
+	$(BUILD)/dyn_test ../tests/mission
+	$(BUILD)/dyn_test_cxx ../tests/mission
 	$(BUILD)/packet_test
 	$(BUILD)/packet_test_cxx
 

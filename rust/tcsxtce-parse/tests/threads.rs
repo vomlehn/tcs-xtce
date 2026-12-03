@@ -23,6 +23,7 @@ fn the_public_types_are_send_and_sync() {
     send_sync::<tcsxtce_parse::dynxtce::Scratch>();
     send_sync::<tcsxtce_parse::dynxtce::Monitor>();
     send_sync::<tcsxtce_parse::dynxtce::Deframer<'static>>();
+    send_sync::<tcsxtce_parse::dynxtce::OwnedDeframer>();
     send_sync::<tcsxtce_parse::dynxtce::Algorithm>();
     send_sync::<tcsxtce_parse::dynxtce::Datum>();
     send_sync::<tcsxtce_parse::dynxtce::Type>();
