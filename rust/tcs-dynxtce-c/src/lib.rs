@@ -30,7 +30,7 @@
 #![allow(non_camel_case_types, clippy::missing_safety_doc)]
 
 use std::cell::RefCell;
-use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::ffi::{c_char, c_int, c_void, CStr};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
@@ -167,10 +167,14 @@ pub struct tcs_dynxtce_mission {
 pub struct tcs_dynxtce_store {
     /// The store.
     s: Store,
-    /// Where packing puts its bytes, kept from one packing to the next.
+    /// The number of the mission the store is for.
+    mission: u64,
+    /// Where packing puts its bytes, kept from one packing to the next,
+    /// with room for the mission's largest packet from the start.
     out: Buffer,
-    /// A wide integer's bytes, as `tcs_dynxtce_store_get` gives them.
-    wide: Vec<u8>,
+    /// A wide integer's bytes, as `tcs_dynxtce_store_get` gives them,
+    /// with room for the mission's widest from the start.
+    wide: Box<[u8]>,
 }
 
 /// A packet decoded and not yet committed.
@@ -194,12 +198,63 @@ pub struct tcs_dynxtce_deframer {
     _m: Arc<Mission>,
 }
 
+/// The room for the message of a thread's last failure, its NUL
+/// included.
+const LAST_ROOM: usize = 4096;
+
+/// What ends a message cut short to fit in [`LAST_ROOM`].
+const CUT: &str = "...";
+
 thread_local! {
-    /// The message of the thread's last failure.
-    static LAST: RefCell<CString> = RefCell::new(CString::default());
+    /// The message of the thread's last failure, NUL-terminated, in room
+    /// fixed when the thread starts, so that recording it allocates
+    /// nothing.
+    static LAST: RefCell<[u8; LAST_ROOM]> =
+        const { RefCell::new([0; LAST_ROOM]) };
 }
 
-/// Records why a call failed.
+/// Writes a message into fixed room, as much of it as fits, a whole
+/// character at a time, with each NUL made a space.
+struct Room<'a> {
+    /// The room.
+    buf: &'a mut [u8],
+    /// The bytes written so far.
+    len: usize,
+    /// Whether some of the message didn't fit.
+    cut: bool,
+}
+
+impl std::fmt::Write for Room<'_> {
+    /// Writes part of the message.
+    ///
+    /// # Arguments
+    ///
+    /// * `s` - The part.
+    ///
+    /// # Returns
+    ///
+    /// Ok.
+    ///
+    /// # Errors
+    ///
+    /// `fmt::Error` once the room is full, to stop the writing.
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        for c in s.chars() {
+            let c = if c == '\0' { ' ' } else { c };
+            let n = c.len_utf8();
+            if self.len + n > self.buf.len() {
+                self.cut = true;
+                return Err(std::fmt::Error);
+            }
+            c.encode_utf8(&mut self.buf[self.len..self.len + n]);
+            self.len += n;
+        }
+        Ok(())
+    }
+}
+
+/// Records why a call failed, without allocating: a message longer than
+/// the room for it is cut short, ending in [`CUT`].
 ///
 /// # Arguments
 ///
@@ -209,9 +264,23 @@ thread_local! {
 /// # Returns
 ///
 /// The status, as an `int`.
-fn fail(status: tcs_dynxtce_status, msg: impl ToString) -> c_int {
-    let text = msg.to_string().replace('\0', " ");
-    LAST.with(|l| *l.borrow_mut() = CString::new(text).unwrap_or_default());
+fn fail(status: tcs_dynxtce_status, msg: impl std::fmt::Display) -> c_int {
+    LAST.with(|l| {
+        let mut l = l.borrow_mut();
+        // Room for the message, then CUT and the NUL.
+        let mut r = Room {
+            buf: &mut l[..LAST_ROOM - CUT.len() - 1],
+            len: 0,
+            cut: false,
+        };
+        let _ = std::fmt::Write::write_fmt(&mut r, format_args!("{msg}"));
+        let (mut len, cut) = (r.len, r.cut);
+        if cut {
+            l[len..len + CUT.len()].copy_from_slice(CUT.as_bytes());
+            len += CUT.len();
+        }
+        l[len] = 0;
+    });
     status as c_int
 }
 
@@ -302,10 +371,13 @@ unsafe fn bytes<'a>(p: *const u8, n: usize) -> &'a [u8] {
 ///
 /// # Returns
 ///
-/// The message, valid until the thread's next call; empty if none.
+/// The message, valid until the thread's next call; empty if none. It
+/// is kept in room fixed for each thread, so that a failure allocates
+/// nothing to record it: one of more than 4092 bytes is cut short there,
+/// ending in `...`.
 #[no_mangle]
 pub extern "C" fn tcs_dynxtce_last_error() -> *const c_char {
-    LAST.with(|l| l.borrow().as_ptr())
+    LAST.with(|l| l.borrow().as_ptr() as *const c_char)
 }
 
 // --- missions ----------------------------------------------------------
@@ -1285,7 +1357,7 @@ pub unsafe extern "C" fn tcs_dynxtce_type_label_count(
     h: tcs_dynxtce_type,
 ) -> usize {
     let m = unsafe { &*m };
-    ty(&m.m, h).map_or(0, |t| t.labels().len())
+    ty(&m.m, h).map_or(0, |t| t.model().labels.len())
 }
 
 /// Gives one of an enumeration type's labels and its value.
@@ -1319,7 +1391,10 @@ pub unsafe extern "C" fn tcs_dynxtce_type_label(
 ) -> usize {
     let m = unsafe { &*m };
     let t = ty(&m.m, h);
-    let label = t.as_ref().and_then(|t| t.labels().get(i).copied());
+    let label = t.as_ref().and_then(|t| {
+        let l = t.model().labels.get(i)?;
+        Some((l.label.as_str(), l.value))
+    });
     let Some((label, v)) = label else {
         return unsafe { copy_out("", buf, len) };
     };
@@ -2052,7 +2127,65 @@ pub unsafe extern "C" fn tcs_dynxtce_set_bit_invert(
 
 // --- stores and scratches ----------------------------------------------
 
-/// Makes a store for a mission's slots, none with a value.
+/// Gives the room packing any of a mission's packets needs: the most
+/// bytes any of its concrete containers and meta-commands takes. Every
+/// one has a most: a string or binary value whose document gives it no
+/// maximum size is bounded by the mission's maximum field size.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The bytes.
+fn pack_room(m: &Mission) -> usize {
+    let (id, _) = Mission::space_system_raw(m.top());
+    (0..)
+        .map_while(|i| m.node_from_raw(id, i))
+        .filter_map(|n| m.max_bytes(n))
+        .max()
+        .unwrap_or(0)
+}
+
+/// Gives the room for the bytes of a wide integer, of
+/// `TCS_DYNXTCE_KIND_BIG`, that getting a slot's value or raw value
+/// gives. An integer of more than 64 bits is given so when an `int64_t`
+/// doesn't hold its value: in 16 bytes, an `i128`'s, when an `i128`
+/// holds every value of its type, which it does of a signed one of up
+/// to 128 bits; else in the bytes of a [`tcs_dynxtce::WideInt`].
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The bytes: none if no slot's value or raw value is an integer of
+/// more than 64 bits.
+fn wide_room(m: &Mission) -> usize {
+    let (id, _) = Mission::space_system_raw(m.top());
+    let mut room = 0;
+    for s in (0..).map_while(|i| m.slot_from_raw(id, i)) {
+        let t = m.slot_type(s);
+        let raw = tcs_dynxtce::interp::raw_type(t.model());
+        for v in [t.model(), &raw] {
+            if v.kind != "int" || !v.wide() {
+                continue;
+            }
+            room = room.max(if v.signed() && v.width() <= 128 {
+                16
+            } else {
+                std::mem::size_of::<tcs_dynxtce::WideInt>()
+            });
+        }
+    }
+    room
+}
+
+/// Makes a store for a mission's slots, none with a value, with all the
+/// room packing the mission's packets and getting its values need, so
+/// that neither allocates.
 ///
 /// # Arguments
 ///
@@ -2072,8 +2205,9 @@ pub unsafe extern "C" fn tcs_dynxtce_store_new(
     let m = unsafe { &*m };
     Box::into_raw(Box::new(tcs_dynxtce_store {
         s: m.m.store(),
-        out: Buffer::with_capacity(4096),
-        wide: Vec::new(),
+        mission: Mission::space_system_raw(m.m.top()).0,
+        out: Buffer::with_capacity(pack_room(&m.m)),
+        wide: vec![0; wide_room(&m.m)].into_boxed_slice(),
     }))
 }
 
@@ -2310,7 +2444,8 @@ pub unsafe extern "C" fn tcs_dynxtce_commit(
     })
 }
 
-/// Packs a packet of a concrete node from a store's current values.
+/// Packs a packet of a concrete node from a store's current values,
+/// into the room the store was made with, so that it allocates nothing.
 ///
 /// # Arguments
 ///
@@ -2323,8 +2458,10 @@ pub unsafe extern "C" fn tcs_dynxtce_commit(
 ///
 /// # Returns
 ///
-/// 0, or `TCS_DYNXTCE_STATUS_PACKET`, `TCS_DYNXTCE_STATUS_UNSUPPORTED` or
-/// `TCS_DYNXTCE_STATUS_ARGUMENT`.
+/// 0, or `TCS_DYNXTCE_STATUS_PACKET`, `TCS_DYNXTCE_STATUS_UNSUPPORTED`,
+/// `TCS_DYNXTCE_STATUS_ARGUMENT`, or `TCS_DYNXTCE_STATUS_INTERNAL` if
+/// the packet may take more bytes than the store has room for, which
+/// its mission's largest packet never does.
 ///
 /// # Safety
 ///
@@ -2347,6 +2484,15 @@ pub unsafe extern "C" fn tcs_dynxtce_pack(
         let Some(n) = node(&m.m, n) else {
             return fail(tcs_dynxtce_status::Argument, FOREIGN);
         };
+        // Rather than let the bytes grow: another mission's store is
+        // refused below.
+        let mine = s.mission == Mission::node_raw(n).0;
+        if mine && m.m.max_bytes(n).is_some_and(|b| b > s.out.capacity()) {
+            return fail(
+                tcs_dynxtce_status::Internal,
+                "a packet larger than the store has room for",
+            );
+        }
         match m.m.pack(n, &s.s, &mut s.out) {
             Ok(b) => {
                 unsafe {
@@ -2365,12 +2511,13 @@ pub unsafe extern "C" fn tcs_dynxtce_pack(
 /// # Arguments
 ///
 /// * `d`    - The datum.
-/// * `wide` - Where a wide integer's bytes are kept.
+/// * `wide` - Where a wide integer's bytes are kept, at its start.
 ///
 /// # Returns
 ///
-/// The C datum.
-fn c_datum(d: Datum<'_>, wide: &mut Vec<u8>) -> tcs_dynxtce_datum {
+/// The C datum, or `None` for a wide integer with too little room for
+/// its bytes.
+fn c_datum(d: Datum<'_>, wide: &mut [u8]) -> Option<tcs_dynxtce_datum> {
     let mut c = tcs_dynxtce_datum {
         kind: tcs_dynxtce_kind::Int,
         i: 0,
@@ -2379,22 +2526,20 @@ fn c_datum(d: Datum<'_>, wide: &mut Vec<u8>) -> tcs_dynxtce_datum {
         bytes: std::ptr::null(),
         len: 0,
     };
-    let mut big = |b: &[u8]| {
-        wide.clear();
-        wide.extend_from_slice(b);
+    let mut big = |b: &[u8]| -> Option<()> {
+        let w = wide.get_mut(..b.len())?;
+        w.copy_from_slice(b);
+        c.bytes = w.as_ptr();
+        c.len = w.len();
+        c.kind = tcs_dynxtce_kind::Big;
+        Some(())
     };
     match d {
         Datum::Int(i) => match i64::try_from(i) {
             Ok(i) => c.i = i,
-            Err(_) => {
-                big(&i.to_le_bytes());
-                c.kind = tcs_dynxtce_kind::Big;
-            }
+            Err(_) => big(&i.to_le_bytes())?,
         },
-        Datum::Big(w) => {
-            big(&w.to_le_bytes());
-            c.kind = tcs_dynxtce_kind::Big;
-        }
+        Datum::Big(w) => big(&w.to_le_bytes())?,
         Datum::Float(x) => {
             c.kind = tcs_dynxtce_kind::Float;
             c.f = x;
@@ -2422,11 +2567,7 @@ fn c_datum(d: Datum<'_>, wide: &mut Vec<u8>) -> tcs_dynxtce_datum {
             c.len = b.len();
         }
     }
-    if c.kind == tcs_dynxtce_kind::Big {
-        c.bytes = wide.as_ptr();
-        c.len = wide.len();
-    }
-    c
+    Some(c)
 }
 
 /// Gives a slot's current value, or its raw value.
@@ -2441,7 +2582,7 @@ fn c_datum(d: Datum<'_>, wide: &mut Vec<u8>) -> tcs_dynxtce_datum {
 ///
 /// # Returns
 ///
-/// 1 if it has a value, 0 if not, or `TCS_DYNXTCE_STATUS_ARGUMENT`.
+/// As `tcs_dynxtce_store_get`'s.
 ///
 /// # Safety
 ///
@@ -2462,10 +2603,16 @@ unsafe fn get(
         };
         let d = if raw { s.s.get_raw(h) } else { s.s.get(h) };
         match d {
-            Some(d) => {
-                unsafe { *out = c_datum(d, &mut s.wide) };
-                1
-            }
+            Some(d) => match c_datum(d, &mut s.wide) {
+                Some(c) => {
+                    unsafe { *out = c };
+                    1
+                }
+                None => fail(
+                    tcs_dynxtce_status::Internal,
+                    "a wide integer larger than the store has room for",
+                ),
+            },
             None => 0,
         }
     })
@@ -2483,7 +2630,9 @@ unsafe fn get(
 ///
 /// # Returns
 ///
-/// 1 if it has a value, 0 if not, or `TCS_DYNXTCE_STATUS_ARGUMENT`.
+/// 1 if it has a value, 0 if not, or `TCS_DYNXTCE_STATUS_ARGUMENT`; or
+/// `TCS_DYNXTCE_STATUS_INTERNAL` if it is a wide integer with more bytes
+/// than the store has room for, which none of its mission's has.
 ///
 /// # Safety
 ///
@@ -2510,7 +2659,7 @@ pub unsafe extern "C" fn tcs_dynxtce_store_get(
 ///
 /// # Returns
 ///
-/// 1 if it has a value, 0 if not, or `TCS_DYNXTCE_STATUS_ARGUMENT`.
+/// As `tcs_dynxtce_store_get`'s.
 ///
 /// # Safety
 ///
@@ -3497,7 +3646,10 @@ pub unsafe extern "C" fn tcs_dynxtce_decode(
                         return;
                     };
                     w.copy_from_slice(&x.to_le_bytes());
-                    let mut c = c_datum(Datum::Int(0), &mut Vec::new());
+                    let Some(mut c) = c_datum(Datum::Int(0), &mut []) else {
+                        bad = true;
+                        return;
+                    };
                     c.kind = tcs_dynxtce_kind::Big;
                     c.bytes = w.as_ptr();
                     c.len = 16;
@@ -3507,7 +3659,14 @@ pub unsafe extern "C" fn tcs_dynxtce_decode(
                     bad = true;
                     return;
                 }
-                d => c_datum(d, &mut Vec::new()),
+                // Not a wide integer, so it needs no room.
+                d => match c_datum(d, &mut []) {
+                    Some(c) => c,
+                    None => {
+                        bad = true;
+                        return;
+                    }
+                },
             };
         });
         match r {

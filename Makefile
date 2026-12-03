@@ -255,7 +255,8 @@ c-dynxtce:
 		$(DYN_BUILD)/libtcs-dynxtce.so
 
 # Checks that the header is the one cbindgen makes, then runs the C and
-# C++ tests on the demo mission.
+# C++ tests on the demo mission, and the Rust test that the C interface
+# allocates nothing once a mission's store and scratch are made.
 .PHONY: test-c-dynxtce
 test-c-dynxtce: c-dynxtce
 	mkdir -p $(DYN_BUILD)
@@ -273,6 +274,7 @@ test-c-dynxtce: c-dynxtce
 		$(DYN_C)/tests/cpp_test.cpp $(DYN_BUILD)/libtcs-dynxtce.a \
 		-lpthread -ldl -lm -o $(DYN_BUILD)/cpp_test
 	$(DYN_BUILD)/cpp_test tests/mission
+	cd rust && $(CARGO) test --release -p tcs-dynxtce-c
 
 # The Rust model, which is being ported from the Python compiler a stage at
 # a time, against the Python's, as canonical text, on every mission the

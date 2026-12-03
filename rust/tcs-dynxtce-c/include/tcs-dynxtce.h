@@ -396,7 +396,10 @@ extern "C" {
 /**
  * Gives the message of the thread's last failure.
  *
- * @return  The message, valid until the thread's next call; empty if none.
+ * @return  The message, valid until the thread's next call; empty if none. It
+ *          is kept in room fixed for each thread, so that a failure allocates
+ *          nothing to record it: one of more than 4092 bytes is cut short
+ *          there, ending in `...`.
  */
 const char *tcs_dynxtce_last_error(void);
 
@@ -1149,7 +1152,9 @@ int tcs_dynxtce_set_bit_invert(tcs_dynxtce_mission *m,
                                void (*free)(void*));
 
 /**
- * Makes a store for a mission's slots, none with a value.
+ * Makes a store for a mission's slots, none with a value, with all the
+ * room packing the mission's packets and getting its values need, so
+ * that neither allocates.
  *
  * @param m  The mission.
  * @return   The store, to free with `tcs_dynxtce_store_free`.
@@ -1257,7 +1262,8 @@ int tcs_dynxtce_commit(tcs_dynxtce_store *s,
                        const tcs_dynxtce_scratch *scratch);
 
 /**
- * Packs a packet of a concrete node from a store's current values.
+ * Packs a packet of a concrete node from a store's current values,
+ * into the room the store was made with, so that it allocates nothing.
  *
  * @param m    The mission.
  * @param n    The container or meta-command.
@@ -1266,8 +1272,10 @@ int tcs_dynxtce_commit(tcs_dynxtce_store *s,
  *             again or is freed.
  * @param len  Where how many bytes goes.
  * @return     0, or `TCS_DYNXTCE_STATUS_PACKET`,
- *             `TCS_DYNXTCE_STATUS_UNSUPPORTED` or
- *             `TCS_DYNXTCE_STATUS_ARGUMENT`.
+ *             `TCS_DYNXTCE_STATUS_UNSUPPORTED`, `TCS_DYNXTCE_STATUS_ARGUMENT`,
+ *             or `TCS_DYNXTCE_STATUS_INTERNAL` if the packet may take more
+ *             bytes than the store has room for, which its mission's largest
+ *             packet never does.
  *
  * @par Safety
  * `m` is a mission and `s` one of its stores.
@@ -1286,7 +1294,10 @@ int tcs_dynxtce_pack(const tcs_dynxtce_mission *m,
  * @param h    The slot.
  * @param out  Where the value goes; its bytes are the store's, valid until the
  *             store next changes.
- * @return     1 if it has a value, 0 if not, or `TCS_DYNXTCE_STATUS_ARGUMENT`.
+ * @return     1 if it has a value, 0 if not, or `TCS_DYNXTCE_STATUS_ARGUMENT`;
+ *             or `TCS_DYNXTCE_STATUS_INTERNAL` if it is a wide integer with
+ *             more bytes than the store has room for, which none of its
+ *             mission's has.
  *
  * @par Safety
  * `m` is a mission and `s` one of its stores.
@@ -1304,7 +1315,7 @@ int tcs_dynxtce_store_get(const tcs_dynxtce_mission *m,
  * @param s    The store.
  * @param h    The slot.
  * @param out  Where the value goes.
- * @return     1 if it has a value, 0 if not, or `TCS_DYNXTCE_STATUS_ARGUMENT`.
+ * @return     As `tcs_dynxtce_store_get`'s.
  *
  * @par Safety
  * `m` is a mission and `s` one of its stores.
