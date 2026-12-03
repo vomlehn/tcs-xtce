@@ -322,6 +322,37 @@ each language.</li>
 tcs-xtce manual</a>: the XTCE tcs-xtce supports, and where XTCE is
 undefined, ambiguous or contradictory.</li>
 </ul>
+<h2 id="license">License</h2>
+<p>MIT or Apache-2.0, at your choice: see LICENSE-MIT and
+LICENSE-APACHE.</p>
+<h2 id="deliverables">Deliverables</h2>
+<ul>
+<li><strong>crates.io:</strong>
+<ul>
+<li><code>tcs-dynxtce</code>, a codec that packs and unpacks packets
+from XTCE read at run time (not yet published). Needs:
+<ul>
+<li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
+system; not supplied.</li>
+<li><code>tcs-xtce</code>, <code>tcs-xtce-model</code>,
+<code>num-bigint</code> and <code>num-traits</code>: crates.io; Cargo
+fetches them.</li>
+</ul></li>
+</ul></li>
+<li><strong>PyPI:</strong>
+<ul>
+<li><code>tcs-xtce</code>, a Python library that reads, writes and
+builds XTCE documents, and compiles them into packet code (not yet
+published). Needs:
+<ul>
+<li>Python 3.10 or later: the system; not supplied.</li>
+<li><code>tcsxtce</code> 0.8: PyPI; pip installs it.</li>
+<li>to build from source, a Rust toolchain: <a
+href="https://rustup.rs">rustup</a> or the system; not supplied.</li>
+<li>to build from source, maturin: PyPI; pip fetches it.</li>
+</ul></li>
+</ul></li>
+</ul>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="https://vomlehn.github.io/tcs-xtce/">tcs-xtce</a>: the XTCE
@@ -337,8 +368,5 @@ software that relays commands and telemetry between an operations center
 and a vehicle’s devices; tcs-dynxtce is one of the TCS projects around
 it.</li>
 </ul>
-<h2 id="license">License</h2>
-<p>MIT or Apache-2.0, at your choice: see LICENSE-MIT and
-LICENSE-APACHE.</p>
 </body>
 </html>

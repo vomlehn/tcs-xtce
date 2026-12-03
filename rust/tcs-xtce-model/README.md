@@ -57,6 +57,20 @@ println!("{} packets", mission.nodes.len());
 * [The tcs-xtce design](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce-design.html):
   the model and how XTCE is compiled into it.
 
+## License
+
+MIT or Apache-2.0, at your choice: see LICENSE-MIT and LICENSE-APACHE.
+
+## Deliverables
+
+- **crates.io:**
+  - `tcs-xtce-model`, an XTCE mission resolved into containers, commands and
+    types (not yet published). Needs:
+    - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
+      supplied.
+    - `tcs-xtce`, `num-bigint`, `num-traits` and `regex-syntax`: crates.io;
+      Cargo fetches them.
+
 ## See also
 
 * [tcs-xtce](https://vomlehn.github.io/tcs-xtce/): the XTCE binding this
@@ -66,7 +80,3 @@ println!("{} packets", mission.nodes.len());
 * [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
   relays commands and telemetry between an operations center and a
   vehicle's devices; tcs-xtce-model is one of the TCS projects around it.
-
-## License
-
-MIT or Apache-2.0, at your choice: see LICENSE-MIT and LICENSE-APACHE.

@@ -82,6 +82,51 @@ What the generated code needs:
 * [The repository](https://github.com/vomlehn/tcs-xtce), which also has
   tcs-xtcee, an XTCE editor, and tcsccsds, the CCSDS time codes.
 
+## License
+
+MIT or Apache-2.0, at your option.
+
+## Deliverables
+
+- **crates.io:**
+  - [`tcs-xtce`](https://crates.io/crates/tcs-xtce), a Rust library that
+    reads, writes and builds XTCE documents. Needs:
+    - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
+      supplied.
+    - `tcsxtce`, the same version: crates.io; Cargo fetches it.
+- **rpm:**
+  - `tcs-xtce`, the tools: the `tcs-xtce` compiler, `xtce-digest` and the
+    `tcs-xtcee` editor, `libtcs-xtce` and its headers, the `tcs_xtce` Python
+    package, the documents and examples (not yet published). Needs:
+    - `tcsxtce`, the same version: built with it; installed with it by
+      `make install`.
+    - Python 3.10 or later: the distribution; installed with it.
+    - the editor's display libraries (xkbcommon, X11 or Wayland, EGL,
+      OpenGL, D-Bus): the distribution; installed with it.
+    - curl, for the editor's downloads of OMG's schemas: the distribution;
+      installed with it.
+- **deb:**
+  - `tcs-xtce`, the tools: the `tcs-xtce` compiler, `xtce-digest` and the
+    `tcs-xtcee` editor, `libtcs-xtce` and its headers, the `tcs_xtce` Python
+    package, the documents and examples (not yet published). Needs:
+    - `tcsxtce`, the same version: built with it; installed with it by
+      `make install`.
+    - Python 3.10 or later: the distribution; installed with it.
+    - the editor's display libraries (xkbcommon, X11 or Wayland, EGL,
+      OpenGL, D-Bus): the distribution; installed with it.
+    - curl, for the editor's downloads of OMG's schemas: the distribution;
+      installed with it.
+    - rustfmt and pkgconf: the distribution; suggested, not installed.
+- **PyPI:**
+  - `tcs-xtce`, a Python library that reads, writes and builds XTCE
+    documents, and compiles them into packet code (not yet published).
+    Needs:
+    - Python 3.10 or later: the system; not supplied.
+    - `tcsxtce` 0.8: PyPI; pip installs it.
+    - to build from source, a Rust toolchain: [rustup](https://rustup.rs) or
+      the system; not supplied.
+    - to build from source, maturin: PyPI; pip fetches it.
+
 ## See also
 
 * [tcsxtce](https://pypi.org/project/tcsxtce/): the packet runtime the
@@ -89,7 +134,3 @@ What the generated code needs:
 * [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
   relays commands and telemetry between an operations center and a
   vehicle's devices; tcs-xtce is one of the TCS projects around it.
-
-## License
-
-MIT or Apache-2.0, at your option.

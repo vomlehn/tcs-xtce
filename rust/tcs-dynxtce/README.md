@@ -88,6 +88,29 @@ assert_eq!(store.get(seq), Some(Datum::Int(42)));
   the XTCE tcs-xtce supports, and where XTCE is undefined, ambiguous or
   contradictory.
 
+## License
+
+MIT or Apache-2.0, at your choice: see LICENSE-MIT and LICENSE-APACHE.
+
+## Deliverables
+
+- **crates.io:**
+  - `tcs-dynxtce`, a codec that packs and unpacks packets from XTCE read at
+    run time (not yet published). Needs:
+    - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
+      supplied.
+    - `tcs-xtce`, `tcs-xtce-model`, `num-bigint` and `num-traits`:
+      crates.io; Cargo fetches them.
+- **PyPI:**
+  - `tcs-xtce`, a Python library that reads, writes and builds XTCE
+    documents, and compiles them into packet code (not yet published).
+    Needs:
+    - Python 3.10 or later: the system; not supplied.
+    - `tcsxtce` 0.8: PyPI; pip installs it.
+    - to build from source, a Rust toolchain: [rustup](https://rustup.rs) or
+      the system; not supplied.
+    - to build from source, maturin: PyPI; pip fetches it.
+
 ## See also
 
 * [tcs-xtce](https://vomlehn.github.io/tcs-xtce/): the XTCE binding and
@@ -99,7 +122,3 @@ assert_eq!(store.get(seq), Some(Datum::Int(42)));
 * [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
   relays commands and telemetry between an operations center and a
   vehicle's devices; tcs-dynxtce is one of the TCS projects around it.
-
-## License
-
-MIT or Apache-2.0, at your choice: see LICENSE-MIT and LICENSE-APACHE.

@@ -310,6 +310,72 @@ design</a>.</li>
 which also has tcs-xtcee, an XTCE editor, and tcsccsds, the CCSDS time
 codes.</li>
 </ul>
+<h2 id="license">License</h2>
+<p>MIT or Apache-2.0, at your option.</p>
+<h2 id="deliverables">Deliverables</h2>
+<ul>
+<li><strong>crates.io:</strong>
+<ul>
+<li><a
+href="https://crates.io/crates/tcs-xtce"><code>tcs-xtce</code></a>, a
+Rust library that reads, writes and builds XTCE documents. Needs:
+<ul>
+<li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
+system; not supplied.</li>
+<li><code>tcsxtce</code>, the same version: crates.io; Cargo fetches
+it.</li>
+</ul></li>
+</ul></li>
+<li><strong>rpm:</strong>
+<ul>
+<li><code>tcs-xtce</code>, the tools: the <code>tcs-xtce</code>
+compiler, <code>xtce-digest</code> and the <code>tcs-xtcee</code>
+editor, <code>libtcs-xtce</code> and its headers, the
+<code>tcs_xtce</code> Python package, the documents and examples (not
+yet published). Needs:
+<ul>
+<li><code>tcsxtce</code>, the same version: built with it; installed
+with it by <code>make install</code>.</li>
+<li>Python 3.10 or later: the distribution; installed with it.</li>
+<li>the editor’s display libraries (xkbcommon, X11 or Wayland, EGL,
+OpenGL, D-Bus): the distribution; installed with it.</li>
+<li>curl, for the editor’s downloads of OMG’s schemas: the distribution;
+installed with it.</li>
+</ul></li>
+</ul></li>
+<li><strong>deb:</strong>
+<ul>
+<li><code>tcs-xtce</code>, the tools: the <code>tcs-xtce</code>
+compiler, <code>xtce-digest</code> and the <code>tcs-xtcee</code>
+editor, <code>libtcs-xtce</code> and its headers, the
+<code>tcs_xtce</code> Python package, the documents and examples (not
+yet published). Needs:
+<ul>
+<li><code>tcsxtce</code>, the same version: built with it; installed
+with it by <code>make install</code>.</li>
+<li>Python 3.10 or later: the distribution; installed with it.</li>
+<li>the editor’s display libraries (xkbcommon, X11 or Wayland, EGL,
+OpenGL, D-Bus): the distribution; installed with it.</li>
+<li>curl, for the editor’s downloads of OMG’s schemas: the distribution;
+installed with it.</li>
+<li>rustfmt and pkgconf: the distribution; suggested, not
+installed.</li>
+</ul></li>
+</ul></li>
+<li><strong>PyPI:</strong>
+<ul>
+<li><code>tcs-xtce</code>, a Python library that reads, writes and
+builds XTCE documents, and compiles them into packet code (not yet
+published). Needs:
+<ul>
+<li>Python 3.10 or later: the system; not supplied.</li>
+<li><code>tcsxtce</code> 0.8: PyPI; pip installs it.</li>
+<li>to build from source, a Rust toolchain: <a
+href="https://rustup.rs">rustup</a> or the system; not supplied.</li>
+<li>to build from source, maturin: PyPI; pip fetches it.</li>
+</ul></li>
+</ul></li>
+</ul>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="https://pypi.org/project/tcsxtce/">tcsxtce</a>: the packet
@@ -319,7 +385,5 @@ software that relays commands and telemetry between an operations center
 and a vehicle’s devices; tcs-xtce is one of the TCS projects around
 it.</li>
 </ul>
-<h2 id="license">License</h2>
-<p>MIT or Apache-2.0, at your option.</p>
 </body>
 </html>

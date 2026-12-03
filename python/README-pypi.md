@@ -55,12 +55,39 @@ print(digest_file("mission.xtce"))
 * The same runtime in Rust is the
   [tcsxtce crate](https://crates.io/crates/tcsxtce).
 
+## License
+
+MIT or Apache-2.0, at your option.
+
+## Deliverables
+
+- **crates.io:**
+  - [`tcsxtce`](https://crates.io/crates/tcsxtce), the runtime that packs
+    and unpacks the packets of generated Rust. Needs:
+    - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
+      supplied.
+    - `bnum`: crates.io; Cargo fetches it.
+- **rpm:**
+  - `tcsxtce`, the operational code: the C/C++ packet runtime headers, the
+    `tcsxtce` Python runtime, and tcsccsds's time codes (not yet published).
+    Needs:
+    - Python 3.10 or later, for its Python packages: the distribution;
+      recommended, so installed unless weak dependencies are off.
+    - pkgconf: the distribution; suggested, not installed.
+- **deb:**
+  - `tcsxtce`, the operational code: the C/C++ packet runtime headers, the
+    `tcsxtce` Python runtime, and tcsccsds's time codes (not yet published).
+    Needs:
+    - Python 3.10 or later, for its Python packages: the distribution;
+      recommended, so installed unless recommends are off.
+    - pkgconf: the distribution; suggested, not installed.
+- **PyPI:**
+  - `tcsxtce`, the runtime that packs and unpacks the packets of generated
+    Python (not yet published). Needs:
+    - Python 3.10 or later: the system; not supplied.
+
 ## See also
 
 * [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
   relays commands and telemetry between an operations center and a
   vehicle's devices; tcsxtce is one of the TCS projects around it.
-
-## License
-
-MIT or Apache-2.0, at your option.
