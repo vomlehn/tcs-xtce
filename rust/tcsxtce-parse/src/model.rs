@@ -1191,8 +1191,10 @@ pub struct AlarmDef {
     pub bands: Vec<Band>,
     /// An enumeration's (first value, last value, level) for each label.
     pub labels: Vec<(i64, i64, i64)>,
-    /// A string's patterns and their levels.
-    pub patterns: Vec<(Dfa, i64)>,
+    /// A string's patterns and their levels. Each automaton is shared by
+    /// the copies of the definition, as the Python's are, so that a
+    /// generator writes it once.
+    pub patterns: Vec<(Arc<Dfa>, i64)>,
     /// The level when no label or pattern matches.
     pub default: i64,
     /// The AlarmConditions: each (level, criteria).

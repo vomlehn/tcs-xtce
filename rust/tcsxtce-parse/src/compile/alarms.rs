@@ -545,7 +545,7 @@ impl Compiler<'_> {
         }
         for sa in a.string_list.iter().flat_map(|l| l.string_alarm.iter()) {
             d.patterns.push((
-                compile_pattern(&sa.match_pattern)?,
+                std::sync::Arc::new(compile_pattern(&sa.match_pattern)?),
                 level_of(sa.alarm_level),
             ));
         }
