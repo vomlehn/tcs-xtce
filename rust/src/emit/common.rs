@@ -8,10 +8,11 @@
 use std::sync::Arc;
 
 use num_bigint::BigInt;
+use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
-    CalCase, Calibrator, DynSize, Encoding, Expr, FloatEnc, IntEnc, Item,
-    Local, Mission, Node, Order, Records, Stream, VType,
+    CalCase, Calibrator, DynSize, Encoding, Expr, FloatEnc, IntEnc, Item, Lit,
+    Local, Mission, Node, Num, Order, Records, Stream, VType,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::pyfmt;
@@ -1136,14 +1137,144 @@ pub fn doc_header(lang: Lang, doc: &Doc<'_>, indent: usize) -> Vec<String> {
 /// # Returns
 ///
 /// Its text, such as `5`, `2.5`, `True`, `'on'` or `b'\x01'`.
-pub fn lit_repr(v: &tcsxtce_parse::model::Lit) -> String {
-    use tcsxtce_parse::model::Lit;
+pub fn lit_repr(v: &Lit) -> String {
     match v {
         Lit::Int(i) => i.to_string(),
         Lit::Float(x) => dump::float(*x),
         Lit::Bool(b) => if *b { "True" } else { "False" }.into(),
         Lit::Str(s) => pyfmt::repr(s),
         Lit::Bytes(b) => pyfmt::repr_bytes(b),
+    }
+}
+
+/// Gives how generated code reaches a Local.
+pub type Place<'a> = &'a (dyn Fn(&Shared<Local>) -> String + Sync + 'a);
+
+/// Gives the generated name of an enumeration or aggregate type.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// The name the mission gave it, or nothing if it gave none.
+pub fn ident(vt: &VType) -> &str {
+    vt.ident.get().map_or("", String::as_str)
+}
+
+/// Writes an optional number as Python's `str` does.
+///
+/// # Arguments
+///
+/// * `n` - The number, if any.
+///
+/// # Returns
+///
+/// The number, or `None`.
+pub fn py_opt(n: Option<i64>) -> String {
+    n.map_or_else(|| "None".into(), |n| n.to_string())
+}
+
+/// Writes a number of the model as Python's `str` does.
+///
+/// # Arguments
+///
+/// * `n` - The number.
+///
+/// # Returns
+///
+/// An int in decimal, a float as Python's `repr`.
+pub fn num_str(n: &Num) -> String {
+    match n {
+        Num::Int(i) => i.to_string(),
+        Num::Float(x) => dump::float(*x),
+    }
+}
+
+/// Gives a literal's value as a float.
+///
+/// # Arguments
+///
+/// * `v` - The literal: a number, or a boolean.
+///
+/// # Returns
+///
+/// The float.
+///
+/// # Panics
+///
+/// For a literal that isn't a number.
+pub fn lit_f64(v: &Lit) -> f64 {
+    match v {
+        Lit::Float(x) => *x,
+        Lit::Int(i) => i.to_f64().unwrap_or(f64::INFINITY),
+        Lit::Bool(b) => f64::from(u8::from(*b)),
+        _ => panic!("a number literal, not {v:?}"),
+    }
+}
+
+/// Says whether a literal is true, as Python's truth testing does.
+///
+/// # Arguments
+///
+/// * `v` - The literal.
+///
+/// # Returns
+///
+/// False for false, zero and empty values.
+pub fn lit_truth(v: &Lit) -> bool {
+    match v {
+        Lit::Bool(b) => *b,
+        Lit::Int(i) => !i.is_zero(),
+        Lit::Float(x) => *x != 0.0,
+        Lit::Str(s) => !s.is_empty(),
+        Lit::Bytes(b) => !b.is_empty(),
+    }
+}
+
+/// The parameters of the generated monitor methods, in Rust and Python.
+pub const MONITOR_PARAMS: [(&str, &str); 2] = [
+    (
+        "m",
+        "The state of the alarms that depend on earlier samples, which the \
+         method reads and updates.",
+    ),
+    ("t", "This sample's time, in seconds."),
+];
+
+/// Says whether a type is a string or binary value whose bytes are least
+/// significant bit first.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it is.
+pub fn lsb_bytes(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::String(e) => e.lsb,
+        Encoding::Binary(e) => e.lsb,
+        _ => false,
+    }
+}
+
+/// Names the position of a Mark, as every generator's code does.
+///
+/// # Arguments
+///
+/// * `i` - The Mark, 0 for the packet's start.
+///
+/// # Returns
+///
+/// `0`, or `m` and its number.
+pub fn mark(i: i64) -> String {
+    if i == 0 {
+        "0".into()
+    } else {
+        format!("m{i}")
     }
 }
 
