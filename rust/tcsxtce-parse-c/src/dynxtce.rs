@@ -36,7 +36,7 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{
     AlarmLevel, Algorithm, Datum, Measured, Mission, Monitor, NodeId,
     OwnedDeframer, Resolutions, RunError, Scratch, SetError, SlotId, Slots,
-    SpaceSystemId, Store, Type, ValueSpace,
+    SpaceSystemId, Store, Type, ValueSpace, WideInt,
 };
 
 use crate::text::put;
@@ -183,10 +183,14 @@ pub struct xtce_dyn_mission {
 pub struct xtce_dyn_store {
     /// The store.
     s: Store,
-    /// Where packing puts its bytes, kept from one packing to the next.
+    /// The number of the mission the store is for.
+    mission: u64,
+    /// Where packing puts its bytes, kept from one packing to the next,
+    /// with room for the mission's largest packet from the start.
     out: Buffer,
-    /// A wide integer's bytes, as `xtce_dyn_store_get` gives them.
-    wide: Vec<u8>,
+    /// A wide integer's bytes, as `xtce_dyn_store_get` gives them, with
+    /// room for the mission's widest from the start.
+    wide: Box<[u8]>,
 }
 
 /// A packet decoded and not yet committed.
@@ -224,12 +228,70 @@ pub struct xtce_dyn_values {
     wide: Vec<u8>,
 }
 
-thread_local! {
-    /// The message of the thread's last failure.
-    static LAST: RefCell<String> = const { RefCell::new(String::new()) };
+/// The room for the message of a thread's last failure.
+const LAST_ROOM: usize = 4096;
+
+/// What ends a message cut short to fit in [`LAST_ROOM`].
+const CUT: &str = "...";
+
+/// The message of a thread's last failure, in room fixed when the thread
+/// starts.
+struct Last {
+    /// The message's bytes.
+    buf: [u8; LAST_ROOM],
+    /// How many of them there are.
+    len: usize,
 }
 
-/// Records why a call failed.
+thread_local! {
+    /// The message of the thread's last failure, so that recording it
+    /// allocates nothing.  A `RefCell`, as no other thread uses it.
+    static LAST: RefCell<Last> = const {
+        RefCell::new(Last { buf: [0; LAST_ROOM], len: 0 })
+    };
+}
+
+/// Writes a message into fixed room, as much of it as fits, a whole
+/// character at a time.
+struct Room<'a> {
+    /// The room.
+    buf: &'a mut [u8],
+    /// The bytes written so far.
+    len: usize,
+    /// Whether some of the message didn't fit.
+    cut: bool,
+}
+
+impl std::fmt::Write for Room<'_> {
+    /// Writes part of the message.
+    ///
+    /// # Arguments
+    ///
+    /// * `s` - The part.
+    ///
+    /// # Returns
+    ///
+    /// Ok.
+    ///
+    /// # Errors
+    ///
+    /// `fmt::Error` once the room is full, to stop the writing.
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        for c in s.chars() {
+            let n = c.len_utf8();
+            if self.len + n > self.buf.len() {
+                self.cut = true;
+                return Err(std::fmt::Error);
+            }
+            c.encode_utf8(&mut self.buf[self.len..self.len + n]);
+            self.len += n;
+        }
+        Ok(())
+    }
+}
+
+/// Records why a call failed, without allocating: a message longer than
+/// the room for it is cut short, ending in [`CUT`].
 ///
 /// # Arguments
 ///
@@ -239,9 +301,22 @@ thread_local! {
 /// # Returns
 ///
 /// The status.
-fn fail(status: c_int, msg: impl ToString) -> c_int {
-    let text = msg.to_string();
-    LAST.with(|l| *l.borrow_mut() = text);
+fn fail(status: c_int, msg: impl std::fmt::Display) -> c_int {
+    LAST.with(|l| {
+        let l = &mut *l.borrow_mut();
+        let mut r = Room {
+            buf: &mut l.buf[..LAST_ROOM - CUT.len()],
+            len: 0,
+            cut: false,
+        };
+        let _ = std::fmt::Write::write_fmt(&mut r, format_args!("{msg}"));
+        let (mut len, cut) = (r.len, r.cut);
+        if cut {
+            l.buf[len..len + CUT.len()].copy_from_slice(CUT.as_bytes());
+            len += CUT.len();
+        }
+        l.len = len;
+    });
     status
 }
 
@@ -283,10 +358,15 @@ fn text(p: Option<char_p::Ref<'_>>) -> Option<&str> {
 /// # Returns
 ///
 /// The bytes the message takes, without its NUL; 0 if there has been no
-/// failure.
+/// failure.  It is kept in room fixed for each thread, so that a failure
+/// allocates nothing to record it: one of more than 4093 bytes is cut
+/// short there, ending in `...`.
 #[ffi_export]
 pub fn xtce_dyn_last_error(buf: c_slice::Mut<'_, u8>) -> usize {
-    LAST.with(|l| put(buf, l.borrow().as_bytes()))
+    LAST.with(|l| {
+        let l = l.borrow();
+        put(buf, &l.buf[..l.len])
+    })
 }
 
 // --- missions ----------------------------------------------------------
@@ -1108,7 +1188,7 @@ pub fn xtce_dyn_type_label_count(
     m: &xtce_dyn_mission,
     h: xtce_dyn_type,
 ) -> usize {
-    ty(&m.m, h).map_or(0, |t| t.labels().len())
+    ty(&m.m, h).map_or(0, |t| t.model().labels.len())
 }
 
 /// Writes one label of an enumerated type, and gives its value.
@@ -1134,8 +1214,12 @@ pub fn xtce_dyn_type_label(
     value: Option<&mut i64>,
 ) -> usize {
     let t = ty(&m.m, h);
-    let Some((label, v)) = t.as_ref().and_then(|t| t.labels().get(i).copied())
-    else {
+    // Read in place, rather than collected, so that nothing allocates.
+    let label = t.as_ref().and_then(|t| {
+        let l = t.model().labels.get(i)?;
+        Some((l.label.as_str(), l.value))
+    });
+    let Some((label, v)) = label else {
         return put(buf, b"");
     };
     if let Some(value) = value {
@@ -1822,7 +1906,64 @@ pub fn xtce_dyn_set_bit_invert(
 
 // --- stores and scratches ----------------------------------------------
 
-/// Makes a store of a mission's values, with no value set.
+/// Gives the room packing any of a mission's packets needs: the most
+/// bytes any of its concrete containers and meta-commands takes. Every
+/// one has a most: a string or binary value whose document gives it no
+/// maximum size is bounded by the mission's maximum field size.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The bytes.
+fn pack_room(m: &Mission) -> usize {
+    let (id, _) = Mission::space_system_raw(m.top());
+    (0..)
+        .map_while(|i| m.node_from_raw(id, i))
+        .filter_map(|n| m.max_bytes(n))
+        .max()
+        .unwrap_or(0)
+}
+
+/// Gives the room for the bytes of a wide integer, of
+/// `XTCE_DYN_KIND_BIG`, that getting a slot's value or raw value gives:
+/// 16, an `i128`'s, when an `i128` holds every value of its type, which
+/// it does of a signed one of up to 128 bits; else the bytes of a
+/// [`WideInt`].
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The bytes: none if no slot's value or raw value is an integer of
+/// more than 64 bits.
+fn wide_room(m: &Mission) -> usize {
+    let (id, _) = Mission::space_system_raw(m.top());
+    let mut room = 0;
+    for s in (0..).map_while(|i| m.slot_from_raw(id, i)) {
+        let t = m.slot_type(s);
+        let raw = tcsxtce_parse::dynxtce::interp::raw_type(t.model());
+        for v in [t.model(), &raw] {
+            if v.kind != "int" || !v.wide() {
+                continue;
+            }
+            room = room.max(if v.signed() && v.width() <= 128 {
+                16
+            } else {
+                std::mem::size_of::<WideInt>().max(16)
+            });
+        }
+    }
+    room
+}
+
+/// Makes a store of a mission's values, with no value set, and with all
+/// the room packing the mission's packets and getting its values need,
+/// so that neither allocates.
 ///
 /// # Arguments
 ///
@@ -1835,8 +1976,9 @@ pub fn xtce_dyn_set_bit_invert(
 pub fn xtce_dyn_store_new(m: &xtce_dyn_mission) -> repr_c::Box<xtce_dyn_store> {
     Box::new(xtce_dyn_store {
         s: m.m.store(),
-        out: Buffer::with_capacity(4096),
-        wide: Vec::new(),
+        mission: Mission::space_system_raw(m.m.top()).0,
+        out: Buffer::with_capacity(pack_room(&m.m)),
+        wide: vec![0; wide_room(&m.m)].into_boxed_slice(),
     })
     .into()
 }
@@ -2013,8 +2155,10 @@ pub fn xtce_dyn_commit(
 ///
 /// # Returns
 ///
-/// 0, `XTCE_DYN_STATUS_PACKET`, `XTCE_DYN_STATUS_UNSUPPORTED` or
-/// `XTCE_DYN_STATUS_ARGUMENT`.
+/// 0, `XTCE_DYN_STATUS_PACKET`, `XTCE_DYN_STATUS_UNSUPPORTED`,
+/// `XTCE_DYN_STATUS_ARGUMENT`, or `XTCE_DYN_STATUS_INTERNAL` if the
+/// packet may take more bytes than the store has room for, which its
+/// mission's largest packet never does.
 #[ffi_export]
 pub fn xtce_dyn_pack<'a>(
     m: &xtce_dyn_mission,
@@ -2027,6 +2171,16 @@ pub fn xtce_dyn_pack<'a>(
         return fail(XTCE_DYN_STATUS_ARGUMENT, FOREIGN);
     };
     let s = &mut *s;
+    // Rather than let the bytes grow: another mission's store is refused
+    // by the packing.
+    let mine = s.mission == Mission::node_raw(n).0;
+    if mine && m.m.max_bytes(n).is_some_and(|b| b > s.out.capacity()) {
+        out.write(c_slice::Ref::from(&[][..]));
+        return fail(
+            XTCE_DYN_STATUS_INTERNAL,
+            "a packet larger than the store has room for",
+        );
+    }
     match m.m.pack(n, &s.s, &mut s.out) {
         Ok(b) => {
             out.write(b.into());
@@ -2063,34 +2217,31 @@ fn datum(kind: xtce_dyn_kind) -> xtce_dyn_datum<'static> {
 /// # Arguments
 ///
 /// * `d`    - The value.
-/// * `wide` - Where a wide integer's bytes go.
+/// * `wide` - Where a wide integer's bytes go, at its start; touched only
+///            for such an integer.
 ///
 /// # Returns
 ///
-/// The datum, which borrows from `d` and `wide`.
-fn c_datum<'a>(d: Datum<'a>, wide: &'a mut [u8; 16]) -> xtce_dyn_datum<'a> {
-    let big = |w: &'a mut [u8; 16], b: [u8; 16]| {
-        *w = b;
-        xtce_dyn_datum {
+/// The datum, which borrows from `d` and `wide`, or `None` for a wide
+/// integer with too little room for its bytes.
+fn c_datum<'a>(d: Datum<'a>, wide: &'a mut [u8]) -> Option<xtce_dyn_datum<'a>> {
+    let big = |w: &'a mut [u8], b: &[u8]| {
+        let w = w.get_mut(..b.len())?;
+        w.copy_from_slice(b);
+        Some(xtce_dyn_datum {
             bytes: c_slice::Ref::from(&w[..]),
             ..datum(XTCE_DYN_KIND_BIG)
-        }
+        })
     };
-    match d {
+    Some(match d {
         Datum::Int(i) => match i64::try_from(i) {
             Ok(i) => xtce_dyn_datum {
                 i,
                 ..datum(XTCE_DYN_KIND_INT)
             },
-            Err(_) => big(wide, i.to_le_bytes()),
+            Err(_) => return big(wide, &i.to_le_bytes()),
         },
-        Datum::Big(w) => {
-            let b = w.to_le_bytes();
-            let mut le = [0u8; 16];
-            let n = b.len().min(16);
-            le[..n].copy_from_slice(&b[..n]);
-            big(wide, le)
-        }
+        Datum::Big(w) => return big(wide, &w.to_le_bytes()),
         Datum::Float(f) => xtce_dyn_datum {
             f,
             ..datum(XTCE_DYN_KIND_FLOAT)
@@ -2115,7 +2266,7 @@ fn c_datum<'a>(d: Datum<'a>, wide: &'a mut [u8; 16]) -> xtce_dyn_datum<'a> {
             bytes: c_slice::Ref::from(b),
             ..datum(XTCE_DYN_KIND_BINARY)
         },
-    }
+    })
 }
 
 /// Gives a slot's value.
@@ -2146,24 +2297,19 @@ fn get<'a>(
     let xtce_dyn_store { s, wide, .. } = s;
     let d = if raw { s.get_raw(h) } else { s.get(h) };
     match d {
-        Some(Datum::Big(w)) => {
-            wide.clear();
-            wide.extend_from_slice(&w.to_le_bytes());
-            out.write(xtce_dyn_datum {
-                bytes: c_slice::Ref::from(&wide[..]),
-                ..datum(XTCE_DYN_KIND_BIG)
-            });
-            1
-        }
-        Some(d) => {
-            wide.resize(16, 0);
-            let w: &mut [u8; 16] = match (&mut wide[..16]).try_into() {
-                Ok(w) => w,
-                Err(_) => return fail(XTCE_DYN_STATUS_INTERNAL, "no room"),
-            };
-            out.write(c_datum(d, w));
-            1
-        }
+        Some(d) => match c_datum(d, wide) {
+            Some(c) => {
+                out.write(c);
+                1
+            }
+            None => {
+                out.write(datum(XTCE_DYN_KIND_INT));
+                fail(
+                    XTCE_DYN_STATUS_INTERNAL,
+                    "a wide integer larger than the store has room for",
+                )
+            }
+        },
         None => {
             out.write(datum(XTCE_DYN_KIND_INT));
             0
@@ -3059,7 +3205,10 @@ pub fn xtce_dyn_decode<'a>(
                 (_, _, Datum::Big(_)) | (None, _, _) | (_, None, _) => {
                     bad = true
                 }
-                (Some(o), Some(w), d) => *o = c_datum(d, w),
+                (Some(o), Some(w), d) => match c_datum(d, w) {
+                    Some(c) => *o = c,
+                    None => bad = true,
+                },
             }
         });
         match r {

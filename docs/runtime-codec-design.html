@@ -954,7 +954,20 @@ the <tt class="docutils literal">xtce_dyn_*_datum</tt> functions or given by the
 of a type is encoded and decoded as an array of datums with
 <tt class="docutils literal">xtce_dyn_encode</tt> and <tt class="docutils literal">xtce_dyn_decode</tt>, through an
 <tt class="docutils literal">xtce_dyn_values</tt>, without allocating; an integer wider than 64 bits
-is given as at most 16 bytes there. A function the application
+is given as at most 16 bytes there. Once a mission's stores,
+scratches, monitors, streams and values are made, nothing else
+allocates but, as in Rust, the describing of some failures:
+<tt class="docutils literal">xtce_dyn_store_new</tt> gives a store room for the mission's largest
+packet, the most <tt class="docutils literal">xtce_dyn_max_bytes</tt> gives of any of its containers
+and meta-commands, and for the bytes of its widest integer, so that
+<tt class="docutils literal">xtce_dyn_pack</tt> and <tt class="docutils literal">xtce_dyn_store_get</tt> don't. Every packet has a
+largest size, as a string or binary value whose document gives it no
+maximum is bounded by the mission's maximum field size; were a packet
+to need more room than its store has, packing would fail with
+<tt class="docutils literal">XTCE_DYN_STATUS_INTERNAL</tt> rather than grow it. A thread's last
+failure's message is kept in room fixed for the thread, cut short past
+4093 bytes. <tt class="docutils literal"><span class="pre">rust/tcsxtce-parse-c/tests/no_alloc.rs</span></tt> counts the
+allocations the C functions make. A function the application
 supplies takes a <tt class="docutils literal">void *</tt> context and, optionally, a function that
 frees it; the codec keeps the context as its address, so that the
 mission may still be shared between threads. A CustomStream's

@@ -587,7 +587,20 @@ it:
   of a type is encoded and decoded as an array of datums with
   ``xtce_dyn_encode`` and ``xtce_dyn_decode``, through an
   ``xtce_dyn_values``, without allocating; an integer wider than 64 bits
-  is given as at most 16 bytes there. A function the application
+  is given as at most 16 bytes there. Once a mission's stores,
+  scratches, monitors, streams and values are made, nothing else
+  allocates but, as in Rust, the describing of some failures:
+  ``xtce_dyn_store_new`` gives a store room for the mission's largest
+  packet, the most ``xtce_dyn_max_bytes`` gives of any of its containers
+  and meta-commands, and for the bytes of its widest integer, so that
+  ``xtce_dyn_pack`` and ``xtce_dyn_store_get`` don't. Every packet has a
+  largest size, as a string or binary value whose document gives it no
+  maximum is bounded by the mission's maximum field size; were a packet
+  to need more room than its store has, packing would fail with
+  ``XTCE_DYN_STATUS_INTERNAL`` rather than grow it. A thread's last
+  failure's message is kept in room fixed for the thread, cut short past
+  4093 bytes. ``rust/tcsxtce-parse-c/tests/no_alloc.rs`` counts the
+  allocations the C functions make. A function the application
   supplies takes a ``void *`` context and, optionally, a function that
   frees it; the codec keeps the context as its address, so that the
   mission may still be shared between threads. A CustomStream's

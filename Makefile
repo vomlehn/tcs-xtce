@@ -247,11 +247,18 @@ doc-headers:
 line-width:
 	$(PYTHON) -I tests/line_width.py
 
+# Each crate of the workspace: cargo test in rust/ alone tests only the
+# root crate, the parser.  tcsxtce-parse-c's tests include that the
+# run-time codec's C interface allocates nothing once it is set up.
 .PHONY: test-rust
 test-rust: rust $(SAMPLES)
 	cd rust && $(CARGO) test --release
 	cd rust && $(CARGO) test --release -p tcsxtce
 	cd rust && $(CARGO) test --release -p tcsxtce-parse
+	cd rust && $(CARGO) test --release -p tcsxtce-c
+	cd rust && $(CARGO) test --release -p tcsxtce-parse-c
+	cd rust && $(CARGO) test --release -p tcs-xtce-binding
+	cd rust && $(CARGO) test --release -p tcs-xtce-format
 
 # cpp/include/tcsxtce.h, written by hand but for the part make generate
 # writes, against the declarations safer_ffi makes of what

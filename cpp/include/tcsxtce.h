@@ -12656,7 +12656,10 @@ typedef struct xtce_dyn_datums_mut {
  *
  * @param buf  Where the message goes.
  * @return     The bytes the message takes, without its NUL; 0 if there
- *             has been no failure. */
+ *             has been no failure.  It is kept in room fixed for each
+ *             thread, so that a failure allocates nothing to record it:
+ *             one of more than 4093 bytes is cut short there, ending in
+ *             "...". */
 size_t xtce_dyn_last_error(xtce_bytes_mut buf);
 #define xtce_dyn_last_error(buf, len) \
         xtce_dyn_last_error(XTCE_MUTN_(buf, len))
@@ -13263,7 +13266,9 @@ bool xtce_dyn_emit(xtce_bytes_ref data);
 
 /* --- stores and scratches --- */
 
-/** Makes a store of a mission's values, with no value set.
+/** Makes a store of a mission's values, with no value set, and with all
+ * the room packing the mission's packets and getting its values need, so
+ * that neither allocates.
  *
  * @param m  The mission.
  * @return   The store, to free with xtce_dyn_store_free. */
@@ -13335,8 +13340,10 @@ int xtce_dyn_commit(xtce_dyn_store* s, const xtce_dyn_scratch* scratch);
  * @param s    The store.
  * @param out  Where the packet's bytes go: the store's, valid until it is
  *             next packed with or freed.
- * @return     0, XTCE_DYN_STATUS_PACKET, XTCE_DYN_STATUS_UNSUPPORTED or
- *             XTCE_DYN_STATUS_ARGUMENT. */
+ * @return     0, XTCE_DYN_STATUS_PACKET, XTCE_DYN_STATUS_UNSUPPORTED,
+ *             XTCE_DYN_STATUS_ARGUMENT, or XTCE_DYN_STATUS_INTERNAL if the
+ *             packet may take more bytes than the store has room for,
+ *             which its mission's largest packet never does. */
 int xtce_dyn_pack(const xtce_dyn_mission* m, xtce_dyn_node n,
                   xtce_dyn_store* s, xtce_bytes_ref* out);
 
