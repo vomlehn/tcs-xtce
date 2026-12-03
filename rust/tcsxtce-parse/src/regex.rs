@@ -600,7 +600,14 @@ fn perl(p: &ast::ClassPerl) -> Vec<(u32, u32)> {
 /// Unsupported, if the pattern doesn't parse, uses something not
 /// supported or is too large to compile.
 pub fn compile_pattern(pattern: &str) -> Result<Dfa> {
-    let tree = match ast::parse::Parser::new().parse(pattern) {
+    // A leading (?i) applies to the whole pattern, as Python's re takes
+    // it, even where the pattern is an alternation, whose first branch
+    // regex-syntax would put it in.
+    let (body, mut ignore) = match pattern.strip_prefix("(?i)") {
+        Some(rest) => (rest, true),
+        None => (pattern, false),
+    };
+    let tree = match ast::parse::Parser::new().parse(body) {
         Ok(t) => t,
         Err(e) => {
             return unsupported(format!(
@@ -614,7 +621,6 @@ pub fn compile_pattern(pattern: &str) -> Result<Dfa> {
         Ast::Concat(c) => c.asts.clone(),
         t => vec![t.clone()],
     };
-    let mut ignore = false;
     if let Some(Ast::Flags(f)) = items.first() {
         let only_i = f.flags.items.iter().all(|i| {
             matches!(
