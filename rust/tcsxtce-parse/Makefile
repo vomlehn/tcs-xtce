@@ -6,5 +6,5 @@
 html: index.html
 
 index.html: README.md
-	pandoc --standalone --metadata pagetitle=tcs-dynxtce README.md \
+	pandoc --standalone --metadata pagetitle=tcsxtce-parse README.md \
 		-o index.html

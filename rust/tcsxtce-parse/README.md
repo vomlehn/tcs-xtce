@@ -1,37 +1,51 @@
-# tcs-dynxtce
+# tcsxtce-parse
 
-The tcs-xtce run-time codec: it reads a mission's OMG XTCE documents while
-a program runs, and packs and unpacks their packets with values held
-dynamically. It is for tools that are given their XTCE when they run, such
-as a test or operations script, where generating code beforehand isn't
-possible. The same packets come out as from the codecs tcs-xtce generates:
-both share the compiler's analysis, tcs-xtce-model, and the packet runtime,
-tcsxtce.
+Reads OMG XTCE documents, and what is built on reading them: the
+resolved model of a mission's packets, a run-time codec that packs and
+unpacks those packets with values held dynamically, and the digest of
+what a document means. It is operational code, used while a program
+initializes: reading allocates memory, and nothing here is meant for a
+loop that must not.
 
-> **Warning:** tcs-dynxtce is an alpha release. It is not fully tested, it
-> is not feature complete, and it is subject to rapid change. Until 1.0,
-> any change to its API changes the minor version number. It isn't on
+A vehicle that only packs and unpacks the packets whose definitions
+tcs-xtce generated needs only [tcsxtce](https://crates.io/crates/tcsxtce),
+the packet runtime, and need not carry this crate.
+
+> **Warning:** tcsxtce-parse is an alpha release. It is not fully tested,
+> it is not feature complete, and it is subject to rapid change. Until
+> 1.0, any change to its API changes the minor version number. It isn't on
 > crates.io yet. Feedback is welcome: open an issue at
 > https://github.com/vomlehn/tcs-xtce/issues.
 
 ## What it does
 
-* Reads and resolves a mission from one or more XTCE documents, resolving
-  what XTCE leaves open as `--resolve-open` says.
-* Looks up SpaceSystems, containers, meta-commands, parameters, arguments
-  and types by the paths XTCE documents use.
-* Unpacks a packet into a scratch, committed to a store of current values,
-  and packs one from a store, allocating nothing once they exist.
-* Measures a packet from its first bytes, for reading packets of varying
-  size from a stream.
-* Encodes and decodes lone values of a parameter type.
-* Evaluates alarms, derived values and custom algorithms, and deframes
-  streams.
+* Reads an XTCE 1.3 document in two ways: by typed callbacks, one for each
+  element type (`handler::Handler`, or `handler::Observer` to see each
+  element as it is made), or into a tree of a Rust type for each schema
+  type (`Document`, which `handler::Tree` builds). It writes the tree back
+  as XML too.
+* Resolves a mission's documents into the model of its packets (`compile`,
+  `model`), resolving what XTCE leaves open as `--resolve-open` says, and
+  writes the model as canonical text (`dump`).
+* Packs and unpacks packets at run time (`dynxtce`), for tools that are
+  given their XTCE when they run, where generating code beforehand isn't
+  possible. The same packets come out as from the definitions tcs-xtce
+  generates.
+* Computes the MD5 digest of what a document, or a set of documents,
+  means (`digest`), which two programs compare to check that they were
+  built from the same XTCE.
 
-It has C and C++ interfaces, `tcs-dynxtce-c`, and a Python one,
-`tcs_xtce.dynxtce`, both bridges to this crate.
+C, C++ and Python use it through bridges to this crate, not code of
+their own.
 
 ## Threads
+
+Everything here is `Send` and `Sync`, and the crate has no `unsafe`
+code. A document, a resolved model and a run-time `Mission` are only
+read once they are built, so they can be shared between threads as an
+`Arc` with no lock.
+
+### Sharing the codec between threads
 
 A `Mission`, and every store, scratch, monitor, deframer, handle and type
 made from it, is `Send` and `Sync`. One mission can be shared between
@@ -61,9 +75,53 @@ std::thread::scope(|s| {
 
 ## Using it
 
+Reading a document into a tree:
+
+```rust
+use tcsxtce_parse::Document;
+
+let doc = Document::from_bytes(&std::fs::read("demo.xtce")?)?;
+println!("{}", doc.root.name);
+```
+
+Reading it by callbacks, here only seeing each parameter type:
+
+```rust
+use tcsxtce_parse::handler::{parse, Observer, Observing};
+use tcsxtce_parse::{ParameterType, Result};
+
+struct Names(Vec<String>);
+
+impl Observer for Names {
+    fn parameter_type(&mut self, v: &ParameterType) -> Result<()> {
+        self.0.push(v.name.clone());
+        Ok(())
+    }
+}
+
+let mut h = Observing(Names(Vec::new()));
+parse(&std::fs::read("demo.xtce")?, &mut h)?;
+println!("{} parameters", h.0 .0.len());
+```
+
+Resolving a mission's model:
+
+```rust
+use tcsxtce_parse::compile::Compiler;
+use tcsxtce_parse::{Document, SpaceSystemType};
+
+let mut doc = Document::new(SpaceSystemType::default());
+doc.read_from(std::fs::File::open("demo.xtce")?)?;
+let mut c = Compiler::new(vec![&doc.root], false, None)?;
+let mission = c.compile()?;
+println!("{} packets", mission.nodes.len());
+```
+
+Unpacking a packet with the run-time codec:
+
 ```rust
 use std::fs::File;
-use tcs_dynxtce::{Datum, Mission};
+use tcsxtce_parse::dynxtce::{Datum, Mission};
 
 let m = Mission::read_from([File::open("demo.xtce")?])?;
 let root = m.container(m.top(), "/Demo/CCSDSPacket")?;
@@ -80,6 +138,12 @@ let seq = m.parameter(m.top(), "/Demo/SeqCount")?;
 assert_eq!(store.get(seq), Some(Datum::Int(42)));
 ```
 
+Computing a digest:
+
+```rust
+println!("{}", tcsxtce_parse::digest::digest_file("demo.xtce")?);
+```
+
 ## Documentation
 
 * [The run-time codec's design](https://vomlehn.github.io/tcs-xtce/docs/runtime-codec-design.html):
@@ -87,18 +151,19 @@ assert_eq!(store.get(seq), Some(Datum::Int(42)));
 * [The tcs-xtce manual](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html):
   the XTCE tcs-xtce supports, and where XTCE is undefined, ambiguous or
   contradictory.
+* [The migration to Rust](https://vomlehn.github.io/tcs-xtce/docs/rust-migration-design.html):
+  how the parser was ported, and how each stage is checked.
 
 ## See also
 
-* [tcs-xtce](https://vomlehn.github.io/tcs-xtce/): the XTCE binding and
-  compiler, whose XML binding this crate reads documents with.
-* [tcs-xtce-model](https://vomlehn.github.io/tcs-xtce/rust/tcs-xtce-model/index.html):
-  the compiler's analysis, which resolves the documents.
-* [tcsxtce](https://crates.io/crates/tcsxtce): the packet runtime it packs
-  and unpacks with.
+* [tcs-xtce](https://vomlehn.github.io/tcs-xtce/): the parser that
+  generates Rust, C/C++ and Python definitions of a mission's packets from
+  its XTCE, with this crate.
+* [tcsxtce](https://crates.io/crates/tcsxtce): the packet runtime those
+  definitions, and this crate's codec, pack and unpack with.
 * [TCSpecial](https://vomlehn.github.io/tcspecial/): flight software that
   relays commands and telemetry between an operations center and a
-  vehicle's devices; tcs-dynxtce is one of the TCS projects around it.
+  vehicle's devices; tcsxtce-parse is one of the TCS projects around it.
 
 ## License
 
