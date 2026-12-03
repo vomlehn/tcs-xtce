@@ -1,5 +1,5 @@
-//! Lays out Python statements in the compact aligned style: a port of the
-//! Python `tcs_xtce.binding.pyalign`, giving the same bytes.
+//! Lays out Python statements in the compact aligned style, as the
+//! Python binding generator's `pyalign`, which this replaced, did.
 //!
 //! Continuation lines line up under the bracket they continue, items are
 //! packed, and closers stay at the end of the last line. A bracket whose

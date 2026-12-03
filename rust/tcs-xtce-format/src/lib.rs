@@ -1,7 +1,7 @@
 //! Lays out the C, Python and Rust that the tcs-xtce parser and the
-//! binding generator write, as the project's style asks: a port of the
-//! Python `tcs_xtce.binding.wrap`, `tcs_xtce.binding.pyalign`, the
-//! binding's `rustfmt` and Python's `textwrap.wrap`, giving the same bytes.
+//! binding generator write, as the project's style asks. It was ported
+//! from the Python binding generator's `wrap`, `pyalign` and `rustfmt`,
+//! and Python's `textwrap.wrap`, giving the same bytes.
 //!
 //! - [`wrap`] wraps generated code to the line width.
 //! - [`rustfmt`] runs the `rustfmt` program over generated Rust, then

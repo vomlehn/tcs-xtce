@@ -7,9 +7,9 @@
 # tcsxtce, is operational code and a distribution of its own, in
 # python/pyproject.toml, which this one depends on.
 #
-# In python/: tcs_xtce, with the XML binding at its top and the XML
-# binding's generator in tcs_xtce.binding. This file is at the
-# repository's root so that the package can carry the license files.
+# In python/: tcs_xtce, the XML binding, which rust/tcs-xtce-binding
+# generates. This file is at the repository's root so that the package
+# can carry the license files.
 # README-pypi.md is its page on PyPI, with every link absolute; README.md
 # is the repository's. python/tcs_xtce/generated.py and
 # rust/tcs-xtce-python/src/generated.rs are not in git -- `make generate`
@@ -66,8 +66,7 @@ Documentation = "https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html"
 "Rust crate" = "https://crates.io/crates/tcs-xtce"
 
 [tool.maturin]
-# The package tcs_xtce in python/, with its subpackage tcs_xtce.binding,
-# the XML binding's generator.
+# The package tcs_xtce in python/.
 python-source = "python"
 module-name = "tcs_xtce._native"
 manifest-path = "rust/tcs-xtce-python/Cargo.toml"
