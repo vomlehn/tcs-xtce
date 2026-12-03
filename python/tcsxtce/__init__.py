@@ -6,16 +6,13 @@ Generated code packs and unpacks its packets through :mod:`tcsxtce.packet`,
 in the managed, preallocated buffers of :class:`ManagedBuffer`, as Rust's
 does with the ``tcsxtce`` crate and C's and C++'s with ``tcsxtce.h``.
 
-Two programs that exchange packets check that they were built from the same
-XTCE by comparing the digest of it, :mod:`tcsxtce.digest`, which reads only
-as much XML as that takes, and computes the same digest in every language.
-
-This package is only what generated code and that check run on. The packet
-runtime is the ``tcsxtce`` crate's, through the extension module
+This package is only what generated code runs on. The packet runtime is
+the ``tcsxtce`` crate's, through the extension module
 :mod:`tcsxtce._native`, so that Python packs and unpacks packets as Rust,
-C and C++ do; the digest is Python's own. Reading and writing XTCE
-documents in full, and the compiler, are tcs-xtce's, which are software
-tools: see :mod:`tcs_xtce`.
+C and C++ do. Reading and writing XTCE documents, and the digest two
+programs that exchange packets compare to check that they were built from
+the same XTCE, are the ``tcsxtce-parse`` crate's: see
+:mod:`tcsxtce_parse`.
 """
 
 from ._buffer import DEFAULT_CAPACITY, ManagedBuffer

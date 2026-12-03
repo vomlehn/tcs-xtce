@@ -1,15 +1,19 @@
-"""Tests of the Python runtime's digest, tcsxtce.digest; the xtce-digest
-command is Rust, and rust/tests/xtce_digest.rs tests it."""
+"""Tests of the digest, tcsxtce_parse.digest, the Rust digest through the
+extension module; the xtce-digest command is Rust, and
+rust/tests/xtce_digest.rs tests it."""
 
+import doctest
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
 
-import hashlib
-
+import tcsxtce_parse.digest
 from tcsxtce import XtceError
-from tcsxtce.digest import (digest, digest_file, digest_files, digest_set,
-                            digest_string, encoding)
+from tcsxtce_parse.digest import (UNORDERED, checked_digest, digest,
+                                  digest_bytes, digest_file, digest_file_bytes,
+                                  digest_files, digest_files_bytes, digest_set,
+                                  digest_set_bytes, digest_string, encoding)
 
 NS = "http://www.omg.org/spec/XTCE/20250214"
 
@@ -144,6 +148,78 @@ class SetTests(unittest.TestCase):
             digest_set([doc(), "<other/>"])
         with self.assertRaises(OSError):
             digest_files(["/nonexistent/x.xtce"])
+
+
+class BridgeTests(unittest.TestCase):
+    """What the Python bridge to the Rust digest takes and gives."""
+
+    def test_bytes_and_hex_agree(self):
+        text = doc()
+        self.assertEqual(digest_bytes(text).hex(), digest(text))
+        self.assertEqual(len(digest_bytes(text)), 16)
+        self.assertEqual(digest_bytes(text),
+                         hashlib.md5(encoding(text)).digest())
+        self.assertEqual(digest_set_bytes([text]).hex(), digest_set([text]))
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "sat.xtce"
+            p.write_text(text)
+            self.assertEqual(digest_file_bytes(p).hex(), digest(text))
+            self.assertEqual(digest_files_bytes([p]).hex(), digest(text))
+
+    def test_documents_may_be_any_bytes_like(self):
+        text = doc()
+        for data in (text, text.encode(), bytearray(text.encode()),
+                     memoryview(text.encode())):
+            with self.subTest(kind=type(data).__name__):
+                self.assertEqual(digest(data), md5(text))
+                self.assertEqual(digest_set([data]), md5(text))
+        with self.assertRaises(TypeError):
+            digest(12)
+
+    def test_any_iterable_of_documents_or_paths(self):
+        a, b = doc(), doc(root=f'xmlns="{NS}" name="Other"')
+        self.assertEqual(digest_set(d for d in (a, b)), digest_set([a, b]))
+        with tempfile.TemporaryDirectory() as d:
+            pa, pb = Path(d) / "a.xtce", Path(d) / "b.xtce"
+            pa.write_text(a)
+            pb.write_text(b)
+            self.assertEqual(digest_files(p for p in (pa, pb)),
+                             digest_set([a, b]))
+
+    def test_checked_digest_checks_the_document(self):
+        self.assertEqual(checked_digest(doc()), md5(doc()))
+        # Well-formed, so it has a digest, but no SpaceSystem may hold
+        # this element.
+        bad = f'<SpaceSystem xmlns="{NS}" name="S"><Nonsense/></SpaceSystem>'
+        self.assertTrue(digest(bad))
+        with self.assertRaises(XtceError):
+            checked_digest(bad)
+
+    def test_unordered_is_the_rust_list(self):
+        self.assertIsInstance(UNORDERED, frozenset)
+        self.assertIn("ParameterSet", UNORDERED)
+        self.assertNotIn("EntryList", UNORDERED)
+
+    def test_errors_carry_their_line(self):
+        with self.assertRaises(XtceError) as e:
+            digest(f'<SpaceSystem xmlns="{NS}" name="S">\n<a></b>')
+        self.assertEqual(e.exception.line, 2)
+
+
+def load_tests(loader: unittest.TestLoader, tests: unittest.TestSuite,
+               ignore: object) -> unittest.TestSuite:
+    """Adds the module's doctests to its tests.
+
+    Args:
+        loader: The loader, unused.
+        tests:  The module's tests.
+        ignore: The pattern, unused.
+
+    Returns:
+        The tests, with the doctests.
+    """
+    tests.addTests(doctest.DocTestSuite(tcsxtce_parse.digest))
+    return tests
 
 
 if __name__ == "__main__":

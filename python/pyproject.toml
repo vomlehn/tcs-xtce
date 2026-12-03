@@ -1,15 +1,15 @@
-# tcsxtce, the packet runtime that generated Python code imports, and the
-# digest programs check each other with: operational code, a distribution
-# of its own, so that a mission's programs need only it and not the
-# compiler. Built by `make python-dist` with tcs-xtce's; the root
-# pyproject.toml, tcs-xtce's, depends on this one. tcs_xtce beside it here
-# is the root distribution's, not this one's.
+# tcsxtce, the packet runtime that generated Python code imports:
+# operational code, a distribution of its own, so that a mission's programs
+# need only it and not the compiler. Built by `make python-dist` with
+# tcsxtce-parse's; the root pyproject.toml, tcsxtce-parse's, depends on
+# this one. tcsxtce_parse beside it here is the root distribution's, not
+# this one's, and has the digest programs check each other with.
 #
 # The packet runtime is the tcsxtce crate's: maturin builds the extension
 # module tcsxtce._native from rust/tcsxtce-python, with PyO3's stable ABI
 # from Python 3.10, so each wheel is for one platform and every Python
 # from 3.10 on, and building the sdist needs a Rust toolchain. The modules
-# of tcsxtce are thin layers over it, and the digest is Python's own.
+# of tcsxtce are thin layers over it.
 #
 # LICENSE-APACHE and LICENSE-MIT here are links to the repository's, which
 # the sdist and the wheel hold as files. README-pypi.md is this
@@ -26,7 +26,7 @@ name = "tcsxtce"
 version = "0.8.0"
 description = """\
     The packet runtime that the code tcs-xtce generates from XTCE runs on, \
-    aboard and in the mission operations center, and the XTCE digest\
+    aboard and in the mission operations center\
 """
 readme = "README-pypi.md"
 requires-python = ">=3.10"
@@ -56,8 +56,8 @@ Documentation = "https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html"
 "Rust crate" = "https://crates.io/crates/tcsxtce"
 
 [tool.maturin]
-# The package tcsxtce, here in python/; tcs_xtce beside it is not this
-# distribution's.
+# The package tcsxtce, here in python/; tcsxtce_parse beside it is not
+# this distribution's.
 python-source = "."
 module-name = "tcsxtce._native"
 manifest-path = "../rust/tcsxtce-python/Cargo.toml"

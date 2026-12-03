@@ -21,8 +21,8 @@ import sys
 from typing import NamedTuple, Optional
 
 from tcsxtce import XtceError
-from tcsxtce.digest import digest_file_bytes
 from tcsxtce.packet import Codec, PacketError
+from tcsxtce_parse.digest import digest_file_bytes
 
 from housekeeping import Status
 

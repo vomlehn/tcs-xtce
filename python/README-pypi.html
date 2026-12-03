@@ -245,12 +245,13 @@ aboard and in the mission operations center. It is the Rust crate <a
 href="https://crates.io/crates/tcsxtce">tcsxtce</a>, through an
 extension module, so that Python packs and unpacks packets exactly as
 Rust, C and C++ do.</p>
-<p>It also computes the XTCE digest: an MD5 digest of what an XTCE
-document means, unchanged by comments, whitespace, attribute order and
-the order of unordered collections. Two programs that exchange packets
-compare digests to check that they were built from the same definitions,
-rather than describing the data in every message. The Rust crate and the
-C and C++ headers compute the same digest.</p>
+<p>Two programs that exchange packets compare the XTCE digest, an MD5
+digest of what an XTCE document means, to check that they were built
+from the same definitions, rather than describing the data in every
+message. The generated code carries its document’s digest; computing the
+digest of a document is <a
+href="https://pypi.org/project/tcsxtce-parse/">tcsxtce-parse</a>’s,
+which reads XTCE.</p>
 <blockquote>
 <p><strong>Warning:</strong> tcsxtce is an alpha release. It is not
 fully tested, it is not feature complete, and it is subject to rapid
@@ -262,10 +263,10 @@ https://github.com/vomlehn/tcs-xtce/issues.</p>
 <p>It needs Python 3.10 or later. Its wheels serve every Python from
 3.10 on; where there is no wheel for the platform, pip builds it from
 source, which needs a Rust toolchain. A program that only runs generated
-code needs this alone; <code>pip install tcs-xtce</code> installs the
-XML binding, which depends on it. The parser, the <code>tcs-xtce</code>
-command, is not on PyPI: it comes from the Rust crate
-(<code>cargo install tcs-xtce</code>) or the repository’s
+code needs this alone; <code>pip install tcsxtce-parse</code> installs
+the library that reads XTCE, which depends on it. The parser, the
+<code>tcs-xtce</code> command, is not on PyPI: it comes from the Rust
+crate (<code>cargo install tcs-xtce</code>) or the repository’s
 <code>.deb</code> and RPM packages.</p>
 <h2 id="using-it">Using it</h2>
 <p>Generated code imports it itself: a packet class’s
@@ -275,11 +276,6 @@ command, is not on PyPI: it comes from the Rust crate
 class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> mission  <span class="co"># written by: tcs-xtce mission.xtce mission.py --lang python</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>packet <span class="op">=</span> mission.CCSDSPacketKind.decode(data)</span></code></pre></div>
-<p>The digest:</p>
-<div class="sourceCode" id="cb3"><pre
-class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tcsxtce.digest <span class="im">import</span> digest_file</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(digest_file(<span class="st">&quot;mission.xtce&quot;</span>))</span></code></pre></div>
 <h2 id="documentation">Documentation</h2>
 <ul>
 <li><a href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html">The

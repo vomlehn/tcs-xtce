@@ -6,8 +6,9 @@ version = "0.8.0"
 edition = "2021"
 description = """\
     The Python interface to the tcsxtce-parse crate: the extension module \
-    tcsxtce_parse._native, which reads and writes XTCE and runs the \
-    run-time codec, for the tcsxtce-parse Python distribution\
+    tcsxtce_parse._native, which reads and writes XTCE, runs the run-time \
+    codec and computes the digest, for the tcsxtce-parse Python \
+    distribution\
 """
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/vomlehn/tcs-xtce"

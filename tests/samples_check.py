@@ -48,7 +48,7 @@ EXTERNAL = TOP / "tests" / "external"
 sys.path[:0] = [str(TOP / "python")]
 
 import tcsxtce_parse  # noqa: E402
-from tcsxtce.digest import digest_file, digest_files  # noqa: E402
+from tcsxtce_parse.digest import digest_file, digest_files  # noqa: E402
 
 XSD = TOP / "references" / "SpaceSystem.xsd"
 CATALOG = TOP / "references" / "catalog.xml"

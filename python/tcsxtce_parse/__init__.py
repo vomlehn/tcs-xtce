@@ -12,8 +12,10 @@ from and written to, which are preallocated and reused for as long as
 the document lives.
 
 :mod:`tcsxtce_parse.dynxtce` is the run-time codec, which packs and
-unpacks a mission's packets with no code generated for them.  The packet
-runtime that generated code runs on is :mod:`tcsxtce`; the parser
+unpacks a mission's packets with no code generated for them, and
+:mod:`tcsxtce_parse.digest` the digest of what a document means, which two
+programs compare to check that they were built from the same XTCE.  The
+packet runtime that generated code runs on is :mod:`tcsxtce`; the parser
 that generates the code is the ``tcs-xtce`` command, which is Rust.
 
 The XML binding is loaded the first time one of its names is used, so that
@@ -35,9 +37,9 @@ _OWN = ["DEFAULT_CAPACITY", "Document", "ManagedBuffer", "XtceError",
         "from_xml", "to_xml"]
 
 # The package's modules and subpackages, which an import loads rather than
-# the XML binding: `from tcsxtce_parse import dynxtce` asks for one of
-# these by name before importing it.
-_MODULES = {"_native", "document", "dynxtce", "generated"}
+# the XML binding: `from tcsxtce_parse import digest` asks for one of these
+# by name before importing it.
+_MODULES = {"_native", "digest", "document", "dynxtce", "generated"}
 
 
 def __getattr__(name: str):

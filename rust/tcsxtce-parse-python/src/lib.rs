@@ -5,7 +5,8 @@
 //! binding parses and checks the XML and writes it; the conversions in
 //! `generated` turn what it reads into objects of the Python binding's
 //! classes, `tcsxtce_parse.generated`, and those objects back into Rust
-//! values to write; `dynxtce` is the run-time codec.
+//! values to write; `dynxtce` is the run-time codec, and `digest` the
+//! digest of what a document means.
 
 // Shared between threads by ownership alone, with no unsafe code of its
 // own: PyO3's macros compile under this.
@@ -14,9 +15,10 @@
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
-use pyo3::types::{PyBytes, PyList};
+use pyo3::types::{PyBytes, PyList, PyMemoryView, PyString};
 use pyo3::IntoPyObjectExt;
 
+mod digest;
 mod dynxtce;
 mod generated;
 
@@ -124,6 +126,58 @@ impl<T: FromPy> FromPy for Box<T> {
     }
 }
 
+/// A document as Python gives it, held as its bytes.
+pub(crate) enum Doc<'py> {
+    /// A `bytes` object, read where it is.
+    Bytes(Bound<'py, PyBytes>),
+    /// A `str`, as UTF-8.
+    Str(Bound<'py, PyString>),
+}
+
+impl Doc<'_> {
+    /// Gives the document's bytes.
+    ///
+    /// # Returns
+    ///
+    /// The bytes: a `str`'s as UTF-8.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a `str` holds a lone surrogate, which UTF-8 can't encode.
+    pub(crate) fn bytes(&self) -> PyResult<&[u8]> {
+        match self {
+            Doc::Bytes(b) => Ok(b.as_bytes()),
+            Doc::Str(s) => Ok(s.to_str()?.as_bytes()),
+        }
+    }
+}
+
+/// Takes a document as Python gives it.
+///
+/// # Arguments
+///
+/// * `o` - The document: a `str`, `bytes` or any other object with the
+///         buffer protocol, which is copied.
+///
+/// # Returns
+///
+/// The document.
+///
+/// # Errors
+///
+/// `TypeError`, if it is neither text nor bytes-like.
+pub(crate) fn doc<'py>(o: &Bound<'py, PyAny>) -> PyResult<Doc<'py>> {
+    if let Ok(s) = o.cast::<PyString>() {
+        return Ok(Doc::Str(s.clone()));
+    }
+    if let Ok(b) = o.cast::<PyBytes>() {
+        return Ok(Doc::Bytes(b.clone()));
+    }
+    let view = PyMemoryView::from(o)?;
+    let b = o.py().get_type::<PyBytes>().call1((view,))?;
+    Ok(Doc::Bytes(b.cast_into::<PyBytes>()?))
+}
+
 /// Gives a class of the Python binding, finding it the first time.
 ///
 /// # Arguments
@@ -145,7 +199,10 @@ pub(crate) fn class<'py>(
     name: &str,
 ) -> PyResult<Bound<'py, PyAny>> {
     let c = cell.get_or_try_init(py, || -> PyResult<Py<PyAny>> {
-        Ok(py.import("tcsxtce_parse.generated")?.getattr(name)?.unbind())
+        Ok(py
+            .import("tcsxtce_parse.generated")?
+            .getattr(name)?
+            .unbind())
     })?;
     Ok(c.bind(py).clone())
 }
@@ -276,5 +333,6 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(from_xml, m)?)?;
     m.add_function(wrap_pyfunction!(to_xml, m)?)?;
     m.add_submodule(&dynxtce::module(m.py())?)?;
+    m.add_submodule(&digest::module(m.py())?)?;
     Ok(())
 }

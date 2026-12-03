@@ -85,8 +85,9 @@ CPP_GEN  := cpp/include/tcs-xtce-generated.hpp cpp/src/generated.cpp
 PY_GEN   := python/tcsxtce_parse/generated.py
 # The Rust that converts the XML binding between Rust and Python, for the
 # extension module tcsxtce_parse._native: the tcsxtce-parse crate for
-# Python, which reads and writes XTCE and runs the run-time codec; make
-# builds the module in place, where tcsxtce_parse finds it.
+# Python, which reads and writes XTCE, runs the run-time codec and
+# computes the digest; make builds the module in place, where
+# tcsxtce_parse finds it.
 PYO3_GEN := rust/tcsxtce-parse-python/src/generated.rs
 NATIVE   := python/tcsxtce_parse/_native.abi3.so
 NATIVE_LIB := lib_native.$(if $(filter Darwin,$(shell uname -s)),dylib,so)
@@ -463,7 +464,7 @@ stream-check: rust cpp python
 		cpp/build/stream_tool cpp/build/stream_tool_cxx
 
 .PHONY: digest-check
-digest-check: rust cpp $(RT_NATIVE)
+digest-check: rust cpp $(RT_NATIVE) $(NATIVE)
 	sh tests/digest_check.sh rust/target/release/examples/digest_tool \
 		cpp/build/digest_tool cpp/build/digest_tool_cxx
 

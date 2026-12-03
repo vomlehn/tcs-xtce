@@ -1,5 +1,5 @@
-"""The error the digest, and tcs-xtce's XML binding, raise for XTCE they
-cannot read or write.
+"""The error tcsxtce_parse raises, reading, writing or digesting XTCE, for
+XTCE it cannot read or write.
 """
 
 from __future__ import annotations

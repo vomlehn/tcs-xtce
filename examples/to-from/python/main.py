@@ -17,8 +17,8 @@ script in the directory above connects a writer to a reader.
 import sys
 
 from tcsxtce import XtceError
-from tcsxtce.digest import digest_file_bytes
 from tcsxtce.packet import Codec, PacketError
+from tcsxtce_parse.digest import digest_file_bytes
 
 from to_from import Word
 

@@ -3,9 +3,9 @@
  * Two programs that exchange packets were built from the same packet
  * definitions if their XTCE documents have the same digest, so each can send
  * the other its digest and compare, rather than describing the data in every
- * message.  The Python (tcsxtce.digest) and Rust (tcsxtce::digest) runtimes
- * compute the same digest; the Python module describes exactly what it
- * covers.  In short, it leaves out comments and processing instructions,
+ * message.  The Rust (tcsxtce_parse::digest) and Python (tcsxtce_parse.digest)
+ * libraries compute the same digest; the Rust module describes exactly what
+ * it covers.  In short, it leaves out comments and processing instructions,
  * whitespace between elements and around text, the order of attributes,
  * namespace prefixes, and the order of the children of elements that hold
  * unordered collections (xtce_digest_unordered).

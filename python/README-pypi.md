@@ -10,12 +10,13 @@ center. It is the Rust crate
 module, so that Python packs and unpacks packets exactly as Rust, C and
 C++ do.
 
-It also computes the XTCE digest: an MD5 digest of what an XTCE document
-means, unchanged by comments, whitespace, attribute order and the order of
-unordered collections. Two programs that exchange packets compare digests
-to check that they were built from the same definitions, rather than
-describing the data in every message. The Rust crate and the C and C++
-headers compute the same digest.
+Two programs that exchange packets compare the XTCE digest, an MD5
+digest of what an XTCE document means, to check that they were built from
+the same definitions, rather than describing the data in every message.
+The generated code carries its document's digest; computing the digest of
+a document is
+[tcsxtce-parse](https://pypi.org/project/tcsxtce-parse/)'s, which reads
+XTCE.
 
 > **Warning:** tcsxtce is an alpha release. It is not fully tested, it is
 > not feature complete, and it is subject to rapid change. Feedback is
@@ -30,8 +31,8 @@ pip install tcsxtce
 It needs Python 3.10 or later. Its wheels serve every Python from 3.10
 on; where there is no wheel for the platform, pip builds it from source,
 which needs a Rust toolchain. A program that only runs generated code
-needs this alone; `pip install tcs-xtce` installs the XML binding,
-which depends on it. The parser, the `tcs-xtce` command, is not on PyPI:
+needs this alone; `pip install tcsxtce-parse` installs the library that
+reads XTCE, which depends on it. The parser, the `tcs-xtce` command, is not on PyPI:
 it comes from the Rust crate (`cargo install tcs-xtce`) or the
 repository's `.deb` and RPM packages.
 
@@ -44,14 +45,6 @@ packet from bytes, and its `to_bytes` writes one.
 import mission  # written by: tcs-xtce mission.xtce mission.py --lang python
 
 packet = mission.CCSDSPacketKind.decode(data)
-```
-
-The digest:
-
-```python
-from tcsxtce.digest import digest_file
-
-print(digest_file("mission.xtce"))
 ```
 
 ## Documentation

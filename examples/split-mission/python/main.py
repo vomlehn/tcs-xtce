@@ -12,8 +12,8 @@ that holds the documents.
 import sys
 
 import rover
-from tcsxtce.digest import digest_files_bytes
 from tcsxtce.packet import PacketError
+from tcsxtce_parse.digest import digest_files_bytes
 
 # The mission's documents: those the others build on first.
 DOCUMENTS = ["dt.xtce", "pus.xtce", "rover.xtce"]
