@@ -560,12 +560,7 @@ fn int_enc(vt: &VType) -> IntEncoding {
     let Encoding::Int(e) = &vt.enc else {
         unreachable!("an integer")
     };
-    match e.encoding.as_str() {
-        "twosComplement" => IntEncoding::TwosComplement,
-        "signMagnitude" => IntEncoding::SignMagnitude,
-        "onesComplement" => IntEncoding::OnesComplement,
-        _ => IntEncoding::Unsigned,
-    }
+    IntEncoding::from_name(&e.encoding).unwrap_or(IntEncoding::Unsigned)
 }
 
 /// Says whether an integer encoding is BCD, and if so packed.
@@ -798,51 +793,7 @@ pub(crate) fn math_value(v: &Val) -> pk::Result<f64> {
 ///
 /// The runtime's.
 fn math_operator(op: &str) -> pk::MathOperator {
-    use pk::MathOperator as M;
-    match op {
-        "/" => M::Div,
-        "%" => M::Mod,
-        "^" => M::Pow,
-        "y^x" => M::RevPow,
-        "ln" => M::Ln,
-        "log" => M::Log10,
-        "e^x" => M::Exp,
-        "1/x" => M::Inv,
-        "x!" => M::Factorial,
-        "tan" => M::Tan,
-        "cos" => M::Cos,
-        "sin" => M::Sin,
-        "atan" => M::Atan,
-        "atan2" => M::Atan2,
-        "acos" => M::Acos,
-        "asin" => M::Asin,
-        "tanh" => M::Tanh,
-        "cosh" => M::Cosh,
-        "sinh" => M::Sinh,
-        "atanh" => M::Atanh,
-        "acosh" => M::Acosh,
-        "asinh" => M::Asinh,
-        "<<" => M::Shl,
-        ">>" => M::Shr,
-        "&" => M::BitAnd,
-        "|" => M::BitOr,
-        "xor" => M::BitXor,
-        "~" => M::BitNot,
-        "&&" => M::And,
-        "||" => M::Or,
-        "!" => M::Not,
-        "abs" => M::Abs,
-        "div" => M::EuclidDiv,
-        "int" => M::Trunc,
-        ">" => M::Gt,
-        ">=" => M::Ge,
-        "<" => M::Lt,
-        "<=" => M::Le,
-        "==" => M::Eq,
-        "!=" => M::Ne,
-        "min" => M::Min,
-        _ => M::Max,
-    }
+    pk::MathOperator::from_name(op).unwrap_or(pk::MathOperator::Max)
 }
 
 /// Evaluates a MathOperation's expression tree.
@@ -1058,22 +1009,7 @@ fn uncalibrate(vt: &VType, y: f64, vals: &dyn Look) -> pk::Result<f64> {
 ///
 /// The spec.
 fn spec(e: &crate::model::StringEnc) -> StringSpec<'_> {
-    let charset = match e.charset.as_str() {
-        "US-ASCII" => Charset::Ascii,
-        "ISO-8859-1" => Charset::Latin1,
-        "Windows-1252" => Charset::Windows1252,
-        "UTF-16" => Charset::Utf16,
-        "UTF-16/LE" => Charset::Utf16BomLe,
-        "UTF-16BE" => Charset::Utf16Be,
-        "UTF-16LE" => Charset::Utf16Le,
-        "UTF-32" => Charset::Utf32,
-        "UTF-32/LE" => Charset::Utf32BomLe,
-        "UTF-16/J" => Charset::Utf16Java,
-        "UTF-32/J" => Charset::Utf32Java,
-        "UTF-32BE" => Charset::Utf32Be,
-        "UTF-32LE" => Charset::Utf32Le,
-        _ => Charset::Utf8,
-    };
+    let charset = Charset::from_name(&e.charset).unwrap_or(Charset::Utf8);
     StringSpec {
         fixed_bits: e.fixed_bits.map(|b| b as usize),
         max_bits: e.max_bits as usize,
@@ -1093,13 +1029,7 @@ fn spec(e: &crate::model::StringEnc) -> StringSpec<'_> {
 ///
 /// The format.
 fn float_format(fmt: &str) -> FloatFormat {
-    match fmt {
-        "MILSTD_1750A" => FloatFormat::Mil1750a,
-        "DEC" => FloatFormat::Dec,
-        "IBM" => FloatFormat::Ibm,
-        "TI" => FloatFormat::Ti,
-        _ => FloatFormat::Ieee,
-    }
+    FloatFormat::from_name(fmt).unwrap_or(FloatFormat::Ieee)
 }
 
 /// Says whether a type is a string or binary value whose bytes are least
