@@ -913,15 +913,9 @@ pub fn wrap_words(
     first: &str,
     rest: &str,
 ) -> Vec<String> {
-    // Long words and hyphenated words are kept whole, as the Python's
-    // break_long_words=False, break_on_hyphens=False do.
-    let opts = tcs_xtce_format::textwrap::Options {
-        initial_indent: first,
-        subsequent_indent: rest,
-        break_long_words: false,
-        break_on_hyphens: false,
-    };
-    tcs_xtce_format::textwrap::wrap_with(text, width, &opts)
+    // TCS-XTCE-FORMAT: textwrap::wrap must keep long words and hyphenated
+    // words whole here (break_long_words=False, break_on_hyphens=False).
+    tcs_xtce_format::textwrap::wrap(text, width, first, rest)
 }
 
 /// Writes the notice at the top of every generated file.
@@ -1143,7 +1137,8 @@ pub fn doc_header(lang: Lang, doc: &Doc<'_>, indent: usize) -> Vec<String> {
 /// # Returns
 ///
 /// Its text, such as `5`, `2.5`, `True`, `'on'` or `b'\x01'`.
-pub fn lit_repr(v: &Lit) -> String {
+pub fn lit_repr(v: &tcsxtce_parse::model::Lit) -> String {
+    use tcsxtce_parse::model::Lit;
     match v {
         Lit::Int(i) => i.to_string(),
         Lit::Float(x) => dump::float(*x),
@@ -1153,33 +1148,22 @@ pub fn lit_repr(v: &Lit) -> String {
     }
 }
 
-/// Gives how generated code reaches a Local.
-pub type Place<'a> = &'a (dyn Fn(&Shared<Local>) -> String + Sync + 'a);
-
-/// Gives the generated name of an enumeration or aggregate type.
+/// Writes a boolean as C, Rust and Python's `str(...).lower()` write it:
+/// the Python generators' `bool_lit` and `str(b).lower()`.
 ///
 /// # Arguments
 ///
-/// * `vt` - The type.
+/// * `b` - The boolean.
 ///
 /// # Returns
 ///
-/// The name the mission gave it, or nothing if it gave none.
-pub fn ident(vt: &VType) -> &str {
-    vt.ident.get().map_or("", String::as_str)
-}
-
-/// Writes an optional number as Python's `str` does.
-///
-/// # Arguments
-///
-/// * `n` - The number, if any.
-///
-/// # Returns
-///
-/// The number, or `None`.
-pub fn py_opt(n: Option<i64>) -> String {
-    n.map_or_else(|| "None".into(), |n| n.to_string())
+/// `true` or `false`.
+pub fn tf(b: bool) -> &'static str {
+    if b {
+        "true"
+    } else {
+        "false"
+    }
 }
 
 /// Writes a number of the model as Python's `str` does.
@@ -1195,6 +1179,43 @@ pub fn num_str(n: &Num) -> String {
     match n {
         Num::Int(i) => i.to_string(),
         Num::Float(x) => dump::float(*x),
+    }
+}
+
+/// Turns a number of the model into a literal value.
+///
+/// # Arguments
+///
+/// * `n` - The number.
+///
+/// # Returns
+///
+/// The literal.
+pub fn num_lit(n: &Num) -> Lit {
+    match n {
+        Num::Int(i) => Lit::Int(i.clone()),
+        Num::Float(x) => Lit::Float(*x),
+    }
+}
+
+/// Gives a literal's value as an integer.
+///
+/// # Arguments
+///
+/// * `v` - The literal: an int, or a boolean.
+///
+/// # Returns
+///
+/// The integer.
+///
+/// # Panics
+///
+/// For a literal that isn't an integer, where the Python would fail too.
+pub fn lit_int(v: &Lit) -> BigInt {
+    match v {
+        Lit::Int(i) => i.clone(),
+        Lit::Bool(b) => BigInt::from(u8::from(*b)),
+        _ => panic!("an integer literal, not {v:?}"),
     }
 }
 
@@ -1239,15 +1260,74 @@ pub fn lit_truth(v: &Lit) -> bool {
     }
 }
 
-/// The parameters of the generated monitor methods, in Rust and Python.
-pub const MONITOR_PARAMS: [(&str, &str); 2] = [
-    (
-        "m",
-        "The state of the alarms that depend on earlier samples, which the \
-         method reads and updates.",
-    ),
-    ("t", "This sample's time, in seconds."),
-];
+/// Writes an integer's bytes, as Python's `int.to_bytes` does.
+///
+/// # Arguments
+///
+/// * `v`      - The integer.
+/// * `n`      - The bytes to write.
+/// * `little` - Whether the least significant byte is first.
+/// * `signed` - Whether it is two's complement.
+///
+/// # Returns
+///
+/// The `n` bytes.
+pub fn int_bytes(v: &BigInt, n: usize, little: bool, signed: bool) -> Vec<u8> {
+    let mut b = if signed {
+        v.to_signed_bytes_le()
+    } else {
+        v.to_bytes_le().1
+    };
+    let fill = if signed && v.sign() == num_bigint::Sign::Minus {
+        0xff
+    } else {
+        0
+    };
+    b.resize(n.max(b.len()), fill);
+    b.truncate(n);
+    if !little {
+        b.reverse();
+    }
+    b
+}
+
+/// Writes bytes as the items of a C or Rust array.
+///
+/// # Arguments
+///
+/// * `b` - The bytes.
+///
+/// # Returns
+///
+/// Each as `0x` and two hexadecimal digits, separated by commas.
+pub fn hex_items(b: &[u8]) -> String {
+    b.iter()
+        .map(|x| format!("0x{x:02x}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Says what `<absent value> op <value>` gives, as with `std::optional`
+/// in C++: an absent value is less than any.
+///
+/// # Arguments
+///
+/// * `op` - The comparison operator.
+///
+/// # Returns
+///
+/// Whether the comparison holds.
+///
+/// # Panics
+///
+/// For an operator criteria don't have.
+pub fn empty(op: &str) -> bool {
+    match op {
+        "==" | ">" | ">=" => false,
+        "!=" | "<" | "<=" => true,
+        o => panic!("unknown comparison {o}"),
+    }
+}
 
 /// Says whether a type is a string or binary value whose bytes are least
 /// significant bit first.
@@ -1267,7 +1347,53 @@ pub fn lsb_bytes(vt: &VType) -> bool {
     }
 }
 
-/// Names the position of a Mark, as every generator's code does.
+/// Gives the integer encoding of a type.
+///
+/// # Arguments
+///
+/// * `vt` - The type, whose encoding is an IntEnc.
+///
+/// # Returns
+///
+/// The encoding.
+///
+/// # Panics
+///
+/// If its encoding isn't an integer's.
+pub fn int_encoding(vt: &VType) -> &IntEnc {
+    match &vt.enc {
+        Encoding::Int(e) => e,
+        _ => panic!("a type encoded as an integer"),
+    }
+}
+
+/// Gives the generated name of an enumeration or aggregate type.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// The name the mission gave it, or nothing if it gave none.
+pub fn ident(vt: &VType) -> &str {
+    vt.ident.get().map_or("", String::as_str)
+}
+
+/// Writes an optional number as Python's `str` does.
+///
+/// # Arguments
+///
+/// * `n` - The number, if any.
+///
+/// # Returns
+///
+/// The number, or `None`.
+pub fn py_opt(n: Option<i64>) -> String {
+    n.map_or_else(|| "None".into(), |n| n.to_string())
+}
+
+/// Names the position of a Mark in generated code.
 ///
 /// # Arguments
 ///
@@ -1283,6 +1409,19 @@ pub fn mark(i: i64) -> String {
         format!("m{i}")
     }
 }
+
+/// Gives how generated code reaches a Local.
+pub type Place<'a> = &'a (dyn Fn(&Shared<Local>) -> String + Sync + 'a);
+
+/// The parameters of the generated monitor methods, in Rust and Python.
+pub const MONITOR_PARAMS: [(&str, &str); 2] = [
+    (
+        "m",
+        "The state of the alarms that depend on earlier samples, which the \
+         method reads and updates.",
+    ),
+    ("t", "This sample's time, in seconds."),
+];
 
 #[cfg(test)]
 mod tests {

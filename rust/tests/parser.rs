@@ -1,15 +1,14 @@
 //! Tests of the tcs-xtce parser's command line, its size report and its
-//! Rust and Python generators: ported from the Python's
-//! `python/tests/compiler/` (`test_cli.py`, `test_report.py`, the Rust and
-//! Python ones of `test_emit.py` and the Python generator's of
-//! `test_compile.py`), where they test what the command does rather than
-//! how the Python does it. The C generator's tests move here as it is
-//! ported.
+//! Rust, C and Python generators: ported from the Python's
+//! `python/tests/compiler/` (`test_cli.py`, `test_report.py`, `test_emit.py`
+//! and `test_compile.py`), where they test what the command does rather
+//! than how the Python does it.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use tcs_xtce::cli::run;
+use tcs_xtce::emit::c;
 use tcs_xtce::emit::python;
 use tcs_xtce::emit::rust::emit;
 use tcs_xtce::report::{report, rows, Row};
@@ -476,13 +475,11 @@ fn fatal_warnings_without_warnings() {
 }
 
 #[test]
-fn unported_languages_say_so() {
-    let demo = demo();
-    for lang in ["c", "c++"] {
-        let (status, out, err) = tcs_xtce(&[&demo, "-", "--lang", lang]);
-        assert_eq!((status, out.as_str()), (1, ""));
-        assert!(err.ends_with("not ported to Rust yet\n"), "{err}");
-    }
+fn c_never_allocates() {
+    assert_eq!(
+        generate(&["--lang", "c"]),
+        generate(&["--lang", "c", "--dynamic-allocations", "false"])
+    );
 }
 
 /// The document of the size report's tests: integers with and without a
@@ -726,6 +723,127 @@ fn small_packets_have_no_check() {
     // A packet without entries reads and writes nothing.
     assert!(code.contains("let _ = data;"));
     assert!(code.contains("let _ = w;"));
+}
+
+/// Says whether a C compiler is at hand, for the tests that compile the
+/// generated header.
+///
+/// # Returns
+///
+/// Whether `cc` runs.
+fn have_cc() -> bool {
+    std::process::Command::new("cc")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+/// Checks that a generated header compiles without warnings.
+///
+/// # Arguments
+///
+/// * `code`  - The header.
+/// * `langs` - The languages to compile it as: `c`, `c++` or both.
+///
+/// # Panics
+///
+/// If the compiler fails or warns, with what it said.
+fn assert_compiles(code: &str, langs: &[&str]) {
+    let d = tempfile::tempdir().unwrap();
+    let header = d.path().join("sat.h");
+    std::fs::write(&header, code).unwrap();
+    let top = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let include = format!("-I{}", top.join("cpp/include").display());
+    for lang in langs {
+        let (cc, std) = if *lang == "c" {
+            ("cc", "-std=c11")
+        } else {
+            ("c++", "-std=c++20")
+        };
+        let out = std::process::Command::new(cc)
+            .args(["-x", lang, std, "-Wall", "-Wextra", "-Werror"])
+            .args(["-fsyntax-only", &include])
+            .arg(&header)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{lang}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}
+
+#[test]
+fn c_compiles_without_warnings() {
+    if !have_cc() {
+        return;
+    }
+    let code = c::emit(&compile(&[&no_entries()]), "test.xtce", None).unwrap();
+    assert_compiles(&code, &["c", "c++"]);
+}
+
+#[test]
+fn c_refuses_a_narrow_size_t() {
+    let code = c::emit(&compile(&[&huge()]), "test.xtce", None).unwrap();
+    assert!(code.contains(
+        "#if SIZE_MAX / 8 < sat_Big_MAX_BYTES\n\
+         #error \"/Sat/Big is too large for this size_t\"\n\
+         #endif"
+    ));
+}
+
+#[test]
+fn c_compiles_with_a_wide_size_t() {
+    if !have_cc() {
+        return;
+    }
+    let code = c::emit(&compile(&[&huge()]), "test.xtce", None).unwrap();
+    assert_compiles(&code, &["c"]);
+}
+
+#[test]
+fn small_c_packets_have_no_check() {
+    let code = c::emit(&compile(&[&no_entries()]), "test.xtce", None).unwrap();
+    assert!(!code.contains("SIZE_MAX / 8"));
+}
+
+#[test]
+fn c_storage() {
+    // An array whose count, N - 1 + 1, N's ValidRange bounds to 5.
+    let tm = r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="Small" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/>
+            <ValidRange minInclusive="0" maxInclusive="5"/>
+          </IntegerParameterType>
+          <IntegerParameterType name="U16" signed="false">
+            <IntegerDataEncoding sizeInBits="16"/>
+          </IntegerParameterType>
+          <ArrayParameterType name="A" arrayTypeRef="U16">
+            <DimensionList><Dimension>
+              <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+              <EndingIndex><DynamicValue>
+                <ParameterInstanceRef parameterRef="N"/>
+                <LinearAdjustment slope="1" intercept="-1"/>
+              </DynamicValue></EndingIndex>
+            </Dimension></DimensionList>
+          </ArrayParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="N" parameterTypeRef="Small"/>
+          <Parameter name="Arr" parameterTypeRef="A"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="N"/>
+            <ArrayParameterRefEntry parameterRef="Arr"/>
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#;
+    let m = compile(&[&space("Sat", tm, "")]);
+    let header = c::emit(&m, "t.xtce", None).unwrap();
+    assert!(header.contains("typedef struct sat_uint16_list5 {"));
+    assert!(header.contains("uint16_t data[5];"));
 }
 
 /// Runs Python on a generated module, with the repository's `tcsxtce`
