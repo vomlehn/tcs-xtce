@@ -5,7 +5,10 @@ tcsxtce is what the Python code that
 OMG **XTCE** (XML Telemetric and Command Exchange) definitions runs on:
 the packing and unpacking of bit-packed packets, in managed, preallocated
 buffers. It is operational code, run aboard and in the mission operations
-center, and it needs nothing but the standard library.
+center. It is the Rust crate
+[tcsxtce](https://crates.io/crates/tcsxtce), through an extension
+module, so that Python packs and unpacks packets exactly as Rust, C and
+C++ do.
 
 It also computes the XTCE digest: an MD5 digest of what an XTCE document
 means, unchanged by comments, whitespace, attribute order and the order of
@@ -24,7 +27,9 @@ headers compute the same digest.
 pip install tcsxtce
 ```
 
-It needs Python 3.10 or later. A program that only runs generated code
+It needs Python 3.10 or later. Its wheels serve every Python from 3.10
+on; where there is no wheel for the platform, pip builds it from source,
+which needs a Rust toolchain. A program that only runs generated code
 needs this alone; `pip install tcs-xtce` installs the compiler, which
 depends on it.
 

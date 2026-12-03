@@ -1,0 +1,495 @@
+//! Strings and binary values, and the canonical text every runtime
+//! describes values in.
+
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use pyo3::pybacked::PyBackedBytes;
+use pyo3::types::{PyBytes, PyString, PyTuple};
+
+use tcsxtce::packet as pk;
+
+use crate::bits::{Reader, Writer};
+use crate::{bytes_of, raise, OrRaise, F};
+
+/// Looks up a string encoding by its name.
+///
+/// # Arguments
+///
+/// * `name` - The name, as generated code gives it.
+///
+/// # Returns
+///
+/// The encoding.
+///
+/// # Errors
+///
+/// `ValueError` for a name that isn't one.
+fn charset(name: &str) -> PyResult<pk::Charset> {
+    pk::Charset::from_name(name).ok_or_else(|| {
+        PyValueError::new_err(format!("{name:?} is not a string encoding"))
+    })
+}
+
+/// A string's layout as generated code gives it, with the terminator's
+/// bytes it borrows.
+struct Spec {
+    /// The field's size in bits, or `None` if it varies.
+    fixed: Option<usize>,
+    /// The most bits it may take.
+    max_bits: usize,
+    /// The terminator's bytes, if it has one.
+    term: Option<PyBackedBytes>,
+    /// The size tag's bits, 0 for none.
+    tag: u32,
+    /// The encoding.
+    charset: pk::Charset,
+}
+
+impl Spec {
+    /// Reads a layout.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec` - `(fixed_bits, max_bits, terminator, size_tag_bits,
+    ///            charset)`.
+    ///
+    /// # Returns
+    ///
+    /// The layout.
+    ///
+    /// # Errors
+    ///
+    /// `TypeError` or `ValueError` for a malformed tuple.
+    fn from_py(spec: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let (fixed, max_bits, term, tag, cs): (
+            Option<usize>,
+            usize,
+            Bound<'_, PyAny>,
+            u32,
+            String,
+        ) = spec.extract()?;
+        Ok(Self {
+            fixed,
+            max_bits,
+            term: if term.is_none() {
+                None
+            } else {
+                Some(bytes_of(&term)?)
+            },
+            tag,
+            charset: charset(&cs)?,
+        })
+    }
+
+    /// Gives the runtime's layout.
+    ///
+    /// # Returns
+    ///
+    /// The layout, borrowing the terminator.
+    fn get(&self) -> pk::StringSpec<'_> {
+        pk::StringSpec {
+            fixed_bits: self.fixed,
+            max_bits: self.max_bits,
+            terminator: self.term.as_deref(),
+            size_tag_bits: self.tag,
+            charset: self.charset,
+        }
+    }
+}
+
+/// Gives a Python string's text.
+///
+/// # Arguments
+///
+/// * `s`     - The string.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The text.
+///
+/// # Errors
+///
+/// `TypeError` if `s` isn't a string, and `PacketError` `InvalidString`
+/// if it has characters no encoding holds (lone surrogates).
+fn text<'a>(
+    s: &'a Bound<'_, PyAny>,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<&'a str> {
+    s.cast::<PyString>()?
+        .to_str()
+        .map_err(|_| raise("InvalidString", field))
+}
+
+/// Gives the bytes in one code unit of a string encoding.
+///
+/// # Arguments
+///
+/// * `charset` - The XTCE string encoding.
+///
+/// # Returns
+///
+/// The bytes.
+///
+/// # Errors
+///
+/// `ValueError` for a name that isn't one.
+#[pyfunction]
+fn code_unit(charset: &str) -> PyResult<usize> {
+    Ok(self::charset(charset)?.unit())
+}
+
+/// Decodes a string's bytes: XTCE's UTF-16 and UTF-32 must start with a
+/// byte order mark, and the rest is in the byte order it gives.
+///
+/// # Arguments
+///
+/// * `b`       - The bytes.
+/// * `charset` - The XTCE string encoding.
+/// * `field`   - The field's name, for errors.
+///
+/// # Returns
+///
+/// The string.
+///
+/// # Errors
+///
+/// `PacketError` `InvalidString` if the bytes aren't valid, or lack a
+/// byte order mark the encoding requires.
+#[pyfunction]
+fn decode_text(
+    b: &Bound<'_, PyAny>,
+    charset: &str,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<String> {
+    pk::decode_string(self::charset(charset)?, &bytes_of(b)?, F).or_raise(field)
+}
+
+/// Encodes a string's bytes, a byte order mark first where the encoding
+/// has one.
+///
+/// # Arguments
+///
+/// * `s`       - The string.
+/// * `charset` - The XTCE string encoding.
+/// * `field`   - The field's name, for errors.
+///
+/// # Returns
+///
+/// The bytes.
+///
+/// # Errors
+///
+/// `PacketError` `InvalidString` if the encoding can't hold a character.
+#[pyfunction]
+fn encode_text<'py>(
+    s: &Bound<'py, PyAny>,
+    charset: &str,
+    field: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let s = text(s, field)?;
+    let b = pk::encode_string(self::charset(charset)?, s, F).or_raise(field)?;
+    Ok(PyBytes::new(field.py(), &b))
+}
+
+/// Gives the layout of a string whose size another field gives: exactly
+/// a number of bytes.
+///
+/// # Arguments
+///
+/// * `spec` - The string's layout, as `read_string` takes it.
+/// * `n`    - The bytes.
+///
+/// # Returns
+///
+/// The layout.
+///
+/// # Errors
+///
+/// `TypeError` or `ValueError` for a malformed layout.
+#[pyfunction]
+fn sized<'py>(
+    spec: &Bound<'py, PyAny>,
+    n: usize,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let s = Spec::from_py(spec)?;
+    let s = s.get().sized(n);
+    let mut items = vec![
+        s.fixed_bits.into_pyobject(spec.py())?.into_any(),
+        s.max_bits.into_pyobject(spec.py())?.into_any(),
+    ];
+    for i in 2..5 {
+        items.push(spec.get_item(i)?);
+    }
+    PyTuple::new(spec.py(), items)
+}
+
+/// Reads a string.
+///
+/// # Arguments
+///
+/// * `r`     - The reader.
+/// * `spec`  - `(fixed_bits, max_bits, terminator, size_tag_bits,
+///             charset)`: the field's size in bits or None if it varies,
+///             the most bits it may take, the terminator's bytes or None,
+///             the size tag's bits, and the XTCE string encoding.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The string.
+///
+/// # Errors
+///
+/// `PacketError` `Truncated` if the packet ends first, `TooLong` if the
+/// string passes its size, `InvalidString` if its bytes aren't valid.
+#[pyfunction]
+fn read_string(
+    r: &Bound<'_, Reader>,
+    spec: &Bound<'_, PyAny>,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<String> {
+    let s = Spec::from_py(spec)?;
+    let mut r = r.try_borrow_mut()?;
+    r.with(|r| pk::read_string(r, &s.get(), F)).or_raise(field)
+}
+
+/// Writes a string, as `read_string` reads it.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `spec`  - The string's layout, as `read_string` takes it.
+/// * `s`     - The string.
+/// * `field` - The field's name, for errors.
+///
+/// # Errors
+///
+/// `PacketError` `InvalidString` if the encoding can't hold it or it
+/// holds the terminator, `TooLong` if it doesn't fit.
+#[pyfunction]
+fn write_string(
+    w: &Bound<'_, Writer>,
+    spec: &Bound<'_, PyAny>,
+    s: &Bound<'_, PyAny>,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    let s = text(s, field)?;
+    let sp = Spec::from_py(spec)?;
+    let py = w.py();
+    w.try_borrow_mut()?
+        .with(py, |w| pk::write_string(w, &sp.get(), s, F))?
+        .or_raise(field)
+}
+
+/// Writes binary data of a fixed size.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `b`     - The data.
+/// * `n`     - Its size in bytes.
+/// * `field` - The field's name, for errors.
+///
+/// # Errors
+///
+/// `PacketError` `TooLong` if it is longer, `OutOfRange` if shorter.
+#[pyfunction]
+fn write_binary(
+    w: &Bound<'_, Writer>,
+    b: &Bound<'_, PyAny>,
+    n: usize,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    let b = bytes_of(b)?;
+    let py = w.py();
+    w.try_borrow_mut()?
+        .with(py, |w| pk::write_binary(w, &b, n, F))?
+        .or_raise(field)
+}
+
+/// Writes a binary field that takes the rest of the packet.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `b`     - The data.
+/// * `max_`  - The most bytes it may have.
+/// * `field` - The field's name, for errors.
+///
+/// # Errors
+///
+/// `PacketError` `TooLong` if it has more.
+#[pyfunction]
+fn write_rest(
+    w: &Bound<'_, Writer>,
+    b: &Bound<'_, PyAny>,
+    max_: usize,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    let b = bytes_of(b)?;
+    let py = w.py();
+    w.try_borrow_mut()?
+        .with(py, |w| pk::write_rest(w, &b, max_, F))?
+        .or_raise(field)
+}
+
+/// Writes an embedded CCSDS packet (Yamcs:EmbeddedTc), with its packet
+/// length field set to its size.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `b`     - The packet.
+/// * `max_`  - The most bytes it may have.
+/// * `field` - The field's name, for errors.
+///
+/// # Errors
+///
+/// `PacketError` `TooLong` if it has more than `max_` bytes, and
+/// `BadSize` if fewer than 7 or too many for its length field.
+#[pyfunction]
+fn write_embedded(
+    w: &Bound<'_, Writer>,
+    b: &Bound<'_, PyAny>,
+    max_: usize,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    let b = bytes_of(b)?;
+    let py = w.py();
+    w.try_borrow_mut()?
+        .with(py, |w| pk::write_embedded(w, &b, max_, F))?
+        .or_raise(field)
+}
+
+/// Decodes the string a string field encoded as binary holds.
+///
+/// # Arguments
+///
+/// * `b`     - All of the field's bytes, which must be UTF-8.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The string.
+///
+/// # Errors
+///
+/// `PacketError` `InvalidString` if the bytes aren't UTF-8.
+#[pyfunction]
+fn string_from_bytes(
+    b: &Bound<'_, PyAny>,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<String> {
+    pk::string_from_bytes(bytes_of(b)?.to_vec(), F).or_raise(field)
+}
+
+/// Decodes a boolean encoded as one of two strings.
+///
+/// # Arguments
+///
+/// * `s`     - The string read.
+/// * `one`   - The string for True.
+/// * `zero`  - The string for False.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The boolean.
+///
+/// # Errors
+///
+/// `PacketError` `OutOfRange` for any other string.
+#[pyfunction]
+fn bool_from_string(
+    s: &str,
+    one: &str,
+    zero: &str,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<bool> {
+    pk::bool_from_string(s, one, zero, F).or_raise(field)
+}
+
+/// Formats a double in the shortest form that reads back the same, as
+/// every runtime does.
+///
+/// # Arguments
+///
+/// * `v` - The value.
+///
+/// # Returns
+///
+/// Its text: `NaN`, `INF`, `-INF`, or the shortest digits.
+#[pyfunction]
+pub(crate) fn f_double(v: f64) -> String {
+    let mut s = String::new();
+    tcsxtce::value::format_double(v, &mut s);
+    s
+}
+
+/// Writes a string as every runtime describes it.
+///
+/// # Arguments
+///
+/// * `s` - The string.
+///
+/// # Returns
+///
+/// `s` in double quotes, with double quotes and backslashes escaped by a
+/// backslash and control characters as a backslash, `x` and two hex
+/// digits.
+#[pyfunction]
+fn describe_str(s: &str) -> String {
+    let mut out = String::new();
+    // Writing to a String can't fail.
+    let _ = pk::describe_str(s, &mut out);
+    out
+}
+
+/// Writes bytes as every runtime describes them.
+///
+/// # Arguments
+///
+/// * `b` - The bytes.
+///
+/// # Returns
+///
+/// `0x` and two hex digits for each byte.
+///
+/// # Errors
+///
+/// `TypeError` if `b` isn't bytes-like.
+#[pyfunction]
+fn describe_bytes(b: &Bound<'_, PyAny>) -> PyResult<String> {
+    let mut out = String::new();
+    // Writing to a String can't fail.
+    let _ = pk::describe_bytes(&bytes_of(b)?, &mut out);
+    Ok(out)
+}
+
+/// Adds the functions to the module.
+///
+/// # Arguments
+///
+/// * `m` - The module.
+///
+/// # Errors
+///
+/// Fails if one can't be added.
+pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(code_unit, m)?)?;
+    m.add_function(wrap_pyfunction!(decode_text, m)?)?;
+    m.add_function(wrap_pyfunction!(encode_text, m)?)?;
+    m.add_function(wrap_pyfunction!(sized, m)?)?;
+    m.add_function(wrap_pyfunction!(read_string, m)?)?;
+    m.add_function(wrap_pyfunction!(write_string, m)?)?;
+    m.add_function(wrap_pyfunction!(write_binary, m)?)?;
+    m.add_function(wrap_pyfunction!(write_rest, m)?)?;
+    m.add_function(wrap_pyfunction!(write_embedded, m)?)?;
+    m.add_function(wrap_pyfunction!(string_from_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(bool_from_string, m)?)?;
+    m.add_function(wrap_pyfunction!(f_double, m)?)?;
+    m.add_function(wrap_pyfunction!(describe_str, m)?)?;
+    m.add_function(wrap_pyfunction!(describe_bytes, m)?)?;
+    Ok(())
+}

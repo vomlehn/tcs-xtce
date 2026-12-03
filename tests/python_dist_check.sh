@@ -4,8 +4,10 @@
 #   1. tcs-xtce's wheel and sdist hold python/tcs_xtce/generated.py, which
 #      is not in git, its sdist the generated Rust its extension module is
 #      built from, and its wheel the module and py.typed; tcsxtce's wheel
-#      holds the packet runtime and its py.typed, and tcs-xtce's does not;
-#      each wheel holds both licence files, as files.
+#      holds the packet runtime, its extension module and its py.typed,
+#      and its sdist the Rust the module is built from, and tcs-xtce's
+#      wheel holds none of them; each wheel holds both licence files, as
+#      files.
 #   2. Installed in a fresh virtual environment, with nothing from the
 #      repository on the path, tcs-xtce is a library and installs no
 #      commands; it reads the demo mission through the tcs-xtce crate, its
@@ -27,6 +29,7 @@ dist=$(cd "$1" && pwd)
 wheel=$(ls "$dist"/tcs_xtce-*.whl)
 sdist=$(ls "$dist"/tcs_xtce-*.tar.gz)
 rt_wheel=$(ls "$dist"/tcsxtce-*.whl)
+rt_sdist=$(ls "$dist"/tcsxtce-*.tar.gz)
 ccsds_wheel=$(ls "$dist"/tcsccsds-*.whl)
 demo=$top/tests/mission/demo.xtce
 work=$(mktemp -d)
@@ -71,6 +74,16 @@ grep -q 'tcsxtce/packet.py' "$work/rt-wheel.txt" ||
     fail "tcsxtce's wheel has no tcsxtce/packet.py, the packet runtime"
 grep -q 'tcsxtce/py.typed' "$work/rt-wheel.txt" ||
     fail "tcsxtce's wheel has no tcsxtce/py.typed"
+grep -q 'tcsxtce/_native\.abi3\.so' "$work/rt-wheel.txt" ||
+    fail "tcsxtce's wheel has no tcsxtce/_native.abi3.so, its extension" \
+        "module"
+if grep -q 'tcs_xtce/' "$work/rt-wheel.txt"; then
+    fail "tcsxtce's wheel holds tcs_xtce, which is tcs-xtce's"
+fi
+tar tzf "$rt_sdist" | grep -q 'rust/tcsxtce-python/src/lib\.rs$' ||
+    fail "tcsxtce's sdist has no rust/tcsxtce-python/src/lib.rs"
+tar tzf "$rt_sdist" | grep -q 'rust/tcsxtce/src/packet\.rs$' ||
+    fail "tcsxtce's sdist has no rust/tcsxtce/src/packet.rs, the runtime"
 # A link that setuptools copied as a link would be a few bytes, naming a
 # file the wheel does not have.
 for w in "$wheel" "$rt_wheel" "$ccsds_wheel"; do

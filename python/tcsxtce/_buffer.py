@@ -2,59 +2,57 @@
 
 A :class:`ManagedBuffer` allocates its storage up front and keeps it between
 uses: clearing only resets the logical length, and writes go into the
-existing allocation with slice assignment.  Buffers are owned by the objects
-that use them (a :class:`~tcsxtce.packet.Codec`, or tcs-xtce's
-``Document``), so the memory lives as long as that object and is released
-with it.
+existing allocation.  Buffers are owned by the objects that use them (a
+:class:`~tcsxtce.packet.Codec`, or tcs-xtce's ``Document``), so the memory
+lives as long as that object and is released with it.  The storage is the
+``tcsxtce`` crate's ``Buffer``, through :mod:`tcsxtce._native`.
 """
 
 from __future__ import annotations
 
-DEFAULT_CAPACITY = 64 * 1024
+from . import _native
+
+DEFAULT_CAPACITY = _native.DEFAULT_CAPACITY
 
 
 class ManagedBuffer:
-    """A preallocated, reusable byte buffer."""
+    """A preallocated, reusable byte buffer.
 
-    __slots__ = ("_data", "_len")
+    Attributes:
+        _data: The storage, the crate's buffer, which ``BitWriter`` writes
+               into.
+    """
+
+    __slots__ = ("_data",)
 
     def __init__(self, capacity: int = DEFAULT_CAPACITY) -> None:
-        self._data = bytearray(capacity)
-        self._len = 0
+        """Makes an empty buffer.
+
+        Args:
+            capacity: The bytes to allocate.
+        """
+        self._data = _native.Buffer(capacity)
 
     def __len__(self) -> int:
-        return self._len
+        """The bytes the buffer holds."""
+        return len(self._data)
 
     @property
     def capacity(self) -> int:
         """Bytes currently allocated (always at least ``len(self)``)."""
-        return len(self._data)
+        return self._data.capacity
 
     def clear(self) -> None:
         """Discard the contents but keep the allocation."""
-        self._len = 0
+        self._data.clear()
 
     def reserve(self, additional: int) -> None:
         """Ensures room for at least ``additional`` more bytes.
 
-        Grows the allocation to the larger of what is needed and twice its
-        current size.
-
         Args:
             additional: How many bytes past the current length must fit.
-
-        Raises:
-            BufferError: The buffer must grow while a view of it is held.
         """
-        need = self._len + additional
-        if need > len(self._data):
-            grow = max(need, 2 * len(self._data)) - len(self._data)
-            try:
-                self._data.extend(bytes(grow))
-            except BufferError as e:
-                raise BufferError("cannot grow a ManagedBuffer while a view of "
-                                  "it is held; release views returned by "
-                                  "view() first") from e
+        self._data.reserve(additional)
 
     def resize(self, n: int) -> None:
         """Sets the length to ``n`` bytes, zero filling any new bytes.
@@ -62,10 +60,7 @@ class ManagedBuffer:
         Args:
             n: The new length in bytes.
         """
-        if n > self._len:
-            self.reserve(n - self._len)
-            self._data[self._len : n] = bytes(n - self._len)
-        self._len = n
+        self._data.resize(n)
 
     def write(self, data) -> None:
         """Appends bytes-like ``data``.
@@ -73,56 +68,31 @@ class ManagedBuffer:
         Args:
             data: The bytes to append.
         """
-        n = len(data)
-        self.reserve(n)
-        end = self._len + n
-        self._data[self._len : end] = data
-        self._len = end
+        self._data.write(data)
 
     def load(self, data) -> None:
         """Replace the contents with ``data``, reusing the allocation."""
-        self._len = 0
-        self.write(data)
+        self._data.load(data)
 
     def load_from(self, stream, chunk: int = 64 * 1024) -> int:
         """Replaces the contents with everything read from a binary stream.
 
         Args:
-            stream: A binary stream; its ``readinto`` is used if it has one,
-                    else its ``read``.
-            chunk:  How many bytes to grow the buffer by when it is full.
+            stream: A binary stream; its ``read`` is used if it has one,
+                    else its ``readinto``.
+            chunk:  Kept for callers of earlier versions: the buffer grows
+                    as the crate's does.
 
         Returns:
             The number of bytes read, the buffer's new length.
         """
-        self._len = 0
-        while True:
-            # Fill the existing allocation first; grow only when it is full.
-            if self._len == len(self._data):
-                self.reserve(chunk)
-            view = memoryview(self._data)[self._len :]
-            try:
-                if hasattr(stream, "readinto"):
-                    n = stream.readinto(view)
-                else:
-                    # Ask for no more than fits, so the block can be copied in.
-                    block = stream.read(len(view))
-                    n = len(block)
-                    view[:n] = block
-            finally:
-                view.release()
-            if not n:
-                return self._len
-            self._len += n
+        return self._data.load_from(stream, chunk)
 
     def view(self) -> memoryview:
-        """A zero-copy view of the contents, valid until the buffer changes.
-
-        Release it (``view.release()`` or a ``with`` block) before the buffer
-        needs to grow.
-        """
-        return memoryview(self._data)[: self._len]
+        """A view of the contents, of a copy of them that later changes to
+        the buffer don't change."""
+        return self._data.view()
 
     def getvalue(self) -> bytes:
         """A copy of the contents."""
-        return bytes(self._data[: self._len])
+        return self._data.getvalue()

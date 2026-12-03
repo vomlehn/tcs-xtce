@@ -1,0 +1,1864 @@
+//! The bit reader and writer, and the checksums they compute.
+
+use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::prelude::*;
+use pyo3::pybacked::PyBackedBytes;
+use pyo3::types::{PyBytes, PyString};
+
+use tcsxtce::packet as pk;
+use tcsxtce::packet::{BitReader, BitWriter, ReaderState};
+
+use crate::buffer::{buffer_of, Buffer};
+use crate::numbers::{int_from_le, low_bits, low_u128, low_u64};
+use crate::{bytes_of, raise, Kept, OrRaise, F};
+
+/// The order in which a field's groups of 8 bits combine, as generated
+/// code gives it: `"be"`, `"le"` or each byte's significance.
+pub(crate) enum Order {
+    /// The first group is the most significant.
+    Big,
+    /// The first group is the least significant.
+    Little,
+    /// Each group's significance, in bytes.
+    List(Vec<u8>),
+}
+
+impl Order {
+    /// Reads an order from Python.
+    ///
+    /// # Arguments
+    ///
+    /// * `o` - `"be"`, `"le"` or a sequence of byte significances.
+    ///
+    /// # Returns
+    ///
+    /// The order.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError` for any other string, `TypeError` for anything else.
+    pub(crate) fn from_py(o: &Bound<'_, PyAny>) -> PyResult<Self> {
+        if let Ok(s) = o.cast::<PyString>() {
+            return match s.to_str()? {
+                "be" => Ok(Self::Big),
+                "le" => Ok(Self::Little),
+                other => Err(PyValueError::new_err(format!(
+                    "{other:?} is not a byte order"
+                ))),
+            };
+        }
+        Ok(Self::List(o.extract::<Vec<u8>>()?))
+    }
+
+    /// Gives the runtime's order.
+    ///
+    /// # Returns
+    ///
+    /// The order, borrowing the significances.
+    pub(crate) fn get(&self) -> pk::ByteOrder<'_> {
+        match self {
+            Self::Big => pk::ByteOrder::Big,
+            Self::Little => pk::ByteOrder::Little,
+            Self::List(v) => pk::ByteOrder::List(v),
+        }
+    }
+
+    /// Checks that the order has a significance for each group of a
+    /// field, as the runtime needs.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The field's size in bits.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError` if it has too few.
+    fn check(&self, bits: u32) -> PyResult<()> {
+        match self {
+            Self::List(v) if v.len() < bits.div_ceil(8) as usize => {
+                Err(PyValueError::new_err(
+                    "a byte order needs the significance of every byte",
+                ))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// A checksum as generated code gives it: the runtime's, or a Python
+/// function of the application's.
+pub(crate) enum Sum<'py> {
+    /// One of the runtime's algorithms.
+    Runtime(pk::Checksum),
+    /// A custom algorithm: the application's function, or `None`.
+    Custom(Bound<'py, PyAny>),
+}
+
+impl<'py> Sum<'py> {
+    /// Reads a checksum from the tuple generated code gives.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec` - `("crc", width, polynomial, init, final_xor,
+    ///            reflect_data, reflect_remainder)`, `("sum", bits)`,
+    ///            `("unix_sum",)`, `("fletcher", bits)`, `("adler32",)`,
+    ///            `("luhn",)`, `("verhoeff",)`, `("damm",)`,
+    ///            `("xor", bits)`, `("parity", odd)` or
+    ///            `("custom", function)`.
+    ///
+    /// # Returns
+    ///
+    /// The checksum.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError` for a kind there is none of, and the conversion's
+    /// error for a malformed tuple.
+    pub(crate) fn from_py(spec: &Bound<'py, PyAny>) -> PyResult<Self> {
+        let kind = spec.get_item(0)?;
+        let kind = kind.cast::<PyString>()?.to_str()?;
+        let arg = |i: usize| spec.get_item(i);
+        let bits = || -> PyResult<u32> { arg(1)?.extract() };
+        Ok(Self::Runtime(match kind {
+            "crc" => pk::Checksum::Crc {
+                width: arg(1)?.extract()?,
+                poly: arg(2)?.extract()?,
+                init: arg(3)?.extract()?,
+                final_xor: arg(4)?.extract()?,
+                reflect_data: arg(5)?.is_truthy()?,
+                reflect_remainder: arg(6)?.is_truthy()?,
+            },
+            "sum" => pk::Checksum::Sum(bits()?),
+            "unix_sum" => pk::Checksum::UnixSum,
+            "fletcher" => pk::Checksum::Fletcher(bits()?),
+            "adler32" => pk::Checksum::Adler32,
+            "luhn" => pk::Checksum::Luhn,
+            "verhoeff" => pk::Checksum::Verhoeff,
+            "damm" => pk::Checksum::Damm,
+            "xor" => pk::Checksum::Xor(bits()?),
+            "parity" => pk::Checksum::Parity(arg(1)?.is_truthy()?),
+            "custom" => return Ok(Self::Custom(arg(1)?)),
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "{other:?} is not a checksum kind"
+                )))
+            }
+        }))
+    }
+
+    /// Computes the checksum of bits of data.
+    ///
+    /// # Arguments
+    ///
+    /// * `data`  - The data.
+    /// * `start` - The first bit covered.
+    /// * `end`   - The bit after the last.
+    /// * `field` - The checksum field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The checksum: what a custom function gives, as it gives it.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError`: `InvalidValue` for a non-digit under a decimal
+    /// algorithm, `NoAlgorithm` for a custom one with no function, and
+    /// `Truncated` if the bits run past the data; and what a custom
+    /// function raises.
+    pub(crate) fn compute(
+        &self,
+        data: &[u8],
+        start: usize,
+        end: usize,
+        field: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = field.py();
+        match self {
+            Self::Custom(f) if f.is_none() => Err(raise("NoAlgorithm", field)),
+            Self::Custom(f) => {
+                let got = f.call1((PyBytes::new(py, data), start, end))?;
+                py.get_type::<pyo3::types::PyInt>().call1((got,))
+            }
+            Self::Runtime(spec) => {
+                if end > start && end > 8 * data.len() {
+                    return Err(raise("Truncated", field));
+                }
+                let v =
+                    pk::checksum(spec, data, start, end, F).or_raise(field)?;
+                Ok(v.into_pyobject(py)?.into_any())
+            }
+        }
+    }
+}
+
+/// Reads big-endian bit fields from a bytes-like object: the runtime's
+/// `BitReader`, over a copy of the bytes it is given unless they are
+/// `bytes`.
+#[pyclass(module = "tcsxtce._native", name = "BitReader")]
+pub(crate) struct Reader {
+    /// The packet's bytes.
+    data: PyBackedBytes,
+    /// How many of them the packet has: fewer once a packet length field
+    /// ends it.
+    len: usize,
+    /// Where the reader is.
+    st: ReaderState,
+}
+
+impl Reader {
+    /// Runs the runtime's reader over the packet, keeping where it got to.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - What to do with the reader.
+    ///
+    /// # Returns
+    ///
+    /// What `f` gives.
+    pub(crate) fn with<T>(&mut self, f: impl FnOnce(&mut BitReader) -> T) -> T {
+        let mut r = BitReader::resume(&self.data[..self.len], self.st);
+        let out = f(&mut r);
+        self.len = r.data().len();
+        self.st = r.state();
+        out
+    }
+
+    /// Makes a reader of bytes.
+    ///
+    /// # Arguments
+    ///
+    /// * `data` - The bytes.
+    ///
+    /// # Returns
+    ///
+    /// The reader, at the first bit.
+    pub(crate) fn of(data: PyBackedBytes) -> Self {
+        let len = data.len();
+        Self {
+            data,
+            len,
+            st: ReaderState::default(),
+        }
+    }
+}
+
+#[pymethods]
+impl Reader {
+    /// Starts reading at the first bit of a packet.
+    ///
+    /// # Arguments
+    ///
+    /// * `data` - The packet, bytes-like.
+    ///
+    /// # Returns
+    ///
+    /// The reader.
+    ///
+    /// # Errors
+    ///
+    /// `TypeError` if `data` isn't bytes-like.
+    #[new]
+    fn new(data: &Bound<'_, PyAny>) -> PyResult<Self> {
+        Ok(Self::of(bytes_of(data)?))
+    }
+
+    /// The packet's bytes, all those the reader was given.
+    #[getter]
+    fn data<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, &self.data)
+    }
+
+    /// The position, in bits from the packet's start.
+    #[getter]
+    fn get_pos(&self) -> usize {
+        self.st.pos
+    }
+
+    /// Moves to a position.
+    ///
+    /// # Arguments
+    ///
+    /// * `pos` - The position, in bits from the packet's start.
+    #[setter]
+    fn set_pos(&mut self, pos: usize) {
+        self.st.pos = pos;
+    }
+
+    /// The furthest bit read.
+    #[getter]
+    fn end(&self) -> usize {
+        self.st.end
+    }
+
+    /// The packet's size in bits.
+    #[getter]
+    fn nbits(&self) -> usize {
+        8 * self.len
+    }
+
+    /// Whether strings and binary data are least significant bit first.
+    #[getter]
+    fn lsb(&self) -> bool {
+        self.st.lsb
+    }
+
+    /// Whether bits no entry occupies must be zero.
+    #[getter]
+    fn check_unused(&self) -> bool {
+        self.st.check_unused
+    }
+
+    /// Checks the bits that no entry occupies, for `--resolve-open
+    /// unused-bits:check`.
+    ///
+    /// # Arguments
+    ///
+    /// * `check` - Whether to check them.
+    fn set_check_unused(&mut self, check: bool) {
+        self.with(|r| r.set_check_unused(check));
+    }
+
+    /// Gives the bytes read so far, after checking, when asked to, that
+    /// the bits after the last entry in its byte are zero.
+    ///
+    /// # Arguments
+    ///
+    /// * `field` - The packet's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Unused` if one of those bits is not zero.
+    fn used_checked(&mut self, field: &Bound<'_, PyAny>) -> PyResult<usize> {
+        self.with(|r| r.used_checked(F)).or_raise(field)
+    }
+
+    /// Reads the bytes of strings and binary data, and their size tags,
+    /// least significant bit first when `lsb`.
+    ///
+    /// # Arguments
+    ///
+    /// * `lsb` - Whether to.
+    fn set_lsb(&mut self, lsb: bool) {
+        self.st.lsb = lsb;
+    }
+
+    /// Reads a string's size tag, in its bit order.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The tag's size in bits.
+    /// * `field` - The string's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The tag.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if the packet ends first.
+    fn tag(&mut self, bits: u32, field: &Bound<'_, PyAny>) -> PyResult<u64> {
+        self.with(|r| r.tag(bits, F)).or_raise(field)
+    }
+
+    /// Gives the position, in bits from the packet's start.
+    ///
+    /// # Returns
+    ///
+    /// The position.
+    fn position(&self) -> usize {
+        self.st.pos
+    }
+
+    /// Gives the bytes of the packet read so far, up to the furthest bit
+    /// read.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    fn used(&self) -> usize {
+        self.st.end.div_ceil(8)
+    }
+
+    /// Moves to a number of bits from a position.
+    ///
+    /// # Arguments
+    ///
+    /// * `start`  - The bit the offset counts from.
+    /// * `offset` - The offset in bits.
+    /// * `field`  - The entry placed there, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadPosition` if that is before the packet's start,
+    /// and `Unused` if bits skipped over aren't zero when asked.
+    fn seek(
+        &mut self,
+        start: usize,
+        offset: i64,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.with(|r| r.seek(start, offset, F)).or_raise(field)
+    }
+
+    /// Moves to a number of bits from a position, not backwards.
+    ///
+    /// # Arguments
+    ///
+    /// * `start`  - The bit the offset counts from.
+    /// * `offset` - The offset in bits.
+    /// * `field`  - The entry placed there, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadPosition` if that is before the packet's start
+    /// or the current position.
+    fn seek_ahead(
+        &mut self,
+        start: usize,
+        offset: i64,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.with(|r| r.seek_ahead(start, offset, F))
+            .or_raise(field)
+    }
+
+    /// Moves a number of bits from the current position.
+    ///
+    /// # Arguments
+    ///
+    /// * `offset` - The bits to move, negative to move back.
+    /// * `field`  - The entry placed there, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadPosition` if that is before the packet's start.
+    fn skip(&mut self, offset: i64, field: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.with(|r| r.skip(offset, F)).or_raise(field)
+    }
+
+    /// Moves to a number of bits before the end of the packet.
+    ///
+    /// # Arguments
+    ///
+    /// * `back`  - How many bits before the end.
+    /// * `field` - The entry placed there, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadPosition` if that is before the current
+    /// position.
+    fn seek_end(
+        &mut self,
+        back: usize,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.with(|r| r.seek_end(back, F)).or_raise(field)
+    }
+
+    /// Reads an unsigned big-endian field.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's value.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if the packet ends first.
+    fn uint<'py>(
+        &mut self,
+        bits: u32,
+        field: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = field.py();
+        if bits <= 64 {
+            let v = self.with(|r| r.uint(bits, F)).or_raise(field)?;
+            return Ok(v.into_pyobject(py)?.into_any());
+        }
+        self.wide(bits, false, &Order::Big, field)
+    }
+
+    /// Reads an unsigned field, little endian when `le` (whole bytes only).
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits.
+    /// * `le`    - Whether it is little endian.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's value.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if the packet ends first.
+    fn uint_order<'py>(
+        &mut self,
+        bits: u32,
+        le: bool,
+        field: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = field.py();
+        if bits <= 64 {
+            let v = self.with(|r| r.uint_order(bits, le, F)).or_raise(field)?;
+            return Ok(v.into_pyobject(py)?.into_any());
+        }
+        let order = if le { Order::Little } else { Order::Big };
+        self.wide(bits, false, &order, field)
+    }
+
+    /// Reads a little-endian field as Yamcs lays one out, for
+    /// `--resolve-open little-endian:yamcs`.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, 1 to 64.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's value.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if the packet ends first, and
+    /// `ValueError` for more than 64 bits.
+    fn uint_yamcs(
+        &mut self,
+        bits: u32,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<u64> {
+        check_64(bits)?;
+        self.with(|r| r.uint_yamcs(bits, F)).or_raise(field)
+    }
+
+    /// Reads a little-endian field as space_packet_parser reads one, for
+    /// `--resolve-open little-endian:spp`.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, 1 to 64.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's value.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if the packet ends first, and
+    /// `ValueError` for more than 64 bits.
+    fn uint_spp(
+        &mut self,
+        bits: u32,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<u64> {
+        check_64(bits)?;
+        self.with(|r| r.uint_spp(bits, F)).or_raise(field)
+    }
+
+    /// Reads an unsigned field in any bit and byte order.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits.
+    /// * `lsb`   - Whether each group's first bit is its least
+    ///             significant.
+    /// * `order` - `"be"`, `"le"` or a tuple of byte significances.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's value.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if the packet ends first.
+    fn uint_bits<'py>(
+        &mut self,
+        bits: u32,
+        lsb: bool,
+        order: &Bound<'py, PyAny>,
+        field: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = field.py();
+        let order = Order::from_py(order)?;
+        order.check(bits)?;
+        if bits <= 128 {
+            let v = self
+                .with(|r| r.uint_bits(bits, lsb, order.get(), F))
+                .or_raise(field)?;
+            return Ok(v.into_pyobject(py)?.into_any());
+        }
+        self.wide(bits, lsb, &order, field)
+    }
+
+    /// Gives the end of the packet in bits: the end of the last byte read.
+    ///
+    /// # Returns
+    ///
+    /// The end.
+    fn packet_end(&self) -> usize {
+        self.st.end.div_ceil(8) * 8
+    }
+
+    /// Computes a checksum of bits of the packet.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec`  - The checksum, as `checksum` takes it.
+    /// * `start` - The first bit covered.
+    /// * `end`   - The bit after the last.
+    /// * `field` - The checksum field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The checksum.
+    ///
+    /// # Errors
+    ///
+    /// As `checksum`.
+    fn checksum<'py>(
+        &self,
+        spec: &Bound<'py, PyAny>,
+        start: usize,
+        end: usize,
+        field: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        Sum::from_py(spec)?.compute(&self.data[..self.len], start, end, field)
+    }
+
+    /// Skips padding, which must be in the packet.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - How many bits to skip.
+    /// * `field` - The entry the padding belongs to, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if the packet ends first, and `Unused`
+    /// if the padding isn't zero when asked.
+    fn pad(&mut self, bits: usize, field: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.with(|r| r.pad(bits, F)).or_raise(field)
+    }
+
+    /// Ends the packet where its packet length field says.
+    ///
+    /// # Arguments
+    ///
+    /// * `v`      - The packet length field's value, just read.
+    /// * `adjust` - What the field's value is more than the bytes after
+    ///              it.
+    /// * `field`  - The packet length field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadLength` if `v` is less than `adjust`, and
+    /// `Truncated` if the data is shorter.
+    fn limit(
+        &mut self,
+        v: u64,
+        adjust: i64,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.with(|r| r.limit(v, adjust, F)).or_raise(field)
+    }
+
+    /// Reads data that a transform decodes.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The decoding transform: takes bytes, gives the bytes it
+    ///             took and the bytes it makes, or None if they are
+    ///             invalid; None if the document gives only the encoding
+    ///             one.
+    /// * `raw`   - How many bytes it must take, or None for any number.
+    /// * `cap`   - The most bytes it may make.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The bytes it makes.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `NotInvertible` with no transform, `InvalidValue` if
+    /// it gives None, `TooLong` if it makes more than `cap` bytes,
+    /// `BadPosition` off a byte boundary, `Truncated` past the packet's
+    /// end, and `BadSize` unless it takes 0 to all of the bytes, `raw`
+    /// when that is given; and what `f` raises.
+    fn binary_from<'py>(
+        &mut self,
+        f: &Bound<'py, PyAny>,
+        raw: Option<usize>,
+        cap: usize,
+        field: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = field.py();
+        let mut kept = Kept::default();
+        let mut made = None;
+        let call = (!f.is_none()).then_some({
+            |d: &[u8]| -> Option<(usize, usize)> {
+                let got = kept.keep(
+                    f.call1((PyBytes::new(py, d),))
+                        .and_then(|g| took_and_made(&g)),
+                )??;
+                let n = got.1.len().unwrap_or(usize::MAX);
+                made = Some(got.1);
+                Some((got.0, n))
+            }
+        });
+        let got = self.with(|r| r.binary_from_with(call, raw, cap, F));
+        kept.raise()?;
+        got.or_raise(field)?;
+        let out = made.ok_or_else(|| PyTypeError::new_err("no bytes"))?;
+        Ok(PyBytes::new(py, &bytes_of(&out)?).into_any())
+    }
+
+    /// Reads a time that a transform decodes, as `binary_from` reads
+    /// bytes.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The decoding transform: takes bytes, gives the bytes it
+    ///             took and the time, or None if they are invalid; None
+    ///             if the document gives only the encoding one.
+    /// * `raw`   - How many bytes it must take, or None for any number.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The time, in seconds.
+    ///
+    /// # Errors
+    ///
+    /// As `binary_from`.
+    fn time_from(
+        &mut self,
+        f: &Bound<'_, PyAny>,
+        raw: Option<usize>,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<f64> {
+        let py = field.py();
+        let mut kept = Kept::default();
+        let call = (!f.is_none()).then_some({
+            |d: &[u8]| -> Option<(usize, f64)> {
+                let got =
+                    kept.keep(f.call1((PyBytes::new(py, d),)).and_then(
+                        |g| -> PyResult<Option<(usize, f64)>> {
+                            if g.is_none() {
+                                return Ok(None);
+                            }
+                            let (k, t) =
+                                g.extract::<(Bound<'_, PyAny>, f64)>()?;
+                            Ok(Some((taken(&k), t)))
+                        },
+                    ))?;
+                got
+            }
+        });
+        let got = self.with(|r| r.time_from_with(call, raw, F));
+        kept.raise()?;
+        got.or_raise(field)
+    }
+
+    /// Finds where the container a length field just read measures ends.
+    ///
+    /// # Arguments
+    ///
+    /// * `v`      - The length field's value.
+    /// * `adjust` - What the field's value is more than the bytes after
+    ///              it.
+    /// * `field`  - The length field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The container's end, in bytes from the packet's start.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadLength` if `v` is less than `adjust`.
+    fn span_end(
+        &mut self,
+        v: u64,
+        adjust: i64,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<i128> {
+        self.with(|r| r.span_end(v, adjust, F)).or_raise(field)
+    }
+
+    /// Checks that the container a length field measures ends here.
+    ///
+    /// # Arguments
+    ///
+    /// * `end`   - Where it must end, as `span_end` gave it.
+    /// * `field` - The length field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadLength` unless it does.
+    fn check_span(
+        &mut self,
+        end: i128,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.with(|r| r.check_span(end, F)).or_raise(field)
+    }
+
+    /// Checks that the packet's entries reach the end that its packet
+    /// length field gave.
+    ///
+    /// # Arguments
+    ///
+    /// * `field` - The packet length field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadLength` unless they do.
+    fn finish(&mut self, field: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.with(|r| r.finish(F)).or_raise(field)
+    }
+
+    /// Measures a field that takes the rest of the packet but a tail.
+    ///
+    /// # Arguments
+    ///
+    /// * `max_`  - The most bytes the field holds.
+    /// * `tail`  - The bits of the entries after the field.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's size in bytes.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadSize` unless it is whole bytes, at most `max_`.
+    fn rest_bytes(
+        &mut self,
+        max_: usize,
+        tail: usize,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<usize> {
+        self.with(|r| r.rest_bytes(max_, tail, F)).or_raise(field)
+    }
+
+    /// Measures the CCSDS packet that starts here, for an embedded
+    /// packet, without moving.
+    ///
+    /// # Arguments
+    ///
+    /// * `max_`  - The most bytes the embedded packet may have.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The embedded packet's size in bytes.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if its header isn't all here, and
+    /// `TooLong` if it is more than `max_` bytes.
+    fn embedded_bytes(
+        &mut self,
+        max_: usize,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<usize> {
+        self.with(|r| r.embedded_bytes(max_, F)).or_raise(field)
+    }
+
+    /// Reads whole bytes, in the reader's bit order, off a byte boundary
+    /// or on one.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - How many bytes.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if the packet ends first.
+    fn bytes<'py>(
+        &mut self,
+        n: usize,
+        field: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let b = self.with(|r| r.bytes(n, F)).or_raise(field)?;
+        Ok(PyBytes::new(field.py(), &b))
+    }
+}
+
+impl Reader {
+    /// Reads an unsigned field of more bits than a Rust integer holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits.
+    /// * `lsb`   - Whether each group's first bit is its least
+    ///             significant.
+    /// * `order` - The order in which the groups combine.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's value.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if the packet ends first.
+    fn wide<'py>(
+        &mut self,
+        bits: u32,
+        lsb: bool,
+        order: &Order,
+        field: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let mut out = vec![0u8; bits.div_ceil(8) as usize];
+        self.with(|r| r.wide_into(bits, lsb, order.get(), &mut out, F))
+            .or_raise(field)?;
+        int_from_le(field.py(), &out, false)
+    }
+}
+
+/// Checks that a field the runtime reads only up to 64 bits of is no
+/// more.
+///
+/// # Arguments
+///
+/// * `bits` - The field's size in bits.
+///
+/// # Errors
+///
+/// `ValueError` if it is more than 64.
+fn check_64(bits: u32) -> PyResult<()> {
+    if bits > 64 {
+        return Err(PyValueError::new_err(format!(
+            "a field of {bits} bits; this layout has 1 to 64"
+        )));
+    }
+    Ok(())
+}
+
+/// Gives how many bytes a transform says it took, as the runtime checks
+/// it: a number past any it could have taken when it isn't a
+/// non-negative integer, which the runtime refuses.
+///
+/// # Arguments
+///
+/// * `k` - What the transform gave.
+///
+/// # Returns
+///
+/// The bytes.
+fn taken(k: &Bound<'_, PyAny>) -> usize {
+    k.extract::<usize>().unwrap_or(usize::MAX)
+}
+
+/// Reads what a decoding transform gave: None, or the bytes it took and
+/// the bytes it made.
+///
+/// # Arguments
+///
+/// * `g` - What it gave.
+///
+/// # Returns
+///
+/// None, or the bytes taken and the bytes made.
+///
+/// # Errors
+///
+/// `TypeError` if it isn't a pair.
+fn took_and_made<'py>(
+    g: &Bound<'py, PyAny>,
+) -> PyResult<Option<(usize, Bound<'py, PyAny>)>> {
+    if g.is_none() {
+        return Ok(None);
+    }
+    let (k, out) = g.extract::<(Bound<'py, PyAny>, Bound<'py, PyAny>)>()?;
+    Ok(Some((taken(&k), out)))
+}
+
+/// Writes big-endian bit fields into a buffer: the runtime's `BitWriter`.
+///
+/// The buffer is cleared when the writer is made and grows, zero filled,
+/// to cover the furthest bit written.
+#[pyclass(module = "tcsxtce._native", name = "BitWriter")]
+pub(crate) struct Writer {
+    /// The buffer the packet goes into.
+    buf: Py<Buffer>,
+    /// The object the writer was given: the buffer, or a
+    /// `ManagedBuffer` holding it.
+    owner: Py<PyAny>,
+    /// The position, in bits from the packet's start.
+    pos: usize,
+    /// Whether strings and binary data are least significant bit first.
+    lsb: bool,
+}
+
+impl Writer {
+    /// Runs the runtime's writer over the buffer, keeping where it got
+    /// to.
+    ///
+    /// # Arguments
+    ///
+    /// * `py` - The Python interpreter.
+    /// * `f`  - What to do with the writer.
+    ///
+    /// # Returns
+    ///
+    /// What `f` gives.
+    ///
+    /// # Errors
+    ///
+    /// `RuntimeError` if the buffer is in use elsewhere at the time.
+    pub(crate) fn with<T>(
+        &mut self,
+        py: Python<'_>,
+        f: impl FnOnce(&mut BitWriter) -> T,
+    ) -> PyResult<T> {
+        let buf = self.buf.bind(py);
+        let mut b = buf.try_borrow_mut()?;
+        let mut w = BitWriter::resume(&mut b.b, self.pos, self.lsb);
+        let out = f(&mut w);
+        self.pos = w.position();
+        Ok(out)
+    }
+
+    /// Makes a writer of a buffer, clearing it.
+    ///
+    /// # Arguments
+    ///
+    /// * `owner` - The buffer, or a `ManagedBuffer` holding it.
+    ///
+    /// # Returns
+    ///
+    /// The writer, at the first bit.
+    ///
+    /// # Errors
+    ///
+    /// `TypeError` if `owner` is neither.
+    pub(crate) fn of(owner: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let buf = buffer_of(owner)?;
+        buf.bind(owner.py()).try_borrow_mut()?.b.clear();
+        Ok(Self {
+            buf,
+            owner: owner.clone().unbind(),
+            pos: 0,
+            lsb: false,
+        })
+    }
+}
+
+#[pymethods]
+impl Writer {
+    /// Starts writing at the first bit of a buffer, which is cleared.
+    ///
+    /// # Arguments
+    ///
+    /// * `buf` - The buffer the packet goes into: a `ManagedBuffer`.
+    ///
+    /// # Returns
+    ///
+    /// The writer.
+    ///
+    /// # Errors
+    ///
+    /// `TypeError` if `buf` isn't a buffer.
+    #[new]
+    fn new(buf: &Bound<'_, PyAny>) -> PyResult<Self> {
+        Self::of(buf)
+    }
+
+    /// The buffer the writer was given.
+    #[getter]
+    fn buf(&self, py: Python<'_>) -> Py<PyAny> {
+        self.owner.clone_ref(py)
+    }
+
+    /// The position, in bits from the packet's start.
+    #[getter]
+    fn get_pos(&self) -> usize {
+        self.pos
+    }
+
+    /// Moves to a position.
+    ///
+    /// # Arguments
+    ///
+    /// * `pos` - The position, in bits from the packet's start.
+    #[setter]
+    fn set_pos(&mut self, pos: usize) {
+        self.pos = pos;
+    }
+
+    /// Whether strings and binary data are least significant bit first.
+    #[getter]
+    fn lsb(&self) -> bool {
+        self.lsb
+    }
+
+    /// Writes the bytes of strings and binary data, and their size tags,
+    /// least significant bit first when `lsb`.
+    ///
+    /// # Arguments
+    ///
+    /// * `lsb` - Whether to.
+    fn set_lsb(&mut self, lsb: bool) {
+        self.lsb = lsb;
+    }
+
+    /// Writes a string's size tag, in its bit order.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `bits` - The tag's size in bits.
+    /// * `v`    - Its value; only its low `bits` bits are written.
+    ///
+    /// # Errors
+    ///
+    /// `RuntimeError` if the buffer is in use elsewhere.
+    fn tag(
+        &mut self,
+        py: Python<'_>,
+        bits: u32,
+        v: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let v = low_u64(v, bits.min(64))?;
+        self.with(py, |w| w.tag(bits, v))
+    }
+
+    /// Gives the position, in bits from the packet's start.
+    ///
+    /// # Returns
+    ///
+    /// The position.
+    fn position(&self) -> usize {
+        self.pos
+    }
+
+    /// Moves to a number of bits from a position.
+    ///
+    /// # Arguments
+    ///
+    /// * `start`  - The bit the offset counts from.
+    /// * `offset` - The offset in bits.
+    /// * `field`  - The entry placed there, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadPosition` if that is before the packet's start.
+    fn seek(
+        &mut self,
+        start: usize,
+        offset: i64,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.with(field.py(), |w| w.seek(start, offset, F))?
+            .or_raise(field)
+    }
+
+    /// Moves to a number of bits from a position, not backwards.
+    ///
+    /// # Arguments
+    ///
+    /// * `start`  - The bit the offset counts from.
+    /// * `offset` - The offset in bits.
+    /// * `field`  - The entry placed there, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadPosition` if that is before the packet's start
+    /// or the current position.
+    fn seek_ahead(
+        &mut self,
+        start: usize,
+        offset: i64,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.with(field.py(), |w| w.seek_ahead(start, offset, F))?
+            .or_raise(field)
+    }
+
+    /// Moves a number of bits from the current position.
+    ///
+    /// # Arguments
+    ///
+    /// * `offset` - The bits to move, negative to move back.
+    /// * `field`  - The entry placed there, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadPosition` if that is before the packet's start.
+    fn skip(&mut self, offset: i64, field: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.with(field.py(), |w| w.skip(offset, F))?
+            .or_raise(field)
+    }
+
+    /// Moves forward the fewest bits that put the end of the packet,
+    /// `back` bits on, on a byte boundary.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `back` - The bits after the position the packet has.
+    ///
+    /// # Errors
+    ///
+    /// `RuntimeError` if the buffer is in use elsewhere.
+    fn seek_tail(&mut self, py: Python<'_>, back: usize) -> PyResult<()> {
+        self.with(py, |w| w.seek_tail(back))
+    }
+
+    /// Writes an unsigned big-endian field, growing the buffer to hold it.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The field's size in bits.
+    /// * `v`    - Its value; only its low `bits` bits are written.
+    ///
+    /// # Errors
+    ///
+    /// `TypeError` if `v` isn't an integer.
+    fn uint(&mut self, bits: u32, v: &Bound<'_, PyAny>) -> PyResult<()> {
+        let py = v.py();
+        if bits <= 64 {
+            let v = low_u64(v, bits)?;
+            return self.with(py, |w| w.uint(bits, v));
+        }
+        let b = low_bits(v, bits)?;
+        self.with(py, |w| w.wide(bits, false, pk::ByteOrder::Big, &b))
+    }
+
+    /// Writes an unsigned field, little endian when `le` (whole bytes
+    /// only).
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The field's size in bits.
+    /// * `le`   - Whether it is little endian.
+    /// * `v`    - Its value; only its low `bits` bits are written.
+    ///
+    /// # Errors
+    ///
+    /// `TypeError` if `v` isn't an integer.
+    fn uint_order(
+        &mut self,
+        bits: u32,
+        le: bool,
+        v: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let py = v.py();
+        if bits <= 64 {
+            let v = low_u64(v, bits)?;
+            return self.with(py, |w| w.uint_order(bits, le, v));
+        }
+        let b = low_bits(v, bits)?;
+        let order = if le {
+            pk::ByteOrder::Little
+        } else {
+            pk::ByteOrder::Big
+        };
+        self.with(py, |w| w.wide(bits, false, order, &b))
+    }
+
+    /// Writes a little-endian field as Yamcs lays one out.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The field's size in bits, 1 to 64.
+    /// * `v`    - Its value; only its low `bits` bits are written.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError` for more than 64 bits.
+    fn uint_yamcs(&mut self, bits: u32, v: &Bound<'_, PyAny>) -> PyResult<()> {
+        check_64(bits)?;
+        let py = v.py();
+        let v = low_u64(v, bits)?;
+        self.with(py, |w| w.uint_yamcs(bits, v))
+    }
+
+    /// Writes a little-endian field as space_packet_parser would read it.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, 1 to 64.
+    /// * `v`     - The value.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `OutOfRange` if no `bits` bits read as `v`, and
+    /// `ValueError` for more than 64 bits.
+    fn uint_spp(
+        &mut self,
+        bits: u32,
+        v: &Bound<'_, PyAny>,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        check_64(bits)?;
+        let Ok(v) = v.extract::<u64>() else {
+            return Err(raise("OutOfRange", field));
+        };
+        self.with(field.py(), |w| w.uint_spp(bits, v, F))?
+            .or_raise(field)
+    }
+
+    /// Writes the low `bits` bits of a value in any bit and byte order.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits.
+    /// * `lsb`   - Whether each group's first bit is its least
+    ///             significant.
+    /// * `order` - `"be"`, `"le"` or a tuple of byte significances.
+    /// * `v`     - The value.
+    ///
+    /// # Errors
+    ///
+    /// `TypeError` if `v` isn't an integer.
+    fn uint_bits(
+        &mut self,
+        bits: u32,
+        lsb: bool,
+        order: &Bound<'_, PyAny>,
+        v: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let py = v.py();
+        let order = Order::from_py(order)?;
+        order.check(bits)?;
+        if bits <= 128 {
+            let v = low_u128(v, bits)?;
+            return self.with(py, |w| w.uint_bits(bits, lsb, order.get(), v));
+        }
+        let b = low_bits(v, bits)?;
+        self.with(py, |w| w.wide(bits, lsb, order.get(), &b))
+    }
+
+    /// Fills in a packet length field once the whole packet is written.
+    ///
+    /// # Arguments
+    ///
+    /// * `at`     - The field's position in bits.
+    /// * `bits`   - Its size in bits.
+    /// * `le`     - Whether it is little endian.
+    /// * `adjust` - What its value is more than the bytes after it.
+    /// * `field`  - Its name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `OutOfRange` if the field can't hold the value.
+    fn patch_length(
+        &mut self,
+        at: usize,
+        bits: u32,
+        le: bool,
+        adjust: i64,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.with(field.py(), |w| w.patch_length(at, bits, le, adjust, F))?
+            .or_raise(field)
+    }
+
+    /// Replaces the bytes written from a bit with what a transform makes
+    /// of them.
+    ///
+    /// # Arguments
+    ///
+    /// * `start` - Where the bytes start, on a byte boundary.
+    /// * `f`     - The encoding transform: takes bytes, gives bytes or
+    ///             None if it can't encode them; None if the document
+    ///             gives only the decoding one.
+    /// * `raw`   - How many bytes it must make, or None for any number.
+    /// * `cap`   - The most bytes it may make.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `NotInvertible` with no transform, `InvalidValue` if
+    /// it gives None, `TooLong` if it makes more than `cap` bytes, and
+    /// `BadSize` if not `raw`; and what `f` raises.
+    fn transform(
+        &mut self,
+        start: usize,
+        f: &Bound<'_, PyAny>,
+        raw: Option<usize>,
+        cap: usize,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let mut kept = Kept::default();
+        let got = self.with(field.py(), |w| {
+            w.transform_with(start, encoder(f, &mut kept), raw, cap, F)
+        })?;
+        kept.raise()?;
+        got.or_raise(field)
+    }
+
+    /// Writes what a transform makes of bytes, on a byte boundary.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The encoding transform, as `transform` takes it.
+    /// * `data`  - The bytes to transform.
+    /// * `raw`   - How many bytes it must make, or None for any number.
+    /// * `cap`   - The most bytes it may make.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadPosition` off a byte boundary, or as `transform`
+    /// raises.
+    fn binary_to(
+        &mut self,
+        f: &Bound<'_, PyAny>,
+        data: &Bound<'_, PyAny>,
+        raw: Option<usize>,
+        cap: usize,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let data = bytes_of(data)?;
+        let mut kept = Kept::default();
+        let got = self.with(field.py(), |w| {
+            w.binary_to_with(encoder(f, &mut kept), &data, raw, cap, F)
+        })?;
+        kept.raise()?;
+        got.or_raise(field)
+    }
+
+    /// Writes what a transform makes of a time, on a byte boundary.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The encoding transform: takes seconds, gives bytes or
+    ///             None if it can't encode them; None if the document
+    ///             gives only the decoding one.
+    /// * `t`     - The time, in seconds.
+    /// * `raw`   - How many bytes it must make, or None for any number.
+    /// * `cap`   - The most bytes it may make.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// As `transform`, and `BadPosition` off a byte boundary.
+    fn time_to(
+        &mut self,
+        f: &Bound<'_, PyAny>,
+        t: f64,
+        raw: Option<usize>,
+        cap: usize,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let py = field.py();
+        let mut kept = Kept::default();
+        let call = (!f.is_none()).then_some({
+            |s: f64, out: &mut [u8]| -> Option<usize> {
+                let got = kept.keep(f.call1((s,)))?;
+                put_made(&got, out, &mut kept)
+            }
+        });
+        let got = self.with(py, |w| w.time_to_with(call, t, raw, cap, F))?;
+        kept.raise()?;
+        got.or_raise(field)
+    }
+
+    /// Fills in a length field that measures an included container that
+    /// ends here.
+    ///
+    /// # Arguments
+    ///
+    /// * `at`     - The field's position in bits.
+    /// * `bits`   - Its size in bits.
+    /// * `le`     - Whether it is little endian.
+    /// * `adjust` - What its value is more than the bytes after it.
+    /// * `field`  - Its name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `OutOfRange` if the field can't hold the value.
+    fn patch_span(
+        &mut self,
+        at: usize,
+        bits: u32,
+        le: bool,
+        adjust: i64,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.with(field.py(), |w| w.patch_span(at, bits, le, adjust, F))?
+            .or_raise(field)
+    }
+
+    /// Writes zero bits.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `bits` - How many.
+    ///
+    /// # Errors
+    ///
+    /// `RuntimeError` if the buffer is in use elsewhere.
+    fn zeros(&mut self, py: Python<'_>, bits: usize) -> PyResult<()> {
+        self.with(py, |w| w.zeros(bits))
+    }
+
+    /// Gives the end of the packet written so far, in bits.
+    ///
+    /// # Returns
+    ///
+    /// The end.
+    ///
+    /// # Errors
+    ///
+    /// `RuntimeError` if the buffer is in use elsewhere.
+    fn packet_end(&mut self, py: Python<'_>) -> PyResult<usize> {
+        self.with(py, |w| w.packet_end())
+    }
+
+    /// Fills in a checksum field.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec`  - The checksum, as `checksum` takes it.
+    /// * `start` - The first bit it covers.
+    /// * `end`   - The bit after the last it covers.
+    /// * `at`    - The field's position in bits.
+    /// * `bits`  - Its size in bits; the checksum's low `bits` bits go in
+    ///             it.
+    /// * `le`    - Whether it is little endian.
+    /// * `field` - Its name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// As `checksum`.
+    #[allow(clippy::too_many_arguments)]
+    fn patch_checksum(
+        &mut self,
+        spec: &Bound<'_, PyAny>,
+        start: usize,
+        end: usize,
+        at: usize,
+        bits: u32,
+        le: bool,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let v = self.checksum_of(spec, start, end, field)?;
+        let v = low_u64(&v, bits.min(64))?;
+        self.with(field.py(), |w| w.patch_uint(at, bits, le, v))
+    }
+
+    /// Copies the bytes written from a bit, on a byte boundary, to the
+    /// position.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`    - The Python interpreter.
+    /// * `start` - Where they start.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// `RuntimeError` if the buffer is in use elsewhere.
+    fn copy_out<'py>(
+        &mut self,
+        py: Python<'py>,
+        start: usize,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let out = self.with(py, |w| {
+            let mut out = vec![0u8; w.packet_end() / 8];
+            let n = w.copy_out(start, &mut out, F).unwrap_or(0);
+            out.truncate(n);
+            out
+        })?;
+        Ok(PyBytes::new(py, &out))
+    }
+
+    /// Fills in a checksum field in transformed data with the checksum of
+    /// bits after that data, transforming the data again.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec`  - The checksum, as `checksum` takes it.
+    /// * `start` - The first bit it covers.
+    /// * `end`   - The bit after the last it covers.
+    /// * `plain` - The data's bytes before the transform, as `copy_out`
+    ///             gave them.
+    /// * `at`    - The field's position in `plain`, in bits.
+    /// * `bits`  - Its size in bits.
+    /// * `le`    - Whether it is little endian.
+    /// * `t`     - Where the transformed data is, in bits.
+    /// * `f`     - The encoding transform, as `transform` takes it.
+    /// * `raw`   - The data's size on the wire, in bytes.
+    /// * `cap`   - The most bytes the transform may make.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// As `checksum` and `transform`.
+    #[allow(clippy::too_many_arguments)]
+    fn patch_transformed_checksum(
+        &mut self,
+        spec: &Bound<'_, PyAny>,
+        start: usize,
+        end: usize,
+        plain: &Bound<'_, PyAny>,
+        at: usize,
+        bits: u32,
+        le: bool,
+        t: usize,
+        f: &Bound<'_, PyAny>,
+        raw: usize,
+        cap: usize,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let v = self.checksum_of(spec, start, end, field)?;
+        let v = low_u64(&v, bits.min(64))?;
+        let plain = bytes_of(plain)?;
+        let mut kept = Kept::default();
+        let got = self.with(field.py(), |w| {
+            w.patch_transformed_value(
+                v,
+                &plain,
+                at,
+                bits,
+                le,
+                t,
+                encoder(f, &mut kept),
+                raw,
+                cap,
+                F,
+            )
+        })?;
+        kept.raise()?;
+        got.or_raise(field)
+    }
+
+    /// Writes bytes, in the writer's bit order, off a byte boundary or on
+    /// one.
+    ///
+    /// # Arguments
+    ///
+    /// * `data` - The bytes.
+    ///
+    /// # Errors
+    ///
+    /// `TypeError` if `data` isn't bytes-like.
+    fn bytes(&mut self, data: &Bound<'_, PyAny>) -> PyResult<()> {
+        let b = bytes_of(data)?;
+        self.with(data.py(), |w| w.bytes(&b))
+    }
+}
+
+impl Writer {
+    /// Computes a checksum of bits of the packet written so far.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec`  - The checksum, as `checksum` takes it.
+    /// * `start` - The first bit it covers.
+    /// * `end`   - The bit after the last.
+    /// * `field` - The checksum field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The checksum.
+    ///
+    /// # Errors
+    ///
+    /// As `checksum`, and `RuntimeError` if the buffer is in use
+    /// elsewhere.
+    fn checksum_of<'py>(
+        &self,
+        spec: &Bound<'py, PyAny>,
+        start: usize,
+        end: usize,
+        field: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let sum = Sum::from_py(spec)?;
+        let buf = self.buf.bind(field.py()).try_borrow()?;
+        sum.compute(buf.b.as_bytes(), start, end, field)
+    }
+}
+
+/// Makes the runtime's encoding transform of a Python function: given
+/// bytes, it gives bytes, or None if it can't encode them.
+///
+/// # Arguments
+///
+/// * `f`    - The function, or None.
+/// * `kept` - Keeps what it raises.
+///
+/// # Returns
+///
+/// The transform, or `None` for None.
+fn encoder<'a, 'py>(
+    f: &'a Bound<'py, PyAny>,
+    kept: &'a mut Kept,
+) -> Option<impl FnOnce(&[u8], &mut [u8]) -> Option<usize> + 'a> {
+    (!f.is_none()).then_some({
+        move |d: &[u8], out: &mut [u8]| -> Option<usize> {
+            let got = kept.keep(f.call1((PyBytes::new(f.py(), d),)))?;
+            put_made(&got, out, kept)
+        }
+    })
+}
+
+/// Puts what a Python encoding transform made where the runtime has room
+/// for it.
+///
+/// # Arguments
+///
+/// * `got`  - What the transform gave: bytes, or None.
+/// * `out`  - The room.
+/// * `kept` - Keeps the exception if `got` isn't bytes-like.
+///
+/// # Returns
+///
+/// How many bytes it made, which are put in `out` if they fit; `None`
+/// if it gave None or something not bytes-like.
+fn put_made(
+    got: &Bound<'_, PyAny>,
+    out: &mut [u8],
+    kept: &mut Kept,
+) -> Option<usize> {
+    if got.is_none() {
+        return None;
+    }
+    let b = kept.keep(bytes_of(got))?;
+    if let Some(room) = out.get_mut(..b.len()) {
+        room.copy_from_slice(&b);
+    }
+    Some(b.len())
+}
+
+/// Gives a reader of a value's encoding, which its segments gathered.
+///
+/// # Arguments
+///
+/// * `py`    - The Python interpreter.
+/// * `raw`   - The encoding, its last bit least significant.
+/// * `total` - Its size in bits, 1 to 64.
+///
+/// # Returns
+///
+/// The reader.
+///
+/// # Errors
+///
+/// Fails if Python can't make the bytes.
+#[pyfunction]
+fn segment_reader(py: Python<'_>, raw: u64, total: u32) -> PyResult<Reader> {
+    let b = PyBytes::new(py, &pk::segment_bytes(raw, total));
+    Ok(Reader::of(b.extract::<PyBackedBytes>()?))
+}
+
+/// Gives a writer for a value of at most 64 bits to split into segments.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+///
+/// # Returns
+///
+/// The writer.
+///
+/// # Errors
+///
+/// Fails if Python can't make the buffer.
+#[pyfunction]
+fn segment_writer(py: Python<'_>) -> PyResult<Writer> {
+    let buf = Bound::new(
+        py,
+        Buffer {
+            b: tcsxtce::Buffer::with_capacity(8),
+        },
+    )?;
+    Writer::of(buf.as_any())
+}
+
+/// Gives the encoding a segment writer holds, as `segment_reader` takes
+/// it.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `total` - The encoding's size in bits, 1 to 64.
+///
+/// # Returns
+///
+/// The encoding.
+///
+/// # Errors
+///
+/// `RuntimeError` if the buffer is in use elsewhere.
+#[pyfunction]
+fn segment_bits(w: &Bound<'_, Writer>, total: u32) -> PyResult<u64> {
+    let py = w.py();
+    w.try_borrow_mut()?.with(py, |w| w.segment_bits(total))
+}
+
+/// Computes an XTCE ErrorDetectCorrect algorithm over bits of data.
+///
+/// # Arguments
+///
+/// * `spec`  - The algorithm: see `Sum::from_py`.
+/// * `data`  - The bytes-like data.
+/// * `start` - The first bit covered.
+/// * `end`   - The bit after the last.
+/// * `field` - The checksum field's name, for errors.
+///
+/// # Returns
+///
+/// The checksum.
+///
+/// # Errors
+///
+/// `PacketError` `InvalidValue` for a non-digit under a decimal
+/// algorithm, `NoAlgorithm` for a custom one with no function;
+/// `ValueError` for a kind there is none of.
+#[pyfunction]
+fn checksum<'py>(
+    spec: &Bound<'py, PyAny>,
+    data: &Bound<'py, PyAny>,
+    start: usize,
+    end: usize,
+    field: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    Sum::from_py(spec)?.compute(&bytes_of(data)?, start, end, field)
+}
+
+/// Adds the reader, the writer and their functions to the module.
+///
+/// # Arguments
+///
+/// * `m` - The module.
+///
+/// # Errors
+///
+/// Fails if one can't be added.
+pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<Reader>()?;
+    m.add_class::<Writer>()?;
+    m.add_function(wrap_pyfunction!(segment_reader, m)?)?;
+    m.add_function(wrap_pyfunction!(segment_writer, m)?)?;
+    m.add_function(wrap_pyfunction!(segment_bits, m)?)?;
+    m.add_function(wrap_pyfunction!(checksum, m)?)?;
+    Ok(())
+}

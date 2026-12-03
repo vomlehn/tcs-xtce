@@ -241,8 +241,10 @@ href="https://pypi.org/project/tcs-xtce/">tcs-xtce</a> generates from a
 mission’s OMG <strong>XTCE</strong> (XML Telemetric and Command
 Exchange) definitions runs on: the packing and unpacking of bit-packed
 packets, in managed, preallocated buffers. It is operational code, run
-aboard and in the mission operations center, and it needs nothing but
-the standard library.</p>
+aboard and in the mission operations center. It is the Rust crate <a
+href="https://crates.io/crates/tcsxtce">tcsxtce</a>, through an
+extension module, so that Python packs and unpacks packets exactly as
+Rust, C and C++ do.</p>
 <p>It also computes the XTCE digest: an MD5 digest of what an XTCE
 document means, unchanged by comments, whitespace, attribute order and
 the order of unordered collections. Two programs that exchange packets
@@ -257,7 +259,9 @@ https://github.com/vomlehn/tcs-xtce/issues.</p>
 </blockquote>
 <h2 id="installing">Installing</h2>
 <div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install tcsxtce</span></code></pre></div>
-<p>It needs Python 3.10 or later. A program that only runs generated
+<p>It needs Python 3.10 or later. Its wheels serve every Python from
+3.10 on; where there is no wheel for the platform, pip builds it from
+source, which needs a Rust toolchain. A program that only runs generated
 code needs this alone; <code>pip install tcs-xtce</code> installs the
 compiler, which depends on it.</p>
 <h2 id="using-it">Using it</h2>

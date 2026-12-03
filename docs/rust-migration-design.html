@@ -560,9 +560,19 @@ binding its types, emitting Rust, C++ and Python, the samples and
 the documentation -- to a Rust program. Its output must be
 byte-identical to today's, for the XSD versions the project builds;
 the C++ it emits changes only in step 8.</li>
-<li><strong>The Python runtime.</strong> A PyO3 module with the pure-Python
-<tt class="docutils literal">tcsxtce</tt>'s API, on the Rust runtime. Every Python test, and every
-cross-language check with generated Python, must pass unchanged.</li>
+<li><strong>The Python runtime</strong> (done). The extension module
+<tt class="docutils literal">tcsxtce._native</tt>, from the crate <tt class="docutils literal"><span class="pre">tcsxtce-python</span></tt>, is the Rust
+runtime with the pure-Python <tt class="docutils literal">tcsxtce</tt>'s API, and <tt class="docutils literal">tcsxtce</tt>'s
+modules are thin layers over it; the digest stays Python's until it
+moves. Every Python test and every cross-language check with
+generated Python passed unchanged, and the Python agreed with the Rust
+on 30,000 random packets, where the pure Python had differed on one.
+What the Rust runtime lacked it gained: readers and writers that
+resume where they were, transforms, synchronizers and alarm states
+whose functions and storage are the caller's, and the names of its
+encodings. Two things differ: a buffer's <tt class="docutils literal">view()</tt> is of a copy,
+since PyO3's stable ABI from Python 3.10 has no buffer protocol, and
+integer fields are of at most 8192 bits.</li>
 <li><strong>The Python XML binding.</strong> The extension module
 <tt class="docutils literal">tcs_xtce._native</tt>, from the crate <tt class="docutils literal"><span class="pre">tcs-xtce-python</span></tt>, reads and
 writes XML through the Rust binding, and generated conversions turn

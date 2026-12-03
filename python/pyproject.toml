@@ -1,17 +1,23 @@
 # tcsxtce, the packet runtime that generated Python code imports, and the
 # digest programs check each other with: operational code, a distribution
 # of its own, so that a mission's programs need only it and not the
-# compiler. Built by `make python-dist` with tcs-xtce's, from the root
-# pyproject.toml, which depends on this one. tcs_xtce beside it here is
-# the root distribution's, not this one's.
+# compiler. Built by `make python-dist` with tcs-xtce's; the root
+# pyproject.toml, tcs-xtce's, depends on this one. tcs_xtce beside it here
+# is the root distribution's, not this one's.
+#
+# The packet runtime is the tcsxtce crate's: maturin builds the extension
+# module tcsxtce._native from rust/tcsxtce-python, with PyO3's stable ABI
+# from Python 3.10, so each wheel is for one platform and every Python
+# from 3.10 on, and building the sdist needs a Rust toolchain. The modules
+# of tcsxtce are thin layers over it, and the digest is Python's own.
 #
 # LICENSE-APACHE and LICENSE-MIT here are links to the repository's, which
 # the sdist and the wheel hold as files. README-pypi.md is this
 # distribution's page on PyPI, with every link absolute.
 
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
 
 [project]
 name = "tcsxtce"
@@ -49,8 +55,14 @@ Repository = "https://github.com/vomlehn/tcs-xtce"
 Documentation = "https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html"
 "Rust crate" = "https://crates.io/crates/tcsxtce"
 
-[tool.setuptools]
-packages = ["tcsxtce"]
-
-[tool.setuptools.package-data]
-tcsxtce = ["py.typed"]
+[tool.maturin]
+# The package tcsxtce, here in python/; tcs_xtce beside it is not this
+# distribution's.
+python-source = "."
+module-name = "tcsxtce._native"
+manifest-path = "../rust/tcsxtce-python/Cargo.toml"
+# Without its symbols, which a user's wheel has no use for.
+strip = true
+# The extension module make builds in place, which the wheel's own build
+# replaces, and the bytecode make compiles.
+exclude = ["tcsxtce/_native*.so", "tcsxtce/__pycache__/**"]

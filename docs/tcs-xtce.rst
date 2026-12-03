@@ -546,7 +546,7 @@ Python: ``tcs_xtce.ManagedBuffer``
    :widths: auto
 
    * - ``ManagedBuffer(capacity=DEFAULT_CAPACITY)``
-     - Preallocate a ``bytearray``
+     - Preallocate the Rust runtime's ``Buffer``, which it holds
    * - ``clear()``, ``reserve(n)``
      - As in Rust
    * - ``load(data)``, ``write(data)``
@@ -556,7 +556,8 @@ Python: ``tcs_xtce.ManagedBuffer``
    * - ``resize(n)``
      - Set the length, zero filling new bytes
    * - ``view() -> memoryview``
-     - Zero-copy view; release it before the buffer has to grow
+     - View of a copy of the contents, which later changes to the buffer
+       leave as it is
    * - ``getvalue() -> bytes``
      - Copy of the contents
    * - ``len(buf)``, ``buf.capacity``
@@ -710,7 +711,7 @@ Python (``tcs_xtce.Document``):
    * - ``load(data)``, ``read_from(stream)``
      - Replace ``root`` by parsing
    * - ``serialize() -> memoryview``
-     - View of the output buffer; use it in a ``with`` block
+     - View of a copy of the output buffer; use it in a ``with`` block
    * - ``to_bytes() -> bytes``, ``write_to(stream)``
      - Serialize to a copy or a stream
    * - ``input``, ``output``
@@ -1100,7 +1101,8 @@ Using the generated code:
   and need no library. In C, link with ``-lm``.
 * **Python**: import the module with the ``tcsxtce`` package, the packet
   runtime, on the path: the ``tcsxtce`` package installs it, and in this
-  repository it is in ``python/``.
+  repository it is in ``python/``, with its extension module, the Rust
+  runtime, which ``make python`` builds.
 
 ``make packets`` regenerates the demo mission
 (``tests/mission/demo.xtce``) into ``rust/tests/mission/demo.rs``,
@@ -1581,7 +1583,7 @@ Python (``tcsxtce.packet.Codec``):
    codec.load(frame)
    packet = codec.decode(demo.CCSDSPacketKind)     # a demo.Housekeeping, ...
    with codec.encode(demo.SetMode(seq_count=5, mode=demo.ModeArgType.SCIENCE)) as wire:
-       sock.send(wire)                              # memoryview of the output buffer
+       sock.send(wire)                              # memoryview of a copy of it
 
 ``Codec(capacity=4096)``: ``Codec.for_packet(cls)``, ``load(data)``,
 ``read_from(stream)``, ``decode(cls)``, ``encode(packet) -> memoryview``,
@@ -4422,7 +4424,8 @@ Rust has integers of up to 128 bits, and C and C++ of up to 64. For
 wider ones, the Rust runtime uses the `bnum <https://docs.rs/bnum>`_
 crate, and the C and C++ runtime its own header-only library that
 mirrors bnum, so that all of them hold and compute such integers alike.
-Python's ``int`` has no size limit.
+Python's ``int`` has no size limit; the Python runtime, which is the
+Rust one, takes integer fields of up to 8192 bits.
 
 The library is two headers in ``cpp/include``, which need only the
 standard library and allocate nothing:

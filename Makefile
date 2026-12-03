@@ -88,6 +88,11 @@ PY_GEN   := python/tcs_xtce/generated.py
 PYO3_GEN := rust/tcs-xtce-python/src/generated.rs
 NATIVE   := python/tcs_xtce/_native.abi3.so
 NATIVE_LIB := lib_native.$(if $(filter Darwin,$(shell uname -s)),dylib,so)
+# The extension module tcsxtce._native, the packet runtime for Python:
+# the tcsxtce crate, through rust/tcsxtce-python, built in place, where
+# tcsxtce finds it. Everything that imports tcsxtce, or tcs_xtce, which
+# imports it, needs it first: the generators too.
+RT_NATIVE := python/tcsxtce/_native.abi3.so
 SAMPLES  := tests/samples/COVERAGE.txt
 
 RUST_TOOL := rust/target/release/examples/xtce_roundtrip
@@ -132,19 +137,19 @@ $(XSD):
 .PHONY: generate
 generate: $(RUST_GEN) $(CPP_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN)
 
-$(RUST_GEN): $(XSD) $(GEN_SRC)
+$(RUST_GEN): $(XSD) $(GEN_SRC) $(RT_NATIVE)
 	cd python && $(GEN) --rust ../$@
 	@touch $@
 
-$(CPP_GEN) &: $(XSD) $(GEN_SRC)
+$(CPP_GEN) &: $(XSD) $(GEN_SRC) $(RT_NATIVE)
 	cd python && $(GEN) --cpp-header ../cpp/include/tcs-xtce-generated.hpp \
 		--cpp-source ../cpp/src/generated.cpp
 	@touch $(CPP_GEN)
 
-$(PY_GEN): $(XSD) $(GEN_SRC)
+$(PY_GEN): $(XSD) $(GEN_SRC) $(RT_NATIVE)
 	cd python && $(GEN) --python ../$@
 
-$(PYO3_GEN): $(XSD) $(GEN_SRC)
+$(PYO3_GEN): $(XSD) $(GEN_SRC) $(RT_NATIVE)
 	cd python && $(GEN) --pyo3 ../$@
 	@touch $@
 
@@ -158,7 +163,15 @@ $(NATIVE): $(PYO3_GEN) $(RUST_GEN) $(wildcard rust/tcs-xtce-python/src/*.rs \
 	cp rust/tcs-xtce-python/target/release/$(NATIVE_LIB) $@
 	@touch $@
 
-$(SAMPLES): $(XSD) $(GEN_SRC)
+# Built by cargo, as maturin builds it for the wheels, and copied where
+# Python looks for it, as $(NATIVE) is.
+$(RT_NATIVE): $(wildcard rust/tcsxtce-python/src/*.rs \
+              rust/tcsxtce-python/Cargo.toml rust/tcsxtce/src/*.rs)
+	cd rust/tcsxtce-python && $(CARGO) build --release
+	cp rust/tcsxtce-python/target/release/$(NATIVE_LIB) $@
+	@touch $@
+
+$(SAMPLES): $(XSD) $(GEN_SRC) $(RT_NATIVE)
 	cd python && $(GEN) --sample ../tests/samples
 	@touch $@
 
@@ -189,7 +202,7 @@ cpp: $(CPP_GEN) $(PKT_CPP)
 	$(MAKE) -C cpp
 
 .PHONY: python
-python: $(PY_GEN) $(PKT_PY) $(NATIVE)
+python: $(PY_GEN) $(PKT_PY) $(NATIVE) $(RT_NATIVE)
 	$(PYTHON) -m compileall -q python/tcsxtce python/tcs_xtce
 
 EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
@@ -341,13 +354,15 @@ built-editor:
 	    exit 1; \
 	}
 
-# The wheel installing takes tcs_xtce from, built by maturin into
-# build/wheel: the wheel PyPI would have, its Rust extension module
-# included, so that pip, given it, builds nothing. As root it is taken as
-# built, as the editor is, and make wheel, as yourself, builds it first.
+# The wheels installing takes tcs_xtce and tcsxtce from, built by maturin
+# into build/wheel: the wheels PyPI would have, their Rust extension
+# modules included, so that pip, given them, builds nothing. As root they
+# are taken as built, as the editor is, and make wheel, as yourself,
+# builds them first.
 WHEEL_DIR := build/wheel
-# A pattern, for the shell to expand: the platform's tag ends the name.
+# Patterns, for the shell to expand: the platform's tag ends the names.
 WHEEL      = $(WHEEL_DIR)/tcs_xtce-$(VERSION)-*.whl
+RT_WHEEL   = $(WHEEL_DIR)/tcsxtce-$(RT_PY_VERSION)-*.whl
 ifeq ($(shell id -u),0)
 INSTALLED_WHEEL := built-wheel
 else
@@ -357,18 +372,21 @@ endif
 .PHONY: wheel
 wheel: $(PY_GEN) $(PYO3_GEN)
 	@$(PYTHON) -m maturin --version > /dev/null 2>&1 || { \
-	    echo "make wheel builds tcs-xtce with maturin, which is not" \
-	        "installed: make install-tools installs it" >&2; \
+	    echo "make wheel builds tcs-xtce and tcsxtce with maturin," \
+	        "which is not installed: make install-tools installs it" >&2; \
 	    exit 1; \
 	}
-	rm -f $(WHEEL_DIR)/tcs_xtce-*.whl
+	rm -f $(WHEEL_DIR)/tcs_xtce-*.whl $(WHEEL_DIR)/tcsxtce-*.whl
 	$(PYTHON) -m maturin build --release --quiet --out $(WHEEL_DIR)
+	cd python && $(PYTHON) -m maturin build --release --quiet \
+		--out ../$(WHEEL_DIR)
 
 .PHONY: built-wheel
 built-wheel:
-	@ls $(WHEEL) > /dev/null 2>&1 || { \
-	    echo "$(WHEEL_DIR) has no tcs_xtce $(VERSION) wheel: run make" \
-	        "wheel as yourself, then this again" >&2; \
+	@ls $(WHEEL) $(RT_WHEEL) > /dev/null 2>&1 || { \
+	    echo "$(WHEEL_DIR) lacks the tcs_xtce $(VERSION) or tcsxtce" \
+	        "$(RT_PY_VERSION) wheel: run make wheel as yourself, then" \
+	        "this again" >&2; \
 	    exit 1; \
 	}
 
@@ -417,12 +435,12 @@ stream-check: rust cpp python
 		cpp/build/stream_tool cpp/build/stream_tool_cxx
 
 .PHONY: digest-check
-digest-check: rust cpp
+digest-check: rust cpp $(RT_NATIVE)
 	sh tests/digest_check.sh rust/target/release/examples/digest_tool \
 		cpp/build/digest_tool cpp/build/digest_tool_cxx
 
 .PHONY: float-check
-float-check: rust cpp
+float-check: rust cpp $(RT_NATIVE)
 	sh tests/float_check.sh rust/target/release/examples/float_tool \
 		cpp/build/float_tool cpp/build/float_tool_cxx
 
@@ -439,17 +457,17 @@ bnum-check: rust cpp
 # tcsxtce's and tcsccsds's versions must be their crates'. twine checks
 # that PyPI would take them, their pages included, and then they are
 # installed in a fresh virtual environment and tried: see
-# tests/python_dist_check.sh. Built by setuptools in place, without pip's
-# isolated build environment, so nothing is downloaded; setuptools 77 or
-# later and twine have to be installed: make install-tools installs the
-# system's, and the README says what to do where it is older than 77. Not
-# part of `make test`. Publishing them is not done here. setuptools works in
-# build/lib and build/bdist.* in each distribution's directory, which are
-# removed before and after, with its *.egg-info; the rest of the top build/
-# is the packages', and is left alone.
-# tcs-xtce, whose extension module is Rust, is built by maturin; the other
-# two, which are Python alone, by setuptools.
-PY_DISTS = python ccsds/python
+# tests/python_dist_check.sh. tcs-xtce and tcsxtce, whose extension
+# modules are Rust, are built by maturin; tcsccsds, which is Python alone,
+# by setuptools in place, without pip's isolated build environment, so
+# nothing is downloaded; maturin, setuptools 77 or later and twine have to
+# be installed: make install-tools installs the system's, and the README
+# says what to do where setuptools is older than 77. Not part of `make
+# test`. Publishing them is not done here. setuptools works in build/lib
+# and build/bdist.* in each distribution's directory, which are removed
+# before and after, with its *.egg-info; the rest of the top build/ is the
+# packages', and is left alone.
+PY_DISTS = ccsds/python
 SETUPTOOLS_BUILD = build/lib build/bdist.* *.egg-info python/*.egg-info
 RT_PY_VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' \
                          python/pyproject.toml)
@@ -478,13 +496,15 @@ python-dist: $(PY_GEN) $(PYO3_GEN)
 	    exit 1; \
 	}
 	@$(PYTHON) -m maturin --version > /dev/null 2>&1 || { \
-	    echo "python-dist builds tcs-xtce with maturin, which is not" \
-	        "installed: make install-tools installs it" >&2; \
+	    echo "python-dist builds tcs-xtce and tcsxtce with maturin," \
+	        "which is not installed: make install-tools installs it" >&2; \
 	    exit 1; \
 	}
 	rm -rf dist
 	$(PYTHON) -m maturin build --release --quiet --out dist
 	$(PYTHON) -m maturin sdist --out dist
+	cd python && $(PYTHON) -m maturin build --release --quiet --out ../dist
+	cd python && $(PYTHON) -m maturin sdist --out ../dist
 	for d in $(PY_DISTS); do \
 	    (cd $$d && rm -rf $(SETUPTOOLS_BUILD) && \
 	     $(PYTHON) -c 'from setuptools import build_meta as b; \
@@ -572,6 +592,7 @@ fmt: $(NATIVE)
 	cd editor && $(CARGO) fmt
 	cd ccsds/rust && $(CARGO) fmt
 	cd rust/tcs-xtce-python && $(CARGO) fmt
+	cd rust/tcsxtce-python && $(CARGO) fmt
 	for d in $(EXAMPLES); do \
 	    $(MAKE) -C $$d generate && \
 	        (cd $$d/rust && $(CARGO) fmt) || exit 1; \
@@ -586,6 +607,7 @@ fmt-check: $(NATIVE)
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check
 	cd rust/tcs-xtce-python && $(CARGO) fmt --check
+	cd rust/tcsxtce-python && $(CARGO) fmt --check
 	for d in $(EXAMPLES); do \
 	    $(MAKE) -C $$d generate && \
 	        (cd $$d/rust && $(CARGO) fmt --check) || exit 1; \
@@ -644,6 +666,7 @@ operational-names: tcs-helpers
 		--manifest rust/Cargo.toml \
 		--manifest ccsds/rust/Cargo.toml \
 		--manifest editor/Cargo.toml \
+		--manifest rust/tcsxtce-python/Cargo.toml \
 		--pyproject pyproject.toml \
 		--pyproject ccsds/python/pyproject.toml
 
@@ -843,11 +866,13 @@ install-files: $(addprefix install-,$(PACKAGES))
 
 # The operational code: the tcsxtce headers and Python package, tcsccsds's
 # header and Python package, their pkg-config files and a README. Each
-# Python package is a distribution of its own, installed with pip; the
-# licence files are given as the repository's, which the links beside each
-# pyproject.toml name, since a link would not survive the copy.
+# Python package is a distribution of its own, installed with pip:
+# tcsxtce from the wheel make wheel builds, extension module and all, and
+# tcsccsds from a copy of its sources, the licence files given as the
+# repository's, which the links beside its pyproject.toml name, since a
+# link would not survive the copy.
 .PHONY: install-tcsxtce
-install-tcsxtce: $(PY_GEN) tcs-helpers
+install-tcsxtce: $(PY_GEN) $(INSTALLED_WHEEL) tcs-helpers
 	@echo "Installing tcsxtce $(VERSION) to $(DESTDIR)$(PREFIX)..."
 	install -D -m 644 -t $(INCDIR) $(RT_HEADERS)
 	install -d $(PCDIR)
@@ -857,9 +882,7 @@ install-tcsxtce: $(PY_GEN) tcs-helpers
 		packaging/tcsccsds.pc.in > $(PCDIR)/tcsccsds.pc
 	chmod 644 $(PCDIR)/tcsxtce.pc $(PCDIR)/tcsccsds.pc
 	install -d $(DESTDIR)$(PYDIR)
-	$(call pyinstall,tcsxtce,$(RT_PY_VERSION), \
-		python/pyproject.toml python/README-pypi.md LICENSE-APACHE \
-		LICENSE-MIT python/tcsxtce)
+	set -e; $(call pip_target,tcsxtce,$(RT_PY_VERSION),$(RT_WHEEL))
 	$(call pyinstall,tcsccsds,$(CCSDS_VERSION), \
 		ccsds/python/pyproject.toml ccsds/python/README-pypi.md \
 		LICENSE-APACHE LICENSE-MIT ccsds/python/tcsccsds)
@@ -1022,7 +1045,8 @@ clean:
 	cd rust && $(CARGO) clean
 	cd editor && $(CARGO) clean
 	cd rust/tcs-xtce-python && $(CARGO) clean
-	rm -f $(NATIVE)
+	cd rust/tcsxtce-python && $(CARGO) clean
+	rm -f $(NATIVE) $(RT_NATIVE)
 	$(MAKE) -C cpp clean
 	$(MAKE) -C ccsds clean
 	for d in $(EXAMPLES); do $(MAKE) -C $$d clean; done
