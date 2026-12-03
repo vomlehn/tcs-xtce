@@ -1,0 +1,15 @@
+[package]
+name = "tcs-xtce-format"
+version = "0.8.0"
+edition = "2021"
+description = """\
+    A software tool: lays out the C and Python the tcs-xtce parser and \
+    binding generator write, as the project's style asks, and checks the \
+    project's hand-written Python against it (pyalign)\
+"""
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/vomlehn/tcs-xtce"
+publish = false
+
+[lib]
+path = "src/lib.rs"

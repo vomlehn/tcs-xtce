@@ -291,9 +291,21 @@ version = "0.8.0"
 dependencies = [
  "bnum",
  "clap",
+ "tcs-xtce-format",
  "tcsxtce",
  "tcsxtce-parse",
 ]
+
+[[package]]
+name = "tcs-xtce-binding"
+version = "0.8.0"
+dependencies = [
+ "tcs-xtce-format",
+]
+
+[[package]]
+name = "tcs-xtce-format"
+version = "0.8.0"
 
 [[package]]
 name = "tcsxtce"

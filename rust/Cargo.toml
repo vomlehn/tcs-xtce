@@ -26,6 +26,8 @@ include = ["src/**/*.rs", "LICENSE-APACHE", "LICENSE-MIT"]
 tcsxtce = { path = "tcsxtce", version = "=0.8.0" }
 # Reads the documents, and computes their digests.
 tcsxtce-parse = { path = "tcsxtce-parse", version = "=0.8.0" }
+# Lays out the C and Python it writes.
+tcs-xtce-format = { path = "tcs-xtce-format" }
 # The commands' command lines.
 clap = { version = "4", features = ["derive"] }
 
@@ -45,5 +47,7 @@ members = [
 	".",
 	"tcsxtce",
 	"tcsxtce-parse",
+	"tcs-xtce-format",
+	"tcs-xtce-binding",
 	"tcs-dynxtce-c",
 ]

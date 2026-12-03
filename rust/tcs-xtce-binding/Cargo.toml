@@ -1,0 +1,18 @@
+[package]
+name = "tcs-xtce-binding"
+version = "0.8.0"
+edition = "2021"
+description = """\
+    A software tool: generates tcsxtce-parse's Rust types, reader and \
+    typed callbacks, and the Python binding's, from the XTCE schema\
+"""
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/vomlehn/tcs-xtce"
+publish = false
+
+[dependencies]
+# Lays out the Python it writes.
+tcs-xtce-format = { path = "../tcs-xtce-format" }
+
+[lib]
+path = "src/lib.rs"
