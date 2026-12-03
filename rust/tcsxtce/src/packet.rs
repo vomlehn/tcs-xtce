@@ -557,16 +557,25 @@ fn position(base: usize, offset: i64, field: &'static str) -> Result<usize> {
 }
 
 /// Reads big-endian bit fields from a byte slice.
+///
+/// Every read moves the reader, so reads take `&mut self`; a reader holds
+/// no cells, and is Send and Sync, so one may be handed to another thread
+/// or looked at from several at once.
 #[derive(Debug, Clone)]
 pub struct BitReader<'a> {
+    /// The packet's bytes, cut short by [`BitReader::limit`].
     data: &'a [u8],
+    /// The position of the next read, in bits from the packet's start.
     pos: usize,
-    end: usize,         // the furthest bit read
-    lsb: bool, // strings and binary data are least significant bit first
-    check_unused: bool, // bits no entry occupies must be zero
-    // The bits of the packet a read that ran past its end wanted, for
-    // BitReader::wanted.
-    wanted: std::cell::Cell<usize>,
+    /// The furthest bit read.
+    end: usize,
+    /// Whether strings and binary data are least significant bit first.
+    lsb: bool,
+    /// Whether bits no entry occupies must be zero.
+    check_unused: bool,
+    /// The bits of the packet a read that ran past its end wanted, for
+    /// [`BitReader::wanted`].
+    wanted: usize,
 }
 
 impl<'a> BitReader<'a> {
@@ -586,7 +595,7 @@ impl<'a> BitReader<'a> {
             end: 0,
             lsb: false,
             check_unused: false,
-            wanted: std::cell::Cell::new(0),
+            wanted: 0,
         }
     }
 
@@ -598,7 +607,7 @@ impl<'a> BitReader<'a> {
     ///
     /// The bytes, or 0 if no read ran past the end.
     pub fn wanted(&self) -> usize {
-        self.wanted.get().div_ceil(8)
+        self.wanted.div_ceil(8)
     }
 
     /// Notes that a read wanted the packet to have a number of bits.
@@ -606,8 +615,8 @@ impl<'a> BitReader<'a> {
     /// # Arguments
     ///
     /// * `bits` - The bits, from the packet's start.
-    fn want(&self, bits: usize) {
-        self.wanted.set(self.wanted.get().max(bits));
+    fn want(&mut self, bits: usize) {
+        self.wanted = self.wanted.max(bits);
     }
 
     /// Checks the bits that no entry occupies, for `--resolve-open
@@ -785,7 +794,7 @@ impl<'a> BitReader<'a> {
     /// # Errors
     ///
     /// `Truncated` if the packet ends first.
-    fn need(&self, bits: usize, field: &'static str) -> Result<()> {
+    fn need(&mut self, bits: usize, field: &'static str) -> Result<()> {
         if bits > (self.data.len() * 8).saturating_sub(self.pos) {
             self.want(self.pos.saturating_add(bits));
             Err(PacketError::Truncated { field })
@@ -1075,7 +1084,11 @@ impl<'a> BitReader<'a> {
     ///
     /// `BadPosition` if the position is not on a byte boundary, and
     /// `Truncated` if the packet has fewer than `n` bytes left.
-    fn offer(&self, n: Option<usize>, field: &'static str) -> Result<&'a [u8]> {
+    fn offer(
+        &mut self,
+        n: Option<usize>,
+        field: &'static str,
+    ) -> Result<&'a [u8]> {
         if self.pos % 8 != 0 {
             return Err(PacketError::BadPosition { field });
         }
@@ -4476,9 +4489,13 @@ pub fn math(op: MathOperator, a: f64, b: f64) -> f64 {
         Cosh => a.cosh(),
         Sinh => a.sinh(),
         // SAFETY: the C library's functions take and return a double, and
-        // have no other effects.
+        // have no other effects, and are safe to call from several threads
+        // at once.  They are the crate's only unsafe code.
+        #[allow(unsafe_code)]
         Atanh => unsafe { atanh(a) },
+        #[allow(unsafe_code)]
         Acosh => unsafe { acosh(a) },
+        #[allow(unsafe_code)]
         Asinh => unsafe { asinh(a) },
         Abs => a.abs(),
         Trunc => a.trunc(),

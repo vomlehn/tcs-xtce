@@ -1315,8 +1315,9 @@ fn tail_back(
 ///
 /// # Arguments
 ///
-/// * `vt` - The type.
-/// * `y`  - The engineering value.
+/// * `vt`   - The type.
+/// * `y`    - The engineering value.
+/// * `vals` - The values of the packet, which say how it is rounded.
 ///
 /// # Returns
 ///
@@ -1325,27 +1326,19 @@ fn tail_back(
 /// # Errors
 ///
 /// OutOfRange, if the field can't hold it.
-fn round_int(vt: &VType, y: f64) -> pk::Result<i128> {
+fn round_int(vt: &VType, y: f64, vals: &dyn Look) -> pk::Result<i128> {
     let w = vt.width() as i32;
     let (lo, lim) = if vt.signed() {
         (-(2f64.powi(w - 1)), 2f64.powi(w - 1))
     } else {
         (0.0, 2f64.powi(w))
     };
-    let v = pk::round_to_int(y, lo, lim, F, round_mode(vt))?;
+    let v = pk::round_to_int(y, lo, lim, F, round_mode(vt, vals))?;
     Ok(if vt.signed() {
         v as i64 as i128
     } else {
         v as u64 as i128
     })
-}
-
-thread_local! {
-    /// The `half_away` of the plan of the packet this thread is decoding
-    /// or encoding, which [`round_mode`] reads. Each thread has its own,
-    /// set where decoding and encoding start.
-    static HALF_AWAY: std::cell::Cell<bool> =
-        const { std::cell::Cell::new(false) };
 }
 
 /// Says how a value of a type is rounded to an integer in the packet
@@ -1357,13 +1350,15 @@ thread_local! {
 ///
 /// # Arguments
 ///
-/// * `vt` - The value's type.
+/// * `vt`   - The value's type.
+/// * `vals` - The values of the packet, which say which rounding its plan
+///            asks for.
 ///
 /// # Returns
 ///
 /// The rounding.
-fn round_mode(vt: &VType) -> pk::Rounding {
-    if HALF_AWAY.with(|h| h.get()) {
+fn round_mode(vt: &VType, vals: &dyn Look) -> pk::Rounding {
+    if vals.half_away() {
         pk::Rounding::HalfAway
     } else if vt.calibrator.is_some() {
         pk::Rounding::HalfUp
@@ -1525,7 +1520,7 @@ fn read_plain(
                 Val::Float(calibrate(vt, x, vals)?)
             } else if vt.kind == "int" && vt.calibrator.is_some() {
                 let y = calibrate(vt, crate::wide::read_f64(r, w)?, vals)?;
-                Val::Int(round_int(vt, y)?)
+                Val::Int(round_int(vt, y, vals)?)
             } else if vt.kind == "bool" {
                 // A bit more than the field, so that it stays positive.
                 let n = ((e.bits + 8) / 8) as usize;
@@ -1550,7 +1545,7 @@ fn read_plain(
                 "int" if vt.calibrator.is_some() => {
                     let y =
                         calibrate(vt, pk::int_to_f64(raw, bits, enc), vals)?;
-                    Val::Int(round_int(vt, y)?)
+                    Val::Int(round_int(vt, y, vals)?)
                 }
                 "int" if vt.signed() => {
                     Val::Int(pk::to_signed(raw, bits, enc) as i128)
@@ -1840,6 +1835,14 @@ pub trait Look {
     /// The functions.
     fn hooks(&self) -> &HookTable;
 
+    /// Says whether values are rounded to integers half away from zero,
+    /// as the plan of the packet or value being decoded or encoded asks.
+    ///
+    /// # Returns
+    ///
+    /// Whether they are.
+    fn half_away(&self) -> bool;
+
     /// Gives the records of the mission's model, which the values'
     /// nodes are read from.
     ///
@@ -1864,6 +1867,10 @@ pub struct Values {
     /// The functions the application has supplied, which criteria,
     /// checksums and transforms call.
     hooks: HookTable,
+    /// Whether values are rounded to integers half away from zero, as
+    /// [`Plan::half_away`] says for the packet or value being decoded or
+    /// encoded.
+    half_away: bool,
 }
 
 /// Copies storage, keeping the room each string, binary value and array
@@ -1924,17 +1931,23 @@ impl Values {
             v,
             here,
             hooks: HookTable::default(),
+            half_away: false,
         }
     }
 
-    /// Takes the functions the application has supplied, without
-    /// allocating once they have been taken from the same table.
+    /// Readies the storage for decoding or encoding a packet or value of
+    /// a plan: takes the functions the application has supplied, without
+    /// allocating once they have been taken from the same table, and the
+    /// plan's rounding.
     ///
     /// # Arguments
     ///
-    /// * `h` - The functions.
-    pub fn set_hooks(&mut self, h: &HookTable) {
+    /// * `h`         - The functions.
+    /// * `half_away` - Whether values are rounded to integers half away
+    ///                 from zero, as [`Plan::half_away`] says.
+    pub fn prepare(&mut self, h: &HookTable, half_away: bool) {
         self.hooks.copy(h);
+        self.half_away = half_away;
     }
 
     /// Takes a value's storage out, to fill it in place.
@@ -2008,6 +2021,10 @@ impl Look for Values {
     fn hooks(&self) -> &HookTable {
         &self.hooks
     }
+
+    fn half_away(&self) -> bool {
+        self.half_away
+    }
 }
 
 /// Values with one more: the copy of a repeated container that its own
@@ -2032,6 +2049,10 @@ impl Look for With<'_> {
 
     fn hooks(&self) -> &HookTable {
         self.base.hooks()
+    }
+
+    fn half_away(&self) -> bool {
+        self.base.half_away()
     }
 }
 
@@ -3530,8 +3551,7 @@ fn start<'d, 'w, 'p>(
 ) -> Dec<'d, 'w, 'p> {
     ws.vals.clear();
     ws.raws.clear();
-    ws.vals.set_hooks(&plan.hooks);
-    HALF_AWAY.with(|h| h.set(plan.half_away));
+    ws.vals.prepare(&plan.hooks, plan.half_away);
     let mut r = BitReader::new(data);
     r.set_check_unused(plan.check_unused);
     Dec { r, ws, plan }
@@ -4095,11 +4115,11 @@ fn write_plain(
             match v {
                 Val::Float(x) => {
                     let y = uncalibrate(vt, *x, vals)?;
-                    crate::wide::write_f64(w, w_, y, round_mode(vt))
+                    crate::wide::write_f64(w, w_, y, round_mode(vt, vals))
                 }
                 Val::Int(x) if vt.calibrator.is_some() => {
                     let y = uncalibrate(vt, *x as f64, vals)?;
-                    crate::wide::write_f64(w, w_, y, round_mode(vt))
+                    crate::wide::write_f64(w, w_, y, round_mode(vt, vals))
                 }
                 Val::Bool(b) => {
                     let n = ((e.bits + 8) / 8) as usize;
@@ -4123,7 +4143,7 @@ fn write_plain(
             let mut raw = match (vt.kind.as_str(), v) {
                 ("int", Val::Int(x)) if vt.calibrator.is_some() => {
                     let y = uncalibrate(vt, *x as f64, vals)?;
-                    pk::f64_to_int(y, bits, enc, F, round_mode(vt))?
+                    pk::f64_to_int(y, bits, enc, F, round_mode(vt, vals))?
                 }
                 ("int", Val::Int(x)) if vt.signed() => {
                     pk::from_signed(*x as i64, bits, enc, F)?
@@ -4133,7 +4153,7 @@ fn write_plain(
                 ("bool", Val::Bool(b)) => *b as u64,
                 (_, Val::Float(x)) => {
                     let y = uncalibrate(vt, *x, vals)?;
-                    pk::f64_to_int(y, bits, enc, F, round_mode(vt))?
+                    pk::f64_to_int(y, bits, enc, F, round_mode(vt, vals))?
                 }
                 _ => return Err(PacketError::OutOfRange { field: F }),
             };
@@ -4631,8 +4651,7 @@ pub fn encode<'b>(
     out: &'b mut Buffer,
 ) -> CodecResult<&'b [u8]> {
     let nb = n.get(plan.recs());
-    ws.vals.set_hooks(&plan.hooks);
-    HALF_AWAY.with(|h| h.set(plan.half_away));
+    ws.vals.prepare(&plan.hooks, plan.half_away);
     need_hooks(&nb, plan)?;
     for (l, lit) in &nb.fixed.0 {
         let l = l.get(plan.recs());
