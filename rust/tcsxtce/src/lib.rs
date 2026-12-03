@@ -17,9 +17,11 @@
 // Shared between threads by ownership alone.
 #![forbid(unsafe_code)]
 
+pub mod bn;
 pub mod buffer;
 pub mod error;
 pub mod fixed;
+pub mod flat;
 pub mod packet;
 pub mod value;
 

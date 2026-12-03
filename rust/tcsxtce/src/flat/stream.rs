@@ -1,0 +1,772 @@
+//! Streams: line codes, and finding the frames of fixed-frame and
+//! flag-delimited streams, as the C interface gives them.
+//!
+//! The synchronizers here keep their bits and build their frames in
+//! buffers the caller gives, with their state in plain values that a C
+//! struct can hold between calls.  [`crate::packet::FrameSync`] and
+//! [`crate::packet::FlagSync`], which own fixed arrays, run on them too,
+//! so that every runtime finds the same frames.
+
+use crate::packet::{FlagSpec, FrameSpec, Pcm};
+
+/// The level is the bit: `XTCE_PK_NRZL`.
+pub const NRZL: i32 = 0;
+/// A one is a change of level: `XTCE_PK_NRZM`.
+pub const NRZM: i32 = 1;
+/// A zero is a change of level: `XTCE_PK_NRZS`.
+pub const NRZS: i32 = 2;
+/// Bi-phase-L (Manchester): `XTCE_PK_BIPHASE_L`.
+pub const BIPHASE_L: i32 = 3;
+/// Bi-phase-M: `XTCE_PK_BIPHASE_M`.
+pub const BIPHASE_M: i32 = 4;
+/// Bi-phase-S: `XTCE_PK_BIPHASE_S`.
+pub const BIPHASE_S: i32 = 5;
+
+/// What [`Line::decode`] gives for the first half of a bi-phase bit:
+/// `XTCE_PK_NO_BIT`.
+pub const NO_BIT: u8 = 2;
+
+/// A fixed-frame synchronizer looks for the sync pattern at every bit.
+pub const SEARCH: i32 = 0;
+/// It has found a pattern and is checking the frames after it.
+pub const VERIFY: i32 = 1;
+/// It gives each frame whose pattern it finds.
+pub const LOCK: i32 = 2;
+/// It has missed a pattern and is checking the frames after it.
+pub const CHECK: i32 = 3;
+
+/// Gives the C code of a line code.
+///
+/// # Arguments
+///
+/// * `pcm` - The line code.
+///
+/// # Returns
+///
+/// One of [`NRZL`] to [`BIPHASE_S`].
+pub fn pcm_code(pcm: Pcm) -> i32 {
+    match pcm {
+        Pcm::Nrzl => NRZL,
+        Pcm::Nrzm => NRZM,
+        Pcm::Nrzs => NRZS,
+        Pcm::BiphaseL => BIPHASE_L,
+        Pcm::BiphaseM => BIPHASE_M,
+        Pcm::BiphaseS => BIPHASE_S,
+    }
+}
+
+/// Gives the line code a C code stands for, as [`Line::decode`] takes
+/// it: a code past [`BIPHASE_S`] is Bi-phase-S, and one below [`NRZL`]
+/// is NRZ-L.
+///
+/// # Arguments
+///
+/// * `code` - The C code.
+///
+/// # Returns
+///
+/// The line code.
+pub fn pcm_of(code: i32) -> Pcm {
+    match code {
+        NRZM => Pcm::Nrzm,
+        NRZS => Pcm::Nrzs,
+        BIPHASE_L => Pcm::BiphaseL,
+        BIPHASE_M => Pcm::BiphaseM,
+        c if c >= BIPHASE_S => Pcm::BiphaseS,
+        _ => Pcm::Nrzl,
+    }
+}
+
+/// Decodes the levels of a PCM stream into data bits, as C's
+/// `xtce_pk_line` does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Line {
+    /// The line code, [`NRZL`] to [`BIPHASE_S`], as [`pcm_of`] takes it.
+    pub pcm: i32,
+    /// Whether the levels are inverted first.
+    pub inverted: bool,
+    /// The level before, for NRZ-M and NRZ-S.
+    pub prev: u8,
+    /// A bi-phase bit's first half, or [`NO_BIT`].
+    pub half: u8,
+}
+
+impl Line {
+    /// Makes a decoder at the start of a stream.
+    ///
+    /// # Arguments
+    ///
+    /// * `pcm`      - The line code, [`NRZL`] to [`BIPHASE_S`].
+    /// * `inverted` - Whether the levels are inverted first.
+    ///
+    /// # Returns
+    ///
+    /// The decoder.
+    pub fn new(pcm: i32, inverted: bool) -> Self {
+        Self {
+            pcm,
+            inverted,
+            prev: 0,
+            half: NO_BIT,
+        }
+    }
+
+    /// Makes a decoder at the start of a stream, from a [`Pcm`].
+    ///
+    /// # Arguments
+    ///
+    /// * `pcm`      - The line code.
+    /// * `inverted` - Whether the levels are inverted first.
+    ///
+    /// # Returns
+    ///
+    /// The decoder.
+    pub fn of(pcm: Pcm, inverted: bool) -> Self {
+        Self::new(pcm_code(pcm), inverted)
+    }
+
+    /// Decodes one level of the stream: a bi-phase bit takes two levels,
+    /// the stream starting on a bit's first half.
+    ///
+    /// # Arguments
+    ///
+    /// * `raw` - The level, 0 or 1, before any inversion.
+    ///
+    /// # Returns
+    ///
+    /// The data bit the level completes, or [`NO_BIT`].
+    pub fn decode(&mut self, raw: u8) -> u8 {
+        let level = raw ^ u8::from(self.inverted);
+        let bit = if self.pcm >= BIPHASE_L {
+            let first = self.half;
+            if first == NO_BIT {
+                self.half = level;
+                return NO_BIT;
+            }
+            self.half = NO_BIT;
+            if self.pcm == BIPHASE_L {
+                first
+            } else if self.pcm == BIPHASE_M {
+                first ^ level
+            } else {
+                1 ^ first ^ level
+            }
+        } else if self.pcm == NRZM {
+            level ^ self.prev
+        } else if self.pcm == NRZS {
+            1 ^ level ^ self.prev
+        } else {
+            level
+        };
+        self.prev = level;
+        bit
+    }
+}
+
+/// Packs bits into the first bytes of a buffer, most significant first,
+/// padding the last byte with zeros.
+///
+/// # Arguments
+///
+/// * `out` - Where the bytes go; it must hold `n` bits.
+/// * `n`   - How many bits there are.
+/// * `bit` - Gives bit `i`, 0 or 1.
+///
+/// # Returns
+///
+/// The bytes used, `n` bits rounded up.
+fn pack(out: &mut [u8], n: usize, bit: impl Fn(usize) -> u8) -> usize {
+    let bytes = n.div_ceil(8);
+    out[..bytes].fill(0);
+    for i in 0..n {
+        out[i / 8] |= bit(i) << (7 - i % 8);
+    }
+    bytes
+}
+
+/// The state of a FixedFrameStream's synchronizer between the bytes
+/// pushed to it, apart from its buffers: what C's `xtce_pk_frame_sync`
+/// holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrameState {
+    /// The line decoder.
+    pub line: Line,
+    /// How many bits are kept.
+    pub len: usize,
+    /// The first kept bit's position in the whole stream.
+    pub base: usize,
+    /// [`SEARCH`], [`VERIFY`], [`LOCK`] or [`CHECK`].
+    pub state: i32,
+    /// Where Search looks next, in bits of the stream.
+    pub pos: usize,
+    /// Where the frame that started Verify starts.
+    pub first: usize,
+    /// Where the current frame starts.
+    pub cur: usize,
+    /// Whether the current frame's pattern was found.
+    pub cur_good: bool,
+    /// Where the last frame whose pattern was found starts.
+    pub last: usize,
+    /// How many patterns in a row have been found, in Verify or Check.
+    pub good: u32,
+    /// How many bits Search has passed since it inverted the stream.
+    pub searched: u64,
+    /// 1 if AutoInvert has inverted the stream, else 0.
+    pub flip: u8,
+}
+
+impl FrameState {
+    /// Makes the state of a synchronizer in Search, with no bits.
+    ///
+    /// # Arguments
+    ///
+    /// * `line` - The line decoder, at the start of the stream.
+    ///
+    /// # Returns
+    ///
+    /// The state.
+    pub fn new(line: Line) -> Self {
+        Self {
+            line,
+            len: 0,
+            base: 0,
+            state: SEARCH,
+            pos: 0,
+            first: 0,
+            cur: 0,
+            cur_good: false,
+            last: 0,
+            good: 0,
+            searched: 0,
+            flip: 0,
+        }
+    }
+}
+
+/// An InvertAlgorithm: what a bit is once AutoInvert has inverted the
+/// stream, in place of its complement.
+pub type Invert<'s> = &'s (dyn Fn(u8) -> u8 + Sync);
+
+/// Gives a bit a fixed-frame synchronizer keeps, inverted if AutoInvert
+/// has inverted the stream.
+///
+/// # Arguments
+///
+/// * `bits`   - The bits kept.
+/// * `st`     - The synchronizer's state.
+/// * `invert` - The InvertAlgorithm, or `None` to complement the bit.
+/// * `i`      - The bit's position in the stream, at least the base.
+///
+/// # Returns
+///
+/// The bit.
+pub fn kept_bit(
+    bits: &[u8],
+    st: &FrameState,
+    invert: Option<Invert<'_>>,
+    i: usize,
+) -> u8 {
+    let b = bits[i - st.base];
+    match invert {
+        Some(f) if st.flip != 0 => f(b),
+        _ => b ^ st.flip,
+    }
+}
+
+/// Checks a fixed-frame synchronizer's bits for the sync pattern,
+/// allowing the spec's `max_errors` wrong bits under the mask.
+///
+/// # Arguments
+///
+/// * `spec`   - The stream's parameters.
+/// * `bits`   - The bits kept.
+/// * `st`     - The synchronizer's state.
+/// * `invert` - The InvertAlgorithm, or `None` to complement bits.
+/// * `at`     - The bit, in the whole stream, the frame would start at.
+///
+/// # Returns
+///
+/// Whether the pattern is there, at its `location` in the frame.
+pub fn pattern_at(
+    spec: &FrameSpec,
+    bits: &[u8],
+    st: &FrameState,
+    invert: Option<Invert<'_>>,
+    at: usize,
+) -> bool {
+    let n = spec.pattern_bits;
+    let at = at + spec.location;
+    let mut errors = 0u32;
+    // Bit k (0 the least significant) of right-aligned bytes.
+    let get =
+        |b: &[u8], k: u32| (b[b.len() - 1 - k as usize / 8] >> (k % 8)) & 1;
+    for j in 0..n {
+        let shift = n - 1 - j;
+        if get(spec.mask, shift) == 1
+            && kept_bit(bits, st, invert, at + j as usize)
+                != get(spec.pattern, shift)
+        {
+            errors += 1;
+            if errors > spec.max_errors {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Finds the frames of a FixedFrameStream in a stream of bytes, by the
+/// state machine XTCE describes: in Search, it looks for the sync pattern
+/// at every bit; in Verify, it needs `verify` frames in a row whose
+/// patterns are where the frame length (give or take `aperture` bits)
+/// says, then it locks; in Lock, it gives each frame whose pattern it
+/// found, and a missed pattern sends it to Check, where `check` good
+/// patterns in a row lock it again and a missed one sends it back to
+/// Search.  Searching `invert_after` bits (when not 0) without finding a
+/// pattern inverts the bits.
+///
+/// It is made for each call from the parts its owner keeps.
+pub struct Frames<'s, 'a> {
+    /// The stream's parameters.
+    pub spec: &'s FrameSpec<'a>,
+    /// The state between calls.
+    pub st: &'s mut FrameState,
+    /// The bits kept, one per byte; its size is the most it keeps.
+    pub bits: &'s mut [u8],
+    /// Where a frame's bytes are built.
+    pub frame: &'s mut [u8],
+    /// An InvertAlgorithm: what a bit is once AutoInvert has inverted the
+    /// stream, in place of its complement (`None` for that).
+    pub invert: Option<Invert<'s>>,
+}
+
+impl Frames<'_, '_> {
+    /// Gives a kept bit, inverted if AutoInvert has inverted the stream.
+    ///
+    /// # Arguments
+    ///
+    /// * `i` - The bit's position in the stream, at least the base.
+    ///
+    /// # Returns
+    ///
+    /// The bit.
+    pub fn bit(&self, i: usize) -> u8 {
+        kept_bit(self.bits, self.st, self.invert, i)
+    }
+
+    /// Checks for the sync pattern, allowing the spec's `max_errors` wrong
+    /// bits under the mask.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - The bit, in the whole stream, the frame would start at.
+    ///
+    /// # Returns
+    ///
+    /// Whether the pattern is there, at its `location` in the frame.
+    pub fn matches(&self, at: usize) -> bool {
+        pattern_at(self.spec, self.bits, self.st, self.invert, at)
+    }
+
+    /// Packs the frame at a position into bytes and gives it to `f`.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - The bit, in the whole stream, the frame starts at.
+    /// * `f`  - Called with the frame's bytes, padded with zeros.
+    pub fn emit(&mut self, at: usize, f: &mut impl FnMut(&[u8])) {
+        let (bits, st, invert) = (&*self.bits, &*self.st, self.invert);
+        let n = pack(self.frame, self.spec.frame_bits, |i| {
+            kept_bit(bits, st, invert, at + i)
+        });
+        f(&self.frame[..n]);
+    }
+
+    /// Runs the state machine over the bits kept, giving `f` each frame
+    /// found, until it needs more bits; then drops the bits it no longer
+    /// needs.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - Called with each frame.
+    pub fn run(&mut self, f: &mut impl FnMut(&[u8])) {
+        let sp = self.spec;
+        let span = sp.location + sp.pattern_bits as usize;
+        loop {
+            let s = &*self.st;
+            let end = s.base + s.len;
+            if s.state == SEARCH {
+                if s.pos + span > end {
+                    break;
+                }
+                if self.matches(s.pos) {
+                    let s = &mut *self.st;
+                    s.first = s.pos;
+                    s.last = s.pos;
+                    s.cur = s.pos;
+                    s.cur_good = true;
+                    s.good = 1;
+                    s.searched = 0;
+                    s.state = if sp.verify <= 1 { LOCK } else { VERIFY };
+                } else {
+                    let s = &mut *self.st;
+                    s.pos += 1;
+                    s.searched += 1;
+                    if sp.invert_after != 0 && s.searched >= sp.invert_after {
+                        s.flip ^= 1;
+                        s.searched = 0;
+                    }
+                }
+                continue;
+            }
+            let cur = s.cur;
+            let next = cur + sp.frame_bits;
+            if next + sp.aperture + span > end {
+                break;
+            }
+            let mut found = None;
+            for d in 0..=sp.aperture {
+                // After the current frame's pattern, which a wide aperture
+                // could reach back to.
+                if d < next - cur && self.matches(next - d) {
+                    found = Some(next - d);
+                    break;
+                } else if d != 0 && self.matches(next + d) {
+                    found = Some(next + d);
+                    break;
+                }
+            }
+            if let Some(at) = found {
+                if self.st.state != LOCK {
+                    let s = &mut *self.st;
+                    let need = if s.state == VERIFY {
+                        sp.verify
+                    } else {
+                        sp.check
+                    };
+                    s.good += 1;
+                    if s.good >= need {
+                        s.state = LOCK;
+                    }
+                }
+                if self.st.state == LOCK && self.st.cur_good {
+                    self.emit(cur, f);
+                }
+                let s = &mut *self.st;
+                s.cur = at;
+                s.last = at;
+                s.cur_good = true;
+            } else if self.st.state == LOCK {
+                if self.st.cur_good {
+                    self.emit(cur, f);
+                }
+                let s = &mut *self.st;
+                s.state = CHECK;
+                s.good = 0;
+                s.cur = next;
+                s.cur_good = false;
+            } else {
+                let s = &mut *self.st;
+                s.pos = if s.state == VERIFY { s.first } else { s.last } + 1;
+                s.state = SEARCH;
+                s.searched = 0;
+            }
+        }
+        let s = &mut *self.st;
+        let keep = match s.state {
+            SEARCH => s.pos,
+            VERIFY => s.first,
+            _ => s.last,
+        };
+        let drop = keep - s.base;
+        self.bits.copy_within(drop..s.len, 0);
+        s.len -= drop;
+        s.base = keep;
+    }
+
+    /// Takes the next bytes of the stream, and gives `f` each frame they
+    /// complete.
+    ///
+    /// # Arguments
+    ///
+    /// * `data` - The next bytes, most significant bit first.
+    /// * `f`    - Called with each frame's bytes, padded with zeros.
+    pub fn push(&mut self, data: &[u8], f: &mut impl FnMut(&[u8])) {
+        for &byte in data {
+            for k in (0..8).rev() {
+                let b = self.st.line.decode((byte >> k) & 1);
+                if b == NO_BIT {
+                    continue;
+                }
+                let s = &mut *self.st;
+                if s.len == self.bits.len() {
+                    // Never, with the capacity the generator gives; start
+                    // again rather than overrun.
+                    s.base += s.len;
+                    s.len = 0;
+                    s.state = SEARCH;
+                    s.pos = s.base;
+                }
+                self.bits[s.len] = b;
+                s.len += 1;
+            }
+            self.run(f);
+        }
+    }
+}
+
+/// The state of a VariableFrameStream's synchronizer between the bytes
+/// pushed to it, apart from its buffers: what C's `xtce_pk_flag_sync`
+/// holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FlagState {
+    /// The line decoder.
+    pub line: Line,
+    /// How many bits of the frame have been taken, counting any not kept.
+    pub len: usize,
+    /// How many flag bits in a row have been taken.
+    pub run: u32,
+    /// Whether it is looking for a flag, not in a frame.
+    pub hunting: bool,
+}
+
+impl FlagState {
+    /// Makes the state of a synchronizer hunting for a flag.
+    ///
+    /// # Arguments
+    ///
+    /// * `line` - The line decoder, at the start of the stream.
+    ///
+    /// # Returns
+    ///
+    /// The state.
+    pub fn new(line: Line) -> Self {
+        Self {
+            line,
+            len: 0,
+            run: 0,
+            hunting: true,
+        }
+    }
+}
+
+/// Finds the frames of a VariableFrameStream in a stream of bytes: frames
+/// lie between flags, each `flag_bits` ones (or zeros, unless
+/// `flag_ones`) with a bit of the other kind on either side, and a bit of
+/// the other kind is stuffed into a frame after `flag_bits - 1` in a row,
+/// which this removes.  More than `flag_bits` in a row abort the frame, as
+/// does a frame of more than `max_bits`; frames are found again from the
+/// next flag.
+///
+/// It is made for each call from the parts its owner keeps.
+#[derive(Debug)]
+pub struct Flags<'s> {
+    /// The stream's parameters.
+    pub spec: &'s FlagSpec,
+    /// The state between calls.
+    pub st: &'s mut FlagState,
+    /// The bits kept, one per byte: `max_bits + flag_bits + 2` of them.
+    pub bits: &'s mut [u8],
+    /// Where a frame's bytes are built: `max_bits + 1` bits' worth.
+    pub frame: &'s mut [u8],
+}
+
+impl Flags<'_> {
+    /// Keeps a bit of a frame, aborting the frame if it is too long.
+    ///
+    /// # Arguments
+    ///
+    /// * `b` - The bit.
+    fn keep(&mut self, b: u8) {
+        let sp = self.spec;
+        let s = &mut *self.st;
+        if s.len < self.bits.len() {
+            self.bits[s.len] = b;
+        }
+        s.len += 1;
+        let most = sp
+            .max_bits
+            .wrapping_add(sp.flag_bits as usize)
+            .wrapping_add(1);
+        if s.len > most {
+            s.hunting = true;
+            s.len = 0;
+        }
+    }
+
+    /// Takes one data bit: drops stuffed bits, ends a frame at a flag and
+    /// aborts one that is too long or has more than `flag_bits` in a row.
+    ///
+    /// # Arguments
+    ///
+    /// * `b` - The bit, 0 or 1.
+    /// * `f` - Called with each frame's bytes, padded with zeros.
+    pub fn bit(&mut self, b: u8, f: &mut impl FnMut(&[u8])) {
+        let sp = self.spec;
+        let flag = u8::from(sp.flag_ones);
+        let fb = sp.flag_bits;
+        if b == flag {
+            self.st.run = self.st.run.wrapping_add(1);
+            if self.st.run > fb {
+                self.st.hunting = true;
+            }
+            if !self.st.hunting {
+                self.keep(b);
+            }
+            if self.st.hunting {
+                self.st.len = 0;
+            }
+            return;
+        }
+        if self.st.run == fb {
+            if !self.st.hunting {
+                let mut n = self.st.len.wrapping_sub(fb as usize);
+                if n > 0 && self.bits.get(n - 1).is_some_and(|&x| x != flag) {
+                    n -= 1;
+                }
+                // Never fewer, with the buffers the generator gives.
+                let n = n.min(self.bits.len()).min(self.frame.len() * 8);
+                if n > 0 {
+                    let bits = &*self.bits;
+                    let bytes = pack(self.frame, n, |i| bits[i]);
+                    f(&self.frame[..bytes]);
+                }
+            }
+            self.st.hunting = false;
+            self.st.len = 0;
+        } else if self.st.run == fb.wrapping_sub(1) && !self.st.hunting {
+            // a stuffed bit
+        } else if !self.st.hunting {
+            self.keep(b);
+        }
+        self.st.run = 0;
+    }
+
+    /// Takes the next bytes of the stream, and gives `f` each frame they
+    /// complete.
+    ///
+    /// # Arguments
+    ///
+    /// * `data` - The next bytes, most significant bit first.
+    /// * `f`    - Called with each frame's bytes, padded with zeros.
+    pub fn push(&mut self, data: &[u8], f: &mut impl FnMut(&[u8])) {
+        for &byte in data {
+            for k in (0..8).rev() {
+                let b = self.st.line.decode((byte >> k) & 1);
+                if b != NO_BIT {
+                    self.bit(b, f);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Decodes levels with each line code.
+    ///
+    /// # Arguments
+    ///
+    /// * `pcm`    - The line code.
+    /// * `levels` - The levels.
+    ///
+    /// # Returns
+    ///
+    /// What each level gives, as digits.
+    fn decode(pcm: i32, levels: &[u8]) -> [u8; 8] {
+        let mut l = Line::new(pcm, false);
+        let mut out = [9; 8];
+        for (o, &v) in out.iter_mut().zip(levels) {
+            *o = l.decode(v);
+        }
+        out
+    }
+
+    /// Each line code turns levels into bits as the C runtime does.
+    #[test]
+    fn line_codes() {
+        let levels = [1, 1, 0, 1, 0, 0, 1, 0];
+        assert_eq!(decode(NRZL, &levels), [1, 1, 0, 1, 0, 0, 1, 0]);
+        assert_eq!(decode(-1, &levels), decode(NRZL, &levels));
+        assert_eq!(decode(NRZM, &levels), [1, 0, 1, 1, 1, 0, 1, 1]);
+        assert_eq!(decode(NRZS, &levels), [0, 1, 0, 0, 0, 1, 0, 0]);
+        let b = NO_BIT;
+        assert_eq!(decode(BIPHASE_L, &levels), [b, 1, b, 0, b, 0, b, 1]);
+        assert_eq!(decode(BIPHASE_M, &levels), [b, 0, b, 1, b, 0, b, 1]);
+        assert_eq!(decode(BIPHASE_S, &levels), [b, 1, b, 0, b, 1, b, 0]);
+        assert_eq!(decode(9, &levels), decode(BIPHASE_S, &levels));
+        assert_eq!(pcm_of(pcm_code(Pcm::BiphaseM)), Pcm::BiphaseM);
+        let mut l = Line::new(NRZL, true);
+        assert_eq!((l.decode(1), l.decode(0)), (0, 1));
+    }
+
+    /// A fixed-frame synchronizer over the caller's buffers locks on a
+    /// pattern repeated a frame apart and gives the frames.
+    #[test]
+    fn fixed_frames() {
+        let spec = FrameSpec {
+            frame_bits: 16,
+            pattern: &[0xa5],
+            mask: &[0xff],
+            pattern_bits: 8,
+            location: 0,
+            max_errors: 0,
+            aperture: 0,
+            verify: 2,
+            check: 1,
+            invert_after: 0,
+            pcm: Pcm::Nrzl,
+            inverted: false,
+        };
+        let mut st = FrameState::new(Line::of(spec.pcm, false));
+        let (mut bits, mut frame) = ([0u8; 128], [0u8; 2]);
+        let mut got = [0u8; 8];
+        let mut n = 0;
+        let data = [0x00, 0xa5, 0x01, 0xa5, 0x02, 0xa5, 0x03, 0xa5, 0x04];
+        Frames {
+            spec: &spec,
+            st: &mut st,
+            bits: &mut bits,
+            frame: &mut frame,
+            invert: None,
+        }
+        .push(&data, &mut |f: &[u8]| {
+            got[n..n + 2].copy_from_slice(f);
+            n += 2;
+        });
+        assert_eq!(&got[..n], &[0xa5, 0x01, 0xa5, 0x02, 0xa5, 0x03]);
+        assert_eq!(st.state, LOCK);
+    }
+
+    /// A flag synchronizer gives the bits between flags, without the
+    /// stuffed bits.
+    #[test]
+    fn flag_frames() {
+        let spec = FlagSpec {
+            flag_bits: 6,
+            flag_ones: true,
+            max_bits: 64,
+            pcm: Pcm::Nrzl,
+            inverted: false,
+        };
+        let mut st = FlagState::new(Line::of(spec.pcm, false));
+        let (mut bits, mut frame) = ([0u8; 72], [0u8; 9]);
+        let mut got = [0u8; 2];
+        let mut n = 0;
+        // A flag, 0xf8 with a zero stuffed after five ones, a flag.
+        let data = [0x7e, 0xf8, 0x3f, 0x00];
+        Flags {
+            spec: &spec,
+            st: &mut st,
+            bits: &mut bits,
+            frame: &mut frame,
+        }
+        .push(&data, &mut |f: &[u8]| {
+            got[..f.len()].copy_from_slice(f);
+            n = f.len();
+        });
+        assert_eq!(&got[..n], &[0xf8]);
+    }
+}

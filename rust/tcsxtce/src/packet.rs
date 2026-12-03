@@ -20,6 +20,7 @@
 
 use crate::buffer::Buffer;
 pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
+use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
 use crate::value::write_double;
 use std::fmt;
 use std::io::{self, Read, Write};
@@ -70,6 +71,10 @@ pub enum PacketError {
     /// Bits that no entry occupies, before `field` or at the end of the
     /// packet, aren't zero, with `--resolve-open unused-bits:check`.
     Unused { field: &'static str },
+    /// The buffer a packet is being written into, which the caller owns
+    /// and which never grows, can't hold `field`: only the C interface's
+    /// writer, [`crate::flat::FlatWriter`], gives it.
+    NoSpace { field: &'static str },
 }
 
 impl PacketError {
@@ -98,6 +103,7 @@ impl PacketError {
             Self::NoAlgorithm { .. } => "NoAlgorithm",
             Self::Unused { .. } => "Unused",
             Self::Unset { .. } => "Unset",
+            Self::NoSpace { .. } => "NoSpace",
         }
     }
 }
@@ -166,6 +172,9 @@ impl fmt::Display for PacketError {
                     f,
                     "bits that no entry occupies, at {field}, aren't zero"
                 )
+            }
+            Self::NoSpace { field } => {
+                write!(f, "output buffer too small for {field}")
             }
             Self::NoAlgorithm { name } => write!(
                 f,
@@ -524,7 +533,7 @@ fn invalid_batch(why: &'static str) -> io::Error {
 /// # Returns
 ///
 /// The mask.
-fn mask(bits: u32) -> u64 {
+pub fn mask(bits: u32) -> u64 {
     if bits >= 64 {
         u64::MAX
     } else {
@@ -547,13 +556,31 @@ fn mask(bits: u32) -> u64 {
 /// # Errors
 ///
 /// `BadPosition` if it is before the packet start.
-fn position(base: usize, offset: i64, field: &'static str) -> Result<usize> {
+pub fn position(
+    base: usize,
+    offset: i64,
+    field: &'static str,
+) -> Result<usize> {
     let p = base as i64 + offset;
     if p < 0 {
         Err(PacketError::BadPosition { field })
     } else {
         Ok(p as usize)
     }
+}
+
+/// Where a [`BitReader`] is in its packet, apart from the packet itself:
+/// what [`BitReader::state`] gives and [`BitReader::resume`] takes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ReaderState {
+    /// The position, in bits from the start of the packet.
+    pub pos: usize,
+    /// The furthest bit read.
+    pub end: usize,
+    /// Whether strings and binary data are least significant bit first.
+    pub lsb: bool,
+    /// Whether bits no entry occupies must be zero.
+    pub check_unused: bool,
 }
 
 /// Reads big-endian bit fields from a byte slice.
@@ -588,6 +615,53 @@ impl<'a> BitReader<'a> {
             check_unused: false,
             wanted: std::cell::Cell::new(0),
         }
+    }
+
+    /// Makes a reader that carries on from where another left off: the
+    /// C interface keeps a reader's state in a struct of its own between
+    /// calls, and makes a reader of it for each.
+    ///
+    /// # Arguments
+    ///
+    /// * `data`  - The packet's bytes.
+    /// * `state` - Where the reader was, as [`BitReader::state`] gave it.
+    ///
+    /// # Returns
+    ///
+    /// The reader.
+    pub fn resume(data: &'a [u8], state: ReaderState) -> Self {
+        Self {
+            data,
+            pos: state.pos,
+            end: state.end,
+            lsb: state.lsb,
+            check_unused: state.check_unused,
+            wanted: std::cell::Cell::new(0),
+        }
+    }
+
+    /// Gives where the reader is, for [`BitReader::resume`].
+    ///
+    /// # Returns
+    ///
+    /// The reader's position, furthest bit read and bit orders.
+    pub fn state(&self) -> ReaderState {
+        ReaderState {
+            pos: self.pos,
+            end: self.end,
+            lsb: self.lsb,
+            check_unused: self.check_unused,
+        }
+    }
+
+    /// The packet's bytes: all of them, or those up to the end that
+    /// [`BitReader::limit`] set.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    pub fn data(&self) -> &'a [u8] {
+        self.data
     }
 
     /// Gives how many bytes the packet needed when a read ran past its
@@ -632,7 +706,7 @@ impl<'a> BitReader<'a> {
     /// # Errors
     ///
     /// `Unused` if one is not zero.
-    fn unused(
+    pub fn unused(
         &self,
         from: usize,
         to: usize,
@@ -785,7 +859,7 @@ impl<'a> BitReader<'a> {
     /// # Errors
     ///
     /// `Truncated` if the packet ends first.
-    fn need(&self, bits: usize, field: &'static str) -> Result<()> {
+    pub fn need(&self, bits: usize, field: &'static str) -> Result<()> {
         if bits > (self.data.len() * 8).saturating_sub(self.pos) {
             self.want(self.pos.saturating_add(bits));
             Err(PacketError::Truncated { field })
@@ -970,8 +1044,37 @@ impl<'a> BitReader<'a> {
         order: ByteOrder,
         field: &'static str,
     ) -> Result<Uint<N>> {
-        self.need(bits as usize, field)?;
         let mut out = [0u8; N];
+        self.wide_into(bits, lsb, order, field, &mut out)?;
+        Ok(Uint::<N>::from_le_bytes(out))
+    }
+
+    /// Reads an unsigned field as wide as a slice holds, in the bit and
+    /// byte order that [`BitReader::uint_bits`] reads, into the slice.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, at most `8 * out.len()`.
+    /// * `lsb`   - Whether each group's first bit is its least
+    ///             significant.
+    /// * `order` - The order in which the 8-bit groups combine.
+    /// * `field` - The field's name, for errors.
+    /// * `out`   - Filled in with the field's value, least significant
+    ///             byte first.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first, leaving `out` as it was.
+    pub fn wide_into(
+        &mut self,
+        bits: u32,
+        lsb: bool,
+        order: ByteOrder,
+        field: &'static str,
+        out: &mut [u8],
+    ) -> Result<()> {
+        self.need(bits as usize, field)?;
+        out.fill(0);
         let (mut q, mut done, mut j) = (self.pos, 0, 0);
         while done < bits {
             let n = (bits - done).min(8);
@@ -988,7 +1091,7 @@ impl<'a> BitReader<'a> {
         }
         self.pos = q;
         self.end = self.end.max(q);
-        Ok(Uint::<N>::from_le_bytes(out))
+        Ok(())
     }
 
     /// The end of the packet in bits: the end of the last byte read.
@@ -1075,7 +1178,11 @@ impl<'a> BitReader<'a> {
     ///
     /// `BadPosition` if the position is not on a byte boundary, and
     /// `Truncated` if the packet has fewer than `n` bytes left.
-    fn offer(&self, n: Option<usize>, field: &'static str) -> Result<&'a [u8]> {
+    pub fn offer(
+        &self,
+        n: Option<usize>,
+        field: &'static str,
+    ) -> Result<&'a [u8]> {
         if self.pos % 8 != 0 {
             return Err(PacketError::BadPosition { field });
         }
@@ -1101,7 +1208,7 @@ impl<'a> BitReader<'a> {
     /// # Errors
     ///
     /// `BadSize` if `k` is more than `offered` or differs from `raw`.
-    fn took(
+    pub fn took(
         &mut self,
         k: usize,
         offered: usize,
@@ -1146,6 +1253,39 @@ impl<'a> BitReader<'a> {
         out: &mut [u8],
         field: &'static str,
     ) -> Result<usize> {
+        self.binary_from_with(f, raw, out, field)
+    }
+
+    /// Reads data that a transform decodes, as
+    /// [`BitReader::binary_from`] does, with a transform that may be a
+    /// closure: the C interface's calls a C function.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The transform, or `None` if the document gives only the
+    ///             other direction.
+    /// * `raw`   - The encoded size in bytes, or `None` for the rest of the
+    ///             packet.
+    /// * `out`   - Where the transform puts the decoded bytes.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// How many bytes the transform wrote to `out`.
+    ///
+    /// # Errors
+    ///
+    /// As [`BitReader::binary_from`].
+    pub fn binary_from_with<F>(
+        &mut self,
+        f: Option<F>,
+        raw: Option<usize>,
+        out: &mut [u8],
+        field: &'static str,
+    ) -> Result<usize>
+    where
+        F: FnOnce(&[u8], &mut [u8]) -> Option<(usize, usize)>,
+    {
         // None when the document gives only the other way.
         let f = f.ok_or(PacketError::NotInvertible { field })?;
         let data = self.offer(raw, field)?;
@@ -1183,6 +1323,37 @@ impl<'a> BitReader<'a> {
         raw: Option<usize>,
         field: &'static str,
     ) -> Result<f64> {
+        self.time_from_with(f, raw, field)
+    }
+
+    /// Reads a time that a transform decodes, as
+    /// [`BitReader::time_from`] does, with a transform that may be a
+    /// closure.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The transform, or `None` if the document gives only the
+    ///             other direction.
+    /// * `raw`   - The encoded size in bytes, or `None` for the rest of the
+    ///             packet.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The time in seconds.
+    ///
+    /// # Errors
+    ///
+    /// As [`BitReader::time_from`].
+    pub fn time_from_with<F>(
+        &mut self,
+        f: Option<F>,
+        raw: Option<usize>,
+        field: &'static str,
+    ) -> Result<f64>
+    where
+        F: FnOnce(&[u8]) -> Option<(usize, f64)>,
+    {
         let f = f.ok_or(PacketError::NotInvertible { field })?;
         let data = self.offer(raw, field)?;
         let (k, s) = f(data).ok_or(PacketError::InvalidValue { field })?;
@@ -1318,6 +1489,27 @@ impl<'a> BitReader<'a> {
         Ok(n)
     }
 
+    /// Reads whole bytes, which need not be byte aligned, into a slice,
+    /// in the string and binary bit order (see [`BitReader::set_lsb`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `out`   - Filled in with as many bytes as it holds.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first.
+    pub fn bytes_to(
+        &mut self,
+        out: &mut [u8],
+        field: &'static str,
+    ) -> Result<()> {
+        let n = out.len();
+        let mut sink = SliceSink { buf: out, len: 0 };
+        self.bytes_into(n, &mut sink, field)
+    }
+
     /// Reads whole bytes, which need not be byte aligned.
     ///
     /// # Arguments
@@ -1407,7 +1599,7 @@ impl<'a> BitReader<'a> {
     /// # Errors
     ///
     /// `Truncated` if the packet ends first.
-    fn tag(&mut self, bits: u32, field: &'static str) -> Result<u64> {
+    pub fn tag(&mut self, bits: u32, field: &'static str) -> Result<u64> {
         if self.lsb {
             Ok(self.uint_bits(bits, true, ByteOrder::Big, field)? as u64)
         } else {
@@ -1460,7 +1652,9 @@ impl<'a> BitReader<'a> {
         self.need(n.checked_mul(8).unwrap_or(usize::MAX), field)?;
         if self.pos % 8 == 0 && !self.lsb {
             let start = self.pos / 8;
-            out.append(&self.data[start..start + n], field)?;
+            // Past the end only when `n` is 0, which reads nothing.
+            let got = self.data.get(start..start + n).unwrap_or(&[]);
+            out.append(got, field)?;
             self.pos += n * 8;
             self.end = self.end.max(self.pos);
             return Ok(());
@@ -1523,6 +1717,36 @@ impl ByteSink for Vec<u8> {
     }
     fn bytes(&self) -> &[u8] {
         self
+    }
+}
+
+/// The bytes [`BitReader::bytes_to`] fills: a slice, and how much of it
+/// is filled.
+struct SliceSink<'b> {
+    /// The slice.
+    buf: &'b mut [u8],
+    /// How many of its bytes are filled, from the first.
+    len: usize,
+}
+
+impl ByteSink for SliceSink<'_> {
+    fn append(&mut self, bytes: &[u8], field: &'static str) -> Result<()> {
+        let end = self.len + bytes.len();
+        if end > self.buf.len() {
+            return Err(PacketError::TooLong { field });
+        }
+        self.buf[self.len..end].copy_from_slice(bytes);
+        self.len = end;
+        Ok(())
+    }
+    fn len(&self) -> usize {
+        self.len
+    }
+    fn truncate(&mut self, len: usize) {
+        self.len = self.len.min(len);
+    }
+    fn bytes(&self) -> &[u8] {
+        &self.buf[..self.len]
     }
 }
 
@@ -2358,7 +2582,7 @@ pub enum ByteOrder<'a> {
 /// # Returns
 ///
 /// The value with those bytes in the other order.
-fn swap_bytes_padded(v: u64, bits: u32) -> u64 {
+pub fn swap_bytes_padded(v: u64, bits: u32) -> u64 {
     let n = bits.div_ceil(8) as usize;
     let b = v.to_le_bytes();
     let mut out = 0u64;
@@ -2416,7 +2640,7 @@ fn combine(groups: &[(u8, u32)], order: ByteOrder) -> u128 {
 /// # Returns
 ///
 /// The bit number, 0 for least significant, of the group's lowest bit.
-fn group_shift(
+pub fn group_shift(
     bits: u32,
     done: u32,
     n: u32,
@@ -2566,7 +2790,7 @@ fn for_words(
 /// # Returns
 ///
 /// The reversed bits; those above `bits` are zero.
-fn reflect(v: u64, bits: u32) -> u64 {
+pub fn reflect(v: u64, bits: u32) -> u64 {
     if bits == 0 {
         0
     } else {
@@ -2986,11 +3210,6 @@ fn small<const N: usize>(x: u64) -> Uint<N> {
     bnum::cast::CastFrom::cast_from(x)
 }
 
-/// The low `k` bits set.
-fn wide_mask<const N: usize>(k: u32) -> Uint<N> {
-    Uint::<N>::MAX.unbounded_shr(8 * N as u32 - k)
-}
-
 /// Converts a raw field of more than 64 bits to its signed value, as
 /// [`to_signed`] does.
 ///
@@ -3008,18 +3227,9 @@ pub fn wide_to_signed<const N: usize>(
     bits: u32,
     enc: IntEncoding,
 ) -> Int<N> {
-    if enc == IntEncoding::Unsigned || !raw.bit(bits - 1) {
-        return raw.cast_signed();
-    }
-    let low = match enc {
-        IntEncoding::TwosComplement => {
-            let k = 8 * N as u32 - bits;
-            return raw.cast_signed().wrapping_shl(k).wrapping_shr(k);
-        }
-        IntEncoding::SignMagnitude => raw,
-        _ => !raw,
-    };
-    (low & wide_mask(bits - 1)).cast_signed().wrapping_neg()
+    let mut v = raw.to_le_bytes();
+    crate::flat::wide::to_signed(&mut v, bits, enc);
+    Int::<N>::from_le_bytes(v)
 }
 
 /// Converts a signed value to its raw field of more than 64 bits,
@@ -3045,41 +3255,9 @@ pub fn wide_from_signed<const N: usize>(
     enc: IntEncoding,
     field: &'static str,
 ) -> Result<Uint<N>> {
-    let out = Err(PacketError::OutOfRange { field });
-    let limit = wide_mask::<N>(bits - 1);
-    match enc {
-        IntEncoding::Unsigned => {
-            if v.is_negative() {
-                out
-            } else {
-                wide_from_unsigned(v.cast_unsigned(), bits, field)
-            }
-        }
-        IntEncoding::TwosComplement => {
-            let hi = limit.cast_signed();
-            if v > hi
-                || v < hi
-                    .wrapping_neg()
-                    .wrapping_sub(small::<N>(1).cast_signed())
-            {
-                out
-            } else {
-                Ok(v.cast_unsigned() & wide_mask(bits))
-            }
-        }
-        _ => {
-            let m = v.unsigned_abs();
-            if m > limit {
-                out
-            } else if !v.is_negative() {
-                Ok(m)
-            } else if enc == IntEncoding::SignMagnitude {
-                Ok(m | small::<N>(1).wrapping_shl(bits - 1))
-            } else {
-                Ok(!m & wide_mask(bits))
-            }
-        }
-    }
+    let mut b = v.to_le_bytes();
+    crate::flat::wide::from_signed(&mut b, bits, enc, field)?;
+    Ok(Uint::<N>::from_le_bytes(b))
 }
 
 /// An integer of more than 64 bits as a double, for a calibrator, an
@@ -3141,11 +3319,10 @@ pub fn wide_int_to_f64<const N: usize>(
     bits: u32,
     enc: IntEncoding,
 ) -> f64 {
-    use bnum::cast::As;
-    match enc {
-        IntEncoding::Unsigned => raw.as_::<f64>(),
-        _ => wide_to_signed(raw, bits, enc).as_::<f64>(),
-    }
+    let mut scratch = [0u8; N];
+    let raw = raw.to_le_bytes();
+    let raw = crate::bn::In::Bytes(&raw);
+    crate::flat::wide::to_double(raw, bits, enc, &mut scratch)
 }
 
 /// How a value is rounded to an integer.
@@ -3215,29 +3392,9 @@ pub fn f64_to_wide<const N: usize>(
     field: &'static str,
     mode: Rounding,
 ) -> Result<Uint<N>> {
-    use bnum::cast::CastFrom;
-    let r = rounded(x, mode, enc == IntEncoding::Unsigned);
-    // 2 to the power of the bits in N bytes, past any double from 1024.
-    let lim = if 8 * N < 1024 {
-        2f64.powi(8 * N as i32)
-    } else {
-        f64::INFINITY
-    };
-    let out = Err(PacketError::OutOfRange { field });
-    if !r.is_finite() {
-        return out;
-    }
-    if enc == IntEncoding::Unsigned {
-        if r < 0.0 || r >= lim {
-            return out;
-        }
-        wide_from_unsigned(Uint::<N>::cast_from(r), bits, field)
-    } else {
-        if r < -lim / 2.0 || r >= lim / 2.0 {
-            return out;
-        }
-        wide_from_signed(Int::<N>::cast_from(r), bits, enc, field)
-    }
+    let mut out = [0u8; N];
+    crate::flat::wide::double_to_wide(x, bits, enc, mode, field, &mut out)?;
+    Ok(Uint::<N>::from_le_bytes(out))
 }
 
 /// Checks that an unsigned value of more than 64 bits fits in a field.
@@ -3260,11 +3417,8 @@ pub fn wide_from_unsigned<const N: usize>(
     bits: u32,
     field: &'static str,
 ) -> Result<Uint<N>> {
-    if v > wide_mask(bits) {
-        Err(PacketError::OutOfRange { field })
-    } else {
-        Ok(v)
-    }
+    crate::flat::wide::from_unsigned(&v.to_le_bytes(), bits, field)?;
+    Ok(v)
 }
 
 /// Decodes a BCD field of more than 64 bits, as [`bcd_decode`] does.
@@ -3290,19 +3444,9 @@ pub fn wide_bcd_decode<const N: usize>(
     packed: bool,
     field: &'static str,
 ) -> Result<Uint<N>> {
-    let width = if packed { 4 } else { 8 };
-    let (ten, digit) = (small::<N>(10), wide_mask::<N>(width));
-    let mut v = small::<N>(0);
-    let mut shift = bits;
-    while shift >= width {
-        shift -= width;
-        let d = raw.unbounded_shr(shift) & digit;
-        if d > small(9) {
-            return Err(PacketError::InvalidValue { field });
-        }
-        v = v.wrapping_mul(ten).wrapping_add(d);
-    }
-    Ok(v)
+    let (mut v, mut scratch) = (raw.to_le_bytes(), [0u8; N]);
+    crate::flat::wide::bcd_decode(&mut v, bits, packed, field, &mut scratch)?;
+    Ok(Uint::<N>::from_le_bytes(v))
 }
 
 /// Encodes a value as a BCD field of more than 64 bits, as
@@ -3328,19 +3472,9 @@ pub fn wide_bcd_encode<const N: usize>(
     packed: bool,
     field: &'static str,
 ) -> Result<Uint<N>> {
-    let width = if packed { 4 } else { 8 };
-    let ten = small::<N>(10);
-    let (mut raw, mut v) = (small::<N>(0), v);
-    for i in 0..bits / width {
-        raw = raw | (v % ten).unbounded_shl(i * width);
-        v = v / ten;
-    }
-    // Whatever is left is more than the digits hold.
-    if v.is_zero() {
-        Ok(raw)
-    } else {
-        Err(PacketError::OutOfRange { field })
-    }
+    let (mut raw, mut scratch) = (v.to_le_bytes(), [0u8; N]);
+    crate::flat::wide::bcd_encode(&mut raw, bits, packed, field, &mut scratch)?;
+    Ok(Uint::<N>::from_le_bytes(raw))
 }
 
 /// An integer as one of `M` bytes, so that integers of different types
@@ -3548,7 +3682,25 @@ pub enum FloatFormat {
 ///
 /// `m / 2**shift` rounded to the nearest integer, ties to even, or
 /// `m * 2**-shift` when `shift` is negative.
-fn round_shift(m: u128, shift: i32) -> u128 {
+pub fn round_shift(m: u128, shift: i32) -> u128 {
+    round_shift_sticky(m, shift, false)
+}
+
+/// Shifts an integer right as [`round_shift`] does, with a sticky bit: a
+/// nonzero fraction after the integer, which breaks a tie upwards.
+///
+/// # Arguments
+///
+/// * `m`      - The integer.
+/// * `shift`  - The bits to shift right; negative shifts left, and the
+///              sticky bit is then ignored.
+/// * `sticky` - Whether a nonzero fraction follows `m`.
+///
+/// # Returns
+///
+/// `m / 2**shift` rounded to the nearest integer, ties to even, or
+/// `m * 2**-shift` when `shift` is negative.
+pub fn round_shift_sticky(m: u128, shift: i32, sticky: bool) -> u128 {
     if shift <= 0 {
         return m << (-shift) as u32;
     }
@@ -3560,7 +3712,7 @@ fn round_shift(m: u128, shift: i32) -> u128 {
     } else {
         (m >> shift, m & ((1u128 << shift) - 1), 1u128 << (shift - 1))
     };
-    q + (r > half || (r == half && q & 1 == 1)) as u128
+    q + (r > half || (r == half && (sticky || q & 1 == 1))) as u128
 }
 
 /// Rounds a sign, integer and power of two to the nearest double.
@@ -3575,7 +3727,25 @@ fn round_shift(m: u128, shift: i32) -> u128 {
 ///
 /// `(-1)**neg * m * 2**e` rounded to the nearest double, ties to even;
 /// infinite when too large.
-fn to_f64(neg: bool, m: u128, e: i32) -> f64 {
+pub fn to_f64(neg: bool, m: u128, e: i32) -> f64 {
+    to_f64_sticky(neg, m, e, false)
+}
+
+/// Rounds a sign, integer and power of two to the nearest double, as
+/// [`to_f64`] does, with a sticky bit: a nonzero fraction after the
+/// integer, which breaks a tie upwards.
+///
+/// # Arguments
+///
+/// * `neg`    - Whether the value is negative.
+/// * `m`      - Its magnitude, scaled by `2**-e`.
+/// * `e`      - The power of two that scales `m`.
+/// * `sticky` - Whether a nonzero fraction follows `m`.
+///
+/// # Returns
+///
+/// The double; infinite when too large.
+pub fn to_f64_sticky(neg: bool, m: u128, e: i32, sticky: bool) -> f64 {
     let sign = if neg { -1.0 } else { 1.0 };
     if m == 0 {
         return 0.0 * sign;
@@ -3585,7 +3755,7 @@ fn to_f64(neg: bool, m: u128, e: i32) -> f64 {
         return f64::INFINITY * sign;
     }
     let mut low = top.max(-1022) - 52;
-    let mut q = round_shift(m, low - e);
+    let mut q = round_shift_sticky(m, low - e, sticky);
     if q >> 53 != 0 {
         q >>= 1;
         low += 1;
@@ -3612,7 +3782,7 @@ fn to_f64(neg: bool, m: u128, e: i32) -> f64 {
 ///
 /// `(m, e, power)`: `|x| == m * 2**e` with `m` of 53 bits, and whether
 /// `|x|` is a power of two.
-fn magnitude(x: f64) -> (u128, i32, bool) {
+pub fn magnitude(x: f64) -> (u128, i32, bool) {
     let b = x.to_bits();
     let exp = ((b >> 52) & 0x7ff) as i32;
     let frac = (b & ((1 << 52) - 1)) as u128;
@@ -3627,7 +3797,17 @@ fn magnitude(x: f64) -> (u128, i32, bool) {
     (m, e, m == 1 << 52)
 }
 
-fn signed(raw: u128, bits: u32) -> i128 {
+/// Takes the low bits of an integer as a two's complement number.
+///
+/// # Arguments
+///
+/// * `raw`  - The integer, in its low `bits` bits.
+/// * `bits` - How many bits it has, 1 to 128.
+///
+/// # Returns
+///
+/// Its value, the top of the `bits` bits its sign.
+pub fn signed(raw: u128, bits: u32) -> i128 {
     let shift = 128 - bits;
     ((raw << shift) as i128) >> shift
 }
@@ -3663,7 +3843,7 @@ fn ieee_params(bits: u32) -> (u32, u32, bool) {
 /// # Returns
 ///
 /// The value rounded to the nearest double; NaN and infinities are kept.
-fn ieee_decode(raw: u128, bits: u32) -> f64 {
+pub fn ieee_decode(raw: u128, bits: u32) -> f64 {
     let (ebits, fbits, explicit) = ieee_params(bits);
     let neg = (raw >> (bits - 1)) & 1 == 1;
     let exp = ((raw >> fbits) & ((1 << ebits) - 1)) as i32;
@@ -3703,7 +3883,7 @@ fn ieee_decode(raw: u128, bits: u32) -> f64 {
 ///
 /// The field's bits; values too large become infinite, and NaN a quiet
 /// NaN.
-fn ieee_encode(x: f64, bits: u32) -> u128 {
+pub fn ieee_encode(x: f64, bits: u32) -> u128 {
     let (ebits, fbits, explicit) = ieee_params(bits);
     let sign = if x.is_sign_negative() {
         1u128 << (bits - 1)
@@ -3754,7 +3934,7 @@ fn ieee_encode(x: f64, bits: u32) -> u128 {
 /// # Returns
 ///
 /// The value rounded to the nearest double.
-fn mil1750a_decode(raw: u128, bits: u32) -> f64 {
+pub fn mil1750a_decode(raw: u128, bits: u32) -> f64 {
     let (mant, exp, mbits) = if bits == 32 {
         (raw >> 8, raw & 0xff, 24)
     } else {
@@ -3781,7 +3961,7 @@ fn mil1750a_decode(raw: u128, bits: u32) -> f64 {
 /// # Errors
 ///
 /// `OutOfRange` if the value is too large for the format.
-fn mil1750a_encode(x: f64, bits: u32, field: &'static str) -> Result<u128> {
+pub fn mil1750a_encode(x: f64, bits: u32, field: &'static str) -> Result<u128> {
     let mbits = if bits == 32 { 24 } else { 40 };
     let f = mbits - 1;
     if x == 0.0 {
@@ -3841,7 +4021,7 @@ fn mil1750a_encode(x: f64, bits: u32, field: &'static str) -> Result<u128> {
 /// # Errors
 ///
 /// `InvalidValue` for a reserved operand (sign set, exponent zero).
-fn dec_decode(raw: u128, bits: u32, field: &'static str) -> Result<f64> {
+pub fn dec_decode(raw: u128, bits: u32, field: &'static str) -> Result<f64> {
     let f = if bits == 32 { 23 } else { 55 };
     let neg = raw >> (bits - 1) == 1;
     let exp = ((raw >> f) & 0xff) as i32;
@@ -3871,7 +4051,7 @@ fn dec_decode(raw: u128, bits: u32, field: &'static str) -> Result<f64> {
 /// # Errors
 ///
 /// `OutOfRange` if the value is too large for the format.
-fn dec_encode(x: f64, bits: u32, field: &'static str) -> Result<u128> {
+pub fn dec_encode(x: f64, bits: u32, field: &'static str) -> Result<u128> {
     let f = if bits == 32 { 23 } else { 55 };
     if x == 0.0 {
         return Ok(0);
@@ -3904,7 +4084,7 @@ fn dec_encode(x: f64, bits: u32, field: &'static str) -> Result<u128> {
 /// # Returns
 ///
 /// The value rounded to the nearest double.
-fn ibm_decode(raw: u128, bits: u32) -> f64 {
+pub fn ibm_decode(raw: u128, bits: u32) -> f64 {
     let neg = raw >> (bits - 1) == 1;
     let hi = if bits == 128 { raw >> 64 } else { raw };
     let exp = ((hi >> (bits.min(64) - 8)) & 0x7f) as i32;
@@ -3933,7 +4113,7 @@ fn ibm_decode(raw: u128, bits: u32) -> f64 {
 /// # Errors
 ///
 /// `OutOfRange` if the value is too large for the format.
-fn ibm_encode(x: f64, bits: u32, field: &'static str) -> Result<u128> {
+pub fn ibm_encode(x: f64, bits: u32, field: &'static str) -> Result<u128> {
     let f = if bits == 128 { 112 } else { bits as i32 - 8 };
     if x == 0.0 {
         return Ok(0);
@@ -3992,7 +4172,7 @@ fn ti_params(bits: u32) -> (u32, u32) {
 /// # Returns
 ///
 /// The value rounded to the nearest double; the least exponent is zero.
-fn ti_decode(raw: u128, bits: u32) -> f64 {
+pub fn ti_decode(raw: u128, bits: u32) -> f64 {
     let (ebits, f) = ti_params(bits);
     let exp = signed(raw >> (f + 1), ebits) as i32;
     if exp == -(1 << (ebits - 1)) {
@@ -4022,7 +4202,7 @@ fn ti_decode(raw: u128, bits: u32) -> f64 {
 /// # Errors
 ///
 /// `OutOfRange` if the value is too large for the format.
-fn ti_encode(x: f64, bits: u32, field: &'static str) -> Result<u128> {
+pub fn ti_encode(x: f64, bits: u32, field: &'static str) -> Result<u128> {
     let (ebits, f) = ti_params(bits);
     let lo = -(1i32 << (ebits - 1)); // the exponent of zero
     let emask = (1u128 << ebits) - 1;
@@ -4144,8 +4324,28 @@ pub fn float_encode(
 ///
 /// The sum of the terms at `x`.
 pub fn polynomial(x: f64, terms: &[(f64, i32)]) -> f64 {
+    polynomial_of(x, terms, |&t| t)
+}
+
+/// Evaluates a polynomial calibrator, as [`polynomial`] does, on terms of
+/// any type: the C interface's are C structs.
+///
+/// # Arguments
+///
+/// * `x`     - The raw value.
+/// * `terms` - The terms.
+/// * `term`  - Gives a term's coefficient and exponent.
+///
+/// # Returns
+///
+/// The calibrated value.
+pub fn polynomial_of<T>(
+    x: f64,
+    terms: &[T],
+    term: impl Fn(&T) -> (f64, i32),
+) -> f64 {
     let mut y = 0.0;
-    for &(c, e) in terms {
+    for (c, e) in terms.iter().map(term) {
         y += match e {
             0 => c,
             1 => c * x,
@@ -4160,7 +4360,7 @@ pub fn polynomial_inverse(y: f64, intercept: f64, slope: f64) -> f64 {
     (y - intercept) / slope
 }
 
-fn lerp(x: f64, (x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> f64 {
+pub fn lerp(x: f64, (x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> f64 {
     y0 + (x - x0) * (y1 - y0) / (x1 - x0)
 }
 
@@ -4195,8 +4395,39 @@ pub fn spline(
     extrapolate: bool,
     field: &'static str,
 ) -> Result<f64> {
-    let n = points.len();
-    let (first, last) = (points[0], points[n - 1]);
+    spline_of(x, points, |&p| p, order, extrapolate, field)
+}
+
+/// Evaluates a spline calibrator, as [`spline`] does, on points of any
+/// type: the C interface's are C structs.
+///
+/// # Arguments
+///
+/// * `x`           - The raw value.
+/// * `pts`         - The points, at least two, by increasing raw value.
+/// * `point`       - Gives a point's raw and calibrated values.
+/// * `order`       - The spline's order, 0 or 1.
+/// * `extrapolate` - Whether to extrapolate beyond the points.
+/// * `field`       - The field's name, for errors.
+///
+/// # Returns
+///
+/// The calibrated value.
+///
+/// # Errors
+///
+/// `Calibration` if `x` is outside the points and `extrapolate` is false.
+pub fn spline_of<T>(
+    x: f64,
+    pts: &[T],
+    point: impl Fn(&T) -> (f64, f64),
+    order: u32,
+    extrapolate: bool,
+    field: &'static str,
+) -> Result<f64> {
+    let p = |k: usize| point(&pts[k]);
+    let n = pts.len();
+    let (first, last) = (p(0), p(n - 1));
     if x < first.0 || x > last.0 {
         if !extrapolate {
             return Err(PacketError::Calibration { field });
@@ -4205,17 +4436,17 @@ pub fn spline(
             return Ok(if x < first.0 { first.1 } else { last.1 });
         }
         return Ok(if x < first.0 {
-            lerp(x, first, points[1])
+            lerp(x, first, p(1))
         } else {
-            lerp(x, points[n - 2], last)
+            lerp(x, p(n - 2), last)
         });
     }
     for i in 0..n - 1 {
-        if x < points[i + 1].0 {
+        if x < p(i + 1).0 {
             return Ok(if order == 0 {
-                points[i].1
+                p(i).1
             } else {
-                lerp(x, points[i], points[i + 1])
+                lerp(x, p(i), p(i + 1))
             });
         }
     }
@@ -4256,30 +4487,57 @@ pub fn spline_orders(
     extrapolate: bool,
     field: &'static str,
 ) -> Result<f64> {
-    let n = points.len();
-    if (x < points[0].0 || x > points[n - 1].0) && !extrapolate {
+    spline_orders_of(x, points, |&p| p, orders, extrapolate, field)
+}
+
+/// Evaluates a spline whose segments have their own orders, as
+/// [`spline_orders`] does, on points of any type.
+///
+/// # Arguments
+///
+/// * `x`           - The raw value.
+/// * `pts`         - The points, sorted by raw value.
+/// * `point`       - Gives a point's raw and calibrated values.
+/// * `orders`      - The order of the segment from each point.
+/// * `extrapolate` - Whether values outside the points are allowed.
+/// * `field`       - The field's name, for errors.
+///
+/// # Returns
+///
+/// The calibrated value.
+///
+/// # Errors
+///
+/// `Calibration` if `x` is outside the points and `extrapolate` is false.
+pub fn spline_orders_of<T>(
+    x: f64,
+    pts: &[T],
+    point: impl Fn(&T) -> (f64, f64),
+    orders: &[u32],
+    extrapolate: bool,
+    field: &'static str,
+) -> Result<f64> {
+    let p = |k: usize| point(&pts[k]);
+    let n = pts.len();
+    if (x < p(0).0 || x > p(n - 1).0) && !extrapolate {
         return Err(PacketError::Calibration { field });
     }
     let mut i = 0;
-    while i < n - 2 && x >= points[i + 1].0 {
+    while i < n - 2 && x >= p(i + 1).0 {
         i += 1;
     }
     let k = orders[i] as usize;
     if k == 0 {
-        return Ok(if x >= points[n - 1].0 {
-            points[n - 1].1
-        } else {
-            points[i].1
-        });
+        return Ok(if x >= p(n - 1).0 { p(n - 1).1 } else { p(i).1 });
     }
     let k = k.min(n - 1);
     let j = i.min(n - 1 - k);
     let mut y = 0.0;
     for m in j..=j + k {
-        let mut t = points[m].1;
+        let mut t = p(m).1;
         for q in j..=j + k {
             if q != m {
-                t *= (x - points[q].0) / (points[m].0 - points[q].0);
+                t *= (x - p(q).0) / (p(m).0 - p(q).0);
             }
         }
         y += t;
@@ -4350,7 +4608,7 @@ use core_math::{acosh, asinh, atanh};
 /// # Returns
 ///
 /// `x` truncated, or `None` if it is not finite or an i64 can't hold it.
-fn to_i64(x: f64) -> Option<i64> {
+pub fn to_i64(x: f64) -> Option<i64> {
     if x.is_finite()
         && (-9223372036854775808.0..9223372036854775808.0).contains(&x)
     {
@@ -4516,23 +4774,52 @@ pub fn spline_inverse(
     extrapolate: bool,
     field: &'static str,
 ) -> Result<f64> {
-    let n = points.len();
+    spline_inverse_of(y, points, |&p| p, extrapolate, field)
+}
+
+/// Inverts a linear spline calibrator, as [`spline_inverse`] does, on
+/// points of any type.
+///
+/// # Arguments
+///
+/// * `y`           - The calibrated value.
+/// * `pts`         - The points.
+/// * `point`       - Gives a point's raw and calibrated values.
+/// * `extrapolate` - Whether values outside the points are allowed.
+/// * `field`       - The field's name, for errors.
+///
+/// # Returns
+///
+/// The raw value.
+///
+/// # Errors
+///
+/// `Calibration` if `y` is outside the points and `extrapolate` is false.
+pub fn spline_inverse_of<T>(
+    y: f64,
+    pts: &[T],
+    point: impl Fn(&T) -> (f64, f64),
+    extrapolate: bool,
+    field: &'static str,
+) -> Result<f64> {
+    let p = |k: usize| point(&pts[k]);
+    let n = pts.len();
     let flip = |(a, b): (f64, f64)| (b, a);
     for i in 0..n - 1 {
-        let (a, b) = (points[i].1, points[i + 1].1);
+        let (a, b) = (p(i).1, p(i + 1).1);
         if (a <= y && y <= b) || (b <= y && y <= a) {
-            return Ok(lerp(y, flip(points[i]), flip(points[i + 1])));
+            return Ok(lerp(y, flip(p(i)), flip(p(i + 1))));
         }
     }
     if !extrapolate {
         return Err(PacketError::Calibration { field });
     }
-    let increasing = points[n - 1].1 > points[0].1;
-    let before = (y < points[0].1) == increasing;
+    let increasing = p(n - 1).1 > p(0).1;
+    let before = (y < p(0).1) == increasing;
     Ok(if before {
-        lerp(y, flip(points[0]), flip(points[1]))
+        lerp(y, flip(p(0)), flip(p(1)))
     } else {
-        lerp(y, flip(points[n - 2]), flip(points[n - 1]))
+        lerp(y, flip(p(n - 2)), flip(p(n - 1)))
     })
 }
 
@@ -4603,7 +4890,28 @@ pub fn element<'a, T>(
     i: usize,
     field: &'static str,
 ) -> Result<&'a T> {
-    v.get(i).ok_or(PacketError::BadSize { field })
+    element_index(v.len(), i, field)?;
+    Ok(&v[i])
+}
+
+/// Checks that an array of `len` elements, whose count another field
+/// gives, has element `i`.
+///
+/// # Arguments
+///
+/// * `len`   - The array's length.
+/// * `i`     - The element's index.
+/// * `field` - The array's name, for errors.
+///
+/// # Errors
+///
+/// `BadSize` if it doesn't.
+pub fn element_index(len: usize, i: usize, field: &'static str) -> Result<()> {
+    if i < len {
+        Ok(())
+    } else {
+        Err(PacketError::BadSize { field })
+    }
 }
 
 /// Gives an element of a multi-dimensional array whose count varies in a
@@ -4635,11 +4943,35 @@ pub fn element_at<'a, T>(
     need: usize,
     field: &'static str,
 ) -> Result<&'a T> {
+    element_count(v.len(), per, need, field)?;
     let d = v.len() / per;
-    if d < need {
-        return Err(PacketError::BadSize { field });
-    }
     v.get(i + stride * d).ok_or(PacketError::BadSize { field })
+}
+
+/// Checks that a multi-dimensional array of `len` elements, whose count
+/// another field gives, has at least `need` in each of its `per` parts.
+///
+/// # Arguments
+///
+/// * `len`   - The array's length.
+/// * `per`   - How many parts it divides into.
+/// * `need`  - The elements each part needs.
+/// * `field` - The array's name, for errors.
+///
+/// # Errors
+///
+/// `BadSize` if it doesn't.
+pub fn element_count(
+    len: usize,
+    per: usize,
+    need: usize,
+    field: &'static str,
+) -> Result<()> {
+    if len / per >= need {
+        Ok(())
+    } else {
+        Err(PacketError::BadSize { field })
+    }
 }
 
 /// Checks a RepeatEntry count, which XTCE says "must be positive".
@@ -4824,7 +5156,7 @@ impl Charset {
 
 /// Unicode code points of Windows-1252 bytes 0x80 to 0x9f; 0 for the five
 /// bytes it leaves undefined.
-const WINDOWS_1252: [u16; 32] = [
+pub(crate) const WINDOWS_1252: [u16; 32] = [
     0x20ac, 0, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030,
     0x0160, 0x2039, 0x0152, 0, 0x017d, 0, 0, 0x2018, 0x2019, 0x201c, 0x201d,
     0x2022, 0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0, 0x017e,
@@ -5783,91 +6115,6 @@ pub enum Pcm {
     BiphaseS,
 }
 
-#[derive(Debug, Clone, Copy)]
-struct LineDecoder {
-    pcm: Pcm,
-    inverted: bool,
-    prev: u8,
-    // The first half of a bi-phase bit, once read.
-    half: Option<u8>,
-}
-
-impl LineDecoder {
-    /// Creates a decoder at the start of a stream.
-    ///
-    /// # Arguments
-    ///
-    /// * `pcm`      - How the levels become bits.
-    /// * `inverted` - Whether the levels are inverted first.
-    ///
-    /// # Returns
-    ///
-    /// The decoder.
-    fn new(pcm: Pcm, inverted: bool) -> Self {
-        Self {
-            pcm,
-            inverted,
-            prev: 0,
-            half: None,
-        }
-    }
-
-    /// Takes the next level of the stream; a bi-phase bit takes two
-    /// levels, the stream starting on a bit's first half.
-    ///
-    /// # Arguments
-    ///
-    /// * `raw` - The level, 0 or 1.
-    ///
-    /// # Returns
-    ///
-    /// The data bit that the level completes, if any.
-    fn decode(&mut self, raw: u8) -> Option<u8> {
-        let level = raw ^ u8::from(self.inverted);
-        let bit = match self.pcm {
-            Pcm::Nrzl => level,
-            Pcm::Nrzm => level ^ self.prev,
-            Pcm::Nrzs => 1 ^ level ^ self.prev,
-            _ => {
-                let Some(first) = self.half.take() else {
-                    self.half = Some(level);
-                    return None;
-                };
-                match self.pcm {
-                    Pcm::BiphaseL => first,
-                    Pcm::BiphaseM => first ^ level,
-                    _ => 1 ^ first ^ level,
-                }
-            }
-        };
-        self.prev = level;
-        Some(bit)
-    }
-}
-
-/// Packs bits into bytes, most significant first, padding the last byte
-/// with zeros.
-///
-/// # Arguments
-///
-/// * `bits` - The bits, each 0 or 1.
-/// * `out`  - Where the bytes go, from its start; it must hold them.
-///
-/// # Returns
-///
-/// The bytes used.
-fn pack_bits(bits: impl Iterator<Item = u8>, out: &mut [u8]) -> usize {
-    let mut n = 0;
-    for (i, b) in bits.enumerate() {
-        if i % 8 == 0 {
-            out[i / 8] = 0;
-        }
-        out[i / 8] |= b << (7 - i % 8);
-        n = i + 1;
-    }
-    n.div_ceil(8)
-}
-
 /// The parameters of a FixedFrameStream; see [`FrameSync`].
 #[derive(Debug, Clone, Copy)]
 pub struct FrameSpec<'a> {
@@ -5887,11 +6134,6 @@ pub struct FrameSpec<'a> {
     pub inverted: bool,
 }
 
-const SEARCH: u8 = 0;
-const VERIFY: u8 = 1;
-const LOCK: u8 = 2;
-const CHECK: u8 = 3;
-
 /// Finds the frames of a FixedFrameStream in a stream of bytes, by the
 /// state machine XTCE describes: in Search, it looks for the sync pattern at
 /// every bit; in Verify, it needs `verify` frames in a row whose patterns are
@@ -5904,21 +6146,15 @@ const CHECK: u8 = 3;
 /// types choose both.
 #[derive(Debug, Clone)]
 pub struct FrameSync<'a, const BITS: usize, const BYTES: usize> {
+    /// The stream's parameters.
     spec: FrameSpec<'a>,
-    line: LineDecoder,
+    /// The state between pushes, which [`Frames`] runs on.
+    state: FrameState,
+    /// The bits kept, one per byte.
     bits: [u8; BITS],
-    len: usize,
-    base: usize,
-    state: u8,
-    pos: usize,
-    first: usize,
-    cur: usize,
-    cur_good: bool,
-    last: usize,
-    good: u32,
-    searched: u64,
-    flip: u8,
+    /// The InvertAlgorithm, or `None` to complement bits.
     invert: Option<BitInvert>,
+    /// Where a frame's bytes are built.
     frame: [u8; BYTES],
 }
 
@@ -6020,19 +6256,8 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
     pub fn new(spec: FrameSpec<'a>) -> Self {
         Self {
             spec,
-            line: LineDecoder::new(spec.pcm, spec.inverted),
+            state: FrameState::new(Line::of(spec.pcm, spec.inverted)),
             bits: [0; BITS],
-            len: 0,
-            base: 0,
-            state: SEARCH,
-            pos: 0,
-            first: 0,
-            cur: 0,
-            cur_good: false,
-            last: 0,
-            good: 0,
-            searched: 0,
-            flip: 0,
             invert: None,
             frame: [0; BYTES],
         }
@@ -6046,190 +6271,14 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
     /// * `data` - The next bytes, most significant bit first.
     /// * `f`    - Called with each frame.
     pub fn push(&mut self, data: &[u8], mut f: impl FnMut(&[u8])) {
-        for &byte in data {
-            for k in (0..8).rev() {
-                let Some(b) = self.line.decode((byte >> k) & 1) else {
-                    continue;
-                };
-                if self.len == BITS {
-                    // Never, with the capacity the generator gives; start
-                    // again rather than overrun.
-                    self.base += self.len;
-                    self.len = 0;
-                    self.state = SEARCH;
-                    self.pos = self.base;
-                }
-                self.bits[self.len] = b;
-                self.len += 1;
-            }
-            self.run(&mut f);
+        Frames {
+            spec: &self.spec,
+            st: &mut self.state,
+            bits: &mut self.bits,
+            frame: &mut self.frame,
+            invert: self.invert.as_ref().map(|i| i as Invert<'_>),
         }
-    }
-
-    /// Gives a kept bit, inverted if AutoInvert has inverted the stream.
-    ///
-    /// # Arguments
-    ///
-    /// * `i` - The bit's position in the stream, at least the base.
-    ///
-    /// # Returns
-    ///
-    /// The bit.
-    fn bit(&self, i: usize) -> u8 {
-        let b = self.bits[i - self.base];
-        match self.invert {
-            Some(f) if self.flip == 1 => f(b),
-            _ => b ^ self.flip,
-        }
-    }
-
-    /// Checks for the sync pattern in a frame, allowing `max_errors`
-    /// bits that differ under the mask.
-    ///
-    /// # Arguments
-    ///
-    /// * `s` - Where the frame starts, in bits of the stream.
-    ///
-    /// # Returns
-    ///
-    /// Whether the pattern is at its location in the frame.
-    fn matches(&self, s: usize) -> bool {
-        let n = self.spec.pattern_bits;
-        let at = s + self.spec.location;
-        let mut errors = 0;
-        // Bit k (0 the least significant) of right-aligned bytes.
-        let get =
-            |b: &[u8], k: u32| (b[b.len() - 1 - k as usize / 8] >> (k % 8)) & 1;
-        for j in 0..n {
-            let shift = n - 1 - j;
-            if get(self.spec.mask, shift) == 1
-                && self.bit(at + j as usize) != get(self.spec.pattern, shift)
-            {
-                errors += 1;
-                if errors > self.spec.max_errors {
-                    return false;
-                }
-            }
-        }
-        true
-    }
-
-    /// Packs a frame into bytes and gives it to `f`.
-    ///
-    /// # Arguments
-    ///
-    /// * `s` - Where the frame starts, in bits of the stream.
-    /// * `f` - Called with the frame.
-    fn emit(&mut self, s: usize, f: &mut impl FnMut(&[u8])) {
-        let mut frame = [0u8; BYTES];
-        let n = pack_bits(
-            (0..self.spec.frame_bits).map(|i| self.bit(s + i)),
-            &mut frame,
-        );
-        self.frame = frame;
-        f(&self.frame[..n]);
-    }
-
-    /// Runs the state machine over the bits kept, giving `f` each frame
-    /// found, until it needs more bits; then drops the bits it no longer
-    /// needs.
-    ///
-    /// # Arguments
-    ///
-    /// * `f` - Called with each frame.
-    fn run(&mut self, f: &mut impl FnMut(&[u8])) {
-        let span = self.spec.location + self.spec.pattern_bits as usize;
-        loop {
-            let end = self.base + self.len;
-            if self.state == SEARCH {
-                if self.pos + span > end {
-                    break;
-                }
-                if self.matches(self.pos) {
-                    self.first = self.pos;
-                    self.last = self.pos;
-                    self.cur = self.pos;
-                    self.cur_good = true;
-                    self.good = 1;
-                    self.searched = 0;
-                    self.state =
-                        if self.spec.verify <= 1 { LOCK } else { VERIFY };
-                } else {
-                    self.pos += 1;
-                    self.searched += 1;
-                    if self.spec.invert_after != 0
-                        && self.searched >= self.spec.invert_after
-                    {
-                        self.flip ^= 1;
-                        self.searched = 0;
-                    }
-                }
-                continue;
-            }
-            let next = self.cur + self.spec.frame_bits;
-            if next + self.spec.aperture + span > end {
-                break;
-            }
-            let mut found = None;
-            'search: for d in 0..=self.spec.aperture {
-                // After the current frame's pattern, which a wide aperture
-                // could reach back to.
-                let back = (d < next - self.cur).then(|| next - d);
-                for at in [back, Some(next + d)].into_iter().flatten() {
-                    if self.matches(at) {
-                        found = Some(at);
-                        break 'search;
-                    }
-                    if d == 0 {
-                        break;
-                    }
-                }
-            }
-            if let Some(at) = found {
-                if self.state != LOCK {
-                    self.good += 1;
-                    let need = if self.state == VERIFY {
-                        self.spec.verify
-                    } else {
-                        self.spec.check
-                    };
-                    if self.good >= need {
-                        self.state = LOCK;
-                    }
-                }
-                if self.state == LOCK && self.cur_good {
-                    self.emit(self.cur, f);
-                }
-                self.cur = at;
-                self.last = at;
-                self.cur_good = true;
-            } else if self.state == LOCK {
-                if self.cur_good {
-                    self.emit(self.cur, f);
-                }
-                self.state = CHECK;
-                self.good = 0;
-                self.cur = next;
-                self.cur_good = false;
-            } else {
-                self.pos = if self.state == VERIFY {
-                    self.first
-                } else {
-                    self.last
-                } + 1;
-                self.state = SEARCH;
-                self.searched = 0;
-            }
-        }
-        let keep = match self.state {
-            SEARCH => self.pos,
-            VERIFY => self.first,
-            _ => self.last,
-        };
-        let drop = keep - self.base;
-        self.bits.copy_within(drop..self.len, 0);
-        self.len -= drop;
-        self.base = keep;
+        .push(data, &mut f);
     }
 }
 
@@ -6253,12 +6302,13 @@ pub struct FlagSpec {
 /// up to `BYTES` bytes.
 #[derive(Debug, Clone)]
 pub struct FlagSync<const BITS: usize, const BYTES: usize> {
+    /// The stream's parameters.
     spec: FlagSpec,
-    line: LineDecoder,
+    /// The state between pushes, which [`Flags`] runs on.
+    state: FlagState,
+    /// The bits kept, one per byte.
     bits: [u8; BITS],
-    len: usize,
-    run: u32,
-    hunting: bool,
+    /// Where a frame's bytes are built.
     frame: [u8; BYTES],
 }
 
@@ -6275,11 +6325,8 @@ impl<const BITS: usize, const BYTES: usize> FlagSync<BITS, BYTES> {
     pub fn new(spec: FlagSpec) -> Self {
         Self {
             spec,
-            line: LineDecoder::new(spec.pcm, spec.inverted),
+            state: FlagState::new(Line::of(spec.pcm, spec.inverted)),
             bits: [0; BITS],
-            len: 0,
-            run: 0,
-            hunting: true,
             frame: [0; BYTES],
         }
     }
@@ -6292,73 +6339,13 @@ impl<const BITS: usize, const BYTES: usize> FlagSync<BITS, BYTES> {
     /// * `data` - The next bytes, most significant bit first.
     /// * `f`    - Called with each frame.
     pub fn push(&mut self, data: &[u8], mut f: impl FnMut(&[u8])) {
-        for &byte in data {
-            for k in (0..8).rev() {
-                if let Some(b) = self.line.decode((byte >> k) & 1) {
-                    self.bit(b, &mut f);
-                }
-            }
+        Flags {
+            spec: &self.spec,
+            st: &mut self.state,
+            bits: &mut self.bits,
+            frame: &mut self.frame,
         }
-    }
-
-    /// Takes the next data bit: counts runs of flag bits, removes stuffed
-    /// bits, and gives `f` the frame a flag ends.
-    ///
-    /// # Arguments
-    ///
-    /// * `b` - The bit, 0 or 1.
-    /// * `f` - Called with each frame.
-    fn bit(&mut self, b: u8, f: &mut impl FnMut(&[u8])) {
-        let flag = u8::from(self.spec.flag_ones);
-        let fb = self.spec.flag_bits;
-        if b == flag {
-            self.run += 1;
-            if self.run > fb {
-                self.hunting = true;
-            }
-            if !self.hunting {
-                if self.len < BITS {
-                    self.bits[self.len] = b;
-                }
-                self.len += 1;
-                if self.len > self.spec.max_bits + fb as usize + 1 {
-                    self.hunting = true;
-                }
-            }
-            if self.hunting {
-                self.len = 0;
-            }
-            return;
-        }
-        if self.run == fb {
-            if !self.hunting {
-                let mut n = self.len - fb as usize;
-                if n > 0 && self.bits[n - 1] != flag {
-                    n -= 1;
-                }
-                if n > 0 {
-                    let mut frame = [0u8; BYTES];
-                    let bytes =
-                        pack_bits(self.bits[..n].iter().copied(), &mut frame);
-                    self.frame = frame;
-                    f(&self.frame[..bytes]);
-                }
-            }
-            self.hunting = false;
-            self.len = 0;
-        } else if self.run == fb - 1 && !self.hunting {
-            // a stuffed bit
-        } else if !self.hunting {
-            if self.len < BITS {
-                self.bits[self.len] = b;
-            }
-            self.len += 1;
-            if self.len > self.spec.max_bits + fb as usize + 1 {
-                self.hunting = true;
-                self.len = 0;
-            }
-        }
-        self.run = 0;
+        .push(data, &mut f);
     }
 }
 
