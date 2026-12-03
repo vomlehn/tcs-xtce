@@ -18,7 +18,8 @@ roxmltree = "0.21"
 # Keeps the schema's and the binding's types in the order Python's dicts
 # keep them, which some names and choices depend on.
 indexmap = "2"
-# Splits names into words, as the Python generator's regular expressions do.
+# Splits names into words, as the Python generator's regular expressions
+# did.
 regex = "1"
 # The command line.
 clap = { version = "4", features = ["derive"] }

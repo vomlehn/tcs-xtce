@@ -26,7 +26,7 @@ include = ["src/**/*.rs", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
 # The packet runtime, whose buffers, values and packet types this crate
 # reads and writes with.
 tcsxtce = { path = "../tcsxtce", version = "=0.8.0" }
-# The model's integers of any size, as the Python parser's are.
+# The model's integers of any size, as Python's are.
 num-bigint = "0.4"
 num-traits = "0.2"
 # The parser of a string alarm's matchPattern.

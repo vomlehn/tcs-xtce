@@ -1148,7 +1148,7 @@ pub fn lit_repr(v: &tcsxtce_parse::model::Lit) -> String {
 }
 
 /// Writes a boolean as C, Rust and Python's `str(...).lower()` write it:
-/// the Python generators' `bool_lit` and `str(b).lower()`.
+/// as the Python generators' `bool_lit` and `str(b).lower()` did.
 ///
 /// # Arguments
 ///
