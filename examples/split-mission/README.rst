@@ -190,8 +190,8 @@ and every runtime computes the digest of a set of documents the same way:
      - ``tcsxtce::digest::digest_files_bytes(&paths)``, giving
        ``[u8; 16]``
    * - C, C++
-     - ``xtce_digest_files_bytes(paths, n, out, &err)``, from the header
-       ``tcsxtce-digest.h``, which needs no library
+     - ``xtce_digest_files_bytes(paths, n, out, &err)``, from
+       ``libtcsxtce-parse``, declared by ``tcsxtce.h``
    * - Python
      - ``tcsxtce.digest.digest_files_bytes(paths)``, giving ``bytes``
 
@@ -246,9 +246,10 @@ C and C++
 ~~~~~~~~~
 
 `c/main.c <c/main.c>`__ is built twice, once as C11 and once as C++20. It
-needs only the headers ``../../cpp/include/tcsxtce.h`` and
-``../../cpp/include/tcsxtce-digest.h`` and the generated header, and links
-with ``libtcsxtce``, the packet runtime, which ``make`` builds first.
+needs only the header ``../../cpp/include/tcsxtce.h``
+and the generated header, and links with ``libtcsxtce-parse``, for the
+digest, which carries ``libtcsxtce``, the packet runtime, too; ``make``
+builds it first.
 
 .. code-block:: sh
 

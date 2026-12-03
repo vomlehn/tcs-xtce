@@ -18,7 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <tcsxtce-digest.h>
+#include <tcsxtce.h>
 
 #define N_PACKETS 3
 #define DIGEST_BYTES 16
@@ -48,7 +48,7 @@ static const char* hex(const uint8_t* b, size_t n, char* buf, size_t cap) {
 }
 
 static void digest(const char* const* paths, uint8_t* out) {
-        xtce_digest_error err;
+        xtce_parse_error err;
         if (xtce_digest_files_bytes(paths, 3, out, &err))
                 fail("%s", err.message);
 }

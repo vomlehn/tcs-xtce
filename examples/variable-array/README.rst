@@ -110,8 +110,8 @@ runtime computes it the same way:
    * - Rust
      - ``tcsxtce::digest::digest_file_bytes(path)``, giving ``[u8; 16]``
    * - C, C++
-     - ``xtce_digest_file_bytes(path, out, &err)``, from the header
-       ``tcsxtce-digest.h``, which needs no library
+     - ``xtce_digest_file_bytes(path, out, &err)``, from
+       ``libtcsxtce-parse``, declared by ``tcsxtce.h``
    * - Python
      - ``tcsxtce.digest.digest_file_bytes(path)``, giving ``bytes``
 
@@ -294,10 +294,10 @@ C and C++
 ~~~~~~~~~
 
 `c/main.c <c/main.c>`__ is built twice, once as C11 and once as C++20, and
-uses POSIX threads and sockets. It needs only the headers
-``../../cpp/include/tcsxtce.h`` and ``../../cpp/include/tcsxtce-digest.h``
-and the generated header, and links with ``libtcsxtce``, the packet
-runtime, which ``make`` builds first.
+uses POSIX threads and sockets. It needs only the header
+``../../cpp/include/tcsxtce.h`` and the generated header, and links with
+``libtcsxtce-parse``, for the digest, which carries ``libtcsxtce``, the
+packet runtime, too; ``make`` builds it first.
 
 .. code-block:: sh
 

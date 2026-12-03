@@ -23,11 +23,11 @@ GEN     := rust/src/rover.rs c/rover.h cxx/rover.h \
            python/rover.py
 # The parser, tcs-xtce, built by cargo: TCS_XTCE.
 include $(TOP)/rust/tcs-xtce.mk
-PKT_H   := $(TOP)/cpp/include/tcsxtce.h \
-           $(TOP)/cpp/include/tcsxtce-digest.h
-# libtcsxtce, the packet runtime that the C and C++ programs link, which
-# cpp/Makefile builds from rust/tcsxtce-c.
-RT_LIB  := $(TOP)/cpp/build/libtcsxtce.a
+PKT_H   := $(TOP)/cpp/include/tcsxtce.h
+# libtcsxtce-parse, which the C and C++ programs link for the XTCE digest,
+# and which carries libtcsxtce, the packet runtime, too: cpp/Makefile
+# builds it from rust/tcsxtce-parse-c.
+RT_LIB  := $(TOP)/cpp/build/libtcsxtce-parse.a
 RT_LIBS := $(RT_LIB) -lm -lpthread -ldl
 # The documents that others build on come first: the mission, and so the
 # generated files and the C prefix, are named for the last, Rover.
@@ -57,7 +57,7 @@ rust: $(GEN)
 
 # The same source is built as C, against c/rover.h, and as C++, against
 # cxx/rover.h.  main.c includes <rover.h> so that -Ic or -Icxx
-# picks the header.  Both link libtcsxtce.
+# picks the header.  Both link libtcsxtce-parse.
 $(BUILD)/split_mission_c: c/main.c c/rover.h $(PKT_H) $(RT_LIB) | $(BUILD)
 	$(CC) -std=c11 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Ic \
 		$< $(RT_LIBS) -o $@
@@ -69,7 +69,7 @@ $(BUILD)/split_mission_cxx: c/main.c cxx/rover.h $(PKT_H) $(RT_LIB) | $(BUILD)
 # Built, when missing, by cpp/Makefile; `make examples` at the top
 # rebuilds it first.
 $(RT_LIB):
-	$(MAKE) -C $(TOP)/cpp tcsxtce-lib
+	$(MAKE) -C $(TOP)/cpp parse-lib
 
 .PHONY: c
 c: $(BUILD)/split_mission_c $(BUILD)/split_mission_cxx
