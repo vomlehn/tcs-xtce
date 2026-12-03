@@ -1,12 +1,16 @@
 //! Tests of the tcs-xtce parser's command line, its size report and its
-//! Rust generator: ported from the Python's `python/tests/compiler/`
-//! (`test_cli.py`, `test_report.py` and the Rust ones of `test_emit.py`),
-//! where they test what the command does rather than how the Python does
-//! it. The C and Python generators' tests move here as they are ported.
+//! Rust and Python generators: ported from the Python's
+//! `python/tests/compiler/` (`test_cli.py`, `test_report.py`, the Rust and
+//! Python ones of `test_emit.py` and the Python generator's of
+//! `test_compile.py`), where they test what the command does rather than
+//! how the Python does it. The C generator's tests move here as it is
+//! ported.
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use tcs_xtce::cli::run;
+use tcs_xtce::emit::python;
 use tcs_xtce::emit::rust::emit;
 use tcs_xtce::report::{report, rows, Row};
 use tcsxtce_parse::compile::compile_documents;
@@ -335,28 +339,30 @@ fn resolve_open() {
     // Given more than once, a later resolution winning, and named in the
     // generated header.
     let demo = demo();
-    let (status, out, _) = tcs_xtce(&[
-        &demo,
-        "-",
-        "--lang",
-        "rust",
-        "--resolve-open=overlap:refuse",
-        "--resolve-open",
-        "unused-bits:check,overlap:overwrite",
-    ]);
-    assert_eq!(status, 0);
-    let head: String = out.chars().take(2000).collect();
-    assert!(head.contains("--resolve-open=unused-bits:check"), "{head}");
-    assert!(!head.contains("overlap"));
-    let (status, _, err) = tcs_xtce(&[
-        &demo,
-        "-",
-        "--lang",
-        "rust",
-        "--resolve-open=bit-order=ignore",
-    ]);
-    assert_eq!(status, 2);
-    assert!(err.contains("is not issue:resolution"), "{err}");
+    for lang in ["rust", "python"] {
+        let (status, out, _) = tcs_xtce(&[
+            &demo,
+            "-",
+            "--lang",
+            lang,
+            "--resolve-open=overlap:refuse",
+            "--resolve-open",
+            "unused-bits:check,overlap:overwrite",
+        ]);
+        assert_eq!(status, 0);
+        let head: String = out.chars().take(2000).collect();
+        assert!(head.contains("--resolve-open=unused-bits:check"), "{head}");
+        assert!(!head.contains("overlap"));
+        let (status, _, err) = tcs_xtce(&[
+            &demo,
+            "-",
+            "--lang",
+            lang,
+            "--resolve-open=bit-order=ignore",
+        ]);
+        assert_eq!(status, 2);
+        assert!(err.contains("is not issue:resolution"), "{err}");
+    }
 }
 
 #[test]
@@ -472,7 +478,7 @@ fn fatal_warnings_without_warnings() {
 #[test]
 fn unported_languages_say_so() {
     let demo = demo();
-    for lang in ["c", "c++", "python"] {
+    for lang in ["c", "c++"] {
         let (status, out, err) = tcs_xtce(&[&demo, "-", "--lang", lang]);
         assert_eq!((status, out.as_str()), (1, ""));
         assert!(err.ends_with("not ported to Rust yet\n"), "{err}");
@@ -483,6 +489,10 @@ fn unported_languages_say_so() {
 /// ValidRange, little endian, an enumeration, a boolean, a fixed-size
 /// string placed by LocationInContainerInBits, and a command whose
 /// argument has a ValidRangeSet.
+///
+/// # Returns
+///
+/// The compiled mission.
 fn report_mission() -> Mission {
     let tm = r#"
     <ParameterTypeSet>
@@ -716,4 +726,104 @@ fn small_packets_have_no_check() {
     // A packet without entries reads and writes nothing.
     assert!(code.contains("let _ = data;"));
     assert!(code.contains("let _ = w;"));
+}
+
+/// Runs Python on a generated module, with the repository's `tcsxtce`
+/// runtime on its path.
+///
+/// # Arguments
+///
+/// * `code`   - The module's source, imported as `sat`.
+/// * `script` - The Python to run after the module is written.
+///
+/// # Returns
+///
+/// What the script printed, or `None` if there is no `python3` to run it.
+///
+/// # Panics
+///
+/// If the script fails.
+fn run_python(code: &str, script: &str) -> Option<String> {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("sat.py"), code).unwrap();
+    let top = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let path = format!(
+        "import sys; sys.path[:0] = [{:?}, {:?}]\n",
+        top.join("python").to_string_lossy(),
+        d.path().to_string_lossy()
+    );
+    let out = match Command::new("python3")
+        .args(["-I", "-c", &(path + script)])
+        .output()
+    {
+        Ok(o) => o,
+        Err(_) => {
+            eprintln!("no python3: not run");
+            return None;
+        }
+    };
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{err}");
+    Some(String::from_utf8(out.stdout).unwrap())
+}
+
+#[test]
+fn python_compiles() {
+    // A meta-command with arguments but no command container once left
+    // an empty Python function body.
+    let code = python::emit(&compile(&[&no_entries()]), "test.xtce").unwrap();
+    assert!(code.contains("def encode_into(self, w: pk.BitWriter) -> None:"));
+    run_python(
+        &code,
+        "compile(open(sys.path[1] + '/sat.py').read(), 'sat.py', 'exec')",
+    );
+}
+
+#[test]
+fn a_yamcs_initial_value_is_the_default() {
+    // Yamcs's PUS document: <Argument name="ackflags"
+    // argumentTypeRef="/dt/uint4" initialValue="7"/>.
+    let tc = r#"<ArgumentTypeSet><IntegerArgumentType name="uint4"
+        signed="false"><IntegerDataEncoding sizeInBits="4"/>
+      </IntegerArgumentType></ArgumentTypeSet><MetaCommandSet>"#
+        .to_string()
+        + &command(
+            "pus-tc",
+            r#"<Argument name="ackflags" argumentTypeRef="uint4"
+               initialValue="7"/>"#,
+            r#"<ArgumentRefEntry argumentRef="ackflags"/>"#,
+        )
+        + "</MetaCommandSet>";
+    let code =
+        python::emit(&compile(&[&space("Sat", "", &tc)]), "sat.xtce").unwrap();
+    assert!(code.contains("ackflags: int = 7"), "{code}");
+    if let Some(out) =
+        run_python(&code, "import sat; print(sat.PusTc().ackflags)")
+    {
+        assert_eq!(out.trim(), "7");
+    }
+}
+
+#[test]
+fn python_round_trips_the_demo_mission() {
+    // The generated module runs: each packet that encodes with its
+    // defaults decodes, and encodes again to the same bytes.
+    let code = generate(&["--lang", "python"]);
+    let script = "import sat\n\
+        for c in sat.__all__:\n\
+        \x20   k = getattr(sat, c)\n\
+        \x20   if isinstance(k, type) and issubclass(k, sat.pk.Packet):\n\
+        \x20       p = k()\n\
+        \x20       try:\n\
+        \x20           data = p.to_bytes()\n\
+        \x20       except sat.pk.PacketError:\n\
+        \x20           continue\n\
+        \x20       q, n = k.decode_prefix(data)\n\
+        \x20       assert n == len(data), c\n\
+        \x20       assert q.to_bytes() == data, c\n\
+        \x20       q.describe()\n\
+        \x20       print(c)\n";
+    if let Some(out) = run_python(&code, script) {
+        assert!(!out.is_empty(), "no packet round-tripped");
+    }
 }

@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use num_bigint::BigInt;
-use num_traits::{ToPrimitive, Zero};
+use num_traits::ToPrimitive;
 use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
@@ -20,14 +20,12 @@ use tcsxtce_parse::model::{
 
 use super::common::{
     binary_cap, check_unused, checks_hooks, doc_header, fast_order,
-    field_range, flt, header_lines, hook_doc, inputs, int_enc, invertible,
-    items_hooks, lit_repr, math_op, math_value, notes, rounding, size_args,
-    str_cap, stream_capacity, stream_doc, stream_fn, string_spec, terms_hooks,
-    wire_region, written, Doc, Lang, RawEnc, Ref,
+    field_range, flt, header_lines, hook_doc, ident, inputs, int_enc,
+    invertible, items_hooks, lit_f64, lit_repr, lit_truth, lsb_bytes, mark,
+    math_op, math_value, notes, num_str, py_opt, rounding, size_args, str_cap,
+    stream_capacity, stream_doc, stream_fn, string_spec, terms_hooks,
+    wire_region, written, Doc, Lang, Place, RawEnc, Ref, MONITOR_PARAMS,
 };
-
-/// Gives how generated code reaches a Local.
-type Place<'a> = &'a (dyn Fn(&Shared<Local>) -> String + Sync + 'a);
 
 /// Quotes text as a Rust string literal.
 ///
@@ -55,19 +53,6 @@ pub fn rstr(s: &str) -> String {
     out
 }
 
-/// Gives the generated name of an enumeration or aggregate type.
-///
-/// # Arguments
-///
-/// * `vt` - The type.
-///
-/// # Returns
-///
-/// The name the mission gave it, or nothing if it gave none.
-fn ident(vt: &VType) -> &str {
-    vt.ident.get().map_or("", String::as_str)
-}
-
 /// Writes a boolean as Rust and Python's `str(...).lower()` write it.
 ///
 /// # Arguments
@@ -82,35 +67,6 @@ fn tf(b: bool) -> &'static str {
         "true"
     } else {
         "false"
-    }
-}
-
-/// Writes an optional number as Python's `str` does.
-///
-/// # Arguments
-///
-/// * `n` - The number, if any.
-///
-/// # Returns
-///
-/// The number, or `None`.
-fn py_opt(n: Option<i64>) -> String {
-    n.map_or_else(|| "None".into(), |n| n.to_string())
-}
-
-/// Writes a number of the model as Python's `str` does.
-///
-/// # Arguments
-///
-/// * `n` - The number.
-///
-/// # Returns
-///
-/// An int in decimal, a float as Python's `repr`.
-fn num_str(n: &Num) -> String {
-    match n {
-        Num::Int(i) => i.to_string(),
-        Num::Float(x) => tcsxtce_parse::dump::float(*x),
     }
 }
 
@@ -148,47 +104,6 @@ fn lit_int(v: &Lit) -> BigInt {
         Lit::Int(i) => i.clone(),
         Lit::Bool(b) => BigInt::from(u8::from(*b)),
         _ => panic!("an integer literal, not {v:?}"),
-    }
-}
-
-/// Gives a literal's value as a float.
-///
-/// # Arguments
-///
-/// * `v` - The literal: a number, or a boolean.
-///
-/// # Returns
-///
-/// The float.
-///
-/// # Panics
-///
-/// For a literal that isn't a number.
-fn lit_f64(v: &Lit) -> f64 {
-    match v {
-        Lit::Float(x) => *x,
-        Lit::Int(i) => i.to_f64().unwrap_or(f64::INFINITY),
-        Lit::Bool(b) => f64::from(u8::from(*b)),
-        _ => panic!("a number literal, not {v:?}"),
-    }
-}
-
-/// Says whether a literal is true, as Python's truth testing does.
-///
-/// # Arguments
-///
-/// * `v` - The literal.
-///
-/// # Returns
-///
-/// False for false, zero and empty values.
-fn lit_truth(v: &Lit) -> bool {
-    match v {
-        Lit::Bool(b) => *b,
-        Lit::Int(i) => !i.is_zero(),
-        Lit::Float(x) => *x != 0.0,
-        Lit::Str(s) => !s.is_empty(),
-        Lit::Bytes(b) => !b.is_empty(),
     }
 }
 
@@ -320,16 +235,6 @@ fn rflt(x: f64) -> String {
     }
     flt(x) + "_f64"
 }
-
-/// The parameters of the generated monitor methods.
-const MONITOR_PARAMS: [(&str, &str); 2] = [
-    (
-        "m",
-        "The state of the alarms that depend on earlier samples, which the \
-         method reads and updates.",
-    ),
-    ("t", "This sample's time, in seconds."),
-];
 
 /// Names the Rust type of a kind of hook.
 ///
@@ -790,24 +695,6 @@ fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
         tf(e.lsb()),
         byte_order(e)
     )
-}
-
-/// Says whether a type is a string or binary value whose bytes are least
-/// significant bit first.
-///
-/// # Arguments
-///
-/// * `vt` - The type.
-///
-/// # Returns
-///
-/// Whether it is.
-fn lsb_bytes(vt: &VType) -> bool {
-    match &vt.enc {
-        Encoding::String(e) => e.lsb,
-        Encoding::Binary(e) => e.lsb,
-        _ => false,
-    }
 }
 
 /// Gives the bytes of the bnum integer that holds a raw field.
@@ -5113,23 +5000,6 @@ impl<'m> RustEmitter<'m> {
             ),
             depth,
         );
-    }
-}
-
-/// Names the position of a Mark.
-///
-/// # Arguments
-///
-/// * `i` - The Mark, 0 for the packet's start.
-///
-/// # Returns
-///
-/// `0`, or `m` and its number.
-fn mark(i: i64) -> String {
-    if i == 0 {
-        "0".into()
-    } else {
-        format!("m{i}")
     }
 }
 
