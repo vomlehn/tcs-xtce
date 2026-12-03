@@ -107,19 +107,25 @@ The file validates against the XTCE 1.3 schema:
 Generating the code
 -------------------
 
-``make generate`` runs the generator once per language:
+``make generate`` runs the parser, ``tcs-xtce``, once per language, from
+the top of the repository, after building ``rust/target/release/tcs-xtce``
+with cargo if it is out of date:
 
 .. code-block:: sh
 
-   cd ../../python
-   python3 -m tcs_xtce ../examples/enum-labels/modes.xtce \
-       ../examples/enum-labels/rust/src/probe.rs --lang rust
-   python3 -m tcs_xtce ../examples/enum-labels/modes.xtce \
-       ../examples/enum-labels/c/probe.h --lang c
-   python3 -m tcs_xtce ../examples/enum-labels/modes.xtce \
-       ../examples/enum-labels/cxx/probe.h --lang c++
-   python3 -m tcs_xtce ../examples/enum-labels/modes.xtce \
-       ../examples/enum-labels/python/probe.py --lang python
+   cd ../..
+   rust/target/release/tcs-xtce examples/enum-labels/modes.xtce \
+       --source-name examples/enum-labels/modes.xtce \
+       examples/enum-labels/rust/src/probe.rs --lang rust
+   rust/target/release/tcs-xtce examples/enum-labels/modes.xtce \
+       --source-name examples/enum-labels/modes.xtce \
+       examples/enum-labels/c/probe.h --lang c
+   rust/target/release/tcs-xtce examples/enum-labels/modes.xtce \
+       --source-name examples/enum-labels/modes.xtce \
+       examples/enum-labels/cxx/probe.h --lang c++
+   rust/target/release/tcs-xtce examples/enum-labels/modes.xtce \
+       --source-name examples/enum-labels/modes.xtce \
+       examples/enum-labels/python/probe.py --lang python
 
 The mission, and so the module and the C prefix, are named for the root
 SpaceSystem, ``Probe``. Each language gets an enumeration type for
@@ -276,7 +282,7 @@ Makefile targets
    the output, as above.
 ``make generate``
    Run ``tcs-xtce`` on ``modes.xtce`` for every language, if the XTCE file
-   or the generator changed since the code was last generated.
+   or the parser changed since the code was last generated.
 ``make rust``
    Check the Rust program's formatting with ``cargo fmt --check`` and build
    ``rust/target/release/enum-labels``.

@@ -42,11 +42,12 @@ Building it
 The tcs-xtce package installs it as ``/opt/tcs/bin/tcs-xtcee``,
 already built, with the Python package it uses installed beside it.
 
-The packet layout, the encode and decode window and the compiler's
-check use the Python package, as `Running the compiler
-<tcs-xtce.html#running-the-compiler>`__ describes: from a checkout, run
-``make generate`` first, or set ``TCS_XTCE_PYTHONPATH`` to the directory
-that holds ``tcs_xtce``.
+The packet layout and the parser's check run the parser, ``tcs-xtce``
+(`Running the parser <tcs-xtce.html#running-the-parser>`__), inside the
+editor. The encode and decode window runs the Python codecs the parser
+generates with ``python3`` and the ``tcsxtce`` Python package, the packet
+runtime: from a checkout, run ``make python`` first, or set
+``TCS_XTCE_PYTHONPATH`` to the directory that holds ``tcsxtce``.
 
 OMG's files
 ===========
@@ -708,12 +709,12 @@ Tools
 
 Tools > Packet layout
    Draws each packet's fields to scale, each with its name and size
-   written in it, as the tcs-xtce compiler lays the packet out, and shows
-   the compiler's size report (`Size report <tcs-xtce.html#size-report>`__).
+   written in it, as the tcs-xtce parser lays the packet out, and shows
+   the parser's size report (`Size report <tcs-xtce.html#size-report>`__).
 
 Tools > Encode and decode
    Encodes values given as JSON into a packet's bytes, and decodes bytes
-   given in hexadecimal, with the Python codecs the compiler generates
+   given in hexadecimal, with the Python codecs the parser generates
    for the mission, so what it shows is what the generated code does.
 
 Tools > Compare with a file
@@ -730,7 +731,7 @@ Tools > Specification of this element
    download it the first time (`OMG's files`_).
 
 A mission in XTCE 1.1 or 1.2 is converted to 1.3 in memory for the
-compiler's tools, which read 1.3; its files are not changed.
+parser's tools, which read 1.3; its files are not changed.
 
 From the command line
 =====================

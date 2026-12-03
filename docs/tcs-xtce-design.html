@@ -380,7 +380,7 @@ ul.auto-toc {
 <li><a class="reference internal" href="#the-packet-codecs-tcs-xtce" id="toc-entry-9">The packet codecs (tcs-xtce)</a><ul>
 <li><a class="reference internal" href="#code-generation-or-interpretation" id="toc-entry-10">Code generation or interpretation</a></li>
 <li><a class="reference internal" href="#one-header-for-c-and-c" id="toc-entry-11">One header for C and C++</a></li>
-<li><a class="reference internal" href="#compiler-pipeline" id="toc-entry-12">Compiler pipeline</a></li>
+<li><a class="reference internal" href="#parser-pipeline" id="toc-entry-12">Parser pipeline</a></li>
 <li><a class="reference internal" href="#generated-code" id="toc-entry-13">Generated code</a></li>
 <li><a class="reference internal" href="#bit-and-byte-order" id="toc-entry-14">Bit and byte order</a></li>
 <li><a class="reference internal" href="#containers" id="toc-entry-15">Containers</a></li>
@@ -433,8 +433,8 @@ implements both:</p>
 and writes XTCE <em>documents</em>.</li>
 <li><strong>The packet codecs</strong> read <em>one mission's</em> XTCE document and generate
 native types, with encoders and decoders for the <em>binary packets</em> that
-document describes. This layer is built on the first: the compiler
-reads the mission with the generated Python binding.</li>
+document describes. This layer is built on the first: the parser,
+<tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, reads the mission with the generated Rust binding.</li>
 </ul>
 </div>
 <div class="section" id="overview">
@@ -448,7 +448,7 @@ references/Makefile ── curl ──&gt; SpaceSystem.xsd, XTCE.pdf, xml.xsd, c
                  + hand-written runtimes: buffer, xml reader/writer, document
                                      │
                                      │  mission.xtce (any XTCE 1.3 document)
-tcs-xtce (python/tcs_xtce/compiler)  ▼  (uses python/tcs_xtce to read it)
+ tcs-xtce (rust/src, tcsxtce-parse)  ▼  (reads it with the Rust binding)
          &lt;mission&gt;.rs            &lt;mission&gt;.h (C and C++)         &lt;mission&gt;.py
                  + hand-written runtimes: tcsxtce::packet / tcsxtce.h / tcsxtce.packet
 </pre>
@@ -458,9 +458,10 @@ tcs-xtce (python/tcs_xtce/compiler)  ▼  (uses python/tcs_xtce to read it)
 and the packet bit reader and writer;</li>
 <li><strong>generated code</strong> that only calls into the runtime.</li>
 </ul>
-<p>The generators are written in Python, using only the standard library.
-They emit text for all three languages from a single language-neutral
-model, so the three outputs can't drift apart.</p>
+<p>The XML binding's generator is written in Python, using only the
+standard library; the parser, which generates the packet codecs, is
+written in Rust. Each emits text for all three languages from a single
+language-neutral model, so the three outputs can't drift apart.</p>
 </div>
 <div class="section" id="fetching-the-references">
 <h1><a class="toc-backref" href="#toc-entry-3">Fetching the references</a></h1>
@@ -517,7 +518,8 @@ emitters (and <tt class="docutils literal">rustfmt</tt>) have run. It breaks lon
 brackets, splits string literals into adjacent literals (Rust: with
 backslash-newline continuations, which <tt class="docutils literal">rustfmt</tt> keeps), moves
 trailing comments above their line and rewraps comments and
-docstrings. <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> uses it too, for the packet codecs.</dd>
+docstrings. <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> uses its Rust port, in
+<tt class="docutils literal"><span class="pre">rust/tcs-xtce-format</span></tt>, for the packet codecs.</dd>
 <dt><tt class="docutils literal">pyalign.py</tt> — lay out Python</dt>
 <dd>Lays out the Python that <tt class="docutils literal">wrap.py</tt> has broken, and the hand-written
 Python, in one compact aligned style: continuation lines under the
@@ -633,9 +635,10 @@ XML at run time.</li>
 </ul>
 <p>The cost is that a database change requires regenerating the code, as
 for the XML binding.</p>
-<p>The command line, <tt class="docutils literal">python/tcs_xtce/__main__.py</tt>, writes one language per run
-(<tt class="docutils literal"><span class="pre">tcs-xtce</span> <span class="pre">INPUT...</span> OUTPUT <span class="pre">--lang</span> LANG</tt>). The compiler and the emitters it
-calls live in <tt class="docutils literal">python/tcs_xtce/compiler</tt>.</p>
+<p>The command line, <tt class="docutils literal">rust/src/cli.rs</tt>, writes one language per run
+(<tt class="docutils literal"><span class="pre">tcs-xtce</span> <span class="pre">INPUT...</span> OUTPUT <span class="pre">--lang</span> LANG</tt>). The emitters live in
+<tt class="docutils literal">rust/src/emit</tt>, and the reader, the model and the compiling of the
+mission they work from in <tt class="docutils literal"><span class="pre">rust/tcsxtce-parse</span></tt>.</p>
 </div>
 <div class="section" id="one-header-for-c-and-c">
 <h2><a class="toc-backref" href="#toc-entry-11">One header for C and C++</a></h2>
@@ -667,10 +670,10 @@ runtime takes the shortest <tt class="docutils literal"><span class="pre">%.*e</
 which matches Python's <tt class="docutils literal">repr</tt>.</li>
 </ul>
 </div>
-<div class="section" id="compiler-pipeline">
-<h2><a class="toc-backref" href="#toc-entry-12">Compiler pipeline</a></h2>
-<p><tt class="docutils literal">compile.py</tt> turns the mission's documents, loaded with <tt class="docutils literal">python/tcs_xtce</tt>,
-into the model in <tt class="docutils literal">model.py</tt>:</p>
+<div class="section" id="parser-pipeline">
+<h2><a class="toc-backref" href="#toc-entry-12">Parser pipeline</a></h2>
+<p><tt class="docutils literal"><span class="pre">rust/tcsxtce-parse/src/compile</span></tt> turns the mission's documents, loaded
+with the Rust binding, into the model in <tt class="docutils literal">model.rs</tt>:</p>
 <dl class="docutils">
 <dt><strong>Indexing and name resolution.</strong></dt>
 <dd><p class="first">Parameter types, parameters, argument types, containers and
@@ -715,7 +718,7 @@ drops its base's header, isn't useful.</p>
 of the encoding. A binary value with an XTCE size of -1 has a
 <tt class="docutils literal">BinaryEnc</tt> with <tt class="docutils literal">rest</tt> set and a bound of the mission's
 <tt class="docutils literal">max_field_bits</tt>.
-The compiler checks that nothing follows it in any packet, so the end
+The parser checks that nothing follows it in any packet, so the end
 of the packet gives its size.</p>
 <p class="last">Schema defaults are filled in here: 8-bit unsigned integers, 32-bit
 IEEE floats, <tt class="docutils literal">previousEntry</tt> locations, a <tt class="docutils literal">00</tt> terminator (a zero
@@ -729,7 +732,7 @@ other fields. Each packet entry binds a copy to the values decoded
 before it: criteria become terms on those values, and operands
 references to them. Types inside aggregates are shared by every packet
 that uses the aggregate, so a calibrator there can't be bound to one
-packet's values, and the compiler rejects it.</dd>
+packet's values, and the parser rejects it.</dd>
 <dt><strong>Items.</strong></dt>
 <dd><p class="first">A container's entry list becomes a flat list of items:</p>
 <ul class="simple">
@@ -822,7 +825,7 @@ first, a plain bit string. Yamcs, the only implementation that defines
 one, lays such little-endian values out as C bit fields on a
 little-endian machine, numbering each octet's bits from its least
 significant end, which moves the value off the bits its location gives;
-it ignores <tt class="docutils literal">bitOrder</tt>. So the compiler refuses those values, in
+it ignores <tt class="docutils literal">bitOrder</tt>. So the parser refuses those values, in
 <tt class="docutils literal">byte_order</tt>.</p>
 <p>Decoding a test document with every order, at sizes of 1 to 32 bits
 starting on and off byte boundaries, with Yamcs 5.14.1 and
@@ -882,7 +885,7 @@ a <tt class="docutils literal">Seek</tt> whose offset varies, as placing nothing
 terminated string, say -- still can't be placed from an end: its start
 would depend on itself.</p>
 <p>A <tt class="docutils literal">nextEntry</tt> location is an <tt class="docutils literal">EndSeek</tt> in the other direction: the
-compiler holds a <tt class="docutils literal">NextSeek</tt> until the next entry's location is known,
+parser holds a <tt class="docutils literal">NextSeek</tt> until the next entry's location is known,
 then makes it a place back from that entry's container-start location, or
 the gap before an entry that follows on.</p>
 <p>An included container with a <tt class="docutils literal">BaseContainer</tt> is flattened, bases
@@ -890,14 +893,14 @@ first, like a packet's inheritance chain, and its <tt class="docutils literal">R
 become a <tt class="docutils literal">Require</tt> item checked where they stand, because an included
 container is chosen by the document, not by dispatch, so the criteria
 can only confirm it. <tt class="docutils literal">NextContainer</tt> is a stream-level condition, so
-the compiler keeps the container out of its base's dispatch rather than
+the parser keeps the container out of its base's dispatch rather than
 pretend to evaluate it.</p>
 <p>A command container's <tt class="docutils literal">IncludeCondition</tt> and <tt class="docutils literal">RestrictionCriteria</tt>
 reuse the telemetry machinery: conditional items, and criteria that fix
 the values they compare with <tt class="docutils literal">==</tt>, like argument assignments.
 Containers a command includes, from a <tt class="docutils literal">CommandContainerSet</tt> or from
 telemetry, are flattened by <tt class="docutils literal">tc_include</tt> the same way, with a <tt class="docutils literal">Mark</tt>
-at their start and a <tt class="docutils literal">Require</tt> for each base's criteria. The compiler
+at their start and a <tt class="docutils literal">Require</tt> for each base's criteria. The parser
 looks them up in <tt class="docutils literal">tc_containers</tt>, which holds the
 <tt class="docutils literal">CommandContainerSet</tt>s' containers and then telemetry's. A
 <tt class="docutils literal">CommandContainer</tt> whose <tt class="docutils literal">BaseContainer</tt> names one of them, rather
@@ -957,7 +960,7 @@ Yamcs's, selected by the <tt class="docutils literal"><span class="pre">tcs-xtce
 <tt class="docutils literal"><span class="pre">--dialect</span></tt>, where the algorithm finds its own size and later entries
 follow it. <tt class="docutils literal">XformEnc.sized</tt> records the choice only so that
 <tt class="docutils literal">check_rest</tt> knows whether entries may follow.</p>
-<p>The Yamcs dialect changes only how the compiler reads a document, never
+<p>The Yamcs dialect changes only how the parser reads a document, never
 the runtimes' meaning of a model: <tt class="docutils literal">_yamcs_ignore</tt> drops a string's
 DynSize, leaving its leading size; <tt class="docutils literal">Yamcs:EmbeddedTc</tt> turns a binary
 value that would take the rest of the packet into <tt class="docutils literal">BinaryEnc</tt> with
@@ -1028,14 +1031,14 @@ monitoring doesn't allocate. <tt class="docutils literal">monitor()</tt> compute
 level as <tt class="docutils literal">alarms()</tt> does, adds the change ranges, remembers the value,
 and lets the state decide what to report. The arithmetic of a change is
 written the same way in each language, so the doubles agree.</p>
-<p>String patterns can't count on a regular expression library in C, nor
-in Rust without a dependency, so <tt class="docutils literal">regex.py</tt> compiles each pattern with
-Python's own parser into a Thompson automaton over UTF-8 bytes (code
-point ranges split into byte sequences as RE2 does), determinizes it,
-and minimizes it. The runtimes walk its transition table, a few lines in
-each language. Only regular constructs compile; whole-string matching
-makes <tt class="docutils literal">^</tt> and <tt class="docutils literal">$</tt> at the ends redundant, and anything else raises
-<tt class="docutils literal">Unsupported</tt> for that alarm.</p>
+<p>String patterns can't count on a regular expression library in C, nor in
+Rust without a dependency, so <tt class="docutils literal">regex.rs</tt> parses each pattern with
+<tt class="docutils literal"><span class="pre">regex-syntax</span></tt> and compiles it into a Thompson automaton over UTF-8
+bytes (code point ranges split into byte sequences as RE2 does),
+determinizes it, and minimizes it. The runtimes walk its transition
+table, a few lines in each language. Only regular constructs compile;
+whole-string matching makes <tt class="docutils literal">^</tt> and <tt class="docutils literal">$</tt> at the ends redundant, and
+anything else raises <tt class="docutils literal">Unsupported</tt> for that alarm.</p>
 </div>
 <div class="section" id="algorithms">
 <h2><a class="toc-backref" href="#toc-entry-17">Algorithms</a></h2>
@@ -1077,7 +1080,7 @@ variables, the way single-header libraries define their implementation.</p>
 <div class="section" id="streams">
 <h2><a class="toc-backref" href="#toc-entry-19">Streams</a></h2>
 <p>A stream isn't a packet but a way to find packets in a stream of bits, so
-the compiler reduces each one to the parameters of a synchronizer
+the parser reduces each one to the parameters of a synchronizer
 (<tt class="docutils literal">model.Stream</tt>) and each runtime has the synchronizers themselves:
 <tt class="docutils literal">FrameSync</tt> for fixed frames and <tt class="docutils literal">FlagSync</tt> for variable ones. The
 generated stream types only name a synchronizer with its parameters and
@@ -1148,7 +1151,7 @@ have the check.</p>
 <p>A check in a container that is included only when an <tt class="docutils literal">IncludeCondition</tt>
 holds can't wait for the end of the packet: the marks that bound it are
 set inside the conditional block, and in Rust and C they don't outlive
-it. Its bits all lie in the container, though, so the compiler puts a
+it. Its bits all lie in the container, though, so the parser puts a
 <tt class="docutils literal">Verify</tt> item where the container ends, inside the block: decoding
 checks it there and encoding patches it there.</p>
 <p>XTCE names the checksum algorithms without defining them. The names
@@ -1188,7 +1191,7 @@ bit, which rounds identically. <tt class="docutils literal">tests/float_check.sh
 builds to the standards' examples and to each other on 60,000 random
 conversions. No library float conversion is used for these formats, so
 nothing depends on the platform's <tt class="docutils literal">long double</tt>.</li>
-<li><strong>Math operations</strong> are compiled, not interpreted: the compiler turns
+<li><strong>Math operations</strong> are compiled, not interpreted: the parser turns
 a <tt class="docutils literal">MathOperationCalibrator</tt>'s postfix expression into a tree,
 applying <tt class="docutils literal">swap</tt>, <tt class="docutils literal">drop</tt>, <tt class="docutils literal">dup</tt> and <tt class="docutils literal">over</tt> as it goes, and each
 emitter writes it as an expression. <tt class="docutils literal">+</tt>, <tt class="docutils literal">-</tt> and <tt class="docutils literal">*</tt> are plain
@@ -1236,7 +1239,7 @@ earlier in the packet, and given a bound:</p>
 <ul class="simple">
 <li>from the referenced value's <tt class="docutils literal">ValidRange</tt>, or its encoding (through
 its calibrator, for a calibrated integer);</li>
-<li>capped at the compiler's <tt class="docutils literal">max_field_bits</tt>.</li>
+<li>capped at the parser's <tt class="docutils literal">max_field_bits</tt>.</li>
 </ul>
 <p><tt class="docutils literal">max_field_bits</tt> comes from the <tt class="docutils literal"><span class="pre">tcs-xtce.max-field-bytes</span></tt>
 <tt class="docutils literal">AncillaryData</tt> of the documents' root <tt class="docutils literal">SpaceSystem</tt>s, or is
@@ -1288,7 +1291,7 @@ every language because generated aggregates are plain structs. An
 field that holds only the member.</p>
 <p>A <tt class="docutils literal">ParameterSegmentRefEntry</tt> becomes a <tt class="docutils literal">Segment</tt> item. When the
 segments of a parameter in one entry list add up to its encoding (at most
-64 bits), the compiler gives each one the <tt class="docutils literal">shift</tt> of its bits within
+64 bits), the parser gives each one the <tt class="docutils literal">shift</tt> of its bits within
 the encoding, marks the first in document order, and puts an
 <tt class="docutils literal">assembled</tt> <tt class="docutils literal">Value</tt> after the last; that value occupies no bits, so
 the size functions count only the segments. Decoding ORs each segment's
@@ -1318,7 +1321,7 @@ what that order gives there, so only unaligned values pay for it.</p>
 <p>A <tt class="docutils literal">Message</tt> becomes a node whose base is its container and whose
 criteria are its <tt class="docutils literal">MatchCriteria</tt>, with no items: in the generated code
 it is a derived packet like any other. Its node is kept apart from the
-containers' in the compiler's table, since a message and a container may
+containers' in the parser's table, since a message and a container may
 share a name.</p>
 <p>A reference's <tt class="docutils literal">instance</tt> picks among the values with its key in the
 scope, latest first (<tt class="docutils literal">instance_of</tt>); a size keeps it in its
@@ -1398,7 +1401,7 @@ needs to declare them in.</p>
 <p>A member can take its size or count from an earlier member of the same
 aggregate. XTCE has no clear way to say this: references name parameters
 and arguments. Yamcs reads a reference to a member's name as that member
-of the same value, and its test documents depend on it, so the compiler
+of the same value, and its test documents depend on it, so the parser
 does the same. Inside an aggregate type, a <tt class="docutils literal">DynamicValue</tt> whose
 reference, as written, is the name of an earlier member binds to that
 member, even if a parameter or argument has the same name. Any other
@@ -1437,7 +1440,7 @@ reads an <tt class="docutils literal">AncillaryData</tt> named <tt class="docuti
 standard place for tool-specific notes, so the document stays valid
 XTCE. The CCSDS Electronic Data Sheets that cFS can use take the same
 approach with a <tt class="docutils literal">LengthEntry</tt>.</p>
-<p>The compiler sets <tt class="docutils literal">Local.length</tt> to the adjustment, and
+<p>The parser sets <tt class="docutils literal">Local.length</tt> to the adjustment, and
 <tt class="docutils literal">Node.length_field()</tt> finds the packet's length field. Its value
 depends on everything written after it, so encoding writes zeros in
 its place, remembers the position, and <tt class="docutils literal">patch_length</tt> fills it in once
@@ -1610,14 +1613,14 @@ written out in each runtime and must stay the same in all of them.</p>
 the MD5 digest of the documents' encodings, sorted by their bytes and
 joined. Each encoding is self-delimiting (it is one length-prefixed
 element), so joining them is unambiguous; sorting makes the order of the
-files irrelevant, as it is to the compiler; and a set of one document has
+files irrelevant, as it is to the parser; and a set of one document has
 that document's digest, so nothing changes for single-document missions.
 <tt class="docutils literal">tests/digest/sets.txt</tt> pins sets' digests, which every runtime must
 reproduce.</p>
 <p>The runtimes don't check documents against the schema; the
-<tt class="docutils literal"><span class="pre">xtce-digest</span></tt> command, in <tt class="docutils literal">python/tcs_xtce/digest_cli</tt>, does, then digests
-each file with the Python runtime. Computing a digest allocates memory,
-so it belongs at start-up, not in code that must not allocate.</p>
+<tt class="docutils literal"><span class="pre">xtce-digest</span></tt> command, <tt class="docutils literal"><span class="pre">rust/src/bin/xtce-digest.rs</span></tt>, does, then
+digests each file with <tt class="docutils literal"><span class="pre">tcsxtce_parse::digest</span></tt>. Computing a digest
+allocates memory, so it belongs at start-up, not in code that must not allocate.</p>
 </div>
 <div class="section" id="testing-strategy">
 <h1><a class="toc-backref" href="#toc-entry-30">Testing strategy</a></h1>
@@ -1671,7 +1674,7 @@ data that doesn't match its count or size;</li>
 C and as C++.</p>
 </dd>
 <dt><strong>Public documents</strong></dt>
-<dd><tt class="docutils literal">make <span class="pre">samples-check</span></tt> runs the binding and compiler on 60 public
+<dd><tt class="docutils literal">make <span class="pre">samples-check</span></tt> runs the binding and parser on 60 public
 XTCE documents from Yamcs, its quickstart, yamcs-cfs and the XTCE
 Toolkit, pinned by commit and
 SHA-256. Generated code is compiled in every language, every runtime
@@ -1693,14 +1696,15 @@ any editor or terminal and side by side in a diff:</p>
 hand where <tt class="docutils literal">rustfmt</tt> leaves a line long, such as string literals
 and macro bodies.</li>
 <li>C and C++: 8-space indents and 80 columns, set by <tt class="docutils literal"><span class="pre">.clang-format</span></tt>.</li>
-<li>Python: laid out by <tt class="docutils literal">python/tcs_xtce/binding/pyalign.py</tt>, with
+<li>Python: laid out by <tt class="docutils literal">pyalign</tt>, from <tt class="docutils literal"><span class="pre">rust/tcs-xtce-format</span></tt>, with
 continuation lines lined up under the bracket they continue, by
 <tt class="docutils literal">make fmt</tt> and checked by <tt class="docutils literal">make <span class="pre">fmt-check</span></tt>. Black and
 <tt class="docutils literal">ruff format</tt> aren't used, since they would put every item on its
 own line.</li>
 <li>Makefiles and scripts: wrapped by hand.</li>
-<li>Generated code: wrapped by <tt class="docutils literal">wrap.py</tt> after the emitters run, so
-that it needs no formatting. <tt class="docutils literal">python/tests/compiler/test_wrap.py</tt> checks
+<li>Generated code: wrapped after the emitters run, by <tt class="docutils literal">wrap.py</tt> for
+the XML binding and <tt class="docutils literal"><span class="pre">rust/tcs-xtce-format</span></tt> for the packet codecs,
+so that it needs no formatting. <tt class="docutils literal"><span class="pre">rust/tcs-xtce-format/tests</span></tt> checks
 that wrapped code fits in 80 columns and keeps its meaning.</li>
 </ul>
 <p class="last"><tt class="docutils literal">tests/line_width.py</tt>, the last step of <tt class="docutils literal">make test</tt>, enforces the

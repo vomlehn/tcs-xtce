@@ -44,8 +44,8 @@ request, from a clean checkout.
 **Rust, C/C++ and Python stay in step.** The three languages are generated
 from the same model and must give byte-identical results; the tests compare
 them on every build. A change to what the generated code does goes into all
-three emitters (`python/tcs_xtce/compiler/emit_rust.py`, `emit_c.py`,
-`emit_python.py`) and their runtimes, with tests. Every example in
+parser's three emitters (`rust/src/emit/rust.rs`, `c.rs` and
+`python.rs`) and their runtimes, with tests. Every example in
 `examples/` has a Rust, C/C++ and Python version, a `README.rst`, and a
 `Makefile` that runs it and, with `make html`, makes `index.html`.
 
@@ -61,10 +61,11 @@ counting a tab as 8 columns, and names each line that is too wide.
   them with a backslash at the end of the line, which keeps their value),
   and code inside `macro_rules!` bodies and macros such as `matches!`.
 * Python indents 4 spaces. `make fmt` lays it out
-  (`python/tcs_xtce/binding/pyalign.py`, the same code that lays out the generated
-  Python) and `make fmt-check` checks it: a long line breaks inside
-  brackets, with the continuation lined up under the opening bracket, items
-  packed, and the closing bracket at the end of the last line:
+  (`pyalign`, from `rust/tcs-xtce-format`, the same code that lays out
+  the generated Python) and `make fmt-check` checks it: a long line
+  breaks inside brackets, with the continuation lined up under the opening
+  bracket, items packed, and the closing bracket at the end of the last
+  line:
 
   ```python
   self.line(f"XTCE_PK_TRY(xtce_pk_read_utf8(r, n, {f}, "
@@ -79,8 +80,9 @@ counting a tab as 8 columns, and names each line that is too wide.
   would rewrite this style. Keep `# noqa` and `# pragma` comments on the
   line they apply to.
 * The generators emit the same indentation and wrap their output at 80
-  columns (`python/tcs_xtce/binding/wrap.py`), so generated code needs no
-  formatting.
+  columns (`rust/tcs-xtce-format` for the parser,
+  `python/tcs_xtce/binding/wrap.py` for the XML binding), so generated code
+  needs no formatting.
 
 **Every function has a header.** Each function, hand-written or
 generated, whose body is more than three lines starts with a comment that
@@ -121,8 +123,9 @@ to what the digest covers, including the `UNORDERED` list, goes into all
 three, with the expected digests updated.
 
 **Don't edit generated files.** Files that start with `@generated` are
-rewritten by `make generate` (the XML binding, from `python/tcs_xtce/binding`) or
-`make packets` (the demo mission's codecs, from `python/tcs_xtce/compiler`).
+rewritten by `make generate` (the XML binding, from
+`python/tcs_xtce/binding`) or `make packets` (the demo mission's codecs,
+from the parser, `tcs-xtce`, in `rust/`).
 Change the generator and regenerate instead.
 
 **Code generated with `--dynamic-allocations false` never allocates.**
@@ -130,13 +133,13 @@ Change the generator and regenerate instead.
 while decoding, encoding or describing a packet. Keep heap use out of those
 code paths.
 
-**New XTCE support comes with tests and documentation.** Add tests in
-`python/tests/compiler`, and where it affects packets, extend the demo mission
-(`tests/mission/demo.xtce`) and its vectors (`tests/mission/vectors.txt` and
-`vectors.expected`). List the construct under Supported XTCE in
-`docs/tcs-xtce.rst`.
+**New XTCE support comes with tests and documentation.** Add tests of the
+parser in `rust/tcsxtce-parse/tests` or `rust/tests`, and where it
+affects packets, extend the demo mission (`tests/mission/demo.xtce`) and
+its vectors (`tests/mission/vectors.txt` and `vectors.expected`). List
+the construct under Supported XTCE in `docs/tcs-xtce.rst`.
 
-**Keep the documentation current.** The code generator's manual is
+**Keep the documentation current.** The parser's manual is
 `docs/tcs-xtce.rst`, the editor's `docs/tcs-xtcee.rst`, and
 `docs/manual.rst` says what each covers; their designs are
 `docs/tcs-xtce-design.rst` and `docs/tcs-xtcee-design.rst`, and

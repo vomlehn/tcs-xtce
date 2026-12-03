@@ -238,11 +238,15 @@
 <p>tcs-xtce is a Python library for OMG <strong>XTCE</strong> (XML
 Telemetric and Command Exchange), the XML that describes a mission’s
 commands and telemetry. It reads, writes and builds XTCE documents as
-Python objects, one class for each type of the XTCE schema, and its
-compiler turns a mission’s documents into the data structures and code
-that pack and unpack its packets, in C/C++, Rust and Python. It reads
-one XTCE document, or the several a mission is split across, as Yamcs
-loads them.</p>
+Python objects, one class for each type of the XTCE schema.</p>
+<p>This package has no parser. The parser, the <code>tcs-xtce</code>
+command, which turns a mission’s documents into the data structures and
+code that pack and unpack its packets, in C/C++, Rust and Python, is a
+Rust program: install it with <code>cargo install tcs-xtce</code> (the
+<a href="https://crates.io/crates/tcs-xtce">tcs-xtce crate</a>), or from
+the repository’s <code>.deb</code> and RPM packages. It reads one XTCE
+document, or the several a mission is split across, as Yamcs loads
+them.</p>
 <p>What one language writes, any other reads, byte for byte. The packets
 are bit-packed, so a field takes only the bits its encoding gives, and
 they carry no field names or tags: two programs check that they were
@@ -275,12 +279,16 @@ class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a hr
 <span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>doc.root.short_description <span class="op">=</span> <span class="st">&quot;Edited in Python&quot;</span></span>
 <span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> <span class="bu">open</span>(<span class="st">&quot;edited.xtce&quot;</span>, <span class="st">&quot;wb&quot;</span>) <span class="im">as</span> f:</span>
 <span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    doc.write_to(f)</span></code></pre></div>
-<p>Generating code, with the compiler run as a module:</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> tcs_xtce mission.xtce mission.py <span class="at">--lang</span> python</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> tcs_xtce mission.xtce mission.h <span class="at">--lang</span> c</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> tcs_xtce mission.xtce mission.rs <span class="at">--lang</span> rust</span></code></pre></div>
+<p>Generating code, with the parser, <code>tcs-xtce</code>, from the
+crate or the packages:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.py <span class="at">--lang</span> python</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.h <span class="at">--lang</span> c</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.rs <span class="at">--lang</span> rust</span></code></pre></div>
 <p>The digest that programs built from the same documents compare is
-<code>python3 -m tcs_xtce.digest_cli mission.xtce</code>.</p>
+<code>xtce-digest mission.xtce</code>, a Rust command installed with
+<code>tcs-xtce</code>; from Python,
+<code>tcsxtce.digest.digest_file</code> (or <code>digest_files</code>)
+computes it.</p>
 <p>What the generated code needs:</p>
 <ul>
 <li><strong>Python</strong>: the <code>tcsxtce</code> package, which
@@ -294,9 +302,9 @@ href="https://github.com/vomlehn/tcs-xtce">repository</a>’s
 <code>cpp/include</code>, and tcs-xtce’s tcsxtce <code>.deb</code> and
 RPM install both.</li>
 <li><strong>Rust</strong>: the <a
-href="https://crates.io/crates/tcsxtce">tcsxtce crate</a>. The compiler
-lays out the Rust it writes with <strong>rustfmt</strong>, which pip
-cannot install: with <code>--lang rust</code> it stops with an error
+href="https://crates.io/crates/tcsxtce">tcsxtce crate</a>. The parser
+lays out the Rust it writes with <strong>rustfmt</strong>, which it does
+not bring with it: with <code>--lang rust</code> it stops with an error
 where <code>rustfmt</code> is not on <code>PATH</code>. A Rust toolchain
 from <a href="https://rustup.rs">rustup</a> has it.</li>
 </ul>
@@ -304,7 +312,7 @@ from <a href="https://rustup.rs">rustup</a> has it.</li>
 <ul>
 <li><a href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html">The
 manual</a>: the command line, the generated code in each language, and
-every XTCE construct the compiler supports.</li>
+every XTCE construct the parser supports.</li>
 <li><a
 href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce-design.html">The
 design</a>.</li>

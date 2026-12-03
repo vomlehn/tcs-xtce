@@ -180,19 +180,25 @@ The file validates against the XTCE 1.3 schema:
 Generating the code
 -------------------
 
-``make generate`` runs the generator once per language:
+``make generate`` runs the parser, ``tcs-xtce``, once per language, from
+the top of the repository, after building ``rust/target/release/tcs-xtce``
+with cargo if it is out of date:
 
 .. code-block:: sh
 
-   cd ../../python
-   python3 -m tcs_xtce ../examples/variable-array/variable_array.xtce \
-       ../examples/variable-array/rust/src/variable_array.rs --lang rust
-   python3 -m tcs_xtce ../examples/variable-array/variable_array.xtce \
-       ../examples/variable-array/c/variable_array.h --lang c
-   python3 -m tcs_xtce ../examples/variable-array/variable_array.xtce \
-       ../examples/variable-array/cxx/variable_array.h --lang c++
-   python3 -m tcs_xtce ../examples/variable-array/variable_array.xtce \
-       ../examples/variable-array/python/variable_array.py --lang python
+   cd ../..
+   rust/target/release/tcs-xtce examples/variable-array/variable_array.xtce \
+       --source-name examples/variable-array/variable_array.xtce \
+       examples/variable-array/rust/src/variable_array.rs --lang rust
+   rust/target/release/tcs-xtce examples/variable-array/variable_array.xtce \
+       --source-name examples/variable-array/variable_array.xtce \
+       examples/variable-array/c/variable_array.h --lang c
+   rust/target/release/tcs-xtce examples/variable-array/variable_array.xtce \
+       --source-name examples/variable-array/variable_array.xtce \
+       examples/variable-array/cxx/variable_array.h --lang c++
+   rust/target/release/tcs-xtce examples/variable-array/variable_array.xtce \
+       --source-name examples/variable-array/variable_array.xtce \
+       examples/variable-array/python/variable_array.py --lang python
 
 The generated files aren't kept in git; ``make`` runs ``make generate`` first.
 ``--lang c++`` writes the same header as ``--lang c``. The example generates
@@ -334,7 +340,7 @@ Makefile targets
    the output, as above.
 ``make generate``
    Run ``tcs-xtce`` on ``variable_array.xtce`` for every language, if the XTCE
-   file or the generator changed since the code was last generated.
+   file or the parser changed since the code was last generated.
 ``make rust``
    Check the Rust program's formatting with ``cargo fmt --check`` and build
    ``rust/target/release/variable-array``.

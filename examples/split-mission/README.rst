@@ -132,15 +132,16 @@ The documents validate against the XTCE 1.3 schema:
 Generating the code
 -------------------
 
-``make generate`` runs the generator once per language, on the three
-documents together:
+``make generate`` runs the parser, ``tcs-xtce``, once per language, on
+the three documents together, from the top of the repository, after
+building ``rust/target/release/tcs-xtce`` with cargo if it is out of date:
 
 .. code-block:: sh
 
-   cd ../../python
-   python3 -m tcs_xtce ../examples/split-mission/dt.xtce \
-       ../examples/split-mission/pus.xtce ../examples/split-mission/rover.xtce \
-       ../examples/split-mission/rust/src/rover.rs --lang rust
+   cd ../..
+   rust/target/release/tcs-xtce examples/split-mission/dt.xtce \
+       examples/split-mission/pus.xtce examples/split-mission/rover.xtce \
+       examples/split-mission/rust/src/rover.rs --lang rust
 
 and the same with ``c/rover.h --lang c``, ``cxx/rover.h --lang c++`` and
 ``python/rover.py --lang python``. List the documents that others build on
@@ -280,7 +281,7 @@ Makefile targets
    the output, as above.
 ``make generate``
    Run ``tcs-xtce`` on the three documents for every language, if a
-   document or the generator changed since the code was last generated.
+   document or the parser changed since the code was last generated.
 ``make rust``
    Check the Rust program's formatting with ``cargo fmt --check`` and build
    ``rust/target/release/split-mission``.

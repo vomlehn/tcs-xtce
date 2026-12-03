@@ -35,8 +35,8 @@ implements both:
   and writes XTCE *documents*.
 * **The packet codecs** read *one mission's* XTCE document and generate
   native types, with encoders and decoders for the *binary packets* that
-  document describes. This layer is built on the first: the compiler
-  reads the mission with the generated Python binding.
+  document describes. This layer is built on the first: the parser,
+  ``tcs-xtce``, reads the mission with the generated Rust binding.
 
 Overview
 ========
@@ -51,7 +51,7 @@ Overview
                     + hand-written runtimes: buffer, xml reader/writer, document
                                         │
                                         │  mission.xtce (any XTCE 1.3 document)
-   tcs-xtce (python/tcs_xtce/compiler)  ▼  (uses python/tcs_xtce to read it)
+    tcs-xtce (rust/src, tcsxtce-parse)  ▼  (reads it with the Rust binding)
             <mission>.rs            <mission>.h (C and C++)         <mission>.py
                     + hand-written runtimes: tcsxtce::packet / tcsxtce.h / tcsxtce.packet
 
@@ -61,9 +61,10 @@ Each language has two parts:
   and the packet bit reader and writer;
 * **generated code** that only calls into the runtime.
 
-The generators are written in Python, using only the standard library.
-They emit text for all three languages from a single language-neutral
-model, so the three outputs can't drift apart.
+The XML binding's generator is written in Python, using only the
+standard library; the parser, which generates the packet codecs, is
+written in Rust. Each emits text for all three languages from a single
+language-neutral model, so the three outputs can't drift apart.
 
 Fetching the references
 =======================
@@ -125,7 +126,8 @@ Pipeline
    brackets, splits string literals into adjacent literals (Rust: with
    backslash-newline continuations, which ``rustfmt`` keeps), moves
    trailing comments above their line and rewraps comments and
-   docstrings. ``tcs-xtce`` uses it too, for the packet codecs.
+   docstrings. ``tcs-xtce`` uses its Rust port, in
+   ``rust/tcs-xtce-format``, for the packet codecs.
 
 ``pyalign.py`` — lay out Python
    Lays out the Python that ``wrap.py`` has broken, and the hand-written
@@ -250,9 +252,10 @@ There were two ways to build a packet codec:
 The cost is that a database change requires regenerating the code, as
 for the XML binding.
 
-The command line, ``python/tcs_xtce/__main__.py``, writes one language per run
-(``tcs-xtce INPUT... OUTPUT --lang LANG``). The compiler and the emitters it
-calls live in ``python/tcs_xtce/compiler``.
+The command line, ``rust/src/cli.rs``, writes one language per run
+(``tcs-xtce INPUT... OUTPUT --lang LANG``). The emitters live in
+``rust/src/emit``, and the reader, the model and the compiling of the
+mission they work from in ``rust/tcsxtce-parse``.
 
 One header for C and C++
 ------------------------
@@ -284,11 +287,11 @@ header means:
   ``strtod``. Like Rust, it then has ``printf`` round the exact value,
   which matches Python's ``repr``.
 
-Compiler pipeline
------------------
+Parser pipeline
+---------------
 
-``compile.py`` turns the mission's documents, loaded with ``python/tcs_xtce``,
-into the model in ``model.py``:
+``rust/tcsxtce-parse/src/compile`` turns the mission's documents, loaded
+with the Rust binding, into the model in ``model.rs``:
 
 **Indexing and name resolution.**
    Parameter types, parameters, argument types, containers and
@@ -334,7 +337,7 @@ into the model in ``model.py``:
    of the encoding. A binary value with an XTCE size of -1 has a
    ``BinaryEnc`` with ``rest`` set and a bound of the mission's
    ``max_field_bits``.
-   The compiler checks that nothing follows it in any packet, so the end
+   The parser checks that nothing follows it in any packet, so the end
    of the packet gives its size.
 
    Schema defaults are filled in here: 8-bit unsigned integers, 32-bit
@@ -349,7 +352,7 @@ into the model in ``model.py``:
    before it: criteria become terms on those values, and operands
    references to them. Types inside aggregates are shared by every packet
    that uses the aggregate, so a calibrator there can't be bound to one
-   packet's values, and the compiler rejects it.
+   packet's values, and the parser rejects it.
 
 **Items.**
    A container's entry list becomes a flat list of items:
@@ -446,7 +449,7 @@ first, a plain bit string. Yamcs, the only implementation that defines
 one, lays such little-endian values out as C bit fields on a
 little-endian machine, numbering each octet's bits from its least
 significant end, which moves the value off the bits its location gives;
-it ignores ``bitOrder``. So the compiler refuses those values, in
+it ignores ``bitOrder``. So the parser refuses those values, in
 ``byte_order``.
 
 Decoding a test document with every order, at sizes of 1 to 32 bits
@@ -512,7 +515,7 @@ terminated string, say -- still can't be placed from an end: its start
 would depend on itself.
 
 A ``nextEntry`` location is an ``EndSeek`` in the other direction: the
-compiler holds a ``NextSeek`` until the next entry's location is known,
+parser holds a ``NextSeek`` until the next entry's location is known,
 then makes it a place back from that entry's container-start location, or
 the gap before an entry that follows on.
 
@@ -521,7 +524,7 @@ first, like a packet's inheritance chain, and its ``RestrictionCriteria``
 become a ``Require`` item checked where they stand, because an included
 container is chosen by the document, not by dispatch, so the criteria
 can only confirm it. ``NextContainer`` is a stream-level condition, so
-the compiler keeps the container out of its base's dispatch rather than
+the parser keeps the container out of its base's dispatch rather than
 pretend to evaluate it.
 
 A command container's ``IncludeCondition`` and ``RestrictionCriteria``
@@ -529,7 +532,7 @@ reuse the telemetry machinery: conditional items, and criteria that fix
 the values they compare with ``==``, like argument assignments.
 Containers a command includes, from a ``CommandContainerSet`` or from
 telemetry, are flattened by ``tc_include`` the same way, with a ``Mark``
-at their start and a ``Require`` for each base's criteria. The compiler
+at their start and a ``Require`` for each base's criteria. The parser
 looks them up in ``tc_containers``, which holds the
 ``CommandContainerSet``\ s' containers and then telemetry's. A
 ``CommandContainer`` whose ``BaseContainer`` names one of them, rather
@@ -595,7 +598,7 @@ Yamcs's, selected by the ``tcs-xtce.dialect`` AncillaryData or
 follow it. ``XformEnc.sized`` records the choice only so that
 ``check_rest`` knows whether entries may follow.
 
-The Yamcs dialect changes only how the compiler reads a document, never
+The Yamcs dialect changes only how the parser reads a document, never
 the runtimes' meaning of a model: ``_yamcs_ignore`` drops a string's
 DynSize, leaving its leading size; ``Yamcs:EmbeddedTc`` turns a binary
 value that would take the rest of the packet into ``BinaryEnc`` with
@@ -675,14 +678,14 @@ level as ``alarms()`` does, adds the change ranges, remembers the value,
 and lets the state decide what to report. The arithmetic of a change is
 written the same way in each language, so the doubles agree.
 
-String patterns can't count on a regular expression library in C, nor
-in Rust without a dependency, so ``regex.py`` compiles each pattern with
-Python's own parser into a Thompson automaton over UTF-8 bytes (code
-point ranges split into byte sequences as RE2 does), determinizes it,
-and minimizes it. The runtimes walk its transition table, a few lines in
-each language. Only regular constructs compile; whole-string matching
-makes ``^`` and ``$`` at the ends redundant, and anything else raises
-``Unsupported`` for that alarm.
+String patterns can't count on a regular expression library in C, nor in
+Rust without a dependency, so ``regex.rs`` parses each pattern with
+``regex-syntax`` and compiles it into a Thompson automaton over UTF-8
+bytes (code point ranges split into byte sequences as RE2 does),
+determinizes it, and minimizes it. The runtimes walk its transition
+table, a few lines in each language. Only regular constructs compile;
+whole-string matching makes ``^`` and ``$`` at the ends redundant, and
+anything else raises ``Unsupported`` for that alarm.
 
 Algorithms
 ----------
@@ -728,7 +731,7 @@ Streams
 -------
 
 A stream isn't a packet but a way to find packets in a stream of bits, so
-the compiler reduces each one to the parameters of a synchronizer
+the parser reduces each one to the parameters of a synchronizer
 (``model.Stream``) and each runtime has the synchronizers themselves:
 ``FrameSync`` for fixed frames and ``FlagSync`` for variable ones. The
 generated stream types only name a synchronizer with its parameters and
@@ -807,7 +810,7 @@ have the check.
 A check in a container that is included only when an ``IncludeCondition``
 holds can't wait for the end of the packet: the marks that bound it are
 set inside the conditional block, and in Rust and C they don't outlive
-it. Its bits all lie in the container, though, so the compiler puts a
+it. Its bits all lie in the container, though, so the parser puts a
 ``Verify`` item where the container ends, inside the block: decoding
 checks it there and encoding patches it there.
 
@@ -849,7 +852,7 @@ to give bit-identical results:
   builds to the standards' examples and to each other on 60,000 random
   conversions. No library float conversion is used for these formats, so
   nothing depends on the platform's ``long double``.
-* **Math operations** are compiled, not interpreted: the compiler turns
+* **Math operations** are compiled, not interpreted: the parser turns
   a ``MathOperationCalibrator``'s postfix expression into a tree,
   applying ``swap``, ``drop``, ``dup`` and ``over`` as it goes, and each
   emitter writes it as an expression. ``+``, ``-`` and ``*`` are plain
@@ -899,7 +902,7 @@ earlier in the packet, and given a bound:
 
 * from the referenced value's ``ValidRange``, or its encoding (through
   its calibrator, for a calibrated integer);
-* capped at the compiler's ``max_field_bits``.
+* capped at the parser's ``max_field_bits``.
 
 ``max_field_bits`` comes from the ``tcs-xtce.max-field-bytes``
 ``AncillaryData`` of the documents' root ``SpaceSystem``\ s, or is
@@ -957,7 +960,7 @@ field that holds only the member.
 
 A ``ParameterSegmentRefEntry`` becomes a ``Segment`` item. When the
 segments of a parameter in one entry list add up to its encoding (at most
-64 bits), the compiler gives each one the ``shift`` of its bits within
+64 bits), the parser gives each one the ``shift`` of its bits within
 the encoding, marks the first in document order, and puts an
 ``assembled`` ``Value`` after the last; that value occupies no bits, so
 the size functions count only the segments. Decoding ORs each segment's
@@ -990,7 +993,7 @@ what that order gives there, so only unaligned values pay for it.
 A ``Message`` becomes a node whose base is its container and whose
 criteria are its ``MatchCriteria``, with no items: in the generated code
 it is a derived packet like any other. Its node is kept apart from the
-containers' in the compiler's table, since a message and a container may
+containers' in the parser's table, since a message and a container may
 share a name.
 
 A reference's ``instance`` picks among the values with its key in the
@@ -1080,7 +1083,7 @@ needs to declare them in.
 A member can take its size or count from an earlier member of the same
 aggregate. XTCE has no clear way to say this: references name parameters
 and arguments. Yamcs reads a reference to a member's name as that member
-of the same value, and its test documents depend on it, so the compiler
+of the same value, and its test documents depend on it, so the parser
 does the same. Inside an aggregate type, a ``DynamicValue`` whose
 reference, as written, is the name of an earlier member binds to that
 member, even if a parameter or argument has the same name. Any other
@@ -1124,7 +1127,7 @@ standard place for tool-specific notes, so the document stays valid
 XTCE. The CCSDS Electronic Data Sheets that cFS can use take the same
 approach with a ``LengthEntry``.
 
-The compiler sets ``Local.length`` to the adjustment, and
+The parser sets ``Local.length`` to the adjustment, and
 ``Node.length_field()`` finds the packet's length field. Its value
 depends on everything written after it, so encoding writes zeros in
 its place, remembers the position, and ``patch_length`` fills it in once
@@ -1315,15 +1318,15 @@ A mission split across several documents has one digest for the set:
 the MD5 digest of the documents' encodings, sorted by their bytes and
 joined. Each encoding is self-delimiting (it is one length-prefixed
 element), so joining them is unambiguous; sorting makes the order of the
-files irrelevant, as it is to the compiler; and a set of one document has
+files irrelevant, as it is to the parser; and a set of one document has
 that document's digest, so nothing changes for single-document missions.
 ``tests/digest/sets.txt`` pins sets' digests, which every runtime must
 reproduce.
 
 The runtimes don't check documents against the schema; the
-``xtce-digest`` command, in ``python/tcs_xtce/digest_cli``, does, then digests
-each file with the Python runtime. Computing a digest allocates memory,
-so it belongs at start-up, not in code that must not allocate.
+``xtce-digest`` command, ``rust/src/bin/xtce-digest.rs``, does, then
+digests each file with ``tcsxtce_parse::digest``. Computing a digest
+allocates memory, so it belongs at start-up, not in code that must not allocate.
 
 Testing strategy
 ================
@@ -1382,7 +1385,7 @@ Testing strategy
    C and as C++.
 
 **Public documents**
-   ``make samples-check`` runs the binding and compiler on 60 public
+   ``make samples-check`` runs the binding and parser on 60 public
    XTCE documents from Yamcs, its quickstart, yamcs-cfs and the XTCE
    Toolkit, pinned by commit and
    SHA-256. Generated code is compiled in every language, every runtime
@@ -1405,14 +1408,15 @@ Testing strategy
      hand where ``rustfmt`` leaves a line long, such as string literals
      and macro bodies.
    * C and C++: 8-space indents and 80 columns, set by ``.clang-format``.
-   * Python: laid out by ``python/tcs_xtce/binding/pyalign.py``, with
+   * Python: laid out by ``pyalign``, from ``rust/tcs-xtce-format``, with
      continuation lines lined up under the bracket they continue, by
      ``make fmt`` and checked by ``make fmt-check``. Black and
      ``ruff format`` aren't used, since they would put every item on its
      own line.
    * Makefiles and scripts: wrapped by hand.
-   * Generated code: wrapped by ``wrap.py`` after the emitters run, so
-     that it needs no formatting. ``python/tests/compiler/test_wrap.py`` checks
+   * Generated code: wrapped after the emitters run, by ``wrap.py`` for
+     the XML binding and ``rust/tcs-xtce-format`` for the packet codecs,
+     so that it needs no formatting. ``rust/tcs-xtce-format/tests`` checks
      that wrapped code fits in 80 columns and keeps its meaning.
 
    ``tests/line_width.py``, the last step of ``make test``, enforces the

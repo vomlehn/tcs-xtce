@@ -1,15 +1,14 @@
 # tcs-xtce's Python distribution, a library installable with pip: the XML
-# binding that reads and writes XTCE documents, and the compiler that
-# generates code in every language from them. It installs no commands:
-# the compiler runs as `python3 -m tcs_xtce`, and the .deb and the RPM,
-# not pip, install the tcs-xtce command; xtce-digest is a Rust program.
+# binding that reads and writes XTCE documents. It has no parser and
+# installs no commands: the parser, tcs-xtce, and xtce-digest are Rust
+# programs, which the tcs-xtce crate (`cargo install tcs-xtce`), the .deb
+# and the RPM install.
 # Software tools; the packet runtime that generated Python code imports,
 # tcsxtce, is operational code and a distribution of its own, in
 # python/pyproject.toml, which this one depends on.
 #
-# In python/: tcs_xtce, with the XML binding at its top, the compiler in
-# tcs_xtce.compiler and the XML binding's generator in tcs_xtce.binding.
-# This file is at the
+# In python/: tcs_xtce, with the XML binding at its top and the XML
+# binding's generator in tcs_xtce.binding. This file is at the
 # repository's root so that the package can carry the license files.
 # README-pypi.md is its page on PyPI, with every link absolute; README.md
 # is the repository's. python/tcs_xtce/generated.py and
@@ -33,16 +32,14 @@ name = "tcs-xtce"
 # too, and the same as the tcs-xtce crate's, in rust/Cargo.toml.
 version = "0.8.0"
 description = """\
-    An XTCE library: reads, writes and builds OMG XTCE documents, and \
-    generates the code that packs and unpacks a mission's commands and \
-    telemetry, in C/C++, Rust and Python\
+    An XTCE library: reads, writes and builds OMG XTCE documents\
 """
 readme = "README-pypi.md"
 requires-python = ">=3.10"
 license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-APACHE", "LICENSE-MIT"]
 # The runtime generated Python code imports, of the same minor version,
-# which is what the compiler generates for.
+# which is what the parser, tcs-xtce, generates for.
 dependencies = ["tcsxtce ~= 0.8.0"]
 authors = [{ name = "David VomLehn" }]
 keywords = ["xtce", "ccsds", "telemetry", "omg", "spacecraft"]
@@ -69,8 +66,8 @@ Documentation = "https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html"
 "Rust crate" = "https://crates.io/crates/tcs-xtce"
 
 [tool.maturin]
-# The package tcs_xtce in python/, with its subpackages: the compiler uses
-# tcs_xtce.binding's line wrapping and rustfmt.
+# The package tcs_xtce in python/, with its subpackage tcs_xtce.binding,
+# the XML binding's generator.
 python-source = "python"
 module-name = "tcs_xtce._native"
 manifest-path = "rust/tcs-xtce-python/Cargo.toml"

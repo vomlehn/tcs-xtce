@@ -89,7 +89,7 @@ mission again and again and checks that nothing is kept.
 What it is for
 ==============
 
-tcs-xtce's packet codecs are generated: the compiler reads a mission's
+tcs-xtce's packet codecs are generated: the parser reads a mission's
 XTCE once and writes typed code for it. That suits flight and ground
 software, which is built for one mission. It doesn't suit a tool that
 is given its XTCE when it runs, such as a protocol tester that is
@@ -117,8 +117,8 @@ Goals
    ``--dynamic-allocations false`` don't.
 4. **Never be silently wrong.** A construct the run-time codec doesn't
    support yet makes resolving the mission fail, naming the construct
-   and its line, as the compiler does with ``Unsupported``.
-5. **Change nothing for generated code.** The compiler, the emitters,
+   and its line, as the parser does with ``Unsupported``.
+5. **Change nothing for generated code.** The parser, the emitters,
    the generated code and the ``tcsxtce`` runtime keep their behaviour.
    The one change to an API is ``tcsxtce``'s, where two of its types
    gain a lifetime that generated code fills with ``'static``; see
@@ -136,8 +136,8 @@ it runs.
 
 It is built from three parts:
 
-- the **model**, ``tcs-xtce-model``, the compiler's analysis in Rust,
-  which the Rust compiler uses too;
+- the **model**, ``tcs-xtce-model``, the parser's analysis in Rust,
+  which the Rust parser uses too;
 - the **XML binding**, whose ``Document::read_from`` reads each
   document into a ``SpaceSystemType`` tree;
 - the **tcsxtce runtime**, whose ``BitReader``, ``BitWriter`` and
@@ -153,13 +153,13 @@ Resolving
 
 Resolving is the model's: ``tcs-xtce-model`` turns the binding's tree
 into the resolved model, in which "references point at objects,
-defaults are filled in and sizes are in bits", as ``compile.py`` and
-``model.py`` do today, stage for stage:
+defaults are filled in and sizes are in bits", as the Python compiler's
+``compile.py`` and ``model.py`` did, stage for stage:
 
 1. **Index** every SpaceSystem into tables keyed by path: parameter
    types, parameters, argument types, containers, command containers,
    meta-commands, messages, algorithms and streams.
-2. **Resolve references** with the compiler's rules: absolute paths from
+2. **Resolve references** with the parser's rules: absolute paths from
    a document root, unqualified names from the current SpaceSystem
    outwards, ``.`` and ``..``, and other relative paths from each
    ancestor, as Yamcs does. Parameter and argument types stay separate
@@ -171,8 +171,8 @@ defaults are filled in and sizes are in bits", as ``compile.py`` and
 5. **Finish the mission**: the inheritance trees and their Kinds, fixed
    values, derived sizes, and each node's maximum size in bytes.
 
-The compiler is built on the same model, so the model covers all of
-XTCE that the compiler does, from the start: a mission resolves for the
+The parser is built on the same model, so the model covers all of
+XTCE that the parser does, from the start: a mission resolves for the
 run-time codec exactly when it compiles. The run-time codec adds the
 same lookup by path for programs, described in `Looking names up`_.
 
@@ -190,7 +190,7 @@ mission gives out, and passes one as the base of every lookup:
   gives its handle, so a program reaches ``/SC/Tlm`` either as
   ``/SC/Tlm`` from any base or as ``Tlm`` from ``/SC``.
 - ``Mission::container``, ``meta_command`` and ``parameter`` resolve a
-  path from a base with the compiler's rules: an absolute path ignores
+  path from a base with the parser's rules: an absolute path ignores
   the base; an unqualified name is looked for in the base, then in each
   SpaceSystem that encloses it; a path starting with ``.`` or ``..`` is
   taken from the base only; and any other relative path is looked for
@@ -202,7 +202,7 @@ mission gives out, and passes one as the base of every lookup:
   ``path_of_space_system`` give the absolute path of what a lookup
   found, for a program's traces and error messages.
 
-The rules are in the model, which the compiler uses for references in
+The rules are in the model, which the parser uses for references in
 the documents, so a path means to a program what it would mean written
 in a document at the base, and no program has to repeat the rules. A
 program with nested scopes, such as expectb's ``space_system`` blocks,
@@ -265,7 +265,7 @@ A decoded value is held in a ``Datum``, a closed enum::
         Bool(bool),
         Str(&'s str),       // borrowed from the storage
         Binary(&'s [u8]),   // borrowed from the storage
-        Time(f64),          // seconds, as the compiler represents times
+        Time(f64),          // seconds, as the parser represents times
     }
 
 Aggregates and arrays aren't ``Datum``\s: each member and element is a
@@ -281,7 +281,7 @@ system's table of current values does:
 - one slot for each scalar parameter, member and element, which
   records whether it has a value;
 - one arena for every string and binary value, each given the room its
-  encoding's maximum allows, with the compiler's rules for those
+  encoding's maximum allows, with the parser's rules for those
   maximums (``wire_cap``, ``str_cap``, ``binary_cap``);
 - arrays with a dynamic size get room for their largest size.
 
@@ -443,7 +443,7 @@ code (``#![forbid(unsafe_code)]``):
   and a handle to it (``tcs_xtce_model::dump::Shared`` or ``Mut``) is
   its place in its table, a ``u32``. ``handle.get(&recs)`` reads a
   record and ``handle.get_mut(&mut recs)`` changes one.
-- **While the mission is read** the compiler owns the tables and
+- **While the mission is read** the parser owns the tables and
   changes them through ``&mut``.
 - **Once it is read** the tables go into the model, which the mission
   and every store and scratch made from it share as an
@@ -520,11 +520,11 @@ Testing
 
 The generated codecs are the reference. The demo mission
 (``tests/mission/demo.xtce``) and its packet vectors already exercise
-every construct the compiler supports, so:
+every construct the parser supports, so:
 
-- **The model** is tested where it is ported, by comparing its
-  canonical text with the Python compiler's (see `tcs-xtce in Rust
-  <rust-migration-design.html>`__).
+- **The model** was tested where it was ported, by comparing its
+  canonical text with the Python compiler's, until the Python compiler
+  was removed (see `tcs-xtce in Rust <rust-migration-design.html>`__).
 - **Packets.** For every vector, the run-time codec must unpack the
   same values as the generated Rust codec, printed in the canonical text
   form generated code's ``Display`` already writes in every language,
@@ -633,8 +633,8 @@ Settled in review
 
 - The run-time codec is written only in Rust, with interfaces to C and
   C++ over one C API, and to Python through PyO3.
-- It is built on ``tcs-xtce-model``, the compiler's analysis moved to
-  Rust and shared with the Rust compiler, not on a port of its own.
+- It is built on ``tcs-xtce-model``, the parser's analysis moved to
+  Rust and shared with the Rust parser, not on a port of its own.
 - Aggregates and arrays of a fixed size are in the first phase.
 - The XML tree and the resolved mission can both be freed. Nothing is
   leaked; field names are mapped in the interpreter's errors, and

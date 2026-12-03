@@ -392,7 +392,7 @@ ul.auto-toc {
 </li>
 <li><a class="reference internal" href="#packet-codecs" id="toc-entry-16">Packet codecs</a><ul>
 <li><a class="reference internal" href="#overview" id="toc-entry-17">Overview</a></li>
-<li><a class="reference internal" href="#running-the-compiler" id="toc-entry-18">Running the compiler</a></li>
+<li><a class="reference internal" href="#running-the-parser" id="toc-entry-18">Running the parser</a></li>
 <li><a class="reference internal" href="#missions-in-several-documents" id="toc-entry-19">Missions in several documents</a></li>
 <li><a class="reference internal" href="#code-without-dynamic-allocation" id="toc-entry-20">Code without dynamic allocation</a></li>
 <li><a class="reference internal" href="#size-report" id="toc-entry-21">Size report</a></li>
@@ -560,23 +560,21 @@ reads each field from where the document says it is.</p>
 <tr><td><tt class="docutils literal">python/tcs_xtce/binding/</tt></td>
 <td>Generates the XML binding from the schema</td>
 </tr>
-<tr><td><tt class="docutils literal">python/tcs_xtce/__main__.py</tt>, <tt class="docutils literal">python/tcs_xtce/compiler/</tt></td>
-<td>The <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> command, and the compiler behind it that turns a mission's XTCE document into packet codecs</td>
-</tr>
-<tr><td><tt class="docutils literal">python/tcs_xtce/digest_cli/</tt></td>
-<td>The <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> command, which prints a digest of what an XTCE document means (see <a class="reference internal" href="#xtce-digest">xtce-digest</a>); the digest itself is in each runtime</td>
-</tr>
 <tr><td><tt class="docutils literal">rust/</tt></td>
-<td>The <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> Rust crate (imported as <tt class="docutils literal">tcs_xtce</tt>)</td>
+<td>The <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> Rust crate (imported as <tt class="docutils literal">tcs_xtce</tt>), with the
+<tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> command, the parser that turns a mission's XTCE
+documents into packet codecs (<tt class="docutils literal">rust/src</tt>, on the reader and model
+of <tt class="docutils literal"><span class="pre">rust/tcsxtce-parse</span></tt>), and the <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> command, which
+prints a digest of what an XTCE document means (see
+<a class="reference internal" href="#xtce-digest">xtce-digest</a>); the digest itself is in each runtime</td>
 </tr>
 <tr><td><tt class="docutils literal">cpp/</tt></td>
 <td>The C++20 library (<tt class="docutils literal"><span class="pre">libtcs-xtce.a</span></tt>, <tt class="docutils literal"><span class="pre">libtcs-xtce.so</span></tt>) and its C API</td>
 </tr>
 <tr><td><tt class="docutils literal">python/tcs_xtce/</tt></td>
 <td>The <tt class="docutils literal">tcs_xtce</tt> Python package (3.10+): the Python binding's
-classes, the compiler, the binding generator and the digest's
-command line, reading and writing XML through the Rust crate with
-its extension module, <tt class="docutils literal">tcs_xtce._native</tt></td>
+classes and the binding generator, reading and writing XML through
+the Rust crate with its extension module, <tt class="docutils literal">tcs_xtce._native</tt></td>
 </tr>
 <tr><td><tt class="docutils literal">tests/</tt></td>
 <td>Schema-coverage samples, the demo mission, packet vectors, the cross-language checks, and the list of public XTCE documents for <tt class="docutils literal">make <span class="pre">samples-check</span></tt></td>
@@ -683,12 +681,12 @@ make<span class="whitespace">                 </span><span class="comment single
 </thead>
 <tbody valign="top">
 <tr><td><tt class="docutils literal"><span class="pre">bin/tcs-xtce</span></tt>, <tt class="docutils literal"><span class="pre">bin/xtce-digest</span></tt></td>
-<td>The compiler and the digest, run with <tt class="docutils literal">/usr/bin/python3</tt>; each
-finds the package in <tt class="docutils literal"><span class="pre">lib/python3/site-packages</span></tt> by itself</td>
+<td>The parser and the digest, Rust programs</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">bin/tcs-xtcee</span></tt></td>
 <td>The editor (the <a class="reference external" href="tcs-xtcee.html">tcs-xtcee manual</a>), which finds
-the package the same way</td>
+the Python package in <tt class="docutils literal"><span class="pre">lib/python3/site-packages</span></tt> by itself to run
+the Python codecs it generates</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">sbin/tcs-xtce-links</span></tt></td>
 <td>Links those three into <tt class="docutils literal">/usr/local/bin</tt>, or removes the links</td>
@@ -850,25 +848,28 @@ Incompatible changes say what each was called before.</p>
 </div>
 <div class="section" id="installing-the-python-package">
 <h2><a class="toc-backref" href="#toc-entry-7">Installing the Python package</a></h2>
-<p>The Python runtime and the compiler are one package, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, with
-the <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> and <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> commands. It is not on PyPI; build it
-from the repository and install the wheel:</p>
+<p>The Python distribution <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> is a library, the XML binding, and
+installs no commands: the parser, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, and <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> are
+Rust programs, which the tcs-xtce crate (<tt class="docutils literal">cargo install <span class="pre">tcs-xtce</span></tt>) and
+the .deb and RPM install. It depends on <tt class="docutils literal">tcsxtce</tt>, the packet runtime
+generated Python imports. Build them from the repository and install the
+wheels:</p>
 <pre class="code sh literal-block">
 make<span class="whitespace"> </span>python-dist<span class="whitespace">
-</span>pip<span class="whitespace"> </span>install<span class="whitespace"> </span>dist/tcs_xtce-*.whl
+</span>pip<span class="whitespace"> </span>install<span class="whitespace"> </span>--find-links<span class="whitespace"> </span>dist<span class="whitespace"> </span>dist/tcs_xtce-*.whl
 </pre>
-<p><tt class="docutils literal">make <span class="pre">python-dist</span></tt> writes the wheel and an sdist to <tt class="docutils literal">dist/</tt>. It
+<p><tt class="docutils literal">make <span class="pre">python-dist</span></tt> writes the wheels and sdists to <tt class="docutils literal">dist/</tt>. It
 generates <tt class="docutils literal">python/tcs_xtce/generated.py</tt> first, which is not in git, and
-then installs the wheel in a fresh virtual environment and checks that the
-installed commands generate the demo mission's code and that the Python
-generated decodes a packet. It builds with the installed setuptools, 77 or
-later, and downloads nothing. The package needs nothing but Python 3.10 or
-later; <tt class="docutils literal"><span class="pre">--lang</span> rust</tt> also needs <tt class="docutils literal">rustfmt</tt>.</p>
-<p>It installs one Python package, <tt class="docutils literal">tcs_xtce</tt>: the runtime, which generated
-Python imports, at its top; the compiler in <tt class="docutils literal">tcs_xtce.compiler</tt>, run as
-<tt class="docutils literal">python3 <span class="pre">-m</span> tcs_xtce</tt> or <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>; the XML binding's generator in
-<tt class="docutils literal">tcs_xtce.binding</tt>; and <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> in <tt class="docutils literal">tcs_xtce.digest_cli</tt>. Its
-version is the Rust crate's.</p>
+then installs the wheels in a fresh virtual environment and checks that
+<tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> installs no commands and cannot be run as a module, that it
+reads the demo mission and writes it back unchanged, and that the Python
+the parser generates for the demo mission decodes a packet with the
+installed runtime. It downloads nothing. The packages need nothing but
+Python 3.10 or later.</p>
+<p>It installs one Python package, <tt class="docutils literal">tcs_xtce</tt>: the XML binding at its top,
+reading and writing XML through its extension module,
+<tt class="docutils literal">tcs_xtce._native</tt>, and the XML binding's generator in
+<tt class="docutils literal">tcs_xtce.binding</tt>. Its version is the Rust crate's.</p>
 <p><tt class="docutils literal">references/Makefile</tt> reads the OMG specification page
 (<a class="reference external" href="https://www.omg.org/spec/XTCE/">https://www.omg.org/spec/XTCE/</a>) to find the latest version instead of
 using a fixed one. At the time of writing that is XTCE 1.3, schema
@@ -1288,7 +1289,7 @@ line number.</li>
 <li>Elements are matched by local name; the namespace URI is not checked.</li>
 <li>Pattern, range and <tt class="docutils literal">xs:key</tt> constraints are not checked. Use
 <tt class="docutils literal">xmllint</tt> with <tt class="docutils literal">references/catalog.xml</tt> for full validation. (The
-packet compiler checks the <tt class="docutils literal">xs:key</tt> constraints: see Name
+parser checks the <tt class="docutils literal">xs:key</tt> constraints: see Name
 references under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>.)</li>
 <li>Schema defaults are not filled in, so documents round-trip as written.</li>
 <li>Comments, processing instructions and attributes in other namespaces
@@ -1318,27 +1319,27 @@ use.</li>
 <tt class="docutils literal">tcsxtce.packet</tt> in Python. <tt class="docutils literal">libtcsxtce</tt> is the Rust runtime, built
 for C by <tt class="docutils literal"><span class="pre">rust/tcsxtce-c</span></tt>.</p>
 </div>
-<div class="section" id="running-the-compiler">
-<h2><a class="toc-backref" href="#toc-entry-18">Running the compiler</a></h2>
+<div class="section" id="running-the-parser">
+<h2><a class="toc-backref" href="#toc-entry-18">Running the parser</a></h2>
 <pre class="code sh literal-block">
-<span class="name builtin">cd</span><span class="whitespace"> </span>python<span class="whitespace">
-</span>python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce<span class="whitespace"> </span>INPUT...<span class="whitespace"> </span>OUTPUT<span class="whitespace"> </span>--lang<span class="whitespace"> </span>LANG<span class="whitespace">
+tcs-xtce<span class="whitespace"> </span>INPUT...<span class="whitespace"> </span>OUTPUT<span class="whitespace"> </span>--lang<span class="whitespace"> </span>LANG<span class="whitespace">
 
-</span>python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce<span class="whitespace"> </span>demo.xtce<span class="whitespace"> </span>demo.rs<span class="whitespace"> </span>--lang<span class="whitespace"> </span>rust<span class="whitespace">
-</span>python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce<span class="whitespace"> </span>demo.xtce<span class="whitespace"> </span>demo.h<span class="whitespace">  </span>--lang<span class="whitespace"> </span>c<span class="whitespace">
-</span>python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce<span class="whitespace"> </span>demo.xtce<span class="whitespace"> </span>demo.py<span class="whitespace"> </span>--lang<span class="whitespace"> </span>python<span class="whitespace">
-</span>python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce<span class="whitespace"> </span>dt.xtce<span class="whitespace"> </span>pus.xtce<span class="whitespace"> </span>pus17.xtce<span class="whitespace"> </span>pus.rs<span class="whitespace"> </span>--lang<span class="whitespace"> </span>rust
+</span>tcs-xtce<span class="whitespace"> </span>demo.xtce<span class="whitespace"> </span>demo.rs<span class="whitespace"> </span>--lang<span class="whitespace"> </span>rust<span class="whitespace">
+</span>tcs-xtce<span class="whitespace"> </span>demo.xtce<span class="whitespace"> </span>demo.h<span class="whitespace">  </span>--lang<span class="whitespace"> </span>c<span class="whitespace">
+</span>tcs-xtce<span class="whitespace"> </span>demo.xtce<span class="whitespace"> </span>demo.py<span class="whitespace"> </span>--lang<span class="whitespace"> </span>python<span class="whitespace">
+</span>tcs-xtce<span class="whitespace"> </span>dt.xtce<span class="whitespace"> </span>pus.xtce<span class="whitespace"> </span>pus17.xtce<span class="whitespace"> </span>pus.rs<span class="whitespace"> </span>--lang<span class="whitespace"> </span>rust
 </pre>
 <p>Each run writes one language. Run it once per language you need.</p>
-<p>With the Python package installed (see <a class="reference internal" href="#installing-the-python-package">Installing the Python package</a>),
-the compiler is the <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> command, run from anywhere:
-<tt class="docutils literal"><span class="pre">tcs-xtce</span> demo.xtce demo.rs <span class="pre">--lang</span> rust</tt>. It takes the same arguments.</p>
+<p>The parser, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, is a Rust program, from the <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> crate
+(<tt class="docutils literal">cargo install <span class="pre">tcs-xtce</span></tt>) or the packages (see <a class="reference internal" href="#installing">Installing</a>). In a
+checkout, <tt class="docutils literal">make</tt> builds it as <tt class="docutils literal"><span class="pre">rust/target/release/tcs-xtce</span></tt>, as
+does <tt class="docutils literal">cd rust &amp;&amp; cargo build <span class="pre">--release</span> <span class="pre">--bin</span> <span class="pre">tcs-xtce</span></tt>.</p>
 <table border="1" class="docutils">
 <tbody valign="top">
 <tr><td><tt class="docutils literal"><span class="pre">INPUT...</span></tt></td>
-<td>The mission's XTCE documents, read with the <tt class="docutils literal">tcs_xtce</tt> Python package:
-usually one, or several when the mission is split across documents
-(see <a class="reference internal" href="#missions-in-several-documents">Missions in several documents</a>)</td>
+<td>The mission's XTCE documents: usually one, or several when the
+mission is split across documents (see <a class="reference internal" href="#missions-in-several-documents">Missions in several
+documents</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal">OUTPUT</tt></td>
 <td>The file to write, always the last name; <tt class="docutils literal">-</tt> writes to standard
@@ -1385,27 +1386,25 @@ given more than once, and a later resolution of an issue wins (see
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--dump-model</span></tt></td>
 <td>Write the resolved model the code is generated from instead of
-code, to <tt class="docutils literal">OUTPUT</tt> or standard output, as canonical text. It is
-for comparing the Python compiler with the Rust one that replaces
-it (see <a class="reference external" href="rust-migration-design.html">tcs-xtce in Rust</a>); its
-form is described in <tt class="docutils literal">python/tcs_xtce/compiler/dump.py</tt> and may
-change with the model</td>
+code, to <tt class="docutils literal">OUTPUT</tt> or standard output, as canonical text, for
+testing the parser (see <a class="reference external" href="rust-migration-design.html">tcs-xtce in Rust</a>); its form is described in
+<tt class="docutils literal"><span class="pre">rust/tcsxtce-parse/src/dump.rs</span></tt> and may change with the model</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--dump-types</span></tt></td>
 <td>Write every parameter and argument type of the documents instead,
 each resolved alone, or the error it gives, as the same canonical
-text: the first stage of the model the two compilers are compared
-on. The documents need not compile</td>
+text: the first stage of the model. The documents need not
+compile</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--dump-containers</span></tt></td>
 <td>Write every telemetry container instead, each compiled alone as
-the compiler compiles it before it finishes the mission, as the
-same canonical text: the second stage they are compared on</td>
+the parser compiles it before it finishes the mission, as the
+same canonical text: the second stage</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--dump-commands</span></tt></td>
 <td>Write every meta-command and message instead, each compiled as the
-compiler compiles it after the telemetry containers, as the same
-canonical text: the third stage they are compared on</td>
+parser compiles it after the telemetry containers, as the same
+canonical text: the third stage</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--dynamic-allocations</span> true|false</tt></td>
 <td>Whether the generated code may allocate heap memory at any time
@@ -1423,7 +1422,7 @@ status is 1</td>
 </tr>
 </tbody>
 </table>
-<p>By default the compiler stops if any container or meta-command uses an
+<p>By default the parser stops if any container or meta-command uses an
 unsupported construct, and lists every such construct with its cause.</p>
 <p>It warns, on standard error, and writes the code all the same, where a
 document leaves the generated code to guess:</p>
@@ -1520,7 +1519,7 @@ describing a packet.</p>
 </div>
 <div class="section" id="size-report">
 <h2><a class="toc-backref" href="#toc-entry-21">Size report</a></h2>
-<p><tt class="docutils literal">python3 <span class="pre">-m</span> tcs_xtce <span class="pre">INPUT...</span> <span class="pre">--size-report</span></tt> writes no code. For each
+<p><tt class="docutils literal"><span class="pre">tcs-xtce</span> <span class="pre">INPUT...</span> <span class="pre">--size-report</span></tt> writes no code. For each
 packet it lists every field with the bits it takes on the wire and the
 bits the XTCE document says its values need, to show where the mission
 database could make packets smaller. It changes nothing: the codecs
@@ -2400,7 +2399,7 @@ describe)</tt>, which the other languages generate inline.</dd>
 </div>
 <div class="section" id="supported-xtce">
 <h2><a class="toc-backref" href="#toc-entry-29">Supported XTCE</a></h2>
-<p>The compiler supports the subset below. Anything else is reported as
+<p>The parser supports the subset below. Anything else is reported as
 unsupported, naming the construct and its location.</p>
 <dl class="docutils">
 <dt>Parameter and argument types</dt>
@@ -3639,7 +3638,7 @@ which would make other strings invalid: the type is unsupported, so
 <tt class="docutils literal">ContextSignificanceList</tt>, <tt class="docutils literal">Interlock</tt>, <tt class="docutils literal">VerifierSet</tt>,
 <tt class="docutils literal">ParameterToSetList</tt> and <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, which
 are a commanding system's work, and a <tt class="docutils literal">MetaCommandSet</tt>'s
-<tt class="docutils literal">BlockMetaCommand</tt> and <tt class="docutils literal">MetaCommandRef</tt>. The compiler warns of
+<tt class="docutils literal">BlockMetaCommand</tt> and <tt class="docutils literal">MetaCommandRef</tt>. The parser warns of
 each, naming it and where it is, and compiles the rest. A reference
 that would resolve only through a <tt class="docutils literal">MetaCommandRef</tt> is unresolved.</dd>
 </dl>
@@ -4388,7 +4387,7 @@ another, for instance to give the same bits as another
 implementation (each implementation's section below ends with the
 resolutions that copy it):</p>
 <pre class="code sh literal-block">
-python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c<span class="whitespace"> </span><span class="literal string escape">\
+tcs-xtce<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>--resolve-open<span class="operator">=</span>bit-order:ignore,little-endian:yamcs<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>mission.xtce<span class="whitespace"> </span>mission.h
 </pre>
@@ -5115,18 +5114,20 @@ built from the same definition: if their documents have the same
 digest, they agree on every packet's fields, types and order (see
 <a class="reference internal" href="#exchanging-data-between-programs">Exchanging data between programs</a>).</p>
 <pre class="code sh literal-block">
-<span class="name builtin">cd</span><span class="whitespace"> </span>python<span class="whitespace">
-</span>python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce.digest_cli<span class="whitespace"> </span>FILE...<span class="whitespace">
-</span>python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce.digest_cli<span class="whitespace"> </span>--set<span class="whitespace"> </span>FILE...<span class="whitespace">
+xtce-digest<span class="whitespace"> </span>FILE...<span class="whitespace">
+</span>xtce-digest<span class="whitespace"> </span>--set<span class="whitespace"> </span>FILE...<span class="whitespace">
 
-</span>python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce.digest_cli<span class="whitespace"> </span>../tests/mission/demo.xtce<span class="whitespace"> </span>../examples/simple-string/simple_string.xtce
+</span>xtce-digest<span class="whitespace"> </span>tests/mission/demo.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>examples/simple-string/simple_string.xtce
 </pre>
-<p>With the Python package installed, it is the <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> command:
-<tt class="docutils literal"><span class="pre">xtce-digest</span> <span class="pre">FILE...</span></tt>.</p>
+<p><tt class="docutils literal"><span class="pre">xtce-digest</span></tt> is a Rust program, installed with the parser (see
+<a class="reference internal" href="#running-the-parser">Running the parser</a>); in a checkout, <tt class="docutils literal">make</tt> builds it as
+<tt class="docutils literal"><span class="pre">rust/target/release/xtce-digest</span></tt>. From Python, <tt class="docutils literal">tcsxtce.digest</tt>'s
+<tt class="docutils literal">digest_file</tt> and <tt class="docutils literal">digest_files</tt> compute the same digests.</p>
 <p>It reads the files in the order given. For each one it prints the file
 name as given, a colon, a space and the digest, in hex:</p>
 <pre class="code text literal-block">
-../tests/mission/demo.xtce: 6d2d1d775d75a68089fddade8e95c585
+tests/mission/demo.xtce: 6d2d1d775d75a68089fddade8e95c585
 </pre>
 <p>Each file gets its own digest, computed afresh, so a file gives the same
 digest wherever it appears in the list. A file that can't be read, isn't
@@ -5227,7 +5228,7 @@ meaning: the entries of an <tt class="docutils literal">EntryList</tt>, the memb
 an <tt class="docutils literal">ArgumentList</tt>, spline points, and the cases of a
 <tt class="docutils literal">DiscreteLookupList</tt>, <tt class="docutils literal">ContextCalibratorList</tt> or <tt class="docutils literal">ContextAlarmList</tt>,
 where the first match wins. The full list is <tt class="docutils literal">UNORDERED</tt> in
-<tt class="docutils literal">python/tcs_xtce/digest_cli/__init__.py</tt>.</p>
+<tt class="docutils literal"><span class="pre">rust/tcsxtce-parse/src/digest.rs</span></tt>.</p>
 <p>The digest errs on the side of changing: anything a document says is
 covered, including descriptions, aliases and ancillary data, even where
 tcs-xtce ignores them. An attribute given its default value explicitly
@@ -5516,7 +5517,7 @@ derive from <tt class="docutils literal">dt.xtce</tt>'s with <tt class="docutils
   </span><span class="name tag">&lt;ValidRange</span><span class="whitespace"> </span><span class="name attribute">minInclusive=</span><span class="literal string">&quot;0&quot;</span><span class="whitespace"> </span><span class="name attribute">maxInclusive=</span><span class="literal string">&quot;1000&quot;</span><span class="name tag">/&gt;</span><span class="whitespace">
 </span><span class="name tag">&lt;/IntegerParameterType&gt;</span>
 </pre>
-<p>The generator reads the three together, the documents others build on
+<p>The parser reads the three together, the documents others build on
 first, and names the mission <tt class="docutils literal">Rover</tt> for the last. Each program checks
 that the digest of the set doesn't depend on the order of the
 documents, records three packets after it, and decodes them again as a
@@ -5538,10 +5539,10 @@ for more.</p>
 <ul class="simple">
 <li>the unit tests of every language (<tt class="docutils literal">cargo test</tt>, <tt class="docutils literal">cpp/tests</tt>,
 <tt class="docutils literal">python <span class="pre">-m</span> unittest</tt>);</li>
-<li>the packet compiler's tests (<tt class="docutils literal">python/tests/compiler</tt>), which compile small
-XTCE documents and check the model and the size report, including that
-malformed documents are reported as unsupported rather than crashing
-the generator;</li>
+<li>the parser's tests (<tt class="docutils literal"><span class="pre">rust/tcsxtce-parse/tests</span></tt> and <tt class="docutils literal">rust/tests</tt>),
+which compile small XTCE documents and check the model and the size
+report, including that malformed documents are reported as unsupported
+rather than crashing the parser;</li>
 <li><tt class="docutils literal">tests/cross_check.sh</tt>: 21 generated XML documents that together use
 every element and every choice alternative of the schema. Each must
 validate with <tt class="docutils literal">xmllint</tt>. Each must round-trip through every
@@ -5609,7 +5610,7 @@ namespaces and a missing one are read as 1.3; and as it leaves facets
 (patterns and ranges of values) to <tt class="docutils literal">xmllint</tt>, a document that breaks
 only facets may load;</li>
 <li>a document the binding accepts writes back to an equal document;</li>
-<li>the compiler, the size report and every emitter produce output or
+<li>the parser, the size report and every emitter produce output or
 report unsupported constructs, and never crash;</li>
 <li>the generated code compiles, without warnings: the C header as C11 and
 as C++, the Rust module against the <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> crate, and the Python
@@ -5619,22 +5620,22 @@ all reject it).</li>
 </ul>
 <p><tt class="docutils literal">tests/external/missions.txt</tt> lists missions split across several of
 the documents (Yamcs's PUS example and the cFS event service), which are
-compiled together as one, with the same checks of their compiler output,
+compiled together as one, with the same checks of the parser's output,
 generated code and set digest.</p>
 <p>It prints a summary per document, with the constructs it found
 unsupported and its digest, which must equal
 <tt class="docutils literal">tests/external/expected.txt</tt>. A crash, a disagreement with the schema,
 a failed round trip, a failed compile or digests that differ always fails
 the check. After an intended change, <tt class="docutils literal">python3 <span class="pre">-I</span>
-tests/samples_check.py <span class="pre">--update</span></tt> rewrites <tt class="docutils literal">expected.txt</tt>; review its
-diff.</p>
+tests/samples_check.py <span class="pre">rust/target/release/tcs-xtce</span> <span class="pre">--update</span></tt> rewrites
+<tt class="docutils literal">expected.txt</tt>; review its diff.</p>
 <p><tt class="docutils literal">make test</tt> also runs the editor's tests (<tt class="docutils literal">make <span class="pre">test-editor</span></tt>), and
 <tt class="docutils literal">make <span class="pre">editor-check</span></tt> holds the editor to <tt class="docutils literal">xmllint</tt>: see Testing in the
 <a class="reference external" href="tcs-xtcee.html#testing">tcs-xtcee manual</a>.</p>
 </div>
 <div class="section" id="license">
 <h1><a class="toc-backref" href="#toc-entry-52">License</a></h1>
-<p>tcs-xtce -- the generator, the Rust crate, the C/C++ library and the Python
+<p>tcs-xtce -- the parser, the Rust crate, the C/C++ library and the Python
 package -- is licensed under either of the Apache License, Version 2.0
 (<tt class="docutils literal"><span class="pre">LICENSE-APACHE</span></tt>, or <a class="reference external" href="http://www.apache.org/licenses/LICENSE-2.0">http://www.apache.org/licenses/LICENSE-2.0</a>) or the MIT
 license (<tt class="docutils literal"><span class="pre">LICENSE-MIT</span></tt>, or <a class="reference external" href="http://opensource.org/licenses/MIT">http://opensource.org/licenses/MIT</a>), at your
@@ -5662,7 +5663,7 @@ standard.</dd>
 <dt><a class="reference external" href="tcs-xtcee.html">The tcs-xtcee manual</a></dt>
 <dd>The graphical editor for XTCE documents.</dd>
 <dt><a class="reference external" href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce-design.html">tcs-xtce design</a></dt>
-<dd>How tcs-xtce works inside, and why: the generator, which compiles an
+<dd>How tcs-xtce works inside, and why: the parser, which compiles an
 XTCE document and emits code from it, and the runtimes the code uses.</dd>
 </dl>
 </div>

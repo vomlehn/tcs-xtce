@@ -136,19 +136,25 @@ runtime computes it the same way:
 Generating the code
 -------------------
 
-``make generate`` runs the generator once per language:
+``make generate`` runs the parser, ``tcs-xtce``, once per language, from
+the top of the repository, after building ``rust/target/release/tcs-xtce``
+with cargo if it is out of date:
 
 .. code-block:: sh
 
-   cd ../../python
-   python3 -m tcs_xtce ../examples/to-from/to_from.xtce \
-       ../examples/to-from/rust/src/to_from.rs --lang rust
-   python3 -m tcs_xtce ../examples/to-from/to_from.xtce \
-       ../examples/to-from/c/to_from.h --lang c
-   python3 -m tcs_xtce ../examples/to-from/to_from.xtce \
-       ../examples/to-from/cxx/to_from.h --lang c++
-   python3 -m tcs_xtce ../examples/to-from/to_from.xtce \
-       ../examples/to-from/python/to_from.py --lang python
+   cd ../..
+   rust/target/release/tcs-xtce examples/to-from/to_from.xtce \
+       --source-name examples/to-from/to_from.xtce \
+       examples/to-from/rust/src/to_from.rs --lang rust
+   rust/target/release/tcs-xtce examples/to-from/to_from.xtce \
+       --source-name examples/to-from/to_from.xtce \
+       examples/to-from/c/to_from.h --lang c
+   rust/target/release/tcs-xtce examples/to-from/to_from.xtce \
+       --source-name examples/to-from/to_from.xtce \
+       examples/to-from/cxx/to_from.h --lang c++
+   rust/target/release/tcs-xtce examples/to-from/to_from.xtce \
+       --source-name examples/to-from/to_from.xtce \
+       examples/to-from/python/to_from.py --lang python
 
 The generated files aren't kept in git; ``make`` runs ``make generate``
 first. ``--lang c++`` writes the same header as ``--lang c``. The example
@@ -277,7 +283,7 @@ Makefile targets
    them, so that ``./to-from`` can.
 ``make generate``
    Run ``tcs-xtce`` on ``to_from.xtce`` for every language, if the XTCE
-   file or the generator changed since the code was last generated.
+   file or the parser changed since the code was last generated.
 ``make rust``
    Check the Rust program's formatting with ``cargo fmt --check`` and build
    ``rust/target/release/to-from``.

@@ -140,19 +140,19 @@ reads each field from where the document says it is.
      - Downloaded XTCE documents (``SpaceSystem.xsd``, ``XTCE.pdf``, ``VERSION``) plus ``xml.xsd`` and ``catalog.xml`` for offline validation
    * - ``python/tcs_xtce/binding/``
      - Generates the XML binding from the schema
-   * - ``python/tcs_xtce/__main__.py``, ``python/tcs_xtce/compiler/``
-     - The ``tcs-xtce`` command, and the compiler behind it that turns a mission's XTCE document into packet codecs
-   * - ``python/tcs_xtce/digest_cli/``
-     - The ``xtce-digest`` command, which prints a digest of what an XTCE document means (see `xtce-digest`_); the digest itself is in each runtime
    * - ``rust/``
-     - The ``tcs-xtce`` Rust crate (imported as ``tcs_xtce``)
+     - The ``tcs-xtce`` Rust crate (imported as ``tcs_xtce``), with the
+       ``tcs-xtce`` command, the parser that turns a mission's XTCE
+       documents into packet codecs (``rust/src``, on the reader and model
+       of ``rust/tcsxtce-parse``), and the ``xtce-digest`` command, which
+       prints a digest of what an XTCE document means (see
+       `xtce-digest`_); the digest itself is in each runtime
    * - ``cpp/``
      - The C++20 library (``libtcs-xtce.a``, ``libtcs-xtce.so``) and its C API
    * - ``python/tcs_xtce/``
      - The ``tcs_xtce`` Python package (3.10+): the Python binding's
-       classes, the compiler, the binding generator and the digest's
-       command line, reading and writing XML through the Rust crate with
-       its extension module, ``tcs_xtce._native``
+       classes and the binding generator, reading and writing XML through
+       the Rust crate with its extension module, ``tcs_xtce._native``
    * - ``tests/``
      - Schema-coverage samples, the demo mission, packet vectors, the cross-language checks, and the list of public XTCE documents for ``make samples-check``
    * - ``docs/``
@@ -263,11 +263,11 @@ Everything installs under ``/opt/tcs``, the tree the TCS packages share
    * - Under ``/opt/tcs``
      - What
    * - ``bin/tcs-xtce``, ``bin/xtce-digest``
-     - The compiler and the digest, run with ``/usr/bin/python3``; each
-       finds the package in ``lib/python3/site-packages`` by itself
+     - The parser and the digest, Rust programs
    * - ``bin/tcs-xtcee``
      - The editor (the `tcs-xtcee manual <tcs-xtcee.html>`__), which finds
-       the package the same way
+       the Python package in ``lib/python3/site-packages`` by itself to run
+       the Python codecs it generates
    * - ``sbin/tcs-xtce-links``
      - Links those three into ``/usr/local/bin``, or removes the links
    * - ``include/tcs-xtce.h``, ``include/xtce-*.h``, ``include/xtce-*.hpp``,
@@ -437,28 +437,31 @@ Incompatible changes say what each was called before.
 Installing the Python package
 -----------------------------
 
-The Python runtime and the compiler are one package, ``tcs-xtce``, with
-the ``tcs-xtce`` and ``xtce-digest`` commands. It is not on PyPI; build it
-from the repository and install the wheel:
+The Python distribution ``tcs-xtce`` is a library, the XML binding, and
+installs no commands: the parser, ``tcs-xtce``, and ``xtce-digest`` are
+Rust programs, which the tcs-xtce crate (``cargo install tcs-xtce``) and
+the .deb and RPM install. It depends on ``tcsxtce``, the packet runtime
+generated Python imports. Build them from the repository and install the
+wheels:
 
 .. code-block:: sh
 
    make python-dist
-   pip install dist/tcs_xtce-*.whl
+   pip install --find-links dist dist/tcs_xtce-*.whl
 
-``make python-dist`` writes the wheel and an sdist to ``dist/``. It
+``make python-dist`` writes the wheels and sdists to ``dist/``. It
 generates ``python/tcs_xtce/generated.py`` first, which is not in git, and
-then installs the wheel in a fresh virtual environment and checks that the
-installed commands generate the demo mission's code and that the Python
-generated decodes a packet. It builds with the installed setuptools, 77 or
-later, and downloads nothing. The package needs nothing but Python 3.10 or
-later; ``--lang rust`` also needs ``rustfmt``.
+then installs the wheels in a fresh virtual environment and checks that
+``tcs-xtce`` installs no commands and cannot be run as a module, that it
+reads the demo mission and writes it back unchanged, and that the Python
+the parser generates for the demo mission decodes a packet with the
+installed runtime. It downloads nothing. The packages need nothing but
+Python 3.10 or later.
 
-It installs one Python package, ``tcs_xtce``: the runtime, which generated
-Python imports, at its top; the compiler in ``tcs_xtce.compiler``, run as
-``python3 -m tcs_xtce`` or ``tcs-xtce``; the XML binding's generator in
-``tcs_xtce.binding``; and ``xtce-digest`` in ``tcs_xtce.digest_cli``. Its
-version is the Rust crate's.
+It installs one Python package, ``tcs_xtce``: the XML binding at its top,
+reading and writing XML through its extension module,
+``tcs_xtce._native``, and the XML binding's generator in
+``tcs_xtce.binding``. Its version is the Rust crate's.
 
 ``references/Makefile`` reads the OMG specification page
 (https://www.omg.org/spec/XTCE/) to find the latest version instead of
@@ -817,7 +820,7 @@ Behaviour
 * Elements are matched by local name; the namespace URI is not checked.
 * Pattern, range and ``xs:key`` constraints are not checked. Use
   ``xmllint`` with ``references/catalog.xml`` for full validation. (The
-  packet compiler checks the ``xs:key`` constraints: see Name
+  parser checks the ``xs:key`` constraints: see Name
   references under `Supported XTCE`_.)
 * Schema defaults are not filled in, so documents round-trip as written.
 * Comments, processing instructions and attributes in other namespaces
@@ -848,32 +851,32 @@ The generated code uses a small runtime: ``tcsxtce::packet`` in Rust,
 ``tcsxtce.packet`` in Python. ``libtcsxtce`` is the Rust runtime, built
 for C by ``rust/tcsxtce-c``.
 
-Running the compiler
---------------------
+Running the parser
+------------------
 
 .. code-block:: sh
 
-   cd python
-   python3 -m tcs_xtce INPUT... OUTPUT --lang LANG
+   tcs-xtce INPUT... OUTPUT --lang LANG
 
-   python3 -m tcs_xtce demo.xtce demo.rs --lang rust
-   python3 -m tcs_xtce demo.xtce demo.h  --lang c
-   python3 -m tcs_xtce demo.xtce demo.py --lang python
-   python3 -m tcs_xtce dt.xtce pus.xtce pus17.xtce pus.rs --lang rust
+   tcs-xtce demo.xtce demo.rs --lang rust
+   tcs-xtce demo.xtce demo.h  --lang c
+   tcs-xtce demo.xtce demo.py --lang python
+   tcs-xtce dt.xtce pus.xtce pus17.xtce pus.rs --lang rust
 
 Each run writes one language. Run it once per language you need.
 
-With the Python package installed (see `Installing the Python package`_),
-the compiler is the ``tcs-xtce`` command, run from anywhere:
-``tcs-xtce demo.xtce demo.rs --lang rust``. It takes the same arguments.
+The parser, ``tcs-xtce``, is a Rust program, from the ``tcs-xtce`` crate
+(``cargo install tcs-xtce``) or the packages (see `Installing`_). In a
+checkout, ``make`` builds it as ``rust/target/release/tcs-xtce``, as
+does ``cd rust && cargo build --release --bin tcs-xtce``.
 
 .. list-table::
    :widths: auto
 
    * - ``INPUT...``
-     - The mission's XTCE documents, read with the ``tcs_xtce`` Python package:
-       usually one, or several when the mission is split across documents
-       (see `Missions in several documents`_)
+     - The mission's XTCE documents: usually one, or several when the
+       mission is split across documents (see `Missions in several
+       documents`_)
    * - ``OUTPUT``
      - The file to write, always the last name; ``-`` writes to standard
        output. It may be left out with ``--size-report`` or a
@@ -912,24 +915,23 @@ the compiler is the ``tcs-xtce`` command, run from anywhere:
        ``OUTPUT`` or standard output
    * - ``--dump-model``
      - Write the resolved model the code is generated from instead of
-       code, to ``OUTPUT`` or standard output, as canonical text. It is
-       for comparing the Python compiler with the Rust one that replaces
-       it (see `tcs-xtce in Rust <rust-migration-design.html>`__); its
-       form is described in ``python/tcs_xtce/compiler/dump.py`` and may
-       change with the model
+       code, to ``OUTPUT`` or standard output, as canonical text, for
+       testing the parser (see `tcs-xtce in Rust
+       <rust-migration-design.html>`__); its form is described in
+       ``rust/tcsxtce-parse/src/dump.rs`` and may change with the model
    * - ``--dump-types``
      - Write every parameter and argument type of the documents instead,
        each resolved alone, or the error it gives, as the same canonical
-       text: the first stage of the model the two compilers are compared
-       on. The documents need not compile
+       text: the first stage of the model. The documents need not
+       compile
    * - ``--dump-containers``
      - Write every telemetry container instead, each compiled alone as
-       the compiler compiles it before it finishes the mission, as the
-       same canonical text: the second stage they are compared on
+       the parser compiles it before it finishes the mission, as the
+       same canonical text: the second stage
    * - ``--dump-commands``
      - Write every meta-command and message instead, each compiled as the
-       compiler compiles it after the telemetry containers, as the same
-       canonical text: the third stage they are compared on
+       parser compiles it after the telemetry containers, as the same
+       canonical text: the third stage
 
    * - ``--dynamic-allocations true|false``
      - Whether the generated code may allocate heap memory at any time
@@ -943,7 +945,7 @@ the compiler is the ``tcs-xtce`` command, run from anywhere:
        every warning is still printed, nothing is written, and the exit
        status is 1
 
-By default the compiler stops if any container or meta-command uses an
+By default the parser stops if any container or meta-command uses an
 unsupported construct, and lists every such construct with its cause.
 
 It warns, on standard error, and writes the code all the same, where a
@@ -1045,7 +1047,7 @@ describing a packet.
 Size report
 -----------
 
-``python3 -m tcs_xtce INPUT... --size-report`` writes no code. For each
+``tcs-xtce INPUT... --size-report`` writes no code. For each
 packet it lists every field with the bits it takes on the wire and the
 bits the XTCE document says its values need, to show where the mission
 database could make packets smaller. It changes nothing: the codecs
@@ -1921,7 +1923,7 @@ Sizes from other fields
 Supported XTCE
 --------------
 
-The compiler supports the subset below. Anything else is reported as
+The parser supports the subset below. Anything else is reported as
 unsupported, naming the construct and its location.
 
 Parameter and argument types
@@ -3212,7 +3214,7 @@ Ignored, with a warning
    ``ContextSignificanceList``, ``Interlock``, ``VerifierSet``,
    ``ParameterToSetList`` and ``ParametersToSuspendAlarmsOnSet``, which
    are a commanding system's work, and a ``MetaCommandSet``'s
-   ``BlockMetaCommand`` and ``MetaCommandRef``. The compiler warns of
+   ``BlockMetaCommand`` and ``MetaCommandRef``. The parser warns of
    each, naming it and where it is, and compiles the rest. A reference
    that would resolve only through a ``MetaCommandRef`` is unresolved.
 
@@ -3949,7 +3951,7 @@ resolutions that copy it):
 
 .. code-block:: sh
 
-   python3 -m tcs_xtce --lang c \
+   tcs-xtce --lang c \
        --resolve-open=bit-order:ignore,little-endian:yamcs \
        mission.xtce mission.h
 
@@ -4650,21 +4652,23 @@ digest, they agree on every packet's fields, types and order (see
 
 .. code-block:: sh
 
-   cd python
-   python3 -m tcs_xtce.digest_cli FILE...
-   python3 -m tcs_xtce.digest_cli --set FILE...
+   xtce-digest FILE...
+   xtce-digest --set FILE...
 
-   python3 -m tcs_xtce.digest_cli ../tests/mission/demo.xtce ../examples/simple-string/simple_string.xtce
+   xtce-digest tests/mission/demo.xtce \
+       examples/simple-string/simple_string.xtce
 
-With the Python package installed, it is the ``xtce-digest`` command:
-``xtce-digest FILE...``.
+``xtce-digest`` is a Rust program, installed with the parser (see
+`Running the parser`_); in a checkout, ``make`` builds it as
+``rust/target/release/xtce-digest``. From Python, ``tcsxtce.digest``'s
+``digest_file`` and ``digest_files`` compute the same digests.
 
 It reads the files in the order given. For each one it prints the file
 name as given, a colon, a space and the digest, in hex:
 
 .. code-block:: text
 
-   ../tests/mission/demo.xtce: 6d2d1d775d75a68089fddade8e95c585
+   tests/mission/demo.xtce: 6d2d1d775d75a68089fddade8e95c585
 
 Each file gets its own digest, computed afresh, so a file gives the same
 digest wherever it appears in the list. A file that can't be read, isn't
@@ -4765,7 +4769,7 @@ meaning: the entries of an ``EntryList``, the members of a
 an ``ArgumentList``, spline points, and the cases of a
 ``DiscreteLookupList``, ``ContextCalibratorList`` or ``ContextAlarmList``,
 where the first match wins. The full list is ``UNORDERED`` in
-``python/tcs_xtce/digest_cli/__init__.py``.
+``rust/tcsxtce-parse/src/digest.rs``.
 
 The digest errs on the side of changing: anything a document says is
 covered, including descriptions, aliases and ancillary data, even where
@@ -5095,7 +5099,7 @@ derive from ``dt.xtce``'s with ``baseType``, adding units and a
      <ValidRange minInclusive="0" maxInclusive="1000"/>
    </IntegerParameterType>
 
-The generator reads the three together, the documents others build on
+The parser reads the three together, the documents others build on
 first, and names the mission ``Rover`` for the last. Each program checks
 that the digest of the set doesn't depend on the order of the
 documents, records three packets after it, and decodes them again as a
@@ -5120,10 +5124,10 @@ Testing
 
 * the unit tests of every language (``cargo test``, ``cpp/tests``,
   ``python -m unittest``);
-* the packet compiler's tests (``python/tests/compiler``), which compile small
-  XTCE documents and check the model and the size report, including that
-  malformed documents are reported as unsupported rather than crashing
-  the generator;
+* the parser's tests (``rust/tcsxtce-parse/tests`` and ``rust/tests``),
+  which compile small XTCE documents and check the model and the size
+  report, including that malformed documents are reported as unsupported
+  rather than crashing the parser;
 * ``tests/cross_check.sh``: 21 generated XML documents that together use
   every element and every choice alternative of the schema. Each must
   validate with ``xmllint``. Each must round-trip through every
@@ -5196,7 +5200,7 @@ for each document:
   (patterns and ranges of values) to ``xmllint``, a document that breaks
   only facets may load;
 * a document the binding accepts writes back to an equal document;
-* the compiler, the size report and every emitter produce output or
+* the parser, the size report and every emitter produce output or
   report unsupported constructs, and never crash;
 * the generated code compiles, without warnings: the C header as C11 and
   as C++, the Rust module against the ``tcs-xtce`` crate, and the Python
@@ -5206,7 +5210,7 @@ for each document:
 
 ``tests/external/missions.txt`` lists missions split across several of
 the documents (Yamcs's PUS example and the cFS event service), which are
-compiled together as one, with the same checks of their compiler output,
+compiled together as one, with the same checks of the parser's output,
 generated code and set digest.
 
 It prints a summary per document, with the constructs it found
@@ -5214,8 +5218,8 @@ unsupported and its digest, which must equal
 ``tests/external/expected.txt``. A crash, a disagreement with the schema,
 a failed round trip, a failed compile or digests that differ always fails
 the check. After an intended change, ``python3 -I
-tests/samples_check.py --update`` rewrites ``expected.txt``; review its
-diff.
+tests/samples_check.py rust/target/release/tcs-xtce --update`` rewrites
+``expected.txt``; review its diff.
 
 ``make test`` also runs the editor's tests (``make test-editor``), and
 ``make editor-check`` holds the editor to ``xmllint``: see Testing in the
@@ -5224,7 +5228,7 @@ diff.
 License
 =======
 
-tcs-xtce -- the generator, the Rust crate, the C/C++ library and the Python
+tcs-xtce -- the parser, the Rust crate, the C/C++ library and the Python
 package -- is licensed under either of the Apache License, Version 2.0
 (``LICENSE-APACHE``, or http://www.apache.org/licenses/LICENSE-2.0) or the MIT
 license (``LICENSE-MIT``, or http://opensource.org/licenses/MIT), at your
@@ -5257,5 +5261,5 @@ See Also
     The graphical editor for XTCE documents.
 
 `tcs-xtce design <https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce-design.html>`__
-    How tcs-xtce works inside, and why: the generator, which compiles an
+    How tcs-xtce works inside, and why: the parser, which compiles an
     XTCE document and emits code from it, and the runtimes the code uses.

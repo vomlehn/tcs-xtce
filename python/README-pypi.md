@@ -1,7 +1,7 @@
 # tcsxtce: the XTCE packet runtime
 
-tcsxtce is what the Python code that
-[tcs-xtce](https://pypi.org/project/tcs-xtce/) generates from a mission's
+tcsxtce is what the Python code that the parser
+[tcs-xtce](https://crates.io/crates/tcs-xtce) generates from a mission's
 OMG **XTCE** (XML Telemetric and Command Exchange) definitions runs on:
 the packing and unpacking of bit-packed packets, in managed, preallocated
 buffers. It is operational code, run aboard and in the mission operations
@@ -30,8 +30,10 @@ pip install tcsxtce
 It needs Python 3.10 or later. Its wheels serve every Python from 3.10
 on; where there is no wheel for the platform, pip builds it from source,
 which needs a Rust toolchain. A program that only runs generated code
-needs this alone; `pip install tcs-xtce` installs the compiler, which
-depends on it.
+needs this alone; `pip install tcs-xtce` installs the XML binding,
+which depends on it. The parser, the `tcs-xtce` command, is not on PyPI:
+it comes from the Rust crate (`cargo install tcs-xtce`) or the
+repository's `.deb` and RPM packages.
 
 ## Using it
 

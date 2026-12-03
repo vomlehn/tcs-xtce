@@ -236,8 +236,8 @@
 <body>
 <h1 id="tcsxtce-the-xtce-packet-runtime">tcsxtce: the XTCE packet
 runtime</h1>
-<p>tcsxtce is what the Python code that <a
-href="https://pypi.org/project/tcs-xtce/">tcs-xtce</a> generates from a
+<p>tcsxtce is what the Python code that the parser <a
+href="https://crates.io/crates/tcs-xtce">tcs-xtce</a> generates from a
 mission’s OMG <strong>XTCE</strong> (XML Telemetric and Command
 Exchange) definitions runs on: the packing and unpacking of bit-packed
 packets, in managed, preallocated buffers. It is operational code, run
@@ -263,7 +263,10 @@ https://github.com/vomlehn/tcs-xtce/issues.</p>
 3.10 on; where there is no wheel for the platform, pip builds it from
 source, which needs a Rust toolchain. A program that only runs generated
 code needs this alone; <code>pip install tcs-xtce</code> installs the
-compiler, which depends on it.</p>
+XML binding, which depends on it. The parser, the <code>tcs-xtce</code>
+command, is not on PyPI: it comes from the Rust crate
+(<code>cargo install tcs-xtce</code>) or the repository’s
+<code>.deb</code> and RPM packages.</p>
 <h2 id="using-it">Using it</h2>
 <p>Generated code imports it itself: a packet class’s
 <code>decode</code> reads a packet from bytes, and its

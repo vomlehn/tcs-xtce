@@ -364,7 +364,8 @@ ul.auto-toc {
 <div class="document" id="tcs-xtce-in-rust-design">
 <h1 class="title">tcs-xtce in Rust: Design</h1>
 
-<p>Status: proposed, for review. Nothing here is implemented yet.</p>
+<p>Status: in progress. The steps marked done are implemented; the rest
+is as proposed and reviewed.</p>
 <div class="contents local topic" id="contents">
 <p class="topic-title"><a class="reference internal" href="#top">Contents</a></p>
 <ul class="simple">
@@ -502,10 +503,10 @@ headers.</li>
 <dd>The XML binding and <tt class="docutils literal">Document</tt>, as now.</dd>
 <dt><tt class="docutils literal"><span class="pre">tcs-xtce-model</span></tt></dt>
 <dd>New: the compiler's analysis, from the binding's tree to the
-resolved model, as <tt class="docutils literal">compile.py</tt> and <tt class="docutils literal">model.py</tt> do now.</dd>
+resolved model, as <tt class="docutils literal">compile.py</tt> and <tt class="docutils literal">model.py</tt> did.</dd>
 <dt><tt class="docutils literal"><span class="pre">tcs-xtce-compiler</span></tt></dt>
 <dd>New: the emitters, the size report and the <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> program,
-which reads XTCE and writes code, as <tt class="docutils literal">python <span class="pre">-m</span> tcs_xtce</tt> does now.</dd>
+which reads XTCE and writes code, as <tt class="docutils literal">python <span class="pre">-m</span> tcs_xtce</tt> did.</dd>
 <dt><tt class="docutils literal"><span class="pre">tcs-dynxtce</span></tt></dt>
 <dd>New: the run-time codec, on the model; see <a class="reference external" href="runtime-codec-design.html">the run-time codec
 design</a>.</dd>
@@ -519,6 +520,12 @@ design</a>.</dd>
 <p>Each depends only on those above it, except that the two C interfaces
 depend only on the crate each one wraps. <tt class="docutils literal"><span class="pre">tcs-xtce-model</span></tt> is the piece
 everything new rests on, and the one ported first.</p>
+<p>As built, the model is the crate <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt>
+(<tt class="docutils literal"><span class="pre">rust/tcsxtce-parse</span></tt>), which holds the reader, the analysis, the
+model's canonical text, the digest and the run-time codec; and the
+emitters, the size report and the <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> program are in the
+<tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> crate itself (<tt class="docutils literal">rust/src</tt>), with the formatters they lay
+out code with in <tt class="docutils literal"><span class="pre">tcs-xtce-format</span></tt>.</p>
 <p>The Python interfaces are built with PyO3, as extension modules
 compiled from Rust:</p>
 <dl class="docutils">
@@ -527,8 +534,10 @@ compiled from Rust:</p>
 implemented by the Rust runtime.</dd>
 <dt><tt class="docutils literal">tcs_xtce</tt> (Python)</dt>
 <dd>The XML binding's classes and <tt class="docutils literal">Document</tt>, implemented by the Rust
-binding; and the compiler, so that <tt class="docutils literal">python <span class="pre">-m</span> tcs_xtce</tt> and the
-<tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> command keep working; and the run-time codec.</dd>
+binding; and the run-time codec. The compiler was to be here too,
+so that <tt class="docutils literal">python <span class="pre">-m</span> tcs_xtce</tt> kept working; instead it was dropped
+with the Python compiler (step 9), and the parser is the Rust
+<tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> command alone.</dd>
 </dl>
 <p>PyO3 rather than <tt class="docutils literal">ctypes</tt>: generated Python calls the runtime once or
 more for every field of every packet, and a call through <tt class="docutils literal">ctypes</tt>
@@ -541,26 +550,33 @@ way, which supersedes the <tt class="docutils literal">ctypes</tt> interface its
 <h1><a class="toc-backref" href="#toc-entry-4">The order of work</a></h1>
 <p>Each step ends with the Python piece it replaces still in place, and
 the two compared. A Python piece is removed only at the end.</p>
-<ol class="arabic simple">
-<li><strong>The model.</strong> Port the analysis to <tt class="docutils literal"><span class="pre">tcs-xtce-model</span></tt>, stage by
-stage. The Python compiler gains <tt class="docutils literal"><span class="pre">--dump-model</span></tt>, which writes the
-resolved model in a canonical text form, and the Rust model writes
-the same form. The two must be identical for the demo mission, the
-examples and the schema-coverage samples; <tt class="docutils literal">make <span class="pre">model-check</span></tt>
-compares them, and <tt class="docutils literal">make <span class="pre">samples-check</span></tt> the public documents it
-downloads too. See <a class="reference internal" href="#porting-the-model">Porting the model</a> for the stages.</li>
-<li><strong>The emitters.</strong> Port the three emitters and the size report to
-<tt class="docutils literal"><span class="pre">tcs-xtce-compiler</span></tt>. Its output must be byte-identical to the
-Python compiler's for every mission the tests compile, in every
-language and with <tt class="docutils literal"><span class="pre">--dynamic-allocations</span></tt> both ways.</li>
-<li><strong>The run-time codec,</strong> on the model, tested against the generated
-codecs; see its design.</li>
-<li><strong>The binding generator.</strong> Port <tt class="docutils literal">binding/</tt> -- reading the XSD,
+<ol class="arabic">
+<li><p class="first"><strong>The model</strong> (done). Port the analysis to <tt class="docutils literal"><span class="pre">tcs-xtce-model</span></tt>,
+stage by stage. The Python compiler gains <tt class="docutils literal"><span class="pre">--dump-model</span></tt>, which
+writes the resolved model in a canonical text form, and the Rust
+model writes the same form. The two must be identical for the demo
+mission, the examples and the schema-coverage samples; <tt class="docutils literal">make
+<span class="pre">model-check</span></tt> compared them, and <tt class="docutils literal">make <span class="pre">samples-check</span></tt> the public
+documents it downloads too, until the Python compiler was removed
+(step 9). See <a class="reference internal" href="#porting-the-model">Porting the model</a> for the stages.</p>
+</li>
+<li><p class="first"><strong>The emitters</strong> (done). The three emitters and the size report
+are Rust, in the <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> crate, and with the model they are the
+parser, the <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> program. Its output was byte-identical to
+the Python compiler's for every mission the tests compile, in every
+language and with <tt class="docutils literal"><span class="pre">--dynamic-allocations</span></tt> both ways, before the
+Python compiler was removed (step 9).</p>
+</li>
+<li><p class="first"><strong>The run-time codec,</strong> on the model, tested against the generated
+codecs; see its design.</p>
+</li>
+<li><p class="first"><strong>The binding generator.</strong> Port <tt class="docutils literal">binding/</tt> -- reading the XSD,
 binding its types, emitting Rust, C++ and Python, the samples and
 the documentation -- to a Rust program. Its output must be
 byte-identical to today's, for the XSD versions the project builds;
-the C++ it emits changes only in step 8.</li>
-<li><strong>The Python runtime</strong> (done). The extension module
+the C++ it emits changes only in step 8.</p>
+</li>
+<li><p class="first"><strong>The Python runtime</strong> (done). The extension module
 <tt class="docutils literal">tcsxtce._native</tt>, from the crate <tt class="docutils literal"><span class="pre">tcsxtce-python</span></tt>, is the Rust
 runtime with the pure-Python <tt class="docutils literal">tcsxtce</tt>'s API, and <tt class="docutils literal">tcsxtce</tt>'s
 modules are thin layers over it; the digest stays Python's until it
@@ -572,8 +588,9 @@ resume where they were, transforms, synchronizers and alarm states
 whose functions and storage are the caller's, and the names of its
 encodings. Two things differ: a buffer's <tt class="docutils literal">view()</tt> is of a copy,
 since PyO3's stable ABI from Python 3.10 has no buffer protocol, and
-integer fields are of at most 8192 bits.</li>
-<li><strong>The Python XML binding.</strong> The extension module
+integer fields are of at most 8192 bits.</p>
+</li>
+<li><p class="first"><strong>The Python XML binding.</strong> The extension module
 <tt class="docutils literal">tcs_xtce._native</tt>, from the crate <tt class="docutils literal"><span class="pre">tcs-xtce-python</span></tt>, reads and
 writes XML through the Rust binding, and generated conversions turn
 what it reads into today's Python classes and back (see <a class="reference internal" href="#the-python-interfaces">The Python
@@ -581,20 +598,41 @@ interfaces</a>). Every Python test passed with it, and it and the
 Python reader and writer read the 90 documents here alike and wrote
 the same bytes. Then, ahead of step 9, the Python reader and writer
 were removed, so that Python's errors are Rust's: Python now reads
-and writes XTCE only through the Rust.</li>
-<li><strong>The C runtime.</strong> <tt class="docutils literal">tcsxtce</tt> builds without the standard library,
+and writes XTCE only through the Rust.</p>
+</li>
+<li><p class="first"><strong>The C runtime.</strong> <tt class="docutils literal">tcsxtce</tt> builds without the standard library,
 and <tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt> gives <tt class="docutils literal">libtcsxtce.a</tt> the functions the C headers
 declare. Every C and C++ test, every example and every
 cross-language check with generated C and C++ must pass unchanged,
-built against the library.</li>
-<li><strong>The C/C++ XML binding.</strong> <tt class="docutils literal"><span class="pre">tcs-xtce-c</span></tt> gives the functions of
+built against the library.</p>
+</li>
+<li><p class="first"><strong>The C/C++ XML binding.</strong> <tt class="docutils literal"><span class="pre">tcs-xtce-c</span></tt> gives the functions of
 <tt class="docutils literal"><span class="pre">tcs-xtce.h</span></tt>, and the C++ classes are rebuilt on them. The
-round-trip tests and <tt class="docutils literal">c_api_test</tt> must pass unchanged.</li>
-<li><strong>Retire the old code.</strong> Remove the Python compiler, emitters,
+round-trip tests and <tt class="docutils literal">c_api_test</tt> must pass unchanged.</p>
+</li>
+<li><p class="first"><strong>Retire the old code.</strong> Remove the Python compiler, emitters,
 binding generator, runtime and binding, the C definitions in the
 runtime's headers, the C++ in <tt class="docutils literal">cpp/src/</tt>, and the comparisons that
 tested the Rust against them. The tests that remain test the Rust
-and its interfaces.</li>
+and its interfaces.</p>
+<p>The Python compiler's part is done, ahead of step 8: every user,
+the Makefiles, the examples, the packages, the samples check and the
+editor, runs the Rust parser, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, and the editor calls its
+library in the same process. Removed with it were
+<tt class="docutils literal">python/tcs_xtce/compiler/</tt>, <tt class="docutils literal">python/tcs_xtce/__main__.py</tt>, the
+Python <tt class="docutils literal"><span class="pre">packaging/bin/tcs-xtce</span></tt> wrapper, <tt class="docutils literal">tests/parser_check.py</tt>,
+<tt class="docutils literal">tests/model_check.py</tt> and <tt class="docutils literal">tests/format_check.py</tt>, the make
+targets <tt class="docutils literal"><span class="pre">parser-check</span></tt>, <tt class="docutils literal"><span class="pre">parser-tools</span></tt>, <tt class="docutils literal"><span class="pre">model-check</span></tt>,
+<tt class="docutils literal"><span class="pre">model-dump</span></tt>, <tt class="docutils literal"><span class="pre">format-check</span></tt> and <tt class="docutils literal"><span class="pre">test-generator</span></tt>, and the Rust
+comparison tools <tt class="docutils literal">emit_raw</tt>, <tt class="docutils literal">format_check</tt> and <tt class="docutils literal">model_dump</tt>;
+the Python compiler's tests became Rust tests of the parser.
+<tt class="docutils literal">python3 <span class="pre">-m</span> tcs_xtce</tt> no longer runs anything, and the <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>
+Python distribution is the XML binding alone. The binding generator,
+<tt class="docutils literal">python/tcs_xtce/binding/</tt>, remains, since it still writes the C++
+binding until step 8 replaces it, and so does the Python XML binding
+package, <tt class="docutils literal">python/tcs_xtce</tt>, with <tt class="docutils literal">tests/binding_check.py</tt>: both
+are for later parts of this step.</p>
+</li>
 </ol>
 <p>Steps 1 and 3 are what expectb needs, so step 3 comes before step 2:
 the run-time codec needs only the model, and the emitters follow it.
@@ -697,8 +735,9 @@ so that one wheel for each platform serves every Python from 3.10 on.
 <h1><a class="toc-backref" href="#toc-entry-7">Packaging</a></h1>
 <ul class="simple">
 <li><strong>The ``tcs-xtce`` command</strong> is a Rust program, which the .deb and the
-RPM install. The Python packages are libraries and install no
-commands: the compiler runs as <tt class="docutils literal">python3 <span class="pre">-m</span> tcs_xtce</tt>, as now.</li>
+RPM install, as does <tt class="docutils literal">cargo install <span class="pre">tcs-xtce</span></tt>. The Python packages
+are libraries and install no commands, and none of them is the
+parser: <tt class="docutils literal">python3 <span class="pre">-m</span> tcs_xtce</tt> no longer runs it (done).</li>
 <li><strong>``make install-tools``</strong> gains maturin and cbindgen, and loses
 nothing it needs for building C, C++ and Rust. The README's list of
 tools changes with it.</li>
@@ -872,6 +911,8 @@ links <tt class="docutils literal">libtcsxtce.a</tt>, built from the Rust withou
 <li>Rust's error messages are the standard in every language. The Python
 XML binding's reader and writer are removed ahead of step 9, so that
 Python's are Rust's; the C and C++ ones become Rust's in step 8.</li>
+<li>The Python compiler is removed ahead of step 8, as soon as the Rust
+parser matched it, so that every user runs the one parser.</li>
 <li>Step 9 follows step 8 directly: the old code is removed once the Rust
 passes every test, without waiting for a version of the Rust pieces
 to have been in use.</li>

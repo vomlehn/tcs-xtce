@@ -1,5 +1,5 @@
-# tcs-xtce: an XTCE compiler, editor and packet runtime
-Software tools for XTCE (XML Telemetric and Command Exchange): a compiler
+# tcs-xtce: an XTCE parser, editor and packet runtime
+Software tools for XTCE (XML Telemetric and Command Exchange): a parser
 that turns a mission's XTCE definitions of commands and telemetry into the
 data structures and code that pack and unpack them, in C/C++, Rust and
 Python; an XTCE editor; and tcsxtce, the operational runtime the generated
@@ -44,7 +44,7 @@ each language: the `tcsxtce` crate, the `tcsxtce` Python package, and for
 C and C++ `libtcsxtce`, built from the crate by `rust/tcsxtce-c`, with its
 header `tcsxtce.h`, and the header-only `tcsxtce-digest.h`. It is
 operational code, run aboard and in the operations center, and is all of
-tcs-xtce that is, with tcsccsds; the rest -- the XML binding, the compiler
+tcs-xtce that is, with tcsccsds; the rest -- the XML binding, the parser
 and the editor -- is software tools, which make what operational code is
 built from. `categories.toml` puts each directory in its category, as
 "Code categories" in
@@ -75,9 +75,9 @@ The plan, shared with [tcspecial](https://github.com/vomlehn/tcspecial) and
 | Directory     | Contents |
 |---------------|----------|
 | `references/` | Downloaded XTCE documents: `SpaceSystem.xsd`, `XTCE.pdf`, `VERSION`, plus `xml.xsd` and `catalog.xml` for offline validation |
-| `rust/`       | `tcs-xtce` Rust crate, and in `rust/tcsxtce/` the `tcsxtce` crate, the packet runtime that generated Rust uses |
+| `rust/`       | `tcs-xtce` Rust crate, with the `tcs-xtce` command, the parser that compiles a mission's XTCE into packet codecs (`rust/src`, on the reader and model in `rust/tcsxtce-parse`), and `xtce-digest` (an MD5 digest of what an XTCE document means, to spot changes); and in `rust/tcsxtce/` the `tcsxtce` crate, the packet runtime that generated Rust uses |
 | `cpp/`        | C++20 library (`libtcs-xtce.a`, `libtcs-xtce.so`) with a C API (`tcs-xtce.h`), and the header of the C/C++ packet runtime (`tcsxtce.h`), which `libtcsxtce` defines |
-| `python/`     | Two Python distributions (3.10+; `tcsxtce` is the Rust packet runtime through its extension module `tcsxtce._native`, from `rust/tcsxtce-python`, and `tcs-xtce` reads and writes XML through the Rust crate with its extension module `tcs_xtce._native`, from `rust/tcs-xtce-python`), each with a `README-pypi.md` for its PyPI page: `tcsxtce`, the packet runtime that generated Python uses (`python/pyproject.toml`), and `tcs-xtce` (the root `pyproject.toml`), whose `tcs_xtce` package is the XML binding, `tcs_xtce.binding` (generates the XML binding from the XSD), `tcs-xtce` (compiles a mission's XTCE into packet codecs; compiler in `tcs_xtce.compiler`) and `xtce-digest` (an MD5 digest of what an XTCE document means, to spot changes) |
+| `python/`     | Two Python distributions (3.10+; `tcsxtce` is the Rust packet runtime through its extension module `tcsxtce._native`, from `rust/tcsxtce-python`, and `tcs-xtce` reads and writes XML through the Rust crate with its extension module `tcs_xtce._native`, from `rust/tcs-xtce-python`), each with a `README-pypi.md` for its PyPI page: `tcsxtce`, the packet runtime that generated Python uses (`python/pyproject.toml`), and `tcs-xtce` (the root `pyproject.toml`), whose `tcs_xtce` package is the XML binding, with `tcs_xtce.binding` (generates the XML binding from the XSD) |
 | `tests/`      | The demo mission, packet vectors and the cross-language checks; `make` generates the schema-coverage samples into `tests/samples/` |
 | `editor/`     | `tcs-xtcee`, a graphical XTCE editor that keeps a document valid for its XTCE version (1.1, 1.2 or 1.3), its comments and layout as written, and converts between versions |
 | `docs/`       | The manuals, `manual.rst`, `tcs-xtce.rst` and `tcs-xtcee.rst`, and the designs, `design.rst`, `tcs-xtce-design.rst` and `tcs-xtcee-design.rst` |
@@ -264,18 +264,19 @@ finding that is not overridden; each override says why it is intended, in
 `packaging/rpm/rpmlint.toml`.
 
 **Python.** Three distributions, all libraries, which install no
-commands: `tcs-xtce`, the XML binding and the compiler, run as `python3
--m tcs_xtce`; `tcsxtce`, the packet runtime it depends on; and
-`tcsccsds`.
+commands: `tcs-xtce`, the XML binding; `tcsxtce`, the packet runtime it
+depends on; and `tcsccsds`. The parser is not among them: the `tcs-xtce`
+command is Rust, from the packages above or the crate.
 `make python-dist` builds each as a wheel and an sdist in `dist/`, checks
 them with twine and tries them, and `make python-versions` tries them on
 each Python from 3.10 to 3.14, in containers. `pip install
---find-links dist dist/tcs_xtce-*.whl` installs the compiler and the
+--find-links dist dist/tcs_xtce-*.whl` installs the XML binding and the
 runtime; `pip install ./python` and `pip install .`, in that order,
 install them from the repository. None is on PyPI yet.
 
 **Rust.** `cargo add tcs-xtce` (and `cargo add tcsccsds`); the crates
-come from crates.io and nothing here installs them.
+come from crates.io and nothing here installs them. `cargo install
+tcs-xtce` installs the `tcs-xtce` and `xtce-digest` commands.
 
 **C and C++.** With `/opt/tcs/lib/pkgconfig` on `PKG_CONFIG_PATH`:
 
@@ -397,21 +398,16 @@ with doc.serialize() as view:             # memoryview of the managed buffer
 ## Packet codecs
 
 ```sh
-cd python
-python3 -m tcs_xtce mission.xtce mission.rs --lang rust
-python3 -m tcs_xtce mission.xtce mission.h  --lang c        # or --lang c++: same file
-python3 -m tcs_xtce mission.xtce mission.py --lang python
+tcs-xtce mission.xtce mission.rs --lang rust
+tcs-xtce mission.xtce mission.h  --lang c        # or --lang c++: same file
+tcs-xtce mission.xtce mission.py --lang python
 ```
 
-Or install the Python distributions, compiler and runtime (see
-[Installing](#installing)), and run the compiler as a module from
-anywhere. They are not on PyPI yet:
-
-```sh
-make python-dist
-pip install --find-links dist dist/tcs_xtce-*.whl
-python3 -m tcs_xtce mission.xtce mission.rs --lang rust
-```
+`tcs-xtce`, the parser, is a Rust program: the packages install it (see
+[Installing](#installing)), as does `cargo install tcs-xtce`, and in a
+checkout `make` builds it as `rust/target/release/tcs-xtce`, as does
+`cargo build --release --bin tcs-xtce` in `rust/`. Running the generated Python
+needs the `tcsxtce` runtime, from the packages or `make python-dist`.
 
 `--lang c` and `--lang c++` write the same header, which compiles both as C11
 and as C++. It includes only `tcsxtce.h`, whose functions `libtcsxtce`

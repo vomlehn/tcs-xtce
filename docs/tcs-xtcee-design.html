@@ -469,7 +469,7 @@ then undoes the cut and makes the move in its place, so that the
 history holds one step, named &quot;move ... before, after or into ...&quot;.
 Otherwise a paste is a copy.</p>
 <p>A move keeps references whole.  Every reference that resolved before
-the move is resolved again, by the compiler's rule, in the documents
+the move is resolved again, by the parser's rule, in the documents
 as the move leaves them, with what moved followed to its new place;
 one that would name something else, or nothing, is written again in
 the same change, as Rename everywhere writes references: by the
@@ -498,10 +498,10 @@ definition outside the copy names the original.  Text that did not
 come from this editor has no notes, and is pasted as it is.</p>
 </dd>
 <dt><tt class="docutils literal">refs</tt></dt>
-<dd>The references between definitions, resolved by the compiler's rule
-(<tt class="docutils literal">resolve</tt> in <tt class="docutils literal">compile.py</tt>), so the editor and the compiler agree
-about what a mission means; its tests hold it to the shipped missions,
-which the compiler builds.</dd>
+<dd>The references between definitions, resolved by the parser's rule
+(<tt class="docutils literal">candidates</tt> in <tt class="docutils literal"><span class="pre">tcsxtce_parse::compile</span></tt>), so the editor and the
+parser agree about what a mission means; its tests hold it to the
+shipped missions, which the parser builds.</dd>
 <dt><tt class="docutils literal">convert</tt></dt>
 <dd>A version at a time.  The rules were made by comparing the three
 schemas element by element and attribute by attribute -- 1,330
@@ -515,16 +515,19 @@ reported as lost; an element the older version requires and that may
 be empty is put in; a value neither document holds is asked for.  The
 rest is refused, saying why.</dd>
 <dt><tt class="docutils literal">codec</tt> and <tt class="docutils literal">tools</tt></dt>
-<dd>The packet layout, encoding and decoding, and the compiler's check
-are the compiler's: the editor runs it, from Python, rather than
-working out a field's size again, which would be a second statement of
-the same rules.  The digest is the <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> crate's.</dd>
+<dd>The packet layout, encoding and decoding, and the parser's check
+are the parser's: the editor runs its command line,
+<tt class="docutils literal"><span class="pre">tcs_xtce::cli::run</span></tt>, in its own process, rather than working out a
+field's size again, which would be a second statement of the same
+rules; encoding and decoding then run the Python codecs it writes,
+with <tt class="docutils literal">python3</tt> and the <tt class="docutils literal">tcsxtce</tt> package.  The digest is the
+<tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> crate's.</dd>
 <dt><tt class="docutils literal">make</tt></dt>
 <dd>New elements made complete, and random valid documents of any version
 for the tests, from the content automata.</dd>
 </dl>
 <p>A document opened in an older version is converted to 1.3 only in memory
-when the compiler is asked about it.  The editor never changes a
+when the parser is asked about it.  The editor never changes a
 document's version except when asked to convert it.</p>
 </div>
 <div class="section" id="the-windows">

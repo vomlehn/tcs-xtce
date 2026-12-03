@@ -2,7 +2,8 @@
 tcs-xtce in Rust: Design
 =========================
 
-Status: proposed, for review. Nothing here is implemented yet.
+Status: in progress. The steps marked done are implemented; the rest
+is as proposed and reviewed.
 
 .. contents:: Contents
    :depth: 2
@@ -86,10 +87,10 @@ The Rust workspace in ``rust/`` grows from two crates to seven:
     The XML binding and ``Document``, as now.
 ``tcs-xtce-model``
     New: the compiler's analysis, from the binding's tree to the
-    resolved model, as ``compile.py`` and ``model.py`` do now.
+    resolved model, as ``compile.py`` and ``model.py`` did.
 ``tcs-xtce-compiler``
     New: the emitters, the size report and the ``tcs-xtce`` program,
-    which reads XTCE and writes code, as ``python -m tcs_xtce`` does now.
+    which reads XTCE and writes code, as ``python -m tcs_xtce`` did.
 ``tcs-dynxtce``
     New: the run-time codec, on the model; see `the run-time codec
     design <runtime-codec-design.html>`__.
@@ -104,6 +105,13 @@ Each depends only on those above it, except that the two C interfaces
 depend only on the crate each one wraps. ``tcs-xtce-model`` is the piece
 everything new rests on, and the one ported first.
 
+As built, the model is the crate ``tcsxtce-parse``
+(``rust/tcsxtce-parse``), which holds the reader, the analysis, the
+model's canonical text, the digest and the run-time codec; and the
+emitters, the size report and the ``tcs-xtce`` program are in the
+``tcs-xtce`` crate itself (``rust/src``), with the formatters they lay
+out code with in ``tcs-xtce-format``.
+
 The Python interfaces are built with PyO3, as extension modules
 compiled from Rust:
 
@@ -112,8 +120,10 @@ compiled from Rust:
     implemented by the Rust runtime.
 ``tcs_xtce`` (Python)
     The XML binding's classes and ``Document``, implemented by the Rust
-    binding; and the compiler, so that ``python -m tcs_xtce`` and the
-    ``tcs-xtce`` command keep working; and the run-time codec.
+    binding; and the run-time codec. The compiler was to be here too,
+    so that ``python -m tcs_xtce`` kept working; instead it was dropped
+    with the Python compiler (step 9), and the parser is the Rust
+    ``tcs-xtce`` command alone.
 
 PyO3 rather than ``ctypes``: generated Python calls the runtime once or
 more for every field of every packet, and a call through ``ctypes``
@@ -128,17 +138,20 @@ The order of work
 Each step ends with the Python piece it replaces still in place, and
 the two compared. A Python piece is removed only at the end.
 
-1. **The model.** Port the analysis to ``tcs-xtce-model``, stage by
-   stage. The Python compiler gains ``--dump-model``, which writes the
-   resolved model in a canonical text form, and the Rust model writes
-   the same form. The two must be identical for the demo mission, the
-   examples and the schema-coverage samples; ``make model-check``
-   compares them, and ``make samples-check`` the public documents it
-   downloads too. See `Porting the model`_ for the stages.
-2. **The emitters.** Port the three emitters and the size report to
-   ``tcs-xtce-compiler``. Its output must be byte-identical to the
-   Python compiler's for every mission the tests compile, in every
-   language and with ``--dynamic-allocations`` both ways.
+1. **The model** (done). Port the analysis to ``tcs-xtce-model``,
+   stage by stage. The Python compiler gains ``--dump-model``, which
+   writes the resolved model in a canonical text form, and the Rust
+   model writes the same form. The two must be identical for the demo
+   mission, the examples and the schema-coverage samples; ``make
+   model-check`` compared them, and ``make samples-check`` the public
+   documents it downloads too, until the Python compiler was removed
+   (step 9). See `Porting the model`_ for the stages.
+2. **The emitters** (done). The three emitters and the size report
+   are Rust, in the ``tcs-xtce`` crate, and with the model they are the
+   parser, the ``tcs-xtce`` program. Its output was byte-identical to
+   the Python compiler's for every mission the tests compile, in every
+   language and with ``--dynamic-allocations`` both ways, before the
+   Python compiler was removed (step 9).
 3. **The run-time codec,** on the model, tested against the generated
    codecs; see its design.
 4. **The binding generator.** Port ``binding/`` -- reading the XSD,
@@ -181,6 +194,24 @@ the two compared. A Python piece is removed only at the end.
    runtime's headers, the C++ in ``cpp/src/``, and the comparisons that
    tested the Rust against them. The tests that remain test the Rust
    and its interfaces.
+
+   The Python compiler's part is done, ahead of step 8: every user,
+   the Makefiles, the examples, the packages, the samples check and the
+   editor, runs the Rust parser, ``tcs-xtce``, and the editor calls its
+   library in the same process. Removed with it were
+   ``python/tcs_xtce/compiler/``, ``python/tcs_xtce/__main__.py``, the
+   Python ``packaging/bin/tcs-xtce`` wrapper, ``tests/parser_check.py``,
+   ``tests/model_check.py`` and ``tests/format_check.py``, the make
+   targets ``parser-check``, ``parser-tools``, ``model-check``,
+   ``model-dump``, ``format-check`` and ``test-generator``, and the Rust
+   comparison tools ``emit_raw``, ``format_check`` and ``model_dump``;
+   the Python compiler's tests became Rust tests of the parser.
+   ``python3 -m tcs_xtce`` no longer runs anything, and the ``tcs-xtce``
+   Python distribution is the XML binding alone. The binding generator,
+   ``python/tcs_xtce/binding/``, remains, since it still writes the C++
+   binding until step 8 replaces it, and so does the Python XML binding
+   package, ``python/tcs_xtce``, with ``tests/binding_check.py``: both
+   are for later parts of this step.
 
 Steps 1 and 3 are what expectb needs, so step 3 comes before step 2:
 the run-time codec needs only the model, and the emitters follow it.
@@ -285,8 +316,9 @@ Packaging
 =========
 
 - **The ``tcs-xtce`` command** is a Rust program, which the .deb and the
-  RPM install. The Python packages are libraries and install no
-  commands: the compiler runs as ``python3 -m tcs_xtce``, as now.
+  RPM install, as does ``cargo install tcs-xtce``. The Python packages
+  are libraries and install no commands, and none of them is the
+  parser: ``python3 -m tcs_xtce`` no longer runs it (done).
 - **``make install-tools``** gains maturin and cbindgen, and loses
   nothing it needs for building C, C++ and Rust. The README's list of
   tools changes with it.
@@ -426,6 +458,8 @@ Settled in review
 - Rust's error messages are the standard in every language. The Python
   XML binding's reader and writer are removed ahead of step 9, so that
   Python's are Rust's; the C and C++ ones become Rust's in step 8.
+- The Python compiler is removed ahead of step 8, as soon as the Rust
+  parser matched it, so that every user runs the one parser.
 
 - Step 9 follows step 8 directly: the old code is removed once the Rust
   passes every test, without waiting for a version of the Rust pieces

@@ -486,17 +486,23 @@ runtime computes it the same way:</p>
 </div>
 <div class="section" id="generating-the-code">
 <h1>Generating the code</h1>
-<p><tt class="docutils literal">make generate</tt> runs the generator once per language:</p>
+<p><tt class="docutils literal">make generate</tt> runs the parser, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, once per language, from
+the top of the repository, after building <tt class="docutils literal"><span class="pre">rust/target/release/tcs-xtce</span></tt>
+with cargo if it is out of date:</p>
 <pre class="code sh literal-block">
-<span class="name builtin">cd</span><span class="whitespace"> </span>../../python<span class="whitespace">
-</span>python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce<span class="whitespace"> </span>../examples/to-from/to_from.xtce<span class="whitespace"> </span><span class="literal string escape">\
-</span><span class="whitespace">    </span>../examples/to-from/rust/src/to_from.rs<span class="whitespace"> </span>--lang<span class="whitespace"> </span>rust<span class="whitespace">
-</span>python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce<span class="whitespace"> </span>../examples/to-from/to_from.xtce<span class="whitespace"> </span><span class="literal string escape">\
-</span><span class="whitespace">    </span>../examples/to-from/c/to_from.h<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c<span class="whitespace">
-</span>python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce<span class="whitespace"> </span>../examples/to-from/to_from.xtce<span class="whitespace"> </span><span class="literal string escape">\
-</span><span class="whitespace">    </span>../examples/to-from/cxx/to_from.h<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c++<span class="whitespace">
-</span>python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce<span class="whitespace"> </span>../examples/to-from/to_from.xtce<span class="whitespace"> </span><span class="literal string escape">\
-</span><span class="whitespace">    </span>../examples/to-from/python/to_from.py<span class="whitespace"> </span>--lang<span class="whitespace"> </span>python
+<span class="name builtin">cd</span><span class="whitespace"> </span>../..<span class="whitespace">
+</span>rust/target/release/tcs-xtce<span class="whitespace"> </span>examples/to-from/to_from.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>--source-name<span class="whitespace"> </span>examples/to-from/to_from.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>examples/to-from/rust/src/to_from.rs<span class="whitespace"> </span>--lang<span class="whitespace"> </span>rust<span class="whitespace">
+</span>rust/target/release/tcs-xtce<span class="whitespace"> </span>examples/to-from/to_from.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>--source-name<span class="whitespace"> </span>examples/to-from/to_from.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>examples/to-from/c/to_from.h<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c<span class="whitespace">
+</span>rust/target/release/tcs-xtce<span class="whitespace"> </span>examples/to-from/to_from.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>--source-name<span class="whitespace"> </span>examples/to-from/to_from.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>examples/to-from/cxx/to_from.h<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c++<span class="whitespace">
+</span>rust/target/release/tcs-xtce<span class="whitespace"> </span>examples/to-from/to_from.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>--source-name<span class="whitespace"> </span>examples/to-from/to_from.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>examples/to-from/python/to_from.py<span class="whitespace"> </span>--lang<span class="whitespace"> </span>python
 </pre>
 <p>The generated files aren't kept in git; <tt class="docutils literal">make</tt> runs <tt class="docutils literal">make generate</tt>
 first. <tt class="docutils literal"><span class="pre">--lang</span> c++</tt> writes the same header as <tt class="docutils literal"><span class="pre">--lang</span> c</tt>. The example
@@ -616,7 +622,7 @@ the output, as above.</dd>
 them, so that <tt class="docutils literal"><span class="pre">./to-from</span></tt> can.</dd>
 <dt><tt class="docutils literal">make generate</tt></dt>
 <dd>Run <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> on <tt class="docutils literal">to_from.xtce</tt> for every language, if the XTCE
-file or the generator changed since the code was last generated.</dd>
+file or the parser changed since the code was last generated.</dd>
 <dt><tt class="docutils literal">make rust</tt></dt>
 <dd>Check the Rust program's formatting with <tt class="docutils literal">cargo fmt <span class="pre">--check</span></tt> and build
 <tt class="docutils literal"><span class="pre">rust/target/release/to-from</span></tt>.</dd>

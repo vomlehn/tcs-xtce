@@ -485,13 +485,14 @@ subservice, which the restriction criteria fix.</p>
 </div>
 <div class="section" id="generating-the-code">
 <h1>Generating the code</h1>
-<p><tt class="docutils literal">make generate</tt> runs the generator once per language, on the three
-documents together:</p>
+<p><tt class="docutils literal">make generate</tt> runs the parser, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, once per language, on
+the three documents together, from the top of the repository, after
+building <tt class="docutils literal"><span class="pre">rust/target/release/tcs-xtce</span></tt> with cargo if it is out of date:</p>
 <pre class="code sh literal-block">
-<span class="name builtin">cd</span><span class="whitespace"> </span>../../python<span class="whitespace">
-</span>python3<span class="whitespace"> </span>-m<span class="whitespace"> </span>tcs_xtce<span class="whitespace"> </span>../examples/split-mission/dt.xtce<span class="whitespace"> </span><span class="literal string escape">\
-</span><span class="whitespace">    </span>../examples/split-mission/pus.xtce<span class="whitespace"> </span>../examples/split-mission/rover.xtce<span class="whitespace"> </span><span class="literal string escape">\
-</span><span class="whitespace">    </span>../examples/split-mission/rust/src/rover.rs<span class="whitespace"> </span>--lang<span class="whitespace"> </span>rust
+<span class="name builtin">cd</span><span class="whitespace"> </span>../..<span class="whitespace">
+</span>rust/target/release/tcs-xtce<span class="whitespace"> </span>examples/split-mission/dt.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>examples/split-mission/pus.xtce<span class="whitespace"> </span>examples/split-mission/rover.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>examples/split-mission/rust/src/rover.rs<span class="whitespace"> </span>--lang<span class="whitespace"> </span>rust
 </pre>
 <p>and the same with <tt class="docutils literal">c/rover.h <span class="pre">--lang</span> c</tt>, <tt class="docutils literal">cxx/rover.h <span class="pre">--lang</span> c++</tt> and
 <tt class="docutils literal">python/rover.py <span class="pre">--lang</span> python</tt>. List the documents that others build on
@@ -626,7 +627,7 @@ cc<span class="whitespace">  </span>-std<span class="operator">=</span>c11<span 
 the output, as above.</dd>
 <dt><tt class="docutils literal">make generate</tt></dt>
 <dd>Run <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> on the three documents for every language, if a
-document or the generator changed since the code was last generated.</dd>
+document or the parser changed since the code was last generated.</dd>
 <dt><tt class="docutils literal">make rust</tt></dt>
 <dd>Check the Rust program's formatting with <tt class="docutils literal">cargo fmt <span class="pre">--check</span></tt> and build
 <tt class="docutils literal"><span class="pre">rust/target/release/split-mission</span></tt>.</dd>

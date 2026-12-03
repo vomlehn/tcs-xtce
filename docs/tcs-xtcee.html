@@ -424,10 +424,12 @@ make<span class="whitespace"> </span>editor<span class="whitespace">            
 </pre>
 <p>The tcs-xtce package installs it as <tt class="docutils literal"><span class="pre">/opt/tcs/bin/tcs-xtcee</span></tt>,
 already built, with the Python package it uses installed beside it.</p>
-<p>The packet layout, the encode and decode window and the compiler's
-check use the Python package, as <a class="reference external" href="tcs-xtce.html#running-the-compiler">Running the compiler</a> describes: from a checkout, run
-<tt class="docutils literal">make generate</tt> first, or set <tt class="docutils literal">TCS_XTCE_PYTHONPATH</tt> to the directory
-that holds <tt class="docutils literal">tcs_xtce</tt>.</p>
+<p>The packet layout and the parser's check run the parser, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>
+(<a class="reference external" href="tcs-xtce.html#running-the-parser">Running the parser</a>), inside the
+editor. The encode and decode window runs the Python codecs the parser
+generates with <tt class="docutils literal">python3</tt> and the <tt class="docutils literal">tcsxtce</tt> Python package, the packet
+runtime: from a checkout, run <tt class="docutils literal">make python</tt> first, or set
+<tt class="docutils literal">TCS_XTCE_PYTHONPATH</tt> to the directory that holds <tt class="docutils literal">tcsxtce</tt>.</p>
 </div>
 <div class="section" id="omg-s-files">
 <h1><a class="toc-backref" href="#toc-entry-3">OMG's files</a></h1>
@@ -938,11 +940,11 @@ is checked against its new version's schema before it is taken.</p>
 <dl class="docutils">
 <dt>Tools &gt; Packet layout</dt>
 <dd>Draws each packet's fields to scale, each with its name and size
-written in it, as the tcs-xtce compiler lays the packet out, and shows
-the compiler's size report (<a class="reference external" href="tcs-xtce.html#size-report">Size report</a>).</dd>
+written in it, as the tcs-xtce parser lays the packet out, and shows
+the parser's size report (<a class="reference external" href="tcs-xtce.html#size-report">Size report</a>).</dd>
 <dt>Tools &gt; Encode and decode</dt>
 <dd>Encodes values given as JSON into a packet's bytes, and decodes bytes
-given in hexadecimal, with the Python codecs the compiler generates
+given in hexadecimal, with the Python codecs the parser generates
 for the mission, so what it shows is what the generated code does.</dd>
 <dt>Tools &gt; Compare with a file</dt>
 <dd>Lists how another file differs from the document in what it means:
@@ -956,7 +958,7 @@ element where the PDF viewer can (Evince can), asking first to
 download it the first time (<a class="reference internal" href="#omg-s-files">OMG's files</a>).</dd>
 </dl>
 <p>A mission in XTCE 1.1 or 1.2 is converted to 1.3 in memory for the
-compiler's tools, which read 1.3; its files are not changed.</p>
+parser's tools, which read 1.3; its files are not changed.</p>
 </div>
 <div class="section" id="from-the-command-line">
 <h1><a class="toc-backref" href="#toc-entry-18">From the command line</a></h1>

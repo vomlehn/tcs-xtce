@@ -114,7 +114,7 @@ the TCS ground programs' are.  Its parts, each a module of the
    Otherwise a paste is a copy.
 
    A move keeps references whole.  Every reference that resolved before
-   the move is resolved again, by the compiler's rule, in the documents
+   the move is resolved again, by the parser's rule, in the documents
    as the move leaves them, with what moved followed to its new place;
    one that would name something else, or nothing, is written again in
    the same change, as Rename everywhere writes references: by the
@@ -144,10 +144,10 @@ the TCS ground programs' are.  Its parts, each a module of the
    come from this editor has no notes, and is pasted as it is.
 
 ``refs``
-   The references between definitions, resolved by the compiler's rule
-   (``resolve`` in ``compile.py``), so the editor and the compiler agree
-   about what a mission means; its tests hold it to the shipped missions,
-   which the compiler builds.
+   The references between definitions, resolved by the parser's rule
+   (``candidates`` in ``tcsxtce_parse::compile``), so the editor and the
+   parser agree about what a mission means; its tests hold it to the
+   shipped missions, which the parser builds.
 
 ``convert``
    A version at a time.  The rules were made by comparing the three
@@ -163,17 +163,20 @@ the TCS ground programs' are.  Its parts, each a module of the
    rest is refused, saying why.
 
 ``codec`` and ``tools``
-   The packet layout, encoding and decoding, and the compiler's check
-   are the compiler's: the editor runs it, from Python, rather than
-   working out a field's size again, which would be a second statement of
-   the same rules.  The digest is the ``tcs-xtce`` crate's.
+   The packet layout, encoding and decoding, and the parser's check
+   are the parser's: the editor runs its command line,
+   ``tcs_xtce::cli::run``, in its own process, rather than working out a
+   field's size again, which would be a second statement of the same
+   rules; encoding and decoding then run the Python codecs it writes,
+   with ``python3`` and the ``tcsxtce`` package.  The digest is the
+   ``tcs-xtce`` crate's.
 
 ``make``
    New elements made complete, and random valid documents of any version
    for the tests, from the content automata.
 
 A document opened in an older version is converted to 1.3 only in memory
-when the compiler is asked about it.  The editor never changes a
+when the parser is asked about it.  The editor never changes a
 document's version except when asked to convert it.
 
 The windows
