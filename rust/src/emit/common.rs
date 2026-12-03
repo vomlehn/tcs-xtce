@@ -912,9 +912,15 @@ pub fn wrap_words(
     first: &str,
     rest: &str,
 ) -> Vec<String> {
-    // TCS-XTCE-FORMAT: textwrap::wrap must keep long words and hyphenated
-    // words whole here (break_long_words=False, break_on_hyphens=False).
-    tcs_xtce_format::textwrap::wrap(text, width, first, rest)
+    // Long words and hyphenated words are kept whole, as the Python's
+    // break_long_words=False, break_on_hyphens=False do.
+    let opts = tcs_xtce_format::textwrap::Options {
+        initial_indent: first,
+        subsequent_indent: rest,
+        break_long_words: false,
+        break_on_hyphens: false,
+    };
+    tcs_xtce_format::textwrap::wrap_with(text, width, &opts)
 }
 
 /// Writes the notice at the top of every generated file.
