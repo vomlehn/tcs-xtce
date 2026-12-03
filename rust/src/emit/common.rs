@@ -1,1 +1,1229 @@
-//! Ported from `python/tcs_xtce/compiler/common.py`.
+//! Helpers shared by the generators: ported from
+//! `python/tcs_xtce/compiler/common.py`, giving the same text.
+//!
+//! What `tcsxtce-parse` has already, the hooks that criteria, checks and
+//! entries call and the sizes of strings on the wire, is re-exported from
+//! it rather than written again.
+
+use std::sync::Arc;
+
+use num_bigint::BigInt;
+use tcsxtce_parse::dump::{self, Shared};
+use tcsxtce_parse::model::{
+    CalCase, Calibrator, DynSize, Encoding, Expr, FloatEnc, IntEnc, Item,
+    Local, Mission, Node, Order, Records, Stream, VType,
+};
+use tcsxtce_parse::names::snake;
+use tcsxtce_parse::pyfmt;
+
+pub use tcsxtce_parse::compile::mission::{
+    checks_hooks, items_hooks, term_hooks, terms_hooks,
+};
+pub use tcsxtce_parse::text::{
+    code_unit, encode_text, find_unit, whole_field, wire_cap,
+};
+
+/// The tcs-xtce repository, which every generated file names.
+pub const REPOSITORY: &str = "https://github.com/vomlehn/tcs-xtce";
+/// The packet runtime's crate, which every generated file names.
+pub const RUNTIME_CRATE: &str = "https://crates.io/crates/tcsxtce";
+
+/// The widest line of generated code.
+pub const WIDTH: usize = 80;
+
+/// A language the generators write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lang {
+    /// Rust.
+    Rust,
+    /// C and C++, which share one header.
+    C,
+    /// Python.
+    Python,
+}
+
+/// Names the runtimes' integer encoding of an XTCE integer encoding: BCD
+/// values are decoded to unsigned ones.
+///
+/// # Arguments
+///
+/// * `encoding` - The XTCE encoding, such as `twosComplement`.
+///
+/// # Returns
+///
+/// The runtimes' name, such as `TwosComplement`.
+///
+/// # Panics
+///
+/// For an encoding XTCE doesn't have, which the parser never gives.
+pub fn encoding_name(encoding: &str) -> &'static str {
+    match encoding {
+        "unsigned" | "BCD" | "packedBCD" => "Unsigned",
+        "twosComplement" => "TwosComplement",
+        "signMagnitude" => "SignMagnitude",
+        "onesComplement" => "OnesComplement",
+        e => panic!("unknown integer encoding {e}"),
+    }
+}
+
+/// Writes a float literal valid in Rust, C++ and Python.
+///
+/// # Arguments
+///
+/// * `x` - The value, which must be finite.
+///
+/// # Returns
+///
+/// The literal, with a decimal point or exponent so that it is a float in
+/// every language.
+///
+/// # Panics
+///
+/// If `x` is infinite or NaN, which the parser never gives a generator.
+pub fn flt(x: f64) -> String {
+    if !x.is_finite() {
+        panic!("non-finite constant {}", dump::float(x));
+    }
+    dump::float(x)
+}
+
+/// Names the runtimes' integer encoding of a type's integer encoding.
+///
+/// # Arguments
+///
+/// * `vt` - The type, whose encoding is an IntEnc.
+///
+/// # Returns
+///
+/// The runtimes' name of its encoding.
+///
+/// # Panics
+///
+/// If the type's encoding isn't an integer's.
+pub fn int_enc(vt: &VType) -> &'static str {
+    match &vt.enc {
+        Encoding::Int(e) => encoding_name(&e.encoding),
+        _ => panic!("int_enc of a type that is not encoded as an integer"),
+    }
+}
+
+/// Says whether a type's integer or float encoding is little endian in
+/// whole bytes.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it is; false for any other encoding.
+pub fn le(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::Int(e) => e.little_endian(),
+        Encoding::Float(e) => e.little_endian(),
+        _ => false,
+    }
+}
+
+/// An integer or float encoding, whose raw bits the runtimes read and
+/// write alike.
+pub trait RawEnc {
+    /// Gives its size in bits.
+    ///
+    /// # Returns
+    ///
+    /// The bits.
+    fn bits(&self) -> i64;
+
+    /// Gives its byte order.
+    ///
+    /// # Returns
+    ///
+    /// The order.
+    fn order(&self) -> &Order;
+
+    /// Says whether its least significant bit is first.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    fn lsb(&self) -> bool;
+
+    /// Says whether it is little endian in whole bytes.
+    ///
+    /// # Returns
+    ///
+    /// Whether its order is `le`.
+    fn little_endian(&self) -> bool {
+        *self.order() == Order::Le
+    }
+}
+
+impl RawEnc for IntEnc {
+    fn bits(&self) -> i64 {
+        self.bits
+    }
+
+    fn order(&self) -> &Order {
+        &self.order
+    }
+
+    fn lsb(&self) -> bool {
+        self.lsb
+    }
+}
+
+impl RawEnc for FloatEnc {
+    fn bits(&self) -> i64 {
+        self.bits
+    }
+
+    fn order(&self) -> &Order {
+        &self.order
+    }
+
+    fn lsb(&self) -> bool {
+        self.lsb
+    }
+}
+
+/// Gives the value a size or location uses (`size` for a DynSize), and how
+/// generated code reaches a Local (`place`), for calibrators and for size
+/// code that checks first that the elements it reads are there.
+///
+/// `P` is what `place` gives: the text of an expression, or what a
+/// generator keeps of one.
+pub struct Ref<'a, P = String> {
+    /// Gives the expression for the value a DynSize uses.
+    pub size: &'a (dyn Fn(&DynSize) -> String + Sync + 'a),
+    /// Gives how generated code reaches a Local.
+    pub place: &'a (dyn Fn(&Shared<Local>) -> P + Sync + 'a),
+}
+
+impl<P> Clone for Ref<'_, P> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<P> Copy for Ref<'_, P> {}
+
+impl<P> Ref<'_, P> {
+    /// Gives the expression for the value a DynSize uses.
+    ///
+    /// # Arguments
+    ///
+    /// * `d` - The DynSize.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    pub fn call(&self, d: &DynSize) -> String {
+        (self.size)(d)
+    }
+}
+
+/// Names a MathOperationCalibrator operator as the Rust runtime's
+/// MathOperator does; the C runtime's `XTCE_PK_OP_` names are made from
+/// it ([`c_op`]). `+`, `-` and `*` are plain arithmetic, and have none.
+///
+/// # Arguments
+///
+/// * `op` - The operator, as XTCE writes it.
+///
+/// # Returns
+///
+/// The name, such as `RevPow` for `y^x`.
+///
+/// # Panics
+///
+/// For an operator XTCE doesn't have, which the parser never gives.
+pub fn math_op(op: &str) -> &'static str {
+    match op {
+        "/" => "Div",
+        "%" => "Mod",
+        "^" => "Pow",
+        "y^x" => "RevPow",
+        "ln" => "Ln",
+        "log" => "Log10",
+        "e^x" => "Exp",
+        "1/x" => "Inv",
+        "x!" => "Factorial",
+        "tan" => "Tan",
+        "cos" => "Cos",
+        "sin" => "Sin",
+        "atan" => "Atan",
+        "atan2" => "Atan2",
+        "acos" => "Acos",
+        "asin" => "Asin",
+        "tanh" => "Tanh",
+        "cosh" => "Cosh",
+        "sinh" => "Sinh",
+        "atanh" => "Atanh",
+        "acosh" => "Acosh",
+        "asinh" => "Asinh",
+        "<<" => "Shl",
+        ">>" => "Shr",
+        "&" => "BitAnd",
+        "|" => "BitOr",
+        "xor" => "BitXor",
+        "~" => "BitNot",
+        "&&" => "And",
+        "||" => "Or",
+        "!" => "Not",
+        "abs" => "Abs",
+        "div" => "EuclidDiv",
+        "int" => "Trunc",
+        ">" => "Gt",
+        ">=" => "Ge",
+        "<" => "Lt",
+        "<=" => "Le",
+        "==" => "Eq",
+        "!=" => "Ne",
+        "min" => "Min",
+        "max" => "Max",
+        o => panic!("unknown MathOperation operator {o}"),
+    }
+}
+
+/// Names a MathOperationCalibrator operator as the C runtime does.
+///
+/// # Arguments
+///
+/// * `op` - The operator, as XTCE writes it.
+///
+/// # Returns
+///
+/// `XTCE_PK_OP_` and its [`math_op`] name in upper snake case, such as
+/// `XTCE_PK_OP_REV_POW`.
+pub fn c_op(op: &str) -> String {
+    let mut out = String::from("XTCE_PK_OP_");
+    for (i, c) in math_op(op).chars().enumerate() {
+        if i > 0 && c.is_ascii_uppercase() {
+            out.push('_');
+        }
+        out.push(c.to_ascii_uppercase());
+    }
+    out
+}
+
+/// Finds the polynomials and splines in a calibrator.
+///
+/// # Arguments
+///
+/// * `cal` - The calibrator, if any.
+///
+/// # Returns
+///
+/// The polynomials and splines it uses, a context calibrator's cases'
+/// first and its default's last; none for another kind.
+pub fn leaf_calibrators(cal: Option<&Calibrator>) -> Vec<&Calibrator> {
+    match cal {
+        Some(Calibrator::Context(c)) => {
+            let mut out: Vec<&Calibrator> = c
+                .cases
+                .iter()
+                .flat_map(|case| {
+                    let inner = match case {
+                        CalCase::Bound(_, x) | CalCase::Unbound(_, _, x) => x,
+                    };
+                    leaf_calibrators(Some(inner))
+                })
+                .collect();
+            out.extend(leaf_calibrators(c.default.as_deref()));
+            out
+        }
+        Some(c @ (Calibrator::Poly(_) | Calibrator::Spline(_))) => vec![c],
+        _ => Vec::new(),
+    }
+}
+
+/// Writes the expression converting a value to a double, for a
+/// calibrator, an algorithm or an alarm.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `x`    - The expression for the value.
+/// * `lang` - The language.
+///
+/// # Returns
+///
+/// The expression. An integer of more than 64 bits is rounded to the
+/// nearest double, ties to even, as bnum converts, and is infinite past
+/// the largest.
+pub fn math_value(vt: &VType, x: &str, lang: Lang) -> String {
+    let k = vt.kind.as_str();
+    if vt.wide() {
+        return match lang {
+            Lang::Rust => {
+                let e = if k == "enum" { ".0" } else { "" };
+                format!("pk::wide_f64({x}{e})")
+            }
+            Lang::C => format!(
+                "xtce_bn_to_f64(({x}).bytes, {}, {})",
+                vt.width() / 8,
+                vt.signed()
+            ),
+            Lang::Python => format!("pk.int_float({x})"),
+        };
+    }
+    match (lang, k) {
+        (Lang::Rust, "float") => format!("({x})"),
+        (Lang::Rust, "enum") => format!("(({x}).0 as f64)"),
+        (Lang::Rust, "bool") => format!("(if {x} {{ 1.0 }} else {{ 0.0 }})"),
+        (Lang::Rust, _) => format!("(({x}) as f64)"),
+        (Lang::C, "bool") => format!("(({x}) ? 1.0 : 0.0)"),
+        (Lang::C, _) => format!("((double)({x}))"),
+        (Lang::Python, "bool") => format!("(1.0 if {x} else 0.0)"),
+        (Lang::Python, _) => format!("float({x})"),
+    }
+}
+
+/// Says whether the runtimes' plain reader and writer (`uint_order`)
+/// handle an integer or float encoding: most significant bit first, big
+/// endian or little endian in whole bytes, at most 64 bits.
+///
+/// # Arguments
+///
+/// * `e` - The encoding.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn fast_order(e: &impl RawEnc) -> bool {
+    !e.lsb()
+        && e.bits() <= 64
+        && (*e.order() == Order::Be
+            || (*e.order() == Order::Le && e.bits() % 8 == 0))
+}
+
+/// Says how a value of a type is rounded to an integer, as
+/// `--resolve-open rounding` chose for the mission: with `rounding:yamcs`,
+/// the default, half up with negatives made 0 for an unsigned integer
+/// through a calibrator, as Yamcs's `NumericCalibratorProc` does, and
+/// towards zero without one, as its `ArgumentTypeProcessor` does; with
+/// `rounding:half-away`, half away from zero.
+///
+/// # Arguments
+///
+/// * `vt`      - The value's type.
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// `half-away`, `half-up` or `trunc`.
+pub fn rounding(vt: &VType, mission: &Mission) -> &'static str {
+    if mission
+        .resolve_open
+        .iter()
+        .any(|r| r == "rounding:half-away")
+    {
+        return "half-away";
+    }
+    if vt.calibrator.is_some() {
+        "half-up"
+    } else {
+        "trunc"
+    }
+}
+
+/// Says whether the generated decoders check that the bits no entry
+/// occupies are zero, as `--resolve-open unused-bits:check` asks.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn check_unused(mission: &Mission) -> bool {
+    mission
+        .resolve_open
+        .iter()
+        .any(|r| r == "unused-bits:check")
+}
+
+/// Says whether a type's raw value is an integer.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether its encoding is an IntEnc.
+pub fn raw_is_int(vt: &VType) -> bool {
+    matches!(vt.enc, Encoding::Int(_))
+}
+
+/// Says whether a type's calibrator, if it has one, can be inverted for
+/// encoding.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it has none, or one that can be.
+pub fn invertible(vt: &VType) -> bool {
+    vt.calibrator.as_ref().is_none_or(|c| c.invertible())
+}
+
+/// Names Python's codec of an XTCE string encoding. UTF-16 and UTF-32
+/// start with a byte order mark; `UTF-16/LE` and `UTF-32/LE` are those
+/// with leastSignificantByteFirst, little endian after the mark.
+///
+/// # Arguments
+///
+/// * `charset` - The XTCE string encoding.
+///
+/// # Returns
+///
+/// The codec, such as `utf-16-be`.
+///
+/// # Panics
+///
+/// For an encoding XTCE doesn't have, which the parser never gives.
+pub fn codec(charset: &str) -> &'static str {
+    match charset {
+        "UTF-8" => "utf-8",
+        "US-ASCII" => "ascii",
+        "ISO-8859-1" => "latin-1",
+        "Windows-1252" => "cp1252",
+        "UTF-16" | "UTF-16BE" | "UTF-16/J" => "utf-16-be",
+        "UTF-16/LE" | "UTF-16LE" => "utf-16-le",
+        "UTF-32" | "UTF-32BE" | "UTF-32/J" => "utf-32-be",
+        "UTF-32/LE" | "UTF-32LE" => "utf-32-le",
+        c => panic!("unknown character set {c}"),
+    }
+}
+
+/// The encodings that start with a byte order mark.
+pub const BOM_CHARSETS: [&str; 5] =
+    ["UTF-16", "UTF-16/LE", "UTF-16/J", "UTF-32", "UTF-32/LE"];
+
+/// The parts of a string encoding that the runtimes' string specs hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StringSpec<'a> {
+    /// The bits it always occupies, for a fixed size.
+    pub fixed: Option<i64>,
+    /// The most bits the whole field takes.
+    pub max: i64,
+    /// The bytes that end the content, if any.
+    pub term: Option<&'a [u8]>,
+    /// The bits of the size tag before the content, 0 for none.
+    pub tag: i64,
+}
+
+/// Gives the parts of a string type's encoding that the runtimes' string
+/// specs hold.
+///
+/// # Arguments
+///
+/// * `vt` - The type, whose encoding is a StringEnc.
+///
+/// # Returns
+///
+/// Its fixed size, maximum size, terminator and size tag.
+///
+/// # Panics
+///
+/// If the type's encoding isn't a string's.
+pub fn string_spec(vt: &VType) -> StringSpec<'_> {
+    match &vt.enc {
+        Encoding::String(e) => StringSpec {
+            fixed: e.fixed_bits,
+            max: e.max_bits,
+            term: e.terminator.as_deref(),
+            tag: e.size_tag_bits.unwrap_or(0),
+        },
+        _ => panic!("string_spec of a type that is not encoded as a string"),
+    }
+}
+
+/// Gives the most bytes a string field occupies on the wire.
+///
+/// # Arguments
+///
+/// * `vt` - The type, whose encoding is a StringEnc.
+///
+/// # Returns
+///
+/// The bytes.
+pub fn wire_region(vt: &VType) -> i64 {
+    let s = string_spec(vt);
+    let dyn_ = matches!(&vt.enc, Encoding::String(e) if e.dyn_.is_some());
+    match s.fixed {
+        Some(f) if !dyn_ => f / 8,
+        _ => s.max / 8,
+    }
+}
+
+/// Gives the most bytes a binary value holds.
+///
+/// # Arguments
+///
+/// * `vt` - The type, whose encoding is binary or transformed.
+///
+/// # Returns
+///
+/// The bytes.
+pub fn binary_cap(vt: &VType) -> i64 {
+    match &vt.enc {
+        Encoding::Xform(e) => e.cap,
+        e => e.bits() / 8,
+    }
+}
+
+/// Says how much UTF-8 a string field's storage must hold.
+///
+/// In a charset other than UTF-8 and US-ASCII, the C runtime reads the
+/// field's bytes into the end of the storage and converts them into its
+/// start, so the storage holds the most UTF-8 the whole field can give.
+///
+/// # Arguments
+///
+/// * `vt` - The type of a string field, or of a boolean encoded as a string,
+///          or of a string encoded as binary.
+///
+/// # Returns
+///
+/// The most bytes of UTF-8 the field can hold.
+pub fn str_cap(vt: &VType) -> i64 {
+    let cs = match &vt.enc {
+        Encoding::String(e)
+            if !matches!(e.charset.as_str(), "UTF-8" | "US-ASCII") =>
+        {
+            e.charset.as_str()
+        }
+        _ => return wire_cap(vt),
+    };
+    let w = wire_region(vt);
+    if cs == "ISO-8859-1" {
+        2 * w
+    } else if cs == "Windows-1252" {
+        3 * w
+    } else if cs.contains("16") {
+        (3 * w + 1) / 2
+    } else {
+        w
+    }
+}
+
+/// Gives the smallest and largest value of an integer's generated field.
+///
+/// # Arguments
+///
+/// * `vt` - The integer's type.
+///
+/// # Returns
+///
+/// The range of its width and signedness.
+pub fn field_range(vt: &VType) -> (BigInt, BigInt) {
+    let bits = vt.width() as u32;
+    let one = BigInt::from(1);
+    if vt.signed() {
+        let h = &one << (bits - 1);
+        (-h.clone(), h - one)
+    } else {
+        (BigInt::from(0), (&one << bits) - one)
+    }
+}
+
+/// Writes the arguments after the length that `size_source` takes for a
+/// DynSize, in every language.
+///
+/// # Arguments
+///
+/// * `d` - The DynSize.
+///
+/// # Returns
+///
+/// Its slope, intercept, unit and factor, separated by commas.
+pub fn size_args(d: &DynSize) -> String {
+    format!(
+        "{}, {}, {}, {}",
+        flt(d.slope),
+        flt(d.intercept),
+        d.unit,
+        d.factor
+    )
+}
+
+/// Pairs each node of a packet's inheritance chain below the root with
+/// its restriction criteria.
+///
+/// # Arguments
+///
+/// * `node` - The packet.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// (node, criteria) for each, the root's child first.
+pub fn criteria_by_node(
+    node: &Shared<Node>,
+    recs: &Records,
+) -> Vec<(Shared<Node>, Vec<tcsxtce_parse::model::Term>)> {
+    node.chain(recs)
+        .into_iter()
+        .skip(1)
+        .map(|n| (n, n.get(recs).criteria.clone()))
+        .collect()
+}
+
+/// Sizes the buffers of a stream's synchronizer.
+///
+/// # Arguments
+///
+/// * `st` - A FixedFrameStream or VariableFrameStream.
+///
+/// # Returns
+///
+/// The most bits its synchronizer keeps, and the most bytes of one of its
+/// frames.
+pub fn stream_capacity(st: &Stream) -> (i64, i64) {
+    if st.fixed {
+        let bits = (st.verify.max(2) + 2) * st.frame_bits
+            + 2 * st.aperture
+            + st.location
+            + st.pattern_bits
+            + 16;
+        return (bits, (st.frame_bits + 7) / 8);
+    }
+    (st.max_bits + st.flag_bits + 2, (st.max_bits + 8) / 8)
+}
+
+/// Names the parameter that gives a stream's type the application's
+/// function of one kind for a stream.
+///
+/// # Arguments
+///
+/// * `kind` - `decode` or `invert`.
+/// * `st`   - The stream whose function it is.
+///
+/// # Returns
+///
+/// The stream's name in snake case, `_` and the kind.
+pub fn stream_fn(kind: &str, st: &Stream) -> String {
+    let last = st.key.rsplit('/').next().unwrap_or(&st.key);
+    format!("{}_{kind}", snake(last))
+}
+
+/// Describes a stream, for its generated type's documentation.
+///
+/// # Arguments
+///
+/// * `st` - The stream.
+///
+/// # Returns
+///
+/// One or two sentences saying what kind of stream it is and what it
+/// gives: frames of its container or service, or the bytes its
+/// DecodingAlgorithm decodes.
+pub fn stream_doc(st: &Stream) -> String {
+    if st.custom {
+        return format!(
+            "Custom stream {}: gives the bytes that the application's \
+             DecodingAlgorithm {} decodes from its input.",
+            st.key, st.decoder
+        );
+    }
+    let what = if st.fixed { "Fixed" } else { "Variable" };
+    if !st.service.is_empty() {
+        return format!(
+            "{what} frame stream {}: finds its frames, each a packet of \
+             service {}: {}.",
+            st.key,
+            st.container,
+            st.service.join(", ")
+        );
+    }
+    format!(
+        "{what} frame stream {}: finds its frames, each a {} packet.",
+        st.key, st.container
+    )
+}
+
+/// Says what a kind of hook computes, for the generated documentation;
+/// the manual gives each language's signatures.
+///
+/// # Arguments
+///
+/// * `kind` - The kind, such as `checksum`.
+///
+/// # Returns
+///
+/// What it computes, as the end of a sentence.
+///
+/// # Panics
+///
+/// For a kind of hook the parser doesn't make.
+pub fn hook_doc(kind: &str) -> &'static str {
+    match kind {
+        "criterion" => "a criterion: whether it holds for the inputs.",
+        "algorithm" => "an algorithm: its outputs from the inputs.",
+        "alarm" => {
+            "an alarm: the level for the inputs, 0 (normal) to 5 (severe)."
+        }
+        "checksum" => "a checksum: the value of a range of the packet's bits.",
+        "binary_from" => {
+            "a transform: how many of the bytes given it takes and the bytes \
+             it makes of them, or nothing if it can't."
+        }
+        "binary_to" => {
+            "a transform: the bytes it makes of the bytes given, or nothing \
+             if it can't."
+        }
+        "time_from" => {
+            "a time decoder: how many of the bytes given it takes and the \
+             time they hold, in seconds, or nothing if it can't."
+        }
+        "time_to" => {
+            "a time encoder: the bytes of the time given, in seconds, or \
+             nothing if it can't."
+        }
+        k => panic!("unknown kind of hook {k}"),
+    }
+}
+
+/// Gives the type of a value as a packet writes it: a size or count it
+/// computes from what it sizes isn't checked against its valid ranges,
+/// since what it sizes is, with a better error (BadSize).
+///
+/// # Arguments
+///
+/// * `n`    - The packet.
+/// * `lc`   - The value.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The value's type, without its valid ranges if the packet computes it.
+pub fn written(n: &Node, lc: &Shared<Local>, recs: &Records) -> Arc<VType> {
+    let vt = lc.get(recs).vt();
+    if n.derived.contains_key(lc) && !vt.valid.is_empty() {
+        let mut copy = VType::clone(vt);
+        copy.valid = Vec::new();
+        return Arc::new(copy);
+    }
+    vt.clone()
+}
+
+/// Says what the generated documentation of a packet says it leaves out.
+///
+/// # Arguments
+///
+/// * `n` - The packet.
+///
+/// # Returns
+///
+/// A sentence for each alarm and MathAlgorithm left out.
+pub fn notes(n: &Node) -> Vec<String> {
+    n.alarm_notes
+        .iter()
+        .map(|x| format!("Alarm left out: {x}."))
+        .chain(
+            n.algorithm_notes
+                .iter()
+                .map(|x| format!("MathAlgorithm left out: {x}.")),
+        )
+        .collect()
+}
+
+/// Lists the values that a MathOperation uses.
+///
+/// # Arguments
+///
+/// * `e`    - The operation's tree.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The Locals of the values it refers to, each once, in the order it first
+/// uses them.
+///
+/// # Panics
+///
+/// If a value it refers to isn't bound, which it is in a packet.
+pub fn inputs(e: &Expr, recs: &Records) -> Vec<Shared<Local>> {
+    match e {
+        Expr::Value(r) => vec![r.get(recs).local.expect("a bound value")],
+        Expr::Const(_) | Expr::Raw => Vec::new(),
+        Expr::Op(_, args) => {
+            let mut out: Vec<Shared<Local>> = Vec::new();
+            for a in args {
+                for lc in inputs(a, recs) {
+                    if !out.contains(&lc) {
+                        out.push(lc);
+                    }
+                }
+            }
+            out
+        }
+    }
+}
+
+/// Lists the values of a packet's entries and its bases', outside
+/// conditions.
+///
+/// # Arguments
+///
+/// * `node` - The packet.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The Locals of their Values, in order.
+pub fn values(node: &Shared<Node>, recs: &Records) -> Vec<Shared<Local>> {
+    node.all_items(recs)
+        .into_iter()
+        .filter_map(|it| match it {
+            Item::Value(v) => Some(v.local),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Wraps text at spaces as Python's `textwrap.wrap` does with
+/// `break_long_words=False` and `break_on_hyphens=False`, which is how the
+/// generators wrap their prose.
+///
+/// The words are wrapped by `tcs_xtce_format::textwrap::wrap`, the one
+/// port of `textwrap.wrap`, which this is the one caller of with those
+/// options.
+///
+/// # Arguments
+///
+/// * `text`  - The text to wrap.
+/// * `width` - The widest line, in columns.
+/// * `first` - What starts the first line.
+/// * `rest`  - What starts each later line.
+///
+/// # Returns
+///
+/// The lines, without line ends; none for text without words.
+pub fn wrap_words(
+    text: &str,
+    width: usize,
+    first: &str,
+    rest: &str,
+) -> Vec<String> {
+    // TCS-XTCE-FORMAT: textwrap::wrap must keep long words and hyphenated
+    // words whole here (break_long_words=False, break_on_hyphens=False).
+    tcs_xtce_format::textwrap::wrap(text, width, first, rest)
+}
+
+/// Writes the notice at the top of every generated file.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission, whose SpaceSystems it names.
+/// * `source`  - The name of the XTCE documents it was generated from.
+///
+/// # Returns
+///
+/// The notice's lines, without comment markers; the first sentence, which
+/// names the documents, is wrapped at 76 columns.
+pub fn header_lines(mission: &Mission, source: &str) -> Vec<String> {
+    let spaces: Vec<String> =
+        mission.spaces.iter().map(|s| pyfmt::repr(s)).collect();
+    let plural = if mission.spaces.len() > 1 { "s" } else { "" };
+    // The names of several documents may not fit one line.
+    let mut out = wrap_words(
+        &format!(
+            "@generated automatically by tcs-xtce from {source} \
+             (SpaceSystem{plural} {}).",
+            spaces.join(", ")
+        ),
+        76,
+        "",
+        "",
+    );
+    out.push(
+        "Any changes made to this file will be lost when it is regenerated;"
+            .into(),
+    );
+    out.push(format!(
+        "change the XTCE document{plural} instead and rerun `python3 -m \
+         tcs_xtce`."
+    ));
+    out.push(format!("tcs-xtce: {REPOSITORY}"));
+    out.push(format!("Runtime crate: {RUNTIME_CRATE}"));
+    if !mission.resolve_open.is_empty() {
+        out.extend(wrap_words(
+            &format!(
+                "Open XTCE issues resolved with --resolve-open={}",
+                mission.resolve_open.join(",")
+            ),
+            76,
+            "",
+            "",
+        ));
+    }
+    out
+}
+
+/// Wraps text at spaces into lines of at most `width` columns.
+///
+/// # Arguments
+///
+/// * `text`  - The text to wrap.
+/// * `first` - What starts the first line.
+/// * `rest`  - What starts each later line.
+/// * `width` - The widest line, in columns.
+///
+/// # Returns
+///
+/// The lines; a word longer than a line is left whole.
+fn fill(text: &str, first: &str, rest: &str, width: usize) -> Vec<String> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let out = wrap_words(&words.join(" "), width, first, rest);
+    if out.is_empty() {
+        vec![first.trim_end().to_string()]
+    } else {
+        out
+    }
+}
+
+/// What a generated function's documentation header says.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Doc<'a> {
+    /// What the function does, one or more sentences.
+    pub summary: &'a str,
+    /// Each parameter, in order, with what it means; for Rust and Python
+    /// without the receiver.
+    pub params: &'a [(&'a str, &'a str)],
+    /// What the function returns, or `None` if it returns nothing. In C it
+    /// should say what the error codes are.
+    pub returns: Option<&'a str>,
+    /// For Rust, when the function returns an error (its `# Errors`
+    /// section); ignored in the other languages.
+    pub errors: Option<&'a str>,
+    /// For Python, each exception the function raises, with when; ignored
+    /// in the other languages.
+    pub raises: &'a [(&'a str, &'a str)],
+}
+
+/// Formats the documentation header of a generated function.
+///
+/// The header follows the language's convention: rustdoc for Rust,
+/// Doxygen for C and C++, a Google style docstring for Python. Each
+/// parameter's description, continuation lines included, starts in one
+/// column, and every line fits [`WIDTH`] columns after `indent`.
+///
+/// # Arguments
+///
+/// * `lang`   - The language.
+/// * `doc`    - What the header says.
+/// * `indent` - The columns the lines will be indented by.
+///
+/// # Returns
+///
+/// The header's lines without that indentation: for Rust `///` lines, for
+/// C one `/** ... */` comment, for Python the docstring with its quotes.
+pub fn doc_header(lang: Lang, doc: &Doc<'_>, indent: usize) -> Vec<String> {
+    let width = WIDTH - indent;
+    let names: Vec<&str> = doc.params.iter().map(|p| p.0).collect();
+    let len = |s: &str| s.chars().count();
+    match lang {
+        Lang::Rust => {
+            let mut out = fill(doc.summary, "/// ", "/// ", width);
+            if !doc.params.is_empty() {
+                out.extend(["///", "/// # Arguments", "///"].map(String::from));
+                let col = names.iter().map(|n| len(n) + 2).max().unwrap_or(0);
+                for (n, d) in doc.params {
+                    let head = format!("/// * {:<col$} - ", format!("`{n}`"));
+                    let rest = format!("///{}", " ".repeat(len(&head) - 3));
+                    out.extend(fill(d, &head, &rest, width));
+                }
+            }
+            for (title, text) in
+                [("Returns", doc.returns), ("Errors", doc.errors)]
+            {
+                if let Some(text) = text {
+                    out.extend([
+                        "///".into(),
+                        format!("/// # {title}"),
+                        "///".into(),
+                    ]);
+                    out.extend(fill(text, "/// ", "/// ", width));
+                }
+            }
+            out
+        }
+        Lang::C => {
+            let mut out = fill(doc.summary, "/** ", " * ", width);
+            if !doc.params.is_empty() || doc.returns.is_some() {
+                out.push(" *".into());
+                let col =
+                    names.iter().map(|n| len(n)).max().unwrap_or(0).max(1) + 2;
+                let tag = len(" * @param ") + col;
+                for (n, d) in doc.params {
+                    let rest = format!(" *{}", " ".repeat(tag - 2));
+                    out.extend(fill(
+                        d,
+                        &format!(" * @param {n:<col$}"),
+                        &rest,
+                        width,
+                    ));
+                }
+                if let Some(r) = doc.returns {
+                    let head = if doc.params.is_empty() {
+                        " * @return ".to_string()
+                    } else {
+                        format!(" * {:<w$}", "@return", w = tag - 3)
+                    };
+                    let rest = format!(" *{}", " ".repeat(len(&head) - 2));
+                    out.extend(fill(r, &head, &rest, width));
+                }
+            }
+            // Close the comment on its last line when it fits, else below
+            // it.
+            let last = out.last_mut().expect("a summary line");
+            if len(last) + 3 <= width {
+                last.push_str(" */");
+            } else {
+                out.push(" */".into());
+            }
+            out
+        }
+        Lang::Python => {
+            let mut out = fill(doc.summary, "\"\"\"", "", width);
+            if !doc.params.is_empty() {
+                out.extend(["", "Args:"].map(String::from));
+                let col = names.iter().map(|n| len(n)).max().unwrap_or(0) + 2;
+                for (n, d) in doc.params {
+                    let head = format!("    {:<col$}", format!("{n}:"));
+                    out.extend(fill(d, &head, &" ".repeat(4 + col), width));
+                }
+            }
+            if let Some(r) = doc.returns {
+                out.extend(["", "Returns:"].map(String::from));
+                out.extend(fill(r, "    ", "    ", width));
+            }
+            if !doc.raises.is_empty() {
+                out.extend(["", "Raises:"].map(String::from));
+                for (exc, d) in doc.raises {
+                    out.extend(fill(
+                        d,
+                        &format!("    {exc}: "),
+                        "        ",
+                        width,
+                    ));
+                }
+            }
+            if out.len() == 1 && len(&out[0]) + 3 <= width {
+                out[0].push_str("\"\"\"");
+            } else {
+                out.push("\"\"\"".into());
+            }
+            out
+        }
+    }
+}
+
+/// Writes a literal value of the document as Python's `repr` does, as the
+/// generated documentation shows the values a packet's inheritance fixes.
+///
+/// # Arguments
+///
+/// * `v` - The value.
+///
+/// # Returns
+///
+/// Its text, such as `5`, `2.5`, `True`, `'on'` or `b'\x01'`.
+pub fn lit_repr(v: &tcsxtce_parse::model::Lit) -> String {
+    use tcsxtce_parse::model::Lit;
+    match v {
+        Lit::Int(i) => i.to_string(),
+        Lit::Float(x) => dump::float(*x),
+        Lit::Bool(b) => if *b { "True" } else { "False" }.into(),
+        Lit::Str(s) => pyfmt::repr(s),
+        Lit::Bytes(b) => pyfmt::repr_bytes(b),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn floats_are_literals_in_every_language() {
+        assert_eq!(flt(1.0), "1.0");
+        assert_eq!(flt(0.5), "0.5");
+        assert_eq!(flt(1e16), "1e+16");
+        assert_eq!(flt(-2.0), "-2.0");
+    }
+
+    #[test]
+    #[should_panic(expected = "non-finite constant inf")]
+    fn infinite_floats_are_refused() {
+        flt(f64::INFINITY);
+    }
+
+    #[test]
+    fn c_operators_are_named_in_upper_snake_case() {
+        assert_eq!(c_op("y^x"), "XTCE_PK_OP_REV_POW");
+        assert_eq!(c_op("log"), "XTCE_PK_OP_LOG10");
+        assert_eq!(c_op("&"), "XTCE_PK_OP_BIT_AND");
+        assert_eq!(c_op("atan2"), "XTCE_PK_OP_ATAN2");
+    }
+
+    #[test]
+    fn rust_headers_align_their_parameters() {
+        let doc = Doc {
+            summary: "Does it.",
+            params: &[("a", "The first."), ("long", "The second.")],
+            returns: Some("Nothing much."),
+            ..Doc::default()
+        };
+        // The placeholder textwrap keeps each paragraph on one line.
+        assert_eq!(
+            doc_header(Lang::Rust, &doc, 0),
+            [
+                "/// Does it.",
+                "///",
+                "/// # Arguments",
+                "///",
+                "/// * `a`    - The first.",
+                "/// * `long` - The second.",
+                "///",
+                "/// # Returns",
+                "///",
+                "/// Nothing much.",
+            ]
+        );
+    }
+
+    #[test]
+    fn c_and_python_headers_close_where_they_fit() {
+        let doc = Doc {
+            summary: "Does it.",
+            params: &[("x", "The value.")],
+            returns: Some("0, or an error code."),
+            ..Doc::default()
+        };
+        assert_eq!(
+            doc_header(Lang::C, &doc, 0),
+            [
+                "/** Does it.",
+                " *",
+                " * @param x  The value.",
+                " * @return   0, or an error code. */",
+            ]
+        );
+        let only = Doc {
+            summary: "Does it.",
+            ..Doc::default()
+        };
+        assert_eq!(
+            doc_header(Lang::Python, &only, 4),
+            ["\"\"\"Does it.\"\"\""]
+        );
+        assert_eq!(doc_header(Lang::C, &only, 0), ["/** Does it. */"]);
+    }
+}

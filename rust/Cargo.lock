@@ -291,6 +291,8 @@ version = "0.8.0"
 dependencies = [
  "bnum",
  "clap",
+ "num-bigint",
+ "num-traits",
  "tcs-xtce-format",
  "tcsxtce",
  "tcsxtce-parse",

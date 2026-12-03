@@ -2729,7 +2729,7 @@ impl Plan {
                 length: if m.abstract_ {
                     None
                 } else {
-                    length_field(n, recs)
+                    n.length_field(recs)
                 },
             };
             p.nodes.insert(n.index(), info);
@@ -3462,28 +3462,6 @@ impl Dec<'_, '_, '_> {
         }
         Ok(())
     }
-}
-
-/// Finds a packet's length field: not one in transformed data.
-///
-/// # Arguments
-///
-/// * `n`    - The packet.
-/// * `recs` - The records of the model.
-///
-/// # Returns
-///
-/// The field, if the packet has one.
-fn length_field(n: &Shared<Node>, recs: &Records) -> Option<Shared<Local>> {
-    walk(&n.all_items(recs), false, recs)
-        .into_iter()
-        .find_map(|it| match it {
-            Item::Value(v) => {
-                let l = v.local.get(recs);
-                (l.length.is_some() && !l.measures).then(|| v.local.clone())
-            }
-            _ => None,
-        })
 }
 
 /// A decoded packet: its node and the bytes it took. Its values are in

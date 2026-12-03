@@ -72,6 +72,44 @@ pub fn repr(s: &str) -> String {
     out
 }
 
+/// Writes bytes as Python's `repr` does.
+///
+/// # Arguments
+///
+/// * `b` - The bytes.
+///
+/// # Returns
+///
+/// `b` and the bytes in single quotes, or double quotes if they hold a
+/// single quote and no double quote, with backslashes, the quote, `\n`,
+/// `\r` and `\t` escaped and other bytes outside printable ASCII written
+/// as `\xhh`.
+pub fn repr_bytes(b: &[u8]) -> String {
+    let quote = if b.contains(&b'\'') && !b.contains(&b'"') {
+        b'"'
+    } else {
+        b'\''
+    };
+    let mut out = String::from("b");
+    out.push(quote as char);
+    for &c in b {
+        match c {
+            b'\\' => out.push_str("\\\\"),
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            b'\t' => out.push_str("\\t"),
+            c if c == quote => {
+                out.push('\\');
+                out.push(c as char);
+            }
+            0x20..=0x7e => out.push(c as char),
+            c => out.push_str(&format!("\\x{c:02x}")),
+        }
+    }
+    out.push(quote as char);
+    out
+}
+
 /// Writes a float as Python's `format(x, "g")` does: six significant
 /// digits, trailing zeros dropped, in scientific notation when the
 /// exponent is below -4 or at least 6.
@@ -136,6 +174,17 @@ mod tests {
         assert_eq!(repr("a'\"b"), "'a\\'\"b'");
         assert_eq!(repr("a\nb\\"), "'a\\nb\\\\'");
         assert_eq!(repr("é\u{1}"), "'é\\x01'");
+    }
+
+    #[test]
+    fn bytes_are_written_as_python_repr_does() {
+        assert_eq!(repr_bytes(b"ab"), "b'ab'");
+        assert_eq!(repr_bytes(b""), "b''");
+        assert_eq!(repr_bytes(b"a'b"), "b\"a'b\"");
+        assert_eq!(
+            repr_bytes(&[0, 0x7f, b'\n', b'\\']),
+            "b'\\x00\\x7f\\n\\\\'"
+        );
     }
 
     #[test]

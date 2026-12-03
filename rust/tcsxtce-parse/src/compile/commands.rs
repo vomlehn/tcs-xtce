@@ -1090,7 +1090,7 @@ impl<'a> Compiler<'a> {
         let Some(mine) = value(node) else {
             return false;
         };
-        super::mission::descendants(node, &self.recs)
+        node.descendants(&self.recs)
             .iter()
             .all(|d| value(d).as_ref() == Some(&mine))
     }
