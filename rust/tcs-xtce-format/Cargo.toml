@@ -13,3 +13,24 @@ publish = false
 
 [lib]
 path = "src/lib.rs"
+
+[[bin]]
+name = "pyalign"
+path = "src/bin/pyalign.rs"
+
+[dependencies]
+# textwrap's word splitter, CPython's own pattern, which looks behind.
+fancy-regex = "0.14"
+# Python's tokens, and its syntax trees to check that pyalign's layout
+# leaves the code's meaning alone.
+rustpython-ruff_python_ast = "0.16.10"
+rustpython-ruff_python_parser = "0.16.10"
+rustpython-ruff_text_size = "0.16.10"
+# Which characters can start an identifier, as Python's isidentifier.
+unicode-ident = "1"
+# Finds rustfmt on the PATH, as Python's shutil.which.
+which = "7"
+
+[dev-dependencies]
+# The cases and results examples/format_check passes as JSON.
+serde_json = "1"
