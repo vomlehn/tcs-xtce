@@ -1,4 +1,6 @@
-//! Minimal, allocation-conscious XML writer and pull reader.
+//! Minimal, allocation-conscious XML writer and pull reader: the one XML
+//! reader of tcsxtce-parse, which the typed callbacks, the tree and the
+//! digest all read with.
 //!
 //! The writer appends directly into a managed [`Buffer`].  The reader works
 //! in place over the bytes of a buffer: tag names, attribute values and text
@@ -325,6 +327,12 @@ impl<'a> Tag<'a> {
         local_name(self.name)
     }
 
+    /// The byte offset of the tag's `<` in the input, for
+    /// [`Reader::error_at`].
+    pub fn offset(&self) -> usize {
+        self.offset
+    }
+
     /// Iterates over `(name, raw value)` pairs.
     pub fn attrs(&self) -> Attrs<'a> {
         Attrs {
@@ -354,6 +362,60 @@ impl<'a> Tag<'a> {
     }
 }
 
+/// Whether `s` can be an element or attribute name: not empty, and
+/// without whitespace or a character that marks up XML.
+///
+/// # Arguments
+///
+/// * `s` - The name as written.
+///
+/// # Returns
+///
+/// Whether it is acceptable.
+fn is_name(s: &str) -> bool {
+    !s.is_empty()
+        && !s.bytes().any(|b| {
+            b.is_ascii_whitespace()
+                || matches!(b, b'<' | b'>' | b'=' | b'&' | b'"' | b'\'' | b'/')
+        })
+}
+
+/// Whether XML allows the character `c` (the production Char).
+///
+/// # Arguments
+///
+/// * `c` - The character.
+///
+/// # Returns
+///
+/// Whether a document may hold it.
+pub fn is_xml_char(c: char) -> bool {
+    matches!(c as u32, 0x9 | 0xA | 0xD | 0x20..=0xD7FF | 0xE000..=0xFFFD
+        | 0x10000..=0x10FFFF)
+}
+
+/// Finds the value of `name="..."` in an XML declaration.
+///
+/// # Arguments
+///
+/// * `decl` - The declaration's text, between `<?xml` and `?>`.
+/// * `name` - The pseudo-attribute's name.
+///
+/// # Returns
+///
+/// The value, without its quotes, or `None` if it isn't there.
+fn pseudo_attr<'s>(decl: &'s str, name: &str) -> Option<&'s str> {
+    let i = decl.find(name)?;
+    let rest = decl[i + name.len()..].trim_start();
+    let rest = rest.strip_prefix('=')?.trim_start();
+    let q = rest.chars().next()?;
+    if q != '"' && q != '\'' {
+        return None;
+    }
+    let rest = &rest[1..];
+    rest.find(q).map(|j| &rest[..j])
+}
+
 fn local_name(name: &str) -> &str {
     name.rsplit_once(':').map_or(name, |(_, l)| l)
 }
@@ -376,6 +438,12 @@ impl<'a> Iterator for Attrs<'a> {
             return Some(Err(Error::new(format!("malformed attribute {s:?}"))));
         };
         let name = s[..eq].trim_end();
+        if !is_name(name) {
+            self.rest = "";
+            return Some(Err(Error::new(format!(
+                "malformed attribute name {name:?}"
+            ))));
+        }
         let after = s[eq + 1..].trim_start();
         let quote = match after.chars().next() {
             Some(q @ ('"' | '\'')) => q,
@@ -393,6 +461,12 @@ impl<'a> Iterator for Attrs<'a> {
             ))));
         };
         self.rest = &after[close + 2..];
+        if self.rest.starts_with(|c: char| !c.is_ascii_whitespace()) {
+            self.rest = "";
+            return Some(Err(Error::new(format!(
+                "no whitespace after attribute {name}"
+            ))));
+        }
         Some(Ok((name, &after[1..close + 1])))
     }
 }
@@ -403,6 +477,20 @@ enum Token<'a> {
     Text(&'a str),
     CData(&'a str),
     Eof,
+}
+
+/// What [`Reader::next_event`] reads inside the root element.
+#[derive(Debug, Clone)]
+pub enum Event<'a> {
+    /// A start tag; the element is open until its [`Event::End`].
+    Start(Tag<'a>),
+    /// The end of the innermost open element; an empty element's end
+    /// follows its start at once.
+    End,
+    /// A run of character data: text with its references replaced, or a
+    /// CDATA section's content as written.  Adjacent runs are separate
+    /// events.
+    Text(Cow<'a, str>),
 }
 
 /// Pull reader over a complete UTF-8 document held in memory.
@@ -433,14 +521,35 @@ impl<'a> Reader<'a> {
         let src = std::str::from_utf8(src)
             .map_err(|e| Error::new(format!("input is not UTF-8: {e}")))?;
         let src = src.strip_prefix('\u{feff}').unwrap_or(src);
-        Ok(Self {
+        if let Some((i, c)) = src.char_indices().find(|&(_, c)| !is_xml_char(c))
+        {
+            let r = Self::over(src);
+            return Err(r.error_at(
+                i,
+                format!("character U+{:04X} is not allowed in XML", c as u32),
+            ));
+        }
+        Ok(Self::over(src))
+    }
+
+    /// Makes a reader over text already checked.
+    ///
+    /// # Arguments
+    ///
+    /// * `src` - The document's text.
+    ///
+    /// # Returns
+    ///
+    /// The reader, at the start of the text.
+    fn over(src: &'a str) -> Self {
+        Self {
             src,
             pos: 0,
             peeked: None,
             stack: Vec::with_capacity(32),
             pending_end: false,
             text: String::with_capacity(256),
-        })
+        }
     }
 
     /// Builds an error annotated with the line and column of `offset`.
@@ -518,6 +627,21 @@ impl<'a> Reader<'a> {
             }
             if rest.starts_with("<?") {
                 self.pos = self.skip_past(start, "?>")?;
+                if start == 0
+                    && rest.starts_with("<?xml")
+                    && rest[5..].starts_with(|c: char| c.is_ascii_whitespace())
+                {
+                    let decl = &self.src[5..self.pos - 2];
+                    if let Some(enc) = pseudo_attr(decl, "encoding") {
+                        let e = enc.to_ascii_lowercase();
+                        if e != "utf-8" && e != "utf8" {
+                            return Err(self.error_at(
+                                start,
+                                format!("encoding {enc} is not UTF-8"),
+                            ));
+                        }
+                    }
+                }
             } else if rest.starts_with("<!--") {
                 self.pos = self.skip_past(start + 4, "-->")?;
             } else if rest.starts_with("<![CDATA[") {
@@ -527,29 +651,27 @@ impl<'a> Reader<'a> {
                     start,
                     Token::CData(&self.src[start + 9..end - 3]),
                 ));
+            } else if rest.starts_with("<!DOCTYPE") {
+                // A DTD could define entities and defaults this reader
+                // can't honour, so a document with one is refused.
+                return Err(self.error_at(
+                    start,
+                    "documents with a DOCTYPE are not supported",
+                ));
             } else if rest.starts_with("<!") {
-                // DOCTYPE, possibly with an internal subset.
-                let mut depth = 0usize;
-                let mut end = None;
-                for (i, c) in rest.char_indices() {
-                    match c {
-                        '[' => depth += 1,
-                        ']' => depth = depth.saturating_sub(1),
-                        '>' if depth == 0 => {
-                            end = Some(start + i + 1);
-                            break;
-                        }
-                        _ => {}
-                    }
-                }
-                self.pos =
-                    end.ok_or_else(|| self.error_at(start, "unterminated <!"))?;
+                return Err(
+                    self.error_at(start, "unexpected markup declaration")
+                );
             } else if let Some(r) = rest.strip_prefix("</") {
                 let close = r.find('>').ok_or_else(|| {
                     self.error_at(start, "unterminated end tag")
                 })?;
                 self.pos = start + 2 + close + 1;
-                return Ok((start, Token::End(r[..close].trim_end())));
+                let name = r[..close].trim_end();
+                if !is_name(name) {
+                    return Err(self.error_at(start, "malformed end tag"));
+                }
+                return Ok((start, Token::End(name)));
             } else {
                 // Start tag; '>' may appear inside quoted attribute values.
                 let bytes = rest.as_bytes();
@@ -581,6 +703,12 @@ impl<'a> Reader<'a> {
                 let name = &inner[..name_end];
                 if name.is_empty() {
                     return Err(self.error_at(start, "missing element name"));
+                }
+                if !is_name(name) {
+                    return Err(self.error_at(
+                        start,
+                        format!("malformed element name {name:?}"),
+                    ));
                 }
                 let tag = Tag {
                     name,
@@ -671,6 +799,49 @@ impl<'a> Reader<'a> {
             self.pending_end = true;
         } else {
             self.stack.push(tag.name);
+        }
+    }
+
+    /// Reads what comes next inside the root element, for a reader that
+    /// walks a document itself rather than reading it into types.
+    ///
+    /// # Returns
+    ///
+    /// A start tag, the end of the innermost open element, or a run of
+    /// character data.
+    ///
+    /// # Errors
+    ///
+    /// Fails on malformed input, a bad reference, an end tag that doesn't
+    /// match, or the end of the input before the root element ends.
+    pub fn next_event(&mut self) -> Result<Event<'a>> {
+        if self.pending_end {
+            self.pending_end = false;
+            return Ok(Event::End);
+        }
+        let at = self.peeked.as_ref().map_or(self.pos, |(o, _)| *o);
+        match self.peek_token()? {
+            Token::Start(_) => {
+                let Token::Start(tag) = self.take_token()? else {
+                    unreachable!("the token peeked is a start tag")
+                };
+                self.opened(&tag);
+                Ok(Event::Start(tag))
+            }
+            Token::End(_) => self.consume_end().map(|()| Event::End),
+            Token::Text(t) => {
+                let t = *t;
+                self.peeked = None;
+                unescape(t, false)
+                    .map(Event::Text)
+                    .map_err(|m| self.error_at(at, m))
+            }
+            Token::CData(t) => {
+                let t = *t;
+                self.peeked = None;
+                Ok(Event::Text(Cow::Borrowed(t)))
+            }
+            Token::Eof => Err(self.error_at(at, "unexpected end of input")),
         }
     }
 
@@ -954,8 +1125,9 @@ pub fn unescape(
     raw: &str,
     attr: bool,
 ) -> std::result::Result<Cow<'_, str>, String> {
-    let needs =
-        |b: u8| b == b'&' || b == b'\r' || (attr && (b == b'\n' || b == b'\t'));
+    let needs = |b: u8| {
+        b == b'&' || b == b'\r' || (attr && matches!(b, b'\n' | b'\t' | b'<'))
+    };
     if !raw.bytes().any(needs) {
         return Ok(Cow::Borrowed(raw));
     }
@@ -984,6 +1156,7 @@ pub fn unescape(
                         };
                         let ch = code
                             .and_then(char::from_u32)
+                            .filter(|&c| is_xml_char(c))
                             .ok_or_else(|| format!("unknown entity &{ent};"))?;
                         out.push(ch);
                     }
@@ -999,6 +1172,9 @@ pub fn unescape(
                 out.push(if attr { ' ' } else { '\n' });
             }
             '\n' | '\t' if attr => out.push(' '),
+            '<' if attr => {
+                return Err(format!("'<' in the attribute value {raw:?}"))
+            }
             _ => out.push(c),
         }
     }
@@ -1065,5 +1241,48 @@ mod tests {
         // A prefix makes another name, as XML compares them.
         let mut r = Reader::new(b"<A x:a='1' a='2'/>").unwrap();
         assert!(r.root().is_ok());
+    }
+
+    #[test]
+    fn reader_refuses_what_xml_forbids() {
+        let bad: [&[u8]; 7] = [
+            b"<!DOCTYPE A><A/>",
+            b"<?xml version='1.0' encoding='latin1'?><A/>",
+            b"<A a='1'b='2'/>",
+            b"<A a b='1'/>",
+            b"<A>&#0;</A>",
+            b"<A a='<'/>",
+            b"<A>\x01</A>",
+        ];
+        for src in bad {
+            let refused = Reader::new(src).and_then(|mut r| {
+                let tag = r.root()?;
+                tag.attrs().try_for_each(|a| {
+                    let (_, v) = a?;
+                    unescape(v, true).map(|_| ()).map_err(Error::new)
+                })?;
+                while !matches!(r.next_event()?, Event::End) {}
+                r.finish()
+            });
+            assert!(refused.is_err(), "{:?}", std::str::from_utf8(src));
+        }
+    }
+
+    #[test]
+    fn events_walk_a_document() {
+        let src = b"<A><B x='1'/>t<![CDATA[<c>]]></A>";
+        let mut r = Reader::new(src).unwrap();
+        r.root().unwrap();
+        let mut seen = Vec::new();
+        loop {
+            match r.next_event().unwrap() {
+                Event::Start(t) => seen.push(format!("<{}>", t.name)),
+                Event::Text(t) => seen.push(t.into_owned()),
+                Event::End if seen.last().is_some_and(|l| l == "<c>") => break,
+                Event::End => seen.push("/".into()),
+            }
+        }
+        assert_eq!(seen, ["<B>", "/", "t", "<c>"]);
+        r.finish().unwrap();
     }
 }

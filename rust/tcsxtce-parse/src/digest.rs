@@ -24,6 +24,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use crate::xml::{unescape, Event, Reader, Tag};
 use tcsxtce::error::{Error, Result};
 
 /// Elements whose children may appear in any order without changing what
@@ -212,29 +213,14 @@ pub fn encoding(data: &[u8]) -> Result<Vec<u8>> {
     let data = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data);
     let text = std::str::from_utf8(data)
         .map_err(|_| Error::new("the document is not UTF-8"))?;
-    if let Some(c) = text.chars().find(|&c| !is_xml_char(c)) {
-        return Err(Error::new(format!(
-            "character U+{:04X} is not allowed in XML",
-            c as u32
-        )));
-    }
     // XML normalizes every line end to a line feed before anything else.
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
-    let mut p = Parser {
-        s: text.as_bytes(),
-        pos: 0,
-        scopes: Vec::new(),
-    };
-    p.prolog()?;
-    if !p.s[p.pos..].starts_with(b"<") {
-        return Err(p.error("no root element"));
-    }
-    let root = p.element(true)?;
-    p.misc()?;
-    if p.pos != p.s.len() {
-        return Err(p.error("content after the root element"));
-    }
-    Ok(root)
+    let mut r = Reader::new(text.as_bytes())?;
+    let root = r.root()?;
+    let mut scopes = Vec::new();
+    let encoded = element(&mut r, &root, true, &mut scopes)?;
+    r.finish()?;
+    Ok(encoded)
 }
 
 fn field(out: &mut Vec<u8>, data: &[u8]) {
@@ -243,430 +229,146 @@ fn field(out: &mut Vec<u8>, data: &[u8]) {
     out.extend_from_slice(data);
 }
 
-/// Whether XML allows the character `c` (the production Char).
-fn is_xml_char(c: char) -> bool {
-    matches!(c as u32, 0x9 | 0xA | 0xD | 0x20..=0xD7FF | 0xE000..=0xFFFD
-        | 0x10000..=0x10FFFF)
-}
+/// Namespace declarations of the open elements, innermost last: prefix
+/// ("" for the default namespace) to URI ("" when undeclared).
+type Scopes = Vec<HashMap<String, String>>;
 
-fn is_space(c: u8) -> bool {
-    matches!(c, b' ' | b'\t' | b'\n' | b'\r')
-}
-
-struct Parser<'a> {
-    s: &'a [u8],
-    pos: usize,
-    /// Namespace declarations of the open elements: prefix ("" for the
-    /// default namespace) to URI ("" when undeclared).
-    scopes: Vec<HashMap<String, String>>,
-}
-
-impl<'a> Parser<'a> {
-    /// Makes an error at the current position.
-    ///
-    /// # Arguments
-    ///
-    /// * `message` - What is wrong.
-    ///
-    /// # Returns
-    ///
-    /// The error, with the 1-based line and column of the position.
-    fn error(&self, message: &str) -> Error {
-        let before = &self.s[..self.pos.min(self.s.len())];
-        let line = before.iter().filter(|&&c| c == b'\n').count() + 1;
-        let column =
-            before.iter().rev().take_while(|&&c| c != b'\n').count() + 1;
-        Error {
-            message: message.into(),
-            line,
-            column,
-        }
-    }
-
-    fn rest(&self) -> &'a [u8] {
-        &self.s[self.pos..]
-    }
-
-    fn skip_space(&mut self) {
-        while self.pos < self.s.len() && is_space(self.s[self.pos]) {
-            self.pos += 1;
-        }
-    }
-
-    /// Skips past `end`, failing with `what` if it never comes.
-    ///
-    /// # Arguments
-    ///
-    /// * `end`  - The bytes that end what is skipped.
-    /// * `what` - The error message if `end` doesn't appear.
-    ///
-    /// # Returns
-    ///
-    /// The bytes skipped, `end` excluded.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `what` if `end` doesn't appear.
-    fn skip_past(&mut self, end: &[u8], what: &str) -> Result<&'a [u8]> {
-        let rest = self.rest();
-        match rest.windows(end.len()).position(|w| w == end) {
-            Some(i) => {
-                self.pos += i + end.len();
-                Ok(&rest[..i])
-            }
-            None => Err(self.error(what)),
-        }
-    }
-
-    /// Skips the XML declaration, and the comments, processing instructions
-    /// and whitespace before the root element.
-    ///
-    /// # Errors
-    ///
-    /// Fails if one is unclosed, the declaration names an encoding other
-    /// than UTF-8, or a DOCTYPE follows.
-    fn prolog(&mut self) -> Result<()> {
-        if self.rest().starts_with(b"<?xml")
-            && self.rest().get(5).is_some_and(|&c| is_space(c))
-        {
-            self.pos += 5;
-            let decl = self.skip_past(b"?>", "unclosed XML declaration")?;
-            let decl = std::str::from_utf8(decl).unwrap_or("");
-            if let Some(enc) = pseudo_attr(decl, "encoding") {
-                let e = enc.to_ascii_lowercase();
-                if e != "utf-8" && e != "utf8" {
-                    return Err(Error::new(format!(
-                        "encoding {enc} is not UTF-8"
-                    )));
-                }
-            }
-        }
-        self.misc()?;
-        if self.rest().starts_with(b"<!DOCTYPE") {
-            return Err(
-                self.error("documents with a DOCTYPE are not supported")
-            );
-        }
-        Ok(())
-    }
-
-    /// Skips comments, processing instructions and whitespace.
-    ///
-    /// # Errors
-    ///
-    /// Fails if a comment or processing instruction is unclosed.
-    fn misc(&mut self) -> Result<()> {
-        loop {
-            self.skip_space();
-            if self.rest().starts_with(b"<!--") {
-                self.pos += 4;
-                self.skip_past(b"-->", "unclosed comment")?;
-            } else if self.rest().starts_with(b"<?") {
-                self.pos += 2;
-                self.skip_past(b"?>", "unclosed processing instruction")?;
-            } else {
-                return Ok(());
-            }
-        }
-    }
-
-    /// Reads a name: element, attribute or end tag.
-    ///
-    /// # Returns
-    ///
-    /// The name.
-    ///
-    /// # Errors
-    ///
-    /// Fails if no name is at the current position.
-    fn name(&mut self) -> Result<&'a str> {
-        let start = self.pos;
-        while self.pos < self.s.len()
-            && !is_space(self.s[self.pos])
-            && !b"/>=<\"'&".contains(&self.s[self.pos])
-        {
-            self.pos += 1;
-        }
-        if self.pos == start {
-            return Err(self.error("expected a name"));
-        }
-        // The bytes come from a str and stop at ASCII, so they are UTF-8.
-        Ok(std::str::from_utf8(&self.s[start..self.pos]).unwrap_or(""))
-    }
-
-    /// Finds the namespace a prefix is bound to in the open elements.
-    ///
-    /// # Arguments
-    ///
-    /// * `prefix` - The prefix, "" for the default namespace.
-    ///
-    /// # Returns
-    ///
-    /// The URI ("" when undeclared), or `None` if `prefix` is not bound.
-    fn lookup(&self, prefix: &str) -> Option<&str> {
-        if prefix == "xml" {
-            return Some(XML_NS);
-        }
-        self.scopes
-            .iter()
-            .rev()
-            .find_map(|m| m.get(prefix))
-            .map(|s| s.as_str())
-    }
-
-    /// A name in Clark notation, `{namespace}local` or `local`.  An
-    /// unprefixed attribute is in no namespace.
-    ///
-    /// # Arguments
-    ///
-    /// * `qname` - The name as written, perhaps with a prefix.
-    /// * `attr`  - Whether it is an attribute's name.
-    ///
-    /// # Returns
-    ///
-    /// The expanded name.
-    ///
-    /// # Errors
-    ///
-    /// Fails if its prefix is unbound.
-    fn expand(&self, qname: &str, attr: bool) -> Result<String> {
-        let (prefix, local) = match qname.split_once(':') {
-            Some((p, l)) => (p, l),
-            None => ("", qname),
-        };
-        if prefix.is_empty() && attr {
-            return Ok(local.to_string());
-        }
-        match self.lookup(prefix) {
-            Some(uri) if !uri.is_empty() => Ok(format!("{{{uri}}}{local}")),
-            _ if prefix.is_empty() => Ok(local.to_string()),
-            _ => Err(self.error(&format!("unbound prefix {prefix:?}"))),
-        }
-    }
-
-    /// Expands the references in `raw`; in an attribute value, whitespace
-    /// characters become spaces.
-    ///
-    /// # Arguments
-    ///
-    /// * `raw`  - The text as written.
-    /// * `attr` - Whether it is an attribute value.
-    ///
-    /// # Returns
-    ///
-    /// The text.
-    ///
-    /// # Errors
-    ///
-    /// Fails on an unterminated or undefined reference or, in an attribute
-    /// value, a `<`.
-    fn unescape(&self, raw: &[u8], attr: bool) -> Result<String> {
-        let mut out = String::new();
-        let text = std::str::from_utf8(raw).unwrap_or("");
-        let mut rest = text;
-        while let Some(i) = rest.find(|c| c == '&' || (attr && c == '<')) {
-            push_text(&mut out, &rest[..i], attr);
-            if rest.as_bytes()[i] == b'<' {
-                return Err(self.error("'<' in an attribute value"));
-            }
-            let end = rest[i..]
-                .find(';')
-                .ok_or_else(|| self.error("unterminated reference"))?;
-            let r = &rest[i + 1..i + end];
-            let c = match r {
-                "lt" => '<',
-                "gt" => '>',
-                "amp" => '&',
-                "quot" => '"',
-                "apos" => '\'',
-                _ => {
-                    let code = if let Some(h) =
-                        r.strip_prefix("#x").or_else(|| r.strip_prefix("#X"))
-                    {
-                        u32::from_str_radix(h, 16).ok()
-                    } else if let Some(d) = r.strip_prefix('#') {
-                        d.parse().ok()
-                    } else {
-                        None
-                    };
-                    code.and_then(char::from_u32)
-                        .filter(|&c| is_xml_char(c))
-                        .ok_or_else(|| {
-                            self.error(&format!("undefined entity &{r};"))
-                        })?
-                }
-            };
-            out.push(c);
-            rest = &rest[i + end + 1..];
-        }
-        push_text(&mut out, rest, attr);
-        Ok(out)
-    }
-
-    /// Reads an element, from its `<`, as its encoding.
-    ///
-    /// # Arguments
-    ///
-    /// * `root` - Whether it is the root element, which must be
-    ///            `SpaceSystem`.
-    ///
-    /// # Returns
-    ///
-    /// The encoding.
-    ///
-    /// # Errors
-    ///
-    /// Fails if the element or its content is malformed, uses an unbound
-    /// prefix or repeats an attribute, or if `root` is set and the element
-    /// is not `SpaceSystem`.
-    fn element(&mut self, root: bool) -> Result<Vec<u8>> {
-        self.pos += 1;
-        let qname = self.name()?;
-        let mut raw: Vec<(&'a str, String)> = Vec::new();
-        let mut decls = HashMap::new();
-        let empty = loop {
-            let before = self.pos;
-            self.skip_space();
-            if self.rest().starts_with(b"/>") {
-                self.pos += 2;
-                break true;
-            }
-            if self.rest().starts_with(b">") {
-                self.pos += 1;
-                break false;
-            }
-            if self.pos == before {
-                return Err(self.error("expected whitespace or '>'"));
-            }
-            let name = self.name()?;
-            self.skip_space();
-            if !self.rest().starts_with(b"=") {
-                return Err(self.error("expected '='"));
-            }
-            self.pos += 1;
-            self.skip_space();
-            let q = *self
-                .rest()
-                .first()
-                .ok_or_else(|| self.error("unexpected end"))?;
-            if q != b'"' && q != b'\'' {
-                return Err(self.error("expected a quoted value"));
-            }
-            self.pos += 1;
-            let value = self.skip_past(&[q], "unterminated attribute value")?;
-            let value = self.unescape(value, true)?;
-            if name == "xmlns" {
-                decls.insert(String::new(), value);
-            } else if let Some(p) = name.strip_prefix("xmlns:") {
-                decls.insert(p.to_string(), value);
-            } else {
-                raw.push((name, value));
-            }
-        };
-        self.scopes.push(decls);
-        let tag = self.expand(qname, false)?;
-        let local = tag.rsplit('}').next().unwrap_or("");
-        if root && local != "SpaceSystem" {
-            return Err(self.error("the root element is not SpaceSystem"));
-        }
-        let mut attrs = Vec::new();
-        for (name, value) in raw {
-            attrs.push((self.expand(name, true)?.into_bytes(), value));
-        }
-        attrs.sort();
-        if attrs.windows(2).any(|w| w[0].0 == w[1].0) {
-            return Err(self.error("duplicate attribute"));
-        }
-        let mut items: Vec<Vec<u8>> = Vec::new();
-        if !empty {
-            self.content(qname, &mut items)?;
-        }
-        self.scopes.pop();
-        if UNORDERED.contains(&local) {
-            items.sort();
-        }
-        let mut a = Vec::new();
-        for (k, v) in &attrs {
-            field(&mut a, k);
-            field(&mut a, v.as_bytes());
-        }
-        let mut out = vec![b'E'];
-        field(&mut out, tag.as_bytes());
-        field(&mut out, &a);
-        field(&mut out, &items.concat());
-        Ok(out)
-    }
-
-    /// Reads an element's content, up to and including its end tag.
-    ///
-    /// # Arguments
-    ///
-    /// * `qname` - The element's name as written in its start tag.
-    /// * `items` - Receives the encoding of each child element and run of
-    ///             text.
-    ///
-    /// # Errors
-    ///
-    /// Fails if the content is malformed or the end tag doesn't match.
-    fn content(&mut self, qname: &str, items: &mut Vec<Vec<u8>>) -> Result<()> {
-        let mut text = String::new();
-        loop {
-            let rest = self.rest();
-            let i = rest
-                .iter()
-                .position(|&c| c == b'<')
-                .ok_or_else(|| self.error("unclosed element"))?;
-            let chunk = self.unescape(&rest[..i], false)?;
-            text.push_str(&chunk);
-            self.pos += i;
-            let rest = self.rest();
-            if rest.starts_with(b"<!--") {
-                self.pos += 4;
-                self.skip_past(b"-->", "unclosed comment")?;
-            } else if rest.starts_with(b"<![CDATA[") {
-                self.pos += 9;
-                let data = self.skip_past(b"]]>", "unclosed CDATA section")?;
-                text.push_str(std::str::from_utf8(data).unwrap_or(""));
-            } else if rest.starts_with(b"<?") {
-                self.pos += 2;
-                self.skip_past(b"?>", "unclosed processing instruction")?;
-            } else if rest.starts_with(b"</") {
-                self.pos += 2;
-                let end = self.name()?;
-                if end != qname {
-                    return Err(self.error("mismatched tag"));
-                }
-                self.skip_space();
-                if !self.rest().starts_with(b">") {
-                    return Err(self.error("expected '>'"));
-                }
-                self.pos += 1;
-                flush(&mut text, items);
-                return Ok(());
-            } else if rest.starts_with(b"<!") {
-                return Err(self.error("unexpected markup declaration"));
-            } else {
-                flush(&mut text, items);
-                items.push(self.element(false)?);
-            }
-        }
-    }
-}
-
-/// Appends `s` to `out`; in an attribute value, tabs and line feeds become
-/// spaces.
+/// Finds the namespace a prefix is bound to in the open elements.
 ///
 /// # Arguments
 ///
-/// * `out`  - The string appended to.
-/// * `s`    - The text to append.
-/// * `attr` - Whether the text is in an attribute value.
-fn push_text(out: &mut String, s: &str, attr: bool) {
-    if attr {
-        out.extend(s.chars().map(|c| if is_space_char(c) { ' ' } else { c }));
-    } else {
-        out.push_str(s);
+/// * `scopes` - The open elements' declarations.
+/// * `prefix` - The prefix, "" for the default namespace.
+///
+/// # Returns
+///
+/// The URI ("" when undeclared), or `None` if `prefix` is not bound.
+fn lookup<'s>(scopes: &'s Scopes, prefix: &str) -> Option<&'s str> {
+    if prefix == "xml" {
+        return Some(XML_NS);
     }
+    scopes
+        .iter()
+        .rev()
+        .find_map(|m| m.get(prefix))
+        .map(|s| s.as_str())
+}
+
+/// A name in Clark notation, `{namespace}local` or `local`.  An
+/// unprefixed attribute is in no namespace.
+///
+/// # Arguments
+///
+/// * `scopes` - The open elements' namespace declarations.
+/// * `qname`  - The name as written, perhaps with a prefix.
+/// * `attr`   - Whether it is an attribute's name.
+///
+/// # Returns
+///
+/// The expanded name, or `None` if its prefix is unbound.
+fn expand(scopes: &Scopes, qname: &str, attr: bool) -> Option<String> {
+    let (prefix, local) = match qname.split_once(':') {
+        Some((p, l)) => (p, l),
+        None => ("", qname),
+    };
+    if prefix.is_empty() && attr {
+        return Some(local.to_string());
+    }
+    match lookup(scopes, prefix) {
+        Some(uri) if !uri.is_empty() => Some(format!("{{{uri}}}{local}")),
+        _ if prefix.is_empty() => Some(local.to_string()),
+        _ => None,
+    }
+}
+
+/// Reads an element, whose start tag has just been read, as its encoding.
+///
+/// # Arguments
+///
+/// * `r`      - The reader, just past the start tag; the element's end
+///              is read too.
+/// * `tag`    - The element's start tag.
+/// * `root`   - Whether it is the root element, which must be
+///              `SpaceSystem`.
+/// * `scopes` - The namespace declarations of the elements around it.
+///
+/// # Returns
+///
+/// The encoding.
+///
+/// # Errors
+///
+/// Fails if the element or its content is malformed, uses an unbound
+/// prefix or repeats an attribute, or if `root` is set and the element
+/// is not `SpaceSystem`.
+fn element<'a>(
+    r: &mut Reader<'a>,
+    tag: &Tag<'a>,
+    root: bool,
+    scopes: &mut Scopes,
+) -> Result<Vec<u8>> {
+    let at = tag.offset();
+    let mut raw: Vec<(&str, String)> = Vec::new();
+    let mut decls = HashMap::new();
+    for a in tag.attrs() {
+        let (name, value) = a.map_err(|e| r.error_at(at, e.message))?;
+        let value = unescape(value, true)
+            .map_err(|m| r.error_at(at, m))?
+            .into_owned();
+        if name == "xmlns" {
+            decls.insert(String::new(), value);
+        } else if let Some(p) = name.strip_prefix("xmlns:") {
+            decls.insert(p.to_string(), value);
+        } else {
+            raw.push((name, value));
+        }
+    }
+    scopes.push(decls);
+    let unbound = |r: &Reader<'a>, name: &str| {
+        r.error_at(at, format!("unbound prefix in {name:?}"))
+    };
+    let name =
+        expand(scopes, tag.name, false).ok_or_else(|| unbound(r, tag.name))?;
+    let local = name.rsplit('}').next().unwrap_or("");
+    if root && local != "SpaceSystem" {
+        return Err(r.error_at(at, "the root element is not SpaceSystem"));
+    }
+    let mut attrs = Vec::new();
+    for (n, value) in raw {
+        let n = expand(scopes, n, true).ok_or_else(|| unbound(r, n))?;
+        attrs.push((n.into_bytes(), value));
+    }
+    attrs.sort();
+    if attrs.windows(2).any(|w| w[0].0 == w[1].0) {
+        return Err(r.error_at(at, "duplicate attribute"));
+    }
+    let mut items: Vec<Vec<u8>> = Vec::new();
+    let mut text = String::new();
+    loop {
+        match r.next_event()? {
+            Event::Start(child) => {
+                flush(&mut text, &mut items);
+                items.push(element(r, &child, false, scopes)?);
+            }
+            Event::Text(t) => text.push_str(&t),
+            Event::End => break,
+        }
+    }
+    flush(&mut text, &mut items);
+    scopes.pop();
+    if UNORDERED.contains(&local) {
+        items.sort();
+    }
+    let mut a = Vec::new();
+    for (k, v) in &attrs {
+        field(&mut a, k);
+        field(&mut a, v.as_bytes());
+    }
+    let mut out = vec![b'E'];
+    field(&mut out, name.as_bytes());
+    field(&mut out, &a);
+    field(&mut out, &items.concat());
+    Ok(out)
 }
 
 fn is_space_char(c: char) -> bool {
@@ -688,28 +390,6 @@ fn flush(text: &mut String, items: &mut Vec<Vec<u8>>) {
         items.push(out);
     }
     text.clear();
-}
-
-/// Finds the value of `name="..."` in an XML declaration.
-///
-/// # Arguments
-///
-/// * `decl` - The declaration's text, between `<?xml` and `?>`.
-/// * `name` - The pseudo-attribute's name.
-///
-/// # Returns
-///
-/// The value, without its quotes, or `None` if it isn't there.
-fn pseudo_attr<'s>(decl: &'s str, name: &str) -> Option<&'s str> {
-    let i = decl.find(name)?;
-    let rest = decl[i + name.len()..].trim_start();
-    let rest = rest.strip_prefix('=')?.trim_start();
-    let q = rest.chars().next()?;
-    if q != '"' && q != '\'' {
-        return None;
-    }
-    let rest = &rest[1..];
-    rest.find(q).map(|j| &rest[..j])
 }
 
 // --- MD5 (RFC 1321) ----------------------------------------------------------
