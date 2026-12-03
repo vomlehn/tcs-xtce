@@ -11,8 +11,26 @@ repository = "https://github.com/vomlehn/tcs-xtce"
 publish = false
 
 [dependencies]
-# Lays out the Python it writes.
+# Lays out the Rust and Python it writes.
 tcs-xtce-format = { path = "../tcs-xtce-format" }
+# Reads the schema.
+roxmltree = "0.21"
+# Keeps the schema's and the binding's types in the order Python's dicts
+# keep them, which some names and choices depend on.
+indexmap = "2"
+# Splits names into words, as the Python generator's regular expressions do.
+regex = "1"
+# The command line.
+clap = { version = "4", features = ["derive"] }
 
 [lib]
 path = "src/lib.rs"
+
+[[bin]]
+name = "tcs-xtce-binding"
+path = "src/main.rs"
+
+[lints.clippy]
+# The project's doc headers align each parameter's continuation lines with
+# its description, which clippy takes for an overindented list item.
+doc_overindented_list_items = "allow"
