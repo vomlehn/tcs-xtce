@@ -35,6 +35,8 @@ num-traits = "0.2"
 clap = { version = "4", features = ["derive"] }
 
 [dev-dependencies]
+# The directories the command line's tests write into.
+tempfile = "3"
 # The examples that check tcsxtce-bnum.h against bnum print with bnum's own
 # formatting.
 bnum = { version = "0.14", features = ["alloc"] }

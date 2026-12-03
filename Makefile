@@ -27,6 +27,8 @@
 #   make examples        build and run every example in examples/
 #   make model-check     compare the Rust model, being ported from the
 #                        Python compiler, with the Python's
+#   make parser-check    compare the Rust parser's command line, and the
+#                        code it writes, with the Python's
 #   make fmt             format Rust and Python code;  make fmt-check
 #                        verify it
 #   make python-dist     build the Python distributions' wheels and sdists
@@ -198,7 +200,7 @@ EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
 test: test-rust test-cpp test-c-dynxtce test-python cross-check \
       packet-check \
       stream-check digest-check float-check bnum-check ccsds-check examples \
-      model-check test-editor line-width doc-headers html-check \
+      model-check parser-check test-editor line-width doc-headers html-check \
       operational-names rust-current
 
 # Every non-trivial function, hand-written or generated, has a header that
@@ -286,6 +288,25 @@ model-dump: $(RUST_GEN)
 .PHONY: model-check
 model-check: model-dump $(PY_GEN) $(NATIVE)
 	$(PYTHON) -I tests/model_check.py $(MODEL_DUMP)
+
+# The Rust parser's command line, tcs-xtce, which is being ported from the
+# Python's, against the Python's, on every mission the tests compile: their
+# exit statuses, messages and what they write, in each mode; see
+# tests/parser_check.py. PARSER_CHECK_FLAGS=--placeholder-layout compares
+# the generators' code before it is laid out, while tcs-xtce-format is
+# placeholders. samples-check does the same for the public documents.
+TCS_XTCE_RS := rust/target/release/tcs-xtce
+EMIT_RAW    := rust/target/release/examples/emit_raw
+PARSER_CHECK_FLAGS ?=
+
+.PHONY: parser-tools
+parser-tools: $(RUST_GEN)
+	cd rust && $(CARGO) build --release --bin tcs-xtce --example emit_raw
+
+.PHONY: parser-check
+parser-check: parser-tools $(PY_GEN) $(NATIVE)
+	$(PYTHON) -I tests/parser_check.py $(TCS_XTCE_RS) $(EMIT_RAW) \
+		$(PARSER_CHECK_FLAGS)
 
 # The XTCE editor, tcs-xtcee.  It carries none of OMG's files, which OMG
 # does not allow to be redistributed: it reads each version's schema when
@@ -514,7 +535,7 @@ python-versions:
 EXTERNAL := tests/external/files
 
 .PHONY: samples-check
-samples-check: rust cpp model-dump $(PY_GEN) $(NATIVE)
+samples-check: rust cpp model-dump parser-tools $(PY_GEN) $(NATIVE)
 	@mkdir -p $(EXTERNAL)
 	@grep -v '^#' tests/external/sources.txt | \
 	while read -r name sha url; do \
@@ -527,6 +548,8 @@ samples-check: rust cpp model-dump $(PY_GEN) $(NATIVE)
 	done
 	$(PYTHON) -I tests/samples_check.py
 	$(PYTHON) -I tests/model_check.py $(MODEL_DUMP) --external
+	$(PYTHON) -I tests/parser_check.py $(TCS_XTCE_RS) $(EMIT_RAW) \
+		--external $(PARSER_CHECK_FLAGS)
 
 # Each example regenerates its code if needed, builds and runs it in Rust,
 # C, C++ and Python, and checks that the outputs match.
