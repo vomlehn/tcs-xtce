@@ -1273,6 +1273,19 @@ it.</li>
 <code>regex-syntax</code> and <code>self_cell</code>: crates.io; Cargo
 fetches them.</li>
 </ul></li>
+<li><code>tcs-xtce-format</code>, which lays out the C and Python that
+<code>tcs-xtce</code> generates, and <code>pyalign</code>, which checks
+hand-written Python against the same layout (not yet published). Needs:
+<ul>
+<li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
+system; not supplied.</li>
+<li><code>fancy-regex</code>, <code>rustpython-ruff_python_ast</code>,
+<code>rustpython-ruff_python_parser</code>,
+<code>rustpython-ruff_text_size</code>, <code>unicode-ident</code> and
+<code>which</code>: crates.io; Cargo fetches them.</li>
+<li>rustfmt: <a href="https://rustup.rs">rustup</a> or the system; not
+supplied.</li>
+</ul></li>
 <li><a
 href="https://crates.io/crates/tcs-xtce"><code>tcs-xtce</code></a>, the
 parser: the <code>tcs-xtce</code> command, which generates Rust, C/C++
@@ -1281,8 +1294,9 @@ published). Needs:
 <ul>
 <li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
 system; not supplied.</li>
-<li><code>tcsxtce</code> and <code>tcsxtce-parse</code>, the same
-version: crates.io; Cargo fetches them.</li>
+<li><code>tcsxtce</code>, <code>tcsxtce-parse</code> and
+<code>tcs-xtce-format</code>, the same version: crates.io; Cargo fetches
+them.</li>
 <li><code>clap</code>, <code>num-bigint</code> and
 <code>num-traits</code>: crates.io; Cargo fetches them.</li>
 <li>rustfmt, for <code>--lang rust</code>: <a

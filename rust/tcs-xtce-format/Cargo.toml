@@ -9,7 +9,6 @@ description = """\
 """
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/vomlehn/tcs-xtce"
-publish = false
 
 [lib]
 path = "src/lib.rs"
