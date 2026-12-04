@@ -4235,7 +4235,7 @@ fn ieee_params(bits: u32) -> (u32, u32, bool) {
 /// # Arguments
 ///
 /// * `raw`  - The field's bits.
-/// * `bits` - The format's size, as [`ieee_params`] takes it.
+/// * `bits` - The format's size, as `ieee_params` takes it.
 ///
 /// # Returns
 ///
@@ -4274,7 +4274,7 @@ pub fn ieee_decode(raw: u128, bits: u32) -> f64 {
 /// # Arguments
 ///
 /// * `x`    - The value.
-/// * `bits` - The format's size, as [`ieee_params`] takes it.
+/// * `bits` - The format's size, as `ieee_params` takes it.
 ///
 /// # Returns
 ///
@@ -4564,7 +4564,7 @@ fn ti_params(bits: u32) -> (u32, u32) {
 /// # Arguments
 ///
 /// * `raw`  - The field's bits.
-/// * `bits` - The format's size, as [`ti_params`] takes it.
+/// * `bits` - The format's size, as `ti_params` takes it.
 ///
 /// # Returns
 ///
@@ -4589,7 +4589,7 @@ pub fn ti_decode(raw: u128, bits: u32) -> f64 {
 /// # Arguments
 ///
 /// * `x`     - The value, finite.
-/// * `bits`  - The format's size, as [`ti_params`] takes it.
+/// * `bits`  - The format's size, as `ti_params` takes it.
 /// * `field` - The field's name, for errors.
 ///
 /// # Returns

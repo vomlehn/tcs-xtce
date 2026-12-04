@@ -530,7 +530,7 @@ macro_rules! value_record {
 }
 
 /// Implements [`ToTree`] for a shared record, as
-/// [`value_record`](crate::value_record) does for a value one.
+/// [`value_record`] does for a value one.
 #[macro_export]
 macro_rules! shared_record {
     ($t:ty, $class:literal, [$($f:ident $(as $n:literal)?),* $(,)?]) => {

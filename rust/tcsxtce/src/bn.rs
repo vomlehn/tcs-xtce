@@ -1023,8 +1023,8 @@ pub fn abs_diff(out: &mut [u8], a: In, b: In, s: bool) {
 // --- multiplication and division ------------------------------------------
 
 /// How to read an integer's magnitude a byte at a time without storing
-/// it: the bytes of -a are 0 below its lowest non-zero byte z, -a[z] at
-/// z, and !a[k] above.
+/// it: the bytes of `-a` are 0 below its lowest non-zero byte `z`,
+/// `-a[z]` at `z`, and `!a[k]` above.
 #[derive(Debug, Clone, Copy)]
 struct Mag {
     /// The index of the lowest non-zero byte, or the size if none is.

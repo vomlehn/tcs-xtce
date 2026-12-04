@@ -182,16 +182,18 @@ impl<'b> HandlerEmitter<'b> {
     pub fn emit(mut self) -> Vec<String> {
         let (rtag, root) = self.b.schema.root();
         for line in [
-            "/// Reading XTCE with callbacks. [`parse`] reads a document and \
-             calls a",
-            "/// [`Handler`] once for each element, bottom-up: each child \
-             before its",
-            "/// parent, whose callback gets the element's attributes and \
-             what the",
-            "/// handler made of each child. A handler chooses what it makes \
-             of each",
-            "/// element type, as the associated types of `Handler`; [`Tree`] \
-             makes",
+            "/// Reading XTCE with callbacks. [`parse`](handler::parse) \
+             reads a",
+            "/// document and calls a [`Handler`](handler::Handler) once \
+             for each",
+            "/// element, bottom-up: each child before its parent, whose \
+             callback",
+            "/// gets the element's attributes and what the handler made of \
+             each",
+            "/// child. A handler chooses what it makes of each element \
+             type, as",
+            "/// the associated types of `Handler`; \
+             [`Tree`](handler::Tree) makes",
             "/// the binding's own structs.",
             "pub mod handler {",
             "    use super::*;",

@@ -2467,7 +2467,7 @@ pub struct Plan {
     pub check_unused: bool,
     /// Whether values are rounded to integers half away from zero, as
     /// `--resolve-open rounding:half-away` asks, rather than as Yamcs
-    /// does (see [`round_mode`]).
+    /// does (see `round_mode`).
     pub half_away: bool,
     /// One more than the largest number of a Local or Mark.
     size: usize,
@@ -4326,7 +4326,7 @@ impl Enc<'_, '_> {
     ///
     /// # Errors
     ///
-    /// As [`write_val`]'s, Missing for an absent value its condition
+    /// As `write_val`'s, Missing for an absent value its condition
     /// requires, or Mismatch if criteria don't hold.
     fn items(&mut self, items: &[Item], where_: &str) -> CodecResult<()> {
         for it in items {
@@ -4566,7 +4566,7 @@ fn field_criteria(
 ///
 /// # Errors
 ///
-/// As [`write_val`]'s, Missing for an absent value that must be there, or
+/// As `write_val`'s, Missing for an absent value that must be there, or
 /// Mismatch if criteria don't hold.
 pub fn encode<'b>(
     n: &Shared<Node>,
