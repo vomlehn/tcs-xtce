@@ -2521,6 +2521,38 @@ pub struct Stream {
     /// An InvertAlgorithm's name.
     pub inverter: String,
 }
+
+impl Stream {
+    /// Sizes the buffers of the stream's synchronizer, as the runtime's
+    /// [`frame_sync_bits`](crate::packet::frame_sync_bits) and
+    /// [`flag_sync_bits`](crate::packet::flag_sync_bits) say: what the
+    /// generated stream types and the run-time codec's both hold.
+    ///
+    /// # Returns
+    ///
+    /// The most bits the synchronizer keeps, and the most bytes of one of
+    /// the stream's frames; a negative field counts as 0.
+    pub fn sync_capacity(&self) -> (usize, usize) {
+        let u = |v: i64| usize::try_from(v).unwrap_or(0);
+        if self.fixed {
+            let bits = crate::packet::frame_sync_bits(
+                u(self.frame_bits),
+                u(self.pattern_bits),
+                u(self.location),
+                u(self.aperture),
+                u(self.verify),
+            );
+            (bits, u(self.frame_bits).div_ceil(8))
+        } else {
+            let bits = crate::packet::flag_sync_bits(
+                u(self.max_bits),
+                u(self.flag_bits),
+            );
+            (bits, (u(self.max_bits) + 8) / 8)
+        }
+    }
+}
+
 value_record!(
     Stream,
     "Stream",

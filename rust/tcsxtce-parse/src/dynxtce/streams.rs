@@ -196,29 +196,6 @@ macro_rules! sized {
     };
 }
 
-/// Gives the bits a stream's synchronizer keeps, as the generated code
-/// sizes it.
-///
-/// # Arguments
-///
-/// * `st` - The stream.
-///
-/// # Returns
-///
-/// The bits.
-pub(crate) fn capacity(st: &Stream) -> usize {
-    let bits = if st.fixed {
-        (st.verify.max(2) + 2) * st.frame_bits
-            + 2 * st.aperture
-            + st.location
-            + st.pattern_bits
-            + 16
-    } else {
-        st.max_bits + st.flag_bits + 2
-    };
-    bits.max(0) as usize
-}
-
 /// Makes a value on a thread of its own with a stack that holds it, so
 /// that a large synchronizer never overflows the caller's stack on its
 /// way to the heap.
@@ -264,7 +241,7 @@ fn synchronizer<'m>(
     patterns: &'m Patterns,
     invert: Option<BitInvert>,
 ) -> Box<dyn Push + 'm> {
-    let bits = capacity(st);
+    let (bits, _) = st.sync_capacity();
     if st.fixed {
         let (pattern, mask) = &patterns.by_stream[&st.key];
         let spec = FrameSpec {
@@ -353,7 +330,7 @@ pub(crate) fn deframer<'m>(
             }
         }
     } else {
-        if capacity(st) > MAX_BITS {
+        if st.sync_capacity().0 > MAX_BITS {
             return Err(format!(
                 "{}: a synchronizer of more than {MAX_BITS} bits",
                 st.key

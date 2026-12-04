@@ -34,8 +34,8 @@ use super::common::{
     int_bytes, int_enc, int_encoding, invertible, items_hooks,
     leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
     math_value, notes, num_lit, py_opt, rounding, size_args, str_cap,
-    stream_capacity, stream_doc, stream_fn, string_spec, terms_hooks, tf,
-    written, Doc, Lang, RawEnc, Ref,
+    stream_doc, stream_fn, string_spec, terms_hooks, tf, written, Doc, Lang,
+    RawEnc, Ref,
 };
 use super::Error;
 
@@ -5780,7 +5780,7 @@ impl<'m> CEmitter<'m> {
             self.line("xtce_pk_stream_decode_fn decode;", 1);
             self.line("void* ctx;", 1);
         } else {
-            let (bits, size) = stream_capacity(st);
+            let (bits, size) = st.sync_capacity();
             self.line(&format!("xtce_pk_{sync}_sync sync;"), 1);
             self.line(&format!("uint8_t bits[{bits}];"), 1);
             self.line(&format!("uint8_t frame[{size}];"), 1);
@@ -5882,7 +5882,7 @@ impl<'m> CEmitter<'m> {
             self.line(&format!("s->decode = {n};"), 1);
             self.line(&format!("s->ctx = {};", ctx(&n)), 1);
         } else {
-            let (bits, _) = stream_capacity(st);
+            let (bits, _) = st.sync_capacity();
             self.line(
                 &format!(
                     "xtce_pk_{sync}_sync_init(&s->sync, &{t}_spec, s->bits, \

@@ -6823,12 +6823,40 @@ impl FrameSpec<'_> {
     ///
     /// The bits.
     pub fn kept_bits(&self) -> usize {
-        (self.verify.max(2) as usize + 2) * self.frame_bits
-            + 2 * self.aperture
-            + self.location
-            + self.pattern_bits as usize
-            + 16
+        frame_sync_bits(
+            self.frame_bits,
+            self.pattern_bits as usize,
+            self.location,
+            self.aperture,
+            self.verify as usize,
+        )
     }
+}
+
+/// Gives how many bits a FixedFrameStream's synchronizer keeps: enough
+/// for its state machine to look as far ahead as it does. Generated code,
+/// the run-time codec and [`FrameSpec::kept_bits`] all size it with this.
+///
+/// # Arguments
+///
+/// * `frame_bits`   - The bits of a frame.
+/// * `pattern_bits` - The bits of its sync pattern.
+/// * `location`     - Where in the frame the pattern is, in bits.
+/// * `aperture`     - How many bits either way the pattern may be found.
+/// * `verify`       - The frames in a row that verify a lock.
+///
+/// # Returns
+///
+/// The bits.
+pub const fn frame_sync_bits(
+    frame_bits: usize,
+    pattern_bits: usize,
+    location: usize,
+    aperture: usize,
+    verify: usize,
+) -> usize {
+    let verify = if verify < 2 { 2 } else { verify };
+    (verify + 2) * frame_bits + 2 * aperture + location + pattern_bits + 16
 }
 
 /// Finds the frames of a FixedFrameStream in a stream of bytes, by the
@@ -7048,8 +7076,24 @@ impl FlagSpec {
     ///
     /// The bits.
     pub fn kept_bits(&self) -> usize {
-        self.max_bits + self.flag_bits as usize + 2
+        flag_sync_bits(self.max_bits, self.flag_bits as usize)
     }
+}
+
+/// Gives how many bits a VariableFrameStream's synchronizer keeps: a
+/// frame's, with a flag after it. Generated code, the run-time codec and
+/// [`FlagSpec::kept_bits`] all size it with this.
+///
+/// # Arguments
+///
+/// * `max_bits`  - The most bits of a frame.
+/// * `flag_bits` - The bits of a flag.
+///
+/// # Returns
+///
+/// The bits.
+pub const fn flag_sync_bits(max_bits: usize, flag_bits: usize) -> usize {
+    max_bits + flag_bits + 2
 }
 
 /// Finds the frames of a VariableFrameStream in a stream of bytes: frames
