@@ -369,7 +369,8 @@ ul.auto-toc {
 <ul class="simple">
 <li><a class="reference internal" href="#the-editor" id="toc-entry-1">The editor</a></li>
 <li><a class="reference internal" href="#the-windows" id="toc-entry-2">The windows</a></li>
-<li><a class="reference internal" href="#see-also" id="toc-entry-3">See Also</a></li>
+<li><a class="reference internal" href="#embedded-documentation" id="toc-entry-3">Embedded Documentation</a></li>
+<li><a class="reference internal" href="#see-also" id="toc-entry-4">See Also</a></li>
 </ul>
 </div>
 <p>How <tt class="docutils literal"><span class="pre">tcs-xtcee</span></tt>, the XTCE editor, works inside, and why. How to use it is
@@ -557,8 +558,19 @@ row whose grip is pressed is not selected until the drop, since
 selecting draws the outline again and would end the drag: the editor is
 told which row it is, and drags it alone if it is not selected.</p>
 </div>
+<div class="section" id="embedded-documentation">
+<h1><a class="toc-backref" href="#toc-entry-3">Embedded Documentation</a></h1>
+<p>The documentation made from the comments in the code, as HTML. <tt class="docutils literal">make
+doc</tt> in the top directory makes it, into <tt class="docutils literal">docs/api</tt>, which isn't
+committed, so these links work in a checkout once it has run, not on
+the project's site.</p>
+<dl class="docutils">
+<dt><a class="reference external" href="api/rust/doc/tcs_xtcee/index.html">tcs-xtcee</a></dt>
+<dd>The editor's workings, its windows included.</dd>
+</dl>
+</div>
 <div class="section" id="see-also">
-<h1><a class="toc-backref" href="#toc-entry-3">See Also</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-4">See Also</a></h1>
 <dl class="docutils">
 <dt><a class="reference external" href="design.html">The tcs-xtce design documents</a></dt>
 <dd>What each of tcs-xtce's design documents covers.</dd>

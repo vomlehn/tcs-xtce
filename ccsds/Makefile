@@ -10,6 +10,8 @@ CXXFLAGS ?= -O2 -g
 WARN     := -Wall -Wextra
 BUILD    := build
 HEADERS  := $(wildcard include/*.h)
+# Where make doc writes the documentation: the top-level make doc's.
+DOC_DIR  ?= $(abspath ../docs/api)
 
 .PHONY: all
 all: rust $(BUILD)/time_tool $(BUILD)/time_tool_cxx
@@ -22,6 +24,14 @@ html: index.html
 index.html: README.md
 	pandoc --standalone --metadata pagetitle=tcsccsds README.md \
 		-o index.html
+
+# The tcsccsds crate's documentation, as HTML, made by rustdoc into the
+# tree the other crates' share, $(DOC_DIR)/rust/doc, so that one search
+# finds them all. The C header's is cpp/'s make doc's.
+.PHONY: doc
+doc:
+	cd rust && $(CARGO) doc --no-deps --lib --document-private-items \
+		--target-dir $(DOC_DIR)/rust
 
 .PHONY: rust
 rust:

@@ -208,6 +208,17 @@ row whose grip is pressed is not selected until the drop, since
 selecting draws the outline again and would end the drag: the editor is
 told which row it is, and drags it alone if it is not selected.
 
+Embedded Documentation
+======================
+
+The documentation made from the comments in the code, as HTML. ``make
+doc`` in the top directory makes it, into ``docs/api``, which isn't
+committed, so these links work in a checkout once it has run, not on
+the project's site.
+
+`tcs-xtcee <api/rust/doc/tcs_xtcee/index.html>`__
+    The editor's workings, its windows included.
+
 See Also
 ========
 

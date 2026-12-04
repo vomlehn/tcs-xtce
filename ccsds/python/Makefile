@@ -9,3 +9,14 @@ html: README-pypi.html
 README-pypi.html: README-pypi.md
 	pandoc --standalone --metadata pagetitle="tcsccsds on PyPI" \
 		README-pypi.md -o README-pypi.html
+
+# Where make doc writes the documentation: the top-level make doc's.
+DOC_DIR ?= $(abspath ../../docs/api)
+PYTHON  ?= python3
+
+# pydoc's page of every module of tcsccsds, into $(DOC_DIR)/python, as
+# HTML.
+.PHONY: doc
+doc:
+	PYTHONPATH=$(CURDIR) $(PYTHON) ../../python/pydoc-pages.py \
+		$(DOC_DIR)/python tcsccsds

@@ -1511,6 +1511,51 @@ Limitations and future work
   a string's size can't be worked out from its content, and a member's
   field is part of an aggregate the application builds.
 
+Embedded Documentation
+======================
+
+The documentation made from the comments in the code, as HTML. ``make
+doc`` in the top directory makes it, into ``docs/api``, which isn't
+committed, so these links work in a checkout once it has run, not on
+the project's site.
+
+`tcs-xtce <api/rust/doc/tcs_xtce/index.html>`__
+    The parser, which reads a mission's XTCE and generates its Rust, C/C++
+    and Python definitions, and ``xtce-digest``.
+
+`tcs-xtce-binding <api/rust/doc/tcs_xtce_binding/index.html>`__
+    The binding generator, which writes the XML binding from the XTCE
+    schema.
+
+`tcs-xtce-format <api/rust/doc/tcs_xtce_format/index.html>`__
+    The formatter of the generated Python.
+
+`tcsxtce <api/rust/doc/tcsxtce/index.html>`__
+    The packet runtime that generated code packs and unpacks with.
+
+`tcsxtce-c <api/rust/doc/tcsxtce_c/index.html>`__
+    The packet runtime's C ABI, ``libtcsxtce``.
+
+`tcsxtce-python <api/rust-tcsxtce-python/doc/_native/index.html>`__
+    The packet runtime's Python extension module.
+
+`tcsxtce-parse <api/rust/doc/tcsxtce_parse/index.html>`__
+    The XML binding, the resolved model, the run-time codec and the
+    digest.
+
+`tcsccsds <api/rust/doc/tcsccsds/index.html>`__
+    The CCSDS time codes.
+
+`The C and C++ interfaces <api/c/html/index.html>`__
+    ``tcsxtce.h``, the header of ``libtcsxtce`` and ``libtcsxtce-parse``,
+    and ``tcsccsds-time.h``, tcsccsds's.
+
+`The Python package tcsxtce <api/python/tcsxtce.html>`__
+    The packet runtime for generated Python.
+
+`The Python package tcsccsds <api/python/tcsccsds.html>`__
+    The CCSDS time codes in Python.
+
 See Also
 ========
 

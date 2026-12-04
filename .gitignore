@@ -42,6 +42,9 @@ __pycache__/
 /python/tcsxtce/_native*.so
 /tests/samples/
 
+# The program documentation make doc makes
+/docs/api/
+
 # Downloaded by make samples-check
 /tests/external/files/
 

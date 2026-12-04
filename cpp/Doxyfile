@@ -1,0 +1,29 @@
+# The C and C++ interfaces' documentation, as HTML, made by Doxygen from
+# their headers' comments: cpp/include/tcsxtce.h, libtcsxtce's and
+# libtcsxtce-parse's, and ccsds/include/tcsccsds-time.h, tcsccsds's.
+#
+# make doc runs it in cpp/, with DOC_DIR set to where the pages go; the
+# design documents link $(DOC_DIR)/c/html/index.html.
+# Only what differs from Doxygen's defaults is set.
+
+PROJECT_NAME           = "tcs-xtce C and C++ interfaces"
+PROJECT_BRIEF          = "libtcsxtce, libtcsxtce-parse and tcsccsds"
+OUTPUT_DIRECTORY       = $(DOC_DIR)/c
+INPUT                  = include/tcsxtce.h \
+                         ../ccsds/include/tcsccsds-time.h
+# Each header's comments describe everything in it, whether a Doxygen
+# command marks it or not.
+EXTRACT_ALL            = YES
+EXTRACT_STATIC         = YES
+JAVADOC_AUTOBRIEF      = YES
+OPTIMIZE_OUTPUT_FOR_C  = YES
+# The header's own text, beside its documentation.
+SOURCE_BROWSER         = YES
+# Expand the macros that declare the safer_ffi bridges' functions, so they
+# are documented as the functions they are.
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = NO
