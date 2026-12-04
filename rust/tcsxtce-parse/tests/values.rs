@@ -132,6 +132,17 @@ fn enumerations_and_strings_are_checked_and_kept() {
     let mut got = [Datum::Int(0)];
     m.decode(&mode, &out[..n], &mut space, &mut got).unwrap();
     assert_eq!(got[0], Datum::Enum(value as i128), "{label}");
+    assert_eq!(mode.label(value as i128), Some(label));
+    // A label may stand for a range of values.
+    assert_eq!(mode.label(20), Some("Error"));
+    assert_eq!(mode.label(5), None);
+    // Decoding one at a time gives each enumeration's label.
+    let mut labels = Vec::new();
+    m.decode_each(&mode, &[20], &mut space, &mut |_, _, l| {
+        labels.push(l.map(str::to_string))
+    })
+    .unwrap();
+    assert_eq!(labels, [Some("Error".to_string())]);
     assert_eq!(
         m.encode(&mode, &[Datum::Enum(99)], &mut space, &mut out),
         Err(SetError::OutOfRange)

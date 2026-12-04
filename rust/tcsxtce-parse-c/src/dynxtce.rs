@@ -3257,7 +3257,7 @@ pub fn xtce_dyn_decode<'a>(
         let mut rest: &'a mut [u8] = wide;
         let mut from = 0;
         let mut bad = false;
-        let r = m.m.decode_each(&t, data.as_slice(), space, &mut |i, d| {
+        let r = m.m.decode_each(&t, data.as_slice(), space, &mut |i, d, _| {
             let w = at.get(i..i + 2).and_then(|r| {
                 let skip = std::mem::take(&mut rest).get_mut(r[0] - from..)?;
                 let (w, after) = skip.split_at_mut(r[1] - r[0]);

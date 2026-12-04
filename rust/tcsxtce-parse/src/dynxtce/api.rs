@@ -523,11 +523,7 @@ pub(crate) fn check_datum(
 ) -> Result<(), SetError> {
     match value {
         Datum::Enum(x) => {
-            if !vt
-                .labels
-                .iter()
-                .any(|l| (l.value as i128) <= x && x <= l.max_value as i128)
-            {
+            if crate::dynxtce::enum_label(vt, x).is_none() {
                 return Err(SetError::OutOfRange);
             }
         }

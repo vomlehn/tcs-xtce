@@ -261,6 +261,22 @@ impl Type {
             .collect()
     }
 
+    /// Gives the label of one of an enumeration's values, as
+    /// [`Datum::Enum`] holds it: the label whose value, or range of
+    /// values, holds it. It doesn't allocate.
+    ///
+    /// # Arguments
+    ///
+    /// * `value` - The value.
+    ///
+    /// # Returns
+    ///
+    /// The label, or `None` if no label has the value, or the type isn't
+    /// an enumeration.
+    pub fn label(&self, value: i128) -> Option<&str> {
+        enum_label(&self.vt, value)
+    }
+
     /// Gives an integer's smallest and largest valid values.
     ///
     /// # Returns
@@ -507,6 +523,25 @@ pub(crate) fn time_kind(vt: &VType) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// Gives the label of an enumeration's value: the label whose value, or
+/// range of values, holds it.
+///
+/// # Arguments
+///
+/// * `vt`    - The enumeration's type.
+/// * `value` - The value.
+///
+/// # Returns
+///
+/// The label, or `None` if no label has the value, or the type isn't an
+/// enumeration.
+pub(crate) fn enum_label(vt: &VType, value: i128) -> Option<&str> {
+    vt.labels
+        .iter()
+        .find(|l| (l.value as i128) <= value && value <= l.max_value as i128)
+        .map(|l| l.label.as_str())
 }
 
 /// Gives the most bytes a string or binary value takes on the wire.
@@ -2160,16 +2195,11 @@ impl Mission {
         }
         let want = out.len();
         let mut room = true;
-        let (used, n) =
-            self.decode_each(
-                ty,
-                bytes,
-                space,
-                &mut |i, d| match out.get_mut(i) {
-                    Some(o) => *o = d,
-                    None => room = false,
-                },
-            )?;
+        let mut each = |i: usize, d, _: Option<&str>| match out.get_mut(i) {
+            Some(o) => *o = d,
+            None => room = false,
+        };
+        let (used, n) = self.decode_each(ty, bytes, space, &mut each)?;
         if !room || n != want {
             return Err(values::wrong_count(self.plan.name_id(&ty.vt.key)));
         }
@@ -2186,7 +2216,9 @@ impl Mission {
     /// * `bytes` - The bytes, the value first.
     /// * `space` - Storage [`Mission::value_space`] made for the type.
     /// * `each`  - Given each scalar's place and value, in the order
-    ///             [`Mission::value_types`] lists them.
+    ///             [`Mission::value_types`] lists them, and, for an
+    ///             enumeration, its value's label, as [`Type::label`]
+    ///             gives it.
     ///
     /// # Returns
     ///
@@ -2202,7 +2234,7 @@ impl Mission {
         ty: &Type,
         bytes: &[u8],
         space: &'s mut ValueSpace,
-        each: &mut dyn FnMut(usize, Datum<'s>),
+        each: &mut dyn FnMut(usize, Datum<'s>, Option<&str>),
     ) -> std::result::Result<(usize, usize), RunError> {
         if ty.id.mission != self.id
             || space.mission != self.id

@@ -629,9 +629,18 @@ it:
   ``PacketError``, ``UnsupportedError`` and ``SetError``. A ``Type``,
   from ``Mission.slot_type``, is a handle as a ``Slot`` is, and
   ``kind``, ``time``, ``labels``, ``calibrated`` and ``valid_range`` take
-  either. ``Mission.encode`` and ``Mission.decode`` turn a lone value of
-  a type, a list of its scalars, into bytes and back, making the storage
-  they need each time. A ``Deframer``, from ``Mission.stream``, keeps its
+  either. An enumeration's value is its label, a ``str``, from
+  ``Store.get`` and ``Mission.decode``, which raise ``PacketError`` for a
+  value with no label; ``Store.set`` and ``Mission.encode`` take its
+  label or its number, and ``Store.get_raw`` gives its number.
+  ``Mission.encode`` and ``Mission.decode`` turn a lone value of a type,
+  a list of its scalars, into bytes and back, making the storage they
+  need each time unless they are given, as ``space``, a ``ValueSpace``
+  that ``Mission.value_space`` made for the type once. A ``ValueSpace``
+  holds the Rust ``ValueSpace`` behind a mutex, so that threads may
+  share it, one call at a time. Rust's ``Mission::decode_each`` gives
+  each enumeration's label, as ``Type::label`` does, for the Python
+  interface to give. A ``Deframer``, from ``Mission.stream``, keeps its
   mission alive through ``Mission::owned_stream``, as C's stream does.
   ``python/tests/test_dynxtce.py`` supplies the demo's algorithms in
   Python and checks every vector's bytes and alarm levels.
