@@ -23,17 +23,12 @@ use xtce::{compile, compile_with, mission, param_refs, Options};
 ///
 /// Whether the whole of it matches.
 fn matches(dfa: &Dfa, s: &str) -> bool {
-    let mut q = 0usize;
-    for &b in s.as_bytes() {
-        let lo = dfa.starts[q] as usize;
-        let hi = dfa.starts[q + 1] as usize;
-        let b = i64::from(b);
-        match dfa.trans[lo..hi].iter().find(|t| t.0 <= b && b <= t.1) {
-            Some(t) => q = t.2 as usize,
-            None => return false,
-        }
-    }
-    dfa.accept[q]
+    tcsxtce_parse::packet::dfa_accepts(
+        &dfa.starts,
+        &dfa.trans,
+        &dfa.accept,
+        s.as_bytes(),
+    )
 }
 
 /// The patterns of the Python test, each with strings that Python's `re`

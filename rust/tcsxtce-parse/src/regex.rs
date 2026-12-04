@@ -735,7 +735,7 @@ fn determinize(
     }
     let accept: Vec<bool> =
         order.iter().map(|qs| qs.contains(&final_)).collect();
-    Ok(minimize(&table, &accept, pattern))
+    minimize(&table, &accept, pattern)
 }
 
 /// Finds the smallest automaton equivalent to a table by refining the
@@ -752,11 +752,16 @@ fn determinize(
 ///
 /// The minimal automaton, its states numbered in the order they are first
 /// reached from the start, unreachable ones dropped.
+///
+/// # Errors
+///
+/// Unsupported, if it has more transitions than the runtime's automata
+/// can number, or a range that isn't of bytes.
 fn minimize(
     table: &[Vec<(u32, u32, usize)>],
     accept: &[bool],
     pattern: &str,
-) -> Dfa {
+) -> Result<Dfa> {
     let mut cls: Vec<usize> = accept.iter().map(|&a| a as usize).collect();
     loop {
         let mut sigs: HashMap<(usize, Vec<(u32, u32, usize)>), usize> =
@@ -806,31 +811,50 @@ fn minimize(
             reps.entry(n).or_insert(q);
         }
     }
-    let mut starts = vec![0i64];
-    let mut trans: Vec<(i64, i64, i64)> = Vec::new();
+    let too_large = || {
+        unsupported(format!(
+            "matchPattern {} is too large to compile",
+            repr(pattern)
+        ))
+    };
+    let mut starts = vec![0u16];
+    let mut trans: Vec<(u8, u8, u16)> = Vec::new();
     let mut acc = Vec::new();
     for n in 0..number.len() {
         let q = reps[&n];
         for &(lo, hi, nxt) in &table[q] {
-            let m = number[&cls[nxt]] as i64;
+            let (Ok(lo), Ok(hi), Ok(m)) = (
+                u8::try_from(lo),
+                u8::try_from(hi),
+                u16::try_from(number[&cls[nxt]]),
+            ) else {
+                return too_large();
+            };
             // Only a transition of this state's may be extended.
-            let own = trans.len() as i64 > *starts.last().unwrap();
+            let own = trans.len() > usize::from(*starts.last().unwrap());
             match trans.last_mut() {
-                Some(last) if own && last.2 == m && last.1 + 1 == lo as i64 => {
-                    last.1 = hi as i64
+                Some(last)
+                    if own
+                        && last.2 == m
+                        && u32::from(last.1) + 1 == lo.into() =>
+                {
+                    last.1 = hi
                 }
-                _ => trans.push((lo as i64, hi as i64, m)),
+                _ => trans.push((lo, hi, m)),
             }
         }
-        starts.push(trans.len() as i64);
+        let Ok(end) = u16::try_from(trans.len()) else {
+            return too_large();
+        };
+        starts.push(end);
         acc.push(accept[q]);
     }
-    Dfa {
+    Ok(Dfa {
         pattern: pattern.into(),
         starts,
         trans,
         accept: acc,
-    }
+    })
 }
 
 #[cfg(test)]
@@ -848,19 +872,12 @@ mod tests {
     ///
     /// Whether the whole of it matches.
     fn matches(dfa: &Dfa, s: &str) -> bool {
-        let mut q = 0usize;
-        for &b in s.as_bytes() {
-            let lo = dfa.starts[q] as usize;
-            let hi = dfa.starts[q + 1] as usize;
-            match dfa.trans[lo..hi]
-                .iter()
-                .find(|t| t.0 <= b as i64 && b as i64 <= t.1)
-            {
-                Some(t) => q = t.2 as usize,
-                None => return false,
-            }
-        }
-        dfa.accept[q]
+        crate::packet::dfa_accepts(
+            &dfa.starts,
+            &dfa.trans,
+            &dfa.accept,
+            s.as_bytes(),
+        )
     }
 
     #[test]

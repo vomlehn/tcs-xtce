@@ -1193,10 +1193,10 @@ pub struct Dfa {
     /// The pattern.
     pub pattern: String,
     /// Where each state's transitions start in `trans`, and where the
-    /// last's end.
-    pub starts: Vec<i64>,
+    /// last's end, as the runtime's [`crate::packet::Dfa`] has them.
+    pub starts: Vec<u16>,
     /// The transitions, each (first byte, last byte, next state).
-    pub trans: Vec<(i64, i64, i64)>,
+    pub trans: Vec<(u8, u8, u16)>,
     /// Whether each state accepts.
     pub accept: Vec<bool>,
 }

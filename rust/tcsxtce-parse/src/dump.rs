@@ -359,6 +359,24 @@ impl ToTree for i64 {
     }
 }
 
+impl ToTree for u16 {
+    fn tree(&self, _: &mut Cx<'_>) -> Tree {
+        Tree::Int(self.to_string())
+    }
+}
+
+// Not a ToTree for u8, which would take Vec<u8> from its own impl, as
+// bytes: an automaton's transitions are the one place bytes are numbers.
+impl ToTree for (u8, u8, u16) {
+    fn tree(&self, _: &mut Cx<'_>) -> Tree {
+        Tree::List(vec![
+            Tree::Int(self.0.to_string()),
+            Tree::Int(self.1.to_string()),
+            Tree::Int(self.2.to_string()),
+        ])
+    }
+}
+
 impl ToTree for BigInt {
     fn tree(&self, _: &mut Cx<'_>) -> Tree {
         Tree::Int(self.to_string())
