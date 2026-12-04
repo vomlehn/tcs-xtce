@@ -8,9 +8,11 @@
 #                                         after make editor)
 # Exits with status 1 if xmllint and the editor ever disagree.
 
+set -eu
+
 seeds=${1:-40}
 out=$(mktemp -d)
-trap 'rm -rf "$out"' EXIT
+trap 'rm -rf "${out:?}"' EXIT
 export XML_CATALOG_FILES=references/catalog.xml
 E=editor/target/release/tcs-xtcee
 fail=0
