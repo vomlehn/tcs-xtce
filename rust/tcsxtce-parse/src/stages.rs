@@ -59,11 +59,11 @@ pub struct Types {
 value_record!(Types, "Types", [parameter, argument, warnings]);
 
 /// Writes every parameter and argument type of a mission, each resolved
-/// alone, as canonical text, as the Python compiler's `--dump-types` does.
+/// alone, as canonical text, as the Python parser's `--dump-types` does.
 ///
 /// # Arguments
 ///
-/// * `compiler` - The compiler, with the documents indexed and nothing compiled
+/// * `compiler` - The parser, with the documents indexed and nothing compiled
 ///                yet.
 ///
 /// # Returns
@@ -95,7 +95,7 @@ pub fn dump_types(compiler: &mut Compiler<'_>) -> String {
     dump::dump(&types, &compiler.recs)
 }
 
-/// Says what an error is, as the Python compiler's command does.
+/// Says what an error is, as the Python parser's command does.
 ///
 /// # Arguments
 ///
@@ -140,11 +140,11 @@ value_record!(Containers, "Containers", [container, warnings]);
 
 /// Writes every telemetry container of a mission, each compiled as
 /// `tm_node` compiles it, before the mission is finished, as canonical
-/// text, as the Python compiler's `--dump-containers` does.
+/// text, as the Python parser's `--dump-containers` does.
 ///
 /// # Arguments
 ///
-/// * `compiler` - The compiler, with the documents indexed and nothing compiled
+/// * `compiler` - The parser, with the documents indexed and nothing compiled
 ///                yet.
 ///
 /// # Returns
@@ -208,11 +208,11 @@ fn built(r: model::Result<dump::Shared<model::Node>>) -> Built {
 /// Writes every meta-command and message of a mission, each compiled as
 /// `tc_node` and `msg_node` compile it after the telemetry containers,
 /// before the mission is finished, as canonical text, as the Python
-/// compiler's `--dump-commands` does.
+/// parser's `--dump-commands` does.
 ///
 /// # Arguments
 ///
-/// * `compiler` - The compiler, with the documents indexed and nothing compiled
+/// * `compiler` - The parser, with the documents indexed and nothing compiled
 ///                yet.
 ///
 /// # Returns
@@ -260,12 +260,12 @@ impl ToTree for Compiled {
 }
 
 /// Writes the mission as `compile` makes it, or why it fails, as
-/// canonical text, as the Python compiler's stage dump does: the whole
+/// canonical text, as the Python parser's stage dump does: the whole
 /// of the model.
 ///
 /// # Arguments
 ///
-/// * `compiler` - The compiler, with the documents indexed and nothing compiled
+/// * `compiler` - The parser, with the documents indexed and nothing compiled
 ///                yet.
 /// * `skip`     - Whether to leave out what can't be compiled, as
 ///                `--skip-unsupported` does.

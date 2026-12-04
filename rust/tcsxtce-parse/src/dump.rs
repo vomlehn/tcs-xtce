@@ -70,7 +70,7 @@ pub struct Shared<T> {
     kind: PhantomData<fn() -> T>,
 }
 
-/// A value record that the compiler changes after placing it, so that
+/// A value record that the parser changes after placing it, so that
 /// what holds it sees the change: written as a value, in full, wherever
 /// it is reached. It is an index, as a [`Shared`] is.
 pub struct Mut<T> {

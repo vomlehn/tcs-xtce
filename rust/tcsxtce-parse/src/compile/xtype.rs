@@ -1,5 +1,5 @@
-//! The XTCE parameter and argument types, as the compiler reads them:
-//! one enum for the twenty kinds, with what the Python compiler finds on
+//! The XTCE parameter and argument types, as the parser reads them:
+//! one enum for the twenty kinds, with what the Python parser finds on
 //! them by name (`getattr`) given by methods that say `None` where a kind
 //! has no such field.
 

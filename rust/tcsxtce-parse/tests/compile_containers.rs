@@ -569,11 +569,11 @@ fn member_calibrator_uses_an_earlier_value() {
 ///
 /// # Returns
 ///
-/// The items, or what the compiler says is wrong.
+/// The items, or what the parser says is wrong.
 ///
 /// # Errors
 ///
-/// What the compiler says is wrong.
+/// What the parser says is wrong.
 fn located(refs: &[String], record: &str) -> Result<Vec<Item>, Error> {
     let m = try_compile_with(
         &[&packet_mission(refs, record)],

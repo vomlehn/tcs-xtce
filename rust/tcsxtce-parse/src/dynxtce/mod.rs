@@ -1,5 +1,5 @@
 //! The tcs-xtce run-time codec: reads a mission's XTCE documents while a
-//! program runs, resolves them with the compiler's own analysis
+//! program runs, resolves them with the parser's own analysis
 //! (`tcs-xtce-model`), and packs and unpacks their packets with values
 //! held dynamically, for tools that are given their XTCE when they run,
 //! such as expectb. See `docs/runtime-codec-design.rst`.
@@ -484,7 +484,7 @@ fn step_text(s: &Step) -> String {
 
 /// Says whether a type is a time in seconds, and which kind. The model
 /// keeps times as floats, saying what they are only in the type's
-/// description, which the compiler writes as `absolute time, seconds
+/// description, which the parser writes as `absolute time, seconds
 /// ...` or `relative time, seconds ...`; this is the one place that reads
 /// it, and the tests check it against the demo mission's times.
 ///
@@ -783,7 +783,7 @@ impl Mission {
         let mut c = Compiler::new(roots, false, dialect)?;
         c.resolve = resolve.clone();
         let mut model = c.compile()?;
-        // The compiler keeps the model's records while the mission is
+        // The parser keeps the model's records while the mission is
         // made, as finding the parameters' types may add to them.
         c.recs = std::mem::take(&mut model.recs);
         let monitored = alarms::Monitored::new(&model.monitored);
@@ -1132,7 +1132,7 @@ impl Mission {
     }
 
     /// Lists what the documents have that the codec ignores or can only
-    /// guess at, as the compiler's warnings do: such as a meta-command's
+    /// guess at, as the parser's warnings do: such as a meta-command's
     /// VerifierSet, or binary data of no maximum size.
     ///
     /// # Returns

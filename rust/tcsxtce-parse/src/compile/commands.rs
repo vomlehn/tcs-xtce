@@ -1,6 +1,6 @@
 //! Commands: meta-commands, their arguments, argument assignments and
 //! CommandContainers, the containers they include, and messages, as the
-//! Python compiler's `tc_node`, `tc_items`, `msg_node` and what they call
+//! Python parser's `tc_node`, `tc_items`, `msg_node` and what they call
 //! make them.
 
 use std::collections::{HashMap, HashSet};
