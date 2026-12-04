@@ -20,11 +20,12 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::pyfmt;
 
 use super::common::{
-    check_unused, checks_hooks, doc_header, fast_order, field_range, flt,
-    header_lines, hook_doc, ident, inputs, invertible, items_hooks, le,
-    lit_f64, lit_repr, lit_truth, lsb_bytes, mark, math_value, notes, num_str,
-    py_opt, rounding, size_args, stream_doc, stream_fn, string_spec,
-    terms_hooks, written, Doc, Lang, Place, RawEnc, Ref, MONITOR_PARAMS,
+    check_unused, checks_hooks, checksum_mask, doc_header, fast_order,
+    field_range, flt, header_lines, hook_doc, ident, inputs, invertible,
+    items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, math_value,
+    notes, num_str, patched_at, py_opt, region, rounding, size_args,
+    stream_doc, stream_fn, string_spec, terms_hooks, written, Doc, Lang, Place,
+    RawEnc, Ref, RegionSyntax, MONITOR_PARAMS,
 };
 use super::Error;
 
@@ -628,6 +629,30 @@ fn pspec(spec: &Spec, recs: &Records) -> String {
         Spec::Named(n, None) => tuple(&[s(n)]),
         Spec::Xor(b) => tuple(&[s("xor"), b.to_string()]),
         Spec::Parity(o) => tuple(&[s("parity"), pb(*o).into()]),
+    }
+}
+
+/// How Python writes a check's region.
+struct PyRegion;
+
+impl RegionSyntax for PyRegion {
+    fn start(&self, base: &str, skip: Option<i64>) -> String {
+        match skip {
+            Some(n) => format!("{base} + {n}"),
+            None => base.into(),
+        }
+    }
+
+    fn packet_end(&self, rw: &str) -> String {
+        format!("{rw}.packet_end()")
+    }
+
+    fn minus(&self, e: &str, n: i64) -> String {
+        format!("max({e} - {n}, 0)")
+    }
+
+    fn pick(&self, pos: &str, start: &str, end: &str) -> String {
+        format!("{pos} if {pos} >= {start} else {end}")
     }
 }
 
@@ -1515,29 +1540,7 @@ impl<'m> Cx<'m> {
     /// parentheses.
     fn region(&self, c: &Check, rw: &str) -> (String, String) {
         let id = self.local(&c.local).id;
-        let pos = format!("{}{id}", if rw == "r" { 'p' } else { 'l' });
-        let base = mark(c.start);
-        let start = if c.skip != 0 && !c.from_end {
-            format!("{base} + {}", c.skip)
-        } else {
-            base
-        };
-        let mut end = match c.end {
-            Some(e) => format!("m{e}"),
-            None => format!("{rw}.packet_end()"),
-        };
-        if let Some(stop) = c.stop {
-            end = format!("max(m{stop} - {}, 0)", c.stop_back);
-        } else if c.late.is_some() {
-            // The field is before the bits, which run to the end.
-        } else if c.from_end {
-            end = format!("max({end} - {}, 0)", c.skip);
-        } else if start == "0" {
-            // The field always follows the packet's start.
-            end = pos;
-        } else {
-            end = format!("{pos} if {pos} >= {start} else {end}");
-        }
+        let (start, end) = region(&PyRegion, c, id, rw);
         (format!("({start})"), format!("({end})"))
     }
 }
@@ -2726,10 +2729,10 @@ impl<'m> PythonEmitter<'m> {
         let lc = self.cx.local(&c.local);
         let f = pstr(&lc.name);
         let (start, end) = self.cx.region(c, "r");
-        let mask: BigInt = (BigInt::from(1) << lc.vt().enc.bits() as u32) - 1;
+        let mask = checksum_mask(lc.vt());
         self.line(
             &format!(
-                "if r.checksum({}, {start}, {end}, {f}) & 0x{mask:x} != v{}:",
+                "if r.checksum({}, {start}, {end}, {f}) & 0x{mask} != v{}:",
                 pspec(&c.spec, self.cx.recs),
                 lc.id
             ),
@@ -2751,7 +2754,7 @@ impl<'m> PythonEmitter<'m> {
     /// * `depth` - The statement's indentation level.
     /// * `early` - Whether this is before the transform of its field.
     fn patch(&mut self, c: &Check, depth: usize, early: bool) {
-        if c.late.is_some() || c.stop.is_some() != early {
+        if !patched_at(c, early) {
             return;
         }
         let lc = self.cx.local(&c.local);

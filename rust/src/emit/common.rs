@@ -11,8 +11,8 @@ use num_bigint::BigInt;
 use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
-    CalCase, Calibrator, DynSize, Encoding, Expr, FloatEnc, IntEnc, Item, Lit,
-    Local, Mission, Node, Num, Order, Records, Stream, VType,
+    CalCase, Calibrator, Check, DynSize, Encoding, Expr, FloatEnc, IntEnc,
+    Item, Lit, Local, Mission, Node, Num, Order, Records, Stream, VType,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::pyfmt;
@@ -1479,4 +1479,129 @@ mod tests {
         );
         assert_eq!(doc_header(Lang::C, &only, 0), ["/** Does it. */"]);
     }
+}
+
+/// How a language writes the parts of a check's region, the bits it
+/// covers, which [`region`] puts together.
+pub trait RegionSyntax {
+    /// Gives the start of the region.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The Mark it is counted from, as [`mark`] names it.
+    /// * `skip` - The bits after it the region starts, if any.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn start(&self, base: &str, skip: Option<i64>) -> String;
+
+    /// Gives the end of the packet.
+    ///
+    /// # Arguments
+    ///
+    /// * `rw` - `r` for the reader, `w` for the writer.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn packet_end(&self, rw: &str) -> String;
+
+    /// Gives a position less some bits, but no less than 0.
+    ///
+    /// # Arguments
+    ///
+    /// * `e` - The position.
+    /// * `n` - The bits.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn minus(&self, e: &str, n: i64) -> String;
+
+    /// Gives the field's position when it is at or after the start, and
+    /// otherwise the end.
+    ///
+    /// # Arguments
+    ///
+    /// * `pos`   - The field's position.
+    /// * `start` - The region's start.
+    /// * `end`   - The region's end, when the field is before it.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn pick(&self, pos: &str, start: &str, end: &str) -> String;
+}
+
+/// Gives the start and end of the bits a check covers.
+///
+/// # Arguments
+///
+/// * `s`  - How the language writes them.
+/// * `c`  - The check.
+/// * `id` - The number of the check's field's Local.
+/// * `rw` - `r` when decoding, where `p<id>` holds the position of the
+///          field, or `w` when encoding, where `l<id>` does.
+///
+/// # Returns
+///
+/// The expressions for the start and the end, in bits.
+pub fn region(
+    s: &impl RegionSyntax,
+    c: &Check,
+    id: i64,
+    rw: &str,
+) -> (String, String) {
+    let pos = format!("{}{id}", if rw == "r" { 'p' } else { 'l' });
+    let skip = (c.skip != 0 && !c.from_end).then_some(c.skip);
+    let start = s.start(&mark(c.start), skip);
+    let end = match c.end {
+        Some(e) => format!("m{e}"),
+        None => s.packet_end(rw),
+    };
+    let end = if let Some(stop) = c.stop {
+        s.minus(&format!("m{stop}"), c.stop_back)
+    } else if c.late.is_some() {
+        // The field is before the bits, which run to the end.
+        end
+    } else if c.from_end {
+        s.minus(&end, c.skip)
+    } else if c.start == 0 && skip.is_none() {
+        // The field always follows the packet's start.
+        pos
+    } else {
+        s.pick(&pos, &start, &end)
+    };
+    (start, end)
+}
+
+/// Gives the mask of the bits of a check's field.
+///
+/// # Arguments
+///
+/// * `vt` - The field's type.
+///
+/// # Returns
+///
+/// The mask, in hexadecimal without a prefix.
+pub fn checksum_mask(vt: &VType) -> String {
+    let mask: BigInt = (BigInt::from(1) << vt.enc.bits() as u32) - 1;
+    format!("{mask:x}")
+}
+
+/// Tells whether a check's value is put into its field at a place: before
+/// a transform when it has a `stop`, and otherwise where the packet or its
+/// container ends; a late one is put in after its transform.
+///
+/// # Arguments
+///
+/// * `c`     - The check.
+/// * `early` - Whether the place is before the transform of its field.
+///
+/// # Returns
+///
+/// Whether it is.
+pub fn patched_at(c: &Check, early: bool) -> bool {
+    c.late.is_none() && c.stop.is_some() == early
 }

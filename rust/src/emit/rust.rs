@@ -19,13 +19,13 @@ use tcsxtce_parse::model::{
 };
 
 use super::common::{
-    binary_cap, check_unused, checks_hooks, doc_header, empty, fast_order,
-    field_range, flt, header_lines, hex_items, hook_doc, ident, inputs,
-    int_bytes, int_enc, int_encoding, invertible, items_hooks, lit_f64,
+    binary_cap, check_unused, checks_hooks, checksum_mask, doc_header, empty,
+    fast_order, field_range, flt, header_lines, hex_items, hook_doc, ident,
+    inputs, int_bytes, int_enc, int_encoding, invertible, items_hooks, lit_f64,
     lit_int, lit_repr, lit_truth, lsb_bytes, mark, math_op, math_value, notes,
-    num_lit, num_str, py_opt, rounding, size_args, str_cap, stream_doc,
-    stream_fn, string_spec, terms_hooks, tf, wire_region, written, Doc, Lang,
-    Place, RawEnc, Ref, MONITOR_PARAMS,
+    num_lit, num_str, patched_at, py_opt, region, rounding, size_args, str_cap,
+    stream_doc, stream_fn, string_spec, terms_hooks, tf, wire_region, written,
+    Doc, Lang, Place, RawEnc, Ref, RegionSyntax, MONITOR_PARAMS,
 };
 
 /// Quotes text as a Rust string literal.
@@ -847,6 +847,30 @@ fn checksum_spec(spec: &Spec, recs: &Records) -> String {
         Spec::Named(n, Some(b)) => format!("pk::Checksum::{}({b})", name(n)),
         Spec::Xor(b) => format!("pk::Checksum::Xor({b})"),
         Spec::Parity(odd) => format!("pk::Checksum::Parity({})", tf(*odd)),
+    }
+}
+
+/// How Rust writes a check's region.
+struct RustRegion;
+
+impl RegionSyntax for RustRegion {
+    fn start(&self, base: &str, skip: Option<i64>) -> String {
+        match skip {
+            Some(n) => format!("{base} + {n}"),
+            None => base.into(),
+        }
+    }
+
+    fn packet_end(&self, rw: &str) -> String {
+        format!("{rw}.packet_end()")
+    }
+
+    fn minus(&self, e: &str, n: i64) -> String {
+        format!("{e}.saturating_sub({n})")
+    }
+
+    fn pick(&self, pos: &str, start: &str, end: &str) -> String {
+        format!("if {pos} >= {start} {{ {pos} }} else {{ {end} }}")
     }
 }
 
@@ -3634,7 +3658,6 @@ impl<'m> RustEmitter<'m> {
         let lc = self.cx.local(&c.local);
         let f = rstr(&lc.name);
         let (start, end) = self.region(c, "r");
-        let bits = lc.vt().enc.bits();
         let x = format!(
             "r.checksum(&{}, {start}, {end}, {f})?",
             checksum_spec(&c.spec, self.cx.recs)
@@ -3643,8 +3666,8 @@ impl<'m> RustEmitter<'m> {
             // A wider field holds the value with zeros above it.
             format!("Some({x}) != pk::fits_u64({value})")
         } else {
-            let mask: BigInt = (BigInt::from(1) << bits as u32) - 1;
-            format!("{x} & 0x{mask:x} != {value} as u64")
+            let mask = checksum_mask(lc.vt());
+            format!("{x} & 0x{mask} != {value} as u64")
         };
         self.line(&format!("if {test} {{"), depth);
         self.line(
@@ -3664,7 +3687,7 @@ impl<'m> RustEmitter<'m> {
     /// * `depth` - The indentation of the statement.
     /// * `early` - Whether this is before the transform of its field.
     fn patch(&mut self, c: &Check, depth: usize, early: bool) {
-        if c.late.is_some() || c.stop.is_some() != early {
+        if !patched_at(c, early) {
             return;
         }
         let lc = self.cx.local(&c.local);
@@ -3725,29 +3748,7 @@ impl<'m> RustEmitter<'m> {
     /// The start and end expressions, each in parentheses.
     fn region(&self, c: &Check, rw: &str) -> (String, String) {
         let id = self.cx.local(&c.local).id;
-        let pos = format!("{}{id}", if rw == "r" { 'p' } else { 'l' });
-        let base = mark(c.start);
-        let start = if c.skip != 0 && !c.from_end {
-            format!("{base} + {}", c.skip)
-        } else {
-            base
-        };
-        let mut end = match c.end {
-            Some(e) => format!("m{e}"),
-            None => format!("{rw}.packet_end()"),
-        };
-        if let Some(stop) = c.stop {
-            end = format!("m{stop}.saturating_sub({})", c.stop_back);
-        } else if c.late.is_some() {
-            // The field is before the bits, which run to the end.
-        } else if c.from_end {
-            end = format!("{end}.saturating_sub({})", c.skip);
-        } else if start == "0" {
-            // The field always follows the packet's start.
-            end = pos;
-        } else {
-            end = format!("if {pos} >= {start} {{ {pos} }} else {{ {end} }}");
-        }
+        let (start, end) = region(&RustRegion, c, id, rw);
         (format!("({start})"), format!("({end})"))
     }
 

@@ -29,13 +29,13 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::names::snake;
 
 use super::common::{
-    binary_cap, check_unused, checks_hooks, doc_header, empty, fast_order,
-    field_range, flt, header_lines, hex_items, hook_doc, ident, inputs,
-    int_bytes, int_enc, int_encoding, invertible, items_hooks,
+    binary_cap, check_unused, checks_hooks, checksum_mask, doc_header, empty,
+    fast_order, field_range, flt, header_lines, hex_items, hook_doc, ident,
+    inputs, int_bytes, int_enc, int_encoding, invertible, items_hooks,
     leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
-    math_value, notes, num_lit, py_opt, rounding, size_args, str_cap,
-    stream_doc, stream_fn, string_spec, terms_hooks, tf, written, Doc, Lang,
-    RawEnc, Ref,
+    math_value, notes, num_lit, patched_at, py_opt, region, rounding,
+    size_args, str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
+    written, Doc, Lang, RawEnc, Ref, RegionSyntax,
 };
 use super::Error;
 
@@ -256,6 +256,31 @@ fn checksum_spec(spec: &Spec, prefix: &str, recs: &Records) -> String {
         kind.to_uppercase(),
         tf(odd)
     )
+}
+
+/// How C writes a check's region.
+struct CRegion;
+
+impl RegionSyntax for CRegion {
+    fn start(&self, base: &str, skip: Option<i64>) -> String {
+        match skip {
+            Some(n) => format!("(size_t){base} + {n}"),
+            None => format!("(size_t){base}"),
+        }
+    }
+
+    fn packet_end(&self, rw: &str) -> String {
+        let side = if rw == "r" { "read" } else { "write" };
+        format!("xtce_pk_{side}_packet_end({rw})")
+    }
+
+    fn minus(&self, e: &str, n: i64) -> String {
+        format!("({e} > {n} ? {e} - {n} : 0)")
+    }
+
+    fn pick(&self, pos: &str, start: &str, end: &str) -> String {
+        format!("({pos} >= {start} ? {pos} : {end})")
+    }
 }
 
 /// Gives the declaration of xtce_pk_checksum_spec `k`.
@@ -4864,10 +4889,10 @@ impl<'m> CEmitter<'m> {
                 d,
             );
         } else {
-            let mask: BigInt = (BigInt::from(1) << vt.enc.bits() as u32) - 1;
+            let mask = checksum_mask(vt);
             self.line(
                 &format!(
-                    "if ((c & UINT64_C(0x{mask:x})) != (uint64_t)v{})",
+                    "if ((c & UINT64_C(0x{mask})) != (uint64_t)v{})",
                     lc.id
                 ),
                 d,
@@ -4893,7 +4918,7 @@ impl<'m> CEmitter<'m> {
     /// * `depth` - The indentation level.
     /// * `early` - Whether this is before the transform of its field.
     fn patch(&mut self, c: &Check, depth: usize, early: bool) {
-        if c.late.is_some() || c.stop.is_some() != early {
+        if !patched_at(c, early) {
             return;
         }
         let cx = self.cx;
@@ -4975,30 +5000,7 @@ impl<'m> CEmitter<'m> {
     /// The C expressions for the start and end, in bits.
     fn region(&self, c: &Check, rw: &str) -> (String, String) {
         let id = self.cx.local(&c.local).id;
-        let pos = format!("{}{id}", if rw == "r" { 'p' } else { 'l' });
-        let base = mark(c.start);
-        let start = if c.skip != 0 && !c.from_end {
-            format!("(size_t){base} + {}", c.skip)
-        } else {
-            format!("(size_t){base}")
-        };
-        let side = if rw == "r" { "read" } else { "write" };
-        let mut end = match c.end {
-            Some(e) => format!("m{e}"),
-            None => format!("xtce_pk_{side}_packet_end({rw})"),
-        };
-        if let Some(stop) = c.stop {
-            end = format!("(m{stop} > {0} ? m{stop} - {0} : 0)", c.stop_back);
-        } else if c.late.is_some() {
-            // The field is before the bits, which run to the end.
-        } else if c.from_end {
-            end = format!("({end} > {0} ? {end} - {0} : 0)", c.skip);
-        } else if start == "(size_t)0" {
-            // The field always follows the packet's start.
-            end = pos;
-        } else {
-            end = format!("({pos} >= {start} ? {pos} : {end})");
-        }
+        let (start, end) = region(&CRegion, c, id, rw);
         (format!("({start})"), end)
     }
 
