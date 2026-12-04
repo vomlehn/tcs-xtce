@@ -379,6 +379,36 @@ fn check_size(
     Ok(())
 }
 
+/// Gives a value just decoded, or refuses it, so that a generated
+/// decoder can check a value within the expression that reads it.
+///
+/// # Arguments
+///
+/// * `v`     - The value.
+/// * `ok`    - Whether its type allows it.
+/// * `kind`  - The kind of `PacketError` that refuses it.
+/// * `field` - Its name, for errors.
+///
+/// # Returns
+///
+/// The value.
+///
+/// # Errors
+///
+/// `PacketError` of `kind` unless `ok`.
+#[pyfunction]
+fn allowed<'py>(
+    v: Bound<'py, PyAny>,
+    ok: bool,
+    kind: &str,
+    field: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    if !ok {
+        return Err(raise(kind, field));
+    }
+    Ok(v)
+}
+
 /// Adds the functions to the module.
 ///
 /// # Arguments
@@ -389,6 +419,7 @@ fn check_size(
 ///
 /// Fails if one can't be added.
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(allowed, m)?)?;
     m.add_function(wrap_pyfunction!(polynomial, m)?)?;
     m.add_function(wrap_pyfunction!(polynomial_inverse, m)?)?;
     m.add_function(wrap_pyfunction!(spline, m)?)?;

@@ -19,13 +19,13 @@ use tcsxtce_parse::model::{
 };
 
 use super::common::{
-    binary_cap, check_unused, checks_hooks, doc_header, empty, fast_order,
-    field_range, flt, header_lines, hex_items, hook_doc, ident, inputs,
-    int_bytes, int_enc, int_encoding, invertible, items_hooks, lit_f64,
-    lit_int, lit_repr, lit_truth, lsb_bytes, mark, math_op, math_value, notes,
-    num_lit, num_str, py_opt, rounding, size_args, str_cap, stream_doc,
-    stream_fn, string_spec, terms_hooks, tf, wire_region, written, Doc, Lang,
-    Place, RawEnc, Ref, MONITOR_PARAMS,
+    binary_cap, check_unused, checks_hooks, checks_labels, checks_range,
+    doc_header, empty, fast_order, field_range, flt, header_lines, hex_items,
+    hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, invertible,
+    items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
+    math_op, math_value, notes, num_lit, num_str, py_opt, rounding, size_args,
+    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf, wire_region,
+    written, Doc, Lang, Place, RawEnc, Ref, MONITOR_PARAMS,
 };
 
 /// Quotes text as a Rust string literal.
@@ -1341,13 +1341,17 @@ impl<'m> Cx<'m> {
         r: Ref<'_>,
         depth: usize,
     ) -> String {
-        let x = self.read_value_expr(vt, f, r, depth);
+        let mut x = self.read_value_expr(vt, f, r, depth);
         if lsb_bytes(vt) {
-            return format!(
+            x = format!(
                 "{{ r.set_lsb(true); let v = {x}; r.set_lsb(false); v }}"
             );
         }
-        x
+        let check = self.value_check(vt, "v", f, false);
+        if check.is_empty() {
+            return x;
+        }
+        format!("{{ let v = {x}; {check} v }}")
     }
 
     /// Writes read_expr's expression, in the reader's usual bit order.
@@ -1865,8 +1869,52 @@ impl<'m> Cx<'m> {
     /// OutOfRange.
     fn write_stmt(&self, vt: &VType, x: &str, f: &str, r: Ref<'_>) -> String {
         let stmt = self.write_value_stmt(vt, x, f, r);
-        if vt.valid.is_empty() || !matches!(vt.kind.as_str(), "int" | "float") {
+        let check = self.value_check(vt, x, f, true);
+        if check.is_empty() {
             return stmt;
+        }
+        format!("{{ {check} {stmt} }}")
+    }
+
+    /// Writes the statement that refuses a value its type doesn't allow:
+    /// one outside its valid ranges, with OutOfRange, which encoding
+    /// always refuses and decoding refuses unless `--resolve-open
+    /// valid-range:accept` was given; and an enumerated value no label
+    /// lists, with InvalidValue, unless `--resolve-open
+    /// unlisted-enum:accept` was given.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`     - The value's type.
+    /// * `x`      - The expression for the value.
+    /// * `f`      - The field's name, as a Rust string literal, for errors.
+    /// * `encode` - Whether the value is being encoded, not decoded.
+    ///
+    /// # Returns
+    ///
+    /// The statement, or nothing if the value needs no check.
+    fn value_check(
+        &self,
+        vt: &VType,
+        x: &str,
+        f: &str,
+        encode: bool,
+    ) -> String {
+        let m = self.m;
+        if vt.kind == "enum" {
+            if !checks_labels(m) {
+                return String::new();
+            }
+            return format!(
+                "if ({x}).label().is_none() {{ return \
+                 Err(PacketError::InvalidValue {{ field: {f} }}); }}"
+            );
+        }
+        if vt.valid.is_empty()
+            || !matches!(vt.kind.as_str(), "int" | "float")
+            || !(encode || checks_range(m))
+        {
+            return String::new();
         }
         let tests: Vec<String> = vt
             .valid
@@ -1878,13 +1926,12 @@ impl<'m> Cx<'m> {
                     in_band(b, x)
                 }
             })
+            .map(|t| format!("({t})"))
             .collect();
-        let test: Vec<String> =
-            tests.iter().map(|t| format!("({t})")).collect();
         format!(
-            "{{ if !({}) {{ return Err(PacketError::OutOfRange {{ field: \
-             {f} }}); }} {stmt} }}",
-            test.join(" || ")
+            "if !({}) {{ return Err(PacketError::OutOfRange {{ field: \
+             {f} }}); }}",
+            tests.join(" || ")
         )
     }
 
@@ -2919,8 +2966,9 @@ impl<'m> RustEmitter<'m> {
         self.blank();
         self.line(
             &format!(
-                "/// Enumeration `{}`; holds the raw value so unlisted values \
-                 survive decoding.",
+                "/// Enumeration `{}`; holds the raw value, which only \
+                 `--resolve-open unlisted-enum:accept` lets be one no label \
+                 lists.",
                 vt.key
             ),
             0,

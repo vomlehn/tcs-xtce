@@ -998,7 +998,11 @@ impl Mission {
             &c.recs,
         );
         plan.check_unused = c.resolve.get("unused-bits") == "check";
-        plan.half_away = c.resolve.get("rounding") == "half-away";
+        plan.rules = interp::Rules {
+            half_away: c.resolve.get("rounding") == "half-away",
+            accept_out_of_range: c.resolve.get("valid-range") == "accept",
+            accept_unlisted: c.resolve.get("unlisted-enum") == "accept",
+        };
         let mut hooks: Vec<(String, String, String)> = c
             .hook_order
             .iter()

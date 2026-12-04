@@ -307,6 +307,9 @@ pub struct Store {
     /// The whole value of each field that has no slots, by its place in
     /// the mission's list of them.
     wholes: Values,
+    /// Which values setting a slot accepts, as the mission's
+    /// `--resolve-open` chose.
+    rules: interp::Rules,
 }
 
 /// A packet decoded and not yet committed: the values of the slots it
@@ -592,18 +595,22 @@ pub(crate) fn to_datum(v: &Val) -> Datum<'_> {
 ///
 /// * `vt`    - The type.
 /// * `value` - The datum.
+/// * `rules` - Which values the mission's `--resolve-open` accepts.
 ///
 /// # Errors
 ///
 /// OutOfRange, if it is outside the type's valid ranges or isn't one of
-/// an enumeration's values.
+/// an enumeration's values (unless `unlisted-enum:accept` was given).
 pub(crate) fn check_datum(
     vt: &VType,
     value: Datum<'_>,
+    rules: interp::Rules,
 ) -> Result<(), SetError> {
     match value {
         Datum::Enum(x) => {
-            if crate::dynxtce::enum_label(vt, x).is_none() {
+            if !rules.accept_unlisted
+                && crate::dynxtce::enum_label(vt, x).is_none()
+            {
                 return Err(SetError::OutOfRange);
             }
         }
@@ -753,7 +760,8 @@ impl Store {
     ///
     /// Kind, if the value is of another kind than the slot's type;
     /// OutOfRange, if it is outside the type's valid ranges, isn't one of
-    /// an enumeration's values, or is longer than the slot holds;
+    /// an enumeration's values (unless `--resolve-open
+    /// unlisted-enum:accept` was given), or is longer than the slot holds;
     /// Foreign, for another mission's slot.
     pub fn set(
         &mut self,
@@ -766,7 +774,7 @@ impl Store {
         let i = slot.index;
         let vt = self.types[i].clone();
         // Checked before the slot changes.
-        check_datum(&vt, value)?;
+        check_datum(&vt, value, self.rules)?;
         let mut x = self.values.take(i as i64);
         match put_datum(&vt, self.caps[i], &mut x, value) {
             Ok(()) => {
@@ -927,6 +935,7 @@ impl Mission {
             raw_set: vec![false; self.slots.len()],
             work: Mutex::new(Workspace::new(&self.plan)),
             wholes: Values::like(&self.whole_templates),
+            rules: self.plan.rules,
         };
         // The slots with an initialValue start with it.
         for (index, init) in self.slot_initials.iter().enumerate() {

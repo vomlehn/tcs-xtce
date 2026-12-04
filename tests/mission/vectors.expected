@@ -25,18 +25,19 @@ Samples{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq
 Samples{version=0, packet_type=TM, sec_hdr_flag=false, seq_flags=Unsegmented, seq_count=42, readings=[1, -2, 32767], grid=none, valid=[true, false, true, true], label_size=5, label_="hi", payload=0xdead} | 00fac02a0010030001fffe7fff8a0ad0d200000005bd5a
 Samples{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, readings=[], grid=[1, 2, 3, 4, 5, 6], valid=[true, false, true, true], label_size=0, label_="", payload=0x} | 08fac02a0006001234568a0000
 Samples{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, readings=[1, -2, 32767], grid=[1, 2, 3, 4, 5, 6], valid=[true, false, true, true], label_size=5, label_="hello", payload=0xdead} | 08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a
-error:BadSize | -
-error:BadSize | -
+error:OutOfRange | -
+error:OutOfRange | -
 error:InvalidString | -
 error:Truncated | -
 Upload{seq_count=5, words=[4660, 43981], gains=[1.0, 2.5], tag_size=4, tag="abc"} | 112ec005000e04021234abcd000a00190403616263
-error:BadSize | -
-error:BadSize | -
+error:OutOfRange | -
+error:OutOfRange | -
 error:BadSize | -
 error:TooLong | -
-Targets{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, start={x=100, y=-100}, targets=[{id_=1, mode=Science, name_="alpha", where_={x=10, y=-20}, weights=[3, 4]}, {id_=15, mode=40, name_="", where_={x=-1, y=1}, weights=[0, 15]}], home={x=7, y=-7}} | 0904c02a001c0064ff9c02102616c70686100000affec34f2800ffff00010f0007fff9
+error:InvalidValue | -
+Targets{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, start={x=100, y=-100}, targets=[{id_=1, mode=Science, name_="alpha", where_={x=10, y=-20}, weights=[3, 4]}, {id_=15, mode=Nominal, name_="", where_={x=-1, y=1}, weights=[0, 15]}], home={x=7, y=-7}} | 0904c02a001c0064ff9c02102616c70686100000affec34f0100ffff00010f0007fff9
 Targets{version=0, packet_type=TM, sec_hdr_flag=false, seq_flags=Unsegmented, seq_count=42, start={x=100, y=-100}, targets=[], home=none} | 0104c02a00040064ff9c00
-error:BadSize | -
+error:OutOfRange | -
 Targets{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, start={x=100, y=-100}, targets=[{id_=1, mode=Nominal, name_="xxxxxxxxxxxxxxx", where_={x=0, y=0}, weights=[1, 1]}], home={x=7, y=-7}} | 0904c02a001f0064ff9c011017878787878787878787878787878780000000000110007fff90
 error:TooLong | -
 error:Truncated | -
@@ -57,7 +58,7 @@ error:Truncated | -
 error:Truncated | -
 Batches{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, batches=[{size=2, values=[170, 187]}, {size=0, values=[]}]} | 0922c02a0003022aabb0
 Batches{version=0, packet_type=TM, sec_hdr_flag=false, seq_flags=Unsegmented, seq_count=42, batches=[]} | 0122c02a000000
-error:BadSize | -
+error:OutOfRange | -
 error:Truncated | -
 Reply{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, answer=true, code="ABC", note_size=2, note="é"} | 0936c02a00097965730041424302c3a9
 Reply{version=0, packet_type=TM, sec_hdr_flag=false, seq_flags=Unsegmented, seq_count=42, answer=false, code="ABC", note_size=0, note=""} | 0136c02a00076e6f000041424300
@@ -74,10 +75,10 @@ Tune{seq_count=6, mode=Safe, setting=0x} | 112ec00600010700
 Tune{seq_count=6, mode=Nominal, setting=0x7f} | 112ec006000207017f
 Route{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, route_hdr={kind=2, count=3}, stops=[1, 2, 3], detour=9} | 094ac02a00042301020309
 error:BadSize | -
-error:BadSize | -
+error:OutOfRange | -
 error:Truncated | -
 Plan{seq_count=6, leg={mode=Nominal, count=2}, points=[10, 20]} | 112ec0060006080102000a0014
-error:BadSize | -
+error:OutOfRange | -
 Gate{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, gate_lo=1, gate_hi=2, gate_span=43981} | 0954c02a00030102abcd
 Gate{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, gate_lo=0, gate_hi=0, gate_span=43981} | 0954c02a00030000abcd
 Gate{version=0, packet_type=TM, sec_hdr_flag=false, seq_flags=Unsegmented, seq_count=42, gate_lo=2, gate_hi=1, gate_span=none} | 0154c02a00010201
@@ -98,7 +99,7 @@ MatrixMiddle{version=0, packet_type=TM, sec_hdr_flag=false, seq_flags=Unsegmente
 error:Truncated | -
 Fill{seq_count=6, slots=[170, 187]} | 112ec00600030a03aabb
 Fill{seq_count=6, slots=[]} | 112ec00600010a01
-error:BadSize | -
+error:OutOfRange | -
 Encodings{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, bit_a=5, bit_b=6844, small=-3, nibble=10, vax=168496141, packed=1234, digits=56, half_value=1.5, extended_value=-2.5, quad_value=0.1, mil32_value=10.0, mil48_value=-1.0, vax_f_value=1.0, dec_d_value=1.0, ibm32_value=-118.625, ibm64_value=1.0, ibm128_value=1.0, ti16_value=0.0, ti32_value=-1.0, ti40_value=2.0, latin1="Grüße", ansi="€5", wide="Aé", wide_name="Zoë", wider="😀", line="hi"} | 097cc02a008ababcffda0b0a0d0c123405063e00c000a0000000000000003ffb999999999999a00000000000000050000004800000000000804000004080000000000000c276a0004110000000000000411000000000000033000000000000008000ff80000001000000004772fcdf6500000080350a06feff004100e95a006f00eb0000000001f6000000000068690d0a
 error:InvalidValue | -
 error:InvalidValue | -
@@ -158,7 +159,7 @@ Stamp{seq_count=5, count=258, trailer_tag=43981} | 112ec00500090f010207abcd00000
 error:Mismatch | -
 Dwell{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, dwell_sel=DwellTemp, dwell_temp=-2, dwell_volt=none, dwell_alias_sel=V1, dwell_temp2=none, dwell_volt2=51, dwell_end=68} | 09d6c02a000501fffe023344
 Dwell{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, dwell_sel=NONE, dwell_temp=none, dwell_volt=none, dwell_alias_sel=T1, dwell_temp2=256, dwell_volt2=none, dwell_end=85} | 09d6c02a00040001010055
-error:Mismatch | -
+error:InvalidValue | -
 DwellByName{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, dwell_name="DwellTemp", version2=none, packet_type2=none, sec_hdr_flag2=none, apid=none, seq_flags2=none, seq_count2=none, mode=none, temperature=none, uptime=none, attitude=none, delta=none, offset=none, trim=none, science_count=none, event_id=none, origin=none, message=none, source=none, data_=none, timestamp=none, coarse_time=none, fine_time=none, sample_count=none, grid=none, valid=none, label_size=none, payload_size=none, target_count=none, start=none, home=none, board_temp=none, record_count=none, records=none, log_count=none, batch_count=none, frame_kind=none, matrix=none, matrix_note=none, probes=none, probe_note=none, tally_count=none, tally_extra=none, tally_more=none, gate_lo=none, gate_hi=none, gate_span=none, route_hdr=none, stops=none, detour=none, frame_gap=none, frame_end=none, answer=none, code=none, note_size=none, channel=none, reading=none, closed=none, bit_a=none, bit_b=none, small=none, nibble=none, vax=none, packed=none, digits=none, half_value=none, extended_value=none, quad_value=none, mil32_value=none, mil48_value=none, vax_f_value=none, dec_d_value=none, ibm32_value=none, ibm64_value=none, ibm128_value=none, ti16_value=none, ti32_value=none, ti40_value=none, latin1=none, ansi=none, wide=none, wide_name=none, wider=none, line=none, cal_mode=none, cal_flag=none, bias=none, derived_mode=none, curve=none, steps=none, scaled=none, counter=none, block_data=none, block_check=none, par=none, spare=none, sum=none, xor_=none, crc=none, tail=none, send_check=none, milli_time=none, days=none, months=none, cal_time=none, pico=none, iso_time=none, raw_time=none, rows=none, row_count=none, row_gap=none, extra=none, word_size=none, section_kind=none, section_value=none, section_extra=none, carton_note=none, bag_bits=none, bag_item=none, tray_first=none, tray_last=none, cmp_has=none, cmp_opt=none, cmp_neg=none, cmp_pos=none, cmp_below=none, cmp_five=none, cmp_not_five=none, seg_word=none, seg_mid=none, seg_float=none, seg_part=none, seg_flag=none, dwell_sel=none, dwell_alias_sel=none, dwell_temp=-2, dwell_volt=none, dwell_end2=none, dwell_name2=none, guard_on=none, guard_end=none, hist_val=none, hist_prev=none, pulse_kind=none, pulse_value=none, al_mode=none, al_temp=none, al_level=none, al_text=none, al_flag=none, al_samples=none, al_opt=none, al_delay=none, tr_rate=none, tr_pct=none, tr_sticky=none, dr_speed=none, dr_has=none, dr_a=none, dr_b=none, dr_speed_kph=none, dr_ratio=none, dr_count=none, dl_sync=none, dl_count=none, dl_data=none, hk_a=none, hk_b=none, hk_c=none, hk_sum=none, hk_min=none, hk_max=none, xor_blob=none, xor_tail=none, stuffed=none, stuff_tail=none, ms_stamp=none, var_delay=none, stuff_end=none, rec_count=none, rec_len=none, rec_label=none, zip_a=none, zip_b=none, opt_flag=none, opt_end=none, zip_c=none, zip_count=none, zip_tag=none, zip_sum=none, box_len=none, box_first=none, box_last=none, box_after=none, zip_last=none, zip_guard_sum=none, two_row_cols=none, two_row_note=none, scale_mode=none, tail_count=none, tail_flag=none, tail_data=none, tail_sum=none, rep_count=none, rep_word=none, rep_tail=none, rep_after=none, ord_word=none, ord_count=none, ord_raw=none, lsb_head=none, lsb_name=none, lsb_tagged=none, lsb_len=none, lsb_tail=none, end_lead=none, end_pair=none, end_word=none, vary_count=none, vary_head=none, vary_seg=none, vary_box_len=none, vary_bytes_len=none, vary_box_head=none, vary_text_len=none, wide_real_float=none, wide_real_cal=none, wide_real_time=none, wide_real_bcd=none, wide_real_int=none, wide_len=none, wide_after=none, wide_enum=none, wide_box_data=none, wide_box_sum=none, wide_tail=none, wide_flag=none, wide_label=none, wide_huge=none, wide_huge_note=none, wide_real_half=none, wide_tiny=none, wide_a=none, wide_b=none, wide_c=none, wide_d=none, wide_spare=none, wide_e=none, wide_f=none, wide_g=none, wide_h=none, wide_i=none, wide_pair=none, wide_big=none, wide_less=none, wide_above=none, checksum=none, split_word=none, trailer_kind=none, trailer_tag=none, pair_a=none, pair_b=none, dwell_end=85} | 09dbc02a000c094477656c6c54656d70fffe55 | alarms: al_mode=none, al_temp=none, al_level=none, al_text=none, al_flag=none, al_samples=none, al_opt=none, al_delay=none, tr_rate=none, tr_pct=none, tr_sticky=none, wide_real_int=none, wide_huge=none | derived: dr_speed_kph=none, wide_real_half=none
 DwellByName{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, dwell_name="/Demo/DwellVolt", version2=none, packet_type2=none, sec_hdr_flag2=none, apid=none, seq_flags2=none, seq_count2=none, mode=none, temperature=none, uptime=none, attitude=none, delta=none, offset=none, trim=none, science_count=none, event_id=none, origin=none, message=none, source=none, data_=none, timestamp=none, coarse_time=none, fine_time=none, sample_count=none, grid=none, valid=none, label_size=none, payload_size=none, target_count=none, start=none, home=none, board_temp=none, record_count=none, records=none, log_count=none, batch_count=none, frame_kind=none, matrix=none, matrix_note=none, probes=none, probe_note=none, tally_count=none, tally_extra=none, tally_more=none, gate_lo=none, gate_hi=none, gate_span=none, route_hdr=none, stops=none, detour=none, frame_gap=none, frame_end=none, answer=none, code=none, note_size=none, channel=none, reading=none, closed=none, bit_a=none, bit_b=none, small=none, nibble=none, vax=none, packed=none, digits=none, half_value=none, extended_value=none, quad_value=none, mil32_value=none, mil48_value=none, vax_f_value=none, dec_d_value=none, ibm32_value=none, ibm64_value=none, ibm128_value=none, ti16_value=none, ti32_value=none, ti40_value=none, latin1=none, ansi=none, wide=none, wide_name=none, wider=none, line=none, cal_mode=none, cal_flag=none, bias=none, derived_mode=none, curve=none, steps=none, scaled=none, counter=none, block_data=none, block_check=none, par=none, spare=none, sum=none, xor_=none, crc=none, tail=none, send_check=none, milli_time=none, days=none, months=none, cal_time=none, pico=none, iso_time=none, raw_time=none, rows=none, row_count=none, row_gap=none, extra=none, word_size=none, section_kind=none, section_value=none, section_extra=none, carton_note=none, bag_bits=none, bag_item=none, tray_first=none, tray_last=none, cmp_has=none, cmp_opt=none, cmp_neg=none, cmp_pos=none, cmp_below=none, cmp_five=none, cmp_not_five=none, seg_word=none, seg_mid=none, seg_float=none, seg_part=none, seg_flag=none, dwell_sel=none, dwell_alias_sel=none, dwell_temp=none, dwell_volt=51, dwell_end2=none, dwell_name2=none, guard_on=none, guard_end=none, hist_val=none, hist_prev=none, pulse_kind=none, pulse_value=none, al_mode=none, al_temp=none, al_level=none, al_text=none, al_flag=none, al_samples=none, al_opt=none, al_delay=none, tr_rate=none, tr_pct=none, tr_sticky=none, dr_speed=none, dr_has=none, dr_a=none, dr_b=none, dr_speed_kph=none, dr_ratio=none, dr_count=none, dl_sync=none, dl_count=none, dl_data=none, hk_a=none, hk_b=none, hk_c=none, hk_sum=none, hk_min=none, hk_max=none, xor_blob=none, xor_tail=none, stuffed=none, stuff_tail=none, ms_stamp=none, var_delay=none, stuff_end=none, rec_count=none, rec_len=none, rec_label=none, zip_a=none, zip_b=none, opt_flag=none, opt_end=none, zip_c=none, zip_count=none, zip_tag=none, zip_sum=none, box_len=none, box_first=none, box_last=none, box_after=none, zip_last=none, zip_guard_sum=none, two_row_cols=none, two_row_note=none, scale_mode=none, tail_count=none, tail_flag=none, tail_data=none, tail_sum=none, rep_count=none, rep_word=none, rep_tail=none, rep_after=none, ord_word=none, ord_count=none, ord_raw=none, lsb_head=none, lsb_name=none, lsb_tagged=none, lsb_len=none, lsb_tail=none, end_lead=none, end_pair=none, end_word=none, vary_count=none, vary_head=none, vary_seg=none, vary_box_len=none, vary_bytes_len=none, vary_box_head=none, vary_text_len=none, wide_real_float=none, wide_real_cal=none, wide_real_time=none, wide_real_bcd=none, wide_real_int=none, wide_len=none, wide_after=none, wide_enum=none, wide_box_data=none, wide_box_sum=none, wide_tail=none, wide_flag=none, wide_label=none, wide_huge=none, wide_huge_note=none, wide_real_half=none, wide_tiny=none, wide_a=none, wide_b=none, wide_c=none, wide_d=none, wide_spare=none, wide_e=none, wide_f=none, wide_g=none, wide_h=none, wide_i=none, wide_pair=none, wide_big=none, wide_less=none, wide_above=none, checksum=none, split_word=none, trailer_kind=none, trailer_tag=none, pair_a=none, pair_b=none, dwell_end=85} | 09dbc02a00110f2f44656d6f2f4477656c6c566f6c743355 | alarms: al_mode=none, al_temp=none, al_level=none, al_text=none, al_flag=none, al_samples=none, al_opt=none, al_delay=none, tr_rate=none, tr_pct=none, tr_sticky=none, wide_real_int=none, wide_huge=none | derived: dr_speed_kph=none, wide_real_half=none
 error:Mismatch | -
@@ -168,7 +169,7 @@ Guarded{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq
 error:BadChecksum | -
 error:BadChecksum | -
 Pairs{seq_count=5, pair=[{pair_a=1, pair_b=515}, {pair_a=4, pair_b=1286}]} | 112ec00500071002010203040506
-error:BadSize | -
+error:OutOfRange | -
 History{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, hist_val=2, hist_prev=119, hist_data=0x0102030405} | 09eac02a00070502770102030405
 History{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, hist_val=9, hist_prev=none, hist_data=0xaa} | 09eac02a00020109aa
 PulseStart{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, pulse_value=4660} | 09f4c02a0002011234
@@ -204,22 +205,22 @@ WideSized{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, s
 error:BadSize | -
 WideChoice{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, wide_enum=HIGH, wide_flag=true} | 0a3ec02a0011004000000000000000000000000000000001
 WideChoice{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, wide_enum=BELOW, wide_flag=false} | 0a3ec02a0011ffffffffffffffffff000000000000000000
-WideChoice{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, wide_enum=18446744073709551616, wide_flag=true} | 0a3ec02a0011010000000000000000000000000000000001
+error:InvalidValue | -
 WideFramed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, wide_box_data=4660, wide_tail=119} | 0a3fc02a001400000000000000000b123400000000000000005177
 error:BadLength | -
 error:BadChecksum | -
 SetWide{seq_count=1, offset=-5, key=43556142965880123323311949751266331066375} | 112ec001001d11fffffffffffffffffffffffb0700000000000000000000000000000080
-SetWide{seq_count=2, offset=1000000000000000001, key=1} | error:OutOfRange
+error:OutOfRange | -
 Repeated{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, rep_word=305419896, rep_tail_segment0=[1, 2, 3], section_segment0=[171, 205], rep_after=153} | 0a30c02a00090312345678123ab0cd99
 error:BadSize | -
-error:BadSize | -
+error:OutOfRange | -
 EndSegs{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, end_lead=17, end_pair_segment0=[5, 12], end_word=4660} | 0a35c02a000511050c123400
 EndSegs{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, end_lead=17, end_pair_segment0=[5, 12], end_word=4660} | 0a35c02a000511050c123400
 error:BadPosition | -
 LsbBytes{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, lsb_head=5, lsb_name="Hi", lsb_blob=0x1234, lsb_tagged="abc", lsb_tail=10} | 0a37c02a0009a129640482cc8646c650
 LsbBytes{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, lsb_head=0, lsb_name="ab", lsb_blob=0x, lsb_tagged="", lsb_tail=0} | 0a37c02a00040864600000
 LsbBytes{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, lsb_head=15, lsb_name="AZ", lsb_blob=0xff00817e, lsb_tagged="tcs-xtce", lsb_tail=3} | 0a37c02a0010f825a20ff00817e12ec6ceb41e2ec6a6c0
-error:BadSize | -
+error:OutOfRange | -
 error:TooLong | -
 SetLimits{seq_count=1, both=false, lo=-5, hi=300, limit_kind=none, lo2=none, hi2=none} | 112ec0010006120007fffb012c
 SetLimits{seq_count=2, both=true, lo=-1, hi=1, limit_kind=7, lo2=-2, hi2=2} | 112ec002000b120107ffff000107fffe0002
@@ -245,7 +246,7 @@ error:Truncated | -
 ZipRepeat{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, zip_copy=[{zip_c=4386}, {zip_c=13124}], opt_end=119} | 0a8ac02a000902111122223333444477
 error:BadSize | -
 error:InvalidValue | -
-error:BadSize | -
+error:OutOfRange | -
 ZipNested{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, zip_labeled=[{zip_tag=7, zip_copy={zip_c=4386}}, {zip_tag=8, zip_copy={zip_c=13124}}], opt_end=119} | 0a8fc02a000b020711112222083333444477
 error:BadSize | -
 error:InvalidValue | -
@@ -263,7 +264,7 @@ error:BadPosition | -
 error:BadPosition | -
 Ordered{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, ord_word=13330, ord_raw_segment2=[171, 205]} | 0a99c02a0004123402abcd
 error:BadSize | -
-error:BadSize | -
+error:OutOfRange | -
 ZipLengthed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, zip_a=4660, zip_b=86} | 0a9ac02a00070303121234345656
 error:Truncated | -
 error:Truncated | -
@@ -292,7 +293,8 @@ Tailed{seq_count=5, tail_data=0xabcdef, tail_value=1.5} | 112ec005000716abcdef3f
 Tailed{seq_count=5, tail_data=0x, tail_value=3.1415927410125732} | 112ec00500041640490fdb
 error:Truncated | -
 WideLabels{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, wide_label=FLOOR, wide_huge=NONE, wide_huge_note=none} | 0a9fc02a0019ff80000000000000000000000000000000000000000000000000 | alarms: wide_huge=normal
-WideLabels{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, wide_label=-9223372036854775809, wide_huge=HUGE, wide_huge_note=119} | 0a9fc02a001aff7fffffffffffffff000000000000000000400000000000000077 | alarms: wide_huge=watch
+error:InvalidValue | -
+WideLabels{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, wide_label=ZERO, wide_huge=HUGE, wide_huge_note=119} | 0a9fc02a001a000000000000000000000000000000000000400000000000000077 | alarms: wide_huge=watch
 WideLabels{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, wide_label=UPPER, wide_huge=TOPMOST, wide_huge_note=none} | 0a9fc02a0019007fffffffffffffff0000000000000000007fffffffffffffff | alarms: wide_huge=critical
-WideLabels{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, wide_label=1180591620717411303424, wide_huge=1361129467683753853853498429727072845824, wide_huge_note=none} | 0a9fc02a00194000000000000000000400000000000000000000000000000000 | alarms: wide_huge=normal
-WideLabels{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, wide_label=-2361183241434822606848, wide_huge=87112285931760246646623899502532662132735, wide_huge_note=none} | 0a9fc02a0019800000000000000000ffffffffffffffffffffffffffffffffff | alarms: wide_huge=normal
+error:InvalidValue | -
+error:InvalidValue | -
