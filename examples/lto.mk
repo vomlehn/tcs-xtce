@@ -27,7 +27,10 @@ RUST_BIN   := $(shell rustc --print sysroot)/lib/rustlib/$(RUST_HOST)/bin
 GCC_LD     := $(RUST_BIN)/gcc-ld
 # The runtime library as LLVM bitcode, which cpp/Makefile builds.
 LTO_LIB    := $(dir $(RT_LIB))lto/$(notdir $(RT_LIB))
-CLANG_C    := $(CLANG) -std=c11 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Ic
+# clang is given rustc's name for the target, which LLVM checks when it
+# links the two.
+CLANG_C    := $(CLANG) --target=$(RUST_HOST) -std=c11 -O2 -Wall -Wextra \
+              -I$(TOP)/cpp/include -Ic
 LTO_REF    ?= $(BUILD)/rust.txt
 LTO_ARGS   ?=
 

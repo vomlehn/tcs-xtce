@@ -1614,7 +1614,12 @@ tcsxtce</tt> gives, statically linked or not: the library is built
 without Rust's standard library (<tt class="docutils literal"><span class="pre">#![no_std]</span></tt>) and allocates
 nothing, so it needs no operating system, only the C library's
 <tt class="docutils literal">abort</tt>, <tt class="docutils literal">memcpy</tt> and the like, and the maths library's
-floating-point environment. In this repository <tt class="docutils literal">make <span class="pre">-C</span> cpp <span class="pre">tcsxtce-lib</span></tt>
+floating-point environment. Link with <tt class="docutils literal"><span class="pre">-Wl,--gc-sections</span></tt> too, so
+that a program carries only the part of the library it calls: the
+examples' C programs are 34-580 KB with it and 0.9-7.2 MB without.
+Built with clang and cross-language link-time optimization, as
+<tt class="docutils literal">make <span class="pre">size-report</span></tt> shows for the examples, they are 3-17% smaller
+again. In this repository <tt class="docutils literal">make <span class="pre">-C</span> cpp <span class="pre">tcsxtce-lib</span></tt>
 builds <tt class="docutils literal">cpp/build/libtcsxtce.a</tt> and <tt class="docutils literal">libtcsxtce.so</tt>.</li>
 <li><strong>Python</strong>: import the module with the <tt class="docutils literal">tcsxtce</tt> package, the packet
 runtime, on the path: the <tt class="docutils literal">tcsxtce</tt> package installs it, and in this

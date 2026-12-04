@@ -29,7 +29,9 @@ PKT_H   := $(TOP)/cpp/include/tcsxtce.h
 # and which carries libtcsxtce, the packet runtime, too: cpp/Makefile
 # builds it from rust/tcsxtce-parse-c.
 RT_LIB  := $(TOP)/cpp/build/libtcsxtce-parse.a
-RT_LIBS := $(RT_LIB) -lm -lpthread -ldl
+# Linked with --gc-sections, which leaves out what the program doesn't
+# call: most of the library.
+RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/housekeeping/$(XML) \
            --source-name examples/housekeeping/$(XML)

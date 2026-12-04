@@ -28,7 +28,9 @@ PKT_H   := $(TOP)/cpp/include/tcsxtce.h
 # libtcsxtce, the packet runtime that the C and C++ programs link, which
 # cpp/Makefile builds from rust/tcsxtce-c.
 RT_LIB  := $(TOP)/cpp/build/libtcsxtce.a
-RT_LIBS := $(RT_LIB) -lm
+# Linked with --gc-sections, which leaves out what the program doesn't
+# call: most of the library.
+RT_LIBS := $(RT_LIB) -lm -Wl,--gc-sections
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/enum-labels/$(XML) \
            --source-name examples/enum-labels/$(XML)

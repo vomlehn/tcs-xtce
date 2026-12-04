@@ -2,10 +2,7 @@
 tcs-xtce in Rust: Design
 =========================
 
-Status: done, as of 3 December 2026, but for two things step 7 asks:
-``tcsxtce`` and ``tcsxtce-c`` don't yet build with ``#![no_std]``, and
-the examples aren't yet built with cross-language link-time
-optimization (see `C and C++`_). The rest of this document is the
+Status: done, as of 4 December 2026. This document is the
 design as reviewed, kept as the record of it; notes headed "as built"
 or "done otherwise" say where what was built differs, and the crates
 it names are those of `The crates`_ as built.
@@ -449,8 +446,19 @@ The C packet runtime
   generated code by the C compiler alone. With clang, cross-language
   link-time optimization (``-flto`` with Rust's
   ``-Clinker-plugin-lto``) inlines them again; ``make`` is to build the
-  examples both ways, and the size report to compare them. Not done
-  yet.
+  examples both ways, and the size report to compare them.
+
+  As built: ``examples/lto.mk`` builds each example's C program with
+  clang, plain and with link-time optimization against the libraries
+  built as bitcode (``make -C cpp lto-libs``), linked by rustc's own
+  lld, which reads the bitcode of rustc's LLVM and of an older clang;
+  ``make size-report`` compares them. Measured 4 December 2026, linked
+  with ``--gc-sections`` (without it every program carries the whole
+  library, 0.9 MB or 7.2 MB): link-time optimization makes the programs
+  that link ``libtcsxtce`` 15-17% smaller (simple-string 47.6 KB with
+  gcc, 38.6 KB), and those that link ``libtcsxtce-parse`` for the digest
+  3-4.5% smaller, as the digest's code dominates them. ``--gc-sections``
+  is what matters for size; link-time optimization adds a little.
 
 The C/C++ XML binding
 ---------------------

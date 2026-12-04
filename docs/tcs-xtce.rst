@@ -1166,7 +1166,12 @@ Using the generated code:
   without Rust's standard library (``#![no_std]``) and allocates
   nothing, so it needs no operating system, only the C library's
   ``abort``, ``memcpy`` and the like, and the maths library's
-  floating-point environment. In this repository ``make -C cpp tcsxtce-lib``
+  floating-point environment. Link with ``-Wl,--gc-sections`` too, so
+  that a program carries only the part of the library it calls: the
+  examples' C programs are 34-580 KB with it and 0.9-7.2 MB without.
+  Built with clang and cross-language link-time optimization, as
+  ``make size-report`` shows for the examples, they are 3-17% smaller
+  again. In this repository ``make -C cpp tcsxtce-lib``
   builds ``cpp/build/libtcsxtce.a`` and ``libtcsxtce.so``.
 * **Python**: import the module with the ``tcsxtce`` package, the packet
   runtime, on the path: the ``tcsxtce`` package installs it, and in this

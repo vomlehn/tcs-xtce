@@ -4274,7 +4274,7 @@ impl<'m> CEmitter<'m> {
                         c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
                     self.element_guards(&refs, &read_acc, "r->err", depth);
                     let cond = cx.terms(&c.criteria, &read_acc);
-                    self.line(&format!("if ({cond}) {{"), depth);
+                    self.line(&format!("if {} {{", wrapped(&cond)), depth);
                     self.read_items(&c.items, depth + 1, where_, true);
                     self.line("}", depth);
                 }
@@ -4529,7 +4529,7 @@ impl<'m> CEmitter<'m> {
                         c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
                     self.element_guards(&refs, &place, "w->err", depth);
                     let cond = cx.terms(&c.criteria, &place);
-                    self.line(&format!("if ({cond}) {{"), depth);
+                    self.line(&format!("if {} {{", wrapped(&cond)), depth);
                     self.write_items(n, &c.items, depth + 1, where_, names);
                     self.line("}", depth);
                 }
@@ -5658,7 +5658,7 @@ impl<'m> CEmitter<'m> {
                 panic!("alarm conditions bound to the packet")
             };
             let cond = cx.terms(terms, place);
-            self.line(&format!("if ({cond}) {{"), depth);
+            self.line(&format!("if {} {{", wrapped(&cond)), depth);
             self.line(&format!("if (lv < {level}) lv = {level};"), depth + 1);
             self.line("}", depth);
         }
@@ -6662,7 +6662,7 @@ impl<'m> CEmitter<'m> {
                 _ => all_of(&conds),
             };
             self.need_hooks(&terms_hooks(&c.criteria, recs), "err", depth);
-            self.line(&format!("if ({cond}) {{"), depth);
+            self.line(&format!("if {} {{", wrapped(&cond)), depth);
             self.need_hooks(&items_hooks(&c.items, recs), "err", depth + 1);
             self.read_items(&c.items, depth + 1, &c.key, false);
             self.dispatch(k, cs_, depth + 1);
@@ -6810,4 +6810,64 @@ pub fn emit(
     };
     e.vtypes = e.list_vtypes();
     Ok(e.emit())
+}
+
+/// A C condition in the parentheses an `if` needs, adding none where it
+/// is already wrapped in a pair of its own: `((x == 1))` makes clang warn
+/// that the parentheses are extraneous.
+///
+/// # Arguments
+///
+/// * `cond` - The condition.
+///
+/// # Returns
+///
+/// `cond` in one pair of parentheses.
+fn wrapped(cond: &str) -> String {
+    // Whether the first parenthesis closes only at the end, counting none
+    // in string or character constants.
+    let b = cond.as_bytes();
+    let (mut depth, mut quote, mut escaped) = (0usize, None, false);
+    let mut whole = b.first() == Some(&b'(');
+    for (i, &c) in b.iter().enumerate() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == b'\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            b'"' | b'\'' => quote = Some(c),
+            b'(' => depth += 1,
+            b')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if depth == 0 && i + 1 < b.len() {
+            whole = false;
+        }
+    }
+    if whole {
+        cond.to_string()
+    } else {
+        format!("({cond})")
+    }
+}
+
+#[cfg(test)]
+mod wrapped_tests {
+    use super::wrapped;
+
+    #[test]
+    fn one_pair_only() {
+        assert_eq!(wrapped("x == 1"), "(x == 1)");
+        assert_eq!(wrapped("(x == 1)"), "(x == 1)");
+        assert_eq!(wrapped("(a) && (b)"), "((a) && (b))");
+        assert_eq!(wrapped("(a == \"(\") && (b)"), "((a == \"(\") && (b))");
+        assert_eq!(wrapped("(a == ')')"), "(a == ')')");
+        assert_eq!(wrapped("f(x)"), "(f(x))");
+    }
 }
