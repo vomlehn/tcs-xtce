@@ -314,9 +314,9 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(m.decode(mode, data, space=mode_space),
                          (["Science"], 1))
         # Storage of another type, or another mission's, is refused.
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "another type"):
             m.encode(mode, ["Safe"], space=space)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "another type"):
             m.decode(mode, bytes([0]), space=space)
         other = Mission([(MISSION / "demo.xtce").read_bytes()])
         foreign = other.value_space(other.parameter_type(other.top,

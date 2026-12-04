@@ -481,44 +481,50 @@ static void free_ctx(void *ctx)
 static void set_algorithms(xtce_dyn_mission *m)
 {
         xtce_dyn_result r;
-        char msg[128];
+        char msg[128], why[256];
+        size_t len = 0;
 
-        ok(xtce_dyn_set_criterion(m, "/Demo/IsEven", is_even, NULL,
-                                  free_ctx), m, "IsEven");
-        ok(xtce_dyn_set_outputs(m, "/Demo/MinMax", min_max, NULL, NULL), m,
-           "MinMax");
-        ok(xtce_dyn_set_alarm(m, "/Demo/Bands", bands, NULL, NULL), m,
-           "Bands");
-        ok(xtce_dyn_set_checksum(m, "/Demo/Twice", twice, NULL, NULL), m,
-           "Twice");
-        ok(xtce_dyn_set_binary_to(m, "Expand", expand, NULL, NULL), m,
-           "Expand");
-        ok(xtce_dyn_set_binary_from(m, "Shrink", shrink, NULL, NULL), m,
-           "Shrink");
-        ok(xtce_dyn_set_binary_to(m, "Mask", mask, NULL, NULL), m, "Mask");
-        ok(xtce_dyn_set_binary_from(m, "Unmask", unmask, NULL, NULL), m,
-           "Unmask");
-        ok(xtce_dyn_set_binary_to(m, "Stuff", stuff, NULL, NULL), m,
-           "Stuff");
-        ok(xtce_dyn_set_binary_from(m, "Unstuff", unstuff, NULL, NULL), m,
-           "Unstuff");
-        ok(xtce_dyn_set_time_from(m, "MsFrom", ms_from, NULL, NULL), m,
-           "MsFrom");
-        ok(xtce_dyn_set_time_to(m, "MsTo", ms_to, NULL, NULL), m, "MsTo");
-        ok(xtce_dyn_set_time_from(m, "VarFrom", var_from, NULL, NULL), m,
-           "VarFrom");
-        ok(xtce_dyn_set_time_to(m, "VarTo", var_to, NULL, NULL), m,
-           "VarTo");
-        ok(xtce_dyn_set_stream_decode(m, "Descramble", descramble, NULL,
-                                      NULL), m, "Descramble");
-        ok(xtce_dyn_set_bit_invert(m, "Invert", invert, NULL, NULL), m,
-           "Invert");
-        r = xtce_dyn_set_criterion(m, "/Demo/Nothing", is_even, NULL, NULL);
+        ok(xtce_dyn_set_criterion(m, "/Demo/IsEven", is_even, NULL, free_ctx,
+                                  NULL, 0, NULL), m, "IsEven");
+        ok(xtce_dyn_set_outputs(m, "/Demo/MinMax", min_max, NULL, NULL,
+                                NULL, 0, NULL), m, "MinMax");
+        ok(xtce_dyn_set_alarm(m, "/Demo/Bands", bands, NULL, NULL,
+                              NULL, 0, NULL), m, "Bands");
+        ok(xtce_dyn_set_checksum(m, "/Demo/Twice", twice, NULL, NULL,
+                                 NULL, 0, NULL), m, "Twice");
+        ok(xtce_dyn_set_binary_to(m, "Expand", expand, NULL, NULL,
+                                  NULL, 0, NULL), m, "Expand");
+        ok(xtce_dyn_set_binary_from(m, "Shrink", shrink, NULL, NULL,
+                                    NULL, 0, NULL), m, "Shrink");
+        ok(xtce_dyn_set_binary_to(m, "Mask", mask, NULL, NULL,
+                                  NULL, 0, NULL), m, "Mask");
+        ok(xtce_dyn_set_binary_from(m, "Unmask", unmask, NULL, NULL,
+                                    NULL, 0, NULL), m, "Unmask");
+        ok(xtce_dyn_set_binary_to(m, "Stuff", stuff, NULL, NULL,
+                                  NULL, 0, NULL), m, "Stuff");
+        ok(xtce_dyn_set_binary_from(m, "Unstuff", unstuff, NULL, NULL,
+                                    NULL, 0, NULL), m, "Unstuff");
+        ok(xtce_dyn_set_time_from(m, "MsFrom", ms_from, NULL, NULL,
+                                  NULL, 0, NULL), m, "MsFrom");
+        ok(xtce_dyn_set_time_to(m, "MsTo", ms_to, NULL, NULL,
+                                NULL, 0, NULL), m, "MsTo");
+        ok(xtce_dyn_set_time_from(m, "VarFrom", var_from, NULL, NULL,
+                                  NULL, 0, NULL), m, "VarFrom");
+        ok(xtce_dyn_set_time_to(m, "VarTo", var_to, NULL, NULL,
+                                NULL, 0, NULL), m, "VarTo");
+        ok(xtce_dyn_set_stream_decode(m, "Descramble", descramble, NULL, NULL,
+                                      NULL, 0, NULL), m, "Descramble");
+        ok(xtce_dyn_set_bit_invert(m, "Invert", invert, NULL, NULL,
+                                   NULL, 0, NULL), m, "Invert");
+        r = xtce_dyn_set_criterion(m, "/Demo/Nothing", is_even, NULL, NULL,
+                                   why, sizeof why, &len);
         xtce_dyn_describe(&r, m, msg, sizeof msg);
         check(r.status == XTCE_DYN_STATUS_LOOKUP
               && r.error == XTCE_DYN_ERROR_NOT_FOUND
               && strcmp(msg, "no such algorithm") == 0,
               "an algorithm the mission lacks");
+        check(strstr(why, "/Demo/Nothing") != NULL && len == strlen(why),
+              why);
 }
 
 /** Runs every vector: unpacks it, and packs it again to the bytes the
