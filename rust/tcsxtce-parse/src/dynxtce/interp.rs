@@ -598,15 +598,15 @@ fn raw_read(
     lsb: bool,
 ) -> pk::Result<u128> {
     if fast(bits, order, lsb) {
-        Ok(r.uint_order(bits as u32, matches!(order, Order::Le), F)? as u128)
+        Ok(r.be_or_le(bits as u32, matches!(order, Order::Le), F)? as u128)
     } else if matches!(order, Order::LeYamcs) {
-        Ok(r.uint_yamcs(bits as u32, F)? as u128)
+        Ok(r.le_yamcs(bits as u32, F)? as u128)
     } else if matches!(order, Order::LeSpp) {
-        Ok(r.uint_spp(bits as u32, F)? as u128)
+        Ok(r.le_spp(bits as u32, F)? as u128)
     } else {
         // At most 128 bits.
         let mut b = [0u8; 16];
-        r.uint_bits(bits as u32, lsb, byte_order(order, &mut b), F)
+        r.ordered(bits as u32, lsb, byte_order(order, &mut b), F)
     }
 }
 
@@ -631,14 +631,14 @@ fn raw_write(
     v: u128,
 ) -> pk::Result<()> {
     if fast(bits, order, lsb) {
-        w.uint_order(bits as u32, matches!(order, Order::Le), v as u64);
+        w.be_or_le(bits as u32, matches!(order, Order::Le), v as u64)?;
     } else if matches!(order, Order::LeYamcs) {
-        w.uint_yamcs(bits as u32, v as u64);
+        w.le_yamcs(bits as u32, v as u64)?;
     } else if matches!(order, Order::LeSpp) {
-        w.uint_spp(bits as u32, v as u64, F)?;
+        w.le_spp(bits as u32, v as u64, F)?;
     } else {
         let mut b = [0u8; 16];
-        w.uint_bits(bits as u32, lsb, byte_order(order, &mut b), v);
+        w.ordered(bits as u32, lsb, byte_order(order, &mut b), v)?;
     }
     Ok(())
 }
@@ -3182,7 +3182,7 @@ impl Dec<'_, '_, '_> {
                     .map_err(at(self.plan, where_))?,
                 Item::Fixed(f) => {
                     self.r
-                        .uint(f.bits as u32, F)
+                        .be(f.bits as u32, F)
                         .map_err(at(self.plan, where_))?;
                 }
                 Item::Require(q) => require(
@@ -3228,7 +3228,7 @@ impl Dec<'_, '_, '_> {
                     let l = g.local.get(self.plan.recs());
                     let bits = self
                         .r
-                        .uint(g.bits as u32, F)
+                        .be(g.bits as u32, F)
                         .map_err(at(self.plan, &l.name))?;
                     let part = bits << g.shift;
                     let i = l.id as usize;
@@ -3938,12 +3938,12 @@ fn write_plain(
             let t = w.position();
             for (m, x) in e.members.iter().zip(ms) {
                 if m.skip != 0 {
-                    w.zeros(m.skip as usize);
+                    w.zeros(m.skip as usize)?;
                 }
                 write_val(w, &m.vtype, x, vals, (&e.members, ms))?;
             }
             if e.pad != 0 {
-                w.zeros(e.pad as usize);
+                w.zeros(e.pad as usize)?;
             }
             if let Some(x) = &e.transform {
                 let f = binary_to(&x.encode, vals)?;
@@ -4093,8 +4093,7 @@ fn write_plain(
                     if data.len() != size_of(d, vals, inner)? {
                         return Err(bad);
                     }
-                    w.bytes(data);
-                    Ok(())
+                    w.bytes(data)
                 }
                 None => pk::write_binary(w, data, (e.bits / 8) as usize, F),
             }
@@ -4324,9 +4323,14 @@ impl Enc<'_, '_> {
                 }
                 Item::Fixed(f) => {
                     let v = f.value.to_u64().unwrap_or(0);
-                    self.w.uint(f.bits as u32, v);
+                    self.w
+                        .be(f.bits as u32, v)
+                        .map_err(at(self.plan, where_))?;
                 }
-                Item::Pad(p) => self.w.zeros(p.bits as usize),
+                Item::Pad(p) => self
+                    .w
+                    .zeros(p.bits as usize)
+                    .map_err(at(self.plan, where_))?,
                 Item::Require(q) => require(
                     self.plan,
                     &q.criteria,
@@ -4344,7 +4348,7 @@ impl Enc<'_, '_> {
                         ));
                     }
                     let p = e - self.w.position();
-                    self.w.zeros(p);
+                    self.w.zeros(p).map_err(at(self.plan, where_))?;
                 }
                 Item::Cond(c) => {
                     let mut ok = true;
@@ -4371,7 +4375,10 @@ impl Enc<'_, '_> {
                         .map_err(at(self.plan, where_))?;
                     self.w.seek_tail(back);
                 }
-                Item::TailPad(t) => self.w.zeros(t.bits as usize),
+                Item::TailPad(t) => self
+                    .w
+                    .zeros(t.bits as usize)
+                    .map_err(at(self.plan, where_))?,
                 Item::LengthEnd(e) => {
                     let l = e.local.get(self.plan.recs());
                     let Encoding::Int(enc) = &l.vt().enc else {
@@ -4400,17 +4407,17 @@ impl Enc<'_, '_> {
                         let t = self.w.stash(g.total as u32);
                         write_val(self.w, &l.vt(), x, &self.ws.vals, OUTER)
                             .map_err(at(self.plan, &l.name))?;
-                        self.ws.segs[i] = self.w.unstash(t);
+                        self.ws.segs[i] =
+                            self.w.unstash(t).map_err(at(self.plan, where_))?;
                     }
                     let mask = if g.bits >= 64 {
                         u64::MAX
                     } else {
                         (1u64 << g.bits) - 1
                     };
-                    self.w.uint(
-                        g.bits as u32,
-                        (self.ws.segs[i] >> g.shift) & mask,
-                    );
+                    self.w
+                        .be(g.bits as u32, (self.ws.segs[i] >> g.shift) & mask)
+                        .map_err(at(self.plan, where_))?;
                 }
                 Item::Value(v) if v.assembled != 0 => {}
                 Item::Value(v) => {
@@ -4422,7 +4429,9 @@ impl Enc<'_, '_> {
                         let Encoding::Int(e) = &vt.enc else {
                             unreachable!("an integer")
                         };
-                        self.w.zeros(e.bits as usize);
+                        self.w
+                            .zeros(e.bits as usize)
+                            .map_err(at(self.plan, where_))?;
                         continue;
                     }
                     let Some(x) = self.ws.vals.val(l.id) else {

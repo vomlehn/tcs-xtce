@@ -1859,9 +1859,9 @@ In C/C++ (``tcsxtce.h``) every name has the prefix ``xtce_pk_``,
 types are structs operated on by functions, and fallible functions
 return an error code and their result through a pointer. Examples:
 ``xtce_pk_reader_init(data, len, err)`` and
-``xtce_pk_read_uint(&r, bits, little_endian, field, &value)``;
+``xtce_pk_read_be(&r, bits, field, &value)``;
 ``xtce_pk_writer_init(buf, cap, err)`` and
-``xtce_pk_write_uint(&w, bits, little_endian, value)``.
+``xtce_pk_write_be(&w, bits, value)``.
 ``xtce_pk_text`` accumulates canonical text into a fixed buffer, like
 ``snprintf``. A function that takes a buffer and its size, such as
 ``xtce_pk_write_bytes(&w, data, n)``, is a macro of the same name over the
@@ -1872,9 +1872,12 @@ a function changes is used by one thread at a time.
 
 ``BitReader(data)``
    ``position()``, ``seek(start, offset, field)``, ``skip(offset, field)``;
-   ``uint(bits, field)`` reads 1–64 bits, most significant bit first;
-   ``uint_order(bits, little_endian, field)``; ``bytes(n, field)``.
-   ``uint_bits(bits, lsb, order, field)`` (``xtce_pk_read_ordered``, and
+   ``be(bits, field)`` reads 1–64 bits, big endian, most significant bit
+   first; ``le(bits, field)`` whole bytes, little endian;
+   ``be_or_le(bits, little_endian, field)`` either, chosen when it runs;
+   ``le_yamcs`` and ``le_spp`` little endian as Yamcs and
+   space_packet_parser lay it out; ``bytes(n, field)``.
+   ``ordered(bits, lsb, order, field)`` (``xtce_pk_read_ordered``, and
    ``xtce_pk_read_ordered64`` for at most 64 bits) reads 1–128 bits in any
    bit and byte order (see "Bit and byte order" under `Supported XTCE`_):
    ``lsb`` for least significant bit first, and ``order`` big endian, little endian or a byte
@@ -1886,17 +1889,21 @@ a function changes is used by one thread at a time.
    (``xtce_pk_read_wide``) into ``N`` bytes, least significant first,
    and ``wide_to_signed``, ``wide_from_signed``, ``wide_from_unsigned``,
    ``wide_bcd_decode`` and ``wide_bcd_encode`` convert them as their
-   64-bit counterparts do. Python's ``uint_bits`` reads any size.
+   64-bit counterparts do. Python's ``ordered`` reads any size.
    ``limit(value, adjust, field)`` (``xtce_pk_read_limit``) ends the packet
    where a packet length field that was just read says, and
    ``finish(field)`` (``xtce_pk_read_finish``) checks that decoding
    reached that end.
 
 ``BitWriter(buffer)``
-   Clears the buffer, then ``uint(bits, value)``,
-   ``uint_order(bits, little_endian, value)``,
-   ``uint_bits(bits, lsb, order, value)`` (``xtce_pk_write_ordered``),
-   ``bytes(data)``, ``seek`` and ``skip``. In Rust and C/C++, ``zeros(bits)``
+   Clears the buffer, then ``be(bits, value)``, ``le(bits, value)``,
+   ``be_or_le(bits, little_endian, value)``, ``le_yamcs``, ``le_spp``,
+   ``ordered(bits, lsb, order, value)`` (``xtce_pk_write_ordered``),
+   ``bytes(data)``, ``seek`` and ``skip``, each of which fails, in Rust
+   and C, only when the packet outgrows its buffer: C's writer writes
+   into a buffer the caller gives, which never grows, and Rust's into a
+   ``Buffer``, which grows, but they are one writer, ``Writer``, over
+   either (``FlatWriter`` and ``BitWriter``). In Rust and C/C++, ``zeros(bits)``
    (``xtce_pk_write_zeros``) writes a run of zero bits. The buffer grows,
    zero filled, to cover the furthest bit written. Writing over earlier
    bits replaces them. Byte-aligned ``bytes`` and ``zeros`` copy or fill

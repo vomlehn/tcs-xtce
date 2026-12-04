@@ -18,10 +18,9 @@ pub mod stream;
 pub mod string;
 pub mod text;
 pub mod wide;
-pub mod writer;
 
+pub use crate::writer::FlatWriter;
 pub use text::Text;
-pub use writer::FlatWriter;
 
 pub use crate::packet::{
     mask, position, reflect, segment_bits, segment_bytes, swap_bytes_padded,

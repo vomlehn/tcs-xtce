@@ -473,14 +473,14 @@ impl Reader {
     /// # Errors
     ///
     /// `PacketError` `Truncated` if the packet ends first.
-    fn uint<'py>(
+    fn be<'py>(
         &mut self,
         bits: u32,
         field: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let py = field.py();
         if bits <= 64 {
-            let v = self.with(|r| r.uint(bits, F)).or_raise(field)?;
+            let v = self.with(|r| r.be(bits, F)).or_raise(field)?;
             return Ok(v.into_pyobject(py)?.into_any());
         }
         self.wide(bits, false, &Order::Big, field)
@@ -501,7 +501,7 @@ impl Reader {
     /// # Errors
     ///
     /// `PacketError` `Truncated` if the packet ends first.
-    fn uint_order<'py>(
+    fn be_or_le<'py>(
         &mut self,
         bits: u32,
         le: bool,
@@ -509,11 +509,33 @@ impl Reader {
     ) -> PyResult<Bound<'py, PyAny>> {
         let py = field.py();
         if bits <= 64 {
-            let v = self.with(|r| r.uint_order(bits, le, F)).or_raise(field)?;
+            let v = self.with(|r| r.be_or_le(bits, le, F)).or_raise(field)?;
             return Ok(v.into_pyobject(py)?.into_any());
         }
         let order = if le { Order::Little } else { Order::Big };
         self.wide(bits, false, &order, field)
+    }
+
+    /// Reads an unsigned little-endian field of whole bytes.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, a multiple of 8.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's value.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if the packet ends first.
+    fn le<'py>(
+        &mut self,
+        bits: u32,
+        field: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        self.be_or_le(bits, true, field)
     }
 
     /// Reads a little-endian field as Yamcs lays one out, for
@@ -532,13 +554,13 @@ impl Reader {
     ///
     /// `PacketError` `Truncated` if the packet ends first, and
     /// `ValueError` for more than 64 bits.
-    fn uint_yamcs(
+    fn le_yamcs(
         &mut self,
         bits: u32,
         field: &Bound<'_, PyAny>,
     ) -> PyResult<u64> {
         check_64(bits)?;
-        self.with(|r| r.uint_yamcs(bits, F)).or_raise(field)
+        self.with(|r| r.le_yamcs(bits, F)).or_raise(field)
     }
 
     /// Reads a little-endian field as space_packet_parser reads one, for
@@ -557,13 +579,9 @@ impl Reader {
     ///
     /// `PacketError` `Truncated` if the packet ends first, and
     /// `ValueError` for more than 64 bits.
-    fn uint_spp(
-        &mut self,
-        bits: u32,
-        field: &Bound<'_, PyAny>,
-    ) -> PyResult<u64> {
+    fn le_spp(&mut self, bits: u32, field: &Bound<'_, PyAny>) -> PyResult<u64> {
         check_64(bits)?;
-        self.with(|r| r.uint_spp(bits, F)).or_raise(field)
+        self.with(|r| r.le_spp(bits, F)).or_raise(field)
     }
 
     /// Reads an unsigned field in any bit and byte order.
@@ -583,7 +601,7 @@ impl Reader {
     /// # Errors
     ///
     /// `PacketError` `Truncated` if the packet ends first.
-    fn uint_bits<'py>(
+    fn ordered<'py>(
         &mut self,
         bits: u32,
         lsb: bool,
@@ -595,7 +613,7 @@ impl Reader {
         order.check(bits)?;
         if bits <= 128 {
             let v = self
-                .with(|r| r.uint_bits(bits, lsb, order.get(), F))
+                .with(|r| r.ordered(bits, lsb, order.get(), F))
                 .or_raise(field)?;
             return Ok(v.into_pyobject(py)?.into_any());
         }
@@ -1038,6 +1056,27 @@ impl Writer {
         Ok(out)
     }
 
+    /// Runs a write that names no field over the buffer, as `with` does,
+    /// raising the `PacketError` it gives, which names the packet.
+    ///
+    /// # Arguments
+    ///
+    /// * `py` - The Python interpreter.
+    /// * `f`  - The write.
+    ///
+    /// # Errors
+    ///
+    /// `RuntimeError` if the buffer is in use elsewhere at the time, and
+    /// `PacketError` if the write fails.
+    pub(crate) fn put(
+        &mut self,
+        py: Python<'_>,
+        f: impl FnOnce(&mut BitWriter) -> pk::Result<()>,
+    ) -> PyResult<()> {
+        self.with(py, f)?
+            .or_raise(&PyString::new(py, tcsxtce::writer::PACKET).into_any())
+    }
+
     /// Makes a writer of a buffer, clearing it.
     ///
     /// # Arguments
@@ -1139,7 +1178,7 @@ impl Writer {
         v: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
         let v = low_u64(v, bits.min(64))?;
-        self.with(py, |w| w.tag(bits, v))
+        self.put(py, |w| w.tag(bits, v))
     }
 
     /// Gives the position, in bits from the packet's start.
@@ -1234,14 +1273,14 @@ impl Writer {
     /// # Errors
     ///
     /// `TypeError` if `v` isn't an integer.
-    fn uint(&mut self, bits: u32, v: &Bound<'_, PyAny>) -> PyResult<()> {
+    fn be(&mut self, bits: u32, v: &Bound<'_, PyAny>) -> PyResult<()> {
         let py = v.py();
         if bits <= 64 {
             let v = low_u64(v, bits)?;
-            return self.with(py, |w| w.uint(bits, v));
+            return self.put(py, |w| w.be(bits, v));
         }
         let b = low_bits(v, bits)?;
-        self.with(py, |w| w.wide(bits, false, pk::ByteOrder::Big, &b))
+        self.put(py, |w| w.wide(bits, false, pk::ByteOrder::Big, &b))
     }
 
     /// Writes an unsigned field, little endian when `le` (whole bytes
@@ -1256,7 +1295,7 @@ impl Writer {
     /// # Errors
     ///
     /// `TypeError` if `v` isn't an integer.
-    fn uint_order(
+    fn be_or_le(
         &mut self,
         bits: u32,
         le: bool,
@@ -1265,7 +1304,7 @@ impl Writer {
         let py = v.py();
         if bits <= 64 {
             let v = low_u64(v, bits)?;
-            return self.with(py, |w| w.uint_order(bits, le, v));
+            return self.put(py, |w| w.be_or_le(bits, le, v));
         }
         let b = low_bits(v, bits)?;
         let order = if le {
@@ -1273,7 +1312,21 @@ impl Writer {
         } else {
             pk::ByteOrder::Big
         };
-        self.with(py, |w| w.wide(bits, false, order, &b))
+        self.put(py, |w| w.wide(bits, false, order, &b))
+    }
+
+    /// Writes an unsigned little-endian field of whole bytes.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The field's size in bits, a multiple of 8.
+    /// * `v`    - Its value; only its low `bits` bits are written.
+    ///
+    /// # Errors
+    ///
+    /// `TypeError` if `v` isn't an integer.
+    fn le(&mut self, bits: u32, v: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.be_or_le(bits, true, v)
     }
 
     /// Writes a little-endian field as Yamcs lays one out.
@@ -1286,11 +1339,11 @@ impl Writer {
     /// # Errors
     ///
     /// `ValueError` for more than 64 bits.
-    fn uint_yamcs(&mut self, bits: u32, v: &Bound<'_, PyAny>) -> PyResult<()> {
+    fn le_yamcs(&mut self, bits: u32, v: &Bound<'_, PyAny>) -> PyResult<()> {
         check_64(bits)?;
         let py = v.py();
         let v = low_u64(v, bits)?;
-        self.with(py, |w| w.uint_yamcs(bits, v))
+        self.put(py, |w| w.le_yamcs(bits, v))
     }
 
     /// Writes a little-endian field as space_packet_parser would read it.
@@ -1305,7 +1358,7 @@ impl Writer {
     ///
     /// `PacketError` `OutOfRange` if no `bits` bits read as `v`, and
     /// `ValueError` for more than 64 bits.
-    fn uint_spp(
+    fn le_spp(
         &mut self,
         bits: u32,
         v: &Bound<'_, PyAny>,
@@ -1315,7 +1368,7 @@ impl Writer {
         let Ok(v) = v.extract::<u64>() else {
             return Err(raise("OutOfRange", field));
         };
-        self.with(field.py(), |w| w.uint_spp(bits, v, F))?
+        self.with(field.py(), |w| w.le_spp(bits, v, F))?
             .or_raise(field)
     }
 
@@ -1332,7 +1385,7 @@ impl Writer {
     /// # Errors
     ///
     /// `TypeError` if `v` isn't an integer.
-    fn uint_bits(
+    fn ordered(
         &mut self,
         bits: u32,
         lsb: bool,
@@ -1344,10 +1397,10 @@ impl Writer {
         order.check(bits)?;
         if bits <= 128 {
             let v = low_u128(v, bits)?;
-            return self.with(py, |w| w.uint_bits(bits, lsb, order.get(), v));
+            return self.put(py, |w| w.ordered(bits, lsb, order.get(), v));
         }
         let b = low_bits(v, bits)?;
-        self.with(py, |w| w.wide(bits, lsb, order.get(), &b))
+        self.put(py, |w| w.wide(bits, lsb, order.get(), &b))
     }
 
     /// Fills in a packet length field once the whole packet is written.
@@ -1513,7 +1566,7 @@ impl Writer {
     ///
     /// `RuntimeError` if the buffer is in use elsewhere.
     fn zeros(&mut self, py: Python<'_>, bits: usize) -> PyResult<()> {
-        self.with(py, |w| w.zeros(bits))
+        self.put(py, |w| w.zeros(bits))
     }
 
     /// Gives the end of the packet written so far, in bits.
@@ -1558,7 +1611,8 @@ impl Writer {
     ) -> PyResult<()> {
         let v = self.checksum_of(spec, start, end, field)?;
         let v = low_u64(&v, bits.min(64))?;
-        self.with(field.py(), |w| w.patch_uint(at, bits, le, v))
+        self.with(field.py(), |w| w.patch(at, bits, le, v))?
+            .or_raise(field)
     }
 
     /// Copies the bytes written from a bit, on a byte boundary, to the
@@ -1662,7 +1716,7 @@ impl Writer {
     /// `TypeError` if `data` isn't bytes-like.
     fn bytes(&mut self, data: &Bound<'_, PyAny>) -> PyResult<()> {
         let b = bytes_of(data)?;
-        self.with(data.py(), |w| w.bytes(&b))
+        self.put(data.py(), |w| w.bytes(&b))
     }
 }
 

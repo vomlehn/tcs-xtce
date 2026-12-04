@@ -153,9 +153,9 @@ static bool order_case(uint64_t v, unsigned n, unsigned p, bool lsb,
         xtce_pk_writer w = xtce_pk_writer_init(out, sizeof out, &err);
         xtce_pk_reader r;
         v &= n == 64 ? ~(uint64_t)0 : ((uint64_t)1 << n) - 1;
-        if (p) xtce_pk_write_bits(&w, p, ~(uint64_t)0);
+        if (p) xtce_pk_write_be(&w, p, ~(uint64_t)0);
         xtce_pk_write_ordered(&w, n, lsb, order, list, 0, v);
-        xtce_pk_write_bits(&w, 8, 0xff);
+        xtce_pk_write_be(&w, 8, 0xff);
         for (k = 0; k < p + n + 8; ++k) {
                 unsigned bit = k < p || k >= p + n
                         ? 1 : oracle_bit(v, n, k - p, lsb, order, list);
@@ -972,13 +972,13 @@ int main(void) {
                 CHECK(xtce_pk_write_bytes(&w, ff, 6) == 0);
                 CHECK(xtce_pk_write_seek(&w, 0, 0, "x") == 0);
                 CHECK(xtce_pk_write_bytes(&w, ab, 2) == 0);
-                CHECK(xtce_pk_write_bits(&w, 3, 5) == 0);
+                CHECK(xtce_pk_write_be(&w, 3, 5) == 0);
                 CHECK(xtce_pk_write_bytes(&w, &c, 1) == 0);
                 CHECK(xtce_pk_write_zeros(&w, 13) == 0);
-                CHECK(xtce_pk_write_bits(&w, 4, 0) == 0);
+                CHECK(xtce_pk_write_be(&w, 4, 0) == 0);
                 CHECK(w.len == 6 && memcmp(out, expect, 6) == 0);
                 w = xtce_pk_writer_init(out, sizeof out, &err);
-                CHECK(xtce_pk_write_bits(&w, 4, 0xf) == 0);
+                CHECK(xtce_pk_write_be(&w, 4, 0xf) == 0);
                 CHECK(xtce_pk_write_zeros(&w, 2) == 0);
                 CHECK(xtce_pk_write_skip(&w, 18, "x") == 0);
                 CHECK(xtce_pk_write_zeros(&w, 0) == 0);
@@ -1160,7 +1160,7 @@ int main(void) {
                       o[2] == 0xc0);
                 w = xtce_pk_writer_init(o, sizeof o, &err);
                 xtce_pk_write_ordered(&w, 3, true, XTCE_PK_LITTLE, NULL, 0, 5);
-                xtce_pk_write_bits(&w, 13, 0x1abc);
+                xtce_pk_write_be(&w, 13, 0x1abc);
                 CHECK(w.len == 2 && o[0] == 0xba && o[1] == 0xbc);
         }
 
@@ -1180,24 +1180,25 @@ int main(void) {
                 xtce_pk_reader r = xtce_pk_reader_init(data, 9, &err);
                 xtce_pk_writer w = xtce_pk_writer_init(o, sizeof o, &err);
                 for (i = 0; i < 8; ++i) {
-                        CHECK(xtce_pk_read_yamcs(&r, sizes[i], "f", &v) == 0 &&
+                        CHECK(xtce_pk_read_le_yamcs(&r, sizes[i], "f",
+                                                    &v) == 0 &&
                               v == yamcs[i]);
-                        CHECK(xtce_pk_write_yamcs(&w, sizes[i], yamcs[i]) ==
-                              0);
+                        CHECK(xtce_pk_write_le_yamcs(&w, sizes[i],
+                                                     yamcs[i]) == 0);
                 }
                 CHECK(w.len == 9 && memcmp(o, data, 9) == 0);
                 r = xtce_pk_reader_init(data, 9, &err);
                 for (i = 0; i < 8; ++i)
-                        CHECK(xtce_pk_read_spp(&r, sizes[i], "f", &v) == 0 &&
+                        CHECK(xtce_pk_read_le_spp(&r, sizes[i], "f", &v) == 0 &&
                               v == spp[i]);
                 /* 13 bits read as 0x2301 (0x0123 swapped), but none as
                  * 0x00ff, whose bytes swapped need 16 bits. */
                 w = xtce_pk_writer_init(o, sizeof o, &err);
-                CHECK(xtce_pk_write_spp(&w, 13, 0x2301, "f") == 0);
-                CHECK(xtce_pk_write_spp(&w, 13, 0x00ff, "f") ==
+                CHECK(xtce_pk_write_le_spp(&w, 13, 0x2301, "f") == 0);
+                CHECK(xtce_pk_write_le_spp(&w, 13, 0x00ff, "f") ==
                       XTCE_PK_OUT_OF_RANGE);
                 r = xtce_pk_reader_init(o, w.len, &err);
-                CHECK(xtce_pk_read_spp(&r, 13, "f", &v) == 0 && v == 0x2301);
+                CHECK(xtce_pk_read_le_spp(&r, 13, "f", &v) == 0 && v == 0x2301);
         }
 
         /* A fixed-size string with neither a terminator nor a size tag is

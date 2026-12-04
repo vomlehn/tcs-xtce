@@ -320,7 +320,7 @@ fn write_n<const N: usize>(
         let u = pk::Uint::<N>::from_le_bytes(le_bytes::<N>(v, false)?);
         pk::wide_from_unsigned(u, e.bits, F)?
     };
-    w.wide(e.bits, e.lsb, e.order, &raw.to_le_bytes());
+    w.wide(e.bits, e.lsb, e.order, &raw.to_le_bytes())?;
     Ok(())
 }
 
@@ -417,7 +417,7 @@ fn write_f64_n<const N: usize>(
     if let Some(packed) = e.bcd {
         raw = pk::wide_bcd_encode(raw, e.bits, packed, F)?;
     }
-    w.wide(e.bits, e.lsb, e.order, &raw.to_le_bytes());
+    w.wide(e.bits, e.lsb, e.order, &raw.to_le_bytes())?;
     Ok(())
 }
 

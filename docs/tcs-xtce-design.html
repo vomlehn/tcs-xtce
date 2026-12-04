@@ -869,8 +869,8 @@ significant for <tt class="docutils literal">leastSignificantBitFirst</tt> field
 little-endian ones, which made such fields with
 <tt class="docutils literal">leastSignificantByteFirst</tt> C bit fields. The Element Description's
 &quot;first bit in the stream&quot; rules that out.</p>
-<p>The runtimes keep the existing <tt class="docutils literal">uint_order</tt> for the common cases and
-call the general <tt class="docutils literal">uint_bits</tt> only for the others, so ordinary packets
+<p>The runtimes keep the plain <tt class="docutils literal">be</tt> and <tt class="docutils literal">le</tt> for the common cases and
+call the general <tt class="docutils literal">ordered</tt> only for the others, so ordinary packets
 pay nothing for it.</p>
 </div>
 <div class="section" id="containers">
@@ -1338,7 +1338,7 @@ may start anywhere. The emitters wrap its read and write in the reader's
 and writer's <tt class="docutils literal">set_lsb</tt> (<tt class="docutils literal">xtce_pk_read_set_lsb</tt> and
 <tt class="docutils literal">xtce_pk_write_set_lsb</tt> in C), which make the one place each runtime
 reads or writes the bytes of strings and binary data, and a string's size
-tag, take them as groups of 8 in <tt class="docutils literal">uint_bits</tt>' least significant bit
+tag, take them as groups of 8 in <tt class="docutils literal">ordered</tt>'s least significant bit
 first order. On a byte boundary the bytes are copied as they are, which is
 what that order gives there, so only unaligned values pay for it.</p>
 <p>A <tt class="docutils literal">Message</tt> becomes a node whose base is its container and whose
@@ -1542,7 +1542,7 @@ compared with literals of the field's type. An enumeration holds the
 same wide integer, so every raw value survives, and its labels, alarms
 and comparisons use literals of that type; a packet length or
 checksum field holds its value with zeros above it, written by the
-writers' <tt class="docutils literal">uint_order</tt> past 64 bits and read back through
+writers' <tt class="docutils literal">be</tt> and <tt class="docutils literal">le</tt> past 64 bits and read back through
 <tt class="docutils literal">fits_u64</tt>. A size field of more than 64 bits is never computed when
 encoding, which keeps <tt class="docutils literal">size_source</tt> and its kin to 64 bits.</p>
 <p>As values, packets read and write these integers a bit at a time into

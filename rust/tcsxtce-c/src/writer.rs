@@ -5,7 +5,7 @@ use core::ffi::{c_int, c_uint};
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat::{self, FlatWriter};
-use tcsxtce::packet::Result;
+use tcsxtce::packet::{self, Result};
 
 use crate::checksum::{self, xtce_pk_checksum_spec};
 use crate::error::{xtce_pk_error, Name, FIELD};
@@ -53,7 +53,7 @@ pub type xtce_pk_time_to_fn =
 /// A closure that calls it, or `None`.
 fn bytes_to(
     t: xtce_pk_binary_to_fn,
-) -> Option<impl FnOnce(&[u8], &mut [u8]) -> flat::writer::Made> {
+) -> Option<impl FnOnce(&[u8], &mut [u8]) -> tcsxtce::writer::Made> {
     t.map(|t| {
         move |data: &[u8], out: &mut [u8]| {
             let m = t(data.as_ptr(), data.len(), out.as_mut_ptr(), out.len());
@@ -231,19 +231,19 @@ pub fn xtce_pk_write_seek_tail<'a>(
 /// # Arguments
 ///
 /// * `w`    - The writer.
-/// * `bits` - The field's size in bits, 1 to 64.
+/// * `bits` - The bits of the field: past 64, `v` with zeros above it.
 /// * `v`    - The value, in its low `bits` bits.
 ///
 /// # Returns
 ///
 /// 0, or `XTCE_PK_NO_SPACE`.
 #[ffi_export]
-pub fn xtce_pk_write_bits<'a>(
+pub fn xtce_pk_write_be<'a>(
     w: &'a mut xtce_pk_writer<'a>,
     bits: c_uint,
     v: u64,
 ) -> c_int {
-    w.run(None, |x| x.bits(bits, v))
+    w.run(None, |x| x.be(bits, v))
 }
 
 /// Writes a little-endian field as Yamcs lays one out.
@@ -258,12 +258,12 @@ pub fn xtce_pk_write_bits<'a>(
 ///
 /// 0, or `XTCE_PK_NO_SPACE`.
 #[ffi_export]
-pub fn xtce_pk_write_yamcs<'a>(
+pub fn xtce_pk_write_le_yamcs<'a>(
     w: &'a mut xtce_pk_writer<'a>,
     bits: c_uint,
     v: u64,
 ) -> c_int {
-    w.run(None, |x| x.yamcs(bits, v))
+    w.run(None, |x| x.le_yamcs(bits, v))
 }
 
 /// Writes a little-endian field as space_packet_parser would read it.
@@ -279,13 +279,33 @@ pub fn xtce_pk_write_yamcs<'a>(
 ///
 /// 0, `XTCE_PK_OUT_OF_RANGE` or `XTCE_PK_NO_SPACE`.
 #[ffi_export]
-pub fn xtce_pk_write_spp<'a>(
+pub fn xtce_pk_write_le_spp<'a>(
     w: &'a mut xtce_pk_writer<'a>,
     bits: c_uint,
     v: u64,
     f: Name,
 ) -> c_int {
-    w.run(f, |x| x.spp(bits, v, FIELD))
+    w.run(f, |x| x.le_spp(bits, v, FIELD))
+}
+
+/// Writes the low `bits` bits of `v`, little endian (whole bytes only).
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `bits` - The bits of the field: past 64, `v` with zeros above it.
+/// * `v`    - The value.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_le<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    bits: c_uint,
+    v: u64,
+) -> c_int {
+    w.run(None, |x| x.le(bits, v))
 }
 
 /// Writes the low `bits` bits of `v`, big endian, or little endian (whole
@@ -302,13 +322,13 @@ pub fn xtce_pk_write_spp<'a>(
 ///
 /// 0, or `XTCE_PK_NO_SPACE`.
 #[ffi_export]
-pub fn xtce_pk_write_uint<'a>(
+pub fn xtce_pk_write_be_or_le<'a>(
     w: &'a mut xtce_pk_writer<'a>,
     bits: c_uint,
     le: bool,
     v: u64,
 ) -> c_int {
-    w.run(None, |x| x.uint(bits, le, v))
+    w.run(None, |x| x.be_or_le(bits, le, v))
 }
 
 /// Writes the low `bits` bits of a 128-bit value in any bit and byte
@@ -447,7 +467,7 @@ pub fn xtce_pk_write_transform<'a>(
 ) -> c_int {
     let t = bytes_to(fn_);
     w.run(f, |x| {
-        x.transform(start, t, has_raw.then_some(raw), cap, FIELD)
+        x.transform_with(start, t, has_raw.then_some(raw), cap, FIELD)
     })
 }
 
@@ -503,7 +523,7 @@ pub fn xtce_pk_write_binary_to<'a>(
     let t = bytes_to(fn_);
     let data = data.as_slice();
     w.run(f, |x| {
-        x.binary_to(t, data, has_raw.then_some(raw), cap, FIELD)
+        x.binary_to_with(t, data, has_raw.then_some(raw), cap, FIELD)
     })
 }
 
@@ -539,7 +559,9 @@ pub fn xtce_pk_write_time_to<'a>(
             (m != NO_TRANSFORM).then_some(m)
         }
     });
-    w.run(f, |x| x.time_to(t, s, has_raw.then_some(raw), cap, FIELD))
+    w.run(f, |x| {
+        x.time_to_with(t, s, has_raw.then_some(raw), cap, FIELD)
+    })
 }
 
 /// Fills in a length field that measures an included container that ends
@@ -644,7 +666,7 @@ pub fn xtce_pk_write_packet_end<'a>(w: &'a xtce_pk_writer<'a>) -> usize {
 ///
 /// # Returns
 ///
-/// 0, or an error from `xtce_pk_checksum` or `xtce_pk_write_uint`.
+/// 0, or an error from `xtce_pk_checksum` or `xtce_pk_write_be_or_le`.
 #[allow(clippy::too_many_arguments)]
 #[ffi_export]
 pub fn xtce_pk_patch_checksum<'a>(
@@ -668,7 +690,7 @@ pub fn xtce_pk_patch_checksum<'a>(
     if code != 0 {
         return code;
     }
-    w.run(f, |x| x.patch_checksum(|_| Ok(sum), at, bits, le))
+    w.run(f, |x| x.patch(at, bits, le, sum & packet::mask(bits)))
 }
 
 /// Copies the bytes written from bit `start`, on a byte boundary, to the
@@ -756,17 +778,8 @@ pub fn xtce_pk_patch_transformed_checksum<'a>(
     let tf = bytes_to(fn_);
     let plain = plain.as_slice();
     w.run(f, |x| {
-        x.patch_transformed_checksum(
-            |_| Ok(sum),
-            plain,
-            at,
-            bits,
-            le,
-            t,
-            tf,
-            raw,
-            cap,
-            FIELD,
+        x.patch_transformed_value(
+            sum, plain, at, bits, le, t, tf, raw, cap, FIELD,
         )
     })
 }
