@@ -356,10 +356,23 @@ int run_vectors(const tcsxtce::Mission& m, const std::string& dir) {
 void run_interface(const tcsxtce::Mission& m) {
         xtce_dyn_space top = m.top();
         auto none = m.parameter(top, "/Demo/NoSuch");
+        // The result's codes say what wasn't found; the whole message
+        // names the path too.
+        char said[64];
         check(!none && none.error().status() == XTCE_DYN_STATUS_LOOKUP &&
                       none.error().error() == XTCE_DYN_ERROR_NOT_FOUND &&
-                      none.error().message() == "no such parameter",
-              "a missing parameter");
+                      none.error().describe(said, sizeof said, &m) > 0 &&
+                      std::string(said) == "no such parameter" &&
+                      none.error().message().find("/Demo/NoSuch") !=
+                              std::string::npos,
+              "a missing parameter: " +
+                      (none ? std::string() : none.error().message()));
+        // A message longer than the room look() first gives is asked for
+        // again, whole.
+        std::string longer = "/Demo/" + std::string(300, 'x');
+        auto far = m.parameter(top, longer.c_str());
+        check(!far && far.error().message().find(longer) != std::string::npos,
+              "a long lookup message is whole");
         auto seq = m.parameter(top, "/Demo/SeqCount");
         auto mode_slot = m.parameter(top, "/Demo/Mode");
         if (!expect(seq, "SeqCount", &m) || !expect(mode_slot, "Mode", &m))

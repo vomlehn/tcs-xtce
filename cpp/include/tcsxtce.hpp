@@ -41,17 +41,19 @@ namespace tcsxtce {
 
 class Mission;
 
-/* Why a call failed: the C call's xtce_dyn_result, and, for a mission
- * that couldn't be read, what the reader said, which the result's codes
- * can't hold. */
+/* Why a call failed: the C call's xtce_dyn_result, and, for a lookup
+ * or a mission that couldn't be read, the whole message the call gave,
+ * which the result's codes can't hold: the path and the places tried,
+ * or what the reader said. */
 class Error {
 public:
         /** Wraps a result.
          *
-         * @param r     The C call's result.
-         * @param read  What the reader said, if the call read documents. */
-        explicit Error(const xtce_dyn_result& r, std::string read = {})
-                : r_(r), read_(std::move(read)) {}
+         * @param r       The C call's result.
+         * @param detail  The whole message the call gave, if it gave
+         *                one. */
+        explicit Error(const xtce_dyn_result& r, std::string detail = {})
+                : r_(r), detail_(std::move(detail)) {}
 
         /** Gives the C call's result.
          *
@@ -68,8 +70,9 @@ public:
          * @return  An XTCE_DYN_ERROR_ code. */
         int error() const noexcept { return r_.error; }
 
-        /** Writes the message into a buffer, as snprintf does, without
-         * allocating.
+        /** Writes the message the result's codes hold into a buffer, as
+         * snprintf does, without allocating: without the path of a
+         * lookup or the reader's words, which message() gives.
          *
          * @param buf  Where it goes; may be nullptr when `len` is 0.
          * @param len  The room there.
@@ -79,22 +82,23 @@ public:
         std::size_t describe(char* buf, std::size_t len,
                              const Mission* m = nullptr) const noexcept;
 
-        /** Gives the message, with what the reader said if there is any.
+        /** Gives the whole message: the one the call gave, or else the
+         * one the result's codes hold.
          *
          * @param m  The mission the call was given, or nullptr.
          * @return   The message. */
         std::string message(const Mission* m = nullptr) const {
+                if (!detail_.empty()) return detail_;
                 std::string s(describe(nullptr, 0, m), '\0');
                 describe(s.data(), s.size() + 1, m);
-                if (!read_.empty()) s += ": " + read_;
                 return s;
         }
 
 private:
         /* The C call's result. */
         xtce_dyn_result r_;
-        /* What the reader said, or nothing. */
-        std::string read_;
+        /* The whole message the call gave, or nothing. */
+        std::string detail_;
 };
 
 /* What a call that can fail gives: a value, or why there is none. */
@@ -131,6 +135,29 @@ std::string text(F f) {
         std::string s(f(static_cast<char*>(nullptr), std::size_t{0}), '\0');
         f(s.data(), s.size() + 1);
         return s;
+}
+
+/** Runs a C call that gives a value and, on failure, the whole message,
+ * as a Result: the message goes into room on the stack, so that success
+ * allocates nothing, and only a failure whose message is longer is asked
+ * again.
+ *
+ * @param f  Makes the call, given where the value goes, the buffer, its
+ *           room, and where the bytes the message takes go.
+ * @return   The value, or the error with the whole message. */
+template <class T, class F>
+Result<T> look(F f) {
+        T v{};
+        char why[256];
+        std::size_t len = 0;
+        xtce_dyn_result r = f(&v, why, sizeof why, &len);
+        if (r.status == XTCE_DYN_STATUS_OK) return v;
+        std::string s(why, len < sizeof why ? len : sizeof why - 1);
+        if (len >= sizeof why) {
+                s.assign(len, '\0');
+                f(&v, s.data(), len + 1, &len);
+        }
+        return std::unexpected(Error(r, std::move(s)));
 }
 
 /* An object the C library made, which this frees when it goes: the base
@@ -230,9 +257,12 @@ public:
          * @return      Its handle, or why there is none. */
         Result<xtce_dyn_space> space_system(xtce_dyn_space base,
                                             const char* path) const {
-                xtce_dyn_space h{};
-                return check(xtce_dyn_space_system(get(), base, path, &h),
-                             std::move(h));
+                return look<xtce_dyn_space>(
+                        [&](xtce_dyn_space* o, char* w, std::size_t room,
+                            std::size_t* l) {
+                                return xtce_dyn_space_system(
+                                        get(), base, path, o, w, room, l);
+                        });
         }
 
         /** Looks a container up from a base.
@@ -242,9 +272,12 @@ public:
          * @return      Its handle, or why there is none. */
         Result<xtce_dyn_node> container(xtce_dyn_space base,
                                         const char* path) const {
-                xtce_dyn_node h{};
-                return check(xtce_dyn_container(get(), base, path, &h),
-                             std::move(h));
+                return look<xtce_dyn_node>(
+                        [&](xtce_dyn_node* o, char* w, std::size_t room,
+                            std::size_t* l) {
+                                return xtce_dyn_container(
+                                        get(), base, path, o, w, room, l);
+                        });
         }
 
         /** Looks a meta-command up from a base.
@@ -254,9 +287,12 @@ public:
          * @return      Its handle, or why there is none. */
         Result<xtce_dyn_node> meta_command(xtce_dyn_space base,
                                            const char* path) const {
-                xtce_dyn_node h{};
-                return check(xtce_dyn_meta_command(get(), base, path, &h),
-                             std::move(h));
+                return look<xtce_dyn_node>(
+                        [&](xtce_dyn_node* o, char* w, std::size_t room,
+                            std::size_t* l) {
+                                return xtce_dyn_meta_command(
+                                        get(), base, path, o, w, room, l);
+                        });
         }
 
         /** Looks a parameter's slot up from a base.
@@ -266,9 +302,12 @@ public:
          * @return      Its slot, or why there is none. */
         Result<xtce_dyn_slot> parameter(xtce_dyn_space base,
                                         const char* path) const {
-                xtce_dyn_slot h{};
-                return check(xtce_dyn_parameter(get(), base, path, &h),
-                             std::move(h));
+                return look<xtce_dyn_slot>(
+                        [&](xtce_dyn_slot* o, char* w, std::size_t room,
+                            std::size_t* l) {
+                                return xtce_dyn_parameter(
+                                        get(), base, path, o, w, room, l);
+                        });
         }
 
         /** Looks the slots of a parameter's whole value up from a base.
@@ -278,9 +317,12 @@ public:
          * @return      Its slots, or why there are none. */
         Result<xtce_dyn_slots> parameter_slots(xtce_dyn_space base,
                                                const char* path) const {
-                xtce_dyn_slots h{};
-                return check(xtce_dyn_parameter_slots(get(), base, path, &h),
-                             std::move(h));
+                return look<xtce_dyn_slots>(
+                        [&](xtce_dyn_slots* o, char* w, std::size_t room,
+                            std::size_t* l) {
+                                return xtce_dyn_parameter_slots(
+                                        get(), base, path, o, w, room, l);
+                        });
         }
 
         /** Looks an argument's slot of a meta-command up.
@@ -290,9 +332,12 @@ public:
          * @return      Its slot, or why there is none. */
         Result<xtce_dyn_slot> argument(xtce_dyn_node n,
                                        const char* name) const {
-                xtce_dyn_slot h{};
-                return check(xtce_dyn_argument(get(), n, name, &h),
-                             std::move(h));
+                return look<xtce_dyn_slot>(
+                        [&](xtce_dyn_slot* o, char* w, std::size_t room,
+                            std::size_t* l) {
+                                return xtce_dyn_argument(
+                                        get(), n, name, o, w, room, l);
+                        });
         }
 
         /** Looks the slots of an argument's whole value up.
@@ -302,9 +347,12 @@ public:
          * @return      Its slots, or why there are none. */
         Result<xtce_dyn_slots> argument_slots(xtce_dyn_node n,
                                               const char* name) const {
-                xtce_dyn_slots h{};
-                return check(xtce_dyn_argument_slots(get(), n, name, &h),
-                             std::move(h));
+                return look<xtce_dyn_slots>(
+                        [&](xtce_dyn_slots* o, char* w, std::size_t room,
+                            std::size_t* l) {
+                                return xtce_dyn_argument_slots(
+                                        get(), n, name, o, w, room, l);
+                        });
         }
 
         /** Looks the slot of an entry of a node up by its name.
@@ -313,9 +361,12 @@ public:
          * @param name  The entry's name, to a scalar.
          * @return      Its slot, or why there is none. */
         Result<xtce_dyn_slot> entry(xtce_dyn_node n, const char* name) const {
-                xtce_dyn_slot h{};
-                return check(xtce_dyn_entry(get(), n, name, &h),
-                             std::move(h));
+                return look<xtce_dyn_slot>(
+                        [&](xtce_dyn_slot* o, char* w, std::size_t room,
+                            std::size_t* l) {
+                                return xtce_dyn_entry(
+                                        get(), n, name, o, w, room, l);
+                        });
         }
 
         /** Looks the slots of an entry's whole value up by its name.
@@ -325,9 +376,12 @@ public:
          * @return      Its slots, or why there are none. */
         Result<xtce_dyn_slots> entry_slots(xtce_dyn_node n,
                                            const char* name) const {
-                xtce_dyn_slots h{};
-                return check(xtce_dyn_entry_slots(get(), n, name, &h),
-                             std::move(h));
+                return look<xtce_dyn_slots>(
+                        [&](xtce_dyn_slots* o, char* w, std::size_t room,
+                            std::size_t* l) {
+                                return xtce_dyn_entry_slots(
+                                        get(), n, name, o, w, room, l);
+                        });
         }
 
         /** Looks a parameter type up from a base.
@@ -337,9 +391,12 @@ public:
          * @return      The type, or why there is none. */
         Result<xtce_dyn_type> parameter_type(xtce_dyn_space base,
                                              const char* path) const {
-                xtce_dyn_type h{};
-                return check(xtce_dyn_parameter_type(get(), base, path, &h),
-                             std::move(h));
+                return look<xtce_dyn_type>(
+                        [&](xtce_dyn_type* o, char* w, std::size_t room,
+                            std::size_t* l) {
+                                return xtce_dyn_parameter_type(
+                                        get(), base, path, o, w, room, l);
+                        });
         }
 
         /** Gives a slot's type.
@@ -528,24 +585,18 @@ public:
          * @return   The algorithm, or why there is none. */
         Result<Algorithm> algorithm(std::size_t i) const {
                 Algorithm a{{}, {}, false};
-                xtce_dyn_result r{};
-                /* xtce_dyn_algorithm gives no lengths: grow the buffers
-                 * until the text and its NUL fit. */
-                for (std::size_t cap = 64;; cap *= 2) {
-                        a.name.assign(cap, '\0');
-                        a.kind.assign(cap, '\0');
-                        r = xtce_dyn_algorithm(get(), i, a.name.data(), cap,
-                                               a.kind.data(), cap, &a.set);
-                        if (r.status != XTCE_DYN_STATUS_OK)
-                                return std::unexpected(Error(r));
-                        std::size_t n = a.name.find('\0');
-                        std::size_t k = a.kind.find('\0');
-                        if (n + 1 < cap && k + 1 < cap) {
-                                a.name.resize(n);
-                                a.kind.resize(k);
-                                return a;
-                        }
-                }
+                std::size_t nl = 0, kl = 0;
+                // Measured first, as snprintf does, then written.
+                xtce_dyn_result r = xtce_dyn_algorithm(
+                        get(), i, nullptr, 0, &nl, nullptr, 0, &kl, nullptr);
+                if (r.status != XTCE_DYN_STATUS_OK)
+                        return std::unexpected(Error(r));
+                a.name.resize(nl);
+                a.kind.resize(kl);
+                r = xtce_dyn_algorithm(get(), i, a.name.data(), nl + 1,
+                                       nullptr, a.kind.data(), kl + 1,
+                                       nullptr, &a.set);
+                return check(r, std::move(a));
         }
 
         /** Sets the function of a boolean MathAlgorithm of a criterion.
@@ -714,13 +765,16 @@ public:
          *              there is no such stream. */
         Result<std::optional<xtce_dyn_node>> stream_container(
                 const char* path) const {
-                xtce_dyn_node n{};
-                bool is = false;
-                xtce_dyn_result r =
-                        xtce_dyn_stream_container(get(), path, &n, &is);
-                std::optional<xtce_dyn_node> o;
-                if (is) o = n;
-                return check(r, std::move(o));
+                return look<std::optional<xtce_dyn_node>>(
+                        [&](std::optional<xtce_dyn_node>* o, char* w,
+                            std::size_t room, std::size_t* l) {
+                                xtce_dyn_node c{};
+                                bool is = false;
+                                xtce_dyn_result r = xtce_dyn_stream_container(
+                                        get(), path, &c, &is, w, room, l);
+                                if (is) *o = c;
+                                return r;
+                        });
         }
 
         /** Writes why a call given this mission failed, as Error::describe
@@ -903,11 +957,14 @@ public:
          * @param path  The stream's qualified name.
          * @return      The stream, or why it couldn't be made. */
         static Result<Deframer> make(const Mission& m, const char* path) {
-                xtce_dyn_deframer* d = nullptr;
-                xtce_dyn_result r = xtce_dyn_stream(m.get(), path, &d);
-                if (r.status != XTCE_DYN_STATUS_OK)
-                        return std::unexpected(Error(r));
-                return Deframer(d);
+                auto d = look<xtce_dyn_deframer*>(
+                        [&](xtce_dyn_deframer** o, char* w,
+                            std::size_t room, std::size_t* l) {
+                                return xtce_dyn_stream(m.get(), path, o, w,
+                                                       room, l);
+                        });
+                if (!d) return std::unexpected(std::move(d.error()));
+                return Deframer(*d);
         }
 
         /** Takes the stream's next bytes, calling a function with each

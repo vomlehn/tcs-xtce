@@ -1020,11 +1020,13 @@ The run-time codec’s <code>tcs_dynxtce_</code> names are
 <code>xtce_dyn_</code>, its C++ classes are gone. Each of its calls that
 can fail returns an <code>xtce_dyn_result</code> by value, and
 <code>xtce_dyn_describe</code> writes its message, allocating nothing;
-there is no per-thread last error. C++ reaches it through the
-header-only <code>tcsxtce.hpp</code>, which needs C++23: RAII classes
-made by <code>make()</code> and calls that give
-<code>std::expected</code>. The Python binding generator,
-<code>tcs_xtce.binding</code>, is gone:
+there is no per-thread last error. Lookups take an optional buffer,
+<code>why</code>, for a failure’s whole message, path included, and
+<code>xtce_dyn_algorithm</code> gives the lengths of the name and kind
+it writes. C++ reaches it through the header-only
+<code>tcsxtce.hpp</code>, which needs C++23: RAII classes made by
+<code>make()</code> and calls that give <code>std::expected</code>. The
+Python binding generator, <code>tcs_xtce.binding</code>, is gone:
 <code>rust/tcs-xtce-binding</code> generates every binding.</p>
 <p><strong>0.8.0: the C and C++ packet runtime is a library,
 <code>libtcsxtce</code>.</strong> The header-only

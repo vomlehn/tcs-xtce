@@ -952,10 +952,17 @@ that only look something up and can't fail keep plain returns.
 <tt class="docutils literal">xtce_dyn_describe</tt> writes a result's message into a buffer the
 caller gives, as snprintf does, through the same <tt class="docutils literal">Display</tt> code the
 Rust codec's errors use, naming the field or node if it is given the
-mission; it allocates nothing, and nothing is kept per thread. A
-lookup's message lacks the path, which the result doesn't hold, and a
-document's lacks the reader's words, which <tt class="docutils literal">xtce_dyn_mission_read</tt>
-gives in its optional <tt class="docutils literal">xtce_parse_error</tt>.
+mission; it allocates nothing, and nothing is kept per thread. What
+the result can't hold, the call gives where the caller asks for it:
+every lookup -- by path or name, and of a stream -- takes an optional
+buffer, <tt class="docutils literal">why</tt>, and <tt class="docutils literal">why_len</tt>, into which a failure writes its
+whole message, naming the path and the places tried, as snprintf
+does, with the bytes the whole takes; <tt class="docutils literal">xtce_dyn_mission_read</tt> fills
+an optional <tt class="docutils literal">xtce_parse_error</tt> with the reader's words. A call that
+writes text gives the bytes the whole text takes, so that a caller
+can measure it with no room and then make room once:
+<tt class="docutils literal">xtce_dyn_algorithm</tt> through <tt class="docutils literal">name_len</tt> and <tt class="docutils literal">kind_len</tt>, the
+others as their return.
 <tt class="docutils literal">xtce_dyn_space</tt>, <tt class="docutils literal">xtce_dyn_node</tt>, <tt class="docutils literal">xtce_dyn_slot</tt>,
 <tt class="docutils literal">xtce_dyn_slots</tt> and <tt class="docutils literal">xtce_dyn_type</tt> are plain structs, the
 last given by <tt class="docutils literal">xtce_dyn_slot_type</tt> and <tt class="docutils literal">xtce_dyn_parameter_type</tt>
@@ -998,7 +1005,10 @@ a static <tt class="docutils literal">make</tt>, giving <tt class="docutils lite
 movable and not copyable, and frees its object when it goes. Every
 call that can fail gives a <tt class="docutils literal"><span class="pre">std::expected</span></tt>; <tt class="docutils literal"><span class="pre">tcsxtce::Error</span></tt>
 wraps the <tt class="docutils literal">xtce_dyn_result</tt> and describes itself, into a buffer
-without allocating or as a string. <tt class="docutils literal">cpp/tests/dyn_test.cpp</tt>
+without allocating or as a string; for a lookup or a read, the string
+is the whole message the call gave. A lookup gives the C call room on
+the stack for its message, so that success allocates nothing, and asks
+again only for a message longer than that. <tt class="docutils literal">cpp/tests/dyn_test.cpp</tt>
 supplies the demo's algorithms as lambdas, one keeping a count
 through its context, and packs and unpacks every vector through
 it.</li>

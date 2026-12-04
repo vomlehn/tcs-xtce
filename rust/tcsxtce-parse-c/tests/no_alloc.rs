@@ -218,7 +218,14 @@ fn parameter(m: &xtce_dyn_mission, p: &CStr) -> xtce_dyn_slot {
         mission: 0,
         index: 0,
     };
-    let r = xtce_dyn_parameter(m, xtce_dyn_top(m), path(p), Some(&mut s));
+    let r = xtce_dyn_parameter(
+        m,
+        xtce_dyn_top(m),
+        path(p),
+        Some(&mut s),
+        no_room(),
+        None,
+    );
     assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
     s
 }
@@ -238,7 +245,14 @@ fn parameter_type(m: &xtce_dyn_mission, p: &CStr) -> xtce_dyn_type {
         mission: 0,
         index: 0,
     };
-    let r = xtce_dyn_parameter_type(m, xtce_dyn_top(m), path(p), Some(&mut t));
+    let r = xtce_dyn_parameter_type(
+        m,
+        xtce_dyn_top(m),
+        path(p),
+        Some(&mut t),
+        no_room(),
+        None,
+    );
     assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
     t
 }
@@ -341,6 +355,8 @@ fn the_c_interface_packs_and_unpacks_without_allocating() {
         xtce_dyn_top(m),
         path(c"/Large/Packet"),
         Some(&mut packet),
+        no_room(),
+        None,
     );
     assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
     assert_eq!(xtce_dyn_max_bytes(m, packet), PACKET_BYTES);
@@ -540,7 +556,9 @@ fn the_c_interface_encodes_and_decodes_without_allocating() {
 #[test]
 fn the_c_interface_deframes_without_allocating() {
     let m = demo();
-    let mut d = made(|o| xtce_dyn_stream(&m, path(c"/Demo/Downlink"), o));
+    let mut d = made(|o| {
+        xtce_dyn_stream(&m, path(c"/Demo/Downlink"), o, no_room(), None)
+    });
     let frame: Vec<u8> = [0x1a, 0xcf, 0xfc, 0x1d, 0x01]
         .into_iter()
         .chain([0x11; 11])
@@ -559,26 +577,76 @@ fn the_c_interface_deframes_without_allocating() {
     assert!(FRAMES.load(Ordering::Relaxed) > 0);
 }
 
-#[test]
-fn a_message_is_cut_short_to_fit() {
-    let m = read(LARGE.as_bytes());
+/// Gives no room for a message, for a call given none.
+///
+/// # Returns
+///
+/// An empty buffer.
+fn no_room() -> c_slice::Mut<'static, u8> {
+    c_slice::Mut::default()
+}
+
+/// Looks a container up, giving the whole message of a failure to a
+/// buffer of a size.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `p`    - The container's path.
+/// * `room` - The buffer's bytes.
+///
+/// # Returns
+///
+/// The result, the bytes the message needs, and those written, to the
+/// NUL.
+fn lookup_why(
+    m: &xtce_dyn_mission,
+    p: &CStr,
+    room: usize,
+) -> (xtce_dyn_result, usize, Vec<u8>) {
     let mut n = xtce_dyn_node {
         mission: 0,
         index: 0,
     };
+    let mut buf = vec![0xffu8; room];
+    let mut len = usize::MAX;
     let r = xtce_dyn_container(
-        &m,
-        xtce_dyn_top(&m),
-        path(c"/Large/Nothing"),
+        m,
+        xtce_dyn_top(m),
+        path(p),
         Some(&mut n),
+        c_slice::Mut::from(&mut buf[..]),
+        Some(&mut len),
     );
+    let end = buf.iter().position(|&b| b == 0).unwrap_or(room);
+    buf.truncate(end);
+    (r, len, buf)
+}
+
+#[test]
+fn a_message_is_cut_short_to_fit() {
+    let m = read(LARGE.as_bytes());
+    let (r, len, _) = lookup_why(&m, c"/Large/Nothing", 0);
     assert_eq!(r.status, XTCE_DYN_STATUS_LOOKUP);
     assert_eq!(r.error, XTCE_DYN_ERROR_NOT_FOUND);
     assert_eq!(msg(&r, Some(&m)), "no such container");
     let mut small = [0xffu8; 8];
-    let len = xtce_dyn_describe(&r, None, c_slice::Mut::from(&mut small[..]));
-    assert_eq!(len, "no such container".len());
+    let n = xtce_dyn_describe(&r, None, c_slice::Mut::from(&mut small[..]));
+    assert_eq!(n, "no such container".len());
     assert_eq!(&small, b"no such\0");
+    // The lookup's own message names the path, and is cut short alike,
+    // with the bytes the whole of it needs.
+    let (_, whole, text) = lookup_why(&m, c"/Large/Nothing", 256);
+    let text = String::from_utf8(text).unwrap();
+    assert!(text.contains("/Large/Nothing"), "{text}");
+    assert_eq!(whole, text.len());
+    assert_eq!(len, whole);
+    let (_, cut, part) = lookup_why(&m, c"/Large/Nothing", 8);
+    assert_eq!(cut, whole);
+    assert_eq!(part, &text.as_bytes()[..7]);
+    // Success leaves an empty message.
+    let (r, len, text) = lookup_why(&m, c"/Large/Packet", 16);
+    assert_eq!((r.status, len, text.len()), (0, 0, 0));
 }
 
 #[test]

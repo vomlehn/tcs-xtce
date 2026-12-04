@@ -12758,8 +12758,9 @@ typedef struct xtce_dyn_result {
  * from the codes the result holds: as the Rust codec says it, naming the
  * field or node it is about if the mission is given.  A lookup's or a
  * document's message lacks the path and the reader's words, which the
- * result doesn't hold (xtce_dyn_mission_read's `why` gives the reader's).
- * It allocates nothing; called as (r, m, buf, len).
+ * result doesn't hold: the lookups' `why` gives the path and the places
+ * tried, and xtce_dyn_mission_read's the reader's words.  It allocates
+ * nothing; called as (r, m, buf, len).
  *
  * @param r    The result.
  * @param m    The mission the call was given, or NULL.
@@ -12831,102 +12832,183 @@ void xtce_dyn_mission_digest(const xtce_dyn_mission* m, xtce_bytes_mut out);
  * @return   Its handle. */
 xtce_dyn_space xtce_dyn_top(const xtce_dyn_mission* m);
 
-/** Looks a SpaceSystem up from a base.
+/** Looks a SpaceSystem up from a base; called as (m, base, path, out, why,
+ * why_cap, why_len).
  *
- * @param m     The mission.
- * @param base  The SpaceSystem the path is relative to.
- * @param path  The path.
- * @param out   Where the handle goes.
- * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+ * @param m        The mission.
+ * @param base     The SpaceSystem the path is relative to.
+ * @param path     The path.
+ * @param out      Where the handle goes.
+ * @param why      Where the whole message goes on failure, as snprintf writes
+ *                 it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its NUL,
+ *                 or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_space_system(const xtce_dyn_mission* m,
                                       xtce_dyn_space base, const char* path,
-                                      xtce_dyn_space* out);
+                                      xtce_dyn_space* out, xtce_bytes_mut why,
+                                      size_t* why_len);
+#define xtce_dyn_space_system(m, base, path, out, why, why_cap, why_len) \
+        xtce_dyn_space_system((m), (base), (path), (out),                \
+                              XTCE_MUTN_(why, why_cap), (why_len))
 
-/** Looks a container up from a base.
+/** Looks a container up from a base; called as (m, base, path, out, why,
+ * why_cap, why_len).
  *
- * @param m     The mission.
- * @param base  The SpaceSystem the path is relative to.
- * @param path  The path.
- * @param out   Where the handle goes.
- * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+ * @param m        The mission.
+ * @param base     The SpaceSystem the path is relative to.
+ * @param path     The path.
+ * @param out      Where the handle goes.
+ * @param why      Where the whole message goes on failure, as snprintf writes
+ *                 it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its NUL,
+ *                 or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_container(const xtce_dyn_mission* m,
                                    xtce_dyn_space base, const char* path,
-                                   xtce_dyn_node* out);
+                                   xtce_dyn_node* out, xtce_bytes_mut why,
+                                   size_t* why_len);
+#define xtce_dyn_container(m, base, path, out, why, why_cap, why_len) \
+        xtce_dyn_container((m), (base), (path), (out),                \
+                           XTCE_MUTN_(why, why_cap), (why_len))
 
-/** Looks a meta-command up from a base.
+/** Looks a meta-command up from a base; called as (m, base, path, out, why,
+ * why_cap, why_len).
  *
- * @param m     The mission.
- * @param base  The SpaceSystem the path is relative to.
- * @param path  The path.
- * @param out   Where the handle goes.
- * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+ * @param m        The mission.
+ * @param base     The SpaceSystem the path is relative to.
+ * @param path     The path.
+ * @param out      Where the handle goes.
+ * @param why      Where the whole message goes on failure, as snprintf writes
+ *                 it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its NUL,
+ *                 or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_meta_command(const xtce_dyn_mission* m,
                                       xtce_dyn_space base, const char* path,
-                                      xtce_dyn_node* out);
+                                      xtce_dyn_node* out, xtce_bytes_mut why,
+                                      size_t* why_len);
+#define xtce_dyn_meta_command(m, base, path, out, why, why_cap, why_len) \
+        xtce_dyn_meta_command((m), (base), (path), (out),                \
+                              XTCE_MUTN_(why, why_cap), (why_len))
 
-/** Looks a parameter's slot up from a base.
+/** Looks a parameter's slot up from a base; called as (m, base, path, out, why,
+ * why_cap, why_len).
  *
- * @param m     The mission.
- * @param base  The SpaceSystem the path is relative to.
- * @param path  The path, to a scalar.
- * @param out   Where the handle goes.
- * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+ * @param m        The mission.
+ * @param base     The SpaceSystem the path is relative to.
+ * @param path     The path, to a scalar.
+ * @param out      Where the handle goes.
+ * @param why      Where the whole message goes on failure, as snprintf writes
+ *                 it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its NUL,
+ *                 or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_parameter(const xtce_dyn_mission* m,
                                    xtce_dyn_space base, const char* path,
-                                   xtce_dyn_slot* out);
+                                   xtce_dyn_slot* out, xtce_bytes_mut why,
+                                   size_t* why_len);
+#define xtce_dyn_parameter(m, base, path, out, why, why_cap, why_len) \
+        xtce_dyn_parameter((m), (base), (path), (out),                \
+                           XTCE_MUTN_(why, why_cap), (why_len))
 
-/** Looks the slots of a parameter's whole value up from a base.
+/** Looks the slots of a parameter's whole value up from a base; called as (m,
+ * base, path, out, why, why_cap, why_len).
  *
- * @param m     The mission.
- * @param base  The SpaceSystem the path is relative to.
- * @param path  The path.
- * @param out   Where the slots go.
- * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+ * @param m        The mission.
+ * @param base     The SpaceSystem the path is relative to.
+ * @param path     The path.
+ * @param out      Where the slots go.
+ * @param why      Where the whole message goes on failure, as snprintf writes
+ *                 it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its NUL,
+ *                 or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_parameter_slots(const xtce_dyn_mission* m,
                                          xtce_dyn_space base, const char* path,
-                                         xtce_dyn_slots* out);
+                                         xtce_dyn_slots* out,
+                                         xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_parameter_slots(m, base, path, out, why, why_cap, why_len) \
+        xtce_dyn_parameter_slots((m), (base), (path), (out),                \
+                                 XTCE_MUTN_(why, why_cap), (why_len))
 
-/** Looks an argument's slot of a meta-command up.
+/** Looks an argument's slot of a meta-command up; called as (m, n, name, out,
+ * why, why_cap, why_len).
  *
- * @param m     The mission.
- * @param n     The meta-command.
- * @param name  The argument's name, to a scalar.
- * @param out   Where the handle goes.
- * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+ * @param m        The mission.
+ * @param n        The meta-command.
+ * @param name     The argument's name, to a scalar.
+ * @param out      Where the handle goes.
+ * @param why      Where the whole message goes on failure, as snprintf writes
+ *                 it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its NUL,
+ *                 or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_argument(const xtce_dyn_mission* m, xtce_dyn_node n,
-                                  const char* name, xtce_dyn_slot* out);
+                                  const char* name, xtce_dyn_slot* out,
+                                  xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_argument(m, n, name, out, why, why_cap, why_len)            \
+        xtce_dyn_argument((m), (n), (name), (out), XTCE_MUTN_(why, why_cap), \
+                          (why_len))
 
-/** Looks the slots of an argument's whole value of a meta-command up.
+/** Looks the slots of an argument's whole value of a meta-command up; called as
+ * (m, n, name, out, why, why_cap, why_len).
  *
- * @param m     The mission.
- * @param n     The meta-command.
- * @param name  The argument's name.
- * @param out   Where the slots go.
- * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+ * @param m        The mission.
+ * @param n        The meta-command.
+ * @param name     The argument's name.
+ * @param out      Where the slots go.
+ * @param why      Where the whole message goes on failure, as snprintf writes
+ *                 it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its NUL,
+ *                 or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_argument_slots(const xtce_dyn_mission* m,
                                         xtce_dyn_node n, const char* name,
-                                        xtce_dyn_slots* out);
+                                        xtce_dyn_slots* out, xtce_bytes_mut why,
+                                        size_t* why_len);
+#define xtce_dyn_argument_slots(m, n, name, out, why, why_cap, why_len) \
+        xtce_dyn_argument_slots((m), (n), (name), (out),                \
+                                XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Looks the slot of a fixed value or an argument of a container or
- * meta-command up by its name in the node.
+ * meta-command up by its name in the node; called as (m, n, name, out, why,
+ * why_cap, why_len).
  *
- * @param m     The mission.
- * @param n     The container or meta-command.
- * @param name  The entry's name, to a scalar.
- * @param out   Where the handle goes.
- * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+ * @param m        The mission.
+ * @param n        The container or meta-command.
+ * @param name     The entry's name, to a scalar.
+ * @param out      Where the handle goes.
+ * @param why      Where the whole message goes on failure, as snprintf writes
+ *                 it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its NUL,
+ *                 or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_entry(const xtce_dyn_mission* m, xtce_dyn_node n,
-                               const char* name, xtce_dyn_slot* out);
+                               const char* name, xtce_dyn_slot* out,
+                               xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_entry(m, n, name, out, why, why_cap, why_len)            \
+        xtce_dyn_entry((m), (n), (name), (out), XTCE_MUTN_(why, why_cap), \
+                       (why_len))
 
-/** Looks the slots of an entry's whole value up by its name in the node.
+/** Looks the slots of an entry's whole value up by its name in the node; called
+ * as (m, n, name, out, why, why_cap, why_len).
  *
- * @param m     The mission.
- * @param n     The container or meta-command.
- * @param name  The entry's name.
- * @param out   Where the slots go.
- * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+ * @param m        The mission.
+ * @param n        The container or meta-command.
+ * @param name     The entry's name.
+ * @param out      Where the slots go.
+ * @param why      Where the whole message goes on failure, as snprintf writes
+ *                 it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its NUL,
+ *                 or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_entry_slots(const xtce_dyn_mission* m, xtce_dyn_node n,
-                                     const char* name, xtce_dyn_slots* out);
+                                     const char* name, xtce_dyn_slots* out,
+                                     xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_entry_slots(m, n, name, out, why, why_cap, why_len) \
+        xtce_dyn_entry_slots((m), (n), (name), (out),                \
+                             XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Gives one slot of a run.
  *
@@ -13229,25 +13311,29 @@ typedef uint8_t (*xtce_dyn_bit_invert_fn)(void* ctx, uint8_t bit);
  * @return   The count. */
 size_t xtce_dyn_algorithm_count(const xtce_dyn_mission* m);
 
-/** Writes the name and the kind of function of one algorithm the
- * mission's packets need a function for; called as (m, i, name,
- * name_len, kind, kind_len, set).
+/** Writes the name and the kind of function of one algorithm the mission's
+ * packets need a function for; called as (m, i, name, name_cap, name_len, kind,
+ * kind_cap, kind_len, set).
  *
- * @param m     The mission.
- * @param i     Its place in the list.
- * @param name  Where its name goes.
- * @param kind  Where its kind goes: criterion, outputs, alarm, checksum,
- *              binary_from, binary_to, time_from, time_to, stream_decode
- *              or bit_invert.
- * @param set   Where whether its function is set goes, or NULL.
- * @return      Success, or XTCE_DYN_STATUS_ARGUMENT past the end of the
- *              list. */
+ * @param m         The mission.
+ * @param i         Its place in the list.
+ * @param name      Where its name goes.
+ * @param name_len  Where the bytes its name takes go, without its NUL, or NULL.
+ * @param kind      Where its kind goes: criterion, outputs, alarm, checksum,
+ *                  binary_from, binary_to, time_from, time_to, stream_decode or
+ *                  bit_invert.
+ * @param kind_len  Where the bytes its kind takes go, or NULL.
+ * @param set       Where whether its function is set goes, or NULL.
+ * @return          Success, or XTCE_DYN_STATUS_ARGUMENT past the end of the
+ *                  list. */
 xtce_dyn_result xtce_dyn_algorithm(const xtce_dyn_mission* m, size_t i,
-                                   xtce_bytes_mut name, xtce_bytes_mut kind,
+                                   xtce_bytes_mut name, size_t* name_len,
+                                   xtce_bytes_mut kind, size_t* kind_len,
                                    bool* set);
-#define xtce_dyn_algorithm(m, i, name, name_len, kind, kind_len, set) \
-        xtce_dyn_algorithm((m), (i), XTCE_MUTN_(name, name_len),      \
-                           XTCE_MUTN_(kind, kind_len), (set))
+#define xtce_dyn_algorithm(m, i, name, name_cap, name_len, kind, kind_cap,   \
+                           kind_len, set)                                    \
+        xtce_dyn_algorithm((m), (i), XTCE_MUTN_(name, name_cap), (name_len), \
+                           XTCE_MUTN_(kind, kind_cap), (kind_len), (set))
 
 /* Each xtce_dyn_set_ function sets the function of an algorithm of the
  * mission, which no other thread and no stream may be using.  It takes
@@ -13675,18 +13761,26 @@ size_t xtce_dyn_stream_name(const xtce_dyn_mission* m, size_t i,
 #define xtce_dyn_stream_name(m, i, buf, len) \
         xtce_dyn_stream_name((m), (i), XTCE_MUTN_(buf, len))
 
-/** Makes a stream's frame synchronizer, which keeps the mission alive
- * until it is freed; the functions of the stream's algorithms must be set
- * first.
+/** Makes a stream's frame synchronizer, which keeps the mission alive until it
+ * is freed; the functions of the stream's algorithms must be set first; called
+ * as (m, path, out, why, why_cap, why_len).
  *
- * @param m     The mission.
- * @param path  The stream's qualified name.
- * @param out   Where the stream goes, to free with
- *              xtce_dyn_deframer_free; NULL on failure.
- * @return      Success, XTCE_DYN_STATUS_LOOKUP or
- *              XTCE_DYN_STATUS_ARGUMENT. */
+ * @param m        The mission.
+ * @param path     The stream's qualified name.
+ * @param out      Where the stream goes, to free with xtce_dyn_deframer_free;
+ *                 NULL on failure.
+ * @param why      Where the whole message goes on failure, as snprintf writes
+ *                 it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its NUL,
+ *                 or NULL.
+ * @return         Success, XTCE_DYN_STATUS_LOOKUP or
+ *                 XTCE_DYN_STATUS_ARGUMENT. */
 xtce_dyn_result xtce_dyn_stream(const xtce_dyn_mission* m, const char* path,
-                                xtce_dyn_deframer** out);
+                                xtce_dyn_deframer** out, xtce_bytes_mut why,
+                                size_t* why_len);
+#define xtce_dyn_stream(m, path, out, why, why_cap, why_len)          \
+        xtce_dyn_stream((m), (path), (out), XTCE_MUTN_(why, why_cap), \
+                        (why_len))
 
 /** Frees a stream's frame synchronizer.
  *
@@ -13713,31 +13807,49 @@ void xtce_dyn_deframer_push(xtce_dyn_deframer* d, xtce_bytes_ref data,
 #define xtce_dyn_deframer_push(d, data, len, f, ctx) \
         xtce_dyn_deframer_push((d), XTCE_REF0(data, len), (f), (ctx))
 
-/** Gives the container each frame of a stream is.
+/** Gives the container each frame of a stream is; called as (m, path, out, is,
+ * why, why_cap, why_len).
  *
- * @param m     The mission.
- * @param path  The stream's qualified name.
- * @param out   Where the container goes, or NULL.
- * @param is    Where whether its frames are a container's goes, rather
- *              than a CustomStream's, or NULL.
- * @return      Success, XTCE_DYN_STATUS_LOOKUP or
- *              XTCE_DYN_STATUS_ARGUMENT. */
+ * @param m        The mission.
+ * @param path     The stream's qualified name.
+ * @param out      Where the container goes, or NULL.
+ * @param is       Where whether its frames are a container's goes, rather than
+ *                 a CustomStream's, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf writes
+ *                 it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its NUL,
+ *                 or NULL.
+ * @return         Success, XTCE_DYN_STATUS_LOOKUP or
+ *                 XTCE_DYN_STATUS_ARGUMENT. */
 xtce_dyn_result xtce_dyn_stream_container(const xtce_dyn_mission* m,
-                                          const char* path,
-                                          xtce_dyn_node* out, bool* is);
+                                          const char* path, xtce_dyn_node* out,
+                                          bool* is, xtce_bytes_mut why,
+                                          size_t* why_len);
+#define xtce_dyn_stream_container(m, path, out, is, why, why_cap, why_len) \
+        xtce_dyn_stream_container((m), (path), (out), (is),                \
+                                  XTCE_MUTN_(why, why_cap), (why_len))
 
 /* --- lone values --- */
 
-/** Looks a parameter type up from a base.
+/** Looks a parameter type up from a base; called as (m, base, path, out, why,
+ * why_cap, why_len).
  *
- * @param m     The mission.
- * @param base  The SpaceSystem the path is relative to.
- * @param path  The type's path.
- * @param out   Where the type goes.
- * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+ * @param m        The mission.
+ * @param base     The SpaceSystem the path is relative to.
+ * @param path     The type's path.
+ * @param out      Where the type goes.
+ * @param why      Where the whole message goes on failure, as snprintf writes
+ *                 it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its NUL,
+ *                 or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_parameter_type(const xtce_dyn_mission* m,
                                         xtce_dyn_space base, const char* path,
-                                        xtce_dyn_type* out);
+                                        xtce_dyn_type* out, xtce_bytes_mut why,
+                                        size_t* why_len);
+#define xtce_dyn_parameter_type(m, base, path, out, why, why_cap, why_len) \
+        xtce_dyn_parameter_type((m), (base), (path), (out),                \
+                                XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Gives how many scalars a value of a type has.
  *

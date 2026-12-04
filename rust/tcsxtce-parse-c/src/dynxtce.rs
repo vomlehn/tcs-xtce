@@ -275,6 +275,63 @@ pub struct xtce_dyn_result {
     pub at: usize,
 }
 
+/// A buffer a caller gives for text, and where the length the text needs
+/// goes: the text is written into `buf` as `snprintf` does, as much as
+/// fits, ended by a NUL, and `len` is given the bytes the whole text
+/// takes, without its NUL, so that a caller whose buffer was too small
+/// knows what to make room for.  The bytes are the caller's; nothing is
+/// kept.
+struct Told<'a> {
+    /// Where the text goes; may be empty.
+    buf: c_slice::Mut<'a, u8>,
+    /// Where the bytes the whole text takes go, or `None` for C's NULL.
+    len: Option<&'a mut usize>,
+}
+
+impl<'a> Told<'a> {
+    /// Makes a caller's buffer for text.
+    ///
+    /// # Arguments
+    ///
+    /// * `buf` - Where the text goes.
+    /// * `len` - Where the bytes it takes go, or `None`.
+    ///
+    /// # Returns
+    ///
+    /// The buffer.
+    fn new(buf: c_slice::Mut<'a, u8>, len: Option<&'a mut usize>) -> Self {
+        Told { buf, len }
+    }
+}
+
+/// Writes text where a caller asked for it.
+///
+/// # Arguments
+///
+/// * `to`  - The caller's buffer.
+/// * `msg` - The text.
+fn tell(to: Told<'_>, msg: &dyn fmt::Display) {
+    let mut t = Text::new(to.buf.as_slice());
+    // Writing to a Text can't fail.
+    let _ = fmt::Write::write_fmt(&mut t, format_args!("{msg}"));
+    if let Some(len) = to.len {
+        *len = t.len;
+    }
+}
+
+/// Writes text where a caller asked for it, as bytes.
+///
+/// # Arguments
+///
+/// * `to`   - The caller's buffer.
+/// * `text` - The text.
+fn tell_bytes(to: Told<'_>, text: &[u8]) {
+    let n = put(to.buf, text);
+    if let Some(len) = to.len {
+        *len = n;
+    }
+}
+
 /// Success.
 pub const XTCE_DYN_ERROR_NONE: i32 = 0;
 /// An argument that may not be NULL is.
@@ -613,8 +670,8 @@ fn run_error(
 ///
 /// # Returns
 ///
-/// The result; the path and the paths tried, which only the caller
-/// keeps, aren't in it.
+/// The result; the path and the paths tried aren't in it, but in the
+/// message the lookup's `why` is given.
 fn lookup_error(status: c_int, e: &LookupError) -> xtce_dyn_result {
     let error = if e.reason.is_some() {
         XTCE_DYN_ERROR_UNUSABLE
@@ -744,7 +801,8 @@ fn describe(
 /// does, from the codes the result holds: as the Rust codec says it,
 /// naming the field or node it is about if the mission is given.  A
 /// lookup's or a document's message lacks the path and the reader's
-/// words, which the result doesn't hold.  It allocates nothing.
+/// words, which the result doesn't hold, and which the lookup's and the
+/// read's `why` give.  It allocates nothing.
 ///
 /// # Arguments
 ///
@@ -1077,28 +1135,87 @@ fn c_type(t: &Type) -> xtce_dyn_type {
 ///
 /// # Arguments
 ///
+/// * `m`   - The mission.
 /// * `out` - Where the handle goes, or `None` for C's NULL.
+/// * `why` - Where the whole message goes on failure.
 /// * `f`   - The lookup.
 ///
 /// # Returns
 ///
 /// Success, or the failure's result.
 fn lookup<T>(
+    m: &Mission,
     out: Option<&mut T>,
-    f: impl FnOnce() -> Result<T, xtce_dyn_result>,
+    why: Told<'_>,
+    f: impl FnOnce() -> Result<T, Missed>,
 ) -> xtce_dyn_result {
     guard(|| {
-        let Some(out) = out else {
-            return NULL;
+        let r = match out {
+            None => Err(Missed::Code(NULL)),
+            Some(out) => f().map(|h| *out = h),
         };
-        match f() {
-            Ok(h) => {
-                *out = h;
+        match r {
+            Ok(()) => {
+                tell_bytes(why, b"");
                 OK
             }
-            Err(r) => r,
+            Err(e) => missed(m, e, why),
         }
     })
+}
+
+/// Why a lookup failed: a result of its own, or what the codec found.
+enum Missed {
+    /// A failure the result says all of.
+    Code(xtce_dyn_result),
+    /// Nothing usable found: the path, and the places tried.
+    Look(LookupError),
+}
+
+impl From<xtce_dyn_result> for Missed {
+    fn from(r: xtce_dyn_result) -> Self {
+        Missed::Code(r)
+    }
+}
+
+/// A result's message, as `xtce_dyn_describe` writes it.
+struct Said<'a> {
+    /// The result.
+    r: &'a xtce_dyn_result,
+    /// The mission the call was given.
+    m: Option<&'a Mission>,
+}
+
+impl fmt::Display for Said<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        describe(self.r, self.m, f)
+    }
+}
+
+/// Gives the result of a failed lookup, writing the whole message where
+/// the caller asked for it: the path and the places tried, for what the
+/// codec didn't find.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `e`   - Why it failed.
+/// * `why` - Where the message goes.
+///
+/// # Returns
+///
+/// The result.
+fn missed(m: &Mission, e: Missed, why: Told<'_>) -> xtce_dyn_result {
+    match e {
+        Missed::Code(r) => {
+            tell(why, &Said { r: &r, m: Some(m) });
+            r
+        }
+        Missed::Look(l) => {
+            tell(why, &l);
+            looked(l)
+        }
+    }
 }
 
 /// Gives the result of a lookup that found nothing it could use.
@@ -1134,10 +1251,13 @@ const LOOK_BAD_NAME: xtce_dyn_result =
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission.
-/// * `base` - The SpaceSystem the path is relative to.
-/// * `path` - The path, NUL-terminated.
-/// * `out`  - Where the handle goes.
+/// * `m`       - The mission.
+/// * `base`    - The SpaceSystem the path is relative to.
+/// * `path`    - The path, NUL-terminated.
+/// * `out`     - Where the handle goes.
+/// * `why`     - Where the whole message goes on failure, naming the path and
+///               the places tried.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -1148,11 +1268,13 @@ pub fn xtce_dyn_space_system(
     base: xtce_dyn_space,
     path: Option<char_p::Ref<'_>>,
     out: Option<&mut xtce_dyn_space>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    lookup(out, || {
+    lookup(&m.m, out, Told::new(why, why_len), || {
         let b = space(&m.m, base).ok_or(LOOK_FOREIGN)?;
         let p = text(path).ok_or(LOOK_BAD_PATH)?;
-        m.m.space_system(b, p).map(c_space).map_err(looked)
+        m.m.space_system(b, p).map(c_space).map_err(Missed::Look)
     })
 }
 
@@ -1160,10 +1282,13 @@ pub fn xtce_dyn_space_system(
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission.
-/// * `base` - The SpaceSystem the path is relative to.
-/// * `path` - The path, NUL-terminated.
-/// * `out`  - Where the handle goes.
+/// * `m`       - The mission.
+/// * `base`    - The SpaceSystem the path is relative to.
+/// * `path`    - The path, NUL-terminated.
+/// * `out`     - Where the handle goes.
+/// * `why`     - Where the whole message goes on failure, naming the path and
+///               the places tried.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -1174,11 +1299,13 @@ pub fn xtce_dyn_container(
     base: xtce_dyn_space,
     path: Option<char_p::Ref<'_>>,
     out: Option<&mut xtce_dyn_node>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    lookup(out, || {
+    lookup(&m.m, out, Told::new(why, why_len), || {
         let b = space(&m.m, base).ok_or(LOOK_FOREIGN)?;
         let p = text(path).ok_or(LOOK_BAD_PATH)?;
-        m.m.container(b, p).map(c_node).map_err(looked)
+        m.m.container(b, p).map(c_node).map_err(Missed::Look)
     })
 }
 
@@ -1186,10 +1313,13 @@ pub fn xtce_dyn_container(
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission.
-/// * `base` - The SpaceSystem the path is relative to.
-/// * `path` - The path, NUL-terminated.
-/// * `out`  - Where the handle goes.
+/// * `m`       - The mission.
+/// * `base`    - The SpaceSystem the path is relative to.
+/// * `path`    - The path, NUL-terminated.
+/// * `out`     - Where the handle goes.
+/// * `why`     - Where the whole message goes on failure, naming the path and
+///               the places tried.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -1200,11 +1330,13 @@ pub fn xtce_dyn_meta_command(
     base: xtce_dyn_space,
     path: Option<char_p::Ref<'_>>,
     out: Option<&mut xtce_dyn_node>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    lookup(out, || {
+    lookup(&m.m, out, Told::new(why, why_len), || {
         let b = space(&m.m, base).ok_or(LOOK_FOREIGN)?;
         let p = text(path).ok_or(LOOK_BAD_PATH)?;
-        m.m.meta_command(b, p).map(c_node).map_err(looked)
+        m.m.meta_command(b, p).map(c_node).map_err(Missed::Look)
     })
 }
 
@@ -1212,10 +1344,13 @@ pub fn xtce_dyn_meta_command(
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission.
-/// * `base` - The SpaceSystem the path is relative to.
-/// * `path` - The path, NUL-terminated, to a scalar.
-/// * `out`  - Where the handle goes.
+/// * `m`       - The mission.
+/// * `base`    - The SpaceSystem the path is relative to.
+/// * `path`    - The path, NUL-terminated, to a scalar.
+/// * `out`     - Where the handle goes.
+/// * `why`     - Where the whole message goes on failure, naming the path and
+///               the places tried.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -1226,11 +1361,13 @@ pub fn xtce_dyn_parameter(
     base: xtce_dyn_space,
     path: Option<char_p::Ref<'_>>,
     out: Option<&mut xtce_dyn_slot>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    lookup(out, || {
+    lookup(&m.m, out, Told::new(why, why_len), || {
         let b = space(&m.m, base).ok_or(LOOK_FOREIGN)?;
         let p = text(path).ok_or(LOOK_BAD_PATH)?;
-        m.m.parameter(b, p).map(c_slot).map_err(looked)
+        m.m.parameter(b, p).map(c_slot).map_err(Missed::Look)
     })
 }
 
@@ -1238,10 +1375,13 @@ pub fn xtce_dyn_parameter(
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission.
-/// * `base` - The SpaceSystem the path is relative to.
-/// * `path` - The path, NUL-terminated.
-/// * `out`  - Where the slots go.
+/// * `m`       - The mission.
+/// * `base`    - The SpaceSystem the path is relative to.
+/// * `path`    - The path, NUL-terminated.
+/// * `out`     - Where the slots go.
+/// * `why`     - Where the whole message goes on failure, naming the path and
+///               the places tried.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -1252,11 +1392,13 @@ pub fn xtce_dyn_parameter_slots(
     base: xtce_dyn_space,
     path: Option<char_p::Ref<'_>>,
     out: Option<&mut xtce_dyn_slots>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    lookup(out, || {
+    lookup(&m.m, out, Told::new(why, why_len), || {
         let b = space(&m.m, base).ok_or(LOOK_FOREIGN)?;
         let p = text(path).ok_or(LOOK_BAD_PATH)?;
-        m.m.parameter_slots(b, p).map(c_slots).map_err(looked)
+        m.m.parameter_slots(b, p).map(c_slots).map_err(Missed::Look)
     })
 }
 
@@ -1264,10 +1406,13 @@ pub fn xtce_dyn_parameter_slots(
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission.
-/// * `n`    - The meta-command.
-/// * `name` - The argument's name, NUL-terminated, to a scalar.
-/// * `out`  - Where the handle goes.
+/// * `m`       - The mission.
+/// * `n`       - The meta-command.
+/// * `name`    - The argument's name, NUL-terminated, to a scalar.
+/// * `out`     - Where the handle goes.
+/// * `why`     - Where the whole message goes on failure, naming the path and
+///               the places tried.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -1278,11 +1423,13 @@ pub fn xtce_dyn_argument(
     n: xtce_dyn_node,
     name: Option<char_p::Ref<'_>>,
     out: Option<&mut xtce_dyn_slot>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    lookup(out, || {
+    lookup(&m.m, out, Told::new(why, why_len), || {
         let n = node(&m.m, n).ok_or(LOOK_FOREIGN)?;
         let p = text(name).ok_or(LOOK_BAD_NAME)?;
-        m.m.argument(n, p).map(c_slot).map_err(looked)
+        m.m.argument(n, p).map(c_slot).map_err(Missed::Look)
     })
 }
 
@@ -1290,10 +1437,13 @@ pub fn xtce_dyn_argument(
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission.
-/// * `n`    - The meta-command.
-/// * `name` - The argument's name, NUL-terminated.
-/// * `out`  - Where the slots go.
+/// * `m`       - The mission.
+/// * `n`       - The meta-command.
+/// * `name`    - The argument's name, NUL-terminated.
+/// * `out`     - Where the slots go.
+/// * `why`     - Where the whole message goes on failure, naming the path and
+///               the places tried.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -1304,11 +1454,13 @@ pub fn xtce_dyn_argument_slots(
     n: xtce_dyn_node,
     name: Option<char_p::Ref<'_>>,
     out: Option<&mut xtce_dyn_slots>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    lookup(out, || {
+    lookup(&m.m, out, Told::new(why, why_len), || {
         let n = node(&m.m, n).ok_or(LOOK_FOREIGN)?;
         let p = text(name).ok_or(LOOK_BAD_NAME)?;
-        m.m.argument_slots(n, p).map(c_slots).map_err(looked)
+        m.m.argument_slots(n, p).map(c_slots).map_err(Missed::Look)
     })
 }
 
@@ -1317,10 +1469,13 @@ pub fn xtce_dyn_argument_slots(
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission.
-/// * `n`    - The container or meta-command.
-/// * `name` - The entry's name, NUL-terminated, to a scalar.
-/// * `out`  - Where the handle goes.
+/// * `m`       - The mission.
+/// * `n`       - The container or meta-command.
+/// * `name`    - The entry's name, NUL-terminated, to a scalar.
+/// * `out`     - Where the handle goes.
+/// * `why`     - Where the whole message goes on failure, naming the path and
+///               the places tried.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -1331,11 +1486,13 @@ pub fn xtce_dyn_entry(
     n: xtce_dyn_node,
     name: Option<char_p::Ref<'_>>,
     out: Option<&mut xtce_dyn_slot>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    lookup(out, || {
+    lookup(&m.m, out, Told::new(why, why_len), || {
         let n = node(&m.m, n).ok_or(LOOK_FOREIGN)?;
         let p = text(name).ok_or(LOOK_BAD_NAME)?;
-        m.m.entry(n, p).map(c_slot).map_err(looked)
+        m.m.entry(n, p).map(c_slot).map_err(Missed::Look)
     })
 }
 
@@ -1343,10 +1500,13 @@ pub fn xtce_dyn_entry(
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission.
-/// * `n`    - The container or meta-command.
-/// * `name` - The entry's name, NUL-terminated.
-/// * `out`  - Where the slots go.
+/// * `m`       - The mission.
+/// * `n`       - The container or meta-command.
+/// * `name`    - The entry's name, NUL-terminated.
+/// * `out`     - Where the slots go.
+/// * `why`     - Where the whole message goes on failure, naming the path and
+///               the places tried.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -1357,11 +1517,13 @@ pub fn xtce_dyn_entry_slots(
     n: xtce_dyn_node,
     name: Option<char_p::Ref<'_>>,
     out: Option<&mut xtce_dyn_slots>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    lookup(out, || {
+    lookup(&m.m, out, Told::new(why, why_len), || {
         let n = node(&m.m, n).ok_or(LOOK_FOREIGN)?;
         let p = text(name).ok_or(LOOK_BAD_NAME)?;
-        m.m.entry_slots(n, p).map(c_slots).map_err(looked)
+        m.m.entry_slots(n, p).map(c_slots).map_err(Missed::Look)
     })
 }
 
@@ -1529,7 +1691,7 @@ pub fn xtce_dyn_slot_type(
     h: xtce_dyn_slot,
     out: Option<&mut xtce_dyn_type>,
 ) -> xtce_dyn_result {
-    lookup(out, || {
+    lookup(&m.m, out, Told::new(c_slice::Mut::default(), None), || {
         let h = slot(&m.m, h).ok_or(LOOK_FOREIGN)?;
         Ok(c_type(&m.m.slot_type(h)))
     })
@@ -1787,13 +1949,15 @@ pub fn xtce_dyn_algorithm_count(m: &xtce_dyn_mission) -> usize {
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission.
-/// * `i`    - Its place in the list.
-/// * `name` - Where its name goes.
-/// * `kind` - Where its kind goes: `criterion`, `outputs`, `alarm`,
-///            `checksum`, `binary_from`, `binary_to`, `time_from`,
-///            `time_to`, `stream_decode` or `bit_invert`.
-/// * `set`  - Where whether its function is set goes, or NULL.
+/// * `m`        - The mission.
+/// * `i`        - Its place in the list.
+/// * `name`     - Where its name goes.
+/// * `name_len` - Where the bytes its name takes go, without its NUL, or NULL.
+/// * `kind`     - Where its kind goes: `criterion`, `outputs`, `alarm`,
+///                `checksum`, `binary_from`, `binary_to`, `time_from`,
+///                `time_to`, `stream_decode` or `bit_invert`.
+/// * `kind_len` - Where the bytes its kind takes go, or NULL.
+/// * `set`      - Where whether its function is set goes, or NULL.
 ///
 /// # Returns
 ///
@@ -1803,15 +1967,17 @@ pub fn xtce_dyn_algorithm(
     m: &xtce_dyn_mission,
     i: usize,
     name: c_slice::Mut<'_, u8>,
+    name_len: Option<&mut usize>,
     kind: c_slice::Mut<'_, u8>,
+    kind_len: Option<&mut usize>,
     set: Option<&mut bool>,
 ) -> xtce_dyn_result {
     let all = m.m.algorithms();
     let Some(&(n, k, is_set)) = all.get(i) else {
         return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_ALGORITHM);
     };
-    put(name, n.as_bytes());
-    put(kind, k.as_bytes());
+    tell_bytes(Told::new(name, name_len), n.as_bytes());
+    tell_bytes(Told::new(kind, kind_len), k.as_bytes());
     if let Some(set) = set {
         *set = is_set;
     }
@@ -3324,10 +3490,13 @@ pub fn xtce_dyn_stream_name(
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission.
-/// * `path` - The stream's qualified name.
-/// * `out`  - Where the stream goes, to free with
-///            `xtce_dyn_deframer_free`; NULL on failure.
+/// * `m`       - The mission.
+/// * `path`    - The stream's qualified name.
+/// * `out`     - Where the stream goes, to free with `xtce_dyn_deframer_free`;
+///               NULL on failure.
+/// * `why`     - Where the whole message goes on failure, naming the path and
+///               the places tried.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -3337,20 +3506,26 @@ pub fn xtce_dyn_stream(
     m: &xtce_dyn_mission,
     path: Option<char_p::Ref<'_>>,
     out: Out<'_, Option<repr_c::Box<xtce_dyn_deframer>>>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     guard(move || {
-        let Some(p) = text(path) else {
-            out.write(None);
-            return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_BAD_PATH);
+        let made = match text(path) {
+            None => Err(Missed::Code(fail(
+                XTCE_DYN_STATUS_ARGUMENT,
+                XTCE_DYN_ERROR_BAD_PATH,
+            ))),
+            Some(p) => m.m.owned_stream(p).map_err(Missed::Look),
         };
-        match m.m.owned_stream(p) {
+        match made {
             Ok(d) => {
                 out.write(Some(Box::new(xtce_dyn_deframer { d }).into()));
+                tell_bytes(Told::new(why, why_len), b"");
                 OK
             }
             Err(e) => {
                 out.write(None);
-                looked(e)
+                missed(&m.m, e, Told::new(why, why_len))
             }
         }
     })
@@ -3393,11 +3568,14 @@ pub fn xtce_dyn_deframer_push(
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission.
-/// * `path` - The stream's qualified name.
-/// * `out`  - Where the container goes, or NULL.
-/// * `is`   - Where whether its frames are a container's goes, rather
-///            than a CustomStream's, or NULL.
+/// * `m`       - The mission.
+/// * `path`    - The stream's qualified name.
+/// * `out`     - Where the container goes, or NULL.
+/// * `is`      - Where whether its frames are a container's goes, rather than a
+///               CustomStream's, or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the path and
+///               the places tried.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -3408,15 +3586,22 @@ pub fn xtce_dyn_stream_container(
     path: Option<char_p::Ref<'_>>,
     out: Option<&mut xtce_dyn_node>,
     is: Option<&mut bool>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     guard(|| {
-        let Some(p) = text(path) else {
-            return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_BAD_PATH);
+        let found = match text(path) {
+            None => Err(Missed::Code(fail(
+                XTCE_DYN_STATUS_ARGUMENT,
+                XTCE_DYN_ERROR_BAD_PATH,
+            ))),
+            Some(p) => m.m.stream_container(p).map_err(Missed::Look),
         };
-        let n = match m.m.stream_container(p) {
+        let n = match found {
             Ok(n) => n,
-            Err(e) => return looked(e),
+            Err(e) => return missed(&m.m, e, Told::new(why, why_len)),
         };
+        tell_bytes(Told::new(why, why_len), b"");
         if let (Some(out), Some(n)) = (out, n) {
             *out = c_node(n);
         }
@@ -3433,10 +3618,13 @@ pub fn xtce_dyn_stream_container(
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission.
-/// * `base` - The SpaceSystem the path is relative to.
-/// * `path` - The type's path, NUL-terminated.
-/// * `out`  - Where the type goes.
+/// * `m`       - The mission.
+/// * `base`    - The SpaceSystem the path is relative to.
+/// * `path`    - The type's path, NUL-terminated.
+/// * `out`     - Where the type goes.
+/// * `why`     - Where the whole message goes on failure, naming the path and
+///               the places tried.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -3447,11 +3635,13 @@ pub fn xtce_dyn_parameter_type(
     base: xtce_dyn_space,
     path: Option<char_p::Ref<'_>>,
     out: Option<&mut xtce_dyn_type>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    lookup(out, || {
+    lookup(&m.m, out, Told::new(why, why_len), || {
         let b = space(&m.m, base).ok_or(LOOK_FOREIGN)?;
         let p = text(path).ok_or(LOOK_BAD_PATH)?;
-        let t = m.m.parameter_type(b, p).map_err(looked)?;
+        let t = m.m.parameter_type(b, p).map_err(Missed::Look)?;
         Ok(c_type(&t))
     })
 }

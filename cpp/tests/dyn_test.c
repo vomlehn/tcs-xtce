@@ -541,12 +541,15 @@ static void run_vectors(xtce_dyn_mission *m, const char *dir)
 
         ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
         ok(xtce_dyn_store_new(m, &store), m, "a store");
-        ok(xtce_dyn_container(m, top, "/Demo/CCSDSPacket", &roots[0]), m,
-           "the telemetry root");
-        ok(xtce_dyn_meta_command(m, top, "/Demo/CCSDSCommand", &roots[1]),
+        ok(xtce_dyn_container(m, top, "/Demo/CCSDSPacket", &roots[0], NULL, 0,
+                              NULL),
+           m, "the telemetry root");
+        ok(xtce_dyn_meta_command(m, top, "/Demo/CCSDSCommand", &roots[1],
+                                 NULL, 0, NULL),
            m, "the command root");
-        ok(xtce_dyn_container(m, top, "/Demo/Housekeeping", &roots[2]), m,
-           "Housekeeping");
+        ok(xtce_dyn_container(m, top, "/Demo/Housekeeping", &roots[2], NULL, 0,
+                              NULL),
+           m, "Housekeeping");
         snprintf(path, sizeof path, "%s/vectors.txt", dir);
         vectors = slurp(path, &vlen);
         snprintf(path, sizeof path, "%s/vectors.expected", dir);
@@ -672,20 +675,42 @@ static void run_interface(xtce_dyn_mission *m)
 
         ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
         ok(xtce_dyn_store_new(m, &store), m, "a store");
-        ok(xtce_dyn_container(m, top, "/Demo/CCSDSPacket", &root), m,
-           "root");
-        ok(xtce_dyn_parameter(m, top, "/Demo/SeqCount", &seq), m,
-           "SeqCount");
-        ok(xtce_dyn_parameter(m, top, "/Demo/Mode", &mode), m, "Mode");
-        r = xtce_dyn_parameter(m, top, "/Demo/NoSuch", &seq);
-        xtce_dyn_describe(&r, m, path, sizeof path);
-        check(r.status == XTCE_DYN_STATUS_LOOKUP
-              && r.error == XTCE_DYN_ERROR_NOT_FOUND
-              && strcmp(path, "no such parameter") == 0,
-              "a missing parameter");
-        ok(xtce_dyn_parameter(m, top, "/Demo/SeqCount", &seq), m,
-           "SeqCount again");
-        check(ok(xtce_dyn_parameter_slots(m, top, "/Demo/Probes", &probes),
+        ok(xtce_dyn_container(m, top, "/Demo/CCSDSPacket", &root, NULL, 0,
+                              NULL),
+           m, "root");
+        ok(xtce_dyn_parameter(m, top, "/Demo/SeqCount", &seq, NULL, 0, NULL),
+           m, "SeqCount");
+        ok(xtce_dyn_parameter(m, top, "/Demo/Mode", &mode, NULL, 0, NULL), m,
+           "Mode");
+        {
+                /* The result's own message names what wasn't found; the
+                 * lookup's names the path too, and is cut short to fit
+                 * as snprintf does, with the bytes the whole takes. */
+                char why[256], small[8];
+                size_t len = 0, cut = 0;
+
+                r = xtce_dyn_parameter(m, top, "/Demo/NoSuch", &seq, why,
+                                       sizeof why, &len);
+                xtce_dyn_describe(&r, m, path, sizeof path);
+                check(r.status == XTCE_DYN_STATUS_LOOKUP
+                      && r.error == XTCE_DYN_ERROR_NOT_FOUND
+                      && strcmp(path, "no such parameter") == 0,
+                      "a missing parameter");
+                check(strstr(why, "/Demo/NoSuch") != NULL
+                      && len == strlen(why), why);
+                xtce_dyn_parameter(m, top, "/Demo/NoSuch", &seq, small,
+                                   sizeof small, &cut);
+                check(cut == len && strncmp(small, why, 7) == 0
+                      && small[7] == 0, "a lookup's message cut short");
+                ok(xtce_dyn_parameter(m, top, "/Demo/SeqCount", &seq, why,
+                                      sizeof why, &len),
+                   m, "SeqCount");
+                check(len == 0 && why[0] == 0, "no message on success");
+        }
+        ok(xtce_dyn_parameter(m, top, "/Demo/SeqCount", &seq, NULL, 0, NULL),
+           m, "SeqCount again");
+        check(ok(xtce_dyn_parameter_slots(m, top, "/Demo/Probes", &probes,
+                                          NULL, 0, NULL),
                  m, "Probes")
               && probes.count == 6, "6 probes");
         xtce_dyn_path_of_slot(m, xtce_dyn_slots_get(probes, 4), path,
@@ -765,7 +790,8 @@ static void run_interface(xtce_dyn_mission *m)
         check(ok(xtce_dyn_alarms(m, scratch, count_level, &count), m,
                  "alarms")
               && count == 0, "no alarms");
-        ok(xtce_dyn_stream(m, "/Demo/Downlink", &dl), m, "Downlink");
+        ok(xtce_dyn_stream(m, "/Demo/Downlink", &dl, NULL, 0, NULL), m,
+           "Downlink");
         /* The stream keeps the mission while it lives. */
         xtce_dyn_store_free(store);
         xtce_dyn_scratch_free(scratch);
@@ -795,11 +821,14 @@ static void run_values(xtce_dyn_mission *m)
         char path[64];
         int64_t v = -1;
 
-        ok(xtce_dyn_parameter_type(m, top, "/Demo/ProbesType", &probes), m,
-           "ProbesType");
-        check(xtce_dyn_parameter_type(m, top, "/Demo/NoSuchType", &u4).status
+        ok(xtce_dyn_parameter_type(m, top, "/Demo/ProbesType", &probes, NULL,
+                                   0, NULL),
+           m, "ProbesType");
+        check(xtce_dyn_parameter_type(m, top, "/Demo/NoSuchType", &u4, NULL, 0,
+                                      NULL).status
               == XTCE_DYN_STATUS_LOOKUP, "a missing type");
-        ok(xtce_dyn_parameter_type(m, top, "/Demo/U4", &u4), m, "U4");
+        ok(xtce_dyn_parameter_type(m, top, "/Demo/U4", &u4, NULL, 0, NULL), m,
+           "U4");
         check(xtce_dyn_value_count(m, probes, &n) && n == 6, "6 scalars");
         check(xtce_dyn_max_encoded_bytes(m, probes, &n) && n == 3,
               "3 bytes");
@@ -844,8 +873,9 @@ static void run_values(xtce_dyn_mission *m)
               "storage of another type");
         xtce_dyn_value_space_free(s);
 
-        ok(xtce_dyn_parameter_type(m, top, "/Demo/ModeType", &mode), m,
-           "ModeType");
+        ok(xtce_dyn_parameter_type(m, top, "/Demo/ModeType", &mode, NULL, 0,
+                                   NULL),
+           m, "ModeType");
         xtce_dyn_type_label(m, mode, 0, path, sizeof path, &v);
         s = NULL;
         ok(xtce_dyn_value_space_new(m, mode, &s), m, "storage");
@@ -864,16 +894,25 @@ static void run_values(xtce_dyn_mission *m)
 static void run_algorithms(const xtce_dyn_mission *m)
 {
         size_t i, count = xtce_dyn_algorithm_count(m);
+        size_t name_len = 0, kind_len = 0;
         char name[128], kind[32];
         bool set = false;
 
         for (i = 0; i < count; i++)
-                check(ok(xtce_dyn_algorithm(m, i, name, sizeof name, kind,
-                                            sizeof kind, &set), m,
-                         "an algorithm")
-                      && set, name);
-        check(xtce_dyn_algorithm(m, count, name, sizeof name, kind,
-                                 sizeof kind, &set).error
+                check(ok(xtce_dyn_algorithm(m, i, name, sizeof name,
+                                            &name_len, kind, sizeof kind,
+                                            &kind_len, &set),
+                         m, "an algorithm")
+                      && set && name_len == strlen(name)
+                      && kind_len == strlen(kind),
+                      name);
+        /* Measured without room, as snprintf does. */
+        check(ok(xtce_dyn_algorithm(m, 0, NULL, 0, &name_len, NULL, 0,
+                                    &kind_len, NULL),
+                 m, "an algorithm measured")
+              && name_len > 0 && kind_len > 0, "an algorithm's lengths");
+        check(xtce_dyn_algorithm(m, count, name, sizeof name, NULL, kind,
+                                 sizeof kind, NULL, &set).error
               == XTCE_DYN_ERROR_NO_ALGORITHM, "past the last algorithm");
 }
 

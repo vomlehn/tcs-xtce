@@ -578,7 +578,10 @@ errors are `xtce_parse_error`, and C++'s `xtce::parse_error`. The
 run-time codec's `tcs_dynxtce_` names are `xtce_dyn_`, its C++ classes
 are gone. Each of its calls that can fail returns an
 `xtce_dyn_result` by value, and `xtce_dyn_describe` writes its message,
-allocating nothing; there is no per-thread last error. C++ reaches it
+allocating nothing; there is no per-thread last error. Lookups take an
+optional buffer, `why`, for a failure's whole message, path included, and
+`xtce_dyn_algorithm` gives the lengths of the name and kind it writes. C++
+reaches it
 through the header-only `tcsxtce.hpp`, which needs C++23: RAII classes
 made by `make()` and calls that give `std::expected`. The Python
 binding generator,

@@ -584,10 +584,17 @@ it:
   ``xtce_dyn_describe`` writes a result's message into a buffer the
   caller gives, as snprintf does, through the same ``Display`` code the
   Rust codec's errors use, naming the field or node if it is given the
-  mission; it allocates nothing, and nothing is kept per thread. A
-  lookup's message lacks the path, which the result doesn't hold, and a
-  document's lacks the reader's words, which ``xtce_dyn_mission_read``
-  gives in its optional ``xtce_parse_error``.
+  mission; it allocates nothing, and nothing is kept per thread. What
+  the result can't hold, the call gives where the caller asks for it:
+  every lookup -- by path or name, and of a stream -- takes an optional
+  buffer, ``why``, and ``why_len``, into which a failure writes its
+  whole message, naming the path and the places tried, as snprintf
+  does, with the bytes the whole takes; ``xtce_dyn_mission_read`` fills
+  an optional ``xtce_parse_error`` with the reader's words. A call that
+  writes text gives the bytes the whole text takes, so that a caller
+  can measure it with no room and then make room once:
+  ``xtce_dyn_algorithm`` through ``name_len`` and ``kind_len``, the
+  others as their return.
   ``xtce_dyn_space``, ``xtce_dyn_node``, ``xtce_dyn_slot``,
   ``xtce_dyn_slots`` and ``xtce_dyn_type`` are plain structs, the
   last given by ``xtce_dyn_slot_type`` and ``xtce_dyn_parameter_type``
@@ -630,7 +637,10 @@ it:
   movable and not copyable, and frees its object when it goes. Every
   call that can fail gives a ``std::expected``; ``tcsxtce::Error``
   wraps the ``xtce_dyn_result`` and describes itself, into a buffer
-  without allocating or as a string. ``cpp/tests/dyn_test.cpp``
+  without allocating or as a string; for a lookup or a read, the string
+  is the whole message the call gave. A lookup gives the C call room on
+  the stack for its message, so that success allocates nothing, and asks
+  again only for a message longer than that. ``cpp/tests/dyn_test.cpp``
   supplies the demo's algorithms as lambdas, one keeping a count
   through its context, and packs and unpacks every vector through
   it.
