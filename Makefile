@@ -781,7 +781,7 @@ STRIP   ?= 1
 # TCS_HELPERS names another, used where it is rather than installed.
 # Installing and packaging check it first: see the tcs-helpers target.
 TCS_HELPERS ?= $(abspath $(CURDIR)/../tcs-helpers)
-TCS_HELPERS_REQUIRED := 0.13.0
+TCS_HELPERS_REQUIRED := 0.14.0
 BINDIR  := $(DESTDIR)$(PREFIX)/bin
 SBINDIR := $(DESTDIR)$(PREFIX)/sbin
 INCDIR  := $(DESTDIR)$(PREFIX)/include
@@ -941,6 +941,9 @@ install-files: $(addprefix install-,$(PACKAGES))
 # modules and all, and tcsccsds from a copy of its sources, the licence
 # files given as the repository's, which the links beside its
 # pyproject.toml name, since a link would not survive the copy.
+# THIRD-PARTY-NOTICES lists the crates compiled into the libraries, from
+# rust/, and into the extension modules, from the two Python bridges'
+# workspaces.
 .PHONY: install-tcsxtce
 install-tcsxtce: $(PY_GEN) $(RT_LIBS) $(INSTALLED_WHEEL) tcs-helpers
 	@[ "$(VERSION)" = "$(PARSE_CRATE_VERSION)" ] || { \
@@ -980,6 +983,9 @@ install-tcsxtce: $(PY_GEN) $(RT_LIBS) $(INSTALLED_WHEEL) tcs-helpers
 		LICENSE-APACHE LICENSE-MIT ccsds/python/tcsccsds)
 	install -D -m 644 -t $(RT_DOCDIR) README.md LICENSE-APACHE \
 		LICENSE-MIT
+	$(THIRD_PARTY_NOTICES) rust $(RT_DOCDIR)/THIRD-PARTY-NOTICES \
+		tcsxtce tcsxtce-c tcsxtce-parse-c \
+		--also rust/tcsxtce-python --also rust/tcsxtce-parse-python
 	if [ "$(HOOKS)" = 1 ]; then \
 	    install -D -m 644 packaging/hooks/tcsxtce.conf $(RT_LDCONF); \
 	    install -D -m 644 packaging/hooks/tcsxtce.sh $(RT_PROFILE); \
@@ -994,9 +1000,10 @@ install-tcsxtce: $(PY_GEN) $(RT_LIBS) $(INSTALLED_WHEEL) tcs-helpers
 # rst2html; `make html` before a commit keeps it current. An example that
 # starts with "#!" is a script to run, so it is installed executable and
 # the rest are not. THIRD-PARTY-NOTICES, which tcs-helpers'
-# third-party-notices.py writes, lists the crates compiled into tcs-xtcee,
-# the one Rust program installed, with the licence notices each requires
-# to go with every copy.
+# third-party-notices.py writes, lists the crates compiled into the three
+# programs, tcs-xtcee from editor/ and tcs-xtce and xtce-digest from
+# rust/'s tcs-xtce, with the licence notices each requires to go with
+# every copy.
 .PHONY: install-tcs-xtce
 install-tcs-xtce: $(INSTALLED_EDITOR) $(INSTALLED_COMMANDS) tcs-helpers
 	@[ "$(VERSION)" = "$(RUST_VERSION)" ] || { \
@@ -1018,7 +1025,8 @@ install-tcs-xtce: $(INSTALLED_EDITOR) $(INSTALLED_COMMANDS) tcs-helpers
 	fi
 	install -D -m 644 -t $(DOCDIR) $(DOCS)
 	install -D -m 644 -t $(DOCDIR)/shots $(SHOTS)
-	$(THIRD_PARTY_NOTICES) editor $(DOCDIR)/THIRD-PARTY-NOTICES tcs-xtce
+	$(THIRD_PARTY_NOTICES) editor $(DOCDIR)/THIRD-PARTY-NOTICES tcs-xtce \
+		--also rust tcs-xtce
 	files=$$(git ls-files examples) && [ -n "$$files" ] || { \
 	    echo "install takes the examples from git, so run it in a" \
 	        "clone of the repository" >&2; \
