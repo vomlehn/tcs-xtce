@@ -1294,6 +1294,24 @@ impl AlarmDef {
             || self.min_violations > 1
             || self.min_conformance > 1
     }
+
+    /// Tells whether an enumeration's labels give a level.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has labels or a default level other than 0.
+    pub fn labelled(&self) -> bool {
+        !self.labels.is_empty() || self.default != 0
+    }
+
+    /// Tells whether a string's patterns give a level.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has patterns or a default level other than 0.
+    pub fn patterned(&self) -> bool {
+        !self.patterns.is_empty() || self.default != 0
+    }
 }
 
 value_record!(

@@ -11,22 +11,23 @@ use num_traits::ToPrimitive;
 use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, Alarm, AlarmContext, AlarmCriteria,
-    AlarmDef, Band, Check, Count, Criterion, Custom, CustomAlarm, Dfa, DynSize,
-    Encoding, Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node,
-    Num, Order, PathStep, Records, Require, Spec, Stream, Term, VType,
-    NARROW_MAX_BYTES,
+    stream_functions, walk, AggregateEnc, Alarm, AlarmCriteria, AlarmDef, Band,
+    Check, Count, Criterion, Custom, CustomAlarm, Dfa, DynSize, Encoding, Fill,
+    Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order,
+    PathStep, Records, Require, Spec, Stream, Term, VType, NARROW_MAX_BYTES,
 };
 
 use super::common::{
-    binary_cap, check_unused, checks_hooks, checksum_mask, doc_header, empty,
-    fast_order, field_range, flt, header_lines, hex_items, hook_doc, ident,
-    inputs, int_bytes, int_enc, int_encoding, invertible, items_hooks, lit_f64,
-    lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_op,
-    math_value, notes, num_lit, num_str, patched_at, py_opt, region, rounding,
-    seek_call, size_args, str_cap, stream_doc, stream_fn, string_spec,
-    terms_hooks, tf, wire_region, written, Doc, Lang, Place, RawEnc, Ref,
-    RegionSyntax, MONITOR_PARAMS,
+    alarm_branches, alarms_summary, algorithms_summary, binary_cap,
+    check_unused, checks_hooks, checksum_mask, doc_header, empty, fast_order,
+    field_alarm_returns, field_alarm_summaries, field_range, flt, header_lines,
+    hex_items, hook_doc, ident, inputs, int_bytes, int_enc, int_encoding,
+    invertible, items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes,
+    mark, mask_hex, math_op, math_value, monitor_state, monitor_summary, notes,
+    num_lit, num_str, patched_at, py_opt, region, rounding, seek_call,
+    size_args, str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
+    wire_region, written, Branch, Doc, Lang, Place, RawEnc, Ref, RegionSyntax,
+    MONITOR_PARAMS,
 };
 use super::expr::{Exprs, ValueExprs};
 
@@ -3739,11 +3740,6 @@ impl<'m> RustEmitter<'m> {
             .map(|(name, lc)| (*lc, name.clone()))
             .collect();
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
-        let monitored: HashMap<&str, &str> =
-            cx.m.monitored
-                .iter()
-                .map(|(k, ident, _)| (k.as_str(), ident.as_str()))
-                .collect();
         let count = n.alarms.len();
         let returns =
             "The alarm level of each field with an alarm, `None` when \
@@ -3755,13 +3751,7 @@ impl<'m> RustEmitter<'m> {
         self.doc(
             1,
             Doc {
-                summary: &format!(
-                    "Evaluates the alarms of this `{}` packet's fields.  \
-                     Alarms \
-                     that depend on earlier samples count only this one (see \
-                     `monitor`).",
-                    n.key
-                ),
+                summary: &alarms_summary(Lang::Rust, &n.key),
                 returns: Some(returns),
                 ..Doc::default()
             },
@@ -3783,12 +3773,7 @@ impl<'m> RustEmitter<'m> {
         self.doc(
             1,
             Doc {
-                summary: &format!(
-                    "Evaluates the alarms of this `{}` packet's fields like \
-                     `alarms()`, counting the earlier samples for change \
-                     ranges, minViolations and minConformance.",
-                    n.key
-                ),
+                summary: &monitor_summary(Lang::Rust, &n.key),
                 params: &MONITOR_PARAMS,
                 returns: Some(returns),
                 ..Doc::default()
@@ -3815,27 +3800,19 @@ impl<'m> RustEmitter<'m> {
         self.algorithms(n, &place);
         for (name, lc, a) in &n.alarms {
             let l = cx.local(lc);
-            let mut level = if l.vt().kind == "array" {
-                format!(
-                    "The level of `{name}`'s alarm, the worst of its elements'"
-                )
-            } else {
-                format!("The level of `{name}`'s alarm")
-            };
-            level += if l.optional {
-                ", or `None` when the field is absent."
-            } else {
-                "."
-            };
+            let level = field_alarm_returns(
+                Lang::Rust,
+                name,
+                l.vt().kind == "array",
+                l.optional,
+            );
+            let (alone, counting) =
+                field_alarm_summaries(Lang::Rust, name, &l.key);
             self.blank();
             self.doc(
                 1,
                 Doc {
-                    summary: &format!(
-                        "Evaluates the alarm of field `{name}` (`{}`) on this \
-                         sample alone.",
-                        l.key
-                    ),
+                    summary: &alone,
                     returns: Some(&level),
                     ..Doc::default()
                 },
@@ -3850,13 +3827,7 @@ impl<'m> RustEmitter<'m> {
                 self.doc(
                     1,
                     Doc {
-                        summary: &format!(
-                            "Evaluates the alarm of field `{name}` (`{}`), \
-                             counting the earlier samples whose state `m` \
-                             keeps \
-                             and recording this one there.",
-                            l.key
-                        ),
+                        summary: &counting,
                         params: &MONITOR_PARAMS,
                         returns: Some(&level),
                         ..Doc::default()
@@ -3870,10 +3841,7 @@ impl<'m> RustEmitter<'m> {
                     ),
                     1,
                 );
-                let state = monitored
-                    .get(a.key.as_str())
-                    .copied()
-                    .expect("a monitored parameter");
+                let state = monitor_state(cx.m, a);
                 self.alarm_body(lc, a, &place, Some(state));
             }
         }
@@ -3898,11 +3866,7 @@ impl<'m> RustEmitter<'m> {
         self.doc(
             1,
             Doc {
-                summary: &format!(
-                    "Evaluates the MathAlgorithms that a `{}` packet triggers, \
-                     from this one's values.",
-                    n.key
-                ),
+                summary: &algorithms_summary(Lang::Rust, &n.key),
                 returns: Some(
                     "The output of each, `None` when an input is absent or a \
                      custom algorithm's function isn't set or fails.",
@@ -4026,24 +3990,26 @@ impl<'m> RustEmitter<'m> {
         }
         self.line("let mut lv = 0u8;", d);
         let live = state.is_some();
-        for (k, (ctx, ad)) in a.contexts.iter().enumerate() {
-            let AlarmContext::Bound(terms) = ctx else {
-                panic!("an alarm bound to the packet")
+        for (b, ad) in alarm_branches(a) {
+            let test = |terms: &[Term]| {
+                let t: Vec<String> =
+                    terms.iter().map(|c| self.cx.term(c, place)).collect();
+                conjunction(&t)
             };
-            let t: Vec<String> =
-                terms.iter().map(|c| self.cx.term(c, place)).collect();
-            let kw = if k == 0 { "if" } else { "} else if" };
-            self.line(&format!("{kw} {} {{", conjunction(&t)), d);
+            let kw = match b {
+                Branch::If(t) => format!("if {} {{", test(t)),
+                Branch::ElseIf(t) => format!("}} else if {} {{", test(t)),
+                Branch::Else => "} else {".into(),
+                Branch::Always => {
+                    self.alarm_def(ad, et, place, d, live);
+                    continue;
+                }
+            };
+            self.line(&kw, d);
             self.alarm_def(ad, et, place, d + 1, live);
         }
         if !a.contexts.is_empty() {
-            if let Some(def) = &a.default {
-                self.line("} else {", d);
-                self.alarm_def(def, et, place, d + 1, live);
-            }
             self.line("}", d);
-        } else if let Some(def) = &a.default {
-            self.alarm_def(def, et, place, d, live);
         }
         if vt.kind == "array" {
             self.line("worst = worst.max(lv);", d);
@@ -4111,7 +4077,7 @@ impl<'m> RustEmitter<'m> {
         for b in &ad.bands {
             self.band(b, "x", Some(vt), depth);
         }
-        if kind == "enum" && (!ad.labels.is_empty() || ad.default != 0) {
+        if kind == "enum" && ad.labelled() {
             let lit = |v: i64| {
                 if vt.wide() {
                     wide_literal(vt, &BigInt::from(v))
@@ -4135,7 +4101,7 @@ impl<'m> RustEmitter<'m> {
                 depth,
             );
         }
-        if kind == "string" && (!ad.patterns.is_empty() || ad.default != 0) {
+        if kind == "string" && ad.patterned() {
             let pats: Vec<String> = ad
                 .patterns
                 .iter()

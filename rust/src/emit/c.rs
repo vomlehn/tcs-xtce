@@ -19,23 +19,23 @@ use tcsxtce_parse::compile::layout::tree;
 use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, Alarm, AlarmContext, AlarmCriteria,
-    AlarmDef, ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal, Count,
-    Criterion, Custom, CustomAlarm, Dfa, DynSize, Encoding, Fill, Hook, Index,
-    Input, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
-    Records, Require, Seek, Span, Spec, Stream, TailSeek, Term, VType,
-    NARROW_MAX_BYTES,
+    stream_functions, walk, AggregateEnc, Alarm, AlarmCriteria, AlarmDef,
+    ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal, Count, Criterion,
+    Custom, CustomAlarm, Dfa, DynSize, Encoding, Fill, Hook, Index, Input,
+    Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep, Records,
+    Require, Seek, Span, Spec, Stream, TailSeek, Term, VType, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
 use super::common::{
-    binary_cap, check_unused, checks_hooks, checksum_mask, doc_header, empty,
-    fast_order, field_range, flt, header_lines, hex_items, hook_doc, ident,
-    inputs, int_bytes, int_enc, int_encoding, invertible, items_hooks,
-    leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
-    mask_hex, math_value, notes, num_lit, patched_at, py_opt, region, rounding,
-    seek_call, size_args, str_cap, stream_doc, stream_fn, string_spec,
-    terms_hooks, tf, written, Doc, Lang, RawEnc, Ref, RegionSyntax,
+    alarm_branches, binary_cap, check_unused, checks_hooks, checksum_mask,
+    doc_header, empty, fast_order, field_range, flt, header_lines, hex_items,
+    hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, invertible,
+    items_hooks, leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth,
+    lsb_bytes, mark, mask_hex, math_value, monitor_state, notes, num_lit,
+    patched_at, py_opt, region, rounding, seek_call, size_args, str_cap,
+    stream_doc, stream_fn, string_spec, terms_hooks, tf, written, Branch, Doc,
+    Lang, RawEnc, Ref, RegionSyntax,
 };
 use super::expr::Exprs;
 use super::Error;
@@ -5235,11 +5235,6 @@ impl<'m> CEmitter<'m> {
         let recs = cx.recs;
         let names = field_accs(cx, n);
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
-        let monitored: HashMap<&str, &str> =
-            cx.m.monitored
-                .iter()
-                .map(|(k, ident, _)| (k.as_str(), ident.as_str()))
-                .collect();
         self.blank();
         self.line(
             &format!(
@@ -5324,15 +5319,8 @@ impl<'m> CEmitter<'m> {
             self.line("(void)p;", 1);
             self.line("(void)out;", 1);
             for (i, (name, lc, a)) in n.alarms.iter().enumerate() {
-                let state = if live && a.stateful() {
-                    Some(
-                        *monitored
-                            .get(a.key.as_str())
-                            .expect("a monitored parameter"),
-                    )
-                } else {
-                    None
-                };
+                let state =
+                    (live && a.stateful()).then(|| monitor_state(cx.m, a));
                 self.alarm_body(i, name, lc, a, &place, state);
             }
             self.line(&format!("return {};", n.alarms.len()), 1);
@@ -5394,23 +5382,23 @@ impl<'m> CEmitter<'m> {
         self.line("int lv = 0;", d);
         self.line("(void)x;", d);
         let live = state.map(|s| (s, a.history()));
-        for (k, (ctx, ad)) in a.contexts.iter().enumerate() {
-            let AlarmContext::Bound(terms) = ctx else {
-                panic!("an alarm bound to the packet")
+        for (b, ad) in alarm_branches(a) {
+            let kw = match b {
+                Branch::If(t) => format!("if ({}) {{", cx.terms(t, place)),
+                Branch::ElseIf(t) => {
+                    format!("}} else if ({}) {{", cx.terms(t, place))
+                }
+                Branch::Else => "} else {".into(),
+                Branch::Always => {
+                    self.alarm_def(ad, elem, place, d, live);
+                    continue;
+                }
             };
-            let cond = cx.terms(terms, place);
-            let kw = if k == 0 { "if" } else { "} else if" };
-            self.line(&format!("{kw} ({cond}) {{"), d);
+            self.line(&kw, d);
             self.alarm_def(ad, elem, place, d + 1, live);
         }
         if !a.contexts.is_empty() {
-            if let Some(def) = &a.default {
-                self.line("} else {", d);
-                self.alarm_def(def, elem, place, d + 1, live);
-            }
             self.line("}", d);
-        } else if let Some(def) = &a.default {
-            self.alarm_def(def, elem, place, d, live);
         }
         if vt.kind == "array" {
             self.line("if (lv > worst) worst = lv;", d);
@@ -5520,7 +5508,7 @@ impl<'m> CEmitter<'m> {
         for b in &ad.bands {
             self.band(b, "x", vt, depth, false);
         }
-        let labelled = !ad.labels.is_empty() || ad.default != 0;
+        let labelled = ad.labelled();
         if kind == "enum" && vt.wide() && labelled {
             // The first range holding the value gives its level.
             let n = vt.width() / 8;
@@ -5573,7 +5561,7 @@ impl<'m> CEmitter<'m> {
             self.line("if (l > lv) lv = l;", depth + 1);
             self.line("}", depth);
         }
-        if kind == "string" && (!ad.patterns.is_empty() || ad.default != 0) {
+        if kind == "string" && ad.patterned() {
             self.line("{", depth);
             if !ad.patterns.is_empty() {
                 self.line(

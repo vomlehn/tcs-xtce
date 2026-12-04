@@ -11,19 +11,21 @@ use num_traits::ToPrimitive;
 use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, Alarm, AlarmContext, AlarmCriteria,
-    AlarmDef, Band, Check, Count, Criterion, Custom, CustomAlarm, Dfa, DynSize,
-    Encoding, Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node,
-    Num, Order, PathStep, Records, Require, Spec, Stream, Term, VType,
+    stream_functions, walk, AggregateEnc, Alarm, AlarmCriteria, AlarmDef, Band,
+    Check, Count, Criterion, Custom, CustomAlarm, Dfa, DynSize, Encoding, Fill,
+    Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order,
+    PathStep, Records, Require, Spec, Stream, Term, VType,
 };
 use tcsxtce_parse::pyfmt;
 
 use super::common::{
-    check_unused, checks_hooks, checksum_mask, doc_header, fast_order,
-    field_range, flt, header_lines, hook_doc, ident, inputs, invertible,
-    items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
-    notes, num_str, patched_at, py_opt, region, rounding, seek_call, size_args,
-    stream_doc, stream_fn, string_spec, terms_hooks, written, Doc, Lang, Place,
+    alarm_branches, alarms_summary, algorithms_summary, check_unused,
+    checks_hooks, checksum_mask, doc_header, fast_order, field_alarm_returns,
+    field_alarm_summaries, field_range, flt, header_lines, hook_doc, ident,
+    inputs, invertible, items_hooks, le, lit_f64, lit_repr, lit_truth,
+    lsb_bytes, mark, mask_hex, monitor_state, monitor_summary, notes, num_str,
+    patched_at, py_opt, region, rounding, seek_call, size_args, stream_doc,
+    stream_fn, string_spec, terms_hooks, written, Branch, Doc, Lang, Place,
     RawEnc, Ref, RegionSyntax, MONITOR_PARAMS,
 };
 use super::expr::{Exprs, ValueExprs};
@@ -2829,23 +2831,13 @@ impl<'m> PythonEmitter<'m> {
     /// * `place` - Gives the expression for a Local.
     fn alarms(&mut self, n: &'m Node, place: Place<'_>) {
         let cx = self.cx;
-        let monitored: HashMap<&str, &str> =
-            cx.m.monitored
-                .iter()
-                .map(|(k, ident, _)| (k.as_str(), ident.as_str()))
-                .collect();
         let returns = "(field, alarm level) for each field with an alarm; the \
                        level is None when the field is absent.";
         self.line("def alarms(self) -> list:", 1);
         self.doc(
             2,
             Doc {
-                summary: &format!(
-                    "Evaluates the alarms of this ``{}`` packet's fields.  \
-                     Alarms that depend on earlier samples count only this \
-                     one (see ``monitor``).",
-                    n.key
-                ),
+                summary: &alarms_summary(Lang::Python, &n.key),
                 returns: Some(returns),
                 ..Doc::default()
             },
@@ -2863,12 +2855,7 @@ impl<'m> PythonEmitter<'m> {
         self.doc(
             2,
             Doc {
-                summary: &format!(
-                    "Evaluates the alarms of this ``{}`` packet's fields like \
-                     ``alarms()``, counting the earlier samples for change \
-                     ranges, minViolations and minConformance.",
-                    n.key
-                ),
+                summary: &monitor_summary(Lang::Python, &n.key),
                 params: &MONITOR_PARAMS,
                 returns: Some(returns),
                 ..Doc::default()
@@ -2887,19 +2874,14 @@ impl<'m> PythonEmitter<'m> {
         self.blank();
         for (name, lc, a) in &n.alarms {
             let l = cx.local(lc);
-            let mut level = if l.vt().kind == "array" {
-                format!(
-                    "The level of ``{name}``'s alarm, the worst of its \
-                     elements'"
-                )
-            } else {
-                format!("The level of ``{name}``'s alarm")
-            };
-            level += if l.optional {
-                ", or None when the field is absent."
-            } else {
-                "."
-            };
+            let level = field_alarm_returns(
+                Lang::Python,
+                name,
+                l.vt().kind == "array",
+                l.optional,
+            );
+            let (alone, counting) =
+                field_alarm_summaries(Lang::Python, name, &l.key);
             self.line(
                 &format!("def _alarm_{name}(self) -> Optional[pk.AlarmLevel]:"),
                 1,
@@ -2907,11 +2889,7 @@ impl<'m> PythonEmitter<'m> {
             self.doc(
                 2,
                 Doc {
-                    summary: &format!(
-                        "Evaluates the alarm of field ``{name}`` (``{}``) on \
-                         this sample alone.",
-                        l.key
-                    ),
+                    summary: &alone,
                     returns: Some(&level),
                     ..Doc::default()
                 },
@@ -2928,21 +2906,13 @@ impl<'m> PythonEmitter<'m> {
                 self.doc(
                     2,
                     Doc {
-                        summary: &format!(
-                            "Evaluates the alarm of field ``{name}`` \
-                             (``{}``), counting the earlier samples whose \
-                             state ``m`` keeps and recording this one there.",
-                            l.key
-                        ),
+                        summary: &counting,
                         params: &MONITOR_PARAMS,
                         returns: Some(&level),
                         ..Doc::default()
                     },
                 );
-                let state = monitored
-                    .get(a.key.as_str())
-                    .copied()
-                    .expect("a monitored parameter");
+                let state = monitor_state(cx.m, a);
                 self.alarm_body(lc, a, place, Some(state));
             }
         }
@@ -2962,11 +2932,7 @@ impl<'m> PythonEmitter<'m> {
         self.doc(
             2,
             Doc {
-                summary: &format!(
-                    "Evaluates the MathAlgorithms that a ``{}`` packet \
-                     triggers, from this one's values.",
-                    n.key
-                ),
+                summary: &algorithms_summary(Lang::Python, &n.key),
                 returns: Some(
                     "(output, value) for each; the value is None when an \
                      input is absent or a custom algorithm's function isn't \
@@ -3044,23 +3010,23 @@ impl<'m> PythonEmitter<'m> {
         self.line("lv = 0", d);
         let kind = vt.elem().kind.as_str();
         let live = state.is_some();
-        for (k, (ctx, ad)) in a.contexts.iter().enumerate() {
-            let AlarmContext::Bound(terms) = ctx else {
-                panic!("an alarm bound to the packet")
+        for (b, ad) in alarm_branches(a) {
+            let test = |terms: &[Term]| {
+                let t: Vec<String> =
+                    terms.iter().map(|c| self.cx.term(c, place)).collect();
+                and(&t)
             };
-            let t: Vec<String> =
-                terms.iter().map(|c| self.cx.term(c, place)).collect();
-            let kw = if k == 0 { "if" } else { "elif" };
-            self.line(&format!("{kw} {}:", and(&t)), d);
+            let kw = match b {
+                Branch::If(t) => format!("if {}:", test(t)),
+                Branch::ElseIf(t) => format!("elif {}:", test(t)),
+                Branch::Else => "else:".into(),
+                Branch::Always => {
+                    self.alarm_def(ad, kind, place, d, live);
+                    continue;
+                }
+            };
+            self.line(&kw, d);
             self.alarm_def(ad, kind, place, d + 1, live);
-        }
-        if !a.contexts.is_empty() {
-            if let Some(def) = &a.default {
-                self.line("else:", d);
-                self.alarm_def(def, kind, place, d + 1, live);
-            }
-        } else if let Some(def) = &a.default {
-            self.alarm_def(def, kind, place, d, live);
         }
         if vt.kind == "array" {
             self.line("worst = max(worst, lv)", d);
@@ -3147,7 +3113,7 @@ impl<'m> PythonEmitter<'m> {
         for b in &ad.bands {
             self.band(b, "x", depth);
         }
-        if kind == "enum" && (!ad.labels.is_empty() || ad.default != 0) {
+        if kind == "enum" && ad.labelled() {
             let labels: String = ad
                 .labels
                 .iter()
@@ -3162,7 +3128,7 @@ impl<'m> PythonEmitter<'m> {
                 depth,
             );
         }
-        if kind == "string" && (!ad.patterns.is_empty() || ad.default != 0) {
+        if kind == "string" && ad.patterned() {
             let mut pats = String::new();
             for (dfa, lv) in &ad.patterns {
                 pats += &format!("({}, {lv}), ", self.dfa(dfa));

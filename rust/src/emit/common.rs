@@ -11,8 +11,9 @@ use num_bigint::BigInt;
 use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
-    CalCase, Calibrator, Check, DynSize, Encoding, Expr, FloatEnc, IntEnc,
-    Item, Lit, Local, Mission, Node, Num, Order, Records, Seek, Stream, VType,
+    Alarm, AlarmContext, AlarmDef, CalCase, Calibrator, Check, DynSize,
+    Encoding, Expr, FloatEnc, IntEnc, Item, Lit, Local, Mission, Node, Num,
+    Order, Records, Seek, Stream, Term, VType,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::pyfmt;
@@ -1638,4 +1639,220 @@ pub fn seek_call(s: &Seek, here: &str) -> (&'static str, Option<String>) {
 /// Whether it is.
 pub fn patched_at(c: &Check, early: bool) -> bool {
     c.late.is_none() && c.stop.is_some() == early
+}
+
+/// Where one of an alarm's definitions applies, in the order the
+/// generated code tests them.
+#[derive(Debug, Clone, Copy)]
+pub enum Branch<'a> {
+    /// The first context, whose criteria are given.
+    If(&'a [Term]),
+    /// A later context, whose criteria are given.
+    ElseIf(&'a [Term]),
+    /// The default, when no context holds.
+    Else,
+    /// The default, when there are no contexts.
+    Always,
+}
+
+/// Lists an alarm's definitions with where each applies.
+///
+/// # Arguments
+///
+/// * `a` - The alarm, bound to a packet's values.
+///
+/// # Returns
+///
+/// Each definition and its branch, contexts first; the chain of contexts
+/// needs closing when it isn't empty.
+///
+/// # Panics
+///
+/// For an alarm not bound to a packet.
+pub fn alarm_branches(a: &Alarm) -> Vec<(Branch<'_>, &AlarmDef)> {
+    let mut out: Vec<(Branch<'_>, &AlarmDef)> = a
+        .contexts
+        .iter()
+        .enumerate()
+        .map(|(k, (ctx, ad))| {
+            let AlarmContext::Bound(terms) = ctx else {
+                panic!("an alarm bound to the packet")
+            };
+            let b = if k == 0 {
+                Branch::If(terms)
+            } else {
+                Branch::ElseIf(terms)
+            };
+            (b, ad)
+        })
+        .collect();
+    if let Some(def) = &a.default {
+        let b = if a.contexts.is_empty() {
+            Branch::Always
+        } else {
+            Branch::Else
+        };
+        out.push((b, def));
+    }
+    out
+}
+
+/// Names the AlarmMonitor member that keeps a parameter's earlier samples.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `a` - The parameter's alarm, which must be stateful.
+///
+/// # Returns
+///
+/// The member's name.
+///
+/// # Panics
+///
+/// For a parameter the mission doesn't monitor.
+pub fn monitor_state<'m>(m: &'m Mission, a: &Alarm) -> &'m str {
+    m.monitored
+        .iter()
+        .find(|(k, _, _)| *k == a.key)
+        .map(|(_, ident, _)| ident.as_str())
+        .expect("a monitored parameter")
+}
+
+/// Quotes code in a language's doc comments.
+///
+/// # Arguments
+///
+/// * `lang` - Rust (Markdown) or Python (reStructuredText).
+/// * `code` - The code.
+///
+/// # Returns
+///
+/// The quoted code.
+fn doc_code(lang: Lang, code: &str) -> String {
+    match lang {
+        Lang::Python => format!("``{code}``"),
+        _ => format!("`{code}`"),
+    }
+}
+
+/// Gives the summary of a packet's `alarms` method.
+///
+/// # Arguments
+///
+/// * `lang` - The language.
+/// * `key`  - The packet's qualified name.
+///
+/// # Returns
+///
+/// The summary.
+pub fn alarms_summary(lang: Lang, key: &str) -> String {
+    format!(
+        "Evaluates the alarms of this {} packet's fields.  Alarms that \
+         depend on earlier samples count only this one (see {}).",
+        doc_code(lang, key),
+        doc_code(lang, "monitor")
+    )
+}
+
+/// Gives the summary of a packet's `monitor` method.
+///
+/// # Arguments
+///
+/// * `lang` - The language.
+/// * `key`  - The packet's qualified name.
+///
+/// # Returns
+///
+/// The summary.
+pub fn monitor_summary(lang: Lang, key: &str) -> String {
+    format!(
+        "Evaluates the alarms of this {} packet's fields like {}, counting \
+         the earlier samples for change ranges, minViolations and \
+         minConformance.",
+        doc_code(lang, key),
+        doc_code(lang, "alarms()")
+    )
+}
+
+/// Gives the summary of a packet's `algorithms` method.
+///
+/// # Arguments
+///
+/// * `lang` - The language.
+/// * `key`  - The packet's qualified name.
+///
+/// # Returns
+///
+/// The summary.
+pub fn algorithms_summary(lang: Lang, key: &str) -> String {
+    format!(
+        "Evaluates the MathAlgorithms that a {} packet triggers, from this \
+         one's values.",
+        doc_code(lang, key)
+    )
+}
+
+/// Gives the summaries of the methods evaluating one field's alarm: on
+/// its sample alone, and counting earlier samples.
+///
+/// # Arguments
+///
+/// * `lang` - The language.
+/// * `name` - The field's name.
+/// * `key`  - The field's qualified name.
+///
+/// # Returns
+///
+/// The two summaries.
+pub fn field_alarm_summaries(
+    lang: Lang,
+    name: &str,
+    key: &str,
+) -> (String, String) {
+    let (name, key) = (doc_code(lang, name), doc_code(lang, key));
+    (
+        format!(
+            "Evaluates the alarm of field {name} ({key}) on this sample \
+             alone."
+        ),
+        format!(
+            "Evaluates the alarm of field {name} ({key}), counting the \
+             earlier samples whose state {} keeps and recording this one \
+             there.",
+            doc_code(lang, "m")
+        ),
+    )
+}
+
+/// Gives what the methods evaluating one field's alarm return.
+///
+/// # Arguments
+///
+/// * `lang`     - The language.
+/// * `name`     - The field's name.
+/// * `array`    - Whether the field is an array.
+/// * `optional` - Whether the field may be absent.
+///
+/// # Returns
+///
+/// The description.
+pub fn field_alarm_returns(
+    lang: Lang,
+    name: &str,
+    array: bool,
+    optional: bool,
+) -> String {
+    let mut level = format!("The level of {}'s alarm", doc_code(lang, name));
+    if array {
+        level += ", the worst of its elements'";
+    }
+    if optional {
+        let none = match lang {
+            Lang::Python => "None".to_string(),
+            _ => doc_code(lang, "None"),
+        };
+        level += &format!(", or {none} when the field is absent");
+    }
+    level + "."
 }
