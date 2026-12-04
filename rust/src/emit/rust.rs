@@ -12,10 +12,10 @@ use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, walk, AggregateEnc, Alarm, AlarmContext, AlarmCriteria,
-    AlarmDef, ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal, Count,
-    CustomAlarm, Dfa, DynSize, Encoding, Expr, Fill, Hook, Input, IntEnc, Item,
-    Kind, Lit, Local, Mission, Node, Num, Order, PathStep, Records, Require,
-    Seek, Span, Spec, Spline, Stream, TailSeek, Term, VType, NARROW_MAX_BYTES,
+    AlarmDef, Band, Check, Count, Criterion, Custom, CustomAlarm, Dfa, DynSize,
+    Encoding, Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node,
+    Num, Order, PathStep, Records, Require, Spec, Stream, Term, VType,
+    NARROW_MAX_BYTES,
 };
 
 use super::common::{
@@ -27,6 +27,7 @@ use super::common::{
     stream_doc, stream_fn, string_spec, terms_hooks, tf, wire_region, written,
     Doc, Lang, Place, RawEnc, Ref, RegionSyntax, MONITOR_PARAMS,
 };
+use super::expr::{Exprs, ValueExprs};
 
 /// Quotes text as a Rust string literal.
 ///
@@ -309,24 +310,6 @@ fn has_initial(fields: &[InitField<'_>]) -> bool {
             && !opt
             && !matches!(vt.kind.as_str(), "array" | "aggregate")
     })
-}
-
-/// Writes a spline's points as a Rust slice.
-///
-/// # Arguments
-///
-/// * `cal` - The spline.
-///
-/// # Returns
-///
-/// The slice of (raw, calibrated) pairs.
-fn points(cal: &Spline) -> String {
-    let p: Vec<String> = cal
-        .points
-        .iter()
-        .map(|(a, b)| format!("({}, {})", flt(*a), flt(*b)))
-        .collect();
-    format!("&[{}]", p.join(", "))
 }
 
 /// Joins conditions with `&&`.
@@ -926,192 +909,6 @@ impl<'m> Cx<'m> {
         format!("v{}", self.local(lc).id)
     }
 
-    /// Writes the expression of a MathOperationCalibrator or MathAlgorithm
-    /// tree.
-    ///
-    /// # Arguments
-    ///
-    /// * `e`     - The tree.
-    /// * `x`     - The expression for the value being calibrated, which
-    ///             `Raw` stands for.
-    /// * `place` - Gives the expression for a Local whose value the tree uses.
-    ///
-    /// # Returns
-    ///
-    /// An f64 expression; it can't fail, so it needs no field name for
-    /// errors, which the Python's takes.
-    fn math_expr(&self, e: &Expr, x: &str, place: Place<'_>) -> String {
-        match e {
-            Expr::Const(c) => format!("({})", flt(*c)),
-            Expr::Raw => x.into(),
-            Expr::Value(r) => {
-                let r = r.get(self.recs);
-                let lc = r.local.expect("a bound value");
-                math_value(
-                    r.vtype.as_ref().expect("a bound value's type"),
-                    &reach(
-                        &place(&lc),
-                        &r.member,
-                        &rstr(&self.local(&lc).name),
-                    ),
-                    Lang::Rust,
-                )
-            }
-            Expr::Op(op, a) => {
-                let args: Vec<String> =
-                    a.iter().map(|a| self.math_expr(a, x, place)).collect();
-                if matches!(op.as_str(), "+" | "-" | "*") {
-                    return format!("({} {op} {})", args[0], args[1]);
-                }
-                let b = args.get(1).map_or("0.0", String::as_str);
-                format!(
-                    "pk::math(pk::MathOperator::{}, {}, {b})",
-                    math_op(op),
-                    args[0]
-                )
-            }
-        }
-    }
-
-    /// Writes the expression calibrating a raw value.
-    ///
-    /// # Arguments
-    ///
-    /// * `cal`   - The calibrator, or `None` for none.
-    /// * `x`     - The f64 expression for the raw value.
-    /// * `f`     - The field's name, as a Rust string literal, for errors.
-    /// * `place` - Gives the expression for a Local that the calibrator uses.
-    ///
-    /// # Returns
-    ///
-    /// The f64 expression for the engineering value; a spline's fails with
-    /// Calibration when the value is outside it.
-    fn apply_cal(
-        &self,
-        cal: Option<&Calibrator>,
-        x: &str,
-        f: &str,
-        place: Place<'_>,
-    ) -> String {
-        match cal {
-            None => x.into(),
-            Some(Calibrator::Poly(p)) => {
-                let terms: Vec<String> = p
-                    .terms
-                    .iter()
-                    .map(|(c, e)| format!("({}, {e})", flt(*c)))
-                    .collect();
-                format!("pk::polynomial({x}, &[{}])", terms.join(", "))
-            }
-            Some(Calibrator::Spline(s)) => {
-                let ext = tf(s.extrapolate);
-                if !s.orders.is_empty() {
-                    let orders: Vec<String> =
-                        s.orders.iter().map(i64::to_string).collect();
-                    return format!(
-                        "pk::spline_orders({x}, {}, &[{}], {ext}, {f})?",
-                        points(s),
-                        orders.join(", ")
-                    );
-                }
-                format!(
-                    "pk::spline({x}, {}, {}, {ext}, {f})?",
-                    points(s),
-                    s.order
-                )
-            }
-            Some(Calibrator::Math(m)) => format!(
-                "{{ let x: f64 = {x}; {} }}",
-                self.math_expr(&m.expr, "x", place)
-            ),
-            Some(Calibrator::Context(c)) => format!(
-                "{{ let x: f64 = {x}; {} }}",
-                self.choose(c, &|c| self.apply_cal(c, "x", f, place), place)
-            ),
-        }
-    }
-
-    /// Writes the expression inverting a calibrator.
-    ///
-    /// # Arguments
-    ///
-    /// * `cal`   - The calibrator, or `None` for none.
-    /// * `y`     - The f64 expression for the engineering value.
-    /// * `f`     - The field's name, as a Rust string literal, for errors.
-    /// * `place` - Gives the expression for a Local that the calibrator uses.
-    ///
-    /// # Returns
-    ///
-    /// The f64 expression for the raw value, or for a calibrator that can't
-    /// be inverted a statement returning NotInvertible.
-    fn invert_cal(
-        &self,
-        cal: Option<&Calibrator>,
-        y: &str,
-        f: &str,
-        place: Place<'_>,
-    ) -> String {
-        let Some(cal) = cal else {
-            return y.into();
-        };
-        if !cal.invertible() {
-            return format!(
-                "return Err(PacketError::NotInvertible {{ field: {f} }})"
-            );
-        }
-        match cal {
-            Calibrator::Poly(p) => format!(
-                "pk::polynomial_inverse({y}, {}, {})",
-                flt(p.intercept()),
-                flt(p.slope())
-            ),
-            Calibrator::Spline(s) => format!(
-                "pk::spline_inverse({y}, {}, {}, {f})?",
-                points(s),
-                tf(s.extrapolate)
-            ),
-            Calibrator::Context(c) => format!(
-                "{{ let y: f64 = {y}; {} }}",
-                self.choose(c, &|c| self.invert_cal(c, "y", f, place), place)
-            ),
-            Calibrator::Math(_) => unreachable!("a MathOp isn't invertible"),
-        }
-    }
-
-    /// Writes an if-else chain over a context calibrator's cases.
-    ///
-    /// # Arguments
-    ///
-    /// * `cal`   - The context calibrator.
-    /// * `body`  - Gives the expression for one of its calibrators.
-    /// * `place` - Gives the expression for a Local that the criteria use.
-    ///
-    /// # Returns
-    ///
-    /// The chain: `body(c)` for the calibrator of the first case whose
-    /// criteria hold, else for the default.
-    fn choose(
-        &self,
-        cal: &ContextCal,
-        body: &dyn Fn(Option<&Calibrator>) -> String,
-        place: Place<'_>,
-    ) -> String {
-        let mut out = String::new();
-        for case in &cal.cases {
-            let CalCase::Bound(terms, c) = case else {
-                panic!("a context calibrator bound to the packet")
-            };
-            let t: Vec<String> =
-                terms.iter().map(|t| self.term(t, place)).collect();
-            out += &format!(
-                "if {} {{ {} }} else ",
-                conjunction(&t),
-                body(Some(c))
-            );
-        }
-        out + &format!("{{ {} }}", body(cal.default.as_deref()))
-    }
-
     /// Writes the StringSpec of a string type.
     ///
     /// # Arguments
@@ -1147,196 +944,6 @@ impl<'m> Cx<'m> {
                 format!("&({text}).sized({})", self.size(d, &r.call(d), f))
             }
             None => format!("&{text}"),
-        }
-    }
-
-    /// Writes the expression for the value a bound DynSize adjusts.
-    ///
-    /// # Arguments
-    ///
-    /// * `d`     - The DynSize.
-    /// * `place` - Gives the expression for a Local.
-    ///
-    /// # Returns
-    ///
-    /// A field (or its member or element), or for a DiscreteLookupList an
-    /// i64 expression giving the first matching value, or the default.
-    fn source(&self, d: &DynSize, place: Place<'_>) -> String {
-        let Some(lookup) = &d.lookup else {
-            let lc = d.local.expect("a bound DynSize");
-            return reach(&place(&lc), &d.path, &rstr(&self.local(&lc).name));
-        };
-        let mut x = format!("{}i64", d.default);
-        for (criteria, v) in lookup.iter().rev() {
-            let t: Vec<String> =
-                criteria.iter().map(|c| self.term(c, place)).collect();
-            x = format!("if {} {{ {v}i64 }} else {{ {x} }}", conjunction(&t));
-        }
-        format!("({x})")
-    }
-
-    /// Writes the expression for the offset of a Seek.
-    ///
-    /// # Arguments
-    ///
-    /// * `s` - The Seek.
-    /// * `r` - Gives the value that a dynamic offset uses.
-    /// * `f` - The name to give errors, as a Rust string literal.
-    ///
-    /// # Returns
-    ///
-    /// An i64 expression: the offset in bits, less the bits the Seek backs
-    /// up.
-    fn offset(&self, s: &Seek, r: Ref<'_>, f: &str) -> String {
-        let x = match &s.offset {
-            Count::Int(o) => (o - s.back).to_string(),
-            Count::Dyn(d) => {
-                let n = self.size(d, &r.call(d), f);
-                let x = if d.factor != 1 {
-                    format!("({n}) as i64")
-                } else {
-                    format!("{n} as i64")
-                };
-                if s.back != 0 {
-                    format!("{x} - {}", s.back)
-                } else {
-                    x
-                }
-            }
-        };
-        match &s.span {
-            Some(sp) => format!("{x} - {} as i64", self.span(sp, r, f)),
-            None => x,
-        }
-    }
-
-    /// Writes a count or gap: a number, or the size a value gives.
-    ///
-    /// # Arguments
-    ///
-    /// * `c` - The count.
-    /// * `r` - Gives the value that a DynSize uses.
-    /// * `f` - The name to give errors, as a Rust string literal.
-    ///
-    /// # Returns
-    ///
-    /// The number, or a usize expression.
-    fn count_expr(&self, c: &Count, r: Ref<'_>, f: &str) -> String {
-        match c {
-            Count::Int(n) => n.to_string(),
-            Count::Dyn(d) => self.size(d, &r.call(d), f),
-        }
-    }
-
-    /// Writes the expression for the bits of a Span.
-    ///
-    /// # Arguments
-    ///
-    /// * `sp` - The Span.
-    /// * `r`  - Gives the value that a count or gap uses.
-    /// * `f`  - The name to give errors, as a Rust string literal.
-    ///
-    /// # Returns
-    ///
-    /// A usize expression.
-    fn span(&self, sp: &Span, r: Ref<'_>, f: &str) -> String {
-        format!(
-            "pk::span_bits({}, {}, {})",
-            self.count_expr(&sp.count, r, f),
-            sp.each,
-            self.count_expr(&sp.gap, r, f)
-        )
-    }
-
-    /// Writes the expression for the bits a TailSeek goes back from the
-    /// end.
-    ///
-    /// # Arguments
-    ///
-    /// * `t` - The TailSeek.
-    /// * `r` - Gives the value that a span uses.
-    /// * `f` - The name to give errors, as a Rust string literal.
-    ///
-    /// # Returns
-    ///
-    /// A usize expression.
-    fn tail_back(&self, t: &TailSeek, r: Ref<'_>, f: &str) -> String {
-        match &t.span {
-            Some(sp) => format!("{} + {}", t.back, self.span(sp, r, f)),
-            None => t.back.to_string(),
-        }
-    }
-
-    /// Writes the expression for a size or count that a value gives.
-    ///
-    /// # Arguments
-    ///
-    /// * `d` - The DynSize.
-    /// * `x` - The expression for the value.
-    /// * `f` - The field's name, as a Rust string literal, for errors.
-    ///
-    /// # Returns
-    ///
-    /// A usize expression, scaled by the DynSize's factor; it fails with
-    /// BadSize when the result isn't a size the DynSize allows.
-    fn size(&self, d: &DynSize, x: &str, f: &str) -> String {
-        let v = if d.wide_type.is_some() {
-            format!("pk::wide_f64({x})")
-        } else {
-            format!("{x} as f64")
-        };
-        let mut n = format!(
-            "pk::dynamic_size({v}, {}, {}, {}, {}, {f})?",
-            flt(d.slope),
-            flt(d.intercept),
-            d.unit,
-            d.max
-        );
-        if d.positive {
-            n = format!("pk::positive({n}, {f})?");
-        }
-        if d.factor != 1 {
-            format!("{n} * {}", d.factor)
-        } else {
-            n
-        }
-    }
-
-    /// Writes the bits between an array's elements.
-    ///
-    /// # Arguments
-    ///
-    /// * `e` - The array's encoding.
-    /// * `r` - Gives the value that a dynamic gap uses.
-    /// * `f` - The field's name, as a Rust string literal, for errors.
-    ///
-    /// # Returns
-    ///
-    /// An i64 expression.
-    fn gap_expr(&self, e: &ArrayEnc, r: Ref<'_>, f: &str) -> String {
-        match &e.gap {
-            Count::Int(g) => g.to_string(),
-            Count::Dyn(d) => {
-                format!("({}) as i64", self.size(d, &r.call(d), f))
-            }
-        }
-    }
-
-    /// Writes the expression for an array's count.
-    ///
-    /// # Arguments
-    ///
-    /// * `e` - The array's encoding.
-    /// * `r` - Gives the value that a dynamic count uses.
-    /// * `f` - The field's name, as a Rust string literal, for errors.
-    ///
-    /// # Returns
-    ///
-    /// A usize expression.
-    fn count(&self, e: &ArrayEnc, r: Ref<'_>, f: &str) -> String {
-        match &e.count {
-            Count::Dyn(d) => self.size(d, &r.call(d), f),
-            Count::Int(c) => format!("{c}usize"),
         }
     }
 
@@ -2154,55 +1761,6 @@ impl<'m> Cx<'m> {
         }
     }
 
-    /// Writes the expression for a criterion or a tree of them.
-    ///
-    /// # Arguments
-    ///
-    /// * `t`     - The term.
-    /// * `place` - Gives the expression for a Local.
-    ///
-    /// # Returns
-    ///
-    /// A boolean expression. An absent value compares as C++'s
-    /// `std::optional` does: less than any value.
-    fn term(&self, t: &Term, place: Place<'_>) -> String {
-        let recs = self.recs;
-        let join = |terms: &[Term], sep: &str| {
-            terms
-                .iter()
-                .map(|x| format!("({})", self.term(x, place)))
-                .collect::<Vec<_>>()
-                .join(sep)
-        };
-        match t {
-            Term::AllOf(a) => join(&a.get(recs).terms, " && "),
-            Term::AnyOf(a) => join(&a.get(recs).terms, " || "),
-            Term::Custom(c) => {
-                let c = c.get(recs);
-                format!(
-                    "hooks::{}.get().is_some_and(|f| f(&[{}]))",
-                    c.hook.get(recs).ident.to_uppercase(),
-                    self.hook_args(&c.inputs, place)
-                )
-            }
-            Term::Criterion(c) => {
-                let c = c.get(recs);
-                if self.local(&c.local).optional {
-                    // An absent value compares as std::optional's does:
-                    // less than any.
-                    return format!(
-                        "{}.as_ref().map_or({}, |o| {})",
-                        place(&c.local),
-                        tf(empty(&c.op)),
-                        self.condition(c, "(*o)", None)
-                    );
-                }
-                let y = c.other.map(|o| place(&o));
-                self.condition(c, &place(&c.local), y.as_deref())
-            }
-        }
-    }
-
     /// Writes the items of a slice of a custom algorithm's inputs.
     ///
     /// # Arguments
@@ -2215,18 +1773,7 @@ impl<'m> Cx<'m> {
     ///
     /// The f64 expressions, separated by commas.
     fn hook_args(&self, inputs: &[Input], place: Place<'_>) -> String {
-        inputs
-            .iter()
-            .map(|i| match i {
-                Input::Const(x) => rflt(lit_f64(x)),
-                Input::Value(lc, path, vt) => math_value(
-                    vt,
-                    &reach(&place(lc), path, &rstr(&self.local(lc).name)),
-                    Lang::Rust,
-                ),
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
+        self.hook_values(inputs, place).join(", ")
     }
 
     /// Writes the comparison of one criterion.
@@ -2348,6 +1895,133 @@ impl<'m> Cx<'m> {
         } else {
             x
         }
+    }
+}
+
+impl Exprs for Cx<'_> {
+    type Acc = String;
+
+    fn recs(&self) -> &Records {
+        self.recs
+    }
+
+    fn lang(&self) -> Lang {
+        Lang::Rust
+    }
+
+    fn member(
+        &self,
+        lc: &Shared<Local>,
+        acc: &String,
+        path: &[PathStep],
+    ) -> String {
+        reach(acc, path, &self.name(lc))
+    }
+
+    fn math_call(&self, op: &str, a: &str, b: &str) -> String {
+        format!("pk::math(pk::MathOperator::{}, {a}, {b})", math_op(op))
+    }
+
+    fn joiner(&self, any: bool) -> &'static str {
+        if any {
+            " || "
+        } else {
+            " && "
+        }
+    }
+
+    fn custom(&self, c: &Custom, place: Place<'_>) -> String {
+        format!(
+            "hooks::{}.get().is_some_and(|f| f(&[{}]))",
+            c.hook.get(self.recs).ident.to_uppercase(),
+            self.hook_args(&c.inputs, place)
+        )
+    }
+
+    fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
+        if self.local(&c.local).optional {
+            // An absent value compares as std::optional's does: less than
+            // any.
+            return format!(
+                "{}.as_ref().map_or({}, |o| {})",
+                place(&c.local),
+                tf(empty(&c.op)),
+                self.condition(c, "(*o)", None)
+            );
+        }
+        let y = c.other.map(|o| place(&o));
+        self.condition(c, &place(&c.local), y.as_deref())
+    }
+}
+
+impl ValueExprs for Cx<'_> {
+    fn name(&self, lc: &Shared<Local>) -> String {
+        rstr(&self.local(lc).name)
+    }
+
+    fn call(&self, f: &str, args: &[&str]) -> String {
+        format!("pk::{f}({})", args.join(", "))
+    }
+
+    fn fallible(&self, x: String) -> String {
+        x + "?"
+    }
+
+    fn boolean(&self, b: bool) -> &'static str {
+        tf(b)
+    }
+
+    fn list(&self, items: &[String]) -> String {
+        format!("&[{}]", items.join(", "))
+    }
+
+    fn double(&self, x: f64) -> String {
+        rflt(x)
+    }
+
+    fn int64(&self, n: i64) -> String {
+        format!("{n}i64")
+    }
+
+    fn usize(&self, n: i64) -> String {
+        format!("{n}usize")
+    }
+
+    fn to_i64(&self, x: &str) -> String {
+        format!("({x}) as i64")
+    }
+
+    fn to_f64(&self, x: &str, wide: bool) -> String {
+        if wide {
+            format!("pk::wide_f64({x})")
+        } else {
+            format!("{x} as f64")
+        }
+    }
+
+    fn bind(&self, var: &str, x: &str, body: &str) -> String {
+        format!("{{ let {var}: f64 = {x}; {body} }}")
+    }
+
+    fn not_invertible(&self, f: &str) -> String {
+        format!("return Err(PacketError::NotInvertible {{ field: {f} }})")
+    }
+
+    fn all(&self, conds: &[String]) -> String {
+        conjunction(conds)
+    }
+
+    fn chain(&self, cases: &[(String, String)], default: &str) -> String {
+        let mut out: String = cases
+            .iter()
+            .map(|(t, b)| format!("if {t} {{ {b} }} else "))
+            .collect();
+        out += &format!("{{ {default} }}");
+        out
+    }
+
+    fn operand(&self, x: String) -> String {
+        format!("({x})")
     }
 }
 

@@ -21,7 +21,7 @@ use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, walk, AggregateEnc, Alarm, AlarmContext, AlarmCriteria,
     AlarmDef, ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal, Count,
-    Criterion, CustomAlarm, Dfa, DynSize, Encoding, Expr, Fill, Hook, Index,
+    Criterion, Custom, CustomAlarm, Dfa, DynSize, Encoding, Fill, Hook, Index,
     Input, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
     Records, Require, Seek, Span, Spec, Stream, TailSeek, Term, VType,
     NARROW_MAX_BYTES,
@@ -37,6 +37,7 @@ use super::common::{
     size_args, str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
     written, Doc, Lang, RawEnc, Ref, RegionSyntax,
 };
+use super::expr::Exprs;
 use super::Error;
 
 /// One level of indentation in the generated C.
@@ -827,82 +828,6 @@ impl<'m> Cx<'m> {
         }
     }
 
-    /// Builds the C expression for a MathOperation tree.
-    ///
-    /// # Arguments
-    ///
-    /// * `e`     - The tree.
-    /// * `x`     - The expression for the value being calibrated.
-    /// * `place` - Gives the Acc of a Local that the tree uses.
-    ///
-    /// # Returns
-    ///
-    /// The expression, a double.
-    fn math_expr(&self, e: &Expr, x: &str, place: Place<'_>) -> String {
-        match e {
-            Expr::Const(c) => format!("({})", flt(*c)),
-            Expr::Raw => x.into(),
-            Expr::Value(r) => {
-                let r = r.get(self.recs);
-                let lc = r.local.expect("a bound value");
-                math_value(
-                    r.vtype.as_ref().expect("a bound value's type"),
-                    &access(&place(&lc).expr, &r.member),
-                    Lang::C,
-                )
-            }
-            Expr::Op(op, a) => {
-                let args: Vec<String> =
-                    a.iter().map(|a| self.math_expr(a, x, place)).collect();
-                if matches!(op.as_str(), "+" | "-" | "*") {
-                    return format!("({} {op} {})", args[0], args[1]);
-                }
-                let b = args.get(1).map_or("0.0", String::as_str);
-                format!(
-                    "xtce_pk_math({}, {}, {b})",
-                    super::common::c_op(op),
-                    args[0]
-                )
-            }
-        }
-    }
-
-    /// Builds the C expression for a criterion or a tree of them.
-    ///
-    /// # Arguments
-    ///
-    /// * `t`     - The criterion, an AllOf or AnyOf of them, or a Custom
-    ///             criterion (which is false while its hook isn't set).
-    /// * `place` - Gives the Acc of a Local.
-    ///
-    /// # Returns
-    ///
-    /// The condition.
-    fn term(&self, t: &Term, place: Place<'_>) -> String {
-        let recs = self.recs;
-        let join = |terms: &[Term], sep: &str| {
-            terms
-                .iter()
-                .map(|x| format!("({})", self.term(x, place)))
-                .collect::<Vec<_>>()
-                .join(sep)
-        };
-        match t {
-            Term::AllOf(a) => join(&a.get(recs).terms, " && "),
-            Term::AnyOf(a) => join(&a.get(recs).terms, " || "),
-            Term::Custom(c) => {
-                let c = c.get(recs);
-                let f = self.hook(&c.hook);
-                format!("({f} && {f}({}))", self.hook_inputs(&c.inputs, place))
-            }
-            Term::Criterion(c) => {
-                let c = c.get(recs);
-                let other = c.other.map(|o| place(&o));
-                self.condition(c, &place(&c.local), other.as_ref())
-            }
-        }
-    }
-
     /// Builds the C expression for a list of criteria that all must
     /// hold.
     ///
@@ -1233,6 +1158,49 @@ impl<'m> Cx<'m> {
             .map(|b| format!("({})", self.band_test(b, x, Some(vt)).0))
             .collect::<Vec<_>>()
             .join(" || ")
+    }
+}
+
+impl Exprs for Cx<'_> {
+    type Acc = Acc;
+
+    fn recs(&self) -> &Records {
+        self.recs
+    }
+
+    fn lang(&self) -> Lang {
+        Lang::C
+    }
+
+    fn member(
+        &self,
+        _lc: &Shared<Local>,
+        acc: &Acc,
+        path: &[PathStep],
+    ) -> String {
+        access(&acc.expr, path)
+    }
+
+    fn math_call(&self, op: &str, a: &str, b: &str) -> String {
+        format!("xtce_pk_math({}, {a}, {b})", super::common::c_op(op))
+    }
+
+    fn joiner(&self, any: bool) -> &'static str {
+        if any {
+            " || "
+        } else {
+            " && "
+        }
+    }
+
+    fn custom(&self, c: &Custom, place: Place<'_>) -> String {
+        let f = self.hook(&c.hook);
+        format!("({f} && {f}({}))", self.hook_inputs(&c.inputs, place))
+    }
+
+    fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
+        let other = c.other.map(|o| place(&o));
+        self.condition(c, &place(&c.local), other.as_ref())
     }
 }
 
