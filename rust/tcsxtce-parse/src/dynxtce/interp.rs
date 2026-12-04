@@ -199,122 +199,72 @@ fn at<'a>(
 
 // --- what can be run ---------------------------------------------------
 
-/// Gives the decoding function of a transform.
-///
-/// # Arguments
-///
-/// * `h`    - The hook, or `None` where the document gives only the other
-///            way.
-/// * `vals` - The values of the packet, which carry the functions set.
-///
-/// # Returns
-///
-/// The runtime's plain function, which calls the application's while what
-/// is returned lives, or `None` for none, which the runtime refuses as
-/// NotInvertible.
-///
-/// # Errors
-///
-/// NoAlgorithm, if the application hasn't set it.
-fn binary_from(
-    h: &Option<Shared<Hook>>,
-    vals: &dyn Look,
-) -> pk::Result<funcs::Adapted<pk::BinaryFromFn, funcs::BinaryFromFn>> {
-    let Some(h) = h else {
-        return Ok(funcs::binary_from(None));
+/// Defines a function that gives the runtime's plain function for a hook
+/// of one kind: the application's, set for it, as `funcs` adapts it.
+macro_rules! hook_fn {
+    ($name:ident, $variant:ident, $ptr:ty, $ty:ty, $what:literal) => {
+        #[doc = concat!("Gives the ", $what, ".")]
+        ///
+        /// # Arguments
+        ///
+        /// * `h`    - The hook, or `None` where the document gives only
+        ///            the other way.
+        /// * `vals` - The values of the packet, which carry the functions
+        ///            set.
+        ///
+        /// # Returns
+        ///
+        /// The runtime's plain function, which calls the application's
+        /// while what is returned lives, or `None` for none, which the
+        /// runtime refuses as NotInvertible.
+        ///
+        /// # Errors
+        ///
+        /// NoAlgorithm, if the application hasn't set it, or has set one
+        /// of another kind.
+        fn $name(
+            h: &Option<Shared<Hook>>,
+            vals: &dyn Look,
+        ) -> pk::Result<funcs::Adapted<$ptr, $ty>> {
+            let Some(h) = h else {
+                return Ok(funcs::$name(None));
+            };
+            match vals.hooks().get(&h.get(vals.recs()))? {
+                Algorithm::$variant(f) => Ok(funcs::$name(Some(&f))),
+                _ => Err(PacketError::NoAlgorithm { name: F }),
+            }
+        }
     };
-    match vals.hooks().get(&h.get(vals.recs()))? {
-        Algorithm::BinaryFrom(f) => Ok(funcs::binary_from(Some(&f))),
-        _ => Err(PacketError::NoAlgorithm { name: F }),
-    }
 }
 
-/// Gives the encoding function of a transform.
-///
-/// # Arguments
-///
-/// * `h`    - The hook, or `None` where the document gives only the other
-///            way.
-/// * `vals` - The values of the packet, which carry the functions set.
-///
-/// # Returns
-///
-/// The runtime's plain function, which calls the application's while what
-/// is returned lives, or `None` for none.
-///
-/// # Errors
-///
-/// NoAlgorithm, if the application hasn't set it.
-fn binary_to(
-    h: &Option<Shared<Hook>>,
-    vals: &dyn Look,
-) -> pk::Result<funcs::Adapted<pk::BinaryToFn, funcs::BinaryToFn>> {
-    let Some(h) = h else {
-        return Ok(funcs::binary_to(None));
-    };
-    match vals.hooks().get(&h.get(vals.recs()))? {
-        Algorithm::BinaryTo(f) => Ok(funcs::binary_to(Some(&f))),
-        _ => Err(PacketError::NoAlgorithm { name: F }),
-    }
-}
-
-/// Gives the decoding function of a time.
-///
-/// # Arguments
-///
-/// * `h`    - The hook, or `None` where the document gives only the other
-///            way.
-/// * `vals` - The values of the packet, which carry the functions set.
-///
-/// # Returns
-///
-/// The runtime's plain function, which calls the application's while what
-/// is returned lives, or `None` for none.
-///
-/// # Errors
-///
-/// NoAlgorithm, if the application hasn't set it.
-fn time_from(
-    h: &Option<Shared<Hook>>,
-    vals: &dyn Look,
-) -> pk::Result<funcs::Adapted<pk::TimeFromFn, funcs::TimeFromFn>> {
-    let Some(h) = h else {
-        return Ok(funcs::time_from(None));
-    };
-    match vals.hooks().get(&h.get(vals.recs()))? {
-        Algorithm::TimeFrom(f) => Ok(funcs::time_from(Some(&f))),
-        _ => Err(PacketError::NoAlgorithm { name: F }),
-    }
-}
-
-/// Gives the encoding function of a time.
-///
-/// # Arguments
-///
-/// * `h`    - The hook, or `None` where the document gives only the other
-///            way.
-/// * `vals` - The values of the packet, which carry the functions set.
-///
-/// # Returns
-///
-/// The runtime's plain function, which calls the application's while what
-/// is returned lives, or `None` for none.
-///
-/// # Errors
-///
-/// NoAlgorithm, if the application hasn't set it.
-fn time_to(
-    h: &Option<Shared<Hook>>,
-    vals: &dyn Look,
-) -> pk::Result<funcs::Adapted<pk::TimeToFn, funcs::TimeToFn>> {
-    let Some(h) = h else {
-        return Ok(funcs::time_to(None));
-    };
-    match vals.hooks().get(&h.get(vals.recs()))? {
-        Algorithm::TimeTo(f) => Ok(funcs::time_to(Some(&f))),
-        _ => Err(PacketError::NoAlgorithm { name: F }),
-    }
-}
+hook_fn!(
+    binary_from,
+    BinaryFrom,
+    pk::BinaryFromFn,
+    funcs::BinaryFromFn,
+    "decoding function of a transform"
+);
+hook_fn!(
+    binary_to,
+    BinaryTo,
+    pk::BinaryToFn,
+    funcs::BinaryToFn,
+    "encoding function of a transform"
+);
+hook_fn!(
+    time_from,
+    TimeFrom,
+    pk::TimeFromFn,
+    funcs::TimeFromFn,
+    "decoding function of a time"
+);
+hook_fn!(
+    time_to,
+    TimeTo,
+    pk::TimeToFn,
+    funcs::TimeToFn,
+    "encoding function of a time"
+);
 
 /// The most inputs of a custom algorithm the interpreter gathers on the
 /// stack; one with more gathers them on the heap.
