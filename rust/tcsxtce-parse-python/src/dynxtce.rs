@@ -5,11 +5,14 @@
 //! Python callable, and failures are raised.
 
 use std::cell::RefCell;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use pyo3::create_exception;
-use pyo3::exceptions::{PyException, PyLookupError, PyTypeError, PyValueError};
+use pyo3::exceptions::{
+    PyException, PyLookupError, PyRuntimeError, PyTypeError, PyValueError,
+};
 use pyo3::prelude::*;
+use pyo3::sync::MutexExt;
 use pyo3::types::{PyBytes, PyList};
 
 use tcsxtce_parse::dynxtce as xd;
@@ -308,6 +311,38 @@ impl Mission {
         Err(PyTypeError::new_err("a Slot or Type"))
     }
 
+    /// Calls a function with storage for encoding or decoding values of a
+    /// type: the storage given, locked while the function runs, or, if
+    /// none is given, storage made for the call.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`    - The Python interpreter.
+    /// * `ty`    - The type.
+    /// * `space` - Storage `value_space` made, or `None`.
+    /// * `f`     - The function.
+    ///
+    /// # Returns
+    ///
+    /// What the function gives.
+    ///
+    /// # Errors
+    ///
+    /// The function's, or `RuntimeError` if the storage given was left
+    /// unusable.
+    fn with_space<R>(
+        &self,
+        py: Python<'_>,
+        ty: &xd::Type,
+        space: Option<&ValueSpace>,
+        f: impl FnOnce(&mut xd::ValueSpace) -> PyResult<R>,
+    ) -> PyResult<R> {
+        match space {
+            Some(s) => f(&mut *s.lock(py)?),
+            None => f(&mut self.m.value_space(ty)),
+        }
+    }
+
     /// Gives a run of slots as a list.
     ///
     /// # Arguments
@@ -476,21 +511,34 @@ fn algorithm(kind: &str, f: Py<PyAny>) -> PyResult<Algorithm> {
 ///
 /// # Arguments
 ///
-/// * `py` - The Python interpreter.
-/// * `d`  - The datum.
+/// * `py`    - The Python interpreter.
+/// * `d`     - The datum.
+/// * `label` - For an enumeration's value, its label, as
+///             `xd::Type::label` gives it.
 ///
 /// # Returns
 ///
 /// An `int`, `float`, `bool`, `str` or `bytes`: an enumeration's value
-/// and a wide integer are ints, and a time is its seconds.
+/// is its label, a wide integer is an int, and a time is its seconds.
 ///
 /// # Errors
 ///
-/// Fails if Python can't make the value.
-fn to_py(py: Python<'_>, d: Datum<'_>) -> PyResult<Py<PyAny>> {
+/// `PacketError`, for an enumeration's value that has no label; fails
+/// if Python can't make the value.
+fn to_py(
+    py: Python<'_>,
+    d: Datum<'_>,
+    label: Option<&str>,
+) -> PyResult<Py<PyAny>> {
     use pyo3::IntoPyObjectExt;
     match d {
-        Datum::Int(i) | Datum::Enum(i) => i.into_py_any(py),
+        Datum::Enum(i) => match label {
+            Some(l) => l.into_py_any(py),
+            None => Err(PacketError::new_err(format!(
+                "{i} is none of the enumeration's values"
+            ))),
+        },
+        Datum::Int(i) => i.into_py_any(py),
         Datum::Big(w) => {
             let text = xd::to_big(w).to_string();
             Ok(py.get_type::<pyo3::types::PyInt>().call1((text,))?.unbind())
@@ -532,6 +580,43 @@ pub struct Monitor {
 pub struct Deframer {
     /// The synchronizer, with the share of the mission it borrows.
     d: xd::OwnedDeframer,
+}
+
+/// Storage for encoding and decoding values of one type, made once by
+/// `Mission.value_space` and given to `Mission.encode` and
+/// `Mission.decode` as `space`, so that they don't make their own each
+/// time. Threads may share it: one call at a time uses it, and the
+/// others wait.
+#[pyclass(frozen, module = "tcsxtce_parse.dynxtce")]
+pub struct ValueSpace {
+    /// The storage, locked by the call using it.
+    s: Mutex<xd::ValueSpace>,
+}
+
+impl ValueSpace {
+    /// Locks the storage for a call, letting other Python threads run
+    /// while it waits for another call to finish with it.
+    ///
+    /// # Arguments
+    ///
+    /// * `py` - The Python interpreter.
+    ///
+    /// # Returns
+    ///
+    /// The storage, locked.
+    ///
+    /// # Errors
+    ///
+    /// `RuntimeError`, if a call that used it panicked, which may have
+    /// left it inconsistent.
+    fn lock(
+        &self,
+        py: Python<'_>,
+    ) -> PyResult<std::sync::MutexGuard<'_, xd::ValueSpace>> {
+        self.s.lock_py_attached(py).map_err(|_| {
+            PyRuntimeError::new_err("a ValueSpace a failed call left unusable")
+        })
+    }
 }
 
 #[pymethods]
@@ -1051,15 +1136,40 @@ impl Mission {
         Ok(self.m.max_encoded_bytes(&self.type_of(t)?))
     }
 
+    /// Makes storage for encoding and decoding values of a type, to give
+    /// `encode` and `decode` as `space` each time rather than have them
+    /// make it on every call.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - The `Type`, or a `Slot` for its type.
+    ///
+    /// # Returns
+    ///
+    /// The storage.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's handle.
+    fn value_space(&self, t: &Bound<'_, PyAny>) -> PyResult<ValueSpace> {
+        let ty = self.type_of(t)?;
+        Ok(ValueSpace {
+            s: Mutex::new(self.m.value_space(&ty)),
+        })
+    }
+
     /// Encodes a value of a type, outside any container: its scalars
     /// checked as `Store.set` checks them, then written bit after bit,
     /// padded with zero bits at the end to whole bytes.
     ///
     /// # Arguments
     ///
+    /// * `py`     - The Python interpreter.
     /// * `t`      - The `Type`, or a `Slot` for its type.
     /// * `values` - Its scalars, in the order `value_types` lists them; an
     ///              enumeration's may be labels.
+    /// * `space`  - Storage `value_space` made for the type, or `None` to
+    ///              make it for this call.
     ///
     /// # Returns
     ///
@@ -1069,11 +1179,14 @@ impl Mission {
     ///
     /// `TypeError`, for a value of another kind; `SetError`, for values
     /// the type doesn't take, or the wrong number of them; `ValueError`,
-    /// for another mission's handle.
+    /// for another mission's handle, or storage made for another type.
+    #[pyo3(signature = (t, values, *, space = None))]
     fn encode(
         &self,
+        py: Python<'_>,
         t: &Bound<'_, PyAny>,
         values: Vec<Bound<'_, PyAny>>,
+        space: Option<&ValueSpace>,
     ) -> PyResult<Vec<u8>> {
         let ty = self.type_of(t)?;
         let scalars = self.m.value_types(&ty).unwrap_or_default();
@@ -1092,18 +1205,18 @@ impl Mission {
         {
             ds.push(datum(st, v, false, w, text, data)?);
         }
-        let mut space = self.m.value_space(&ty);
         let mut out = vec![0u8; self.m.max_encoded_bytes(&ty).unwrap_or(0) + 8];
-        loop {
-            match self.m.encode(&ty, &ds, &mut space, &mut out) {
+        self.with_space(py, &ty, space, |space| loop {
+            match self.m.encode(&ty, &ds, space, &mut out) {
                 Ok(n) => {
                     out.truncate(n);
-                    return Ok(out);
+                    return Ok(());
                 }
                 Err(xd::SetError::Short { need }) => out.resize(need, 0),
                 Err(e) => return Err(set_error(e)),
             }
-        }
+        })?;
+        Ok(out)
     }
 
     /// Decodes a value of a type, outside any container, as unpacking
@@ -1111,40 +1224,46 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `py`   - The Python interpreter.
-    /// * `t`    - The `Type`, or a `Slot` for its type.
-    /// * `data` - The bytes, the value first.
+    /// * `py`    - The Python interpreter.
+    /// * `t`     - The `Type`, or a `Slot` for its type.
+    /// * `data`  - The bytes, the value first.
+    /// * `space` - Storage `value_space` made for the type, or `None` to
+    ///             make it for this call.
     ///
     /// # Returns
     ///
-    /// The scalars, in the order `value_types` lists them, and how many
-    /// bytes the value took.
+    /// The scalars, in the order `value_types` lists them, an
+    /// enumeration's as its label, and how many bytes the value took.
     ///
     /// # Errors
     ///
-    /// `PacketError`, if the bytes don't decode as the type; `ValueError`,
-    /// for another mission's handle.
+    /// `PacketError`, if the bytes don't decode as the type, or give an
+    /// enumeration a value that has no label; `ValueError`, for another
+    /// mission's handle, or storage made for another type.
+    #[pyo3(signature = (t, data, *, space = None))]
     fn decode(
         &self,
         py: Python<'_>,
         t: &Bound<'_, PyAny>,
         data: &[u8],
+        space: Option<&ValueSpace>,
     ) -> PyResult<(Vec<Py<PyAny>>, usize)> {
         let ty = self.type_of(t)?;
-        let mut space = self.m.value_space(&ty);
         let mut out = Vec::new();
         let mut failed = None;
-        let (used, _) = self
-            .m
-            .decode_each(&ty, data, &mut space, &mut |_, d| {
+        let (used, _) = self.with_space(py, &ty, space, |space| {
+            let mut each = |_, d, label: Option<&str>| {
                 if failed.is_none() {
-                    match to_py(py, d) {
+                    match to_py(py, d, label) {
                         Ok(v) => out.push(v),
                         Err(e) => failed = Some(e),
                     }
                 }
-            })
-            .map_err(|e| run_error(&self.m, e))?;
+            };
+            self.m
+                .decode_each(&ty, data, space, &mut each)
+                .map_err(|e| run_error(&self.m, e))
+        })?;
         if let Some(e) = failed {
             return Err(e);
         }
@@ -1639,20 +1758,29 @@ impl Store {
     ///
     /// # Returns
     ///
-    /// The value, or `None` if nothing has set it.
+    /// The value, an enumeration's as its label, or `None` if nothing
+    /// has set it.
     ///
     /// # Errors
     ///
-    /// Fails if Python can't make the value.
+    /// `PacketError`, for an enumeration's value that has no label;
+    /// `ValueError`, for another mission's slot; fails if Python can't
+    /// make the value.
     fn get(&self, py: Python<'_>, slot: &Slot) -> PyResult<Option<Py<PyAny>>> {
-        let h = self.mission.borrow(py).slot(slot)?;
+        let mission = self.mission.borrow(py);
+        let h = mission.slot(slot)?;
         match self.s.get(h) {
-            Some(d) => to_py(py, d).map(Some),
+            Some(d @ Datum::Enum(v)) => {
+                let ty = mission.m.slot_type(h);
+                to_py(py, d, ty.label(v)).map(Some)
+            }
+            Some(d) => to_py(py, d, None).map(Some),
             None => Ok(None),
         }
     }
 
-    /// Gives a slot's raw value: before its calibrator.
+    /// Gives a slot's raw value: before its calibrator, and an
+    /// enumeration's as its number, not its label.
     ///
     /// # Arguments
     ///
@@ -1665,7 +1793,8 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Fails if Python can't make the value.
+    /// `ValueError`, for another mission's slot; fails if Python can't
+    /// make the value.
     fn get_raw(
         &self,
         py: Python<'_>,
@@ -1673,7 +1802,8 @@ impl Store {
     ) -> PyResult<Option<Py<PyAny>>> {
         let h = self.mission.borrow(py).slot(slot)?;
         match self.s.get_raw(h) {
-            Some(d) => to_py(py, d).map(Some),
+            Some(Datum::Enum(v)) => to_py(py, Datum::Int(v), None).map(Some),
+            Some(d) => to_py(py, d, None).map(Some),
             None => Ok(None),
         }
     }
@@ -1780,6 +1910,7 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     m.add_class::<Scratch>()?;
     m.add_class::<Monitor>()?;
     m.add_class::<Deframer>()?;
+    m.add_class::<ValueSpace>()?;
     m.add_class::<Space>()?;
     m.add_class::<Node>()?;
     m.add_class::<Slot>()?;

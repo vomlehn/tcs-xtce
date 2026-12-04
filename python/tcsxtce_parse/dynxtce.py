@@ -13,9 +13,12 @@ doesn't.  See docs/runtime-codec-design.rst.
     store.get(m.parameter(m.top, "/Demo/SeqCount"))     # 42
     m.pack(node, store)                                 # the bytes again
 
-Values are Python's own: ``int`` (an enumeration's value, and integers of
-any width), ``float`` (a time is its seconds), ``bool``, ``str`` and
-``bytes``; ``Store.set`` also takes an enumeration's label.
+Values are Python's own: ``int`` (integers of any width), ``float`` (a
+time is its seconds), ``bool``, ``str`` and ``bytes``.  An enumeration's
+value is its label, a ``str``, as ``Store.get`` and ``Mission.decode``
+give it; ``Store.set`` and ``Mission.encode`` take its label or its
+number, and ``Store.get_raw`` gives its number.  A value with no label
+raises ``PacketError``.
 
 ``Mission(docs, resolve_open=["bit-order:ignore"])`` resolves what XTCE
 leaves undefined, ambiguous or contradictory as the parser's
@@ -29,6 +32,13 @@ as ``Mission.value_types`` lists them, into bytes and back:
     t = m.parameter_type(m.top, "/Demo/ProbesType")
     m.encode(t, [1, 2, 3, 4, 5, 6])                     # b"\x124V"
     m.decode(t, b"\x124V")                              # ([1, ..., 6], 3)
+
+Each call makes the storage it needs, unless it is given storage
+``Mission.value_space`` made for the type, which may be reused, by
+several threads at once, one call at a time:
+
+    space = m.value_space(t)
+    m.decode(t, b"\x124V", space=space)                 # ([1, ..., 6], 3)
 
 ``Mission.set_algorithm`` supplies a function for one of the algorithms
 ``Mission.algorithms`` lists, of the kind it gives:
@@ -60,9 +70,11 @@ Space = _dynxtce.Space
 Node = _dynxtce.Node
 Slot = _dynxtce.Slot
 Type = _dynxtce.Type
+ValueSpace = _dynxtce.ValueSpace
 PacketError = _dynxtce.PacketError
 UnsupportedError = _dynxtce.UnsupportedError
 SetError = _dynxtce.SetError
 
 __all__ = ["Deframer", "Mission", "Monitor", "Node", "PacketError", "Scratch",
-           "SetError", "Slot", "Space", "Store", "Type", "UnsupportedError"]
+           "SetError", "Slot", "Space", "Store", "Type", "UnsupportedError",
+           "ValueSpace"]

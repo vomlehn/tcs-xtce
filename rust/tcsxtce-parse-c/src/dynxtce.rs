@@ -3199,7 +3199,7 @@ pub fn xtce_dyn_decode<'a>(
         // Each scalar's 16 bytes for a wide integer, taken in order.
         let mut chunks = wide.as_chunks_mut::<16>().0.iter_mut().enumerate();
         let mut bad = false;
-        let r = m.m.decode_each(&t, data.as_slice(), space, &mut |i, d| {
+        let r = m.m.decode_each(&t, data.as_slice(), space, &mut |i, d, _| {
             let w = chunks.by_ref().find(|(k, _)| *k == i).map(|(_, w)| w);
             match (dst.get_mut(i), w, d) {
                 (_, _, Datum::Big(_)) | (None, _, _) | (_, None, _) => {

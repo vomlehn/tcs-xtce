@@ -996,9 +996,18 @@ that called it), and failures are raised as <tt class="docutils literal">LookupE
 <tt class="docutils literal">PacketError</tt>, <tt class="docutils literal">UnsupportedError</tt> and <tt class="docutils literal">SetError</tt>. A <tt class="docutils literal">Type</tt>,
 from <tt class="docutils literal">Mission.slot_type</tt>, is a handle as a <tt class="docutils literal">Slot</tt> is, and
 <tt class="docutils literal">kind</tt>, <tt class="docutils literal">time</tt>, <tt class="docutils literal">labels</tt>, <tt class="docutils literal">calibrated</tt> and <tt class="docutils literal">valid_range</tt> take
-either. <tt class="docutils literal">Mission.encode</tt> and <tt class="docutils literal">Mission.decode</tt> turn a lone value of
-a type, a list of its scalars, into bytes and back, making the storage
-they need each time. A <tt class="docutils literal">Deframer</tt>, from <tt class="docutils literal">Mission.stream</tt>, keeps its
+either. An enumeration's value is its label, a <tt class="docutils literal">str</tt>, from
+<tt class="docutils literal">Store.get</tt> and <tt class="docutils literal">Mission.decode</tt>, which raise <tt class="docutils literal">PacketError</tt> for a
+value with no label; <tt class="docutils literal">Store.set</tt> and <tt class="docutils literal">Mission.encode</tt> take its
+label or its number, and <tt class="docutils literal">Store.get_raw</tt> gives its number.
+<tt class="docutils literal">Mission.encode</tt> and <tt class="docutils literal">Mission.decode</tt> turn a lone value of a type,
+a list of its scalars, into bytes and back, making the storage they
+need each time unless they are given, as <tt class="docutils literal">space</tt>, a <tt class="docutils literal">ValueSpace</tt>
+that <tt class="docutils literal">Mission.value_space</tt> made for the type once. A <tt class="docutils literal">ValueSpace</tt>
+holds the Rust <tt class="docutils literal">ValueSpace</tt> behind a mutex, so that threads may
+share it, one call at a time. Rust's <tt class="docutils literal"><span class="pre">Mission::decode_each</span></tt> gives
+each enumeration's label, as <tt class="docutils literal"><span class="pre">Type::label</span></tt> does, for the Python
+interface to give. A <tt class="docutils literal">Deframer</tt>, from <tt class="docutils literal">Mission.stream</tt>, keeps its
 mission alive through <tt class="docutils literal"><span class="pre">Mission::owned_stream</span></tt>, as C's stream does.
 <tt class="docutils literal">python/tests/test_dynxtce.py</tt> supplies the demo's algorithms in
 Python and checks every vector's bytes and alarm levels.</li>

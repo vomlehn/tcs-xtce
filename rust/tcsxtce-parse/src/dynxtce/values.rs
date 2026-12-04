@@ -331,7 +331,8 @@ pub(crate) fn encode<'v>(
 /// * `plan`  - The mission's plan: the functions the application has
 ///             supplied, and how values are rounded.
 /// * `each`  - Given each scalar's place and value, in the order [`scalars`]
-///             lists them.
+///             lists them, and an enumeration's label, if its value has
+///             one.
 ///
 /// # Returns
 ///
@@ -346,7 +347,7 @@ pub(crate) fn decode<'s>(
     bytes: &[u8],
     space: &'s mut ValueSpace,
     plan: &interp::Plan,
-    each: &mut dyn FnMut(usize, Datum<'s>),
+    each: &mut dyn FnMut(usize, Datum<'s>, Option<&str>),
 ) -> Result<(usize, usize), RunError> {
     space.vals.prepare(plan.hooks(), plan.half_away);
     let mut r = BitReader::new(bytes);
@@ -361,15 +362,17 @@ pub(crate) fn decode<'s>(
     let used = r.position().div_ceil(8);
     let mut i = 0;
     walk(vt, &space.val, &mut |t, x| {
-        each(
-            i,
-            match api::to_datum(x) {
-                Datum::Float(f) if crate::dynxtce::time_kind(t).is_some() => {
-                    Datum::Time(f)
-                }
-                d => d,
-            },
-        );
+        let d = match api::to_datum(x) {
+            Datum::Float(f) if crate::dynxtce::time_kind(t).is_some() => {
+                Datum::Time(f)
+            }
+            d => d,
+        };
+        let label = match d {
+            Datum::Enum(v) => crate::dynxtce::enum_label(t, v),
+            _ => None,
+        };
+        each(i, d, label);
         i += 1;
     });
     Ok((used, i))

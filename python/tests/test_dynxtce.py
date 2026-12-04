@@ -8,7 +8,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from tcsxtce_parse.dynxtce import Mission, PacketError, SetError
+from tcsxtce_parse.dynxtce import (Mission, PacketError, SetError, ValueSpace)
 
 MISSION = Path(__file__).resolve().parents[2] / "tests" / "mission"
 
@@ -215,7 +215,10 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(store.get(seq), 42)
         self.assertEqual(m.kind(mode), "enum")
         store.set(mode, "Safe")
-        self.assertEqual(store.get(mode), 0)
+        self.assertEqual(store.get(mode), "Safe")
+        self.assertEqual(store.get_raw(mode), 0)
+        store.set(mode, 20)
+        self.assertEqual(store.get(mode), "Error")
         with self.assertRaises(SetError):
             store.set(mode, 99)
         with self.assertRaises(LookupError):
@@ -266,12 +269,95 @@ class DynamicTest(unittest.TestCase):
         mode = m.parameter_type(m.top, "/Demo/ModeType")
         self.assertEqual(mode, m.slot_type(m.parameter(m.top, "/Demo/Mode")))
         data = m.encode(mode, ["Safe"])
-        self.assertEqual(m.decode(mode, data)[0], [0])
+        self.assertEqual(m.decode(mode, data), (["Safe"], 1))
         name = m.parameter_type(m.top, "/Demo/Name8Type")
         text = m.decode(name, m.encode(name, ["probe"]))[0][0]
         self.assertTrue(text.startswith("probe"), text)
         with self.assertRaises(LookupError):
             m.parameter_type(m.top, "/Demo/NoSuchType")
+
+    def test_enumerations_decode_and_get_as_labels(self):
+        m = self.m
+        mode = m.parameter_type(m.top, "/Demo/ModeType")
+        for label, value in m.labels(mode):
+            self.assertEqual(m.decode(mode, m.encode(mode, [label])),
+                             ([label], 1))
+            self.assertEqual(m.decode(mode, m.encode(mode, [value])),
+                             ([label], 1))
+        # A label may stand for a range of values.
+        self.assertEqual(m.decode(mode, bytes([20])), (["Error"], 1))
+        with self.assertRaises(PacketError):
+            m.decode(mode, bytes([5]))
+        root = m.container(m.top, "/Demo/CCSDSPacket")
+        hk = bytes.fromhex("0864c02a001201a04e2805dc040302013fc00000fffe8050fc")
+        scratch, store = m.scratch(), m.store()
+        m.unpack(root, hk, scratch)
+        store.commit(scratch)
+        slot = m.parameter(m.top, "/Demo/Mode")
+        self.assertIn(store.get(slot), [label for label, _ in m.labels(mode)])
+        self.assertIsInstance(store.get_raw(slot), int)
+
+    def test_value_space_is_reused(self):
+        m = self.m
+        probes = m.parameter_type(m.top, "/Demo/ProbesType")
+        mode = m.parameter_type(m.top, "/Demo/ModeType")
+        space = m.value_space(probes)
+        self.assertIsInstance(space, ValueSpace)
+        for i in range(3):
+            values = [i, 2, 3, 4, 5, 6]
+            data = m.encode(probes, values, space=space)
+            self.assertEqual(data, m.encode(probes, values))
+            self.assertEqual(m.decode(probes, data, space=space), (values, 3))
+        # A slot gives its type's storage too.
+        mode_space = m.value_space(m.parameter(m.top, "/Demo/Mode"))
+        data = m.encode(mode, ["Science"], space=mode_space)
+        self.assertEqual(m.decode(mode, data, space=mode_space),
+                         (["Science"], 1))
+        # Storage of another type, or another mission's, is refused.
+        with self.assertRaises(ValueError):
+            m.encode(mode, ["Safe"], space=space)
+        with self.assertRaises(ValueError):
+            m.decode(mode, bytes([0]), space=space)
+        other = Mission([(MISSION / "demo.xtce").read_bytes()])
+        foreign = other.value_space(other.parameter_type(other.top,
+                                                         "/Demo/ProbesType"))
+        with self.assertRaises(ValueError):
+            m.encode(probes, [1, 2, 3, 4, 5, 6], space=foreign)
+        with self.assertRaises(ValueError):
+            m.decode(probes, data, space=foreign)
+        with self.assertRaises(ValueError):
+            m.value_space(other.parameter_type(other.top, "/Demo/ModeType"))
+        with self.assertRaises(TypeError):
+            m.encode(probes, [1, 2, 3, 4, 5, 6], space=object())
+
+    def test_one_value_space_from_several_threads(self):
+        m = self.m
+        probes = m.parameter_type(m.top, "/Demo/ProbesType")
+        space = m.value_space(probes)
+        failures = []
+
+        def run(first: int):
+            """Encodes and decodes values through the shared storage,
+            noting any failure.
+
+            Args:
+                first: The first scalar of the thread's values.
+            """
+            try:
+                values = [first, 2, 3, 4, 5, 6]
+                for _ in range(200):
+                    data = m.encode(probes, values, space=space)
+                    if m.decode(probes, data, space=space) != (values, 3):
+                        failures.append("decoded differently")
+            except Exception as e:  # noqa: BLE001 -- reported below
+                failures.append(repr(e))
+
+        threads = [threading.Thread(target=run, args=(i,)) for i in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(failures, [])
 
     def test_an_exception_in_a_function_is_raised(self):
         m = self.m
