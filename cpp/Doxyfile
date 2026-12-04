@@ -2,8 +2,8 @@
 # their headers' comments: cpp/include/tcsxtce.h, libtcsxtce's and
 # libtcsxtce-parse's, and ccsds/include/tcsccsds-time.h, tcsccsds's.
 #
-# make doc runs it in cpp/, with DOC_DIR set to where the pages go; the
-# design documents link $(DOC_DIR)/c/html/index.html.
+# make embedded-docs runs it in cpp/, with DOC_DIR set to where the pages
+# go; the design documents link $(DOC_DIR)/c/html/index.html.
 # Only what differs from Doxygen's defaults is set.
 
 PROJECT_NAME           = "tcs-xtce C and C++ interfaces"

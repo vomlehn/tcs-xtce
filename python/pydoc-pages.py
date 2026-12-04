@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Writes pydoc's HTML page of every module of some Python packages.
 
-make doc runs it, with the packages' directories on PYTHONPATH, to make
-the Python documentation the design documents link: one page per module,
-named as pydoc names them, such as tcsxtce.packet.html, with each package's
-page, such as tcsxtce.html, linking its modules' pages.
+make embedded-docs runs it, with the packages' directories on PYTHONPATH,
+to make the Python documentation the design documents link: one page per
+module, named as pydoc names them, such as tcsxtce.packet.html, with each
+package's page, such as tcsxtce.html, linking its modules' pages.
 
     pydoc-pages.py OUT_DIR PACKAGE...
 """

@@ -10,7 +10,8 @@ CXXFLAGS ?= -O2 -g
 WARN     := -Wall -Wextra
 BUILD    := build
 HEADERS  := $(wildcard include/*.h)
-# Where make doc writes the documentation: the top-level make doc's.
+# Where make embedded-docs writes the documentation: the top-level
+# make embedded-docs's.
 DOC_DIR  ?= $(abspath ../docs/api)
 
 .PHONY: all
@@ -27,9 +28,9 @@ index.html: README.md
 
 # The tcsccsds crate's documentation, as HTML, made by rustdoc into the
 # tree the other crates' share, $(DOC_DIR)/rust/doc, so that one search
-# finds them all. The C header's is cpp/'s make doc's.
-.PHONY: doc
-doc:
+# finds them all. The C header's is cpp/'s make embedded-docs's.
+.PHONY: embedded-docs
+embedded-docs:
 	cd rust && $(CARGO) doc --no-deps --lib --document-private-items \
 		--target-dir $(DOC_DIR)/rust
 

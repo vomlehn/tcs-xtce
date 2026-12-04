@@ -1514,10 +1514,10 @@ Limitations and future work
 Embedded Documentation
 ======================
 
-The documentation made from the comments in the code, as HTML. ``make
-doc`` in the top directory makes it, into ``docs/api``, which isn't
-committed, so these links work in a checkout once it has run, not on
-the project's site.
+The documentation made from the comments in the code, as HTML. Only
+``make embedded-docs`` in the top directory makes it, into ``docs/api``,
+which isn't committed, so these links work in a checkout once it has
+run, not on the project's site.
 
 `tcs-xtce <api/rust/doc/tcs_xtce/index.html>`__
     The parser, which reads a mission's XTCE and generates its Rust, C/C++

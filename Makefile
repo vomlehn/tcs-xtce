@@ -16,10 +16,11 @@
 #   make line-width      check that no line of code is wider than 80 columns
 #   make html            remake the HTML pages of docs/ and the examples
 #   make html-check      fail where a committed page is behind its source
-#   make doc             make the program documentation, as HTML, from the
-#                        comments in the code: every Rust crate's, the C
-#                        and C++ headers' and the Python packages', in
-#                        docs/api, which the design documents link
+#   make embedded-docs   make the program documentation, as HTML, from
+#                        the comments in the code: every Rust crate's, the
+#                        C and C++ headers' and the Python packages', in
+#                        docs/api, which the design documents link; only
+#                        this target makes it
 #   make operational-names  fail where operational code is built from
 #                        code with a non-operational name, or a directory
 #                        is in no category of categories.toml
@@ -634,29 +635,29 @@ html: index.html README-pypi.html CONTRIBUTING.html
 DOC_DIR   := $(CURDIR)/docs/api
 RUSTDOC   := $(CARGO) doc --no-deps --lib --document-private-items
 
-.PHONY: doc
-doc: doc-rust doc-c doc-python
+.PHONY: embedded-docs
+embedded-docs: embedded-docs-rust embedded-docs-c embedded-docs-python
 
-.PHONY: doc-rust
-doc-rust:
+.PHONY: embedded-docs-rust
+embedded-docs-rust:
 	cd rust && $(RUSTDOC) --workspace --target-dir $(DOC_DIR)/rust
 	cd editor && $(RUSTDOC) --target-dir $(DOC_DIR)/rust
-	$(MAKE) -C ccsds doc DOC_DIR=$(DOC_DIR)
+	$(MAKE) -C ccsds embedded-docs DOC_DIR=$(DOC_DIR)
 	cd rust/tcsxtce-python && \
 		$(RUSTDOC) --target-dir $(DOC_DIR)/rust-tcsxtce-python
 	cd rust/tcsxtce-parse-python && \
 		$(RUSTDOC) --target-dir $(DOC_DIR)/rust-tcsxtce-parse-python
 
-.PHONY: doc-c
-doc-c:
-	$(MAKE) -C cpp doc DOC_DIR=$(DOC_DIR)
+.PHONY: embedded-docs-c
+embedded-docs-c:
+	$(MAKE) -C cpp embedded-docs DOC_DIR=$(DOC_DIR)
 
 # The pages of tcsxtce and tcsxtce_parse document their extension modules
 # too, so python builds them first.
-.PHONY: doc-python
-doc-python: python
-	$(MAKE) -C python doc DOC_DIR=$(DOC_DIR)
-	$(MAKE) -C ccsds/python doc DOC_DIR=$(DOC_DIR)
+.PHONY: embedded-docs-python
+embedded-docs-python: python
+	$(MAKE) -C python embedded-docs DOC_DIR=$(DOC_DIR)
+	$(MAKE) -C ccsds/python embedded-docs DOC_DIR=$(DOC_DIR)
 
 # The top page, made from README.md: what the project's site gives at its
 # top, which GitHub Pages serves from this directory.

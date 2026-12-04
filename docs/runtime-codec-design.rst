@@ -652,10 +652,10 @@ changes its minor version.
 Embedded Documentation
 ======================
 
-The documentation made from the comments in the code, as HTML. ``make
-doc`` in the top directory makes it, into ``docs/api``, which isn't
-committed, so these links work in a checkout once it has run, not on
-the project's site.
+The documentation made from the comments in the code, as HTML. Only
+``make embedded-docs`` in the top directory makes it, into ``docs/api``,
+which isn't committed, so these links work in a checkout once it has
+run, not on the project's site.
 
 `tcsxtce-parse <api/rust/doc/tcsxtce_parse/index.html>`__
     The run-time codec, in its module ``dynxtce``, with the model it is
