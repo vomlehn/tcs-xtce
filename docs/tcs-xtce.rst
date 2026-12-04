@@ -4014,6 +4014,7 @@ the resolutions built in, and its header comment names those that aren't
 the defaults. The run-time codec takes the same values: in Rust,
 ``Mission::read_from_with`` or ``Mission::from_documents_with`` with
 ``Resolutions::parse``; in C, ``xtce_dyn_mission_read_resolved``; in
+C++, ``tcsxtce::Mission::make(docs, resolve)``; in
 Python, ``Mission(docs, resolve_open=[...])``. ``--dialect`` is separate:
 it reads constructs a ground system adds to XTCE, and sets none of these.
 

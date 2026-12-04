@@ -2,8 +2,9 @@
 //! mission's store, scratch, values and streams are made: packing (a
 //! packet of more than 4096 bytes among them), unpacking, measuring,
 //! getting and setting values (wide integers among them), encoding and
-//! decoding lone values, taking a stream's bytes, and failing, as
-//! tcsxtce-parse's own `no_alloc` tests check of the Rust.  It calls the
+//! decoding lone values, taking a stream's bytes, and failing and
+//! describing the failure, as tcsxtce-parse's own `no_alloc` tests check
+//! of the Rust.  It calls the
 //! functions as Rust, through safer_ffi's types; the only unsafe code is
 //! the allocator that counts and the reading of what a function writes
 //! through an `Out`, as C reads it.
@@ -131,15 +132,37 @@ const LARGE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 /// The bytes of a packet of [`LARGE`].
 const PACKET_BYTES: usize = 1 + 8 + 5000 + 125 + 13 + 1;
 
-/// Gives the thread's last failure's message.
+/// Gives a call's result's message.
+///
+/// # Arguments
+///
+/// * `r` - The result.
+/// * `m` - The mission the call was given, if any.
 ///
 /// # Returns
 ///
 /// The message.
-fn last_error() -> String {
+fn msg(r: &xtce_dyn_result, m: Option<&xtce_dyn_mission>) -> String {
     let mut buf = vec![0u8; 8192];
-    let n = xtce_dyn_last_error(c_slice::Mut::from(&mut buf[..]));
+    let n = xtce_dyn_describe(r, m, c_slice::Mut::from(&mut buf[..]));
     String::from_utf8_lossy(&buf[..n]).into_owned()
+}
+
+/// Calls a function that makes an object and gives it through an `Out`,
+/// and gives the object.
+///
+/// # Arguments
+///
+/// * `f` - Calls the function with the `Out`, and gives its result.
+///
+/// # Returns
+///
+/// The object.
+fn made<B>(f: impl for<'a> FnOnce(Out<'a, Option<B>>) -> xtce_dyn_result) -> B {
+    let mut b = ManuallyDrop::new(None);
+    let r = f((&mut b).into());
+    assert_eq!(r.status, 0, "{}", msg(&r, None));
+    ManuallyDrop::into_inner(b).expect("an object")
 }
 
 /// Reads a mission.
@@ -153,11 +176,7 @@ fn last_error() -> String {
 /// The mission.
 fn read(text: &[u8]) -> repr_c::Box<xtce_dyn_mission> {
     let docs = [c_slice::Ref::from(text)];
-    let mut m = ManuallyDrop::new(None);
-    let r =
-        xtce_dyn_mission_read(c_slice::Ref::from(&docs[..]), (&mut m).into());
-    assert_eq!(r, 0, "{}", last_error());
-    ManuallyDrop::into_inner(m).expect("a mission")
+    made(|o| xtce_dyn_mission_read(c_slice::Ref::from(&docs[..]), o, None))
 }
 
 /// Reads the demo mission.
@@ -200,7 +219,7 @@ fn parameter(m: &xtce_dyn_mission, p: &CStr) -> xtce_dyn_slot {
         index: 0,
     };
     let r = xtce_dyn_parameter(m, xtce_dyn_top(m), path(p), Some(&mut s));
-    assert_eq!(r, 0, "{}", last_error());
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
     s
 }
 
@@ -220,7 +239,7 @@ fn parameter_type(m: &xtce_dyn_mission, p: &CStr) -> xtce_dyn_type {
         index: 0,
     };
     let r = xtce_dyn_parameter_type(m, xtce_dyn_top(m), path(p), Some(&mut t));
-    assert_eq!(r, 0, "{}", last_error());
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
     t
 }
 
@@ -253,14 +272,14 @@ fn datum(kind: xtce_dyn_kind, i: i64, bytes: &[u8]) -> xtce_dyn_datum<'_> {
 ///
 /// # Arguments
 ///
-/// * `f` - Calls the function with the `Out`, and gives its status.
+/// * `f` - Calls the function with the `Out`, and gives its result.
 ///
 /// # Returns
 ///
-/// The status and the value.
+/// The result and the value.
 fn through_out<'a, T: Copy + 'a>(
-    f: impl FnOnce(Out<'a, T>) -> i32,
-) -> (i32, T) {
+    f: impl FnOnce(Out<'a, T>) -> xtce_dyn_result,
+) -> (xtce_dyn_result, T) {
     let mut v = std::mem::MaybeUninit::<T>::uninit();
     let p: *mut std::mem::MaybeUninit<T> = &mut v;
     // SAFETY: `p` points to `v`, which outlives the call and is not
@@ -287,8 +306,11 @@ fn get<'a>(
     s: &'a mut xtce_dyn_store,
     h: xtce_dyn_slot,
 ) -> xtce_dyn_datum<'a> {
-    let (r, d) = through_out(|o| xtce_dyn_store_get(m, s, h, o));
-    assert_eq!(r, 1, "{}", last_error());
+    let mut has = false;
+    let (r, d) =
+        through_out(|o| xtce_dyn_store_get(m, s, h, o, Some(&mut has)));
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
+    assert!(has);
     d
 }
 
@@ -320,7 +342,7 @@ fn the_c_interface_packs_and_unpacks_without_allocating() {
         path(c"/Large/Packet"),
         Some(&mut packet),
     );
-    assert_eq!(r, 0, "{}", last_error());
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
     assert_eq!(xtce_dyn_max_bytes(m, packet), PACKET_BYTES);
     let id = parameter(m, c"/Large/Id");
     let name = parameter(m, c"/Large/Name");
@@ -341,8 +363,9 @@ fn the_c_interface_packs_and_unpacks_without_allocating() {
     let other_blob = vec![0xa5u8; 5000];
     let mut wide_le = vec![0u8; 125];
     wide_le[124] = 0x40;
-    let mut store = xtce_dyn_store_new(m);
-    let mut scratch = xtce_dyn_scratch_new(m);
+    let mut store = made(|o| xtce_dyn_store_new(m, o));
+    let mut scratch = made(|o| xtce_dyn_scratch_new(m, o));
+    let mut text = [0u8; 256];
     let mut node = packet;
     let mut what = XTCE_DYN_MEASURED_NOT;
     let mut count = 0usize;
@@ -357,7 +380,7 @@ fn the_c_interface_packs_and_unpacks_without_allocating() {
             Some(&mut what),
             Some(&mut count),
         );
-        assert_eq!(r, 0, "{}", last_error());
+        assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
         let r = xtce_dyn_unpack(
             m,
             packet,
@@ -365,8 +388,8 @@ fn the_c_interface_packs_and_unpacks_without_allocating() {
             &mut scratch,
             Some(&mut node),
         );
-        assert_eq!(r, 0, "{}", last_error());
-        assert_eq!(xtce_dyn_commit(&mut store, &scratch), 0);
+        assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
+        assert_eq!(xtce_dyn_commit(&mut store, &scratch).status, 0);
         assert_eq!(get(m, &mut store, id).i, 3);
         assert_eq!(get(m, &mut store, name).bytes.as_slice(), b"probe");
         assert_eq!(get(m, &mut store, blob).bytes.as_slice(), &data[9..5009]);
@@ -385,7 +408,7 @@ fn the_c_interface_packs_and_unpacks_without_allocating() {
         ];
         for (h, d) in &sets {
             let r = xtce_dyn_store_set(m, &mut store, *h, d);
-            assert_eq!(r, 0, "{}", last_error());
+            assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
         }
         // 2^998 is given as wide, in a whole `WideInt`'s bytes.
         let d = get(m, &mut store, big);
@@ -393,19 +416,48 @@ fn the_c_interface_packs_and_unpacks_without_allocating() {
         assert_eq!(d.bytes.len(), std::mem::size_of::<WideInt>());
         assert_eq!(&d.bytes.as_slice()[..125], &wide_le[..]);
         let (r, out) = through_out(|o| xtce_dyn_pack(m, packet, &mut store, o));
-        assert_eq!(r, 0, "{}", last_error());
+        assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
         assert_eq!(out.len(), PACKET_BYTES);
         packed.copy_from_slice(out.as_slice());
         assert_eq!(packed[0], 4);
         assert_eq!(&packed[9..5009], &other_blob[..]);
-        // A failure with a fixed message allocates nothing either.
+        // Failing allocates nothing either, nor does describing why.
         let bogus = xtce_dyn_slot {
             mission: u64::MAX,
             index: 0,
         };
         let (r, _) =
-            through_out(|o| xtce_dyn_store_get(m, &mut store, bogus, o));
-        assert_eq!(r, XTCE_DYN_STATUS_ARGUMENT);
+            through_out(|o| xtce_dyn_store_get(m, &mut store, bogus, o, None));
+        assert_eq!(r.status, XTCE_DYN_STATUS_ARGUMENT);
+        assert_eq!(r.error, XTCE_DYN_ERROR_FOREIGN);
+        let n =
+            xtce_dyn_describe(&r, Some(m), c_slice::Mut::from(&mut text[..]));
+        assert_eq!(&text[..n], b"a handle of another mission, or not a handle");
+        let r = xtce_dyn_store_set(
+            m,
+            &mut store,
+            id,
+            &datum(XTCE_DYN_KIND_STR, 0, b"three"),
+        );
+        assert_eq!(r.status, XTCE_DYN_STATUS_SET);
+        assert_eq!(r.error, XTCE_DYN_ERROR_SET_KIND);
+        let n =
+            xtce_dyn_describe(&r, Some(m), c_slice::Mut::from(&mut text[..]));
+        assert_eq!(&text[..n], b"the slot holds int values");
+        // A packet cut short in its blob.
+        let r = xtce_dyn_unpack(
+            m,
+            packet,
+            c_slice::Ref::from(&data[..20]),
+            &mut scratch,
+            None,
+        );
+        assert_eq!(r.status, XTCE_DYN_STATUS_PACKET);
+        assert_eq!(r.error, XTCE_DYN_ERROR_PACKET);
+        assert_eq!(r.packet, tcsxtce_c::error::XTCE_PK_TRUNCATED);
+        let n =
+            xtce_dyn_describe(&r, Some(m), c_slice::Mut::from(&mut text[..]));
+        assert_eq!(&text[..n], b"Blob: packet too short for field");
     }
     let made = allocs() - before;
     assert_eq!(made, 0, "{made} allocations");
@@ -425,10 +477,10 @@ fn the_c_interface_encodes_and_decodes_without_allocating() {
     let mut n = 0;
     assert!(xtce_dyn_value_count(dm, probes, Some(&mut n)));
     assert_eq!(n, 6);
-    let mut ps = xtce_dyn_value_space_new(dm, probes).unwrap();
-    let mut ns = xtce_dyn_value_space_new(dm, name).unwrap();
-    let mut ms = xtce_dyn_value_space_new(lm, mid).unwrap();
-    let mut ws = xtce_dyn_value_space_new(dm, i200).unwrap();
+    let mut ps = made(|o| xtce_dyn_value_space_new(dm, probes, o));
+    let mut ns = made(|o| xtce_dyn_value_space_new(dm, name, o));
+    let mut ms = made(|o| xtce_dyn_value_space_new(lm, mid, o));
+    let mut ws = made(|o| xtce_dyn_value_space_new(dm, i200, o));
     let probe_values: Vec<_> =
         (1..=6).map(|i| datum(XTCE_DYN_KIND_INT, i, &[])).collect();
     let name_value = [datum(XTCE_DYN_KIND_STR, 0, b"probe")];
@@ -462,7 +514,7 @@ fn the_c_interface_encodes_and_decodes_without_allocating() {
                 c_slice::Mut::from(&mut out[..]),
                 Some(&mut written),
             );
-            assert_eq!(r, 0, "{}", last_error());
+            assert_eq!(r.status, 0, "{}", msg(&r, Some(mi)));
             let mut got = [datum(XTCE_DYN_KIND_INT, 0, &[]); 6];
             let r = xtce_dyn_decode(
                 mi,
@@ -472,7 +524,7 @@ fn the_c_interface_encodes_and_decodes_without_allocating() {
                 c_slice::Mut::from(&mut got[..values.len()]),
                 Some(&mut used),
             );
-            assert_eq!(r, 0, "{}", last_error());
+            assert_eq!(r.status, 0, "{}", msg(&r, Some(mi)));
             assert_eq!(used, written);
             for (g, v) in got.iter().zip(values.iter()) {
                 assert_eq!(g.kind, v.kind);
@@ -488,10 +540,7 @@ fn the_c_interface_encodes_and_decodes_without_allocating() {
 #[test]
 fn the_c_interface_deframes_without_allocating() {
     let m = demo();
-    let mut d = ManuallyDrop::new(None);
-    let r = xtce_dyn_stream(&m, path(c"/Demo/Downlink"), (&mut d).into());
-    assert_eq!(r, 0, "{}", last_error());
-    let mut d = ManuallyDrop::into_inner(d).expect("a stream");
+    let mut d = made(|o| xtce_dyn_stream(&m, path(c"/Demo/Downlink"), o));
     let frame: Vec<u8> = [0x1a, 0xcf, 0xfc, 0x1d, 0x01]
         .into_iter()
         .chain([0x11; 11])
@@ -511,18 +560,44 @@ fn the_c_interface_deframes_without_allocating() {
 }
 
 #[test]
-fn a_long_message_is_cut_short() {
+fn a_message_is_cut_short_to_fit() {
     let m = read(LARGE.as_bytes());
-    let mut p = vec![b'x'; 10_000];
-    p.push(0);
-    let p = CStr::from_bytes_with_nul(&p).unwrap();
     let mut n = xtce_dyn_node {
         mission: 0,
         index: 0,
     };
-    let r = xtce_dyn_container(&m, xtce_dyn_top(&m), path(p), Some(&mut n));
-    assert_eq!(r, XTCE_DYN_STATUS_LOOKUP);
-    let e = last_error();
-    assert_eq!(e.len(), 4096, "{e}");
-    assert!(e.ends_with("xxx..."), "{e}");
+    let r = xtce_dyn_container(
+        &m,
+        xtce_dyn_top(&m),
+        path(c"/Large/Nothing"),
+        Some(&mut n),
+    );
+    assert_eq!(r.status, XTCE_DYN_STATUS_LOOKUP);
+    assert_eq!(r.error, XTCE_DYN_ERROR_NOT_FOUND);
+    assert_eq!(msg(&r, Some(&m)), "no such container");
+    let mut small = [0xffu8; 8];
+    let len = xtce_dyn_describe(&r, None, c_slice::Mut::from(&mut small[..]));
+    assert_eq!(len, "no such container".len());
+    assert_eq!(&small, b"no such\0");
+}
+
+#[test]
+fn a_document_that_isnt_xtce_says_why() {
+    let docs = [c_slice::Ref::from(&b"<nothing/>"[..])];
+    let mut m = ManuallyDrop::new(None);
+    let mut why = tcsxtce_parse_c::error::xtce_parse_error {
+        message: [0; tcsxtce_parse_c::error::XTCE_PARSE_MESSAGE_SIZE],
+        line: 0,
+        column: 0,
+    };
+    let r = xtce_dyn_mission_read(
+        c_slice::Ref::from(&docs[..]),
+        (&mut m).into(),
+        Some(&mut why),
+    );
+    assert!(ManuallyDrop::into_inner(m).is_none());
+    assert_eq!(r.status, XTCE_DYN_STATUS_READ);
+    assert_eq!((r.error, r.n), (XTCE_DYN_ERROR_READ, 0));
+    assert!(msg(&r, None).starts_with("document 1 "));
+    assert_ne!(why.message[0], 0);
 }

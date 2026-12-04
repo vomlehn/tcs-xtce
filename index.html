@@ -480,7 +480,8 @@ and <code>PYTHON=~/tcs-venv/bin/python3</code> on each make line;</li>
 <code>rust-current</code> – run <code>rustup update stable</code> where
 it says a newer one is out. The editor needs 1.92 or later, which
 <code>make install-tools</code> checks;</li>
-<li>a C11 and C++20 compiler, and fontconfig’s headers;</li>
+<li>a C11 compiler, a C++23 compiler with <code>&lt;expected&gt;</code>
+(GCC 12 or later), and fontconfig’s headers;</li>
 <li><code>rst2html</code> (python3-docutils) and <code>pandoc</code> for
 the pages <code>make test</code> checks;</li>
 <li>a checkout of <a
@@ -1016,9 +1017,14 @@ functions keep their names and how they are called, but for
 which take an array of <code>xtce_bytes_ref</code>; their errors are
 <code>xtce_parse_error</code>, and C++’s <code>xtce::parse_error</code>.
 The run-time codec’s <code>tcs_dynxtce_</code> names are
-<code>xtce_dyn_</code>, its C++ classes are gone, and its last error is
-copied into a buffer (<code>xtce_dyn_last_error</code>). The Python
-binding generator, <code>tcs_xtce.binding</code>, is gone:
+<code>xtce_dyn_</code>, its C++ classes are gone. Each of its calls that
+can fail returns an <code>xtce_dyn_result</code> by value, and
+<code>xtce_dyn_describe</code> writes its message, allocating nothing;
+there is no per-thread last error. C++ reaches it through the
+header-only <code>tcsxtce.hpp</code>, which needs C++23: RAII classes
+made by <code>make()</code> and calls that give
+<code>std::expected</code>. The Python binding generator,
+<code>tcs_xtce.binding</code>, is gone:
 <code>rust/tcs-xtce-binding</code> generates every binding.</p>
 <p><strong>0.8.0: the C and C++ packet runtime is a library,
 <code>libtcsxtce</code>.</strong> The header-only

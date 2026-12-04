@@ -118,11 +118,88 @@ impl Mission {
     /// What it says, as `RunError`'s `Display` does, with the field's
     /// name.
     pub fn describe(&self, e: &RunError) -> String {
+        let mut s = String::new();
+        let _ = self.write_error(e, &mut s);
+        s
+    }
+
+    /// Writes what a packing or unpacking error says, naming its field,
+    /// as [`Mission::describe`] gives it, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `e` - The error.
+    /// * `f` - Where the text goes.
+    ///
+    /// # Returns
+    ///
+    /// Ok.
+    ///
+    /// # Errors
+    ///
+    /// What writing to `f` gives.
+    pub fn write_error(
+        &self,
+        e: &RunError,
+        f: &mut dyn fmt::Write,
+    ) -> fmt::Result {
         match e {
             RunError::Packet(c) => {
-                format!("{}: {}", self.field_name(c), c.error)
+                write!(f, "{}: {}", self.field_name(c), c.error)
             }
-            e => e.to_string(),
+            e => write!(f, "{e}"),
+        }
+    }
+
+    /// Says why the codec can't run a node's packets, as the
+    /// `RunError::Unsupported` that packing or unpacking it gives says.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command.
+    /// * `packing` - Whether it is to be packed, rather than unpacked or
+    ///               measured.
+    ///
+    /// # Returns
+    ///
+    /// Why, or `None` if the codec runs it, or it is another mission's.
+    pub fn why_unsupported(
+        &self,
+        node: NodeId,
+        packing: bool,
+    ) -> Option<Unsupported<'_>> {
+        if node.mission != self.id {
+            return None;
+        }
+        let n = &self.nodes[node.index].node;
+        let rec = n.get(self.plan.recs());
+        if rec.abstract_ {
+            if packing {
+                return Some(Unsupported::Abstract(&rec.key));
+            }
+            return self.plan.unsupported_from(n).map(Unsupported::Uses);
+        }
+        self.plan.unsupported(n).map(Unsupported::Uses)
+    }
+}
+
+/// Why the codec can't run a node's packets, as
+/// [`Mission::why_unsupported`] gives it, borrowed from the mission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unsupported<'m> {
+    /// What the node or one it builds on uses that the codec doesn't run.
+    Uses(&'m str),
+    /// The node, named by its key, is abstract, which no packet is.
+    Abstract(&'m str),
+}
+
+impl fmt::Display for Unsupported<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Unsupported::Uses(w) => f.write_str(w),
+            Unsupported::Abstract(k) => {
+                write!(f, "{k}: an abstract container or meta-command")
+            }
         }
     }
 }
@@ -137,21 +214,8 @@ impl Mission {
 ///
 /// The same name, or `another kind` for one this runtime doesn't fill.
 fn kind_name(kind: &str) -> &'static str {
-    const KINDS: [&str; 8] = [
-        "int",
-        "float",
-        "enum",
-        "bool",
-        "string",
-        "binary",
-        "array",
-        "aggregate",
-    ];
-    KINDS
-        .iter()
-        .find(|k| **k == kind)
-        .copied()
-        .unwrap_or("another kind")
+    let (other, kinds) = SetError::WANTS.split_last().expect("kinds");
+    kinds.iter().find(|k| **k == kind).copied().unwrap_or(other)
 }
 
 /// Why a value can't be given to a slot.
@@ -179,6 +243,22 @@ pub enum SetError {
     },
     /// The runtime couldn't encode the value, and why.
     Encode(PacketError),
+}
+
+impl SetError {
+    /// Every kind a `Kind` error says a slot holds: the kinds of type the
+    /// runtime fills, then the one for any other.
+    pub const WANTS: [&'static str; 9] = [
+        "int",
+        "float",
+        "enum",
+        "bool",
+        "string",
+        "binary",
+        "array",
+        "aggregate",
+        "another kind",
+    ];
 }
 
 impl fmt::Display for SetError {
@@ -984,6 +1064,9 @@ impl Mission {
         scratch.touched.clear();
         scratch.touched_wholes.clear();
         scratch.last = None;
+        if let Some(w) = self.why_unsupported(node, false) {
+            return Err(RunError::Unsupported(w.to_string()));
+        }
         let n = &self.nodes[node.index].node;
         let got = if n.get(self.plan.recs()).abstract_ {
             match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
@@ -991,9 +1074,6 @@ impl Mission {
                 Err(w) => return Err(RunError::Unsupported(w)),
             }
         } else {
-            if let Some(w) = self.plan.unsupported(n) {
-                return Err(RunError::Unsupported(w.to_string()));
-            }
             interp::decode(n, bytes, &self.plan, &mut scratch.work)
         };
         Ok(match got {
@@ -1038,6 +1118,9 @@ impl Mission {
         scratch.touched.clear();
         scratch.touched_wholes.clear();
         scratch.last = None;
+        if let Some(w) = self.why_unsupported(node, false) {
+            return Err(RunError::Unsupported(w.to_string()));
+        }
         let n = &self.nodes[node.index].node;
         let d = if n.get(self.plan.recs()).abstract_ {
             match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
@@ -1045,9 +1128,6 @@ impl Mission {
                 Err(w) => return Err(RunError::Unsupported(w)),
             }
         } else {
-            if let Some(w) = self.plan.unsupported(n) {
-                return Err(RunError::Unsupported(w.to_string()));
-            }
             interp::decode(n, bytes, &self.plan, &mut scratch.work)
                 .map_err(RunError::Packet)?
         };
@@ -1320,16 +1400,10 @@ impl Mission {
         if node.mission != self.id || values.mission != self.id {
             return Err(RunError::Foreign);
         }
-        let n = &self.nodes[node.index].node;
-        if n.get(self.plan.recs()).abstract_ {
-            return Err(RunError::Unsupported(format!(
-                "{}: an abstract container or meta-command",
-                n.get(self.plan.recs()).key
-            )));
-        }
-        if let Some(w) = self.plan.unsupported(n) {
+        if let Some(w) = self.why_unsupported(node, true) {
             return Err(RunError::Unsupported(w.to_string()));
         }
+        let n = &self.nodes[node.index].node;
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
         ws.vals.clear();
         for (_, l) in &n.get(self.plan.recs()).fields {

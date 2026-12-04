@@ -12477,16 +12477,22 @@ int xtce_tree_equal(const xtce_space_system_type* a,
  * dynamically: the Rust codec tcsxtce_parse::dynxtce, through
  * rust/tcsxtce-parse-c.  See docs/runtime-codec-design.rst.
  *
- * A function that can fail returns an int: 0 (XTCE_DYN_STATUS_OK) for
- * success, or a negative XTCE_DYN_STATUS_ code, and xtce_dyn_last_error
- * then copies out the message.  Text the codec gives is copied into a
- * buffer the caller gives, as snprintf does: the function returns the
- * bytes the whole text takes, without its NUL, and writes as much as
- * fits, with a NUL; the buffer may be NULL when its size is 0.  Names
- * given to callbacks are a pointer and a length, without a NUL.  A
- * pointer to a mission, store, scratch, monitor, deframer or storage, an
- * array of documents or datums, and an output a function writes, is never
- * NULL but where the function says it may be.
+ * A function that can fail returns an xtce_dyn_result by value, as
+ * Rust's Result is: its `status` is 0 (XTCE_DYN_STATUS_OK) for success,
+ * or a negative XTCE_DYN_STATUS_ code, and its other members say which
+ * error it was and what it carries; xtce_dyn_describe writes its
+ * message.  Nothing is kept from one call to the next, so there is no
+ * "last error" to ask for.  What a call makes, an object or a value,
+ * goes back through its out-parameters; a function that cannot fail, such
+ * as one that counts, writes text or says whether a type has a range,
+ * returns its answer.  Text the codec gives is copied into a buffer the
+ * caller gives, as snprintf does: the function returns the bytes the
+ * whole text takes, without its NUL, and writes as much as fits, with a
+ * NUL; the buffer may be NULL when its size is 0.  Names given to
+ * callbacks are a pointer and a length, without a NUL.  A pointer to a
+ * mission, store, scratch, monitor, deframer or storage, an array of
+ * documents or datums, and an output a function writes, is never NULL
+ * but where the function says it may be.
  *
  * A function the application supplies takes a void* context first; a
  * free function given with it, if not NULL, is called with the context
@@ -12501,13 +12507,14 @@ int xtce_tree_equal(const xtce_space_system_type* a,
  *   xtce_dyn_deframer or xtce_dyn_value_space may be passed to another
  *   thread, but is used by one thread at a time: give each thread its
  *   own, or lock it.
- * - Handles and datums are plain data, which any thread may copy.
+ * - Handles, datums and results are plain data, which any thread may
+ *   copy; xtce_dyn_describe may be called from any thread, with a
+ *   mission other threads are using.
  * - A function the application supplies, with its context, may be
  *   called from any thread that packs or unpacks with the mission, at
  *   the same time as from others; its free function from whichever
  *   thread frees the mission or what holds it last.
- * - xtce_dyn_last_error gives the calling thread's own message, and
- *   xtce_dyn_emit gives bytes to the decoding algorithm running on the
+ * - xtce_dyn_emit gives bytes to the decoding algorithm running on the
  *   calling thread. */
 
 /* It succeeded. */
@@ -12651,51 +12658,158 @@ typedef struct xtce_dyn_datums_mut {
         size_t len;
 } xtce_dyn_datums_mut;
 
-/** Copies out the message of the thread's last failure, as snprintf
- * does; called as (buf, len).
+/* What a call that can fail gives back, by value, as Rust's Result does:
+ * success, or which error and the numbers it carries.  It is plain data
+ * of a fixed size, which nothing needs to free and any thread may copy;
+ * xtce_dyn_describe writes its message. */
+typedef struct xtce_dyn_result {
+        /* 0 (XTCE_DYN_STATUS_OK) for success, else a negative
+         * XTCE_DYN_STATUS_ code: the kind of failure. */
+        int32_t status;
+        /* Which error: an XTCE_DYN_ERROR_ code, 0 for success. */
+        int32_t error;
+        /* For XTCE_DYN_ERROR_PACKET and XTCE_DYN_ERROR_SET_ENCODE, what
+         * the runtime found: an XTCE_PK_ code, or XTCE_DYN_PACKET_UNSET;
+         * 0 for the others. */
+        int32_t packet;
+        /* The number the error carries, 0 if it carries none: the bytes a
+         * value needs (SET_SHORT), the scalars a type has (SET_COUNT), the
+         * document, from 0 (READ), 1 if the node was being packed
+         * (UNSUPPORTED), or the place of a name in the codec's list
+         * (SET_KIND, NOT_FOUND, UNUSABLE), which xtce_dyn_describe names. */
+        size_t n;
+        /* The number of the mission `at` is of, 0 for none. */
+        uint64_t mission;
+        /* The field or container the error is about, as the mission
+         * numbers them (PACKET), or the node, as its xtce_dyn_node's
+         * `index` (UNSUPPORTED); SIZE_MAX for none. */
+        size_t at;
+} xtce_dyn_result;
+
+/* Which error an xtce_dyn_result is: its `error`. */
+/* Success. */
+#define XTCE_DYN_ERROR_NONE 0
+/* An argument that may not be NULL is. */
+#define XTCE_DYN_ERROR_NULL 1
+/* A handle isn't the mission's. */
+#define XTCE_DYN_ERROR_FOREIGN 2
+/* A path is NULL or not UTF-8. */
+#define XTCE_DYN_ERROR_BAD_PATH 3
+/* A name is NULL or not UTF-8. */
+#define XTCE_DYN_ERROR_BAD_NAME 4
+/* Text that must be UTF-8 isn't. */
+#define XTCE_DYN_ERROR_NOT_UTF8 5
+/* A --resolve-open value isn't known. */
+#define XTCE_DYN_ERROR_RESOLVE 6
+/* Document `n` can't be read, or isn't XTCE the codec resolves. */
+#define XTCE_DYN_ERROR_READ 7
+/* The mission uses what the codec doesn't support. */
+#define XTCE_DYN_ERROR_MODEL_UNSUPPORTED 8
+/* The documents define something in terms of itself. */
+#define XTCE_DYN_ERROR_CYCLE 9
+/* Nothing of the kind `n` names was found. */
+#define XTCE_DYN_ERROR_NOT_FOUND 10
+/* What was found, of the kind `n` names, can't be used so. */
+#define XTCE_DYN_ERROR_UNUSABLE 11
+/* No algorithm is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_ALGORITHM 12
+/* The mission's streams must be freed before its algorithms are set. */
+#define XTCE_DYN_ERROR_STREAMS_ALIVE 13
+/* Storage made for another type. */
+#define XTCE_DYN_ERROR_OTHER_TYPE 14
+/* No scalar of the type is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_SCALAR 15
+/* Room for another number of scalars than the type has. */
+#define XTCE_DYN_ERROR_SCALARS 16
+/* An integer too wide for any type. */
+#define XTCE_DYN_ERROR_TOO_WIDE 17
+/* A packet larger than the store has room for. */
+#define XTCE_DYN_ERROR_NO_ROOM 18
+/* A wide integer larger than the store has room for. */
+#define XTCE_DYN_ERROR_NO_ROOM_WIDE 19
+/* The codec panicked: a bug. */
+#define XTCE_DYN_ERROR_PANIC 20
+/* The value is of another kind than the slot's, which `n` names. */
+#define XTCE_DYN_ERROR_SET_KIND 21
+/* The value is out of range. */
+#define XTCE_DYN_ERROR_SET_OUT_OF_RANGE 22
+/* A slot or store of another mission. */
+#define XTCE_DYN_ERROR_SET_FOREIGN 23
+/* A value of a type was given another number of scalars than its `n`. */
+#define XTCE_DYN_ERROR_SET_COUNT 24
+/* The value needs `n` bytes, more than were given. */
+#define XTCE_DYN_ERROR_SET_SHORT 25
+/* The runtime couldn't encode the value, for `packet`. */
+#define XTCE_DYN_ERROR_SET_ENCODE 26
+/* A packet didn't decode or encode, for `packet`, at field `at`. */
+#define XTCE_DYN_ERROR_PACKET 27
+/* Node `at` uses what the codec doesn't run yet. */
+#define XTCE_DYN_ERROR_UNSUPPORTED 28
+/* A handle, scratch or store of another mission was given to packing or
+ * unpacking. */
+#define XTCE_DYN_ERROR_RUN_FOREIGN 29
+
+/* The `packet` of a field that has no value to pack: the store holds
+ * none, and it has no include condition.  The packet runtime's XTCE_PK_
+ * codes have none of their own for it, as its fields always hold one. */
+#define XTCE_DYN_PACKET_UNSET 18
+
+/** Writes the message of a call's result into a buffer, as snprintf does,
+ * from the codes the result holds: as the Rust codec says it, naming the
+ * field or node it is about if the mission is given.  A lookup's or a
+ * document's message lacks the path and the reader's words, which the
+ * result doesn't hold (xtce_dyn_mission_read's `why` gives the reader's).
+ * It allocates nothing; called as (r, m, buf, len).
  *
+ * @param r    The result.
+ * @param m    The mission the call was given, or NULL.
  * @param buf  Where the message goes.
- * @return     The bytes the message takes, without its NUL; 0 if there
- *             has been no failure.  It is kept in room fixed for each
- *             thread, so that a failure allocates nothing to record it:
- *             one of more than 4093 bytes is cut short there, ending in
- *             "...". */
-size_t xtce_dyn_last_error(xtce_bytes_mut buf);
-#define xtce_dyn_last_error(buf, len) \
-        xtce_dyn_last_error(XTCE_MUTN_(buf, len))
+ * @return     The bytes the message takes, without its NUL. */
+size_t xtce_dyn_describe(const xtce_dyn_result* r, const xtce_dyn_mission* m,
+                         xtce_bytes_mut buf);
+#define xtce_dyn_describe(r, m, buf, len) \
+        xtce_dyn_describe((r), (m), XTCE_MUTN_(buf, len))
 
 /* --- missions --- */
 
 /** Reads and resolves a mission from documents in memory; called as
- * (docs, n, out), where `docs` is an array of `n` xtce_bytes_ref.
+ * (docs, n, out, why), where `docs` is an array of `n` xtce_bytes_ref.
  *
  * @param docs  The documents, in the order they build on one another.
  * @param out   Where the mission goes, to free with
  *              xtce_dyn_mission_free; NULL on failure.
- * @return      0, or XTCE_DYN_STATUS_READ. */
-int xtce_dyn_mission_read(xtce_bytes_refs docs, xtce_dyn_mission** out);
-#define xtce_dyn_mission_read(docs, n, out)                               \
+ * @param why   Where the reader's whole message goes on failure, which
+ *              the result's codes can't hold, or NULL.
+ * @return      Success, or XTCE_DYN_STATUS_READ. */
+xtce_dyn_result xtce_dyn_mission_read(xtce_bytes_refs docs,
+                                      xtce_dyn_mission** out,
+                                      xtce_parse_error* why);
+#define xtce_dyn_mission_read(docs, n, out, why)                          \
         xtce_dyn_mission_read(                                            \
-                XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)), (out))
+                XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)), (out),  \
+                (why))
 
 /** Reads and resolves a mission from documents in memory, resolving what
  * XTCE leaves open as --resolve-open does; called as (docs, n, resolve,
- * out).
+ * out, why).
  *
  * @param docs     The documents, in the order they build on one another.
  * @param resolve  A --resolve-open value: a comma-separated list of
  *                 `issue:resolution`, or NULL for the defaults.
  * @param out      Where the mission goes, to free with
  *                 xtce_dyn_mission_free; NULL on failure.
- * @return         0, XTCE_DYN_STATUS_ARGUMENT for a resolution that isn't
- *                 known, or XTCE_DYN_STATUS_READ. */
-int xtce_dyn_mission_read_resolved(xtce_bytes_refs docs,
-                                   const char* resolve,
-                                   xtce_dyn_mission** out);
-#define xtce_dyn_mission_read_resolved(docs, n, resolve, out)             \
+ * @param why      Where the reader's whole message goes on failure, which
+ *                 the result's codes can't hold, or NULL.
+ * @return         Success, XTCE_DYN_STATUS_ARGUMENT for a resolution that
+ *                 isn't known, or XTCE_DYN_STATUS_READ. */
+xtce_dyn_result xtce_dyn_mission_read_resolved(xtce_bytes_refs docs,
+                                               const char* resolve,
+                                               xtce_dyn_mission** out,
+                                               xtce_parse_error* why);
+#define xtce_dyn_mission_read_resolved(docs, n, resolve, out, why)        \
         xtce_dyn_mission_read_resolved(                                   \
                 XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
-                (resolve), (out))
+                (resolve), (out), (why))
 
 /** Frees a mission; its streams keep what they need until they are
  * freed.
@@ -12723,9 +12837,10 @@ xtce_dyn_space xtce_dyn_top(const xtce_dyn_mission* m);
  * @param base  The SpaceSystem the path is relative to.
  * @param path  The path.
  * @param out   Where the handle goes.
- * @return      0, or XTCE_DYN_STATUS_LOOKUP. */
-int xtce_dyn_space_system(const xtce_dyn_mission* m, xtce_dyn_space base,
-                          const char* path, xtce_dyn_space* out);
+ * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+xtce_dyn_result xtce_dyn_space_system(const xtce_dyn_mission* m,
+                                      xtce_dyn_space base, const char* path,
+                                      xtce_dyn_space* out);
 
 /** Looks a container up from a base.
  *
@@ -12733,9 +12848,10 @@ int xtce_dyn_space_system(const xtce_dyn_mission* m, xtce_dyn_space base,
  * @param base  The SpaceSystem the path is relative to.
  * @param path  The path.
  * @param out   Where the handle goes.
- * @return      0, or XTCE_DYN_STATUS_LOOKUP. */
-int xtce_dyn_container(const xtce_dyn_mission* m, xtce_dyn_space base,
-                       const char* path, xtce_dyn_node* out);
+ * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+xtce_dyn_result xtce_dyn_container(const xtce_dyn_mission* m,
+                                   xtce_dyn_space base, const char* path,
+                                   xtce_dyn_node* out);
 
 /** Looks a meta-command up from a base.
  *
@@ -12743,9 +12859,10 @@ int xtce_dyn_container(const xtce_dyn_mission* m, xtce_dyn_space base,
  * @param base  The SpaceSystem the path is relative to.
  * @param path  The path.
  * @param out   Where the handle goes.
- * @return      0, or XTCE_DYN_STATUS_LOOKUP. */
-int xtce_dyn_meta_command(const xtce_dyn_mission* m, xtce_dyn_space base,
-                          const char* path, xtce_dyn_node* out);
+ * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+xtce_dyn_result xtce_dyn_meta_command(const xtce_dyn_mission* m,
+                                      xtce_dyn_space base, const char* path,
+                                      xtce_dyn_node* out);
 
 /** Looks a parameter's slot up from a base.
  *
@@ -12753,9 +12870,10 @@ int xtce_dyn_meta_command(const xtce_dyn_mission* m, xtce_dyn_space base,
  * @param base  The SpaceSystem the path is relative to.
  * @param path  The path, to a scalar.
  * @param out   Where the handle goes.
- * @return      0, or XTCE_DYN_STATUS_LOOKUP. */
-int xtce_dyn_parameter(const xtce_dyn_mission* m, xtce_dyn_space base,
-                       const char* path, xtce_dyn_slot* out);
+ * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+xtce_dyn_result xtce_dyn_parameter(const xtce_dyn_mission* m,
+                                   xtce_dyn_space base, const char* path,
+                                   xtce_dyn_slot* out);
 
 /** Looks the slots of a parameter's whole value up from a base.
  *
@@ -12763,9 +12881,10 @@ int xtce_dyn_parameter(const xtce_dyn_mission* m, xtce_dyn_space base,
  * @param base  The SpaceSystem the path is relative to.
  * @param path  The path.
  * @param out   Where the slots go.
- * @return      0, or XTCE_DYN_STATUS_LOOKUP. */
-int xtce_dyn_parameter_slots(const xtce_dyn_mission* m, xtce_dyn_space base,
-                             const char* path, xtce_dyn_slots* out);
+ * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+xtce_dyn_result xtce_dyn_parameter_slots(const xtce_dyn_mission* m,
+                                         xtce_dyn_space base, const char* path,
+                                         xtce_dyn_slots* out);
 
 /** Looks an argument's slot of a meta-command up.
  *
@@ -12773,9 +12892,9 @@ int xtce_dyn_parameter_slots(const xtce_dyn_mission* m, xtce_dyn_space base,
  * @param n     The meta-command.
  * @param name  The argument's name, to a scalar.
  * @param out   Where the handle goes.
- * @return      0, or XTCE_DYN_STATUS_LOOKUP. */
-int xtce_dyn_argument(const xtce_dyn_mission* m, xtce_dyn_node n,
-                      const char* name, xtce_dyn_slot* out);
+ * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+xtce_dyn_result xtce_dyn_argument(const xtce_dyn_mission* m, xtce_dyn_node n,
+                                  const char* name, xtce_dyn_slot* out);
 
 /** Looks the slots of an argument's whole value of a meta-command up.
  *
@@ -12783,9 +12902,10 @@ int xtce_dyn_argument(const xtce_dyn_mission* m, xtce_dyn_node n,
  * @param n     The meta-command.
  * @param name  The argument's name.
  * @param out   Where the slots go.
- * @return      0, or XTCE_DYN_STATUS_LOOKUP. */
-int xtce_dyn_argument_slots(const xtce_dyn_mission* m, xtce_dyn_node n,
-                            const char* name, xtce_dyn_slots* out);
+ * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+xtce_dyn_result xtce_dyn_argument_slots(const xtce_dyn_mission* m,
+                                        xtce_dyn_node n, const char* name,
+                                        xtce_dyn_slots* out);
 
 /** Looks the slot of a fixed value or an argument of a container or
  * meta-command up by its name in the node.
@@ -12794,9 +12914,9 @@ int xtce_dyn_argument_slots(const xtce_dyn_mission* m, xtce_dyn_node n,
  * @param n     The container or meta-command.
  * @param name  The entry's name, to a scalar.
  * @param out   Where the handle goes.
- * @return      0, or XTCE_DYN_STATUS_LOOKUP. */
-int xtce_dyn_entry(const xtce_dyn_mission* m, xtce_dyn_node n,
-                   const char* name, xtce_dyn_slot* out);
+ * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+xtce_dyn_result xtce_dyn_entry(const xtce_dyn_mission* m, xtce_dyn_node n,
+                               const char* name, xtce_dyn_slot* out);
 
 /** Looks the slots of an entry's whole value up by its name in the node.
  *
@@ -12804,9 +12924,9 @@ int xtce_dyn_entry(const xtce_dyn_mission* m, xtce_dyn_node n,
  * @param n     The container or meta-command.
  * @param name  The entry's name.
  * @param out   Where the slots go.
- * @return      0, or XTCE_DYN_STATUS_LOOKUP. */
-int xtce_dyn_entry_slots(const xtce_dyn_mission* m, xtce_dyn_node n,
-                         const char* name, xtce_dyn_slots* out);
+ * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+xtce_dyn_result xtce_dyn_entry_slots(const xtce_dyn_mission* m, xtce_dyn_node n,
+                                     const char* name, xtce_dyn_slots* out);
 
 /** Gives one slot of a run.
  *
@@ -12879,10 +12999,10 @@ int xtce_dyn_slot_time(const xtce_dyn_mission* m, xtce_dyn_slot h);
  * @param m    The mission.
  * @param h    The slot.
  * @param out  Where the type goes.
- * @return     0, or XTCE_DYN_STATUS_LOOKUP for a handle that isn't the
- *             mission's. */
-int xtce_dyn_slot_type(const xtce_dyn_mission* m, xtce_dyn_slot h,
-                       xtce_dyn_type* out);
+ * @return     Success, or XTCE_DYN_STATUS_LOOKUP for a handle that isn't
+ *             the mission's. */
+xtce_dyn_result xtce_dyn_slot_type(const xtce_dyn_mission* m, xtce_dyn_slot h,
+                                   xtce_dyn_type* out);
 
 /** Writes a type's kind, as xtce_dyn_slot_kind does; called as (m, h,
  * buf, len).
@@ -13111,7 +13231,7 @@ size_t xtce_dyn_algorithm_count(const xtce_dyn_mission* m);
 
 /** Writes the name and the kind of function of one algorithm the
  * mission's packets need a function for; called as (m, i, name,
- * name_len, kind, kind_len).
+ * name_len, kind, kind_len, set).
  *
  * @param m     The mission.
  * @param i     Its place in the list.
@@ -13119,20 +13239,23 @@ size_t xtce_dyn_algorithm_count(const xtce_dyn_mission* m);
  * @param kind  Where its kind goes: criterion, outputs, alarm, checksum,
  *              binary_from, binary_to, time_from, time_to, stream_decode
  *              or bit_invert.
- * @return      1 if its function is set, 0 if not, or
- *              XTCE_DYN_STATUS_ARGUMENT past the end of the list. */
-int xtce_dyn_algorithm(const xtce_dyn_mission* m, size_t i,
-                       xtce_bytes_mut name, xtce_bytes_mut kind);
-#define xtce_dyn_algorithm(m, i, name, name_len, kind, kind_len) \
-        xtce_dyn_algorithm((m), (i), XTCE_MUTN_(name, name_len), \
-                           XTCE_MUTN_(kind, kind_len))
+ * @param set   Where whether its function is set goes, or NULL.
+ * @return      Success, or XTCE_DYN_STATUS_ARGUMENT past the end of the
+ *              list. */
+xtce_dyn_result xtce_dyn_algorithm(const xtce_dyn_mission* m, size_t i,
+                                   xtce_bytes_mut name, xtce_bytes_mut kind,
+                                   bool* set);
+#define xtce_dyn_algorithm(m, i, name, name_len, kind, kind_len, set) \
+        xtce_dyn_algorithm((m), (i), XTCE_MUTN_(name, name_len),      \
+                           XTCE_MUTN_(kind, kind_len), (set))
 
 /* Each xtce_dyn_set_ function sets the function of an algorithm of the
  * mission, which no other thread and no stream may be using.  It takes
  * the mission, the algorithm's name, the function, the context the
  * function is given first, and what frees the context once the mission
- * no longer needs it, or NULL; it returns 0, XTCE_DYN_STATUS_LOOKUP if
- * the mission has no such algorithm, or XTCE_DYN_STATUS_ARGUMENT. */
+ * no longer needs it, or NULL; it returns success,
+ * XTCE_DYN_STATUS_LOOKUP if the mission has no such algorithm, or
+ * XTCE_DYN_STATUS_ARGUMENT. */
 
 /** Sets the function of a boolean MathAlgorithm of a criterion.
  *
@@ -13141,10 +13264,10 @@ int xtce_dyn_algorithm(const xtce_dyn_mission* m, size_t i,
  * @param f     The function.
  * @param ctx   What `f` is given first.
  * @param free  What frees `ctx`, or NULL.
- * @return      0, or a failure's status. */
-int xtce_dyn_set_criterion(xtce_dyn_mission* m, const char* name,
-                           xtce_dyn_criterion_fn f, void* ctx,
-                           xtce_dyn_free_fn free);
+ * @return      Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_criterion(xtce_dyn_mission* m, const char* name,
+                                       xtce_dyn_criterion_fn f, void* ctx,
+                                       xtce_dyn_free_fn free);
 
 /** Sets the function of a MathAlgorithm of several outputs.
  *
@@ -13153,10 +13276,10 @@ int xtce_dyn_set_criterion(xtce_dyn_mission* m, const char* name,
  * @param f     The function.
  * @param ctx   What `f` is given first.
  * @param free  What frees `ctx`, or NULL.
- * @return      0, or a failure's status. */
-int xtce_dyn_set_outputs(xtce_dyn_mission* m, const char* name,
-                         xtce_dyn_outputs_fn f, void* ctx,
-                         xtce_dyn_free_fn free);
+ * @return      Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_outputs(xtce_dyn_mission* m, const char* name,
+                                     xtce_dyn_outputs_fn f, void* ctx,
+                                     xtce_dyn_free_fn free);
 
 /** Sets the function of an alarm's algorithm.
  *
@@ -13165,9 +13288,10 @@ int xtce_dyn_set_outputs(xtce_dyn_mission* m, const char* name,
  * @param f     The function.
  * @param ctx   What `f` is given first.
  * @param free  What frees `ctx`, or NULL.
- * @return      0, or a failure's status. */
-int xtce_dyn_set_alarm(xtce_dyn_mission* m, const char* name,
-                       xtce_dyn_alarm_fn f, void* ctx, xtce_dyn_free_fn free);
+ * @return      Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_alarm(xtce_dyn_mission* m, const char* name,
+                                   xtce_dyn_alarm_fn f, void* ctx,
+                                   xtce_dyn_free_fn free);
 
 /** Sets the function of a custom checksum.
  *
@@ -13176,10 +13300,10 @@ int xtce_dyn_set_alarm(xtce_dyn_mission* m, const char* name,
  * @param f     The function.
  * @param ctx   What `f` is given first.
  * @param free  What frees `ctx`, or NULL.
- * @return      0, or a failure's status. */
-int xtce_dyn_set_checksum(xtce_dyn_mission* m, const char* name,
-                          xtce_dyn_checksum_fn f, void* ctx,
-                          xtce_dyn_free_fn free);
+ * @return      Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_checksum(xtce_dyn_mission* m, const char* name,
+                                      xtce_dyn_checksum_fn f, void* ctx,
+                                      xtce_dyn_free_fn free);
 
 /** Sets the function of a binary data's FromBinaryTransformAlgorithm.
  *
@@ -13188,10 +13312,10 @@ int xtce_dyn_set_checksum(xtce_dyn_mission* m, const char* name,
  * @param f     The function.
  * @param ctx   What `f` is given first.
  * @param free  What frees `ctx`, or NULL.
- * @return      0, or a failure's status. */
-int xtce_dyn_set_binary_from(xtce_dyn_mission* m, const char* name,
-                             xtce_dyn_binary_from_fn f, void* ctx,
-                             xtce_dyn_free_fn free);
+ * @return      Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_binary_from(xtce_dyn_mission* m, const char* name,
+                                         xtce_dyn_binary_from_fn f, void* ctx,
+                                         xtce_dyn_free_fn free);
 
 /** Sets the function of a binary data's ToBinaryTransformAlgorithm.
  *
@@ -13200,10 +13324,10 @@ int xtce_dyn_set_binary_from(xtce_dyn_mission* m, const char* name,
  * @param f     The function.
  * @param ctx   What `f` is given first.
  * @param free  What frees `ctx`, or NULL.
- * @return      0, or a failure's status. */
-int xtce_dyn_set_binary_to(xtce_dyn_mission* m, const char* name,
-                           xtce_dyn_binary_to_fn f, void* ctx,
-                           xtce_dyn_free_fn free);
+ * @return      Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_binary_to(xtce_dyn_mission* m, const char* name,
+                                       xtce_dyn_binary_to_fn f, void* ctx,
+                                       xtce_dyn_free_fn free);
 
 /** Sets the function that decodes a time of a custom encoding.
  *
@@ -13212,10 +13336,10 @@ int xtce_dyn_set_binary_to(xtce_dyn_mission* m, const char* name,
  * @param f     The function.
  * @param ctx   What `f` is given first.
  * @param free  What frees `ctx`, or NULL.
- * @return      0, or a failure's status. */
-int xtce_dyn_set_time_from(xtce_dyn_mission* m, const char* name,
-                           xtce_dyn_time_from_fn f, void* ctx,
-                           xtce_dyn_free_fn free);
+ * @return      Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_time_from(xtce_dyn_mission* m, const char* name,
+                                       xtce_dyn_time_from_fn f, void* ctx,
+                                       xtce_dyn_free_fn free);
 
 /** Sets the function that encodes a time of a custom encoding.
  *
@@ -13224,10 +13348,10 @@ int xtce_dyn_set_time_from(xtce_dyn_mission* m, const char* name,
  * @param f     The function.
  * @param ctx   What `f` is given first.
  * @param free  What frees `ctx`, or NULL.
- * @return      0, or a failure's status. */
-int xtce_dyn_set_time_to(xtce_dyn_mission* m, const char* name,
-                         xtce_dyn_time_to_fn f, void* ctx,
-                         xtce_dyn_free_fn free);
+ * @return      Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_time_to(xtce_dyn_mission* m, const char* name,
+                                     xtce_dyn_time_to_fn f, void* ctx,
+                                     xtce_dyn_free_fn free);
 
 /** Sets the function of a CustomStream's DecodingAlgorithm.
  *
@@ -13236,10 +13360,11 @@ int xtce_dyn_set_time_to(xtce_dyn_mission* m, const char* name,
  * @param f     The function.
  * @param ctx   What `f` is given first.
  * @param free  What frees `ctx`, or NULL.
- * @return      0, or a failure's status. */
-int xtce_dyn_set_stream_decode(xtce_dyn_mission* m, const char* name,
-                               xtce_dyn_stream_decode_fn f, void* ctx,
-                               xtce_dyn_free_fn free);
+ * @return      Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_stream_decode(xtce_dyn_mission* m,
+                                           const char* name,
+                                           xtce_dyn_stream_decode_fn f,
+                                           void* ctx, xtce_dyn_free_fn free);
 
 /** Sets the function of a stream's InvertAlgorithm.
  *
@@ -13248,10 +13373,10 @@ int xtce_dyn_set_stream_decode(xtce_dyn_mission* m, const char* name,
  * @param f     The function.
  * @param ctx   What `f` is given first.
  * @param free  What frees `ctx`, or NULL.
- * @return      0, or a failure's status. */
-int xtce_dyn_set_bit_invert(xtce_dyn_mission* m, const char* name,
-                            xtce_dyn_bit_invert_fn f, void* ctx,
-                            xtce_dyn_free_fn free);
+ * @return      Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_bit_invert(xtce_dyn_mission* m, const char* name,
+                                        xtce_dyn_bit_invert_fn f, void* ctx,
+                                        xtce_dyn_free_fn free);
 
 /** Gives bytes a CustomStream's DecodingAlgorithm decodes: called by the
  * function given to xtce_dyn_set_stream_decode, before it returns and on
@@ -13270,9 +13395,12 @@ bool xtce_dyn_emit(xtce_bytes_ref data);
  * the room packing the mission's packets and getting its values need, so
  * that neither allocates.
  *
- * @param m  The mission.
- * @return   The store, to free with xtce_dyn_store_free. */
-xtce_dyn_store* xtce_dyn_store_new(const xtce_dyn_mission* m);
+ * @param m    The mission.
+ * @param out  Where the store goes, to free with xtce_dyn_store_free;
+ *             NULL on failure.
+ * @return     Success, or XTCE_DYN_STATUS_INTERNAL. */
+xtce_dyn_result xtce_dyn_store_new(const xtce_dyn_mission* m,
+                                   xtce_dyn_store** out);
 
 /** Frees a store.
  *
@@ -13281,9 +13409,12 @@ void xtce_dyn_store_free(xtce_dyn_store* s);
 
 /** Makes a scratch, which unpacking decodes a packet into.
  *
- * @param m  The mission.
- * @return   The scratch, to free with xtce_dyn_scratch_free. */
-xtce_dyn_scratch* xtce_dyn_scratch_new(const xtce_dyn_mission* m);
+ * @param m    The mission.
+ * @param out  Where the scratch goes, to free with xtce_dyn_scratch_free;
+ *             NULL on failure.
+ * @return     Success, or XTCE_DYN_STATUS_INTERNAL. */
+xtce_dyn_result xtce_dyn_scratch_new(const xtce_dyn_mission* m,
+                                     xtce_dyn_scratch** out);
 
 /** Frees a scratch.
  *
@@ -13299,11 +13430,11 @@ void xtce_dyn_scratch_free(xtce_dyn_scratch* s);
  * @param data     The packet.
  * @param scratch  Where its values go.
  * @param out      Where the node it turned out to be goes, or NULL.
- * @return         0, XTCE_DYN_STATUS_PACKET, XTCE_DYN_STATUS_UNSUPPORTED
- *                 or XTCE_DYN_STATUS_ARGUMENT. */
-int xtce_dyn_unpack(const xtce_dyn_mission* m, xtce_dyn_node n,
-                    xtce_bytes_ref data, xtce_dyn_scratch* scratch,
-                    xtce_dyn_node* out);
+ * @return         Success, XTCE_DYN_STATUS_PACKET,
+ *                 XTCE_DYN_STATUS_UNSUPPORTED or XTCE_DYN_STATUS_ARGUMENT. */
+xtce_dyn_result xtce_dyn_unpack(const xtce_dyn_mission* m, xtce_dyn_node n,
+                                xtce_bytes_ref data, xtce_dyn_scratch* scratch,
+                                xtce_dyn_node* out);
 #define xtce_dyn_unpack(m, n, data, len, scratch, out) \
         xtce_dyn_unpack((m), (n), XTCE_REF0(data, len), (scratch), (out))
 
@@ -13317,10 +13448,10 @@ int xtce_dyn_unpack(const xtce_dyn_mission* m, xtce_dyn_node n,
  * @param what     Where what was found goes: an XTCE_DYN_MEASURED_
  *                 constant.
  * @param count    Where its count goes.
- * @return         0, or a failure's status. */
-int xtce_dyn_measure(const xtce_dyn_mission* m, xtce_dyn_node n,
-                     xtce_bytes_ref data, xtce_dyn_scratch* scratch,
-                     xtce_dyn_measured* what, size_t* count);
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_measure(const xtce_dyn_mission* m, xtce_dyn_node n,
+                                 xtce_bytes_ref data, xtce_dyn_scratch* scratch,
+                                 xtce_dyn_measured* what, size_t* count);
 #define xtce_dyn_measure(m, n, data, len, scratch, what, count)          \
         xtce_dyn_measure((m), (n), XTCE_REF0(data, len), (scratch),      \
                          (what), (count))
@@ -13329,9 +13460,10 @@ int xtce_dyn_measure(const xtce_dyn_mission* m, xtce_dyn_node n,
  *
  * @param s        The store.
  * @param scratch  The scratch, unpacked into.
- * @return         0, or XTCE_DYN_STATUS_ARGUMENT for a scratch of another
- *                 mission. */
-int xtce_dyn_commit(xtce_dyn_store* s, const xtce_dyn_scratch* scratch);
+ * @return         Success, or XTCE_DYN_STATUS_ARGUMENT for a scratch of
+ *                 another mission. */
+xtce_dyn_result xtce_dyn_commit(xtce_dyn_store* s,
+                                const xtce_dyn_scratch* scratch);
 
 /** Packs a packet of a container or meta-command from a store's values.
  *
@@ -13340,12 +13472,12 @@ int xtce_dyn_commit(xtce_dyn_store* s, const xtce_dyn_scratch* scratch);
  * @param s    The store.
  * @param out  Where the packet's bytes go: the store's, valid until it is
  *             next packed with or freed.
- * @return     0, XTCE_DYN_STATUS_PACKET, XTCE_DYN_STATUS_UNSUPPORTED,
+ * @return     Success, XTCE_DYN_STATUS_PACKET, XTCE_DYN_STATUS_UNSUPPORTED,
  *             XTCE_DYN_STATUS_ARGUMENT, or XTCE_DYN_STATUS_INTERNAL if the
  *             packet may take more bytes than the store has room for,
  *             which its mission's largest packet never does. */
-int xtce_dyn_pack(const xtce_dyn_mission* m, xtce_dyn_node n,
-                  xtce_dyn_store* s, xtce_bytes_ref* out);
+xtce_dyn_result xtce_dyn_pack(const xtce_dyn_mission* m, xtce_dyn_node n,
+                              xtce_dyn_store* s, xtce_bytes_ref* out);
 
 /** Gives a slot's engineering value.
  *
@@ -13354,10 +13486,11 @@ int xtce_dyn_pack(const xtce_dyn_mission* m, xtce_dyn_node n,
  * @param h    The slot.
  * @param out  Where the value goes; its bytes are the store's, valid
  *             until it next changes.
- * @return     1 if the slot has a value, 0 if not, or
- *             XTCE_DYN_STATUS_ARGUMENT. */
-int xtce_dyn_store_get(const xtce_dyn_mission* m, xtce_dyn_store* s,
-                       xtce_dyn_slot h, xtce_dyn_datum* out);
+ * @param has  Where whether the slot has a value goes, or NULL.
+ * @return     Success, or XTCE_DYN_STATUS_ARGUMENT. */
+xtce_dyn_result xtce_dyn_store_get(const xtce_dyn_mission* m,
+                                   xtce_dyn_store* s, xtce_dyn_slot h,
+                                   xtce_dyn_datum* out, bool* has);
 
 /** Gives a slot's raw value: what its encoding holds, before calibration;
  * its engineering value if it has no other.
@@ -13367,10 +13500,11 @@ int xtce_dyn_store_get(const xtce_dyn_mission* m, xtce_dyn_store* s,
  * @param h    The slot.
  * @param out  Where the value goes; its bytes are the store's, valid
  *             until it next changes.
- * @return     1 if the slot has a value, 0 if not, or
- *             XTCE_DYN_STATUS_ARGUMENT. */
-int xtce_dyn_store_get_raw(const xtce_dyn_mission* m, xtce_dyn_store* s,
-                           xtce_dyn_slot h, xtce_dyn_datum* out);
+ * @param has  Where whether the slot has a value goes, or NULL.
+ * @return     Success, or XTCE_DYN_STATUS_ARGUMENT. */
+xtce_dyn_result xtce_dyn_store_get_raw(const xtce_dyn_mission* m,
+                                       xtce_dyn_store* s, xtce_dyn_slot h,
+                                       xtce_dyn_datum* out, bool* has);
 
 /** Sets a slot's engineering value.
  *
@@ -13378,10 +13512,11 @@ int xtce_dyn_store_get_raw(const xtce_dyn_mission* m, xtce_dyn_store* s,
  * @param s  The store.
  * @param h  The slot.
  * @param d  The value.
- * @return   0, XTCE_DYN_STATUS_SET if the value can't be the slot's, or
- *           XTCE_DYN_STATUS_ARGUMENT. */
-int xtce_dyn_store_set(const xtce_dyn_mission* m, xtce_dyn_store* s,
-                       xtce_dyn_slot h, const xtce_dyn_datum* d);
+ * @return   Success, XTCE_DYN_STATUS_SET if the value can't be the
+ *           slot's, or XTCE_DYN_STATUS_ARGUMENT. */
+xtce_dyn_result xtce_dyn_store_set(const xtce_dyn_mission* m,
+                                   xtce_dyn_store* s, xtce_dyn_slot h,
+                                   const xtce_dyn_datum* d);
 
 /** Sets a slot's raw value, from which its engineering value is
  * calibrated.
@@ -13390,10 +13525,11 @@ int xtce_dyn_store_set(const xtce_dyn_mission* m, xtce_dyn_store* s,
  * @param s  The store.
  * @param h  The slot.
  * @param d  The value.
- * @return   0, XTCE_DYN_STATUS_SET if the value can't be the slot's, or
- *           XTCE_DYN_STATUS_ARGUMENT. */
-int xtce_dyn_store_set_raw(const xtce_dyn_mission* m, xtce_dyn_store* s,
-                           xtce_dyn_slot h, const xtce_dyn_datum* d);
+ * @return   Success, XTCE_DYN_STATUS_SET if the value can't be the
+ *           slot's, or XTCE_DYN_STATUS_ARGUMENT. */
+xtce_dyn_result xtce_dyn_store_set_raw(const xtce_dyn_mission* m,
+                                       xtce_dyn_store* s, xtce_dyn_slot h,
+                                       const xtce_dyn_datum* d);
 
 /** Clears a slot's value.
  *
@@ -13472,17 +13608,20 @@ typedef void (*xtce_dyn_output_fn)(void* ctx, const char* name, size_t len,
  * @param scratch  The scratch.
  * @param f        Called with each.
  * @param ctx      What `f` is given first.
- * @return         0, or a failure's status. */
-int xtce_dyn_alarms(const xtce_dyn_mission* m,
-                    const xtce_dyn_scratch* scratch, xtce_dyn_level_fn f,
-                    void* ctx);
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_alarms(const xtce_dyn_mission* m,
+                                const xtce_dyn_scratch* scratch,
+                                xtce_dyn_level_fn f, void* ctx);
 
 /** Makes a monitor, the alarm state that change ranges and minimum
  * violations count from one packet to the next.
  *
- * @param m  The mission.
- * @return   The monitor, to free with xtce_dyn_monitor_free. */
-xtce_dyn_monitor* xtce_dyn_monitor_new(const xtce_dyn_mission* m);
+ * @param m    The mission.
+ * @param out  Where the monitor goes, to free with xtce_dyn_monitor_free;
+ *             NULL on failure.
+ * @return     Success, or XTCE_DYN_STATUS_INTERNAL. */
+xtce_dyn_result xtce_dyn_monitor_new(const xtce_dyn_mission* m,
+                                     xtce_dyn_monitor** out);
 
 /** Frees a monitor.
  *
@@ -13498,11 +13637,11 @@ void xtce_dyn_monitor_free(xtce_dyn_monitor* mon);
  * @param t        The packet's time, in seconds.
  * @param f        Called with each.
  * @param ctx      What `f` is given first.
- * @return         0, or a failure's status. */
-int xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
-                            const xtce_dyn_scratch* scratch,
-                            xtce_dyn_monitor* mon, double t,
-                            xtce_dyn_level_fn f, void* ctx);
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
+                                        const xtce_dyn_scratch* scratch,
+                                        xtce_dyn_monitor* mon, double t,
+                                        xtce_dyn_level_fn f, void* ctx);
 
 /** Gives each output of the MathAlgorithms of the packet last unpacked
  * into a scratch.
@@ -13511,10 +13650,10 @@ int xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
  * @param scratch  The scratch.
  * @param f        Called with each.
  * @param ctx      What `f` is given first.
- * @return         0, or a failure's status. */
-int xtce_dyn_derived(const xtce_dyn_mission* m,
-                     const xtce_dyn_scratch* scratch, xtce_dyn_output_fn f,
-                     void* ctx);
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_derived(const xtce_dyn_mission* m,
+                                 const xtce_dyn_scratch* scratch,
+                                 xtce_dyn_output_fn f, void* ctx);
 
 /* --- streams --- */
 
@@ -13544,9 +13683,10 @@ size_t xtce_dyn_stream_name(const xtce_dyn_mission* m, size_t i,
  * @param path  The stream's qualified name.
  * @param out   Where the stream goes, to free with
  *              xtce_dyn_deframer_free; NULL on failure.
- * @return      0, XTCE_DYN_STATUS_LOOKUP or XTCE_DYN_STATUS_ARGUMENT. */
-int xtce_dyn_stream(const xtce_dyn_mission* m, const char* path,
-                    xtce_dyn_deframer** out);
+ * @return      Success, XTCE_DYN_STATUS_LOOKUP or
+ *              XTCE_DYN_STATUS_ARGUMENT. */
+xtce_dyn_result xtce_dyn_stream(const xtce_dyn_mission* m, const char* path,
+                                xtce_dyn_deframer** out);
 
 /** Frees a stream's frame synchronizer.
  *
@@ -13578,10 +13718,13 @@ void xtce_dyn_deframer_push(xtce_dyn_deframer* d, xtce_bytes_ref data,
  * @param m     The mission.
  * @param path  The stream's qualified name.
  * @param out   Where the container goes, or NULL.
- * @return      1 if its frames are a container's, 0 for a CustomStream,
- *              or XTCE_DYN_STATUS_LOOKUP. */
-int xtce_dyn_stream_container(const xtce_dyn_mission* m, const char* path,
-                              xtce_dyn_node* out);
+ * @param is    Where whether its frames are a container's goes, rather
+ *              than a CustomStream's, or NULL.
+ * @return      Success, XTCE_DYN_STATUS_LOOKUP or
+ *              XTCE_DYN_STATUS_ARGUMENT. */
+xtce_dyn_result xtce_dyn_stream_container(const xtce_dyn_mission* m,
+                                          const char* path,
+                                          xtce_dyn_node* out, bool* is);
 
 /* --- lone values --- */
 
@@ -13591,9 +13734,10 @@ int xtce_dyn_stream_container(const xtce_dyn_mission* m, const char* path,
  * @param base  The SpaceSystem the path is relative to.
  * @param path  The type's path.
  * @param out   Where the type goes.
- * @return      0, or XTCE_DYN_STATUS_LOOKUP. */
-int xtce_dyn_parameter_type(const xtce_dyn_mission* m, xtce_dyn_space base,
-                            const char* path, xtce_dyn_type* out);
+ * @return      Success, or XTCE_DYN_STATUS_LOOKUP. */
+xtce_dyn_result xtce_dyn_parameter_type(const xtce_dyn_mission* m,
+                                        xtce_dyn_space base, const char* path,
+                                        xtce_dyn_type* out);
 
 /** Gives how many scalars a value of a type has.
  *
@@ -13613,11 +13757,12 @@ bool xtce_dyn_value_count(const xtce_dyn_mission* m, xtce_dyn_type h,
  * @param ty_out    Where its type goes, or NULL.
  * @param buf       Where its path goes.
  * @param path_len  Where the bytes its path takes go, or NULL.
- * @return          0, or XTCE_DYN_STATUS_ARGUMENT if there is no such
- *                  scalar. */
-int xtce_dyn_value_type(const xtce_dyn_mission* m, xtce_dyn_type h, size_t i,
-                        xtce_dyn_type* ty_out, xtce_bytes_mut buf,
-                        size_t* path_len);
+ * @return          Success, or XTCE_DYN_STATUS_ARGUMENT if there is no
+ *                  such scalar. */
+xtce_dyn_result xtce_dyn_value_type(const xtce_dyn_mission* m,
+                                    xtce_dyn_type h, size_t i,
+                                    xtce_dyn_type* ty_out, xtce_bytes_mut buf,
+                                    size_t* path_len);
 #define xtce_dyn_value_type(m, h, i, ty_out, buf, len, path_len)         \
         xtce_dyn_value_type((m), (h), (i), (ty_out), XTCE_MUTN_(buf, len), \
                             (path_len))
@@ -13633,13 +13778,15 @@ bool xtce_dyn_max_encoded_bytes(const xtce_dyn_mission* m, xtce_dyn_type h,
 
 /** Makes storage for encoding and decoding values of a type.
  *
- * @param m  The mission.
- * @param h  The type.
- * @return   The storage, to free with xtce_dyn_value_space_free, or NULL, with
- *           XTCE_DYN_STATUS_ARGUMENT's message, for a handle that isn't
- *           the mission's. */
-xtce_dyn_value_space* xtce_dyn_value_space_new(const xtce_dyn_mission* m,
-                                     xtce_dyn_type h);
+ * @param m    The mission.
+ * @param h    The type.
+ * @param out  Where the storage goes, to free with
+ *             xtce_dyn_value_space_free; NULL on failure.
+ * @return     Success, or XTCE_DYN_STATUS_ARGUMENT for a handle that isn't
+ *             the mission's. */
+xtce_dyn_result xtce_dyn_value_space_new(const xtce_dyn_mission* m,
+                                         xtce_dyn_type h,
+                                         xtce_dyn_value_space** out);
 
 /** Frees storage for values.
  *
@@ -13656,11 +13803,12 @@ void xtce_dyn_value_space_free(xtce_dyn_value_space* s);
  *                 them.
  * @param out      Where the bytes go.
  * @param written  Where the bytes written go.
- * @return         0, XTCE_DYN_STATUS_SET if the scalars don't encode or
- *                 don't fit, or XTCE_DYN_STATUS_ARGUMENT. */
-int xtce_dyn_encode(const xtce_dyn_mission* m, xtce_dyn_type h,
-                    xtce_dyn_value_space* s, xtce_dyn_datums_ref values,
-                    xtce_bytes_mut out, size_t* written);
+ * @return         Success, XTCE_DYN_STATUS_SET if the scalars don't
+ *                 encode or don't fit, or XTCE_DYN_STATUS_ARGUMENT. */
+xtce_dyn_result xtce_dyn_encode(const xtce_dyn_mission* m, xtce_dyn_type h,
+                                xtce_dyn_value_space* s,
+                                xtce_dyn_datums_ref values, xtce_bytes_mut out,
+                                size_t* written);
 #define xtce_dyn_encode(m, h, s, values, count, out, len, written)        \
         xtce_dyn_encode((m), (h), (s),                                    \
                         XTCE_LIT_(xtce_dyn_datums_ref, (values),          \
@@ -13680,12 +13828,12 @@ int xtce_dyn_encode(const xtce_dyn_mission* m, xtce_dyn_type h,
  *              order xtce_dyn_value_type lists them; what they held isn't
  *              read.
  * @param used  Where the bytes the value took go.
- * @return      0, XTCE_DYN_STATUS_PACKET if the bytes don't decode or
+ * @return      Success, XTCE_DYN_STATUS_PACKET if the bytes don't decode or
  *              `out` has room for another number of scalars, or
  *              XTCE_DYN_STATUS_ARGUMENT. */
-int xtce_dyn_decode(const xtce_dyn_mission* m, xtce_dyn_type h,
-                    xtce_dyn_value_space* s, xtce_bytes_ref data,
-                    xtce_dyn_datums_mut out, size_t* used);
+xtce_dyn_result xtce_dyn_decode(const xtce_dyn_mission* m, xtce_dyn_type h,
+                                xtce_dyn_value_space* s, xtce_bytes_ref data,
+                                xtce_dyn_datums_mut out, size_t* used);
 #define xtce_dyn_decode(m, h, s, data, len, out, count, used)             \
         xtce_dyn_decode((m), (h), (s), XTCE_REF0(data, len),              \
                         XTCE_LIT_(xtce_dyn_datums_mut, (out),             \

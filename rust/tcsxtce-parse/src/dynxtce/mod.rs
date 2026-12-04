@@ -23,7 +23,9 @@ pub use wide::{from_big, from_le_bytes, to_big, WideInt};
 
 pub use crate::packet::AlarmLevel;
 pub use alarms::Monitor;
-pub use api::{Datum, Measured, RunError, Scratch, SetError, Store};
+pub use api::{
+    Datum, Measured, RunError, Scratch, SetError, Store, Unsupported,
+};
 pub use funcs::{
     AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,
     CriterionFn, OutputsFn, StreamDecodeFn, TimeFromFn, TimeToFn,
@@ -91,8 +93,7 @@ impl From<ModelError> for Error {
 /// Why a lookup found nothing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LookupError {
-    /// What was looked for: `SpaceSystem`, `container`, `meta-command`,
-    /// `parameter`, `argument` or `entry`.
+    /// What was looked for: one of [`LookupError::WHATS`].
     pub what: &'static str,
     /// The path as given.
     pub path: String,
@@ -100,6 +101,21 @@ pub struct LookupError {
     pub tried: Vec<String>,
     /// Why what was found can't be used, if something was found.
     pub reason: Option<String>,
+}
+
+impl LookupError {
+    /// Everything a lookup looks for, as `what` names it.
+    pub const WHATS: [&'static str; 9] = [
+        "SpaceSystem",
+        "container",
+        "meta-command",
+        "parameter",
+        "argument",
+        "entry",
+        "parameter type",
+        "stream",
+        "algorithm",
+    ];
 }
 
 impl fmt::Display for LookupError {

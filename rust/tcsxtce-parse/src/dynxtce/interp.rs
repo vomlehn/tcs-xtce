@@ -2805,6 +2805,28 @@ impl Plan {
         &self.nodes[&n.index()]
     }
 
+    /// Gives what an abstract node or one of its bases uses, in their own
+    /// criteria and items, that the interpreter can't run: what keeps
+    /// [`classify`] from starting.
+    ///
+    /// # Arguments
+    ///
+    /// * `root` - The node, one of the plan's.
+    ///
+    /// # Returns
+    ///
+    /// The first such thing, from the node to its last base, or `None`.
+    pub fn unsupported_from(&self, root: &Shared<Node>) -> Option<&str> {
+        let mut n = Some(*root);
+        while let Some(m) = n {
+            if let Some(w) = &self.info(&m).own {
+                return Some(w);
+            }
+            n = m.get(self.recs()).base;
+        }
+        None
+    }
+
     /// Gives a calibrated Local's raw type.
     ///
     /// # Arguments
@@ -3548,12 +3570,8 @@ pub fn classify(
     plan: &Plan,
     ws: &mut Workspace,
 ) -> Classified {
-    let mut n = Some(*root);
-    while let Some(m) = n {
-        if let Some(w) = &plan.info(&m).own {
-            return Err(w.clone());
-        }
-        n = m.get(plan.recs()).base;
+    if let Some(w) = plan.unsupported_from(root) {
+        return Err(w.to_string());
     }
     let mut d = start(data, plan, ws);
     let got = match d.chain(root) {

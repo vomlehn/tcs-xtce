@@ -11,7 +11,7 @@ CXX      ?= g++
 CC       ?= gcc
 CXXFLAGS ?= -O2 -g
 CFLAGS   ?= -O2 -g
-CXXSTD   := -std=c++20
+CXXSTD   := -std=c++23
 WARN     := -Wall -Wextra
 BUILD    := build
 SAMPLES  := $(sort $(wildcard ../tests/samples/*.xtce))
@@ -91,7 +91,8 @@ $(BUILD)/dyn_test: tests/dyn_test.c $(PARSE_DEPS) | $(BUILD)
 	$(CC) -std=c11 $(CFLAGS) $(WARN) -Werror -Iinclude $< $(PARSE_LIBS) \
 		-o $@
 
-$(BUILD)/dyn_test_cxx: tests/dyn_test.cpp $(PARSE_DEPS) | $(BUILD)
+$(BUILD)/dyn_test_cxx: tests/dyn_test.cpp include/tcsxtce.hpp $(PARSE_DEPS) \
+		| $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Werror -Iinclude $< \
 		$(PARSE_LIBS) -o $@
 
