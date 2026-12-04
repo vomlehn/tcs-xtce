@@ -22,10 +22,11 @@ use super::common::{
     binary_cap, check_unused, checks_hooks, checksum_mask, doc_header, empty,
     fast_order, field_range, flt, header_lines, hex_items, hook_doc, ident,
     inputs, int_bytes, int_enc, int_encoding, invertible, items_hooks, lit_f64,
-    lit_int, lit_repr, lit_truth, lsb_bytes, mark, math_op, math_value, notes,
-    num_lit, num_str, patched_at, py_opt, region, rounding, size_args, str_cap,
-    stream_doc, stream_fn, string_spec, terms_hooks, tf, wire_region, written,
-    Doc, Lang, Place, RawEnc, Ref, RegionSyntax, MONITOR_PARAMS,
+    lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_op,
+    math_value, notes, num_lit, num_str, patched_at, py_opt, region, rounding,
+    seek_call, size_args, str_cap, stream_doc, stream_fn, string_spec,
+    terms_hooks, tf, wire_region, written, Doc, Lang, Place, RawEnc, Ref,
+    RegionSyntax, MONITOR_PARAMS,
 };
 use super::expr::{Exprs, ValueExprs};
 
@@ -2831,25 +2832,9 @@ impl<'m> RustEmitter<'m> {
             match it {
                 Item::Seek(s) => {
                     let off = cx.offset(s, read_ref, &w);
-                    match s.from_start {
-                        None if s.ahead => self.line(
-                            &format!(
-                                "r.seek_ahead(r.position(), {off}, {w})?;"
-                            ),
-                            depth,
-                        ),
-                        None => {
-                            self.line(&format!("r.skip({off}, {w})?;"), depth)
-                        }
-                        Some(m) => {
-                            let seek =
-                                if s.ahead { "seek_ahead" } else { "seek" };
-                            self.line(
-                                &format!("r.{seek}({}, {off}, {w})?;", mark(m)),
-                                depth,
-                            );
-                        }
-                    }
+                    let (op, from) = seek_call(s, "r.position()");
+                    let from = from.map_or(String::new(), |m| m + ", ");
+                    self.line(&format!("r.{op}({from}{off}, {w})?;"), depth);
                 }
                 Item::Mark(m) => {
                     self.line(&format!("let m{} = r.position();", m.id), depth)
@@ -3046,25 +3031,9 @@ impl<'m> RustEmitter<'m> {
             match it {
                 Item::Seek(s) => {
                     let off = cx.offset(s, write_ref, &w);
-                    match s.from_start {
-                        None if s.ahead => self.line(
-                            &format!(
-                                "w.seek_ahead(w.position(), {off}, {w})?;"
-                            ),
-                            depth,
-                        ),
-                        None => {
-                            self.line(&format!("w.skip({off}, {w})?;"), depth)
-                        }
-                        Some(m) => {
-                            let seek =
-                                if s.ahead { "seek_ahead" } else { "seek" };
-                            self.line(
-                                &format!("w.{seek}({}, {off}, {w})?;", mark(m)),
-                                depth,
-                            );
-                        }
-                    }
+                    let (op, from) = seek_call(s, "w.position()");
+                    let from = from.map_or(String::new(), |m| m + ", ");
+                    self.line(&format!("w.{op}({from}{off}, {w})?;"), depth);
                 }
                 Item::Mark(m) => {
                     self.line(&format!("let m{} = w.position();", m.id), depth)
@@ -3169,10 +3138,10 @@ impl<'m> RustEmitter<'m> {
                             depth,
                         );
                     }
-                    let mask: BigInt = (BigInt::from(1) << s.bits as u32) - 1;
+                    let mask = mask_hex(s.bits);
                     self.line(
                         &format!(
-                            "w.be({}, (s{id} >> {}) & 0x{mask:x})?;",
+                            "w.be({}, (s{id} >> {}) & 0x{mask})?;",
                             s.bits, s.shift
                         ),
                         depth,

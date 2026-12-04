@@ -12,7 +12,7 @@ use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
     CalCase, Calibrator, Check, DynSize, Encoding, Expr, FloatEnc, IntEnc,
-    Item, Lit, Local, Mission, Node, Num, Order, Records, Stream, VType,
+    Item, Lit, Local, Mission, Node, Num, Order, Records, Seek, Stream, VType,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::pyfmt;
@@ -1586,8 +1586,42 @@ pub fn region(
 ///
 /// The mask, in hexadecimal without a prefix.
 pub fn checksum_mask(vt: &VType) -> String {
-    let mask: BigInt = (BigInt::from(1) << vt.enc.bits() as u32) - 1;
+    mask_hex(vt.enc.bits())
+}
+
+/// Gives the mask of some low bits.
+///
+/// # Arguments
+///
+/// * `bits` - How many.
+///
+/// # Returns
+///
+/// The mask, in hexadecimal without a prefix.
+pub fn mask_hex(bits: i64) -> String {
+    let mask: BigInt = (BigInt::from(1) << bits as u32) - 1;
     format!("{mask:x}")
+}
+
+/// Chooses the runtime's call that moves to a Seek's place.
+///
+/// # Arguments
+///
+/// * `s`    - The Seek.
+/// * `here` - The expression for the current position.
+///
+/// # Returns
+///
+/// The name of the reader's or writer's method, `skip`, `seek` or
+/// `seek_ahead`, and the position it counts from, `None` for `skip`,
+/// which counts from the current one.
+pub fn seek_call(s: &Seek, here: &str) -> (&'static str, Option<String>) {
+    match s.from_start {
+        None if s.ahead => ("seek_ahead", Some(here.into())),
+        None => ("skip", None),
+        Some(m) if s.ahead => ("seek_ahead", Some(mark(m))),
+        Some(m) => ("seek", Some(mark(m))),
+    }
 }
 
 /// Tells whether a check's value is put into its field at a place: before

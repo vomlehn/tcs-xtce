@@ -33,9 +33,9 @@ use super::common::{
     fast_order, field_range, flt, header_lines, hex_items, hook_doc, ident,
     inputs, int_bytes, int_enc, int_encoding, invertible, items_hooks,
     leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
-    math_value, notes, num_lit, patched_at, py_opt, region, rounding,
-    size_args, str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
-    written, Doc, Lang, RawEnc, Ref, RegionSyntax,
+    mask_hex, math_value, notes, num_lit, patched_at, py_opt, region, rounding,
+    seek_call, size_args, str_cap, stream_doc, stream_fn, string_spec,
+    terms_hooks, tf, written, Doc, Lang, RawEnc, Ref, RegionSyntax,
 };
 use super::expr::Exprs;
 use super::Error;
@@ -4008,21 +4008,14 @@ impl<'m> CEmitter<'m> {
         if it.span.is_some() {
             off += " - (int64_t)span_bits";
         }
-        let seek = if it.ahead { "seek_ahead" } else { "seek" };
-        let text = match it.from_start {
-            None if it.ahead => format!(
-                "XTCE_PK_TRY(xtce_pk_{side}_seek_ahead({obj}, {obj}->pos, \
-                 {off}, {f}));"
+        let (op, from) = seek_call(it, &format!("{obj}->pos"));
+        let from = from.map_or(String::new(), |m| m + ", ");
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_{side}_{op}({obj}, {from}{off}, {f}));"
             ),
-            None => {
-                format!("XTCE_PK_TRY(xtce_pk_{side}_skip({obj}, {off}, {f}));")
-            }
-            Some(m) => format!(
-                "XTCE_PK_TRY(xtce_pk_{side}_{seek}({obj}, {}, {off}, {f}));",
-                mark(m)
-            ),
-        };
-        self.line(&text, depth);
+            depth,
+        );
         if varies {
             self.line("}", depth - 1);
         }
@@ -4554,11 +4547,11 @@ impl<'m> CEmitter<'m> {
                         );
                         self.line("}", depth);
                     }
-                    let mask: BigInt = (BigInt::from(1) << s.bits as u32) - 1;
+                    let mask = mask_hex(s.bits);
                     self.line(
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_write_be(w, {}, (s{id} >> \
-                             {}) & UINT64_C(0x{mask:x})));",
+                             {}) & UINT64_C(0x{mask})));",
                             s.bits, s.shift
                         ),
                         depth,

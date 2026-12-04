@@ -21,10 +21,10 @@ use tcsxtce_parse::pyfmt;
 use super::common::{
     check_unused, checks_hooks, checksum_mask, doc_header, fast_order,
     field_range, flt, header_lines, hook_doc, ident, inputs, invertible,
-    items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, notes,
-    num_str, patched_at, py_opt, region, rounding, size_args, stream_doc,
-    stream_fn, string_spec, terms_hooks, written, Doc, Lang, Place, RawEnc,
-    Ref, RegionSyntax, MONITOR_PARAMS,
+    items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
+    notes, num_str, patched_at, py_opt, region, rounding, seek_call, size_args,
+    stream_doc, stream_fn, string_spec, terms_hooks, written, Doc, Lang, Place,
+    RawEnc, Ref, RegionSyntax, MONITOR_PARAMS,
 };
 use super::expr::{Exprs, ValueExprs};
 use super::Error;
@@ -1824,18 +1824,9 @@ impl<'m> PythonEmitter<'m> {
             match it {
                 Item::Seek(s) => {
                     let off = self.cx.offset(s, read_ref, &w);
-                    let line = match s.from_start {
-                        None if s.ahead => {
-                            format!("r.seek_ahead(r.position(), {off}, {w})")
-                        }
-                        None => format!("r.skip({off}, {w})"),
-                        Some(m) => {
-                            let seek =
-                                if s.ahead { "seek_ahead" } else { "seek" };
-                            format!("r.{seek}({}, {off}, {w})", mark(m))
-                        }
-                    };
-                    self.line(&line, depth);
+                    let (op, from) = seek_call(s, "r.position()");
+                    let from = from.map_or(String::new(), |m| m + ", ");
+                    self.line(&format!("r.{op}({from}{off}, {w})"), depth);
                 }
                 Item::Mark(m) => {
                     self.line(&format!("m{} = r.pos", m.id), depth)
@@ -2002,18 +1993,9 @@ impl<'m> PythonEmitter<'m> {
             match it {
                 Item::Seek(s) => {
                     let off = self.cx.offset(s, write_ref, &w);
-                    let line = match s.from_start {
-                        None if s.ahead => {
-                            format!("w.seek_ahead(w.position(), {off}, {w})")
-                        }
-                        None => format!("w.skip({off}, {w})"),
-                        Some(m) => {
-                            let seek =
-                                if s.ahead { "seek_ahead" } else { "seek" };
-                            format!("w.{seek}({}, {off}, {w})", mark(m))
-                        }
-                    };
-                    self.line(&line, depth);
+                    let (op, from) = seek_call(s, "w.position()");
+                    let from = from.map_or(String::new(), |m| m + ", ");
+                    self.line(&format!("w.{op}({from}{off}, {w})"), depth);
                 }
                 Item::Mark(m) => {
                     self.line(&format!("m{} = w.pos", m.id), depth)
@@ -2107,10 +2089,10 @@ impl<'m> PythonEmitter<'m> {
                             depth,
                         );
                     }
-                    let mask: BigInt = (BigInt::from(1) << s.bits as u32) - 1;
+                    let mask = mask_hex(s.bits);
                     self.line(
                         &format!(
-                            "w.be({}, (s{id} >> {}) & 0x{mask:x})",
+                            "w.be({}, (s{id} >> {}) & 0x{mask})",
                             s.bits, s.shift
                         ),
                         depth,
