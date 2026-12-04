@@ -694,14 +694,14 @@ The documentation made from the comments in the code, as HTML. Only
 which isn't committed, so these links work in a checkout once it has
 run, not on the project's site.
 
-`tcsxtce-parse <api/rust/doc/tcsxtce_parse/index.html>`__
+`tcsxtce-parse <api/rust/tcsxtce_parse/index.html>`__
     The run-time codec, in its module ``dynxtce``, with the model it is
     built on.
 
-`tcsxtce-parse-c <api/rust/doc/tcsxtce_parse_c/index.html>`__
+`tcsxtce-parse-c <api/rust/tcsxtce_parse_c/index.html>`__
     The run-time codec's C ABI, ``libtcsxtce-parse``.
 
-`tcsxtce-parse-python <api/rust-tcsxtce-parse-python/doc/_native/index.html>`__
+`tcsxtce-parse-python <api/rust-tcsxtce-parse-python/_native/index.html>`__
     The run-time codec's Python extension module.
 
 `The C and C++ interface <api/c/html/tcsxtce_8h.html>`__

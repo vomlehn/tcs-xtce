@@ -628,28 +628,40 @@ html: index.html README-pypi.html CONTRIBUTING.html
 
 # The program documentation, as HTML, made from the comments in the code
 # into DOC_DIR, which the design documents' Embedded Documentation
-# sections link: rustdoc's of every Rust crate, in DOC_DIR/rust/doc, one
-# tree so that one search finds them all, but for the two Python bridges,
-# whose libraries are both named _native, each in a tree of its own;
-# Doxygen's of the C and C++ headers, in DOC_DIR/c/html; and pydoc's of
-# the Python packages, in DOC_DIR/python. Only public items are
-# documented, and no generated code. Made, never committed: the pages
-# change with every change to the code.
+# sections link: rustdoc's of every Rust crate, a tree for each
+# workspace, whose search finds its crates (DOC_DIR/rust for rust/'s,
+# then rust-editor, rust-ccsds and one for each Python bridge, whose
+# libraries are both named _native); Doxygen's of the C and C++ headers,
+# in DOC_DIR/c/html; and pydoc's of the Python packages, in
+# DOC_DIR/python. Only public items are documented, and no generated
+# code. Made, never committed: the pages change with every change to the
+# code.
 DOC_DIR   := $(CURDIR)/docs/api
 RUSTDOC   := $(CARGO) doc --no-deps --lib
+
+# Makes a workspace's crates' pages in its own target directory, so that
+# it reuses what building the workspace compiled, and copies only the
+# pages to DOC_DIR.
+#   $(1)  the workspace's directory
+#   $(2)  the tree in DOC_DIR its pages go to
+#   $(3)  more arguments for cargo doc
+define rustdoc_tree
+	rm -rf $(1)/target/doc $(DOC_DIR)/$(2)
+	cd $(1) && $(RUSTDOC) --target-dir target $(3)
+	mkdir -p $(DOC_DIR)
+	cp -R $(1)/target/doc $(DOC_DIR)/$(2)
+endef
 
 .PHONY: embedded-docs
 embedded-docs: embedded-docs-rust embedded-docs-c embedded-docs-python
 
 .PHONY: embedded-docs-rust
 embedded-docs-rust:
-	cd rust && $(RUSTDOC) --workspace --target-dir $(DOC_DIR)/rust
-	cd editor && $(RUSTDOC) --target-dir $(DOC_DIR)/rust
+	$(call rustdoc_tree,rust,rust,--workspace)
+	$(call rustdoc_tree,editor,rust-editor)
 	$(MAKE) -C ccsds embedded-docs DOC_DIR=$(DOC_DIR)
-	cd rust/tcsxtce-python && \
-		$(RUSTDOC) --target-dir $(DOC_DIR)/rust-tcsxtce-python
-	cd rust/tcsxtce-parse-python && \
-		$(RUSTDOC) --target-dir $(DOC_DIR)/rust-tcsxtce-parse-python
+	$(call rustdoc_tree,rust/tcsxtce-python,rust-tcsxtce-python)
+	$(call rustdoc_tree,rust/tcsxtce-parse-python,rust-tcsxtce-parse-python)
 
 .PHONY: embedded-docs-c
 embedded-docs-c:
