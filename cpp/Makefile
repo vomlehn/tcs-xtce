@@ -30,18 +30,26 @@ libs: tcsxtce-lib parse-lib
 
 # libtcsxtce, the packet runtime that tcsxtce.h declares, built by cargo from
 # rust/tcsxtce-c.  Cargo decides what to rebuild, so it is asked every time.
+# Both libraries are built with the c profile, where a panic aborts, into
+# rust/target/c.
 CARGO       ?= cargo
+CARGO_OUT   := ../rust/target/c
 TCSXTCE_LIB := $(BUILD)/libtcsxtce.a
-# What a program linked with the static library needs besides it.
-RT_LIBS     := $(TCSXTCE_LIB) -lm -lpthread -ldl
+# What a program linked with the static library needs besides it: only
+# the maths library, since libtcsxtce is built without Rust's standard
+# library.
+RT_LIBS     := $(TCSXTCE_LIB) -lm
+
+# Copies a static library, $(1), to $(2), leaving $(2) as it was when the
+# library is unchanged, so that what links it isn't relinked.
+copy_changed = cp $(1) $(2).tmp; cmp -s $(2).tmp $(2) 2>/dev/null && \
+	rm $(2).tmp || mv $(2).tmp $(2)
 
 .PHONY: tcsxtce-lib
 tcsxtce-lib: | $(BUILD)
-	cd ../rust && $(CARGO) build --release -p tcsxtce-c
-	cp ../rust/target/release/libtcsxtce_c.a $(TCSXTCE_LIB).tmp
-	cmp -s $(TCSXTCE_LIB).tmp $(TCSXTCE_LIB) 2>/dev/null && \
-		rm $(TCSXTCE_LIB).tmp || mv $(TCSXTCE_LIB).tmp $(TCSXTCE_LIB)
-	cp ../rust/target/release/libtcsxtce_c.so $(BUILD)/libtcsxtce.so
+	cd ../rust && $(CARGO) build --profile c -p tcsxtce-c
+	$(call copy_changed,$(CARGO_OUT)/libtcsxtce_c.a,$(TCSXTCE_LIB))
+	cp $(CARGO_OUT)/libtcsxtce_c.so $(BUILD)/libtcsxtce.so
 
 $(TCSXTCE_LIB): tcsxtce-lib
 
@@ -50,19 +58,39 @@ $(TCSXTCE_LIB): tcsxtce-lib
 # carries libtcsxtce's functions too, so a program that uses both links it
 # alone.
 PARSE_LIB   := $(BUILD)/libtcsxtce-parse.a
-# What a program linked with the static library needs besides it.
+# What a program linked with the static library needs besides it: the
+# maths and threads libraries and libdl, as Rust's standard library does.
 PARSE_LIBS  := $(PARSE_LIB) -lm -lpthread -ldl
 
 .PHONY: parse-lib
 parse-lib: | $(BUILD)
-	cd ../rust && $(CARGO) build --release -p tcsxtce-parse-c
-	cp ../rust/target/release/libtcsxtce_parse_c.a $(PARSE_LIB).tmp
-	cmp -s $(PARSE_LIB).tmp $(PARSE_LIB) 2>/dev/null && \
-		rm $(PARSE_LIB).tmp || mv $(PARSE_LIB).tmp $(PARSE_LIB)
-	cp ../rust/target/release/libtcsxtce_parse_c.so \
+	cd ../rust && $(CARGO) build --profile c -p tcsxtce-parse-c
+	$(call copy_changed,$(CARGO_OUT)/libtcsxtce_parse_c.a,$(PARSE_LIB))
+	cp $(CARGO_OUT)/libtcsxtce_parse_c.so \
 		$(BUILD)/libtcsxtce-parse.so
 
 $(PARSE_LIB): parse-lib
+
+# The two libraries again as LLVM bitcode, for cross-language link-time
+# optimization (rustc's -Clinker-plugin-lto), in build/lto: a C program
+# compiled with clang -flto and linked with one of them by an LLVM linker
+# is optimized with the runtime as one program, which inlines the
+# runtime's small functions into generated code.  They have a target
+# directory of their own, rust/target/lto, so that the two builds don't
+# rebuild each other's.  examples/lto.mk links them.
+LTO_BUILD := $(BUILD)/lto
+LTO_CARGO := RUSTFLAGS=-Clinker-plugin-lto CARGO_TARGET_DIR=target/lto \
+             $(CARGO) build --profile c
+LTO_OUT   := ../rust/target/lto/c
+LTO_PARSE := $(LTO_BUILD)/libtcsxtce-parse.a
+
+.PHONY: lto-libs
+lto-libs:
+	@mkdir -p $(LTO_BUILD)
+	cd ../rust && $(LTO_CARGO) -p tcsxtce-c
+	cd ../rust && $(LTO_CARGO) -p tcsxtce-parse-c
+	$(call copy_changed,$(LTO_OUT)/libtcsxtce_c.a,$(LTO_BUILD)/libtcsxtce.a)
+	$(call copy_changed,$(LTO_OUT)/libtcsxtce_parse_c.a,$(LTO_PARSE))
 
 # What a program of libtcsxtce-parse's depends on.
 PARSE_DEPS := include/tcsxtce.h $(PARSE_LIB)

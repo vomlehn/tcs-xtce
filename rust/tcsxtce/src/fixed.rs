@@ -6,8 +6,8 @@
 //! mission database gives, so decoding, encoding and describing a packet
 //! never touch the heap.
 
-use std::fmt;
-use std::ops::{Deref, DerefMut};
+use core::fmt;
+use core::ops::{Deref, DerefMut};
 
 /// The value does not fit in the capacity of a fixed-capacity container.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,7 +19,7 @@ impl fmt::Display for CapacityError {
     }
 }
 
-impl std::error::Error for CapacityError {}
+impl core::error::Error for CapacityError {}
 
 /// Up to `N` values of `T`, stored inline.  Dereferences to the slice of
 /// the values it holds.
@@ -40,7 +40,7 @@ impl<T: Default, const N: usize> FixedVec<T, N> {
     pub fn new() -> Self {
         Self {
             len: 0,
-            data: std::array::from_fn(|_| T::default()),
+            data: core::array::from_fn(|_| T::default()),
         }
     }
 }
@@ -190,14 +190,14 @@ impl<const N: usize> FixedString<N> {
     /// The string whose UTF-8 encoding is `bytes`.
     pub fn from_utf8(
         bytes: FixedBytes<N>,
-    ) -> Result<Self, std::str::Utf8Error> {
-        std::str::from_utf8(&bytes)?;
+    ) -> Result<Self, core::str::Utf8Error> {
+        core::str::from_utf8(&bytes)?;
         Ok(Self { bytes })
     }
 
     pub fn as_str(&self) -> &str {
         // Every way of building one checks that its bytes are UTF-8.
-        std::str::from_utf8(&self.bytes).unwrap_or_default()
+        core::str::from_utf8(&self.bytes).unwrap_or_default()
     }
 
     /// Appends `s`; on failure the string is unchanged.
@@ -262,13 +262,13 @@ impl<const N: usize, const M: usize> PartialOrd<FixedString<M>>
     fn partial_cmp(
         &self,
         other: &FixedString<M>,
-    ) -> Option<std::cmp::Ordering> {
+    ) -> Option<core::cmp::Ordering> {
         self.as_str().partial_cmp(other.as_str())
     }
 }
 
 impl<const N: usize> PartialOrd<&str> for FixedString<N> {
-    fn partial_cmp(&self, other: &&str) -> Option<std::cmp::Ordering> {
+    fn partial_cmp(&self, other: &&str) -> Option<core::cmp::Ordering> {
         self.as_str().partial_cmp(*other)
     }
 }

@@ -2,8 +2,8 @@
 # Rust crate tcsxtce-c, and the header tcsxtce.h that code tcs-xtce
 # generated includes. Installed by `make install` with @PREFIX@ and
 # @VERSION@ replaced by the prefix it installed under and the package's
-# version. Linked statically, the library needs the maths and threads
-# libraries and libdl, as Rust's standard library does.
+# version. The library is built without Rust's standard library, so,
+# linked statically or not, it needs only the C and maths libraries.
 prefix=@PREFIX@
 includedir=${prefix}/include
 libdir=${prefix}/lib
@@ -13,5 +13,4 @@ Description: The packet runtime for C and C++ (tcs-xtce)
 URL: https://github.com/vomlehn/tcs-xtce
 Version: @VERSION@
 Libs: -L${libdir} -ltcsxtce -lm
-Libs.private: -lpthread -ldl
 Cflags: -I${includedir}

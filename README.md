@@ -137,10 +137,14 @@ Requirements:
   install-tools` checks;
 * a C11 compiler, a C++23 compiler with `<expected>` (GCC 12 or later),
   and fontconfig's headers;
+* clang, only for the examples' link-time optimized builds, which `make
+  examples` makes beside the others where clang is installed, and `make
+  size-report`, which compares their sizes; any clang no newer than the
+  LLVM of rustc (`rustc -vV`), since rustc's own linker joins the two;
 * `rst2html` (python3-docutils) and `pandoc` for the pages `make test`
   checks;
 * a checkout of [tcs-helpers](https://github.com/vomlehn/tcs-helpers),
-  0.11.0 or later, beside this one: `make test`'s page and name checks,
+  0.14.0 or later, beside this one: `make test`'s page and name checks,
   installing and packaging all use it;
 * the network, the first time: crates.io for every cargo build, omg.org
   for the references and the schemas the editor's tests use, and GitHub
@@ -598,8 +602,10 @@ header, `tcsxtce.h`, for C and C++ alike, which declares the same
 functions, types, constants and macros; their definitions are now Rust's,
 the `tcsxtce` crate's, which `rust/tcsxtce-c` builds into `libtcsxtce.a`
 and `libtcsxtce.so`. Code that `tcs-xtce` generated has to be generated
-again, to include `tcsxtce.h`, and is linked with `-ltcsxtce -lm`
-(statically, `-lpthread -ldl` too), as `tcsxtce.pc` says. A function that
+again, to include `tcsxtce.h`, and is linked with `-ltcsxtce -lm`, as
+`tcsxtce.pc` says. The library is built without Rust's standard library
+and allocates nothing, so it needs only the C and maths libraries,
+statically linked or not, and no operating system. A function that
 takes a buffer and its size is a macro of the same name over the
 library's function, which takes the two as one argument. The reader and
 the other objects that record an error through a pointer they hold are

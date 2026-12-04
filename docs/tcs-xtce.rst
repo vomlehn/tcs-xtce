@@ -228,8 +228,9 @@ Building and testing
 Requirements: the README's "Building" lists them all, and ``make
 install-tools`` installs them. In short: ``curl``, ``xmllint``, Python
 3.11 or later (the packages themselves run on 3.10), a Rust toolchain
-1.92 or later with ``rustfmt``, a C11 and a C++20 compiler, fontconfig's
-headers, ``rst2html``, and a checkout of tcs-helpers beside this one.
+1.92 or later with ``rustfmt``, a C11 and a C++23 compiler, fontconfig's
+headers, ``rst2html``, and a checkout of tcs-helpers beside this one;
+and clang, only for the examples' link-time optimized builds.
 
 .. code-block:: sh
 
@@ -1160,9 +1161,12 @@ Using the generated code:
   depends on ``tcsxtce``, the packet runtime.
 * **C and C++**: include the header with ``cpp/include`` on the include
   path; it includes the runtime's header, ``tcsxtce.h``. Link with
-  ``libtcsxtce`` and ``-lm``: ``-ltcsxtce -lm``, adding ``-lpthread
-  -ldl`` for the static library, as ``pkg-config --libs --static
-  tcsxtce`` gives. In this repository ``make -C cpp tcsxtce-lib``
+  ``libtcsxtce`` and ``-lm``: ``-ltcsxtce -lm``, as ``pkg-config --libs
+  tcsxtce`` gives, statically linked or not: the library is built
+  without Rust's standard library (``#![no_std]``) and allocates
+  nothing, so it needs no operating system, only the C library's
+  ``abort``, ``memcpy`` and the like, and the maths library's
+  floating-point environment. In this repository ``make -C cpp tcsxtce-lib``
   builds ``cpp/build/libtcsxtce.a`` and ``libtcsxtce.so``.
 * **Python**: import the module with the ``tcsxtce`` package, the packet
   runtime, on the path: the ``tcsxtce`` package installs it, and in this

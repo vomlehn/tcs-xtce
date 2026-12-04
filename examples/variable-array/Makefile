@@ -3,7 +3,9 @@
 # C, C++ and Python.
 #
 #   make            generate the code, build and run every program and check
-#                   that they print the same thing
+#                   that they print the same thing, the C program
+#                   built with clang and link-time optimization too
+#                   (../lto.mk) where clang is installed
 #   make generate   rerun tcs-xtce on variable_array.xtce
 #   make html       convert README.rst to index.html
 #   make clean      remove build products (keeps the generated code and
@@ -33,7 +35,7 @@ PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            --source-name examples/variable-array/$(XML)
 
 .PHONY: all
-all: run
+all: run lto
 
 .PHONY: generate
 generate: $(GEN)
@@ -93,6 +95,11 @@ run: rust c python | $(BUILD)
 
 $(BUILD):
 	mkdir -p $@
+
+# The C program built with clang, and with link-time optimization.
+PROG    := variable_array_c
+C_DEPS  := c/variable_array.h
+include ../lto.mk
 
 # index.html is committed beside README.rst, like the other documents.
 # --halt=warning turns docutils warnings into errors, so a malformed README

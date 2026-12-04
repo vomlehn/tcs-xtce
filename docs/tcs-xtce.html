@@ -648,8 +648,9 @@ more of a larger one than the length can count.</dd>
 <p>Requirements: the README's &quot;Building&quot; lists them all, and <tt class="docutils literal">make
 <span class="pre">install-tools</span></tt> installs them. In short: <tt class="docutils literal">curl</tt>, <tt class="docutils literal">xmllint</tt>, Python
 3.11 or later (the packages themselves run on 3.10), a Rust toolchain
-1.92 or later with <tt class="docutils literal">rustfmt</tt>, a C11 and a C++20 compiler, fontconfig's
-headers, <tt class="docutils literal">rst2html</tt>, and a checkout of tcs-helpers beside this one.</p>
+1.92 or later with <tt class="docutils literal">rustfmt</tt>, a C11 and a C++23 compiler, fontconfig's
+headers, <tt class="docutils literal">rst2html</tt>, and a checkout of tcs-helpers beside this one;
+and clang, only for the examples' link-time optimized builds.</p>
 <pre class="code sh literal-block">
 make<span class="whitespace">                 </span><span class="comment single"># fetch references if missing, generate, build, test
 </span>make<span class="whitespace"> </span>references<span class="whitespace">      </span><span class="comment single"># check OMG for the latest XTCE and download it
@@ -1608,9 +1609,12 @@ is repacked.</p>
 depends on <tt class="docutils literal">tcsxtce</tt>, the packet runtime.</li>
 <li><strong>C and C++</strong>: include the header with <tt class="docutils literal">cpp/include</tt> on the include
 path; it includes the runtime's header, <tt class="docutils literal">tcsxtce.h</tt>. Link with
-<tt class="docutils literal">libtcsxtce</tt> and <tt class="docutils literal"><span class="pre">-lm</span></tt>: <tt class="docutils literal"><span class="pre">-ltcsxtce</span> <span class="pre">-lm</span></tt>, adding <tt class="docutils literal"><span class="pre">-lpthread</span>
-<span class="pre">-ldl</span></tt> for the static library, as <tt class="docutils literal"><span class="pre">pkg-config</span> <span class="pre">--libs</span> <span class="pre">--static</span>
-tcsxtce</tt> gives. In this repository <tt class="docutils literal">make <span class="pre">-C</span> cpp <span class="pre">tcsxtce-lib</span></tt>
+<tt class="docutils literal">libtcsxtce</tt> and <tt class="docutils literal"><span class="pre">-lm</span></tt>: <tt class="docutils literal"><span class="pre">-ltcsxtce</span> <span class="pre">-lm</span></tt>, as <tt class="docutils literal"><span class="pre">pkg-config</span> <span class="pre">--libs</span>
+tcsxtce</tt> gives, statically linked or not: the library is built
+without Rust's standard library (<tt class="docutils literal"><span class="pre">#![no_std]</span></tt>) and allocates
+nothing, so it needs no operating system, only the C library's
+<tt class="docutils literal">abort</tt>, <tt class="docutils literal">memcpy</tt> and the like, and the maths library's
+floating-point environment. In this repository <tt class="docutils literal">make <span class="pre">-C</span> cpp <span class="pre">tcsxtce-lib</span></tt>
 builds <tt class="docutils literal">cpp/build/libtcsxtce.a</tt> and <tt class="docutils literal">libtcsxtce.so</tt>.</li>
 <li><strong>Python</strong>: import the module with the <tt class="docutils literal">tcsxtce</tt> package, the packet
 runtime, on the path: the <tt class="docutils literal">tcsxtce</tt> package installs it, and in this

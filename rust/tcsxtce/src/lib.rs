@@ -19,18 +19,32 @@
 
 // Shared between threads by ownership alone.
 #![forbid(unsafe_code)]
+// Without its std feature the runtime needs no operating system, and
+// without alloc it needs no allocator: C's libtcsxtce is built so.
+#![cfg_attr(not(feature = "std"), no_std)]
+
+#[cfg(feature = "alloc")]
+extern crate alloc;
 
 pub mod bn;
+#[cfg(feature = "alloc")]
 pub mod buffer;
+#[cfg(feature = "alloc")]
 pub mod error;
 pub mod fixed;
 pub mod flat;
+mod math;
 pub mod packet;
 pub mod value;
 
+#[cfg(feature = "alloc")]
 pub use buffer::{Buffer, DEFAULT_CAPACITY};
+#[cfg(feature = "alloc")]
 pub use error::{Error, Result};
-pub use packet::{Codec, Packet, PacketError};
+pub use packet::PacketError;
+#[cfg(feature = "alloc")]
+pub use packet::{Codec, Packet};
+#[cfg(feature = "alloc")]
 pub use value::Value;
 
 /// Refuses to build unless a type can be sent to and shared between
@@ -45,16 +59,22 @@ pub const fn assert_send_sync<T: Send + Sync + ?Sized>() {}
 // shared between threads.
 const _: () = {
     use packet::*;
+    #[cfg(feature = "alloc")]
     assert_send_sync::<Buffer>();
+    #[cfg(feature = "alloc")]
     assert_send_sync::<Error>();
     assert_send_sync::<fixed::CapacityError>();
     assert_send_sync::<fixed::FixedVec<u8, 1>>();
     assert_send_sync::<fixed::FixedString<1>>();
     assert_send_sync::<PacketError>();
+    #[cfg(feature = "alloc")]
     assert_send_sync::<Codec>();
+    #[cfg(feature = "std")]
     assert_send_sync::<Batch>();
     assert_send_sync::<BitReader<'static>>();
+    #[cfg(feature = "alloc")]
     assert_send_sync::<Stash>();
+    #[cfg(feature = "alloc")]
     assert_send_sync::<BitWriter<'static>>();
     assert_send_sync::<ByteOrder<'static>>();
     assert_send_sync::<Checksum>();

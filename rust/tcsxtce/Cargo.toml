@@ -23,6 +23,21 @@ bnum = { version = "0.14", default-features = false }
 # asinh, acosh and atanh, correctly rounded: CORE-MATH's, as glibc's are,
 # with the unsafe calls to its C inside that crate; it allocates nothing.
 core-math = "1.4"
+# floor, trunc and round, which core lacks without the standard library;
+# the standard library's are these same functions' results.
+libm = "0.2"
+
+[features]
+default = ["std"]
+# Vec, String and Box: the managed buffers and BitWriter that generated
+# Rust code packs with, the text forms of values, and the codecs
+# generated with dynamic allocations, which allocate when they are set up.
+# Without it the runtime allocates nothing at all, as C's libtcsxtce,
+# which leaves it off, promises.
+alloc = []
+# Reading packets from std::io readers; with it the crate is built with
+# the standard library, and without it with core alone (#![no_std]).
+std = ["alloc"]
 
 [lib]
 path = "src/lib.rs"

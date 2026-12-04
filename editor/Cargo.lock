@@ -4984,6 +4984,7 @@ version = "0.8.0"
 dependencies = [
  "bnum",
  "core-math",
+ "libm",
 ]
 
 [[package]]

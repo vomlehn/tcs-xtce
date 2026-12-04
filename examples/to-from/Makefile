@@ -3,7 +3,9 @@
 #
 #   make            generate the code, build every program, then run the
 #                   reader in each language on what the writer in each
-#                   language wrote, and check that they print the same thing
+#                   language wrote, and check that they print the same
+#                   thing; the C writer built with clang and link-time
+#                   optimization too (../lto.mk) where clang is installed
 #   make build      generate the code and build every program, so that
 #                   ./to-from TO FROM can run them
 #   make generate   rerun tcs-xtce on to_from.xtce
@@ -36,7 +38,7 @@ PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            --source-name examples/to-from/$(XML)
 
 .PHONY: all
-all: run
+all: run lto
 
 .PHONY: generate
 generate: $(GEN)
@@ -110,6 +112,13 @@ run: build
 	cat $(BUILD)/c-c.txt
 	@echo "to-from: the 4 writers wrote the same bytes, and the 16" \
 		"reader/writer pairs printed the same words"
+
+# The C program built with clang, and with link-time optimization.
+PROG    := to_from_c
+C_DEPS  := c/to_from.h
+LTO_ARGS := write
+LTO_REF := $(BUILD)/rust.bin
+include ../lto.mk
 
 # index.html is committed beside README.rst, like the other documents.
 # --halt=warning turns docutils warnings into errors, so a malformed README

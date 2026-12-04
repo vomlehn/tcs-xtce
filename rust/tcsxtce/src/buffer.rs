@@ -7,6 +7,8 @@
 //! lives exactly as long as those structures and is released when they are
 //! dropped.
 
+use alloc::vec::Vec;
+
 /// Capacity used when no explicit capacity is requested.
 pub const DEFAULT_CAPACITY: usize = 64 * 1024;
 
@@ -51,6 +53,7 @@ impl Buffer {
         self.data.extend_from_slice(bytes);
     }
 
+    #[cfg(feature = "std")]
     /// Fills the buffer from a reader, reusing the allocation.
     pub fn load_from<R: std::io::Read>(
         &mut self,

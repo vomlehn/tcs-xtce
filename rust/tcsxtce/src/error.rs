@@ -1,7 +1,8 @@
 //! The error the digest and tcs-xtce's XML reader and writer give: XTCE that
 //! cannot be read or written, and where.
 
-use std::fmt;
+use alloc::string::String;
+use core::fmt;
 
 /// Error raised while reading or writing XML.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,8 +44,8 @@ impl fmt::Display for Error {
     }
 }
 
-impl std::error::Error for Error {}
+impl core::error::Error for Error {}
 
 /// What reading or writing XTCE gives: its value, or the [`Error`] that
 /// stopped it.
-pub type Result<T> = std::result::Result<T, Error>;
+pub type Result<T> = core::result::Result<T, Error>;

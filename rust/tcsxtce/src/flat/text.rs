@@ -2,7 +2,7 @@
 //! fit but counted whole, as C's `snprintf` counts it: the C interface's
 //! `xtce_pk_text`, and its messages and descriptions.
 
-use std::fmt::{self, Write};
+use core::fmt::{self, Write};
 
 use crate::fixed::FixedString;
 use crate::packet::describe_bytes;

@@ -607,7 +607,7 @@ the same bytes. Then, ahead of step 9, the Python reader and writer
 were removed, so that Python's errors are Rust's: Python now reads
 and writes XTCE only through the Rust.</p>
 </li>
-<li><p class="first"><strong>The C runtime</strong> (done, but for <tt class="docutils literal">no_std</tt>). <tt class="docutils literal">tcsxtce</tt> builds
+<li><p class="first"><strong>The C runtime</strong> (done). <tt class="docutils literal">tcsxtce</tt> builds
 without the standard library, and <tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt> gives
 <tt class="docutils literal">libtcsxtce.a</tt> the functions the C headers declare. Every C and C++
 test, every example and every cross-language check with generated C
@@ -849,8 +849,8 @@ toolchain. A platform joins the table when someone needs its wheel.</li>
 do, so that every language runs the one implementation.</p>
 <div class="section" id="the-c-packet-runtime">
 <h2><a class="toc-backref" href="#toc-entry-10">The C packet runtime</a></h2>
-<ul class="simple">
-<li><strong>Done, in 0.8.0.</strong> <tt class="docutils literal"><span class="pre">tcsxtce-packet.h</span></tt> and <tt class="docutils literal"><span class="pre">tcsxtce-bnum.h</span></tt> became
+<ul>
+<li><p class="first"><strong>Done, in 0.8.0.</strong> <tt class="docutils literal"><span class="pre">tcsxtce-packet.h</span></tt> and <tt class="docutils literal"><span class="pre">tcsxtce-bnum.h</span></tt> became
 one header, <tt class="docutils literal">tcsxtce.h</tt>, for C and C++ alike, declaring what they
 defined; <tt class="docutils literal"><span class="pre">rust/tcsxtce-c</span></tt> defines it, with <tt class="docutils literal">safer_ffi</tt>, so that the
 crate has no unsafe code. A buffer and its size are one argument of
@@ -858,33 +858,49 @@ the library's function, and a macro of the function's name makes it
 from the two C passes. <tt class="docutils literal"><span class="pre">tcsxtce-bnum.hpp</span></tt>'s C++ class went, the header
 holding no code. <tt class="docutils literal">tcsxtce</tt> and <tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt> still need <tt class="docutils literal">std</tt>: the
 maths functions the calibrators call, which must round as the C
-library's do, are <tt class="docutils literal">std</tt>'s.</li>
-<li><strong>The headers stay.</strong> <tt class="docutils literal"><span class="pre">tcsxtce-packet.h</span></tt>, <tt class="docutils literal"><span class="pre">tcsxtce-bnum.h</span></tt> and
+library's do, are <tt class="docutils literal">std</tt>'s.</p>
+</li>
+<li><p class="first"><strong>The headers stay.</strong> <tt class="docutils literal"><span class="pre">tcsxtce-packet.h</span></tt>, <tt class="docutils literal"><span class="pre">tcsxtce-bnum.h</span></tt> and
 <tt class="docutils literal"><span class="pre">tcsxtce-digest.h</span></tt> keep every declaration they have -- functions,
 types, constants and macros -- so generated C and C++ compile
-unchanged and the emitters' output doesn't change.</li>
-<li><strong>The definitions move to Rust.</strong> The functions the headers now
+unchanged and the emitters' output doesn't change.</p>
+</li>
+<li><p class="first"><strong>The definitions move to Rust.</strong> The functions the headers now
 define, <tt class="docutils literal">static inline</tt>, become declarations of functions with C
 linkage that <tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt> defines, in <tt class="docutils literal">libtcsxtce.a</tt>. A type that
 C code lays out itself, such as a bit reader or writer, is
 <tt class="docutils literal">#[repr(C)]</tt> in Rust, with the same layout. The headers are written
 by hand, not by a generator, so they stay as readable as they are, and
 a test, <tt class="docutils literal">make <span class="pre">tcsxtce-h-check</span></tt>, checks them against the declarations
-safer_ffi gives.</li>
-<li><strong>Flight software links the library.</strong> A C mission now links
+safer_ffi gives.</p>
+</li>
+<li><p class="first"><strong>Flight software links the library.</strong> A C mission now links
 <tt class="docutils literal">libtcsxtce.a</tt>, built by Rust for its target, as well as including
 the headers. <tt class="docutils literal">tcsxtce</tt> and <tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt> are to build with
 <tt class="docutils literal"><span class="pre">#![no_std]</span></tt> and without <tt class="docutils literal">alloc</tt>, so that the library needs no
 operating system and allocates nothing; reading files, which tools
-use, moves behind a <tt class="docutils literal">std</tt> feature, off by default for the C library.
-Not done yet: both still build with the standard library, though the
-C library allocates nothing after setup.</li>
-<li><strong>Inlining.</strong> The runtime's small helpers are no longer inlined into
+use, moves behind a <tt class="docutils literal">std</tt> feature, off by default for the C library.</p>
+<p>As built: <tt class="docutils literal">tcsxtce</tt> has two features, <tt class="docutils literal">alloc</tt> (the <tt class="docutils literal">Vec</tt>-backed
+<tt class="docutils literal">Buffer</tt> and <tt class="docutils literal">BitWriter</tt> that generated Rust packs with, text
+values, and codecs generated with dynamic allocations) and <tt class="docutils literal">std</tt>
+(<tt class="docutils literal"><span class="pre">std::io</span></tt> readers and <tt class="docutils literal">Batch</tt>), <tt class="docutils literal">std</tt> on by default for Rust.
+<tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt> takes neither, so <tt class="docutils literal">libtcsxtce</tt> is <tt class="docutils literal"><span class="pre">#![no_std]</span></tt>
+without <tt class="docutils literal">alloc</tt> and needs only the C library's <tt class="docutils literal">abort</tt>, <tt class="docutils literal">memcpy</tt>
+and the like and <tt class="docutils literal"><span class="pre">-lm</span></tt>. A panic calls C's <tt class="docutils literal">abort()</tt>: the C
+libraries are built with cargo's <tt class="docutils literal">c</tt> profile, <tt class="docutils literal">panic = &quot;abort&quot;</tt>.
+The floating-point functions core lacks come from CORE-MATH
+(correctly rounded) and libm (<tt class="docutils literal">floor</tt>, <tt class="docutils literal">trunc</tt>, <tt class="docutils literal">round</tt>), with
+the standard library too, so a value calibrates alike in every
+build. <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>, which reads files, keeps the standard
+library and turns on <tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt>'s <tt class="docutils literal">std</tt>.</p>
+</li>
+<li><p class="first"><strong>Inlining.</strong> The runtime's small helpers are no longer inlined into
 generated code by the C compiler alone. With clang, cross-language
 link-time optimization (<tt class="docutils literal"><span class="pre">-flto</span></tt> with Rust's
 <tt class="docutils literal"><span class="pre">-Clinker-plugin-lto</span></tt>) inlines them again; <tt class="docutils literal">make</tt> is to build the
 examples both ways, and the size report to compare them. Not done
-yet.</li>
+yet.</p>
+</li>
 </ul>
 </div>
 <div class="section" id="the-c-c-xml-binding">

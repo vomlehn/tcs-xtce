@@ -34,7 +34,13 @@
 
 // C names, as the header gives them.
 #![allow(non_camel_case_types)]
-#![forbid(unsafe_code)]
+// Nothing is unsafe but the panic handler's call of C's abort().
+#![deny(unsafe_code)]
+// libtcsxtce needs no operating system and no allocator: core alone.
+#![cfg_attr(not(any(feature = "std", test)), no_std)]
+
+#[cfg(not(any(feature = "std", test)))]
+mod panic;
 
 pub mod algorithm;
 pub mod batch;

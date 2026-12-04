@@ -482,10 +482,15 @@ it says a newer one is out. The editor needs 1.92 or later, which
 <code>make install-tools</code> checks;</li>
 <li>a C11 compiler, a C++23 compiler with <code>&lt;expected&gt;</code>
 (GCC 12 or later), and fontconfig’s headers;</li>
+<li>clang, only for the examples’ link-time optimized builds, which
+<code>make examples</code> makes beside the others where clang is
+installed, and <code>make size-report</code>, which compares their
+sizes; any clang no newer than the LLVM of rustc
+(<code>rustc -vV</code>), since rustc’s own linker joins the two;</li>
 <li><code>rst2html</code> (python3-docutils) and <code>pandoc</code> for
 the pages <code>make test</code> checks;</li>
 <li>a checkout of <a
-href="https://github.com/vomlehn/tcs-helpers">tcs-helpers</a>, 0.11.0 or
+href="https://github.com/vomlehn/tcs-helpers">tcs-helpers</a>, 0.14.0 or
 later, beside this one: <code>make test</code>’s page and name checks,
 installing and packaging all use it;</li>
 <li>the network, the first time: crates.io for every cargo build,
@@ -1042,12 +1047,14 @@ definitions are now Rust’s, the <code>tcsxtce</code> crate’s, which
 <code>rust/tcsxtce-c</code> builds into <code>libtcsxtce.a</code> and
 <code>libtcsxtce.so</code>. Code that <code>tcs-xtce</code> generated
 has to be generated again, to include <code>tcsxtce.h</code>, and is
-linked with <code>-ltcsxtce -lm</code> (statically,
-<code>-lpthread -ldl</code> too), as <code>tcsxtce.pc</code> says. A
-function that takes a buffer and its size is a macro of the same name
-over the library’s function, which takes the two as one argument. The
-reader and the other objects that record an error through a pointer they
-hold are passed as <code>xtce_pk_reader *</code> rather than
+linked with <code>-ltcsxtce -lm</code>, as <code>tcsxtce.pc</code> says.
+The library is built without Rust’s standard library and allocates
+nothing, so it needs only the C and maths libraries, statically linked
+or not, and no operating system. A function that takes a buffer and its
+size is a macro of the same name over the library’s function, which
+takes the two as one argument. The reader and the other objects that
+record an error through a pointer they hold are passed as
+<code>xtce_pk_reader *</code> rather than
 <code>const xtce_pk_reader *</code>. The C++ class
 <code>xtce::bnum::Integer</code> of <code>tcsxtce-bnum.hpp</code> is
 gone, since the header holds no code: C++ uses the <code>xtce_bn_</code>

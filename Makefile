@@ -30,6 +30,8 @@
 #   make samples-check   check tcs-xtce against public XTCE documents
 #                        (downloads them)
 #   make examples        build and run every example in examples/
+#   make size-report     compare the sizes of the examples' C programs
+#                        built with and without link-time optimization
 #   make fmt             format Rust and Python code;  make fmt-check
 #                        verify it
 #   make python-dist     build the Python distributions' wheels and sdists
@@ -256,12 +258,19 @@ line-width:
 # root crate, the parser.  tcsxtce-parse-c's tests include that the
 # run-time codec's C interface allocates nothing once it is set up.  The
 # parser's tests run the Python it generates, which needs tcsxtce._native.
+# tcsxtce is built without the standard library, with and without alloc,
+# as well.  Tests have the standard library and unwind, so tcsxtce-c's
+# are run with its std feature; libtcsxtce itself, which has neither, is
+# built by cpp/Makefile and tested by test-cpp and the checks.
 .PHONY: test-rust
 test-rust: rust $(SAMPLES) $(RT_NATIVE)
 	cd rust && $(CARGO) test --release
 	cd rust && $(CARGO) test --release -p tcsxtce
+	cd rust && $(CARGO) build --release -p tcsxtce --no-default-features
+	cd rust && $(CARGO) build --release -p tcsxtce --no-default-features \
+		--features alloc
 	cd rust && $(CARGO) test --release -p tcsxtce-parse
-	cd rust && $(CARGO) test --release -p tcsxtce-c
+	cd rust && $(CARGO) test --release -p tcsxtce-c --features std
 	cd rust && $(CARGO) test --release -p tcsxtce-parse-c
 	cd rust && $(CARGO) test --release -p tcs-xtce-binding
 	cd rust && $(CARGO) test --release -p tcs-xtce-format
@@ -561,6 +570,26 @@ examples: cpp python
 	    done; \
 	done
 	for d in $(EXAMPLES); do $(MAKE) -C $$d || exit 1; done
+
+# The size of each example's C program built three ways: with $(CC), with
+# clang, and with clang and cross-language link-time optimization, which
+# inlines the Rust runtime's small functions into the generated code (see
+# examples/lto.mk). The figures are the programs' code and constant data,
+# in bytes, as size(1) gives them. It needs clang.
+.PHONY: size-report
+size-report: cpp python
+	@command -v clang >/dev/null || { \
+	    echo "size-report needs clang: make install-tools" >&2; exit 1; }
+	$(MAKE) -C cpp lto-libs
+	for d in $(EXAMPLES); do $(MAKE) -C $$d lto || exit 1; done
+	@printf '%-16s %10s %10s %10s %7s\n' example $(CC) clang \
+	    'clang LTO' 'LTO %'
+	@for d in $(EXAMPLES); do \
+	    awk -v e=$$(basename $$d) 'NR > 1 { t[NR - 1] = $$1 } \
+	        END { printf "%-16s %10d %10d %10d %+6.1f%%\n", e, \
+	              t[1], t[2], t[3], 100 * (t[3] - t[2]) / t[2] }' \
+	        $$d/build/size.txt; \
+	done
 
 # Hand-written Python in git, laid out by tcs-xtce-format's pyalign, as the
 # generated Python is.

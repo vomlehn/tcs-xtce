@@ -18,11 +18,15 @@
 //! with a `Codec` made by [`Codec::for_packet`], whose output buffer never
 //! grows, and decode it from a slice with [`Packet::decode`].
 
+#[cfg(feature = "alloc")]
 use crate::buffer::Buffer;
 pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
 use crate::value::write_double;
-use std::fmt;
+#[cfg(feature = "alloc")]
+use alloc::{string::String, vec, vec::Vec};
+use core::fmt;
+#[cfg(feature = "std")]
 use std::io::{self, Read, Write};
 
 /// Why a packet could not be decoded or encoded.
@@ -276,10 +280,11 @@ impl fmt::Display for PacketError {
     }
 }
 
-impl std::error::Error for PacketError {}
+impl core::error::Error for PacketError {}
 
-pub type Result<T> = std::result::Result<T, PacketError>;
+pub type Result<T> = core::result::Result<T, PacketError>;
 
+#[cfg(feature = "alloc")]
 /// A packet type generated from a sequence container or meta-command.
 pub trait Packet: Sized {
     /// Qualified XTCE name of the container or meta-command.
@@ -333,6 +338,7 @@ pub trait Packet: Sized {
     }
 }
 
+#[cfg(feature = "alloc")]
 /// Owns the managed input and output buffers for one kind of packet.
 #[derive(Debug, Clone)]
 pub struct Codec {
@@ -340,6 +346,7 @@ pub struct Codec {
     output: Buffer,
 }
 
+#[cfg(feature = "alloc")]
 impl Codec {
     /// Creates a codec with both buffers preallocated.
     ///
@@ -367,6 +374,7 @@ impl Codec {
         self.input.load(bytes);
     }
 
+    #[cfg(feature = "std")]
     /// Fills the input buffer from `reader` until end of file.
     pub fn read_from<R: Read>(&mut self, reader: R) -> std::io::Result<usize> {
         self.input.load_from(reader)
@@ -400,6 +408,7 @@ impl Codec {
 /// The bytes of the length that starts a [`Batch`].
 pub const BATCH_LENGTH_BYTES: usize = 4;
 
+#[cfg(feature = "std")]
 /// Several packets in one buffer: the number of bytes that follow, as a
 /// 32-bit big-endian integer, then the packets one after another.
 ///
@@ -421,6 +430,7 @@ pub struct Batch {
     pos: usize, // the next packet to decode, in bytes from the start
 }
 
+#[cfg(feature = "std")]
 impl Batch {
     /// Creates an empty batch, preallocated.
     ///
@@ -530,6 +540,7 @@ impl Batch {
         writer.write_all(self.as_bytes())
     }
 
+    #[cfg(feature = "std")]
     /// Replaces the batch with one read from a reader: its length, then
     /// that many bytes.  Decoding starts again at the first packet.
     ///
@@ -628,8 +639,8 @@ impl Batch {
     /// Whatever `decode` gives; the batch is left where it was.
     pub fn next_with<T, E>(
         &mut self,
-        decode: impl FnOnce(&[u8]) -> std::result::Result<(T, usize), E>,
-    ) -> std::result::Result<T, E> {
+        decode: impl FnOnce(&[u8]) -> core::result::Result<(T, usize), E>,
+    ) -> core::result::Result<T, E> {
         let (p, used) = decode(&self.buf.as_bytes()[self.pos..])?;
         self.pos = (self.pos + used).min(self.buf.len());
         Ok(p)
@@ -653,6 +664,7 @@ impl Batch {
     }
 }
 
+#[cfg(feature = "std")]
 /// Adds an encoded packet to the end of a batch's buffer and updates the
 /// batch's length.
 ///
@@ -682,6 +694,7 @@ fn append_packet(
     Ok(())
 }
 
+#[cfg(feature = "std")]
 fn invalid_batch(why: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, why)
 }
@@ -1697,6 +1710,7 @@ impl<'a> BitReader<'a> {
         self.bytes_into(n, &mut sink, field)
     }
 
+    #[cfg(feature = "alloc")]
     /// Reads whole bytes, which need not be byte aligned.
     ///
     /// # Arguments
@@ -1794,6 +1808,7 @@ impl<'a> BitReader<'a> {
         }
     }
 
+    #[cfg(feature = "alloc")]
     /// Reads whole bytes, which need not be byte aligned, into storage the
     /// caller keeps, as [`BitReader::bytes`] does: nothing is allocated
     /// when the storage has room for them.
@@ -1891,6 +1906,7 @@ trait ByteSink {
     fn bytes(&self) -> &[u8];
 }
 
+#[cfg(feature = "alloc")]
 impl ByteSink for Vec<u8> {
     fn append(&mut self, bytes: &[u8], _field: &'static str) -> Result<()> {
         self.extend_from_slice(bytes);
@@ -1953,6 +1969,7 @@ impl<const N: usize> ByteSink for FixedBytes<N> {
     }
 }
 
+#[cfg(feature = "alloc")]
 /// What [`BitWriter::stash`] saved while a value split into segments is
 /// encoded.
 #[derive(Debug, Clone, Copy)]
@@ -2005,6 +2022,7 @@ pub fn segment_bits(b: [u8; 8], total: u32) -> u64 {
     u64::from_be_bytes(b).checked_shr(64 - total).unwrap_or(0)
 }
 
+#[cfg(feature = "alloc")]
 /// Writes big-endian bit fields into a managed [`Buffer`].
 ///
 /// The buffer is cleared when the writer is created and grows (zero filled)
@@ -2016,6 +2034,7 @@ pub struct BitWriter<'a> {
     lsb: bool, // strings and binary data are least significant bit first
 }
 
+#[cfg(feature = "alloc")]
 impl<'a> BitWriter<'a> {
     /// Creates a writer that writes a packet into a buffer, clearing it.
     ///
@@ -3050,6 +3069,7 @@ pub fn group_shift(
     }
 }
 
+#[cfg(feature = "alloc")]
 /// Takes one group of bits out of a value: the inverse of [`combine`].
 ///
 /// # Arguments
@@ -3768,13 +3788,13 @@ pub enum Rounding {
 /// The integer, as a double; an infinity or NaN stays one.
 pub fn rounded(x: f64, mode: Rounding, unsigned: bool) -> f64 {
     match mode {
-        Rounding::HalfAway => x.round(),
-        Rounding::Trunc => x.trunc(),
+        Rounding::HalfAway => math::round(x),
+        Rounding::Trunc => math::trunc(x),
         Rounding::HalfUp => {
             if unsigned && x.is_finite() && x < 0.0 {
                 return 0.0;
             }
-            let i = x.floor();
+            let i = math::floor(x);
             if x - i >= 0.5 {
                 i + 1.0
             } else {
@@ -4790,7 +4810,7 @@ pub fn polynomial_of<T>(
         y += match e {
             0 => c,
             1 => c * x,
-            _ => c * x.powf(e as f64),
+            _ => c * math::pow(x, e as f64),
         };
     }
     y
@@ -5098,7 +5118,7 @@ impl MathOperator {
 // correctly rounded, as the C library's are where it uses CORE-MATH (glibc
 // from 2.43), so the result is the same on every platform.  Every other
 // function of `math` calls the C library already.
-use core_math::{acosh, asinh, atanh};
+use crate::math::{self, acosh, asinh, atanh};
 
 /// Truncates a double to a 64-bit integer.
 ///
@@ -5113,7 +5133,7 @@ pub fn to_i64(x: f64) -> Option<i64> {
     if x.is_finite()
         && (-9223372036854775808.0..9223372036854775808.0).contains(&x)
     {
-        Some(x.trunc() as i64)
+        Some(math::trunc(x) as i64)
     } else {
         None
     }
@@ -5172,16 +5192,16 @@ pub fn math(op: MathOperator, a: f64, b: f64) -> f64 {
             if r < 0.0 {
                 r += b.abs();
             }
-            ((a - r) / b).round()
+            math::round((a - r) / b)
         }
-        Pow => a.powf(b),
-        RevPow => b.powf(a),
-        Ln => a.ln(),
-        Log10 => a.log10(),
-        Exp => a.exp(),
+        Pow => math::pow(a, b),
+        RevPow => math::pow(b, a),
+        Ln => math::log(a),
+        Log10 => math::log10(a),
+        Exp => math::exp(a),
         Inv => 1.0 / a,
         Factorial => {
-            if !(a >= 0.0) || a != a.floor() {
+            if !(a >= 0.0) || a != math::floor(a) {
                 return f64::NAN;
             }
             if a > 170.0 {
@@ -5193,21 +5213,21 @@ pub fn math(op: MathOperator, a: f64, b: f64) -> f64 {
             }
             r
         }
-        Tan => a.tan(),
-        Cos => a.cos(),
-        Sin => a.sin(),
-        Atan => a.atan(),
-        Atan2 => b.atan2(a),
-        Acos => a.acos(),
-        Asin => a.asin(),
-        Tanh => a.tanh(),
-        Cosh => a.cosh(),
-        Sinh => a.sinh(),
+        Tan => math::tan(a),
+        Cos => math::cos(a),
+        Sin => math::sin(a),
+        Atan => math::atan(a),
+        Atan2 => math::atan2(b, a),
+        Acos => math::acos(a),
+        Asin => math::asin(a),
+        Tanh => math::tanh(a),
+        Cosh => math::cosh(a),
+        Sinh => math::sinh(a),
         Atanh => atanh(a),
         Acosh => acosh(a),
         Asinh => asinh(a),
         Abs => a.abs(),
-        Trunc => a.trunc(),
+        Trunc => math::trunc(a),
         Not => truth(a == 0.0),
         And => truth(a != 0.0 && b != 0.0),
         Or => truth(a != 0.0 || b != 0.0),
@@ -5356,8 +5376,8 @@ pub fn dynamic_size(
     let y = slope * x + intercept;
     let unit = unit as f64;
     if !(y >= 0.0)
-        || y.fract() != 0.0
-        || (y / unit).fract() != 0.0
+        || math::fract(y) != 0.0
+        || math::fract(y / unit) != 0.0
         || y / unit > max as f64
     {
         return Err(PacketError::BadSize { field });
@@ -5533,7 +5553,7 @@ pub fn size_source(
     if !(v.abs() < 9.2e18) {
         return Err(bad);
     }
-    let x = (v + 0.5).floor();
+    let x = math::floor(v + 0.5);
     // Accept only a value that decoding maps back to exactly `n`.
     if slope * x + intercept != y {
         return Err(bad);
@@ -5745,6 +5765,7 @@ fn find_unit(b: &[u8], term: &[u8], unit: usize) -> Option<usize> {
         .find(|&i| &b[i..i + term.len()] == term)
 }
 
+#[cfg(feature = "alloc")]
 /// Reads a string field.
 ///
 /// # Arguments
@@ -5773,6 +5794,7 @@ pub fn read_string(
     Ok(out)
 }
 
+#[cfg(feature = "alloc")]
 /// Reads a string field, as [`read_string`] does, into storage the
 /// caller keeps, which it allocates nothing for when the storage has room
 /// for the field: a program that reads many packets can then read
@@ -5799,11 +5821,11 @@ pub fn read_string_into(
     field: &'static str,
 ) -> Result<()> {
     wire.clear();
-    let mut b = std::mem::take(out).into_bytes();
+    let mut b = core::mem::take(out).into_bytes();
     b.clear();
     let got = read_wire(r, spec, wire, field)
         .and_then(|()| decode_text(spec.charset, wire, &mut b, field));
-    let bad = got.is_err() || std::str::from_utf8(&b).is_err();
+    let bad = got.is_err() || core::str::from_utf8(&b).is_err();
     if bad {
         b.clear();
     }
@@ -5945,7 +5967,7 @@ fn decode_text<S: ByteSink>(
     let bad = PacketError::InvalidString { field };
     match cs {
         Charset::Utf8 => {
-            std::str::from_utf8(b).map_err(|_| bad)?;
+            core::str::from_utf8(b).map_err(|_| bad)?;
             out.append(b, field)
         }
         Charset::Ascii => {
@@ -6040,6 +6062,7 @@ fn decode_text<S: ByteSink>(
     }
 }
 
+#[cfg(feature = "alloc")]
 /// Finds a character's byte in an 8-bit character set.
 ///
 /// # Arguments
@@ -6067,6 +6090,7 @@ fn byte_of(cs: Charset, c: char) -> Option<u8> {
     }
 }
 
+#[cfg(feature = "alloc")]
 /// Encodes a string in a character set, a byte at a time.
 ///
 /// # Arguments
@@ -6138,6 +6162,7 @@ fn wire_bytes(
     Ok(n)
 }
 
+#[cfg(feature = "alloc")]
 /// Checks whether a terminator occurs in a string's encoding where a code
 /// unit starts.
 ///
@@ -6174,6 +6199,7 @@ fn contains_term(cs: Charset, s: &str, term: &[u8]) -> Result<bool> {
     Ok(found)
 }
 
+#[cfg(feature = "alloc")]
 /// Writes a string field, with its terminator or size tag, padding a
 /// fixed-size field with zeros.
 ///
@@ -6249,6 +6275,7 @@ pub fn write_string(
     Ok(())
 }
 
+#[cfg(feature = "alloc")]
 /// Writes a string's bytes in a character set.
 ///
 /// # Arguments
@@ -6264,6 +6291,7 @@ fn write_wire(w: &mut BitWriter<'_>, cs: Charset, s: &str) {
     }
 }
 
+#[cfg(feature = "alloc")]
 /// Decodes a string's bytes in an XTCE string encoding, as
 /// [`read_string`] does once it has them.
 ///
@@ -6292,6 +6320,7 @@ pub fn decode_string(
     String::from_utf8(out).map_err(|_| PacketError::InvalidString { field })
 }
 
+#[cfg(feature = "alloc")]
 /// Encodes a string in an XTCE string encoding, as [`write_string`]
 /// writes it, a byte order mark first where the encoding writes one.
 ///
@@ -6349,6 +6378,7 @@ pub fn bool_from_string(
     }
 }
 
+#[cfg(feature = "alloc")]
 /// The string a string field encoded as binary holds: all of its bytes,
 /// which must be UTF-8.
 pub fn string_from_bytes(b: Vec<u8>, field: &'static str) -> Result<String> {
@@ -6363,6 +6393,7 @@ pub fn fixed_string_from_bytes<const N: usize>(
     FixedString::from_utf8(b).map_err(|_| PacketError::InvalidString { field })
 }
 
+#[cfg(feature = "alloc")]
 /// Writes a fixed-size binary field.
 ///
 /// # Arguments
@@ -6393,6 +6424,7 @@ pub fn write_binary(
     Ok(())
 }
 
+#[cfg(feature = "alloc")]
 /// Writes a binary field that takes the rest of the packet.
 ///
 /// # Arguments
@@ -6418,6 +6450,7 @@ pub fn write_rest(
     Ok(())
 }
 
+#[cfg(feature = "alloc")]
 /// Writes an embedded CCSDS packet (Yamcs:EmbeddedTc) with its packet
 /// length field set to its size.
 ///
@@ -6913,6 +6946,7 @@ pub type TimeFromFn = fn(&[u8]) -> Option<(usize, f64)>;
 /// can't.
 pub type TimeToFn = fn(f64, &mut [u8]) -> Option<usize>;
 
+#[cfg(feature = "alloc")]
 /// Reads binary data that a transform decodes, as
 /// [`BitReader::binary_from`] does.
 ///

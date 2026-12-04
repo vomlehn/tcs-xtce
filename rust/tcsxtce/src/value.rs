@@ -4,8 +4,11 @@
 //! all three serialize a given document to the same bytes.
 
 use crate::fixed::FixedString;
-use std::fmt::{self, Write as _};
+#[cfg(feature = "alloc")]
+use alloc::{borrow::ToOwned, format, string::String};
+use core::fmt::{self, Write as _};
 
+#[cfg(feature = "alloc")]
 /// A value that appears as attribute text or simple element content.
 pub trait Value: Sized {
     /// Parses the XML lexical form.
@@ -30,6 +33,7 @@ pub trait Value: Sized {
     fn fmt_xml(&self, out: &mut String);
 }
 
+#[cfg(feature = "alloc")]
 impl Value for String {
     fn parse_xml(s: &str) -> Result<Self, String> {
         Ok(s.to_owned())
@@ -40,6 +44,7 @@ impl Value for String {
     }
 }
 
+#[cfg(feature = "alloc")]
 impl Value for bool {
     fn parse_xml(s: &str) -> Result<Self, String> {
         match s.trim() {
@@ -54,6 +59,7 @@ impl Value for bool {
     }
 }
 
+#[cfg(feature = "alloc")]
 macro_rules! integer_value {
     ($($t:ty),*) => {$(
         impl Value for $t {
@@ -67,15 +73,17 @@ macro_rules! integer_value {
             }
 
             fn fmt_xml(&self, out: &mut String) {
-                use std::fmt::Write;
+                use core::fmt::Write;
                 let _ = write!(out, "{self}");
             }
         }
     )*};
 }
 
+#[cfg(feature = "alloc")]
 integer_value!(i32, i64, u16);
 
+#[cfg(feature = "alloc")]
 impl Value for f64 {
     fn parse_xml(s: &str) -> Result<Self, String> {
         match s.trim() {
@@ -100,6 +108,7 @@ impl Value for f64 {
     }
 }
 
+#[cfg(feature = "alloc")]
 /// Formats a double as the shortest round-trip string, in the style of
 /// Python's `repr`: fixed notation for exponents in [-4, 16), otherwise
 /// scientific notation with a signed, at least two digit exponent.

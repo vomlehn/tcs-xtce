@@ -59,3 +59,12 @@ members = [
 	"tcs-xtce-binding",
 	"tcsxtce-parse-c",
 ]
+
+# The C and C++ libraries, libtcsxtce and libtcsxtce-parse, are built with
+# this profile: a panic must not unwind into C, and libtcsxtce, built
+# without the standard library, has no unwinding, so a panic aborts. The
+# Python extensions keep the release profile, where a panic is an
+# exception.
+[profile.c]
+inherits = "release"
+panic = "abort"

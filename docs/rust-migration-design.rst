@@ -188,7 +188,7 @@ the two compared. A Python piece is removed only at the end.
    the same bytes. Then, ahead of step 9, the Python reader and writer
    were removed, so that Python's errors are Rust's: Python now reads
    and writes XTCE only through the Rust.
-7. **The C runtime** (done, but for ``no_std``). ``tcsxtce`` builds
+7. **The C runtime** (done). ``tcsxtce`` builds
    without the standard library, and ``tcsxtce-c`` gives
    ``libtcsxtce.a`` the functions the C headers declare. Every C and C++
    test, every example and every cross-language check with generated C
@@ -431,8 +431,20 @@ The C packet runtime
   ``#![no_std]`` and without ``alloc``, so that the library needs no
   operating system and allocates nothing; reading files, which tools
   use, moves behind a ``std`` feature, off by default for the C library.
-  Not done yet: both still build with the standard library, though the
-  C library allocates nothing after setup.
+
+  As built: ``tcsxtce`` has two features, ``alloc`` (the ``Vec``-backed
+  ``Buffer`` and ``BitWriter`` that generated Rust packs with, text
+  values, and codecs generated with dynamic allocations) and ``std``
+  (``std::io`` readers and ``Batch``), ``std`` on by default for Rust.
+  ``tcsxtce-c`` takes neither, so ``libtcsxtce`` is ``#![no_std]``
+  without ``alloc`` and needs only the C library's ``abort``, ``memcpy``
+  and the like and ``-lm``. A panic calls C's ``abort()``: the C
+  libraries are built with cargo's ``c`` profile, ``panic = "abort"``.
+  The floating-point functions core lacks come from CORE-MATH
+  (correctly rounded) and libm (``floor``, ``trunc``, ``round``), with
+  the standard library too, so a value calibrates alike in every
+  build. ``libtcsxtce-parse``, which reads files, keeps the standard
+  library and turns on ``tcsxtce-c``'s ``std``.
 - **Inlining.** The runtime's small helpers are no longer inlined into
   generated code by the C compiler alone. With clang, cross-language
   link-time optimization (``-flto`` with Rust's

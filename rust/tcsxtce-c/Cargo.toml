@@ -20,21 +20,29 @@ path = "src/lib.rs"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
-# The packet runtime, whose functions this crate's give C.
-tcsxtce = { path = "../tcsxtce", version = "=0.8.0" }
+# The packet runtime, whose functions this crate's give C: without its
+# std and alloc features, so that libtcsxtce needs neither an operating
+# system nor an allocator.
+tcsxtce = { path = "../tcsxtce", version = "=0.8.0", default-features = false }
 # Functions with C linkage, and the C types they take, without unsafe
 # code: safer_ffi checks at compile time that every type crossing into C
 # has a C layout.
 safer-ffi = { version = "0.1.13", default-features = false }
 
 [features]
+# Builds with the standard library. libtcsxtce is built without it, with
+# core alone (#![no_std]) and a panic handler of its own; a crate that
+# has the standard library and links this one turns it on, so that there
+# is one panic handler, the standard library's.
+std = ["tcsxtce/std", "safer-ffi/std"]
 # libtcsxtce is carried inside another library, libtcsxtce-parse, which
 # turns this on: the build script then gives no soname, which cargo would
 # pass on to libtcsxtce-parse's link, in place of its own.
-bundled = []
+# libtcsxtce-parse has the standard library.
+bundled = ["std"]
 # Has safer_ffi write the C declarations it would give, which `make
 # tcsxtce-h-check` compares with cpp/include/tcsxtce.h.
-headers = ["safer-ffi/headers"]
+headers = ["safer-ffi/headers", "std"]
 
 [[example]]
 name = "ffi_header"
