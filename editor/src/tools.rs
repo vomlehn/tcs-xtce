@@ -431,18 +431,46 @@ pub fn download_spec(m: &crate::fetch::Missing) -> Result<PathBuf, String> {
 pub fn show_spec(pdf: &Path, element: &str) -> Result<(), String> {
     // Evince can open a PDF searching for a word, which lands on the
     // element's first mention; other viewers open it at the start.
-    let tried = std::process::Command::new("evince")
-        .arg(format!("--find={element}"))
-        .arg(pdf)
-        .spawn();
-    if tried.is_ok() {
+    let mut evince = std::process::Command::new("evince");
+    evince.arg(format!("--find={element}")).arg(pdf);
+    if started(evince).is_ok() {
         return Ok(());
     }
-    std::process::Command::new("xdg-open")
-        .arg(pdf)
-        .spawn()
-        .map(|_| ())
+    open_with_desktop(pdf.as_os_str())
         .map_err(|e| format!("no PDF viewer could be started: {e}"))
+}
+
+/// Opens a file, or a web address, in the desktop's own program for it,
+/// through `xdg-open`, without waiting for that program: as tcs-cfge
+/// opens what it prints.
+///
+/// # Arguments
+///
+/// * `target` - The file or the address.
+///
+/// # Errors
+///
+/// Says why the opener could not be started.
+pub fn open_with_desktop(target: &std::ffi::OsStr) -> Result<(), String> {
+    let mut c = std::process::Command::new("xdg-open");
+    c.arg(target);
+    started(c).map_err(|e| format!("xdg-open could not be started: {e}"))
+}
+
+/// Starts a program and leaves it running, waiting for it on a thread
+/// of its own so that it is not left a zombie when it ends.
+///
+/// # Arguments
+///
+/// * `command` - The program, with its arguments.
+///
+/// # Errors
+///
+/// Says why the program could not be started.
+fn started(mut command: std::process::Command) -> std::io::Result<()> {
+    let mut child = command.spawn()?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
 #[cfg(test)]
