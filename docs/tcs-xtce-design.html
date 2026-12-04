@@ -600,7 +600,7 @@ random doubles gave identical output in every language.</p>
 or <tt class="docutils literal">tcsxtce.XtceError</tt> (Python), with a 1-based line number. In C, the
 function fails, giving NULL or <tt class="docutils literal">XTCE_PARSE_FAILED</tt>, and fills in the
 <tt class="docutils literal">xtce_parse_error</tt> it was given with the Rust message, line and column;
-C++'s helpers throw it as <tt class="docutils literal"><span class="pre">xtce::parse_error</span></tt>.</p>
+C++'s give it as the <tt class="docutils literal"><span class="pre">tcsxtce::Error</span></tt> of a <tt class="docutils literal"><span class="pre">std::expected</span></tt>.</p>
 </div>
 </div>
 <div class="section" id="managed-buffers">

@@ -19,18 +19,18 @@ int main(int argc, char** argv) {
                 std::cerr << "usage: xtce_roundtrip INPUT [OUTPUT]\n";
                 return 2;
         }
-        try {
-                xtce::tree t = xtce::read_file(argv[1]);
-                std::string xml = xtce::write(*t);
-                if (argc == 3) {
-                        std::ofstream out(argv[2], std::ios::binary);
-                        out << xml;
-                } else {
-                        std::cout << xml;
-                }
-        } catch (const xtce::parse_error& e) {
-                std::cerr << argv[1] << ": " << e.what() << "\n";
+        auto xml = tcsxtce::Tree::read_file(argv[1]).and_then(
+                [](const tcsxtce::Tree& t) { return tcsxtce::write(*t); });
+        if (!xml) {
+                std::cerr << argv[1] << ": " << xml.error().message()
+                          << "\n";
                 return 1;
+        }
+        if (argc == 3) {
+                std::ofstream out(argv[2], std::ios::binary);
+                out << *xml;
+        } else {
+                std::cout << *xml;
         }
         return 0;
 }

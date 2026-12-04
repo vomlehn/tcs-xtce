@@ -739,19 +739,22 @@ called on the thread that reads. A tree is plain data, which any number
 of threads may read, write as XML or compare at once while none changes
 or frees it.
 
-C++ uses the same functions, with helpers that throw ``xtce::parse_error``
-(a ``std::runtime_error`` with ``line()`` and ``column()``):
+C++23 uses the same functions through the same header, in namespace
+``tcsxtce``; each call that can fail gives a ``std::expected`` whose
+error is a ``tcsxtce::Error``, with ``message()``, ``line()`` and
+``column()`` (``status()`` is ``XTCE_DYN_STATUS_READ``):
 
 .. list-table::
    :widths: auto
 
-   * - ``xtce::tree``
-     - ``std::unique_ptr`` of a tree, which frees it
-   * - ``xtce::read(std::string_view, obs = nullptr, ctx = nullptr)``,
-       ``xtce::read_file(path, ...)``
-     - Read a document into a ``tree``
-   * - ``std::string xtce::write(const xtce_space_system_type&, indent = true)``
-     - Write a tree as XML
+   * - ``tcsxtce::Tree``
+     - A tree the library made, which frees it; ``*t`` and ``t->`` give
+       its root ``xtce_space_system_type``
+   * - ``Tree::read(std::string_view, obs = nullptr, ctx = nullptr)``,
+       ``Tree::read_file(path, ...)``
+     - Read a document into a ``Tree``
+   * - ``tcsxtce::write(const xtce_space_system_type&, indent = true)``
+     - Write a tree as XML, a ``std::string``
 
 Python (``tcsxtce_parse.Document``):
 
@@ -4779,12 +4782,14 @@ hex digits (to print):
        ``xtce_bytes_ref``, which ``XTCE_REF(p, len)`` makes),
        ``xtce_digest_files_bytes(paths, n, out, &err)`` and
        ``xtce_digest_files(paths, n, hex, &err)``; in C++ also
-       ``xtce::digest(std::string_view)``,
-       ``xtce::digest_file(path)``, ``xtce::digest_set(texts)`` and
-       ``xtce::digest_files(paths)`` (each a
-       ``std::vector<std::string>``), returning ``std::string``
+       ``tcsxtce::digest(std::string_view)``,
+       ``tcsxtce::digest_file(path)``, ``tcsxtce::digest_set(texts)``
+       (a ``std::span<const std::string_view>``) and
+       ``tcsxtce::digest_files(paths)`` (a
+       ``std::span<const std::string>``), each giving a
+       ``std::expected`` of the ``std::string``
      - ``XTCE_PARSE_FAILED`` (-1) and ``err.message``, an
-       ``xtce_parse_error``; C++ throws ``xtce::parse_error``
+       ``xtce_parse_error``; in C++, the ``tcsxtce::Error``
    * - Python (``tcsxtce_parse.digest``, the Rust through an extension
        module)
      - ``digest_bytes(data)``, ``digest(data)``, ``digest_string(text)``,

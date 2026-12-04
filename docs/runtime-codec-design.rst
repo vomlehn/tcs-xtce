@@ -630,9 +630,9 @@ it:
   tcsxtce-h-check`` checks them against those safer_ffi makes of the
   library. ``cpp/tests/dyn_test.c`` packs and unpacks every vector of
   the demo mission through it.
-- **C++**: the same library, through ``cpp/include/tcsxtce.hpp``, a
-  header-only C++23 layer over the C functions in namespace
-  ``tcsxtce``. ``Mission``, ``Store``, ``Scratch``, ``Monitor``,
+- **C++**: the same library, through the C++ part of
+  ``cpp/include/tcsxtce.h``, a C++23 layer over the C functions in
+  namespace ``tcsxtce``, which an older C++ compiler doesn't see. ``Mission``, ``Store``, ``Scratch``, ``Monitor``,
   ``Deframer`` and ``ValueSpace`` own their C objects: each is made by
   a static ``make``, giving ``std::expected<T, tcsxtce::Error>``, is
   movable and not copyable, and frees its object when it goes. Every

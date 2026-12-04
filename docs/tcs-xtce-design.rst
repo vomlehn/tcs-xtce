@@ -210,7 +210,7 @@ Malformed or schema-invalid input raises ``tcsxtce_parse::Error`` (Rust)
 or ``tcsxtce.XtceError`` (Python), with a 1-based line number. In C, the
 function fails, giving NULL or ``XTCE_PARSE_FAILED``, and fills in the
 ``xtce_parse_error`` it was given with the Rust message, line and column;
-C++'s helpers throw it as ``xtce::parse_error``.
+C++'s give it as the ``tcsxtce::Error`` of a ``std::expected``.
 
 
 Managed buffers

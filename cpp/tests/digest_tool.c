@@ -17,19 +17,13 @@
 int main(int argc, char** argv) {
         if (argc > 1 && std::string(argv[1]) == "--set") {
                 std::vector<std::string> paths(argv + 2, argv + argc);
-                try {
-                        std::cout << xtce::digest_files(paths) << "\n";
-                } catch (const std::runtime_error&) {
-                        std::cout << "error\n";
-                }
+                auto d = tcsxtce::digest_files(paths);
+                std::cout << (d ? *d : "error") << "\n";
                 return 0;
         }
         for (int i = 1; i < argc; ++i) {
-                try {
-                        std::cout << xtce::digest_file(argv[i]) << "\n";
-                } catch (const std::runtime_error&) {
-                        std::cout << "error\n";
-                }
+                auto d = tcsxtce::digest_file(argv[i]);
+                std::cout << (d ? *d : "error") << "\n";
         }
         return 0;
 }

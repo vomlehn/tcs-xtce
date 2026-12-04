@@ -50,42 +50,44 @@ bool same(const xtce_space_system_type& a, const xtce_space_system_type& b) {
  *
  * @param path  The sample's file name. */
 void round_trip(const char* path) {
-        try {
-                xtce::tree t = xtce::read(slurp(path));
-                std::string first = xtce::write(*t);
-                xtce::tree again = xtce::read(first);
-                CHECK(same(*again, *t));
-                CHECK(xtce::write(*again) == first);
-        } catch (const xtce::parse_error& e) {
-                std::cerr << path << ": " << e.what() << "\n";
+        auto t = tcsxtce::Tree::read(slurp(path));
+        auto first = t.and_then([](const tcsxtce::Tree& t) {
+                return tcsxtce::write(*t);
+        });
+        auto again = first.and_then([](const std::string& xml) {
+                return tcsxtce::Tree::read(xml);
+        });
+        if (!again) {
+                std::cerr << path << ": " << again.error().message() << "\n";
                 ++failures;
+                return;
         }
+        CHECK(same(**again, **t));
+        CHECK(tcsxtce::write(**again) == *first);
 }
 
 /** Checks that reading errors give the line they are on and name what is
  * wrong. */
 void errors_have_positions() {
-        try {
-                xtce::read("<SpaceSystem name='a'>\n<Bogus/></SpaceSystem>");
-                CHECK(false);
-        } catch (const xtce::parse_error& e) {
-                CHECK(e.line() == 2);
-                CHECK(std::string(e.what()).find("Bogus") !=
+        auto bogus = tcsxtce::Tree::read(
+                "<SpaceSystem name='a'>\n<Bogus/></SpaceSystem>");
+        CHECK(!bogus);
+        if (!bogus) {
+                CHECK(bogus.error().line() == 2);
+                CHECK(bogus.error().status() == XTCE_DYN_STATUS_READ);
+                CHECK(bogus.error().message().find("Bogus") !=
                       std::string::npos);
         }
-        try {
-                xtce::read("<SpaceSystem/>");
-                CHECK(false);
-        } catch (const xtce::parse_error& e) {
-                CHECK(std::string(e.what()).find("name") != std::string::npos);
-        }
-        try {
-                xtce::read("<SpaceSystem name='a' name='b'/>");
-                CHECK(false);
-        } catch (const xtce::parse_error& e) {
-                CHECK(std::string(e.what()) ==
+        auto unnamed = tcsxtce::Tree::read("<SpaceSystem/>");
+        CHECK(!unnamed);
+        if (!unnamed)
+                CHECK(unnamed.error().message().find("name") !=
+                      std::string::npos);
+        auto twice = tcsxtce::Tree::read("<SpaceSystem name='a' name='b'/>");
+        CHECK(!twice);
+        if (!twice)
+                CHECK(twice.error().message() ==
                       "duplicate attribute \"name\" on <SpaceSystem>");
-        }
 }
 
 /** Checks that a tree built in the program's own memory writes, and
@@ -95,8 +97,12 @@ void builds_documents() {
         std::memset(&ss, 0, sizeof ss);
         char name[] = "Built";
         ss.name = name;
-        std::string out = xtce::write(ss);
-        CHECK(same(*xtce::read(out), ss));
+        auto out = tcsxtce::write(ss);
+        CHECK(out.has_value());
+        auto back = out.and_then([](const std::string& xml) {
+                return tcsxtce::Tree::read(xml);
+        });
+        CHECK(back && same(**back, ss));
 }
 
 /* What the callbacks of observes() saw. */
@@ -129,7 +135,7 @@ void observes() {
                 return 0;
         };
         Seen seen;
-        xtce::tree t = xtce::read(xml, &obs, &seen);
+        CHECK(tcsxtce::Tree::read(xml, &obs, &seen).has_value());
         CHECK(seen.systems == "Inner;Top;");
         CHECK(seen.parameters == 2);
 
@@ -139,11 +145,7 @@ void observes() {
         xtce_parse_error err;
         CHECK(xtce_observe(xml, std::strlen(xml), &obs, &seen, &err) == 7);
         CHECK(std::string(err.message).find("7") != std::string::npos);
-        try {
-                xtce::read(xml, &obs, &seen);
-                CHECK(false);
-        } catch (const xtce::parse_error&) {
-        }
+        CHECK(!tcsxtce::Tree::read(xml, &obs, &seen));
 }
 
 }  // namespace

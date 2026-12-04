@@ -998,9 +998,9 @@ declarations are the run-time codec's section of
 <span class="pre">tcsxtce-h-check</span></tt> checks them against those safer_ffi makes of the
 library. <tt class="docutils literal">cpp/tests/dyn_test.c</tt> packs and unpacks every vector of
 the demo mission through it.</li>
-<li><strong>C++</strong>: the same library, through <tt class="docutils literal">cpp/include/tcsxtce.hpp</tt>, a
-header-only C++23 layer over the C functions in namespace
-<tt class="docutils literal">tcsxtce</tt>. <tt class="docutils literal">Mission</tt>, <tt class="docutils literal">Store</tt>, <tt class="docutils literal">Scratch</tt>, <tt class="docutils literal">Monitor</tt>,
+<li><strong>C++</strong>: the same library, through the C++ part of
+<tt class="docutils literal">cpp/include/tcsxtce.h</tt>, a C++23 layer over the C functions in
+namespace <tt class="docutils literal">tcsxtce</tt>, which an older C++ compiler doesn't see. <tt class="docutils literal">Mission</tt>, <tt class="docutils literal">Store</tt>, <tt class="docutils literal">Scratch</tt>, <tt class="docutils literal">Monitor</tt>,
 <tt class="docutils literal">Deframer</tt> and <tt class="docutils literal">ValueSpace</tt> own their C objects: each is made by
 a static <tt class="docutils literal">make</tt>, giving <tt class="docutils literal"><span class="pre">std::expected&lt;T,</span> <span class="pre">tcsxtce::Error&gt;</span></tt>, is
 movable and not copyable, and frees its object when it goes. Every
