@@ -3361,7 +3361,7 @@ enum {
 /** Gives the bytes in one code unit of a charset.
  *
  * @param cs  The charset, XTCE_PK_UTF8 and so on.
- * @return    1, 2 or 4. */
+ * @return    1, 2 or 4, or 0 for a number that is no charset. */
 size_t xtce_pk_code_unit(int cs);
 
 /** Tells whether a charset may start with a byte order mark, which then
@@ -3402,7 +3402,9 @@ typedef struct xtce_pk_string_spec {
         size_t term_len;
         /* The size of the size tag in bits, or 0 for none. */
         unsigned size_tag_bits;
-        /* The charset, XTCE_PK_UTF8 and so on. */
+        /* The charset, XTCE_PK_UTF8 and so on; reading or writing a
+         * string with any other number fails with
+         * XTCE_PK_INVALID_STRING. */
         int charset;
 } xtce_pk_string_spec;
 
@@ -3493,9 +3495,9 @@ uint32_t xtce_pk_next_utf8(xtce_bytes_ref s, size_t* i);
  * @param len  Filled in with the UTF-8's length in bytes.
  * @param f    The string, for the error.
  * @param err  The error to fill in, or NULL.
- * @return     0; XTCE_PK_INVALID_STRING if the bytes are not a string in
- *             `cs` or the UTF-8 doesn't fit; or XTCE_PK_TOO_LONG if UTF-8
- *             or ASCII input doesn't fit. */
+ * @return     0; XTCE_PK_INVALID_STRING if `cs` is no charset or the
+ *             bytes are not a string in it; or XTCE_PK_TOO_LONG if the
+ *             UTF-8 doesn't fit. */
 int xtce_pk_decode_text(int cs, xtce_bytes_ref b, xtce_bytes_mut out,
                         size_t* len, const char* f, xtce_pk_error* err);
 #define xtce_pk_decode_text(cs, b, n, out, cap, len, f, err)                \
@@ -3562,7 +3564,8 @@ int xtce_pk_byte_of(int cs, uint32_t c);
  * @param cs   The charset.
  * @param c    The code point, a Unicode scalar value.
  * @param out  Filled in with its bytes.
- * @return     How many bytes there are, or 0 if `cs` can't hold `c`. */
+ * @return     How many bytes there are, or 0 if `cs` can't hold `c` or
+ *             is no charset. */
 size_t xtce_pk_char_bytes(int cs, uint32_t c, xtce_bytes_mut out);
 #define xtce_pk_char_bytes(cs, c, out) \
         xtce_pk_char_bytes((cs), (c), XTCE_MUT(out, 4))
@@ -3572,7 +3575,7 @@ size_t xtce_pk_char_bytes(int cs, uint32_t c, xtce_bytes_mut out);
  * has_term).
  *
  * @param cs        The charset.
- * @param s         The string, valid UTF-8.
+ * @param s         The string, which must be UTF-8.
  * @param spec      The string's layout, for its terminator.
  * @param w         The writer that gets each byte, or NULL to only
  *                  measure; it records its own errors.
@@ -3581,8 +3584,9 @@ size_t xtce_pk_char_bytes(int cs, uint32_t c, xtce_bytes_mut out);
  * @param len       Filled in with how many bytes there are in `cs`.
  * @param has_term  Filled in with whether the terminator occurs in them
  *                  where a code unit starts.
- * @return          0; XTCE_PK_INVALID_STRING if `cs` can't hold a
- *                  character of `s`; XTCE_PK_BAD_SIZE for a terminator of
+ * @return          0; XTCE_PK_INVALID_STRING if `cs` is no charset, `s`
+ *                  is not UTF-8 or `cs` can't hold a character of it;
+ *                  XTCE_PK_BAD_SIZE for a terminator of
  *                  more than 16 bytes; or XTCE_PK_NO_SPACE when the buffer
  *                  can't hold the bytes. */
 int xtce_pk_wire_bytes(int cs, xtce_bytes_ref s,

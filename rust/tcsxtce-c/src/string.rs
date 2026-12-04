@@ -4,8 +4,8 @@
 use core::ffi::{c_int, c_uint};
 
 use safer_ffi::prelude::*;
-use tcsxtce::flat::string::{self, Spec};
-use tcsxtce::packet::PacketError;
+use tcsxtce::flat::string;
+use tcsxtce::packet::{PacketError, Result, StringSpec};
 
 use crate::error::{status, xtce_pk_error, Name, FIELD};
 use crate::reader::xtce_pk_reader;
@@ -40,19 +40,33 @@ pub struct xtce_pk_string_spec<'a> {
 }
 
 impl<'a> xtce_pk_string_spec<'a> {
+    /// Gives the string's terminator.
+    ///
+    /// # Returns
+    ///
+    /// The terminator, read only if there is one, or `None`.
+    fn terminator(&self) -> Option<&'a [u8]> {
+        self.has_terminator.then(|| self.terminator.as_slice())
+    }
+
     /// Gives the Rust runtime's form of a string's layout.
     ///
     /// # Returns
     ///
-    /// The layout, its terminator read only if there is one.
-    fn spec(&self) -> Spec<'a> {
-        Spec {
+    /// The layout.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidString` if its charset is none of `XTCE_PK_UTF8` and the
+    /// rest.
+    fn spec(&self) -> Result<StringSpec<'a>> {
+        Ok(StringSpec {
             fixed_bits: self.has_fixed.then_some(self.fixed_bits),
             max_bits: self.max_bits,
-            terminator: self.has_terminator.then(|| self.terminator.as_slice()),
+            terminator: self.terminator(),
             size_tag_bits: self.size_tag_bits,
-            charset: self.charset,
-        }
+            charset: string::charset(self.charset, FIELD)?,
+        })
     }
 }
 
@@ -64,7 +78,7 @@ impl<'a> xtce_pk_string_spec<'a> {
 ///
 /// # Returns
 ///
-/// 1, 2 or 4.
+/// 1, 2 or 4, or 0 for a number that is no charset.
 #[ffi_export]
 pub fn xtce_pk_code_unit(cs: c_int) -> usize {
     string::code_unit(cs)
@@ -129,15 +143,15 @@ pub fn xtce_pk_string_spec_sized<'a>(
     spec: &'a xtce_pk_string_spec<'a>,
     bytes: usize,
 ) -> xtce_pk_string_spec<'a> {
-    let s = spec.spec().sized(bytes);
+    let bits = bytes.wrapping_mul(8);
     xtce_pk_string_spec {
-        has_fixed: s.fixed_bits.is_some(),
-        fixed_bits: s.fixed_bits.unwrap_or(0),
-        max_bits: s.max_bits,
+        has_fixed: true,
+        fixed_bits: bits,
+        max_bits: bits,
         has_terminator: spec.has_terminator,
-        terminator: s.terminator.unwrap_or(&[]).into(),
-        size_tag_bits: s.size_tag_bits,
-        charset: s.charset,
+        terminator: spec.terminator().unwrap_or(&[]).into(),
+        size_tag_bits: spec.size_tag_bits,
+        charset: spec.charset,
     }
 }
 
@@ -201,9 +215,8 @@ pub fn xtce_pk_read_wire<'a, 's>(
     b: c_slice::Mut<'_, u8>,
     n: &mut usize,
 ) -> c_int {
-    let spec = spec.spec();
     let b = b.as_slice();
-    r.with(f, |x| string::read_wire(x, &spec, FIELD, b, n))
+    r.with(f, |x| string::read_wire(x, &spec.spec()?, FIELD, b, n))
         .err()
         .unwrap_or(0)
 }
@@ -259,9 +272,8 @@ pub fn xtce_pk_next_utf8(s: c_slice::Ref<'_, u8>, i: &mut usize) -> u32 {
 ///
 /// # Returns
 ///
-/// 0; `XTCE_PK_INVALID_STRING` if the bytes are not a string in `cs` or
-/// the UTF-8 doesn't fit; or `XTCE_PK_TOO_LONG` if UTF-8 or ASCII input
-/// doesn't fit.
+/// 0; `XTCE_PK_INVALID_STRING` if `cs` is no charset or the bytes are
+/// not a string in it; or `XTCE_PK_TOO_LONG` if the UTF-8 doesn't fit.
 #[ffi_export]
 pub fn xtce_pk_decode_text(
     cs: c_int,
@@ -299,11 +311,12 @@ pub fn xtce_pk_read_string<'a, 's>(
     out: c_slice::Mut<'_, u8>,
     len: &mut usize,
 ) -> c_int {
-    let spec = spec.spec();
     let out = out.as_slice();
-    r.with(f, |x| string::read_string(x, &spec, FIELD, out, len))
-        .err()
-        .unwrap_or(0)
+    r.with(f, |x| {
+        string::read_string(x, &spec.spec()?, FIELD, out, len)
+    })
+    .err()
+    .unwrap_or(0)
 }
 
 /// Reads a string field encoded as binary: bytes that must be UTF-8.
@@ -382,7 +395,8 @@ pub fn xtce_pk_byte_of(cs: c_int, c: u32) -> c_int {
 ///
 /// # Returns
 ///
-/// How many bytes there are, or 0 if `cs` can't hold `c`.
+/// How many bytes there are, or 0 if `cs` can't hold `c` or is no
+/// charset.
 #[ffi_export]
 pub fn xtce_pk_char_bytes(
     cs: c_int,
@@ -414,9 +428,10 @@ pub fn xtce_pk_char_bytes(
 ///
 /// # Returns
 ///
-/// 0; `XTCE_PK_INVALID_STRING` if `cs` can't hold a character of `s`;
-/// `XTCE_PK_BAD_SIZE` for a terminator of more than 16 bytes; or
-/// `XTCE_PK_NO_SPACE` when the buffer can't hold the bytes.
+/// 0; `XTCE_PK_INVALID_STRING` if `cs` is no charset, `s` is not UTF-8
+/// or `cs` can't hold a character of it; `XTCE_PK_BAD_SIZE` for a
+/// terminator of more than 16 bytes; or `XTCE_PK_NO_SPACE` when the
+/// buffer can't hold the bytes.
 #[ffi_export]
 #[allow(clippy::too_many_arguments)]
 pub fn xtce_pk_wire_bytes<'a, 's>(
@@ -429,7 +444,7 @@ pub fn xtce_pk_wire_bytes<'a, 's>(
     len: &mut usize,
     has_term: &mut bool,
 ) -> c_int {
-    let term = spec.spec().terminator;
+    let term = spec.terminator();
     let s = s.as_slice();
     let Some(w) = w else {
         let got =
@@ -478,8 +493,8 @@ pub fn xtce_pk_write_string<'a, 's>(
     s: c_slice::Ref<'_, u8>,
     f: Name,
 ) -> c_int {
-    let spec = spec.spec();
-    w.with(f, |x| string::write_string(x, &spec, s.as_slice(), FIELD))
+    let s = s.as_slice();
+    w.with(f, |x| string::write_string(x, &spec.spec()?, s, FIELD))
         .err()
         .unwrap_or(0)
 }

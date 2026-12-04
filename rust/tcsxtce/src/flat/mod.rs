@@ -66,7 +66,7 @@ pub const LIST: i32 = 2;
 ///
 /// `v` with its low `bits / 8` bytes in reverse order.
 pub fn swap_bytes(v: u64, bits: u32) -> u64 {
-    (0..bits / 8).fold(0, |out, i| (out << 8) | ((v >> (8 * i)) & 0xff))
+    v.swap_bytes().checked_shr(64 - bits / 8 * 8).unwrap_or(0)
 }
 
 /// ORs `v << shift` into a 128-bit value; bits shifted past bit 127 are
