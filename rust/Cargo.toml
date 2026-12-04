@@ -27,7 +27,7 @@ tcsxtce = { path = "tcsxtce", version = "=0.8.0" }
 # Reads the documents, and computes their digests.
 tcsxtce-parse = { path = "tcsxtce-parse", version = "=0.8.0" }
 # Lays out the C and Python it writes.
-tcs-xtce-format = { path = "tcs-xtce-format" }
+tcs-xtce-format = { path = "tcs-xtce-format", version = "=0.8.0" }
 # The model's integers of any size, as tcsxtce-parse holds them.
 num-bigint = "0.4"
 num-traits = "0.2"
