@@ -1254,9 +1254,15 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// The first slot and how many, or `None` if the field has no slots,
-    /// or its type has other slots than its parameter's or argument's.
+    /// The first slot and how many: the entry's own, if it has them, or
+    /// its parameter's or argument's; `None` if the field has no slots, or
+    /// its type has other slots than its parameter's or argument's and
+    /// the entry has none of its own.
     pub(crate) fn slot_run(&self, l: &Local) -> Option<(usize, usize)> {
+        if let Some(&e) = self.entry_by_id.get(&l.id) {
+            let s = self.entries[e].slots.as_ref().ok()?;
+            return Some((*s.first()?, s.len()));
+        }
         let &(first, count) = self.owner_slots.get(l.key.as_str())?;
         (slot_count(&l.vt()) == count).then_some((first, count))
     }
