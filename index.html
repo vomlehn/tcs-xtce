@@ -823,15 +823,18 @@ element’s struct as it is made, children before their parents:</p>
 <span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>xtce_observer obs <span class="op">=</span> <span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
 <span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>obs<span class="op">.</span>parameter_type <span class="op">=</span> on_parameter<span class="op">;</span></span>
 <span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> status <span class="op">=</span> xtce_observe<span class="op">(</span>data<span class="op">,</span> len<span class="op">,</span> <span class="op">&amp;</span>obs<span class="op">,</span> NULL<span class="op">,</span> <span class="op">&amp;</span>err<span class="op">);</span></span></code></pre></div>
-<p>C++ uses the same functions, with <code>xtce::read</code>,
-<code>xtce::write</code> and <code>xtce::tree</code>, a
-<code>std::unique_ptr</code> that frees the tree, which throw
-<code>xtce::parse_error</code>:</p>
+<p>C++23 uses the same functions through the same header, with
+<code>tcsxtce::Tree::read</code> and <code>read_file</code>, which give
+a <code>Tree</code> that frees the tree, and
+<code>tcsxtce::write</code>, each returning a <code>std::expected</code>
+whose error is a <code>tcsxtce::Error</code>, with the message, line and
+column:</p>
 <div class="sourceCode" id="cb8"><pre
 class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;tcsxtce.h&gt;</span></span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>xtce<span class="op">::</span>tree t <span class="op">=</span> xtce<span class="op">::</span>read<span class="op">(</span>bytes<span class="op">);</span></span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string out <span class="op">=</span> xtce<span class="op">::</span>write<span class="op">(*</span>t<span class="op">);</span></span></code></pre></div>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> out <span class="op">=</span> tcsxtce<span class="op">::</span>Tree<span class="op">::</span>read<span class="op">(</span>bytes<span class="op">).</span>and_then<span class="op">(</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span><span class="at">const</span> tcsxtce<span class="op">::</span>Tree<span class="op">&amp;</span> t<span class="op">)</span> <span class="op">{</span> <span class="cf">return</span> tcsxtce<span class="op">::</span>write<span class="op">(*</span>t<span class="op">);</span> <span class="op">});</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(!</span>out<span class="op">)</span> <span class="bu">std::</span>cerr <span class="op">&lt;&lt;</span> out<span class="op">.</span>error<span class="op">().</span>message<span class="op">()</span> <span class="op">&lt;&lt;</span> <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span><span class="op">;</span></span></code></pre></div>
 <p>Python:</p>
 <div class="sourceCode" id="cb9"><pre
 class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tcsxtce_parse</span>
@@ -1015,18 +1018,20 @@ place of <code>xtce_document</code> and the C++ classes. The digest’s
 functions keep their names and how they are called, but for
 <code>xtce_digest_set</code> and <code>xtce_digest_set_bytes</code>,
 which take an array of <code>xtce_bytes_ref</code>; their errors are
-<code>xtce_parse_error</code>, and C++’s <code>xtce::parse_error</code>.
-The run-time codec’s <code>tcs_dynxtce_</code> names are
-<code>xtce_dyn_</code>, its C++ classes are gone. Each of its calls that
-can fail returns an <code>xtce_dyn_result</code> by value, and
+<code>xtce_parse_error</code>, and C++’s a <code>std::expected</code> of
+a <code>tcsxtce::Error</code>. The run-time codec’s
+<code>tcs_dynxtce_</code> names are <code>xtce_dyn_</code>, its C++
+classes are gone. Each of its calls that can fail returns an
+<code>xtce_dyn_result</code> by value, and
 <code>xtce_dyn_describe</code> writes its message, allocating nothing;
 there is no per-thread last error. Lookups take an optional buffer,
 <code>why</code>, for a failure’s whole message, path included, and
 <code>xtce_dyn_algorithm</code> gives the lengths of the name and kind
-it writes. C++ reaches it through the header-only
-<code>tcsxtce.hpp</code>, which needs C++23: RAII classes made by
-<code>make()</code> and calls that give <code>std::expected</code>. The
-Python binding generator, <code>tcs_xtce.binding</code>, is gone:
+it writes. C++ reaches it through <code>tcsxtce.h</code> too, whose C++
+part needs C++23: RAII classes made by <code>make()</code> and calls
+that give <code>std::expected</code>. A C++ compiler older than C++23
+sees only the C declarations. The Python binding generator,
+<code>tcs_xtce.binding</code>, is gone:
 <code>rust/tcs-xtce-binding</code> generates every binding.</p>
 <p><strong>0.8.0: the C and C++ packet runtime is a library,
 <code>libtcsxtce</code>.</strong> The header-only

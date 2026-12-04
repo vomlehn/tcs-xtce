@@ -1,4 +1,4 @@
-// Tests the run-time codec from C++23, through tcsxtce.hpp, on the demo
+// Tests the run-time codec from C++23, through tcsxtce.h's C++, on the demo
 // mission: the demo's custom algorithms supplied as lambdas, one keeping a
 // count through its context, every vector unpacking and packing again to
 // the bytes the generated codecs give, failures given as std::expected
@@ -21,7 +21,7 @@
 #include <utility>
 #include <vector>
 
-#include "tcsxtce.hpp"
+#include "tcsxtce.h"
 
 namespace {
 

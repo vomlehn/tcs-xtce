@@ -210,7 +210,7 @@ Malformed or schema-invalid input raises ``tcsxtce_parse::Error`` (Rust)
 or ``tcsxtce.XtceError`` (Python), with a 1-based line number. In C, the
 function fails, giving NULL or ``XTCE_PARSE_FAILED``, and fills in the
 ``xtce_parse_error`` it was given with the Rust message, line and column;
-C++'s helpers throw it as ``xtce::parse_error``.
+C++'s give it as the ``tcsxtce::Error`` of a ``std::expected``.
 
 
 Managed buffers
@@ -1519,31 +1519,31 @@ The documentation made from the comments in the code, as HTML. Only
 which isn't committed, so these links work in a checkout once it has
 run, not on the project's site.
 
-`tcs-xtce <api/rust/doc/tcs_xtce/index.html>`__
+`tcs-xtce <api/rust/tcs_xtce/index.html>`__
     The parser, which reads a mission's XTCE and generates its Rust, C/C++
     and Python definitions, and ``xtce-digest``.
 
-`tcs-xtce-binding <api/rust/doc/tcs_xtce_binding/index.html>`__
+`tcs-xtce-binding <api/rust/tcs_xtce_binding/index.html>`__
     The binding generator, which writes the XML binding from the XTCE
     schema.
 
-`tcs-xtce-format <api/rust/doc/tcs_xtce_format/index.html>`__
+`tcs-xtce-format <api/rust/tcs_xtce_format/index.html>`__
     The formatter of the generated Python.
 
-`tcsxtce <api/rust/doc/tcsxtce/index.html>`__
+`tcsxtce <api/rust/tcsxtce/index.html>`__
     The packet runtime that generated code packs and unpacks with.
 
-`tcsxtce-c <api/rust/doc/tcsxtce_c/index.html>`__
+`tcsxtce-c <api/rust/tcsxtce_c/index.html>`__
     The packet runtime's C ABI, ``libtcsxtce``.
 
-`tcsxtce-python <api/rust-tcsxtce-python/doc/_native/index.html>`__
+`tcsxtce-python <api/rust-tcsxtce-python/_native/index.html>`__
     The packet runtime's Python extension module.
 
-`tcsxtce-parse <api/rust/doc/tcsxtce_parse/index.html>`__
+`tcsxtce-parse <api/rust/tcsxtce_parse/index.html>`__
     The XML binding, the resolved model, the run-time codec and the
     digest.
 
-`tcsccsds <api/rust/doc/tcsccsds/index.html>`__
+`tcsccsds <api/rust-ccsds/tcsccsds/index.html>`__
     The CCSDS time codes.
 
 `The C and C++ interfaces <api/c/html/index.html>`__

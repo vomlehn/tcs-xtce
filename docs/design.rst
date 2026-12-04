@@ -16,13 +16,14 @@ document of its own, as it has a manual of its own:
     keeps the rest of the file as it was written.
 
 `tcs-xtce in Rust <rust-migration-design.html>`__
-    In progress: moving the parser, its emitters, the binding generator
-    and the Python, C and C++ runtimes and bindings to Rust, with
-    interfaces to it in each language, and proving each step by
-    identical output.
+    Done, but for building the C runtime without Rust's standard
+    library: moving the parser, its emitters, the binding generator and
+    the Python, C and C++ runtimes and bindings to Rust, with interfaces
+    to it in each language, and proving each step by identical output.
 
 `The run-time codec design <runtime-codec-design.html>`__
-    Proposed: a codec that reads XTCE while a program runs, resolves it
+    Built, as ``tcsxtce_parse::dynxtce``: a codec that reads XTCE while
+    a program runs, resolves it
     as the parser does, and packs and unpacks its containers and
     meta-commands with dynamic values, for tools such as expectb that
     are given their XTCE when they run.

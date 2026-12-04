@@ -94,8 +94,7 @@ $(BUILD)/dyn_test: tests/dyn_test.c $(PARSE_DEPS) | $(BUILD)
 	$(CC) -std=c11 $(CFLAGS) $(WARN) -Werror -Iinclude $< $(PARSE_LIBS) \
 		-o $@
 
-$(BUILD)/dyn_test_cxx: tests/dyn_test.cpp include/tcsxtce.hpp $(PARSE_DEPS) \
-		| $(BUILD)
+$(BUILD)/dyn_test_cxx: tests/dyn_test.cpp $(PARSE_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Werror -Iinclude $< \
 		$(PARSE_LIBS) -o $@
 

@@ -23,9 +23,9 @@ use super::common::{
     field_range, flt, header_lines, hex_items, hook_doc, ident, inputs,
     int_bytes, int_enc, int_encoding, invertible, items_hooks, lit_f64,
     lit_int, lit_repr, lit_truth, lsb_bytes, mark, math_op, math_value, notes,
-    num_lit, num_str, py_opt, rounding, size_args, str_cap, stream_capacity,
-    stream_doc, stream_fn, string_spec, terms_hooks, tf, wire_region, written,
-    Doc, Lang, Place, RawEnc, Ref, MONITOR_PARAMS,
+    num_lit, num_str, py_opt, rounding, size_args, str_cap, stream_doc,
+    stream_fn, string_spec, terms_hooks, tf, wire_region, written, Doc, Lang,
+    Place, RawEnc, Ref, MONITOR_PARAMS,
 };
 
 /// Quotes text as a Rust string literal.
@@ -2607,7 +2607,7 @@ impl<'m> RustEmitter<'m> {
         if st.custom {
             self.line("decode: pk::StreamDecode,", 1);
         } else {
-            let (bits, size) = stream_capacity(st);
+            let (bits, size) = st.sync_capacity();
             // A FrameSync borrows its pattern and mask, constants here.
             let life = if st.fixed { "'static, " } else { "" };
             self.line(&format!("sync: pk::{sync}<{life}{bits}, {size}>,"), 1);

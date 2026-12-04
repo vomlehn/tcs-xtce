@@ -8,15 +8,15 @@ Suggests: rustfmt, pkgconf
 Section: libdevel
 Priority: optional
 Homepage: https://github.com/vomlehn/tcs-xtce
-Description: XTCE serialization libraries, packet compiler and editor
+Description: XTCE parser, packet code generator and editor
  Tcs-xtce reads and writes OMG XTCE (XML Telemetric and Command Exchange)
- documents, and compiles a mission's XTCE into typed telemetry and command
+ documents, and parses a mission's XTCE into typed telemetry and command
  structures with binary encoders and decoders, in Rust, C, C++ and Python,
  using managed, preallocated buffers.
  .
- This package holds the software tools: the compiler (tcs-xtce),
+ This package holds the software tools: the parser (tcs-xtce),
  xtce-digest, the graphical XTCE editor (tcs-xtcee), which keeps a
  document valid for its XTCE version and converts between versions 1.1,
  1.2 and 1.3, and the documentation and examples, all under /opt/tcs. The
- packet runtime the generated code runs on, and the C/C++ library that
- reads XTCE, are the tcsxtce package.
+ packet runtime the generated code runs on, and the C/C++ library and the
+ Python package that read XTCE, are the tcsxtce package.

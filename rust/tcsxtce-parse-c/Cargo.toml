@@ -12,6 +12,8 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/vomlehn/tcs-xtce"
 # It reaches users as a C library and its header, not as a crate.
 publish = false
+# Gives the shared library its soname, from abi-version.
+build = "../cdylib-soname.rs"
 
 [lib]
 name = "tcsxtce_parse_c"
@@ -26,7 +28,9 @@ tcsxtce-parse = { path = "../tcsxtce-parse", version = "=0.8.0" }
 tcsxtce = { path = "../tcsxtce", version = "=0.8.0" }
 # libtcsxtce, whose functions libtcsxtce-parse carries too, so that a
 # program that reads XTCE and runs generated codecs links one library.
-tcsxtce-c = { path = "../tcsxtce-c", version = "=0.8.0" }
+tcsxtce-c = { path = "../tcsxtce-c", version = "=0.8.0", features = [
+    "bundled",
+] }
 # Functions with C linkage, and the C types they take, without unsafe
 # code, as in tcsxtce-c; with the standard library, as the strings,
 # boxes and slices of the trees it gives C allocate.

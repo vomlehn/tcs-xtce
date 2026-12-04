@@ -216,7 +216,7 @@ The documentation made from the comments in the code, as HTML. Only
 which isn't committed, so these links work in a checkout once it has
 run, not on the project's site.
 
-`tcs-xtcee <api/rust/doc/tcs_xtcee/index.html>`__
+`tcs-xtcee <api/rust-editor/tcs_xtcee/index.html>`__
     The editor's workings, its windows included.
 
 See Also

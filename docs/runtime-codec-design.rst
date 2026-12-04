@@ -2,15 +2,15 @@
 tcs-xtce Run-time Codec Design
 ==============================
 
-Status: being implemented. The module ``tcsxtce_parse::dynxtce`` reads and
-resolves a mission and looks its names up, as `Looking names up`_
-describes. Its interpreter (``interp``) decodes, classifies, encodes
-and describes packets by running their items through the tcsxtce
-helpers, as `Interpreting`_ describes; on the demo mission's vectors it
-agrees with the generated codecs on every packet. ``Mission::pack`` and
-``unpack``,
-``Store``, ``Scratch`` and ``Datum`` give programs the interface of
-`The interface`_, so far with these differences:
+Status: built, and used by expectb. The module
+``tcsxtce_parse::dynxtce`` reads and resolves a mission and looks its
+names up, as `Looking names up`_ describes. Its interpreter (``interp``)
+decodes, classifies, encodes and describes packets by running their
+items through the tcsxtce helpers, as `Interpreting`_ describes; on the
+demo mission's vectors it agrees with the generated codecs on every
+packet. ``Mission::pack`` and ``unpack``, ``Store``, ``Scratch`` and
+``Datum`` give programs the interface of `The interface`_, so far with
+these differences:
 
 - A mission that uses what the codec doesn't run yet is read all the
   same; ``pack`` and ``unpack`` refuse such a packet, naming what it
@@ -137,8 +137,9 @@ uses generated codecs, and still doesn't parse XML while it runs.
 
 It is built from three parts:
 
-- the **model**, ``tcs-xtce-model``, the parser's analysis in Rust,
-  which the Rust parser uses too;
+- the **model**, ``tcsxtce_parse::model``, the parser's analysis in
+  Rust, which the parser uses too (designed as the crate
+  ``tcs-xtce-model``);
 - the **XML binding**, whose ``Document::read_from`` reads each
   document into a ``SpaceSystemType`` tree;
 - the **tcsxtce runtime**, whose ``BitReader``, ``BitWriter`` and
@@ -152,7 +153,7 @@ the storage and interfaces around it.
 Resolving
 =========
 
-Resolving is the model's: ``tcs-xtce-model`` turns the binding's tree
+Resolving is the model's: ``tcsxtce_parse::compile`` turns the binding's tree
 into the resolved model, in which "references point at objects,
 defaults are filled in and sizes are in bits", as the Python compiler's
 ``compile.py`` and ``model.py`` did, stage for stage:
@@ -440,8 +441,8 @@ read, so it needs no lock at all, and the two crates have no ``unsafe``
 code (``#![forbid(unsafe_code)]``):
 
 - **Records by index.** Each shared record of the model lives in a
-  table of ``tcs_xtce_model::model::Records``, one table to each kind,
-  and a handle to it (``tcs_xtce_model::dump::Shared`` or ``Mut``) is
+  table of ``tcsxtce_parse::model::Records``, one table to each kind,
+  and a handle to it (``tcsxtce_parse::dump::Shared`` or ``Mut``) is
   its place in its table, a ``u32``. ``handle.get(&recs)`` reads a
   record and ``handle.get_mut(&mut recs)`` changes one.
 - **While the mission is read** the parser owns the tables and
@@ -629,9 +630,9 @@ it:
   tcsxtce-h-check`` checks them against those safer_ffi makes of the
   library. ``cpp/tests/dyn_test.c`` packs and unpacks every vector of
   the demo mission through it.
-- **C++**: the same library, through ``cpp/include/tcsxtce.hpp``, a
-  header-only C++23 layer over the C functions in namespace
-  ``tcsxtce``. ``Mission``, ``Store``, ``Scratch``, ``Monitor``,
+- **C++**: the same library, through the C++ part of
+  ``cpp/include/tcsxtce.h``, a C++23 layer over the C functions in
+  namespace ``tcsxtce``, which an older C++ compiler doesn't see. ``Mission``, ``Store``, ``Scratch``, ``Monitor``,
   ``Deframer`` and ``ValueSpace`` own their C objects: each is made by
   a static ``make``, giving ``std::expected<T, tcsxtce::Error>``, is
   movable and not copyable, and frees its object when it goes. Every
@@ -693,14 +694,14 @@ The documentation made from the comments in the code, as HTML. Only
 which isn't committed, so these links work in a checkout once it has
 run, not on the project's site.
 
-`tcsxtce-parse <api/rust/doc/tcsxtce_parse/index.html>`__
+`tcsxtce-parse <api/rust/tcsxtce_parse/index.html>`__
     The run-time codec, in its module ``dynxtce``, with the model it is
     built on.
 
-`tcsxtce-parse-c <api/rust/doc/tcsxtce_parse_c/index.html>`__
+`tcsxtce-parse-c <api/rust/tcsxtce_parse_c/index.html>`__
     The run-time codec's C ABI, ``libtcsxtce-parse``.
 
-`tcsxtce-parse-python <api/rust-tcsxtce-parse-python/doc/_native/index.html>`__
+`tcsxtce-parse-python <api/rust-tcsxtce-parse-python/_native/index.html>`__
     The run-time codec's Python extension module.
 
 `The C and C++ interface <api/c/html/tcsxtce_8h.html>`__
@@ -714,8 +715,9 @@ Settled in review
 
 - The run-time codec is written only in Rust, with interfaces to C and
   C++ over one C API, and to Python through PyO3.
-- It is built on ``tcs-xtce-model``, the parser's analysis moved to
-  Rust and shared with the Rust parser, not on a port of its own.
+- It is built on ``tcs-xtce-model`` (now ``tcsxtce-parse``'s model),
+  the parser's analysis moved to Rust and shared with the Rust parser,
+  not on a port of its own.
 - Aggregates and arrays of a fixed size are in the first phase.
 - The XML tree and the resolved mission can both be freed. Nothing is
   leaked; field names are mapped in the interpreter's errors, and

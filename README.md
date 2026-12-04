@@ -407,15 +407,17 @@ obs.parameter_type = on_parameter;
 int status = xtce_observe(data, len, &obs, NULL, &err);
 ```
 
-C++ uses the same functions, with `xtce::read`, `xtce::write` and
-`xtce::tree`, a `std::unique_ptr` that frees the tree, which throw
-`xtce::parse_error`:
+C++23 uses the same functions through the same header, with
+`tcsxtce::Tree::read` and `read_file`, which give a `Tree` that frees
+the tree, and `tcsxtce::write`, each returning a `std::expected` whose
+error is a `tcsxtce::Error`, with the message, line and column:
 
 ```cpp
 #include <tcsxtce.h>
 
-xtce::tree t = xtce::read(bytes);
-std::string out = xtce::write(*t);
+auto out = tcsxtce::Tree::read(bytes).and_then(
+        [](const tcsxtce::Tree& t) { return tcsxtce::write(*t); });
+if (!out) std::cerr << out.error().message() << "\n";
 ```
 
 Python:
@@ -574,7 +576,8 @@ or by typed callbacks (`xtce_observer`, `xtce_observe`), in place of
 `xtce_document` and the C++ classes. The digest's functions keep their
 names and how they are called, but for `xtce_digest_set` and
 `xtce_digest_set_bytes`, which take an array of `xtce_bytes_ref`; their
-errors are `xtce_parse_error`, and C++'s `xtce::parse_error`. The
+errors are `xtce_parse_error`, and C++'s a `std::expected` of a
+`tcsxtce::Error`. The
 run-time codec's `tcs_dynxtce_` names are `xtce_dyn_`, its C++ classes
 are gone. Each of its calls that can fail returns an
 `xtce_dyn_result` by value, and `xtce_dyn_describe` writes its message,
@@ -582,8 +585,9 @@ allocating nothing; there is no per-thread last error. Lookups take an
 optional buffer, `why`, for a failure's whole message, path included, and
 `xtce_dyn_algorithm` gives the lengths of the name and kind it writes. C++
 reaches it
-through the header-only `tcsxtce.hpp`, which needs C++23: RAII classes
-made by `make()` and calls that give `std::expected`. The Python
+through `tcsxtce.h` too, whose C++ part needs C++23: RAII classes
+made by `make()` and calls that give `std::expected`. A C++ compiler
+older than C++23 sees only the C declarations. The Python
 binding generator,
 `tcs_xtce.binding`, is gone: `rust/tcs-xtce-binding` generates every
 binding.

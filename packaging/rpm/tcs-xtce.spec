@@ -26,7 +26,7 @@
 Name:		tcs-xtce
 Version:	%{tcs_version}
 Release:	%{tcs_release}%{?dist}
-Summary:	XTCE serialization libraries, packet parser and editor
+Summary:	XTCE parser, packet code generator and editor
 Group:		Development/Libraries
 License:	MIT OR Apache-2.0
 URL:		https://github.com/vomlehn/tcs-xtce
@@ -68,7 +68,7 @@ Suggests:	pkgconf
 
 %description
 Tcs-xtce reads and writes OMG XTCE (XML Telemetric and Command Exchange)
-documents, and compiles a mission's XTCE into typed telemetry and command
+documents, and parses a mission's XTCE into typed telemetry and command
 structures with binary encoders and decoders, in Rust, C, C++ and Python,
 using managed, preallocated buffers.
 
@@ -81,52 +81,28 @@ package that read XTCE, are the tcsxtce package.
 
 %install
 cp -a %{tcs_stage}/. %{buildroot}/
-# The stage has the .pth where Debian's python3 looks; this one's is
-# written when it is installed, by the trigger below.
-rm -rf %{buildroot}/usr/lib/python3
+
+# Before 0.8.0 this package wrote a .pth file for the Python packages
+# that are now tcsxtce's, which writes its own; an upgrade takes the old
+# one away.
+%post
+rm -f /usr/lib/python3*/site-packages/tcs-xtce.pth
 
 # On removal, not upgrade, the links tcs-xtce-links may have made go
 # first, while it is still there to run, so that none is left pointing at
 # nothing. A missing directory or a link not ours does not stop a removal.
 %preun
 if [ "$1" = 0 ]; then
-	rm -f /usr/lib/python3*/site-packages/tcs-xtce.pth
 	for dir in /usr/local/bin /opt/bin; do
 		/opt/tcs/sbin/tcs-xtce-links --remove --dir "$dir" \
 			> /dev/null 2>&1 || :
 	done
 fi
 
-# The .pth file that puts /opt/tcs/lib/python3/site-packages on python3's
-# path. It goes in python3's own site-packages, which on Fedora names its
-# minor version (/usr/lib/python3.15/site-packages), so the python3 that is
-# installed says where, rather than the one that built the package. This
-# runs when the package is installed with a python3 there, and again when
-# python3 is installed or upgraded, moving the file to the new version's
-# directory; it never fails the transaction.
-%triggerin -- python3
-rm -f /usr/lib/python3*/site-packages/tcs-xtce.pth
-site=$(python3 -c 'import sysconfig
-print(sysconfig.get_path("purelib", "posix_prefix", {"base": "/usr"}))') \
-	&& mkdir -p "$site" \
-	&& echo /opt/tcs/lib/python3/site-packages > "$site/tcs-xtce.pth" || :
-
-# python3 removed ($2 is 0) takes the .pth with it.
-%triggerun -- python3
-if [ "$2" = 0 ]; then
-	rm -f /usr/lib/python3*/site-packages/tcs-xtce.pth
-fi
-
-%post -p /sbin/ldconfig
-%postun -p /sbin/ldconfig
-
 %files
 %dir /opt/tcs
 %dir /opt/tcs/bin
 %dir /opt/tcs/sbin
-%dir /opt/tcs/lib
-%dir /opt/tcs/lib/python3
-%dir /opt/tcs/lib/python3/site-packages
 %dir /opt/tcs/share
 %dir /opt/tcs/share/doc
 %dir /opt/tcs/share/examples
@@ -136,7 +112,6 @@ fi
 /opt/tcs/sbin/tcs-xtce-links
 %doc /opt/tcs/share/doc/tcs-xtce/
 /opt/tcs/share/examples/tcs-xtce/
-%config(noreplace) /etc/ld.so.conf.d/tcs-xtce.conf
 %config(noreplace) /etc/profile.d/tcs-xtce.sh
 
 # One entry, for the version being built, dated by the Makefile from the

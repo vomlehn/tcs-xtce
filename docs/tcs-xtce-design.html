@@ -600,7 +600,7 @@ random doubles gave identical output in every language.</p>
 or <tt class="docutils literal">tcsxtce.XtceError</tt> (Python), with a 1-based line number. In C, the
 function fails, giving NULL or <tt class="docutils literal">XTCE_PARSE_FAILED</tt>, and fills in the
 <tt class="docutils literal">xtce_parse_error</tt> it was given with the Rust message, line and column;
-C++'s helpers throw it as <tt class="docutils literal"><span class="pre">xtce::parse_error</span></tt>.</p>
+C++'s give it as the <tt class="docutils literal"><span class="pre">tcsxtce::Error</span></tt> of a <tt class="docutils literal"><span class="pre">std::expected</span></tt>.</p>
 </div>
 </div>
 <div class="section" id="managed-buffers">
@@ -1810,24 +1810,24 @@ field is part of an aggregate the application builds.</p>
 which isn't committed, so these links work in a checkout once it has
 run, not on the project's site.</p>
 <dl class="docutils">
-<dt><a class="reference external" href="api/rust/doc/tcs_xtce/index.html">tcs-xtce</a></dt>
+<dt><a class="reference external" href="api/rust/tcs_xtce/index.html">tcs-xtce</a></dt>
 <dd>The parser, which reads a mission's XTCE and generates its Rust, C/C++
 and Python definitions, and <tt class="docutils literal"><span class="pre">xtce-digest</span></tt>.</dd>
-<dt><a class="reference external" href="api/rust/doc/tcs_xtce_binding/index.html">tcs-xtce-binding</a></dt>
+<dt><a class="reference external" href="api/rust/tcs_xtce_binding/index.html">tcs-xtce-binding</a></dt>
 <dd>The binding generator, which writes the XML binding from the XTCE
 schema.</dd>
-<dt><a class="reference external" href="api/rust/doc/tcs_xtce_format/index.html">tcs-xtce-format</a></dt>
+<dt><a class="reference external" href="api/rust/tcs_xtce_format/index.html">tcs-xtce-format</a></dt>
 <dd>The formatter of the generated Python.</dd>
-<dt><a class="reference external" href="api/rust/doc/tcsxtce/index.html">tcsxtce</a></dt>
+<dt><a class="reference external" href="api/rust/tcsxtce/index.html">tcsxtce</a></dt>
 <dd>The packet runtime that generated code packs and unpacks with.</dd>
-<dt><a class="reference external" href="api/rust/doc/tcsxtce_c/index.html">tcsxtce-c</a></dt>
+<dt><a class="reference external" href="api/rust/tcsxtce_c/index.html">tcsxtce-c</a></dt>
 <dd>The packet runtime's C ABI, <tt class="docutils literal">libtcsxtce</tt>.</dd>
-<dt><a class="reference external" href="api/rust-tcsxtce-python/doc/_native/index.html">tcsxtce-python</a></dt>
+<dt><a class="reference external" href="api/rust-tcsxtce-python/_native/index.html">tcsxtce-python</a></dt>
 <dd>The packet runtime's Python extension module.</dd>
-<dt><a class="reference external" href="api/rust/doc/tcsxtce_parse/index.html">tcsxtce-parse</a></dt>
+<dt><a class="reference external" href="api/rust/tcsxtce_parse/index.html">tcsxtce-parse</a></dt>
 <dd>The XML binding, the resolved model, the run-time codec and the
 digest.</dd>
-<dt><a class="reference external" href="api/rust/doc/tcsccsds/index.html">tcsccsds</a></dt>
+<dt><a class="reference external" href="api/rust-ccsds/tcsccsds/index.html">tcsccsds</a></dt>
 <dd>The CCSDS time codes.</dd>
 <dt><a class="reference external" href="api/c/html/index.html">The C and C++ interfaces</a></dt>
 <dd><tt class="docutils literal">tcsxtce.h</tt>, the header of <tt class="docutils literal">libtcsxtce</tt> and <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>,

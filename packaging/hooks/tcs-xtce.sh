@@ -1,8 +1,9 @@
 # shellcheck shell=sh
-# Puts the tcs-xtce package's programs and pkg-config file where a login
-# shell finds them. Each directory is added only if it is not there
-# already, so this file and the other TCS packages' can all be sourced,
-# in any order and any number of times, without the paths growing.
+# Puts the tcs-xtce package's programs where a login shell finds them.
+# The directory is added only if it is not there already, so this file and
+# the other TCS packages' can all be sourced, in any order and any number
+# of times, without the path growing. The pkg-config files are the
+# tcsxtce package's, whose script adds their directory.
 
 case ":${PATH}:" in
 *:/opt/tcs/bin:*)
@@ -12,13 +13,3 @@ case ":${PATH}:" in
 	;;
 esac
 export PATH
-
-case ":${PKG_CONFIG_PATH:-}:" in
-*:/opt/tcs/lib/pkgconfig:*)
-	;;
-*)
-	PKG_CONFIG_PATH="${PKG_CONFIG_PATH:+${PKG_CONFIG_PATH}:}"
-	PKG_CONFIG_PATH="${PKG_CONFIG_PATH}/opt/tcs/lib/pkgconfig"
-	;;
-esac
-export PKG_CONFIG_PATH

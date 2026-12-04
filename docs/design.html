@@ -376,12 +376,13 @@ and the limitations and the work still to do.</dd>
 <dd>The XTCE editor: how it holds a document to its version's schema and
 keeps the rest of the file as it was written.</dd>
 <dt><a class="reference external" href="rust-migration-design.html">tcs-xtce in Rust</a></dt>
-<dd>In progress: moving the parser, its emitters, the binding generator
-and the Python, C and C++ runtimes and bindings to Rust, with
-interfaces to it in each language, and proving each step by
-identical output.</dd>
+<dd>Done, but for building the C runtime without Rust's standard
+library: moving the parser, its emitters, the binding generator and
+the Python, C and C++ runtimes and bindings to Rust, with interfaces
+to it in each language, and proving each step by identical output.</dd>
 <dt><a class="reference external" href="runtime-codec-design.html">The run-time codec design</a></dt>
-<dd>Proposed: a codec that reads XTCE while a program runs, resolves it
+<dd>Built, as <tt class="docutils literal"><span class="pre">tcsxtce_parse::dynxtce</span></tt>: a codec that reads XTCE while
+a program runs, resolves it
 as the parser does, and packs and unpacks its containers and
 meta-commands with dynamic values, for tools such as expectb that
 are given their XTCE when they run.</dd>

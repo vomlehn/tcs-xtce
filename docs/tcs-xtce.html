@@ -699,12 +699,16 @@ the Python codecs it generates</td>
 <tr><td><tt class="docutils literal">include/tcsxtce.h</tt>, <tt class="docutils literal"><span class="pre">include/tcsccsds-time.h</span></tt></td>
 <td>The C and C++ headers</td>
 </tr>
-<tr><td><tt class="docutils literal">lib/libtcsxtce.so</tt>, <tt class="docutils literal">lib/libtcsxtce.a</tt></td>
-<td>The packet runtime for C and C++, shared and static</td>
+<tr><td><tt class="docutils literal">lib/libtcsxtce.so.1</tt>, <tt class="docutils literal">lib/libtcsxtce.so</tt>,
+<tt class="docutils literal">lib/libtcsxtce.a</tt></td>
+<td>The packet runtime for C and C++, shared, under its soname with
+the name programs link with a link to it, and static</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.so</span></tt>, <tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.a</span></tt></td>
+<tr><td><tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.so.1</span></tt>, <tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.so</span></tt>,
+<tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.a</span></tt></td>
 <td>Reading XTCE, the digest and the run-time codec for C and C++,
-shared and static, with the packet runtime's functions too</td>
+shared and static as libtcsxtce is, with the packet runtime's
+functions too</td>
 </tr>
 <tr><td><tt class="docutils literal">lib/pkgconfig/tcsxtce.pc</tt>, <tt class="docutils literal"><span class="pre">lib/pkgconfig/tcsxtce-parse.pc</span></tt>,
 <tt class="docutils literal">lib/pkgconfig/tcsccsds.pc</tt></td>
@@ -776,13 +780,13 @@ the <tt class="docutils literal">tcsxtce</tt> built with it.</dd>
 <p><tt class="docutils literal">make packages</tt> builds both kinds, the RPMs only where <tt class="docutils literal">rpmbuild</tt> is
 installed and the .debs only where <tt class="docutils literal"><span class="pre">dpkg-deb</span></tt> is. Each is made from the
 tree <tt class="docutils literal">make stage</tt> installs it into, <tt class="docutils literal"><span class="pre">build/stage/&lt;package&gt;/</span></tt>. Besides
-<tt class="docutils literal">/opt/tcs</tt>, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> installs <tt class="docutils literal"><span class="pre">/etc/ld.so.conf.d/tcs-xtce.conf</span></tt>, so
-the loader finds the libraries in <tt class="docutils literal">/opt/tcs/lib</tt>, and <tt class="docutils literal"><span class="pre">/etc/profile.d/tcs-xtce.sh</span></tt>,
-which puts <tt class="docutils literal">/opt/tcs/bin</tt> on <tt class="docutils literal">PATH</tt> and <tt class="docutils literal">/opt/tcs/lib/pkgconfig</tt> on
-<tt class="docutils literal">PKG_CONFIG_PATH</tt>; <tt class="docutils literal">tcsxtce</tt> installs <tt class="docutils literal">/etc/profile.d/tcsxtce.sh</tt>,
-which puts <tt class="docutils literal">/opt/tcs/lib/pkgconfig</tt> on <tt class="docutils literal">PKG_CONFIG_PATH</tt>; and each
-installs a <tt class="docutils literal">.pth</tt> file named for it in <tt class="docutils literal">python3</tt>'s own site-packages,
-which puts the Python packages on its path.</p>
+<tt class="docutils literal">/opt/tcs</tt>, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> installs <tt class="docutils literal"><span class="pre">/etc/profile.d/tcs-xtce.sh</span></tt>, which
+puts <tt class="docutils literal">/opt/tcs/bin</tt> on <tt class="docutils literal">PATH</tt>. <tt class="docutils literal">tcsxtce</tt>, which holds the libraries
+and the Python packages, installs <tt class="docutils literal">/etc/ld.so.conf.d/tcsxtce.conf</tt>, so
+the loader finds the libraries in <tt class="docutils literal">/opt/tcs/lib</tt>;
+<tt class="docutils literal">/etc/profile.d/tcsxtce.sh</tt>, which puts <tt class="docutils literal">/opt/tcs/lib/pkgconfig</tt> on
+<tt class="docutils literal">PKG_CONFIG_PATH</tt>; and <tt class="docutils literal">tcsxtce.pth</tt> in <tt class="docutils literal">python3</tt>'s own
+site-packages, which puts the Python packages on its path.</p>
 <p><tt class="docutils literal">/etc/profile.d</tt> is read only by login shells, so <tt class="docutils literal">sudo</tt>, cron and
 other minimal environments do not see <tt class="docutils literal">/opt/tcs/bin</tt>. The package's
 <tt class="docutils literal"><span class="pre">/opt/tcs/sbin/tcs-xtce-links</span></tt> links its programs, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>,
@@ -1166,19 +1170,22 @@ is; it may read the element but not keep it.</p>
 called on the thread that reads. A tree is plain data, which any number
 of threads may read, write as XML or compare at once while none changes
 or frees it.</p>
-<p>C++ uses the same functions, with helpers that throw <tt class="docutils literal"><span class="pre">xtce::parse_error</span></tt>
-(a <tt class="docutils literal"><span class="pre">std::runtime_error</span></tt> with <tt class="docutils literal">line()</tt> and <tt class="docutils literal">column()</tt>):</p>
+<p>C++23 uses the same functions through the same header, in namespace
+<tt class="docutils literal">tcsxtce</tt>; each call that can fail gives a <tt class="docutils literal"><span class="pre">std::expected</span></tt> whose
+error is a <tt class="docutils literal"><span class="pre">tcsxtce::Error</span></tt>, with <tt class="docutils literal">message()</tt>, <tt class="docutils literal">line()</tt> and
+<tt class="docutils literal">column()</tt> (<tt class="docutils literal">status()</tt> is <tt class="docutils literal">XTCE_DYN_STATUS_READ</tt>):</p>
 <table border="1" class="docutils">
 <tbody valign="top">
-<tr><td><tt class="docutils literal"><span class="pre">xtce::tree</span></tt></td>
-<td><tt class="docutils literal"><span class="pre">std::unique_ptr</span></tt> of a tree, which frees it</td>
+<tr><td><tt class="docutils literal"><span class="pre">tcsxtce::Tree</span></tt></td>
+<td>A tree the library made, which frees it; <tt class="docutils literal">*t</tt> and <tt class="docutils literal"><span class="pre">t-&gt;</span></tt> give
+its root <tt class="docutils literal">xtce_space_system_type</tt></td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">xtce::read(std::string_view,</span> obs = nullptr, ctx = nullptr)</tt>,
-<tt class="docutils literal"><span class="pre">xtce::read_file(path,</span> <span class="pre">...)</span></tt></td>
-<td>Read a document into a <tt class="docutils literal">tree</tt></td>
+<tr><td><tt class="docutils literal"><span class="pre">Tree::read(std::string_view,</span> obs = nullptr, ctx = nullptr)</tt>,
+<tt class="docutils literal"><span class="pre">Tree::read_file(path,</span> <span class="pre">...)</span></tt></td>
+<td>Read a document into a <tt class="docutils literal">Tree</tt></td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">std::string</span> <span class="pre">xtce::write(const</span> xtce_space_system_type&amp;, indent = true)</tt></td>
-<td>Write a tree as XML</td>
+<tr><td><tt class="docutils literal"><span class="pre">tcsxtce::write(const</span> xtce_space_system_type&amp;, indent = true)</tt></td>
+<td>Write a tree as XML, a <tt class="docutils literal"><span class="pre">std::string</span></tt></td>
 </tr>
 </tbody>
 </table>
@@ -5213,12 +5220,14 @@ first; <tt class="docutils literal"><span class="pre">encoding(&amp;[u8])</span>
 <tt class="docutils literal">xtce_bytes_ref</tt>, which <tt class="docutils literal">XTCE_REF(p, len)</tt> makes),
 <tt class="docutils literal">xtce_digest_files_bytes(paths, n, out, &amp;err)</tt> and
 <tt class="docutils literal">xtce_digest_files(paths, n, hex, &amp;err)</tt>; in C++ also
-<tt class="docutils literal"><span class="pre">xtce::digest(std::string_view)</span></tt>,
-<tt class="docutils literal"><span class="pre">xtce::digest_file(path)</span></tt>, <tt class="docutils literal"><span class="pre">xtce::digest_set(texts)</span></tt> and
-<tt class="docutils literal"><span class="pre">xtce::digest_files(paths)</span></tt> (each a
-<tt class="docutils literal"><span class="pre">std::vector&lt;std::string&gt;</span></tt>), returning <tt class="docutils literal"><span class="pre">std::string</span></tt></td>
+<tt class="docutils literal"><span class="pre">tcsxtce::digest(std::string_view)</span></tt>,
+<tt class="docutils literal"><span class="pre">tcsxtce::digest_file(path)</span></tt>, <tt class="docutils literal"><span class="pre">tcsxtce::digest_set(texts)</span></tt>
+(a <tt class="docutils literal"><span class="pre">std::span&lt;const</span> <span class="pre">std::string_view&gt;</span></tt>) and
+<tt class="docutils literal"><span class="pre">tcsxtce::digest_files(paths)</span></tt> (a
+<tt class="docutils literal"><span class="pre">std::span&lt;const</span> <span class="pre">std::string&gt;</span></tt>), each giving a
+<tt class="docutils literal"><span class="pre">std::expected</span></tt> of the <tt class="docutils literal"><span class="pre">std::string</span></tt></td>
 <td><tt class="docutils literal">XTCE_PARSE_FAILED</tt> (-1) and <tt class="docutils literal">err.message</tt>, an
-<tt class="docutils literal">xtce_parse_error</tt>; C++ throws <tt class="docutils literal"><span class="pre">xtce::parse_error</span></tt></td>
+<tt class="docutils literal">xtce_parse_error</tt>; in C++, the <tt class="docutils literal"><span class="pre">tcsxtce::Error</span></tt></td>
 </tr>
 <tr><td>Python (<tt class="docutils literal">tcsxtce_parse.digest</tt>, the Rust through an extension
 module)</td>

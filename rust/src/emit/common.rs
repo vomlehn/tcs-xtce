@@ -676,28 +676,6 @@ pub fn criteria_by_node(
         .collect()
 }
 
-/// Sizes the buffers of a stream's synchronizer.
-///
-/// # Arguments
-///
-/// * `st` - A FixedFrameStream or VariableFrameStream.
-///
-/// # Returns
-///
-/// The most bits its synchronizer keeps, and the most bytes of one of its
-/// frames.
-pub fn stream_capacity(st: &Stream) -> (i64, i64) {
-    if st.fixed {
-        let bits = (st.verify.max(2) + 2) * st.frame_bits
-            + 2 * st.aperture
-            + st.location
-            + st.pattern_bits
-            + 16;
-        return (bits, (st.frame_bits + 7) / 8);
-    }
-    (st.max_bits + st.flag_bits + 2, (st.max_bits + 8) / 8)
-}
-
 /// Names the parameter that gives a stream's type the application's
 /// function of one kind for a stream.
 ///

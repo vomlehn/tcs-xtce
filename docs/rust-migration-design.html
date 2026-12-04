@@ -364,8 +364,13 @@ ul.auto-toc {
 <div class="document" id="tcs-xtce-in-rust-design">
 <h1 class="title">tcs-xtce in Rust: Design</h1>
 
-<p>Status: in progress. The steps marked done are implemented; the rest
-is as proposed and reviewed.</p>
+<p>Status: done, as of 3 December 2026, but for two things step 7 asks:
+<tt class="docutils literal">tcsxtce</tt> and <tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt> don't yet build with <tt class="docutils literal"><span class="pre">#![no_std]</span></tt>, and
+the examples aren't yet built with cross-language link-time
+optimization (see <a class="reference internal" href="#c-and-c">C and C++</a>). The rest of this document is the
+design as reviewed, kept as the record of it; notes headed &quot;as built&quot;
+or &quot;done otherwise&quot; say where what was built differs, and the crates
+it names are those of <a class="reference internal" href="#the-crates">The crates</a> as built.</p>
 <div class="contents local topic" id="contents">
 <p class="topic-title"><a class="reference internal" href="#top">Contents</a></p>
 <ul class="simple">
@@ -569,10 +574,10 @@ the Python compiler's for every mission the tests compile, in every
 language and with <tt class="docutils literal"><span class="pre">--dynamic-allocations</span></tt> both ways, before the
 Python compiler was removed (step 9).</p>
 </li>
-<li><p class="first"><strong>The run-time codec,</strong> on the model, tested against the generated
+<li><p class="first"><strong>The run-time codec</strong> (done), on the model, tested against the generated
 codecs; see its design.</p>
 </li>
-<li><p class="first"><strong>The binding generator.</strong> Port <tt class="docutils literal">binding/</tt> -- reading the XSD,
+<li><p class="first"><strong>The binding generator</strong> (done). Port <tt class="docutils literal">binding/</tt> -- reading the XSD,
 binding its types, emitting Rust, C++ and Python, the samples and
 the documentation -- to a Rust program. Its output must be
 byte-identical to today's, for the XSD versions the project builds;
@@ -592,7 +597,7 @@ encodings. Two things differ: a buffer's <tt class="docutils literal">view()</tt
 since PyO3's stable ABI from Python 3.10 has no buffer protocol, and
 integer fields are of at most 8192 bits.</p>
 </li>
-<li><p class="first"><strong>The Python XML binding.</strong> The extension module
+<li><p class="first"><strong>The Python XML binding</strong> (done). The extension module
 <tt class="docutils literal">tcs_xtce._native</tt>, from the crate <tt class="docutils literal"><span class="pre">tcs-xtce-python</span></tt>, reads and
 writes XML through the Rust binding, and generated conversions turn
 what it reads into today's Python classes and back (see <a class="reference internal" href="#the-python-interfaces">The Python
@@ -602,15 +607,15 @@ the same bytes. Then, ahead of step 9, the Python reader and writer
 were removed, so that Python's errors are Rust's: Python now reads
 and writes XTCE only through the Rust.</p>
 </li>
-<li><p class="first"><strong>The C runtime.</strong> <tt class="docutils literal">tcsxtce</tt> builds without the standard library,
-and <tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt> gives <tt class="docutils literal">libtcsxtce.a</tt> the functions the C headers
-declare. Every C and C++ test, every example and every
-cross-language check with generated C and C++ must pass unchanged,
-built against the library.</p>
+<li><p class="first"><strong>The C runtime</strong> (done, but for <tt class="docutils literal">no_std</tt>). <tt class="docutils literal">tcsxtce</tt> builds
+without the standard library, and <tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt> gives
+<tt class="docutils literal">libtcsxtce.a</tt> the functions the C headers declare. Every C and C++
+test, every example and every cross-language check with generated C
+and C++ must pass unchanged, built against the library.</p>
 </li>
-<li><p class="first"><strong>The C/C++ XML binding.</strong> <tt class="docutils literal"><span class="pre">tcs-xtce-c</span></tt> gives the functions of
-<tt class="docutils literal"><span class="pre">tcs-xtce.h</span></tt>, and the C++ classes are rebuilt on them. The
-round-trip tests and <tt class="docutils literal">c_api_test</tt> must pass unchanged.</p>
+<li><p class="first"><strong>The C/C++ XML binding</strong> (done otherwise). <tt class="docutils literal"><span class="pre">tcs-xtce-c</span></tt> gives the
+functions of <tt class="docutils literal"><span class="pre">tcs-xtce.h</span></tt>, and the C++ classes are rebuilt on them.
+The round-trip tests and <tt class="docutils literal">c_api_test</tt> must pass unchanged.</p>
 <p>Done otherwise: the C++ binding was replaced rather than rebuilt.
 <tt class="docutils literal"><span class="pre">rust/tcsxtce-parse-c</span></tt> builds <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>, which reads XTCE
 into C structs generated from the schema, or by typed callbacks, and
@@ -618,7 +623,7 @@ gives C the digest and the run-time codec; <tt class="docutils literal">tcsxtce.
 beside <tt class="docutils literal">libtcsxtce</tt>. The round-trip tests and <tt class="docutils literal">c_api_test</tt> were
 ported to it (see <a class="reference internal" href="#the-c-c-xml-binding">The C/C++ XML binding</a>).</p>
 </li>
-<li><p class="first"><strong>Retire the old code.</strong> Remove the Python compiler, emitters,
+<li><p class="first"><strong>Retire the old code</strong> (done). Remove the Python compiler, emitters,
 binding generator, runtime and binding, the C definitions in the
 runtime's headers, the C++ in <tt class="docutils literal">cpp/src/</tt>, and the comparisons that
 tested the Rust against them. The tests that remain test the Rust
@@ -868,15 +873,18 @@ a test, <tt class="docutils literal">make <span class="pre">tcsxtce-h-check</spa
 safer_ffi gives.</li>
 <li><strong>Flight software links the library.</strong> A C mission now links
 <tt class="docutils literal">libtcsxtce.a</tt>, built by Rust for its target, as well as including
-the headers. <tt class="docutils literal">tcsxtce</tt> and <tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt> build with <tt class="docutils literal"><span class="pre">#![no_std]</span></tt>
-and without <tt class="docutils literal">alloc</tt>, so the library needs no operating system and
-allocates nothing; reading files, which tools use, moves behind a
-<tt class="docutils literal">std</tt> feature, off by default for the C library.</li>
+the headers. <tt class="docutils literal">tcsxtce</tt> and <tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt> are to build with
+<tt class="docutils literal"><span class="pre">#![no_std]</span></tt> and without <tt class="docutils literal">alloc</tt>, so that the library needs no
+operating system and allocates nothing; reading files, which tools
+use, moves behind a <tt class="docutils literal">std</tt> feature, off by default for the C library.
+Not done yet: both still build with the standard library, though the
+C library allocates nothing after setup.</li>
 <li><strong>Inlining.</strong> The runtime's small helpers are no longer inlined into
 generated code by the C compiler alone. With clang, cross-language
 link-time optimization (<tt class="docutils literal"><span class="pre">-flto</span></tt> with Rust's
-<tt class="docutils literal"><span class="pre">-Clinker-plugin-lto</span></tt>) inlines them again; <tt class="docutils literal">make</tt> builds the
-examples both ways, and the size report compares them.</li>
+<tt class="docutils literal"><span class="pre">-Clinker-plugin-lto</span></tt>) inlines them again; <tt class="docutils literal">make</tt> is to build the
+examples both ways, and the size report to compare them. Not done
+yet.</li>
 </ul>
 </div>
 <div class="section" id="the-c-c-xml-binding">
@@ -904,7 +912,8 @@ since a program reads its XTCE as it starts:</p>
 no unsafe code, and <tt class="docutils literal">tcsxtce.h</tt> declares it beside <tt class="docutils literal">libtcsxtce</tt>,
 whose functions the library carries too, so that a program links one
 Rust library. <tt class="docutils literal"><span class="pre">tcs-xtce.h</span></tt>, the <tt class="docutils literal"><span class="pre">tcs-xtce-*.hpp</span></tt> headers,
-<tt class="docutils literal"><span class="pre">libtcs-xtce</span></tt> and its soname are gone.</li>
+<tt class="docutils literal"><span class="pre">libtcs-xtce</span></tt> and its soname are gone; the new libraries' sonames
+are <tt class="docutils literal">libtcsxtce.so.1</tt> and <tt class="docutils literal"><span class="pre">libtcsxtce-parse.so.1</span></tt>.</li>
 <li><strong>The tree.</strong> <tt class="docutils literal"><span class="pre">rust/tcs-xtce-binding</span></tt> generates a C struct for each
 element type, the Rust that makes it from tcsxtce-parse's reader and
 gives tcsxtce-parse's tree back for writing, and a table of typed

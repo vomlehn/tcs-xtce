@@ -26,12 +26,15 @@ index.html: README.md
 	pandoc --standalone --metadata pagetitle=tcsccsds README.md \
 		-o index.html
 
-# The tcsccsds crate's documentation, as HTML, made by rustdoc into the
-# tree the other crates' share, $(DOC_DIR)/rust/doc, so that one search
-# finds them all. The C header's is cpp/'s make embedded-docs's.
+# The tcsccsds crate's documentation, as HTML, made by rustdoc in the
+# crate's own target directory, and its pages copied to
+# $(DOC_DIR)/rust-ccsds. The C header's is cpp/'s make embedded-docs's.
 .PHONY: embedded-docs
 embedded-docs:
-	cd rust && $(CARGO) doc --no-deps --lib --target-dir $(DOC_DIR)/rust
+	rm -rf rust/target/doc $(DOC_DIR)/rust-ccsds
+	cd rust && $(CARGO) doc --no-deps --lib --target-dir target
+	mkdir -p $(DOC_DIR)
+	cp -R rust/target/doc $(DOC_DIR)/rust-ccsds
 
 .PHONY: rust
 rust:
