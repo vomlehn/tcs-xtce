@@ -941,7 +941,7 @@ it:</p>
 <tt class="docutils literal"><span class="pre">rust/tcsxtce-parse-c</span></tt> with safer_ffi, so that the interface holds
 no unsafe code: functions with C linkage over opaque handles --
 <tt class="docutils literal">xtce_dyn_mission</tt>, <tt class="docutils literal">xtce_dyn_store</tt>, <tt class="docutils literal">xtce_dyn_scratch</tt>,
-<tt class="docutils literal">xtce_dyn_monitor</tt>, <tt class="docutils literal">xtce_dyn_deframer</tt> and <tt class="docutils literal">xtce_dyn_values</tt> --
+<tt class="docutils literal">xtce_dyn_monitor</tt>, <tt class="docutils literal">xtce_dyn_deframer</tt> and <tt class="docutils literal">xtce_dyn_value_space</tt> --
 each with a function to free it, return codes (the
 <tt class="docutils literal">XTCE_DYN_STATUS_</tt> constants) and <tt class="docutils literal">xtce_dyn_last_error</tt>, which
 copies the calling thread's message into a buffer the caller gives.
@@ -954,7 +954,7 @@ SpaceSystem, as in Rust. A value is an <tt class="docutils literal">xtce_dyn_dat
 the <tt class="docutils literal">xtce_dyn_*_datum</tt> functions or given by the codec. A lone value
 of a type is encoded and decoded as an array of datums with
 <tt class="docutils literal">xtce_dyn_encode</tt> and <tt class="docutils literal">xtce_dyn_decode</tt>, through an
-<tt class="docutils literal">xtce_dyn_values</tt>, without allocating; an integer wider than 64 bits
+<tt class="docutils literal">xtce_dyn_value_space</tt>, without allocating; an integer wider than 64 bits
 is given as at most 16 bytes there. Once a mission's stores,
 scratches, monitors, streams and values are made, nothing else
 allocates but, as in Rust, the describing of some failures:

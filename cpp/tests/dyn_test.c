@@ -738,7 +738,7 @@ static void run_values(xtce_dyn_mission *m)
 {
         xtce_dyn_space top = xtce_dyn_top(m);
         xtce_dyn_type probes, u4, elem, mode;
-        xtce_dyn_values *s;
+        xtce_dyn_value_space *s;
         xtce_dyn_datum vals[6], got[6];
         uint8_t out[8];
         size_t n = 0, used = 0, plen = 0;
@@ -760,7 +760,7 @@ static void run_values(xtce_dyn_mission *m)
         check(xtce_dyn_value_type(m, probes, 6, &elem, path, sizeof path,
                                      &plen) == XTCE_DYN_STATUS_ARGUMENT,
               "past the last scalar");
-        s = xtce_dyn_values_new(m, probes);
+        s = xtce_dyn_value_space_new(m, probes);
         check(s != NULL, "storage");
         for (int i = 0; i < 6; i++)
                 vals[i] = xtce_dyn_int_datum(i + 1);
@@ -781,17 +781,17 @@ static void run_values(xtce_dyn_mission *m)
               == XTCE_DYN_STATUS_PACKET, "too few bytes");
         check(xtce_dyn_encode(m, u4, s, vals, 1, out, sizeof out, &n)
               == XTCE_DYN_STATUS_ARGUMENT, "storage of another type");
-        xtce_dyn_values_free(s);
+        xtce_dyn_value_space_free(s);
 
         check(xtce_dyn_parameter_type(m, top, "/Demo/ModeType", &mode) == 0,
               "ModeType");
         xtce_dyn_type_label(m, mode, 0, path, sizeof path, &v);
-        s = xtce_dyn_values_new(m, mode);
+        s = xtce_dyn_value_space_new(m, mode);
         vals[0] = xtce_dyn_enum_datum(v);
         check(xtce_dyn_encode(m, mode, s, vals, 1, out, sizeof out, &n) == 0
               && xtce_dyn_decode(m, mode, s, out, n, got, 1, &used) == 0
               && got[0].kind == XTCE_DYN_KIND_ENUM && got[0].i == v, path);
-        xtce_dyn_values_free(s);
+        xtce_dyn_value_space_free(s);
 }
 
 /** Runs the tests.

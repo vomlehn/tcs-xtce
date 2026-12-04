@@ -421,12 +421,14 @@ fn the_c_interface_encodes_and_decodes_without_allocating() {
     let probes = parameter_type(dm, c"/Demo/ProbesType");
     let name = parameter_type(dm, c"/Demo/Name8Type");
     let mid = parameter_type(lm, c"/Large/MidType");
+    let i200 = parameter_type(dm, c"/Demo/WideI200");
     let mut n = 0;
     assert!(xtce_dyn_value_count(dm, probes, Some(&mut n)));
     assert_eq!(n, 6);
-    let mut ps = xtce_dyn_values_new(dm, probes).unwrap();
-    let mut ns = xtce_dyn_values_new(dm, name).unwrap();
-    let mut ms = xtce_dyn_values_new(lm, mid).unwrap();
+    let mut ps = xtce_dyn_value_space_new(dm, probes).unwrap();
+    let mut ns = xtce_dyn_value_space_new(dm, name).unwrap();
+    let mut ms = xtce_dyn_value_space_new(lm, mid).unwrap();
+    let mut ws = xtce_dyn_value_space_new(dm, i200).unwrap();
     let probe_values: Vec<_> =
         (1..=6).map(|i| datum(XTCE_DYN_KIND_INT, i, &[])).collect();
     let name_value = [datum(XTCE_DYN_KIND_STR, 0, b"probe")];
@@ -435,11 +437,18 @@ fn the_c_interface_encodes_and_decodes_without_allocating() {
     wide[12] = 0xf0;
     wide[13..].fill(0xff);
     let mid_value = [datum(XTCE_DYN_KIND_BIG, 0, &wide)];
+    // -2^150, wider than 128 bits, in a whole `WideInt`'s bytes, as
+    // decoding gives it.
+    let mut i200_le = vec![0xffu8; std::mem::size_of::<WideInt>()];
+    i200_le[..18].fill(0);
+    i200_le[18] = 0xc0;
+    let i200_value = [datum(XTCE_DYN_KIND_BIG, 0, &i200_le)];
     let mut out = [0u8; 32];
     let mut cases = [
         (dm, probes, &mut ps, &probe_values[..]),
         (dm, name, &mut ns, &name_value[..]),
         (lm, mid, &mut ms, &mid_value[..]),
+        (dm, i200, &mut ws, &i200_value[..]),
     ];
     let before = allocs();
     for _ in 0..10 {
