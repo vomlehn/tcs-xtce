@@ -3,6 +3,7 @@ Version: @VERSION@
 Architecture: @ARCH@
 Maintainer: David VomLehn <dvomlehn@gmail.com>
 Installed-Size: @SIZE@
+Depends: @SHLIBS@
 Recommends: python3 (>= 3.10)
 Suggests: pkgconf
 Replaces: tcs-xtce (<< 0.7.1)
@@ -21,5 +22,5 @@ Description: packet runtime for code tcs-xtce generates, and CCSDS time codes
  tcsxtce_parse, the Python 3 package. tcsccsds's CCSDS time codes for C,
  C++ and Python come with it.
  .
- This package is operational code alone, under /opt/tcs; the compiler
+ This package is operational code alone, under /opt/tcs; the parser
  that generates the code is the tcs-xtce package.

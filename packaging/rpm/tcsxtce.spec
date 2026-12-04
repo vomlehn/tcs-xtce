@@ -49,7 +49,7 @@ and unpacks packets at run time: libtcsxtce-parse, the C and C++ library,
 with the header both libraries share, and tcsxtce_parse, the Python 3
 package. tcsccsds's CCSDS time codes for C, C++ and Python come with it.
 
-This package is operational code alone, under /opt/tcs; the compiler that
+This package is operational code alone, under /opt/tcs; the parser that
 generates the code is the tcs-xtce package.
 
 %install
@@ -59,8 +59,8 @@ cp -a %{tcs_stage}/. %{buildroot}/
 rm -rf %{buildroot}/usr/lib/python3
 # RPM finds what a shared library provides only in an executable file,
 # where Debian wants one that is not.
-chmod 755 %{buildroot}/opt/tcs/lib/libtcsxtce.so \
-	%{buildroot}/opt/tcs/lib/libtcsxtce-parse.so
+chmod 755 %{buildroot}/opt/tcs/lib/libtcsxtce.so.* \
+	%{buildroot}/opt/tcs/lib/libtcsxtce-parse.so.*
 
 # The .pth file goes when the package does ($1 is 0), not on an upgrade.
 %preun
@@ -88,6 +88,11 @@ if [ "$2" = 0 ]; then
 	rm -f /usr/lib/python3*/site-packages/tcsxtce.pth
 fi
 
+# The loader finds the shared libraries in /opt/tcs/lib through
+# /etc/ld.so.conf.d/tcsxtce.conf.
+%post -p /sbin/ldconfig
+%postun -p /sbin/ldconfig
+
 %files
 %dir /opt/tcs
 %dir /opt/tcs/include
@@ -100,8 +105,10 @@ fi
 /opt/tcs/include/tcsxtce.h
 /opt/tcs/lib/libtcsxtce.a
 /opt/tcs/lib/libtcsxtce.so
+/opt/tcs/lib/libtcsxtce.so.*
 /opt/tcs/lib/libtcsxtce-parse.a
 /opt/tcs/lib/libtcsxtce-parse.so
+/opt/tcs/lib/libtcsxtce-parse.so.*
 /opt/tcs/include/tcsccsds-time.h
 /opt/tcs/lib/pkgconfig/tcsxtce.pc
 /opt/tcs/lib/pkgconfig/tcsxtce-parse.pc
@@ -114,6 +121,7 @@ fi
 /opt/tcs/lib/python3/site-packages/tcsccsds-%{tcsccsds_version}.dist-info/
 %doc /opt/tcs/share/doc/tcsxtce/
 %config(noreplace) /etc/profile.d/tcsxtce.sh
+%config(noreplace) /etc/ld.so.conf.d/tcsxtce.conf
 
 # One entry, for the version being built, dated by the Makefile from the
 # commit it was built from, so that a new version needs no edit here.

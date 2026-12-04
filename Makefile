@@ -829,10 +829,17 @@ RT_HEADERS := $(HEADERS)
 # functions too.
 RT_LIBS := cpp/build/libtcsxtce.a cpp/build/libtcsxtce.so \
            cpp/build/libtcsxtce-parse.a cpp/build/libtcsxtce-parse.so
+# Each shared library is installed under its soname, lib<name>.so.<ABI>,
+# the ABI version being the one its crate's abi-version gives the soname
+# (rust/cdylib-soname.rs says when it is raised), with lib<name>.so, the
+# name a program is linked with, a link to it.
+RT_SONAMES := libtcsxtce.so.$(shell cat rust/tcsxtce-c/abi-version) \
+	libtcsxtce-parse.so.$(shell cat rust/tcsxtce-parse-c/abi-version)
 
-# Built when missing, so that installing as root builds nothing that make
-# cpp has built.
-$(RT_LIBS) &:
+# Built when missing, or when an ABI version, and so a soname, has
+# changed, so that installing as root builds nothing that make cpp has
+# built.
+$(RT_LIBS) &: rust/tcsxtce-c/abi-version rust/tcsxtce-parse-c/abi-version
 	$(MAKE) -C cpp libs
 # The hooks HOOKS=1 installs name /opt/tcs, so they are refused with any
 # other PREFIX rather than installed pointing at the wrong tree.
@@ -843,12 +850,14 @@ $(error HOOKS=1 installs files that name /opt/tcs; give PREFIX=/opt/tcs \
 endif
 endif
 
-# The hooks HOOKS=1 installs, outside $(PREFIX). The .pth file goes
-# where Debian's python3 looks; `make rpm` moves it to where the RPM's
-# Python looks.
-LDCONF  := $(DESTDIR)/etc/ld.so.conf.d/tcs-xtce.conf
+# The hooks HOOKS=1 installs, outside $(PREFIX): tcs-xtce's profile
+# script, which puts its programs on PATH, and tcsxtce's, which holds the
+# shared libraries and the Python packages: the loader's path to the
+# libraries, the profile script with the pkg-config files' directory, and
+# the .pth file, which goes where Debian's python3 looks; `make rpm` moves
+# it to where the RPM's Python looks.
 PROFILE := $(DESTDIR)/etc/profile.d/tcs-xtce.sh
-PTH     := $(DESTDIR)/usr/lib/python3/dist-packages/tcs-xtce.pth
+RT_LDCONF := $(DESTDIR)/etc/ld.so.conf.d/tcsxtce.conf
 RT_PROFILE := $(DESTDIR)/etc/profile.d/tcsxtce.sh
 RT_PTH  := $(DESTDIR)/usr/lib/python3/dist-packages/tcsxtce.pth
 
@@ -942,11 +951,16 @@ install-tcsxtce: $(PY_GEN) $(RT_LIBS) $(INSTALLED_WHEEL) tcs-helpers
 	}
 	@echo "Installing tcsxtce $(VERSION) to $(DESTDIR)$(PREFIX)..."
 	install -D -m 644 -t $(INCDIR) $(RT_HEADERS)
-	install -D -m 644 -t $(LIBDIR) $(RT_LIBS)
+	install -D -m 644 -t $(LIBDIR) $(filter %.a,$(RT_LIBS))
+	for so in $(RT_SONAMES); do \
+	    l=$${so%.so.*}; \
+	    install -m 644 cpp/build/$$l.so $(LIBDIR)/$$so && \
+	    ln -sf $$so $(LIBDIR)/$$l.so || exit 1; \
+	done
 	if [ "$(STRIP)" = 1 ]; then \
-	    for l in libtcsxtce libtcsxtce-parse; do \
-	        strip --strip-debug $(LIBDIR)/$$l.a && \
-	        strip --strip-unneeded $(LIBDIR)/$$l.so || exit 1; \
+	    for so in $(RT_SONAMES); do \
+	        strip --strip-debug $(LIBDIR)/$${so%.so.*}.a && \
+	        strip --strip-unneeded $(LIBDIR)/$$so || exit 1; \
 	    done; \
 	fi
 	install -d $(PCDIR)
@@ -967,8 +981,9 @@ install-tcsxtce: $(PY_GEN) $(RT_LIBS) $(INSTALLED_WHEEL) tcs-helpers
 	install -D -m 644 -t $(RT_DOCDIR) README.md LICENSE-APACHE \
 		LICENSE-MIT
 	if [ "$(HOOKS)" = 1 ]; then \
+	    install -D -m 644 packaging/hooks/tcsxtce.conf $(RT_LDCONF); \
 	    install -D -m 644 packaging/hooks/tcsxtce.sh $(RT_PROFILE); \
-	    install -D -m 644 packaging/hooks/tcs-xtce.pth $(RT_PTH); \
+	    install -D -m 644 packaging/hooks/tcsxtce.pth $(RT_PTH); \
 	fi
 
 # The software tools. What is copied is the three commands, and in
@@ -1015,9 +1030,7 @@ install-tcs-xtce: $(INSTALLED_EDITOR) $(INSTALLED_COMMANDS) tcs-helpers
 	    install -D -m $$mode $$f $(EXDIR)/$${f#examples/} || exit 1; \
 	done
 	if [ "$(HOOKS)" = 1 ]; then \
-	    install -D -m 644 packaging/hooks/tcs-xtce.conf $(LDCONF); \
 	    install -D -m 644 packaging/hooks/tcs-xtce.sh $(PROFILE); \
-	    install -D -m 644 packaging/hooks/tcs-xtce.pth $(PTH); \
 	fi
 	@echo "[OK] Installed under $(DESTDIR)$(PREFIX)"
 	@echo "     Run $(PREFIX)/bin/tcs-xtce"
@@ -1036,6 +1049,7 @@ uninstall-files:
 	rm -f $(addprefix $(INCDIR)/,$(notdir $(HEADERS)))
 	rm -f $(LIBDIR)/libtcsxtce.a $(LIBDIR)/libtcsxtce.so \
 		$(LIBDIR)/libtcsxtce-parse.a $(LIBDIR)/libtcsxtce-parse.so \
+		$(addprefix $(LIBDIR)/,$(RT_SONAMES)) \
 		$(PCDIR)/tcsxtce.pc $(PCDIR)/tcsxtce-parse.pc \
 		$(PCDIR)/tcsccsds.pc
 	rm -rf $(DESTDIR)$(PYDIR)/tcsxtce \
@@ -1046,7 +1060,7 @@ uninstall-files:
 		$(DESTDIR)$(PYDIR)/tcsccsds-$(CCSDS_VERSION).dist-info
 	rm -rf $(DOCDIR) $(RT_DOCDIR) $(EXDIR)
 	if [ "$(HOOKS)" = 1 ]; then \
-	    rm -f $(LDCONF) $(PROFILE) $(PTH) $(RT_PROFILE) $(RT_PTH); \
+	    rm -f $(PROFILE) $(RT_LDCONF) $(RT_PROFILE) $(RT_PTH); \
 	fi
 	@echo "[OK] Uninstalled from $(DESTDIR)$(PREFIX)"
 

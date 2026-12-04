@@ -278,11 +278,15 @@ Everything installs under ``/opt/tcs``, the tree the TCS packages share
      - Links those three into ``/usr/local/bin``, or removes the links
    * - ``include/tcsxtce.h``, ``include/tcsccsds-time.h``
      - The C and C++ headers
-   * - ``lib/libtcsxtce.so``, ``lib/libtcsxtce.a``
-     - The packet runtime for C and C++, shared and static
-   * - ``lib/libtcsxtce-parse.so``, ``lib/libtcsxtce-parse.a``
+   * - ``lib/libtcsxtce.so.1``, ``lib/libtcsxtce.so``,
+       ``lib/libtcsxtce.a``
+     - The packet runtime for C and C++, shared, under its soname with
+       the name programs link with a link to it, and static
+   * - ``lib/libtcsxtce-parse.so.1``, ``lib/libtcsxtce-parse.so``,
+       ``lib/libtcsxtce-parse.a``
      - Reading XTCE, the digest and the run-time codec for C and C++,
-       shared and static, with the packet runtime's functions too
+       shared and static as libtcsxtce is, with the packet runtime's
+       functions too
    * - ``lib/pkgconfig/tcsxtce.pc``, ``lib/pkgconfig/tcsxtce-parse.pc``,
        ``lib/pkgconfig/tcsccsds.pc``
      - For ``pkg-config``; tcsccsds is header only, so its file gives
@@ -353,13 +357,13 @@ else:
 ``make packages`` builds both kinds, the RPMs only where ``rpmbuild`` is
 installed and the .debs only where ``dpkg-deb`` is. Each is made from the
 tree ``make stage`` installs it into, ``build/stage/<package>/``. Besides
-``/opt/tcs``, ``tcs-xtce`` installs ``/etc/ld.so.conf.d/tcs-xtce.conf``, so
-the loader finds the libraries in ``/opt/tcs/lib``, and ``/etc/profile.d/tcs-xtce.sh``,
-which puts ``/opt/tcs/bin`` on ``PATH`` and ``/opt/tcs/lib/pkgconfig`` on
-``PKG_CONFIG_PATH``; ``tcsxtce`` installs ``/etc/profile.d/tcsxtce.sh``,
-which puts ``/opt/tcs/lib/pkgconfig`` on ``PKG_CONFIG_PATH``; and each
-installs a ``.pth`` file named for it in ``python3``'s own site-packages,
-which puts the Python packages on its path.
+``/opt/tcs``, ``tcs-xtce`` installs ``/etc/profile.d/tcs-xtce.sh``, which
+puts ``/opt/tcs/bin`` on ``PATH``. ``tcsxtce``, which holds the libraries
+and the Python packages, installs ``/etc/ld.so.conf.d/tcsxtce.conf``, so
+the loader finds the libraries in ``/opt/tcs/lib``;
+``/etc/profile.d/tcsxtce.sh``, which puts ``/opt/tcs/lib/pkgconfig`` on
+``PKG_CONFIG_PATH``; and ``tcsxtce.pth`` in ``python3``'s own
+site-packages, which puts the Python packages on its path.
 
 ``/etc/profile.d`` is read only by login shells, so ``sudo``, cron and
 other minimal environments do not see ``/opt/tcs/bin``. The package's

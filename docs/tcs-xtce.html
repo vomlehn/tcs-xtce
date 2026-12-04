@@ -699,12 +699,16 @@ the Python codecs it generates</td>
 <tr><td><tt class="docutils literal">include/tcsxtce.h</tt>, <tt class="docutils literal"><span class="pre">include/tcsccsds-time.h</span></tt></td>
 <td>The C and C++ headers</td>
 </tr>
-<tr><td><tt class="docutils literal">lib/libtcsxtce.so</tt>, <tt class="docutils literal">lib/libtcsxtce.a</tt></td>
-<td>The packet runtime for C and C++, shared and static</td>
+<tr><td><tt class="docutils literal">lib/libtcsxtce.so.1</tt>, <tt class="docutils literal">lib/libtcsxtce.so</tt>,
+<tt class="docutils literal">lib/libtcsxtce.a</tt></td>
+<td>The packet runtime for C and C++, shared, under its soname with
+the name programs link with a link to it, and static</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.so</span></tt>, <tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.a</span></tt></td>
+<tr><td><tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.so.1</span></tt>, <tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.so</span></tt>,
+<tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.a</span></tt></td>
 <td>Reading XTCE, the digest and the run-time codec for C and C++,
-shared and static, with the packet runtime's functions too</td>
+shared and static as libtcsxtce is, with the packet runtime's
+functions too</td>
 </tr>
 <tr><td><tt class="docutils literal">lib/pkgconfig/tcsxtce.pc</tt>, <tt class="docutils literal"><span class="pre">lib/pkgconfig/tcsxtce-parse.pc</span></tt>,
 <tt class="docutils literal">lib/pkgconfig/tcsccsds.pc</tt></td>
@@ -776,13 +780,13 @@ the <tt class="docutils literal">tcsxtce</tt> built with it.</dd>
 <p><tt class="docutils literal">make packages</tt> builds both kinds, the RPMs only where <tt class="docutils literal">rpmbuild</tt> is
 installed and the .debs only where <tt class="docutils literal"><span class="pre">dpkg-deb</span></tt> is. Each is made from the
 tree <tt class="docutils literal">make stage</tt> installs it into, <tt class="docutils literal"><span class="pre">build/stage/&lt;package&gt;/</span></tt>. Besides
-<tt class="docutils literal">/opt/tcs</tt>, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> installs <tt class="docutils literal"><span class="pre">/etc/ld.so.conf.d/tcs-xtce.conf</span></tt>, so
-the loader finds the libraries in <tt class="docutils literal">/opt/tcs/lib</tt>, and <tt class="docutils literal"><span class="pre">/etc/profile.d/tcs-xtce.sh</span></tt>,
-which puts <tt class="docutils literal">/opt/tcs/bin</tt> on <tt class="docutils literal">PATH</tt> and <tt class="docutils literal">/opt/tcs/lib/pkgconfig</tt> on
-<tt class="docutils literal">PKG_CONFIG_PATH</tt>; <tt class="docutils literal">tcsxtce</tt> installs <tt class="docutils literal">/etc/profile.d/tcsxtce.sh</tt>,
-which puts <tt class="docutils literal">/opt/tcs/lib/pkgconfig</tt> on <tt class="docutils literal">PKG_CONFIG_PATH</tt>; and each
-installs a <tt class="docutils literal">.pth</tt> file named for it in <tt class="docutils literal">python3</tt>'s own site-packages,
-which puts the Python packages on its path.</p>
+<tt class="docutils literal">/opt/tcs</tt>, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> installs <tt class="docutils literal"><span class="pre">/etc/profile.d/tcs-xtce.sh</span></tt>, which
+puts <tt class="docutils literal">/opt/tcs/bin</tt> on <tt class="docutils literal">PATH</tt>. <tt class="docutils literal">tcsxtce</tt>, which holds the libraries
+and the Python packages, installs <tt class="docutils literal">/etc/ld.so.conf.d/tcsxtce.conf</tt>, so
+the loader finds the libraries in <tt class="docutils literal">/opt/tcs/lib</tt>;
+<tt class="docutils literal">/etc/profile.d/tcsxtce.sh</tt>, which puts <tt class="docutils literal">/opt/tcs/lib/pkgconfig</tt> on
+<tt class="docutils literal">PKG_CONFIG_PATH</tt>; and <tt class="docutils literal">tcsxtce.pth</tt> in <tt class="docutils literal">python3</tt>'s own
+site-packages, which puts the Python packages on its path.</p>
 <p><tt class="docutils literal">/etc/profile.d</tt> is read only by login shells, so <tt class="docutils literal">sudo</tt>, cron and
 other minimal environments do not see <tt class="docutils literal">/opt/tcs/bin</tt>. The package's
 <tt class="docutils literal"><span class="pre">/opt/tcs/sbin/tcs-xtce-links</span></tt> links its programs, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>,

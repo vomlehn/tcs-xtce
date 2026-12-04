@@ -26,7 +26,7 @@ Filters = [
 	# default, and not the old SysV one as well.
 	' missing-hash-section /opt/tcs/lib/libtcsxtce(-parse)?\.so',
 	# Words of the trade that rpmlint's dictionary does not have.
-	" spelling-error \\('(preallocated|config|xtcee|libtcs|tcsxtce)',",
+	" spelling-error \\('(preallocated|config|xtcee|libtcs|tcsxtce|libtcsxtce)',",
 	" spelling-error \\(\"(ccsds|tcsccsds)'s\",",
 	# The licence texts are shipped with the documents and again in each
 	# Python package's metadata, where pip puts them.
@@ -43,16 +43,16 @@ Filters = [
 	# where there is one, writing its .pth file for it when either is
 	# installed.
 	' no-dependency-on python-base ',
-	# The rm the triggers and %preun run takes away only the package's own
-	# .pth file, which the python3 installed says where to write, so it
-	# cannot be a file the package lists.
-	'^tcsx?-?xtce\.[^:]+: E: dangerous-command-in-%(trigger|preun) rm$',
-	# tcsxtce is headers and Python alone, the packet runtime the generated
-	# code runs on, so it has no binary; it is built for the machine's
-	# architecture all the same, as every TCS package is, so that its file
-	# is named as the others are.
-	'^tcsxtce\.[^:]+: E: no-binary$',
-	# tcs-xtce's compiler and tcsxtce's runtime are built together and must
+	# The rm the triggers, %preun and tcs-xtce's %post run takes away only
+	# a .pth file of the package's own, which the python3 installed says
+	# where to write, so it cannot be a file the package lists; %post's is
+	# the one tcs-xtce wrote before 0.8.0, now tcsxtce's to write.
+	'^tcsx?-?xtce\.[^:]+: E: dangerous-command-in-%(trigger|preun|post) rm$',
+	# The C and C++ libraries need no Python, so tcsxtce only recommends
+	# python3, which its Python packages need; tcs-xtce, whose editor runs
+	# them, requires it.
+	'^tcsxtce\.[^:]+: E: python-missing-require ',
+	# tcs-xtce's parser and tcsxtce's runtime are built together and must
 	# agree on the packet format, so tcs-xtce requires exactly the tcsxtce
 	# built with it.
 	'^tcs-xtce\.[^:]+: E: requires-on-release tcsxtce = ',

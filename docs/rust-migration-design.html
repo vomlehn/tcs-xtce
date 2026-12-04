@@ -912,7 +912,8 @@ since a program reads its XTCE as it starts:</p>
 no unsafe code, and <tt class="docutils literal">tcsxtce.h</tt> declares it beside <tt class="docutils literal">libtcsxtce</tt>,
 whose functions the library carries too, so that a program links one
 Rust library. <tt class="docutils literal"><span class="pre">tcs-xtce.h</span></tt>, the <tt class="docutils literal"><span class="pre">tcs-xtce-*.hpp</span></tt> headers,
-<tt class="docutils literal"><span class="pre">libtcs-xtce</span></tt> and its soname are gone.</li>
+<tt class="docutils literal"><span class="pre">libtcs-xtce</span></tt> and its soname are gone; the new libraries' sonames
+are <tt class="docutils literal">libtcsxtce.so.1</tt> and <tt class="docutils literal"><span class="pre">libtcsxtce-parse.so.1</span></tt>.</li>
 <li><strong>The tree.</strong> <tt class="docutils literal"><span class="pre">rust/tcs-xtce-binding</span></tt> generates a C struct for each
 element type, the Rust that makes it from tcsxtce-parse's reader and
 gives tcsxtce-parse's tree back for writing, and a table of typed

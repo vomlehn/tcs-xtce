@@ -11,6 +11,8 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/vomlehn/tcs-xtce"
 # It reaches users as a C library and its header, not as a crate.
 publish = false
+# Gives the shared library its soname, from abi-version.
+build = "../cdylib-soname.rs"
 
 [lib]
 name = "tcsxtce_c"
@@ -26,6 +28,10 @@ tcsxtce = { path = "../tcsxtce", version = "=0.8.0" }
 safer-ffi = { version = "0.1.13", default-features = false }
 
 [features]
+# libtcsxtce is carried inside another library, libtcsxtce-parse, which
+# turns this on: the build script then gives no soname, which cargo would
+# pass on to libtcsxtce-parse's link, in place of its own.
+bundled = []
 # Has safer_ffi write the C declarations it would give, which `make
 # tcsxtce-h-check` compares with cpp/include/tcsxtce.h.
 headers = ["safer-ffi/headers"]

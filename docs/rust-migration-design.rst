@@ -465,7 +465,8 @@ since a program reads its XTCE as it starts:
   no unsafe code, and ``tcsxtce.h`` declares it beside ``libtcsxtce``,
   whose functions the library carries too, so that a program links one
   Rust library. ``tcs-xtce.h``, the ``tcs-xtce-*.hpp`` headers,
-  ``libtcs-xtce`` and its soname are gone.
+  ``libtcs-xtce`` and its soname are gone; the new libraries' sonames
+  are ``libtcsxtce.so.1`` and ``libtcsxtce-parse.so.1``.
 - **The tree.** ``rust/tcs-xtce-binding`` generates a C struct for each
   element type, the Rust that makes it from tcsxtce-parse's reader and
   gives tcsxtce-parse's tree back for writing, and a table of typed
