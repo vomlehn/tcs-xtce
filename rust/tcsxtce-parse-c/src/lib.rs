@@ -28,8 +28,10 @@
 //! initialization, not for a loop that must not allocate.
 //!
 //! Threads: nothing here has state of its own but the run-time codec's
-//! message of a thread's last failure, which is the thread's own. Which
-//! objects several threads may use at once is said with each.
+//! buffers for the stream decoders an application supplies, which are
+//! each thread's own; a failure is given back by the call that failed,
+//! not kept. Which objects several threads may use at once is said with
+//! each.
 
 // C names, as the header gives them.
 #![allow(non_camel_case_types)]

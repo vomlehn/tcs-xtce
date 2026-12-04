@@ -1,8 +1,9 @@
-// Tests the run-time codec's C interface from C++ on the demo mission: the
-// demo's custom algorithms supplied as lambdas, one keeping a count through
-// its context, every vector unpacking and packing again to the bytes the
-// generated codecs give, failures reported, objects freed by RAII, and a
-// stream giving frames to a lambda after its mission is freed.
+// Tests the run-time codec from C++23, through tcsxtce.hpp, on the demo
+// mission: the demo's custom algorithms supplied as lambdas, one keeping a
+// count through its context, every vector unpacking and packing again to
+// the bytes the generated codecs give, failures given as std::expected
+// errors that describe themselves, objects freed by RAII, and a stream
+// giving frames to a lambda after its mission is freed.
 //
 // Usage: dyn_test_cxx MISSION_DIR
 
@@ -12,54 +13,17 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
-#include <memory>
+#include <optional>
+#include <span>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
-#include "tcsxtce.h"
+#include "tcsxtce.hpp"
 
 namespace {
-
-/** Frees what the codec made, for std::unique_ptr. */
-struct Free {
-        /** Frees a mission.
-         *
-         * @param m  The mission. */
-        void operator()(xtce_dyn_mission* m) const { xtce_dyn_mission_free(m); }
-        /** Frees a store.
-         *
-         * @param s  The store. */
-        void operator()(xtce_dyn_store* s) const { xtce_dyn_store_free(s); }
-        /** Frees a scratch.
-         *
-         * @param s  The scratch. */
-        void operator()(xtce_dyn_scratch* s) const { xtce_dyn_scratch_free(s); }
-        /** Frees a stream.
-         *
-         * @param d  The stream. */
-        void operator()(xtce_dyn_deframer* d) const {
-                xtce_dyn_deframer_free(d);
-        }
-        /** Frees storage for values.
-         *
-         * @param s  The storage. */
-        void operator()(xtce_dyn_value_space* s) const {
-                xtce_dyn_value_space_free(s);
-        }
-};
-
-/** A mission, freed when it goes. */
-using Mission = std::unique_ptr<xtce_dyn_mission, Free>;
-/** A store, freed when it goes. */
-using Store = std::unique_ptr<xtce_dyn_store, Free>;
-/** A scratch, freed when it goes. */
-using Scratch = std::unique_ptr<xtce_dyn_scratch, Free>;
-/** A stream, freed when it goes. */
-using Deframer = std::unique_ptr<xtce_dyn_deframer, Free>;
-/** Storage for values, freed when it goes. */
-using Values = std::unique_ptr<xtce_dyn_value_space, Free>;
 
 /** The checks that failed. */
 int failures;
@@ -70,11 +34,26 @@ int failures;
  * @param what  What it checked. */
 void check(bool ok, const std::string& what) {
         if (!ok) {
-                char msg[256];
-                xtce_dyn_last_error(msg, sizeof msg);
-                std::cerr << "FAIL: " << what << ": " << msg << '\n';
+                std::cerr << "FAIL: " << what << '\n';
                 failures++;
         }
+}
+
+/** Records a check that a call succeeded, with its message if not.
+ *
+ * @param r     What the call gave.
+ * @param what  What it checked.
+ * @param m     The mission it was given, to name what the error is
+ *              about, or nullptr.
+ * @return      Whether it succeeded. */
+template <class T>
+bool expect(const tcsxtce::Result<T>& r, const std::string& what,
+            const tcsxtce::Mission* m = nullptr) {
+        if (r) return true;
+        std::cerr << "FAIL: " << what << ": " << r.error().message(m)
+                  << '\n';
+        failures++;
+        return false;
 }
 
 /** Reads a whole file.
@@ -112,49 +91,37 @@ bool to_ms(double s, std::uint32_t& ms) {
         return true;
 }
 
-/** Writes a text the codec gives into a string.
- *
- * @param f  Copies the text into the buffer it is given, as snprintf
- *           does, and gives its length.
- * @return   The text. */
-template <class F>
-std::string text(F f) {
-        std::string s(f(nullptr, 0), '\0');
-        f(s.data(), s.size() + 1);
-        return s;
-}
-
 /** Supplies the demo mission's custom algorithms, as lambdas.
  *
  * @param m      The mission.
  * @param calls  Counts the calls of Unmask, given to it as its context. */
-void set_algorithms(xtce_dyn_mission* m, int& calls) {
-        check(xtce_dyn_set_criterion(
-                      m, "/Demo/IsEven",
+void set_algorithms(tcsxtce::Mission& m, int& calls) {
+        expect(m.set_criterion(
+                      "/Demo/IsEven",
                       [](void*, const double* v, std::size_t) {
                               return std::fmod(v[0], 2.0) == 0.0;
                       },
-                      nullptr, nullptr) == 0,
-              "IsEven");
-        check(xtce_dyn_set_outputs(
-                      m, "/Demo/MinMax",
+                      nullptr, nullptr),
+              "IsEven", &m);
+        expect(m.set_outputs(
+                      "/Demo/MinMax",
                       [](void*, const double* v, std::size_t n, double* o,
                          std::size_t) {
                               o[0] = *std::min_element(v, v + n);
                               o[1] = *std::max_element(v, v + n);
                               return true;
                       },
-                      nullptr, nullptr) == 0,
-              "MinMax");
-        check(xtce_dyn_set_alarm(
-                      m, "/Demo/Bands",
+                      nullptr, nullptr),
+              "MinMax", &m);
+        expect(m.set_alarm(
+                      "/Demo/Bands",
                       [](void*, const double* v, std::size_t) {
                               return std::uint8_t(v[0] / 50.0);
                       },
-                      nullptr, nullptr) == 0,
-              "Bands");
-        check(xtce_dyn_set_checksum(
-                      m, "/Demo/Twice",
+                      nullptr, nullptr),
+              "Bands", &m);
+        expect(m.set_checksum(
+                      "/Demo/Twice",
                       [](void*, const std::uint8_t* d, std::size_t,
                          std::size_t s, std::size_t e) {
                               std::uint64_t t = 0;
@@ -162,10 +129,10 @@ void set_algorithms(xtce_dyn_mission* m, int& calls) {
                                       t += d[i];
                               return 2 * t;
                       },
-                      nullptr, nullptr) == 0,
-              "Twice");
-        check(xtce_dyn_set_binary_to(
-                      m, "Expand",
+                      nullptr, nullptr),
+              "Twice", &m);
+        expect(m.set_binary_to(
+                      "Expand",
                       [](void*, const std::uint8_t* b, std::size_t n,
                          std::uint8_t* o, std::size_t cap, std::size_t* made) {
                               *made = 2 * n;
@@ -174,10 +141,10 @@ void set_algorithms(xtce_dyn_mission* m, int& calls) {
                                               o[2 * i] = o[2 * i + 1] = b[i];
                               return true;
                       },
-                      nullptr, nullptr) == 0,
-              "Expand");
-        check(xtce_dyn_set_binary_from(
-                      m, "Shrink",
+                      nullptr, nullptr),
+              "Expand", &m);
+        expect(m.set_binary_from(
+                      "Shrink",
                       [](void*, const std::uint8_t* b, std::size_t n,
                          std::uint8_t* o, std::size_t cap, std::size_t* took,
                          std::size_t* made) {
@@ -191,10 +158,10 @@ void set_algorithms(xtce_dyn_mission* m, int& calls) {
                                               o[i] = b[2 * i];
                               return true;
                       },
-                      nullptr, nullptr) == 0,
-              "Shrink");
-        check(xtce_dyn_set_binary_to(
-                      m, "Mask",
+                      nullptr, nullptr),
+              "Shrink", &m);
+        expect(m.set_binary_to(
+                      "Mask",
                       [](void*, const std::uint8_t* b, std::size_t n,
                          std::uint8_t* o, std::size_t cap, std::size_t* made) {
                               for (std::size_t i = 0; i < n && i < cap; i++)
@@ -202,10 +169,10 @@ void set_algorithms(xtce_dyn_mission* m, int& calls) {
                               *made = n;
                               return true;
                       },
-                      nullptr, nullptr) == 0,
-              "Mask");
-        check(xtce_dyn_set_binary_from(
-                      m, "Unmask",
+                      nullptr, nullptr),
+              "Mask", &m);
+        expect(m.set_binary_from(
+                      "Unmask",
                       [](void* ctx, const std::uint8_t* b, std::size_t n,
                          std::uint8_t* o, std::size_t cap, std::size_t* took,
                          std::size_t* made) {
@@ -216,10 +183,10 @@ void set_algorithms(xtce_dyn_mission* m, int& calls) {
                               *made = n;
                               return true;
                       },
-                      &calls, nullptr) == 0,
-              "Unmask");
-        check(xtce_dyn_set_binary_to(
-                      m, "Stuff",
+                      &calls, nullptr),
+              "Unmask", &m);
+        expect(m.set_binary_to(
+                      "Stuff",
                       [](void*, const std::uint8_t* b, std::size_t n,
                          std::uint8_t* o, std::size_t cap, std::size_t* made) {
                               if (n > 255) return false;
@@ -230,10 +197,10 @@ void set_algorithms(xtce_dyn_mission* m, int& calls) {
                               }
                               return true;
                       },
-                      nullptr, nullptr) == 0,
-              "Stuff");
-        check(xtce_dyn_set_binary_from(
-                      m, "Unstuff",
+                      nullptr, nullptr),
+              "Stuff", &m);
+        expect(m.set_binary_from(
+                      "Unstuff",
                       [](void*, const std::uint8_t* b, std::size_t n,
                          std::uint8_t* o, std::size_t cap, std::size_t* took,
                          std::size_t* made) {
@@ -244,10 +211,10 @@ void set_algorithms(xtce_dyn_mission* m, int& calls) {
                               if (k <= cap) std::memcpy(o, b + 1, k);
                               return true;
                       },
-                      nullptr, nullptr) == 0,
-              "Unstuff");
-        check(xtce_dyn_set_time_from(
-                      m, "MsFrom",
+                      nullptr, nullptr),
+              "Unstuff", &m);
+        expect(m.set_time_from(
+                      "MsFrom",
                       [](void*, const std::uint8_t* b, std::size_t n,
                          std::size_t* took, double* s) {
                               if (n < 4) return false;
@@ -258,10 +225,10 @@ void set_algorithms(xtce_dyn_mission* m, int& calls) {
                                    1000.0;
                               return true;
                       },
-                      nullptr, nullptr) == 0,
-              "MsFrom");
-        check(xtce_dyn_set_time_to(
-                      m, "MsTo",
+                      nullptr, nullptr),
+              "MsFrom", &m);
+        expect(m.set_time_to(
+                      "MsTo",
                       [](void*, double s, std::uint8_t* o, std::size_t cap,
                          std::size_t* made) {
                               std::uint32_t v;
@@ -273,10 +240,10 @@ void set_algorithms(xtce_dyn_mission* m, int& calls) {
                                                       v >> (24 - 8 * i));
                               return true;
                       },
-                      nullptr, nullptr) == 0,
-              "MsTo");
-        check(xtce_dyn_set_time_from(
-                      m, "VarFrom",
+                      nullptr, nullptr),
+              "MsTo", &m);
+        expect(m.set_time_from(
+                      "VarFrom",
                       [](void*, const std::uint8_t* b, std::size_t n,
                          std::size_t* took, double* s) {
                               std::uint64_t v = 0;
@@ -291,10 +258,10 @@ void set_algorithms(xtce_dyn_mission* m, int& calls) {
                               }
                               return false;
                       },
-                      nullptr, nullptr) == 0,
-              "VarFrom");
-        check(xtce_dyn_set_time_to(
-                      m, "VarTo",
+                      nullptr, nullptr),
+              "VarFrom", &m);
+        expect(m.set_time_to(
+                      "VarTo",
                       [](void*, double s, std::uint8_t* o, std::size_t cap,
                          std::size_t* made) {
                               std::uint32_t v;
@@ -309,22 +276,22 @@ void set_algorithms(xtce_dyn_mission* m, int& calls) {
                               if (n <= cap) std::memcpy(o, buf, n);
                               return true;
                       },
-                      nullptr, nullptr) == 0,
-              "VarTo");
-        check(xtce_dyn_set_stream_decode(
-                      m, "Descramble",
+                      nullptr, nullptr),
+              "VarTo", &m);
+        expect(m.set_stream_decode(
+                      "Descramble",
                       [](void*, const std::uint8_t* b, std::size_t n) {
                               std::vector<std::uint8_t> out(b, b + n);
                               for (auto& x : out) x ^= 0x55;
                               xtce_dyn_emit(out.data(), out.size());
                       },
-                      nullptr, nullptr) == 0,
-              "Descramble");
-        check(xtce_dyn_set_bit_invert(
-                      m, "Invert",
+                      nullptr, nullptr),
+              "Descramble", &m);
+        expect(m.set_bit_invert(
+                      "Invert",
                       [](void*, std::uint8_t b) { return std::uint8_t(b ^ 1); },
-                      nullptr, nullptr) == 0,
-              "Invert");
+                      nullptr, nullptr),
+              "Invert", &m);
 }
 
 /** Runs every vector: unpacks it, and packs it again to the bytes the
@@ -333,130 +300,190 @@ void set_algorithms(xtce_dyn_mission* m, int& calls) {
  * @param m    The mission.
  * @param dir  The directory of the demo mission's files.
  * @return     How many vectors gave what they should. */
-int run_vectors(const xtce_dyn_mission* m, const std::string& dir) {
-        xtce_dyn_space top = xtce_dyn_top(m);
-        xtce_dyn_node roots[3];
-        check(xtce_dyn_container(m, top, "/Demo/CCSDSPacket", &roots[0]) == 0,
-              "the telemetry root");
-        check(xtce_dyn_meta_command(m, top, "/Demo/CCSDSCommand", &roots[1]) ==
-                      0,
-              "the command root");
-        check(xtce_dyn_container(m, top, "/Demo/Housekeeping", &roots[2]) == 0,
-              "Housekeeping");
+int run_vectors(const tcsxtce::Mission& m, const std::string& dir) {
+        xtce_dyn_space top = m.top();
+        auto tm = m.container(top, "/Demo/CCSDSPacket");
+        auto tc = m.meta_command(top, "/Demo/CCSDSCommand");
+        auto hk = m.container(top, "/Demo/Housekeeping");
+        auto scratch = tcsxtce::Scratch::make(m);
+        if (!expect(tm, "the telemetry root", &m) ||
+            !expect(tc, "the command root", &m) ||
+            !expect(hk, "Housekeeping", &m) || !expect(scratch, "a scratch"))
+                return 0;
         std::istringstream vs(slurp(dir + "/vectors.txt"));
         std::istringstream es(slurp(dir + "/vectors.expected"));
         std::string v, e;
-        Scratch scratch(xtce_dyn_scratch_new(m));
         int matched = 0;
 
         while (std::getline(vs, v) && std::getline(es, e)) {
                 std::istringstream w(v.substr(0, v.find('#')));
                 std::string kind, h;
                 if (!(w >> kind >> h)) continue;
-                auto root = kind == "tm"   ? roots[0]
-                            : kind == "tc" ? roots[1]
-                                           : roots[2];
+                xtce_dyn_node root = kind == "tm"   ? *tm
+                                     : kind == "tc" ? *tc
+                                                    : *hk;
                 auto data = unhex(h);
                 auto bar = e.find(" | ");
                 std::string again =
                         bar == std::string::npos ? "" : e.substr(bar + 3);
                 again = again.substr(0, again.find(' '));
-                xtce_dyn_node got;
                 bool err = e.rfind("error:", 0) == 0;
-                if (xtce_dyn_unpack(m, root, data.data(), data.size(),
-                                    scratch.get(), &got) != 0) {
-                        check(err, v);
+                auto got = tcsxtce::unpack(m, root, data, *scratch);
+                if (!got) {
+                        check(err, v + ": " + m.message(got.error()));
                         matched += err;
                         continue;
                 }
-                Store store(xtce_dyn_store_new(m));
-                check(xtce_dyn_commit(store.get(), scratch.get()) == 0,
-                      "commit");
-                xtce_bytes_ref out;
-                bool ok;
-                if (xtce_dyn_pack(m, got, store.get(), &out) == 0)
-                        ok = std::vector<std::uint8_t>(out.ptr,
-                                                       out.ptr + out.len) ==
-                             unhex(again);
-                else
-                        ok = again.rfind("error:", 0) == 0;
+                // A store of its own, so that nothing an earlier packet
+                // set is packed.
+                auto store = tcsxtce::Store::make(m);
+                if (!expect(store, "a store") ||
+                    !expect(store->commit(*scratch), "commit", &m))
+                        continue;
+                auto out = tcsxtce::pack(m, *got, *store);
+                bool ok = out ? std::ranges::equal(*out, unhex(again))
+                              : again.rfind("error:", 0) == 0;
                 check(ok, v);
                 matched += ok;
         }
         return matched;
 }
 
-/** Checks lookups, types and lone values.
+/** Checks lookups, types, values in a store and the errors that calls
+ * give.
  *
  * @param m  The mission. */
-void run_interface(const xtce_dyn_mission* m) {
-        xtce_dyn_space top = xtce_dyn_top(m);
-        xtce_dyn_slot seq, mode_slot;
-        check(xtce_dyn_parameter(m, top, "/Demo/NoSuch", &seq) ==
-                      XTCE_DYN_STATUS_LOOKUP,
-              "a missing parameter");
-        check(xtce_dyn_parameter(m, top, "/Demo/SeqCount", &seq) == 0,
-              "SeqCount");
-        check(text([&](char* b, std::size_t n) {
-                      return xtce_dyn_path_of_slot(m, seq, b, n);
-              }) == "/Demo/SeqCount",
-              "a slot's path");
-        check(text([&](char* b, std::size_t n) {
-                      return xtce_dyn_slot_kind(m, seq, b, n);
-              }) == "int",
-              "a slot's kind");
-        xtce_dyn_type mode, seq_type;
-        check(xtce_dyn_parameter(m, top, "/Demo/Mode", &mode_slot) == 0 &&
-                      xtce_dyn_slot_type(m, mode_slot, &mode) == 0,
-              "Mode's type");
-        check(text([&](char* b, std::size_t n) {
-                      return xtce_dyn_type_kind(m, mode, b, n);
-              }) == "enum",
-              "a type's kind");
+void run_interface(const tcsxtce::Mission& m) {
+        xtce_dyn_space top = m.top();
+        auto none = m.parameter(top, "/Demo/NoSuch");
+        // The result's codes say what wasn't found; the whole message
+        // names the path too.
+        char said[64];
+        check(!none && none.error().status() == XTCE_DYN_STATUS_LOOKUP &&
+                      none.error().error() == XTCE_DYN_ERROR_NOT_FOUND &&
+                      none.error().describe(said, sizeof said, &m) > 0 &&
+                      std::string(said) == "no such parameter" &&
+                      none.error().message().find("/Demo/NoSuch") !=
+                              std::string::npos,
+              "a missing parameter: " +
+                      (none ? std::string() : none.error().message()));
+        // A message longer than the room look() first gives is asked for
+        // again, whole.
+        std::string longer = "/Demo/" + std::string(300, 'x');
+        auto far = m.parameter(top, longer.c_str());
+        check(!far && far.error().message().find(longer) != std::string::npos,
+              "a long lookup message is whole");
+        auto seq = m.parameter(top, "/Demo/SeqCount");
+        auto mode_slot = m.parameter(top, "/Demo/Mode");
+        if (!expect(seq, "SeqCount", &m) || !expect(mode_slot, "Mode", &m))
+                return;
+        check(m.path_of(*seq) == "/Demo/SeqCount", "a slot's path");
+        check(m.kind(*seq) == "int", "a slot's kind");
+        auto mode = m.slot_type(*mode_slot);
+        if (!expect(mode, "Mode's type", &m)) return;
+        check(m.kind(*mode) == "enum", "a type's kind");
         bool safe = false;
-        for (std::size_t i = 0; i < xtce_dyn_type_label_count(m, mode); i++) {
-                std::int64_t value = -1;
-                std::string label = text([&](char* b, std::size_t n) {
-                        return xtce_dyn_type_label(m, mode, i, b, n, &value);
-                });
-                safe = safe || (label == "Safe" && value == 0);
+        for (std::size_t i = 0; i < m.label_count(*mode); i++) {
+                auto l = m.label(*mode, i);
+                safe = safe || (l && l->label == "Safe" && l->value == 0);
         }
         check(safe, "Mode's label Safe is 0");
-        check(!xtce_dyn_type_calibrated(m, mode), "Mode isn't calibrated");
-        check(xtce_dyn_slot_type(m, seq, &seq_type) == 0 &&
-                      seq_type.index != mode.index,
+        check(!m.label(*mode, m.label_count(*mode)), "past the last label");
+        check(!m.calibrated(*mode), "Mode isn't calibrated");
+        auto seq_type = m.slot_type(*seq);
+        check(seq_type && seq_type->index != mode->index,
               "two types, two handles");
 
-        xtce_dyn_type probes;
-        std::size_t n = 0;
-        check(xtce_dyn_parameter_type(m, top, "/Demo/ProbesType", &probes) ==
-                      0,
-              "ProbesType");
-        check(xtce_dyn_value_count(m, probes, &n) && n == 6, "6 scalars");
-        check(xtce_dyn_max_encoded_bytes(m, probes, &n) && n == 3, "3 bytes");
-        std::string path = text([&](char* b, std::size_t len) {
-                return std::size_t(xtce_dyn_value_type(m, probes, 4, nullptr,
-                                                       b, len, &n) == 0
-                                           ? n
-                                           : 0);
-        });
-        check(path == "[1].Gains[0]", "the scalars' paths");
-        Values space(xtce_dyn_value_space_new(m, probes));
+        // A store's values, and the errors setting one gives.
+        auto store = tcsxtce::Store::make(m);
+        auto scratch = tcsxtce::Scratch::make(m);
+        auto root = m.container(top, "/Demo/CCSDSPacket");
+        if (!expect(store, "a store") || !expect(scratch, "a scratch") ||
+            !expect(root, "root", &m))
+                return;
+        auto d = store->get(m, *seq);
+        check(d && !*d, "nothing yet");
+        auto data = unhex("0864c02a001201a04e2805dc040302013fc00000fffe8050fc");
+        auto head = tcsxtce::measure(
+                m, *root, std::span(data).first(6), *scratch);
+        check(head && head->what == XTCE_DYN_MEASURED_NEED &&
+                      head->count == data.size() - 6,
+              "measure a header");
+        auto got = tcsxtce::unpack(m, *root, data, *scratch);
+        if (!expect(got, "unpack", &m) ||
+            !expect(store->commit(*scratch), "commit", &m))
+                return;
+        check(m.path_of(*got) == "/Demo/Housekeeping", "Housekeeping");
+        d = store->get(m, *seq);
+        check(d && *d && (*d)->kind == XTCE_DYN_KIND_INT && (*d)->i == 42,
+              "SeqCount is 42");
+        auto bad = store->set(m, *mode_slot, xtce_dyn_enum_datum(99));
+        check(!bad && bad.error().status() == XTCE_DYN_STATUS_SET &&
+                      m.message(bad.error()) == "the value is out of range",
+              "Mode 99 is refused");
+        expect(store->set(m, *seq, xtce_dyn_int_datum(7)), "SeqCount 7",
+               &m);
+        auto out = tcsxtce::pack(m, *got, *store);
+        if (!expect(out, "pack", &m)) return;
+        std::vector<std::uint8_t> packed(out->begin(), out->end());
+        check(tcsxtce::unpack(m, *root, packed, *scratch) &&
+                      store->commit(*scratch) &&
+                      (d = store->get(m, *seq)) && *d && (*d)->i == 7,
+              "SeqCount 7 packed");
+        auto cut = tcsxtce::unpack(m, *root,
+                                   std::span(data).first(data.size() - 1),
+                                   *scratch);
+        check(!cut && cut.error().error() == XTCE_DYN_ERROR_PACKET &&
+                      cut.error().result().packet == XTCE_PK_TRUNCATED &&
+                      m.message(cut.error()).find("packet too short") !=
+                              std::string::npos,
+              "a packet cut short");
+        {
+                // Error::describe writes into a buffer, allocating nothing,
+                // cutting the message short to fit.
+                char buf[8];
+                std::size_t n = none.error().describe(buf, sizeof buf, &m);
+                check(n == std::strlen("no such parameter") &&
+                              std::string(buf) == "no such",
+                      "a message cut short");
+        }
+        expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack", &m);
+        int count = 0;
+        expect(tcsxtce::alarms(m, *scratch,
+                               [&](std::string_view, int) { count++; }),
+               "alarms", &m);
+        check(count == 0, "Housekeeping has no alarms of its own");
+        auto mon = tcsxtce::Monitor::make(m);
+        check(mon && tcsxtce::monitor_alarms(
+                             m, *scratch, *mon, 0.0,
+                             [&](std::string_view, int) { count++; }),
+              "monitored alarms");
+
+        // Lone values.
+        auto probes = m.parameter_type(top, "/Demo/ProbesType");
+        if (!expect(probes, "ProbesType", &m)) return;
+        check(m.value_count(*probes) == 6, "6 scalars");
+        check(m.max_encoded_bytes(*probes) == 3, "3 bytes");
+        auto scalar = m.value_type(*probes, 4);
+        check(scalar && scalar->path == "[1].Gains[0]",
+              "the scalars' paths");
+        check(!m.value_type(*probes, 6), "past the last scalar");
+        auto space = tcsxtce::ValueSpace::make(m, *probes);
+        if (!expect(space, "storage", &m)) return;
         std::array<xtce_dyn_datum, 6> vals;
         for (int i = 0; i < 6; i++) vals[i] = xtce_dyn_int_datum(i + 1);
-        std::array<std::uint8_t, 8> out{};
-        check(xtce_dyn_encode(m, probes, space.get(), vals.data(), vals.size(),
-                              out.data(), out.size(), &n) == 0 &&
-                      n == 3 && out[0] == 0x12 && out[2] == 0x56,
+        std::array<std::uint8_t, 8> bytes{};
+        auto n = tcsxtce::encode(m, *probes, *space, vals, bytes);
+        check(n && *n == 3 && bytes[0] == 0x12 && bytes[2] == 0x56,
               "the probes encode");
-        std::array<xtce_dyn_datum, 6> got;
-        std::size_t used = 0;
-        check(xtce_dyn_decode(m, probes, space.get(), out.data(), n,
-                              got.data(), got.size(), &used) == 0 &&
-                      used == 3 && got[5].i == 6,
-              "the probes decode");
-        check(xtce_dyn_encode(m, probes, space.get(), vals.data(), vals.size(),
-                              out.data(), 2, &n) == XTCE_DYN_STATUS_SET,
+        std::array<xtce_dyn_datum, 6> back;
+        auto used = tcsxtce::decode(m, *probes, *space,
+                                    std::span(bytes).first(3), back);
+        check(used && *used == 3 && back[5].i == 6, "the probes decode");
+        auto shy = tcsxtce::encode(m, *probes, *space, vals,
+                                   std::span(bytes).first(2));
+        check(!shy && shy.error().error() == XTCE_DYN_ERROR_SET_SHORT &&
+                      m.message(shy.error()) == "the value needs 3 bytes",
               "too little room");
 }
 
@@ -475,32 +502,39 @@ int main(int argc, char** argv) {
         std::string dir = argv[1];
         std::string doc = slurp(dir + "/demo.xtce");
         int calls = 0;
-        Deframer dl;
+        std::optional<tcsxtce::Deframer> dl;
         {
-                xtce_bytes_ref docs[] = {XTCE_REF(doc.data(), doc.size())};
-                xtce_dyn_mission* raw = nullptr;
-                check(xtce_dyn_mission_read(docs, 1, &raw) == 0, "read");
-                Mission m(raw);
-                if (!m) return 1;
-                set_algorithms(m.get(), calls);
-                int matched = run_vectors(m.get(), dir);
+                std::array<std::string_view, 1> docs{doc};
+                auto unknown = tcsxtce::Mission::make(docs, "overlap:maybe");
+                check(!unknown &&
+                              unknown.error().error() ==
+                                      XTCE_DYN_ERROR_RESOLVE &&
+                              unknown.error().message().find(
+                                      "no resolution") != std::string::npos,
+                      "an unknown resolution");
+                std::array<std::string_view, 1> junk{"<not-xtce/>"};
+                auto bad = tcsxtce::Mission::make(junk);
+                check(!bad && bad.error().error() == XTCE_DYN_ERROR_READ,
+                      "a document that isn't XTCE");
+                auto m = tcsxtce::Mission::make(docs);
+                if (!expect(m, "read")) return 1;
+                // Moved, the mission is the new owner's; freed once.
+                tcsxtce::Mission mission = std::move(*m);
+                set_algorithms(mission, calls);
+                int matched = run_vectors(mission, dir);
                 std::cout << "dyn_test_cxx: " << matched
                           << " vectors unpack and pack as expected\n";
                 check(matched > 290, "the vectors");
                 check(calls > 0, "Unmask, a lambda with state, is called");
-                for (std::size_t i = 0; i < xtce_dyn_algorithm_count(m.get());
-                     i++) {
-                        char name[128], kind[32];
-                        check(xtce_dyn_algorithm(m.get(), i, name,
-                                                 sizeof name, kind,
-                                                 sizeof kind) == 1,
-                              std::string(name) + " is set");
+                for (std::size_t i = 0; i < mission.algorithm_count(); i++) {
+                        auto a = mission.algorithm(i);
+                        check(a && a->set, (a ? a->name : "?") + " is set");
                 }
-                run_interface(m.get());
-                xtce_dyn_deframer* d = nullptr;
-                check(xtce_dyn_stream(m.get(), "/Demo/Downlink", &d) == 0,
-                      "Downlink");
-                dl.reset(d);
+                check(!mission.algorithm(mission.algorithm_count()),
+                      "past the last algorithm");
+                run_interface(mission);
+                auto d = tcsxtce::Deframer::make(mission, "/Demo/Downlink");
+                if (expect(d, "Downlink", &mission)) dl = std::move(*d);
         }
         // The stream keeps its mission alive.
         static const std::uint8_t frame[] = {
@@ -508,13 +542,11 @@ int main(int argc, char** argv) {
                 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
         };
         int frames = 0;
-        for (int i = 0; i < 3; i++)
-                xtce_dyn_deframer_push(
-                        dl.get(), frame, sizeof frame,
-                        [](void* ctx, const std::uint8_t*, std::size_t) {
-                                (*static_cast<int*>(ctx))++;
-                        },
-                        &frames);
+        if (dl)
+                for (int i = 0; i < 3; i++)
+                        dl->push(frame, [&](std::span<const std::uint8_t>) {
+                                frames++;
+                        });
         check(frames > 0, "frames from Downlink");
         if (failures != 0) {
                 std::cerr << "dyn_test_cxx: " << failures

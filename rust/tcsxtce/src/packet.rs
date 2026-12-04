@@ -129,6 +129,50 @@ impl PacketError {
             Self::NoSpace { .. } => "NoSpace",
         }
     }
+
+    /// Makes an error of a kind, the inverse of [`PacketError::kind`],
+    /// for an interface that carries an error as its kind alone.
+    ///
+    /// # Arguments
+    ///
+    /// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
+    /// * `first`  - The field, container or algorithm it is about.
+    /// * `second` - The criterion of a `Mismatch`; ignored by the others.
+    ///
+    /// # Returns
+    ///
+    /// The error, or `None` if no error has that name.
+    pub fn from_kind(
+        kind: &str,
+        first: &'static str,
+        second: &'static str,
+    ) -> Option<Self> {
+        let field = first;
+        Some(match kind {
+            "Truncated" => Self::Truncated { field },
+            "BadPosition" => Self::BadPosition { field },
+            "NoMatch" => Self::NoMatch { container: field },
+            "Mismatch" => Self::Mismatch {
+                container: field,
+                criterion: second,
+            },
+            "OutOfRange" => Self::OutOfRange { field },
+            "InvalidString" => Self::InvalidString { field },
+            "TooLong" => Self::TooLong { field },
+            "Calibration" => Self::Calibration { field },
+            "NotInvertible" => Self::NotInvertible { field },
+            "Missing" => Self::Missing { field },
+            "BadSize" => Self::BadSize { field },
+            "BadLength" => Self::BadLength { field },
+            "InvalidValue" => Self::InvalidValue { field },
+            "BadChecksum" => Self::BadChecksum { field },
+            "NoAlgorithm" => Self::NoAlgorithm { name: field },
+            "Unused" => Self::Unused { field },
+            "Unset" => Self::Unset { field },
+            "NoSpace" => Self::NoSpace { field },
+            _ => return None,
+        })
+    }
 }
 
 impl PacketError {
@@ -7375,6 +7419,15 @@ pub fn describe_bytes<W: fmt::Write + ?Sized>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_kind_makes_an_error_of_that_kind() {
+        for k in PacketError::KINDS {
+            let e = PacketError::from_kind(k, "a", "b").expect(k);
+            assert_eq!(e.kind(), k);
+        }
+        assert_eq!(PacketError::from_kind("Nothing", "a", "b"), None);
+    }
 
     #[test]
     fn rounding_modes() {

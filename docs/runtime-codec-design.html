@@ -942,9 +942,27 @@ it:</p>
 no unsafe code: functions with C linkage over opaque handles --
 <tt class="docutils literal">xtce_dyn_mission</tt>, <tt class="docutils literal">xtce_dyn_store</tt>, <tt class="docutils literal">xtce_dyn_scratch</tt>,
 <tt class="docutils literal">xtce_dyn_monitor</tt>, <tt class="docutils literal">xtce_dyn_deframer</tt> and <tt class="docutils literal">xtce_dyn_value_space</tt> --
-each with a function to free it, return codes (the
-<tt class="docutils literal">XTCE_DYN_STATUS_</tt> constants) and <tt class="docutils literal">xtce_dyn_last_error</tt>, which
-copies the calling thread's message into a buffer the caller gives.
+each with a function to free it. Every call that can fail returns an
+<tt class="docutils literal">xtce_dyn_result</tt> by value, as Rust returns a <tt class="docutils literal">Result</tt>: a status
+(the <tt class="docutils literal">XTCE_DYN_STATUS_</tt> constants), which error it is (the
+<tt class="docutils literal">XTCE_DYN_ERROR_</tt> constants), and the numbers that error carries --
+the packet runtime's code, a count, the field or node it is about.
+Calls that make an object give it through an out-parameter; calls
+that only look something up and can't fail keep plain returns.
+<tt class="docutils literal">xtce_dyn_describe</tt> writes a result's message into a buffer the
+caller gives, as snprintf does, through the same <tt class="docutils literal">Display</tt> code the
+Rust codec's errors use, naming the field or node if it is given the
+mission; it allocates nothing, and nothing is kept per thread. What
+the result can't hold, the call gives where the caller asks for it:
+every lookup -- by path or name, and of a stream -- takes an optional
+buffer, <tt class="docutils literal">why</tt>, and <tt class="docutils literal">why_len</tt>, into which a failure writes its
+whole message, naming the path and the places tried, as snprintf
+does, with the bytes the whole takes; <tt class="docutils literal">xtce_dyn_mission_read</tt> fills
+an optional <tt class="docutils literal">xtce_parse_error</tt> with the reader's words. A call that
+writes text gives the bytes the whole text takes, so that a caller
+can measure it with no room and then make room once:
+<tt class="docutils literal">xtce_dyn_algorithm</tt> through <tt class="docutils literal">name_len</tt> and <tt class="docutils literal">kind_len</tt>, the
+others as their return.
 <tt class="docutils literal">xtce_dyn_space</tt>, <tt class="docutils literal">xtce_dyn_node</tt>, <tt class="docutils literal">xtce_dyn_slot</tt>,
 <tt class="docutils literal">xtce_dyn_slots</tt> and <tt class="docutils literal">xtce_dyn_type</tt> are plain structs, the
 last given by <tt class="docutils literal">xtce_dyn_slot_type</tt> and <tt class="docutils literal">xtce_dyn_parameter_type</tt>
@@ -965,10 +983,9 @@ and meta-commands, and for the bytes of its widest integer, so that
 largest size, as a string or binary value whose document gives it no
 maximum is bounded by the mission's maximum field size; were a packet
 to need more room than its store has, packing would fail with
-<tt class="docutils literal">XTCE_DYN_STATUS_INTERNAL</tt> rather than grow it. A thread's last
-failure's message is kept in room fixed for the thread, cut short past
-4093 bytes. <tt class="docutils literal"><span class="pre">rust/tcsxtce-parse-c/tests/no_alloc.rs</span></tt> counts the
-allocations the C functions make. A function the application
+<tt class="docutils literal">XTCE_DYN_STATUS_INTERNAL</tt> rather than grow it.
+<tt class="docutils literal"><span class="pre">rust/tcsxtce-parse-c/tests/no_alloc.rs</span></tt> counts the allocations the
+C functions make, failures and their messages included. A function the application
 supplies takes a <tt class="docutils literal">void *</tt> context and, optionally, a function that
 frees it; the codec keeps the context as its address, so that the
 mission may still be shared between threads. A CustomStream's
@@ -980,11 +997,21 @@ declarations are the run-time codec's section of
 <span class="pre">tcsxtce-h-check</span></tt> checks them against those safer_ffi makes of the
 library. <tt class="docutils literal">cpp/tests/dyn_test.c</tt> packs and unpacks every vector of
 the demo mission through it.</li>
-<li><strong>C++</strong>: the same header and library, which compile as C++; there is
-no wrapper of their own. <tt class="docutils literal">cpp/tests/dyn_test.cpp</tt> supplies the
-demo's algorithms as lambdas, one keeping a count through its context,
-frees the codec's objects with <tt class="docutils literal"><span class="pre">std::unique_ptr</span></tt>, and packs and
-unpacks every vector through it.</li>
+<li><strong>C++</strong>: the same library, through <tt class="docutils literal">cpp/include/tcsxtce.hpp</tt>, a
+header-only C++23 layer over the C functions in namespace
+<tt class="docutils literal">tcsxtce</tt>. <tt class="docutils literal">Mission</tt>, <tt class="docutils literal">Store</tt>, <tt class="docutils literal">Scratch</tt>, <tt class="docutils literal">Monitor</tt>,
+<tt class="docutils literal">Deframer</tt> and <tt class="docutils literal">ValueSpace</tt> own their C objects: each is made by
+a static <tt class="docutils literal">make</tt>, giving <tt class="docutils literal"><span class="pre">std::expected&lt;T,</span> <span class="pre">tcsxtce::Error&gt;</span></tt>, is
+movable and not copyable, and frees its object when it goes. Every
+call that can fail gives a <tt class="docutils literal"><span class="pre">std::expected</span></tt>; <tt class="docutils literal"><span class="pre">tcsxtce::Error</span></tt>
+wraps the <tt class="docutils literal">xtce_dyn_result</tt> and describes itself, into a buffer
+without allocating or as a string; for a lookup or a read, the string
+is the whole message the call gave. A lookup gives the C call room on
+the stack for its message, so that success allocates nothing, and asks
+again only for a message longer than that. <tt class="docutils literal">cpp/tests/dyn_test.cpp</tt>
+supplies the demo's algorithms as lambdas, one keeping a count
+through its context, and packs and unpacks every vector through
+it.</li>
 <li><strong>Python</strong>: <tt class="docutils literal">tcsxtce_parse.dynxtce</tt>, part of the <tt class="docutils literal">tcsxtce_parse</tt>
 Python package, from the submodule <tt class="docutils literal">dynxtce</tt> of its PyO3 extension
 module <tt class="docutils literal">tcsxtce_parse._native</tt>

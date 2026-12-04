@@ -4430,6 +4430,7 @@ the resolutions built in, and its header comment names those that aren't
 the defaults. The run-time codec takes the same values: in Rust,
 <tt class="docutils literal"><span class="pre">Mission::read_from_with</span></tt> or <tt class="docutils literal"><span class="pre">Mission::from_documents_with</span></tt> with
 <tt class="docutils literal"><span class="pre">Resolutions::parse</span></tt>; in C, <tt class="docutils literal">xtce_dyn_mission_read_resolved</tt>; in
+C++, <tt class="docutils literal"><span class="pre">tcsxtce::Mission::make(docs,</span> resolve)</tt>; in
 Python, <tt class="docutils literal">Mission(docs, <span class="pre">resolve_open=[...])</span></tt>. <tt class="docutils literal"><span class="pre">--dialect</span></tt> is separate:
 it reads constructs a ground system adds to XTCE, and sets none of these.</p>
 <p>The issues, each with its resolutions, the default first:</p>

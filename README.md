@@ -135,7 +135,8 @@ Requirements:
   through tcs-helpers' `rust-current` -- run `rustup update stable` where
   it says a newer one is out. The editor needs 1.92 or later, which `make
   install-tools` checks;
-* a C11 and C++20 compiler, and fontconfig's headers;
+* a C11 compiler, a C++23 compiler with `<expected>` (GCC 12 or later),
+  and fontconfig's headers;
 * `rst2html` (python3-docutils) and `pandoc` for the pages `make test`
   checks;
 * a checkout of [tcs-helpers](https://github.com/vomlehn/tcs-helpers),
@@ -575,8 +576,15 @@ names and how they are called, but for `xtce_digest_set` and
 `xtce_digest_set_bytes`, which take an array of `xtce_bytes_ref`; their
 errors are `xtce_parse_error`, and C++'s `xtce::parse_error`. The
 run-time codec's `tcs_dynxtce_` names are `xtce_dyn_`, its C++ classes
-are gone, and its last error is copied into a buffer
-(`xtce_dyn_last_error`). The Python binding generator,
+are gone. Each of its calls that can fail returns an
+`xtce_dyn_result` by value, and `xtce_dyn_describe` writes its message,
+allocating nothing; there is no per-thread last error. Lookups take an
+optional buffer, `why`, for a failure's whole message, path included, and
+`xtce_dyn_algorithm` gives the lengths of the name and kind it writes. C++
+reaches it
+through the header-only `tcsxtce.hpp`, which needs C++23: RAII classes
+made by `make()` and calls that give `std::expected`. The Python
+binding generator,
 `tcs_xtce.binding`, is gone: `rust/tcs-xtce-binding` generates every
 binding.
 

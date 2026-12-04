@@ -574,9 +574,27 @@ it:
   no unsafe code: functions with C linkage over opaque handles --
   ``xtce_dyn_mission``, ``xtce_dyn_store``, ``xtce_dyn_scratch``,
   ``xtce_dyn_monitor``, ``xtce_dyn_deframer`` and ``xtce_dyn_value_space`` --
-  each with a function to free it, return codes (the
-  ``XTCE_DYN_STATUS_`` constants) and ``xtce_dyn_last_error``, which
-  copies the calling thread's message into a buffer the caller gives.
+  each with a function to free it. Every call that can fail returns an
+  ``xtce_dyn_result`` by value, as Rust returns a ``Result``: a status
+  (the ``XTCE_DYN_STATUS_`` constants), which error it is (the
+  ``XTCE_DYN_ERROR_`` constants), and the numbers that error carries --
+  the packet runtime's code, a count, the field or node it is about.
+  Calls that make an object give it through an out-parameter; calls
+  that only look something up and can't fail keep plain returns.
+  ``xtce_dyn_describe`` writes a result's message into a buffer the
+  caller gives, as snprintf does, through the same ``Display`` code the
+  Rust codec's errors use, naming the field or node if it is given the
+  mission; it allocates nothing, and nothing is kept per thread. What
+  the result can't hold, the call gives where the caller asks for it:
+  every lookup -- by path or name, and of a stream -- takes an optional
+  buffer, ``why``, and ``why_len``, into which a failure writes its
+  whole message, naming the path and the places tried, as snprintf
+  does, with the bytes the whole takes; ``xtce_dyn_mission_read`` fills
+  an optional ``xtce_parse_error`` with the reader's words. A call that
+  writes text gives the bytes the whole text takes, so that a caller
+  can measure it with no room and then make room once:
+  ``xtce_dyn_algorithm`` through ``name_len`` and ``kind_len``, the
+  others as their return.
   ``xtce_dyn_space``, ``xtce_dyn_node``, ``xtce_dyn_slot``,
   ``xtce_dyn_slots`` and ``xtce_dyn_type`` are plain structs, the
   last given by ``xtce_dyn_slot_type`` and ``xtce_dyn_parameter_type``
@@ -597,10 +615,9 @@ it:
   largest size, as a string or binary value whose document gives it no
   maximum is bounded by the mission's maximum field size; were a packet
   to need more room than its store has, packing would fail with
-  ``XTCE_DYN_STATUS_INTERNAL`` rather than grow it. A thread's last
-  failure's message is kept in room fixed for the thread, cut short past
-  4093 bytes. ``rust/tcsxtce-parse-c/tests/no_alloc.rs`` counts the
-  allocations the C functions make. A function the application
+  ``XTCE_DYN_STATUS_INTERNAL`` rather than grow it.
+  ``rust/tcsxtce-parse-c/tests/no_alloc.rs`` counts the allocations the
+  C functions make, failures and their messages included. A function the application
   supplies takes a ``void *`` context and, optionally, a function that
   frees it; the codec keeps the context as its address, so that the
   mission may still be shared between threads. A CustomStream's
@@ -612,11 +629,21 @@ it:
   tcsxtce-h-check`` checks them against those safer_ffi makes of the
   library. ``cpp/tests/dyn_test.c`` packs and unpacks every vector of
   the demo mission through it.
-- **C++**: the same header and library, which compile as C++; there is
-  no wrapper of their own. ``cpp/tests/dyn_test.cpp`` supplies the
-  demo's algorithms as lambdas, one keeping a count through its context,
-  frees the codec's objects with ``std::unique_ptr``, and packs and
-  unpacks every vector through it.
+- **C++**: the same library, through ``cpp/include/tcsxtce.hpp``, a
+  header-only C++23 layer over the C functions in namespace
+  ``tcsxtce``. ``Mission``, ``Store``, ``Scratch``, ``Monitor``,
+  ``Deframer`` and ``ValueSpace`` own their C objects: each is made by
+  a static ``make``, giving ``std::expected<T, tcsxtce::Error>``, is
+  movable and not copyable, and frees its object when it goes. Every
+  call that can fail gives a ``std::expected``; ``tcsxtce::Error``
+  wraps the ``xtce_dyn_result`` and describes itself, into a buffer
+  without allocating or as a string; for a lookup or a read, the string
+  is the whole message the call gave. A lookup gives the C call room on
+  the stack for its message, so that success allocates nothing, and asks
+  again only for a message longer than that. ``cpp/tests/dyn_test.cpp``
+  supplies the demo's algorithms as lambdas, one keeping a count
+  through its context, and packs and unpacks every vector through
+  it.
 - **Python**: ``tcsxtce_parse.dynxtce``, part of the ``tcsxtce_parse``
   Python package, from the submodule ``dynxtce`` of its PyO3 extension
   module ``tcsxtce_parse._native``
