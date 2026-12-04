@@ -13339,130 +13339,213 @@ xtce_dyn_result xtce_dyn_algorithm(const xtce_dyn_mission* m, size_t i,
  * mission, which no other thread and no stream may be using.  It takes
  * the mission, the algorithm's name, the function, the context the
  * function is given first, and what frees the context once the mission
- * no longer needs it, or NULL; it returns success,
- * XTCE_DYN_STATUS_LOOKUP if the mission has no such algorithm, or
- * XTCE_DYN_STATUS_ARGUMENT. */
+ * no longer needs it, or NULL, then, as the lookups do, where the whole
+ * message goes on failure, naming the algorithm, its room, and where the
+ * bytes it takes go, or NULL; it returns success, XTCE_DYN_STATUS_LOOKUP
+ * if the mission has no such algorithm, or XTCE_DYN_STATUS_ARGUMENT.
+ * Each is called as (m, name, f, ctx, free, why, why_cap, why_len). */
 
 /** Sets the function of a boolean MathAlgorithm of a criterion.
  *
- * @param m     The mission.
- * @param name  The algorithm's qualified name.
- * @param f     The function.
- * @param ctx   What `f` is given first.
- * @param free  What frees `ctx`, or NULL.
- * @return      Success, or a failure's result. */
+ * @param m        The mission.
+ * @param name     The algorithm's qualified name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_criterion(xtce_dyn_mission* m, const char* name,
                                        xtce_dyn_criterion_fn f, void* ctx,
-                                       xtce_dyn_free_fn free);
+                                       xtce_dyn_free_fn free,
+                                       xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_criterion(m, name, f, ctx, free, why, why_cap, why_len) \
+        xtce_dyn_set_criterion((m), (name), (f), (ctx), (free),              \
+                               XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function of a MathAlgorithm of several outputs.
  *
- * @param m     The mission.
- * @param name  The algorithm's qualified name.
- * @param f     The function.
- * @param ctx   What `f` is given first.
- * @param free  What frees `ctx`, or NULL.
- * @return      Success, or a failure's result. */
+ * @param m        The mission.
+ * @param name     The algorithm's qualified name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_outputs(xtce_dyn_mission* m, const char* name,
                                      xtce_dyn_outputs_fn f, void* ctx,
-                                     xtce_dyn_free_fn free);
+                                     xtce_dyn_free_fn free,
+                                     xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_outputs(m, name, f, ctx, free, why, why_cap, why_len) \
+        xtce_dyn_set_outputs((m), (name), (f), (ctx), (free),              \
+                             XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function of an alarm's algorithm.
  *
- * @param m     The mission.
- * @param name  The algorithm's qualified name.
- * @param f     The function.
- * @param ctx   What `f` is given first.
- * @param free  What frees `ctx`, or NULL.
- * @return      Success, or a failure's result. */
+ * @param m        The mission.
+ * @param name     The algorithm's qualified name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_alarm(xtce_dyn_mission* m, const char* name,
                                    xtce_dyn_alarm_fn f, void* ctx,
-                                   xtce_dyn_free_fn free);
+                                   xtce_dyn_free_fn free,
+                                   xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_alarm(m, name, f, ctx, free, why, why_cap, why_len) \
+        xtce_dyn_set_alarm((m), (name), (f), (ctx), (free),              \
+                           XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function of a custom checksum.
  *
- * @param m     The mission.
- * @param name  The algorithm's qualified name.
- * @param f     The function.
- * @param ctx   What `f` is given first.
- * @param free  What frees `ctx`, or NULL.
- * @return      Success, or a failure's result. */
+ * @param m        The mission.
+ * @param name     The algorithm's qualified name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_checksum(xtce_dyn_mission* m, const char* name,
                                       xtce_dyn_checksum_fn f, void* ctx,
-                                      xtce_dyn_free_fn free);
+                                      xtce_dyn_free_fn free,
+                                      xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_checksum(m, name, f, ctx, free, why, why_cap, why_len) \
+        xtce_dyn_set_checksum((m), (name), (f), (ctx), (free),              \
+                              XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function of a binary data's FromBinaryTransformAlgorithm.
  *
- * @param m     The mission.
- * @param name  The algorithm's name.
- * @param f     The function.
- * @param ctx   What `f` is given first.
- * @param free  What frees `ctx`, or NULL.
- * @return      Success, or a failure's result. */
+ * @param m        The mission.
+ * @param name     The algorithm's name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_binary_from(xtce_dyn_mission* m, const char* name,
                                          xtce_dyn_binary_from_fn f, void* ctx,
-                                         xtce_dyn_free_fn free);
+                                         xtce_dyn_free_fn free,
+                                         xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_binary_from(m, name, f, ctx, free, why, why_cap, why_len) \
+        xtce_dyn_set_binary_from((m), (name), (f), (ctx), (free),              \
+                                 XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function of a binary data's ToBinaryTransformAlgorithm.
  *
- * @param m     The mission.
- * @param name  The algorithm's name.
- * @param f     The function.
- * @param ctx   What `f` is given first.
- * @param free  What frees `ctx`, or NULL.
- * @return      Success, or a failure's result. */
+ * @param m        The mission.
+ * @param name     The algorithm's name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_binary_to(xtce_dyn_mission* m, const char* name,
                                        xtce_dyn_binary_to_fn f, void* ctx,
-                                       xtce_dyn_free_fn free);
+                                       xtce_dyn_free_fn free,
+                                       xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_binary_to(m, name, f, ctx, free, why, why_cap, why_len) \
+        xtce_dyn_set_binary_to((m), (name), (f), (ctx), (free),              \
+                               XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function that decodes a time of a custom encoding.
  *
- * @param m     The mission.
- * @param name  The algorithm's name.
- * @param f     The function.
- * @param ctx   What `f` is given first.
- * @param free  What frees `ctx`, or NULL.
- * @return      Success, or a failure's result. */
+ * @param m        The mission.
+ * @param name     The algorithm's name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_time_from(xtce_dyn_mission* m, const char* name,
                                        xtce_dyn_time_from_fn f, void* ctx,
-                                       xtce_dyn_free_fn free);
+                                       xtce_dyn_free_fn free,
+                                       xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_time_from(m, name, f, ctx, free, why, why_cap, why_len) \
+        xtce_dyn_set_time_from((m), (name), (f), (ctx), (free),              \
+                               XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function that encodes a time of a custom encoding.
  *
- * @param m     The mission.
- * @param name  The algorithm's name.
- * @param f     The function.
- * @param ctx   What `f` is given first.
- * @param free  What frees `ctx`, or NULL.
- * @return      Success, or a failure's result. */
+ * @param m        The mission.
+ * @param name     The algorithm's name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_time_to(xtce_dyn_mission* m, const char* name,
                                      xtce_dyn_time_to_fn f, void* ctx,
-                                     xtce_dyn_free_fn free);
+                                     xtce_dyn_free_fn free,
+                                     xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_time_to(m, name, f, ctx, free, why, why_cap, why_len) \
+        xtce_dyn_set_time_to((m), (name), (f), (ctx), (free),              \
+                             XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function of a CustomStream's DecodingAlgorithm.
  *
- * @param m     The mission.
- * @param name  The algorithm's name.
- * @param f     The function.
- * @param ctx   What `f` is given first.
- * @param free  What frees `ctx`, or NULL.
- * @return      Success, or a failure's result. */
+ * @param m        The mission.
+ * @param name     The algorithm's name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_stream_decode(xtce_dyn_mission* m,
                                            const char* name,
                                            xtce_dyn_stream_decode_fn f,
-                                           void* ctx, xtce_dyn_free_fn free);
+                                           void* ctx, xtce_dyn_free_fn free,
+                                           xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_stream_decode(m, name, f, ctx, free, why,      \
+                                   why_cap, why_len)                \
+        xtce_dyn_set_stream_decode((m), (name), (f), (ctx), (free), \
+                                   XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function of a stream's InvertAlgorithm.
  *
- * @param m     The mission.
- * @param name  The algorithm's name.
- * @param f     The function.
- * @param ctx   What `f` is given first.
- * @param free  What frees `ctx`, or NULL.
- * @return      Success, or a failure's result. */
+ * @param m        The mission.
+ * @param name     The algorithm's name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_bit_invert(xtce_dyn_mission* m, const char* name,
                                         xtce_dyn_bit_invert_fn f, void* ctx,
-                                        xtce_dyn_free_fn free);
+                                        xtce_dyn_free_fn free,
+                                        xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_bit_invert(m, name, f, ctx, free, why, why_cap, why_len) \
+        xtce_dyn_set_bit_invert((m), (name), (f), (ctx), (free),              \
+                                XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Gives bytes a CustomStream's DecodingAlgorithm decodes: called by the
  * function given to xtce_dyn_set_stream_decode, before it returns and on

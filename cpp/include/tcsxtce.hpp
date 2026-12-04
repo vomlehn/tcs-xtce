@@ -160,6 +160,24 @@ Result<T> look(F f) {
         return std::unexpected(Error(r, std::move(s)));
 }
 
+/** Runs a C call that sets an algorithm's function and, on failure,
+ * gives the whole message, as a Result.  The call is made once only, as
+ * a setter that fails has already freed its context: the message goes
+ * into room on the stack, and one longer than that is cut short.
+ *
+ * @param f  Makes the call, given the buffer, its room, and where the
+ *           bytes the message takes go.
+ * @return   Nothing, or the error with the whole message. */
+template <class F>
+Result<void> said(F f) {
+        char why[1024];
+        std::size_t len = 0;
+        xtce_dyn_result r = f(why, sizeof why, &len);
+        if (r.status == XTCE_DYN_STATUS_OK) return {};
+        std::size_t n = len < sizeof why ? len : sizeof why - 1;
+        return std::unexpected(Error(r, std::string(why, n)));
+}
+
 /* An object the C library made, which this frees when it goes: the base
  * of the classes that own one.  Movable, not copyable. */
 template <class T, void (*Free)(T*)>
@@ -610,8 +628,10 @@ public:
         Result<void> set_criterion(const char* name, xtce_dyn_criterion_fn f,
                                    void* ctx = nullptr,
                                    xtce_dyn_free_fn free = nullptr) {
-                return check(
-                        xtce_dyn_set_criterion(get(), name, f, ctx, free));
+                return said([&](char* w, std::size_t c, std::size_t* l) {
+                        return xtce_dyn_set_criterion(get(), name, f, ctx,
+                                free, w, c, l);
+                });
         }
 
         /** Sets the function of a MathAlgorithm of several outputs.
@@ -624,7 +644,10 @@ public:
         Result<void> set_outputs(const char* name, xtce_dyn_outputs_fn f,
                                  void* ctx = nullptr,
                                  xtce_dyn_free_fn free = nullptr) {
-                return check(xtce_dyn_set_outputs(get(), name, f, ctx, free));
+                return said([&](char* w, std::size_t c, std::size_t* l) {
+                        return xtce_dyn_set_outputs(get(), name, f, ctx,
+                                free, w, c, l);
+                });
         }
 
         /** Sets the function of an alarm's algorithm.
@@ -637,7 +660,10 @@ public:
         Result<void> set_alarm(const char* name, xtce_dyn_alarm_fn f,
                                void* ctx = nullptr,
                                xtce_dyn_free_fn free = nullptr) {
-                return check(xtce_dyn_set_alarm(get(), name, f, ctx, free));
+                return said([&](char* w, std::size_t c, std::size_t* l) {
+                        return xtce_dyn_set_alarm(get(), name, f, ctx,
+                                free, w, c, l);
+                });
         }
 
         /** Sets the function of a custom checksum.
@@ -650,8 +676,10 @@ public:
         Result<void> set_checksum(const char* name, xtce_dyn_checksum_fn f,
                                   void* ctx = nullptr,
                                   xtce_dyn_free_fn free = nullptr) {
-                return check(
-                        xtce_dyn_set_checksum(get(), name, f, ctx, free));
+                return said([&](char* w, std::size_t c, std::size_t* l) {
+                        return xtce_dyn_set_checksum(get(), name, f, ctx,
+                                free, w, c, l);
+                });
         }
 
         /** Sets the function of a FromBinaryTransformAlgorithm.
@@ -665,8 +693,10 @@ public:
                                      xtce_dyn_binary_from_fn f,
                                      void* ctx = nullptr,
                                      xtce_dyn_free_fn free = nullptr) {
-                return check(
-                        xtce_dyn_set_binary_from(get(), name, f, ctx, free));
+                return said([&](char* w, std::size_t c, std::size_t* l) {
+                        return xtce_dyn_set_binary_from(get(), name, f, ctx,
+                                free, w, c, l);
+                });
         }
 
         /** Sets the function of a ToBinaryTransformAlgorithm.
@@ -679,8 +709,10 @@ public:
         Result<void> set_binary_to(const char* name, xtce_dyn_binary_to_fn f,
                                    void* ctx = nullptr,
                                    xtce_dyn_free_fn free = nullptr) {
-                return check(
-                        xtce_dyn_set_binary_to(get(), name, f, ctx, free));
+                return said([&](char* w, std::size_t c, std::size_t* l) {
+                        return xtce_dyn_set_binary_to(get(), name, f, ctx,
+                                free, w, c, l);
+                });
         }
 
         /** Sets the function that decodes a time of a custom encoding.
@@ -693,8 +725,10 @@ public:
         Result<void> set_time_from(const char* name, xtce_dyn_time_from_fn f,
                                    void* ctx = nullptr,
                                    xtce_dyn_free_fn free = nullptr) {
-                return check(
-                        xtce_dyn_set_time_from(get(), name, f, ctx, free));
+                return said([&](char* w, std::size_t c, std::size_t* l) {
+                        return xtce_dyn_set_time_from(get(), name, f, ctx,
+                                free, w, c, l);
+                });
         }
 
         /** Sets the function that encodes a time of a custom encoding.
@@ -707,7 +741,10 @@ public:
         Result<void> set_time_to(const char* name, xtce_dyn_time_to_fn f,
                                  void* ctx = nullptr,
                                  xtce_dyn_free_fn free = nullptr) {
-                return check(xtce_dyn_set_time_to(get(), name, f, ctx, free));
+                return said([&](char* w, std::size_t c, std::size_t* l) {
+                        return xtce_dyn_set_time_to(get(), name, f, ctx,
+                                free, w, c, l);
+                });
         }
 
         /** Sets the function of a CustomStream's DecodingAlgorithm, which
@@ -722,8 +759,10 @@ public:
                                        xtce_dyn_stream_decode_fn f,
                                        void* ctx = nullptr,
                                        xtce_dyn_free_fn free = nullptr) {
-                return check(xtce_dyn_set_stream_decode(get(), name, f, ctx,
-                                                        free));
+                return said([&](char* w, std::size_t c, std::size_t* l) {
+                        return xtce_dyn_set_stream_decode(get(), name, f, ctx,
+                                free, w, c, l);
+                });
         }
 
         /** Sets the function of a stream's InvertAlgorithm.
@@ -737,8 +776,10 @@ public:
                                     xtce_dyn_bit_invert_fn f,
                                     void* ctx = nullptr,
                                     xtce_dyn_free_fn free = nullptr) {
-                return check(
-                        xtce_dyn_set_bit_invert(get(), name, f, ctx, free));
+                return said([&](char* w, std::size_t c, std::size_t* l) {
+                        return xtce_dyn_set_bit_invert(get(), name, f, ctx,
+                                free, w, c, l);
+                });
         }
 
         /** Gives how many streams the mission has.

@@ -96,6 +96,12 @@ bool to_ms(double s, std::uint32_t& ms) {
  * @param m      The mission.
  * @param calls  Counts the calls of Unmask, given to it as its context. */
 void set_algorithms(tcsxtce::Mission& m, int& calls) {
+        auto none = m.set_criterion(
+                "/Demo/Nothing",
+                [](void*, const double*, std::size_t) { return true; });
+        check(!none && none.error().message().find("/Demo/Nothing") !=
+                                std::string::npos,
+              "an algorithm the mission lacks, named in its message");
         expect(m.set_criterion(
                       "/Demo/IsEven",
                       [](void*, const double* v, std::size_t) {

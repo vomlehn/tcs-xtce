@@ -2038,6 +2038,8 @@ fn context(ctx: *mut c_void, free: Option<xtce_dyn_free_fn>) -> Arc<Context> {
 /// * `m`    - The mission, used by nothing else.
 /// * `name` - The algorithm's qualified name, NUL-terminated.
 /// * `f`    - The function.
+/// * `why`  - Where the whole message goes on failure, naming the
+///            algorithm; an empty one on success.
 ///
 /// # Returns
 ///
@@ -2048,20 +2050,26 @@ fn set(
     m: &mut xtce_dyn_mission,
     name: Option<char_p::Ref<'_>>,
     f: Algorithm,
+    why: Told<'_>,
 ) -> xtce_dyn_result {
     guard(move || {
-        let Some(name) = text(name) else {
-            return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_BAD_NAME);
-        };
-        let Some(mm) = Arc::get_mut(&mut m.m) else {
-            return fail(
+        let r = (|| -> Result<(), Missed> {
+            let name = text(name).ok_or(fail(
+                XTCE_DYN_STATUS_ARGUMENT,
+                XTCE_DYN_ERROR_BAD_NAME,
+            ))?;
+            let mm = Arc::get_mut(&mut m.m).ok_or(fail(
                 XTCE_DYN_STATUS_ARGUMENT,
                 XTCE_DYN_ERROR_STREAMS_ALIVE,
-            );
-        };
-        match mm.set_algorithm(name, f) {
-            Ok(()) => OK,
-            Err(e) => looked(e),
+            ))?;
+            mm.set_algorithm(name, f).map_err(Missed::Look)
+        })();
+        match r {
+            Ok(()) => {
+                tell_bytes(why, b"");
+                OK
+            }
+            Err(e) => missed(&m.m, e, why),
         }
     })
 }
@@ -2157,12 +2165,15 @@ pub type xtce_dyn_bit_invert_fn =
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission, used by no other thread and no stream.
-/// * `name` - The algorithm's qualified name, NUL-terminated.
-/// * `f`    - The function.
-/// * `ctx`  - What `f` is given first.
-/// * `free` - What frees `ctx` once the mission no longer needs it, or
-///            NULL.
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's qualified name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -2175,22 +2186,27 @@ pub fn xtce_dyn_set_criterion(
     f: xtce_dyn_criterion_fn,
     ctx: *mut c_void,
     free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::criterion(move |x| f(c.ptr(), x.as_ptr(), x.len()));
-    set(m, name, a)
+    set(m, name, a, Told::new(why, why_len))
 }
 
 /// Sets the function of a MathAlgorithm of several outputs.
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission, used by no other thread and no stream.
-/// * `name` - The algorithm's qualified name, NUL-terminated.
-/// * `f`    - The function.
-/// * `ctx`  - What `f` is given first.
-/// * `free` - What frees `ctx` once the mission no longer needs it, or
-///            NULL.
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's qualified name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -2203,24 +2219,29 @@ pub fn xtce_dyn_set_outputs(
     f: xtce_dyn_outputs_fn,
     ctx: *mut c_void,
     free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::outputs(move |x, o| {
         f(c.ptr(), x.as_ptr(), x.len(), o.as_mut_ptr(), o.len())
     });
-    set(m, name, a)
+    set(m, name, a, Told::new(why, why_len))
 }
 
 /// Sets the function of an alarm's algorithm.
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission, used by no other thread and no stream.
-/// * `name` - The algorithm's qualified name, NUL-terminated.
-/// * `f`    - The function.
-/// * `ctx`  - What `f` is given first.
-/// * `free` - What frees `ctx` once the mission no longer needs it, or
-///            NULL.
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's qualified name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -2233,22 +2254,27 @@ pub fn xtce_dyn_set_alarm(
     f: xtce_dyn_alarm_fn,
     ctx: *mut c_void,
     free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::alarm(move |x| f(c.ptr(), x.as_ptr(), x.len()));
-    set(m, name, a)
+    set(m, name, a, Told::new(why, why_len))
 }
 
 /// Sets the function of a custom checksum.
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission, used by no other thread and no stream.
-/// * `name` - The algorithm's qualified name, NUL-terminated.
-/// * `f`    - The function.
-/// * `ctx`  - What `f` is given first.
-/// * `free` - What frees `ctx` once the mission no longer needs it, or
-///            NULL.
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's qualified name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -2261,24 +2287,29 @@ pub fn xtce_dyn_set_checksum(
     f: xtce_dyn_checksum_fn,
     ctx: *mut c_void,
     free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::checksum(move |d, s, e| {
         f(c.ptr(), d.as_ptr(), d.len(), s, e)
     });
-    set(m, name, a)
+    set(m, name, a, Told::new(why, why_len))
 }
 
 /// Sets the function of a binary data's FromBinaryTransformAlgorithm.
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission, used by no other thread and no stream.
-/// * `name` - The algorithm's name, NUL-terminated.
-/// * `f`    - The function.
-/// * `ctx`  - What `f` is given first.
-/// * `free` - What frees `ctx` once the mission no longer needs it, or
-///            NULL.
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -2291,6 +2322,8 @@ pub fn xtce_dyn_set_binary_from(
     f: xtce_dyn_binary_from_fn,
     ctx: *mut c_void,
     free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::binary_from(move |b, o| {
@@ -2299,19 +2332,22 @@ pub fn xtce_dyn_set_binary_from(
         f(c.ptr(), b.as_ptr(), b.len(), op, ol, &mut took, &mut made)
             .then_some((took, made))
     });
-    set(m, name, a)
+    set(m, name, a, Told::new(why, why_len))
 }
 
 /// Sets the function of a binary data's ToBinaryTransformAlgorithm.
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission, used by no other thread and no stream.
-/// * `name` - The algorithm's name, NUL-terminated.
-/// * `f`    - The function.
-/// * `ctx`  - What `f` is given first.
-/// * `free` - What frees `ctx` once the mission no longer needs it, or
-///            NULL.
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -2324,6 +2360,8 @@ pub fn xtce_dyn_set_binary_to(
     f: xtce_dyn_binary_to_fn,
     ctx: *mut c_void,
     free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::binary_to(move |b, o| {
@@ -2338,19 +2376,22 @@ pub fn xtce_dyn_set_binary_to(
         )
         .then_some(made)
     });
-    set(m, name, a)
+    set(m, name, a, Told::new(why, why_len))
 }
 
 /// Sets the function that decodes a time of a custom encoding.
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission, used by no other thread and no stream.
-/// * `name` - The algorithm's name, NUL-terminated.
-/// * `f`    - The function.
-/// * `ctx`  - What `f` is given first.
-/// * `free` - What frees `ctx` once the mission no longer needs it, or
-///            NULL.
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -2363,25 +2404,30 @@ pub fn xtce_dyn_set_time_from(
     f: xtce_dyn_time_from_fn,
     ctx: *mut c_void,
     free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::time_from(move |b| {
         let (mut took, mut s) = (0, 0.0);
         f(c.ptr(), b.as_ptr(), b.len(), &mut took, &mut s).then_some((took, s))
     });
-    set(m, name, a)
+    set(m, name, a, Told::new(why, why_len))
 }
 
 /// Sets the function that encodes a time of a custom encoding.
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission, used by no other thread and no stream.
-/// * `name` - The algorithm's name, NUL-terminated.
-/// * `f`    - The function.
-/// * `ctx`  - What `f` is given first.
-/// * `free` - What frees `ctx` once the mission no longer needs it, or
-///            NULL.
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -2394,13 +2440,15 @@ pub fn xtce_dyn_set_time_to(
     f: xtce_dyn_time_to_fn,
     ctx: *mut c_void,
     free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::time_to(move |s, o| {
         let mut made = 0;
         f(c.ptr(), s, o.as_mut_ptr(), o.len(), &mut made).then_some(made)
     });
-    set(m, name, a)
+    set(m, name, a, Told::new(why, why_len))
 }
 
 /// The buffers that the stream decoders the application supplies give
@@ -2470,12 +2518,15 @@ fn decode_stream(run: impl FnOnce(), out: &mut dyn FnMut(&[u8])) {
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission, used by no other thread and no stream.
-/// * `name` - The algorithm's name, NUL-terminated.
-/// * `f`    - The function.
-/// * `ctx`  - What `f` is given first.
-/// * `free` - What frees `ctx` once the mission no longer needs it, or
-///            NULL.
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -2488,24 +2539,29 @@ pub fn xtce_dyn_set_stream_decode(
     f: xtce_dyn_stream_decode_fn,
     ctx: *mut c_void,
     free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::stream_decode(move |b, out| {
         decode_stream(|| f(c.ptr(), b.as_ptr(), b.len()), out)
     });
-    set(m, name, a)
+    set(m, name, a, Told::new(why, why_len))
 }
 
 /// Sets the function of a stream's InvertAlgorithm.
 ///
 /// # Arguments
 ///
-/// * `m`    - The mission, used by no other thread and no stream.
-/// * `name` - The algorithm's name, NUL-terminated.
-/// * `f`    - The function.
-/// * `ctx`  - What `f` is given first.
-/// * `free` - What frees `ctx` once the mission no longer needs it, or
-///            NULL.
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
@@ -2518,10 +2574,12 @@ pub fn xtce_dyn_set_bit_invert(
     f: xtce_dyn_bit_invert_fn,
     ctx: *mut c_void,
     free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::bit_invert(move |b| f(c.ptr(), b));
-    set(m, name, a)
+    set(m, name, a, Told::new(why, why_len))
 }
 
 // --- stores and scratches ----------------------------------------------

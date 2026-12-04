@@ -216,6 +216,10 @@ fn py_slot(h: xd::SlotId) -> Slot {
 /// The message for a handle that isn't the mission's.
 const FOREIGN: &str = "a handle of another mission";
 
+/// The message for storage `value_space` made for another type, or for
+/// another mission's.
+const WRONG_SPACE: &str = "storage made for another type or mission";
+
 /// A mission, read and resolved, and what it is asked.
 #[pyclass(module = "tcsxtce_parse.dynxtce")]
 pub struct Mission {
@@ -1213,6 +1217,11 @@ impl Mission {
                     return Ok(());
                 }
                 Err(xd::SetError::Short { need }) => out.resize(need, 0),
+                // The type is the mission's, so it is the storage that
+                // isn't.
+                Err(xd::SetError::Foreign) => {
+                    return Err(PyValueError::new_err(WRONG_SPACE))
+                }
                 Err(e) => return Err(set_error(e)),
             }
         })?;
@@ -1260,9 +1269,14 @@ impl Mission {
                     }
                 }
             };
+            // The type is the mission's, so a foreign failure is the
+            // storage's.
             self.m
                 .decode_each(&ty, data, space, &mut each)
-                .map_err(|e| run_error(&self.m, e))
+                .map_err(|e| match e {
+                    xd::RunError::Foreign => PyValueError::new_err(WRONG_SPACE),
+                    e => run_error(&self.m, e),
+                })
         })?;
         if let Some(e) = failed {
             return Err(e);
