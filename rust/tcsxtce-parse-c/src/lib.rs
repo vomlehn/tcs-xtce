@@ -6,7 +6,7 @@
 //! - [`tree`] reads a document into a tree of C structs, one for each
 //!   XTCE element type, or by typed callbacks, one for each element type,
 //!   called with each element's struct as it is made; and writes a tree
-//!   back as XML. The structs and the callback table are [`generated`]
+//!   back as XML. The structs and the callback table are `generated`
 //!   from the XTCE schema by tcs-xtce-binding.
 //! - [`dynxtce`] is the run-time codec, which reads a mission's documents
 //!   while a program runs and packs and unpacks their packets.
@@ -44,6 +44,10 @@ pub mod convert;
 pub mod digest;
 pub mod dynxtce;
 pub mod error;
+// The XML binding, generated from the XTCE schema: left out of the
+// program documentation, as all generated code is; the schema is its
+// reference.
+#[doc(hidden)]
 pub mod generated;
 pub mod text;
 pub mod tree;

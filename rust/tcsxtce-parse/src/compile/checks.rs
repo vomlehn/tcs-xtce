@@ -1,5 +1,5 @@
 //! A packet's ErrorDetectCorrect checks, and the checks of what a packet
-//! may hold, as the Python compiler's `check`, `node_checks`,
+//! may hold, as the Python parser's `check`, `node_checks`,
 //! `check_rest`, `check_length` and their kin make them.
 
 use crate::generated as x;

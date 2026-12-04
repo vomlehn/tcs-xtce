@@ -8,7 +8,7 @@
 //! [`crate::packet`]; this module holds what the C interface does that
 //! [`crate::packet`] doesn't, or does differently, such as writing into a
 //! fixed buffer that can run out of room
-//! ([`PacketError::NoSpace`](crate::packet::PacketError::NoSpace)).
+//! ([`PacketError::NoSpace`]).
 //! Reading uses [`crate::packet::BitReader`] itself, resumed from the C
 //! reader's state for each call.
 

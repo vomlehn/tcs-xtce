@@ -1668,7 +1668,7 @@ impl<'m> PythonEmitter<'m> {
             );
             self.line(&format!("{name} = ("), 0);
             let starts: Vec<String> =
-                dfa.starts.iter().map(i64::to_string).collect();
+                dfa.starts.iter().map(u16::to_string).collect();
             self.wrapped(&starts, 1);
             let trans: Vec<String> = dfa
                 .trans

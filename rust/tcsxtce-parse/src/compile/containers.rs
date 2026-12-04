@@ -1,6 +1,6 @@
 //! Telemetry containers: their entries compiled into items, the
 //! containers they include and repeat, transforms, and the nodes of the
-//! inheritance tree, as the Python compiler's `tm_items` and `tm_node` and
+//! inheritance tree, as the Python parser's `tm_items` and `tm_node` and
 //! what they call make them.
 
 use std::collections::{HashMap, HashSet};

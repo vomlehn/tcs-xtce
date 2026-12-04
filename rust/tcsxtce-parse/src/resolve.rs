@@ -1,7 +1,7 @@
 //! The resolutions of what XTCE leaves open, which `--resolve-open`
 //! chooses: for each issue, a tag, and the ways tcs-xtce can take it, the
 //! first the default. See "Where XTCE is undefined, ambiguous or
-//! contradictory" in docs/tcs-xtce.rst. The Python compiler's
+//! contradictory" in docs/tcs-xtce.rst. The Python parser's
 //! `resolve.py` has the same issues.
 
 use crate::model::Error;

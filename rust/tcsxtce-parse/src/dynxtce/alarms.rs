@@ -8,8 +8,8 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use crate::model::{
-    Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band, CustomAlarm, Dfa,
-    Encoding, Local, Node, Num, Term, VType,
+    Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band, CustomAlarm, Encoding,
+    Local, Node, Num, Term, VType,
 };
 use crate::packet::{self as pk, AlarmLevel};
 use num_bigint::Sign;
@@ -324,29 +324,6 @@ fn band(b: &Band, x: &Val, vt: &VType, lv: &mut u8) {
     }
 }
 
-/// Runs a pattern's automaton over a string.
-///
-/// # Arguments
-///
-/// * `d` - The automaton; it starts in state 0.
-/// * `s` - The string's bytes.
-///
-/// # Returns
-///
-/// Whether it accepts all of them.
-fn dfa_match(d: &Dfa, s: &[u8]) -> bool {
-    let mut q = 0usize;
-    for &b in s {
-        let row = &d.trans[d.starts[q] as usize..d.starts[q + 1] as usize];
-        let b = b as i64;
-        match row.iter().find(|&&(lo, hi, _)| lo <= b && b <= hi) {
-            Some(&(_, _, next)) => q = next as usize,
-            None => return false,
-        }
-    }
-    d.accept[q]
-}
-
 /// The state of a parameter an alarm monitor keeps, while one of its
 /// samples is evaluated.
 struct Live<'s> {
@@ -413,7 +390,14 @@ fn alarm_def(
             let level = ad
                 .patterns
                 .iter()
-                .find(|(d, _)| dfa_match(d, s.as_bytes()))
+                .find(|(d, _)| {
+                    pk::dfa_accepts(
+                        &d.starts,
+                        &d.trans,
+                        &d.accept,
+                        s.as_bytes(),
+                    )
+                })
                 .map_or(ad.default, |p| p.1);
             *lv = (*lv).max(level as u8);
         }

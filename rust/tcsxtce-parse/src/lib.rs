@@ -48,6 +48,10 @@ pub mod digest;
 pub mod document;
 pub mod dump;
 pub mod dynxtce;
+// The XML binding, generated from the XTCE schema: left out of the
+// program documentation, as all generated code is; the schema is its
+// reference.
+#[doc(hidden)]
 pub mod generated;
 pub mod model;
 pub mod names;
@@ -63,6 +67,7 @@ pub use tcsxtce::{buffer, fixed, packet, value};
 
 pub use buffer::{Buffer, DEFAULT_CAPACITY};
 pub use document::{from_xml, to_xml, Document};
+#[doc(no_inline)]
 pub use generated::*;
 pub use packet::{Codec, Packet, PacketError};
 pub use stages::{

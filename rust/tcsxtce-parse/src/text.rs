@@ -1,4 +1,4 @@
-//! Strings in the character sets XTCE names, as the compiler checks the
+//! Strings in the character sets XTCE names, as the parser checks the
 //! fixed strings a document gives.
 
 use crate::model::{Encoding, StringEnc, VType};

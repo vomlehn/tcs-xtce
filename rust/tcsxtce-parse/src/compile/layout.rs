@@ -1,4 +1,4 @@
-//! Where items are and how many bits they take, as the Python compiler's
+//! Where items are and how many bits they take, as the Python parser's
 //! `fixed_bits`, `static_end`, `max_bits` and their kin measure them.
 
 use std::collections::HashMap;

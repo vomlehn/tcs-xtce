@@ -20,7 +20,7 @@ use tcsxtce_parse::Document;
 /// The namespace of XTCE 1.3.
 pub const NS: &str = "http://www.omg.org/spec/XTCE/20250214";
 
-/// How to compile: the options the command line gives the compiler.
+/// How to compile: the options the command line gives the parser.
 #[derive(Debug, Clone, Default)]
 pub struct Options {
     /// Whether to leave out what can't be compiled instead of failing.
@@ -143,7 +143,7 @@ pub fn command(name: &str, args: &str, entries: &str) -> String {
 ///
 /// # Errors
 ///
-/// What the compiler says is wrong. A document that can't be read panics,
+/// What the parser says is wrong. A document that can't be read panics,
 /// as it is the test that is wrong.
 pub fn try_compile_with(
     texts: &[&str],
@@ -167,11 +167,11 @@ pub fn try_compile_with(
 ///
 /// # Returns
 ///
-/// The mission, or what the compiler says is wrong.
+/// The mission, or what the parser says is wrong.
 ///
 /// # Errors
 ///
-/// What the compiler says is wrong.
+/// What the parser says is wrong.
 pub fn try_compile(text: &str) -> Result<Mission, Error> {
     try_compile_with(&[text], &Options::default())
 }
@@ -188,7 +188,7 @@ pub fn try_compile(text: &str) -> Result<Mission, Error> {
 ///
 /// # Panics
 ///
-/// If the compiler refuses it.
+/// If the parser refuses it.
 pub fn compile(text: &str) -> Mission {
     try_compile(text).unwrap_or_else(|e| panic!("{}: {e}", e.class()))
 }
@@ -206,7 +206,7 @@ pub fn compile(text: &str) -> Mission {
 ///
 /// # Panics
 ///
-/// If the compiler refuses them.
+/// If the parser refuses them.
 pub fn compile_with(texts: &[&str], opts: &Options) -> Mission {
     try_compile_with(texts, opts)
         .unwrap_or_else(|e| panic!("{}: {e}", e.class()))
@@ -288,7 +288,7 @@ pub fn assert_loop(text: &str, message: &str) {
 ///
 /// # Panics
 ///
-/// If the compiler refuses it all the same.
+/// If the parser refuses it all the same.
 pub fn compile_skipping(text: &str) -> Mission {
     compile_with(&[text], &Options::skipping())
 }
@@ -306,7 +306,7 @@ pub fn compile_skipping(text: &str) -> Mission {
 ///
 /// # Panics
 ///
-/// If the compiler refuses them.
+/// If the parser refuses them.
 pub fn compile_all(texts: &[&str]) -> Mission {
     compile_with(texts, &Options::default())
 }

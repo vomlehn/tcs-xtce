@@ -740,7 +740,7 @@ impl<'b> Plan<'b> {
 ///
 /// # Errors
 ///
-/// Fails as the plan does (see [`Plan::new`]).
+/// Fails as the plan does (see `Plan::new`).
 pub fn emit_rust(b: &Binding) -> Result<String, Error> {
     let p = Plan::new(b)?;
     let mut o = Lines::default();
@@ -1282,7 +1282,7 @@ fn c_constant(o: &mut Lines, name: &str, value: usize) {
 ///
 /// # Errors
 ///
-/// Fails as the plan does (see [`Plan::new`]).
+/// Fails as the plan does (see `Plan::new`).
 pub fn emit_header(b: &Binding) -> Result<Vec<String>, Error> {
     let p = Plan::new(b)?;
     let mut o = Lines::default();

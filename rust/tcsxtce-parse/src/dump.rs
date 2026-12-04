@@ -70,7 +70,7 @@ pub struct Shared<T> {
     kind: PhantomData<fn() -> T>,
 }
 
-/// A value record that the compiler changes after placing it, so that
+/// A value record that the parser changes after placing it, so that
 /// what holds it sees the change: written as a value, in full, wherever
 /// it is reached. It is an index, as a [`Shared`] is.
 pub struct Mut<T> {
@@ -359,6 +359,24 @@ impl ToTree for i64 {
     }
 }
 
+impl ToTree for u16 {
+    fn tree(&self, _: &mut Cx<'_>) -> Tree {
+        Tree::Int(self.to_string())
+    }
+}
+
+// Not a ToTree for u8, which would take Vec<u8> from its own impl, as
+// bytes: an automaton's transitions are the one place bytes are numbers.
+impl ToTree for (u8, u8, u16) {
+    fn tree(&self, _: &mut Cx<'_>) -> Tree {
+        Tree::List(vec![
+            Tree::Int(self.0.to_string()),
+            Tree::Int(self.1.to_string()),
+            Tree::Int(self.2.to_string()),
+        ])
+    }
+}
+
 impl ToTree for BigInt {
     fn tree(&self, _: &mut Cx<'_>) -> Tree {
         Tree::Int(self.to_string())
@@ -512,7 +530,7 @@ macro_rules! value_record {
 }
 
 /// Implements [`ToTree`] for a shared record, as
-/// [`value_record`](crate::value_record) does for a value one.
+/// [`value_record`] does for a value one.
 #[macro_export]
 macro_rules! shared_record {
     ($t:ty, $class:literal, [$($f:ident $(as $n:literal)?),* $(,)?]) => {

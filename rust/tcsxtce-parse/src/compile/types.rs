@@ -1,5 +1,5 @@
 //! Parameter and argument types: their encodings, calibrators, sizes,
-//! arrays and aggregates, as the Python compiler's `vtype` and what it
+//! arrays and aggregates, as the Python parser's `vtype` and what it
 //! calls make them.
 
 use std::sync::Arc;
