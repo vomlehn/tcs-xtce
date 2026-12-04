@@ -573,7 +573,7 @@ it:
   ``rust/tcsxtce-parse-c`` with safer_ffi, so that the interface holds
   no unsafe code: functions with C linkage over opaque handles --
   ``xtce_dyn_mission``, ``xtce_dyn_store``, ``xtce_dyn_scratch``,
-  ``xtce_dyn_monitor``, ``xtce_dyn_deframer`` and ``xtce_dyn_values`` --
+  ``xtce_dyn_monitor``, ``xtce_dyn_deframer`` and ``xtce_dyn_value_space`` --
   each with a function to free it, return codes (the
   ``XTCE_DYN_STATUS_`` constants) and ``xtce_dyn_last_error``, which
   copies the calling thread's message into a buffer the caller gives.
@@ -586,7 +586,7 @@ it:
   the ``xtce_dyn_*_datum`` functions or given by the codec. A lone value
   of a type is encoded and decoded as an array of datums with
   ``xtce_dyn_encode`` and ``xtce_dyn_decode``, through an
-  ``xtce_dyn_values``, without allocating; an integer wider than 64 bits
+  ``xtce_dyn_value_space``, without allocating; an integer wider than 64 bits
   is given as at most 16 bytes there. Once a mission's stores,
   scratches, monitors, streams and values are made, nothing else
   allocates but, as in Rust, the describing of some failures:

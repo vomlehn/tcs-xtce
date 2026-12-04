@@ -2084,7 +2084,10 @@ impl Mission {
 
     /// Encodes a value of a type as [`Mission::encode`] does, taking its
     /// scalars one at a time from a function, for an interface that holds
-    /// them another way, as C does.
+    /// them another way, as C does. Once `count` matches the type's,
+    /// `value` is asked for each scalar exactly once, in order, from place
+    /// 0, until it gives an error or the last is given; a caller may rely
+    /// on that.
     ///
     /// # Arguments
     ///
