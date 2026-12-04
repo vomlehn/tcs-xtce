@@ -2,8 +2,13 @@
 tcs-xtce in Rust: Design
 =========================
 
-Status: in progress. The steps marked done are implemented; the rest
-is as proposed and reviewed.
+Status: done, as of 3 December 2026, but for two things step 7 asks:
+``tcsxtce`` and ``tcsxtce-c`` don't yet build with ``#![no_std]``, and
+the examples aren't yet built with cross-language link-time
+optimization (see `C and C++`_). The rest of this document is the
+design as reviewed, kept as the record of it; notes headed "as built"
+or "done otherwise" say where what was built differs, and the crates
+it names are those of `The crates`_ as built.
 
 .. contents:: Contents
    :depth: 2
@@ -154,9 +159,9 @@ the two compared. A Python piece is removed only at the end.
    the Python compiler's for every mission the tests compile, in every
    language and with ``--dynamic-allocations`` both ways, before the
    Python compiler was removed (step 9).
-3. **The run-time codec,** on the model, tested against the generated
+3. **The run-time codec** (done), on the model, tested against the generated
    codecs; see its design.
-4. **The binding generator.** Port ``binding/`` -- reading the XSD,
+4. **The binding generator** (done). Port ``binding/`` -- reading the XSD,
    binding its types, emitting Rust, C++ and Python, the samples and
    the documentation -- to a Rust program. Its output must be
    byte-identical to today's, for the XSD versions the project builds;
@@ -174,7 +179,7 @@ the two compared. A Python piece is removed only at the end.
    encodings. Two things differ: a buffer's ``view()`` is of a copy,
    since PyO3's stable ABI from Python 3.10 has no buffer protocol, and
    integer fields are of at most 8192 bits.
-6. **The Python XML binding.** The extension module
+6. **The Python XML binding** (done). The extension module
    ``tcs_xtce._native``, from the crate ``tcs-xtce-python``, reads and
    writes XML through the Rust binding, and generated conversions turn
    what it reads into today's Python classes and back (see `The Python
@@ -183,14 +188,14 @@ the two compared. A Python piece is removed only at the end.
    the same bytes. Then, ahead of step 9, the Python reader and writer
    were removed, so that Python's errors are Rust's: Python now reads
    and writes XTCE only through the Rust.
-7. **The C runtime.** ``tcsxtce`` builds without the standard library,
-   and ``tcsxtce-c`` gives ``libtcsxtce.a`` the functions the C headers
-   declare. Every C and C++ test, every example and every
-   cross-language check with generated C and C++ must pass unchanged,
-   built against the library.
-8. **The C/C++ XML binding.** ``tcs-xtce-c`` gives the functions of
-   ``tcs-xtce.h``, and the C++ classes are rebuilt on them. The
-   round-trip tests and ``c_api_test`` must pass unchanged.
+7. **The C runtime** (done, but for ``no_std``). ``tcsxtce`` builds
+   without the standard library, and ``tcsxtce-c`` gives
+   ``libtcsxtce.a`` the functions the C headers declare. Every C and C++
+   test, every example and every cross-language check with generated C
+   and C++ must pass unchanged, built against the library.
+8. **The C/C++ XML binding** (done otherwise). ``tcs-xtce-c`` gives the
+   functions of ``tcs-xtce.h``, and the C++ classes are rebuilt on them.
+   The round-trip tests and ``c_api_test`` must pass unchanged.
 
    Done otherwise: the C++ binding was replaced rather than rebuilt.
    ``rust/tcsxtce-parse-c`` builds ``libtcsxtce-parse``, which reads XTCE
@@ -198,7 +203,7 @@ the two compared. A Python piece is removed only at the end.
    gives C the digest and the run-time codec; ``tcsxtce.h`` declares it
    beside ``libtcsxtce``. The round-trip tests and ``c_api_test`` were
    ported to it (see `The C/C++ XML binding`_).
-9. **Retire the old code.** Remove the Python compiler, emitters,
+9. **Retire the old code** (done). Remove the Python compiler, emitters,
    binding generator, runtime and binding, the C definitions in the
    runtime's headers, the C++ in ``cpp/src/``, and the comparisons that
    tested the Rust against them. The tests that remain test the Rust
@@ -422,15 +427,18 @@ The C packet runtime
   safer_ffi gives.
 - **Flight software links the library.** A C mission now links
   ``libtcsxtce.a``, built by Rust for its target, as well as including
-  the headers. ``tcsxtce`` and ``tcsxtce-c`` build with ``#![no_std]``
-  and without ``alloc``, so the library needs no operating system and
-  allocates nothing; reading files, which tools use, moves behind a
-  ``std`` feature, off by default for the C library.
+  the headers. ``tcsxtce`` and ``tcsxtce-c`` are to build with
+  ``#![no_std]`` and without ``alloc``, so that the library needs no
+  operating system and allocates nothing; reading files, which tools
+  use, moves behind a ``std`` feature, off by default for the C library.
+  Not done yet: both still build with the standard library, though the
+  C library allocates nothing after setup.
 - **Inlining.** The runtime's small helpers are no longer inlined into
   generated code by the C compiler alone. With clang, cross-language
   link-time optimization (``-flto`` with Rust's
-  ``-Clinker-plugin-lto``) inlines them again; ``make`` builds the
-  examples both ways, and the size report compares them.
+  ``-Clinker-plugin-lto``) inlines them again; ``make`` is to build the
+  examples both ways, and the size report to compare them. Not done
+  yet.
 
 The C/C++ XML binding
 ---------------------

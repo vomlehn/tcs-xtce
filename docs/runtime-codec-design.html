@@ -364,15 +364,15 @@ ul.auto-toc {
 <div class="document" id="tcs-xtce-run-time-codec-design">
 <h1 class="title">tcs-xtce Run-time Codec Design</h1>
 
-<p>Status: being implemented. The module <tt class="docutils literal"><span class="pre">tcsxtce_parse::dynxtce</span></tt> reads and
-resolves a mission and looks its names up, as <a class="reference internal" href="#looking-names-up">Looking names up</a>
-describes. Its interpreter (<tt class="docutils literal">interp</tt>) decodes, classifies, encodes
-and describes packets by running their items through the tcsxtce
-helpers, as <a class="reference internal" href="#interpreting">Interpreting</a> describes; on the demo mission's vectors it
-agrees with the generated codecs on every packet. <tt class="docutils literal"><span class="pre">Mission::pack</span></tt> and
-<tt class="docutils literal">unpack</tt>,
-<tt class="docutils literal">Store</tt>, <tt class="docutils literal">Scratch</tt> and <tt class="docutils literal">Datum</tt> give programs the interface of
-<a class="reference internal" href="#the-interface">The interface</a>, so far with these differences:</p>
+<p>Status: built, and used by expectb. The module
+<tt class="docutils literal"><span class="pre">tcsxtce_parse::dynxtce</span></tt> reads and resolves a mission and looks its
+names up, as <a class="reference internal" href="#looking-names-up">Looking names up</a> describes. Its interpreter (<tt class="docutils literal">interp</tt>)
+decodes, classifies, encodes and describes packets by running their
+items through the tcsxtce helpers, as <a class="reference internal" href="#interpreting">Interpreting</a> describes; on the
+demo mission's vectors it agrees with the generated codecs on every
+packet. <tt class="docutils literal"><span class="pre">Mission::pack</span></tt> and <tt class="docutils literal">unpack</tt>, <tt class="docutils literal">Store</tt>, <tt class="docutils literal">Scratch</tt> and
+<tt class="docutils literal">Datum</tt> give programs the interface of <a class="reference internal" href="#the-interface">The interface</a>, so far with
+these differences:</p>
 <ul class="simple">
 <li>A mission that uses what the codec doesn't run yet is read all the
 same; <tt class="docutils literal">pack</tt> and <tt class="docutils literal">unpack</tt> refuse such a packet, naming what it
@@ -519,8 +519,9 @@ C and C++ reach it through <tt class="docutils literal"><span class="pre">libtcs
 uses generated codecs, and still doesn't parse XML while it runs.</p>
 <p>It is built from three parts:</p>
 <ul class="simple">
-<li>the <strong>model</strong>, <tt class="docutils literal"><span class="pre">tcs-xtce-model</span></tt>, the parser's analysis in Rust,
-which the Rust parser uses too;</li>
+<li>the <strong>model</strong>, <tt class="docutils literal"><span class="pre">tcsxtce_parse::model</span></tt>, the parser's analysis in
+Rust, which the parser uses too (designed as the crate
+<tt class="docutils literal"><span class="pre">tcs-xtce-model</span></tt>);</li>
 <li>the <strong>XML binding</strong>, whose <tt class="docutils literal"><span class="pre">Document::read_from</span></tt> reads each
 document into a <tt class="docutils literal">SpaceSystemType</tt> tree;</li>
 <li>the <strong>tcsxtce runtime</strong>, whose <tt class="docutils literal">BitReader</tt>, <tt class="docutils literal">BitWriter</tt> and
@@ -533,7 +534,7 @@ the storage and interfaces around it.</p>
 </div>
 <div class="section" id="resolving">
 <h1><a class="toc-backref" href="#toc-entry-4">Resolving</a></h1>
-<p>Resolving is the model's: <tt class="docutils literal"><span class="pre">tcs-xtce-model</span></tt> turns the binding's tree
+<p>Resolving is the model's: <tt class="docutils literal"><span class="pre">tcsxtce_parse::compile</span></tt> turns the binding's tree
 into the resolved model, in which &quot;references point at objects,
 defaults are filled in and sizes are in bits&quot;, as the Python compiler's
 <tt class="docutils literal">compile.py</tt> and <tt class="docutils literal">model.py</tt> did, stage for stage:</p>
@@ -811,8 +812,8 @@ read, so it needs no lock at all, and the two crates have no <tt class="docutils
 code (<tt class="docutils literal"><span class="pre">#![forbid(unsafe_code)]</span></tt>):</p>
 <ul class="simple">
 <li><strong>Records by index.</strong> Each shared record of the model lives in a
-table of <tt class="docutils literal"><span class="pre">tcs_xtce_model::model::Records</span></tt>, one table to each kind,
-and a handle to it (<tt class="docutils literal"><span class="pre">tcs_xtce_model::dump::Shared</span></tt> or <tt class="docutils literal">Mut</tt>) is
+table of <tt class="docutils literal"><span class="pre">tcsxtce_parse::model::Records</span></tt>, one table to each kind,
+and a handle to it (<tt class="docutils literal"><span class="pre">tcsxtce_parse::dump::Shared</span></tt> or <tt class="docutils literal">Mut</tt>) is
 its place in its table, a <tt class="docutils literal">u32</tt>. <tt class="docutils literal"><span class="pre">handle.get(&amp;recs)</span></tt> reads a
 record and <tt class="docutils literal"><span class="pre">handle.get_mut(&amp;mut</span> recs)</tt> changes one.</li>
 <li><strong>While the mission is read</strong> the parser owns the tables and
@@ -1078,8 +1079,9 @@ built on.</dd>
 <ul class="simple">
 <li>The run-time codec is written only in Rust, with interfaces to C and
 C++ over one C API, and to Python through PyO3.</li>
-<li>It is built on <tt class="docutils literal"><span class="pre">tcs-xtce-model</span></tt>, the parser's analysis moved to
-Rust and shared with the Rust parser, not on a port of its own.</li>
+<li>It is built on <tt class="docutils literal"><span class="pre">tcs-xtce-model</span></tt> (now <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt>'s model),
+the parser's analysis moved to Rust and shared with the Rust parser,
+not on a port of its own.</li>
 <li>Aggregates and arrays of a fixed size are in the first phase.</li>
 <li>The XML tree and the resolved mission can both be freed. Nothing is
 leaked; field names are mapped in the interpreter's errors, and
