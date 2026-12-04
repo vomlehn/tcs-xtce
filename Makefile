@@ -16,6 +16,11 @@
 #   make line-width      check that no line of code is wider than 80 columns
 #   make html            remake the HTML pages of docs/ and the examples
 #   make html-check      fail where a committed page is behind its source
+#   make embedded-docs   make the program documentation, as HTML, from
+#                        the comments in the code: every Rust crate's, the
+#                        C and C++ headers' and the Python packages', in
+#                        docs/api, which the design documents link; only
+#                        this target makes it
 #   make operational-names  fail where operational code is built from
 #                        code with a non-operational name, or a directory
 #                        is in no category of categories.toml
@@ -621,6 +626,42 @@ html: index.html README-pypi.html CONTRIBUTING.html
 	$(MAKE) -C ccsds/python html
 	$(MAKE) -C rust/tcsxtce-parse html
 
+# The program documentation, as HTML, made from the comments in the code
+# into DOC_DIR, which the design documents' Embedded Documentation
+# sections link: rustdoc's of every Rust crate, in DOC_DIR/rust/doc, one
+# tree so that one search finds them all, but for the two Python bridges,
+# whose libraries are both named _native, each in a tree of its own;
+# Doxygen's of the C and C++ headers, in DOC_DIR/c/html; and pydoc's of
+# the Python packages, in DOC_DIR/python. Only public items are
+# documented, and no generated code. Made, never committed: the pages
+# change with every change to the code.
+DOC_DIR   := $(CURDIR)/docs/api
+RUSTDOC   := $(CARGO) doc --no-deps --lib
+
+.PHONY: embedded-docs
+embedded-docs: embedded-docs-rust embedded-docs-c embedded-docs-python
+
+.PHONY: embedded-docs-rust
+embedded-docs-rust:
+	cd rust && $(RUSTDOC) --workspace --target-dir $(DOC_DIR)/rust
+	cd editor && $(RUSTDOC) --target-dir $(DOC_DIR)/rust
+	$(MAKE) -C ccsds embedded-docs DOC_DIR=$(DOC_DIR)
+	cd rust/tcsxtce-python && \
+		$(RUSTDOC) --target-dir $(DOC_DIR)/rust-tcsxtce-python
+	cd rust/tcsxtce-parse-python && \
+		$(RUSTDOC) --target-dir $(DOC_DIR)/rust-tcsxtce-parse-python
+
+.PHONY: embedded-docs-c
+embedded-docs-c:
+	$(MAKE) -C cpp embedded-docs DOC_DIR=$(DOC_DIR)
+
+# The pages of tcsxtce and tcsxtce_parse document their extension modules
+# too, so python builds them first.
+.PHONY: embedded-docs-python
+embedded-docs-python: python
+	$(MAKE) -C python embedded-docs DOC_DIR=$(DOC_DIR)
+	$(MAKE) -C ccsds/python embedded-docs DOC_DIR=$(DOC_DIR)
+
 # The top page, made from README.md: what the project's site gives at its
 # top, which GitHub Pages serves from this directory.
 index.html: README.md
@@ -1059,6 +1100,7 @@ clean:
 	$(MAKE) -C references clean
 	find python -name __pycache__ -type d -prune -exec rm -rf {} +
 	rm -rf dist build python/tcsxtce_parse.egg-info
+	rm -rf $(DOC_DIR)
 
 .PHONY: distclean
 distclean: clean

@@ -34,12 +34,13 @@ use std::sync::Arc;
 use safer_ffi::prelude::*;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{
-    AlarmLevel, Algorithm, Datum, Measured, Mission, Monitor, NodeId,
-    OwnedDeframer, Resolutions, RunError, Scratch, SetError, SlotId, Slots,
-    SpaceSystemId, Store, Type, ValueSpace, WideInt,
+    from_le_bytes, AlarmLevel, Algorithm, Datum, Measured, Mission, Monitor,
+    NodeId, OwnedDeframer, Resolutions, RunError, Scratch, SetError, SlotId,
+    Slots, SpaceSystemId, Store, Type, ValueSpace, WideInt,
 };
 
 use crate::text::put;
+use tcsxtce_parse::model::VType;
 
 /// It succeeded.
 pub const XTCE_DYN_STATUS_OK: c_int = 0;
@@ -65,7 +66,7 @@ pub type xtce_dyn_kind = i32;
 /// An integer that an `int64_t` holds, in `i`.
 pub const XTCE_DYN_KIND_INT: xtce_dyn_kind = 0;
 /// A wider integer, in `bytes`: two's complement, least significant byte
-/// first.
+/// first, of any width its type holds.
 pub const XTCE_DYN_KIND_BIG: xtce_dyn_kind = 1;
 /// A float, in `f`.
 pub const XTCE_DYN_KIND_FLOAT: xtce_dyn_kind = 2;
@@ -220,12 +221,17 @@ pub struct xtce_dyn_deframer {
 /// Storage for encoding and decoding lone values of one type.
 #[derive_ReprC]
 #[repr(opaque)]
-pub struct xtce_dyn_values {
+pub struct xtce_dyn_value_space {
     /// The storage.
     s: ValueSpace,
     /// The bytes of each integer wider than an `int64_t` that decoding
-    /// gives, 16 for each scalar.
-    wide: Vec<u8>,
+    /// gives: each scalar's room, from `at`.
+    wide: Box<[u8]>,
+    /// Where each scalar's room in `wide` starts, and, last, its end.
+    at: Box<[usize]>,
+    /// Room for each integer of more than 16 bytes that encoding is
+    /// given, one for each scalar that is a wide integer.
+    big: Box<[WideInt]>,
 }
 
 /// The room for the message of a thread's last failure.
@@ -1947,18 +1953,31 @@ fn wide_room(m: &Mission) -> usize {
     for s in (0..).map_while(|i| m.slot_from_raw(id, i)) {
         let t = m.slot_type(s);
         let raw = tcsxtce_parse::dynxtce::interp::raw_type(t.model());
-        for v in [t.model(), &raw] {
-            if v.kind != "int" || !v.wide() {
-                continue;
-            }
-            room = room.max(if v.signed() && v.width() <= 128 {
-                16
-            } else {
-                std::mem::size_of::<WideInt>().max(16)
-            });
-        }
+        room = room.max(int_room(t.model())).max(int_room(&raw));
     }
     room
+}
+
+/// Gives the room for the bytes of a value of a type, as a C datum of
+/// `XTCE_DYN_KIND_BIG` gives them.
+///
+/// # Arguments
+///
+/// * `v` - The type.
+///
+/// # Returns
+///
+/// None for a type that isn't an integer of more than 64 bits; 16, an
+/// `i128`'s, when an `i128` holds every value of it, which it does of a
+/// signed one of up to 128 bits; else the bytes of a [`WideInt`].
+fn int_room(v: &VType) -> usize {
+    if v.kind != "int" || !v.wide() {
+        0
+    } else if v.signed() && v.width() <= 128 {
+        16
+    } else {
+        std::mem::size_of::<WideInt>().max(16)
+    }
 }
 
 /// Makes a store of a mission's values, with no value set, and with all
@@ -3075,22 +3094,37 @@ pub fn xtce_dyn_max_encoded_bytes(
 ///
 /// # Returns
 ///
-/// The storage, to free with `xtce_dyn_values_free`, or NULL with
+/// The storage, to free with `xtce_dyn_value_space_free`, or NULL with
 /// `XTCE_DYN_STATUS_ARGUMENT` for a handle that isn't the mission's.
 #[ffi_export]
-pub fn xtce_dyn_values_new(
+pub fn xtce_dyn_value_space_new(
     m: &xtce_dyn_mission,
     h: xtce_dyn_type,
-) -> Option<repr_c::Box<xtce_dyn_values>> {
+) -> Option<repr_c::Box<xtce_dyn_value_space>> {
     let Some(t) = ty(&m.m, h) else {
         fail(XTCE_DYN_STATUS_ARGUMENT, FOREIGN);
         return None;
     };
-    let n = m.m.value_count(&t).unwrap_or(0);
+    // Each scalar's room, at its place.
+    let rooms: Vec<usize> =
+        m.m.value_types(&t)
+            .unwrap_or_default()
+            .iter()
+            .map(|(_, s)| int_room(s.model()))
+            .collect();
+    let at: Box<[usize]> = std::iter::once(0)
+        .chain(rooms.iter().scan(0, |end, r| {
+            *end += r;
+            Some(*end)
+        }))
+        .collect();
+    let wides = rooms.iter().filter(|r| **r > 0).count();
     Some(
-        Box::new(xtce_dyn_values {
+        Box::new(xtce_dyn_value_space {
             s: m.m.value_space(&t),
-            wide: vec![0; 16 * n],
+            wide: vec![0; at[at.len() - 1]].into_boxed_slice(),
+            at,
+            big: vec![WideInt::default(); wides].into_boxed_slice(),
         })
         .into(),
     )
@@ -3102,7 +3136,7 @@ pub fn xtce_dyn_values_new(
 ///
 /// * `s` - The storage, or NULL.
 #[ffi_export]
-pub fn xtce_dyn_values_free(s: Option<repr_c::Box<xtce_dyn_values>>) {
+pub fn xtce_dyn_value_space_free(s: Option<repr_c::Box<xtce_dyn_value_space>>) {
     drop(s);
 }
 
@@ -3126,7 +3160,7 @@ pub fn xtce_dyn_values_free(s: Option<repr_c::Box<xtce_dyn_values>>) {
 pub fn xtce_dyn_encode(
     m: &xtce_dyn_mission,
     h: xtce_dyn_type,
-    s: &mut xtce_dyn_values,
+    s: &mut xtce_dyn_value_space,
     values: c_slice::Ref<'_, xtce_dyn_datum<'_>>,
     out: c_slice::Mut<'_, u8>,
     written: Option<&mut usize>,
@@ -3139,11 +3173,32 @@ pub fn xtce_dyn_encode(
             return fail(XTCE_DYN_STATUS_ARGUMENT, FOREIGN);
         };
         let vs = values.as_slice();
+        let xtce_dyn_value_space { s: space, big, .. } = s;
+        // An integer of more than 16 bytes is made a `WideInt` first, in
+        // the room for it, the scalars' in order.
+        let long = |d: &xtce_dyn_datum<'_>| {
+            d.kind == XTCE_DYN_KIND_BIG && d.bytes.len() > 16
+        };
+        let mut room = big.iter_mut();
+        for d in vs.iter().filter(|d| long(d)) {
+            let w = room.next().and_then(|w| {
+                *w = from_le_bytes(d.bytes.as_slice())?;
+                Some(())
+            });
+            if w.is_none() {
+                return fail(XTCE_DYN_STATUS_SET, SetError::OutOfRange);
+            }
+        }
+        // encode_from asks for each scalar once, in order.
+        let mut room = big.iter();
         let r = m.m.encode_from(
             &t,
             vs.len(),
-            &mut |i| rust_datum(&vs[i]),
-            &mut s.s,
+            &mut |i| match room.next().filter(|_| long(&vs[i])) {
+                Some(w) => Ok(Datum::Big(w)),
+                None => rust_datum(&vs[i]),
+            },
+            space,
             out.as_slice(),
         );
         match r {
@@ -3181,7 +3236,7 @@ pub fn xtce_dyn_encode(
 pub fn xtce_dyn_decode<'a>(
     m: &xtce_dyn_mission,
     h: xtce_dyn_type,
-    s: &'a mut xtce_dyn_values,
+    s: &'a mut xtce_dyn_value_space,
     data: c_slice::Ref<'_, u8>,
     out: c_slice::Mut<'_, xtce_dyn_datum<'a>>,
     used: Option<&mut usize>,
@@ -3195,27 +3250,32 @@ pub fn xtce_dyn_decode<'a>(
         };
         let dst = out.as_slice();
         let count = dst.len();
-        let xtce_dyn_values { s: space, wide } = s;
-        // Each scalar's 16 bytes for a wide integer, taken in order.
-        let mut chunks = wide.as_chunks_mut::<16>().0.iter_mut().enumerate();
+        let xtce_dyn_value_space {
+            s: space, wide, at, ..
+        } = s;
+        // Each scalar's room for a wide integer, taken in order.
+        let mut rest: &'a mut [u8] = wide;
+        let mut from = 0;
         let mut bad = false;
         let r = m.m.decode_each(&t, data.as_slice(), space, &mut |i, d, _| {
-            let w = chunks.by_ref().find(|(k, _)| *k == i).map(|(_, w)| w);
-            match (dst.get_mut(i), w, d) {
-                (_, _, Datum::Big(_)) | (None, _, _) | (_, None, _) => {
-                    bad = true
-                }
-                (Some(o), Some(w), d) => match c_datum(d, w) {
+            let w = at.get(i..i + 2).and_then(|r| {
+                let skip = std::mem::take(&mut rest).get_mut(r[0] - from..)?;
+                let (w, after) = skip.split_at_mut(r[1] - r[0]);
+                (rest, from) = (after, r[1]);
+                Some(w)
+            });
+            match (dst.get_mut(i), w) {
+                (Some(o), Some(w)) => match c_datum(d, w) {
                     Some(c) => *o = c,
                     None => bad = true,
                 },
+                _ => bad = true,
             }
         });
         match r {
             Ok((_, n)) if bad || n != count => fail(
                 XTCE_DYN_STATUS_PACKET,
-                "room for another number of scalars than the type has, or \
-                 an integer wider than 128 bits",
+                "room for another number of scalars than the type has",
             ),
             Ok((u, _)) => {
                 *used = u;

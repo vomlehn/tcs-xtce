@@ -6164,7 +6164,7 @@ impl<'m> CEmitter<'m> {
                             0,
                         );
                         let starts: Vec<String> =
-                            dfa.starts.iter().map(i64::to_string).collect();
+                            dfa.starts.iter().map(u16::to_string).collect();
                         self.line(
                             &format!(
                                 "static const uint16_t {name}_starts[] = \

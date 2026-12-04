@@ -12498,7 +12498,7 @@ int xtce_tree_equal(const xtce_space_system_type* a,
  *   xtce_dyn_set_* need it alone, used by no other thread at the time,
  *   and no deframer made from it.
  * - An xtce_dyn_store, xtce_dyn_scratch, xtce_dyn_monitor,
- *   xtce_dyn_deframer or xtce_dyn_values may be passed to another
+ *   xtce_dyn_deframer or xtce_dyn_value_space may be passed to another
  *   thread, but is used by one thread at a time: give each thread its
  *   own, or lock it.
  * - Handles and datums are plain data, which any thread may copy.
@@ -12570,7 +12570,7 @@ typedef struct xtce_dyn_monitor xtce_dyn_monitor;
 /* A stream's frame synchronizer, which keeps its mission alive. */
 typedef struct xtce_dyn_deframer xtce_dyn_deframer;
 /* Storage for encoding and decoding lone values of one type. */
-typedef struct xtce_dyn_values xtce_dyn_values;
+typedef struct xtce_dyn_value_space xtce_dyn_value_space;
 
 /* A SpaceSystem of a mission. */
 typedef struct xtce_dyn_space {
@@ -13635,16 +13635,16 @@ bool xtce_dyn_max_encoded_bytes(const xtce_dyn_mission* m, xtce_dyn_type h,
  *
  * @param m  The mission.
  * @param h  The type.
- * @return   The storage, to free with xtce_dyn_values_free, or NULL, with
+ * @return   The storage, to free with xtce_dyn_value_space_free, or NULL, with
  *           XTCE_DYN_STATUS_ARGUMENT's message, for a handle that isn't
  *           the mission's. */
-xtce_dyn_values* xtce_dyn_values_new(const xtce_dyn_mission* m,
+xtce_dyn_value_space* xtce_dyn_value_space_new(const xtce_dyn_mission* m,
                                      xtce_dyn_type h);
 
 /** Frees storage for values.
  *
  * @param s  The storage, or NULL. */
-void xtce_dyn_values_free(xtce_dyn_values* s);
+void xtce_dyn_value_space_free(xtce_dyn_value_space* s);
 
 /** Encodes a value of a type from its scalars; called as (m, h, s,
  * values, count, out, len, written).
@@ -13659,7 +13659,7 @@ void xtce_dyn_values_free(xtce_dyn_values* s);
  * @return         0, XTCE_DYN_STATUS_SET if the scalars don't encode or
  *                 don't fit, or XTCE_DYN_STATUS_ARGUMENT. */
 int xtce_dyn_encode(const xtce_dyn_mission* m, xtce_dyn_type h,
-                    xtce_dyn_values* s, xtce_dyn_datums_ref values,
+                    xtce_dyn_value_space* s, xtce_dyn_datums_ref values,
                     xtce_bytes_mut out, size_t* written);
 #define xtce_dyn_encode(m, h, s, values, count, out, len, written)        \
         xtce_dyn_encode((m), (h), (s),                                    \
@@ -13684,7 +13684,7 @@ int xtce_dyn_encode(const xtce_dyn_mission* m, xtce_dyn_type h,
  *              `out` has room for another number of scalars, or
  *              XTCE_DYN_STATUS_ARGUMENT. */
 int xtce_dyn_decode(const xtce_dyn_mission* m, xtce_dyn_type h,
-                    xtce_dyn_values* s, xtce_bytes_ref data,
+                    xtce_dyn_value_space* s, xtce_bytes_ref data,
                     xtce_dyn_datums_mut out, size_t* used);
 #define xtce_dyn_decode(m, h, s, data, len, out, count, used)             \
         xtce_dyn_decode((m), (h), (s), XTCE_REF0(data, len),              \

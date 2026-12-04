@@ -2,7 +2,7 @@
 //! compiled, each concrete packet finished (the values its inheritance
 //! fixes, the sizes derived from others, its fields, alarms, algorithms
 //! and hooks), and the names the generated code defines, as the Python
-//! compiler's `compile`, `_finish`, `bind_alarms` and `bind_algorithms`
+//! parser's `compile`, `_finish`, `bind_alarms` and `bind_algorithms`
 //! make them.
 
 use std::sync::Arc;
@@ -763,9 +763,9 @@ impl Compiler<'_> {
             monitored,
             streams,
             hooks: self.hook_order.clone(),
-            // The model's records go with it: the compiler is done.
+            // The model's records go with it: the parser is done.
             recs: std::mem::take(&mut self.recs),
-            // Not part of the model the compilers compare: the generated
+            // Not part of the model the parsers compare: the generated
             // header names them.
             resolve_open: self.resolve.changed(),
         })

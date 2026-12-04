@@ -2504,7 +2504,7 @@ impl<'m> RustEmitter<'m> {
             );
             self.line(&format!("static {name}: pk::Dfa = pk::Dfa {{"), 0);
             let starts: Vec<String> =
-                dfa.starts.iter().map(i64::to_string).collect();
+                dfa.starts.iter().map(u16::to_string).collect();
             self.line(&format!("starts: &[{}],", starts.join(", ")), 1);
             let trans: Vec<String> = dfa
                 .trans

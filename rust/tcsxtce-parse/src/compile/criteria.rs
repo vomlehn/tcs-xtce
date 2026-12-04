@@ -1,6 +1,6 @@
 //! Criteria: the comparisons, boolean expressions and custom algorithms of
 //! restriction criteria, include conditions and lookups, bound to the
-//! values a packet decodes before them, as the Python compiler's `match`,
+//! values a packet decodes before them, as the Python parser's `match`,
 //! `boolean`, `comparison` and `value_ref` make them.
 
 use std::sync::Arc;

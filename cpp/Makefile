@@ -15,6 +15,9 @@ CXXSTD   := -std=c++20
 WARN     := -Wall -Wextra
 BUILD    := build
 SAMPLES  := $(sort $(wildcard ../tests/samples/*.xtce))
+# Where make embedded-docs writes the documentation: the top-level
+# make embedded-docs's.
+DOC_DIR  ?= $(abspath ../docs/api)
 
 .PHONY: all
 all: libs $(BUILD)/xtce_roundtrip $(BUILD)/packet_tool \
@@ -172,6 +175,14 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 
 $(BUILD):
 	mkdir -p $@
+
+# The C and C++ interfaces' documentation, as HTML, made by Doxygen from
+# include/tcsxtce.h and tcsccsds's header, as Doxyfile says, into
+# $(DOC_DIR)/c/html.
+.PHONY: embedded-docs
+embedded-docs:
+	mkdir -p $(DOC_DIR)/c
+	DOC_DIR=$(DOC_DIR) doxygen Doxyfile
 
 .PHONY: clean
 clean:

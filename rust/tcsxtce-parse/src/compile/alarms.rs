@@ -1,5 +1,5 @@
 //! A parameter type's alarms: its DefaultAlarm and ContextAlarmList, as
-//! the Python compiler's `alarm` and `alarm_def` make them.
+//! the Python parser's `alarm` and `alarm_def` make them.
 
 use crate::generated as x;
 

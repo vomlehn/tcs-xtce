@@ -45,7 +45,9 @@ struct Free {
         /** Frees storage for values.
          *
          * @param s  The storage. */
-        void operator()(xtce_dyn_values* s) const { xtce_dyn_values_free(s); }
+        void operator()(xtce_dyn_value_space* s) const {
+                xtce_dyn_value_space_free(s);
+        }
 };
 
 /** A mission, freed when it goes. */
@@ -57,7 +59,7 @@ using Scratch = std::unique_ptr<xtce_dyn_scratch, Free>;
 /** A stream, freed when it goes. */
 using Deframer = std::unique_ptr<xtce_dyn_deframer, Free>;
 /** Storage for values, freed when it goes. */
-using Values = std::unique_ptr<xtce_dyn_values, Free>;
+using Values = std::unique_ptr<xtce_dyn_value_space, Free>;
 
 /** The checks that failed. */
 int failures;
@@ -439,7 +441,7 @@ void run_interface(const xtce_dyn_mission* m) {
                                            : 0);
         });
         check(path == "[1].Gains[0]", "the scalars' paths");
-        Values space(xtce_dyn_values_new(m, probes));
+        Values space(xtce_dyn_value_space_new(m, probes));
         std::array<xtce_dyn_datum, 6> vals;
         for (int i = 0; i < 6; i++) vals[i] = xtce_dyn_int_datum(i + 1);
         std::array<std::uint8_t, 8> out{};

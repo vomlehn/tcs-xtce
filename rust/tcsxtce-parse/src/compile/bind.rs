@@ -1,6 +1,6 @@
 //! Entries' values: where they go, their repeats and subsets, and their
 //! sizes and calibrators bound to the values a packet decodes before
-//! them, as the Python compiler's `location`, `repeat`, `bind` and their
+//! them, as the Python parser's `location`, `repeat`, `bind` and their
 //! kin make them.
 
 use std::sync::Arc;

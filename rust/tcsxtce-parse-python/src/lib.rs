@@ -22,6 +22,10 @@ use pyo3::IntoPyObjectExt;
 
 mod digest;
 mod dynxtce;
+// The XML binding, generated from the XTCE schema: left out of the
+// program documentation, as all generated code is; the schema is its
+// reference.
+#[doc(hidden)]
 mod generated;
 mod handler;
 

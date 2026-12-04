@@ -573,7 +573,7 @@ it:
   ``rust/tcsxtce-parse-c`` with safer_ffi, so that the interface holds
   no unsafe code: functions with C linkage over opaque handles --
   ``xtce_dyn_mission``, ``xtce_dyn_store``, ``xtce_dyn_scratch``,
-  ``xtce_dyn_monitor``, ``xtce_dyn_deframer`` and ``xtce_dyn_values`` --
+  ``xtce_dyn_monitor``, ``xtce_dyn_deframer`` and ``xtce_dyn_value_space`` --
   each with a function to free it, return codes (the
   ``XTCE_DYN_STATUS_`` constants) and ``xtce_dyn_last_error``, which
   copies the calling thread's message into a buffer the caller gives.
@@ -586,7 +586,7 @@ it:
   the ``xtce_dyn_*_datum`` functions or given by the codec. A lone value
   of a type is encoded and decoded as an array of datums with
   ``xtce_dyn_encode`` and ``xtce_dyn_decode``, through an
-  ``xtce_dyn_values``, without allocating; an integer wider than 64 bits
+  ``xtce_dyn_value_space``, without allocating; an integer wider than 64 bits
   is given as at most 16 bytes there. Once a mission's stores,
   scratches, monitors, streams and values are made, nothing else
   allocates but, as in Rust, the describing of some failures:
@@ -657,6 +657,30 @@ The new crate starts at 0.8.0, the version the rest of tcs-xtce moves
 to. ``ByteOrder`` and ``StringSpec`` gaining a lifetime changes
 tcsxtce's API, so tcsxtce moves to 0.8.0 too, as any change to its API
 changes its minor version.
+
+Embedded Documentation
+======================
+
+The documentation made from the comments in the code, as HTML. Only
+``make embedded-docs`` in the top directory makes it, into ``docs/api``,
+which isn't committed, so these links work in a checkout once it has
+run, not on the project's site.
+
+`tcsxtce-parse <api/rust/doc/tcsxtce_parse/index.html>`__
+    The run-time codec, in its module ``dynxtce``, with the model it is
+    built on.
+
+`tcsxtce-parse-c <api/rust/doc/tcsxtce_parse_c/index.html>`__
+    The run-time codec's C ABI, ``libtcsxtce-parse``.
+
+`tcsxtce-parse-python <api/rust-tcsxtce-parse-python/doc/_native/index.html>`__
+    The run-time codec's Python extension module.
+
+`The C and C++ interface <api/c/html/tcsxtce_8h.html>`__
+    ``tcsxtce.h``, whose ``xtce_dyn_`` functions are the run-time codec's.
+
+`The Python package tcsxtce_parse <api/python/tcsxtce_parse.html>`__
+    The run-time codec in Python, in its module ``dynxtce``.
 
 Settled in review
 =================

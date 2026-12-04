@@ -18,7 +18,7 @@ use num_bigint::{BigInt, Sign};
 const WIDE: usize = MAX_BYTES + 8;
 
 /// An integer of more than 64 bits, as the codec holds it: two's
-/// complement, in more bytes than [`MAX_BYTES`], so that it holds every
+/// complement, in more bytes than `MAX_BYTES`, so that it holds every
 /// signed and unsigned integer of up to `8 * MAX_BYTES` bits.
 pub type WideInt = pk::Int<WIDE>;
 

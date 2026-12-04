@@ -5,7 +5,7 @@
 //! output of most functions to be one of their operands, but Rust must
 //! not be given a slice it writes that overlaps one it reads, so the
 //! header's macros compare the pointers C passes and give an operand that
-//! is the output as an empty slice, which [`op`] turns into
+//! is the output as an empty slice, which `op` turns into
 //! [`In::Out`]; an empty slice is no integer, as every integer has at
 //! least one byte.  A scratch buffer or text buffer that is the same as
 //! another argument is given as an empty slice too, which the Rust

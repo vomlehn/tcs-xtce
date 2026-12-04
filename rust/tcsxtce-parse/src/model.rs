@@ -1,5 +1,5 @@
 //! The language-neutral model of a mission's packets, as the Python
-//! compiler's `model.py` has it. Everything here is resolved: references
+//! parser's `model.py` has it. Everything here is resolved: references
 //! point at what they name, defaults are filled in and sizes are in bits.
 //!
 //! Each record has the fields of its Python class, in the same order, so
@@ -21,15 +21,15 @@ pub type Key = Vec<String>;
 /// An integer of any size, as Python's are.
 pub type Int = BigInt;
 
-/// An error: a construct the compiler does not support, or a loop in what
+/// An error: a construct the parser does not support, or a loop in what
 /// it follows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    /// An XTCE construct the compiler does not handle, or a document that
+    /// An XTCE construct the parser does not handle, or a document that
     /// is wrong in a way it reports as one; `--skip-unsupported` skips the
     /// containers and meta-commands that have one.
     Unsupported(String),
-    /// A loop in something the compiler follows: a chain of base types,
+    /// A loop in something the parser follows: a chain of base types,
     /// containers or meta-commands that inherits from itself, or streams
     /// that feed one another. Always fatal.
     Cycle(String),
@@ -68,7 +68,7 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// What the compiler's functions return.
+/// What the parser's functions return.
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// Makes an [`Error::Unsupported`].
@@ -1193,10 +1193,10 @@ pub struct Dfa {
     /// The pattern.
     pub pattern: String,
     /// Where each state's transitions start in `trans`, and where the
-    /// last's end.
-    pub starts: Vec<i64>,
+    /// last's end, as the runtime's [`crate::packet::Dfa`] has them.
+    pub starts: Vec<u16>,
     /// The transitions, each (first byte, last byte, next state).
-    pub trans: Vec<(i64, i64, i64)>,
+    pub trans: Vec<(u8, u8, u16)>,
     /// Whether each state accepts.
     pub accept: Vec<bool>,
 }
@@ -2696,7 +2696,7 @@ value_record!(
 
 /// Every shared record of a model, each kind in a table of its own, which
 /// the records' handles ([`Shared`] and [`Mut`]) are indices into. The
-/// compiler adds to and changes the tables while it builds the model;
+/// parser adds to and changes the tables while it builds the model;
 /// once built they are only read, so a model may be shared between
 /// threads, and it holds no cycles of references: dropping the tables
 /// frees it.

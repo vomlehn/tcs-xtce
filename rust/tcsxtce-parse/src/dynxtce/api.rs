@@ -881,7 +881,7 @@ impl Mission {
             };
             store
                 .set(slot, d)
-                .expect("an initialValue the compiler checked");
+                .expect("an initialValue the parser checked");
         }
         store
     }
