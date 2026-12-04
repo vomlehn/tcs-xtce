@@ -136,10 +136,10 @@ fn enumerations_and_strings_are_checked_and_kept() {
         m.encode(&mode, &[Datum::Enum(99)], &mut space, &mut out),
         Err(SetError::OutOfRange)
     );
-    assert!(matches!(
+    assert_eq!(
         m.encode(&mode, &[Datum::Str("Safe")], &mut space, &mut out),
-        Err(SetError::Kind { .. })
-    ));
+        Err(SetError::Kind { want: "enum" })
+    );
 
     let name = m.parameter_type(m.top(), "/Demo/Name8Type").unwrap();
     assert_eq!(m.max_encoded_bytes(&name), Some(8));

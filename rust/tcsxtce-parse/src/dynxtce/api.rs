@@ -22,6 +22,7 @@ use std::sync::Mutex;
 use crate::buffer::Buffer;
 use crate::dump::Shared;
 use crate::model::{Count, Encoding, Lit, Local, Node, VType};
+use crate::packet::PacketError;
 use num_traits::ToPrimitive;
 
 use crate::dynxtce::interp::{self, CodecError, Look, Val, Values, Workspace};
@@ -126,13 +127,40 @@ impl Mission {
     }
 }
 
+/// Gives the name of a type's kind without copying it.
+///
+/// # Arguments
+///
+/// * `kind` - The kind, as the model holds it.
+///
+/// # Returns
+///
+/// The same name, or `another kind` for one this runtime doesn't fill.
+fn kind_name(kind: &str) -> &'static str {
+    const KINDS: [&str; 8] = [
+        "int",
+        "float",
+        "enum",
+        "bool",
+        "string",
+        "binary",
+        "array",
+        "aggregate",
+    ];
+    KINDS
+        .iter()
+        .find(|k| **k == kind)
+        .copied()
+        .unwrap_or("another kind")
+}
+
 /// Why a value can't be given to a slot.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SetError {
     /// The value is of another kind than the slot's type.
     Kind {
-        /// The slot's kind.
-        want: String,
+        /// The slot's kind, such as `int` or `string`.
+        want: &'static str,
     },
     /// The value is outside the type's valid ranges, isn't one of an
     /// enumeration's values, or is longer than the slot holds.
@@ -149,8 +177,8 @@ pub enum SetError {
         /// How many it needs.
         need: usize,
     },
-    /// The runtime couldn't encode the value.
-    Encode(String),
+    /// The runtime couldn't encode the value, and why.
+    Encode(PacketError),
 }
 
 impl fmt::Display for SetError {
@@ -541,7 +569,7 @@ pub(crate) fn put_datum(
     d: Datum<'_>,
 ) -> Result<(), SetError> {
     let kind = || SetError::Kind {
-        want: vt.kind.clone(),
+        want: kind_name(&vt.kind),
     };
     match (vt.kind.as_str(), d) {
         ("int", Datum::Int(i)) if vt.wide() => {

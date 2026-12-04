@@ -2391,7 +2391,7 @@ fn rust_datum<'a>(d: &xtce_dyn_datum<'a>) -> Result<Datum<'a>, SetError> {
             Ok(t) => Datum::Str(t),
             Err(_) => {
                 return Err(SetError::Kind {
-                    want: "a string of UTF-8".into(),
+                    want: "a string of UTF-8",
                 })
             }
         },
@@ -2407,7 +2407,7 @@ fn rust_datum<'a>(d: &xtce_dyn_datum<'a>) -> Result<Datum<'a>, SetError> {
         }
         _ => {
             return Err(SetError::Kind {
-                want: "a datum of a known kind".into(),
+                want: "a datum of a known kind",
             })
         }
     })
