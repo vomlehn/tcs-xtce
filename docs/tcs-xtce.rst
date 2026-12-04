@@ -1790,8 +1790,8 @@ formats the message.
      - A restriction criterion or argument assignment doesn't hold
    * - ``OutOfRange``
      - A value doesn't fit its encoding or is outside its type's
-       ``ValidRange`` (or an argument's ``ValidRangeSet``), or a binary
-       value is too short
+       ``ValidRange`` (or an argument's ``ValidRangeSet``; undefined 33),
+       or a binary value is too short
    * - ``InvalidString``
      - A string isn't valid in its character set, or contains its
        termination character
@@ -1810,7 +1810,8 @@ formats the message.
      - The packet's entries end before the end its packet length field gives
    * - ``InvalidValue``
      - A field's bits are not a value of its encoding: a BCD digit above 9,
-       a DEC reserved operand, or a digit above 9 for a check digit
+       a DEC reserved operand, or a digit above 9 for a check digit; or an
+       enumerated value that no label lists (undefined 13)
    * - ``BadChecksum``
      - A checksum field (see "Error detection" under `Supported XTCE`_)
        doesn't match the data it checks
@@ -2309,8 +2310,11 @@ Rounding to an integer
    argument outside every range of its ``ValidRangeSet``, fails with
    ``OutOfRange``, as a range check for commanding should. A size or count
    that encoding computes from what it sizes is checked through that
-   instead: too many elements fail with ``BadSize``. Decoding takes any
-   value the encoding holds, but a size or count above its range.
+   instead: too many elements fail with ``BadSize``. Decoding refuses a
+   value outside its range with ``OutOfRange`` too, a size or count among
+   them; with ``--resolve-open valid-range:accept`` it takes any value the
+   encoding holds, but a size or count above its range still fails, with
+   ``BadSize`` (undefined 33).
    Comparisons with ``useCalibratedValue="false"`` are not supported on
    it, as the generated code keeps only the calibrated value.
 
@@ -3416,9 +3420,17 @@ Types and encodings
     value but 0, as in Yamcs; a string boolean must be one of its two
     strings exactly, and decoding fails with ``OutOfRange`` otherwise,
     where Yamcs takes anything but an empty string, ``0`` or the zero
-    string (ignoring case) as true. Raw values no label lists survive
-    decoding and encoding; a range's label encodes as its first value,
-    and a label given twice as its first.
+    string (ignoring case) as true. Nothing says what a raw value that no
+    label of an enumeration lists means either (neither the schema nor the
+    Element Description, 4.3.2.4.3.6 to 4.3.2.4.3.9, whose
+    ``EnumerationList`` "specifies the value/label pairs of the
+    enumeration"); the nearest is the alarm's ``defaultAlarmLevel``, the
+    "Alarm state name for when no enumeration alarms evaluate to true",
+    which is about alarms, not validity. tcs-xtce fails on invalid data,
+    so decoding and encoding refuse such a value with ``InvalidValue``;
+    ``--resolve-open unlisted-enum:accept`` keeps it, as tcs-xtce did
+    before 0.8.0. A range's label encodes as its first value, and a label
+    given twice as its first.
 14. **Rounding to an integer.** XTCE doesn't say how a calibrated value
     that isn't whole becomes an integer type's value, or how a float goes
     into an ``IntegerDataEncoding``. tcs-xtce does as Yamcs's source does
@@ -4005,6 +4017,29 @@ Alarms, algorithms and names
     its default, to inside". tcs-xtce follows the schema, as Yamcs, which
     never reads ``rangeForm``, has all its ranges outside;
     ``--resolve-open range-form:inside`` takes the Element Description's.
+33. **A received value outside its** ``ValidRange``. For a parameter type,
+    the schema says "violations of the valid range make a parameter
+    value "unreasonable", as opposed to reasonable to be reported. The
+    exact effect of this state which should be of concern is
+    implementation dependent"; for an argument type's
+    ``ValidRangeSet``, it "should be treated as a boundary check in an
+    implementation to validate the input or output value". The Element
+    Description (4.3.2.4.4.7) calls it "an overall possible range of
+    value" for telemetry, and its numeric alarms section "the legal
+    range of values", without saying whether a value outside it is
+    refused. tcs-xtce fails on invalid data, so decoding refuses one
+    with ``OutOfRange``, as encoding always has; ``--resolve-open
+    valid-range:accept`` decodes it, as tcs-xtce did before 0.8.0.
+34. **Whether** ``ValidRange`` **applies to the raw or the calibrated
+    value.** The schema's ``validRangeAppliesToCalibrated`` says "By
+    default and general recommendation, the valid range is specified in
+    engineering/calibrated values", and the Element Description's numeric
+    alarms section has the range "after calibration (typically)", but its
+    4.3.2.4.4.2 says "ValidRange occurs on the raw values, before
+    Calibration". tcs-xtce follows the schema: a range applies to the
+    calibrated value, and one marked
+    ``validRangeAppliesToCalibrated="false"`` on a calibrated type is
+    not checked (for a type with no calibrator, the two are the same).
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -4210,6 +4245,21 @@ The issues, each with its resolutions, the default first:
    * -
      - ``half-away``
      - Every one is rounded half away from zero, as tcs-xtce did before.
+   * - ``valid-range``
+     - ``refuse``
+     - Decoding refuses a value outside its type's ``ValidRange`` (an
+       argument's ``ValidRangeSet``) with ``OutOfRange`` (undefined 33).
+   * -
+     - ``accept``
+     - Decoding takes it, as before 0.8.0; encoding still refuses it.
+   * - ``unlisted-enum``
+     - ``refuse``
+     - Decoding and encoding refuse an enumerated value that no label
+       lists with ``InvalidValue`` (undefined 13).
+   * -
+     - ``accept``
+     - Both take it, as before 0.8.0: the generated code keeps the raw
+       value, and the run-time codec's Python ``decode`` gives its number.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when

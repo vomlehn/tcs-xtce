@@ -114,7 +114,6 @@ static int same_status(const probe_Status* a, const probe_Status* b) {
  * @return  0. */
 int main(void) {
         static const int64_t values[] = {0, 2, 20, 40};
-        static const char* const odd[] = {"1463", "2850"};
         probe_StatusKind kinds[4], k;
         uint8_t packets[4][MAX_BYTES], data[MAX_BYTES], again[MAX_BYTES];
         size_t lens[4], i, n, len;
@@ -171,16 +170,20 @@ int main(void) {
                              hex(packets[i], lens[i], h, sizeof h));
         }
 
-        /* A value in TEST's range, and one with no label: decoding keeps
-         * it. */
-        for (i = 0; i < 2; ++i) {
-                n = from_hex(odd[i], data);
-                decode(data, n, &k);
-                if (probe_StatusKind_encode(&k, again, sizeof again, &len,
-                                            &err) ||
-                    len != n || memcmp(again, data, n) != 0)
-                        fail("%s encodes again as something else", odd[i]);
-        }
+        /* A value in TEST's range encodes again as it was. */
+        n = from_hex("1463", data);
+        decode(data, n, &k);
+        if (probe_StatusKind_encode(&k, again, sizeof again, &len, &err) ||
+            len != n || memcmp(again, data, n) != 0)
+                fail("1463 encodes again as something else");
+
+        /* A value no label names is refused. */
+        n = from_hex("2850", data);
+        if (probe_StatusKind_decode(&k, data, n, &err) == 0)
+                fail("2850 decoded");
+        xtce_pk_error_message(&err, msg, sizeof msg);
+        printf("decode 2850 -> error:%s (%s)\n", xtce_pk_error_kind(err.code),
+               msg);
 
         /* SCIENCE mode needs a Target. */
         probe_Status_init(&s);

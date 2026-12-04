@@ -415,11 +415,7 @@ pub fn fast_order(e: &impl RawEnc) -> bool {
 ///
 /// `half-away`, `half-up` or `trunc`.
 pub fn rounding(vt: &VType, mission: &Mission) -> &'static str {
-    if mission
-        .resolve_open
-        .iter()
-        .any(|r| r == "rounding:half-away")
-    {
+    if resolved(mission, "rounding:half-away") {
         return "half-away";
     }
     if vt.calibrator.is_some() {
@@ -440,10 +436,52 @@ pub fn rounding(vt: &VType, mission: &Mission) -> &'static str {
 ///
 /// Whether they do.
 pub fn check_unused(mission: &Mission) -> bool {
-    mission
-        .resolve_open
-        .iter()
-        .any(|r| r == "unused-bits:check")
+    resolved(mission, "unused-bits:check")
+}
+
+/// Says whether `--resolve-open` chose a resolution of an issue other
+/// than its default, for the mission.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+/// * `choice`  - The issue and resolution, as `issue:resolution`.
+///
+/// # Returns
+///
+/// Whether it was chosen.
+pub fn resolved(mission: &Mission, choice: &str) -> bool {
+    mission.resolve_open.iter().any(|r| r == choice)
+}
+
+/// Says whether the generated decoders refuse a value outside its type's
+/// valid ranges, as `--resolve-open valid-range:refuse`, the default,
+/// asks; encoders always refuse one.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn checks_range(mission: &Mission) -> bool {
+    !resolved(mission, "valid-range:accept")
+}
+
+/// Says whether the generated decoders and encoders refuse an enumerated
+/// value that no label lists, as `--resolve-open unlisted-enum:refuse`,
+/// the default, asks.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn checks_labels(mission: &Mission) -> bool {
+    !resolved(mission, "unlisted-enum:accept")
 }
 
 /// Says whether a type's raw value is an integer.

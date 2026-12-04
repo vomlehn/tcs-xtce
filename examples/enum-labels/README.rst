@@ -21,7 +21,8 @@ gives each one. So the numbers are the document's business alone:
 renumbering the modes in ``modes.xtce`` changes the bytes on the wire, and
 nothing else — not the conditions, not the alarm, not a line of the
 programs. The example also shows a label that names a range of values,
-and a value that no label names, which decoding keeps as it is.
+and a value that no label names, which decoding refuses, as tcs-xtce does
+unless ``--resolve-open unlisted-enum:accept`` is given.
 
 Each program does the same thing:
 
@@ -31,8 +32,9 @@ Each program does the same thing:
    and a ``SafeStatus``.
 3. It decodes each packet as a ``StatusKind``, the type that holds either
    kind of status, prints it with its alarm, and checks that it decodes to
-   what it encoded. Then it decodes a status in mode 20 and one in mode 40,
-   and checks that each encodes again to the same bytes.
+   what it encoded. Then it decodes a status in mode 20 and checks that it
+   encodes again to the same bytes, and shows that one in mode 40 is
+   refused.
 4. It shows that a ``Status`` in ``SCIENCE`` mode without a ``Target``
    can't be encoded.
 

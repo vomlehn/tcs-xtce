@@ -527,6 +527,50 @@ static void set_algorithms(xtce_dyn_mission *m)
               why);
 }
 
+/** Checks that the run-time codec refuses an enumerated value that no
+ * label lists, the Targets packet's mode of 40, unless --resolve-open
+ * unlisted-enum:accept was given.
+ *
+ * @param docs  The demo mission's document. */
+static void run_unlisted(xtce_bytes_ref *docs)
+{
+        static const char *hex =
+                "0904c02a001c0064ff9c02102616c70686100000affec34f2800ffff"
+                "00010f0007fff9";
+        static const char *flags[2] = { "", "unlisted-enum:accept" };
+        unsigned char data[64];
+        size_t n = unhex(hex, data, sizeof data);
+        int i;
+
+        for (i = 0; i < 2; i++) {
+                xtce_dyn_mission *m = NULL;
+                xtce_dyn_scratch *scratch = NULL;
+                xtce_dyn_node root, got;
+                xtce_dyn_result r;
+                char msg[128];
+
+                if (!ok(xtce_dyn_mission_read_resolved(docs, 1, flags[i],
+                                                       &m, NULL),
+                        NULL, flags[i]))
+                        continue;
+                ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+                ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Demo/CCSDSPacket",
+                                      &root, NULL, 0, NULL),
+                   m, "the telemetry root");
+                r = xtce_dyn_unpack(m, root, data, n, scratch, &got);
+                xtce_dyn_describe(&r, m, msg, sizeof msg);
+                if (i == 0)
+                        check(r.status != XTCE_DYN_STATUS_OK
+                              && strstr(msg, "not a value") != NULL,
+                              "a mode no label lists is refused");
+                else
+                        check(r.status == XTCE_DYN_STATUS_OK,
+                              "a mode no label lists is accepted");
+                xtce_dyn_scratch_free(scratch);
+                xtce_dyn_mission_free(m);
+        }
+}
+
 /** Runs every vector: unpacks it, and packs it again to the bytes the
  * generated codecs give.
  *
@@ -966,6 +1010,7 @@ int main(int argc, char **argv)
                       && strstr(why.message, "no resolution") != NULL,
                       "an unknown resolution");
         }
+        run_unlisted(docs);
         free(doc);
         check(!xtce_dyn_emit("x", 1), "no decoder runs to take bytes");
         set_algorithms(m);

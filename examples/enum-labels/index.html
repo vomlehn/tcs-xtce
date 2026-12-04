@@ -383,7 +383,8 @@ gives each one. So the numbers are the document's business alone:
 renumbering the modes in <tt class="docutils literal">modes.xtce</tt> changes the bytes on the wire, and
 nothing else — not the conditions, not the alarm, not a line of the
 programs. The example also shows a label that names a range of values,
-and a value that no label names, which decoding keeps as it is.</p>
+and a value that no label names, which decoding refuses, as tcs-xtce does
+unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt> is given.</p>
 <p>Each program does the same thing:</p>
 <ol class="arabic simple">
 <li>It prints the label of a few values: <tt class="docutils literal">TEST</tt> names 16 to 31, so 20
@@ -392,8 +393,9 @@ is <tt class="docutils literal">TEST</tt>, and 40 has no label.</li>
 and a <tt class="docutils literal">SafeStatus</tt>.</li>
 <li>It decodes each packet as a <tt class="docutils literal">StatusKind</tt>, the type that holds either
 kind of status, prints it with its alarm, and checks that it decodes to
-what it encoded. Then it decodes a status in mode 20 and one in mode 40,
-and checks that each encodes again to the same bytes.</li>
+what it encoded. Then it decodes a status in mode 20 and checks that it
+encodes again to the same bytes, and shows that one in mode 40 is
+refused.</li>
 <li>It shows that a <tt class="docutils literal">Status</tt> in <tt class="docutils literal">SCIENCE</tt> mode without a <tt class="docutils literal">Target</tt>
 can't be encoded.</li>
 </ol>

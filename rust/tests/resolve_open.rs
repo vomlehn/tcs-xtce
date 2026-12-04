@@ -1064,3 +1064,80 @@ fn rounding_in_rust_and_c() {
         }
     }
 }
+
+/// A container P of R, an 8-bit integer whose ValidRange is 0 to 10, and
+/// E, an 8-bit enumeration that lists only 1, as A.
+///
+/// # Returns
+///
+/// The document.
+fn checked_doc() -> String {
+    container(
+        r#"<IntegerParameterType name="RT" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/>
+            <ValidRange minInclusive="0" maxInclusive="10"/>
+            </IntegerParameterType><EnumeratedParameterType name="ET">
+            <IntegerDataEncoding sizeInBits="8"/><EnumerationList>
+            <Enumeration value="1" label="A"/></EnumerationList>
+            </EnumeratedParameterType>"#,
+        r#"<Parameter name="R" parameterTypeRef="RT"/><Parameter name="E"
+            parameterTypeRef="ET"/>"#,
+        r#"<ParameterRefEntry parameterRef="R"/><ParameterRefEntry
+            parameterRef="E"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn valid_range_and_unlisted_enum() {
+    // Decoding refuses a value outside its ValidRange and an enumerated
+    // value no label lists, unless told to accept them; encoding always
+    // refuses the first, and the second unless told to accept it.
+    let doc = checked_doc();
+    let script = r#"for h in ("0501", "0b01", "0502"):
+    print(attempt(lambda: [int(x) for x in vals(sat.P.decode(
+        bytes.fromhex(h)))]))
+print(attempt(lambda: sat.P(r_=11, e=sat.ET.A).to_bytes().hex()))
+print(attempt(lambda: sat.P(r_=5, e=pk.enum_value(sat.ET, 2)).to_bytes().hex()))
+"#;
+    let range = "error OutOfRange";
+    let label = "error InvalidValue";
+    for (flags, decoded, encoded) in [
+        ("", [range, label], label),
+        ("valid-range:accept", ["[11, 1]", label], label),
+        ("unlisted-enum:accept", [range, "[5, 2]"], "0502"),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            let want = ["[5, 1]", decoded[0], decoded[1], range, encoded];
+            assert_eq!(got, want, "{flags}");
+        }
+        let m = runtime(&doc, flags);
+        let ps = ["/Sat/R".to_string(), "/Sat/E".to_string()];
+        let show = |h: &str| unpacked(&m, "/Sat/P", &unhex(h), &ps, debug);
+        assert!(show("0501").is_ok(), "{flags}");
+        for (h, want) in [("0b01", decoded[0]), ("0502", decoded[1])] {
+            match show(h) {
+                Ok(_) => assert!(!want.starts_with("error"), "{flags} {h}"),
+                Err(e) => {
+                    let m = if want == range {
+                        "outside its valid range"
+                    } else {
+                        "not a value of its encoding"
+                    };
+                    assert!(e.contains(m), "{flags} {h}: {e}");
+                }
+            }
+        }
+        // The generated Rust and C check as the resolutions say, and the C
+        // compiles.
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        let labels = !flags.starts_with("unlisted-enum");
+        assert_eq!(rs.contains("label().is_none()"), labels, "{flags}");
+        assert_eq!(cs.contains("_label(") && cs.contains("== NULL)"), labels);
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}

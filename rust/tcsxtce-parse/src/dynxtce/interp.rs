@@ -1229,7 +1229,7 @@ fn round_int(vt: &VType, y: f64, vals: &dyn Look) -> pk::Result<i128> {
 ///
 /// The rounding.
 fn round_mode(vt: &VType, vals: &dyn Look) -> pk::Rounding {
-    if vals.half_away() {
+    if vals.rules().half_away {
         pk::Rounding::HalfAway
     } else if vt.calibrator.is_some() {
         pk::Rounding::HalfUp
@@ -1239,6 +1239,22 @@ fn round_mode(vt: &VType, vals: &dyn Look) -> pk::Rounding {
 }
 
 // --- decoding ----------------------------------------------------------
+
+/// The choices `--resolve-open` makes that decoding and encoding apply
+/// value by value. The default is each issue's default.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Rules {
+    /// Whether values are rounded to integers half away from zero, as
+    /// `rounding:half-away` asks, rather than as Yamcs does (see
+    /// `round_mode`).
+    pub half_away: bool,
+    /// Whether decoding takes a value outside its type's valid ranges,
+    /// as `valid-range:accept` asks; encoding refuses one all the same.
+    pub accept_out_of_range: bool,
+    /// Whether decoding and encoding take an enumerated value that no
+    /// label lists, as `unlisted-enum:accept` asks.
+    pub accept_unlisted: bool,
+}
 
 /// Storage a decoding reuses: a string's bytes as they are on the wire,
 /// and the text of a boolean encoded as a string.
@@ -1280,9 +1296,48 @@ fn read_into(
         r.set_lsb(true);
         let v = read_plain(r, vt, dst, vals, inner, bufs);
         r.set_lsb(false);
-        return v;
+        v?;
+    } else {
+        read_plain(r, vt, dst, vals, inner, bufs)?;
     }
-    read_plain(r, vt, dst, vals, inner, bufs)
+    let rules = vals.rules();
+    if !rules.accept_out_of_range {
+        check_valid(vt, dst)?;
+    }
+    if !rules.accept_unlisted {
+        check_listed(vt, dst)?;
+    }
+    Ok(())
+}
+
+/// Checks that an enumerated value is one a label of its type lists.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+/// * `v`  - The value.
+///
+/// # Errors
+///
+/// InvalidValue, if no label lists it.
+fn check_listed(vt: &VType, v: &Val) -> pk::Result<()> {
+    if vt.kind != "enum" {
+        return Ok(());
+    }
+    let listed = match v {
+        Val::Enum(x) => {
+            vt.labels.iter().any(|l| l.value <= *x && *x <= l.max_value)
+        }
+        Val::Big(x) => crate::dynxtce::wide::to_i64(x).is_some_and(|x| {
+            vt.labels.iter().any(|l| l.value <= x && x <= l.max_value)
+        }),
+        _ => true,
+    };
+    if listed {
+        Ok(())
+    } else {
+        Err(PacketError::InvalidValue { field: F })
+    }
 }
 
 /// Reads a lone value, outside any packet, into its storage.
@@ -1711,13 +1766,13 @@ pub trait Look {
     /// The functions.
     fn hooks(&self) -> &HookTable;
 
-    /// Says whether values are rounded to integers half away from zero,
-    /// as the plan of the packet or value being decoded or encoded asks.
+    /// Gives how the plan of the packet or value being decoded or encoded
+    /// rounds, and which values it refuses.
     ///
     /// # Returns
     ///
-    /// Whether they are.
-    fn half_away(&self) -> bool;
+    /// The rules.
+    fn rules(&self) -> Rules;
 
     /// Gives the records of the mission's model, which the values'
     /// nodes are read from.
@@ -1743,10 +1798,10 @@ pub struct Values {
     /// The functions the application has supplied, which criteria,
     /// checksums and transforms call.
     hooks: HookTable,
-    /// Whether values are rounded to integers half away from zero, as
-    /// [`Plan::half_away`] says for the packet or value being decoded or
+    /// How values are rounded, and which are refused, as
+    /// [`Plan::rules`] says for the packet or value being decoded or
     /// encoded.
-    half_away: bool,
+    rules: Rules,
 }
 
 /// Copies storage, keeping the room each string, binary value and array
@@ -1807,23 +1862,23 @@ impl Values {
             v,
             here,
             hooks: HookTable::default(),
-            half_away: false,
+            rules: Rules::default(),
         }
     }
 
     /// Readies the storage for decoding or encoding a packet or value of
     /// a plan: takes the functions the application has supplied, without
     /// allocating once they have been taken from the same table, and the
-    /// plan's rounding.
+    /// plan's rules.
     ///
     /// # Arguments
     ///
-    /// * `h`         - The functions.
-    /// * `half_away` - Whether values are rounded to integers half away
-    ///                 from zero, as [`Plan::half_away`] says.
-    pub fn prepare(&mut self, h: &HookTable, half_away: bool) {
+    /// * `h`     - The functions.
+    /// * `rules` - How values are rounded, and which are refused, as
+    ///             [`Plan::rules`] says.
+    pub fn prepare(&mut self, h: &HookTable, rules: Rules) {
         self.hooks.copy(h);
-        self.half_away = half_away;
+        self.rules = rules;
     }
 
     /// Takes a value's storage out, to fill it in place.
@@ -1898,8 +1953,8 @@ impl Look for Values {
         &self.hooks
     }
 
-    fn half_away(&self) -> bool {
-        self.half_away
+    fn rules(&self) -> Rules {
+        self.rules
     }
 }
 
@@ -1927,8 +1982,8 @@ impl Look for With<'_> {
         self.base.hooks()
     }
 
-    fn half_away(&self) -> bool {
-        self.base.half_away()
+    fn rules(&self) -> Rules {
+        self.base.rules()
     }
 }
 
@@ -2415,10 +2470,9 @@ pub struct Plan {
     /// Whether decoding checks that the bits no entry occupies are zero,
     /// as `--resolve-open unused-bits:check` asks.
     pub check_unused: bool,
-    /// Whether values are rounded to integers half away from zero, as
-    /// `--resolve-open rounding:half-away` asks, rather than as Yamcs
-    /// does (see `round_mode`).
-    pub half_away: bool,
+    /// How values are rounded, and which are refused, as `--resolve-open`
+    /// chose.
+    pub rules: Rules,
     /// One more than the largest number of a Local or Mark.
     size: usize,
     /// Each Local's storage, as it starts.
@@ -2565,7 +2619,7 @@ impl Plan {
             mismatch_ids: HashMap::new(),
             criteria_ids: HashMap::new(),
             check_unused: false,
-            half_away: false,
+            rules: Rules::default(),
             size,
             templates: vec![Val::Bool(false); size],
             raw_types: vec![None; size],
@@ -3429,7 +3483,7 @@ fn start<'d, 'w, 'p>(
 ) -> Dec<'d, 'w, 'p> {
     ws.vals.clear();
     ws.raws.clear();
-    ws.vals.prepare(&plan.hooks, plan.half_away);
+    ws.vals.prepare(&plan.hooks, plan.rules);
     let mut r = BitReader::new(data);
     r.set_check_unused(plan.check_unused);
     Dec { r, ws, plan }
@@ -3727,6 +3781,9 @@ fn write_val(
         return write_raw(w, vt, v);
     }
     check_valid(vt, v)?;
+    if !vals.rules().accept_unlisted {
+        check_listed(vt, v)?;
+    }
     write_unchecked(w, vt, v, vals, inner)
 }
 
@@ -4543,7 +4600,7 @@ pub fn encode<'b>(
     out: &'b mut Buffer,
 ) -> CodecResult<&'b [u8]> {
     let nb = n.get(plan.recs());
-    ws.vals.prepare(&plan.hooks, plan.half_away);
+    ws.vals.prepare(&plan.hooks, plan.rules);
     need_hooks(&nb, plan)?;
     for (l, lit) in &nb.fixed.0 {
         let l = l.get(plan.recs());

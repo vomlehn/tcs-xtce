@@ -171,7 +171,7 @@ impl ValueSpace {
         let bytes = most_bits(vt).map_or(0, |b| ((b + 7) / 8) as usize);
         let (depth, cap) = interp::xform_nesting(vt);
         let mut vals = Values::new(Vec::new());
-        vals.prepare(plan.hooks(), plan.half_away);
+        vals.prepare(plan.hooks(), plan.rules);
         ValueSpace {
             mission,
             ty,
@@ -290,7 +290,7 @@ pub(crate) fn encode<'v>(
     each_scalar(vt, &mut space.val, &mut |t, x| {
         let d = value(i)?;
         i += 1;
-        api::check_datum(t, d)?;
+        api::check_datum(t, d, plan.rules)?;
         let cap = match t.kind.as_str() {
             "string" => interp::str_cap(t),
             "binary" => interp::bytes_cap(t),
@@ -302,7 +302,7 @@ pub(crate) fn encode<'v>(
         }
         Ok(())
     })?;
-    space.vals.prepare(plan.hooks(), plan.half_away);
+    space.vals.prepare(plan.hooks(), plan.rules);
     let mut w = BitWriter::new(&mut space.buf);
     interp::write_value(&mut w, vt, &space.val, &space.vals).map_err(|e| {
         match e {
@@ -349,7 +349,7 @@ pub(crate) fn decode<'s>(
     plan: &interp::Plan,
     each: &mut dyn FnMut(usize, Datum<'s>, Option<&str>),
 ) -> Result<(usize, usize), RunError> {
-    space.vals.prepare(plan.hooks(), plan.half_away);
+    space.vals.prepare(plan.hooks(), plan.rules);
     let mut r = BitReader::new(bytes);
     interp::read_value(
         &mut r,
