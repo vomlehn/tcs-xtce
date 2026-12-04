@@ -626,14 +626,15 @@ html: index.html README-pypi.html CONTRIBUTING.html
 
 # The program documentation, as HTML, made from the comments in the code
 # into DOC_DIR, which the design documents' Embedded Documentation
-# sections link: rustdoc's of every Rust crate, private items included,
-# in DOC_DIR/rust/doc, one tree so that one search finds them all, but for
-# the two Python bridges, whose libraries are both named _native, each in
-# a tree of its own; Doxygen's of the C and C++ headers, in DOC_DIR/c/html;
-# and pydoc's of the Python packages, in DOC_DIR/python. Made, not
-# committed: the pages change with every change to the code.
+# sections link: rustdoc's of every Rust crate, in DOC_DIR/rust/doc, one
+# tree so that one search finds them all, but for the two Python bridges,
+# whose libraries are both named _native, each in a tree of its own;
+# Doxygen's of the C and C++ headers, in DOC_DIR/c/html; and pydoc's of
+# the Python packages, in DOC_DIR/python. Only public items are
+# documented, and no generated code. Made, never committed: the pages
+# change with every change to the code.
 DOC_DIR   := $(CURDIR)/docs/api
-RUSTDOC   := $(CARGO) doc --no-deps --lib --document-private-items
+RUSTDOC   := $(CARGO) doc --no-deps --lib
 
 .PHONY: embedded-docs
 embedded-docs: embedded-docs-rust embedded-docs-c embedded-docs-python

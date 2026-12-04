@@ -31,8 +31,7 @@ index.html: README.md
 # finds them all. The C header's is cpp/'s make embedded-docs's.
 .PHONY: embedded-docs
 embedded-docs:
-	cd rust && $(CARGO) doc --no-deps --lib --document-private-items \
-		--target-dir $(DOC_DIR)/rust
+	cd rust && $(CARGO) doc --no-deps --lib --target-dir $(DOC_DIR)/rust
 
 .PHONY: rust
 rust:

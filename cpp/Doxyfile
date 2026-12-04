@@ -19,6 +19,12 @@ JAVADOC_AUTOBRIEF      = YES
 OPTIMIZE_OUTPUT_FOR_C  = YES
 # The header's own text, beside its documentation.
 SOURCE_BROWSER         = YES
+# Leave out the generated part of tcsxtce.h, between its @generated-begin
+# and @generated-end lines, as all generated code is left out of the
+# program documentation: the XTCE schema is its reference. Its source
+# pages are filtered too.
+INPUT_FILTER           = "sed -e '/@generated-begin/,/@generated-end/d'"
+FILTER_SOURCE_FILES    = YES
 # Expand the macros that declare the safer_ffi bridges' functions, so they
 # are documented as the functions they are.
 ENABLE_PREPROCESSING   = YES
