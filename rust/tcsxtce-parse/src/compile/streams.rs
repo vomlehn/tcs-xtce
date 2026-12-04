@@ -1,5 +1,5 @@
 //! Streams: FixedFrameStreams, VariableFrameStreams and CustomStreams, and
-//! the chains in which one feeds another, as the Python compiler's
+//! the chains in which one feeds another, as the Python parser's
 //! `stream` and `link_streams` make them.
 
 use crate::generated as x;

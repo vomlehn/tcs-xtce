@@ -1,4 +1,4 @@
-//! Python's ways of writing values, which the compiler's messages and the
+//! Python's ways of writing values, which the parser's messages and the
 //! canonical text use, so that the Rust says what the Python said.
 
 /// Says whether Python's `str.isprintable` holds for a character, as far

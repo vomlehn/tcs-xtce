@@ -1,6 +1,6 @@
-//! The compiler's analysis: from the XTCE documents of a mission, as the
+//! The parser's analysis: from the XTCE documents of a mission, as the
 //! `tcs-xtce` binding reads them, to the resolved model, as the Python
-//! compiler's `compile.py` does.
+//! parser's `compile.py` does.
 //!
 //! A mission may be split across several documents, as Yamcs allows: the
 //! root SpaceSystem of each document sits at the top of one tree, so a
@@ -42,7 +42,7 @@ pub const MAX_FIELD_TAG: &str = "tcs-xtce.max-field-bytes";
 /// The AncillaryData of a root SpaceSystem that names the dialect of XTCE
 /// the documents follow.
 pub const DIALECT_TAG: &str = "tcs-xtce.dialect";
-/// The dialects the compiler knows.
+/// The dialects the parser knows.
 pub const DIALECTS: &[&str] = &["yamcs"];
 /// The AncillaryData that, in the Yamcs dialect, makes binary data of
 /// size -1 a complete CCSDS packet.
@@ -422,7 +422,7 @@ pub fn ancillary_int(
 /// sizes and transforms of a container, of telemetry or a command, need.
 pub type Bin<'b> = Option<&'b x::ContainerBinaryDataEncodingType>;
 
-/// The compiler: the definitions of a mission's documents, indexed by
+/// The parser: the definitions of a mission's documents, indexed by
 
 /// key, and what compiling them has made so far.
 pub struct Compiler<'a> {
@@ -534,7 +534,7 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// The compiler, with nothing compiled yet.
+    /// The parser, with nothing compiled yet.
     ///
     /// # Errors
     ///
@@ -661,7 +661,7 @@ impl<'a> Compiler<'a> {
     ///
     /// # Arguments
     ///
-    /// * `default` - The dialect given to the compiler, or `None`.
+    /// * `default` - The dialect given to the parser, or `None`.
     ///
     /// # Returns
     ///
@@ -713,7 +713,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// Records the definitions of a SpaceSystem and those within it in the
-    /// compiler's tables, by key.
+    /// parser's tables, by key.
     ///
     /// # Arguments
     ///
