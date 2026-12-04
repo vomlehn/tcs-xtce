@@ -249,9 +249,10 @@ line-width:
 
 # Each crate of the workspace: cargo test in rust/ alone tests only the
 # root crate, the parser.  tcsxtce-parse-c's tests include that the
-# run-time codec's C interface allocates nothing once it is set up.
+# run-time codec's C interface allocates nothing once it is set up.  The
+# parser's tests run the Python it generates, which needs tcsxtce._native.
 .PHONY: test-rust
-test-rust: rust $(SAMPLES)
+test-rust: rust $(SAMPLES) $(RT_NATIVE)
 	cd rust && $(CARGO) test --release
 	cd rust && $(CARGO) test --release -p tcsxtce
 	cd rust && $(CARGO) test --release -p tcsxtce-parse
@@ -593,9 +594,10 @@ fmt: $(TCS_XTCE) pyalign
 	cd python && ../$(PYALIGN) $(PY_FILES)
 
 # It runs the parser, tcs-xtce, to regenerate the examples' code, as fmt
-# does.
+# does, and first makes the generated Rust that the crates it checks
+# include, so that it works in a fresh checkout.
 .PHONY: fmt-check
-fmt-check: $(TCS_XTCE) pyalign
+fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check
