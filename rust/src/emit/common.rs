@@ -381,7 +381,7 @@ pub fn math_value(vt: &VType, x: &str, lang: Lang) -> String {
     }
 }
 
-/// Says whether the runtimes' plain reader and writer (`uint_order`)
+/// Says whether the runtimes' plain reader and writer (`be` and `le`)
 /// handle an integer or float encoding: most significant bit first, big
 /// endian or little endian in whole bytes, at most 64 bits.
 ///

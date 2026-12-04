@@ -81,7 +81,7 @@ pub struct xtce_pk_error {
 /// bridge knows.
 fn static_name(s: &str) -> Name {
     match s {
-        tcsxtce::flat::writer::PACKET => Some(c!("packet")),
+        tcsxtce::writer::PACKET => Some(c!("packet")),
         _ => None,
     }
 }

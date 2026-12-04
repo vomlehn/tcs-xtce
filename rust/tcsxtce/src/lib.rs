@@ -36,6 +36,7 @@ pub mod flat;
 mod math;
 pub mod packet;
 pub mod value;
+pub mod writer;
 
 #[cfg(feature = "alloc")]
 pub use buffer::{Buffer, DEFAULT_CAPACITY};

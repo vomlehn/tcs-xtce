@@ -460,18 +460,18 @@ class EncodingTests(unittest.TestCase):
         w = BitWriter(buf)
         # Least significant bit first, little endian, in CCSDS bit
         # numbering: each field's first bit sent is its least significant.
-        w.uint_bits(3, True, "le", 0b101)
-        w.uint_bits(13, True, "le", 0x1ABC)
-        w.uint_bits(12, False, "le", 0xFFD)
-        w.uint(4, 0xA)
-        w.uint_bits(32, False, (2, 3, 0, 1), 0x0A0B0C0D)
+        w.ordered(3, True, "le", 0b101)
+        w.ordered(13, True, "le", 0x1ABC)
+        w.ordered(12, False, "le", 0xFFD)
+        w.be(4, 0xA)
+        w.ordered(32, False, (2, 3, 0, 1), 0x0A0B0C0D)
         self.assertEqual(buf.getvalue().hex(), "a7abfdfa0b0a0d0c")
         r = BitReader(buf.getvalue())
-        self.assertEqual(r.uint_bits(3, True, "le", "a"), 0b101)
-        self.assertEqual(r.uint_bits(13, True, "le", "b"), 0x1ABC)
-        self.assertEqual(r.uint_bits(12, False, "le", "c"), 0xFFD)
-        self.assertEqual(r.uint(4, "d"), 0xA)
-        self.assertEqual(r.uint_bits(32, False, (2, 3, 0, 1), "e"), 0x0A0B0C0D)
+        self.assertEqual(r.ordered(3, True, "le", "a"), 0b101)
+        self.assertEqual(r.ordered(13, True, "le", "b"), 0x1ABC)
+        self.assertEqual(r.ordered(12, False, "le", "c"), 0xFFD)
+        self.assertEqual(r.be(4, "d"), 0xA)
+        self.assertEqual(r.ordered(32, False, (2, 3, 0, 1), "e"), 0x0A0B0C0D)
 
     def test_a_fixed_string_without_a_terminator_fills_its_field(self):
         # A fixed size with neither a terminator nor a size tag: the
@@ -530,9 +530,9 @@ class EncodingTests(unittest.TestCase):
         v &= (1 << n) - 1
         buf = ManagedBuffer(64)
         w = BitWriter(buf)
-        w.uint(p, (1 << p) - 1)
-        w.uint_bits(n, lsb, order, v)
-        w.uint(8, 0xFF)
+        w.be(p, (1 << p) - 1)
+        w.ordered(n, lsb, order, v)
+        w.be(8, 0xFF)
         total = p + n + 8
         want = bytearray((total + 7) // 8)
         for k in range(total):
@@ -543,7 +543,7 @@ class EncodingTests(unittest.TestCase):
         self.assertEqual(buf.getvalue(), bytes(want), what)
         r = BitReader(buf.getvalue())
         r.seek(0, p, "f")
-        self.assertEqual(r.uint_bits(n, lsb, order, "f"), v, what)
+        self.assertEqual(r.ordered(n, lsb, order, "f"), v, what)
 
     def test_every_bit_and_byte_order(self):
         """Every bit and byte order XTCE allows, for sizes 1 to 200 at every
@@ -567,7 +567,7 @@ class EncodingTests(unittest.TestCase):
         # The Green Book's example: 24 bits, least significant bit first,
         # bytes most significant first: each byte reversed in the stream.
         buf = ManagedBuffer(4)
-        BitWriter(buf).uint_bits(24, True, (2, 1, 0), 0x010203)
+        BitWriter(buf).ordered(24, True, (2, 1, 0), 0x010203)
         self.assertEqual(buf.getvalue().hex(), "8040c0")
 
     def test_bcd(self):

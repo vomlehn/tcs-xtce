@@ -495,8 +495,8 @@ little-endian ones, which made such fields with
 ``leastSignificantByteFirst`` C bit fields. The Element Description's
 "first bit in the stream" rules that out.
 
-The runtimes keep the existing ``uint_order`` for the common cases and
-call the general ``uint_bits`` only for the others, so ordinary packets
+The runtimes keep the plain ``be`` and ``le`` for the common cases and
+call the general ``ordered`` only for the others, so ordinary packets
 pay nothing for it.
 
 Containers
@@ -1009,7 +1009,7 @@ may start anywhere. The emitters wrap its read and write in the reader's
 and writer's ``set_lsb`` (``xtce_pk_read_set_lsb`` and
 ``xtce_pk_write_set_lsb`` in C), which make the one place each runtime
 reads or writes the bytes of strings and binary data, and a string's size
-tag, take them as groups of 8 in ``uint_bits``' least significant bit
+tag, take them as groups of 8 in ``ordered``'s least significant bit
 first order. On a byte boundary the bytes are copied as they are, which is
 what that order gives there, so only unaligned values pay for it.
 
@@ -1234,7 +1234,7 @@ compared with literals of the field's type. An enumeration holds the
 same wide integer, so every raw value survives, and its labels, alarms
 and comparisons use literals of that type; a packet length or
 checksum field holds its value with zeros above it, written by the
-writers' ``uint_order`` past 64 bits and read back through
+writers' ``be`` and ``le`` past 64 bits and read back through
 ``fits_u64``. A size field of more than 64 bits is never computed when
 encoding, which keeps ``size_source`` and its kin to 64 bits.
 

@@ -2895,18 +2895,18 @@ impl<'m> CEmitter<'m> {
             self.line("uint64_t raw;", depth);
         }
         if fast_order(e) {
+            let order = if e.little_endian() { "le" } else { "be" };
             self.line(
                 &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_uint(r, {bits}, {}, {f}, &raw));",
-                    tf(e.little_endian())
+                    "XTCE_PK_TRY(xtce_pk_read_{order}(r, {bits}, {f}, &raw));"
                 ),
                 depth,
             );
             return;
         }
         let special = match e.order() {
-            Order::LeYamcs => Some("yamcs"),
-            Order::LeSpp => Some("spp"),
+            Order::LeYamcs => Some("le_yamcs"),
+            Order::LeSpp => Some("le_spp"),
             _ => None,
         };
         if let Some(s) = special {
@@ -2946,11 +2946,9 @@ impl<'m> CEmitter<'m> {
     fn write_raw(&mut self, e: &impl RawEnc, depth: usize, hi: &str, f: &str) {
         let bits = e.bits();
         if fast_order(e) {
+            let order = if e.little_endian() { "le" } else { "be" };
             self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_write_uint(w, {bits}, {}, raw));",
-                    tf(e.little_endian())
-                ),
+                &format!("XTCE_PK_TRY(xtce_pk_write_{order}(w, {bits}, raw));"),
                 depth,
             );
             return;
@@ -2959,7 +2957,7 @@ impl<'m> CEmitter<'m> {
             Order::LeYamcs => {
                 self.line(
                     &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_yamcs(w, {bits}, raw));"
+                        "XTCE_PK_TRY(xtce_pk_write_le_yamcs(w, {bits}, raw));"
                     ),
                     depth,
                 );
@@ -2968,7 +2966,8 @@ impl<'m> CEmitter<'m> {
             Order::LeSpp => {
                 self.line(
                     &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_spp(w, {bits}, raw, {f}));"
+                        "XTCE_PK_TRY(xtce_pk_write_le_spp(w, {bits}, raw, \
+                         {f}));"
                     ),
                     depth,
                 );
@@ -4308,7 +4307,7 @@ impl<'m> CEmitter<'m> {
                     self.line("uint64_t b;", depth + 1);
                     self.line(
                         &format!(
-                            "XTCE_PK_TRY(xtce_pk_read_bits(r, {}, {}, &b));",
+                            "XTCE_PK_TRY(xtce_pk_read_be(r, {}, {}, &b));",
                             s.bits,
                             cs(&lc.name)
                         ),
@@ -4354,7 +4353,7 @@ impl<'m> CEmitter<'m> {
                     self.line("uint64_t pad;", depth + 1);
                     self.line(
                         &format!(
-                            "XTCE_PK_TRY(xtce_pk_read_bits(r, {}, {w}, &pad));",
+                            "XTCE_PK_TRY(xtce_pk_read_be(r, {}, {w}, &pad));",
                             fx.bits
                         ),
                         depth + 1,
@@ -4513,7 +4512,7 @@ impl<'m> CEmitter<'m> {
                 }
                 Item::Fixed(fx) => self.line(
                     &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_bits(w, {}, \
+                        "XTCE_PK_TRY(xtce_pk_write_be(w, {}, \
                          UINT64_C(0x{:x})));",
                         fx.bits, fx.value
                     ),
@@ -4636,7 +4635,7 @@ impl<'m> CEmitter<'m> {
                     let mask: BigInt = (BigInt::from(1) << s.bits as u32) - 1;
                     self.line(
                         &format!(
-                            "XTCE_PK_TRY(xtce_pk_write_bits(w, {}, (s{id} >> \
+                            "XTCE_PK_TRY(xtce_pk_write_be(w, {}, (s{id} >> \
                              {}) & UINT64_C(0x{mask:x})));",
                             s.bits, s.shift
                         ),

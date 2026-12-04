@@ -148,7 +148,7 @@ fn align_one_element_tuple_keeps_its_comma() {
 fn align_staircase_hangs_instead() {
     // Aligned, the inner call would break deeper than the outer one.
     let src = "if x:\n    if y:\n        v11 = pk.polynomial(\
-	           pk.int_to_float(r.uint_order(12, False,\n            \
+	           pk.int_to_float(r.be_or_le(12, False,\n            \
 	           \"BatteryVoltage\"), 12, \"unsigned\"), \
 	           ((-0.5, 0), (0.01, 1)))\n";
     let out = aligned(src);

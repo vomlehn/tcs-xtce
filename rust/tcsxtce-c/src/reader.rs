@@ -328,16 +328,38 @@ pub fn xtce_pk_read_need<'a>(
 ///
 /// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
 #[ffi_export]
-pub fn xtce_pk_read_bits<'a>(
+pub fn xtce_pk_read_be<'a>(
     r: &'a mut xtce_pk_reader<'a>,
     bits: u32,
     f: Name,
     out: &mut u64,
 ) -> c_int {
-    r.get(f, out, |b| b.uint(bits, FIELD))
+    r.get(f, out, |b| b.be(bits, FIELD))
 }
 
-/// Reads an unsigned field, its bytes swapped when `le`.
+/// Reads an unsigned little-endian field of whole bytes.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `bits` - The field's size in bits, 8 to 64, a multiple of 8.
+/// * `f`    - The field, for the error.
+/// * `out`  - Filled in with the field's value.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
+#[ffi_export]
+pub fn xtce_pk_read_le<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: u32,
+    f: Name,
+    out: &mut u64,
+) -> c_int {
+    r.get(f, out, |b| b.le(bits, FIELD))
+}
+
+/// Reads an unsigned field, big endian, or little endian when `le`.
 ///
 /// # Arguments
 ///
@@ -351,21 +373,14 @@ pub fn xtce_pk_read_bits<'a>(
 ///
 /// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
 #[ffi_export]
-pub fn xtce_pk_read_uint<'a>(
+pub fn xtce_pk_read_be_or_le<'a>(
     r: &'a mut xtce_pk_reader<'a>,
     bits: u32,
     le: bool,
     f: Name,
     out: &mut u64,
 ) -> c_int {
-    let got = r.with(f, |b| b.uint(bits, FIELD));
-    match got {
-        Ok(v) => {
-            *out = if le { flat::swap_bytes(v, bits) } else { v };
-            0
-        }
-        Err(code) => code,
-    }
+    r.get(f, out, |b| b.be_or_le(bits, le, FIELD))
 }
 
 /// ORs `v` << `shift` into a 128-bit value; bits shifted past bit 127
@@ -429,7 +444,7 @@ pub fn xtce_pk_read_ordered<'a>(
     lo: &mut u64,
 ) -> c_int {
     let order = flat::byte_order(order, list.as_slice());
-    match r.with(f, |b| b.uint_bits(bits, lsb, order, FIELD)) {
+    match r.with(f, |b| b.ordered(bits, lsb, order, FIELD)) {
         Ok(v) => {
             *hi = (v >> 64) as u64;
             *lo = v as u64;
@@ -465,7 +480,7 @@ pub fn xtce_pk_read_ordered64<'a>(
     out: &mut u64,
 ) -> c_int {
     let order = flat::byte_order(order, list.as_slice());
-    r.get(f, out, |b| Ok(b.uint_bits(bits, lsb, order, FIELD)? as u64))
+    r.get(f, out, |b| Ok(b.ordered(bits, lsb, order, FIELD)? as u64))
 }
 
 /// Reverses the bytes of a value of `bits` bits, padded to whole bytes.
@@ -550,13 +565,13 @@ pub fn xtce_pk_position(
 ///
 /// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
 #[ffi_export]
-pub fn xtce_pk_read_yamcs<'a>(
+pub fn xtce_pk_read_le_yamcs<'a>(
     r: &'a mut xtce_pk_reader<'a>,
     bits: u32,
     f: Name,
     out: &mut u64,
 ) -> c_int {
-    r.get(f, out, |b| b.uint_yamcs(bits, FIELD))
+    r.get(f, out, |b| b.le_yamcs(bits, FIELD))
 }
 
 /// Reads a little-endian field as space_packet_parser reads one.
@@ -572,13 +587,13 @@ pub fn xtce_pk_read_yamcs<'a>(
 ///
 /// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
 #[ffi_export]
-pub fn xtce_pk_read_spp<'a>(
+pub fn xtce_pk_read_le_spp<'a>(
     r: &'a mut xtce_pk_reader<'a>,
     bits: u32,
     f: Name,
     out: &mut u64,
 ) -> c_int {
-    r.get(f, out, |b| b.uint_spp(bits, FIELD))
+    r.get(f, out, |b| b.le_spp(bits, FIELD))
 }
 
 /// Gives the end of the packet in bits: the end of the last byte read.

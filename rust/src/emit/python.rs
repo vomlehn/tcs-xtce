@@ -441,12 +441,13 @@ fn order(e: &impl RawEnc) -> String {
 fn raw_read(e: &impl RawEnc, f: &str) -> String {
     let bits = e.bits();
     if fast_order(e) {
-        return format!("r.uint_order({bits}, {}, {f})", pb(e.little_endian()));
+        let order = if e.little_endian() { "le" } else { "be" };
+        return format!("r.{order}({bits}, {f})");
     }
     match e.order() {
-        Order::LeYamcs => format!("r.uint_yamcs({bits}, {f})"),
-        Order::LeSpp => format!("r.uint_spp({bits}, {f})"),
-        _ => format!("r.uint_bits({bits}, {}, {}, {f})", pb(e.lsb()), order(e)),
+        Order::LeYamcs => format!("r.le_yamcs({bits}, {f})"),
+        Order::LeSpp => format!("r.le_spp({bits}, {f})"),
+        _ => format!("r.ordered({bits}, {}, {}, {f})", pb(e.lsb()), order(e)),
     }
 }
 
@@ -465,16 +466,14 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
 fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
     let bits = e.bits();
     if fast_order(e) {
-        return format!(
-            "w.uint_order({bits}, {}, {raw})",
-            pb(e.little_endian())
-        );
+        let order = if e.little_endian() { "le" } else { "be" };
+        return format!("w.{order}({bits}, {raw})");
     }
     match e.order() {
-        Order::LeYamcs => format!("w.uint_yamcs({bits}, {raw})"),
-        Order::LeSpp => format!("w.uint_spp({bits}, {raw}, {f})"),
+        Order::LeYamcs => format!("w.le_yamcs({bits}, {raw})"),
+        Order::LeSpp => format!("w.le_spp({bits}, {raw}, {f})"),
         _ => {
-            format!("w.uint_bits({bits}, {}, {}, {raw})", pb(e.lsb()), order(e))
+            format!("w.ordered({bits}, {}, {}, {raw})", pb(e.lsb()), order(e))
         }
     }
 }
@@ -2248,7 +2247,7 @@ impl<'m> PythonEmitter<'m> {
                     let lc = cx.local(&s.local);
                     self.line(
                         &format!(
-                            "s{} {} r.uint({}, {}) << {}",
+                            "s{} {} r.be({}, {}) << {}",
                             lc.id,
                             if s.first { "=" } else { "|=" },
                             s.bits,
@@ -2315,7 +2314,7 @@ impl<'m> PythonEmitter<'m> {
                     self.read_items(&c.items, depth + 1, where_, true);
                 }
                 Item::Fixed(f) => {
-                    self.line(&format!("r.uint({}, {w})", f.bits), depth)
+                    self.line(&format!("r.be({}, {w})", f.bits), depth)
                 }
                 Item::EndSeek(_) | Item::NextSeek(_) => {
                     panic!("an item that only compiling has")
@@ -2370,10 +2369,8 @@ impl<'m> PythonEmitter<'m> {
                 Item::Mark(m) => {
                     self.line(&format!("m{} = w.pos", m.id), depth)
                 }
-                Item::Fixed(f) => self.line(
-                    &format!("w.uint({}, 0x{:x})", f.bits, f.value),
-                    depth,
-                ),
+                Item::Fixed(f) => self
+                    .line(&format!("w.be({}, 0x{:x})", f.bits, f.value), depth),
                 Item::Pad(p) => {
                     self.line(&format!("w.zeros({})", p.bits), depth)
                 }
@@ -2464,7 +2461,7 @@ impl<'m> PythonEmitter<'m> {
                     let mask: BigInt = (BigInt::from(1) << s.bits as u32) - 1;
                     self.line(
                         &format!(
-                            "w.uint({}, (s{id} >> {}) & 0x{mask:x})",
+                            "w.be({}, (s{id} >> {}) & 0x{mask:x})",
                             s.bits, s.shift
                         ),
                         depth,
@@ -2477,7 +2474,7 @@ impl<'m> PythonEmitter<'m> {
                     if lc.computed() {
                         self.line(&format!("l{id} = w.pos"), depth);
                         self.line(
-                            &format!("w.uint({}, 0)", lc.vt().enc.bits()),
+                            &format!("w.be({}, 0)", lc.vt().enc.bits()),
                             depth,
                         );
                         continue;

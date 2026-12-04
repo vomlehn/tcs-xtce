@@ -1526,11 +1526,22 @@ int xtce_pk_read_need(xtce_pk_reader* r, size_t bits, const char* f);
  * @param f     The field, for the error.
  * @param out   Filled in with the field's value.
  * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
-int xtce_pk_read_bits(xtce_pk_reader* r, unsigned bits, const char* f,
-                      uint64_t* out);
+int xtce_pk_read_be(xtce_pk_reader* r, unsigned bits, const char* f,
+                    uint64_t* out);
 
-/** Reads an unsigned field as xtce_pk_read_bits does, with the bytes
- * swapped when `le`.
+/** Reads an unsigned little-endian field of whole bytes at the current
+ * position.
+ *
+ * @param r     The reader.
+ * @param bits  The field's size in bits, 8 to 64, a multiple of 8.
+ * @param f     The field, for the error.
+ * @param out   Filled in with the field's value.
+ * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
+int xtce_pk_read_le(xtce_pk_reader* r, unsigned bits, const char* f,
+                    uint64_t* out);
+
+/** Reads an unsigned field as xtce_pk_read_be does, or as xtce_pk_read_le
+ * does when `le`.
  *
  * @param r     The reader.
  * @param bits  The field's size in bits, 1 to 64.
@@ -1538,8 +1549,8 @@ int xtce_pk_read_bits(xtce_pk_reader* r, unsigned bits, const char* f,
  * @param f     The field, for the error.
  * @param out   Filled in with the field's value.
  * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
-int xtce_pk_read_uint(xtce_pk_reader* r, unsigned bits, bool le,
-                      const char* f, uint64_t* out);
+int xtce_pk_read_be_or_le(xtce_pk_reader* r, unsigned bits, bool le,
+                          const char* f, uint64_t* out);
 
 /* How the groups of 8 bits of a field combine (see xtce_pk_read_ordered):
  * the first group most significant (big endian), least significant (little
@@ -1636,7 +1647,7 @@ uint64_t xtce_pk_swap_padded(uint64_t v, unsigned bits);
  * @param f     The field, for the error.
  * @param out   Filled in with the value.
  * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
-int xtce_pk_read_yamcs(xtce_pk_reader* r, unsigned bits, const char* f,
+int xtce_pk_read_le_yamcs(xtce_pk_reader* r, unsigned bits, const char* f,
                        uint64_t* out);
 
 /** Reads a little-endian field as space_packet_parser reads one, for
@@ -1649,7 +1660,7 @@ int xtce_pk_read_yamcs(xtce_pk_reader* r, unsigned bits, const char* f,
  * @param out   Filled in with the value, which may need more than `bits`
  *              bits.
  * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
-int xtce_pk_read_spp(xtce_pk_reader* r, unsigned bits, const char* f,
+int xtce_pk_read_le_spp(xtce_pk_reader* r, unsigned bits, const char* f,
                      uint64_t* out);
 
 /** Gives the end of the packet in bits: the end of the last byte read.
@@ -1981,22 +1992,32 @@ int xtce_pk_write_seek_tail(xtce_pk_writer* w, size_t back);
  * the packet (zero filled) to cover it.
  *
  * @param w     The writer.
- * @param bits  The field's size in bits, 1 to 64.
+ * @param bits  The bits of the field: past 64, `v` with zeros above it, for
+ *              a packet length or checksum field of more than 64 bits.
  * @param v     The value, in its low `bits` bits; higher bits are ignored.
  * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
-int xtce_pk_write_bits(xtce_pk_writer* w, unsigned bits, uint64_t v);
+int xtce_pk_write_be(xtce_pk_writer* w, unsigned bits, uint64_t v);
+
+/** Writes an unsigned little-endian field of whole bytes at the current
+ * position, extending the packet (zero filled) to cover it.
+ *
+ * @param w     The writer.
+ * @param bits  The bits of the field: past 64, `v` with zeros above it.
+ * @param v     The value, in its low `bits` bits; higher bits are ignored.
+ * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
+int xtce_pk_write_le(xtce_pk_writer* w, unsigned bits, uint64_t v);
 
 /** Writes a little-endian field as Yamcs lays one out, as
- * xtce_pk_read_yamcs reads it.
+ * xtce_pk_read_le_yamcs reads it.
  *
  * @param w     The writer.
  * @param bits  The field's size in bits, 1 to 64.
  * @param v     The value; only its low `bits` bits are written.
  * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
-int xtce_pk_write_yamcs(xtce_pk_writer* w, unsigned bits, uint64_t v);
+int xtce_pk_write_le_yamcs(xtce_pk_writer* w, unsigned bits, uint64_t v);
 
 /** Writes a little-endian field as space_packet_parser would read it, as
- * xtce_pk_read_spp reads it: the inverse of its reading, where there is
+ * xtce_pk_read_le_spp reads it: the inverse of its reading, where there is
  * one.
  *
  * @param w     The writer.
@@ -2005,11 +2026,11 @@ int xtce_pk_write_yamcs(xtce_pk_writer* w, unsigned bits, uint64_t v);
  * @param f     The field, for the error.
  * @return      0; XTCE_PK_OUT_OF_RANGE if no `bits` bits read as `v`; or
  *              XTCE_PK_NO_SPACE when the buffer can't hold it. */
-int xtce_pk_write_spp(xtce_pk_writer* w, unsigned bits, uint64_t v,
-                      const char* f);
+int xtce_pk_write_le_spp(xtce_pk_writer* w, unsigned bits, uint64_t v,
+                         const char* f);
 
-/** Writes the low `bits` bits of `v`, big endian, or little endian (whole
- * bytes only) when `le`.
+/** Writes the low `bits` bits of `v` as xtce_pk_write_be does, or as
+ * xtce_pk_write_le does when `le`.
  *
  * @param w     The writer.
  * @param bits  The bits of the field: past 64, `v` with zeros above it, for
@@ -2017,7 +2038,8 @@ int xtce_pk_write_spp(xtce_pk_writer* w, unsigned bits, uint64_t v,
  * @param le    Whether the field is little endian.
  * @param v     The value.
  * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
-int xtce_pk_write_uint(xtce_pk_writer* w, unsigned bits, bool le, uint64_t v);
+int xtce_pk_write_be_or_le(xtce_pk_writer* w, unsigned bits, bool le,
+                          uint64_t v);
 
 /** Writes the low `bits` bits of a 128-bit value in the bit and byte order
  * that xtce_pk_read_ordered reads.  Called as (w, bits, lsb, order, list,
@@ -2348,7 +2370,7 @@ int xtce_pk_read_checksum(xtce_pk_reader* r, const xtce_pk_checksum_spec* spec,
  * @param le     Whether the checksum field is little endian.
  * @param f      The checksum field, for the error.
  * @return       0, or an error from xtce_pk_checksum or
- *               xtce_pk_write_uint. */
+ *               xtce_pk_write_be_or_le. */
 int xtce_pk_patch_checksum(xtce_pk_writer* w,
                            const xtce_pk_checksum_spec* spec, size_t start,
                            size_t end, size_t at, unsigned bits, bool le,
@@ -3339,7 +3361,7 @@ enum {
 /** Gives the bytes in one code unit of a charset.
  *
  * @param cs  The charset, XTCE_PK_UTF8 and so on.
- * @return    1, 2 or 4. */
+ * @return    1, 2 or 4, or 0 for a number that is no charset. */
 size_t xtce_pk_code_unit(int cs);
 
 /** Tells whether a charset may start with a byte order mark, which then
@@ -3380,7 +3402,9 @@ typedef struct xtce_pk_string_spec {
         size_t term_len;
         /* The size of the size tag in bits, or 0 for none. */
         unsigned size_tag_bits;
-        /* The charset, XTCE_PK_UTF8 and so on. */
+        /* The charset, XTCE_PK_UTF8 and so on; reading or writing a
+         * string with any other number fails with
+         * XTCE_PK_INVALID_STRING. */
         int charset;
 } xtce_pk_string_spec;
 
@@ -3471,9 +3495,9 @@ uint32_t xtce_pk_next_utf8(xtce_bytes_ref s, size_t* i);
  * @param len  Filled in with the UTF-8's length in bytes.
  * @param f    The string, for the error.
  * @param err  The error to fill in, or NULL.
- * @return     0; XTCE_PK_INVALID_STRING if the bytes are not a string in
- *             `cs` or the UTF-8 doesn't fit; or XTCE_PK_TOO_LONG if UTF-8
- *             or ASCII input doesn't fit. */
+ * @return     0; XTCE_PK_INVALID_STRING if `cs` is no charset or the
+ *             bytes are not a string in it; or XTCE_PK_TOO_LONG if the
+ *             UTF-8 doesn't fit. */
 int xtce_pk_decode_text(int cs, xtce_bytes_ref b, xtce_bytes_mut out,
                         size_t* len, const char* f, xtce_pk_error* err);
 #define xtce_pk_decode_text(cs, b, n, out, cap, len, f, err)                \
@@ -3540,7 +3564,8 @@ int xtce_pk_byte_of(int cs, uint32_t c);
  * @param cs   The charset.
  * @param c    The code point, a Unicode scalar value.
  * @param out  Filled in with its bytes.
- * @return     How many bytes there are, or 0 if `cs` can't hold `c`. */
+ * @return     How many bytes there are, or 0 if `cs` can't hold `c` or
+ *             is no charset. */
 size_t xtce_pk_char_bytes(int cs, uint32_t c, xtce_bytes_mut out);
 #define xtce_pk_char_bytes(cs, c, out) \
         xtce_pk_char_bytes((cs), (c), XTCE_MUT(out, 4))
@@ -3550,7 +3575,7 @@ size_t xtce_pk_char_bytes(int cs, uint32_t c, xtce_bytes_mut out);
  * has_term).
  *
  * @param cs        The charset.
- * @param s         The string, valid UTF-8.
+ * @param s         The string, which must be UTF-8.
  * @param spec      The string's layout, for its terminator.
  * @param w         The writer that gets each byte, or NULL to only
  *                  measure; it records its own errors.
@@ -3559,8 +3584,9 @@ size_t xtce_pk_char_bytes(int cs, uint32_t c, xtce_bytes_mut out);
  * @param len       Filled in with how many bytes there are in `cs`.
  * @param has_term  Filled in with whether the terminator occurs in them
  *                  where a code unit starts.
- * @return          0; XTCE_PK_INVALID_STRING if `cs` can't hold a
- *                  character of `s`; XTCE_PK_BAD_SIZE for a terminator of
+ * @return          0; XTCE_PK_INVALID_STRING if `cs` is no charset, `s`
+ *                  is not UTF-8 or `cs` can't hold a character of it;
+ *                  XTCE_PK_BAD_SIZE for a terminator of
  *                  more than 16 bytes; or XTCE_PK_NO_SPACE when the buffer
  *                  can't hold the bytes. */
 int xtce_pk_wire_bytes(int cs, xtce_bytes_ref s,

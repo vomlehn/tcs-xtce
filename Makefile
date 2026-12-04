@@ -552,7 +552,9 @@ samples-check: rust cpp $(TCS_XTCE)
 	$(PYTHON) -I tests/samples_check.py $(TCS_XTCE)
 
 # Each example regenerates its code if needed, builds and runs it in Rust,
-# C, C++ and Python, and checks that the outputs match.
+# C, C++ and Python, and checks that the outputs match. With clang, the
+# link-time optimized libraries are brought up to date first, as cpp does
+# the others, since the examples build them only when they are missing.
 # Every example must exist in all supported languages: C/C++, Rust and
 # Python 3, and have a README.rst.
 EXAMPLE_FILES := rust/Cargo.toml rust/src/main.rs c/main.c python/main.py \
@@ -569,6 +571,7 @@ examples: cpp python
 	        }; \
 	    done; \
 	done
+	if command -v clang >/dev/null; then $(MAKE) -C cpp lto-libs; fi
 	for d in $(EXAMPLES); do $(MAKE) -C $$d || exit 1; done
 
 # The size of each example's C program built three ways: with $(CC), with

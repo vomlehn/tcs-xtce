@@ -515,18 +515,16 @@ fn byte_order(e: &impl RawEnc) -> String {
 fn raw_read(e: &impl RawEnc, f: &str) -> String {
     let bits = e.bits();
     if fast_order(e) {
-        return format!(
-            "r.uint_order({bits}, {}, {f})?",
-            tf(e.little_endian())
-        );
+        let order = if e.little_endian() { "le" } else { "be" };
+        return format!("r.{order}({bits}, {f})?");
     }
     match e.order() {
-        Order::LeYamcs => return format!("r.uint_yamcs({bits}, {f})?"),
-        Order::LeSpp => return format!("r.uint_spp({bits}, {f})?"),
+        Order::LeYamcs => return format!("r.le_yamcs({bits}, {f})?"),
+        Order::LeSpp => return format!("r.le_spp({bits}, {f})?"),
         _ => {}
     }
     let x = format!(
-        "r.uint_bits({bits}, {}, {}, {f})?",
+        "r.ordered({bits}, {}, {}, {f})?",
         tf(e.lsb()),
         byte_order(e)
     );
@@ -553,14 +551,12 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
 fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
     let bits = e.bits();
     if fast_order(e) {
-        return format!(
-            "w.uint_order({bits}, {}, {raw});",
-            tf(e.little_endian())
-        );
+        let order = if e.little_endian() { "le" } else { "be" };
+        return format!("w.{order}({bits}, {raw})?;");
     }
     match e.order() {
-        Order::LeYamcs => return format!("w.uint_yamcs({bits}, {raw});"),
-        Order::LeSpp => return format!("w.uint_spp({bits}, {raw}, {f})?;"),
+        Order::LeYamcs => return format!("w.le_yamcs({bits}, {raw})?;"),
+        Order::LeSpp => return format!("w.le_spp({bits}, {raw}, {f})?;"),
         _ => {}
     }
     let wide = if bits > 64 {
@@ -569,7 +565,7 @@ fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
         format!("{raw} as u128")
     };
     format!(
-        "w.uint_bits({bits}, {}, {}, {wide});",
+        "w.ordered({bits}, {}, {}, {wide})?;",
         tf(e.lsb()),
         byte_order(e)
     )
@@ -645,7 +641,7 @@ fn write_wide_flag(vt: &VType, x: &str, f: &str) -> String {
         e.bits
     );
     format!(
-        "w.wide({}, {}, {}, &{raw}.to_le_bytes());",
+        "w.wide({}, {}, {}, &{raw}.to_le_bytes())?;",
         e.bits,
         tf(e.lsb),
         byte_order(e)
@@ -724,7 +720,7 @@ fn write_wide(vt: &VType, x: &str, f: &str) -> String {
         format!("pk::wide_from_unsigned({v}, {}, {f})?", e.bits)
     };
     format!(
-        "w.wide({}, {}, {}, &{raw}.to_le_bytes());",
+        "w.wide({}, {}, {}, &{raw}.to_le_bytes())?;",
         e.bits,
         tf(e.lsb),
         byte_order(e)
@@ -1793,7 +1789,7 @@ impl<'m> Cx<'m> {
             );
         }
         format!(
-            "w.wide({}, {}, {}, &{raw}.to_le_bytes());",
+            "w.wide({}, {}, {}, &{raw}.to_le_bytes())?;",
             e.bits,
             tf(e.lsb),
             byte_order(e)
@@ -2015,7 +2011,7 @@ impl<'m> Cx<'m> {
                 }
                 for m in &e.members {
                     if m.skip != 0 {
-                        parts.push(format!("w.zeros({});", m.skip));
+                        parts.push(format!("w.zeros({})?;", m.skip));
                     }
                     parts.push(self.write_stmt(
                         &m.vtype,
@@ -2025,7 +2021,7 @@ impl<'m> Cx<'m> {
                     ));
                 }
                 if e.pad != 0 {
-                    parts.push(format!("w.zeros({});", e.pad));
+                    parts.push(format!("w.zeros({})?;", e.pad));
                 }
                 if let Some(t) = &e.transform {
                     parts.push(format!(
@@ -2069,7 +2065,7 @@ impl<'m> Cx<'m> {
                 let n = self.size(d, &r.call(d), f);
                 format!(
                     "{{ let n = {n}; if {x}.len() != n {{ {bad} }} \
-                         w.bytes({data}); }}"
+                         w.bytes({data})?; }}"
                 )
             }
             Encoding::Int(_) if vt.kind == "enum" && vt.wide() => {
@@ -3278,7 +3274,7 @@ impl<'m> RustEmitter<'m> {
                     let s = s.get(recs);
                     let lc = cx.local(&s.local);
                     let part = format!(
-                        "(r.uint({}, {})? << {})",
+                        "(r.be({}, {})? << {})",
                         s.bits,
                         rstr(&lc.name),
                         s.shift
@@ -3360,7 +3356,7 @@ impl<'m> RustEmitter<'m> {
                     self.line("}", depth);
                 }
                 Item::Fixed(f) => {
-                    self.line(&format!("r.uint({}, {w})?;", f.bits), depth)
+                    self.line(&format!("r.be({}, {w})?;", f.bits), depth)
                 }
                 Item::EndSeek(_) | Item::NextSeek(_) => {
                     panic!("an item that only compiling has")
@@ -3424,14 +3420,14 @@ impl<'m> RustEmitter<'m> {
                     self.line(&format!("let m{} = w.position();", m.id), depth)
                 }
                 Item::Fixed(f) => self.line(
-                    &format!("w.uint({}, 0x{:x});", f.bits, f.value),
+                    &format!("w.be({}, 0x{:x})?;", f.bits, f.value),
                     depth,
                 ),
                 Item::Pad(p) => {
-                    self.line(&format!("w.zeros({});", p.bits), depth)
+                    self.line(&format!("w.zeros({})?;", p.bits), depth)
                 }
                 Item::TailPad(p) => {
-                    self.line(&format!("w.zeros({});", p.bits), depth)
+                    self.line(&format!("w.zeros({})?;", p.bits), depth)
                 }
                 Item::TailSeek(t) => {
                     let back = cx.tail_back(t, write_ref, &w);
@@ -3519,14 +3515,14 @@ impl<'m> RustEmitter<'m> {
                         );
                         self.line(&stmt, depth);
                         self.line(
-                            &format!("let s{id} = w.unstash(t{id});"),
+                            &format!("let s{id} = w.unstash(t{id})?;"),
                             depth,
                         );
                     }
                     let mask: BigInt = (BigInt::from(1) << s.bits as u32) - 1;
                     self.line(
                         &format!(
-                            "w.uint({}, (s{id} >> {}) & 0x{mask:x});",
+                            "w.be({}, (s{id} >> {}) & 0x{mask:x})?;",
                             s.bits, s.shift
                         ),
                         depth,
@@ -3539,7 +3535,7 @@ impl<'m> RustEmitter<'m> {
                     if lc.computed() {
                         self.line(&format!("let l{id} = w.position();"), depth);
                         self.line(
-                            &format!("w.zeros({});", lc.vt().enc.bits()),
+                            &format!("w.zeros({})?;", lc.vt().enc.bits()),
                             depth,
                         );
                         continue;
@@ -3600,7 +3596,7 @@ impl<'m> RustEmitter<'m> {
         let (pad, tail) = if rw == "r" {
             ("pad", format!(", {f})?;"))
         } else {
-            ("zeros", ");".to_string())
+            ("zeros", ")?;".to_string())
         };
         self.line(&format!("{rw}.{pad}(e - {rw}.position(){tail}"), d);
         self.line("}", depth);

@@ -2323,9 +2323,9 @@ codecs. The names are the same in every language unless noted.</p>
 types are structs operated on by functions, and fallible functions
 return an error code and their result through a pointer. Examples:
 <tt class="docutils literal">xtce_pk_reader_init(data, len, err)</tt> and
-<tt class="docutils literal"><span class="pre">xtce_pk_read_uint(&amp;r,</span> bits, little_endian, field, &amp;value)</tt>;
+<tt class="docutils literal"><span class="pre">xtce_pk_read_be(&amp;r,</span> bits, field, &amp;value)</tt>;
 <tt class="docutils literal">xtce_pk_writer_init(buf, cap, err)</tt> and
-<tt class="docutils literal"><span class="pre">xtce_pk_write_uint(&amp;w,</span> bits, little_endian, value)</tt>.
+<tt class="docutils literal"><span class="pre">xtce_pk_write_be(&amp;w,</span> bits, value)</tt>.
 <tt class="docutils literal">xtce_pk_text</tt> accumulates canonical text into a fixed buffer, like
 <tt class="docutils literal">snprintf</tt>. A function that takes a buffer and its size, such as
 <tt class="docutils literal"><span class="pre">xtce_pk_write_bytes(&amp;w,</span> data, n)</tt>, is a macro of the same name over the
@@ -2336,9 +2336,12 @@ a function changes is used by one thread at a time.</p>
 <dl class="docutils">
 <dt><tt class="docutils literal">BitReader(data)</tt></dt>
 <dd><tt class="docutils literal">position()</tt>, <tt class="docutils literal">seek(start, offset, field)</tt>, <tt class="docutils literal">skip(offset, field)</tt>;
-<tt class="docutils literal">uint(bits, field)</tt> reads 1–64 bits, most significant bit first;
-<tt class="docutils literal">uint_order(bits, little_endian, field)</tt>; <tt class="docutils literal">bytes(n, field)</tt>.
-<tt class="docutils literal">uint_bits(bits, lsb, order, field)</tt> (<tt class="docutils literal">xtce_pk_read_ordered</tt>, and
+<tt class="docutils literal">be(bits, field)</tt> reads 1–64 bits, big endian, most significant bit
+first; <tt class="docutils literal">le(bits, field)</tt> whole bytes, little endian;
+<tt class="docutils literal">be_or_le(bits, little_endian, field)</tt> either, chosen when it runs;
+<tt class="docutils literal">le_yamcs</tt> and <tt class="docutils literal">le_spp</tt> little endian as Yamcs and
+space_packet_parser lay it out; <tt class="docutils literal">bytes(n, field)</tt>.
+<tt class="docutils literal">ordered(bits, lsb, order, field)</tt> (<tt class="docutils literal">xtce_pk_read_ordered</tt>, and
 <tt class="docutils literal">xtce_pk_read_ordered64</tt> for at most 64 bits) reads 1–128 bits in any
 bit and byte order (see &quot;Bit and byte order&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>):
 <tt class="docutils literal">lsb</tt> for least significant bit first, and <tt class="docutils literal">order</tt> big endian, little endian or a byte
@@ -2350,16 +2353,20 @@ than 64 bits are read with <tt class="docutils literal"><span class="pre">wide::
 (<tt class="docutils literal">xtce_pk_read_wide</tt>) into <tt class="docutils literal">N</tt> bytes, least significant first,
 and <tt class="docutils literal">wide_to_signed</tt>, <tt class="docutils literal">wide_from_signed</tt>, <tt class="docutils literal">wide_from_unsigned</tt>,
 <tt class="docutils literal">wide_bcd_decode</tt> and <tt class="docutils literal">wide_bcd_encode</tt> convert them as their
-64-bit counterparts do. Python's <tt class="docutils literal">uint_bits</tt> reads any size.
+64-bit counterparts do. Python's <tt class="docutils literal">ordered</tt> reads any size.
 <tt class="docutils literal">limit(value, adjust, field)</tt> (<tt class="docutils literal">xtce_pk_read_limit</tt>) ends the packet
 where a packet length field that was just read says, and
 <tt class="docutils literal">finish(field)</tt> (<tt class="docutils literal">xtce_pk_read_finish</tt>) checks that decoding
 reached that end.</dd>
 <dt><tt class="docutils literal">BitWriter(buffer)</tt></dt>
-<dd>Clears the buffer, then <tt class="docutils literal">uint(bits, value)</tt>,
-<tt class="docutils literal">uint_order(bits, little_endian, value)</tt>,
-<tt class="docutils literal">uint_bits(bits, lsb, order, value)</tt> (<tt class="docutils literal">xtce_pk_write_ordered</tt>),
-<tt class="docutils literal">bytes(data)</tt>, <tt class="docutils literal">seek</tt> and <tt class="docutils literal">skip</tt>. In Rust and C/C++, <tt class="docutils literal">zeros(bits)</tt>
+<dd>Clears the buffer, then <tt class="docutils literal">be(bits, value)</tt>, <tt class="docutils literal">le(bits, value)</tt>,
+<tt class="docutils literal">be_or_le(bits, little_endian, value)</tt>, <tt class="docutils literal">le_yamcs</tt>, <tt class="docutils literal">le_spp</tt>,
+<tt class="docutils literal">ordered(bits, lsb, order, value)</tt> (<tt class="docutils literal">xtce_pk_write_ordered</tt>),
+<tt class="docutils literal">bytes(data)</tt>, <tt class="docutils literal">seek</tt> and <tt class="docutils literal">skip</tt>, each of which fails, in Rust
+and C, only when the packet outgrows its buffer: C's writer writes
+into a buffer the caller gives, which never grows, and Rust's into a
+<tt class="docutils literal">Buffer</tt>, which grows, but they are one writer, <tt class="docutils literal">Writer</tt>, over
+either (<tt class="docutils literal">FlatWriter</tt> and <tt class="docutils literal">BitWriter</tt>). In Rust and C/C++, <tt class="docutils literal">zeros(bits)</tt>
 (<tt class="docutils literal">xtce_pk_write_zeros</tt>) writes a run of zero bits. The buffer grows,
 zero filled, to cover the furthest bit written. Writing over earlier
 bits replaces them. Byte-aligned <tt class="docutils literal">bytes</tt> and <tt class="docutils literal">zeros</tt> copy or fill

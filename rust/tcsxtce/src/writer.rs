@@ -1,27 +1,111 @@
-//! Writing a packet into a buffer the caller owns, which never grows: the
-//! C interface's writer, `xtce_pk_writer`.
+//! Writing a packet: [`Writer`], which writes bit fields into a [`Sink`],
+//! the bytes that hold the packet. A [`FlatWriter`] writes into a buffer
+//! the caller owns, which never grows: C's `xtce_pk_writer`. A
+//! [`BitWriter`] writes into a [`Buffer`], which grows as the packet
+//! does: the writer of generated Rust.
+//!
+//! The two are one writer, so they write every field alike; they differ
+//! only in what happens when the packet outgrows its bytes.
 
+use core::ops::DerefMut;
+
+#[cfg(feature = "alloc")]
+use crate::buffer::Buffer;
+use crate::flat::swap_bytes;
 use crate::packet::{
-    group_shift, mask, position, swap_bytes_padded, ByteOrder, PacketError,
-    Result,
+    checksum, group_shift, mask, position, segment_bits, swap_bytes_padded,
+    BinaryToFn, ByteOrder, Checksum, PacketError, Result, TimeToFn,
 };
-
-use super::swap_bytes;
 
 /// The field a writer names when its buffer can't hold what it writes.
 pub const PACKET: &str = "packet";
 
-/// Writes big-endian bit fields into a buffer the caller owns.  The packet
-/// grows, zero filled, to cover the furthest bit written, up to the
-/// buffer's size; past that, a write fails with
+/// The bytes a [`Writer`] writes a packet into, which it sees as a slice:
+/// the packet, and any bytes the sink holds past it.
+pub trait Sink: DerefMut<Target = [u8]> {
+    /// Makes the slice at least `size` bytes long, if the sink can.
+    ///
+    /// # Arguments
+    ///
+    /// * `size` - The bytes needed.
+    ///
+    /// # Errors
+    ///
+    /// `NoSpace`, naming [`PACKET`], if the sink can't hold so many.
+    fn room(&mut self, size: usize) -> Result<()>;
+
+    /// Told the packet's length after a write that used bytes past the
+    /// packet as scratch space, so that a sink that grew to hold them
+    /// shrinks to the packet again.
+    ///
+    /// # Arguments
+    ///
+    /// * `_len` - The bytes of the packet.
+    fn fit(&mut self, _len: usize) {}
+}
+
+/// A buffer the caller owns, which never grows: its size is the most the
+/// packet may have.
+impl Sink for &mut [u8] {
+    fn room(&mut self, size: usize) -> Result<()> {
+        if size > self.len() {
+            return Err(PacketError::NoSpace { field: PACKET });
+        }
+        Ok(())
+    }
+}
+
+/// A [`Buffer`] that a [`BitWriter`] writes into, which grows as the packet
+/// does: it allocates only when the packet outgrows the capacity it was
+/// made with. Between writes, the buffer holds the packet alone.
+#[cfg(feature = "alloc")]
+#[derive(Debug)]
+pub struct Growing<'a>(
+    /// The buffer.
+    pub &'a mut Buffer,
+);
+
+#[cfg(feature = "alloc")]
+impl core::ops::Deref for Growing<'_> {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl DerefMut for Growing<'_> {
+    fn deref_mut(&mut self) -> &mut [u8] {
+        self.0.as_mut_bytes()
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl Sink for Growing<'_> {
+    fn room(&mut self, size: usize) -> Result<()> {
+        if self.0.len() < size {
+            self.0.resize(size);
+        }
+        Ok(())
+    }
+
+    fn fit(&mut self, len: usize) {
+        self.0.resize(len);
+    }
+}
+
+/// Writes bit fields, big endian unless a method says otherwise, into a
+/// [`Sink`]. The packet grows, zero filled, to cover the furthest bit
+/// written; when the sink can't hold it, a write fails with
 /// [`PacketError::NoSpace`], naming [`PACKET`].
 ///
 /// Its fields are the C writer's, which the C interface copies in for
 /// each call and back out after it.
 #[derive(Debug)]
-pub struct FlatWriter<'a> {
-    /// The buffer; its size is the most the packet may have.
-    pub buf: &'a mut [u8],
+pub struct Writer<S: Sink> {
+    /// The bytes the packet is written into.
+    pub buf: S,
     /// The bytes of the packet written so far.
     pub len: usize,
     /// The position, in bits from the start of the packet.
@@ -30,6 +114,31 @@ pub struct FlatWriter<'a> {
     /// first.
     pub lsb: bool,
 }
+
+/// What [`Writer::stash`] saved while a value split into segments is
+/// encoded.
+#[derive(Debug, Clone, Copy)]
+pub struct Stash {
+    /// The position when the value began.
+    pos: usize,
+    /// The byte boundary the value is encoded from, in bits.
+    at: usize,
+    /// The packet's length then, in bytes.
+    len: usize,
+    /// The value's encoded size in bits.
+    bits: u32,
+    /// The bits the value is encoded over, to restore.
+    saved: u64,
+}
+
+/// Writes a packet into a buffer the caller owns, which never grows: C's
+/// writer.
+pub type FlatWriter<'a> = Writer<&'a mut [u8]>;
+
+/// Writes a packet into a [`Buffer`], which grows as the packet does: the
+/// writer of generated Rust.
+#[cfg(feature = "alloc")]
+pub type BitWriter<'a> = Writer<Growing<'a>>;
 
 /// What a transform that makes bytes of bytes makes of them: how many it
 /// made, or `None` if it can't.  It may make more than its output holds,
@@ -55,7 +164,48 @@ impl<'a> FlatWriter<'a> {
             lsb: false,
         }
     }
+}
 
+#[cfg(feature = "alloc")]
+impl<'a> BitWriter<'a> {
+    /// Makes a writer that writes a packet into a buffer, clearing it.
+    ///
+    /// # Arguments
+    ///
+    /// * `buf` - The buffer, which keeps its capacity.
+    ///
+    /// # Returns
+    ///
+    /// The writer, at the packet's first bit.
+    pub fn new(buf: &'a mut Buffer) -> Self {
+        buf.clear();
+        Self::resume(buf, 0, false)
+    }
+
+    /// Makes a writer that goes on writing the packet a buffer holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `buf` - The buffer, holding the packet so far.
+    /// * `pos` - The position, in bits from the packet's start.
+    /// * `lsb` - Whether strings and binary data are written least
+    ///           significant bit first.
+    ///
+    /// # Returns
+    ///
+    /// The writer.
+    pub fn resume(buf: &'a mut Buffer, pos: usize, lsb: bool) -> Self {
+        let len = buf.len();
+        Self {
+            buf: Growing(buf),
+            len,
+            pos,
+            lsb,
+        }
+    }
+}
+
+impl<S: Sink> Writer<S> {
     /// The end of the packet written so far, in bits.
     ///
     /// # Returns
@@ -100,7 +250,7 @@ impl<'a> FlatWriter<'a> {
         self.seek(self.pos, offset, field)
     }
 
-    /// Moves to `offset` bits from `start`, as [`FlatWriter::seek`], but not
+    /// Moves to `offset` bits from `start`, as [`Writer::seek`], but not
     /// back past the position.
     ///
     /// # Arguments
@@ -147,9 +297,7 @@ impl<'a> FlatWriter<'a> {
     ///
     /// `NoSpace` if the buffer is smaller.
     fn extend(&mut self, end: usize) -> Result<()> {
-        if end > self.buf.len() {
-            return Err(PacketError::NoSpace { field: PACKET });
-        }
+        self.buf.room(end)?;
         if self.len < end {
             self.buf[self.len..end].fill(0);
             self.len = end;
@@ -167,7 +315,7 @@ impl<'a> FlatWriter<'a> {
     /// # Errors
     ///
     /// `NoSpace` if the buffer can't hold it.
-    pub fn bits(&mut self, bits: u32, v: u64) -> Result<()> {
+    fn put(&mut self, bits: u32, v: u64) -> Result<()> {
         self.extend((self.pos + bits as usize).div_ceil(8))?;
         let mut left = bits;
         while left > 0 {
@@ -196,7 +344,7 @@ impl<'a> FlatWriter<'a> {
     /// # Errors
     ///
     /// `NoSpace` if the buffer can't hold it.
-    pub fn yamcs(&mut self, bits: u32, v: u64) -> Result<()> {
+    pub fn le_yamcs(&mut self, bits: u32, v: u64) -> Result<()> {
         self.extend((self.pos + bits as usize).div_ceil(8))?;
         for i in 0..bits as usize {
             let k = self.pos + i;
@@ -221,7 +369,7 @@ impl<'a> FlatWriter<'a> {
     ///
     /// `OutOfRange` if no `bits` bits read as `v`, and `NoSpace` if the
     /// buffer can't hold it.
-    pub fn spp(
+    pub fn le_spp(
         &mut self,
         bits: u32,
         v: u64,
@@ -232,7 +380,7 @@ impl<'a> FlatWriter<'a> {
         if bits < 64 && ((n < 8 && v >> (8 * n) != 0) || s >> bits != 0) {
             return Err(PacketError::OutOfRange { field });
         }
-        self.bits(bits, s)
+        self.put(bits, s)
     }
 
     /// Writes the low `bits` bits of `v`, big endian, or little endian
@@ -248,27 +396,27 @@ impl<'a> FlatWriter<'a> {
     /// # Errors
     ///
     /// `NoSpace` if the buffer can't hold it.
-    pub fn uint(&mut self, bits: u32, le: bool, v: u64) -> Result<()> {
+    pub fn be_or_le(&mut self, bits: u32, le: bool, v: u64) -> Result<()> {
         if bits <= 64 {
-            return self.bits(bits, if le { swap_bytes(v, bits) } else { v });
+            return self.put(bits, if le { swap_bytes(v, bits) } else { v });
         }
         if le {
-            self.bits(64, swap_bytes(v, 64))?;
+            self.put(64, swap_bytes(v, 64))?;
         }
         let mut k = bits - 64;
         while k > 0 {
             let n = k.min(64);
-            self.bits(n, 0)?;
+            self.put(n, 0)?;
             k -= n;
         }
         if !le {
-            self.bits(64, v)?;
+            self.put(64, v)?;
         }
         Ok(())
     }
 
     /// Writes the low `bits` bits of a value of up to 128 bits in any bit
-    /// and byte order, as [`crate::packet::BitReader::uint_bits`] reads
+    /// and byte order, as [`crate::packet::BitReader::ordered`] reads
     /// it.
     ///
     /// # Arguments
@@ -378,10 +526,10 @@ impl<'a> FlatWriter<'a> {
     ///
     /// `NoSpace` if they don't fit in the buffer.
     pub fn span(&mut self, start: usize, n: usize) -> Result<&mut [u8]> {
-        if n > self.buf.len() || start > self.buf.len() - n {
-            return Err(PacketError::NoSpace { field: PACKET });
-        }
-        self.extend(start + n)?;
+        let end = start
+            .checked_add(n)
+            .ok_or(PacketError::NoSpace { field: PACKET })?;
+        self.extend(end)?;
         Ok(&mut self.buf[start..start + n])
     }
 
@@ -399,7 +547,7 @@ impl<'a> FlatWriter<'a> {
         if self.lsb {
             self.ordered(bits, true, ByteOrder::Big, u128::from(v))
         } else {
-            self.bits(bits, v)
+            self.put(bits, v)
         }
     }
 
@@ -441,7 +589,7 @@ impl<'a> FlatWriter<'a> {
     pub fn zeros(&mut self, bits: usize) -> Result<()> {
         let lead = ((8 - self.pos % 8) % 8).min(bits);
         if lead > 0 {
-            self.bits(lead as u32, 0)?;
+            self.put(lead as u32, 0)?;
         }
         let whole = (bits - lead) / 8;
         if whole > 0 {
@@ -451,7 +599,7 @@ impl<'a> FlatWriter<'a> {
         }
         let tail = (bits - lead) % 8;
         if tail > 0 {
-            self.bits(tail as u32, 0)?;
+            self.put(tail as u32, 0)?;
         }
         Ok(())
     }
@@ -477,7 +625,7 @@ impl<'a> FlatWriter<'a> {
     /// `cap` bytes more, `InvalidValue` if the transform can't encode the
     /// bytes, `TooLong` if it makes more than `cap`, and `BadSize` if it
     /// makes other than `raw`.
-    pub fn transform<F>(
+    pub fn transform_with<F>(
         &mut self,
         start: usize,
         f: Option<F>,
@@ -490,9 +638,10 @@ impl<'a> FlatWriter<'a> {
     {
         let (a, b) = (start / 8, self.pos.div_ceil(8));
         let f = f.ok_or(PacketError::NotInvertible { field })?;
-        if b > self.buf.len() || cap > self.buf.len() - b {
-            return Err(PacketError::NoSpace { field: PACKET });
-        }
+        self.buf.room(
+            b.checked_add(cap)
+                .ok_or(PacketError::NoSpace { field: PACKET })?,
+        )?;
         self.extend(b)?;
         let (head, tail) = self.buf.split_at_mut(b);
         let n = f(&head[a..], &mut tail[..cap])
@@ -505,6 +654,7 @@ impl<'a> FlatWriter<'a> {
         }
         self.buf.copy_within(b..b + n, a);
         self.len = a + n;
+        self.buf.fit(self.len);
         self.pos = 8 * (a + n);
         Ok(())
     }
@@ -543,7 +693,7 @@ impl<'a> FlatWriter<'a> {
     }
 
     /// Writes what a transform makes of some bytes, as
-    /// [`FlatWriter::transform`] does, on a byte boundary.
+    /// [`Writer::transform`] does, on a byte boundary.
     ///
     /// # Arguments
     ///
@@ -558,8 +708,8 @@ impl<'a> FlatWriter<'a> {
     /// # Errors
     ///
     /// `BadPosition` if the position is not on a byte boundary, and the
-    /// errors of [`FlatWriter::bytes`] and [`FlatWriter::transform`].
-    pub fn binary_to<F>(
+    /// errors of [`Writer::bytes`] and [`Writer::transform`].
+    pub fn binary_to_with<F>(
         &mut self,
         f: Option<F>,
         data: &[u8],
@@ -575,7 +725,7 @@ impl<'a> FlatWriter<'a> {
             return Err(PacketError::BadPosition { field });
         }
         self.bytes(data)?;
-        self.transform(start, f, raw, cap, field)
+        self.transform_with(start, f, raw, cap, field)
     }
 
     /// Writes what a transform makes of a time, on a byte boundary.
@@ -598,7 +748,7 @@ impl<'a> FlatWriter<'a> {
     /// there, `InvalidValue` if the transform can't encode the time,
     /// `TooLong` if it makes more than `cap`, and `BadSize` if it makes
     /// other than `raw`.
-    pub fn time_to<F>(
+    pub fn time_to_with<F>(
         &mut self,
         f: Option<F>,
         s: f64,
@@ -614,9 +764,10 @@ impl<'a> FlatWriter<'a> {
         if self.pos % 8 != 0 {
             return Err(PacketError::BadPosition { field });
         }
-        if a > self.buf.len() || cap > self.buf.len() - a {
-            return Err(PacketError::NoSpace { field: PACKET });
-        }
+        self.buf.room(
+            a.checked_add(cap)
+                .ok_or(PacketError::NoSpace { field: PACKET })?,
+        )?;
         self.extend(a)?;
         let n = f(s, &mut self.buf[a..a + cap])
             .ok_or(PacketError::InvalidValue { field })?;
@@ -627,6 +778,7 @@ impl<'a> FlatWriter<'a> {
             return Err(PacketError::BadSize { field });
         }
         self.len = a + n;
+        self.buf.fit(self.len);
         self.pos = 8 * (a + n);
         Ok(())
     }
@@ -643,10 +795,16 @@ impl<'a> FlatWriter<'a> {
     /// # Errors
     ///
     /// `NoSpace` if the buffer can't hold it.
-    fn patch(&mut self, at: usize, bits: u32, le: bool, v: u64) -> Result<()> {
+    pub fn patch(
+        &mut self,
+        at: usize,
+        bits: u32,
+        le: bool,
+        v: u64,
+    ) -> Result<()> {
         let end = self.pos;
         self.pos = at;
-        let done = self.uint(bits, le, v);
+        let done = self.be_or_le(bits, le, v);
         // The C writer keeps the position it failed at.
         if done.is_ok() {
             self.pos = end;
@@ -727,38 +885,10 @@ impl<'a> FlatWriter<'a> {
         self.patch(at, bits, le, v)
     }
 
-    /// Fills in a checksum field: the low `bits` bits of a checksum of the
-    /// buffer.  The position is kept.
-    ///
-    /// # Arguments
-    ///
-    /// * `sum`  - Computes the checksum of the whole buffer.
-    /// * `at`   - The bit the checksum field starts at.
-    /// * `bits` - The checksum field's size in bits.
-    /// * `le`   - Whether the checksum field is little endian.
-    ///
-    /// # Errors
-    ///
-    /// The errors of `sum`, and `NoSpace` if the buffer can't hold the
-    /// field.
-    pub fn patch_checksum<S>(
-        &mut self,
-        sum: S,
-        at: usize,
-        bits: u32,
-        le: bool,
-    ) -> Result<()>
-    where
-        S: FnOnce(&[u8]) -> Result<u64>,
-    {
-        let v = sum(self.buf)?;
-        self.patch(at, bits, le, v & mask(bits))
-    }
-
     /// Copies the bytes written from bit `start`, on a byte boundary, to
     /// the position, with zeros for any passed over but not written:
     /// transformed data before its transform, for
-    /// [`FlatWriter::patch_transformed_checksum`].
+    /// [`Writer::patch_transformed_checksum`].
     ///
     /// # Arguments
     ///
@@ -796,16 +926,60 @@ impl<'a> FlatWriter<'a> {
         Ok(n)
     }
 
-    /// Fills in a checksum field in transformed data with the checksum of
-    /// bits after that data: puts it in the data's bytes before the
+    /// Fills in a checksum field in transformed data, as
+    /// [`Writer::patch_transformed_value`] does, with the checksum `spec`
+    /// gives of bits `start` to `end` of the packet.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec`  - The checksum's algorithm.
+    /// * `start` - Where the summed bits start.
+    /// * `end`   - Where they end.
+    /// * `plain` - The data's bytes before the transform.
+    /// * `at`    - The checksum field's position in `plain`, in bits.
+    /// * `bits`  - The checksum field's size in bits.
+    /// * `le`    - Whether the checksum field is little endian.
+    /// * `t`     - Where the transformed data is, in bits.
+    /// * `f`     - The transform, or `None`.
+    /// * `raw`   - The data's size on the wire, in bytes.
+    /// * `cap`   - The most bytes the transform may make.
+    /// * `field` - The checksum field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`checksum`] and of [`Writer::patch_transformed_value`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn patch_transformed_checksum(
+        &mut self,
+        spec: &Checksum,
+        start: usize,
+        end: usize,
+        plain: &[u8],
+        at: usize,
+        bits: u32,
+        le: bool,
+        t: usize,
+        f: Option<BinaryToFn>,
+        raw: usize,
+        cap: usize,
+        field: &'static str,
+    ) -> Result<()> {
+        let v = checksum(spec, &self.buf[..self.len], start, end, field)?;
+        self.patch_transformed_value(
+            v, plain, at, bits, le, t, f, raw, cap, field,
+        )
+    }
+
+    /// Fills in a checksum field in transformed data with `v`, the
+    /// checksum of bits after that data: puts it in the data's bytes before the
     /// transform, transforms them again and writes what that makes in
     /// their place, which has to be the same size.  The position is kept.
     ///
     /// # Arguments
     ///
-    /// * `sum`   - Computes the checksum of the whole buffer.
+    /// * `v`     - The checksum.
     /// * `plain` - The data's bytes before the transform, as
-    ///             [`FlatWriter::copy_out`] gave them.
+    ///             [`Writer::copy_out`] gave them.
     /// * `at`    - The checksum field's position in `plain`, in bits.
     /// * `bits`  - The checksum field's size in bits.
     /// * `le`    - Whether the checksum field is little endian.
@@ -818,14 +992,14 @@ impl<'a> FlatWriter<'a> {
     ///
     /// # Errors
     ///
-    /// The errors of `sum`; `NotInvertible` if `f` is `None`; `NoSpace` if
+    /// `NotInvertible` if `f` is `None`; `NoSpace` if
     /// the buffer can't hold `plain` and what the transform makes after
     /// the packet; and `InvalidValue`, `TooLong` or `BadSize` as for
-    /// [`FlatWriter::transform`].
+    /// [`Writer::transform`].
     #[allow(clippy::too_many_arguments)]
-    pub fn patch_transformed_checksum<S, F>(
+    pub fn patch_transformed_value<F>(
         &mut self,
-        sum: S,
+        v: u64,
         plain: &[u8],
         at: usize,
         bits: u32,
@@ -837,23 +1011,22 @@ impl<'a> FlatWriter<'a> {
         field: &'static str,
     ) -> Result<()>
     where
-        S: FnOnce(&[u8]) -> Result<u64>,
         F: FnOnce(&[u8], &mut [u8]) -> Made,
     {
-        let v = sum(self.buf)?;
         let f = f.ok_or(PacketError::NotInvertible { field })?;
-        let (len, pos, n, size) =
-            (self.len, self.pos, plain.len(), self.buf.len());
-        if len > size || n > size - len || cap > size - len - n {
-            return Err(PacketError::NoSpace { field: PACKET });
-        }
+        let (len, pos, n) = (self.len, self.pos, plain.len());
+        self.buf.room(
+            len.checked_add(n)
+                .and_then(|m| m.checked_add(cap))
+                .ok_or(PacketError::NoSpace { field: PACKET })?,
+        )?;
         // The bytes go after the packet, so the field is written in them
         // as it was the first time, and what the transform makes after
         // them.
         self.buf[len..len + n].copy_from_slice(plain);
         self.len = len + n;
         self.pos = 8 * len + at;
-        let done = self.uint(bits, le, v & mask(bits));
+        let done = self.be_or_le(bits, le, v & mask(bits));
         let made = match done {
             Ok(()) => {
                 let (head, tail) = self.buf.split_at_mut(len + n);
@@ -872,6 +1045,257 @@ impl<'a> FlatWriter<'a> {
             return Err(PacketError::BadSize { field });
         }
         self.buf.copy_within(len + n..len + n + m, t / 8);
+        self.buf.fit(self.len);
         Ok(())
+    }
+    /// Writes the bytes of strings and binary data, and their size tags,
+    /// least significant bit first when `lsb`, as
+    /// [`BitReader::set_lsb`](crate::packet::BitReader::set_lsb) reads
+    /// them.
+    ///
+    /// # Arguments
+    ///
+    /// * `lsb` - Whether they are least significant bit first.
+    pub fn set_lsb(&mut self, lsb: bool) {
+        self.lsb = lsb;
+    }
+
+    /// The position.
+    ///
+    /// # Returns
+    ///
+    /// The position, in bits from the packet's start.
+    pub fn position(&self) -> usize {
+        self.pos
+    }
+
+    /// Writes an unsigned big-endian field at the position.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The field's size in bits: past 64, `v` with zeros above
+    ///            it, for a length or checksum field of more than 64 bits.
+    /// * `v`    - The value; only its low `bits` bits are written.
+    ///
+    /// # Errors
+    ///
+    /// `NoSpace` if the buffer can't hold it.
+    pub fn be(&mut self, bits: u32, v: u64) -> Result<()> {
+        self.be_or_le(bits, false, v)
+    }
+
+    /// Writes an unsigned little-endian field of whole bytes at the
+    /// position.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The field's size in bits: past 64, `v` with zeros above
+    ///            it.
+    /// * `v`    - The value; only its low `bits` bits are written.
+    ///
+    /// # Errors
+    ///
+    /// `NoSpace` if the buffer can't hold it.
+    pub fn le(&mut self, bits: u32, v: u64) -> Result<()> {
+        self.be_or_le(bits, true, v)
+    }
+
+    /// Replaces the bytes written from a byte boundary with what a
+    /// transform makes of them, as [`Writer::transform_with`] does, with a
+    /// transform generated code names.
+    ///
+    /// # Arguments
+    ///
+    /// * `start` - Where the bytes start, in bits, on a byte boundary.
+    /// * `f`     - The transform, or `None` if the document gives only the
+    ///             other direction.
+    /// * `raw`   - The size the result must have in bytes, if fixed.
+    /// * `cap`   - The most bytes the result may take.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Writer::transform_with`].
+    pub fn transform(
+        &mut self,
+        start: usize,
+        f: Option<BinaryToFn>,
+        raw: Option<usize>,
+        cap: usize,
+        field: &'static str,
+    ) -> Result<()> {
+        self.transform_with(start, f, raw, cap, field)
+    }
+
+    /// Writes what a transform makes of some bytes, as
+    /// [`Writer::binary_to_with`] does, with a transform generated code
+    /// names.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The transform, or `None` if the document gives only the
+    ///             other direction.
+    /// * `data`  - The bytes to transform.
+    /// * `raw`   - The size the result must have in bytes, if fixed.
+    /// * `cap`   - The most bytes the result may take.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Writer::binary_to_with`].
+    pub fn binary_to(
+        &mut self,
+        f: Option<BinaryToFn>,
+        data: &[u8],
+        raw: Option<usize>,
+        cap: usize,
+        field: &'static str,
+    ) -> Result<()> {
+        self.binary_to_with(f, data, raw, cap, field)
+    }
+
+    /// Writes what a transform makes of a time, as
+    /// [`Writer::time_to_with`] does, with a transform generated code
+    /// names.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The transform, or `None` if the document gives only the
+    ///             other direction.
+    /// * `s`     - The time in seconds.
+    /// * `raw`   - The size the result must have in bytes, if fixed.
+    /// * `cap`   - The most bytes the result may take.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Writer::time_to_with`].
+    pub fn time_to(
+        &mut self,
+        f: Option<TimeToFn>,
+        s: f64,
+        raw: Option<usize>,
+        cap: usize,
+        field: &'static str,
+    ) -> Result<()> {
+        self.time_to_with(f, s, raw, cap, field)
+    }
+
+    /// Fills in a checksum field with the low bits of the checksum of the
+    /// bits written from `start` to `end`.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec`  - The checksum algorithm.
+    /// * `start` - Where the checked data starts, in bits.
+    /// * `end`   - Where it ends, in bits.
+    /// * `at`    - The checksum field's position in bits.
+    /// * `bits`  - The checksum field's size in bits.
+    /// * `le`    - Whether the field is little endian.
+    /// * `field` - The checksum field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// The errors of computing the checksum (see [`checksum`]), and
+    /// `NoSpace` if the buffer can't hold the field.
+    #[allow(clippy::too_many_arguments)]
+    pub fn patch_checksum(
+        &mut self,
+        spec: &Checksum,
+        start: usize,
+        end: usize,
+        at: usize,
+        bits: u32,
+        le: bool,
+        field: &'static str,
+    ) -> Result<()> {
+        let v = checksum(spec, &self.buf[..self.len], start, end, field)?;
+        self.patch(at, bits, le, v & mask(bits))
+    }
+
+    /// Gives the encoding of a value of at most 64 bits that the writer
+    /// holds, to split into segments: the inverse of
+    /// [`segment_bytes`](crate::packet::segment_bytes).
+    ///
+    /// # Arguments
+    ///
+    /// * `total` - The encoding's size in bits, 1 to 64.
+    ///
+    /// # Returns
+    ///
+    /// The encoding, its last bit least significant.
+    pub fn segment_bits(&self, total: u32) -> u64 {
+        let mut b = [0u8; 8];
+        let n = self.len.min(8);
+        b[..n].copy_from_slice(&self.buf[..n]);
+        segment_bits(b, total)
+    }
+
+    /// Prepares to encode a value that is split into segments: the writer
+    /// moves to the byte boundary at or before its position, so the value
+    /// is encoded as it would be at the start of a buffer, over bits that
+    /// [`Writer::unstash`] restores.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The value's encoded size in bits, at most 64.
+    ///
+    /// # Returns
+    ///
+    /// What [`Writer::unstash`] needs to restore the writer.
+    pub fn stash(&mut self, bits: u32) -> Stash {
+        let at = self.pos / 8 * 8;
+        let s = Stash {
+            pos: self.pos,
+            at,
+            len: self.len,
+            bits,
+            saved: self.peek(at, bits),
+        };
+        self.pos = at;
+        s
+    }
+
+    /// Takes the value encoded since [`Writer::stash`] and restores the
+    /// bits and position it saved.
+    ///
+    /// # Arguments
+    ///
+    /// * `s` - What [`Writer::stash`] saved.
+    ///
+    /// # Returns
+    ///
+    /// The value encoded since, its last bit least significant.
+    ///
+    /// # Errors
+    ///
+    /// `NoSpace` if the buffer can't hold the bits restored.
+    pub fn unstash(&mut self, s: Stash) -> Result<u64> {
+        let v = self.peek(s.at, s.bits);
+        self.pos = s.at;
+        self.put(s.bits, s.saved)?;
+        self.len = self.len.min(s.len);
+        self.buf.fit(self.len);
+        self.pos = s.pos;
+        Ok(v)
+    }
+
+    /// Reads bits already written, without moving.
+    ///
+    /// # Arguments
+    ///
+    /// * `pos`  - Where the bits start, in bits.
+    /// * `bits` - How many bits, at most 64.
+    ///
+    /// # Returns
+    ///
+    /// The bits, the last least significant; those past the packet's end
+    /// read as zero.
+    fn peek(&self, pos: usize, bits: u32) -> u64 {
+        let data = &self.buf[..self.len];
+        (pos..pos + bits as usize).fold(0, |v, p| {
+            let b = data.get(p / 8).map_or(0, |b| (b >> (7 - p % 8)) & 1);
+            (v << 1) | u64::from(b)
+        })
     }
 }
