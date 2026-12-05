@@ -479,8 +479,11 @@ code.</li>
 as a string's or array's size field, is checked the same way: if the
 program set it, packing refuses one that disagrees with what the
 packet works out (<tt class="docutils literal"><span class="pre">RunError::Computed</span></tt>, <tt class="docutils literal">XTCE_DYN_ERROR_COMPUTED</tt>
-in C), naming its slot; if not, it is worked out. Packet lengths and
-checksums are worked out whatever the store holds.</li>
+in C), naming its slot; if not, it is worked out. So are packet
+lengths and checksums: one the program set must agree with what
+packing writes, or packing is refused as <tt class="docutils literal"><span class="pre">RunError::Computed</span></tt>. Only
+then is the packet decoded again, once, to read what was written,
+even inside a transformed container.</li>
 <li>A value a packet fixes -- a constant that an ArgumentAssignment or an
 <tt class="docutils literal">==</tt> RestrictionCriteria gives it -- is written by packing. If the
 program set its slot to another value, packing is refused as

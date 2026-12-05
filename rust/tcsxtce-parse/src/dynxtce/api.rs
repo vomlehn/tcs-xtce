@@ -1569,6 +1569,26 @@ impl Mission {
             fixed_checks.push(checks);
         }
         self.fixed_checks = fixed_checks;
+        // The packet lengths and checksums of each node.
+        self.computed_slots = self
+            .nodes
+            .iter()
+            .map(|n| {
+                let all = n.node.all_items(recs);
+                crate::model::walk(&all, true, recs)
+                    .iter()
+                    .filter_map(|it| match it {
+                        crate::model::Item::Value(v) => Some(v.local.get(recs)),
+                        _ => None,
+                    })
+                    .filter(|l| l.computed())
+                    .filter_map(|l| match self.slot_run(&l) {
+                        Some((slot, 1)) => Some((slot, l.id)),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .collect();
         // The bytes of those too wide for 64 bits, which the C interface
         // gives.
         self.required_wide = out
@@ -1844,7 +1864,52 @@ impl Mission {
         let bytes = interp::encode(n, &self.plan, &mut ws, out)
             .map_err(RunError::Packet)?;
         self.check_worked_out(n, values, &ws)?;
+        self.check_computed(node.index, n, values, &mut ws, bytes)?;
         Ok(bytes)
+    }
+
+    /// Checks, after packing, that each packet length or checksum the
+    /// program set for a node agrees with what packing wrote: only when
+    /// it set one, the bytes are decoded again to read them.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`  - The node's place.
+    /// * `n`     - The node.
+    /// * `store` - The current values.
+    /// * `ws`    - The workspace, which decoding fills.
+    /// * `bytes` - The packet packing wrote.
+    ///
+    /// # Errors
+    ///
+    /// Computed, naming the slot, for one that doesn't agree.
+    fn check_computed(
+        &self,
+        node: usize,
+        n: &Shared<Node>,
+        store: &Store,
+        ws: &mut Workspace,
+        bytes: &[u8],
+    ) -> Result<(), RunError> {
+        let set = &self.computed_slots[node];
+        if !set.iter().any(|&(slot, _)| store.program_set[slot]) {
+            return Ok(());
+        }
+        interp::decode(n, bytes, &self.plan, ws).map_err(RunError::Packet)?;
+        for &(slot, id) in set {
+            if !store.program_set[slot] {
+                continue;
+            }
+            let wrote = ws.vals.val(id).map(to_datum);
+            let slot = SlotId {
+                mission: self.id,
+                index: slot,
+            };
+            if wrote.is_none() || wrote != store.get_raw(slot) {
+                return Err(RunError::Computed { slot });
+            }
+        }
+        Ok(())
     }
 
     /// Checks, before packing, that each value a node fixes, such as an

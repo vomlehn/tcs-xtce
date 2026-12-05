@@ -117,8 +117,11 @@ these differences:
   as a string's or array's size field, is checked the same way: if the
   program set it, packing refuses one that disagrees with what the
   packet works out (``RunError::Computed``, ``XTCE_DYN_ERROR_COMPUTED``
-  in C), naming its slot; if not, it is worked out. Packet lengths and
-  checksums are worked out whatever the store holds.
+  in C), naming its slot; if not, it is worked out. So are packet
+  lengths and checksums: one the program set must agree with what
+  packing writes, or packing is refused as ``RunError::Computed``. Only
+  then is the packet decoded again, once, to read what was written,
+  even inside a transformed container.
 - A value a packet fixes -- a constant that an ArgumentAssignment or an
   ``==`` RestrictionCriteria gives it -- is written by packing. If the
   program set its slot to another value, packing is refused as

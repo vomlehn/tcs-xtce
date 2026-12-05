@@ -768,6 +768,9 @@ pub struct Mission {
     /// and the number of the criterion that fixes it, as
     /// `Mission::check_fixed` checks them.
     fixed_checks: Vec<Vec<(usize, interp::Val, u32)>>,
+    /// The packet lengths and checksums of each node, by its place: each
+    /// one's slot and its Local's number.
+    computed_slots: Vec<Vec<(usize, i64)>>,
     /// The little-endian bytes of each of those too wide for 64 bits, as
     /// [`Mission::required_wide`] gives them.
     required_wide: std::collections::HashMap<(usize, usize), Vec<u8>>,
@@ -1443,6 +1446,7 @@ impl Mission {
             required: std::collections::HashMap::new(),
             required_wide: std::collections::HashMap::new(),
             fixed_checks: Vec::new(),
+            computed_slots: Vec::new(),
             hooks,
             monitored,
             patterns,

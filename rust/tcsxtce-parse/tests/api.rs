@@ -1353,3 +1353,43 @@ fn a_value_set_against_what_its_node_fixes_is_refused() {
     store.clear(apid);
     assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
 }
+
+#[test]
+fn a_length_set_must_agree_with_the_packet() {
+    let m = demo();
+    let mode = "112cc00500010102";
+    let (cmd, mut store) = command(&m, mode);
+    let length = m.entry(cmd, "PacketLength").unwrap();
+    // Unpacked, it is worked out again; set, it must agree.
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
+    store.set(length, Datum::Int(1)).unwrap();
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
+    store.set(length, Datum::Int(9)).unwrap();
+    let e = pack(&m, cmd, &store).unwrap_err();
+    assert!(
+        matches!(e, RunError::Computed { slot } if slot == length),
+        "{e:?}"
+    );
+    store.clear(length);
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
+}
+
+#[test]
+fn a_checksum_set_must_agree_with_the_packet() {
+    let m = demo();
+    let checked = "0990c02a000a0712345a00a7a57b5586b8";
+    let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
+    let mut scratch = m.scratch();
+    let node = m.unpack(root, &bytes(checked), &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let check = m.entry(node, "BlockCheck").unwrap();
+    store.set(check, Datum::Int(0x5a)).unwrap();
+    assert_eq!(pack(&m, node, &store).unwrap(), bytes(checked));
+    store.set(check, Datum::Int(0x5b)).unwrap();
+    let e = pack(&m, node, &store).unwrap_err();
+    assert!(
+        matches!(e, RunError::Computed { slot } if slot == check),
+        "{e:?}"
+    );
+}
