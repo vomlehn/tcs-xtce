@@ -43,6 +43,46 @@ pub enum Lang {
     Python,
 }
 
+/// Writes what a node's inheritance fixes, as its generated type's
+/// comment says it: each name and value once, in the order first found,
+/// a value fixed the same in several copies of an included container
+/// saying how many.
+///
+/// # Arguments
+///
+/// * `fixed` - Each fixed value's name and value, as the language writes
+///             them.
+/// * `quote` - What the language's comments put around a name.
+///
+/// # Returns
+///
+/// The sentence, or `None` if nothing is fixed.
+pub fn fixed_by_inheritance(
+    fixed: impl IntoIterator<Item = (String, String)>,
+    quote: &str,
+) -> Option<String> {
+    let mut seen: Vec<((String, String), usize)> = Vec::new();
+    for f in fixed {
+        match seen.iter_mut().find(|(g, _)| *g == f) {
+            Some((_, n)) => *n += 1,
+            None => seen.push((f, 1)),
+        }
+    }
+    if seen.is_empty() {
+        return None;
+    }
+    let terms: Vec<String> = seen
+        .iter()
+        .map(|((name, value), n)| match n {
+            1 => format!("{quote}{name}{quote} = {value}"),
+            n => format!(
+                "{quote}{name}{quote} = {value} in each of its {n} copies"
+            ),
+        })
+        .collect();
+    Some(format!("Fixed by its inheritance: {}.", terms.join(", ")))
+}
+
 /// Names the runtimes' integer encoding of an XTCE integer encoding: BCD
 /// values are decoded to unsigned ones.
 ///

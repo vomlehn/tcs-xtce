@@ -3667,19 +3667,13 @@ impl<'m> CEmitter<'m> {
         };
         self.blank();
         self.line(&format!("/* {what} {}.", n.key), 0);
-        if !n.fixed.0.is_empty() {
-            let fixed: Vec<String> = n
-                .fixed
-                .0
-                .iter()
-                .map(|(lc, v)| {
-                    format!("{} = {}", cx.local(lc).name, lit_repr(v))
-                })
-                .collect();
-            self.line(
-                &format!(" * Fixed by its inheritance: {}.", fixed.join(", ")),
-                0,
-            );
+        let fixed = n
+            .fixed
+            .0
+            .iter()
+            .map(|(lc, v)| (cx.local(lc).name.clone(), lit_repr(v)));
+        if let Some(text) = super::common::fixed_by_inheritance(fixed, "") {
+            self.line(&format!(" * {text}"), 0);
         }
         if let Some(l) = ns.length_field(recs) {
             self.line(

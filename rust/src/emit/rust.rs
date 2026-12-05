@@ -3923,18 +3923,14 @@ impl<'m> RustEmitter<'m> {
         };
         self.blank();
         self.line(&format!("/// {what} `{}`.", n.key), 0);
-        let fixed: Vec<String> = n
+        let fixed = n
             .fixed
             .0
             .iter()
-            .map(|(lc, v)| format!("`{}` = {}", cx.local(lc).name, lit_repr(v)))
-            .collect();
-        if !fixed.is_empty() {
+            .map(|(lc, v)| (cx.local(lc).name.clone(), lit_repr(v)));
+        if let Some(text) = super::common::fixed_by_inheritance(fixed, "`") {
             self.line("///", 0);
-            self.line(
-                &format!("/// Fixed by its inheritance: {}.", fixed.join(", ")),
-                0,
-            );
+            self.line(&format!("/// {text}"), 0);
         }
         let length = ns.length_field(recs);
         if let Some(l) = &length {

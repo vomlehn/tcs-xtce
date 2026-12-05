@@ -2905,20 +2905,14 @@ impl<'m> PythonEmitter<'m> {
         self.line("@dataclass(slots=True)", 0);
         self.line(&format!("class {}(pk.Packet):", n.ident), 0);
         self.line(&format!("\"\"\"{what} ``{}``.", n.key), 1);
-        if !n.fixed.0.is_empty() {
+        let fixed = n
+            .fixed
+            .0
+            .iter()
+            .map(|(lc, v)| (cx.local(lc).name.clone(), lit_repr(v)));
+        if let Some(text) = super::common::fixed_by_inheritance(fixed, "``") {
             self.blank();
-            let fixed: Vec<String> = n
-                .fixed
-                .0
-                .iter()
-                .map(|(lc, v)| {
-                    format!("``{}`` = {}", cx.local(lc).name, lit_repr(v))
-                })
-                .collect();
-            self.line(
-                &format!("Fixed by its inheritance: {}.", fixed.join(", ")),
-                1,
-            );
+            self.line(&text, 1);
         }
         let length = ns.length_field(recs);
         if let Some(l) = &length {
