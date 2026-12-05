@@ -2899,9 +2899,11 @@ Alarms
      alike.
 
    A packet leaves out a change range with a ``spanOfInterestInSeconds``
-   or on an array, and alarms inside aggregates and arrays of arrays,
-   and its generated documentation says why. A ``CustomAlarm`` is its
-   hook's (see Custom algorithms).
+   or on an array; alarms inside aggregates and arrays of arrays; and a
+   ``CustomAlarm`` with an input it can't take (one that may be absent,
+   one that isn't a number, a constant that isn't a number, or too many
+   inputs). Its generated documentation says why. A ``CustomAlarm`` is
+   its hook's (see Custom algorithms).
 
 Validity conditions
    A parameter's ``ParameterProperties/ValidityCondition``, the same

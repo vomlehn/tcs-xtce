@@ -3311,9 +3311,11 @@ that field's alarm is dropped, its <tt class="docutils literal">DefaultAlarm</tt
 alike.</li>
 </ul>
 <p class="last">A packet leaves out a change range with a <tt class="docutils literal">spanOfInterestInSeconds</tt>
-or on an array, and alarms inside aggregates and arrays of arrays,
-and its generated documentation says why. A <tt class="docutils literal">CustomAlarm</tt> is its
-hook's (see Custom algorithms).</p>
+or on an array; alarms inside aggregates and arrays of arrays; and a
+<tt class="docutils literal">CustomAlarm</tt> with an input it can't take (one that may be absent,
+one that isn't a number, a constant that isn't a number, or too many
+inputs). Its generated documentation says why. A <tt class="docutils literal">CustomAlarm</tt> is
+its hook's (see Custom algorithms).</p>
 </dd>
 <dt>Validity conditions</dt>
 <dd><p class="first">A parameter's <tt class="docutils literal">ParameterProperties/ValidityCondition</tt>, the same
