@@ -373,6 +373,11 @@ pub struct Store {
     /// Whether each slot's raw value is to be packed as it is, because
     /// `set_raw` gave it.
     raw_set: Vec<bool>,
+    /// Whether the program gave each slot its value, through `set` or
+    /// `set_raw`, rather than unpacking or an initialValue: a value the
+    /// packet works out, such as a count, is checked against what it
+    /// works out only then.
+    program_set: Vec<bool>,
     /// The storage packing reuses, locked for the length of one packing so
     /// that a store shared between threads packs from one at a time.
     work: Mutex<Workspace>,
@@ -859,6 +864,7 @@ impl Store {
                 self.values.put(i as i64, x);
                 self.raws.absent(i as i64);
                 self.raw_set[i] = false;
+                self.program_set[i] = true;
                 Ok(())
             }
             Err(e) => {
@@ -928,6 +934,7 @@ impl Store {
         self.raws.put(i as i64, x);
         self.values.absent(i as i64);
         self.raw_set[i] = true;
+        self.program_set[i] = true;
         Ok(())
     }
 
@@ -941,6 +948,7 @@ impl Store {
             self.values.absent(slot.index as i64);
             self.raws.absent(slot.index as i64);
             self.raw_set[slot.index] = false;
+            self.program_set[slot.index] = false;
         }
     }
 
@@ -973,6 +981,7 @@ impl Store {
                 }
             }
             self.raw_set[i] = false;
+            self.program_set[i] = false;
         }
         for &w in &scratch.touched_wholes {
             let id = w as i64;
@@ -1005,6 +1014,7 @@ impl Mission {
             values: Values::like(&self.slot_templates),
             raws: Values::like(&self.slot_raw_templates),
             raw_set: vec![false; self.slots.len()],
+            program_set: vec![false; self.slots.len()],
             work: Mutex::new(Workspace::new(&self.plan)),
             wholes: Values::like(&self.whole_templates),
             rules: self.plan.rules,
@@ -1576,7 +1586,7 @@ impl Mission {
 
     /// Checks, after packing, that each count or ending index a node
     /// works out from the copies of an entry with slots of its own
-    /// agrees with the value the store holds for it, if it holds one.
+    /// agrees with the value the program set for it, if it set one.
     ///
     /// # Arguments
     ///
@@ -1586,7 +1596,7 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Copies, with Count, for a count the store holds that the copies
+    /// Copies, with Count, for a count the program set that the copies
     /// don't give.
     fn check_counts(
         &self,
@@ -1604,6 +1614,10 @@ impl Mission {
             else {
                 continue;
             };
+            // A count unpacking kept, or none, is worked out again.
+            if !store.program_set[slot] {
+                continue;
+            }
             let held = if store.raw_set[slot] {
                 store.raws.val(slot as i64)
             } else {

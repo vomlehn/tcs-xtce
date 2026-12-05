@@ -471,6 +471,30 @@ fn a_repeated_containers_count_comes_from_its_copies() {
 }
 
 #[test]
+fn only_a_count_the_program_set_is_checked() {
+    // Unpacking keeps PairCount 2; a third copy set after it is packed
+    // with the count worked out again.
+    let m = demo();
+    let (pairs, mut store) = command(&m, PAIRS);
+    for (name, v) in [("Pair[2].PairA", 7), ("Pair[2].PairB", 0x0809)] {
+        store
+            .set(m.entry(pairs, name).unwrap(), Datum::Int(v))
+            .unwrap();
+    }
+    let three = bytes("112ec005000a1003010203040506070809");
+    assert_eq!(pack(&m, pairs, &store).unwrap(), three);
+    // Set by the program, it must agree.
+    let count = m.entry(pairs, "PairCount").unwrap();
+    store.set(count, Datum::Int(3)).unwrap();
+    assert_eq!(pack(&m, pairs, &store).unwrap(), three);
+    store.set_raw(count, Datum::Int(2)).unwrap();
+    assert_eq!(copies_fault(&m, pairs, &store).0, CopyFault::Count);
+    // Cleared, it is worked out again.
+    store.clear(count);
+    assert_eq!(pack(&m, pairs, &store).unwrap(), three);
+}
+
+#[test]
 fn a_copy_is_set_whole_or_not_at_all() {
     let m = demo();
     let pairs = m.meta_command(m.top(), "/Demo/Pairs").unwrap();

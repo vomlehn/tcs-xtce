@@ -77,8 +77,11 @@ these differences:
   (``CopyFault::Gap``), and so is a copy only some of whose slots are
   set, naming the one missing (``CopyFault::Partial``). A count or
   ending index the packet works out from the copies, such as Pairs'
-  PairCount or Fill's Last, needn't be set; if the store holds one, it
-  must agree, or packing is refused (``CopyFault::Count``). A count the
+  PairCount or Fill's Last, needn't be set; if the program set one, with
+  ``Store::set`` or ``set_raw``, it must agree, or packing is refused
+  (``CopyFault::Count``). One unpacking kept, or one ``Store::clear``
+  took away, is worked out again: a store remembers which of its slots
+  the program set, in room it is made with. A count the
   packet holds as a value of its own, such as Plan's Leg.Count, is set
   as any value is, and the encoder refuses copies of another number.
   The C bridge gives these as ``XTCE_DYN_ERROR_COPIES``, its ``packet``
