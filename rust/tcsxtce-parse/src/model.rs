@@ -731,6 +731,10 @@ impl Encoding {
 /// The most bits a field whose size or count another value gives may
 /// take on the wire, unless the mission sets its own.
 pub const MAX_FIELD_BITS: i64 = 65536 * 8;
+
+/// The documentation of the aggregate type that holds one copy of a
+/// repeated container, which marks a field as the copies of one.
+pub const CONTAINER_COPY_DOC: &str = "one copy of a repeated container";
 /// The largest `tcs-xtce.max-field-bytes`.
 pub const MAX_FIELD_BYTES_LIMIT: i64 = (1 << 32) - 1;
 /// The most bytes a packet can take and still count its bits in a 32-bit

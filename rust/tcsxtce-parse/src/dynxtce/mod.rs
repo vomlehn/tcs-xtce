@@ -404,11 +404,11 @@ fn computed_of(
 /// Gives slots of their own to the entries whose values are of another
 /// shape than their parameter's or argument's: a repeated entry, which
 /// holds several copies, or an array entry that holds only some of the
-/// array's elements; and, in a meta-command, to the copies of a repeated
-/// ContainerRefEntry, named by the container. A second copy of a value
-/// in one packet, and an entry with no largest size, have none; they are
-/// kept whole. A container a meta-command refers to in more than one
-/// entry gives its copies none either, and their lookups say why.
+/// array's elements; and to the copies of a repeated ContainerRefEntry,
+/// named by the container. A second copy of a value in one packet, and an
+/// entry with no largest size, have none; they are kept whole. A
+/// container a node refers to in more than one repeated entry gives its
+/// copies none either, and their lookups say why.
 ///
 /// # Arguments
 ///
@@ -455,9 +455,7 @@ fn entry_owners(
                 }
                 // The copies of a repeated container, which have no
                 // parameter or argument of their own.
-                None if n.command
-                    && matches!(l.vt().enc, Encoding::Array(_)) =>
-                {
+                None if is_container_copies(l.vt()) => {
                     let path = format!("{}#{}", n.path, l.name);
                     let twice = fields
                         .iter()
@@ -500,6 +498,22 @@ fn entry_owners(
         }
     }
     (entries, by_id)
+}
+
+/// Says whether a field's type is the copies of a repeated container.
+///
+/// # Arguments
+///
+/// * `vt` - The field's type.
+///
+/// # Returns
+///
+/// Whether it is an array of copies of a container.
+fn is_container_copies(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::Array(a) => a.elem.doc == crate::model::CONTAINER_COPY_DOC,
+        _ => false,
+    }
 }
 
 /// A scalar value, as a mission holds it.

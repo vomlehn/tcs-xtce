@@ -1718,7 +1718,7 @@ impl<'a> Compiler<'a> {
             &qname(ckey),
             &inc.name,
             xf,
-            "one copy of a repeated container",
+            crate::model::CONTAINER_COPY_DOC,
         )?;
         self.ctypes.insert(ckey.clone(), vt.clone());
         Ok(vt)

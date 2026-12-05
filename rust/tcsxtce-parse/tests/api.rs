@@ -693,6 +693,94 @@ fn a_container_repeated_in_two_entries_has_no_slots() {
     assert_eq!(pack(&m, cmd, &store).unwrap(), data);
 }
 
+/// The Log vector: records (3, 0x1234) and (15, -1).
+const LOG: &str = "0918c02a000a023048d000f3fffc008000";
+
+#[test]
+fn the_copies_of_a_repeated_telemetry_container_have_slots() {
+    let m = demo();
+    let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
+    let mut scratch = m.scratch();
+    let log = m.unpack(root, &bytes(LOG), &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(log), "/Demo/Log");
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert_eq!(
+        entry_values(&m, &store, log, "LogRecord")[..6],
+        [Some(3), Some(0x1234), Some(15), Some(-1), None, None]
+    );
+    let r = m.entry(log, "LogRecord[1].Reading").unwrap();
+    assert_eq!(m.path_of_slot(r), "/Demo/Log#LogRecord[1].Reading");
+    assert_eq!(pack(&m, log, &store).unwrap(), bytes(LOG));
+    // The same packing rules as a command's copies.
+    let c = m.entry(log, "LogRecord[3].Channel").unwrap();
+    store.set(c, Datum::Int(1)).unwrap();
+    assert_eq!(
+        copies_fault(&m, log, &store),
+        (
+            CopyFault::Gap,
+            "/Demo/Log#LogRecord[3].Channel".into(),
+            "/Demo/Log#LogRecord[2].Channel".into()
+        )
+    );
+    store.clear(c);
+    let c = m.entry(log, "LogRecord[2].Channel").unwrap();
+    store.set(c, Datum::Int(1)).unwrap();
+    assert_eq!(
+        copies_fault(&m, log, &store),
+        (
+            CopyFault::Partial,
+            "/Demo/Log#LogRecord[2].Reading".into(),
+            "/Demo/Log#LogRecord[2].Channel".into()
+        )
+    );
+}
+
+#[test]
+fn a_telemetry_container_repeated_in_two_entries_has_no_slots() {
+    let doc = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+        name="Sat"><TelemetryMetaData>
+      <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <ValidRange minInclusive="0" maxInclusive="3"/>
+        </IntegerParameterType></ParameterTypeSet>
+      <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+        <Parameter name="N" parameterTypeRef="U8"/>
+        <Parameter name="M" parameterTypeRef="U8"/></ParameterSet>
+      <ContainerSet>
+        <SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ContainerRefEntry containerRef="Pair"><RepeatEntry><Count>
+            <DynamicValue><ParameterInstanceRef parameterRef="N"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+          <ParameterRefEntry parameterRef="M"/>
+          <ContainerRefEntry containerRef="Pair"><RepeatEntry><Count>
+            <DynamicValue><ParameterInstanceRef parameterRef="M"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+        </EntryList></SequenceContainer>
+        <SequenceContainer name="Pair"><EntryList>
+          <ParameterRefEntry parameterRef="A"/></EntryList>
+        </SequenceContainer>
+      </ContainerSet>
+    </TelemetryMetaData></SpaceSystem>"#;
+    let m = Mission::read_from([doc.as_bytes()]).unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let e = m.entry_slots(p, "Pair").unwrap_err();
+    assert_eq!(
+        e.reason.as_deref(),
+        Some(
+            "/Sat/P refers to Pair in more than one entry, so its copies \
+             have no slots"
+        )
+    );
+    let data = [1, 2, 2, 3, 1];
+    let mut scratch = m.scratch();
+    m.unpack(p, &data, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert_eq!(pack(&m, p, &store).unwrap(), data);
+}
+
 #[test]
 fn abstract_nodes_are_refused_for_packing() {
     let m = demo();

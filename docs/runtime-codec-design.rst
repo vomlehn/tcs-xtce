@@ -67,11 +67,11 @@ these differences:
   apart from them. A value that only gives another's size or count, as
   an ending index does, is kept when unpacking as lengths and checksums
   are.
-- In a meta-command, the copies of a repeated ContainerRefEntry have
-  slots too, named by the container: ``Pair[1].PairB`` is the second
-  copy's PairB. A meta-command that refers to one container in two such
-  entries gives neither slots, and their lookups say so; they are kept
-  whole.
+- The copies of a repeated ContainerRefEntry, in a meta-command or a
+  telemetry container, have slots too, named by the container:
+  ``Pair[1].PairB`` is the second copy's PairB. A node that refers to
+  one container in two such entries gives neither slots, and their
+  lookups say so; they are kept whole.
 - Packing such an entry takes the copies or elements set from the
   first: a copy set after one with nothing set is refused, naming both
   (``CopyFault::Gap``), and so is a copy only some of whose slots are
