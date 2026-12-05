@@ -24,7 +24,7 @@ pub use wide::{from_big, from_le_bytes, to_big, WideInt};
 pub use crate::packet::AlarmLevel;
 pub use alarms::Monitor;
 pub use api::{
-    Datum, Measured, RunError, Scratch, SetError, Store, Unsupported,
+    CopyFault, Datum, Measured, RunError, Scratch, SetError, Store, Unsupported,
 };
 pub use funcs::{
     AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,
@@ -404,8 +404,11 @@ fn computed_of(
 /// Gives slots of their own to the entries whose values are of another
 /// shape than their parameter's or argument's: a repeated entry, which
 /// holds several copies, or an array entry that holds only some of the
-/// array's elements. A second copy of a value in one packet, and an entry
-/// with no largest size, have none; they are kept whole.
+/// array's elements; and, in a meta-command, to the copies of a repeated
+/// ContainerRefEntry, named by the container. A second copy of a value
+/// in one packet, and an entry with no largest size, have none; they are
+/// kept whole. A container a meta-command refers to in more than one
+/// entry gives its copies none either, and their lookups say why.
 ///
 /// # Arguments
 ///
@@ -429,32 +432,70 @@ fn entry_owners(
     let mut entries = Vec::new();
     let mut by_id = std::collections::HashMap::new();
     for n in nodes {
+        let fields = &n.node.get(recs).fields;
         let mut seen = std::collections::HashSet::new();
-        for (_, l) in &n.node.get(recs).fields {
+        for (_, l) in fields {
             let l = l.get(recs);
             if !seen.insert(l.key.clone()) || by_id.contains_key(&l.id) {
                 continue;
             }
-            let Some(Ok(own)) = params
-                .iter()
-                .chain(args)
-                .find(|o| o.key == l.key)
-                .map(|o| &o.slots)
-            else {
-                continue;
+            let owner = params.iter().chain(args).find(|o| o.key == l.key);
+            let (path, got) = match owner {
+                Some(o) => {
+                    let Ok(own) = &o.slots else {
+                        continue;
+                    };
+                    let mut more = Vec::new();
+                    if expand(&l.key, &[], l.vt(), None, &mut more).is_err()
+                        || more.len() == own.len()
+                    {
+                        continue;
+                    }
+                    (l.key.clone(), Ok(more))
+                }
+                // The copies of a repeated container, which have no
+                // parameter or argument of their own.
+                None if n.command
+                    && matches!(l.vt().enc, Encoding::Array(_)) =>
+                {
+                    let path = format!("{}#{}", n.path, l.name);
+                    let twice = fields
+                        .iter()
+                        .filter(|(_, o)| o.get(recs).key == l.key)
+                        .count()
+                        > 1;
+                    let got = if twice {
+                        Err(format!(
+                            "{} refers to {} in more than one entry, so \
+                             its copies have no slots",
+                            n.path, l.name
+                        ))
+                    } else {
+                        let mut more = Vec::new();
+                        expand(&path, &[], l.vt(), None, &mut more)
+                            .map(|()| more)
+                    };
+                    (path, got)
+                }
+                None => continue,
             };
-            let mut more = Vec::new();
-            if expand(&l.key, &[], l.vt(), None, &mut more).is_err()
-                || more.len() == own.len()
-            {
-                continue;
+            let place = entries.len();
+            let got = got.map(|more| {
+                let first = slots.len();
+                slots.extend(more);
+                (first..slots.len()).collect()
+            });
+            for (_, o) in fields {
+                let o = o.get(recs);
+                // Every copy of a container referred to twice shares the
+                // reason it has no slots.
+                if o.id == l.id || (got.is_err() && o.key == l.key) {
+                    by_id.insert(o.id, place);
+                }
             }
-            let first = slots.len();
-            slots.extend(more);
-            by_id.insert(l.id, entries.len());
             entries.push(Owner {
-                key: l.key.clone(),
-                slots: Ok((first..slots.len()).collect()),
+                key: path,
+                slots: got,
             });
         }
     }

@@ -250,6 +250,23 @@ class DynamicTest(unittest.TestCase):
         del dl
         m.set_algorithm("Invert", lambda bit: bit ^ 1)
 
+    def test_the_copies_of_a_repeated_container(self):
+        m = self.m
+        root = m.meta_command(m.top, "/Demo/CCSDSCommand")
+        pairs = bytes.fromhex("112ec00500071002010203040506")
+        scratch, store = m.scratch(), m.store()
+        node = m.unpack(root, pairs, scratch)
+        store.commit(scratch)
+        copies = m.entry_slots(node, "Pair")
+        self.assertEqual(len(copies), 8)
+        self.assertEqual(m.path_of(copies[3]), "/Demo/Pairs#Pair[1].PairB")
+        self.assertEqual([store.get(s) for s in copies[:4]],
+                         [1, 0x0203, 4, 0x0506])
+        store.set(m.entry(node, "Pair[2].PairA"), 9)
+        with self.assertRaisesRegex(
+                PacketError, "^/Demo/Pairs#Pair\\[2\\].PairB has no value"):
+            m.pack(node, store)
+
     def test_lone_values_encode_and_decode(self):
         m = self.m
         probes = m.parameter_type(m.top, "/Demo/ProbesType")

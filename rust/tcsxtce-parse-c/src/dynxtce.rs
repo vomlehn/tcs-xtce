@@ -41,7 +41,7 @@ use tcsxtce_c::error as pk;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::CodecError;
 use tcsxtce_parse::dynxtce::{
-    from_le_bytes, AlarmLevel, Algorithm, Datum, Error as ReadError,
+    from_le_bytes, AlarmLevel, Algorithm, CopyFault, Datum, Error as ReadError,
     LookupError, Measured, Mission, Monitor, NodeId, OwnedDeframer,
     Resolutions, RunError, Scratch, SetError, SlotId, Slots, SpaceSystemId,
     Store, Type, ValueSpace, WideInt,
@@ -258,20 +258,23 @@ pub struct xtce_dyn_result {
     pub error: i32,
     /// For `XTCE_DYN_ERROR_PACKET` and `XTCE_DYN_ERROR_SET_ENCODE`, what
     /// the runtime found: an `XTCE_PK_` code, or `XTCE_DYN_PACKET_UNSET`;
-    /// 0 for the others.
+    /// for `XTCE_DYN_ERROR_COPIES`, an `XTCE_DYN_COPIES_` code; 0 for the
+    /// others.
     pub packet: i32,
     /// The number the error carries, 0 if it carries none: the bytes a
     /// value needs (`SET_SHORT`), the scalars a type has (`SET_COUNT`),
     /// the document, from 0 (`READ`), whether the node was being packed
-    /// (`UNSUPPORTED`), or the place of a name in the codec's list
+    /// (`UNSUPPORTED`), the place of a name in the codec's list
     /// (`SET_KIND`, `NOT_FOUND`, `UNUSABLE`), which `xtce_dyn_describe`
-    /// names.
+    /// names, or the other slot named, as its `xtce_dyn_slot`'s `index`
+    /// (`COPIES`).
     pub n: usize,
     /// The number of the mission `at` is of, 0 for none.
     pub mission: u64,
     /// The field or container the error is about, as the mission numbers
-    /// them (`PACKET`), or the node, as its `xtce_dyn_node`'s `index`
-    /// (`UNSUPPORTED`); `SIZE_MAX` for none.
+    /// them (`PACKET`), the node, as its `xtce_dyn_node`'s `index`
+    /// (`UNSUPPORTED`), or the slot, as its `xtce_dyn_slot`'s `index`
+    /// (`COPIES`); `SIZE_MAX` for none.
     pub at: usize,
 }
 
@@ -393,6 +396,27 @@ pub const XTCE_DYN_ERROR_UNSUPPORTED: i32 = 28;
 /// A handle, scratch or store of another mission was given to packing or
 /// unpacking.
 pub const XTCE_DYN_ERROR_RUN_FOREIGN: i32 = 29;
+/// The copies or elements of an entry with slots of its own were set so
+/// that they can't be packed: `packet` is an `XTCE_DYN_COPIES_` code,
+/// `at` the slot it is about and `n` the other slot it names.
+pub const XTCE_DYN_ERROR_COPIES: i32 = 30;
+
+/// The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
+/// set, but slot `n`, of an earlier copy with nothing set, isn't.
+pub const XTCE_DYN_COPIES_GAP: i32 = 1;
+/// The `packet` of XTCE_DYN_ERROR_COPIES: slot `at` has no value, but
+/// slot `n`, of the same copy, has one.
+pub const XTCE_DYN_COPIES_PARTIAL: i32 = 2;
+/// The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, a count or ending
+/// index, is set, but not to what the copies set from slot `n` on give.
+pub const XTCE_DYN_COPIES_COUNT: i32 = 3;
+
+/// The faults of XTCE_DYN_ERROR_COPIES, by their `packet` codes.
+const COPY_FAULTS: [(i32, CopyFault); 3] = [
+    (XTCE_DYN_COPIES_GAP, CopyFault::Gap),
+    (XTCE_DYN_COPIES_PARTIAL, CopyFault::Partial),
+    (XTCE_DYN_COPIES_COUNT, CopyFault::Count),
+];
 
 /// The `packet` of a field that has no value to pack: the store holds
 /// none, and it has no include condition.  The packet runtime's codes
@@ -658,6 +682,16 @@ fn run_error(
         RunError::Foreign => {
             fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_RUN_FOREIGN)
         }
+        RunError::Copies { fault, slot, other } => xtce_dyn_result {
+            packet: COPY_FAULTS
+                .iter()
+                .find(|(_, f)| f == fault)
+                .map_or(0, |(c, _)| *c),
+            n: Mission::slot_raw(*other).1,
+            mission: number(m),
+            at: Mission::slot_raw(*slot).1,
+            ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_COPIES)
+        },
     }
 }
 
@@ -790,6 +824,32 @@ fn describe(
             }
         }
         XTCE_DYN_ERROR_RUN_FOREIGN => write!(f, "{}", RunError::Foreign),
+        XTCE_DYN_ERROR_COPIES => {
+            let fault = COPY_FAULTS.iter().find(|(c, _)| *c == r.packet);
+            let slots = m.and_then(|m| {
+                Some((
+                    m,
+                    m.slot_from_raw(r.mission, r.at)?,
+                    m.slot_from_raw(r.mission, r.n)?,
+                ))
+            });
+            match (fault, slots) {
+                (Some((_, fault)), Some((m, slot, other))) => {
+                    let e = RunError::Copies {
+                        fault: *fault,
+                        slot,
+                        other,
+                    };
+                    m.write_error(&e, f)
+                }
+                _ => write!(
+                    f,
+                    "the copies of an entry can't be packed as set (fault \
+                     {}, slots #{} and #{})",
+                    r.packet, r.at, r.n
+                ),
+            }
+        }
         e => match MESSAGES.iter().find(|(c, _)| *c == e) {
             Some((_, t)) => f.write_str(t),
             None => write!(f, "unknown error {e}"),

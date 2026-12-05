@@ -73,6 +73,34 @@ pub enum RunError {
     Unsupported(String),
     /// A handle or store of another mission was given.
     Foreign,
+    /// The copies or elements of an entry with slots of its own, as a
+    /// repeated entry or an array entry holding some elements has, were
+    /// set so that they can't be packed.
+    Copies {
+        /// What is wrong with them.
+        fault: CopyFault,
+        /// The slot it is about.
+        slot: SlotId,
+        /// The slot it is about it with: see [`CopyFault`].
+        other: SlotId,
+    },
+}
+
+/// What is wrong with the copies or elements of an entry that has slots
+/// of its own, when packing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopyFault {
+    /// `slot`, of a later copy, is set, but `other`, of an earlier copy
+    /// with nothing set, isn't: the copies packed are those set from the
+    /// first, with none left out.
+    Gap,
+    /// `slot` has no value, but `other`, of the same copy, has one: a
+    /// copy is set whole or not at all.
+    Partial,
+    /// `slot`, the count or ending index the packet gives the entry,
+    /// is set, but not to what the copies set from `other`, the entry's
+    /// first slot, give.
+    Count,
 }
 
 impl fmt::Display for RunError {
@@ -83,6 +111,27 @@ impl fmt::Display for RunError {
             RunError::Unsupported(w) => write!(f, "not supported yet: {w}"),
             RunError::Foreign => {
                 f.write_str("a handle or store of another mission")
+            }
+            // The slots are numbers here: Mission::describe names them.
+            RunError::Copies { fault, slot, other } => {
+                let (s, o) = (slot.index, other.index);
+                match fault {
+                    CopyFault::Gap => write!(
+                        f,
+                        "slot #{s} is set but slot #{o}, of an earlier \
+                         copy, is not"
+                    ),
+                    CopyFault::Partial => write!(
+                        f,
+                        "slot #{s} has no value, but slot #{o}, of the \
+                         same copy, has one"
+                    ),
+                    CopyFault::Count => write!(
+                        f,
+                        "slot #{s} is set, but not to what the copies set \
+                         from slot #{o} on give"
+                    ),
+                }
             }
         }
     }
@@ -146,6 +195,29 @@ impl Mission {
         match e {
             RunError::Packet(c) => {
                 write!(f, "{}: {}", self.field_name(c), c.error)
+            }
+            RunError::Copies { fault, slot, other }
+                if slot.mission == self.id && other.mission == self.id =>
+            {
+                let s = self.path_of_slot(*slot);
+                let o = self.path_of_slot(*other);
+                match fault {
+                    CopyFault::Gap => write!(
+                        f,
+                        "{s} is set but {o} is not: copies are packed from \
+                         the first, with none left out"
+                    ),
+                    CopyFault::Partial => write!(
+                        f,
+                        "{s} has no value, but {o} has: set every member of \
+                         a copy, or none"
+                    ),
+                    CopyFault::Count => write!(
+                        f,
+                        "{s} is set, but not to what the copies set from {o} \
+                         on give"
+                    ),
+                }
             }
             e => write!(f, "{e}"),
         }
@@ -1432,6 +1504,9 @@ impl Mission {
             let Some((first, _)) = self.slot_run(&l) else {
                 continue;
             };
+            if self.entry_by_id.contains_key(&l.id) {
+                self.check_copies(&vt, first, values)?;
+            }
             let mut x = ws.vals.take(l.id);
             let mut at = first;
             if gather(&vt, &mut x, values, &mut at) {
@@ -1440,6 +1515,122 @@ impl Mission {
                 ws.vals.restore(l.id, x);
             }
         }
-        interp::encode(n, &self.plan, &mut ws, out).map_err(RunError::Packet)
+        let bytes = interp::encode(n, &self.plan, &mut ws, out)
+            .map_err(RunError::Packet)?;
+        self.check_counts(n, values, &ws)?;
+        Ok(bytes)
+    }
+
+    /// Checks the copies or elements of an entry with slots of its own
+    /// before packing: they are set from the first, with none left out,
+    /// and each is set whole.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The entry's type, an array of its copies.
+    /// * `first` - The entry's first slot.
+    /// * `store` - The current values.
+    ///
+    /// # Errors
+    ///
+    /// Copies, with Gap for a copy set after one that isn't, or Partial
+    /// for a copy only some of whose slots are set.
+    fn check_copies(
+        &self,
+        vt: &VType,
+        first: usize,
+        store: &Store,
+    ) -> Result<(), RunError> {
+        let Encoding::Array(e) = &vt.enc else {
+            return Ok(());
+        };
+        let per = slot_count(&e.elem);
+        let set =
+            |i: usize| store.raw_set[i] || store.values.val(i as i64).is_some();
+        let slot = |index: usize| SlotId {
+            mission: self.id,
+            index,
+        };
+        let fault = |fault, s, o| RunError::Copies {
+            fault,
+            slot: slot(s),
+            other: slot(o),
+        };
+        // The first slot of the first copy with nothing set.
+        let mut empty = None;
+        for c in 0..array_len(e) {
+            let at = first + c * per;
+            let Some(some) = (at..at + per).find(|&i| set(i)) else {
+                empty.get_or_insert(at);
+                continue;
+            };
+            if let Some(e) = empty {
+                return Err(fault(CopyFault::Gap, some, e));
+            }
+            if let Some(miss) = (at..at + per).find(|&i| !set(i)) {
+                return Err(fault(CopyFault::Partial, miss, some));
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks, after packing, that each count or ending index a node
+    /// works out from the copies of an entry with slots of its own
+    /// agrees with the value the store holds for it, if it holds one.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The node packed.
+    /// * `store` - The current values.
+    /// * `ws`    - The workspace packing filled.
+    ///
+    /// # Errors
+    ///
+    /// Copies, with Count, for a count the store holds that the copies
+    /// don't give.
+    fn check_counts(
+        &self,
+        n: &Shared<Node>,
+        store: &Store,
+        ws: &Workspace,
+    ) -> Result<(), RunError> {
+        for (l, (c, _)) in &n.get(self.plan.recs()).derived.0 {
+            let c = c.get(self.plan.recs());
+            if !self.entry_by_id.contains_key(&c.id) {
+                continue;
+            }
+            let (Some((slot, 1)), Some((first, _))) =
+                (self.slot_run(&l.get(self.plan.recs())), self.slot_run(&c))
+            else {
+                continue;
+            };
+            let held = if store.raw_set[slot] {
+                store.raws.val(slot as i64)
+            } else {
+                store.values.val(slot as i64)
+            };
+            let Some(held) = held else {
+                continue;
+            };
+            let worked = ws.vals.val(l.get(self.plan.recs()).id);
+            let agree = match (held, worked) {
+                (Val::Int(a), Some(Val::Int(b))) => a == b,
+                _ => false,
+            };
+            if !agree {
+                return Err(RunError::Copies {
+                    fault: CopyFault::Count,
+                    slot: SlotId {
+                        mission: self.id,
+                        index: slot,
+                    },
+                    other: SlotId {
+                        mission: self.id,
+                        index: first,
+                    },
+                });
+            }
+        }
+        Ok(())
     }
 }

@@ -429,6 +429,22 @@ argument's own slots, which <tt class="docutils literal">parameter</tt> and <tt 
 apart from them. A value that only gives another's size or count, as
 an ending index does, is kept when unpacking as lengths and checksums
 are.</li>
+<li>In a meta-command, the copies of a repeated ContainerRefEntry have
+slots too, named by the container: <tt class="docutils literal"><span class="pre">Pair[1].PairB</span></tt> is the second
+copy's PairB. A meta-command that refers to one container in two such
+entries gives neither slots, and their lookups say so; they are kept
+whole.</li>
+<li>Packing such an entry takes the copies or elements set from the
+first: a copy set after one with nothing set is refused, naming both
+(<tt class="docutils literal"><span class="pre">CopyFault::Gap</span></tt>), and so is a copy only some of whose slots are
+set, naming the one missing (<tt class="docutils literal"><span class="pre">CopyFault::Partial</span></tt>). A count or
+ending index the packet works out from the copies, such as Pairs'
+PairCount or Fill's Last, needn't be set; if the store holds one, it
+must agree, or packing is refused (<tt class="docutils literal"><span class="pre">CopyFault::Count</span></tt>). A count the
+packet holds as a value of its own, such as Plan's Leg.Count, is set
+as any value is, and the encoder refuses copies of another number.
+The C bridge gives these as <tt class="docutils literal">XTCE_DYN_ERROR_COPIES</tt>, its <tt class="docutils literal">packet</tt>
+an <tt class="docutils literal">XTCE_DYN_COPIES_</tt> code.</li>
 <li>A whole aggregate or array, or a member or element of one, is a
 <tt class="docutils literal">Slots</tt>: the run of slots that hold it, which
 <tt class="docutils literal"><span class="pre">Mission::parameter_slots</span></tt>, <tt class="docutils literal">argument_slots</tt> and <tt class="docutils literal">entry_slots</tt>
