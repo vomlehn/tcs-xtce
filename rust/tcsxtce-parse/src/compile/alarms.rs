@@ -331,6 +331,10 @@ impl Compiler<'_> {
     /// # Returns
     ///
     /// The result, as it is.
+    ///
+    /// # Errors
+    ///
+    /// The error `r` holds, if it holds one.
     pub fn invalid_if<T>(&mut self, r: Result<T>) -> Result<T> {
         if let Err(e) = &r {
             self.invalid.push(e.message().to_string());
