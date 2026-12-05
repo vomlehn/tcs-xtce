@@ -150,8 +150,9 @@ fn packets_unpack_and_pack_without_allocating() {
 
 /// Checks that a store a program fills, never unpacked into, packs the
 /// copies of repeated entries and containers, and a subset of an array,
-/// from the room it was made with. Called from the one test, as the
-/// allocation count is the whole program's.
+/// from the room it was made with, and that unpacking what it packs, and
+/// committing that, makes nothing either. Called from the one test, as
+/// the allocation count is the whole program's.
 ///
 /// # Arguments
 ///
@@ -194,6 +195,8 @@ fn copies_a_program_sets_pack_without_allocating(m: &Mission) {
         ),
     ];
     let mut out = Buffer::with_capacity(256);
+    let mut scratch = m.scratch();
+    let mut back = m.store();
     for (path, values) in cases {
         let cmd = m.meta_command(top, path).unwrap();
         let mut store = m.store();
@@ -206,8 +209,14 @@ fn copies_a_program_sets_pack_without_allocating(m: &Mission) {
             store.set(slot, d).unwrap();
         }
         let before = ALLOCS.load(Ordering::Relaxed);
-        m.pack(cmd, &store, &mut out).unwrap();
+        let packed = m.pack(cmd, &store, &mut out).unwrap();
         let made = ALLOCS.load(Ordering::Relaxed) - before;
         assert_eq!(made, 0, "packing {path} allocates");
+        let before = ALLOCS.load(Ordering::Relaxed);
+        let got = m.unpack(cmd, packed, &mut scratch).unwrap();
+        back.commit(&scratch).unwrap();
+        let made = ALLOCS.load(Ordering::Relaxed) - before;
+        assert_eq!(got, cmd, "{path}");
+        assert_eq!(made, 0, "unpacking {path} allocates");
     }
 }
