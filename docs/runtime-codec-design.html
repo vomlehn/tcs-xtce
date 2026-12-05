@@ -455,6 +455,13 @@ program set it, packing refuses one that disagrees with what the
 packet works out (<tt class="docutils literal"><span class="pre">RunError::Computed</span></tt>, <tt class="docutils literal">XTCE_DYN_ERROR_COMPUTED</tt>
 in C), naming its slot; if not, it is worked out. Packet lengths and
 checksums are worked out whatever the store holds.</li>
+<li>A copy of a repeated container that doesn't meet the container's own
+criteria, such as the LimitKind = 7 each copy of Limits' container
+inherits from its ArgumentAssignment, is refused before packing as
+<tt class="docutils literal"><span class="pre">RunError::Requires</span></tt>, naming the member's slot, the criterion and
+the member's value (<tt class="docutils literal">XTCE_DYN_ERROR_REQUIRES</tt> in C, whose result has
+no room for the value). Any criterion a packet doesn't meet is named
+as <tt class="docutils literal">container requires criterion</tt>.</li>
 <li>A whole aggregate or array, or a member or element of one, is a
 <tt class="docutils literal">Slots</tt>: the run of slots that hold it, which
 <tt class="docutils literal"><span class="pre">Mission::parameter_slots</span></tt>, <tt class="docutils literal">argument_slots</tt> and <tt class="docutils literal">entry_slots</tt>

@@ -16,7 +16,7 @@ use crate::dump::Shared;
 use crate::model::{
     walk, CalCase, Calibrator, Check, Count, Criterion, DynSize, Encoding,
     Expr, Hook, Input, Item, Lit, Local, Member, Mission, Node, Num, Order,
-    PathStep, Records, Spec, Term, Transform, VType,
+    PathStep, Records, Require, Spec, Term, Transform, VType,
 };
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
@@ -2467,6 +2467,58 @@ fn copy_checks(
     Ok(())
 }
 
+/// Finds the first of a repeated container's own criteria that one copy
+/// doesn't meet.
+///
+/// # Arguments
+///
+/// * `e`    - The aggregate of the copy, which holds the criteria.
+/// * `copy` - The copy.
+/// * `vals` - The values of the packet.
+///
+/// # Returns
+///
+/// The check and the criterion that fails, or `None` if all hold or a
+/// value they read isn't there, which encoding then reports.
+pub(crate) fn copy_failing<'e>(
+    e: &'e crate::model::AggregateEnc,
+    copy: &Val,
+    vals: &dyn Look,
+) -> Option<(&'e Require, &'e Term)> {
+    let this = e.this.as_ref()?;
+    let with = With {
+        base: vals,
+        id: this.get(vals.recs()).id,
+        v: copy,
+    };
+    e.checks.iter().find_map(|r| {
+        r.criteria
+            .iter()
+            .find(|t| matches!(term(t, &with), Ok(false)))
+            .map(|t| (r, t))
+    })
+}
+
+/// Gives a member or element of a value, as a path from the value
+/// reaches it.
+///
+/// # Arguments
+///
+/// * `v`    - The value.
+/// * `vt`   - Its type.
+/// * `path` - The steps to the member or element.
+///
+/// # Returns
+///
+/// The member or element, or `None` if an element isn't there.
+pub(crate) fn reach_value<'v>(
+    v: &'v Val,
+    vt: &VType,
+    path: &[PathStep],
+) -> Option<&'v Val> {
+    reach(v, vt, path).ok().map(|x| x.0)
+}
+
 /// What the interpreter knows of a mission before it runs anything, made
 /// once: for each node, what it can't run and its length field; for each
 /// Local, the storage its values need and its raw type.
@@ -2715,6 +2767,7 @@ impl Plan {
                     p.xform_depth = p.xform_depth.max(d);
                     p.xform_cap = p.xform_cap.max(c);
                     p.templates[id] = template(&vt);
+                    p.register_copy_checks(&vt);
                     if calibrated(&vt) {
                         let rt = Arc::new(raw_type(&vt));
                         p.raw_templates[id] = template(&rt);
@@ -2782,6 +2835,33 @@ impl Plan {
             .and_then(|v| v.get(i))
             .copied()
             .unwrap_or_else(|| self.name_id(container))
+    }
+
+    /// Numbers the names of the criteria of the copies of a repeated
+    /// container a type holds, as `container: criteria`, for a Mismatch.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    fn register_copy_checks(&mut self, vt: &VType) {
+        match &vt.enc {
+            Encoding::Aggregate(e) => {
+                for r in &e.checks {
+                    self.register(&r.container);
+                    let id =
+                        self.register(&format!("{}: {}", r.container, r.text));
+                    self.mismatch_ids
+                        .entry(r.container.clone())
+                        .or_default()
+                        .insert(r.text.clone(), id);
+                }
+                for m in &e.members {
+                    self.register_copy_checks(&m.vtype);
+                }
+            }
+            Encoding::Array(e) => self.register_copy_checks(&e.elem),
+            _ => {}
+        }
     }
 
     /// Finds the number of a name an error is about, without allocating.

@@ -831,6 +831,33 @@ fn a_size_the_program_sets_must_agree_with_the_packet() {
 }
 
 #[test]
+fn a_copy_that_breaks_its_containers_criteria_is_named() {
+    // Each copy of Limits' container inherits LimitKind = 7.
+    let m = demo();
+    let (cmd, mut store) = command(&m, LIMITS);
+    let kind = m.entry(cmd, "LimitsContainer[1].LimitKind").unwrap();
+    store.set(kind, Datum::Int(3)).unwrap();
+    let e = pack(&m, cmd, &store).unwrap_err();
+    let RunError::Requires { slot, got, .. } = e else {
+        panic!("{e:?}");
+    };
+    assert_eq!((slot, got), (kind, Some(3)));
+    assert_eq!(
+        m.describe(&e),
+        "/Demo/SetManyLimits#LimitsContainer[1].LimitKind is 3, but \
+         /Demo/Limits requires LimitKind = 7"
+    );
+    // A criterion of a node, as SetLimits' second copy has, is named as
+    // what the container requires.
+    let (cmd, mut store) = command(&m, "112ec002000b120107ffff000107fffe0002");
+    store
+        .set(m.entry(cmd, "LimitKind").unwrap(), Datum::Int(3))
+        .unwrap();
+    let e = pack(&m, cmd, &store).unwrap_err();
+    assert_eq!(m.describe(&e), "/Demo/Limits requires LimitKind = 7");
+}
+
+#[test]
 fn abstract_nodes_are_refused_for_packing() {
     let m = demo();
     assert_eq!(m.unsupported(), Vec::<String>::new());

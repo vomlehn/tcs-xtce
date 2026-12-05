@@ -266,15 +266,16 @@ pub struct xtce_dyn_result {
     /// the document, from 0 (`READ`), whether the node was being packed
     /// (`UNSUPPORTED`), the place of a name in the codec's list
     /// (`SET_KIND`, `NOT_FOUND`, `UNUSABLE`), which `xtce_dyn_describe`
-    /// names, or the other slot named, as its `xtce_dyn_slot`'s `index`
-    /// (`COPIES`).
+    /// names, the other slot named, as its `xtce_dyn_slot`'s `index`
+    /// (`COPIES`), or the criterion, as the mission numbers names
+    /// (`REQUIRES`).
     pub n: usize,
     /// The number of the mission `at` is of, 0 for none.
     pub mission: u64,
     /// The field or container the error is about, as the mission numbers
     /// them (`PACKET`), the node, as its `xtce_dyn_node`'s `index`
     /// (`UNSUPPORTED`), or the slot, as its `xtce_dyn_slot`'s `index`
-    /// (`COPIES`, `COMPUTED`); `SIZE_MAX` for none.
+    /// (`COPIES`, `COMPUTED`, `REQUIRES`); `SIZE_MAX` for none.
     pub at: usize,
 }
 
@@ -403,6 +404,10 @@ pub const XTCE_DYN_ERROR_COPIES: i32 = 30;
 /// The program set a value the packet works out from another's size or
 /// count, slot `at`, to something else.
 pub const XTCE_DYN_ERROR_COMPUTED: i32 = 31;
+/// A copy of a repeated container doesn't meet the container's own
+/// criterion `n`, at the member in slot `at`; the message names them,
+/// but not the member's value, which the result has no room for.
+pub const XTCE_DYN_ERROR_REQUIRES: i32 = 32;
 
 /// The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
 /// set, but slot `n`, of an earlier copy with nothing set, isn't.
@@ -700,6 +705,14 @@ fn run_error(
             at: Mission::slot_raw(*slot).1,
             ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_COMPUTED)
         },
+        RunError::Requires {
+            slot, criterion, ..
+        } => xtce_dyn_result {
+            n: *criterion as usize,
+            mission: number(m),
+            at: Mission::slot_raw(*slot).1,
+            ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_REQUIRES)
+        },
     }
 }
 
@@ -855,6 +868,24 @@ fn describe(
                     "the copies of an entry can't be packed as set (fault \
                      {}, slots #{} and #{})",
                     r.packet, r.at, r.n
+                ),
+            }
+        }
+        XTCE_DYN_ERROR_REQUIRES => {
+            let criterion = u32::try_from(r.n).unwrap_or(0);
+            match m.and_then(|m| Some((m, m.slot_from_raw(r.mission, r.at)?))) {
+                Some((m, slot)) => m.write_error(
+                    &RunError::Requires {
+                        slot,
+                        got: None,
+                        criterion,
+                    },
+                    f,
+                ),
+                None => write!(
+                    f,
+                    "slot #{} doesn't meet criterion #{criterion}",
+                    r.at
                 ),
             }
         }

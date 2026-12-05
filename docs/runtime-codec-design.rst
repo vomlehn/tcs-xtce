@@ -93,6 +93,13 @@ these differences:
   packet works out (``RunError::Computed``, ``XTCE_DYN_ERROR_COMPUTED``
   in C), naming its slot; if not, it is worked out. Packet lengths and
   checksums are worked out whatever the store holds.
+- A copy of a repeated container that doesn't meet the container's own
+  criteria, such as the LimitKind = 7 each copy of Limits' container
+  inherits from its ArgumentAssignment, is refused before packing as
+  ``RunError::Requires``, naming the member's slot, the criterion and
+  the member's value (``XTCE_DYN_ERROR_REQUIRES`` in C, whose result has
+  no room for the value). Any criterion a packet doesn't meet is named
+  as ``container requires criterion``.
 - A whole aggregate or array, or a member or element of one, is a
   ``Slots``: the run of slots that hold it, which
   ``Mission::parameter_slots``, ``argument_slots`` and ``entry_slots``

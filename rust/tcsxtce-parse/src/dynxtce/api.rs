@@ -90,6 +90,18 @@ pub enum RunError {
         /// The value's slot.
         slot: SlotId,
     },
+    /// A copy of a repeated container doesn't meet the container's own
+    /// criteria, such as an argument assignment it inherits.
+    Requires {
+        /// The slot of the member the criterion reads.
+        slot: SlotId,
+        /// The member's value, if it is an integer, enumeration or
+        /// boolean, as an integer.
+        got: Option<i128>,
+        /// The number of the criterion's name, `container: criterion`,
+        /// as [`Mission::field_name`] numbers names.
+        criterion: u32,
+    },
 }
 
 /// What is wrong with the copies or elements of an entry that has slots
@@ -142,6 +154,13 @@ impl fmt::Display for RunError {
             RunError::Computed { slot } => write!(
                 f,
                 "slot #{} is set, but not to what the packet works out",
+                slot.index
+            ),
+            RunError::Requires {
+                slot, criterion, ..
+            } => write!(
+                f,
+                "slot #{} doesn't meet criterion #{criterion}",
                 slot.index
             ),
         }
@@ -205,7 +224,29 @@ impl Mission {
     ) -> fmt::Result {
         match e {
             RunError::Packet(c) => {
-                write!(f, "{}: {}", self.field_name(c), c.error)
+                let name = self.field_name(c);
+                // A criterion's name is `container: criterion`.
+                match (&c.error, name.split_once(": ")) {
+                    (PacketError::Mismatch { .. }, Some((n, t))) => {
+                        write!(f, "{n} requires {t}")
+                    }
+                    _ => write!(f, "{name}: {}", c.error),
+                }
+            }
+            RunError::Requires {
+                slot,
+                got,
+                criterion,
+            } if slot.mission == self.id => {
+                let s = self.path_of_slot(*slot);
+                let name = self.plan.name(*criterion);
+                let (n, t) = name.split_once(": ").unwrap_or((name, "?"));
+                match got {
+                    Some(g) => write!(f, "{s} is {g}, but {n} requires {t}"),
+                    None => {
+                        write!(f, "{s} doesn't meet {t}, which {n} requires")
+                    }
+                }
             }
             RunError::Copies { fault, slot, other }
                 if slot.mission == self.id && other.mission == self.id =>
@@ -469,6 +510,42 @@ fn array_len(e: &crate::model::ArrayEnc) -> usize {
             Count::Int(n) => *n as usize,
         }
     }
+}
+
+/// Gives the place, among a value's slots, of the scalar a path reaches.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `path` - The member and index steps to the scalar.
+///
+/// # Returns
+///
+/// The place, or `None` for a step into an array whose count varies in
+/// another dimension.
+fn slot_offset(vt: &VType, path: &[crate::model::PathStep]) -> Option<usize> {
+    let mut at = 0;
+    let mut vt = vt;
+    for s in path {
+        match (s, &vt.enc) {
+            (crate::model::PathStep::Field(ident), Encoding::Aggregate(e)) => {
+                let i = e.members.iter().position(|m| &m.ident == ident)?;
+                at += e.members[..i]
+                    .iter()
+                    .map(|m| slot_count(&m.vtype))
+                    .sum::<usize>();
+                vt = &e.members[i].vtype;
+            }
+            (crate::model::PathStep::Index(ix), Encoding::Array(e))
+                if ix.stride == 0 =>
+            {
+                at += ix.i as usize * slot_count(&e.elem);
+                vt = &e.elem;
+            }
+            _ => return None,
+        }
+    }
+    Some(at)
 }
 
 /// Describes the shape of a value's storage: its kinds, members,
@@ -1543,11 +1620,80 @@ impl Mission {
                 ws.vals.restore(l.id, x);
             }
         }
+        self.check_requires(n, &ws)?;
         self.check_counted(n, &ws)?;
         let bytes = interp::encode(n, &self.plan, &mut ws, out)
             .map_err(RunError::Packet)?;
         self.check_worked_out(n, values, &ws)?;
         Ok(bytes)
+    }
+
+    /// Checks, before packing, that each copy of a repeated container
+    /// that has slots meets the container's own criteria, such as an
+    /// argument assignment it inherits, so that the error names the
+    /// member, what it needs and what it is.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`  - The node packed.
+    /// * `ws` - The workspace, holding the node's fields.
+    ///
+    /// # Errors
+    ///
+    /// Requires, for a copy that doesn't meet a criterion.
+    fn check_requires(
+        &self,
+        n: &Shared<Node>,
+        ws: &Workspace,
+    ) -> Result<(), RunError> {
+        let recs = self.plan.recs();
+        for (_, l) in &n.get(recs).fields {
+            let l = l.get(recs);
+            if !self.entry_by_id.contains_key(&l.id) {
+                continue;
+            }
+            let vt = l.vt();
+            let Encoding::Array(e) = &vt.enc else {
+                continue;
+            };
+            let Encoding::Aggregate(agg) = &e.elem.enc else {
+                continue;
+            };
+            let (Some(Val::Arr(es, used)), Some((first, _))) =
+                (ws.vals.val(l.id), self.slot_run(&l))
+            else {
+                continue;
+            };
+            let per = slot_count(&e.elem);
+            for (i, copy) in es.iter().take(*used).enumerate() {
+                let Some((r, t)) = interp::copy_failing(agg, copy, &ws.vals)
+                else {
+                    continue;
+                };
+                let crate::model::Term::Criterion(cr) = t else {
+                    continue;
+                };
+                let path = &cr.get(recs).path;
+                let Some(at) = slot_offset(&e.elem, path) else {
+                    continue;
+                };
+                let got = match interp::reach_value(copy, &e.elem, path) {
+                    Some(Val::Int(x)) => Some(*x),
+                    Some(Val::Enum(x)) => Some(i128::from(*x)),
+                    Some(Val::Bool(b)) => Some(i128::from(*b)),
+                    _ => None,
+                };
+                return Err(RunError::Requires {
+                    slot: SlotId {
+                        mission: self.id,
+                        index: first + i * per + at,
+                    },
+                    got,
+                    criterion: self.plan.mismatch_id(&r.container, &r.text),
+                });
+            }
+        }
+        Ok(())
     }
 
     /// Checks, before packing, that each entry with slots of its own
