@@ -190,6 +190,15 @@ impl IntEnc {
         matches!(self.encoding.as_str(), "BCD" | "packedBCD")
     }
 
+    /// Says whether the encoding is packed BCD, two digits a byte.
+    ///
+    /// # Returns
+    ///
+    /// True for packed BCD.
+    pub fn packed(&self) -> bool {
+        self.encoding == "packedBCD"
+    }
+
     /// Says whether the encoding is little endian in whole bytes.
     ///
     /// # Returns
@@ -215,6 +224,16 @@ pub struct FloatEnc {
 value_record!(FloatEnc, "FloatEnc", [bits, fmt, order, lsb]);
 
 impl FloatEnc {
+    /// Says whether the runtimes convert the encoding with the machine's
+    /// own floats.
+    ///
+    /// # Returns
+    ///
+    /// True for 32- and 64-bit IEEE 754.
+    pub fn native(&self) -> bool {
+        self.fmt == "IEEE754" && matches!(self.bits, 32 | 64)
+    }
+
     /// Says whether the encoding is little endian in whole bytes.
     ///
     /// # Returns
@@ -1293,6 +1312,24 @@ impl AlarmDef {
         self.change.is_some()
             || self.min_violations > 1
             || self.min_conformance > 1
+    }
+
+    /// Tells whether an enumeration's labels give a level.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has labels or a default level other than 0.
+    pub fn labelled(&self) -> bool {
+        !self.labels.is_empty() || self.default != 0
+    }
+
+    /// Tells whether a string's patterns give a level.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has patterns or a default level other than 0.
+    pub fn patterned(&self) -> bool {
+        !self.patterns.is_empty() || self.default != 0
     }
 }
 

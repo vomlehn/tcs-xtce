@@ -14,29 +14,29 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use num_bigint::BigInt;
-use num_traits::ToPrimitive;
 use tcsxtce_parse::compile::layout::tree;
-use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, Alarm, AlarmContext, AlarmCriteria,
-    AlarmDef, ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal, Count,
-    Criterion, CustomAlarm, Dfa, DynSize, Encoding, Expr, Fill, Hook, Index,
-    Input, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
-    Records, Require, Seek, Span, Spec, Stream, TailSeek, Term, VType,
-    NARROW_MAX_BYTES,
+    stream_functions, walk, AggregateEnc, Alarm, AlarmCriteria, AlarmDef,
+    ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal, Count, Criterion,
+    Custom, CustomAlarm, Dfa, DynSize, Encoding, Fill, Hook, Index, Input,
+    Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep, Records,
+    Require, Seek, Spec, Stream, TailSeek, Term, VType, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
 use super::common::{
-    binary_cap, check_unused, checks_hooks, checks_labels, checks_range,
-    doc_header, empty, fast_order, field_range, flt, header_lines, hex_items,
-    hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, invertible,
-    items_hooks, leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth,
-    lsb_bytes, mark, math_value, notes, num_lit, py_opt, rounding, size_args,
-    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf, written, Doc,
-    Lang, RawEnc, Ref,
+    alarm_branches, binary_cap, check_unused, checks_hooks, checksum_mask,
+    doc_header, empty, eng_bounds, fast_order, field_range, flt, header_lines,
+    hex_items, hook_doc, ident, inputs, int_bytes, int_enc, int_encoding,
+    int_role, int_width, invertible, items_hooks, leaf_calibrators, lit_f64,
+    lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value,
+    monitor_state, notes, num_lit, patched_at, py_opt, refusal, region,
+    rounding, seek_call, size_args, str_cap, stream_doc, stream_fn,
+    string_spec, terms_hooks, tf, written, Branch, Doc, IntRole, IntWidth,
+    Lang, RawEnc, Ref, Refusal, RegionSyntax, Rounding,
 };
+use super::expr::{Amount, Exprs};
 use super::Error;
 
 /// One level of indentation in the generated C.
@@ -258,6 +258,31 @@ fn checksum_spec(spec: &Spec, prefix: &str, recs: &Records) -> String {
     )
 }
 
+/// How C writes a check's region.
+struct CRegion;
+
+impl RegionSyntax for CRegion {
+    fn start(&self, base: &str, skip: Option<i64>) -> String {
+        match skip {
+            Some(n) => format!("(size_t){base} + {n}"),
+            None => format!("(size_t){base}"),
+        }
+    }
+
+    fn packet_end(&self, rw: &str) -> String {
+        let side = if rw == "r" { "read" } else { "write" };
+        format!("xtce_pk_{side}_packet_end({rw})")
+    }
+
+    fn minus(&self, e: &str, n: i64) -> String {
+        format!("({e} > {n} ? {e} - {n} : 0)")
+    }
+
+    fn pick(&self, pos: &str, start: &str, end: &str) -> String {
+        format!("({pos} >= {start} ? {pos} : {end})")
+    }
+}
+
 /// Gives the declaration of xtce_pk_checksum_spec `k`.
 ///
 /// # Arguments
@@ -466,20 +491,6 @@ fn cflt(x: f64) -> String {
     flt(x)
 }
 
-/// Writes an integer as a double literal, as the Python's `flt` writes
-/// one.
-///
-/// # Arguments
-///
-/// * `v` - The integer.
-///
-/// # Returns
-///
-/// The literal.
-fn int_flt(v: &BigInt) -> String {
-    flt(v.to_f64().unwrap_or(f64::INFINITY))
-}
-
 /// Builds the expression for a member or element inside a value.
 ///
 /// # Arguments
@@ -526,9 +537,9 @@ fn access(x: &str, path: &[PathStep]) -> String {
 /// The constant's name.
 fn round_mode(vt: &VType, mission: &Mission) -> &'static str {
     match rounding(vt, mission) {
-        "half-away" => "XTCE_PK_ROUND_HALF_AWAY",
-        "half-up" => "XTCE_PK_ROUND_HALF_UP",
-        _ => "XTCE_PK_ROUND_TRUNC",
+        Rounding::HalfAway => "XTCE_PK_ROUND_HALF_AWAY",
+        Rounding::HalfUp => "XTCE_PK_ROUND_HALF_UP",
+        Rounding::Trunc => "XTCE_PK_ROUND_TRUNC",
     }
 }
 
@@ -799,82 +810,6 @@ impl<'m> Cx<'m> {
                 py_len(v)
             )),
             _ => out.push(format!("{x} = {};", self.literal(vt, v))),
-        }
-    }
-
-    /// Builds the C expression for a MathOperation tree.
-    ///
-    /// # Arguments
-    ///
-    /// * `e`     - The tree.
-    /// * `x`     - The expression for the value being calibrated.
-    /// * `place` - Gives the Acc of a Local that the tree uses.
-    ///
-    /// # Returns
-    ///
-    /// The expression, a double.
-    fn math_expr(&self, e: &Expr, x: &str, place: Place<'_>) -> String {
-        match e {
-            Expr::Const(c) => format!("({})", flt(*c)),
-            Expr::Raw => x.into(),
-            Expr::Value(r) => {
-                let r = r.get(self.recs);
-                let lc = r.local.expect("a bound value");
-                math_value(
-                    r.vtype.as_ref().expect("a bound value's type"),
-                    &access(&place(&lc).expr, &r.member),
-                    Lang::C,
-                )
-            }
-            Expr::Op(op, a) => {
-                let args: Vec<String> =
-                    a.iter().map(|a| self.math_expr(a, x, place)).collect();
-                if matches!(op.as_str(), "+" | "-" | "*") {
-                    return format!("({} {op} {})", args[0], args[1]);
-                }
-                let b = args.get(1).map_or("0.0", String::as_str);
-                format!(
-                    "xtce_pk_math({}, {}, {b})",
-                    super::common::c_op(op),
-                    args[0]
-                )
-            }
-        }
-    }
-
-    /// Builds the C expression for a criterion or a tree of them.
-    ///
-    /// # Arguments
-    ///
-    /// * `t`     - The criterion, an AllOf or AnyOf of them, or a Custom
-    ///             criterion (which is false while its hook isn't set).
-    /// * `place` - Gives the Acc of a Local.
-    ///
-    /// # Returns
-    ///
-    /// The condition.
-    fn term(&self, t: &Term, place: Place<'_>) -> String {
-        let recs = self.recs;
-        let join = |terms: &[Term], sep: &str| {
-            terms
-                .iter()
-                .map(|x| format!("({})", self.term(x, place)))
-                .collect::<Vec<_>>()
-                .join(sep)
-        };
-        match t {
-            Term::AllOf(a) => join(&a.get(recs).terms, " && "),
-            Term::AnyOf(a) => join(&a.get(recs).terms, " || "),
-            Term::Custom(c) => {
-                let c = c.get(recs);
-                let f = self.hook(&c.hook);
-                format!("({f} && {f}({}))", self.hook_inputs(&c.inputs, place))
-            }
-            Term::Criterion(c) => {
-                let c = c.get(recs);
-                let other = c.other.map(|o| place(&o));
-                self.condition(c, &place(&c.local), other.as_ref())
-            }
         }
     }
 
@@ -1234,26 +1169,59 @@ impl<'m> Cx<'m> {
         x: &str,
         encode: bool,
     ) -> Option<(String, &'static str)> {
-        if vt.kind == "enum" {
-            if !checks_labels(self.m) {
-                return None;
-            }
-            let t = format!("{}{}", self.p, ident(vt));
-            return Some((
-                format!("{t}_label({x}) == NULL"),
+        Some(match refusal(vt, self.m, encode)? {
+            Refusal::Unlisted => (
+                format!("{}{}_label({x}) == NULL", self.p, ident(vt)),
                 "XTCE_PK_INVALID_VALUE",
-            ));
+            ),
+            Refusal::OutOfRange => (
+                format!("!({})", self.valid_test(vt, x)),
+                "XTCE_PK_OUT_OF_RANGE",
+            ),
+        })
+    }
+}
+
+impl Exprs for Cx<'_> {
+    type Acc = Acc;
+
+    fn recs(&self) -> &Records {
+        self.recs
+    }
+
+    fn lang(&self) -> Lang {
+        Lang::C
+    }
+
+    fn member(
+        &self,
+        _lc: &Shared<Local>,
+        acc: &Acc,
+        path: &[PathStep],
+    ) -> String {
+        access(&acc.expr, path)
+    }
+
+    fn math_call(&self, op: &str, a: &str, b: &str) -> String {
+        format!("xtce_pk_math({}, {a}, {b})", super::common::c_op(op))
+    }
+
+    fn joiner(&self, any: bool) -> &'static str {
+        if any {
+            " || "
+        } else {
+            " && "
         }
-        if vt.valid.is_empty()
-            || !matches!(vt.kind.as_str(), "int" | "float")
-            || !(encode || checks_range(self.m))
-        {
-            return None;
-        }
-        Some((
-            format!("!({})", self.valid_test(vt, x)),
-            "XTCE_PK_OUT_OF_RANGE",
-        ))
+    }
+
+    fn custom(&self, c: &Custom, place: Place<'_>) -> String {
+        let f = self.hook(&c.hook);
+        format!("({f} && {f}({}))", self.hook_inputs(&c.inputs, place))
+    }
+
+    fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
+        let other = c.other.map(|o| place(&o));
+        self.condition(c, &place(&c.local), other.as_ref())
     }
 }
 
@@ -1941,11 +1909,11 @@ impl<'m> CEmitter<'m> {
     ) {
         match d {
             Count::Int(n) => self.line(&format!("size_t n = {n};"), depth),
-            Count::Dyn(d) => self.size_dyn(d, err, f, r, depth),
+            Count::Dyn(d) => self.size_dyn(d, err, f, r, depth, "n"),
         }
     }
 
-    /// Declares `size_t n`: the size or count that a value gives.
+    /// Declares a `size_t`: the size or count that a value gives.
     ///
     /// # Arguments
     ///
@@ -1955,6 +1923,7 @@ impl<'m> CEmitter<'m> {
     /// * `r`     - Gives the expression for the value of a DynSize, and the
     ///             Acc of a Local.
     /// * `depth` - The indentation level.
+    /// * `out`   - The name of the variable to declare.
     fn size_dyn(
         &mut self,
         d: &DynSize,
@@ -1962,6 +1931,7 @@ impl<'m> CEmitter<'m> {
         f: &str,
         r: CRef<'_>,
         depth: usize,
+        out: &str,
     ) {
         let recs = self.cx.recs;
         if d.member.is_none() {
@@ -1977,13 +1947,13 @@ impl<'m> CEmitter<'m> {
             };
             self.element_guards(&refs, r.place, err, depth);
         }
-        self.line("size_t n;", depth);
+        self.line(&format!("size_t {out};"), depth);
         let x = match &d.wide_type {
             Some(wt) => math_value(wt, &r.call(d), Lang::C),
             None => format!("(double)({})", r.call(d)),
         };
         let args = format!(
-            "{x}, {}, {}, {}, {}, {f}, {err}, &n",
+            "{x}, {}, {}, {}, {}, {f}, {err}, &{out}",
             flt(d.slope),
             flt(d.intercept),
             d.unit,
@@ -1995,12 +1965,12 @@ impl<'m> CEmitter<'m> {
         );
         if d.positive {
             self.line(
-                &format!("XTCE_PK_TRY(xtce_pk_positive(n, {f}, {err}));"),
+                &format!("XTCE_PK_TRY(xtce_pk_positive({out}, {f}, {err}));"),
                 depth,
             );
         }
         if d.factor != 1 {
-            self.line(&format!("n *= {};", d.factor), depth);
+            self.line(&format!("{out} *= {};", d.factor), depth);
         }
     }
 
@@ -2096,7 +2066,7 @@ impl<'m> CEmitter<'m> {
         match &e.dyn_ {
             None => format!("&{k}"),
             Some(d) => {
-                self.size_dyn(d, err, f, r, depth);
+                self.size_dyn(d, err, f, r, depth, "n");
                 self.line(
                     &format!(
                         "xtce_pk_string_spec s = \
@@ -2165,6 +2135,41 @@ impl<'m> CEmitter<'m> {
             &format!("return xtce_pk_fail({err}, {code}, {f}, NULL);"),
             depth + 1,
         );
+    }
+
+    /// Writes the statements reading a calibrated integer: calibrated,
+    /// then rounded into its type's range.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The integer's type.
+    /// * `x`     - The expression for the raw value, a double.
+    /// * `dst`   - What receives the value.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the expression for a Local the calibrator uses.
+    fn rounded(
+        &mut self,
+        vt: &VType,
+        x: &str,
+        dst: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+    ) {
+        let cx = self.cx;
+        let (lo, lim) = eng_bounds(vt);
+        self.line("double y, v;", depth);
+        self.calibrate(vt, x, "y", f, depth, r);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_round_to_int(y, {lo}, {lim}, {}, {f}, \
+                 r->err, &v));",
+                round_mode(vt, cx.m)
+            ),
+            depth,
+        );
+        self.line(&format!("{dst} = ({})v;", cx.ctype(vt)), depth);
     }
 
     /// Writes the statements reading one value, like `read_value`, in the
@@ -2267,7 +2272,7 @@ impl<'m> CEmitter<'m> {
                     );
                 } else {
                     let dy = e.dyn_.as_ref().expect("a binary size");
-                    self.size_dyn(dy, "r->err", f, r, d);
+                    self.size_dyn(dy, "r->err", f, r, d, "n");
                 }
                 if vt.kind == "string" {
                     self.line(
@@ -2289,18 +2294,20 @@ impl<'m> CEmitter<'m> {
                 }
                 self.line("}", depth);
             }
-            Encoding::Int(_) if vt.wide() => self.read_wide(vt, dst, f, depth),
-            Encoding::Int(e) if e.bits > 64 && vt.kind == "bool" => {
+            Encoding::Int(e) if int_width(vt, e) == IntWidth::Wide => {
+                self.read_wide(vt, dst, f, depth)
+            }
+            Encoding::Int(e) if int_width(vt, e) == IntWidth::WideFlag => {
                 self.read_wide_flag(vt, dst, f, depth)
             }
-            Encoding::Int(e) if e.bits > 64 => {
+            Encoding::Int(e) if int_width(vt, e) == IntWidth::WideRaw => {
                 self.read_wide_f64(vt, dst, f, depth, r)
             }
             Encoding::Float(e) => {
                 self.line("{", depth);
                 let d = depth + 1;
                 self.read_raw(e, f, d, true);
-                if e.fmt == "IEEE754" && matches!(e.bits, 32 | 64) {
+                if e.native() {
                     let x = format!("xtce_pk_float_from_raw(raw, {})", e.bits);
                     self.calibrate(vt, &x, dst, f, d, r);
                 } else {
@@ -2328,7 +2335,7 @@ impl<'m> CEmitter<'m> {
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_bcd_decode(raw, {bits}, {}, \
                              {f}, r->err, &raw));",
-                            tf(e.encoding == "packedBCD")
+                            tf(e.packed())
                         ),
                         d,
                     );
@@ -2337,32 +2344,17 @@ impl<'m> CEmitter<'m> {
                 let signed = format!("xtce_pk_to_signed(raw, {bits}, {enc})");
                 let to_double =
                     format!("xtce_pk_int_to_double(raw, {bits}, {enc})");
-                match vt.kind.as_str() {
-                    "int" if vt.calibrator.is_some() => {
-                        let (lo, lim) = eng_limits(vt);
-                        self.line("double y, v;", d);
-                        self.calibrate(vt, &to_double, "y", f, d, r);
-                        self.line(
-                            &format!(
-                                "XTCE_PK_TRY(xtce_pk_round_to_int(y, {}, {}, \
-                                 {}, {f}, r->err, &v));",
-                                int_flt(&lo),
-                                int_flt(&lim),
-                                round_mode(vt, cx.m)
-                            ),
-                            d,
-                        );
-                        self.line(&format!("{dst} = ({})v;", cx.ctype(vt)), d);
+                match int_role(vt) {
+                    IntRole::Rounded => {
+                        self.rounded(vt, &to_double, dst, f, d, r)
                     }
-                    "int" => {
-                        let raw =
-                            if vt.signed() { signed.as_str() } else { "raw" };
-                        self.line(
-                            &format!("{dst} = ({})({raw});", cx.ctype(vt)),
-                            d,
-                        );
-                    }
-                    "enum" => {
+                    IntRole::Signed => self.line(
+                        &format!("{dst} = ({})({signed});", cx.ctype(vt)),
+                        d,
+                    ),
+                    IntRole::Unsigned => self
+                        .line(&format!("{dst} = ({})(raw);", cx.ctype(vt)), d),
+                    IntRole::Enum => {
                         let raw = if vt.signed() {
                             signed.as_str()
                         } else {
@@ -2370,8 +2362,12 @@ impl<'m> CEmitter<'m> {
                         };
                         self.line(&format!("{dst} = {raw};"), d);
                     }
-                    "bool" => self.line(&format!("{dst} = raw != 0;"), d),
-                    _ => self.calibrate(vt, &to_double, dst, f, d, r),
+                    IntRole::Flag => {
+                        self.line(&format!("{dst} = raw != 0;"), d)
+                    }
+                    IntRole::Real => {
+                        self.calibrate(vt, &to_double, dst, f, d, r)
+                    }
                 }
                 self.line("}", depth);
             }
@@ -2610,7 +2606,7 @@ impl<'m> CEmitter<'m> {
                 "XTCE_PK_TRY(xtce_pk_wide_bcd_{what}(raw, {n}, {}, {}, {f}, \
                  {rw}->err, s));",
                 e.bits,
-                tf(e.encoding == "packedBCD")
+                tf(e.packed())
             ),
             depth,
         );
@@ -2693,7 +2689,6 @@ impl<'m> CEmitter<'m> {
         depth: usize,
         r: CRef<'_>,
     ) {
-        let cx = self.cx;
         let e = int_encoding(vt);
         let d = depth + 1;
         let n = (e.bits + 7) / 8;
@@ -2713,21 +2708,8 @@ impl<'m> CEmitter<'m> {
         }
         let x =
             format!("xtce_pk_wide_to_double(raw, {n}, {}, {enc}, s)", e.bits);
-        if vt.kind == "int" {
-            let (lo, lim) = eng_limits(vt);
-            self.line("double y, v;", d);
-            self.calibrate(vt, &x, "y", f, d, r);
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_round_to_int(y, {}, {}, {}, {f}, \
-                     r->err, &v));",
-                    int_flt(&lo),
-                    int_flt(&lim),
-                    round_mode(vt, cx.m)
-                ),
-                d,
-            );
-            self.line(&format!("{dst} = ({})v;", cx.ctype(vt)), d);
+        if int_role(vt) == IntRole::Rounded {
+            self.rounded(vt, &x, dst, f, d, r);
         } else {
             self.calibrate(vt, &x, dst, f, d, r);
         }
@@ -3214,7 +3196,7 @@ impl<'m> CEmitter<'m> {
                 };
                 self.line("{", depth);
                 let dy = e.dyn_.as_ref().expect("a binary size");
-                self.size_dyn(dy, "w->err", f, r, depth + 1);
+                self.size_dyn(dy, "w->err", f, r, depth + 1, "n");
                 self.line(&format!("if ({n} != n) {bad}"), depth + 1);
                 self.line(&format!("XTCE_PK_TRY({put});"), depth + 1);
                 self.line("}", depth);
@@ -3237,18 +3219,20 @@ impl<'m> CEmitter<'m> {
             return;
         }
         match &vt.enc {
-            Encoding::Int(_) if vt.wide() => self.write_wide(vt, x, f, depth),
-            Encoding::Int(e) if e.bits > 64 && vt.kind == "bool" => {
+            Encoding::Int(e) if int_width(vt, e) == IntWidth::Wide => {
+                self.write_wide(vt, x, f, depth)
+            }
+            Encoding::Int(e) if int_width(vt, e) == IntWidth::WideFlag => {
                 self.write_wide_flag(vt, x, depth)
             }
-            Encoding::Int(e) if e.bits > 64 => {
+            Encoding::Int(e) if int_width(vt, e) == IntWidth::WideRaw => {
                 self.write_wide_f64(vt, x, f, depth, r)
             }
             Encoding::Float(e) => {
                 self.line("{", depth);
                 let d = depth + 1;
                 self.uncalibrate(vt, x, f, d, r);
-                if e.fmt == "IEEE754" && matches!(e.bits, 32 | 64) {
+                if e.native() {
                     self.line(
                         &format!(
                             "uint64_t raw = xtce_pk_float_to_raw(y, {});",
@@ -3282,35 +3266,37 @@ impl<'m> CEmitter<'m> {
                     "XTCE_PK_TRY(xtce_pk_double_to_int(y, {bits}, {enc}, \
                      {round}, {f}, w->err, &raw));"
                 );
-                match vt.kind.as_str() {
-                    "int" if vt.calibrator.is_some() => {
+                match int_role(vt) {
+                    IntRole::Rounded => {
                         let y = format!("(double)({x})");
                         self.uncalibrate(vt, &y, f, d, r);
                         self.line(&to_int, d);
                     }
-                    "int" if vt.signed() => self.line(
+                    IntRole::Signed => self.line(
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_from_signed((int64_t)({x}), \
                              {bits}, {enc}, {f}, w->err, &raw));"
                         ),
                         d,
                     ),
-                    "int" => self.line(
+                    IntRole::Unsigned => self.line(
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_from_unsigned(\
                              (uint64_t)({x}), {bits}, {f}, w->err, &raw));"
                         ),
                         d,
                     ),
-                    "enum" => self.line(
+                    IntRole::Enum => self.line(
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_from_signed({x}, {bits}, \
                              {enc}, {f}, w->err, &raw));"
                         ),
                         d,
                     ),
-                    "bool" => self.line(&format!("raw = ({x}) ? 1u : 0u;"), d),
-                    _ => {
+                    IntRole::Flag => {
+                        self.line(&format!("raw = ({x}) ? 1u : 0u;"), d)
+                    }
+                    IntRole::Real => {
                         self.uncalibrate(vt, x, f, d, r);
                         self.line(&to_int, d);
                     }
@@ -3320,7 +3306,7 @@ impl<'m> CEmitter<'m> {
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_bcd_encode(raw, {bits}, {}, \
                              {f}, w->err, &raw));",
-                            tf(e.encoding == "packedBCD")
+                            tf(e.packed())
                         ),
                         d,
                     );
@@ -4044,6 +4030,100 @@ impl<'m> CEmitter<'m> {
         self.packet_prototypes(&t, &root.key, true, &[]);
     }
 
+    /// Writes the statements computing an amount, and gives the expression
+    /// for it.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`      - The amount.
+    /// * `err`    - The C expression for the xtce_pk_error to fail with.
+    /// * `f`      - The C string literal naming the field, for errors.
+    /// * `r`      - Gives the expression for the value of a DynSize, and
+    ///              the Acc of a Local.
+    /// * `depth`  - The indentation level.
+    /// * `signed` - Whether to give it as an int64_t rather than a size_t.
+    /// * `k`      - Numbers the variables it declares, `n0`, `n1` and so
+    ///              on; it counts them.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    #[allow(clippy::too_many_arguments)]
+    fn amount(
+        &mut self,
+        a: &Amount<'_>,
+        err: &str,
+        f: &str,
+        r: CRef<'_>,
+        depth: usize,
+        signed: bool,
+        k: &mut usize,
+    ) -> String {
+        let cast = |x: String| if signed { format!("(int64_t){x}") } else { x };
+        match a {
+            Amount::Const(n) => n.to_string(),
+            Amount::Dyn(d) => {
+                let n = format!("n{k}");
+                *k += 1;
+                self.size_dyn(d, err, f, r, depth, &n);
+                cast(n)
+            }
+            Amount::Span(count, each, gap) => {
+                let c = self.amount(count, err, f, r, depth, false, k);
+                let g = self.amount(gap, err, f, r, depth, false, k);
+                cast(format!("xtce_pk_span_bits({c}, {each}, {g})"))
+            }
+            Amount::Less(x, n) => {
+                let x = self.amount(x, err, f, r, depth, signed, k);
+                format!("{x} - {n}")
+            }
+            Amount::Plus(n, x) => {
+                let x = self.amount(x, err, f, r, depth, signed, k);
+                format!("{n} + {x}")
+            }
+            Amount::Minus(x, y) => {
+                let x = self.amount(x, err, f, r, depth, signed, k);
+                let y = self.amount(y, err, f, r, depth, signed, k);
+                format!("{x} - {y}")
+            }
+        }
+    }
+
+    /// Writes the statements that move the reader or writer for a Seek,
+    /// or for a TailSeek move the reader or pad the writer.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`      - How far: the Seek's offset, or the bits the TailSeek
+    ///              goes back from the end.
+    /// * `call`   - Gives the statement moving, from the expression for
+    ///              `a` and the C string literal naming the container.
+    /// * `obj`    - `r` for the reader, `w` for the writer.
+    /// * `r`      - Gives the value of an amount that a DynSize gives.
+    /// * `where_` - The qualified name of the container, for errors.
+    /// * `depth`  - The indentation level.
+    fn moves(
+        &mut self,
+        a: &Amount<'_>,
+        call: &dyn Fn(&str, &str) -> String,
+        obj: &str,
+        r: CRef<'_>,
+        where_: &str,
+        depth: usize,
+    ) {
+        let f = cs(where_);
+        let block = !matches!(a, Amount::Const(_));
+        let d = depth + usize::from(block);
+        if block {
+            self.line("{", depth);
+        }
+        let x = self.amount(a, &format!("{obj}->err"), &f, r, d, true, &mut 0);
+        self.line(&call(&x, &f), d);
+        if block {
+            self.line("}", depth);
+        }
+    }
+
     /// Writes the statements that move the reader or writer for a Seek.
     ///
     /// # Arguments
@@ -4059,91 +4139,17 @@ impl<'m> CEmitter<'m> {
         side: &str,
         r: CRef<'_>,
         where_: &str,
-        mut depth: usize,
-    ) {
-        let obj = if side == "read" { "r" } else { "w" };
-        let f = cs(where_);
-        let mut off = match &it.offset {
-            Count::Int(o) => (o - it.back).to_string(),
-            Count::Dyn(_) => String::new(),
-        };
-        let varies = it.varies();
-        if varies {
-            self.line("{", depth);
-            depth += 1;
-        }
-        if let Some(sp) = &it.span {
-            self.span(sp, &format!("{obj}->err"), &f, r, depth);
-        }
-        if let Count::Dyn(d) = &it.offset {
-            self.size_dyn(d, &format!("{obj}->err"), &f, r, depth);
-            off = if it.back != 0 {
-                format!("(int64_t)n - {}", it.back)
-            } else {
-                "(int64_t)n".into()
-            };
-        }
-        if it.span.is_some() {
-            off += " - (int64_t)span_bits";
-        }
-        let seek = if it.ahead { "seek_ahead" } else { "seek" };
-        let text = match it.from_start {
-            None if it.ahead => format!(
-                "XTCE_PK_TRY(xtce_pk_{side}_seek_ahead({obj}, {obj}->pos, \
-                 {off}, {f}));"
-            ),
-            None => {
-                format!("XTCE_PK_TRY(xtce_pk_{side}_skip({obj}, {off}, {f}));")
-            }
-            Some(m) => format!(
-                "XTCE_PK_TRY(xtce_pk_{side}_{seek}({obj}, {}, {off}, {f}));",
-                mark(m)
-            ),
-        };
-        self.line(&text, depth);
-        if varies {
-            self.line("}", depth - 1);
-        }
-    }
-
-    /// Declares `size_t span_bits`: the bits of a Span.
-    ///
-    /// # Arguments
-    ///
-    /// * `sp`    - The Span.
-    /// * `err`   - The C expression for the xtce_pk_error to fail with.
-    /// * `f`     - The C string literal naming the field, for errors.
-    /// * `r`     - Gives the expression for the value of a count or gap,
-    ///             and the Acc of a Local.
-    /// * `depth` - The indentation level.
-    fn span(
-        &mut self,
-        sp: &Span,
-        err: &str,
-        f: &str,
-        r: CRef<'_>,
         depth: usize,
     ) {
-        let mut parts = Vec::new();
-        for (name, d) in [("span_count", &sp.count), ("span_gap", &sp.gap)] {
-            if let Count::Int(n) = d {
-                parts.push(n.to_string());
-                continue;
-            }
-            self.line(&format!("size_t {name};"), depth);
-            self.line("{", depth);
-            self.size(d, err, f, r, depth + 1);
-            self.line(&format!("{name} = n;"), depth + 1);
-            self.line("}", depth);
-            parts.push(name.to_string());
-        }
-        self.line(
-            &format!(
-                "size_t span_bits = xtce_pk_span_bits({}, {}, {});",
-                parts[0], sp.each, parts[1]
-            ),
-            depth,
-        );
+        let obj = if side == "read" { "r" } else { "w" };
+        let (op, from) = seek_call(it, &format!("{obj}->pos"));
+        let from = from.map_or(String::new(), |m| m + ", ");
+        let call = |off: &str, f: &str| {
+            format!(
+                "XTCE_PK_TRY(xtce_pk_{side}_{op}({obj}, {from}{off}, {f}));"
+            )
+        };
+        self.moves(&Amount::offset(it), &call, obj, r, where_, depth);
     }
 
     /// Writes the statements that move the reader, or pad the writer, for
@@ -4162,31 +4168,17 @@ impl<'m> CEmitter<'m> {
         side: &str,
         r: CRef<'_>,
         where_: &str,
-        mut depth: usize,
+        depth: usize,
     ) {
         let obj = if side == "read" { "r" } else { "w" };
-        let f = cs(where_);
-        let mut back = it.back.to_string();
-        if let Some(sp) = &it.span {
-            self.line("{", depth);
-            depth += 1;
-            self.span(sp, &format!("{obj}->err"), &f, r, depth);
-            back = format!("{} + span_bits", it.back);
-        }
-        if side == "read" {
-            self.line(
-                &format!("XTCE_PK_TRY(xtce_pk_read_seek_end(r, {back}, {f}));"),
-                depth,
-            );
-        } else {
-            self.line(
-                &format!("XTCE_PK_TRY(xtce_pk_write_seek_tail(w, {back}));"),
-                depth,
-            );
-        }
-        if it.span.is_some() {
-            self.line("}", depth - 1);
-        }
+        let call = |back: &str, f: &str| {
+            if side == "read" {
+                format!("XTCE_PK_TRY(xtce_pk_read_seek_end(r, {back}, {f}));")
+            } else {
+                format!("XTCE_PK_TRY(xtce_pk_write_seek_tail(w, {back}));")
+            }
+        };
+        self.moves(&Amount::tail(it), &call, obj, r, where_, depth);
     }
 
     /// Writes the statements that decode a container's entries with reader
@@ -4632,11 +4624,11 @@ impl<'m> CEmitter<'m> {
                         );
                         self.line("}", depth);
                     }
-                    let mask: BigInt = (BigInt::from(1) << s.bits as u32) - 1;
+                    let mask = mask_hex(s.bits);
                     self.line(
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_write_be(w, {}, (s{id} >> \
-                             {}) & UINT64_C(0x{mask:x})));",
+                             {}) & UINT64_C(0x{mask})));",
                             s.bits, s.shift
                         ),
                         depth,
@@ -4802,11 +4794,17 @@ impl<'m> CEmitter<'m> {
             return;
         }
         self.line(&format!("if ({i}) {{"), depth);
-        self.size(&e.gap, &format!("{obj}->err"), f, r, depth + 1);
+        let n = self.amount(
+            &Amount::count(&e.gap),
+            &format!("{obj}->err"),
+            f,
+            r,
+            depth + 1,
+            true,
+            &mut 0,
+        );
         self.line(
-            &format!(
-                "XTCE_PK_TRY(xtce_pk_{side}_skip({obj}, (int64_t)n, {f}));"
-            ),
+            &format!("XTCE_PK_TRY(xtce_pk_{side}_skip({obj}, {n}, {f}));"),
             depth + 1,
         );
         self.line("}", depth);
@@ -4935,10 +4933,10 @@ impl<'m> CEmitter<'m> {
                 d,
             );
         } else {
-            let mask: BigInt = (BigInt::from(1) << vt.enc.bits() as u32) - 1;
+            let mask = checksum_mask(vt);
             self.line(
                 &format!(
-                    "if ((c & UINT64_C(0x{mask:x})) != (uint64_t)v{})",
+                    "if ((c & UINT64_C(0x{mask})) != (uint64_t)v{})",
                     lc.id
                 ),
                 d,
@@ -4964,7 +4962,7 @@ impl<'m> CEmitter<'m> {
     /// * `depth` - The indentation level.
     /// * `early` - Whether this is before the transform of its field.
     fn patch(&mut self, c: &Check, depth: usize, early: bool) {
-        if c.late.is_some() || c.stop.is_some() != early {
+        if !patched_at(c, early) {
             return;
         }
         let cx = self.cx;
@@ -5046,30 +5044,7 @@ impl<'m> CEmitter<'m> {
     /// The C expressions for the start and end, in bits.
     fn region(&self, c: &Check, rw: &str) -> (String, String) {
         let id = self.cx.local(&c.local).id;
-        let pos = format!("{}{id}", if rw == "r" { 'p' } else { 'l' });
-        let base = mark(c.start);
-        let start = if c.skip != 0 && !c.from_end {
-            format!("(size_t){base} + {}", c.skip)
-        } else {
-            format!("(size_t){base}")
-        };
-        let side = if rw == "r" { "read" } else { "write" };
-        let mut end = match c.end {
-            Some(e) => format!("m{e}"),
-            None => format!("xtce_pk_{side}_packet_end({rw})"),
-        };
-        if let Some(stop) = c.stop {
-            end = format!("(m{stop} > {0} ? m{stop} - {0} : 0)", c.stop_back);
-        } else if c.late.is_some() {
-            // The field is before the bits, which run to the end.
-        } else if c.from_end {
-            end = format!("({end} > {0} ? {end} - {0} : 0)", c.skip);
-        } else if start == "(size_t)0" {
-            // The field always follows the packet's start.
-            end = pos;
-        } else {
-            end = format!("({pos} >= {start} ? {pos} : {end})");
-        }
+        let (start, end) = region(&CRegion, c, id, rw);
         (format!("({start})"), end)
     }
 
@@ -5343,11 +5318,6 @@ impl<'m> CEmitter<'m> {
         let recs = cx.recs;
         let names = field_accs(cx, n);
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
-        let monitored: HashMap<&str, &str> =
-            cx.m.monitored
-                .iter()
-                .map(|(k, ident, _)| (k.as_str(), ident.as_str()))
-                .collect();
         self.blank();
         self.line(
             &format!(
@@ -5432,15 +5402,8 @@ impl<'m> CEmitter<'m> {
             self.line("(void)p;", 1);
             self.line("(void)out;", 1);
             for (i, (name, lc, a)) in n.alarms.iter().enumerate() {
-                let state = if live && a.stateful() {
-                    Some(
-                        *monitored
-                            .get(a.key.as_str())
-                            .expect("a monitored parameter"),
-                    )
-                } else {
-                    None
-                };
+                let state =
+                    (live && a.stateful()).then(|| monitor_state(cx.m, a));
                 self.alarm_body(i, name, lc, a, &place, state);
             }
             self.line(&format!("return {};", n.alarms.len()), 1);
@@ -5502,23 +5465,23 @@ impl<'m> CEmitter<'m> {
         self.line("int lv = 0;", d);
         self.line("(void)x;", d);
         let live = state.map(|s| (s, a.history()));
-        for (k, (ctx, ad)) in a.contexts.iter().enumerate() {
-            let AlarmContext::Bound(terms) = ctx else {
-                panic!("an alarm bound to the packet")
+        for (b, ad) in alarm_branches(a) {
+            let kw = match b {
+                Branch::If(t) => format!("if ({}) {{", cx.terms(t, place)),
+                Branch::ElseIf(t) => {
+                    format!("}} else if ({}) {{", cx.terms(t, place))
+                }
+                Branch::Else => "} else {".into(),
+                Branch::Always => {
+                    self.alarm_def(ad, elem, place, d, live);
+                    continue;
+                }
             };
-            let cond = cx.terms(terms, place);
-            let kw = if k == 0 { "if" } else { "} else if" };
-            self.line(&format!("{kw} ({cond}) {{"), d);
+            self.line(&kw, d);
             self.alarm_def(ad, elem, place, d + 1, live);
         }
         if !a.contexts.is_empty() {
-            if let Some(def) = &a.default {
-                self.line("} else {", d);
-                self.alarm_def(def, elem, place, d + 1, live);
-            }
             self.line("}", d);
-        } else if let Some(def) = &a.default {
-            self.alarm_def(def, elem, place, d, live);
         }
         if vt.kind == "array" {
             self.line("if (lv > worst) worst = lv;", d);
@@ -5628,7 +5591,7 @@ impl<'m> CEmitter<'m> {
         for b in &ad.bands {
             self.band(b, "x", vt, depth, false);
         }
-        let labelled = !ad.labels.is_empty() || ad.default != 0;
+        let labelled = ad.labelled();
         if kind == "enum" && vt.wide() && labelled {
             // The first range holding the value gives its level.
             let n = vt.width() / 8;
@@ -5681,7 +5644,7 @@ impl<'m> CEmitter<'m> {
             self.line("if (l > lv) lv = l;", depth + 1);
             self.line("}", depth);
         }
-        if kind == "string" && (!ad.patterns.is_empty() || ad.default != 0) {
+        if kind == "string" && ad.patterned() {
             self.line("{", depth);
             if !ad.patterns.is_empty() {
                 self.line(

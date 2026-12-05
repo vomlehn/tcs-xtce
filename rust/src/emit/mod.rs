@@ -3,6 +3,7 @@
 
 pub mod c;
 pub mod common;
+pub mod expr;
 pub mod python;
 pub mod rust;
 

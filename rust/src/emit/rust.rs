@@ -7,26 +7,28 @@
 use std::collections::HashMap;
 
 use num_bigint::BigInt;
-use num_traits::ToPrimitive;
-use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, Alarm, AlarmContext, AlarmCriteria,
-    AlarmDef, ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal, Count,
-    CustomAlarm, Dfa, DynSize, Encoding, Expr, Fill, Hook, Input, IntEnc, Item,
-    Kind, Lit, Local, Mission, Node, Num, Order, PathStep, Records, Require,
-    Seek, Span, Spec, Spline, Stream, TailSeek, Term, VType, NARROW_MAX_BYTES,
+    stream_functions, walk, AggregateEnc, Alarm, AlarmCriteria, AlarmDef, Band,
+    Check, Count, Criterion, Custom, CustomAlarm, Dfa, DynSize, Encoding, Fill,
+    Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order,
+    PathStep, Records, Require, Spec, Stream, Term, VType, NARROW_MAX_BYTES,
 };
 
 use super::common::{
-    binary_cap, check_unused, checks_hooks, checks_labels, checks_range,
-    doc_header, empty, fast_order, field_range, flt, header_lines, hex_items,
-    hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, invertible,
-    items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
-    math_op, math_value, notes, num_lit, num_str, py_opt, rounding, size_args,
+    alarm_branches, alarms_summary, algorithms_summary, binary_cap,
+    check_unused, checks_hooks, checksum_mask, doc_header, empty, eng_bounds,
+    fast_order, field_alarm_returns, field_alarm_summaries, field_range, flt,
+    header_lines, hex_items, hook_doc, ident, inputs, int_bytes, int_enc,
+    int_encoding, int_role, int_width, invertible, items_hooks, lit_f64,
+    lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_op,
+    math_value, monitor_state, monitor_summary, notes, num_lit, num_str,
+    patched_at, py_opt, refusal, region, rounding, seek_call, size_args,
     str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf, wire_region,
-    written, Doc, Lang, Place, RawEnc, Ref, MONITOR_PARAMS,
+    written, Branch, Doc, IntRole, IntWidth, Lang, Place, RawEnc, Ref, Refusal,
+    RegionSyntax, Rounding, MONITOR_PARAMS,
 };
+use super::expr::{Amount, Exprs, ValueExprs};
 
 /// Quotes text as a Rust string literal.
 ///
@@ -309,24 +311,6 @@ fn has_initial(fields: &[InitField<'_>]) -> bool {
             && !opt
             && !matches!(vt.kind.as_str(), "array" | "aggregate")
     })
-}
-
-/// Writes a spline's points as a Rust slice.
-///
-/// # Arguments
-///
-/// * `cal` - The spline.
-///
-/// # Returns
-///
-/// The slice of (raw, calibrated) pairs.
-fn points(cal: &Spline) -> String {
-    let p: Vec<String> = cal
-        .points
-        .iter()
-        .map(|(a, b)| format!("({}, {})", flt(*a), flt(*b)))
-        .collect();
-    format!("&[{}]", p.join(", "))
 }
 
 /// Joins conditions with `&&`.
@@ -614,7 +598,7 @@ fn read_wide_flag(vt: &VType, f: &str) -> String {
         raw = format!(
             "pk::wide_bcd_decode({raw}, {}, {}, {f})?",
             e.bits,
-            tf(e.encoding == "packedBCD")
+            tf(e.packed())
         );
     }
     format!("!{raw}.is_zero()")
@@ -671,7 +655,7 @@ fn read_wide(vt: &VType, f: &str) -> String {
         x = format!(
             "pk::wide_bcd_decode({x}, {}, {}, {f})?",
             e.bits,
-            tf(e.encoding == "packedBCD")
+            tf(e.packed())
         );
     }
     if vt.signed() {
@@ -708,7 +692,7 @@ fn write_wide(vt: &VType, x: &str, f: &str) -> String {
         format!(
             "pk::wide_bcd_encode({v}, {}, {}, {f})?",
             e.bits,
-            tf(e.encoding == "packedBCD")
+            tf(e.packed())
         )
     } else if vt.signed() {
         format!(
@@ -850,6 +834,30 @@ fn checksum_spec(spec: &Spec, recs: &Records) -> String {
     }
 }
 
+/// How Rust writes a check's region.
+struct RustRegion;
+
+impl RegionSyntax for RustRegion {
+    fn start(&self, base: &str, skip: Option<i64>) -> String {
+        match skip {
+            Some(n) => format!("{base} + {n}"),
+            None => base.into(),
+        }
+    }
+
+    fn packet_end(&self, rw: &str) -> String {
+        format!("{rw}.packet_end()")
+    }
+
+    fn minus(&self, e: &str, n: i64) -> String {
+        format!("{e}.saturating_sub({n})")
+    }
+
+    fn pick(&self, pos: &str, start: &str, end: &str) -> String {
+        format!("if {pos} >= {start} {{ {pos} }} else {{ {end} }}")
+    }
+}
+
 /// What the free-standing parts of the generator read: the mission and
 /// whether the code may allocate.
 #[derive(Clone, Copy)]
@@ -902,192 +910,6 @@ impl<'m> Cx<'m> {
         format!("v{}", self.local(lc).id)
     }
 
-    /// Writes the expression of a MathOperationCalibrator or MathAlgorithm
-    /// tree.
-    ///
-    /// # Arguments
-    ///
-    /// * `e`     - The tree.
-    /// * `x`     - The expression for the value being calibrated, which
-    ///             `Raw` stands for.
-    /// * `place` - Gives the expression for a Local whose value the tree uses.
-    ///
-    /// # Returns
-    ///
-    /// An f64 expression; it can't fail, so it needs no field name for
-    /// errors, which the Python's takes.
-    fn math_expr(&self, e: &Expr, x: &str, place: Place<'_>) -> String {
-        match e {
-            Expr::Const(c) => format!("({})", flt(*c)),
-            Expr::Raw => x.into(),
-            Expr::Value(r) => {
-                let r = r.get(self.recs);
-                let lc = r.local.expect("a bound value");
-                math_value(
-                    r.vtype.as_ref().expect("a bound value's type"),
-                    &reach(
-                        &place(&lc),
-                        &r.member,
-                        &rstr(&self.local(&lc).name),
-                    ),
-                    Lang::Rust,
-                )
-            }
-            Expr::Op(op, a) => {
-                let args: Vec<String> =
-                    a.iter().map(|a| self.math_expr(a, x, place)).collect();
-                if matches!(op.as_str(), "+" | "-" | "*") {
-                    return format!("({} {op} {})", args[0], args[1]);
-                }
-                let b = args.get(1).map_or("0.0", String::as_str);
-                format!(
-                    "pk::math(pk::MathOperator::{}, {}, {b})",
-                    math_op(op),
-                    args[0]
-                )
-            }
-        }
-    }
-
-    /// Writes the expression calibrating a raw value.
-    ///
-    /// # Arguments
-    ///
-    /// * `cal`   - The calibrator, or `None` for none.
-    /// * `x`     - The f64 expression for the raw value.
-    /// * `f`     - The field's name, as a Rust string literal, for errors.
-    /// * `place` - Gives the expression for a Local that the calibrator uses.
-    ///
-    /// # Returns
-    ///
-    /// The f64 expression for the engineering value; a spline's fails with
-    /// Calibration when the value is outside it.
-    fn apply_cal(
-        &self,
-        cal: Option<&Calibrator>,
-        x: &str,
-        f: &str,
-        place: Place<'_>,
-    ) -> String {
-        match cal {
-            None => x.into(),
-            Some(Calibrator::Poly(p)) => {
-                let terms: Vec<String> = p
-                    .terms
-                    .iter()
-                    .map(|(c, e)| format!("({}, {e})", flt(*c)))
-                    .collect();
-                format!("pk::polynomial({x}, &[{}])", terms.join(", "))
-            }
-            Some(Calibrator::Spline(s)) => {
-                let ext = tf(s.extrapolate);
-                if !s.orders.is_empty() {
-                    let orders: Vec<String> =
-                        s.orders.iter().map(i64::to_string).collect();
-                    return format!(
-                        "pk::spline_orders({x}, {}, &[{}], {ext}, {f})?",
-                        points(s),
-                        orders.join(", ")
-                    );
-                }
-                format!(
-                    "pk::spline({x}, {}, {}, {ext}, {f})?",
-                    points(s),
-                    s.order
-                )
-            }
-            Some(Calibrator::Math(m)) => format!(
-                "{{ let x: f64 = {x}; {} }}",
-                self.math_expr(&m.expr, "x", place)
-            ),
-            Some(Calibrator::Context(c)) => format!(
-                "{{ let x: f64 = {x}; {} }}",
-                self.choose(c, &|c| self.apply_cal(c, "x", f, place), place)
-            ),
-        }
-    }
-
-    /// Writes the expression inverting a calibrator.
-    ///
-    /// # Arguments
-    ///
-    /// * `cal`   - The calibrator, or `None` for none.
-    /// * `y`     - The f64 expression for the engineering value.
-    /// * `f`     - The field's name, as a Rust string literal, for errors.
-    /// * `place` - Gives the expression for a Local that the calibrator uses.
-    ///
-    /// # Returns
-    ///
-    /// The f64 expression for the raw value, or for a calibrator that can't
-    /// be inverted a statement returning NotInvertible.
-    fn invert_cal(
-        &self,
-        cal: Option<&Calibrator>,
-        y: &str,
-        f: &str,
-        place: Place<'_>,
-    ) -> String {
-        let Some(cal) = cal else {
-            return y.into();
-        };
-        if !cal.invertible() {
-            return format!(
-                "return Err(PacketError::NotInvertible {{ field: {f} }})"
-            );
-        }
-        match cal {
-            Calibrator::Poly(p) => format!(
-                "pk::polynomial_inverse({y}, {}, {})",
-                flt(p.intercept()),
-                flt(p.slope())
-            ),
-            Calibrator::Spline(s) => format!(
-                "pk::spline_inverse({y}, {}, {}, {f})?",
-                points(s),
-                tf(s.extrapolate)
-            ),
-            Calibrator::Context(c) => format!(
-                "{{ let y: f64 = {y}; {} }}",
-                self.choose(c, &|c| self.invert_cal(c, "y", f, place), place)
-            ),
-            Calibrator::Math(_) => unreachable!("a MathOp isn't invertible"),
-        }
-    }
-
-    /// Writes an if-else chain over a context calibrator's cases.
-    ///
-    /// # Arguments
-    ///
-    /// * `cal`   - The context calibrator.
-    /// * `body`  - Gives the expression for one of its calibrators.
-    /// * `place` - Gives the expression for a Local that the criteria use.
-    ///
-    /// # Returns
-    ///
-    /// The chain: `body(c)` for the calibrator of the first case whose
-    /// criteria hold, else for the default.
-    fn choose(
-        &self,
-        cal: &ContextCal,
-        body: &dyn Fn(Option<&Calibrator>) -> String,
-        place: Place<'_>,
-    ) -> String {
-        let mut out = String::new();
-        for case in &cal.cases {
-            let CalCase::Bound(terms, c) = case else {
-                panic!("a context calibrator bound to the packet")
-            };
-            let t: Vec<String> =
-                terms.iter().map(|t| self.term(t, place)).collect();
-            out += &format!(
-                "if {} {{ {} }} else ",
-                conjunction(&t),
-                body(Some(c))
-            );
-        }
-        out + &format!("{{ {} }}", body(cal.default.as_deref()))
-    }
-
     /// Writes the StringSpec of a string type.
     ///
     /// # Arguments
@@ -1123,196 +945,6 @@ impl<'m> Cx<'m> {
                 format!("&({text}).sized({})", self.size(d, &r.call(d), f))
             }
             None => format!("&{text}"),
-        }
-    }
-
-    /// Writes the expression for the value a bound DynSize adjusts.
-    ///
-    /// # Arguments
-    ///
-    /// * `d`     - The DynSize.
-    /// * `place` - Gives the expression for a Local.
-    ///
-    /// # Returns
-    ///
-    /// A field (or its member or element), or for a DiscreteLookupList an
-    /// i64 expression giving the first matching value, or the default.
-    fn source(&self, d: &DynSize, place: Place<'_>) -> String {
-        let Some(lookup) = &d.lookup else {
-            let lc = d.local.expect("a bound DynSize");
-            return reach(&place(&lc), &d.path, &rstr(&self.local(&lc).name));
-        };
-        let mut x = format!("{}i64", d.default);
-        for (criteria, v) in lookup.iter().rev() {
-            let t: Vec<String> =
-                criteria.iter().map(|c| self.term(c, place)).collect();
-            x = format!("if {} {{ {v}i64 }} else {{ {x} }}", conjunction(&t));
-        }
-        format!("({x})")
-    }
-
-    /// Writes the expression for the offset of a Seek.
-    ///
-    /// # Arguments
-    ///
-    /// * `s` - The Seek.
-    /// * `r` - Gives the value that a dynamic offset uses.
-    /// * `f` - The name to give errors, as a Rust string literal.
-    ///
-    /// # Returns
-    ///
-    /// An i64 expression: the offset in bits, less the bits the Seek backs
-    /// up.
-    fn offset(&self, s: &Seek, r: Ref<'_>, f: &str) -> String {
-        let x = match &s.offset {
-            Count::Int(o) => (o - s.back).to_string(),
-            Count::Dyn(d) => {
-                let n = self.size(d, &r.call(d), f);
-                let x = if d.factor != 1 {
-                    format!("({n}) as i64")
-                } else {
-                    format!("{n} as i64")
-                };
-                if s.back != 0 {
-                    format!("{x} - {}", s.back)
-                } else {
-                    x
-                }
-            }
-        };
-        match &s.span {
-            Some(sp) => format!("{x} - {} as i64", self.span(sp, r, f)),
-            None => x,
-        }
-    }
-
-    /// Writes a count or gap: a number, or the size a value gives.
-    ///
-    /// # Arguments
-    ///
-    /// * `c` - The count.
-    /// * `r` - Gives the value that a DynSize uses.
-    /// * `f` - The name to give errors, as a Rust string literal.
-    ///
-    /// # Returns
-    ///
-    /// The number, or a usize expression.
-    fn count_expr(&self, c: &Count, r: Ref<'_>, f: &str) -> String {
-        match c {
-            Count::Int(n) => n.to_string(),
-            Count::Dyn(d) => self.size(d, &r.call(d), f),
-        }
-    }
-
-    /// Writes the expression for the bits of a Span.
-    ///
-    /// # Arguments
-    ///
-    /// * `sp` - The Span.
-    /// * `r`  - Gives the value that a count or gap uses.
-    /// * `f`  - The name to give errors, as a Rust string literal.
-    ///
-    /// # Returns
-    ///
-    /// A usize expression.
-    fn span(&self, sp: &Span, r: Ref<'_>, f: &str) -> String {
-        format!(
-            "pk::span_bits({}, {}, {})",
-            self.count_expr(&sp.count, r, f),
-            sp.each,
-            self.count_expr(&sp.gap, r, f)
-        )
-    }
-
-    /// Writes the expression for the bits a TailSeek goes back from the
-    /// end.
-    ///
-    /// # Arguments
-    ///
-    /// * `t` - The TailSeek.
-    /// * `r` - Gives the value that a span uses.
-    /// * `f` - The name to give errors, as a Rust string literal.
-    ///
-    /// # Returns
-    ///
-    /// A usize expression.
-    fn tail_back(&self, t: &TailSeek, r: Ref<'_>, f: &str) -> String {
-        match &t.span {
-            Some(sp) => format!("{} + {}", t.back, self.span(sp, r, f)),
-            None => t.back.to_string(),
-        }
-    }
-
-    /// Writes the expression for a size or count that a value gives.
-    ///
-    /// # Arguments
-    ///
-    /// * `d` - The DynSize.
-    /// * `x` - The expression for the value.
-    /// * `f` - The field's name, as a Rust string literal, for errors.
-    ///
-    /// # Returns
-    ///
-    /// A usize expression, scaled by the DynSize's factor; it fails with
-    /// BadSize when the result isn't a size the DynSize allows.
-    fn size(&self, d: &DynSize, x: &str, f: &str) -> String {
-        let v = if d.wide_type.is_some() {
-            format!("pk::wide_f64({x})")
-        } else {
-            format!("{x} as f64")
-        };
-        let mut n = format!(
-            "pk::dynamic_size({v}, {}, {}, {}, {}, {f})?",
-            flt(d.slope),
-            flt(d.intercept),
-            d.unit,
-            d.max
-        );
-        if d.positive {
-            n = format!("pk::positive({n}, {f})?");
-        }
-        if d.factor != 1 {
-            format!("{n} * {}", d.factor)
-        } else {
-            n
-        }
-    }
-
-    /// Writes the bits between an array's elements.
-    ///
-    /// # Arguments
-    ///
-    /// * `e` - The array's encoding.
-    /// * `r` - Gives the value that a dynamic gap uses.
-    /// * `f` - The field's name, as a Rust string literal, for errors.
-    ///
-    /// # Returns
-    ///
-    /// An i64 expression.
-    fn gap_expr(&self, e: &ArrayEnc, r: Ref<'_>, f: &str) -> String {
-        match &e.gap {
-            Count::Int(g) => g.to_string(),
-            Count::Dyn(d) => {
-                format!("({}) as i64", self.size(d, &r.call(d), f))
-            }
-        }
-    }
-
-    /// Writes the expression for an array's count.
-    ///
-    /// # Arguments
-    ///
-    /// * `e` - The array's encoding.
-    /// * `r` - Gives the value that a dynamic count uses.
-    /// * `f` - The field's name, as a Rust string literal, for errors.
-    ///
-    /// # Returns
-    ///
-    /// A usize expression.
-    fn count(&self, e: &ArrayEnc, r: Ref<'_>, f: &str) -> String {
-        match &e.count {
-            Count::Dyn(d) => self.size(d, &r.call(d), f),
-            Count::Int(c) => format!("{c}usize"),
         }
     }
 
@@ -1379,7 +1011,7 @@ impl<'m> Cx<'m> {
                 } else {
                     format!(
                         "if i > 0 {{ r.skip({}, {f})?; }}",
-                        self.gap_expr(e, r, f)
+                        self.amount(&Amount::count(&e.gap), r, f, true)
                     )
                 };
                 let elem = self.read_expr(&e.elem, f, r, depth + 1);
@@ -1423,7 +1055,7 @@ impl<'m> Cx<'m> {
             Encoding::Int(e) => self.read_int(vt, e, f, r),
             Encoding::Float(e) => {
                 let raw = raw_read(e, f);
-                if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64) {
+                if e.native() {
                     return self.apply_cal(
                         vt.calibrator.as_ref(),
                         &format!("pk::float_from_raw({raw}, {})", e.bits),
@@ -1627,59 +1259,55 @@ impl<'m> Cx<'m> {
     ///
     /// The expression.
     fn read_int(&self, vt: &VType, e: &IntEnc, f: &str, r: Ref<'_>) -> String {
-        if vt.kind == "enum" && vt.wide() {
-            return format!("{}({})", ident(vt), read_wide(vt, f));
-        }
-        if vt.wide() {
-            return read_wide(vt, f);
-        }
-        if e.bits > 64 && vt.kind == "bool" {
-            return read_wide_flag(vt, f);
+        let role = int_role(vt);
+        match int_width(vt, e) {
+            IntWidth::Wide if role == IntRole::Enum => {
+                return format!("{}({})", ident(vt), read_wide(vt, f));
+            }
+            IntWidth::Wide => return read_wide(vt, f),
+            IntWidth::WideFlag => return read_wide_flag(vt, f),
+            IntWidth::Narrow | IntWidth::WideRaw => {}
         }
         let mut raw = raw_read(e, f);
         if e.bcd() {
             raw = format!(
                 "pk::bcd_decode({raw}, {}, {}, {f})?",
                 e.bits,
-                tf(e.encoding == "packedBCD")
+                tf(e.packed())
             );
         }
         let enc = format!("IntEncoding::{}", int_enc(vt));
-        match vt.kind.as_str() {
-            "int" if vt.calibrator.is_some() => {
+        match role {
+            IntRole::Rounded => {
                 let y = self.apply_cal(
                     vt.calibrator.as_ref(),
                     &self.int_f64(vt, f),
                     f,
                     r.place,
                 );
-                let (lo, lim) = eng_limits(vt);
-                let flt_big =
-                    |b: &BigInt| flt(b.to_f64().unwrap_or(f64::INFINITY));
+                let (lo, lim) = eng_bounds(vt);
                 format!(
-                    "pk::round_to_int({y}, {}, {}, {f}, {})? as {}",
-                    flt_big(&lo),
-                    flt_big(&lim),
+                    "pk::round_to_int({y}, {lo}, {lim}, {f}, {})? as {}",
                     self.round_mode(vt),
                     field_type(vt, self.alloc, false)
                 )
             }
-            "int" if vt.signed() => format!(
+            IntRole::Signed => format!(
                 "pk::to_signed({raw}, {}, {enc}) as i{}",
                 e.bits,
                 vt.width()
             ),
-            "int" => format!("{raw} as u{}", vt.width()),
-            "enum" if vt.signed() => {
+            IntRole::Unsigned => format!("{raw} as u{}", vt.width()),
+            IntRole::Enum if vt.signed() => {
                 format!(
                     "{}(pk::to_signed({raw}, {}, {enc}))",
                     ident(vt),
                     e.bits
                 )
             }
-            "enum" => format!("{}({raw} as i64)", ident(vt)),
-            "bool" => format!("{raw} != 0"),
-            _ => self.apply_cal(
+            IntRole::Enum => format!("{}({raw} as i64)", ident(vt)),
+            IntRole::Flag => format!("{raw} != 0"),
+            IntRole::Real => self.apply_cal(
                 vt.calibrator.as_ref(),
                 &self.int_f64(vt, f),
                 f,
@@ -1703,7 +1331,7 @@ impl<'m> Cx<'m> {
     fn int_f64(&self, vt: &VType, f: &str) -> String {
         let e = int_encoding(vt);
         let enc = format!("IntEncoding::{}", int_enc(vt));
-        let packed = tf(e.encoding == "packedBCD");
+        let packed = tf(e.packed());
         if e.bits <= 64 {
             let mut raw = raw_read(e, f);
             if e.bcd() {
@@ -1742,9 +1370,9 @@ impl<'m> Cx<'m> {
     /// The value's expression.
     fn round_mode(&self, vt: &VType) -> &'static str {
         match rounding(vt, self.m) {
-            "half-away" => "pk::Rounding::HalfAway",
-            "half-up" => "pk::Rounding::HalfUp",
-            _ => "pk::Rounding::Trunc",
+            Rounding::HalfAway => "pk::Rounding::HalfAway",
+            Rounding::HalfUp => "pk::Rounding::HalfUp",
+            Rounding::Trunc => "pk::Rounding::Trunc",
         }
     }
 
@@ -1764,7 +1392,7 @@ impl<'m> Cx<'m> {
     fn f64_int_write(&self, vt: &VType, y: &str, f: &str) -> String {
         let e = int_encoding(vt);
         let enc = format!("IntEncoding::{}", int_enc(vt));
-        let packed = tf(e.encoding == "packedBCD");
+        let packed = tf(e.packed());
         let mode = self.round_mode(vt);
         if e.bits <= 64 {
             let mut raw =
@@ -1896,21 +1524,15 @@ impl<'m> Cx<'m> {
         f: &str,
         encode: bool,
     ) -> String {
-        let m = self.m;
-        if vt.kind == "enum" {
-            if !checks_labels(m) {
-                return String::new();
+        match refusal(vt, self.m, encode) {
+            None => return String::new(),
+            Some(Refusal::Unlisted) => {
+                return format!(
+                    "if ({x}).label().is_none() {{ return \
+                     Err(PacketError::InvalidValue {{ field: {f} }}); }}"
+                );
             }
-            return format!(
-                "if ({x}).label().is_none() {{ return \
-                 Err(PacketError::InvalidValue {{ field: {f} }}); }}"
-            );
-        }
-        if vt.valid.is_empty()
-            || !matches!(vt.kind.as_str(), "int" | "float")
-            || !(encode || checks_range(m))
-        {
-            return String::new();
+            Some(Refusal::OutOfRange) => {}
         }
         let tests: Vec<String> = vt
             .valid
@@ -2039,7 +1661,7 @@ impl<'m> Cx<'m> {
                 } else {
                     format!(
                         "if i > 0 {{ w.skip({}, {f})?; }}",
-                        self.gap_expr(e, r, f)
+                        self.amount(&Amount::count(&e.gap), r, f, true)
                     )
                 };
                 format!(
@@ -2068,18 +1690,20 @@ impl<'m> Cx<'m> {
                          w.bytes({data})?; }}"
                 )
             }
-            Encoding::Int(_) if vt.kind == "enum" && vt.wide() => {
-                write_wide(vt, &format!("{x}.0"), f)
-            }
-            Encoding::Int(_) if vt.wide() => write_wide(vt, x, f),
-            Encoding::Int(e) if e.bits > 64 && vt.kind == "bool" => {
-                write_wide_flag(vt, x, f)
-            }
             Encoding::Int(e) => {
+                let role = int_role(vt);
+                match int_width(vt, e) {
+                    IntWidth::Wide if role == IntRole::Enum => {
+                        return write_wide(vt, &format!("{x}.0"), f);
+                    }
+                    IntWidth::Wide => return write_wide(vt, x, f),
+                    IntWidth::WideFlag => return write_wide_flag(vt, x, f),
+                    IntWidth::Narrow | IntWidth::WideRaw => {}
+                }
                 let bits = e.bits;
                 let enc = format!("IntEncoding::{}", int_enc(vt));
-                let mut raw = match vt.kind.as_str() {
-                    "int" if vt.calibrator.is_some() => {
+                let mut raw = match role {
+                    IntRole::Rounded => {
                         if !invertible(vt) {
                             return not_inv();
                         }
@@ -2091,19 +1715,19 @@ impl<'m> Cx<'m> {
                         );
                         return self.f64_int_write(vt, &y, f);
                     }
-                    "int" if vt.signed() => {
+                    IntRole::Signed => {
                         format!(
                             "pk::from_signed({x} as i64, {bits}, {enc}, {f})?"
                         )
                     }
-                    "int" => {
+                    IntRole::Unsigned => {
                         format!("pk::from_unsigned({x} as u64, {bits}, {f})?")
                     }
-                    "enum" => {
+                    IntRole::Enum => {
                         format!("pk::from_signed({x}.0, {bits}, {enc}, {f})?")
                     }
-                    "bool" => format!("{x} as u64"),
-                    _ => {
+                    IntRole::Flag => format!("{x} as u64"),
+                    IntRole::Real => {
                         if !invertible(vt) {
                             return not_inv();
                         }
@@ -2119,7 +1743,7 @@ impl<'m> Cx<'m> {
                 if e.bcd() {
                     raw = format!(
                         "pk::bcd_encode({raw}, {bits}, {}, {f})?",
-                        tf(e.encoding == "packedBCD")
+                        tf(e.packed())
                     );
                 }
                 raw_write(e, &raw, f)
@@ -2129,7 +1753,7 @@ impl<'m> Cx<'m> {
                     return not_inv();
                 }
                 let y = self.invert_cal(vt.calibrator.as_ref(), x, f, r.place);
-                if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64) {
+                if e.native() {
                     return raw_write(
                         e,
                         &format!("pk::float_to_raw({y}, {})", e.bits),
@@ -2177,55 +1801,6 @@ impl<'m> Cx<'m> {
         }
     }
 
-    /// Writes the expression for a criterion or a tree of them.
-    ///
-    /// # Arguments
-    ///
-    /// * `t`     - The term.
-    /// * `place` - Gives the expression for a Local.
-    ///
-    /// # Returns
-    ///
-    /// A boolean expression. An absent value compares as C++'s
-    /// `std::optional` does: less than any value.
-    fn term(&self, t: &Term, place: Place<'_>) -> String {
-        let recs = self.recs;
-        let join = |terms: &[Term], sep: &str| {
-            terms
-                .iter()
-                .map(|x| format!("({})", self.term(x, place)))
-                .collect::<Vec<_>>()
-                .join(sep)
-        };
-        match t {
-            Term::AllOf(a) => join(&a.get(recs).terms, " && "),
-            Term::AnyOf(a) => join(&a.get(recs).terms, " || "),
-            Term::Custom(c) => {
-                let c = c.get(recs);
-                format!(
-                    "hooks::{}.get().is_some_and(|f| f(&[{}]))",
-                    c.hook.get(recs).ident.to_uppercase(),
-                    self.hook_args(&c.inputs, place)
-                )
-            }
-            Term::Criterion(c) => {
-                let c = c.get(recs);
-                if self.local(&c.local).optional {
-                    // An absent value compares as std::optional's does:
-                    // less than any.
-                    return format!(
-                        "{}.as_ref().map_or({}, |o| {})",
-                        place(&c.local),
-                        tf(empty(&c.op)),
-                        self.condition(c, "(*o)", None)
-                    );
-                }
-                let y = c.other.map(|o| place(&o));
-                self.condition(c, &place(&c.local), y.as_deref())
-            }
-        }
-    }
-
     /// Writes the items of a slice of a custom algorithm's inputs.
     ///
     /// # Arguments
@@ -2238,18 +1813,7 @@ impl<'m> Cx<'m> {
     ///
     /// The f64 expressions, separated by commas.
     fn hook_args(&self, inputs: &[Input], place: Place<'_>) -> String {
-        inputs
-            .iter()
-            .map(|i| match i {
-                Input::Const(x) => rflt(lit_f64(x)),
-                Input::Value(lc, path, vt) => math_value(
-                    vt,
-                    &reach(&place(lc), path, &rstr(&self.local(lc).name)),
-                    Lang::Rust,
-                ),
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
+        self.hook_values(inputs, place).join(", ")
     }
 
     /// Writes the comparison of one criterion.
@@ -2371,6 +1935,133 @@ impl<'m> Cx<'m> {
         } else {
             x
         }
+    }
+}
+
+impl Exprs for Cx<'_> {
+    type Acc = String;
+
+    fn recs(&self) -> &Records {
+        self.recs
+    }
+
+    fn lang(&self) -> Lang {
+        Lang::Rust
+    }
+
+    fn member(
+        &self,
+        lc: &Shared<Local>,
+        acc: &String,
+        path: &[PathStep],
+    ) -> String {
+        reach(acc, path, &self.name(lc))
+    }
+
+    fn math_call(&self, op: &str, a: &str, b: &str) -> String {
+        format!("pk::math(pk::MathOperator::{}, {a}, {b})", math_op(op))
+    }
+
+    fn joiner(&self, any: bool) -> &'static str {
+        if any {
+            " || "
+        } else {
+            " && "
+        }
+    }
+
+    fn custom(&self, c: &Custom, place: Place<'_>) -> String {
+        format!(
+            "hooks::{}.get().is_some_and(|f| f(&[{}]))",
+            c.hook.get(self.recs).ident.to_uppercase(),
+            self.hook_args(&c.inputs, place)
+        )
+    }
+
+    fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
+        if self.local(&c.local).optional {
+            // An absent value compares as std::optional's does: less than
+            // any.
+            return format!(
+                "{}.as_ref().map_or({}, |o| {})",
+                place(&c.local),
+                tf(empty(&c.op)),
+                self.condition(c, "(*o)", None)
+            );
+        }
+        let y = c.other.map(|o| place(&o));
+        self.condition(c, &place(&c.local), y.as_deref())
+    }
+}
+
+impl ValueExprs for Cx<'_> {
+    fn name(&self, lc: &Shared<Local>) -> String {
+        rstr(&self.local(lc).name)
+    }
+
+    fn call(&self, f: &str, args: &[&str]) -> String {
+        format!("pk::{f}({})", args.join(", "))
+    }
+
+    fn fallible(&self, x: String) -> String {
+        x + "?"
+    }
+
+    fn boolean(&self, b: bool) -> &'static str {
+        tf(b)
+    }
+
+    fn list(&self, items: &[String]) -> String {
+        format!("&[{}]", items.join(", "))
+    }
+
+    fn double(&self, x: f64) -> String {
+        rflt(x)
+    }
+
+    fn int64(&self, n: i64) -> String {
+        format!("{n}i64")
+    }
+
+    fn usize(&self, n: i64) -> String {
+        format!("{n}usize")
+    }
+
+    fn to_i64(&self, x: &str) -> String {
+        format!("({x}) as i64")
+    }
+
+    fn to_f64(&self, x: &str, wide: bool) -> String {
+        if wide {
+            format!("pk::wide_f64({x})")
+        } else {
+            format!("{x} as f64")
+        }
+    }
+
+    fn bind(&self, var: &str, x: &str, body: &str) -> String {
+        format!("{{ let {var}: f64 = {x}; {body} }}")
+    }
+
+    fn not_invertible(&self, f: &str) -> String {
+        format!("return Err(PacketError::NotInvertible {{ field: {f} }})")
+    }
+
+    fn all(&self, conds: &[String]) -> String {
+        conjunction(conds)
+    }
+
+    fn chain(&self, cases: &[(String, String)], default: &str) -> String {
+        let mut out: String = cases
+            .iter()
+            .map(|(t, b)| format!("if {t} {{ {b} }} else "))
+            .collect();
+        out += &format!("{{ {default} }}");
+        out
+    }
+
+    fn operand(&self, x: String) -> String {
+        format!("({x})")
     }
 }
 
@@ -3180,26 +2871,10 @@ impl<'m> RustEmitter<'m> {
         for it in items {
             match it {
                 Item::Seek(s) => {
-                    let off = cx.offset(s, read_ref, &w);
-                    match s.from_start {
-                        None if s.ahead => self.line(
-                            &format!(
-                                "r.seek_ahead(r.position(), {off}, {w})?;"
-                            ),
-                            depth,
-                        ),
-                        None => {
-                            self.line(&format!("r.skip({off}, {w})?;"), depth)
-                        }
-                        Some(m) => {
-                            let seek =
-                                if s.ahead { "seek_ahead" } else { "seek" };
-                            self.line(
-                                &format!("r.{seek}({}, {off}, {w})?;", mark(m)),
-                                depth,
-                            );
-                        }
-                    }
+                    let off = cx.amount(&Amount::offset(s), read_ref, &w, true);
+                    let (op, from) = seek_call(s, "r.position()");
+                    let from = from.map_or(String::new(), |m| m + ", ");
+                    self.line(&format!("r.{op}({from}{off}, {w})?;"), depth);
                 }
                 Item::Mark(m) => {
                     self.line(&format!("let m{} = r.position();", m.id), depth)
@@ -3208,7 +2883,7 @@ impl<'m> RustEmitter<'m> {
                     self.line(&format!("r.pad({}, {w})?;", p.bits), depth)
                 }
                 Item::TailSeek(t) => {
-                    let back = cx.tail_back(t, read_ref, &w);
+                    let back = cx.amount(&Amount::tail(t), read_ref, &w, false);
                     self.line(&format!("r.seek_end({back}, {w})?;"), depth);
                 }
                 Item::LengthEnd(l) => {
@@ -3395,26 +3070,11 @@ impl<'m> RustEmitter<'m> {
         for it in items {
             match it {
                 Item::Seek(s) => {
-                    let off = cx.offset(s, write_ref, &w);
-                    match s.from_start {
-                        None if s.ahead => self.line(
-                            &format!(
-                                "w.seek_ahead(w.position(), {off}, {w})?;"
-                            ),
-                            depth,
-                        ),
-                        None => {
-                            self.line(&format!("w.skip({off}, {w})?;"), depth)
-                        }
-                        Some(m) => {
-                            let seek =
-                                if s.ahead { "seek_ahead" } else { "seek" };
-                            self.line(
-                                &format!("w.{seek}({}, {off}, {w})?;", mark(m)),
-                                depth,
-                            );
-                        }
-                    }
+                    let off =
+                        cx.amount(&Amount::offset(s), write_ref, &w, true);
+                    let (op, from) = seek_call(s, "w.position()");
+                    let from = from.map_or(String::new(), |m| m + ", ");
+                    self.line(&format!("w.{op}({from}{off}, {w})?;"), depth);
                 }
                 Item::Mark(m) => {
                     self.line(&format!("let m{} = w.position();", m.id), depth)
@@ -3430,7 +3090,8 @@ impl<'m> RustEmitter<'m> {
                     self.line(&format!("w.zeros({})?;", p.bits), depth)
                 }
                 Item::TailSeek(t) => {
-                    let back = cx.tail_back(t, write_ref, &w);
+                    let back =
+                        cx.amount(&Amount::tail(t), write_ref, &w, false);
                     self.line(&format!("w.seek_tail({back});"), depth);
                 }
                 Item::LengthEnd(l) => {
@@ -3519,10 +3180,10 @@ impl<'m> RustEmitter<'m> {
                             depth,
                         );
                     }
-                    let mask: BigInt = (BigInt::from(1) << s.bits as u32) - 1;
+                    let mask = mask_hex(s.bits);
                     self.line(
                         &format!(
-                            "w.be({}, (s{id} >> {}) & 0x{mask:x})?;",
+                            "w.be({}, (s{id} >> {}) & 0x{mask})?;",
                             s.bits, s.shift
                         ),
                         depth,
@@ -3583,7 +3244,7 @@ impl<'m> RustEmitter<'m> {
     /// * `depth` - The indentation of the statements.
     fn fill(&mut self, it: &Fill, rw: &str, r: Ref<'_>, depth: usize) {
         let f = rstr(&it.container);
-        let n = self.cx.count_expr(&it.size, r, &f);
+        let n = self.cx.amount(&Amount::count(&it.size), r, &f, false);
         self.line("{", depth);
         let d = depth + 1;
         self.line(&format!("let e = {} + {n};", mark(it.start)), d);
@@ -3682,7 +3343,6 @@ impl<'m> RustEmitter<'m> {
         let lc = self.cx.local(&c.local);
         let f = rstr(&lc.name);
         let (start, end) = self.region(c, "r");
-        let bits = lc.vt().enc.bits();
         let x = format!(
             "r.checksum(&{}, {start}, {end}, {f})?",
             checksum_spec(&c.spec, self.cx.recs)
@@ -3691,8 +3351,8 @@ impl<'m> RustEmitter<'m> {
             // A wider field holds the value with zeros above it.
             format!("Some({x}) != pk::fits_u64({value})")
         } else {
-            let mask: BigInt = (BigInt::from(1) << bits as u32) - 1;
-            format!("{x} & 0x{mask:x} != {value} as u64")
+            let mask = checksum_mask(lc.vt());
+            format!("{x} & 0x{mask} != {value} as u64")
         };
         self.line(&format!("if {test} {{"), depth);
         self.line(
@@ -3712,7 +3372,7 @@ impl<'m> RustEmitter<'m> {
     /// * `depth` - The indentation of the statement.
     /// * `early` - Whether this is before the transform of its field.
     fn patch(&mut self, c: &Check, depth: usize, early: bool) {
-        if c.late.is_some() || c.stop.is_some() != early {
+        if !patched_at(c, early) {
             return;
         }
         let lc = self.cx.local(&c.local);
@@ -3773,29 +3433,7 @@ impl<'m> RustEmitter<'m> {
     /// The start and end expressions, each in parentheses.
     fn region(&self, c: &Check, rw: &str) -> (String, String) {
         let id = self.cx.local(&c.local).id;
-        let pos = format!("{}{id}", if rw == "r" { 'p' } else { 'l' });
-        let base = mark(c.start);
-        let start = if c.skip != 0 && !c.from_end {
-            format!("{base} + {}", c.skip)
-        } else {
-            base
-        };
-        let mut end = match c.end {
-            Some(e) => format!("m{e}"),
-            None => format!("{rw}.packet_end()"),
-        };
-        if let Some(stop) = c.stop {
-            end = format!("m{stop}.saturating_sub({})", c.stop_back);
-        } else if c.late.is_some() {
-            // The field is before the bits, which run to the end.
-        } else if c.from_end {
-            end = format!("{end}.saturating_sub({})", c.skip);
-        } else if start == "0" {
-            // The field always follows the packet's start.
-            end = pos;
-        } else {
-            end = format!("if {pos} >= {start} {{ {pos} }} else {{ {end} }}");
-        }
+        let (start, end) = region(&RustRegion, c, id, rw);
         (format!("({start})"), format!("({end})"))
     }
 
@@ -4143,11 +3781,6 @@ impl<'m> RustEmitter<'m> {
             .map(|(name, lc)| (*lc, name.clone()))
             .collect();
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
-        let monitored: HashMap<&str, &str> =
-            cx.m.monitored
-                .iter()
-                .map(|(k, ident, _)| (k.as_str(), ident.as_str()))
-                .collect();
         let count = n.alarms.len();
         let returns =
             "The alarm level of each field with an alarm, `None` when \
@@ -4159,13 +3792,7 @@ impl<'m> RustEmitter<'m> {
         self.doc(
             1,
             Doc {
-                summary: &format!(
-                    "Evaluates the alarms of this `{}` packet's fields.  \
-                     Alarms \
-                     that depend on earlier samples count only this one (see \
-                     `monitor`).",
-                    n.key
-                ),
+                summary: &alarms_summary(Lang::Rust, &n.key),
                 returns: Some(returns),
                 ..Doc::default()
             },
@@ -4187,12 +3814,7 @@ impl<'m> RustEmitter<'m> {
         self.doc(
             1,
             Doc {
-                summary: &format!(
-                    "Evaluates the alarms of this `{}` packet's fields like \
-                     `alarms()`, counting the earlier samples for change \
-                     ranges, minViolations and minConformance.",
-                    n.key
-                ),
+                summary: &monitor_summary(Lang::Rust, &n.key),
                 params: &MONITOR_PARAMS,
                 returns: Some(returns),
                 ..Doc::default()
@@ -4219,27 +3841,19 @@ impl<'m> RustEmitter<'m> {
         self.algorithms(n, &place);
         for (name, lc, a) in &n.alarms {
             let l = cx.local(lc);
-            let mut level = if l.vt().kind == "array" {
-                format!(
-                    "The level of `{name}`'s alarm, the worst of its elements'"
-                )
-            } else {
-                format!("The level of `{name}`'s alarm")
-            };
-            level += if l.optional {
-                ", or `None` when the field is absent."
-            } else {
-                "."
-            };
+            let level = field_alarm_returns(
+                Lang::Rust,
+                name,
+                l.vt().kind == "array",
+                l.optional,
+            );
+            let (alone, counting) =
+                field_alarm_summaries(Lang::Rust, name, &l.key);
             self.blank();
             self.doc(
                 1,
                 Doc {
-                    summary: &format!(
-                        "Evaluates the alarm of field `{name}` (`{}`) on this \
-                         sample alone.",
-                        l.key
-                    ),
+                    summary: &alone,
                     returns: Some(&level),
                     ..Doc::default()
                 },
@@ -4254,13 +3868,7 @@ impl<'m> RustEmitter<'m> {
                 self.doc(
                     1,
                     Doc {
-                        summary: &format!(
-                            "Evaluates the alarm of field `{name}` (`{}`), \
-                             counting the earlier samples whose state `m` \
-                             keeps \
-                             and recording this one there.",
-                            l.key
-                        ),
+                        summary: &counting,
                         params: &MONITOR_PARAMS,
                         returns: Some(&level),
                         ..Doc::default()
@@ -4274,10 +3882,7 @@ impl<'m> RustEmitter<'m> {
                     ),
                     1,
                 );
-                let state = monitored
-                    .get(a.key.as_str())
-                    .copied()
-                    .expect("a monitored parameter");
+                let state = monitor_state(cx.m, a);
                 self.alarm_body(lc, a, &place, Some(state));
             }
         }
@@ -4302,11 +3907,7 @@ impl<'m> RustEmitter<'m> {
         self.doc(
             1,
             Doc {
-                summary: &format!(
-                    "Evaluates the MathAlgorithms that a `{}` packet triggers, \
-                     from this one's values.",
-                    n.key
-                ),
+                summary: &algorithms_summary(Lang::Rust, &n.key),
                 returns: Some(
                     "The output of each, `None` when an input is absent or a \
                      custom algorithm's function isn't set or fails.",
@@ -4430,24 +4031,26 @@ impl<'m> RustEmitter<'m> {
         }
         self.line("let mut lv = 0u8;", d);
         let live = state.is_some();
-        for (k, (ctx, ad)) in a.contexts.iter().enumerate() {
-            let AlarmContext::Bound(terms) = ctx else {
-                panic!("an alarm bound to the packet")
+        for (b, ad) in alarm_branches(a) {
+            let test = |terms: &[Term]| {
+                let t: Vec<String> =
+                    terms.iter().map(|c| self.cx.term(c, place)).collect();
+                conjunction(&t)
             };
-            let t: Vec<String> =
-                terms.iter().map(|c| self.cx.term(c, place)).collect();
-            let kw = if k == 0 { "if" } else { "} else if" };
-            self.line(&format!("{kw} {} {{", conjunction(&t)), d);
+            let kw = match b {
+                Branch::If(t) => format!("if {} {{", test(t)),
+                Branch::ElseIf(t) => format!("}} else if {} {{", test(t)),
+                Branch::Else => "} else {".into(),
+                Branch::Always => {
+                    self.alarm_def(ad, et, place, d, live);
+                    continue;
+                }
+            };
+            self.line(&kw, d);
             self.alarm_def(ad, et, place, d + 1, live);
         }
         if !a.contexts.is_empty() {
-            if let Some(def) = &a.default {
-                self.line("} else {", d);
-                self.alarm_def(def, et, place, d + 1, live);
-            }
             self.line("}", d);
-        } else if let Some(def) = &a.default {
-            self.alarm_def(def, et, place, d, live);
         }
         if vt.kind == "array" {
             self.line("worst = worst.max(lv);", d);
@@ -4515,7 +4118,7 @@ impl<'m> RustEmitter<'m> {
         for b in &ad.bands {
             self.band(b, "x", Some(vt), depth);
         }
-        if kind == "enum" && (!ad.labels.is_empty() || ad.default != 0) {
+        if kind == "enum" && ad.labelled() {
             let lit = |v: i64| {
                 if vt.wide() {
                     wide_literal(vt, &BigInt::from(v))
@@ -4539,7 +4142,7 @@ impl<'m> RustEmitter<'m> {
                 depth,
             );
         }
-        if kind == "string" && (!ad.patterns.is_empty() || ad.default != 0) {
+        if kind == "string" && ad.patterned() {
             let pats: Vec<String> = ad
                 .patterns
                 .iter()
