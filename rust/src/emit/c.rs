@@ -769,7 +769,7 @@ impl<'m> Cx<'m> {
     ) {
         if let Encoding::Aggregate(e) = &vt.enc {
             if vt.kind == "aggregate" {
-                for m in &e.members {
+                for m in e.members.iter().filter(|m| m.fixed.is_none()) {
                     self.initial(
                         &m.vtype,
                         m.initial.as_ref(),
@@ -1496,7 +1496,8 @@ impl<'m> CEmitter<'m> {
                         0,
                     );
                     self.line(&format!("typedef struct {name} {{"), 0);
-                    for m in &e.members {
+                    // A member a copy is fixed at is no member of it.
+                    for m in e.members.iter().filter(|m| m.fixed.is_none()) {
                         self.line(
                             &format!(
                                 "{} {}; /* {} ({}) */",
@@ -2484,13 +2485,25 @@ impl<'m> CEmitter<'m> {
                     depth,
                 );
             }
-            self.read_value(
-                &m.vtype,
-                &format!("{dst}.{}", m.ident),
-                f,
-                depth,
-                inner,
-            );
+            let Some(fx) = &m.fixed else {
+                self.read_value(
+                    &m.vtype,
+                    &format!("{dst}.{}", m.ident),
+                    f,
+                    depth,
+                    inner,
+                );
+                continue;
+            };
+            // A member the copy is fixed at: read into a value of its
+            // own, which must be what it is fixed at.
+            let d = depth + 1;
+            let v = format!("fx{d}");
+            self.line("{", depth);
+            self.line(&format!("{} {v};", self.cx.ctype(&m.vtype)), d);
+            self.read_value(&m.vtype, &v, f, d, inner);
+            self.require(&fx.check, &|_| Acc::new(&v), "r->err", d);
+            self.line("}", depth);
         }
         if e.pad != 0 {
             self.line(
@@ -3101,14 +3114,25 @@ impl<'m> CEmitter<'m> {
                             depth,
                         );
                     }
-                    self.write_value(
-                        &m.vtype,
-                        &format!("{x}.{}", m.ident),
-                        f,
-                        depth,
-                        inner,
-                        None,
-                    );
+                    // What a copy is fixed at is written, not a member.
+                    match &m.fixed {
+                        Some(fx) => self.write_value(
+                            &m.vtype,
+                            &self.cx.literal(&m.vtype, &fx.value),
+                            f,
+                            depth,
+                            inner,
+                            Some(&fx.value),
+                        ),
+                        None => self.write_value(
+                            &m.vtype,
+                            &format!("{x}.{}", m.ident),
+                            f,
+                            depth,
+                            inner,
+                            None,
+                        ),
+                    }
                 }
                 if e.pad != 0 {
                     self.line(
@@ -3643,19 +3667,13 @@ impl<'m> CEmitter<'m> {
         };
         self.blank();
         self.line(&format!("/* {what} {}.", n.key), 0);
-        if !n.fixed.0.is_empty() {
-            let fixed: Vec<String> = n
-                .fixed
-                .0
-                .iter()
-                .map(|(lc, v)| {
-                    format!("{} = {}", cx.local(lc).name, lit_repr(v))
-                })
-                .collect();
-            self.line(
-                &format!(" * Fixed by its inheritance: {}.", fixed.join(", ")),
-                0,
-            );
+        let fixed = n
+            .fixed
+            .0
+            .iter()
+            .map(|(lc, v)| (cx.local(lc).name.clone(), lit_repr(v)));
+        if let Some(text) = super::common::fixed_by_inheritance(fixed, "") {
+            self.line(&format!(" * {text}"), 0);
         }
         if let Some(l) = ns.length_field(recs) {
             self.line(
@@ -6532,7 +6550,8 @@ impl<'m> CEmitter<'m> {
         match (vt.kind.as_str(), &vt.enc) {
             ("aggregate", Encoding::Aggregate(e)) => {
                 self.line("xtce_pk_text_putc(t, '{');", depth);
-                for (j, m) in e.members.iter().enumerate() {
+                let fields = e.members.iter().filter(|m| m.fixed.is_none());
+                for (j, m) in fields.enumerate() {
                     let sep = if j > 0 { ", " } else { "" };
                     self.line(
                         &format!(

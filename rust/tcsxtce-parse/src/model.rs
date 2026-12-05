@@ -590,11 +590,38 @@ pub struct Member {
     pub skip: i64,
     /// The value it starts with (its initialValue, else its type's).
     pub initial: Option<Lit>,
+    /// For a value of a container that a repeated container includes,
+    /// the includes that copy it there, as [`Local::copy`] gives them.
+    /// Not part of the model the parsers compare: only the run-time
+    /// codec's slot names use it.
+    pub copy: Vec<(String, i64)>,
+    /// For a member of a repeated container's copy that an argument
+    /// assignment or `==` criterion fixes, with `--resolve-open
+    /// included-assignment:fixed`: its value, which encoding writes and
+    /// decoding checks; it is then no field of the copy.
+    pub fixed: Option<MemberFix>,
     /// The key of the parameter it holds, for a member made from an
     /// included container's entry; empty for others.
     pub key: String,
 }
-value_record!(Member, "Member", [name, ident, vtype, skip, initial, key]);
+value_record!(
+    Member,
+    "Member",
+    [name, ident, vtype, skip, initial, key, fixed]
+);
+
+/// The value a member of a repeated container's copy is fixed at, and
+/// what checks it when decoding.
+#[derive(Debug, Clone)]
+pub struct MemberFix {
+    /// The value.
+    pub value: Lit,
+    /// The criterion that fixes it, on the member's value itself: its
+    /// Criterion's `local` is the copy's aggregate and its `path` empty,
+    /// so the member's own value stands in for it.
+    pub check: Require,
+}
+value_record!(MemberFix, "MemberFix", [value, check]);
 
 /// The members of an aggregate, encoded one after another in order, then
 /// `pad` bits.
@@ -1429,6 +1456,12 @@ pub struct Local {
     /// The value it starts with (the parameter's or argument's
     /// initialValue, else its type's).
     pub initial: Option<Lit>,
+    /// For a value of a container a meta-command's container includes,
+    /// the includes that copy it there, outermost first: each included
+    /// container's name and its place among that container's inclusions
+    /// in the entry list holding it. Not part of the model the parsers
+    /// compare: only the run-time codec's slot names use it.
+    pub copy: Vec<(String, i64)>,
 }
 shared_record!(
     Local,

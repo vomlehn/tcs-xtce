@@ -174,8 +174,9 @@ impl CodecError {
 pub type CodecResult<T> = std::result::Result<T, CodecError>;
 
 /// What classifying a packet gives: the decoding, or what the packet
-/// leads to that the interpreter can't run yet.
-pub type Classified = std::result::Result<CodecResult<Decoded>, String>;
+/// leads to that the interpreter can't run yet, by the number of its text
+/// among the plan's names.
+pub type Classified = std::result::Result<CodecResult<Decoded>, u32>;
 
 /// Names the field of a runtime error, by its number in the plan.
 ///
@@ -1434,7 +1435,8 @@ fn read_plain(
                 unreachable!("an array")
             };
             // Room for the most elements its count allows was made with the
-            // storage; more is made only if the count is past them.
+            // storage: every array decoded has a largest count.
+            debug_assert!(es.len() >= n, "storage made too small");
             while es.len() < n {
                 es.push(template(&e.elem));
             }
@@ -1661,9 +1663,115 @@ fn read_members(
 /// * `dst` - The storage.
 /// * `x`   - The integer.
 pub(crate) fn put_big(dst: &mut Val, x: crate::dynxtce::wide::WideInt) {
+    // Storage for a wide integer is made with its room when the mission
+    // is set up, so that this never allocates.
+    debug_assert!(
+        matches!(dst, Val::Big(_)),
+        "a wide integer's storage is made at setup"
+    );
     match dst {
         Val::Big(b) => **b = x,
         _ => *dst = Val::Big(Box::new(x)),
+    }
+}
+
+/// Takes away the room of the string and binary values, in storage,
+/// that have as much as a value with no largest size of its own, so that
+/// they grow as they need.
+///
+/// # Arguments
+///
+/// * `v`    - The storage.
+/// * `room` - The room the maximum field size gives such values, in bytes.
+fn lean(v: &mut Val, room: usize) {
+    match v {
+        Val::Str(t) if t.capacity() >= room => *t = String::new(),
+        Val::Bytes(b) if b.capacity() >= room => *b = Vec::new(),
+        Val::Agg(es) | Val::Arr(es, _) => {
+            for e in es {
+                lean(e, room);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Says whether a value of a type may need storage to grow after it is
+/// made: whether it holds an array whose count has no largest value.
+/// Binding a packet's fields never leaves one.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it may.
+pub(crate) fn grows(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::Aggregate(e) => e.members.iter().any(|m| grows(&m.vtype)),
+        Encoding::Array(e) => {
+            let open = matches!(&e.count, Count::Dyn(d) if d.max <= 0);
+            (e.shape.is_empty() && open) || grows(&e.elem)
+        }
+        _ => false,
+    }
+}
+
+/// Says whether a size or count is given by a value outside the value
+/// it sizes, still unbound, as in a parameter type read alone.
+///
+/// # Arguments
+///
+/// * `c` - The size or count.
+///
+/// # Returns
+///
+/// Whether it is.
+fn outside(c: Option<&DynSize>) -> bool {
+    c.is_some_and(|d| {
+        d.local.is_none() && d.lookup.is_none() && d.member.is_none()
+    })
+}
+
+/// Says whether a value of a type has a size or count given by a value
+/// outside it, which a value decoded or encoded alone doesn't have.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it has.
+pub(crate) fn sized_outside(vt: &VType) -> bool {
+    /// Gives a count's DynSize, if it has one.
+    ///
+    /// # Arguments
+    ///
+    /// * `c` - The count.
+    ///
+    /// # Returns
+    ///
+    /// The DynSize, or `None` for a fixed count.
+    fn dyn_of(c: &Count) -> Option<&DynSize> {
+        match c {
+            Count::Dyn(d) => Some(d),
+            Count::Int(_) => None,
+        }
+    }
+    match &vt.enc {
+        Encoding::Aggregate(e) => {
+            e.members.iter().any(|m| sized_outside(&m.vtype))
+        }
+        Encoding::Array(e) => {
+            outside(dyn_of(&e.count))
+                || outside(dyn_of(&e.gap))
+                || sized_outside(&e.elem)
+        }
+        Encoding::String(e) => outside(e.dyn_.as_ref()),
+        Encoding::Binary(e) => outside(e.dyn_.as_ref()),
+        _ => false,
     }
 }
 
@@ -1680,9 +1788,19 @@ pub(crate) fn put_big(dst: &mut Val, x: crate::dynxtce::wide::WideInt) {
 /// The storage, holding a value of the type.
 pub fn template(vt: &VType) -> Val {
     match &vt.enc {
-        Encoding::Aggregate(e) => {
-            Val::Agg(e.members.iter().map(|m| template(&m.vtype)).collect())
-        }
+        Encoding::Aggregate(e) => Val::Agg(
+            e.members
+                .iter()
+                .map(|m| {
+                    let mut v = template(&m.vtype);
+                    // What a copy is fixed at, which it always holds.
+                    if let Some(f) = &m.fixed {
+                        lit_assign(&mut v, &m.vtype, &f.value);
+                    }
+                    v
+                })
+                .collect(),
+        ),
         Encoding::Array(e) => {
             let most = if !e.shape.is_empty() {
                 e.shape.iter().product::<i64>() as usize
@@ -2445,6 +2563,12 @@ fn copy_checks(
     copy: &Val,
     vals: &dyn Look,
 ) -> pk::Result<()> {
+    if copy_failing(e, copy, vals).is_some() {
+        return Err(PacketError::Mismatch {
+            container: F,
+            criterion: F,
+        });
+    }
     if e.checks.is_empty() {
         return Ok(());
     }
@@ -2478,13 +2602,25 @@ fn copy_checks(
 ///
 /// # Returns
 ///
-/// The check and the criterion that fails, or `None` if all hold or a
-/// value they read isn't there, which encoding then reports.
+/// The check and the criterion that fails, with the place of the member
+/// it is about if it is one the copy is fixed at, or `None` if all hold
+/// or a value they read isn't there, which encoding then reports.
 pub(crate) fn copy_failing<'e>(
     e: &'e crate::model::AggregateEnc,
     copy: &Val,
     vals: &dyn Look,
-) -> Option<(&'e Require, &'e Term)> {
+) -> Option<(&'e Require, &'e Term, Option<usize>)> {
+    // The members it is fixed at first, as they come first in the copy.
+    if let Val::Agg(ms) = copy {
+        for (i, (m, x)) in e.members.iter().zip(ms).enumerate() {
+            let Some(f) = &m.fixed else {
+                continue;
+            };
+            if !holds("==", cmp_lit(x, &m.vtype, &f.value)) {
+                return Some((&f.check, &f.check.criteria[0], Some(i)));
+            }
+        }
+    }
     let this = e.this.as_ref()?;
     let with = With {
         base: vals,
@@ -2495,7 +2631,7 @@ pub(crate) fn copy_failing<'e>(
         r.criteria
             .iter()
             .find(|t| matches!(term(t, &with), Ok(false)))
-            .map(|t| (r, t))
+            .map(|t| (r, t, None))
     })
 }
 
@@ -2545,6 +2681,11 @@ pub struct Plan {
     size: usize,
     /// Each Local's storage, as it starts.
     templates: Vec<Val>,
+    /// For a mission read with dynamic allocations, the room at and above
+    /// which a string or binary value has no largest size of its own, so
+    /// that its storage starts empty and grows as it needs; `None`, for
+    /// one read without, so that it has all that room from the start.
+    lean: Option<usize>,
     /// Each calibrated Local's raw type, by its number.
     raw_types: Vec<Option<Arc<VType>>>,
     /// Each calibrated Local's raw storage, as it starts.
@@ -2594,13 +2735,18 @@ pub(crate) fn xform_nesting(vt: &VType) -> (usize, usize) {
 /// What the interpreter knows of a node.
 #[derive(Debug, Clone)]
 struct NodeInfo {
-    /// What its own criteria use that the interpreter can't run.
-    crit: Option<String>,
+    /// What its own criteria use that the interpreter can't run, by the
+    /// number of its text among the plan's names.
+    crit: Option<u32>,
     /// What its own criteria and items, and if it is concrete its checks,
-    /// use that the interpreter can't run.
-    own: Option<String>,
-    /// What it or its bases use that the interpreter can't run.
-    all: Option<String>,
+    /// use that the interpreter can't run, numbered so.
+    own: Option<u32>,
+    /// What it or its bases use that the interpreter can't run, numbered
+    /// so.
+    all: Option<u32>,
+    /// For an abstract node, the number of the text saying no packet is
+    /// one, which packing it gives.
+    abstract_: Option<u32>,
     /// Its packet length field, for a concrete node.
     length: Option<Shared<Local>>,
 }
@@ -2613,7 +2759,7 @@ struct NodeInfo {
 /// * `items` - The items.
 /// * `f`     - The function.
 /// * `recs`  - The records of the model.
-fn each_value(
+pub(crate) fn each_value(
     items: &[Item],
     f: &mut dyn FnMut(&Shared<Local>),
     recs: &Records,
@@ -2690,6 +2836,7 @@ impl Plan {
             rules: Rules::default(),
             size,
             templates: vec![Val::Bool(false); size],
+            lean: None,
             raw_types: vec![None; size],
             raw_templates: vec![Val::Bool(false); size],
             nodes: HashMap::new(),
@@ -2746,9 +2893,15 @@ impl Plan {
                     .criteria
                     .iter()
                     .find_map(|t| term_unsupported(t, recs))
-                    .map(|w| format!("{}: {w}", m.key)),
-                own: node_unsupported(n, recs),
-                all: unsupported(n, recs),
+                    .map(|w| p.register(&format!("{}: {w}", m.key))),
+                own: node_unsupported(n, recs).map(|w| p.register(&w)),
+                all: unsupported(n, recs).map(|w| p.register(&w)),
+                abstract_: m.abstract_.then(|| {
+                    p.register(&format!(
+                        "{}: an abstract container or meta-command",
+                        m.key
+                    ))
+                }),
                 length: if m.abstract_ {
                     None
                 } else {
@@ -2799,6 +2952,66 @@ impl Plan {
         id
     }
 
+    /// Numbers the name of a container's criteria as written, as
+    /// `container: text`, for a Mismatch or a Requires.
+    ///
+    /// # Arguments
+    ///
+    /// * `container` - The container.
+    /// * `text`      - The criteria as written.
+    ///
+    /// # Returns
+    ///
+    /// The number.
+    pub fn register_mismatch(&mut self, container: &str, text: &str) -> u32 {
+        let id = self.register(&format!("{container}: {text}"));
+        self.mismatch_ids
+            .entry(container.to_string())
+            .or_default()
+            .insert(text.to_string(), id);
+        id
+    }
+
+    /// Numbers the name of each criterion of a Require alone, as
+    /// `container: criterion`, for a Requires error about it.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - The Require.
+    pub(crate) fn register_terms(&mut self, r: &Require) {
+        for t in &r.criteria {
+            if let Term::Criterion(c) = t {
+                let text = c.get(self.recs()).text.clone();
+                self.register_mismatch(&r.container, &text);
+            }
+        }
+    }
+
+    /// Numbers the name of each criterion alone of the copies of the
+    /// repeated containers a type holds, as [`Plan::register_terms`]
+    /// does, once the plan has the model.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    pub(crate) fn register_type_terms(&mut self, vt: &VType) {
+        match &vt.enc {
+            Encoding::Aggregate(e) => {
+                for r in &e.checks {
+                    self.register_terms(r);
+                }
+                for m in &e.members {
+                    if let Some(f) = &m.fixed {
+                        self.register_terms(&f.check);
+                    }
+                    self.register_type_terms(&m.vtype);
+                }
+            }
+            Encoding::Array(e) => self.register_type_terms(&e.elem),
+            _ => {}
+        }
+    }
+
     /// Finds the number of the name of a container's criteria that don't
     /// hold, without allocating.
     ///
@@ -2846,14 +3059,10 @@ impl Plan {
     fn register_copy_checks(&mut self, vt: &VType) {
         match &vt.enc {
             Encoding::Aggregate(e) => {
-                for r in &e.checks {
+                let fixed = e.members.iter().filter_map(|m| m.fixed.as_ref());
+                for r in e.checks.iter().chain(fixed.map(|f| &f.check)) {
                     self.register(&r.container);
-                    let id =
-                        self.register(&format!("{}: {}", r.container, r.text));
-                    self.mismatch_ids
-                        .entry(r.container.clone())
-                        .or_default()
-                        .insert(r.text.clone(), id);
+                    self.register_mismatch(&r.container, &r.text);
                 }
                 for m in &e.members {
                     self.register_copy_checks(&m.vtype);
@@ -2892,6 +3101,60 @@ impl Plan {
         self.names.get(id as usize).map_or("?", |n| n.as_str())
     }
 
+    /// Lets the string and binary values with no largest size of their
+    /// own, which have the given room or more, start empty and grow as
+    /// they need, as a mission read with dynamic allocations does: the
+    /// storage made so far gives back its room, and storage made from now
+    /// on has none.
+    ///
+    /// # Arguments
+    ///
+    /// * `room` - The room, in bytes, the maximum field size gives them.
+    pub fn set_lean(&mut self, room: usize) {
+        self.lean = Some(room);
+        for v in self.templates.iter_mut().chain(&mut self.raw_templates) {
+            lean(v, room);
+        }
+    }
+
+    /// Makes storage for a value of a type, as [`template`] does, but
+    /// with no room for a string or binary value with no largest size of
+    /// its own, if the mission was read with dynamic allocations.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// The storage.
+    pub fn template(&self, vt: &VType) -> Val {
+        let mut v = template(vt);
+        if let Some(room) = self.lean {
+            lean(&mut v, room);
+        }
+        v
+    }
+
+    /// Gives the room to make at the start for bytes that may number as
+    /// many as given: none, if the mission was read with dynamic
+    /// allocations and they are as many as a value with no largest size
+    /// of its own may need, so that they grow as they need instead.
+    ///
+    /// # Arguments
+    ///
+    /// * `bytes` - The most bytes.
+    ///
+    /// # Returns
+    ///
+    /// The room.
+    pub fn room(&self, bytes: usize) -> usize {
+        match self.lean {
+            Some(room) if bytes >= room => 0,
+            _ => bytes,
+        }
+    }
+
     /// Gives what the interpreter knows of a node.
     ///
     /// # Arguments
@@ -2915,11 +3178,12 @@ impl Plan {
     ///
     /// # Returns
     ///
-    /// The first such thing, from the node to its last base, or `None`.
-    pub fn unsupported_from(&self, root: &Shared<Node>) -> Option<&str> {
+    /// The number of the first such thing's text, as [`Plan::name`]
+    /// gives it, from the node to its last base, or `None`.
+    pub fn unsupported_from(&self, root: &Shared<Node>) -> Option<u32> {
         let mut n = Some(*root);
         while let Some(m) = n {
-            if let Some(w) = &self.info(&m).own {
+            if let Some(w) = self.info(&m).own {
                 return Some(w);
             }
             n = m.get(self.recs()).base;
@@ -3013,9 +3277,25 @@ impl Plan {
     ///
     /// # Returns
     ///
-    /// What it uses, or `None` if it can be decoded and encoded.
-    pub fn unsupported(&self, n: &Shared<Node>) -> Option<&str> {
-        self.info(n).all.as_deref()
+    /// The number of the text saying what it uses, as [`Plan::name`]
+    /// gives it, or `None` if it can be decoded and encoded.
+    pub fn unsupported(&self, n: &Shared<Node>) -> Option<u32> {
+        self.info(n).all
+    }
+
+    /// Gives the number of the text saying that a node is abstract, which
+    /// no packet is.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The node, one of the plan's.
+    ///
+    /// # Returns
+    ///
+    /// The number, as [`Plan::name`] gives it, or `None` for a concrete
+    /// node.
+    pub fn abstract_reason(&self, n: &Shared<Node>) -> Option<u32> {
+        self.info(n).abstract_
     }
 }
 
@@ -3055,6 +3335,124 @@ pub struct Workspace {
     /// The bytes of each transformed container's data kept before it was
     /// transformed, when encoding.
     kept: Vec<usize>,
+    /// What the criterion that last failed was about, if one did in the
+    /// last decoding or encoding.
+    pub fault: Option<Fault>,
+}
+
+/// What a criterion that failed in decoding or encoding was about: the
+/// value it read and what it was, kept without allocating.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fault {
+    /// The number of the Local of the field it read.
+    pub field: i64,
+    /// The copy it read, for a field holding the copies of a repeated
+    /// container.
+    pub copy: Option<usize>,
+    /// The place of the scalar it read among all the field's scalars, or
+    /// the copy's, those of members a copy is fixed at included.
+    pub at: usize,
+    /// Its place among the field's slots, or the copy's; `None` for a
+    /// member a copy is fixed at, which has none.
+    pub slot: Option<usize>,
+    /// The number of the criterion's name, `container: criterion`.
+    pub criterion: u32,
+    /// The scalar's value.
+    pub got: crate::dynxtce::api::Shown,
+}
+
+/// Finds the first of a Require's criteria that doesn't hold, and makes
+/// what an error about it says.
+///
+/// # Arguments
+///
+/// * `plan` - The plan, which numbers the criterion's name.
+/// * `q`    - The Require.
+/// * `vals` - The values of the packet.
+///
+/// # Returns
+///
+/// The fault, or `None` if each holds or the one that doesn't compares
+/// no single value.
+fn require_fault(plan: &Plan, q: &Require, vals: &Values) -> Option<Fault> {
+    let recs = plan.recs();
+    let t = q
+        .criteria
+        .iter()
+        .find(|t| matches!(term(t, vals), Ok(false)))?;
+    let Term::Criterion(c) = t else {
+        return None;
+    };
+    let c = c.get(recs);
+    let l = c.local.get(recs);
+    let vt = l.vt();
+    Some(Fault {
+        field: l.id,
+        copy: None,
+        at: crate::dynxtce::api::scalar_offset(&vt, &c.path, true)?,
+        slot: crate::dynxtce::api::slot_offset(&vt, &c.path),
+        criterion: plan.mismatch_id(&q.container, &c.text),
+        got: crate::dynxtce::api::shown(
+            vals.val(l.id).and_then(|v| reach_value(v, &vt, &c.path)),
+        ),
+    })
+}
+
+/// Finds the first copy of a repeated container that doesn't meet the
+/// container's own criteria, and makes what an error about it says.
+///
+/// # Arguments
+///
+/// * `plan`  - The plan, which numbers the criterion's name.
+/// * `field` - The number of the Local holding the copies.
+/// * `vt`    - Its type.
+/// * `v`     - The copies.
+/// * `vals`  - The values of the packet.
+///
+/// # Returns
+///
+/// The fault, or `None` if each copy meets them.
+pub(crate) fn copy_fault(
+    plan: &Plan,
+    field: i64,
+    vt: &VType,
+    v: &Val,
+    vals: &Values,
+) -> Option<Fault> {
+    use crate::dynxtce::api::{member_offset, scalar_offset, shown};
+    let (Encoding::Array(e), Val::Arr(es, used)) = (&vt.enc, v) else {
+        return None;
+    };
+    let Encoding::Aggregate(agg) = &e.elem.enc else {
+        return None;
+    };
+    es.iter().take(*used).enumerate().find_map(|(i, copy)| {
+        let (r, t, member) = copy_failing(agg, copy, vals)?;
+        let Term::Criterion(c) = t else {
+            return None;
+        };
+        let c = c.get(plan.recs());
+        let criterion = plan.mismatch_id(&r.container, &c.text);
+        Some(match (member, copy) {
+            // A member the copy is fixed at, which has no slot.
+            (Some(m), Val::Agg(ms)) => Fault {
+                field,
+                copy: Some(i),
+                at: member_offset(agg, m, true),
+                slot: None,
+                criterion,
+                got: shown(ms.get(m)),
+            },
+            _ => Fault {
+                field,
+                copy: Some(i),
+                at: scalar_offset(&e.elem, &c.path, true)?,
+                slot: crate::dynxtce::api::slot_offset(&e.elem, &c.path),
+                criterion,
+                got: shown(reach_value(copy, &e.elem, &c.path)),
+            },
+        })
+    })
 }
 
 impl Workspace {
@@ -3091,6 +3489,7 @@ impl Workspace {
             spans: vec![0; p.size],
             computed: vec![0; p.size],
             derived: vec![false; p.size],
+            fault: None,
             bufs: Bufs {
                 wire: Vec::with_capacity(4 * wire + 8),
                 text: String::with_capacity(4 * wire + 8),
@@ -3228,6 +3627,15 @@ impl Dec<'_, '_, '_> {
             read_into(&mut self.r, &vt, &mut x, &ws.vals, OUTER, &mut ws.bufs)
         };
         if let Err(e) = got {
+            if let PacketError::Mismatch { .. } = e {
+                // A copy of a repeated container that breaks its
+                // criteria: kept, so that the error can show it.
+                ws.fault = copy_fault(self.plan, id, &vt, &x, &ws.vals);
+                if ws.fault.is_some() {
+                    ws.vals.put(id, x);
+                    return Err(at(self.plan, &l.name)(e));
+                }
+            }
             ws.vals.restore(id, x);
             return Err(at(self.plan, &l.name)(e));
         }
@@ -3335,13 +3743,20 @@ impl Dec<'_, '_, '_> {
                         .be(f.bits as u32, F)
                         .map_err(at(self.plan, where_))?;
                 }
-                Item::Require(q) => require(
-                    self.plan,
-                    &q.criteria,
-                    &self.ws.vals,
-                    &q.container,
-                    &q.text,
-                )?,
+                Item::Require(q) => {
+                    let got = require(
+                        self.plan,
+                        &q.criteria,
+                        &self.ws.vals,
+                        &q.container,
+                        &q.text,
+                    );
+                    if got.is_err() {
+                        self.ws.fault =
+                            require_fault(self.plan, q, &self.ws.vals);
+                    }
+                    got?
+                }
                 Item::Fill(f) => {
                     let n = count_of(&f.size, &self.ws.vals, OUTER)
                         .map_err(at(self.plan, &f.container))?;
@@ -3579,6 +3994,7 @@ fn start<'d, 'w, 'p>(
 ) -> Dec<'d, 'w, 'p> {
     ws.vals.clear();
     ws.raws.clear();
+    ws.fault = None;
     ws.vals.prepare(&plan.hooks, plan.rules);
     let mut r = BitReader::new(data);
     r.set_check_unused(plan.check_unused);
@@ -3671,7 +4087,7 @@ pub fn classify(
     ws: &mut Workspace,
 ) -> Classified {
     if let Some(w) = plan.unsupported_from(root) {
-        return Err(w.to_string());
+        return Err(w);
     }
     let mut d = start(data, plan, ws);
     let got = match d.chain(root) {
@@ -3724,8 +4140,8 @@ fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_, '_>) -> Classified {
         // Its criteria are tested if they can be: a packet it doesn't
         // match never needs what else it has.
         let info = d.plan.info(c);
-        if let Some(w) = &info.crit {
-            return Err(w.clone());
+        if let Some(w) = info.crit {
+            return Err(w);
         }
         let mut ok = true;
         for t in &cm.criteria {
@@ -3739,8 +4155,8 @@ fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_, '_>) -> Classified {
             }
         }
         if ok {
-            if let Some(w) = &info.own {
-                return Err(w.clone());
+            if let Some(w) = info.own {
+                return Err(w);
             }
             if let Err(e) = d.items(&cm.items, &cm.key) {
                 return Ok(Err(e));
@@ -4484,13 +4900,20 @@ impl Enc<'_, '_> {
                     .w
                     .zeros(p.bits as usize)
                     .map_err(at(self.plan, where_))?,
-                Item::Require(q) => require(
-                    self.plan,
-                    &q.criteria,
-                    &self.ws.vals,
-                    &q.container,
-                    &q.text,
-                )?,
+                Item::Require(q) => {
+                    let got = require(
+                        self.plan,
+                        &q.criteria,
+                        &self.ws.vals,
+                        &q.container,
+                        &q.text,
+                    );
+                    if got.is_err() {
+                        self.ws.fault =
+                            require_fault(self.plan, q, &self.ws.vals);
+                    }
+                    got?
+                }
                 Item::Fill(f) => {
                     let n = count_of(&f.size, &self.ws.vals, OUTER)
                         .map_err(at(self.plan, &f.container))?;
@@ -4706,6 +5129,7 @@ pub fn encode<'b>(
 ) -> CodecResult<&'b [u8]> {
     let nb = n.get(plan.recs());
     ws.vals.prepare(&plan.hooks, plan.rules);
+    ws.fault = None;
     need_hooks(&nb, plan)?;
     for (l, lit) in &nb.fixed.0 {
         let l = l.get(plan.recs());

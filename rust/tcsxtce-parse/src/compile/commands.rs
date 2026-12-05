@@ -371,7 +371,7 @@ pub fn mc_node_key(key: &Key) -> Key {
 /// # Returns
 ///
 /// Each one's text, joined by `and`.
-fn and_text(terms: &[Term], recs: &Records) -> String {
+pub(super) fn and_text(terms: &[Term], recs: &Records) -> String {
     let t: Vec<String> = terms.iter().map(|t| t.text(recs)).collect();
     t.join(" and ")
 }
@@ -903,6 +903,7 @@ impl<'a> Compiler<'a> {
             // BaseContainer still extends the container of its
             // BaseMetaCommand, as Yamcs reads it.
             let entries = tc_entries(cc);
+            let from = values.len();
             if has_transform(be) {
                 // Its checks are in it.
                 self.node_edc.insert(node.index(), None);
@@ -918,6 +919,7 @@ impl<'a> Compiler<'a> {
                     m,
                     &[],
                 )?);
+                self.number_after_bases(&values, from);
                 let wrapped = self
                     .wrap_transform(be, inner, m, &where_, path, &nkey, true)?;
                 prefix.extend(wrapped);
@@ -933,6 +935,7 @@ impl<'a> Compiler<'a> {
                     0,
                     &[],
                 )?;
+                self.number_after_bases(&values, from);
                 prefix.extend(own);
                 node.get_mut(&mut self.recs).items = prefix;
                 // A size covers the whole command, base containers'
@@ -1180,6 +1183,8 @@ impl<'a> Compiler<'a> {
         let arg_key: ArgKey<'_> = Some(&ak);
         let mut items: Vec<Item> = Vec::new();
         let mut segs = Segs::default();
+        // How many times each meta-command's container is included so far.
+        let mut included: HashMap<String, i64> = HashMap::new();
         for en in entries {
             let cond = match en.cond {
                 Some(c) => Some(self.match_(c, path, values, where_, arg_key)?),
@@ -1244,23 +1249,24 @@ impl<'a> Compiler<'a> {
                 }
                 Kind::Container { name, rp } => {
                     if let Some(owner) = self.mc_owner(name, path) {
+                        let cname = self.mc_container_name(&owner);
                         if rp.is_none() {
+                            let first = values.len();
                             let got = self.mc_include(
                                 &owner, where_, values, stack, true,
                             )?;
+                            // Each value it copies here is in this copy.
+                            let k = included.entry(cname.clone()).or_insert(0);
+                            for v in &values[first..] {
+                                v.get_mut(&mut self.recs)
+                                    .copy
+                                    .insert(0, (cname.clone(), *k));
+                            }
+                            *k += 1;
                             out.extend(measure(got, where_, &mut self.recs)?);
                         } else {
                             let vt =
                                 self.mc_container_type(&owner, where_, stack)?;
-                            let cname = self
-                                .mcs
-                                .get(&owner)
-                                .unwrap()
-                                .1
-                                .command_container
-                                .as_ref()
-                                .map(|c| c.name.clone())
-                                .unwrap_or_default();
                             let local = self.local(&cname, &qname(&owner), vt);
                             let local = self.repeat(local, rp, path, where_)?;
                             let local =
@@ -1670,6 +1676,52 @@ impl<'a> Compiler<'a> {
         self.assigned(mc, &scope, inherited, where_)
     }
 
+    /// Numbers a meta-command's inclusions of each container after its
+    /// bases': in packet order through the chain, the base's first.
+    ///
+    /// # Arguments
+    ///
+    /// * `values` - The meta-command's values, its bases' first.
+    /// * `from`   - Where its own start.
+    fn number_after_bases(&mut self, values: &[Shared<Local>], from: usize) {
+        let mut counts: HashMap<String, i64> = HashMap::new();
+        for v in &values[..from] {
+            if let Some((c, k)) = v.get(&self.recs).copy.first() {
+                let n = counts.entry(c.clone()).or_insert(0);
+                *n = (*n).max(k + 1);
+            }
+        }
+        if counts.is_empty() {
+            return;
+        }
+        for v in &values[from..] {
+            let l = v.get_mut(&mut self.recs);
+            if let Some((c, k)) = l.copy.first_mut() {
+                *k += counts.get(c).copied().unwrap_or(0);
+            }
+        }
+    }
+
+    /// Gives the name of a meta-command's CommandContainer.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The meta-command's key.
+    ///
+    /// # Returns
+    ///
+    /// The name; the meta-command's own if it has no container.
+    fn mc_container_name(&self, key: &Key) -> String {
+        self.mcs
+            .get(key)
+            .unwrap()
+            .1
+            .command_container
+            .as_ref()
+            .map(|c| c.name.clone())
+            .unwrap_or_else(|| key.last().unwrap().clone())
+    }
+
     /// Compiles the aggregate for a repeated CommandContainer of a
     /// meta-command, as `container_type` does, with its arguments as
     /// members, once.
@@ -1700,15 +1752,7 @@ impl<'a> Compiler<'a> {
         if let Some(t) = self.ctypes.get(&ckey) {
             return Ok(t.clone());
         }
-        let name = self
-            .mcs
-            .get(key)
-            .unwrap()
-            .1
-            .command_container
-            .as_ref()
-            .map(|c| c.name.clone())
-            .unwrap_or_else(|| key.last().unwrap().clone());
+        let name = self.mc_container_name(key);
         let what =
             format!("{where_}: repeated CommandContainer of {}", qname(key));
         let items =

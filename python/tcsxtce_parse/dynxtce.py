@@ -24,6 +24,14 @@ raises ``PacketError``.
 leaves undefined, ambiguous or contradictory as the parser's
 ``--resolve-open`` does.
 
+``Mission(docs, dynamic_allocations=True)`` lets the core codec allocate
+for string and binary values with no largest size of their own, which
+then start empty and grow; without it they have room for the maximum
+field size from the start.  The option governs the core codec only: this
+bridge makes Python objects on every call, so it is never free of
+allocation, and programs that must not allocate once set up use the Rust
+or C interface.
+
 A program can also hold values of its own of a ParameterType:
 ``Mission.parameter_type`` looks one up by its own path, and
 ``Mission.encode`` and ``Mission.decode`` turn a list of its scalars,

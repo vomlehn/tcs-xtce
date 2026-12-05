@@ -30,7 +30,12 @@ these differences:
   value.
 - Packing, unpacking, ``Store::set`` and ``Store::commit`` allocate
   nothing once the store and scratch are made, integers of more than 64
-  bits included, except for the message of a packet that fails.
+  bits included, unless the mission was read with dynamic allocations
+  (see `Dynamic allocations`_). A packet that fails allocates nothing
+  either: a ``RunError`` carries numbers, never text, and
+  ``Mission::describe_into`` writes its message into a buffer the caller
+  gives. ``Display`` and ``Mission::describe``, which make a ``String``,
+  may allocate.
 - The functions an application supplies for custom algorithms,
   custom checksums and transforms are set with
   ``Mission::set_algorithm``, by the algorithm's name, as an
@@ -55,9 +60,9 @@ these differences:
   triggers, as ``algorithms()`` does. Each calls a function with every
   result rather than returning a list, so that none of them allocates.
 - A field with no slots -- an array with no largest count, the copies
-  of a repeated container, a value read in segments, or a second copy
-  of a value in its packet, as a container included twice gives -- is
-  kept in the store as a whole value, so that every packet unpacked
+  of a repeated container that has none, a value read in segments, or a
+  second copy of a value in its packet that isn't an included
+  container's -- is kept in the store as a whole value, so that every packet unpacked
   into a store packs again from it; such values are read only through
   the packet, not as slots.
 - An entry whose value is of another shape than its parameter's or
@@ -77,6 +82,45 @@ these differences:
   ``Pair[1].PairB`` is the second copy's PairB. A node that refers to
   one container in two such entries gives neither slots, and their
   lookups say so; they are kept whole.
+- Each copy of a value that a meta-command's included container copies
+  has slots too, and one rule names them all: through each include,
+  outermost first, by the included CommandContainer's name and its place
+  among that container's plain and conditional inclusions, then the
+  value's name. SetLimits includes Limits' container twice, so its
+  second copy of Lo is ``LimitsContainer[1].Lo``; a value that AC's
+  second inclusion copies from the BC that AC includes is
+  ``AC[1].BC[0].Z``. A BaseContainer is no include: LimitKind, which
+  LimitsContainer has from its base, is ``LimitsContainer[1].LimitKind``.
+  The members of a repeated copy are named the same way below it, as
+  ``AC[0].BC[0].Z``. Inclusions are numbered through a meta-command's
+  chain, its bases' first, as the packet holds them; two containers
+  holding the same argument each number their own, so the second copy
+  of Z, from BC2, is ``BC2[0].Z``.
+- The first copy of a value keeps its argument's slots and answers both
+  to its own name and to its name through the includes: ``Lo`` and
+  ``LimitsContainer[0].Lo`` are one slot, and so are ``Z`` and
+  ``AC[0].BC[0].Z``. Later copies have slots of their own; the first of
+  a name among a repeated copy's members answers to that name alone
+  too, as ``AC[1].Z``.
+- With ``--resolve-open included-assignment:fixed``, a value an
+  assignment or ``==`` criterion fixes is written by packing in every
+  copy, conditional and repeated ones too, and checked by unpacking, and
+  has no slot: ``entry`` for ``LimitsContainer[1].LimitKind`` fails,
+  saying it "is fixed at 7 by /Demo/Limits (LimitKind = 7), so it has no
+  slot". SetManyLimits packs with only each copy's Lo and Hi set. An
+  unpacked copy that breaks it is named as a slot would be, with its
+  value: "/Demo/SetManyLimits#LimitsContainer[1].LimitKind is 8, but
+  /Demo/Limits requires LimitKind = 7". A value whose size or count a
+  fixed value gives has that size: in ``tests/mission/demo-assigned.xtce``,
+  SetSamples' copies have Len fixed at 3, so each has three slots of
+  Values and a Blob of three bytes. By default
+  (``included-assignment:checked``), only a plain copy's are written.
+- Where a name could mean two things, the copies lose their slots and
+  are kept whole, and their lookups say why: a container that a
+  meta-command both includes and repeats gives the repeated copies none,
+  and a value of the meta-command with an include's name, such as an
+  argument AC beside inclusions of AC, keeps that name and leaves the
+  copies none.
 - Packing such an entry takes the copies or elements set from the
   first: a copy set after one with nothing set is refused, naming both
   (``CopyFault::Gap``), and so is a copy only some of whose slots are
@@ -96,15 +140,47 @@ these differences:
   as a string's or array's size field, is checked the same way: if the
   program set it, packing refuses one that disagrees with what the
   packet works out (``RunError::Computed``, ``XTCE_DYN_ERROR_COMPUTED``
-  in C), naming its slot; if not, it is worked out. Packet lengths and
-  checksums are worked out whatever the store holds.
+  in C), naming its slot; if not, it is worked out. So are packet
+  lengths and checksums: one the program set must agree with what
+  packing writes, or packing is refused as ``RunError::Computed``. Only
+  then is the packet decoded again, once, to read what was written,
+  even inside a transformed container.
+- A value a packet fixes -- a constant that an ArgumentAssignment or an
+  ``==`` RestrictionCriteria gives it -- is written by packing. If the
+  program set its slot to another value, packing is refused as
+  ``RunError::Requires`` (``XTCE_DYN_ERROR_REQUIRES`` in C), naming the
+  slot, its value and the criterion, as in "/Demo/CCSDSCommand#APID is
+  512, but /Demo/SetMode requires APID = 300". This is a change: such a
+  value used to be ignored. One unpacking filled, or none, is written
+  over, so a packet unpacked into a store, then changed, packs again. A
+  slot a field of the packet reads, such as SetLimits' LimitKind, which
+  its conditional copy of Limits' container reads, is that field's, and
+  the field's own criteria check it.
+- ``Mission::required`` gives the value a node requires a slot to hold,
+  whether packing writes it or checks it: SetMode's APID gives 300, each
+  copy's LimitKind in SetManyLimits gives 7, and a slot nothing fixes
+  gives ``None``, as does one whose criteria aren't a constant compared
+  by ``==``, or are ORed. It is ``xtce_dyn_required`` in C and
+  ``Mission.required`` in Python, and looks the value up in a table
+  made when the mission is read, so a call allocates nothing.
 - A copy of a repeated container that doesn't meet the container's own
   criteria, such as the LimitKind = 7 each copy of Limits' container
   inherits from its ArgumentAssignment, is refused before packing as
-  ``RunError::Requires``, naming the member's slot, the criterion and
-  the member's value (``XTCE_DYN_ERROR_REQUIRES`` in C, whose result has
-  no room for the value). Any criterion a packet doesn't meet is named
-  as ``container requires criterion``.
+  ``RunError::Requires``, as is one unpacking or encoding finds,
+  including a conditional copy such as SetLimits': "/Demo/SetManyLimits#
+  LimitsContainer[1].LimitKind is 8, but /Demo/Limits requires
+  LimitKind = 7". The error carries no text: the value's slot, or for a
+  copy with no slots of its own its node, field, copy and place, which
+  are named only when shown, the number of the criterion's name, and an
+  integer, float or boolean value itself (``Shown``). A string or binary
+  value is read only when shown, from the store packing read or the
+  scratch unpacking filled, through ``Mission::describe_in``; at most 50
+  characters of it are shown, then "...", or, if it isn't UTF-8, at most
+  50 bytes, escaped as ``\xff``. Plain ``describe`` calls it "a string".
+  In C, ``xtce_dyn_result`` carries the same in ``got_kind``, ``got_i``,
+  ``got_f``, ``node``, ``field``, ``copy`` and ``member``, and
+  ``xtce_dyn_describe_in`` shows the text; Python's ``PacketError``
+  shows it. Any criterion is named as ``container requires criterion``.
 - A whole aggregate or array, or a member or element of one, is a
   ``Slots``: the run of slots that hold it, which
   ``Mission::parameter_slots``, ``argument_slots`` and ``entry_slots``
@@ -337,11 +413,82 @@ system's table of current values does:
   maximums (``wire_cap``, ``str_cap``, ``binary_cap``);
 - arrays with a dynamic size get room for their largest size.
 
-``Mission::store`` allocates it, once. A string, binary value or array
-with no maximum size can't be given room in advance; for those, the
-mission reports which parameters they are, and ``Mission::store`` gives
-them room that grows, so a program that must not allocate can refuse
-the mission before it starts.
+``Mission::store`` allocates it, once. Every array in a packet has a
+largest count: binding its count to the value that gives it bounds it
+by that value's range, and at most by what the maximum field size holds.
+A string or binary value whose document gives it no maximum size is
+bounded by the maximum field size, 65,536 bytes unless a
+``tcs-xtce.max-field-bytes`` setting in the document says otherwise;
+``Mission::unbounded`` lists those
+slots, so that a program that must stay small can refuse the mission
+before it starts. Without dynamic allocations each gets all that room
+when the store or scratch is made; with them, its storage starts empty
+and grows as it needs (see `Dynamic allocations`_).
+
+Dynamic allocations
+-------------------
+
+Nothing allocates once a mission's stores, scratches, monitors, streams
+and value spaces are made, unless the mission is read with dynamic
+allocations, a designation made when it is set up and off by default:
+
+- Rust: ``Mission::read_from_opts(readers, &Options { resolve,
+  dynamic_allocations: true })``, or ``Mission::from_documents_opts``;
+  ``Options`` has a ``Default``.
+- C: ``xtce_dyn_mission_read_opts(docs, n, resolve, flags, out, why)``
+  with the ``XTCE_DYN_DYNAMIC_ALLOCATIONS`` flag; a flag it doesn't know
+  gives ``XTCE_DYN_ERROR_FLAGS``.
+- C++: ``tcsxtce::Mission::make(docs, resolve,
+  tcsxtce::DynamicAllocations::On)``; ``Off`` is the default.
+- Python: ``Mission(docs, dynamic_allocations=True)``, keyword-only.
+
+The older readers -- ``Mission::read_from``, ``read_from_with``,
+``from_documents``, ``from_documents_in``, ``from_documents_with``,
+``xtce_dyn_mission_read`` and ``xtce_dyn_mission_read_resolved`` -- read
+without it, by calling the new ones with the defaults.
+
+It governs only string and binary values with no largest size of their
+own, which the maximum field size bounds: with it, their storage starts
+empty and grows as values need it, in stores, scratches and value
+spaces; without it, they have the maximum field size's room from the
+start. No array allocates either way, as every array in a packet has a
+largest count. A parameter type whose size or count another value gives,
+such as ``/Demo/BatchValuesType``, whose count is the ``Size``
+parameter's, can't be decoded alone at all, with the option or without:
+``Mission::decode`` refuses it with ``RunError::Unsupported``, as that
+other value isn't there.
+
+What stays allocation-free while running, and what doesn't:
+
+- Lookups -- ``Mission::entry``, ``entry_slots``, ``meta_command``,
+  ``container``, ``parameter``, ``argument`` and the rest -- are made
+  while setting up, and may allocate, as their errors name paths. A
+  program looks up what it needs then, and keeps the ``SlotId`` and
+  ``NodeId`` handles they give to use while it runs.
+- ``RunError::Unsupported`` carries the number of its reason, which
+  ``Mission::reason`` gives the text of, numbered when the mission is
+  read; ``RunError::Requires`` numbers its criterion the same way.
+- ``Mission::describe_into(&e, from, &mut buf)`` writes an error's
+  message into ``buf``, with ``from`` the ``Source::Store`` packing read
+  or the ``Source::Scratch`` unpacking filled, to give a string or
+  binary value it is about, or ``None``; it gives the text that fit and
+  the bytes the whole takes. ``Mission::write_error_in`` writes it to
+  any ``fmt::Write``. Neither allocates; ``Display`` and
+  ``Mission::describe`` may. C has ``xtce_dyn_describe`` and
+  ``xtce_dyn_describe_in``.
+- Integers of more than 64 bits are held in storage of a fixed width,
+  made at setup, so they never allocate.
+- The Python bridge makes Python objects on every call, so it is never
+  free of allocation, whatever the option says; the option governs the
+  core codec beneath it. Programs that must not allocate once set up use
+  the Rust or C interface.
+
+``rust/tcsxtce-parse/tests/no_alloc.rs`` counts the allocations of
+unpacking, packing, committing, measuring, alarms, derived values, a
+failing packet's message, deframing a stream, and packing commands with
+wide integers; it sets a 60,000-byte binary value with no largest size
+without allocating in a mission read without the option, and checks
+that it allocates with the option, its storage having started empty.
 
 Unpacking is transactional: a packet is decoded into a ``Scratch``, the
 size of the largest node, and only copied into the ``Store`` when it
@@ -658,7 +805,8 @@ it:
   ``xtce_dyn_value_space``, without allocating; an integer wider than 64 bits
   is given as at most 16 bytes there. Once a mission's stores,
   scratches, monitors, streams and values are made, nothing else
-  allocates but, as in Rust, the describing of some failures:
+  allocates, failures and their messages included, unless the mission
+  was read with ``XTCE_DYN_DYNAMIC_ALLOCATIONS``:
   ``xtce_dyn_store_new`` gives a store room for the mission's largest
   packet, the most ``xtce_dyn_max_bytes`` gives of any of its containers
   and meta-commands, and for the bytes of its widest integer, so that

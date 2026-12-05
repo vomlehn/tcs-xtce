@@ -12735,8 +12735,8 @@ typedef struct xtce_dyn_result {
         int32_t packet;
         /* The number the error carries, 0 if it carries none: the bytes a
          * value needs (SET_SHORT), the scalars a type has (SET_COUNT), the
-         * document, from 0 (READ), 1 if the node was being packed
-         * (UNSUPPORTED), the place of a name in the codec's list
+         * document, from 0 (READ), the reason, as the mission numbers
+         * names (UNSUPPORTED), the place of a name in the codec's list
          * (SET_KIND, NOT_FOUND, UNUSABLE), which xtce_dyn_describe names,
          * the other slot named, as its xtce_dyn_slot's `index`
          * (COPIES), or the criterion, as the mission numbers names
@@ -12746,10 +12746,45 @@ typedef struct xtce_dyn_result {
         uint64_t mission;
         /* The field or container the error is about, as the mission
          * numbers them (PACKET), the node, as its xtce_dyn_node's
-         * `index` (UNSUPPORTED), or the slot, as its xtce_dyn_slot's
+         * `index` (UNSUPPORTED; SIZE_MAX for a value of a type), or the
+         * slot, as its xtce_dyn_slot's
          * `index` (COPIES, COMPUTED, REQUIRES); SIZE_MAX for none. */
         size_t at;
+        /* For XTCE_DYN_ERROR_REQUIRES, what the value is: an
+         * XTCE_DYN_GOT_ code; XTCE_DYN_GOT_NONE for the others. */
+        int32_t got_kind;
+        /* The value, for XTCE_DYN_GOT_INT and XTCE_DYN_GOT_BOOL (0 or 1);
+         * 0 for the others. */
+        int64_t got_i;
+        /* The value, for XTCE_DYN_GOT_FLOAT; 0 for the others. */
+        double got_f;
+        /* For XTCE_DYN_ERROR_REQUIRES about a value with no slot, `at`
+         * being SIZE_MAX: the node, as its xtce_dyn_node's `index`;
+         * SIZE_MAX for the others. */
+        size_t node;
+        /* For such a value, the number the codec gives the field holding
+         * it; 0 for the others. */
+        int64_t field;
+        /* For such a value, the copy holding it, of a field holding the
+         * copies of a repeated container; SIZE_MAX for the others. */
+        size_t copy;
+        /* For such a value, its place among the scalars of the field, or
+         * of the copy; 0 for the others. */
+        size_t member;
 } xtce_dyn_result;
+
+/* What an xtce_dyn_result's value is: its `got_kind`. */
+/* No value. */
+#define XTCE_DYN_GOT_NONE 0
+/* An integer or enumeration's value, in `got_i`. */
+#define XTCE_DYN_GOT_INT 1
+/* A float's or time's value, in `got_f`. */
+#define XTCE_DYN_GOT_FLOAT 2
+/* A boolean's value, in `got_i`. */
+#define XTCE_DYN_GOT_BOOL 3
+/* A string or binary value, which xtce_dyn_describe_in reads from the
+ * store or scratch. */
+#define XTCE_DYN_GOT_TEXT 4
 
 /* Which error an xtce_dyn_result is: its `error`. */
 /* Success. */
@@ -12808,7 +12843,9 @@ typedef struct xtce_dyn_result {
 #define XTCE_DYN_ERROR_SET_ENCODE 26
 /* A packet didn't decode or encode, for `packet`, at field `at`. */
 #define XTCE_DYN_ERROR_PACKET 27
-/* Node `at` uses what the codec doesn't run yet. */
+/* Node `at` uses what the codec doesn't run yet, or a value would
+ * allocate in a mission read without dynamic allocations; `n` numbers the
+ * reason, which xtce_dyn_describe gives. */
 #define XTCE_DYN_ERROR_UNSUPPORTED 28
 /* A handle, scratch or store of another mission was given to packing or
  * unpacking. */
@@ -12820,10 +12857,20 @@ typedef struct xtce_dyn_result {
 /* The program set a value the packet works out from another's size or
  * count, slot `at`, to something else. */
 #define XTCE_DYN_ERROR_COMPUTED 31
-/* A copy of a repeated container doesn't meet the container's own
- * criterion `n`, at the member in slot `at`; the message names them, but
- * not the member's value, which the result has no room for. */
+/* A value doesn't meet criterion `n` that its container requires: the
+ * value in slot `at`, or for one with no slot, `at` being SIZE_MAX, the
+ * one `node`, `field`, `copy` and `member` give; `got_kind` and `got_i`
+ * or `got_f` give its value. */
 #define XTCE_DYN_ERROR_REQUIRES 32
+/* A flag given to xtce_dyn_mission_read_opts isn't one it knows. */
+#define XTCE_DYN_ERROR_FLAGS 33
+
+/* A flag of xtce_dyn_mission_read_opts: values whose size has no largest
+ * value may allocate while the mission runs.  Strings and binary values
+ * with no largest size of their own start empty and grow; a value of a
+ * type holding an array with no largest count may be decoded alone.
+ * Without it, nothing allocates once the mission is read. */
+#define XTCE_DYN_DYNAMIC_ALLOCATIONS 1u
 
 /* The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
  * set, but slot `n`, of an earlier copy with nothing set, isn't. */
@@ -12856,6 +12903,28 @@ size_t xtce_dyn_describe(const xtce_dyn_result* r, const xtce_dyn_mission* m,
                          xtce_bytes_mut buf);
 #define xtce_dyn_describe(r, m, buf, len) \
         xtce_dyn_describe((r), (m), XTCE_MUTN_(buf, len))
+
+/** Writes the message of a call's result into a buffer, as
+ * xtce_dyn_describe does, with a string or binary value it is about read
+ * from the store the packing read or the scratch the unpacking filled.
+ * Naming a value with no slot allocates; nothing else does.  Called as
+ * (r, m, store, scratch, buf, len).
+ *
+ * @param r        The result.
+ * @param m        The mission the call was given, or NULL.
+ * @param store    The store packing read, or NULL.
+ * @param scratch  The scratch unpacking filled, or NULL; the store is
+ *                 used if both are given.
+ * @param buf      Where the message goes.
+ * @return         The bytes the message takes, without its NUL. */
+size_t xtce_dyn_describe_in(const xtce_dyn_result* r,
+                            const xtce_dyn_mission* m,
+                            const xtce_dyn_store* store,
+                            const xtce_dyn_scratch* scratch,
+                            xtce_bytes_mut buf);
+#define xtce_dyn_describe_in(r, m, store, scratch, buf, len) \
+        xtce_dyn_describe_in((r), (m), (store), (scratch), \
+                             XTCE_MUTN_(buf, len))
 
 /* --- missions --- */
 
@@ -12897,6 +12966,30 @@ xtce_dyn_result xtce_dyn_mission_read_resolved(xtce_bytes_refs docs,
         xtce_dyn_mission_read_resolved(                                   \
                 XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
                 (resolve), (out), (why))
+
+/** Reads and resolves a mission from documents in memory, with the
+ * designations its setup makes; called as (docs, n, resolve, flags, out,
+ * why).
+ *
+ * @param docs     The documents, in the order they build on one another.
+ * @param resolve  A --resolve-open value: a comma-separated list of
+ *                 `issue:resolution`, or NULL for the defaults.
+ * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
+ * @param out      Where the mission goes, to free with
+ *                 xtce_dyn_mission_free; NULL on failure.
+ * @param why      Where the reader's whole message goes on failure, which
+ *                 the result's codes can't hold, or NULL.
+ * @return         Success, XTCE_DYN_STATUS_ARGUMENT for a resolution or
+ *                 flag that isn't known, or XTCE_DYN_STATUS_READ. */
+xtce_dyn_result xtce_dyn_mission_read_opts(xtce_bytes_refs docs,
+                                           const char* resolve,
+                                           uint32_t flags,
+                                           xtce_dyn_mission** out,
+                                           xtce_parse_error* why);
+#define xtce_dyn_mission_read_opts(docs, n, resolve, flags, out, why)     \
+        xtce_dyn_mission_read_opts(                                       \
+                XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
+                (resolve), (flags), (out), (why))
 
 /** Frees a mission; its streams keep what they need until they are
  * freed.
@@ -13761,6 +13854,22 @@ xtce_dyn_result xtce_dyn_store_get_raw(const xtce_dyn_mission* m,
                                        xtce_dyn_store* s, xtce_dyn_slot h,
                                        xtce_dyn_datum* out, bool* has);
 
+/** Gives the value a slot of a node must hold: the constant an argument
+ * assignment or an == restriction criterion gives it, whether packing
+ * writes that value or checks it.
+ *
+ * @param m     The mission.
+ * @param node  The container or meta-command.
+ * @param h     The slot.
+ * @param out   Where the value goes; its bytes are the mission's, valid
+ *              while it lives.
+ * @param has   Where whether something fixes the slot goes, or NULL.
+ * @return      Success, or XTCE_DYN_STATUS_ARGUMENT for a handle that
+ *              isn't the mission's. */
+xtce_dyn_result xtce_dyn_required(const xtce_dyn_mission* m,
+                                  xtce_dyn_node node, xtce_dyn_slot h,
+                                  xtce_dyn_datum* out, bool* has);
+
 /** Sets a slot's engineering value.
  *
  * @param m  The mission.
@@ -14591,6 +14700,15 @@ inline Result<std::string> digest_files(
 
 /* --- the run-time codec ------------------------------------------------ */
 
+/* Whether values whose size has no largest value may allocate while a
+ * mission runs: the XTCE_DYN_DYNAMIC_ALLOCATIONS flag. */
+enum class DynamicAllocations : bool {
+        /* No: nothing allocates once the mission is read. */
+        Off = false,
+        /* Yes: such values grow as they need. */
+        On = true,
+};
+
 /* A mission: its XTCE documents read and resolved, which its streams
  * keep alive while they exist. */
 class Mission : public Owned<xtce_dyn_mission, xtce_dyn_mission_free> {
@@ -14601,19 +14719,22 @@ public:
          *                 another.
          * @param resolve  A --resolve-open value, or nullptr for the
          *                 defaults.
+         * @param dynamic  Whether values whose size has no largest value
+         *                 may allocate while it runs.
          * @return         The mission, or why it couldn't be read. */
-        static Result<Mission> make(std::span<const std::string_view> docs,
-                                    const char* resolve = nullptr) {
+        static Result<Mission>
+        make(std::span<const std::string_view> docs,
+             const char* resolve = nullptr,
+             DynamicAllocations dynamic = DynamicAllocations::Off) {
                 Docs d(docs);
                 xtce_dyn_mission* m = nullptr;
                 xtce_parse_error why{};
-                xtce_dyn_result r =
-                        resolve == nullptr
-                                ? xtce_dyn_mission_read(d.data(), d.size(),
-                                                        &m, &why)
-                                : xtce_dyn_mission_read_resolved(
-                                          d.data(), d.size(), resolve, &m,
-                                          &why);
+                std::uint32_t flags =
+                        dynamic == DynamicAllocations::On
+                                ? XTCE_DYN_DYNAMIC_ALLOCATIONS
+                                : 0;
+                xtce_dyn_result r = xtce_dyn_mission_read_opts(
+                        d.data(), d.size(), resolve, flags, &m, &why);
                 if (r.status != XTCE_DYN_STATUS_OK)
                         return std::unexpected(Error(why, r));
                 return Mission(m);
@@ -14895,6 +15016,24 @@ public:
          * @return   The bytes, or 0 if there is no bound. */
         std::size_t max_bytes(xtce_dyn_node h) const noexcept {
                 return xtce_dyn_max_bytes(get(), h);
+        }
+
+        /** Gives the value a slot of a node must hold: the constant an
+         * argument assignment or an == restriction criterion gives it.
+         *
+         * @param node  The container or meta-command.
+         * @param h     The slot.
+         * @return      The value, nothing if nothing fixes the slot, or
+         *              why it can't be given. */
+        Result<std::optional<xtce_dyn_datum>> required(xtce_dyn_node node,
+                                                       xtce_dyn_slot h) const {
+                xtce_dyn_datum d = xtce_dyn_int_datum(0);
+                bool has = false;
+                xtce_dyn_result r =
+                        xtce_dyn_required(get(), node, h, &d, &has);
+                std::optional<xtce_dyn_datum> o;
+                if (has) o = d;
+                return check(r, std::move(o));
         }
 
         /** Gives how many scalars a value of a type has.

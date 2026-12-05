@@ -69,8 +69,11 @@ pub enum Measured {
 pub enum RunError {
     /// What decoding or encoding gave.
     Packet(CodecError),
-    /// The packet uses something the codec doesn't run yet.
-    Unsupported(String),
+    /// The packet uses something the codec doesn't run yet, or, for a
+    /// mission read without dynamic allocations, a value that would
+    /// allocate: the number of the reason, which [`Mission::reason`]
+    /// gives the text of.
+    Unsupported(u32),
     /// A handle or store of another mission was given.
     Foreign,
     /// The copies or elements of an entry with slots of its own, as a
@@ -90,18 +93,120 @@ pub enum RunError {
         /// The value's slot.
         slot: SlotId,
     },
-    /// A copy of a repeated container doesn't meet the container's own
-    /// criteria, such as an argument assignment it inherits.
+    /// A value doesn't meet a criterion that its container requires, such
+    /// as an argument assignment a copy of a repeated container inherits,
+    /// or one the packet fixes and the program set otherwise.
     Requires {
-        /// The slot of the member the criterion reads.
-        slot: SlotId,
-        /// The member's value, if it is an integer, enumeration or
-        /// boolean, as an integer.
-        got: Option<i128>,
+        /// Where the value the criterion reads is.
+        place: Place,
+        /// The value.
+        got: Shown,
         /// The number of the criterion's name, `container: criterion`,
         /// as [`Mission::field_name`] numbers names.
         criterion: u32,
     },
+}
+
+/// Where a value a [`RunError::Requires`] is about is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// A slot.
+    Slot(SlotId),
+    /// A value with no slot: a scalar of a field of a node kept whole,
+    /// or of one copy of it, such as a copy of a container repeated in
+    /// two entries, or a member a copy is fixed at.
+    Whole {
+        /// The node.
+        node: NodeId,
+        /// The field's Local's number.
+        field: i64,
+        /// The copy, for a field holding copies of a repeated container.
+        copy: Option<usize>,
+        /// The scalar's place among all those of the field, or of the
+        /// copy, those of members a copy is fixed at included.
+        at: usize,
+    },
+}
+
+/// A value an error shows: a scalar's own, kept in the error, or word
+/// that it is text, which [`Mission::describe_in`] reads from the store
+/// or scratch, so that failing copies nothing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Shown {
+    /// An integer or enumeration's value.
+    Int(i128),
+    /// A float's or time's value.
+    Float(f64),
+    /// A boolean's value.
+    Bool(bool),
+    /// A string or binary value, read where it is when it is shown.
+    Text,
+    /// No value, or one of another kind, such as a wider integer.
+    Absent,
+}
+
+/// Where values an error is about are kept, for
+/// [`Mission::describe_in`].
+#[derive(Debug, Clone, Copy)]
+pub enum Source<'a> {
+    /// A store, which packing read.
+    Store(&'a Store),
+    /// A scratch, which unpacking filled.
+    Scratch(&'a Scratch),
+}
+
+/// The most characters, or bytes of text not of UTF-8, a message shows of
+/// a string or binary value.
+const SHOWN_CHARS: usize = 50;
+
+/// Gives what an error shows of a value.
+///
+/// # Arguments
+///
+/// * `v` - The value, if there is one.
+///
+/// # Returns
+///
+/// What it shows.
+pub(crate) fn shown(v: Option<&Val>) -> Shown {
+    match v.map(to_datum) {
+        Some(Datum::Int(x) | Datum::Enum(x)) => Shown::Int(x),
+        Some(Datum::Float(x) | Datum::Time(x)) => Shown::Float(x),
+        Some(Datum::Bool(b)) => Shown::Bool(b),
+        Some(Datum::Str(_) | Datum::Binary(_)) => Shown::Text,
+        _ => Shown::Absent,
+    }
+}
+
+/// Writes text for a message: its first [`SHOWN_CHARS`] characters, then
+/// `...` if there are more; bytes not of UTF-8, the first
+/// [`SHOWN_CHARS`] of them, escaped as `\xff`, then `...` if there are
+/// more.
+///
+/// # Arguments
+///
+/// * `b` - The text's bytes.
+/// * `f` - Where it goes.
+///
+/// # Errors
+///
+/// What writing to `f` gives.
+fn write_text(b: &[u8], f: &mut dyn fmt::Write) -> fmt::Result {
+    match std::str::from_utf8(b) {
+        Ok(t) => {
+            let mut cs = t.char_indices();
+            match cs.nth(SHOWN_CHARS) {
+                Some((end, _)) => write!(f, "\"{}...\"", &t[..end]),
+                None => write!(f, "\"{t}\""),
+            }
+        }
+        Err(_) => {
+            let n = b.len().min(SHOWN_CHARS);
+            write!(f, "b\"{}", b[..n].escape_ascii())?;
+            let more = if b.len() > n { "..." } else { "" };
+            write!(f, "{more}\"")
+        }
+    }
 }
 
 /// What is wrong with the copies or elements of an entry that has slots
@@ -126,7 +231,8 @@ impl fmt::Display for RunError {
         match self {
             // The field is a number here: Mission::describe names it.
             RunError::Packet(e) => write!(f, "#{}: {}", e.field, e.error),
-            RunError::Unsupported(w) => write!(f, "not supported yet: {w}"),
+            // The reason is a number here: Mission::describe gives it.
+            RunError::Unsupported(w) => write!(f, "not supported yet: #{w}"),
             RunError::Foreign => {
                 f.write_str("a handle or store of another mission")
             }
@@ -157,12 +263,18 @@ impl fmt::Display for RunError {
                 slot.index
             ),
             RunError::Requires {
-                slot, criterion, ..
-            } => write!(
-                f,
-                "slot #{} doesn't meet criterion #{criterion}",
-                slot.index
-            ),
+                place, criterion, ..
+            } => match place {
+                Place::Slot(slot) => write!(
+                    f,
+                    "slot #{} doesn't meet criterion #{criterion}",
+                    slot.index
+                ),
+                Place::Whole { field, .. } => write!(
+                    f,
+                    "field #{field} doesn't meet criterion #{criterion}"
+                ),
+            },
         }
     }
 }
@@ -202,6 +314,25 @@ impl Mission {
         s
     }
 
+    /// Describes a packing or unpacking error, as [`Mission::describe`]
+    /// does, with a string or binary value it is about read from where
+    /// it is kept.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`    - The error.
+    /// * `from` - The store packing read, or the scratch unpacking
+    ///            filled.
+    ///
+    /// # Returns
+    ///
+    /// What it says.
+    pub fn describe_in(&self, e: &RunError, from: Source<'_>) -> String {
+        let mut s = String::new();
+        let _ = self.write_error_in(e, Some(from), &mut s);
+        s
+    }
+
     /// Writes what a packing or unpacking error says, naming its field,
     /// as [`Mission::describe`] gives it, without allocating.
     ///
@@ -222,6 +353,70 @@ impl Mission {
         e: &RunError,
         f: &mut dyn fmt::Write,
     ) -> fmt::Result {
+        self.write_error_in(e, None, f)
+    }
+
+    /// Describes a packing or unpacking error into a buffer the caller
+    /// supplies, as [`Mission::describe_in`] does, without allocating: for
+    /// programs that mustn't allocate once set up, which `Display` and
+    /// [`Mission::describe`] may. What doesn't fit is left out, at a
+    /// character's end.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`    - The error.
+    /// * `from` - The store packing read, or the scratch unpacking filled,
+    ///            to give a string or binary value it is about; `None` to
+    ///            say only that it is text.
+    /// * `buf`  - Where the text goes.
+    ///
+    /// # Returns
+    ///
+    /// The text that fit, and the bytes the whole text takes, which is
+    /// more than `buf` holds if it was cut short.
+    pub fn describe_into<'b>(
+        &self,
+        e: &RunError,
+        from: Option<Source<'_>>,
+        buf: &'b mut [u8],
+    ) -> (&'b str, usize) {
+        let mut c = Cut {
+            buf,
+            len: 0,
+            whole: 0,
+        };
+        // Writing to a Cut never fails.
+        let _ = self.write_error_in(e, from, &mut c);
+        let (len, whole) = (c.len, c.whole);
+        let buf: &'b [u8] = c.buf;
+        // Only whole characters were written.
+        let text = std::str::from_utf8(&buf[..len]).unwrap_or("");
+        (text, whole)
+    }
+
+    /// Writes what a packing or unpacking error says, as
+    /// [`Mission::describe_in`] gives it, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`    - The error.
+    /// * `from` - Where a string or binary value it is about is kept, or
+    ///            `None` to say only that it is text.
+    /// * `f`    - Where the text goes.
+    ///
+    /// # Returns
+    ///
+    /// Ok.
+    ///
+    /// # Errors
+    ///
+    /// What writing to `f` gives.
+    pub fn write_error_in(
+        &self,
+        e: &RunError,
+        from: Option<Source<'_>>,
+        f: &mut dyn fmt::Write,
+    ) -> fmt::Result {
         match e {
             RunError::Packet(c) => {
                 let name = self.field_name(c);
@@ -234,19 +429,32 @@ impl Mission {
                 }
             }
             RunError::Requires {
-                slot,
+                place,
                 got,
                 criterion,
-            } if slot.mission == self.id => {
-                let s = self.path_of_slot(*slot);
+            } if self.ours(place) => {
+                self.write_place(place, f)?;
                 let name = self.plan.name(*criterion);
                 let (n, t) = name.split_once(": ").unwrap_or((name, "?"));
                 match got {
-                    Some(g) => write!(f, "{s} is {g}, but {n} requires {t}"),
-                    None => {
-                        write!(f, "{s} doesn't meet {t}, which {n} requires")
+                    Shown::Absent => {
+                        return write!(
+                            f,
+                            " doesn't meet {t}, which {n} requires"
+                        )
+                    }
+                    Shown::Int(x) => write!(f, " is {x}")?,
+                    Shown::Float(x) => write!(f, " is {x}")?,
+                    Shown::Bool(b) => write!(f, " is {b}")?,
+                    Shown::Text => {
+                        f.write_str(" is ")?;
+                        match from.and_then(|s| self.text_at(place, s)) {
+                            Some(b) => write_text(b, f)?,
+                            None => f.write_str("a string")?,
+                        }
                     }
                 }
+                write!(f, ", but {n} requires {t}")
             }
             RunError::Copies { fault, slot, other }
                 if slot.mission == self.id && other.mission == self.id =>
@@ -271,6 +479,9 @@ impl Mission {
                     ),
                 }
             }
+            RunError::Unsupported(w) => {
+                write!(f, "not supported yet: {}", self.reason(*w))
+            }
             RunError::Computed { slot } if slot.mission == self.id => write!(
                 f,
                 "{} is set, but not to what the packet works out from the \
@@ -278,6 +489,181 @@ impl Mission {
                 self.path_of_slot(*slot)
             ),
             e => write!(f, "{e}"),
+        }
+    }
+
+    /// Says whether a place is of this mission.
+    ///
+    /// # Arguments
+    ///
+    /// * `place` - The place.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    fn ours(&self, place: &Place) -> bool {
+        match place {
+            Place::Slot(s) => s.mission == self.id,
+            Place::Whole { node, .. } => node.mission == self.id,
+        }
+    }
+
+    /// Finds the Local of a field of a node.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`  - The node's place.
+    /// * `field` - The field's Local's number.
+    ///
+    /// # Returns
+    ///
+    /// The Local, or `None` if the node holds no such value. It doesn't
+    /// allocate.
+    fn field_of(&self, node: usize, field: i64) -> Option<&Local> {
+        let recs = self.plan.recs();
+        let mut found = None;
+        // The node's items, then its bases', without gathering them.
+        let mut n = Some(self.nodes[node].node);
+        while let Some(m) = n {
+            let m = m.get(recs);
+            interp::each_value(
+                &m.items,
+                &mut |l| {
+                    if found.is_none() && l.get(recs).id == field {
+                        found = Some(*l);
+                    }
+                },
+                recs,
+            );
+            n = m.base;
+        }
+        found.map(|l| l.get(recs))
+    }
+
+    /// Writes the name of a place: its slot's path, or for a value with
+    /// no slot, its path as a slot of it would have.
+    ///
+    /// # Arguments
+    ///
+    /// * `place` - The place.
+    /// * `f`     - Where the name goes.
+    ///
+    /// # Errors
+    ///
+    /// What writing to `f` gives.
+    fn write_place(
+        &self,
+        place: &Place,
+        f: &mut dyn fmt::Write,
+    ) -> fmt::Result {
+        let (node, field, copy, at) = match place {
+            Place::Slot(s) => return f.write_str(self.path_of_slot(*s)),
+            Place::Whole {
+                node,
+                field,
+                copy,
+                at,
+            } => (node, *field, *copy, *at),
+        };
+        f.write_str(self.path_of_node(*node))?;
+        let Some(l) = self.field_of(node.index, field) else {
+            return f.write_str("#?");
+        };
+        write!(f, "#{}", l.name)?;
+        let vt = l.vt();
+        let vt = match (copy, &vt.enc) {
+            (Some(i), Encoding::Array(e)) => {
+                write!(f, "[{i}]")?;
+                &e.elem
+            }
+            _ => vt,
+        };
+        write_scalar_path(vt, at, f)
+    }
+
+    /// Finds the scalar of a slot where decoding put it, in a scratch's
+    /// workspace, as a decoding that failed leaves it.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot`    - The slot's place.
+    /// * `scratch` - The scratch.
+    ///
+    /// # Returns
+    ///
+    /// The scalar, or `None` if no field decoded holds it.
+    fn decoded_at<'s>(
+        &self,
+        slot: usize,
+        scratch: &'s Scratch,
+    ) -> Option<&'s Val> {
+        let recs = self.plan.recs();
+        self.nodes.iter().find_map(|n| {
+            n.node.get(recs).fields.iter().find_map(|(_, l)| {
+                let l = l.get(recs);
+                let (first, count) = self.slot_run(&l)?;
+                if !(first..first + count).contains(&slot) {
+                    return None;
+                }
+                let v = scratch.work.vals.val(l.id)?;
+                nth_scalar(v, &l.vt(), slot - first, false)
+            })
+        })
+    }
+
+    /// Finds the bytes of a string or binary value an error is about.
+    ///
+    /// # Arguments
+    ///
+    /// * `place` - Where it is.
+    /// * `from`  - The store or scratch that holds it.
+    ///
+    /// # Returns
+    ///
+    /// Its bytes, or `None` if it isn't there or isn't text.
+    fn text_at<'s>(&self, place: &Place, from: Source<'s>) -> Option<&'s [u8]> {
+        let v = match (place, from) {
+            (Place::Slot(s), Source::Store(st)) => {
+                st.values.val(s.index as i64)
+            }
+            (Place::Slot(s), Source::Scratch(sc)) => {
+                match sc.values.val(s.index as i64) {
+                    Some(v) => Some(v),
+                    // Not kept, as unpacking failed: where decoding put
+                    // it.
+                    None => self.decoded_at(s.index, sc),
+                }
+            }
+            (
+                Place::Whole {
+                    node,
+                    field,
+                    copy,
+                    at,
+                },
+                from,
+            ) => {
+                let l = self.field_of(node.index, *field)?;
+                let whole = match from {
+                    Source::Store(st) => {
+                        st.wholes.val(self.whole_of(l)? as i64)
+                    }
+                    Source::Scratch(sc) => sc.work.vals.val(*field),
+                }?;
+                let vt = l.vt();
+                let (v, vt) = match (copy, whole, &vt.enc) {
+                    (Some(i), Val::Arr(es, _), Encoding::Array(e)) => {
+                        (es.get(*i)?, e.elem.clone())
+                    }
+                    _ => (whole, vt.clone()),
+                };
+                nth_scalar(v, &vt, *at, true)
+            }
+        }?;
+        match v {
+            Val::Str(t) => Some(t.as_bytes()),
+            Val::Bytes(b) => Some(b),
+            _ => None,
         }
     }
 
@@ -303,13 +689,50 @@ impl Mission {
         }
         let n = &self.nodes[node.index].node;
         let rec = n.get(self.plan.recs());
-        if rec.abstract_ {
-            if packing {
-                return Some(Unsupported::Abstract(&rec.key));
-            }
-            return self.plan.unsupported_from(n).map(Unsupported::Uses);
+        if rec.abstract_ && packing {
+            return Some(Unsupported::Abstract(&rec.key));
         }
-        self.plan.unsupported(n).map(Unsupported::Uses)
+        self.unsupported_reason(node, packing)
+            .map(|w| Unsupported::Uses(self.reason(w)))
+    }
+
+    /// Gives the number of the reason the codec can't run a node's
+    /// packets, as [`Mission::why_unsupported`] says it.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command, which must be this
+    ///               mission's.
+    /// * `packing` - Whether it is to be packed, rather than unpacked or
+    ///               measured.
+    ///
+    /// # Returns
+    ///
+    /// The number, as [`Mission::reason`] takes it, or `None` if the
+    /// codec runs it.
+    fn unsupported_reason(&self, node: NodeId, packing: bool) -> Option<u32> {
+        let n = &self.nodes[node.index].node;
+        if n.get(self.plan.recs()).abstract_ {
+            if packing {
+                return self.plan.abstract_reason(n);
+            }
+            return self.plan.unsupported_from(n);
+        }
+        self.plan.unsupported(n)
+    }
+
+    /// Gives the text of the reason a [`RunError::Unsupported`] gives the
+    /// number of. It doesn't allocate.
+    ///
+    /// # Arguments
+    ///
+    /// * `reason` - The number.
+    ///
+    /// # Returns
+    ///
+    /// The text, or `?` for a number this mission didn't give.
+    pub fn reason(&self, reason: u32) -> &str {
+        self.plan.name(reason)
     }
 }
 
@@ -481,14 +904,128 @@ pub struct Scratch {
 /// # Returns
 ///
 /// One for a scalar, and the sum of its members' or elements' for an
-/// aggregate or array.
+/// aggregate or array; a member a repeated container's copy is fixed
+/// at has none.
 fn slot_count(vt: &VType) -> usize {
+    scalar_count(vt, false)
+}
+
+/// Gives the number of scalars a value of a type has.
+///
+/// # Arguments
+///
+/// * `vt`  - The type.
+/// * `all` - Whether to count the members a repeated container's copy
+///           is fixed at, which have no slots.
+///
+/// # Returns
+///
+/// One for a scalar, and the sum of its members' or elements' for an
+/// aggregate or array.
+fn scalar_count(vt: &VType, all: bool) -> usize {
+    match &vt.enc {
+        Encoding::Aggregate(e) => e
+            .members
+            .iter()
+            .filter(|m| all || m.fixed.is_none())
+            .map(|m| scalar_count(&m.vtype, all))
+            .sum(),
+        Encoding::Array(e) => array_len(e) * scalar_count(&e.elem, all),
+        _ => 1,
+    }
+}
+
+/// Text written into a caller's buffer, keeping the whole characters that
+/// fit and counting all.
+struct Cut<'b> {
+    /// The buffer.
+    buf: &'b mut [u8],
+    /// The bytes written into it.
+    len: usize,
+    /// The bytes of the whole text, those left out too.
+    whole: usize,
+}
+
+impl fmt::Write for Cut<'_> {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let room = self.buf.len() - self.len;
+        // Once something is left out, nothing after it is kept.
+        let mut n = if self.len == self.whole {
+            s.len().min(room)
+        } else {
+            0
+        };
+        while !s.is_char_boundary(n) {
+            n -= 1;
+        }
+        self.buf[self.len..self.len + n].copy_from_slice(&s.as_bytes()[..n]);
+        self.len += n;
+        self.whole += s.len();
+        Ok(())
+    }
+}
+
+/// Writes the rest of the path of a scalar of a value, as [`expand`]
+/// names it, counting the members a repeated container's copy is fixed at
+/// too, without allocating.
+///
+/// # Arguments
+///
+/// * `vt` - The value's type.
+/// * `at` - The scalar's place among the value's.
+/// * `f`  - Where the path goes.
+///
+/// # Returns
+///
+/// Ok.
+///
+/// # Errors
+///
+/// What writing to `f` gives.
+///
+/// [`expand`]: super::expand
+fn write_scalar_path(
+    vt: &VType,
+    mut at: usize,
+    f: &mut dyn fmt::Write,
+) -> fmt::Result {
     match &vt.enc {
         Encoding::Aggregate(e) => {
-            e.members.iter().map(|m| slot_count(&m.vtype)).sum()
+            for m in &e.members {
+                let n = scalar_count(&m.vtype, true);
+                if at < n {
+                    for (c, k) in &m.copy {
+                        write!(f, ".{c}[{k}]")?;
+                    }
+                    write!(f, ".{}", m.name)?;
+                    return write_scalar_path(&m.vtype, at, f);
+                }
+                at -= n;
+            }
+            Ok(())
         }
-        Encoding::Array(e) => array_len(e) * slot_count(&e.elem),
-        _ => 1,
+        Encoding::Array(e) => {
+            let each = scalar_count(&e.elem, true);
+            if each == 0 {
+                return Ok(());
+            }
+            let mut i = at / each;
+            // The last index fastest, as XTCE flattens arrays.
+            let dims = e.shape.len().max(1);
+            let size = |k: usize| match e.shape.get(k) {
+                Some(&n) => n.max(1) as usize,
+                None => array_len(e).max(1),
+            };
+            let mut stride: usize = (1..dims).map(size).product();
+            for k in 0..dims {
+                let start = e.starts.get(k).copied().unwrap_or(0);
+                write!(f, "[{}]", start + (i / stride) as i64)?;
+                i %= stride;
+                stride /= size(k + 1).max(1);
+            }
+            write_scalar_path(&e.elem, at % each, f)
+        }
+        _ => Ok(()),
     }
 }
 
@@ -512,6 +1049,82 @@ fn array_len(e: &crate::model::ArrayEnc) -> usize {
     }
 }
 
+/// Gives the criteria among some that compare a value with a constant by
+/// `==`, as an argument assignment does.
+///
+/// # Arguments
+///
+/// * `terms` - The criteria, ANDed.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// Each one's value, the path to the scalar it compares, and the
+/// constant.
+fn constants<'r>(
+    terms: &[crate::model::Term],
+    recs: &'r crate::model::Records,
+) -> Vec<(&'r Shared<Local>, &'r [crate::model::PathStep], &'r Lit)> {
+    terms
+        .iter()
+        .filter_map(|t| match t {
+            crate::model::Term::Criterion(c) => {
+                let c = c.get(recs);
+                match (&c.value, &c.other) {
+                    (Some(v), None) if c.op == "==" => {
+                        Some((&c.local, c.path.as_slice(), v))
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Gives the scalar at a place among a value's slots, as
+/// [`slot_offset`] counts them, or among all its scalars.
+///
+/// # Arguments
+///
+/// * `v`   - The value.
+/// * `vt`  - Its type.
+/// * `at`  - The place.
+/// * `all` - Whether the members a repeated container's copy is fixed
+///           at, which have no slots, count.
+///
+/// # Returns
+///
+/// The scalar, or `None` if it isn't there.
+fn nth_scalar<'v>(
+    v: &'v Val,
+    vt: &VType,
+    at: usize,
+    all: bool,
+) -> Option<&'v Val> {
+    match (&vt.enc, v) {
+        (Encoding::Aggregate(e), Val::Agg(ms)) => {
+            let mut at = at;
+            for (m, x) in e.members.iter().zip(ms) {
+                if !all && m.fixed.is_some() {
+                    continue;
+                }
+                let n = scalar_count(&m.vtype, all);
+                if at < n {
+                    return nth_scalar(x, &m.vtype, at, all);
+                }
+                at -= n;
+            }
+            None
+        }
+        (Encoding::Array(e), Val::Arr(es, _)) => {
+            let n = scalar_count(&e.elem, all).max(1);
+            nth_scalar(es.get(at / n)?, &e.elem, at % n, all)
+        }
+        _ => (at == 0).then_some(v),
+    }
+}
+
 /// Gives the place, among a value's slots, of the scalar a path reaches.
 ///
 /// # Arguments
@@ -522,30 +1135,81 @@ fn array_len(e: &crate::model::ArrayEnc) -> usize {
 /// # Returns
 ///
 /// The place, or `None` for a step into an array whose count varies in
-/// another dimension.
-fn slot_offset(vt: &VType, path: &[crate::model::PathStep]) -> Option<usize> {
+/// another dimension, or to a member a repeated container's copy is
+/// fixed at, which has no slot.
+pub(crate) fn slot_offset(
+    vt: &VType,
+    path: &[crate::model::PathStep],
+) -> Option<usize> {
+    scalar_offset(vt, path, false)
+}
+
+/// Gives the place, among a value's slots or all its scalars, of the
+/// scalar a path reaches.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `path` - The member and index steps to the scalar.
+/// * `all`  - Whether the members a repeated container's copy is fixed
+///            at, which have no slots, count.
+///
+/// # Returns
+///
+/// The place, or `None` for a step into an array whose count varies in
+/// another dimension, or, unless `all`, to a fixed member.
+pub(crate) fn scalar_offset(
+    vt: &VType,
+    path: &[crate::model::PathStep],
+    all: bool,
+) -> Option<usize> {
     let mut at = 0;
     let mut vt = vt;
     for s in path {
         match (s, &vt.enc) {
             (crate::model::PathStep::Field(ident), Encoding::Aggregate(e)) => {
                 let i = e.members.iter().position(|m| &m.ident == ident)?;
-                at += e.members[..i]
-                    .iter()
-                    .map(|m| slot_count(&m.vtype))
-                    .sum::<usize>();
+                if !all && e.members[i].fixed.is_some() {
+                    return None;
+                }
+                at += member_offset(e, i, all);
                 vt = &e.members[i].vtype;
             }
             (crate::model::PathStep::Index(ix), Encoding::Array(e))
                 if ix.stride == 0 =>
             {
-                at += ix.i as usize * slot_count(&e.elem);
+                at += ix.i as usize * scalar_count(&e.elem, all);
                 vt = &e.elem;
             }
             _ => return None,
         }
     }
     Some(at)
+}
+
+/// Gives the place of a member's first scalar among an aggregate's slots
+/// or all its scalars.
+///
+/// # Arguments
+///
+/// * `e`   - The aggregate's encoding.
+/// * `i`   - The member's place among its members.
+/// * `all` - Whether the members a repeated container's copy is fixed
+///           at, which have no slots, count.
+///
+/// # Returns
+///
+/// The place.
+pub(crate) fn member_offset(
+    e: &crate::model::AggregateEnc,
+    i: usize,
+    all: bool,
+) -> usize {
+    e.members[..i]
+        .iter()
+        .filter(|m| all || m.fixed.is_none())
+        .map(|m| scalar_count(&m.vtype, all))
+        .sum()
 }
 
 /// Describes the shape of a value's storage: its kinds, members,
@@ -623,7 +1287,9 @@ fn scatter(vt: &VType, v: Option<&Val>, slots: &mut Values, at: &mut usize) {
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Some(Val::Agg(ms))) => {
             for (m, x) in e.members.iter().zip(ms) {
-                scatter(&m.vtype, Some(x), slots, at);
+                if m.fixed.is_none() {
+                    scatter(&m.vtype, Some(x), slots, at);
+                }
             }
         }
         (Encoding::Array(e), Some(Val::Arr(xs, used))) => {
@@ -670,7 +1336,11 @@ fn gather(vt: &VType, dst: &mut Val, store: &Store, at: &mut usize) -> bool {
             };
             let mut ok = true;
             for (m, x) in e.members.iter().zip(ms.iter_mut()) {
-                ok &= gather(&m.vtype, x, store, at);
+                match &m.fixed {
+                    // What a copy is fixed at is written whatever is set.
+                    Some(f) => interp::lit_assign(x, &m.vtype, &f.value),
+                    None => ok &= gather(&m.vtype, x, store, at),
+                }
             }
             ok
         }
@@ -1186,7 +1856,10 @@ impl Mission {
                 !n.node.get(self.plan.recs()).abstract_
                     && n.node.get(self.plan.recs()).error.is_none()
             })
-            .filter_map(|n| self.plan.unsupported(&n.node).map(String::from))
+            .filter_map(|n| {
+                let w = self.plan.unsupported(&n.node)?;
+                Some(self.reason(w).to_string())
+            })
             .collect()
     }
 
@@ -1246,8 +1919,8 @@ impl Mission {
         scratch.touched.clear();
         scratch.touched_wholes.clear();
         scratch.last = None;
-        if let Some(w) = self.why_unsupported(node, false) {
-            return Err(RunError::Unsupported(w.to_string()));
+        if let Some(w) = self.unsupported_reason(node, false) {
+            return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
         let got = if n.get(self.plan.recs()).abstract_ {
@@ -1300,19 +1973,19 @@ impl Mission {
         scratch.touched.clear();
         scratch.touched_wholes.clear();
         scratch.last = None;
-        if let Some(w) = self.why_unsupported(node, false) {
-            return Err(RunError::Unsupported(w.to_string()));
+        if let Some(w) = self.unsupported_reason(node, false) {
+            return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
-        let d = if n.get(self.plan.recs()).abstract_ {
+        let got = if n.get(self.plan.recs()).abstract_ {
             match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
-                Ok(d) => d.map_err(RunError::Packet)?,
+                Ok(d) => d,
                 Err(w) => return Err(RunError::Unsupported(w)),
             }
         } else {
             interp::decode(n, bytes, &self.plan, &mut scratch.work)
-                .map_err(RunError::Packet)?
         };
+        let d = got.map_err(|e| self.codec_error(e, &scratch.work))?;
         let id = self.node_id(&d.node);
         let dn = d.node.get(self.plan.recs());
         for (_, l) in &dn.fields {
@@ -1384,11 +2057,13 @@ impl Mission {
             let mut seen = std::collections::HashSet::new();
             for (_, l) in &n.node.get(&self.model.recs).fields {
                 let l = l.get(&self.model.recs);
-                let t = interp::template(&l.vt());
-                if !seen.insert(l.key.clone()) {
-                    // A second copy of the same value in one packet, as a
-                    // container included twice gives, has storage of its
-                    // own.
+                let t = self.plan.template(&l.vt());
+                let later = self.copy_names.later.contains(&l.id);
+                if !seen.insert(l.key.clone())
+                    && !(later && self.slot_run(&l).is_some())
+                {
+                    // A second copy of the same value in one packet with no
+                    // slots of its own has storage of its own.
                     by_id.insert(l.id, templates.len());
                     templates.push(t);
                 } else if self.slot_run(&l).is_none() {
@@ -1406,6 +2081,229 @@ impl Mission {
         }
         self.whole_by_id = by_id;
         self.whole_templates = templates;
+    }
+
+    /// Finds, for each node, the value each of its slots must hold: the
+    /// constant an `==` criterion compares it with, whether an argument
+    /// assignment's or a restriction criterion's, and whether the codec
+    /// writes it or checks it. A slot a field reads takes its value
+    /// before one only a fixed value shares; the first found wins.
+    pub(crate) fn find_required(&mut self) {
+        // Each criterion alone is named, for the errors about it.
+        let model = Arc::clone(&self.model);
+        for n in &self.nodes {
+            let all = n.node.all_items(&model.recs);
+            for it in crate::model::walk(&all, true, &model.recs) {
+                match it {
+                    crate::model::Item::Require(r) => {
+                        self.plan.register_terms(&r)
+                    }
+                    crate::model::Item::Value(v) => self
+                        .plan
+                        .register_type_terms(&v.local.get(&model.recs).vt()),
+                    _ => {}
+                }
+            }
+        }
+        let recs = &self.model.recs;
+        let mut out = std::collections::HashMap::new();
+        for (ni, n) in self.nodes.iter().enumerate() {
+            let nb = n.node.get(recs);
+            let mut put = |slot: usize, lit: &Lit| {
+                out.entry((ni, slot)).or_insert_with(|| {
+                    let mut v = self.slot_templates[slot].clone();
+                    interp::lit_assign(&mut v, &self.slot_types[slot], lit);
+                    v
+                });
+            };
+            // The checks on fields, such as a conditional copy's.
+            let items = crate::model::walk(&n.node.all_items(recs), true, recs);
+            for it in &items {
+                let crate::model::Item::Require(r) = it else {
+                    continue;
+                };
+                for (l, path, lit) in constants(&r.criteria, recs) {
+                    let l = l.get(recs);
+                    if self.whole_by_id.contains_key(&l.id) {
+                        continue;
+                    }
+                    let Some((first, count)) = self.slot_run(&l) else {
+                        continue;
+                    };
+                    match slot_offset(&l.vt(), path) {
+                        Some(at) if at < count => put(first + at, lit),
+                        _ => {}
+                    }
+                }
+            }
+            // The checks on each copy of a repeated container.
+            for (_, l) in &nb.fields {
+                let l = l.get(recs);
+                let vt = l.vt();
+                let Encoding::Array(e) = &vt.enc else {
+                    continue;
+                };
+                let Encoding::Aggregate(agg) = &e.elem.enc else {
+                    continue;
+                };
+                let Some((first, count)) = self.slot_run(&l) else {
+                    continue;
+                };
+                let per = slot_count(&e.elem).max(1);
+                for r in &agg.checks {
+                    for (_, path, lit) in constants(&r.criteria, recs) {
+                        let Some(at) = slot_offset(&e.elem, path) else {
+                            continue;
+                        };
+                        for i in 0..count / per {
+                            put(first + i * per + at, lit);
+                        }
+                    }
+                }
+            }
+            // The values it fixes, which no field holds.
+            for (l, lit) in &nb.fixed.0 {
+                if let Some((first, 1)) = self.slot_run(&l.get(recs)) {
+                    put(first, lit);
+                }
+            }
+        }
+        // The values each node fixes, with the criterion that fixes each,
+        // to check against one the program sets.
+        let mut fixed_checks = Vec::with_capacity(self.nodes.len());
+        for n in &self.nodes {
+            let nb = n.node.get(recs);
+            // Each fixing criterion, with the container it is of.
+            let mut whose: Vec<(&str, &crate::model::Criterion)> = Vec::new();
+            let chain = n.node.chain(recs);
+            for (m, own) in
+                chain.iter().map(|m| (m, false)).chain([(&n.node, true)])
+            {
+                let mb = m.get(recs);
+                let terms = if own { &nb.own_criteria } else { &mb.criteria };
+                for t in terms {
+                    if let crate::model::Term::Criterion(c) = t {
+                        whose.push((mb.key.as_str(), c.get(recs)));
+                    }
+                }
+            }
+            let items = crate::model::walk(&n.node.all_items(recs), true, recs);
+            for it in &items {
+                if let crate::model::Item::Require(r) = it {
+                    for t in r.criteria.iter().filter(|_| r.fixes) {
+                        if let crate::model::Term::Criterion(c) = t {
+                            whose.push((r.container.as_str(), c.get(recs)));
+                        }
+                    }
+                }
+            }
+            // A slot a field reads is that field's, not the fixed copy's.
+            let read: Vec<(usize, usize)> = nb
+                .fields
+                .iter()
+                .filter_map(|(_, f)| self.slot_run(&f.get(recs)))
+                .collect();
+            let mut checks = Vec::new();
+            for (l, lit) in &nb.fixed.0 {
+                let Some((slot, 1)) = self.slot_run(&l.get(recs)) else {
+                    continue;
+                };
+                if read.iter().any(|&(f, k)| (f..f + k).contains(&slot)) {
+                    continue;
+                }
+                let Some((container, c)) =
+                    whose.iter().find(|(_, c)| c.local.same(l))
+                else {
+                    continue;
+                };
+                self.plan.register(container);
+                let id = self.plan.register_mismatch(container, &c.text);
+                let mut v = self.slot_templates[slot].clone();
+                interp::lit_assign(&mut v, &self.slot_types[slot], lit);
+                checks.push((slot, v, id));
+            }
+            fixed_checks.push(checks);
+        }
+        self.fixed_checks = fixed_checks;
+        // The packet lengths and checksums of each node.
+        self.computed_slots = self
+            .nodes
+            .iter()
+            .map(|n| {
+                let all = n.node.all_items(recs);
+                crate::model::walk(&all, true, recs)
+                    .iter()
+                    .filter_map(|it| match it {
+                        crate::model::Item::Value(v) => Some(v.local.get(recs)),
+                        _ => None,
+                    })
+                    .filter(|l| l.computed())
+                    .filter_map(|l| match self.slot_run(&l) {
+                        Some((slot, 1)) => Some((slot, l.id)),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .collect();
+        // The bytes of those too wide for 64 bits, which the C interface
+        // gives.
+        self.required_wide = out
+            .iter()
+            .filter_map(|(k, v)| {
+                let b = match to_datum(v) {
+                    Datum::Int(i) if i64::try_from(i).is_err() => {
+                        i.to_le_bytes().to_vec()
+                    }
+                    Datum::Big(w) => w.to_le_bytes().to_vec(),
+                    _ => return None,
+                };
+                Some((*k, b))
+            })
+            .collect();
+        self.required = out;
+    }
+
+    /// Gives the value a slot of a node must hold: the constant an
+    /// argument assignment or an `==` restriction criterion gives it,
+    /// whether the codec writes that value or checks it. Values are as
+    /// [`Store::get`] gives them.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The container or meta-command.
+    /// * `slot` - The slot.
+    ///
+    /// # Returns
+    ///
+    /// The value, or `None` if nothing fixes it, or the node or slot is
+    /// another mission's.
+    pub fn required(&self, node: NodeId, slot: SlotId) -> Option<Datum<'_>> {
+        if node.mission != self.id || slot.mission != self.id {
+            return None;
+        }
+        self.required.get(&(node.index, slot.index)).map(to_datum)
+    }
+
+    /// Gives the little-endian bytes of the value a slot of a node must
+    /// hold, when it is an integer too wide for 64 bits, as
+    /// [`Mission::required`] gives it: for interfaces, such as C's, that
+    /// give such integers as bytes.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The container or meta-command.
+    /// * `slot` - The slot.
+    ///
+    /// # Returns
+    ///
+    /// The bytes, or `None` if the value isn't so wide or there is none.
+    pub fn required_wide(&self, node: NodeId, slot: SlotId) -> Option<&[u8]> {
+        if node.mission != self.id || slot.mission != self.id {
+            return None;
+        }
+        self.required_wide
+            .get(&(node.index, slot.index))
+            .map(Vec::as_slice)
     }
 
     /// Gives where a field keeps its whole value, if it has no slots or
@@ -1625,8 +2523,8 @@ impl Mission {
         if node.mission != self.id || values.mission != self.id {
             return Err(RunError::Foreign);
         }
-        if let Some(w) = self.why_unsupported(node, true) {
-            return Err(RunError::Unsupported(w.to_string()));
+        if let Some(w) = self.unsupported_reason(node, true) {
+            return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
@@ -1646,9 +2544,6 @@ impl Mission {
             let Some((first, _)) = self.slot_run(&l) else {
                 continue;
             };
-            if self.entry_by_id.contains_key(&l.id) {
-                self.check_copies(&vt, first, values)?;
-            }
             let mut x = ws.vals.take(l.id);
             let mut at = first;
             if gather(&vt, &mut x, values, &mut at) {
@@ -1657,12 +2552,225 @@ impl Mission {
                 ws.vals.restore(l.id, x);
             }
         }
-        self.check_requires(n, &ws)?;
-        self.check_counted(n, &ws)?;
-        let bytes = interp::encode(n, &self.plan, &mut ws, out)
-            .map_err(RunError::Packet)?;
+        self.check_fixed(node.index, values)?;
+        self.check_entries(node.index, n, values, &ws)?;
+        let bytes = match interp::encode(n, &self.plan, &mut ws, out) {
+            Ok(b) => b,
+            Err(e) => return Err(self.codec_error(e, &ws)),
+        };
         self.check_worked_out(n, values, &ws)?;
+        self.check_computed(node.index, n, values, &mut ws, bytes)?;
         Ok(bytes)
+    }
+
+    /// Gives the error of a decoding or encoding that failed: a Requires
+    /// about the value a criterion read, if one failed, else the codec's.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`  - The codec's error.
+    /// * `ws` - The workspace it ran in, which holds what failed.
+    ///
+    /// # Returns
+    ///
+    /// The error.
+    fn codec_error(&self, e: CodecError, ws: &Workspace) -> RunError {
+        let (PacketError::Mismatch { .. }, Some(f)) = (&e.error, ws.fault)
+        else {
+            return RunError::Packet(e);
+        };
+        let recs = self.plan.recs();
+        // The node whose field it is.
+        let Some((node, l)) =
+            self.nodes.iter().enumerate().find_map(|(i, n)| {
+                n.node
+                    .get(recs)
+                    .fields
+                    .iter()
+                    .map(|(_, l)| l.get(recs))
+                    .find(|l| l.id == f.field)
+                    .map(|l| (i, l))
+            })
+        else {
+            return RunError::Packet(e);
+        };
+        let first = match self.whole_of(&l) {
+            Some(_) => None,
+            None => self.slot_run(&l).map(|r| r.0),
+        };
+        RunError::Requires {
+            place: self.fault_place(node, &l, &f, first),
+            got: f.got,
+            criterion: f.criterion,
+        }
+    }
+
+    /// Gives the place of the value a criterion that failed read.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`  - The place of the node whose field holds it.
+    /// * `l`     - The field.
+    /// * `f`     - What failed.
+    /// * `first` - The field's first slot, if it has slots.
+    ///
+    /// # Returns
+    ///
+    /// Its slot, if it has one, else where it is in the field.
+    fn fault_place(
+        &self,
+        node: usize,
+        l: &Local,
+        f: &interp::Fault,
+        first: Option<usize>,
+    ) -> Place {
+        let per = match &l.vt().enc {
+            Encoding::Array(a) => slot_count(&a.elem),
+            _ => 0,
+        };
+        match (first, f.slot) {
+            (Some(first), Some(at)) => Place::Slot(SlotId {
+                mission: self.id,
+                index: first + f.copy.unwrap_or(0) * per + at,
+            }),
+            _ => Place::Whole {
+                node: NodeId {
+                    mission: self.id,
+                    index: node,
+                },
+                field: f.field,
+                copy: f.copy,
+                at: f.at,
+            },
+        }
+    }
+
+    /// Checks, after packing, that each packet length or checksum the
+    /// program set for a node agrees with what packing wrote: only when
+    /// it set one, the bytes are decoded again to read them.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`  - The node's place.
+    /// * `n`     - The node.
+    /// * `store` - The current values.
+    /// * `ws`    - The workspace, which decoding fills.
+    /// * `bytes` - The packet packing wrote.
+    ///
+    /// # Errors
+    ///
+    /// Computed, naming the slot, for one that doesn't agree.
+    fn check_computed(
+        &self,
+        node: usize,
+        n: &Shared<Node>,
+        store: &Store,
+        ws: &mut Workspace,
+        bytes: &[u8],
+    ) -> Result<(), RunError> {
+        let set = &self.computed_slots[node];
+        if !set.iter().any(|&(slot, _)| store.program_set[slot]) {
+            return Ok(());
+        }
+        interp::decode(n, bytes, &self.plan, ws).map_err(RunError::Packet)?;
+        for &(slot, id) in set {
+            if !store.program_set[slot] {
+                continue;
+            }
+            let wrote = ws.vals.val(id).map(to_datum);
+            let slot = SlotId {
+                mission: self.id,
+                index: slot,
+            };
+            if wrote.is_none() || wrote != store.get_raw(slot) {
+                return Err(RunError::Computed { slot });
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks, before packing, that each value a node fixes, such as an
+    /// argument assignment's, that the program set has the value it
+    /// fixes. One unpacking filled is written over.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`  - The node's place.
+    /// * `store` - The current values.
+    ///
+    /// # Errors
+    ///
+    /// Requires, naming the slot, its value and the criterion, for one
+    /// that doesn't.
+    fn check_fixed(&self, node: usize, store: &Store) -> Result<(), RunError> {
+        for (slot, want, criterion) in &self.fixed_checks[node] {
+            if !store.program_set[*slot] {
+                continue;
+            }
+            let slot = SlotId {
+                mission: self.id,
+                index: *slot,
+            };
+            if store.get(slot) == Some(to_datum(want)) {
+                continue;
+            }
+            return Err(RunError::Requires {
+                place: Place::Slot(slot),
+                got: shown(store.values.val(slot.index as i64)),
+                criterion: *criterion,
+            });
+        }
+        Ok(())
+    }
+
+    /// Checks, before packing, each entry of a node with slots of its
+    /// own, such as the copies of a repeated container, as
+    /// [`Mission::check_copies`], [`Mission::check_requires`] and
+    /// [`Mission::check_counted`] check it, and the copies of a repeated
+    /// container kept whole, as `check_requires` checks them.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`  - The node's place.
+    /// * `n`     - The node packed.
+    /// * `store` - The current values.
+    /// * `ws`    - The workspace, holding the node's fields.
+    ///
+    /// # Errors
+    ///
+    /// The first of the checks' errors.
+    fn check_entries(
+        &self,
+        node: usize,
+        n: &Shared<Node>,
+        store: &Store,
+        ws: &Workspace,
+    ) -> Result<(), RunError> {
+        let recs = self.plan.recs();
+        let nb = n.get(recs);
+        for (_, l) in &nb.fields {
+            let l = l.get(recs);
+            let vt = l.vt();
+            let Encoding::Array(e) = &vt.enc else {
+                continue;
+            };
+            let slots = match self.entry_by_id.contains_key(&l.id) {
+                true => self.slot_run(&l),
+                false => None,
+            };
+            match slots {
+                Some((first, _)) => {
+                    self.check_copies(e, first, store)?;
+                    self.check_requires(node, &l, Some(first), ws)?;
+                    self.check_counted(&nb, &l, e, first, ws)?;
+                }
+                None if super::is_container_copies(&vt) => {
+                    self.check_requires(node, &l, None, ws)?;
+                }
+                None => {}
+            }
+        }
+        Ok(())
     }
 
     /// Checks, before packing, that each copy of a repeated container
@@ -1672,76 +2780,46 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `n`  - The node packed.
-    /// * `ws` - The workspace, holding the node's fields.
+    /// * `node`  - The node's place.
+    /// * `l`     - The entry's field, an array of its copies.
+    /// * `first` - Its first slot, or `None` for copies kept whole.
+    /// * `ws`    - The workspace, holding the node's fields.
     ///
     /// # Errors
     ///
     /// Requires, for a copy that doesn't meet a criterion.
     fn check_requires(
         &self,
-        n: &Shared<Node>,
+        node: usize,
+        l: &Local,
+        first: Option<usize>,
         ws: &Workspace,
     ) -> Result<(), RunError> {
-        let recs = self.plan.recs();
-        for (_, l) in &n.get(recs).fields {
-            let l = l.get(recs);
-            if !self.entry_by_id.contains_key(&l.id) {
-                continue;
-            }
-            let vt = l.vt();
-            let Encoding::Array(e) = &vt.enc else {
-                continue;
-            };
-            let Encoding::Aggregate(agg) = &e.elem.enc else {
-                continue;
-            };
-            let (Some(Val::Arr(es, used)), Some((first, _))) =
-                (ws.vals.val(l.id), self.slot_run(&l))
-            else {
-                continue;
-            };
-            let per = slot_count(&e.elem);
-            for (i, copy) in es.iter().take(*used).enumerate() {
-                let Some((r, t)) = interp::copy_failing(agg, copy, &ws.vals)
-                else {
-                    continue;
-                };
-                let crate::model::Term::Criterion(cr) = t else {
-                    continue;
-                };
-                let path = &cr.get(recs).path;
-                let Some(at) = slot_offset(&e.elem, path) else {
-                    continue;
-                };
-                let got = match interp::reach_value(copy, &e.elem, path) {
-                    Some(Val::Int(x)) => Some(*x),
-                    Some(Val::Enum(x)) => Some(i128::from(*x)),
-                    Some(Val::Bool(b)) => Some(i128::from(*b)),
-                    _ => None,
-                };
-                return Err(RunError::Requires {
-                    slot: SlotId {
-                        mission: self.id,
-                        index: first + i * per + at,
-                    },
-                    got,
-                    criterion: self.plan.mismatch_id(&r.container, &r.text),
-                });
-            }
+        let Some(v) = ws.vals.val(l.id) else {
+            return Ok(());
+        };
+        match interp::copy_fault(&self.plan, l.id, &l.vt(), v, &ws.vals) {
+            Some(f) => Err(RunError::Requires {
+                place: self.fault_place(node, l, &f, first),
+                got: f.got,
+                criterion: f.criterion,
+            }),
+            None => Ok(()),
         }
-        Ok(())
     }
 
-    /// Checks, before packing, that each entry with slots of its own
-    /// whose count is a value of the packet the program sets, such as
-    /// Plan's Leg.Count, has as many copies set as that value gives.
-    /// Counts the packet works out are checked after it is packed.
+    /// Checks, before packing, that an entry with slots of its own whose
+    /// count is a value of the packet the program sets, such as Plan's
+    /// Leg.Count, has as many copies set as that value gives. Counts the
+    /// packet works out are checked after it is packed.
     ///
     /// # Arguments
     ///
-    /// * `n`  - The node packed.
-    /// * `ws` - The workspace, holding the node's fields.
+    /// * `nb`    - The node packed.
+    /// * `l`     - The entry's field.
+    /// * `e`     - Its type's encoding, an array of its copies.
+    /// * `first` - Its first slot.
+    /// * `ws`    - The workspace, holding the node's fields.
     ///
     /// # Errors
     ///
@@ -1749,62 +2827,50 @@ impl Mission {
     /// for a count the copies set don't give.
     fn check_counted(
         &self,
-        n: &Shared<Node>,
+        nb: &Node,
+        l: &Local,
+        e: &crate::model::ArrayEnc,
+        first: usize,
         ws: &Workspace,
     ) -> Result<(), RunError> {
-        let nb = n.get(self.plan.recs());
-        for (_, l) in &nb.fields {
-            let l = l.get(self.plan.recs());
-            if !self.entry_by_id.contains_key(&l.id) {
-                continue;
-            }
-            let vt = l.vt();
-            let Encoding::Array(e) = &vt.enc else {
-                continue;
-            };
-            let Count::Dyn(d) = &e.count else {
-                continue;
-            };
-            let (Some(c), Some(Val::Arr(_, used)), Some((first, _))) =
-                (&d.local, ws.vals.val(l.id), self.slot_run(&l))
-            else {
-                continue;
-            };
-            let c = c.get(self.plan.recs());
-            // A count the packet works out, and one in a lookup or of a
-            // member of the same copy, isn't one the program sets here.
-            if d.lookup.is_some()
-                || d.member.is_some()
-                || nb
-                    .derived
-                    .0
-                    .iter()
-                    .any(|x| x.0.get(self.plan.recs()).id == c.id)
-            {
-                continue;
-            }
-            let Some(want) = interp::outer_count(&e.count, &ws.vals) else {
-                continue;
-            };
-            if want == *used {
-                continue;
-            }
-            let owner = self.params.iter().chain(self.args.iter());
-            let slot = owner
-                .filter(|o| o.key == c.key)
-                .find_map(|o| self.slot(o, &d.members, "entry", "").ok());
-            if let Some(slot) = slot {
-                return Err(RunError::Copies {
-                    fault: CopyFault::Count,
-                    slot,
-                    other: SlotId {
-                        mission: self.id,
-                        index: first,
-                    },
-                });
-            }
+        let recs = self.plan.recs();
+        let Count::Dyn(d) = &e.count else {
+            return Ok(());
+        };
+        let (Some(c), Some(Val::Arr(_, used))) = (&d.local, ws.vals.val(l.id))
+        else {
+            return Ok(());
+        };
+        let c = c.get(recs);
+        // A count the packet works out, and one in a lookup or of a
+        // member of the same copy, isn't one the program sets here.
+        if d.lookup.is_some()
+            || d.member.is_some()
+            || nb.derived.0.iter().any(|x| x.0.get(recs).id == c.id)
+        {
+            return Ok(());
         }
-        Ok(())
+        let Some(want) = interp::outer_count(&e.count, &ws.vals) else {
+            return Ok(());
+        };
+        if want == *used {
+            return Ok(());
+        }
+        let owner = self.params.iter().chain(self.args.iter());
+        let slot = owner
+            .filter(|o| o.key == c.key)
+            .find_map(|o| self.slot(o, &d.members, "entry", "").ok());
+        match slot {
+            Some(slot) => Err(RunError::Copies {
+                fault: CopyFault::Count,
+                slot,
+                other: SlotId {
+                    mission: self.id,
+                    index: first,
+                },
+            }),
+            None => Ok(()),
+        }
     }
 
     /// Checks the copies or elements of an entry with slots of its own
@@ -1813,7 +2879,7 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `vt`    - The entry's type, an array of its copies.
+    /// * `e`     - The entry's type's encoding, an array of its copies.
     /// * `first` - The entry's first slot.
     /// * `store` - The current values.
     ///
@@ -1823,13 +2889,10 @@ impl Mission {
     /// for a copy only some of whose slots are set.
     fn check_copies(
         &self,
-        vt: &VType,
+        e: &crate::model::ArrayEnc,
         first: usize,
         store: &Store,
     ) -> Result<(), RunError> {
-        let Encoding::Array(e) = &vt.enc else {
-            return Ok(());
-        };
         let per = slot_count(&e.elem);
         let set =
             |i: usize| store.raw_set[i] || store.values.val(i as i64).is_some();

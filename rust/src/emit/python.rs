@@ -711,6 +711,7 @@ fn describer(vt: &VType) -> String {
             let parts: Vec<String> = e
                 .members
                 .iter()
+                .filter(|m| m.fixed.is_none())
                 .map(|m| {
                     format!(
                         "{} + ({})(v.{})",
@@ -1167,21 +1168,45 @@ impl<'m> Cx<'m> {
             size: &size,
             place: r.place,
         };
-        let parts: Vec<String> = e
-            .members
-            .iter()
-            .map(|m| {
-                let mut x = self.read_expr(&m.vtype, f, inner, depth + 1);
-                if sizes.contains(&m.ident.as_str()) {
-                    x = format!("({a}{} := {x})", m.ident);
-                }
-                if m.skip != 0 {
-                    x = format!("(r.pad({}, {f}), {x})[1]", m.skip);
-                }
-                format!("{}={x}", m.ident)
-            })
-            .collect();
+        // What the members a copy is fixed at read, which are checked and
+        // no arguments: evaluated before the next member's, or after the
+        // last's.
+        let mut pending: Vec<String> = Vec::new();
+        let mut parts: Vec<String> = Vec::new();
+        for m in &e.members {
+            let mut x = self.read_expr(&m.vtype, f, inner, depth + 1);
+            if sizes.contains(&m.ident.as_str()) {
+                x = format!("({a}{} := {x})", m.ident);
+            }
+            if m.skip != 0 {
+                x = format!("(r.pad({}, {f}), {x})[1]", m.skip);
+            }
+            if let Some(fx) = &m.fixed {
+                let this = |_: &Shared<Local>| "_c".to_string();
+                let t: Vec<String> = fx
+                    .check
+                    .criteria
+                    .iter()
+                    .map(|t| self.term(t, &this))
+                    .collect();
+                pending.push(format!(
+                    "pk.checked({x}, lambda _c: {}, {}, {})",
+                    and(&t),
+                    pstr(&fx.check.container),
+                    pstr(&fx.check.text)
+                ));
+                continue;
+            }
+            if !pending.is_empty() {
+                x = format!("({}, {x})[-1]", pending.join(", "));
+                pending.clear();
+            }
+            parts.push(format!("{}={x}", m.ident));
+        }
         let mut agg = format!("{}({})", ident(vt), parts.join(", "));
+        if !pending.is_empty() {
+            agg = format!("({agg}, {})[0]", pending.join(", "));
+        }
         if e.pad != 0 {
             agg = format!("({agg}, r.pad({}, {f}))[0]", e.pad);
         }
@@ -1446,10 +1471,11 @@ impl<'m> Cx<'m> {
             }
             Term::Criterion(c) => {
                 let c = c.get(recs);
-                if self.local(&c.local).optional {
+                let x = place(&c.local);
+                // A value a copy is fixed at is its literal, never absent.
+                if self.local(&c.local).optional && !is_literal(&x) {
                     // An absent value compares as std::optional's does:
                     // less than any.
-                    let x = place(&c.local);
                     return format!(
                         "({} if {x} is None else {})",
                         empty(&c.op),
@@ -2128,7 +2154,8 @@ impl<'m> PythonEmitter<'m> {
             1,
         );
         self.blank();
-        for m in &e.members {
+        // A member a copy is fixed at is no field of it.
+        for m in e.members.iter().filter(|m| m.fixed.is_none()) {
             self.line(
                 &format!(
                     "{}: {} = {}",
@@ -2481,7 +2508,8 @@ impl<'m> PythonEmitter<'m> {
                     }
                     let x = place(&v.local);
                     let f = pstr(&lc.name);
-                    if lc.optional {
+                    // A value a copy is fixed at is written as its literal.
+                    if lc.optional && !n.fixed.contains_key(&v.local) {
                         self.line(&format!("if {x} is None:"), depth);
                         self.line(
                             &format!("raise pk.PacketError(\"Missing\", {f})"),
@@ -2572,13 +2600,12 @@ impl<'m> PythonEmitter<'m> {
                     if m.skip != 0 {
                         self.line(&format!("w.zeros({})", m.skip), depth);
                     }
-                    self.write_value(
-                        &m.vtype,
-                        &format!("{x}.{}", m.ident),
-                        f,
-                        inner,
-                        depth,
-                    );
+                    // What a copy is fixed at is written, not a field.
+                    let v = match &m.fixed {
+                        Some(fx) => literal(&m.vtype, &fx.value),
+                        None => format!("{x}.{}", m.ident),
+                    };
+                    self.write_value(&m.vtype, &v, f, inner, depth);
                 }
                 if e.pad != 0 {
                     self.line(&format!("w.zeros({})", e.pad), depth);
@@ -2880,20 +2907,14 @@ impl<'m> PythonEmitter<'m> {
         self.line("@dataclass(slots=True)", 0);
         self.line(&format!("class {}(pk.Packet):", n.ident), 0);
         self.line(&format!("\"\"\"{what} ``{}``.", n.key), 1);
-        if !n.fixed.0.is_empty() {
+        let fixed = n
+            .fixed
+            .0
+            .iter()
+            .map(|(lc, v)| (cx.local(lc).name.clone(), lit_repr(v)));
+        if let Some(text) = super::common::fixed_by_inheritance(fixed, "``") {
             self.blank();
-            let fixed: Vec<String> = n
-                .fixed
-                .0
-                .iter()
-                .map(|(lc, v)| {
-                    format!("``{}`` = {}", cx.local(lc).name, lit_repr(v))
-                })
-                .collect();
-            self.line(
-                &format!("Fixed by its inheritance: {}.", fixed.join(", ")),
-                1,
-            );
+            self.line(&text, 1);
         }
         let length = ns.length_field(recs);
         if let Some(l) = &length {
@@ -3845,4 +3866,26 @@ pub fn emit(mission: &Mission, source: &str) -> Result<String, Error> {
         out: Vec::new(),
     }
     .emit())
+}
+
+/// Says whether a Python expression the generator wrote is a literal --
+/// a number, string, bytes, boolean or enumeration value, as
+/// [`literal`] writes them -- as a value a copy is fixed at is written,
+/// rather than a name or attribute, which may be `None`.
+///
+/// # Arguments
+///
+/// * `x` - The expression.
+///
+/// # Returns
+///
+/// Whether it is.
+fn is_literal(x: &str) -> bool {
+    x.starts_with(|c: char| c.is_ascii_digit() || "-\"'".contains(c))
+        || x.starts_with("b\"")
+        || x.starts_with("b'")
+        || x.starts_with("pk.enum_value(")
+        || x.starts_with("float(")
+        || x == "True"
+        || x == "False"
 }
