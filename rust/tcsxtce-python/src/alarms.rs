@@ -322,12 +322,12 @@ fn level_of(level: &Bound<'_, PyAny>) -> PyResult<Option<pk::AlarmLevel>> {
 ///
 /// # Arguments
 ///
-/// * `alarms` - Each alarm's (field, level), the level None when the
-///              field is absent.
+/// * `alarms` - Each alarm's (name, level), the level None when the
+///              value is absent.
 ///
 /// # Returns
 ///
-/// `field=level` for each, separated by `, `.
+/// `name=level` for each, separated by `, `.
 ///
 /// # Errors
 ///
@@ -344,6 +344,51 @@ fn describe_alarms(alarms: &Bound<'_, PyAny>) -> PyResult<String> {
     let _ =
         pk::write_alarms(items.iter().map(|(n, l)| (n.as_str(), *l)), &mut out);
     Ok(out)
+}
+
+/// Writes an alarm's name: its pattern with each `[]` holding the next of
+/// its indices.
+///
+/// # Arguments
+///
+/// * `pattern` - The value's name, `[]` where each index goes.
+/// * `index`   - The indices.
+///
+/// # Returns
+///
+/// The name, such as `grid[2][5]`.
+#[pyfunction]
+fn alarm_name(pattern: &str, index: Vec<u32>) -> String {
+    let mut out = String::new();
+    // Writing to a String can't fail.
+    let _ = pk::write_alarm_name(&mut out, pattern, &index);
+    out
+}
+
+/// Gives the indices of an element of an array, as XTCE numbers them:
+/// each dimension's from its StartingIndex, the last dimension's
+/// changing fastest.
+///
+/// # Arguments
+///
+/// * `i`      - The element's place among the array's elements.
+/// * `len`    - How many elements the array holds.
+/// * `sizes`  - Each dimension's size, 0 for the one whose size varies.
+/// * `starts` - Each dimension's StartingIndex.
+///
+/// # Returns
+///
+/// The indices, one for each dimension.
+#[pyfunction]
+fn alarm_index(
+    i: usize,
+    len: usize,
+    sizes: Vec<u32>,
+    starts: Vec<u32>,
+) -> Vec<u32> {
+    let mut out = vec![0; sizes.len()];
+    pk::alarm_index(i, len, &sizes, &starts, &mut out);
+    out
 }
 
 /// Writes fields' validity as every runtime describes it.
@@ -468,6 +513,8 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(dfa_match, m)?)?;
     m.add_function(wrap_pyfunction!(pattern_alarm, m)?)?;
     m.add_function(wrap_pyfunction!(describe_alarms, m)?)?;
+    m.add_function(wrap_pyfunction!(alarm_name, m)?)?;
+    m.add_function(wrap_pyfunction!(alarm_index, m)?)?;
     m.add_function(wrap_pyfunction!(describe_outputs, m)?)?;
     m.add_function(wrap_pyfunction!(describe_validity, m)?)?;
     m.add_function(wrap_pyfunction!(find_label, m)?)?;

@@ -3717,13 +3717,67 @@ enum {
         XTCE_PK_SEVERE
 };
 
-/* The alarm of one field: its level, or XTCE_PK_ABSENT. */
+/* The most indices an alarm has, one for each dimension of the arrays its
+ * value is in. */
+#define XTCE_PK_MAX_RANK 8
+
+/* The alarm of a value with one: a field, or a member or element inside
+ * one, named by `pattern` with each `[]` holding the next of its indices
+ * (xtce_pk_alarm_text writes the name); its level, or XTCE_PK_ABSENT when
+ * the value is absent or its parameter's ValidityCondition doesn't hold. */
 typedef struct xtce_pk_alarm {
-        /* The field's name, a string constant. */
-        const char* field;
+        /* The value's name, `[]` where each index goes, such as "grid[][]"
+         * or "recs[].temp": a string constant. */
+        const char* pattern;
+        /* Its indices, as XTCE numbers them (each dimension from its
+         * StartingIndex), the first `rank` of them used. */
+        unsigned index[XTCE_PK_MAX_RANK];
+        /* How many indices it has. */
+        uint8_t rank;
         /* Its level. */
         int level;
 } xtce_pk_alarm;
+
+/** Writes an alarm's name, its pattern with each `[]` holding the next of
+ * its indices, such as "grid[2][5]", like snprintf; called as (a, buf,
+ * cap), where `buf` may be NULL when `cap` is 0.
+ *
+ * @param a    The alarm.
+ * @param buf  Where the name goes, NUL-terminated.
+ * @return     The name's whole length, which is `cap` or more if it was
+ *             cut short. */
+size_t xtce_pk_alarm_text(const xtce_pk_alarm* a, xtce_bytes_mut buf);
+#define xtce_pk_alarm_text(a, buf, cap) \
+        xtce_pk_alarm_text((a), XTCE_MUTN_(buf, cap))
+
+/* Unsigned ints the library writes: `len` of them at `ptr`, which is never
+ * NULL. */
+typedef struct xtce_uints_mut {
+        /* The first. */
+        unsigned* ptr;
+        /* How many there are. */
+        size_t len;
+} xtce_uints_mut;
+
+/** Gives the indices of an element of an array, as XTCE numbers them:
+ * each dimension's from its StartingIndex, the last dimension's changing
+ * fastest; called as (i, len, sizes, starts, out, dims), where `sizes`,
+ * `starts` and `out` have `dims` ints.
+ *
+ * @param i       The element's place among the array's elements.
+ * @param len     How many elements the array holds.
+ * @param sizes   Each dimension's size, 0 for the one whose size varies,
+ *                which `len` gives.
+ * @param starts  Each dimension's StartingIndex.
+ * @param out     Gets the indices. */
+void xtce_pk_alarm_index(size_t i, size_t len, xtce_uints_ref sizes,
+                         xtce_uints_ref starts, xtce_uints_mut out);
+#define xtce_pk_alarm_index(i, len, sizes, starts, out, dims)            \
+        xtce_pk_alarm_index(                                              \
+                (i), (len),                                               \
+                XTCE_LIT_(xtce_uints_ref, (sizes), (size_t)(dims)),       \
+                XTCE_LIT_(xtce_uints_ref, (starts), (size_t)(dims)),      \
+                XTCE_LIT_(xtce_uints_mut, (out), (size_t)(dims)))
 
 /** Names a concern level as XTCE does.
  *
@@ -4023,7 +4077,7 @@ typedef struct xtce_pk_alarms_ref {
         size_t len;
 } xtce_pk_alarms_ref;
 
-/** Writes `field=level` for each alarm, `none` for a field that is absent,
+/** Writes `name=level` for each alarm, `none` for a value that is absent,
  * separated by ", ", as every runtime writes them, like snprintf; called
  * as (a, n, buf, cap), where `buf` may be NULL when `cap` is 0.
  *

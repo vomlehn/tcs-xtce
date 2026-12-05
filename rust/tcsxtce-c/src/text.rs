@@ -173,9 +173,30 @@ fn name_bytes(n: Name) -> &'static [u8] {
     n.map_or(&[], |n| n.to_bytes())
 }
 
-/// Writes `field=level` for each alarm, `none` for a field that is
-/// absent, separated by ", ", as every runtime writes them, like
-/// snprintf.
+/// Writes an alarm's name, its pattern with each `[]` holding the next of
+/// its indices, like snprintf.
+///
+/// # Arguments
+///
+/// * `a`   - The alarm.
+/// * `buf` - Where the name goes, NUL-terminated.
+///
+/// # Returns
+///
+/// The name's whole length, which is the size of `buf` or more if it was
+/// cut short.
+#[ffi_export]
+pub fn xtce_pk_alarm_text(
+    a: &xtce_pk_alarm,
+    buf: c_slice::Mut<'_, u8>,
+) -> usize {
+    let mut t = Text::new(buf.as_slice());
+    text::alarm_name(&mut t, name_bytes(a.pattern), a.indices());
+    t.len
+}
+
+/// Writes `name=level` for each alarm, `none` for a value that is absent,
+/// separated by ", ", as every runtime writes them, like snprintf.
 ///
 /// # Arguments
 ///
@@ -192,7 +213,10 @@ pub fn xtce_pk_describe_alarms(
     buf: c_slice::Mut<'_, u8>,
 ) -> usize {
     let mut t = Text::new(buf.as_slice());
-    let alarms = a.as_slice().iter().map(|x| (name_bytes(x.field), x.level));
+    let alarms = a
+        .as_slice()
+        .iter()
+        .map(|x| (name_bytes(x.pattern), x.indices(), x.level));
     text::describe_alarms(&mut t, alarms);
     t.len
 }
