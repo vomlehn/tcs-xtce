@@ -1063,6 +1063,28 @@ static void run_values(xtce_dyn_mission *m)
                     "decode")
               && got[0].kind == XTCE_DYN_KIND_ENUM && got[0].i == v, path);
         xtce_dyn_value_space_free(s);
+
+        /* A type whose count another value gives can't be decoded alone. */
+        {
+                xtce_dyn_type batch;
+                char msg[256];
+
+                ok(xtce_dyn_parameter_type(m, top, "/Demo/BatchValuesType",
+                                           &batch, NULL, 0, NULL),
+                   m, "BatchValuesType");
+                s = NULL;
+                ok(xtce_dyn_value_space_new(m, batch, &s), m, "storage");
+                r = xtce_dyn_decode(m, batch, s, out, 2, got, 6, &used);
+                xtce_dyn_describe(&r, m, msg, sizeof msg);
+                check(r.status == XTCE_DYN_STATUS_UNSUPPORTED
+                      && r.error == XTCE_DYN_ERROR_UNSUPPORTED
+                      && r.at == SIZE_MAX
+                      && strstr(msg, "/Demo/BatchValuesType: a size or "
+                                     "count of it is another value's")
+                                 != NULL,
+                      msg);
+                xtce_dyn_value_space_free(s);
+        }
 }
 
 /** Checks each algorithm the mission needs has its function.
@@ -1120,6 +1142,23 @@ int main(int argc, char **argv)
         docs[0] = XTCE_REF(doc, len);
         if (!ok(xtce_dyn_mission_read(docs, 1, &m, NULL), NULL, "read"))
                 return 1;
+        {
+                /* Setup's designations: dynamic allocations, and a flag
+                 * that isn't known. */
+                xtce_dyn_mission *dm = NULL;
+
+                check(ok(xtce_dyn_mission_read_opts(
+                                 docs, 1, NULL, XTCE_DYN_DYNAMIC_ALLOCATIONS,
+                                 &dm, NULL),
+                         NULL, "read with dynamic allocations")
+                      && dm != NULL, "a dynamic mission");
+                xtce_dyn_mission_free(dm);
+                dm = NULL;
+                r = xtce_dyn_mission_read_opts(docs, 1, NULL, 2u, &dm, NULL);
+                check(r.status == XTCE_DYN_STATUS_ARGUMENT
+                      && r.error == XTCE_DYN_ERROR_FLAGS && dm == NULL,
+                      "an unknown flag");
+        }
         {
                 /* --resolve-open values, known and not. */
                 xtce_dyn_mission *rm = NULL;

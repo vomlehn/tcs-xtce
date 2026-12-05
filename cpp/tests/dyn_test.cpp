@@ -522,6 +522,9 @@ int main(int argc, char** argv) {
                 auto bad = tcsxtce::Mission::make(junk);
                 check(!bad && bad.error().error() == XTCE_DYN_ERROR_READ,
                       "a document that isn't XTCE");
+                auto dynamic = tcsxtce::Mission::make(
+                        docs, nullptr, tcsxtce::DynamicAllocations::On);
+                check(dynamic.has_value(), "a dynamic mission");
                 auto m = tcsxtce::Mission::make(docs);
                 if (!expect(m, "read")) return 1;
                 // Moved, the mission is the new owner's; freed once.

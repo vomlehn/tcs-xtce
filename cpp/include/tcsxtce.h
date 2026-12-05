@@ -12701,8 +12701,8 @@ typedef struct xtce_dyn_result {
         int32_t packet;
         /* The number the error carries, 0 if it carries none: the bytes a
          * value needs (SET_SHORT), the scalars a type has (SET_COUNT), the
-         * document, from 0 (READ), 1 if the node was being packed
-         * (UNSUPPORTED), the place of a name in the codec's list
+         * document, from 0 (READ), the reason, as the mission numbers
+         * names (UNSUPPORTED), the place of a name in the codec's list
          * (SET_KIND, NOT_FOUND, UNUSABLE), which xtce_dyn_describe names,
          * the other slot named, as its xtce_dyn_slot's `index`
          * (COPIES), or the criterion, as the mission numbers names
@@ -12712,7 +12712,8 @@ typedef struct xtce_dyn_result {
         uint64_t mission;
         /* The field or container the error is about, as the mission
          * numbers them (PACKET), the node, as its xtce_dyn_node's
-         * `index` (UNSUPPORTED), or the slot, as its xtce_dyn_slot's
+         * `index` (UNSUPPORTED; SIZE_MAX for a value of a type), or the
+         * slot, as its xtce_dyn_slot's
          * `index` (COPIES, COMPUTED, REQUIRES); SIZE_MAX for none. */
         size_t at;
         /* For XTCE_DYN_ERROR_REQUIRES, what the value is: an
@@ -12808,7 +12809,9 @@ typedef struct xtce_dyn_result {
 #define XTCE_DYN_ERROR_SET_ENCODE 26
 /* A packet didn't decode or encode, for `packet`, at field `at`. */
 #define XTCE_DYN_ERROR_PACKET 27
-/* Node `at` uses what the codec doesn't run yet. */
+/* Node `at` uses what the codec doesn't run yet, or a value would
+ * allocate in a mission read without dynamic allocations; `n` numbers the
+ * reason, which xtce_dyn_describe gives. */
 #define XTCE_DYN_ERROR_UNSUPPORTED 28
 /* A handle, scratch or store of another mission was given to packing or
  * unpacking. */
@@ -12825,6 +12828,15 @@ typedef struct xtce_dyn_result {
  * one `node`, `field`, `copy` and `member` give; `got_kind` and `got_i`
  * or `got_f` give its value. */
 #define XTCE_DYN_ERROR_REQUIRES 32
+/* A flag given to xtce_dyn_mission_read_opts isn't one it knows. */
+#define XTCE_DYN_ERROR_FLAGS 33
+
+/* A flag of xtce_dyn_mission_read_opts: values whose size has no largest
+ * value may allocate while the mission runs.  Strings and binary values
+ * with no largest size of their own start empty and grow; a value of a
+ * type holding an array with no largest count may be decoded alone.
+ * Without it, nothing allocates once the mission is read. */
+#define XTCE_DYN_DYNAMIC_ALLOCATIONS 1u
 
 /* The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
  * set, but slot `n`, of an earlier copy with nothing set, isn't. */
@@ -12920,6 +12932,30 @@ xtce_dyn_result xtce_dyn_mission_read_resolved(xtce_bytes_refs docs,
         xtce_dyn_mission_read_resolved(                                   \
                 XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
                 (resolve), (out), (why))
+
+/** Reads and resolves a mission from documents in memory, with the
+ * designations its setup makes; called as (docs, n, resolve, flags, out,
+ * why).
+ *
+ * @param docs     The documents, in the order they build on one another.
+ * @param resolve  A --resolve-open value: a comma-separated list of
+ *                 `issue:resolution`, or NULL for the defaults.
+ * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
+ * @param out      Where the mission goes, to free with
+ *                 xtce_dyn_mission_free; NULL on failure.
+ * @param why      Where the reader's whole message goes on failure, which
+ *                 the result's codes can't hold, or NULL.
+ * @return         Success, XTCE_DYN_STATUS_ARGUMENT for a resolution or
+ *                 flag that isn't known, or XTCE_DYN_STATUS_READ. */
+xtce_dyn_result xtce_dyn_mission_read_opts(xtce_bytes_refs docs,
+                                           const char* resolve,
+                                           uint32_t flags,
+                                           xtce_dyn_mission** out,
+                                           xtce_parse_error* why);
+#define xtce_dyn_mission_read_opts(docs, n, resolve, flags, out, why)     \
+        xtce_dyn_mission_read_opts(                                       \
+                XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
+                (resolve), (flags), (out), (why))
 
 /** Frees a mission; its streams keep what they need until they are
  * freed.
@@ -14606,6 +14642,15 @@ inline Result<std::string> digest_files(
 
 /* --- the run-time codec ------------------------------------------------ */
 
+/* Whether values whose size has no largest value may allocate while a
+ * mission runs: the XTCE_DYN_DYNAMIC_ALLOCATIONS flag. */
+enum class DynamicAllocations : bool {
+        /* No: nothing allocates once the mission is read. */
+        Off = false,
+        /* Yes: such values grow as they need. */
+        On = true,
+};
+
 /* A mission: its XTCE documents read and resolved, which its streams
  * keep alive while they exist. */
 class Mission : public Owned<xtce_dyn_mission, xtce_dyn_mission_free> {
@@ -14616,19 +14661,22 @@ public:
          *                 another.
          * @param resolve  A --resolve-open value, or nullptr for the
          *                 defaults.
+         * @param dynamic  Whether values whose size has no largest value
+         *                 may allocate while it runs.
          * @return         The mission, or why it couldn't be read. */
-        static Result<Mission> make(std::span<const std::string_view> docs,
-                                    const char* resolve = nullptr) {
+        static Result<Mission>
+        make(std::span<const std::string_view> docs,
+             const char* resolve = nullptr,
+             DynamicAllocations dynamic = DynamicAllocations::Off) {
                 Docs d(docs);
                 xtce_dyn_mission* m = nullptr;
                 xtce_parse_error why{};
-                xtce_dyn_result r =
-                        resolve == nullptr
-                                ? xtce_dyn_mission_read(d.data(), d.size(),
-                                                        &m, &why)
-                                : xtce_dyn_mission_read_resolved(
-                                          d.data(), d.size(), resolve, &m,
-                                          &why);
+                std::uint32_t flags =
+                        dynamic == DynamicAllocations::On
+                                ? XTCE_DYN_DYNAMIC_ALLOCATIONS
+                                : 0;
+                xtce_dyn_result r = xtce_dyn_mission_read_opts(
+                        d.data(), d.size(), resolve, flags, &m, &why);
                 if (r.status != XTCE_DYN_STATUS_OK)
                         return std::unexpected(Error(why, r));
                 return Mission(m);

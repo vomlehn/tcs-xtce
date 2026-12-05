@@ -1043,6 +1043,17 @@ fn abstract_nodes_are_refused_for_packing() {
     let mut out = Buffer::with_capacity(64);
     let e = m.pack(abstract_, &m.store(), &mut out).unwrap_err();
     assert!(matches!(e, RunError::Unsupported(_)), "{e:?}");
+    let want = "not supported yet: /Demo/CCSDSPacket: an abstract \
+                container or meta-command";
+    assert_eq!(m.describe(&e), want);
+    // Into a buffer, whole or cut short.
+    let mut buf = [0u8; 128];
+    assert_eq!(m.describe_into(&e, None, &mut buf), (want, want.len()));
+    let mut buf = [0u8; 10];
+    assert_eq!(
+        m.describe_into(&e, None, &mut buf),
+        ("not suppor", want.len())
+    );
 }
 
 /// The vector of a packet with a transform: XorBlock, its data masked.

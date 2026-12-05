@@ -108,7 +108,9 @@ fn run_error_in(
         return k;
     }
     match e {
-        xd::RunError::Unsupported(w) => UnsupportedError::new_err(w),
+        xd::RunError::Unsupported(w) => {
+            UnsupportedError::new_err(m.reason(w).to_string())
+        }
         xd::RunError::Foreign => {
             PyValueError::new_err("a handle of another mission")
         }
@@ -683,11 +685,16 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `docs`         - Each document's text, as `bytes` or `str`, in the
-    ///                    order they build on one another.
-    /// * `resolve_open` - `--resolve-open` values, each a comma-separated
-    ///                    list of `issue:resolution`, or `None` for the
-    ///                    defaults.
+    /// * `docs`                - Each document's text, as `bytes` or
+    ///                           `str`, in the order they build on one
+    ///                           another.
+    /// * `resolve_open`        - `--resolve-open` values, each a
+    ///                           comma-separated list of
+    ///                           `issue:resolution`, or `None` for the
+    ///                           defaults.
+    /// * `dynamic_allocations` - Whether values whose size has no largest
+    ///                           value may make the core codec allocate
+    ///                           while it runs; keyword-only.
     ///
     /// # Returns
     ///
@@ -697,10 +704,12 @@ impl Mission {
     ///
     /// `ValueError`, if a document can't be read or resolved.
     #[new]
-    #[pyo3(signature = (docs, resolve_open = None))]
+    #[pyo3(signature = (docs, resolve_open = None, *,
+                        dynamic_allocations = false))]
     fn new(
         docs: Vec<Bound<'_, PyAny>>,
         resolve_open: Option<Vec<String>>,
+        dynamic_allocations: bool,
     ) -> PyResult<Self> {
         let resolve = xd::Resolutions::parse(
             resolve_open.iter().flatten().map(String::as_str),
@@ -714,8 +723,12 @@ impl Mission {
                 texts.push(d.extract::<Vec<u8>>()?);
             }
         }
+        let opts = xd::Options {
+            resolve,
+            dynamic_allocations,
+        };
         let m =
-            xd::Mission::read_from_with(texts.iter().map(|t| &t[..]), &resolve)
+            xd::Mission::read_from_opts(texts.iter().map(|t| &t[..]), &opts)
                 .map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(Mission { m: Arc::new(m) })
     }

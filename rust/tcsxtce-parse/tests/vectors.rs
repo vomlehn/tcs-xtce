@@ -193,7 +193,7 @@ fn vectors_decode_and_encode_as_the_generated_codecs_do() {
             "tm" => interp::classify(&tm, &data, plan, &mut ws),
             "tc" => interp::classify(&tc, &data, plan, &mut ws),
             _ => match plan.unsupported(&hk) {
-                Some(w) => Err(w.to_string()),
+                Some(w) => Err(w),
                 None => Ok(interp::decode(&hk, &data, plan, &mut ws)),
             },
         };
@@ -202,7 +202,7 @@ fn vectors_decode_and_encode_as_the_generated_codecs_do() {
             Err(w) => {
                 skipped += 1;
                 if std::env::var_os("VECTORS_WHY").is_some() {
-                    eprintln!("skipped: {w}");
+                    eprintln!("skipped: {}", plan.name(w));
                 }
                 continue;
             }

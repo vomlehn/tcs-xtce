@@ -8,7 +8,8 @@ import threading
 import unittest
 from pathlib import Path
 
-from tcsxtce_parse.dynxtce import (Mission, PacketError, SetError, ValueSpace)
+from tcsxtce_parse.dynxtce import (Mission, PacketError, SetError,
+                                   UnsupportedError, ValueSpace)
 
 MISSION = Path(__file__).resolve().parents[2] / "tests" / "mission"
 
@@ -139,6 +140,19 @@ def number(text: str) -> float:
 
 class DynamicTest(unittest.TestCase):
     """The run-time codec, through Python."""
+
+    def test_dynamic_allocations_is_keyword_only(self):
+        doc = (MISSION / "demo.xtce").read_bytes()
+        m = Mission([doc], dynamic_allocations=True)
+        self.assertIsNotNone(m.top)
+        with self.assertRaises(TypeError):
+            Mission([doc], None, True)
+
+    def test_a_type_sized_by_another_is_refused_alone(self):
+        m = Mission([(MISSION / "demo.xtce").read_bytes()])
+        t = m.parameter_type(m.top, "/Demo/BatchValuesType")
+        with self.assertRaisesRegex(UnsupportedError, "another value's"):
+            m.decode(t, bytes([1, 2]))
 
     def setUp(self):
         self.m = Mission([(MISSION / "demo.xtce").read_bytes()])

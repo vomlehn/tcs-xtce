@@ -392,7 +392,12 @@ one is set or unpacked: <tt class="docutils literal">get</tt> gives none, and <t
 value.</li>
 <li>Packing, unpacking, <tt class="docutils literal"><span class="pre">Store::set</span></tt> and <tt class="docutils literal"><span class="pre">Store::commit</span></tt> allocate
 nothing once the store and scratch are made, integers of more than 64
-bits included, except for the message of a packet that fails.</li>
+bits included, unless the mission was read with dynamic allocations
+(see <a class="reference internal" href="#dynamic-allocations">Dynamic allocations</a>). A packet that fails allocates nothing
+either: a <tt class="docutils literal">RunError</tt> carries numbers, never text, and
+<tt class="docutils literal"><span class="pre">Mission::describe_into</span></tt> writes its message into a buffer the caller
+gives. <tt class="docutils literal">Display</tt> and <tt class="docutils literal"><span class="pre">Mission::describe</span></tt>, which make a <tt class="docutils literal">String</tt>,
+may allocate.</li>
 <li>The functions an application supplies for custom algorithms,
 custom checksums and transforms are set with
 <tt class="docutils literal"><span class="pre">Mission::set_algorithm</span></tt>, by the algorithm's name, as an
@@ -565,23 +570,24 @@ mission again and again and checks that nothing is kept.</p>
 <li><a class="reference internal" href="#interpreting" id="toc-entry-6">Interpreting</a></li>
 <li><a class="reference internal" href="#values" id="toc-entry-7">Values</a><ul>
 <li><a class="reference internal" href="#storage" id="toc-entry-8">Storage</a></li>
+<li><a class="reference internal" href="#dynamic-allocations" id="toc-entry-9">Dynamic allocations</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#the-interface" id="toc-entry-9">The interface</a><ul>
-<li><a class="reference internal" href="#freeing-what-was-read" id="toc-entry-10">Freeing what was read</a></li>
-<li><a class="reference internal" href="#threads" id="toc-entry-11">Threads</a></li>
+<li><a class="reference internal" href="#the-interface" id="toc-entry-10">The interface</a><ul>
+<li><a class="reference internal" href="#freeing-what-was-read" id="toc-entry-11">Freeing what was read</a></li>
+<li><a class="reference internal" href="#threads" id="toc-entry-12">Threads</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#phases" id="toc-entry-12">Phases</a></li>
-<li><a class="reference internal" href="#testing" id="toc-entry-13">Testing</a></li>
-<li><a class="reference internal" href="#the-interpretation-question" id="toc-entry-14">The interpretation question</a><ul>
-<li><a class="reference internal" href="#interfaces-to-other-languages" id="toc-entry-15">Interfaces to other languages</a></li>
+<li><a class="reference internal" href="#phases" id="toc-entry-13">Phases</a></li>
+<li><a class="reference internal" href="#testing" id="toc-entry-14">Testing</a></li>
+<li><a class="reference internal" href="#the-interpretation-question" id="toc-entry-15">The interpretation question</a><ul>
+<li><a class="reference internal" href="#interfaces-to-other-languages" id="toc-entry-16">Interfaces to other languages</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#versions" id="toc-entry-16">Versions</a></li>
-<li><a class="reference internal" href="#embedded-documentation" id="toc-entry-17">Embedded Documentation</a></li>
-<li><a class="reference internal" href="#settled-in-review" id="toc-entry-18">Settled in review</a></li>
-<li><a class="reference internal" href="#questions-for-review" id="toc-entry-19">Questions for review</a></li>
+<li><a class="reference internal" href="#versions" id="toc-entry-17">Versions</a></li>
+<li><a class="reference internal" href="#embedded-documentation" id="toc-entry-18">Embedded Documentation</a></li>
+<li><a class="reference internal" href="#settled-in-review" id="toc-entry-19">Settled in review</a></li>
+<li><a class="reference internal" href="#questions-for-review" id="toc-entry-20">Questions for review</a></li>
 </ul>
 </div>
 <div class="section" id="what-it-is-for">
@@ -774,11 +780,79 @@ encoding's maximum allows, with the parser's rules for those
 maximums (<tt class="docutils literal">wire_cap</tt>, <tt class="docutils literal">str_cap</tt>, <tt class="docutils literal">binary_cap</tt>);</li>
 <li>arrays with a dynamic size get room for their largest size.</li>
 </ul>
-<p><tt class="docutils literal"><span class="pre">Mission::store</span></tt> allocates it, once. A string, binary value or array
-with no maximum size can't be given room in advance; for those, the
-mission reports which parameters they are, and <tt class="docutils literal"><span class="pre">Mission::store</span></tt> gives
-them room that grows, so a program that must not allocate can refuse
-the mission before it starts.</p>
+<p><tt class="docutils literal"><span class="pre">Mission::store</span></tt> allocates it, once. Every array in a packet has a
+largest count: binding its count to the value that gives it bounds it
+by that value's range, and at most by what the maximum field size holds.
+A string or binary value whose document gives it no maximum size is
+bounded by the maximum field size, 65,536 bytes unless a
+<tt class="docutils literal"><span class="pre">tcs-xtce.max-field-bytes</span></tt> setting in the document says otherwise;
+<tt class="docutils literal"><span class="pre">Mission::unbounded</span></tt> lists those
+slots, so that a program that must stay small can refuse the mission
+before it starts. Without dynamic allocations each gets all that room
+when the store or scratch is made; with them, its storage starts empty
+and grows as it needs (see <a class="reference internal" href="#dynamic-allocations">Dynamic allocations</a>).</p>
+</div>
+<div class="section" id="dynamic-allocations">
+<h2><a class="toc-backref" href="#toc-entry-9">Dynamic allocations</a></h2>
+<p>Nothing allocates once a mission's stores, scratches, monitors, streams
+and value spaces are made, unless the mission is read with dynamic
+allocations, a designation made when it is set up and off by default:</p>
+<ul class="simple">
+<li>Rust: <tt class="docutils literal"><span class="pre">Mission::read_from_opts(readers,</span> &amp;Options { resolve,
+dynamic_allocations: true })</tt>, or <tt class="docutils literal"><span class="pre">Mission::from_documents_opts</span></tt>;
+<tt class="docutils literal">Options</tt> has a <tt class="docutils literal">Default</tt>.</li>
+<li>C: <tt class="docutils literal">xtce_dyn_mission_read_opts(docs, n, resolve, flags, out, why)</tt>
+with the <tt class="docutils literal">XTCE_DYN_DYNAMIC_ALLOCATIONS</tt> flag; a flag it doesn't know
+gives <tt class="docutils literal">XTCE_DYN_ERROR_FLAGS</tt>.</li>
+<li>C++: <tt class="docutils literal"><span class="pre">tcsxtce::Mission::make(docs,</span> resolve,
+<span class="pre">tcsxtce::DynamicAllocations::On)</span></tt>; <tt class="docutils literal">Off</tt> is the default.</li>
+<li>Python: <tt class="docutils literal">Mission(docs, dynamic_allocations=True)</tt>, keyword-only.</li>
+</ul>
+<p>The older readers -- <tt class="docutils literal"><span class="pre">Mission::read_from</span></tt>, <tt class="docutils literal">read_from_with</tt>,
+<tt class="docutils literal">from_documents</tt>, <tt class="docutils literal">from_documents_in</tt>, <tt class="docutils literal">from_documents_with</tt>,
+<tt class="docutils literal">xtce_dyn_mission_read</tt> and <tt class="docutils literal">xtce_dyn_mission_read_resolved</tt> -- read
+without it, by calling the new ones with the defaults.</p>
+<p>It governs only string and binary values with no largest size of their
+own, which the maximum field size bounds: with it, their storage starts
+empty and grows as values need it, in stores, scratches and value
+spaces; without it, they have the maximum field size's room from the
+start. No array allocates either way, as every array in a packet has a
+largest count. A parameter type whose size or count another value gives,
+such as <tt class="docutils literal">/Demo/BatchValuesType</tt>, whose count is the <tt class="docutils literal">Size</tt>
+parameter's, can't be decoded alone at all, with the option or without:
+<tt class="docutils literal"><span class="pre">Mission::decode</span></tt> refuses it with <tt class="docutils literal"><span class="pre">RunError::Unsupported</span></tt>, as that
+other value isn't there.</p>
+<p>What stays allocation-free while running, and what doesn't:</p>
+<ul class="simple">
+<li>Lookups -- <tt class="docutils literal"><span class="pre">Mission::entry</span></tt>, <tt class="docutils literal">entry_slots</tt>, <tt class="docutils literal">meta_command</tt>,
+<tt class="docutils literal">container</tt>, <tt class="docutils literal">parameter</tt>, <tt class="docutils literal">argument</tt> and the rest -- are made
+while setting up, and may allocate, as their errors name paths. A
+program looks up what it needs then, and keeps the <tt class="docutils literal">SlotId</tt> and
+<tt class="docutils literal">NodeId</tt> handles they give to use while it runs.</li>
+<li><tt class="docutils literal"><span class="pre">RunError::Unsupported</span></tt> carries the number of its reason, which
+<tt class="docutils literal"><span class="pre">Mission::reason</span></tt> gives the text of, numbered when the mission is
+read; <tt class="docutils literal"><span class="pre">RunError::Requires</span></tt> numbers its criterion the same way.</li>
+<li><tt class="docutils literal"><span class="pre">Mission::describe_into(&amp;e,</span> from, &amp;mut buf)</tt> writes an error's
+message into <tt class="docutils literal">buf</tt>, with <tt class="docutils literal">from</tt> the <tt class="docutils literal"><span class="pre">Source::Store</span></tt> packing read
+or the <tt class="docutils literal"><span class="pre">Source::Scratch</span></tt> unpacking filled, to give a string or
+binary value it is about, or <tt class="docutils literal">None</tt>; it gives the text that fit and
+the bytes the whole takes. <tt class="docutils literal"><span class="pre">Mission::write_error_in</span></tt> writes it to
+any <tt class="docutils literal"><span class="pre">fmt::Write</span></tt>. Neither allocates; <tt class="docutils literal">Display</tt> and
+<tt class="docutils literal"><span class="pre">Mission::describe</span></tt> may. C has <tt class="docutils literal">xtce_dyn_describe</tt> and
+<tt class="docutils literal">xtce_dyn_describe_in</tt>.</li>
+<li>Integers of more than 64 bits are held in storage of a fixed width,
+made at setup, so they never allocate.</li>
+<li>The Python bridge makes Python objects on every call, so it is never
+free of allocation, whatever the option says; the option governs the
+core codec beneath it. Programs that must not allocate once set up use
+the Rust or C interface.</li>
+</ul>
+<p><tt class="docutils literal"><span class="pre">rust/tcsxtce-parse/tests/no_alloc.rs</span></tt> counts the allocations of
+unpacking, packing, committing, measuring, alarms, derived values, a
+failing packet's message, deframing a stream, and packing commands with
+wide integers; it sets a 60,000-byte binary value with no largest size
+without allocating in a mission read without the option, and checks
+that it allocates with the option, its storage having started empty.</p>
 <p>Unpacking is transactional: a packet is decoded into a <tt class="docutils literal">Scratch</tt>, the
 size of the largest node, and only copied into the <tt class="docutils literal">Store</tt> when it
 decodes completely. A packet that fails a check, or a try that loses,
@@ -786,7 +860,7 @@ leaves every current value as it was.</p>
 </div>
 </div>
 <div class="section" id="the-interface">
-<h1><a class="toc-backref" href="#toc-entry-9">The interface</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-10">The interface</a></h1>
 <pre class="literal-block">
 impl Mission {
     // Read and resolve one or more documents
@@ -894,7 +968,7 @@ and <tt class="docutils literal"><span class="pre">Store::set_raw</span></tt> gi
 documents.</li>
 </ul>
 <div class="section" id="freeing-what-was-read">
-<h2><a class="toc-backref" href="#toc-entry-10">Freeing what was read</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-11">Freeing what was read</a></h2>
 <p>Both the XML tree and the resolved mission can be freed:</p>
 <ul class="simple">
 <li><strong>The XML tree.</strong> Resolving copies what the mission needs out of each
@@ -912,7 +986,7 @@ turn.</li>
 </ul>
 </div>
 <div class="section" id="threads">
-<h2><a class="toc-backref" href="#toc-entry-11">Threads</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-12">Threads</a></h2>
 <p>A <tt class="docutils literal">Mission</tt>, and every store, scratch, monitor, deframer, handle and
 type made from it, is <tt class="docutils literal">Send</tt> and <tt class="docutils literal">Sync</tt>: a mission can be shared
 between threads, as an <tt class="docutils literal">Arc&lt;Mission&gt;</tt> or a reference, and packed and
@@ -976,7 +1050,7 @@ and tcs-xtce's with it, when they are next uploaded.</li>
 </div>
 </div>
 <div class="section" id="phases">
-<h1><a class="toc-backref" href="#toc-entry-12">Phases</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-13">Phases</a></h1>
 <p>The model is complete from the start; what comes in phases is what the
 interpreter can run. Each phase is a set of XTCE constructs. A mission
 that uses one from a later phase fails when it is loaded into the
@@ -1004,7 +1078,7 @@ application to generated code. The run-time codec takes them as
 functions set on the mission once it is read (see the status above).</p>
 </div>
 <div class="section" id="testing">
-<h1><a class="toc-backref" href="#toc-entry-13">Testing</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-14">Testing</a></h1>
 <p>The generated codecs are the reference. The demo mission
 (<tt class="docutils literal">tests/mission/demo.xtce</tt>) and its packet vectors already exercise
 every construct the parser supports, so:</p>
@@ -1025,7 +1099,7 @@ fail with its name and line.</li>
 </ul>
 </div>
 <div class="section" id="the-interpretation-question">
-<h1><a class="toc-backref" href="#toc-entry-14">The interpretation question</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-15">The interpretation question</a></h1>
 <p>The tcs-xtce design chose to compile rather than interpret, for three
 reasons: the analysis would be needed in three languages, users want
 typed structs rather than names mapped to dynamic values, and flight
@@ -1045,7 +1119,7 @@ remain the codecs for flight and for programs built for one mission,
 and that the run-time codec exists for tools that read XTCE while they
 run, with a link here.</p>
 <div class="section" id="interfaces-to-other-languages">
-<h2><a class="toc-backref" href="#toc-entry-15">Interfaces to other languages</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-16">Interfaces to other languages</a></h2>
 <p>The run-time codec is written once, in Rust, and other languages reach
 it through interfaces to that one implementation, not through ports of
 it:</p>
@@ -1089,7 +1163,8 @@ of a type is encoded and decoded as an array of datums with
 <tt class="docutils literal">xtce_dyn_value_space</tt>, without allocating; an integer wider than 64 bits
 is given as at most 16 bytes there. Once a mission's stores,
 scratches, monitors, streams and values are made, nothing else
-allocates but, as in Rust, the describing of some failures:
+allocates, failures and their messages included, unless the mission
+was read with <tt class="docutils literal">XTCE_DYN_DYNAMIC_ALLOCATIONS</tt>:
 <tt class="docutils literal">xtce_dyn_store_new</tt> gives a store room for the mission's largest
 packet, the most <tt class="docutils literal">xtce_dyn_max_bytes</tt> gives of any of its containers
 and meta-commands, and for the bytes of its widest integer, so that
@@ -1161,14 +1236,14 @@ all three of them, with tests in each.</p>
 </div>
 </div>
 <div class="section" id="versions">
-<h1><a class="toc-backref" href="#toc-entry-16">Versions</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-17">Versions</a></h1>
 <p>The new crate starts at 0.8.0, the version the rest of tcs-xtce moves
 to. <tt class="docutils literal">ByteOrder</tt> and <tt class="docutils literal">StringSpec</tt> gaining a lifetime changes
 tcsxtce's API, so tcsxtce moves to 0.8.0 too, as any change to its API
 changes its minor version.</p>
 </div>
 <div class="section" id="embedded-documentation">
-<h1><a class="toc-backref" href="#toc-entry-17">Embedded Documentation</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-18">Embedded Documentation</a></h1>
 <p>The documentation made from the comments in the code, as HTML. Only
 <tt class="docutils literal">make <span class="pre">embedded-docs</span></tt> in the top directory makes it, into <tt class="docutils literal">docs/api</tt>,
 which isn't committed, so these links work in a checkout once it has
@@ -1188,7 +1263,7 @@ built on.</dd>
 </dl>
 </div>
 <div class="section" id="settled-in-review">
-<h1><a class="toc-backref" href="#toc-entry-18">Settled in review</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-19">Settled in review</a></h1>
 <ul class="simple">
 <li>The run-time codec is written only in Rust, with interfaces to C and
 C++ over one C API, and to Python through PyO3.</li>
@@ -1206,7 +1281,7 @@ it searched.</li>
 </ul>
 </div>
 <div class="section" id="questions-for-review">
-<h1><a class="toc-backref" href="#toc-entry-19">Questions for review</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-20">Questions for review</a></h1>
 <p>None remain.</p>
 </div>
 </div>

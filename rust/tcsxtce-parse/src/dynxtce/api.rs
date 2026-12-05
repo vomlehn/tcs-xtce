@@ -69,8 +69,11 @@ pub enum Measured {
 pub enum RunError {
     /// What decoding or encoding gave.
     Packet(CodecError),
-    /// The packet uses something the codec doesn't run yet.
-    Unsupported(String),
+    /// The packet uses something the codec doesn't run yet, or, for a
+    /// mission read without dynamic allocations, a value that would
+    /// allocate: the number of the reason, which [`Mission::reason`]
+    /// gives the text of.
+    Unsupported(u32),
     /// A handle or store of another mission was given.
     Foreign,
     /// The copies or elements of an entry with slots of its own, as a
@@ -228,7 +231,8 @@ impl fmt::Display for RunError {
         match self {
             // The field is a number here: Mission::describe names it.
             RunError::Packet(e) => write!(f, "#{}: {}", e.field, e.error),
-            RunError::Unsupported(w) => write!(f, "not supported yet: {w}"),
+            // The reason is a number here: Mission::describe gives it.
+            RunError::Unsupported(w) => write!(f, "not supported yet: #{w}"),
             RunError::Foreign => {
                 f.write_str("a handle or store of another mission")
             }
@@ -352,9 +356,46 @@ impl Mission {
         self.write_error_in(e, None, f)
     }
 
+    /// Describes a packing or unpacking error into a buffer the caller
+    /// supplies, as [`Mission::describe_in`] does, without allocating: for
+    /// programs that mustn't allocate once set up, which `Display` and
+    /// [`Mission::describe`] may. What doesn't fit is left out, at a
+    /// character's end.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`    - The error.
+    /// * `from` - The store packing read, or the scratch unpacking filled,
+    ///            to give a string or binary value it is about; `None` to
+    ///            say only that it is text.
+    /// * `buf`  - Where the text goes.
+    ///
+    /// # Returns
+    ///
+    /// The text that fit, and the bytes the whole text takes, which is
+    /// more than `buf` holds if it was cut short.
+    pub fn describe_into<'b>(
+        &self,
+        e: &RunError,
+        from: Option<Source<'_>>,
+        buf: &'b mut [u8],
+    ) -> (&'b str, usize) {
+        let mut c = Cut {
+            buf,
+            len: 0,
+            whole: 0,
+        };
+        // Writing to a Cut never fails.
+        let _ = self.write_error_in(e, from, &mut c);
+        let (len, whole) = (c.len, c.whole);
+        let buf: &'b [u8] = c.buf;
+        // Only whole characters were written.
+        let text = std::str::from_utf8(&buf[..len]).unwrap_or("");
+        (text, whole)
+    }
+
     /// Writes what a packing or unpacking error says, as
-    /// [`Mission::describe_in`] gives it, allocating nothing but to name
-    /// a value with no slot.
+    /// [`Mission::describe_in`] gives it, without allocating.
     ///
     /// # Arguments
     ///
@@ -438,6 +479,9 @@ impl Mission {
                     ),
                 }
             }
+            RunError::Unsupported(w) => {
+                write!(f, "not supported yet: {}", self.reason(*w))
+            }
             RunError::Computed { slot } if slot.mission == self.id => write!(
                 f,
                 "{} is set, but not to what the packet works out from the \
@@ -473,20 +517,26 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// The Local, or `None` if the node holds no such value.
+    /// The Local, or `None` if the node holds no such value. It doesn't
+    /// allocate.
     fn field_of(&self, node: usize, field: i64) -> Option<&Local> {
         let recs = self.plan.recs();
-        let all = self.nodes[node].node.all_items(recs);
         let mut found = None;
-        interp::each_value(
-            &all,
-            &mut |l| {
-                if found.is_none() && l.get(recs).id == field {
-                    found = Some(l.clone());
-                }
-            },
-            recs,
-        );
+        // The node's items, then its bases', without gathering them.
+        let mut n = Some(self.nodes[node].node);
+        while let Some(m) = n {
+            let m = m.get(recs);
+            interp::each_value(
+                &m.items,
+                &mut |l| {
+                    if found.is_none() && l.get(recs).id == field {
+                        found = Some(*l);
+                    }
+                },
+                recs,
+            );
+            n = m.base;
+        }
         found.map(|l| l.get(recs))
     }
 
@@ -515,25 +565,20 @@ impl Mission {
                 at,
             } => (node, *field, *copy, *at),
         };
-        let path = self.path_of_node(*node);
+        f.write_str(self.path_of_node(*node))?;
         let Some(l) = self.field_of(node.index, field) else {
-            return write!(f, "{path}#?");
+            return f.write_str("#?");
         };
-        let mut prefix = format!("{path}#{}", l.name);
+        write!(f, "#{}", l.name)?;
         let vt = l.vt();
         let vt = match (copy, &vt.enc) {
             (Some(i), Encoding::Array(e)) => {
-                prefix.push_str(&format!("[{i}]"));
-                e.elem.clone()
+                write!(f, "[{i}]")?;
+                &e.elem
             }
-            _ => vt.clone(),
+            _ => vt,
         };
-        let mut names = Vec::new();
-        let _ = super::expand(&prefix, &[], &vt, None, true, &mut names);
-        match names.get(at) {
-            Some(n) => f.write_str(&n.path),
-            None => f.write_str(&prefix),
-        }
+        write_scalar_path(vt, at, f)
     }
 
     /// Finds the scalar of a slot where decoding put it, in a scratch's
@@ -644,13 +689,50 @@ impl Mission {
         }
         let n = &self.nodes[node.index].node;
         let rec = n.get(self.plan.recs());
-        if rec.abstract_ {
-            if packing {
-                return Some(Unsupported::Abstract(&rec.key));
-            }
-            return self.plan.unsupported_from(n).map(Unsupported::Uses);
+        if rec.abstract_ && packing {
+            return Some(Unsupported::Abstract(&rec.key));
         }
-        self.plan.unsupported(n).map(Unsupported::Uses)
+        self.unsupported_reason(node, packing)
+            .map(|w| Unsupported::Uses(self.reason(w)))
+    }
+
+    /// Gives the number of the reason the codec can't run a node's
+    /// packets, as [`Mission::why_unsupported`] says it.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command, which must be this
+    ///               mission's.
+    /// * `packing` - Whether it is to be packed, rather than unpacked or
+    ///               measured.
+    ///
+    /// # Returns
+    ///
+    /// The number, as [`Mission::reason`] takes it, or `None` if the
+    /// codec runs it.
+    fn unsupported_reason(&self, node: NodeId, packing: bool) -> Option<u32> {
+        let n = &self.nodes[node.index].node;
+        if n.get(self.plan.recs()).abstract_ {
+            if packing {
+                return self.plan.abstract_reason(n);
+            }
+            return self.plan.unsupported_from(n);
+        }
+        self.plan.unsupported(n)
+    }
+
+    /// Gives the text of the reason a [`RunError::Unsupported`] gives the
+    /// number of. It doesn't allocate.
+    ///
+    /// # Arguments
+    ///
+    /// * `reason` - The number.
+    ///
+    /// # Returns
+    ///
+    /// The text, or `?` for a number this mission didn't give.
+    pub fn reason(&self, reason: u32) -> &str {
+        self.plan.name(reason)
     }
 }
 
@@ -850,6 +932,100 @@ fn scalar_count(vt: &VType, all: bool) -> usize {
             .sum(),
         Encoding::Array(e) => array_len(e) * scalar_count(&e.elem, all),
         _ => 1,
+    }
+}
+
+/// Text written into a caller's buffer, keeping the whole characters that
+/// fit and counting all.
+struct Cut<'b> {
+    /// The buffer.
+    buf: &'b mut [u8],
+    /// The bytes written into it.
+    len: usize,
+    /// The bytes of the whole text, those left out too.
+    whole: usize,
+}
+
+impl fmt::Write for Cut<'_> {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let room = self.buf.len() - self.len;
+        // Once something is left out, nothing after it is kept.
+        let mut n = if self.len == self.whole {
+            s.len().min(room)
+        } else {
+            0
+        };
+        while !s.is_char_boundary(n) {
+            n -= 1;
+        }
+        self.buf[self.len..self.len + n].copy_from_slice(&s.as_bytes()[..n]);
+        self.len += n;
+        self.whole += s.len();
+        Ok(())
+    }
+}
+
+/// Writes the rest of the path of a scalar of a value, as [`expand`]
+/// names it, counting the members a repeated container's copy is fixed at
+/// too, without allocating.
+///
+/// # Arguments
+///
+/// * `vt` - The value's type.
+/// * `at` - The scalar's place among the value's.
+/// * `f`  - Where the path goes.
+///
+/// # Returns
+///
+/// Ok.
+///
+/// # Errors
+///
+/// What writing to `f` gives.
+///
+/// [`expand`]: super::expand
+fn write_scalar_path(
+    vt: &VType,
+    mut at: usize,
+    f: &mut dyn fmt::Write,
+) -> fmt::Result {
+    match &vt.enc {
+        Encoding::Aggregate(e) => {
+            for m in &e.members {
+                let n = scalar_count(&m.vtype, true);
+                if at < n {
+                    for (c, k) in &m.copy {
+                        write!(f, ".{c}[{k}]")?;
+                    }
+                    write!(f, ".{}", m.name)?;
+                    return write_scalar_path(&m.vtype, at, f);
+                }
+                at -= n;
+            }
+            Ok(())
+        }
+        Encoding::Array(e) => {
+            let each = scalar_count(&e.elem, true);
+            if each == 0 {
+                return Ok(());
+            }
+            let mut i = at / each;
+            // The last index fastest, as XTCE flattens arrays.
+            let dims = e.shape.len().max(1);
+            let size = |k: usize| match e.shape.get(k) {
+                Some(&n) => n.max(1) as usize,
+                None => array_len(e).max(1),
+            };
+            let mut stride: usize = (1..dims).map(size).product();
+            for k in 0..dims {
+                let start = e.starts.get(k).copied().unwrap_or(0);
+                write!(f, "[{}]", start + (i / stride) as i64)?;
+                i %= stride;
+                stride /= size(k + 1).max(1);
+            }
+            write_scalar_path(&e.elem, at % each, f)
+        }
+        _ => Ok(()),
     }
 }
 
@@ -1680,7 +1856,10 @@ impl Mission {
                 !n.node.get(self.plan.recs()).abstract_
                     && n.node.get(self.plan.recs()).error.is_none()
             })
-            .filter_map(|n| self.plan.unsupported(&n.node).map(String::from))
+            .filter_map(|n| {
+                let w = self.plan.unsupported(&n.node)?;
+                Some(self.reason(w).to_string())
+            })
             .collect()
     }
 
@@ -1740,8 +1919,8 @@ impl Mission {
         scratch.touched.clear();
         scratch.touched_wholes.clear();
         scratch.last = None;
-        if let Some(w) = self.why_unsupported(node, false) {
-            return Err(RunError::Unsupported(w.to_string()));
+        if let Some(w) = self.unsupported_reason(node, false) {
+            return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
         let got = if n.get(self.plan.recs()).abstract_ {
@@ -1794,8 +1973,8 @@ impl Mission {
         scratch.touched.clear();
         scratch.touched_wholes.clear();
         scratch.last = None;
-        if let Some(w) = self.why_unsupported(node, false) {
-            return Err(RunError::Unsupported(w.to_string()));
+        if let Some(w) = self.unsupported_reason(node, false) {
+            return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
         let got = if n.get(self.plan.recs()).abstract_ {
@@ -1878,7 +2057,7 @@ impl Mission {
             let mut seen = std::collections::HashSet::new();
             for (_, l) in &n.node.get(&self.model.recs).fields {
                 let l = l.get(&self.model.recs);
-                let t = interp::template(&l.vt());
+                let t = self.plan.template(&l.vt());
                 let later = self.copy_names.later.contains(&l.id);
                 if !seen.insert(l.key.clone())
                     && !(later && self.slot_run(&l).is_some())
@@ -2307,8 +2486,8 @@ impl Mission {
         if node.mission != self.id || values.mission != self.id {
             return Err(RunError::Foreign);
         }
-        if let Some(w) = self.why_unsupported(node, true) {
-            return Err(RunError::Unsupported(w.to_string()));
+        if let Some(w) = self.unsupported_reason(node, true) {
+            return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());

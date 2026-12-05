@@ -1103,6 +1103,26 @@ ways and checks that they give identical results. The check fails if the
 code generated with ``false`` allocates while decoding, encoding or
 describing a packet.
 
+The run-time codec
+   Allocates nothing once its stores, scratches, monitors, streams and
+   value spaces are made, failures and their messages included, unless
+   the mission is read with dynamic allocations, a designation made at
+   setup and off by default: ``Options::dynamic_allocations`` with
+   ``Mission::read_from_opts`` in Rust, the
+   ``XTCE_DYN_DYNAMIC_ALLOCATIONS`` flag of
+   ``xtce_dyn_mission_read_opts`` in C,
+   ``tcsxtce::DynamicAllocations::On`` in C++'s ``Mission::make``, and
+   ``Mission(docs, dynamic_allocations=True)`` in Python. It governs
+   string and binary values with no largest size of their own: with it
+   they start empty and grow, and without it they have room for the
+   maximum field size from the start. No array allocates, as every array
+   in a packet has a largest count. Lookups are made while setting up,
+   and may allocate; a program keeps the handles they give.
+   ``Mission::describe_into`` writes an error's message into a buffer
+   without allocating. The Python bridge makes Python objects on every
+   call, so the option governs only the core codec beneath it. See
+   `Run-time Codec Design <runtime-codec-design.html>`__.
+
 Size report
 -----------
 
@@ -4102,8 +4122,10 @@ resolution is an error that lists the known ones. The generated code has
 the resolutions built in, and its header comment names those that aren't
 the defaults. The run-time codec takes the same values: in Rust,
 ``Mission::read_from_with`` or ``Mission::from_documents_with`` with
-``Resolutions::parse``; in C, ``xtce_dyn_mission_read_resolved``; in
-C++, ``tcsxtce::Mission::make(docs, resolve)``; in
+``Resolutions::parse``, or ``Options::resolve`` with
+``Mission::read_from_opts``; in C, ``xtce_dyn_mission_read_resolved`` or
+``xtce_dyn_mission_read_opts``; in C++,
+``tcsxtce::Mission::make(docs, resolve)``; in
 Python, ``Mission(docs, resolve_open=[...])``. ``--dialect`` is separate:
 it reads constructs a ground system adds to XTCE, and sets none of these.
 

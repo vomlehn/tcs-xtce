@@ -1555,6 +1555,27 @@ header.</dd>
 ways and checks that they give identical results. The check fails if the
 code generated with <tt class="docutils literal">false</tt> allocates while decoding, encoding or
 describing a packet.</p>
+<dl class="docutils">
+<dt>The run-time codec</dt>
+<dd>Allocates nothing once its stores, scratches, monitors, streams and
+value spaces are made, failures and their messages included, unless
+the mission is read with dynamic allocations, a designation made at
+setup and off by default: <tt class="docutils literal"><span class="pre">Options::dynamic_allocations</span></tt> with
+<tt class="docutils literal"><span class="pre">Mission::read_from_opts</span></tt> in Rust, the
+<tt class="docutils literal">XTCE_DYN_DYNAMIC_ALLOCATIONS</tt> flag of
+<tt class="docutils literal">xtce_dyn_mission_read_opts</tt> in C,
+<tt class="docutils literal"><span class="pre">tcsxtce::DynamicAllocations::On</span></tt> in C++'s <tt class="docutils literal"><span class="pre">Mission::make</span></tt>, and
+<tt class="docutils literal">Mission(docs, dynamic_allocations=True)</tt> in Python. It governs
+string and binary values with no largest size of their own: with it
+they start empty and grow, and without it they have room for the
+maximum field size from the start. No array allocates, as every array
+in a packet has a largest count. Lookups are made while setting up,
+and may allocate; a program keeps the handles they give.
+<tt class="docutils literal"><span class="pre">Mission::describe_into</span></tt> writes an error's message into a buffer
+without allocating. The Python bridge makes Python objects on every
+call, so the option governs only the core codec beneath it. See
+<a class="reference external" href="runtime-codec-design.html">Run-time Codec Design</a>.</dd>
+</dl>
 </div>
 <div class="section" id="size-report">
 <h2><a class="toc-backref" href="#toc-entry-20">Size report</a></h2>
@@ -4522,8 +4543,10 @@ resolution is an error that lists the known ones. The generated code has
 the resolutions built in, and its header comment names those that aren't
 the defaults. The run-time codec takes the same values: in Rust,
 <tt class="docutils literal"><span class="pre">Mission::read_from_with</span></tt> or <tt class="docutils literal"><span class="pre">Mission::from_documents_with</span></tt> with
-<tt class="docutils literal"><span class="pre">Resolutions::parse</span></tt>; in C, <tt class="docutils literal">xtce_dyn_mission_read_resolved</tt>; in
-C++, <tt class="docutils literal"><span class="pre">tcsxtce::Mission::make(docs,</span> resolve)</tt>; in
+<tt class="docutils literal"><span class="pre">Resolutions::parse</span></tt>, or <tt class="docutils literal"><span class="pre">Options::resolve</span></tt> with
+<tt class="docutils literal"><span class="pre">Mission::read_from_opts</span></tt>; in C, <tt class="docutils literal">xtce_dyn_mission_read_resolved</tt> or
+<tt class="docutils literal">xtce_dyn_mission_read_opts</tt>; in C++,
+<tt class="docutils literal"><span class="pre">tcsxtce::Mission::make(docs,</span> resolve)</tt>; in
 Python, <tt class="docutils literal">Mission(docs, <span class="pre">resolve_open=[...])</span></tt>. <tt class="docutils literal"><span class="pre">--dialect</span></tt> is separate:
 it reads constructs a ground system adds to XTCE, and sets none of these.</p>
 <p>The issues, each with its resolutions, the default first:</p>

@@ -167,9 +167,13 @@ impl ValueSpace {
         vt: &VType,
         plan: &interp::Plan,
     ) -> Self {
-        let mut val = interp::template(vt);
+        let mut val = plan.template(vt);
         fill_counts(vt, &mut val);
         let bytes = most_bits(vt).map_or(0, |b| ((b + 7) / 8) as usize);
+        // The bytes decoded and encoded before they are converted grow as
+        // they need, for a value with no largest size of its own in a
+        // mission read with dynamic allocations.
+        let work = plan.room(bytes);
         let (depth, cap) = interp::xform_nesting(vt);
         let mut vals = Values::new(Vec::new());
         vals.prepare(plan.hooks(), plan.rules);
@@ -180,8 +184,8 @@ impl ValueSpace {
             buf: Buffer::with_capacity(bytes + 8),
             vals,
             bufs: Bufs {
-                wire: Vec::with_capacity(4 * bytes + 8),
-                text: String::with_capacity(4 * bytes + 8),
+                wire: Vec::with_capacity(4 * work + 8),
+                text: String::with_capacity(4 * work + 8),
                 xforms: (0..depth).map(|_| Vec::with_capacity(cap)).collect(),
             },
         }

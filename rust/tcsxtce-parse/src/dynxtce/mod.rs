@@ -82,6 +82,29 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// Why a value of a type can't be decoded or encoded alone, after the
+/// type's name.
+const OUTSIDE: &str = "a size or count of it is another value's, which \
+     a value decoded or encoded alone doesn't have";
+
+/// How a mission is read: the designations made when it is set up.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Options {
+    /// How to resolve what XTCE leaves undefined, ambiguous or
+    /// contradictory, as `--resolve-open` does.
+    pub resolve: Resolutions,
+    /// Whether values whose size has no largest value may be stored so
+    /// that they allocate while the mission runs. Strings and binary
+    /// values with no largest size of their own start empty and grow as
+    /// they need with it, and have room for the maximum field size from
+    /// the start without. A value of a parameter type holding an array
+    /// whose count has no largest value, such as one an earlier member
+    /// gives, may be decoded alone ([`Mission::decode`]) only with it;
+    /// without it, that is refused. Packets need nothing of it: every
+    /// array in a packet has a largest count.
+    pub dynamic_allocations: bool,
+}
+
 impl From<ModelError> for Error {
     fn from(e: ModelError) -> Self {
         match e {
@@ -835,6 +858,14 @@ struct Owner {
 }
 
 /// A mission, read and resolved: its packets and the names they use.
+///
+/// Looking names up -- [`Mission::entry`], [`Mission::entry_slots`],
+/// [`Mission::meta_command`], [`Mission::argument`] and the rest -- is
+/// done while setting up, and may allocate. A program that mustn't
+/// allocate while running looks up what it needs then, and keeps the
+/// [`SlotId`] and [`NodeId`] handles; packing, unpacking, setting and
+/// committing allocate nothing, unless the mission was read with
+/// [`Options::dynamic_allocations`].
 #[derive(Debug)]
 pub struct Mission {
     /// The mission's number, which its handles carry.
@@ -888,6 +919,10 @@ pub struct Mission {
     patterns: streams::Patterns,
     /// The string and binary slots with no maximum size of their own.
     unbounded: Vec<SlotId>,
+    /// For each type, by its place in `types`, the number of the reason
+    /// a value of it can't be decoded or encoded alone, if it can't: a
+    /// size or count of it is another value's.
+    alone: Vec<Option<u32>>,
     /// The first slot of each parameter and argument, and how many it
     /// has, by its key.
     owner_slots: std::collections::HashMap<String, (usize, usize)>,
@@ -1180,7 +1215,7 @@ impl Mission {
         I: IntoIterator<Item = R>,
         R: std::io::Read,
     {
-        Self::read_from_with(readers, &Resolutions::default())
+        Self::read_from_opts(readers, &Options::default())
     }
 
     /// Reads and resolves a mission from its documents, resolving what
@@ -1208,6 +1243,37 @@ impl Mission {
         I: IntoIterator<Item = R>,
         R: std::io::Read,
     {
+        let opts = Options {
+            resolve: resolve.clone(),
+            ..Options::default()
+        };
+        Self::read_from_opts(readers, &opts)
+    }
+
+    /// Reads and resolves a mission from its documents, with the
+    /// designations its setup makes.
+    ///
+    /// # Arguments
+    ///
+    /// * `readers` - Each document, as anything that reads its text, in the
+    ///               order the mission's documents build on one another.
+    /// * `opts`    - How to read it.
+    ///
+    /// # Returns
+    ///
+    /// The mission.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::read_from`]'s.
+    pub fn read_from_opts<I, R>(
+        readers: I,
+        opts: &Options,
+    ) -> Result<Mission, Error>
+    where
+        I: IntoIterator<Item = R>,
+        R: std::io::Read,
+    {
         let mut docs = Vec::new();
         for (i, r) in readers.into_iter().enumerate() {
             let mut d = Document::new(SpaceSystemType::default());
@@ -1217,7 +1283,7 @@ impl Mission {
             })?;
             docs.push(d);
         }
-        Self::from_documents_with(&docs, None, resolve)
+        Self::from_documents_opts(&docs, None, opts)
     }
 
     /// Resolves a mission from documents already read. The mission keeps
@@ -1286,6 +1352,36 @@ impl Mission {
         dialect: Option<&str>,
         resolve: &Resolutions,
     ) -> Result<Mission, Error> {
+        let opts = Options {
+            resolve: resolve.clone(),
+            ..Options::default()
+        };
+        Self::from_documents_opts(docs, dialect, &opts)
+    }
+
+    /// Resolves a mission from documents already read, in a dialect of
+    /// XTCE, with the designations its setup makes.
+    ///
+    /// # Arguments
+    ///
+    /// * `docs`    - The documents, in the order they build on one another.
+    /// * `dialect` - The dialect they follow, such as `yamcs`, when they don't
+    ///               say; `None` for none.
+    /// * `opts`    - How to read it.
+    ///
+    /// # Returns
+    ///
+    /// The mission.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::read_from_opts`]'s.
+    pub fn from_documents_opts(
+        docs: &[Document],
+        dialect: Option<&str>,
+        opts: &Options,
+    ) -> Result<Mission, Error> {
+        let resolve = &opts.resolve;
         let roots: Vec<&SpaceSystemType> =
             docs.iter().map(|d| &d.root).collect();
         let mut spaces = vec![Key::new()];
@@ -1474,6 +1570,13 @@ impl Mission {
             accept_out_of_range: c.resolve.get("valid-range") == "accept",
             accept_unlisted: c.resolve.get("unlisted-enum") == "accept",
         };
+        // With dynamic allocations, values with no largest size of their
+        // own, which the maximum field size bounds instead, start with no
+        // room and grow as they need; without, they have all of it.
+        let field = (c.max_field_bits / 8).max(0) as usize;
+        if opts.dynamic_allocations {
+            plan.set_lean(field);
+        }
         let mut hooks: Vec<(String, String, String)> = c
             .hook_order
             .iter()
@@ -1506,9 +1609,9 @@ impl Mission {
             .map(|t| Arc::new(interp::raw_type(t)))
             .collect();
         let slot_templates =
-            slot_types.iter().map(|t| interp::template(t)).collect();
+            slot_types.iter().map(|t| plan.template(t)).collect();
         let slot_raw_templates =
-            slot_raw_types.iter().map(|t| interp::template(t)).collect();
+            slot_raw_types.iter().map(|t| plan.template(t)).collect();
         let slot_caps = slot_types
             .iter()
             .map(|t| match t.kind.as_str() {
@@ -1553,7 +1656,6 @@ impl Mission {
         let id = NEXT_MISSION.fetch_add(1, Ordering::Relaxed);
         // Those the documents give no maximum size: the maximum field size
         // bounds them instead.
-        let field = (c.max_field_bits / 8).max(0) as usize;
         let unbounded = slot_types
             .iter()
             .enumerate()
@@ -1568,9 +1670,16 @@ impl Mission {
                 }
             }
         }
-        // Lone values' errors are about their types.
+        // Lone values' errors are about their types. One whose size or
+        // count another value gives can't be decoded or encoded alone,
+        // for the reason numbered here.
+        let mut alone = Vec::with_capacity(types.len());
         for t in &types {
             plan.register(&t.key);
+            alone.push(
+                interp::sized_outside(t)
+                    .then(|| plan.register(&format!("{}: {OUTSIDE}", t.key))),
+            );
         }
         // Made: the model is only read from now on, and shared by the
         // mission and every store and scratch made from it.
@@ -1611,10 +1720,34 @@ impl Mission {
             monitored,
             patterns,
             unbounded,
+            alone,
         };
+        // Binding gives every array in a packet a largest count, at most
+        // what the maximum field size holds (dyn_units, in
+        // compile/types.rs), so no packet's storage grows.
+        debug_assert!(m.growing().is_none(), "{:?}", m.growing());
         m.find_wholes();
         m.find_required();
         Ok(m)
+    }
+
+    /// Finds a field of a packet whose storage would grow while the
+    /// mission runs: one holding an array whose count has no largest
+    /// value, which binding never leaves.
+    ///
+    /// # Returns
+    ///
+    /// The first such field, named, or `None`.
+    fn growing(&self) -> Option<String> {
+        let recs = &self.model.recs;
+        let fields = self.nodes.iter().flat_map(|n| {
+            n.node.get(recs).fields.iter().map(move |(_, l)| {
+                let l = l.get(recs);
+                (format!("{}#{}", n.path, l.name), l.vt().clone())
+            })
+        });
+        let (what, _) = fields.into_iter().find(|(_, vt)| interp::grows(vt))?;
+        Some(what)
     }
 
     /// Computes the digest of a mission's documents, as `xtce-digest`
@@ -2758,7 +2891,9 @@ impl Mission {
     ///
     /// Packet, if the bytes don't decode as the type, or `out` isn't the
     /// type's number of values; Foreign, for another mission's type, or
-    /// storage made for another type.
+    /// storage made for another type; Unsupported, for a type whose size
+    /// or count another value gives, which a value decoded alone doesn't
+    /// have.
     pub fn decode<'s>(
         &self,
         ty: &Type,
@@ -2807,7 +2942,8 @@ impl Mission {
     /// # Errors
     ///
     /// Packet, if the bytes don't decode as the type; Foreign, for another
-    /// mission's type, or storage made for another type.
+    /// mission's type, or storage made for another type; Unsupported, as
+    /// [`Mission::decode`] gives it.
     pub fn decode_each<'s>(
         &self,
         ty: &Type,
@@ -2820,6 +2956,9 @@ impl Mission {
             || space.ty != ty.id.index
         {
             return Err(RunError::Foreign);
+        }
+        if let Some(w) = self.alone[ty.id.index] {
+            return Err(RunError::Unsupported(w));
         }
         let field = self.plan.name_id(&ty.vt.key);
         values::decode(&ty.vt, field, bytes, space, &self.plan, each)
@@ -3174,9 +3313,10 @@ impl Mission {
     /// Lists the string and binary slots whose documents give them no
     /// maximum size, so that the maximum field size bounds them: each
     /// gets that much room in every store and scratch, so that a program
-    /// that must stay small can refuse the mission before it starts.
-    /// Arrays with no largest count have no slots at all, and their
-    /// lookups say so.
+    /// that must stay small can refuse the mission before it starts; or,
+    /// for a mission read with dynamic allocations, starts empty and
+    /// grows as it needs. Arrays with no largest count have no slots at
+    /// all, and their lookups say so.
     ///
     /// # Returns
     ///

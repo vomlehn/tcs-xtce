@@ -30,7 +30,12 @@ these differences:
   value.
 - Packing, unpacking, ``Store::set`` and ``Store::commit`` allocate
   nothing once the store and scratch are made, integers of more than 64
-  bits included, except for the message of a packet that fails.
+  bits included, unless the mission was read with dynamic allocations
+  (see `Dynamic allocations`_). A packet that fails allocates nothing
+  either: a ``RunError`` carries numbers, never text, and
+  ``Mission::describe_into`` writes its message into a buffer the caller
+  gives. ``Display`` and ``Mission::describe``, which make a ``String``,
+  may allocate.
 - The functions an application supplies for custom algorithms,
   custom checksums and transforms are set with
   ``Mission::set_algorithm``, by the algorithm's name, as an
@@ -400,11 +405,82 @@ system's table of current values does:
   maximums (``wire_cap``, ``str_cap``, ``binary_cap``);
 - arrays with a dynamic size get room for their largest size.
 
-``Mission::store`` allocates it, once. A string, binary value or array
-with no maximum size can't be given room in advance; for those, the
-mission reports which parameters they are, and ``Mission::store`` gives
-them room that grows, so a program that must not allocate can refuse
-the mission before it starts.
+``Mission::store`` allocates it, once. Every array in a packet has a
+largest count: binding its count to the value that gives it bounds it
+by that value's range, and at most by what the maximum field size holds.
+A string or binary value whose document gives it no maximum size is
+bounded by the maximum field size, 65,536 bytes unless a
+``tcs-xtce.max-field-bytes`` setting in the document says otherwise;
+``Mission::unbounded`` lists those
+slots, so that a program that must stay small can refuse the mission
+before it starts. Without dynamic allocations each gets all that room
+when the store or scratch is made; with them, its storage starts empty
+and grows as it needs (see `Dynamic allocations`_).
+
+Dynamic allocations
+-------------------
+
+Nothing allocates once a mission's stores, scratches, monitors, streams
+and value spaces are made, unless the mission is read with dynamic
+allocations, a designation made when it is set up and off by default:
+
+- Rust: ``Mission::read_from_opts(readers, &Options { resolve,
+  dynamic_allocations: true })``, or ``Mission::from_documents_opts``;
+  ``Options`` has a ``Default``.
+- C: ``xtce_dyn_mission_read_opts(docs, n, resolve, flags, out, why)``
+  with the ``XTCE_DYN_DYNAMIC_ALLOCATIONS`` flag; a flag it doesn't know
+  gives ``XTCE_DYN_ERROR_FLAGS``.
+- C++: ``tcsxtce::Mission::make(docs, resolve,
+  tcsxtce::DynamicAllocations::On)``; ``Off`` is the default.
+- Python: ``Mission(docs, dynamic_allocations=True)``, keyword-only.
+
+The older readers -- ``Mission::read_from``, ``read_from_with``,
+``from_documents``, ``from_documents_in``, ``from_documents_with``,
+``xtce_dyn_mission_read`` and ``xtce_dyn_mission_read_resolved`` -- read
+without it, by calling the new ones with the defaults.
+
+It governs only string and binary values with no largest size of their
+own, which the maximum field size bounds: with it, their storage starts
+empty and grows as values need it, in stores, scratches and value
+spaces; without it, they have the maximum field size's room from the
+start. No array allocates either way, as every array in a packet has a
+largest count. A parameter type whose size or count another value gives,
+such as ``/Demo/BatchValuesType``, whose count is the ``Size``
+parameter's, can't be decoded alone at all, with the option or without:
+``Mission::decode`` refuses it with ``RunError::Unsupported``, as that
+other value isn't there.
+
+What stays allocation-free while running, and what doesn't:
+
+- Lookups -- ``Mission::entry``, ``entry_slots``, ``meta_command``,
+  ``container``, ``parameter``, ``argument`` and the rest -- are made
+  while setting up, and may allocate, as their errors name paths. A
+  program looks up what it needs then, and keeps the ``SlotId`` and
+  ``NodeId`` handles they give to use while it runs.
+- ``RunError::Unsupported`` carries the number of its reason, which
+  ``Mission::reason`` gives the text of, numbered when the mission is
+  read; ``RunError::Requires`` numbers its criterion the same way.
+- ``Mission::describe_into(&e, from, &mut buf)`` writes an error's
+  message into ``buf``, with ``from`` the ``Source::Store`` packing read
+  or the ``Source::Scratch`` unpacking filled, to give a string or
+  binary value it is about, or ``None``; it gives the text that fit and
+  the bytes the whole takes. ``Mission::write_error_in`` writes it to
+  any ``fmt::Write``. Neither allocates; ``Display`` and
+  ``Mission::describe`` may. C has ``xtce_dyn_describe`` and
+  ``xtce_dyn_describe_in``.
+- Integers of more than 64 bits are held in storage of a fixed width,
+  made at setup, so they never allocate.
+- The Python bridge makes Python objects on every call, so it is never
+  free of allocation, whatever the option says; the option governs the
+  core codec beneath it. Programs that must not allocate once set up use
+  the Rust or C interface.
+
+``rust/tcsxtce-parse/tests/no_alloc.rs`` counts the allocations of
+unpacking, packing, committing, measuring, alarms, derived values, a
+failing packet's message, deframing a stream, and packing commands with
+wide integers; it sets a 60,000-byte binary value with no largest size
+without allocating in a mission read without the option, and checks
+that it allocates with the option, its storage having started empty.
 
 Unpacking is transactional: a packet is decoded into a ``Scratch``, the
 size of the largest node, and only copied into the ``Store`` when it
@@ -721,7 +797,8 @@ it:
   ``xtce_dyn_value_space``, without allocating; an integer wider than 64 bits
   is given as at most 16 bytes there. Once a mission's stores,
   scratches, monitors, streams and values are made, nothing else
-  allocates but, as in Rust, the describing of some failures:
+  allocates, failures and their messages included, unless the mission
+  was read with ``XTCE_DYN_DYNAMIC_ALLOCATIONS``:
   ``xtce_dyn_store_new`` gives a store room for the mission's largest
   packet, the most ``xtce_dyn_max_bytes`` gives of any of its containers
   and meta-commands, and for the bytes of its widest integer, so that
