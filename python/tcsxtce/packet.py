@@ -28,14 +28,15 @@ from ._native import (
     Batch, BitReader, BitWriter, allowed, bcd_decode, bcd_encode,
     bool_from_string, check_size, checksum, code_unit, decode_text,
     describe_alarms, describe_bytes, describe_enum, describe_outputs,
-    describe_str, dfa_match, dynamic_size, element, element_at, encode_text,
-    enum_alarm, find_label, float_decode, float_encode, float_from_raw,
-    float_to_int, float_to_raw, float_to_wide, from_signed, from_unsigned,
-    in_band, int_float, int_to_float, length_u64, math_op, pattern_alarm,
-    polynomial, polynomial_inverse, positive, read_string, round_to_int,
-    rounded, segment_bits, segment_reader, segment_writer, size_source, sized,
-    span_bits, spline, spline_inverse, spline_orders, string_from_bytes,
-    to_signed, write_binary, write_embedded, write_rest, write_string)
+    describe_validity, describe_str, dfa_match, dynamic_size, element,
+    element_at, encode_text, enum_alarm, find_label, float_decode, float_encode,
+    float_from_raw, float_to_int, float_to_raw, float_to_wide, from_signed,
+    from_unsigned, in_band, int_float, int_to_float, length_u64, math_op,
+    pattern_alarm, polynomial, polynomial_inverse, positive, read_string,
+    round_to_int, rounded, segment_bits, segment_reader, segment_writer,
+    size_source, sized, span_bits, spline, spline_inverse, spline_orders,
+    string_from_bytes, to_signed, write_binary, write_embedded, write_rest,
+    write_string)
 from ._native import FlagSync as _FlagSync
 from ._native import FrameSync as _FrameSync
 from ._native import f_double as describe_float

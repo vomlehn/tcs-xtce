@@ -2069,6 +2069,11 @@ pub struct Node {
     pub alarms: Vec<(String, Shared<Local>, Alarm)>,
     /// Why other alarms were left out.
     pub alarm_notes: Vec<String>,
+    /// Each field whose parameter has a ValidityCondition: (field name,
+    /// value, the condition's criteria, bound to the packet's values).
+    pub validity: Vec<(String, Shared<Local>, Vec<Term>)>,
+    /// Why other ValidityConditions were left out.
+    pub validity_notes: Vec<String>,
     /// The algorithms it triggers and can evaluate.
     pub algorithms: Vec<Algorithm>,
     /// Why others can't be.
@@ -2101,6 +2106,8 @@ shared_record!(
         error,
         alarms,
         alarm_notes,
+        validity,
+        validity_notes,
         algorithms,
         algorithm_notes,
         hooks

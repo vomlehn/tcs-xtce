@@ -1593,6 +1593,34 @@ impl Mission {
         Ok(v)
     }
 
+    /// Gives whether the ValidityCondition of each field of the packet
+    /// last unpacked into a scratch holds, for each field whose parameter
+    /// has one.
+    ///
+    /// # Arguments
+    ///
+    /// * `scratch` - What unpacking gave.
+    ///
+    /// # Returns
+    ///
+    /// Each field's name and whether its condition holds, `None` when the
+    /// field or a value the condition reads is absent.
+    ///
+    /// # Errors
+    ///
+    /// What a supplied function raised.
+    fn validity(
+        &self,
+        scratch: &Scratch,
+    ) -> PyResult<Vec<(String, Option<bool>)>> {
+        let mut v = Vec::new();
+        self.m
+            .validity(&scratch.s, |n, x| v.push((n.to_string(), x)))
+            .map_err(|e| run_error(&self.m, e))?;
+        raise_kept()?;
+        Ok(v)
+    }
+
     /// Gives the outputs of the MathAlgorithms and CustomAlgorithms the
     /// packet last unpacked into a scratch triggers.
     ///
