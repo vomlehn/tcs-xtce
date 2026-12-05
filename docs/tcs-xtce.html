@@ -2495,7 +2495,7 @@ field, and <tt class="docutils literal"><span class="pre">tcs-xtce.max-field-byt
 the maximum field size, both described under the generated packet
 types. Other ancillary data is ignored.</dd>
 <dt>Aggregates</dt>
-<dd>Members of any supported type except the aggregate itself, values
+<dd><p class="first">Members of any supported type except the aggregate itself, values
 that take the rest of the packet, and values whose size another value
 gives, unless that value is an earlier member of the same aggregate.
 Criteria, lookups and sizes can refer to a member with XTCE's dot
@@ -2503,7 +2503,17 @@ syntax (<tt class="docutils literal"><span class="pre">parameterRef=&quot;RouteH
 <tt class="docutils literal">P.a.b</tt>, and in <tt class="docutils literal">argumentRef</tt>), but not to a whole aggregate. A
 member's calibrator may use other values of the packet decoded before
 the aggregate: the demo's <tt class="docutils literal">ScaledPair</tt> has a <tt class="docutils literal">Value</tt> that
-<tt class="docutils literal">ScaleMode</tt> chooses the calibrator of.</dd>
+<tt class="docutils literal">ScaleMode</tt> chooses the calibrator of.</p>
+<p class="last">A member may be an array, which goes beyond XTCE. The documentation
+of <tt class="docutils literal">MemberType</tt> in the XTCE 1.2 and 1.3 schemas says &quot;References to
+an array data type is currently not supported.&quot; The schemas accept
+such a member, though, and tcs-xtce supports it fully: it decodes and
+encodes it, and names its elements as any others
+(<tt class="docutils literal"><span class="pre">Probes[1].Gains[0]</span></tt>, as the demo's <tt class="docutils literal">Probes</tt> has, and
+<tt class="docutils literal"><span class="pre">Lines[i].Words[j]</span></tt> in the variable-array example). Other XTCE
+tools may refuse such a member or treat it differently, so a document
+meant to be portable should avoid one.</p>
+</dd>
 <dt>Array elements</dt>
 <dd><p class="first">Criteria, lookups and sizes can refer to an element with XTCE's
 bracket syntax, mixed with members (<tt class="docutils literal"><span class="pre">Probes[1].Gains[0]</span></tt>), with
@@ -5657,6 +5667,10 @@ an array of <tt class="docutils literal">Line</tt>:</p>
   </span><span class="name tag">&lt;/DimensionList&gt;</span><span class="whitespace">
 </span><span class="name tag">&lt;/ArrayParameterType&gt;</span>
 </pre>
+<p>A member that is an array, as <tt class="docutils literal">Words</tt> is, goes beyond XTCE, whose
+schemas document <tt class="docutils literal">MemberType</tt> with &quot;References to an array data type is
+currently not supported.&quot; tcs-xtce supports it fully, but other XTCE tools
+may not (see &quot;Aggregates&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 <p><tt class="docutils literal">WordsType</tt> is sized by <tt class="docutils literal">WordCount</tt> in the same way. <tt class="docutils literal">ValidRange</tt>s
 on the two counts bound the arrays, and so <tt class="docutils literal">MAX_BYTES</tt> (3049) and the
 size of the C structures.</p>

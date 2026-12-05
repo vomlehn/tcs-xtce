@@ -2050,6 +2050,16 @@ Aggregates
    the aggregate: the demo's ``ScaledPair`` has a ``Value`` that
    ``ScaleMode`` chooses the calibrator of.
 
+   A member may be an array, which goes beyond XTCE. The documentation
+   of ``MemberType`` in the XTCE 1.2 and 1.3 schemas says "References to
+   an array data type is currently not supported." The schemas accept
+   such a member, though, and tcs-xtce supports it fully: it decodes and
+   encodes it, and names its elements as any others
+   (``Probes[1].Gains[0]``, as the demo's ``Probes`` has, and
+   ``Lines[i].Words[j]`` in the variable-array example). Other XTCE
+   tools may refuse such a member or treat it differently, so a document
+   meant to be portable should avoid one.
+
 Array elements
    Criteria, lookups and sizes can refer to an element with XTCE's
    bracket syntax, mixed with members (``Probes[1].Gains[0]``), with
@@ -5245,6 +5255,11 @@ an array of ``Line``:
        </Dimension>
      </DimensionList>
    </ArrayParameterType>
+
+A member that is an array, as ``Words`` is, goes beyond XTCE, whose
+schemas document ``MemberType`` with "References to an array data type is
+currently not supported." tcs-xtce supports it fully, but other XTCE tools
+may not (see "Aggregates" under `Supported XTCE`_).
 
 ``WordsType`` is sized by ``WordCount`` in the same way. ``ValidRange``\ s
 on the two counts bound the arrays, and so ``MAX_BYTES`` (3049) and the
