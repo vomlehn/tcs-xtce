@@ -15,8 +15,8 @@ use crate::dump::Shared;
 use crate::model::Records;
 use crate::model::{
     ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom, Encoding,
-    Error, Index, Input, Key, Lit, Local, Num, PathStep, Result, Step, Term,
-    VType,
+    Error, Index, Input, Key, Lit, Local, Num, PathStep, Reason, Result, Step,
+    Term, VType,
 };
 use crate::pyfmt::repr;
 
@@ -149,14 +149,6 @@ fn input_xref(ch: &InputRef<'_>) -> Option<XRef> {
     }
 }
 
-/// How the message of an error ends when a value isn't decoded before
-/// what reads it.
-const NOT_DECODED: &str = ", which is not decoded before it";
-
-/// How the message of an error ends when a value the packet computes is
-/// read where it can't be.
-const COMPUTED: &str = ", which the packet computes";
-
 /// Refuses criteria or an input on a value not decoded before them.
 ///
 /// # Arguments
@@ -166,9 +158,11 @@ const COMPUTED: &str = ", which the packet computes";
 ///
 /// # Returns
 ///
-/// The error, always.
+/// The error, always, marked as one of a value that can't be read there.
 fn not_decoded<T>(where_: &str, pkey: &str) -> Result<T> {
-    unsupported(format!("{where_}: criterion on {pkey}{NOT_DECODED}"))
+    Err(Error::Unsupported(Reason::unevaluable(format!(
+        "{where_}: criterion on {pkey}, which is not decoded before it"
+    ))))
 }
 
 /// Refuses criteria or an input on a value the packet computes, which
@@ -181,9 +175,11 @@ fn not_decoded<T>(where_: &str, pkey: &str) -> Result<T> {
 ///
 /// # Returns
 ///
-/// The error, always.
+/// The error, always, marked as one of a value that can't be read there.
 pub fn computed<T>(where_: &str, what: &str) -> Result<T> {
-    unsupported(format!("{where_}: {what}{COMPUTED}"))
+    Err(Error::Unsupported(Reason::unevaluable(format!(
+        "{where_}: {what}, which the packet computes"
+    ))))
 }
 
 /// Tells whether an error says only that what was compiled reads a value
@@ -199,12 +195,7 @@ pub fn computed<T>(where_: &str, what: &str) -> Result<T> {
 ///
 /// Whether it says so.
 pub fn unevaluable(e: &Error) -> bool {
-    match e {
-        Error::Unsupported(m) => {
-            m.ends_with(NOT_DECODED) || m.ends_with(COMPUTED)
-        }
-        Error::Cycle(_) => false,
-    }
+    matches!(e, Error::Unsupported(r) if r.unevaluable)
 }
 
 /// Lists the inputs of a custom algorithm of telemetry.

@@ -689,7 +689,7 @@ impl<'a> Compiler<'a> {
             Ok(()) => {}
             Err(Error::Unsupported(msg)) => {
                 let n = node.get_mut(&mut self.recs);
-                n.error = Some(msg);
+                n.error = Some(msg.into());
                 n.base = None;
             }
             Err(e) => return Err(e),
@@ -742,7 +742,7 @@ impl<'a> Compiler<'a> {
             Ok(()) => {}
             Err(Error::Unsupported(m)) => {
                 let n = node.get_mut(&mut self.recs);
-                n.error = Some(m);
+                n.error = Some(m.into());
                 n.base = None;
             }
             Err(e) => return Err(e),

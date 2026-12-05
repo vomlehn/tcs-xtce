@@ -410,7 +410,7 @@ impl Compiler<'_> {
                 path: path.clone(),
                 default: None,
                 contexts: Vec::new(),
-                note: m,
+                note: m.into(),
                 key: String::new(),
             },
         })

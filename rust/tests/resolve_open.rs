@@ -83,7 +83,7 @@ fn generated(text: &str, flags: &'static str) -> Mission {
 /// If it compiles, or fails with a loop.
 fn refused(text: &str, flags: &'static str) -> String {
     match try_compile_with(&[text], &Options::resolving(flags)) {
-        Err(Error::Unsupported(m)) => m,
+        Err(Error::Unsupported(m)) => m.into(),
         Err(e) => panic!("{flags}: {}, not Unsupported: {e}", e.class()),
         Ok(_) => panic!("{flags}: compiled, but should be unsupported"),
     }

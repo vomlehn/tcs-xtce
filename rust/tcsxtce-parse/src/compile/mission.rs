@@ -557,7 +557,7 @@ impl<'a> Compiler<'a> {
         for key in self.streams.keys().to_vec() {
             match self.stream(&key) {
                 Ok(s) => compiled.push(s),
-                Err(Error::Unsupported(m)) => roots.push(m),
+                Err(Error::Unsupported(m)) => roots.push(m.into()),
                 Err(e) => return Err(e),
             }
         }
@@ -1037,7 +1037,7 @@ impl<'a> Compiler<'a> {
                     n.get_mut(&mut self.recs).alarm_notes.push(note)
                 }
                 // Conditions or CustomAlarm inputs it can't evaluate.
-                Err(Error::Unsupported(m)) => self.drop_criteria(n, m),
+                Err(Error::Unsupported(m)) => self.drop_criteria(n, m.into()),
                 Err(e) => return Err(e),
             }
         }
@@ -1247,7 +1247,7 @@ impl<'a> Compiler<'a> {
             Ok(terms) => Ok(Some(terms)),
             Err(Error::Unsupported(m)) => {
                 // An error in the documents is in `invalid` too.
-                self.drop_criteria(n, m);
+                self.drop_criteria(n, m.into());
                 Ok(None)
             }
             Err(e) => Err(e),
@@ -1340,7 +1340,7 @@ impl<'a> Compiler<'a> {
                 }
                 match self.hook_inputs(&refs, &a.path, scope, where_, None) {
                     Ok(inputs) => Some(CustomAlarm::Bound(h.clone(), inputs)),
-                    Err(Error::Unsupported(m)) => return Ok(Err(m)),
+                    Err(Error::Unsupported(m)) => return Ok(Err(m.into())),
                     Err(e) => return Err(e),
                 }
             }
@@ -1541,7 +1541,7 @@ impl<'a> Compiler<'a> {
                     });
                 }
                 Err(Error::Unsupported(e)) => {
-                    n.get_mut(&mut self.recs).algorithm_notes.push(e)
+                    n.get_mut(&mut self.recs).algorithm_notes.push(e.into())
                 }
                 Err(e) => return Err(e),
             }
@@ -1617,7 +1617,7 @@ impl<'a> Compiler<'a> {
         let (inputs, outs) = match got {
             Ok(g) => g,
             Err(Error::Unsupported(e)) => {
-                n.get_mut(&mut self.recs).algorithm_notes.push(e);
+                n.get_mut(&mut self.recs).algorithm_notes.push(e.into());
                 return Ok(());
             }
             Err(e) => return Err(e),

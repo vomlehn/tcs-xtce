@@ -229,7 +229,7 @@ pub fn unsupported(text: &str) -> String {
     match try_compile(text) {
         Ok(_) => panic!("compiled, but should be unsupported"),
         Err(Error::Cycle(m)) => panic!("Cycle, not Unsupported: {m}"),
-        Err(Error::Unsupported(m)) => m,
+        Err(Error::Unsupported(m)) => m.into(),
     }
 }
 
