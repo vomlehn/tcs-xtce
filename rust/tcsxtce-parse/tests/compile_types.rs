@@ -10,8 +10,8 @@ use tcsxtce_parse::compile::{Compiler, TypeTable};
 use tcsxtce_parse::model::{Int, Item, Lit};
 use tcsxtce_parse::Document;
 use xtce::{
-    assert_loop, command, compile, compile_skipping, mission, node,
-    unsupported, U8_ARG,
+    assert_invalid, assert_loop, command, compile, compile_skipping, mission,
+    node, unsupported, U8_ARG,
 };
 
 /// Checks that a document is refused as unsupported, saying something.
@@ -128,7 +128,7 @@ fn two_minimums_or_maximums_are_refused() {
             "range 1 of its DefaultAlarm's AlarmMultiRanges",
         ),
     ] {
-        refused(&float_type(inner), why, why);
+        assert_invalid(&float_type(inner), why);
     }
     // One of each is fine.
     compile(&float_type(

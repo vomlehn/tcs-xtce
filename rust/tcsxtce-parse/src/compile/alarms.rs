@@ -159,7 +159,8 @@ pub fn check_alarm_labels(t: &XType, vt: &VType, where_: &str) -> Result<()> {
 }
 
 /// Refuses a type whose ValidRange, a range of its ValidRangeSet or a
-/// range of one of its alarms has two minimums or two maximums.
+/// range of one of its alarms has two minimums or two maximums: an error
+/// in the documents, which the caller marks so.
 ///
 /// # Arguments
 ///

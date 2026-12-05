@@ -3247,8 +3247,10 @@ Element Description's example (4.3.2.3.7.2.1) has it: a
 range's. A missing bound is infinite, and a NaN is outside every
 range. A range, here or in
 a <tt class="docutils literal">ValidRange</tt>, with both <tt class="docutils literal">minInclusive</tt> and <tt class="docutils literal">minExclusive</tt>
-(or both maximums) is not supported, as XTCE says two would &quot;not
-make sense&quot;: the message names the range.</li>
+(or both maximums) is an error in the documents, as XTCE says two
+would &quot;not make sense&quot;: the run fails, even with
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, and the message names the type and the
+range.</li>
 <li><tt class="docutils literal">AlarmMultiRanges</tt>: each <tt class="docutils literal">Range</tt> raises its own <tt class="docutils literal">level</tt>, by its
 own <tt class="docutils literal">rangeForm</tt>.</li>
 <li><tt class="docutils literal">EnumerationAlarmList</tt>: the level of the value's label, else

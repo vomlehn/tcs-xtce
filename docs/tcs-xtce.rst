@@ -2833,8 +2833,10 @@ Alarms
      range's. A missing bound is infinite, and a NaN is outside every
      range. A range, here or in
      a ``ValidRange``, with both ``minInclusive`` and ``minExclusive``
-     (or both maximums) is not supported, as XTCE says two would "not
-     make sense": the message names the range.
+     (or both maximums) is an error in the documents, as XTCE says two
+     would "not make sense": the run fails, even with
+     ``--skip-unsupported``, and the message names the type and the
+     range.
    * ``AlarmMultiRanges``: each ``Range`` raises its own ``level``, by its
      own ``rangeForm``.
    * ``EnumerationAlarmList``: the level of the value's label, else

@@ -11,8 +11,8 @@ use tcsxtce_parse::model::{
 };
 use tcsxtce_parse::regex::compile_pattern;
 use xtce::{
-    assert_loop, compile, compile_skipping, compile_with, dim, fixed, mission,
-    node, param_refs, try_compile_with, typed, unsupported, Options,
+    assert_invalid, assert_loop, compile, compile_skipping, compile_with, dim,
+    fixed, mission, node, param_refs, typed, unsupported, Options,
 };
 
 /// Runs an automaton over a string, as the runtimes do.
@@ -569,14 +569,10 @@ fn alarms_on_unknown_labels_fail_whatever_the_options() {
         <DefaultAlarm><EnumerationAlarmList>
         <EnumerationAlarm alarmLevel="warning" enumerationLabel="ON"/>
         </EnumerationAlarmList></DefaultAlarm></EnumeratedParameterType>"#;
-    let text = typed(types, "E");
-    let why = "has an alarm on 'ON', which is not one of its labels";
-    for opts in [Options::default(), Options::skipping()] {
-        match try_compile_with(&[&text], &opts) {
-            Err(e) => assert!(e.message().contains(why), "{e}"),
-            Ok(_) => panic!("skip {}: compiled", opts.skip),
-        }
-    }
+    assert_invalid(
+        &typed(types, "E"),
+        "has an alarm on 'ON', which is not one of its labels",
+    );
 }
 
 /// What says an alarm context of A reads B, which isn't in the packet.

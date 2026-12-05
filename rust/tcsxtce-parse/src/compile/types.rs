@@ -767,7 +767,8 @@ impl Compiler<'_> {
         };
         let where_ = format!("type {}", qname(key));
         let t = self.inherited(key, table, &[])?;
-        super::alarms::check_bounds(&t, &where_)?;
+        let bounds = super::alarms::check_bounds(&t, &where_);
+        self.invalid_if(bounds)?;
         let (pattern, size_range) = t.string_constraints();
         for (has, tag) in [
             (pattern, "restrictionPattern"),
