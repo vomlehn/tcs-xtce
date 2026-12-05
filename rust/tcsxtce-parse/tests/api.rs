@@ -781,6 +781,42 @@ fn a_telemetry_container_repeated_in_two_entries_has_no_slots() {
     assert_eq!(pack(&m, p, &store).unwrap(), data);
 }
 
+/// The Samples vector, whose label fills its size.
+const SAMPLES: &str = "08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a";
+
+#[test]
+fn a_size_the_program_sets_must_agree_with_the_packet() {
+    let m = demo();
+    let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
+    let mut scratch = m.scratch();
+    let node = m.unpack(root, &bytes(SAMPLES), &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(node), "/Demo/Samples");
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    for name in ["PayloadSize", "SampleCount"] {
+        let slot = m.entry(node, name).unwrap();
+        let Some(Datum::Int(kept)) = store.get(slot) else {
+            panic!("{name} wasn't kept");
+        };
+        // Set to what the packet works out, it packs.
+        store.set(slot, Datum::Int(kept)).unwrap();
+        assert_eq!(pack(&m, node, &store).unwrap(), bytes(SAMPLES), "{name}");
+        store.set(slot, Datum::Int(kept + 1)).unwrap();
+        let e = pack(&m, node, &store).unwrap_err();
+        assert_eq!(e, RunError::Computed { slot }, "{name}");
+        assert_eq!(
+            m.describe(&e),
+            format!(
+                "/Demo/{name} is set, but not to what the packet works out \
+                 from the size or count it gives"
+            )
+        );
+        // Cleared, it is worked out again.
+        store.clear(slot);
+        assert_eq!(pack(&m, node, &store).unwrap(), bytes(SAMPLES), "{name}");
+    }
+}
+
 #[test]
 fn abstract_nodes_are_refused_for_packing() {
     let m = demo();

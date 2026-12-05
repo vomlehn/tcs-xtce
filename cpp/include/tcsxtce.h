@@ -12712,7 +12712,7 @@ typedef struct xtce_dyn_result {
         /* The field or container the error is about, as the mission
          * numbers them (PACKET), the node, as its xtce_dyn_node's
          * `index` (UNSUPPORTED), or the slot, as its xtce_dyn_slot's
-         * `index` (COPIES); SIZE_MAX for none. */
+         * `index` (COPIES, COMPUTED); SIZE_MAX for none. */
         size_t at;
 } xtce_dyn_result;
 
@@ -12782,6 +12782,9 @@ typedef struct xtce_dyn_result {
  * that they can't be packed: `packet` is an XTCE_DYN_COPIES_ code, `at`
  * the slot it is about and `n` the other slot it names. */
 #define XTCE_DYN_ERROR_COPIES 30
+/* The program set a value the packet works out from another's size or
+ * count, slot `at`, to something else. */
+#define XTCE_DYN_ERROR_COMPUTED 31
 
 /* The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
  * set, but slot `n`, of an earlier copy with nothing set, isn't. */

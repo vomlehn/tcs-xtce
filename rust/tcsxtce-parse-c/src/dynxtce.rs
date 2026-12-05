@@ -274,7 +274,7 @@ pub struct xtce_dyn_result {
     /// The field or container the error is about, as the mission numbers
     /// them (`PACKET`), the node, as its `xtce_dyn_node`'s `index`
     /// (`UNSUPPORTED`), or the slot, as its `xtce_dyn_slot`'s `index`
-    /// (`COPIES`); `SIZE_MAX` for none.
+    /// (`COPIES`, `COMPUTED`); `SIZE_MAX` for none.
     pub at: usize,
 }
 
@@ -400,6 +400,9 @@ pub const XTCE_DYN_ERROR_RUN_FOREIGN: i32 = 29;
 /// that they can't be packed: `packet` is an `XTCE_DYN_COPIES_` code,
 /// `at` the slot it is about and `n` the other slot it names.
 pub const XTCE_DYN_ERROR_COPIES: i32 = 30;
+/// The program set a value the packet works out from another's size or
+/// count, slot `at`, to something else.
+pub const XTCE_DYN_ERROR_COMPUTED: i32 = 31;
 
 /// The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
 /// set, but slot `n`, of an earlier copy with nothing set, isn't.
@@ -692,6 +695,11 @@ fn run_error(
             at: Mission::slot_raw(*slot).1,
             ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_COPIES)
         },
+        RunError::Computed { slot } => xtce_dyn_result {
+            mission: number(m),
+            at: Mission::slot_raw(*slot).1,
+            ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_COMPUTED)
+        },
     }
 }
 
@@ -847,6 +855,18 @@ fn describe(
                     "the copies of an entry can't be packed as set (fault \
                      {}, slots #{} and #{})",
                     r.packet, r.at, r.n
+                ),
+            }
+        }
+        XTCE_DYN_ERROR_COMPUTED => {
+            match m.and_then(|m| Some((m, m.slot_from_raw(r.mission, r.at)?))) {
+                Some((m, slot)) => {
+                    m.write_error(&RunError::Computed { slot }, f)
+                }
+                None => write!(
+                    f,
+                    "slot #{} is set, but not to what the packet works out",
+                    r.at
                 ),
             }
         }

@@ -81,7 +81,13 @@ these differences:
   ``Store::set`` or ``set_raw``, it must agree, or packing is refused
   (``CopyFault::Count``). One unpacking kept, or one ``Store::clear``
   took away, is worked out again: a store remembers which of its slots
-  the program set, in room it is made with. A count the
+  the program set, in room it is made with.
+- Any other value a packet works out from another's size or count, such
+  as a string's or array's size field, is checked the same way: if the
+  program set it, packing refuses one that disagrees with what the
+  packet works out (``RunError::Computed``, ``XTCE_DYN_ERROR_COMPUTED``
+  in C), naming its slot; if not, it is worked out. Packet lengths and
+  checksums are worked out whatever the store holds. A count the
   packet holds as a value of its own, such as Plan's Leg.Count, is set
   as any value is, and the encoder refuses copies of another number.
   The C bridge gives these as ``XTCE_DYN_ERROR_COPIES``, its ``packet``

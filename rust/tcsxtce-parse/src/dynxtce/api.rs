@@ -84,6 +84,12 @@ pub enum RunError {
         /// The slot it is about it with: see [`CopyFault`].
         other: SlotId,
     },
+    /// The program set a value the packet works out from another's size
+    /// or count, such as a string's size field, to something else.
+    Computed {
+        /// The value's slot.
+        slot: SlotId,
+    },
 }
 
 /// What is wrong with the copies or elements of an entry that has slots
@@ -133,6 +139,11 @@ impl fmt::Display for RunError {
                     ),
                 }
             }
+            RunError::Computed { slot } => write!(
+                f,
+                "slot #{} is set, but not to what the packet works out",
+                slot.index
+            ),
         }
     }
 }
@@ -219,6 +230,12 @@ impl Mission {
                     ),
                 }
             }
+            RunError::Computed { slot } if slot.mission == self.id => write!(
+                f,
+                "{} is set, but not to what the packet works out from the \
+                 size or count it gives",
+                self.path_of_slot(*slot)
+            ),
             e => write!(f, "{e}"),
         }
     }
@@ -1527,7 +1544,7 @@ impl Mission {
         }
         let bytes = interp::encode(n, &self.plan, &mut ws, out)
             .map_err(RunError::Packet)?;
-        self.check_counts(n, values, &ws)?;
+        self.check_worked_out(n, values, &ws)?;
         Ok(bytes)
     }
 
@@ -1584,9 +1601,10 @@ impl Mission {
         Ok(())
     }
 
-    /// Checks, after packing, that each count or ending index a node
-    /// works out from the copies of an entry with slots of its own
-    /// agrees with the value the program set for it, if it set one.
+    /// Checks, after packing, that each value the node works out from
+    /// another's size or count -- a count or ending index of an entry's
+    /// copies, a string's or array's size field -- agrees with the value
+    /// the program set for it, if it set one.
     ///
     /// # Arguments
     ///
@@ -1596,25 +1614,25 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Copies, with Count, for a count the program set that the copies
-    /// don't give.
-    fn check_counts(
+    /// Copies, with Count, for a count of an entry with slots of its own
+    /// that the copies set don't give; Computed, for any other value the
+    /// program set that the node works out otherwise.
+    fn check_worked_out(
         &self,
         n: &Shared<Node>,
         store: &Store,
         ws: &Workspace,
     ) -> Result<(), RunError> {
+        let slot_id = |index| SlotId {
+            mission: self.id,
+            index,
+        };
         for (l, (c, _)) in &n.get(self.plan.recs()).derived.0 {
-            let c = c.get(self.plan.recs());
-            if !self.entry_by_id.contains_key(&c.id) {
-                continue;
-            }
-            let (Some((slot, 1)), Some((first, _))) =
-                (self.slot_run(&l.get(self.plan.recs())), self.slot_run(&c))
-            else {
+            let (l, c) = (l.get(self.plan.recs()), c.get(self.plan.recs()));
+            let Some((slot, 1)) = self.slot_run(&l) else {
                 continue;
             };
-            // A count unpacking kept, or none, is worked out again.
+            // A value unpacking kept, or none, is worked out again.
             if !store.program_set[slot] {
                 continue;
             }
@@ -1623,27 +1641,28 @@ impl Mission {
             } else {
                 store.values.val(slot as i64)
             };
-            let Some(held) = held else {
-                continue;
-            };
-            let worked = ws.vals.val(l.get(self.plan.recs()).id);
-            let agree = match (held, worked) {
-                (Val::Int(a), Some(Val::Int(b))) => a == b,
+            let agree = match (held, ws.vals.val(l.id)) {
+                (Some(Val::Int(a)), Some(Val::Int(b))) => a == b,
                 _ => false,
             };
-            if !agree {
-                return Err(RunError::Copies {
-                    fault: CopyFault::Count,
-                    slot: SlotId {
-                        mission: self.id,
-                        index: slot,
-                    },
-                    other: SlotId {
-                        mission: self.id,
-                        index: first,
-                    },
-                });
+            if agree {
+                continue;
             }
+            let copies = self
+                .entry_by_id
+                .contains_key(&c.id)
+                .then(|| self.slot_run(&c))
+                .flatten();
+            return Err(match copies {
+                Some((first, _)) => RunError::Copies {
+                    fault: CopyFault::Count,
+                    slot: slot_id(slot),
+                    other: slot_id(first),
+                },
+                None => RunError::Computed {
+                    slot: slot_id(slot),
+                },
+            });
         }
         Ok(())
     }
