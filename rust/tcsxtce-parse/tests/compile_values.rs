@@ -332,8 +332,7 @@ fn wide_alarm() {
         </StaticAlarmRanges></DefaultAlarm></IntegerParameterType>"#;
     let m = compile(&wide_with_x(alarm));
     let n = first(&m);
-    assert_eq!(n.alarm_notes, Vec::<String>::new());
-    let a = n.alarms[0].2.default.as_ref().expect("a default alarm");
+    let a = n.alarms[0].alarm.default.as_ref().expect("a default alarm");
     assert_eq!(a.bands[0].hi, Some(Num::Int(Int::from(10u128.pow(20) - 1))));
 }
 

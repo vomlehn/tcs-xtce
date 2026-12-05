@@ -381,8 +381,11 @@ fn alarms_are_bound() {
     let m = compile(&text);
     let n = m.nodes[0].get(&m.recs);
     assert_eq!(n.alarms.len(), 1);
-    let (name, lc, a) = &n.alarms[0];
+    let site = &n.alarms[0];
+    let (name, lc, a) = (&site.name, &site.local, &site.alarm);
     assert_eq!((name.as_str(), lc.get(&m.recs).name.as_str()), ("a", "A"));
+    assert_eq!((site.pattern.as_str(), site.xtce.as_str()), ("a", "A"));
+    assert_eq!((site.rank, site.room), (0, 1));
     // An inclusive bound is in alarm, as the Element Description's
     // example (4.3.2.3.7.2.1) has it: the normal values are 11 to 19.
     let d = a.default.as_ref().expect("a default alarm");
@@ -409,7 +412,7 @@ fn alarms_are_bound() {
     let opts = Options::resolving("alarm-bounds:yamcs");
     let m = compile_with(&[&text], &opts);
     let n = m.nodes[0].get(&m.recs);
-    let (_, _, a) = &n.alarms[0];
+    let a = &n.alarms[0].alarm;
     assert_bands(
         &a.default.as_ref().expect("a default alarm").bands,
         &[band(2, Some(10.0), true, Some(20.0), true, false)],
@@ -429,10 +432,16 @@ fn change_alarms_are_monitored() {
         <WarningRange maxInclusive="3"/></ChangeAlarmRanges>
         </DefaultAlarm>"#;
     let m = compile(&alarm_mission(change, "A A"));
-    assert_eq!(m.monitored, vec![("/Sat/A".into(), "a".into(), 4)]);
+    let w = &m.monitored;
+    assert_eq!(w.len(), 1);
+    assert_eq!(
+        (w[0].key.as_str(), w[0].ident.as_str(), w[0].history),
+        ("/Sat/A", "a", 4)
+    );
+    assert_eq!(w[0].elements, 0);
     let n = m.nodes[0].get(&m.recs);
     assert_eq!(n.alarms.len(), 2);
-    let (a1, a2) = (&n.alarms[0].2, &n.alarms[1].2);
+    let (a1, a2) = (&n.alarms[0].alarm, &n.alarms[1].alarm);
     let d = a1.default.as_ref().expect("a default alarm");
     let c = d.change.as_ref().expect("change ranges");
     assert_eq!((c.per_second, c.percent, c.samples), (true, true, 4));
@@ -474,7 +483,6 @@ fn assert_alarm_dropped(alarm: &str, why: &str) {
     let m = compile_skipping(&text);
     let n = m.nodes[0].get(&m.recs);
     assert!(n.alarms.is_empty(), "{why}: {:?}", n.alarms);
-    assert!(n.alarm_notes.is_empty(), "{why}: {:?}", n.alarm_notes);
     assert_eq!(n.fields.len(), 1, "{why}: A is still decoded");
     assert_eq!(m.skipped.len(), 1, "{why}: {:?}", m.skipped);
     assert!(m.skipped[0].contains(why), "{why}: {:?}", m.skipped);
@@ -537,7 +545,7 @@ fn array_alarm_mission(alarm: &str) -> String {
 #[test]
 fn change_alarms_on_arrays_are_refused() {
     let text = array_alarm_mission(CHANGE);
-    let why = "alarm of Arr: change ranges on an array";
+    let why = "alarm of Arr[]: change ranges on an array";
     let e = unsupported(&text);
     assert!(e.contains(why), "{e}");
     let m = compile_skipping(&text);
@@ -546,7 +554,7 @@ fn change_alarms_on_arrays_are_refused() {
     assert_eq!(n.fields.len(), 1, "Arr is still decoded");
     assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
     assert!(m.skipped[0].contains(why), "{:?}", m.skipped);
-    // Without change ranges, an array's alarm is its elements'.
+    // Without change ranges, each element has its own alarm.
     let m = compile(&array_alarm_mission(RANGES));
     assert_eq!(m.nodes[0].get(&m.recs).alarms.len(), 1);
 }
@@ -673,9 +681,8 @@ fn skipping_drops_alarm_contexts_that_cannot_be_evaluated() {
     let n = m.nodes[0].get(&m.recs);
     // The alarm keeps its default; only the context is dropped.
     assert_eq!(n.alarms.len(), 1);
-    let a = &n.alarms[0].2;
+    let a = &n.alarms[0].alarm;
     assert!(a.default.is_some() && a.contexts.is_empty());
-    assert!(n.alarm_notes.is_empty(), "{:?}", n.alarm_notes);
     assert_eq!(n.dropped.len(), 1);
     assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
     assert!(m.skipped[0].contains(OUTSIDE), "{:?}", m.skipped);
@@ -867,4 +874,150 @@ fn valid_ranges_are_bands() {
         &[band(0, Some(-1.5), false, Some(2.5), true, true)],
         "B",
     );
+}
+
+/// Builds a mission whose packet P holds B, then S, an aggregate whose
+/// member X has an alarm, and Recs, an array numbered from 1 of two
+/// aggregates, each holding Gains, a grid of two by three values of the
+/// same type.
+///
+/// # Arguments
+///
+/// * `alarm` - The XML of X's and the gains' type's alarm.
+///
+/// # Returns
+///
+/// The document.
+fn member_alarm_mission(alarm: &str) -> String {
+    let rows = dim(&fixed(1), &fixed(2));
+    let grid =
+        format!("{}{}", dim(&fixed(0), &fixed(1)), dim(&fixed(0), &fixed(2)));
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="AT" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/>{alarm}</IntegerParameterType>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+          <AggregateParameterType name="ST"><MemberList>
+            <Member name="X" typeRef="AT"/><Member name="Y" typeRef="U8"/>
+          </MemberList></AggregateParameterType>
+          <ArrayParameterType name="GainsT" arrayTypeRef="AT">
+            <DimensionList>{grid}</DimensionList></ArrayParameterType>
+          <AggregateParameterType name="RecT"><MemberList>
+            <Member name="Gains" typeRef="GainsT"/>
+          </MemberList></AggregateParameterType>
+          <ArrayParameterType name="RecsT" arrayTypeRef="RecT">
+            <DimensionList>{rows}</DimensionList></ArrayParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="B" parameterTypeRef="U8"/>
+          <Parameter name="S" parameterTypeRef="ST"/>
+          <Parameter name="Recs" parameterTypeRef="RecsT"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="B"/>
+            <ParameterRefEntry parameterRef="S"/>
+            <ParameterRefEntry parameterRef="Recs"/></EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn members_and_elements_have_alarms_of_their_own() {
+    let m = compile(&member_alarm_mission(&format!("{RANGES}{CONTEXT}")));
+    let n = m.nodes[0].get(&m.recs);
+    let sites: Vec<_> = n
+        .alarms
+        .iter()
+        .map(|s| (s.pattern.as_str(), s.xtce.as_str(), s.rank, s.room))
+        .collect();
+    assert_eq!(
+        sites,
+        [
+            ("s.x", "S.X", 0, 1),
+            ("recs[].gains[][]", "Recs[].Gains[][]", 3, 12),
+        ]
+    );
+    // A context on another parameter stays.
+    assert!(n.alarms.iter().all(|s| s.alarm.contexts.len() == 1));
+}
+
+#[test]
+fn change_alarms_on_members_are_monitored_but_not_on_elements() {
+    let text = member_alarm_mission(CHANGE);
+    let why = "alarm of Recs[].Gains[][]: change ranges on an array";
+    let e = unsupported(&text);
+    assert!(e.contains(why), "{e}");
+    let m = compile_skipping(&text);
+    let n = m.nodes[0].get(&m.recs);
+    assert_eq!(n.alarms.len(), 1, "{:?}", n.alarms);
+    assert_eq!(n.alarms[0].xtce, "S.X");
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
+    let w = &m.monitored;
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert_eq!((w[0].history, w[0].elements), (1, 0));
+    // Without change ranges, each element keeps its own state.
+    let sticky = r#"<DefaultAlarm minViolations="2"><StaticAlarmRanges>
+        <WarningRange maxInclusive="5"/></StaticAlarmRanges>
+        </DefaultAlarm>"#;
+    let m = compile(&member_alarm_mission(sticky));
+    let w: Vec<_> = m.monitored.iter().map(|w| w.elements).collect();
+    assert_eq!(w, [0, 12]);
+}
+
+#[test]
+fn alarms_reading_their_own_parameter_are_refused() {
+    let why = "reads S, the aggregate or array the value is in";
+    let reads_s = [
+        r#"<ContextAlarmList><ContextAlarm><StaticAlarmRanges>
+        <WatchRange maxInclusive="5"/></StaticAlarmRanges>
+        <ContextMatch><Comparison parameterRef="S.Y" value="1"/>
+        </ContextMatch></ContextAlarm></ContextAlarmList>"#,
+        r#"<DefaultAlarm><AlarmConditions><WarningAlarm>
+        <Comparison parameterRef="S.Y" value="1"/></WarningAlarm>
+        </AlarmConditions></DefaultAlarm>"#,
+        r#"<DefaultAlarm><CustomAlarm><InputAlgorithm name="Level">
+        <InputSet><InputParameterInstanceRef parameterRef="S"/></InputSet>
+        </InputAlgorithm></CustomAlarm></DefaultAlarm>"#,
+    ];
+    for alarm in reads_s {
+        // Recs' gains have the alarm too; only S's member reads S.
+        let e = unsupported(&member_alarm_mission(alarm));
+        assert!(e.contains(why), "{e}");
+    }
+}
+
+#[test]
+fn alarms_in_more_than_8_dimensions_are_refused() {
+    let dims = (0..9)
+        .map(|_| dim(&fixed(0), &fixed(0)))
+        .collect::<String>();
+    let text = mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="AT" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/>{RANGES}
+          </IntegerParameterType>
+          <ArrayParameterType name="ArrT" arrayTypeRef="AT">
+            <DimensionList>{dims}</DimensionList></ArrayParameterType>
+        </ParameterTypeSet>
+        <ParameterSet><Parameter name="Arr" parameterTypeRef="ArrT"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="Arr"/></EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    );
+    let e = unsupported(&text);
+    assert!(e.contains("in arrays of more than 8 dimensions"), "{e}");
 }
