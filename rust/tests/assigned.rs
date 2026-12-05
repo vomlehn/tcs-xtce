@@ -62,3 +62,43 @@ fn a_repeated_copy_writes_what_it_is_fixed_at() {
         })
     ));
 }
+
+#[test]
+fn a_fixed_count_gives_a_fixed_size() {
+    // Len, fixed at 3, gives each copy's Values count and Blob bytes.
+    let samples = SetSamples {
+        samples_container: vec![
+            SamplesContainer {
+                values: vec![1, 2, 3],
+                blob: b"abc".to_vec(),
+            },
+            SamplesContainer {
+                values: vec![4, 5, 6],
+                blob: b"def".to_vec(),
+            },
+        ],
+    };
+    let bytes = samples.to_bytes().unwrap();
+    assert_eq!(
+        bytes,
+        [2, 3, 1, 2, 3, b'a', b'b', b'c', 3, 4, 5, 6, b'd', b'e', b'f']
+    );
+    assert_eq!(SetSamples::decode(&bytes).unwrap(), samples);
+    let mut bad = bytes.clone();
+    bad[1] = 2;
+    assert!(matches!(
+        SetSamples::decode(&bad),
+        Err(PacketError::Mismatch {
+            container: "/Asg/Samples",
+            criterion: "Len = 3",
+        })
+    ));
+    // A copy of another size can't be encoded.
+    let short = SetSamples {
+        samples_container: vec![SamplesContainer {
+            values: vec![1, 2],
+            blob: b"abc".to_vec(),
+        }],
+    };
+    assert!(short.to_bytes().is_err());
+}

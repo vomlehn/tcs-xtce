@@ -4256,7 +4256,12 @@ as docs/runtime-codec-design.rst describes. With
 written by the codec and checked when decoding, and are no fields:
 a conditional copy's when its condition holds, each repeated copy's
 in every copy. Both cover argument assignments and <tt class="docutils literal">==</tt> restriction
-criteria with a constant alike.</p>
+criteria with a constant alike. Under <tt class="docutils literal">fixed</tt>, a value whose size
+or count a fixed value gives has the size that value gives, the same
+in every copy: an array a fixed count, a string or binary value a
+fixed size. A fixed value that gives no size the value allows -- not
+a whole, non-negative number of its units, or more than its largest
+-- is refused, naming both values.</p>
 </li>
 </ol>
 </div>
@@ -5042,7 +5047,7 @@ decoding and encoding check, in a conditional or repeated one
 <td>It is written by the codec, and checked when decoding, in every
 copy, and is never a field: the generated code has no member for
 it and the run-time codec no slot, whose lookup says what fixes
-it.</td>
+it; a value whose size or count it gives has the size it gives.</td>
 </tr>
 <tr><td><tt class="docutils literal">overlap</tt></td>
 <td><tt class="docutils literal">overwrite</tt></td>

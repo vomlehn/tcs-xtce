@@ -110,7 +110,10 @@ these differences:
   slot". SetManyLimits packs with only each copy's Lo and Hi set. An
   unpacked copy that breaks it is named as a slot would be, with its
   value: "/Demo/SetManyLimits#LimitsContainer[1].LimitKind is 8, but
-  /Demo/Limits requires LimitKind = 7". By default
+  /Demo/Limits requires LimitKind = 7". A value whose size or count a
+  fixed value gives has that size: in ``tests/mission/demo-assigned.xtce``,
+  SetSamples' copies have Len fixed at 3, so each has three slots of
+  Values and a Blob of three bytes. By default
   (``included-assignment:checked``), only a plain copy's are written.
 - Where a name could mean two things, the copies lose their slots and
   are kept whole, and their lookups say why: a container that a

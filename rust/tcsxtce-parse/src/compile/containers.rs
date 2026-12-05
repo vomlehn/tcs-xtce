@@ -19,11 +19,11 @@ use crate::dump::{Mut, Shared};
 use crate::model::Lit;
 use crate::model::Records;
 use crate::model::{
-    unsupported, walk, AggregateEnc, AnyOf, BinaryEnc, Cond, Count, Criterion,
-    DynSize, Encoding, EndSeek, Error, Fill, IntEnc, Item, Key, LengthEnd,
-    Local, Mark, Member, MemberFix, Node, Pad, PathStep, Require, Result, Seek,
-    Segment, TailPad, TailSeek, Term, Transform, VType, Value, Verify,
-    XformEnc,
+    unsupported, walk, AggregateEnc, AnyOf, ArrayEnc, BinaryEnc, Cond, Count,
+    Criterion, DynSize, Encoding, EndSeek, Error, Fill, IntEnc, Item, Key,
+    LengthEnd, Local, Mark, Member, MemberFix, Node, Pad, PathStep, Require,
+    Result, Seek, Segment, StringEnc, TailPad, TailSeek, Term, Transform,
+    VType, Value, Verify, XformEnc,
 };
 use crate::names::{snake, Namer};
 
@@ -2071,21 +2071,27 @@ impl<'a> Compiler<'a> {
         if members.is_empty() {
             return unsupported(format!("{what} has no entries"));
         }
-        // A member fixed by an assignment is no field of the copy, so it
-        // can't give another's size or count.
-        if let Some(m) = members.iter().find(|m| {
-            m.fixed.is_some()
-                && members.iter().any(|o| {
-                    o.vtype.dyn_size().and_then(|d| d.member.as_deref())
-                        == Some(m.ident.as_str())
-                })
-        }) {
-            return unsupported(format!(
-                "{what}: {}, which an assignment fixes, gives the size of \
-                 another of its values, which --resolve-open \
-                 included-assignment:fixed doesn't support",
-                m.name
-            ));
+        // A member fixed by an assignment is no field of the copy: one
+        // whose size or count it gives has the size its value gives.
+        for i in 0..members.len() {
+            let Some(d) = members[i].vtype.dyn_size() else {
+                continue;
+            };
+            let by = members.iter().find(|m| {
+                m.fixed.is_some() && d.member.as_deref() == Some(&m.ident)
+            });
+            if let Some(by) = by {
+                let fix = by.fixed.as_ref().expect("fixed");
+                let vt = sized_by_fixed(&members[i].vtype, d, &fix.value)
+                    .map_err(|why| {
+                        Error::Unsupported(format!(
+                            "{what}: {}, fixed by {}, gives the size or count \
+                             of {}: {why}",
+                            by.name, fix.check.text, members[i].name
+                        ))
+                    })?;
+                members[i].vtype = Arc::new(vt);
+            }
         }
         let mut vt = VType::new(
             key,
@@ -2748,4 +2754,72 @@ pub fn check_tail(
         where_,
         recs,
     )
+}
+
+/// Makes a type whose size or count an earlier member gives the fixed
+/// size it has when that member is fixed at a value, as
+/// `--resolve-open included-assignment:fixed` fixes it.
+///
+/// # Arguments
+///
+/// * `vt`    - The type: an array, string or binary data.
+/// * `d`     - Its size or count, from the member.
+/// * `value` - The value the member is fixed at.
+///
+/// # Returns
+///
+/// The type, of a fixed size.
+///
+/// # Errors
+///
+/// Why the value gives no size the type allows: not an integer, negative,
+/// not whole in the size's units, or more than its largest.
+fn sized_by_fixed(
+    vt: &VType,
+    d: &DynSize,
+    value: &Lit,
+) -> std::result::Result<VType, String> {
+    let x = match value {
+        Lit::Int(i) => {
+            num_traits::ToPrimitive::to_f64(i).unwrap_or(f64::INFINITY)
+        }
+        _ => return Err("not an integer".into()),
+    };
+    let y = d.slope * x + d.intercept;
+    let unit = d.unit.max(1) as f64;
+    if !(y >= 0.0) || y.fract() != 0.0 || (y / unit).fract() != 0.0 {
+        return Err(format!(
+            "{y} isn't a whole, non-negative number of its units"
+        ));
+    }
+    let units = y / unit;
+    if units > d.max as f64 {
+        return Err(format!("{units} is more than its largest, {}", d.max));
+    }
+    let n = units as i64;
+    let enc = match &vt.enc {
+        Encoding::Array(e) => {
+            let sizes: Vec<Option<i64>> =
+                e.sizes.iter().map(|s| Some(s.unwrap_or(n))).collect();
+            Encoding::Array(ArrayEnc {
+                count: Count::Int(n * d.factor.max(1)),
+                shape: sizes.iter().map(|s| s.unwrap_or(n)).collect(),
+                sizes,
+                ..e.clone()
+            })
+        }
+        Encoding::String(e) => Encoding::String(StringEnc {
+            fixed_bits: Some(n * 8),
+            max_bits: n * 8,
+            dyn_: None,
+            ..e.clone()
+        }),
+        Encoding::Binary(e) => Encoding::Binary(BinaryEnc {
+            bits: n * 8,
+            dyn_: None,
+            ..e.clone()
+        }),
+        _ => return Err("its type has no size".into()),
+    };
+    Ok(VType { enc, ..vt.clone() })
 }

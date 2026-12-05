@@ -1674,3 +1674,38 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
         bytes("112ec003000612000700010002")
     );
 }
+
+#[test]
+fn with_fixed_a_fixed_count_gives_a_fixed_size() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/mission/demo-assigned.xtce");
+    let r = tcsxtce_parse::dynxtce::Resolutions::parse([
+        "included-assignment:fixed",
+    ])
+    .unwrap();
+    let m = Mission::read_from_with([File::open(path).unwrap()], &r).unwrap();
+    let cmd = m.meta_command(m.top(), "/Asg/SetSamples").unwrap();
+    let e = m.entry(cmd, "SamplesContainer[0].Len").unwrap_err();
+    assert!(e.to_string().contains("is fixed at 3"), "{e}");
+    // Values has a slot for each of its 3 elements, Blob one of 3 bytes.
+    let mut store = m.store();
+    store
+        .set(m.entry(cmd, "N").unwrap(), Datum::Int(1))
+        .unwrap();
+    for i in 0..3 {
+        let name = format!("SamplesContainer[0].Values[{i}]");
+        let slot = m.entry(cmd, &name).unwrap();
+        store.set(slot, Datum::Int(i as i128 + 1)).unwrap();
+    }
+    assert!(m.entry(cmd, "SamplesContainer[0].Values[3]").is_err());
+    let blob = m.entry(cmd, "SamplesContainer[0].Blob").unwrap();
+    store.set(blob, Datum::Binary(b"abc")).unwrap();
+    let packed = pack(&m, cmd, &store).unwrap();
+    assert_eq!(packed, [1, 3, 1, 2, 3, b'a', b'b', b'c']);
+    let mut scratch = m.scratch();
+    assert_eq!(m.unpack(cmd, &packed, &mut scratch).unwrap(), cmd);
+    let mut bad = packed.clone();
+    bad[1] = 2;
+    let e = m.unpack(cmd, &bad, &mut scratch).unwrap_err();
+    assert!(m.describe(&e).contains("Len = 3"), "{}", m.describe(&e));
+}

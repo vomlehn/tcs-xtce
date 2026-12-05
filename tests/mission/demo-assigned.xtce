@@ -2,7 +2,10 @@
 <!-- Copies of an included container that an argument assignment fixes,
      for the code generated with the resolution included-assignment:fixed
      (see the Makefile): SetLimits includes Limits'
-     container plainly and when Both is true, SetMany repeats it. -->
+     container plainly and when Both is true, SetMany repeats it.
+     SetSamples repeats Samples' container, whose assignment fixes Len,
+     the count of Values and the bytes of Blob, so that both have a fixed
+     size in each copy. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <CommandMetaData>
     <ArgumentTypeSet>
@@ -21,6 +24,31 @@
       <BooleanArgumentType name="Flag">
         <IntegerDataEncoding sizeInBits="8"/>
       </BooleanArgumentType>
+      <ArrayArgumentType name="ValuesType" arrayTypeRef="U8">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <DynamicValue>
+                <ArgumentInstanceRef argumentRef="Len"/>
+                <LinearAdjustment intercept="-1"/>
+              </DynamicValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayArgumentType>
+      <BinaryArgumentType name="BlobType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ArgumentInstanceRef argumentRef="Len"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryArgumentType>
     </ArgumentTypeSet>
     <MetaCommandSet>
       <MetaCommand name="LimitsBase" abstract="true">
@@ -77,6 +105,53 @@
           <EntryList>
             <ArgumentRefEntry argumentRef="N"/>
             <ContainerRefEntry containerRef="LimitsContainer">
+              <RepeatEntry>
+                <Count>
+                  <DynamicValue>
+                    <ArgumentInstanceRef argumentRef="N"/>
+                  </DynamicValue>
+                </Count>
+              </RepeatEntry>
+            </ContainerRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SamplesBase" abstract="true">
+        <ArgumentList>
+          <Argument name="Len" argumentTypeRef="Count"/>
+        </ArgumentList>
+        <CommandContainer name="SamplesBaseContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Len"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Samples" abstract="true">
+        <BaseMetaCommand metaCommandRef="SamplesBase">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="Len" argumentValue="3"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <ArgumentList>
+          <Argument name="Values" argumentTypeRef="ValuesType"/>
+          <Argument name="Blob" argumentTypeRef="BlobType"/>
+        </ArgumentList>
+        <CommandContainer name="SamplesContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Values"/>
+            <ArgumentRefEntry argumentRef="Blob"/>
+          </EntryList>
+          <BaseContainer containerRef="SamplesBaseContainer"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetSamples">
+        <ArgumentList>
+          <Argument name="N" argumentTypeRef="Count"/>
+        </ArgumentList>
+        <CommandContainer name="SetSamplesContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="N"/>
+            <ContainerRefEntry containerRef="SamplesContainer">
               <RepeatEntry>
                 <Count>
                   <DynamicValue>

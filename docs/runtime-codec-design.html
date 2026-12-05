@@ -472,7 +472,10 @@ saying it &quot;is fixed at 7 by /Demo/Limits (LimitKind = 7), so it has no
 slot&quot;. SetManyLimits packs with only each copy's Lo and Hi set. An
 unpacked copy that breaks it is named as a slot would be, with its
 value: &quot;/Demo/SetManyLimits#LimitsContainer[1].LimitKind is 8, but
-/Demo/Limits requires LimitKind = 7&quot;. By default
+/Demo/Limits requires LimitKind = 7&quot;. A value whose size or count a
+fixed value gives has that size: in <tt class="docutils literal"><span class="pre">tests/mission/demo-assigned.xtce</span></tt>,
+SetSamples' copies have Len fixed at 3, so each has three slots of
+Values and a Blob of three bytes. By default
 (<tt class="docutils literal"><span class="pre">included-assignment:checked</span></tt>), only a plain copy's are written.</li>
 <li>Where a name could mean two things, the copies lose their slots and
 are kept whole, and their lookups say why: a container that a

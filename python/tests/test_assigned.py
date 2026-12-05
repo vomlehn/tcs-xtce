@@ -46,6 +46,24 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual(asg.SetMany.decode(data), many)
         self.assert_mismatch(asg.SetMany, data[:6] + b"\x08" + data[7:])
 
+    def test_a_fixed_count_gives_a_fixed_size(self):
+        samples = asg.SetSamples(
+            samples_container=[
+                asg.SamplesContainer(values=[1, 2, 3], blob=b"abc"),
+                asg.SamplesContainer(values=[4, 5, 6], blob=b"def")])
+        data = samples.to_bytes()
+        self.assertEqual(data,
+                         bytes([2, 3, 1, 2, 3]) + b"abc" + bytes([3, 4, 5, 6])
+                         + b"def")
+        self.assertEqual(asg.SetSamples.decode(data), samples)
+        with self.assertRaises(PacketError) as e:
+            asg.SetSamples.decode(data[:1] + b"\x02" + data[2:])
+        self.assertEqual(e.exception.kind, "Mismatch")
+        with self.assertRaises(PacketError):
+            asg.SetSamples(samples_container=[
+                               asg.SamplesContainer(values=[1, 2],
+                                                    blob=b"abc")]).to_bytes()
+
 
 if __name__ == "__main__":
     unittest.main()

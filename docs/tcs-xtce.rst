@@ -3833,7 +3833,12 @@ Commands
     written by the codec and checked when decoding, and are no fields:
     a conditional copy's when its condition holds, each repeated copy's
     in every copy. Both cover argument assignments and ``==`` restriction
-    criteria with a constant alike.
+    criteria with a constant alike. Under ``fixed``, a value whose size
+    or count a fixed value gives has the size that value gives, the same
+    in every copy: an array a fixed count, a string or binary value a
+    fixed size. A fixed value that gives no size the value allows -- not
+    a whole, non-negative number of its units, or more than its largest
+    -- is refused, naming both values.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -4562,7 +4567,7 @@ The issues, each with its resolutions, the default first:
      - It is written by the codec, and checked when decoding, in every
        copy, and is never a field: the generated code has no member for
        it and the run-time codec no slot, whose lookup says what fixes
-       it.
+       it; a value whose size or count it gives has the size it gives.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when

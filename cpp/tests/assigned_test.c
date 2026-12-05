@@ -85,12 +85,47 @@ static void repeated_copy(void) {
         mismatch(asg_SetMany_decode(&back, buf, len, &err), &err, __LINE__);
 }
 
+/** Checks a copy whose fixed Len gives its Values count and Blob bytes:
+ * each has a fixed size, and Len is written and checked. */
+static void fixed_size(void) {
+        static const uint8_t want[] = {1, 3, 1, 2, 3, 'a', 'b', 'c'};
+        uint8_t buf[asg_SetSamples_MAX_BYTES];
+        size_t len = 0;
+        xtce_pk_error err;
+        asg_SetSamples p;
+        memset(&p, 0, sizeof p);
+        p.samples_container.len = 1;
+        asg_SamplesContainer* c = &p.samples_container.data[0];
+        c->values.len = 3;
+        c->values.data[0] = 1;
+        c->values.data[1] = 2;
+        c->values.data[2] = 3;
+        memcpy(c->blob.data, "abc", 3);
+        CHECK(asg_SetSamples_encode(&p, buf, sizeof buf, &len, &err)
+              == XTCE_PK_OK);
+        CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+        asg_SetSamples back;
+        CHECK(asg_SetSamples_decode(&back, buf, len, &err) == XTCE_PK_OK);
+        CHECK(back.samples_container.len == 1
+              && back.samples_container.data[0].values.data[2] == 3
+              && memcmp(back.samples_container.data[0].blob.data, "abc", 3)
+                         == 0);
+        buf[1] = 2;
+        int r = asg_SetSamples_decode(&back, buf, len, &err);
+        CHECK(r == XTCE_PK_MISMATCH && strcmp(err.field, "/Asg/Samples") == 0
+              && strcmp(err.detail, "Len = 3") == 0);
+        c->values.len = 2;
+        CHECK(asg_SetSamples_encode(&p, buf, sizeof buf, &len, &err)
+              != XTCE_PK_OK);
+}
+
 /** Runs the tests.
  *
  * @return  0 if every check held, else 1. */
 int main(void) {
         conditional_copy();
         repeated_copy();
+        fixed_size();
         if (failures != 0)
                 return 1;
         printf("assigned_test: all checks hold\n");
