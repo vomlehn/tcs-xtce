@@ -603,10 +603,11 @@ fn gather(vt: &VType, dst: &mut Val, store: &Store, at: &mut usize) -> bool {
             };
             let n = slot_count(&e.elem);
             let fixed = matches!(e.count, Count::Int(_));
+            // The storage, made with the store, has room for every element
+            // the array's count allows (see interp::template), so nothing
+            // is made here.
             let most = array_len(e);
-            while es.len() < most {
-                es.push(interp::template(&e.elem));
-            }
+            debug_assert!(es.len() >= most, "storage made too small");
             let mut got = 0;
             let mut ended = false;
             for x in es.iter_mut().take(most) {

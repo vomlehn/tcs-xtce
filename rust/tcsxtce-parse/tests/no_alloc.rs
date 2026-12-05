@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::Mission;
+use tcsxtce_parse::dynxtce::{Datum, Mission};
 
 /// Counts the allocations the test makes.
 struct Counting;
@@ -145,4 +145,69 @@ fn packets_unpack_and_pack_without_allocating() {
     );
     assert!(clean > 120, "only {clean} packets were run");
     assert!(failed > 20, "only {failed} packets failed");
+    copies_a_program_sets_pack_without_allocating(&m);
+}
+
+/// Checks that a store a program fills, never unpacked into, packs the
+/// copies of repeated entries and containers, and a subset of an array,
+/// from the room it was made with. Called from the one test, as the
+/// allocation count is the whole program's.
+///
+/// # Arguments
+///
+/// * `m` - The demo mission.
+fn copies_a_program_sets_pack_without_allocating(m: &Mission) {
+    let top = m.top();
+    let cases: [(&str, &[(&str, i128)]); 4] = [
+        (
+            "/Demo/Plan",
+            &[
+                ("SeqCount", 6),
+                ("Leg.Mode", 1),
+                ("Leg.Count", 2),
+                ("Points[0]", 10),
+                ("Points[1]", 20),
+            ],
+        ),
+        (
+            "/Demo/Fill",
+            &[("SeqCount", 6), ("Slots[2]", 1), ("Slots[3]", 2)],
+        ),
+        (
+            "/Demo/Pairs",
+            &[
+                ("SeqCount", 5),
+                ("Pair[0].PairA", 1),
+                ("Pair[0].PairB", 2),
+                ("Pair[1].PairA", 3),
+                ("Pair[1].PairB", 4),
+            ],
+        ),
+        (
+            "/Demo/SetManyLimits",
+            &[
+                ("SeqCount", 3),
+                ("LimitsContainer[0].LimitKind", 7),
+                ("LimitsContainer[0].Lo", -1),
+                ("LimitsContainer[0].Hi", 1),
+            ],
+        ),
+    ];
+    let mut out = Buffer::with_capacity(256);
+    for (path, values) in cases {
+        let cmd = m.meta_command(top, path).unwrap();
+        let mut store = m.store();
+        for (name, v) in values {
+            let slot = m.entry(cmd, name).unwrap();
+            let d = match m.slot_type(slot).kind() {
+                "enum" => Datum::Enum(*v),
+                _ => Datum::Int(*v),
+            };
+            store.set(slot, d).unwrap();
+        }
+        let before = ALLOCS.load(Ordering::Relaxed);
+        m.pack(cmd, &store, &mut out).unwrap();
+        let made = ALLOCS.load(Ordering::Relaxed) - before;
+        assert_eq!(made, 0, "packing {path} allocates");
+    }
 }
