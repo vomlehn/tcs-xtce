@@ -904,6 +904,60 @@ static void run_interface(xtce_dyn_mission *m)
         check(freed == 1, "IsEven's context is freed with the mission");
 }
 
+/** Reads the copies of the demo mission's Pairs command, which repeats a
+ * container, through their slots, and packs copies set only in part.
+ *
+ * @param m  The mission. */
+static void run_copies(xtce_dyn_mission *m)
+{
+        static const char pairs[] = "112ec00500071002010203040506";
+        xtce_dyn_space top = xtce_dyn_top(m);
+        xtce_dyn_node root, got;
+        xtce_dyn_slots copies;
+        xtce_dyn_slot b;
+        xtce_dyn_datum d;
+        xtce_dyn_scratch *scratch = NULL;
+        xtce_dyn_store *store = NULL;
+        xtce_dyn_result r;
+        xtce_bytes_ref out;
+        unsigned char data[32];
+        char path[256];
+        bool has = false;
+        size_t n = unhex(pairs, data, sizeof data);
+
+        ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+        ok(xtce_dyn_store_new(m, &store), m, "a store");
+        ok(xtce_dyn_meta_command(m, top, "/Demo/CCSDSCommand", &root, NULL,
+                                 0, NULL),
+           m, "CCSDSCommand");
+        ok(xtce_dyn_unpack(m, root, data, n, scratch, &got), m, "Pairs");
+        ok(xtce_dyn_commit(store, scratch), m, "commit");
+        check(ok(xtce_dyn_entry_slots(m, got, "Pair", &copies, NULL, 0,
+                                      NULL),
+                 m, "Pair")
+              && copies.count == 8, "8 slots of Pair");
+        b = xtce_dyn_slots_get(copies, 3);
+        xtce_dyn_path_of_slot(m, b, path, sizeof path);
+        check(strcmp(path, "/Demo/Pairs#Pair[1].PairB") == 0, path);
+        check(ok(xtce_dyn_store_get(m, store, b, &d, &has), m, "get")
+              && has && d.i == 0x0506, "Pair[1].PairB is 0x0506");
+        ok(xtce_dyn_entry(m, got, "Pair[2].PairA", &b, NULL, 0, NULL), m,
+           "Pair[2].PairA");
+        d.kind = XTCE_DYN_KIND_INT;
+        d.i = 9;
+        ok(xtce_dyn_store_set(m, store, b, &d), m, "Pair[2].PairA 9");
+        r = xtce_dyn_pack(m, got, store, &out);
+        xtce_dyn_describe(&r, m, path, sizeof path);
+        check(r.status == XTCE_DYN_STATUS_PACKET
+              && r.error == XTCE_DYN_ERROR_COPIES
+              && r.packet == XTCE_DYN_COPIES_PARTIAL
+              && strstr(path, "/Demo/Pairs#Pair[2].PairB has no value")
+                         == path,
+              path);
+        xtce_dyn_store_free(store);
+        xtce_dyn_scratch_free(scratch);
+}
+
 /** Encodes and decodes lone values of the demo mission's parameter
  * types: two probes of a 4-bit Id and two 4-bit gains, and an
  * enumeration.
@@ -1067,6 +1121,7 @@ int main(int argc, char **argv)
         run_algorithms(m);
         run_vectors(m, argv[1]);
         run_values(m);
+        run_copies(m);
         run_interface(m);
         if (failures != 0) {
                 fprintf(stderr, "dyn_test: %d checks failed\n", failures);

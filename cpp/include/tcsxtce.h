@@ -12730,19 +12730,23 @@ typedef struct xtce_dyn_result {
         int32_t error;
         /* For XTCE_DYN_ERROR_PACKET and XTCE_DYN_ERROR_SET_ENCODE, what
          * the runtime found: an XTCE_PK_ code, or XTCE_DYN_PACKET_UNSET;
-         * 0 for the others. */
+         * for XTCE_DYN_ERROR_COPIES, an XTCE_DYN_COPIES_ code; 0 for the
+         * others. */
         int32_t packet;
         /* The number the error carries, 0 if it carries none: the bytes a
          * value needs (SET_SHORT), the scalars a type has (SET_COUNT), the
          * document, from 0 (READ), 1 if the node was being packed
-         * (UNSUPPORTED), or the place of a name in the codec's list
-         * (SET_KIND, NOT_FOUND, UNUSABLE), which xtce_dyn_describe names. */
+         * (UNSUPPORTED), the place of a name in the codec's list
+         * (SET_KIND, NOT_FOUND, UNUSABLE), which xtce_dyn_describe names,
+         * or the other slot named, as its xtce_dyn_slot's `index`
+         * (COPIES). */
         size_t n;
         /* The number of the mission `at` is of, 0 for none. */
         uint64_t mission;
         /* The field or container the error is about, as the mission
-         * numbers them (PACKET), or the node, as its xtce_dyn_node's
-         * `index` (UNSUPPORTED); SIZE_MAX for none. */
+         * numbers them (PACKET), the node, as its xtce_dyn_node's
+         * `index` (UNSUPPORTED), or the slot, as its xtce_dyn_slot's
+         * `index` (COPIES); SIZE_MAX for none. */
         size_t at;
 } xtce_dyn_result;
 
@@ -12808,6 +12812,20 @@ typedef struct xtce_dyn_result {
 /* A handle, scratch or store of another mission was given to packing or
  * unpacking. */
 #define XTCE_DYN_ERROR_RUN_FOREIGN 29
+/* The copies or elements of an entry with slots of its own were set so
+ * that they can't be packed: `packet` is an XTCE_DYN_COPIES_ code, `at`
+ * the slot it is about and `n` the other slot it names. */
+#define XTCE_DYN_ERROR_COPIES 30
+
+/* The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
+ * set, but slot `n`, of an earlier copy with nothing set, isn't. */
+#define XTCE_DYN_COPIES_GAP 1
+/* The `packet` of XTCE_DYN_ERROR_COPIES: slot `at` has no value, but slot
+ * `n`, of the same copy, has one. */
+#define XTCE_DYN_COPIES_PARTIAL 2
+/* The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, a count or ending
+ * index, is set, but not to what the copies set from slot `n` on give. */
+#define XTCE_DYN_COPIES_COUNT 3
 
 /* The `packet` of a field that has no value to pack: the store holds
  * none, and it has no include condition.  The packet runtime's XTCE_PK_

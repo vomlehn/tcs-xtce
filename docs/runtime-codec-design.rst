@@ -72,6 +72,22 @@ these differences:
   apart from them. A value that only gives another's size or count, as
   an ending index does, is kept when unpacking as lengths and checksums
   are.
+- In a meta-command, the copies of a repeated ContainerRefEntry have
+  slots too, named by the container: ``Pair[1].PairB`` is the second
+  copy's PairB. A meta-command that refers to one container in two such
+  entries gives neither slots, and their lookups say so; they are kept
+  whole.
+- Packing such an entry takes the copies or elements set from the
+  first: a copy set after one with nothing set is refused, naming both
+  (``CopyFault::Gap``), and so is a copy only some of whose slots are
+  set, naming the one missing (``CopyFault::Partial``). A count or
+  ending index the packet works out from the copies, such as Pairs'
+  PairCount or Fill's Last, needn't be set; if the store holds one, it
+  must agree, or packing is refused (``CopyFault::Count``). A count the
+  packet holds as a value of its own, such as Plan's Leg.Count, is set
+  as any value is, and the encoder refuses copies of another number.
+  The C bridge gives these as ``XTCE_DYN_ERROR_COPIES``, its ``packet``
+  an ``XTCE_DYN_COPIES_`` code.
 - A whole aggregate or array, or a member or element of one, is a
   ``Slots``: the run of slots that hold it, which
   ``Mission::parameter_slots``, ``argument_slots`` and ``entry_slots``
