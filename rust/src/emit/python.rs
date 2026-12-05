@@ -28,7 +28,7 @@ use super::common::{
     stream_fn, string_spec, terms_hooks, written, Branch, Doc, Lang, Place,
     RawEnc, Ref, RegionSyntax, MONITOR_PARAMS,
 };
-use super::expr::{Exprs, ValueExprs};
+use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
 
 /// Quotes a string as a Python string literal.
@@ -634,7 +634,7 @@ impl<'m> Cx<'m> {
             Encoding::Array(e) => format!(
                 "pk.read_list(r, {}, {}, {f}, lambda: {})",
                 self.count(e, r, f),
-                self.gap_expr(e, r, f),
+                self.amount(&Amount::count(&e.gap), r, f, true),
                 self.read_expr(&e.elem, f, r, depth + 1)
             ),
             Encoding::Int(e) => self.read_int(vt, e, f, r),
@@ -1825,7 +1825,8 @@ impl<'m> PythonEmitter<'m> {
         for it in items {
             match it {
                 Item::Seek(s) => {
-                    let off = self.cx.offset(s, read_ref, &w);
+                    let off =
+                        self.cx.amount(&Amount::offset(s), read_ref, &w, true);
                     let (op, from) = seek_call(s, "r.position()");
                     let from = from.map_or(String::new(), |m| m + ", ");
                     self.line(&format!("r.{op}({from}{off}, {w})"), depth);
@@ -1837,7 +1838,8 @@ impl<'m> PythonEmitter<'m> {
                     self.line(&format!("r.pad({}, {w})", p.bits), depth)
                 }
                 Item::TailSeek(t) => {
-                    let back = self.cx.tail_back(t, read_ref, &w);
+                    let back =
+                        self.cx.amount(&Amount::tail(t), read_ref, &w, false);
                     self.line(&format!("r.seek_end({back}, {w})"), depth);
                 }
                 Item::LengthEnd(l) => {
@@ -1994,7 +1996,8 @@ impl<'m> PythonEmitter<'m> {
         for it in items {
             match it {
                 Item::Seek(s) => {
-                    let off = self.cx.offset(s, write_ref, &w);
+                    let off =
+                        self.cx.amount(&Amount::offset(s), write_ref, &w, true);
                     let (op, from) = seek_call(s, "w.position()");
                     let from = from.map_or(String::new(), |m| m + ", ");
                     self.line(&format!("w.{op}({from}{off}, {w})"), depth);
@@ -2011,7 +2014,8 @@ impl<'m> PythonEmitter<'m> {
                     self.line(&format!("w.zeros({})", p.bits), depth)
                 }
                 Item::TailSeek(t) => {
-                    let back = self.cx.tail_back(t, write_ref, &w);
+                    let back =
+                        self.cx.amount(&Amount::tail(t), write_ref, &w, false);
                     self.line(&format!("w.seek_tail({back})"), depth);
                 }
                 Item::LengthEnd(l) => {
@@ -2242,7 +2246,10 @@ impl<'m> PythonEmitter<'m> {
                 if !matches!(e.gap, Count::Int(0)) {
                     self.line(&format!("if {i}:"), depth + 1);
                     self.line(
-                        &format!("w.skip({}, {f})", self.cx.gap_expr(e, r, f)),
+                        &format!(
+                            "w.skip({}, {f})",
+                            self.cx.amount(&Amount::count(&e.gap), r, f, true)
+                        ),
                         depth + 2,
                     );
                 }
@@ -2295,7 +2302,7 @@ impl<'m> PythonEmitter<'m> {
     /// * `depth` - The statements' indentation level.
     fn fill(&mut self, it: &Fill, rw: &str, r: Ref<'_>, depth: usize) {
         let f = pstr(&it.container);
-        let n = self.cx.count_expr(&it.size, r, &f);
+        let n = self.cx.amount(&Amount::count(&it.size), r, &f, false);
         self.line(&format!("e = {} + {n}", mark(it.start)), depth);
         self.line(&format!("if {rw}.pos > e:"), depth);
         self.line(

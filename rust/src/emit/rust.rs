@@ -29,7 +29,7 @@ use super::common::{
     wire_region, written, Branch, Doc, Lang, Place, RawEnc, Ref, RegionSyntax,
     MONITOR_PARAMS,
 };
-use super::expr::{Exprs, ValueExprs};
+use super::expr::{Amount, Exprs, ValueExprs};
 
 /// Quotes text as a Rust string literal.
 ///
@@ -1008,7 +1008,7 @@ impl<'m> Cx<'m> {
                 } else {
                     format!(
                         "if i > 0 {{ r.skip({}, {f})?; }}",
-                        self.gap_expr(e, r, f)
+                        self.amount(&Amount::count(&e.gap), r, f, true)
                     )
                 };
                 let elem = self.read_expr(&e.elem, f, r, depth + 1);
@@ -1625,7 +1625,7 @@ impl<'m> Cx<'m> {
                 } else {
                     format!(
                         "if i > 0 {{ w.skip({}, {f})?; }}",
-                        self.gap_expr(e, r, f)
+                        self.amount(&Amount::count(&e.gap), r, f, true)
                     )
                 };
                 format!(
@@ -2832,7 +2832,7 @@ impl<'m> RustEmitter<'m> {
         for it in items {
             match it {
                 Item::Seek(s) => {
-                    let off = cx.offset(s, read_ref, &w);
+                    let off = cx.amount(&Amount::offset(s), read_ref, &w, true);
                     let (op, from) = seek_call(s, "r.position()");
                     let from = from.map_or(String::new(), |m| m + ", ");
                     self.line(&format!("r.{op}({from}{off}, {w})?;"), depth);
@@ -2844,7 +2844,7 @@ impl<'m> RustEmitter<'m> {
                     self.line(&format!("r.pad({}, {w})?;", p.bits), depth)
                 }
                 Item::TailSeek(t) => {
-                    let back = cx.tail_back(t, read_ref, &w);
+                    let back = cx.amount(&Amount::tail(t), read_ref, &w, false);
                     self.line(&format!("r.seek_end({back}, {w})?;"), depth);
                 }
                 Item::LengthEnd(l) => {
@@ -3031,7 +3031,8 @@ impl<'m> RustEmitter<'m> {
         for it in items {
             match it {
                 Item::Seek(s) => {
-                    let off = cx.offset(s, write_ref, &w);
+                    let off =
+                        cx.amount(&Amount::offset(s), write_ref, &w, true);
                     let (op, from) = seek_call(s, "w.position()");
                     let from = from.map_or(String::new(), |m| m + ", ");
                     self.line(&format!("w.{op}({from}{off}, {w})?;"), depth);
@@ -3050,7 +3051,8 @@ impl<'m> RustEmitter<'m> {
                     self.line(&format!("w.zeros({})?;", p.bits), depth)
                 }
                 Item::TailSeek(t) => {
-                    let back = cx.tail_back(t, write_ref, &w);
+                    let back =
+                        cx.amount(&Amount::tail(t), write_ref, &w, false);
                     self.line(&format!("w.seek_tail({back});"), depth);
                 }
                 Item::LengthEnd(l) => {
@@ -3203,7 +3205,7 @@ impl<'m> RustEmitter<'m> {
     /// * `depth` - The indentation of the statements.
     fn fill(&mut self, it: &Fill, rw: &str, r: Ref<'_>, depth: usize) {
         let f = rstr(&it.container);
-        let n = self.cx.count_expr(&it.size, r, &f);
+        let n = self.cx.amount(&Amount::count(&it.size), r, &f, false);
         self.line("{", depth);
         let d = depth + 1;
         self.line(&format!("let e = {} + {n};", mark(it.start)), d);

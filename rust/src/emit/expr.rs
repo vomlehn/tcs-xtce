@@ -16,6 +16,101 @@ use super::common::{flt, lit_f64, math_value, Lang, Ref};
 /// Gives how generated code reaches a Local, as a language's `A`.
 pub type PlaceOf<'a, A> = &'a (dyn Fn(&Shared<Local>) -> A + Sync + 'a);
 
+/// A number of bits, or a count, that generated code computes: the
+/// arithmetic of sizes, spans and seeks, decided once for every
+/// language.
+#[derive(Debug)]
+pub enum Amount<'a> {
+    /// A constant.
+    Const(i64),
+    /// The size or count a value gives.
+    Dyn(&'a DynSize),
+    /// The bits of a Span: its count, the bits of each element, and the
+    /// bits between them.
+    Span(Box<Amount<'a>>, i64, Box<Amount<'a>>),
+    /// An amount less a constant.
+    Less(Box<Amount<'a>>, i64),
+    /// A constant plus an amount.
+    Plus(i64, Box<Amount<'a>>),
+    /// One amount less another.
+    Minus(Box<Amount<'a>>, Box<Amount<'a>>),
+}
+
+impl<'a> Amount<'a> {
+    /// Gives a count or gap: a number, or the size a value gives.
+    ///
+    /// # Arguments
+    ///
+    /// * `c` - The count.
+    ///
+    /// # Returns
+    ///
+    /// The amount.
+    pub fn count(c: &'a Count) -> Self {
+        match c {
+            Count::Int(n) => Amount::Const(*n),
+            Count::Dyn(d) => Amount::Dyn(d),
+        }
+    }
+
+    /// Gives the bits of a Span.
+    ///
+    /// # Arguments
+    ///
+    /// * `sp` - The Span.
+    ///
+    /// # Returns
+    ///
+    /// The amount.
+    pub fn span(sp: &'a Span) -> Self {
+        Amount::Span(
+            Box::new(Amount::count(&sp.count)),
+            sp.each,
+            Box::new(Amount::count(&sp.gap)),
+        )
+    }
+
+    /// Gives the offset of a Seek: its offset, less the bits it backs up
+    /// and the bits of its span.
+    ///
+    /// # Arguments
+    ///
+    /// * `s` - The Seek.
+    ///
+    /// # Returns
+    ///
+    /// The amount, in bits.
+    pub fn offset(s: &'a Seek) -> Self {
+        let x = match &s.offset {
+            Count::Int(o) => Amount::Const(o - s.back),
+            Count::Dyn(d) if s.back != 0 => {
+                Amount::Less(Box::new(Amount::Dyn(d)), s.back)
+            }
+            Count::Dyn(d) => Amount::Dyn(d),
+        };
+        match &s.span {
+            Some(sp) => Amount::Minus(Box::new(x), Box::new(Amount::span(sp))),
+            None => x,
+        }
+    }
+
+    /// Gives the bits a TailSeek goes back from the end.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - The TailSeek.
+    ///
+    /// # Returns
+    ///
+    /// The amount.
+    pub fn tail(t: &'a TailSeek) -> Self {
+        match &t.span {
+            Some(sp) => Amount::Plus(t.back, Box::new(Amount::span(sp))),
+            None => Amount::Const(t.back),
+        }
+    }
+}
+
 /// How a language writes MathOperation trees and criteria.
 pub trait Exprs {
     /// How the language's code reaches a Local.
@@ -608,113 +703,50 @@ pub trait ValueExprs: Exprs<Acc = String> {
         }
     }
 
-    /// Gives the expression for a count or gap: a number, or the size a
-    /// value gives.
+    /// Gives the expression for an amount.
     ///
     /// # Arguments
     ///
-    /// * `c` - The count.
-    /// * `r` - Gives the expression for the value that a DynSize uses.
-    /// * `f` - The field's name, as a string literal, for errors.
+    /// * `a`      - The amount.
+    /// * `r`      - Gives the expression for the value that a DynSize
+    ///              uses.
+    /// * `f`      - The field's name, as a string literal, for errors.
+    /// * `signed` - Whether to give it as a 64-bit integer rather than a
+    ///              size.
     ///
     /// # Returns
     ///
-    /// The number, or the size.
-    fn count_expr(&self, c: &Count, r: Ref<'_>, f: &str) -> String {
-        match c {
-            Count::Int(n) => n.to_string(),
-            Count::Dyn(d) => self.size(d, &r.call(d), f),
-        }
-    }
-
-    /// Gives the expression for the bits of a Span.
-    ///
-    /// # Arguments
-    ///
-    /// * `sp` - The Span.
-    /// * `r`  - Gives the expression for the value that a count or gap
-    ///          uses.
-    /// * `f`  - The field's name, as a string literal, for errors.
-    ///
-    /// # Returns
-    ///
-    /// The size, in bits.
-    fn span(&self, sp: &Span, r: Ref<'_>, f: &str) -> String {
-        self.call(
-            "span_bits",
-            &[
-                &self.count_expr(&sp.count, r, f),
-                &sp.each.to_string(),
-                &self.count_expr(&sp.gap, r, f),
-            ],
-        )
-    }
-
-    /// Gives the expression for the offset of a Seek.
-    ///
-    /// # Arguments
-    ///
-    /// * `s` - The Seek.
-    /// * `r` - Gives the expression for the value that a dynamic offset
-    ///         uses.
-    /// * `f` - The field's name, as a string literal, for errors.
-    ///
-    /// # Returns
-    ///
-    /// A 64-bit integer: the offset in bits, less the bits the Seek backs
-    /// up.
-    fn offset(&self, s: &Seek, r: Ref<'_>, f: &str) -> String {
-        let x = match &s.offset {
-            Count::Int(o) => (o - s.back).to_string(),
-            Count::Dyn(d) => {
-                let x = self.to_i64(&self.size(d, &r.call(d), f));
-                if s.back != 0 {
-                    format!("{x} - {}", s.back)
-                } else {
-                    x
-                }
+    /// The expression.
+    fn amount(
+        &self,
+        a: &Amount<'_>,
+        r: Ref<'_>,
+        f: &str,
+        signed: bool,
+    ) -> String {
+        let cast = |x: String| if signed { self.to_i64(&x) } else { x };
+        match a {
+            Amount::Const(n) => n.to_string(),
+            Amount::Dyn(d) => cast(self.size(d, &r.call(d), f)),
+            Amount::Span(count, each, gap) => cast(self.call(
+                "span_bits",
+                &[
+                    &self.amount(count, r, f, false),
+                    &each.to_string(),
+                    &self.amount(gap, r, f, false),
+                ],
+            )),
+            Amount::Less(x, n) => {
+                format!("{} - {n}", self.amount(x, r, f, signed))
             }
-        };
-        match &s.span {
-            Some(sp) => format!("{x} - {}", self.to_i64(&self.span(sp, r, f))),
-            None => x,
-        }
-    }
-
-    /// Gives the expression for the bits a TailSeek goes back from the
-    /// end.
-    ///
-    /// # Arguments
-    ///
-    /// * `t` - The TailSeek.
-    /// * `r` - Gives the expression for the value that a span uses.
-    /// * `f` - The field's name, as a string literal, for errors.
-    ///
-    /// # Returns
-    ///
-    /// The size, in bits.
-    fn tail_back(&self, t: &TailSeek, r: Ref<'_>, f: &str) -> String {
-        match &t.span {
-            Some(sp) => format!("{} + {}", t.back, self.span(sp, r, f)),
-            None => t.back.to_string(),
-        }
-    }
-
-    /// Gives the expression for the bits between an array's elements.
-    ///
-    /// # Arguments
-    ///
-    /// * `e` - The array's encoding.
-    /// * `r` - Gives the expression for the value that a dynamic gap uses.
-    /// * `f` - The field's name, as a string literal, for errors.
-    ///
-    /// # Returns
-    ///
-    /// A 64-bit integer.
-    fn gap_expr(&self, e: &ArrayEnc, r: Ref<'_>, f: &str) -> String {
-        match &e.gap {
-            Count::Int(g) => g.to_string(),
-            Count::Dyn(d) => self.to_i64(&self.size(d, &r.call(d), f)),
+            Amount::Plus(n, x) => {
+                format!("{n} + {}", self.amount(x, r, f, signed))
+            }
+            Amount::Minus(x, y) => format!(
+                "{} - {}",
+                self.amount(x, r, f, signed),
+                self.amount(y, r, f, signed)
+            ),
         }
     }
 
