@@ -373,25 +373,31 @@ ul.auto-toc {
 <li><a class="reference internal" href="#its-windows" id="toc-entry-4">Its windows</a></li>
 <li><a class="reference internal" href="#selecting-opening-and-closing" id="toc-entry-5">Selecting, opening and closing</a><ul>
 <li><a class="reference internal" href="#finding-your-way-round-a-document" id="toc-entry-6">Finding your way round a document</a></li>
+<li><a class="reference internal" href="#finding-an-element-by-its-name" id="toc-entry-7">Finding an element by its name</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#editing-a-value" id="toc-entry-7">Editing a value</a></li>
-<li><a class="reference internal" href="#changes-the-version-does-not-allow" id="toc-entry-8">Changes the version does not allow</a></li>
-<li><a class="reference internal" href="#deleting-moving-and-copying" id="toc-entry-9">Deleting, moving and copying</a><ul>
-<li><a class="reference internal" href="#cut-copy-and-paste" id="toc-entry-10">Cut, copy and paste</a></li>
-<li><a class="reference internal" href="#references-kept-whole" id="toc-entry-11">References kept whole</a></li>
-<li><a class="reference internal" href="#dragging-rows" id="toc-entry-12">Dragging rows</a></li>
+<li><a class="reference internal" href="#editing-a-value" id="toc-entry-8">Editing a value</a></li>
+<li><a class="reference internal" href="#changes-the-version-does-not-allow" id="toc-entry-9">Changes the version does not allow</a></li>
+<li><a class="reference internal" href="#deleting-moving-and-copying" id="toc-entry-10">Deleting, moving and copying</a><ul>
+<li><a class="reference internal" href="#cut-copy-and-paste" id="toc-entry-11">Cut, copy and paste</a></li>
+<li><a class="reference internal" href="#references-kept-whole" id="toc-entry-12">References kept whole</a></li>
+<li><a class="reference internal" href="#dragging-rows" id="toc-entry-13">Dragging rows</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#problems-in-a-document" id="toc-entry-13">Problems in a document</a></li>
-<li><a class="reference internal" href="#undo-and-redo" id="toc-entry-14">Undo and redo</a></li>
-<li><a class="reference internal" href="#saving-autosave-and-recovery" id="toc-entry-15">Saving, autosave and recovery</a></li>
-<li><a class="reference internal" href="#converting-between-versions" id="toc-entry-16">Converting between versions</a></li>
-<li><a class="reference internal" href="#tools" id="toc-entry-17">Tools</a></li>
-<li><a class="reference internal" href="#from-the-command-line" id="toc-entry-18">From the command line</a></li>
-<li><a class="reference internal" href="#testing" id="toc-entry-19">Testing</a></li>
-<li><a class="reference internal" href="#license" id="toc-entry-20">License</a></li>
-<li><a class="reference internal" href="#see-also" id="toc-entry-21">See Also</a></li>
+<li><a class="reference internal" href="#problems-in-a-document" id="toc-entry-14">Problems in a document</a></li>
+<li><a class="reference internal" href="#undo-and-redo" id="toc-entry-15">Undo and redo</a></li>
+<li><a class="reference internal" href="#saving-autosave-and-recovery" id="toc-entry-16">Saving, autosave and recovery</a><ul>
+<li><a class="reference internal" href="#opening-again-and-leaving" id="toc-entry-17">Opening again, and leaving</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#converting-between-versions" id="toc-entry-18">Converting between versions</a></li>
+<li><a class="reference internal" href="#tools" id="toc-entry-19">Tools</a></li>
+<li><a class="reference internal" href="#help" id="toc-entry-20">Help</a></li>
+<li><a class="reference internal" href="#keys" id="toc-entry-21">Keys</a></li>
+<li><a class="reference internal" href="#from-the-command-line" id="toc-entry-22">From the command line</a></li>
+<li><a class="reference internal" href="#testing" id="toc-entry-23">Testing</a></li>
+<li><a class="reference internal" href="#license" id="toc-entry-24">License</a></li>
+<li><a class="reference internal" href="#see-also" id="toc-entry-25">See Also</a></li>
 </ul>
 </div>
 <div class="admonition note">
@@ -463,7 +469,8 @@ editor</tt>), so that its tests need no network and ask nothing.</p>
 <p><tt class="docutils literal"><span class="pre">tcs-xtcee</span> <span class="pre">FILE...</span></tt> opens each file in a window of its own.  The files
 given together are one mission (<a class="reference external" href="tcs-xtce.html#missions-in-several-documents">Missions in several documents</a>): a reference in one can
 name a definition in another, and File &gt; Open adds another document to
-the mission.</p>
+the mission.  File &gt; Open Recent offers the last ten files opened or
+saved (<a class="reference internal" href="#opening-again-and-leaving">Opening again, and leaving</a>).</p>
 <p>Each window shows:</p>
 <ul class="simple">
 <li>the document as a tree.  Each element's row is its start tag, as the
@@ -503,7 +510,7 @@ changes that are not saved.  The pictures in
 this manual are the editor's own windows, opened on the documents in
 <tt class="docutils literal">examples/</tt> and drawn by <tt class="docutils literal">make screenshots</tt>.</p>
 <div class="figure">
-<img alt="The editor's window just after tcs-xtcee housekeeping.xtce: the menus File, Edit, Insert, Version and Tools; the Structure and Source tabs; an outline whose only open row, &lt;SpaceSystem name=[Housekeeping] &gt;, is selected, and under it the closed &lt;TelemetryMetaData&gt;; below it a line of hints, &quot;Problems: 0 error(s), 0 warning(s)&quot;, and the status line saying which file was opened." src="shots/tcs-xtcee-open-1.png" />
+<img alt="The editor's window just after tcs-xtcee housekeeping.xtce: the menus File, Edit, View, Insert, Version, Tools and Help; the Structure and Source tabs; an outline whose only open row, &lt;SpaceSystem name=[Housekeeping] &gt;, is selected, and under it the closed &lt;TelemetryMetaData&gt;; below it a line of hints, &quot;Problems: 0 error(s), 0 warning(s)&quot;, and the status line saying which file was opened." src="shots/tcs-xtcee-open-1.png" />
 <p class="caption"><tt class="docutils literal"><span class="pre">tcs-xtcee</span> housekeeping.xtce</tt>: the root, SpaceSystem Housekeeping,
 is open and selected.  Its row is its start tag, with its required
 attribute <tt class="docutils literal">name</tt> in a box; its right-click menu adds the others it
@@ -555,6 +562,10 @@ shown, and leaves open what is open.  Dragged left, it closes each
 element as deep or deeper, so that none deeper is shown, and leaves
 closed what is closed.  Elements outside the selection are not changed.
 The triangle beside a name opens or closes that element alone.</p>
+<p>View &gt; Expand all opens every element of the document, so that the
+outline shows all of it.  View &gt; Collapse all closes every element but
+the root, as a document is when it is opened; a selection closed away
+moves to the row above it that is still shown.</p>
 <div class="section" id="finding-your-way-round-a-document">
 <h2><a class="toc-backref" href="#toc-entry-6">Finding your way round a document</a></h2>
 <p>A first look round <tt class="docutils literal">housekeeping.xtce</tt>, from the window it opens in:
@@ -588,9 +599,26 @@ menu offers <strong>Go to what it names</strong>.</p>
 FloatParameterType TemperatureType, opening the rows above it.</p>
 </div>
 </div>
+<div class="section" id="finding-an-element-by-its-name">
+<h2><a class="toc-backref" href="#toc-entry-7">Finding an element by its name</a></h2>
+<p>Edit &gt; Find... (Ctrl+F) asks for some text, and selects the first
+element, from the top of the document, whose <tt class="docutils literal">name</tt> attribute holds
+it, upper or lower case alike: <tt class="docutils literal">volt</tt> finds <tt class="docutils literal">BusVoltage</tt> and
+<tt class="docutils literal">VoltageType</tt>.  The rows above it are opened and the outline scrolls
+to it, as <strong>Go to what it names</strong> does, and the status line names it.
+Edit &gt; Find next (F3) selects the next such element below the one
+selected, coming round to the top after the last, so pressing F3 again
+and again goes through them all.  F3 before anything has been looked
+for asks, as Find does.  The status line says so when no name holds the
+text, and the selection is left as it was.  What is looked for is
+kept for every window, so the same text can be looked for in each
+document of a mission.</p>
+<p>Find looks at names only.  To list where a definition is used, select
+it and use Edit &gt; Find usages (<a class="reference internal" href="#deleting-moving-and-copying">Deleting, moving and copying</a>).</p>
+</div>
 </div>
 <div class="section" id="editing-a-value">
-<h1><a class="toc-backref" href="#toc-entry-7">Editing a value</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-8">Editing a value</a></h1>
 <p>An attribute's box is edited in place, and Enter sets it (Ctrl+Enter in
 a comment, whose Enter starts a new line); until then, nothing is
 changed.  Setting it is a change, which is checked as every change is
@@ -615,7 +643,7 @@ element gives are.</p>
 </div>
 </div>
 <div class="section" id="changes-the-version-does-not-allow">
-<h1><a class="toc-backref" href="#toc-entry-8">Changes the version does not allow</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-9">Changes the version does not allow</a></h1>
 <p>Every change is held to the document's version.  An attribute set to a
 value its type does not allow, an element put where the schema does not
 allow it, a required element or attribute taken out, a source edit that
@@ -654,7 +682,7 @@ ParameterTypeSet.</p>
 </div>
 </div>
 <div class="section" id="deleting-moving-and-copying">
-<h1><a class="toc-backref" href="#toc-entry-9">Deleting, moving and copying</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-10">Deleting, moving and copying</a></h1>
 <p>Delete, Cut, Copy, Move up and Move down, in the Edit menu, act on every
 row selected (<a class="reference internal" href="#selecting-opening-and-closing">Selecting, opening and closing</a>), each element with
 everything in it and the comments written just before it, as one change
@@ -683,17 +711,19 @@ nothing.</p>
 that named them are now warnings.  The row before them is selected.</p>
 </div>
 <div class="section" id="cut-copy-and-paste">
-<h2><a class="toc-backref" href="#toc-entry-10">Cut, copy and paste</a></h2>
-<p>Cut (Ctrl+X) and Copy (Ctrl+C) put the selected rows on the desktop's
-clipboard as XTCE text, the elements as they are written, each with the
-namespace declarations it needs, so they can be pasted in another
-document, in another window, or in a text editor.  Paste puts what the
-clipboard holds before the selected row, after it (Ctrl+V), or in it,
-after what it holds; each is greyed where the schema does not allow the
-clipboard's first element, as Insert offers only what fits, and Ctrl+V
-pastes in the selected row when after it is not allowed.  The keys act
-on the outline once a row has been clicked; in a field being edited
-they cut, copy and paste its text.</p>
+<h2><a class="toc-backref" href="#toc-entry-11">Cut, copy and paste</a></h2>
+<p>Edit &gt; Cut (Ctrl+X) and Copy (Ctrl+C) put the selected rows on the
+desktop's clipboard as XTCE text, the elements as they are written, each
+with the namespace declarations it needs, so they can be pasted in
+another document, in another window, or in a text editor.  Paste before,
+Paste after and Paste in, last put what the clipboard holds before the
+selected row, after it, or in it, after what it holds; each is greyed
+where the schema does not allow the clipboard's first element, as Insert
+offers only what fits.  Edit &gt; Paste (Ctrl+V) pastes after the selected
+row, or in it when after it is not allowed.  While a field is being
+edited, Ctrl+X, Ctrl+C and Ctrl+V, and Ctrl+Z and Ctrl+Shift+Z, are the
+field's: they cut, copy, paste, undo and redo its text, not rows, and the
+Edit menu shows no keys beside those items until the field is left.</p>
 <p>Text pasted is put in the document's namespace prefix.  Text that
 declares no namespace, as a piece copied from a file in a text editor
 usually does, is taken to be in the document's own; text of another XTCE
@@ -731,7 +761,7 @@ of the cut, so long as the clipboard still holds them and nothing else
 has been changed in their document since the cut.  Their references are
 kept whole as a move keeps them (<a class="reference internal" href="#references-kept-whole">References kept whole</a>).</p>
 <div class="figure">
-<img alt="The Edit menu open after cutting Parameter HeaterOn, with Parameter HeaterPower selected: &quot;Undo cut Parameter HeaterOn&quot;, Cut (Ctrl+X), Copy (Ctrl+C), Paste before and Paste after (Ctrl+V) available, Paste in, last greyed." src="shots/tcs-xtcee-cut-1.png" />
+<img alt="The Edit menu open after cutting Parameter HeaterOn, with Parameter HeaterPower selected: &quot;Undo cut Parameter HeaterOn&quot;, Cut, Copy, Paste, Paste before and Paste after available, with their keys beside them, and Paste in, last greyed." src="shots/tcs-xtcee-cut-1.png" />
 <p class="caption"><strong>1.</strong> Parameter HeaterOn cut with Ctrl+X, and Parameter HeaterPower
 clicked: a Parameter may go before or after another, not in it.</p>
 </div>
@@ -741,7 +771,7 @@ clicked: a Parameter may go before or after another, not in it.</p>
 </div>
 </div>
 <div class="section" id="references-kept-whole">
-<h2><a class="toc-backref" href="#toc-entry-11">References kept whole</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-12">References kept whole</a></h2>
 <p>A move -- a cut and its paste, or a drag -- that changes how a
 reference finds what it named writes the reference again, in the same
 change, so that it names what it named: by the definition's name alone
@@ -768,7 +798,7 @@ back.</p>
 </div>
 </div>
 <div class="section" id="dragging-rows">
-<h2><a class="toc-backref" href="#toc-entry-12">Dragging rows</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-13">Dragging rows</a></h2>
 <p>Each element's and comment's row has a grip at its left, six dots, by
 which it is dragged; dragging across names still selects rows.  A grip
 on a selected row drags every row selected; on another row, that row
@@ -822,7 +852,7 @@ the entry itself stays where it was.</p>
 </div>
 </div>
 <div class="section" id="problems-in-a-document">
-<h1><a class="toc-backref" href="#toc-entry-13">Problems in a document</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-14">Problems in a document</a></h1>
 <p>The problems list is drawn again after every change, and a click on a
 problem selects the element it is about, opening the rows above it.  The
 pictures are of a copy of <tt class="docutils literal">housekeeping.xtce</tt> with two mistakes put in
@@ -847,9 +877,9 @@ gone, from the list and from the rows.</p>
 </div>
 </div>
 <div class="section" id="undo-and-redo">
-<h1><a class="toc-backref" href="#toc-entry-14">Undo and redo</a></h1>
-<p>Edit &gt; Undo and Redo name the change they undo or redo.  Each document
-has a history of its own.  A rename across documents -- Edit &gt; Rename
+<h1><a class="toc-backref" href="#toc-entry-15">Undo and redo</a></h1>
+<p>Edit &gt; Undo (Ctrl+Z) and Redo (Ctrl+Shift+Z) name the change they undo
+or redo.  Each document has a history of its own.  A rename across documents -- Edit &gt; Rename
 everywhere, which renames a definition and every reference to it in the
 open documents -- is one step in each document's history, and is undone
 in all of them at once, when it is the last change in each.  The
@@ -857,13 +887,14 @@ histories are kept only while the editor runs: they are gone when it is
 closed.</p>
 </div>
 <div class="section" id="saving-autosave-and-recovery">
-<h1><a class="toc-backref" href="#toc-entry-15">Saving, autosave and recovery</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-16">Saving, autosave and recovery</a></h1>
 <p>The editor looks at its documents once a second, and does what is
 below once two seconds have passed since the last change: so two to
 three seconds after it.</p>
 <p>With autosave on, a changed document is then written to its file.
 File &gt; Autosave turns it off and on, and the setting is kept in
-<tt class="docutils literal"><span class="pre">~/.config/tcs-xtcee/settings</span></tt> (<tt class="docutils literal">$XDG_CONFIG_HOME</tt> if set).  With it
+<tt class="docutils literal"><span class="pre">~/.config/tcs-xtcee/settings</span></tt> (<tt class="docutils literal">$XDG_CONFIG_HOME</tt> if set), with
+the list File &gt; Open Recent offers (<a class="reference internal" href="#opening-again-and-leaving">Opening again, and leaving</a>).  With it
 off, a changed document that has not been saved is kept in a recovery
 copy in <tt class="docutils literal"><span class="pre">~/.local/state/tcs-xtcee/</span></tt> (<tt class="docutils literal">$XDG_STATE_HOME</tt> if set), so
 that a crash loses at most the last seconds; the next time the document
@@ -874,9 +905,11 @@ New document -- has no file to write over, so it gets a recovery copy
 until File &gt; Save writes it; so does a document whose file another
 program has changed, until you choose what to do (below).</p>
 <div class="figure">
-<img alt="The File menu open: New document, Open, Add a document to the mission, Save, Save as, &quot;Autosave: on (turn off)&quot; and Close." src="shots/tcs-xtcee-save-1.png" />
-<p class="caption">File &gt; Save writes the document now; the item below Save as says
-whether autosave is on, and turns it off or on.</p>
+<img alt="The File menu open: New document (Ctrl+N), Open (Ctrl+O), Open Recent, Add a document to the mission, Save (Ctrl+S), Save as (Ctrl+Shift+S), &quot;Autosave: on (turn off)&quot;, Close (Ctrl+W) and Exit (Ctrl+Q)." src="shots/tcs-xtcee-save-1.png" />
+<p class="caption">File &gt; Save (Ctrl+S) writes the document now, and Save as
+(Ctrl+Shift+S) writes it to another file and goes on with that one;
+the item below Save as says whether autosave is on, and turns it off
+or on.</p>
 </div>
 <div class="figure">
 <object data="tcs-xtcee-change.svg" type="image/svg+xml">A flow chart.  A change -- a field and Enter, Insert, Delete,
@@ -899,9 +932,25 @@ flushed, then renamed over it.  A file changed on disk by another
 program -- git, another editor -- is noticed, and the editor asks
 whether to reload it, which Undo can undo, or keep its own version; it
 does not write over the other change until one is chosen.</p>
+<div class="section" id="opening-again-and-leaving">
+<h2><a class="toc-backref" href="#toc-entry-17">Opening again, and leaving</a></h2>
+<p>File &gt; Open Recent lists the last ten files opened or saved, the most
+recent at the top, each once and by its whole path.  Choosing one opens
+it as File &gt; Open does.  A file that is no longer there is taken off the
+list, and the status line says so.  <strong>Clear the list</strong>, at the bottom,
+empties it.  The list is kept in the settings file, above, so it is
+there the next time the editor runs; an editor running beside another
+adds to the list the other keeps rather than writing over it.</p>
+<p>File &gt; Close (Ctrl+W) closes the window and its document, offering to
+save it first when it has changes autosave would not write.  File &gt; Exit
+(Ctrl+Q) closes every window in the same way, one after another, and the
+editor ends with the last; closing a window with its title bar's button
+does the same as Close.  Cancel, in the question about a document, keeps
+that window open.</p>
+</div>
 </div>
 <div class="section" id="converting-between-versions">
-<h1><a class="toc-backref" href="#toc-entry-16">Converting between versions</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-18">Converting between versions</a></h1>
 <p>Version &gt; Convert to XTCE <em>version</em> converts the document to another
 version, a version at a time, as one change that Undo undoes.  Before
 anything is changed the conversion dialog lists:</p>
@@ -936,7 +985,7 @@ attribute by attribute; the design describes them.  A converted document
 is checked against its new version's schema before it is taken.</p>
 </div>
 <div class="section" id="tools">
-<h1><a class="toc-backref" href="#toc-entry-17">Tools</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-19">Tools</a></h1>
 <dl class="docutils">
 <dt>Tools &gt; Packet layout</dt>
 <dd>Draws each packet's fields to scale, each with its name and size
@@ -960,8 +1009,82 @@ download it the first time (<a class="reference internal" href="#omg-s-files">OM
 <p>A mission in XTCE 1.1 or 1.2 is converted to 1.3 in memory for the
 parser's tools, which read 1.3; its files are not changed.</p>
 </div>
+<div class="section" id="help">
+<h1><a class="toc-backref" href="#toc-entry-20">Help</a></h1>
+<dl class="docutils">
+<dt>Help &gt; tcs-xtcee manual</dt>
+<dd>Opens this manual in the desktop's browser, with <tt class="docutils literal"><span class="pre">xdg-open</span></tt>: the
+copy in the checkout the editor is run in, or was built in, or the
+copy installed beside it (<tt class="docutils literal"><span class="pre">/opt/tcs/share/doc/tcs-xtce</span></tt>), and
+where there is none, the copy on the web,
+<a class="reference external" href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtcee.html">https://vomlehn.github.io/tcs-xtce/docs/tcs-xtcee.html</a>.  The status
+line says which.</dd>
+<dt>Help &gt; About tcs-xtcee</dt>
+<dd>Gives the editor's version and its licence (<a class="reference internal" href="#license">License</a>).</dd>
+</dl>
+</div>
+<div class="section" id="keys">
+<h1><a class="toc-backref" href="#toc-entry-21">Keys</a></h1>
+<p>The menus' keys, written beside their items:</p>
+<table border="1" class="docutils">
+<colgroup>
+<col width="50%" />
+<col width="50%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">Keys</th>
+<th class="head">Menu item</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td>Ctrl+N</td>
+<td>File &gt; New document...</td>
+</tr>
+<tr><td>Ctrl+O</td>
+<td>File &gt; Open...</td>
+</tr>
+<tr><td>Ctrl+S</td>
+<td>File &gt; Save</td>
+</tr>
+<tr><td>Ctrl+Shift+S</td>
+<td>File &gt; Save as...</td>
+</tr>
+<tr><td>Ctrl+W</td>
+<td>File &gt; Close</td>
+</tr>
+<tr><td>Ctrl+Q</td>
+<td>File &gt; Exit</td>
+</tr>
+<tr><td>Ctrl+Z</td>
+<td>Edit &gt; Undo</td>
+</tr>
+<tr><td>Ctrl+Shift+Z</td>
+<td>Edit &gt; Redo</td>
+</tr>
+<tr><td>Ctrl+F</td>
+<td>Edit &gt; Find...</td>
+</tr>
+<tr><td>F3</td>
+<td>Edit &gt; Find next</td>
+</tr>
+<tr><td>Ctrl+X</td>
+<td>Edit &gt; Cut</td>
+</tr>
+<tr><td>Ctrl+C</td>
+<td>Edit &gt; Copy</td>
+</tr>
+<tr><td>Ctrl+V</td>
+<td>Edit &gt; Paste</td>
+</tr>
+</tbody>
+</table>
+<p>While a field is being edited, Ctrl+Z, Ctrl+Shift+Z, Ctrl+X, Ctrl+C and
+Ctrl+V are the field's, for its text (<a class="reference internal" href="#cut-copy-and-paste">Cut, copy and paste</a>).  A key
+does nothing where its item is greyed.  In a field, Enter sets it
+(<a class="reference internal" href="#editing-a-value">Editing a value</a>).</p>
+</div>
 <div class="section" id="from-the-command-line">
-<h1><a class="toc-backref" href="#toc-entry-18">From the command line</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-22">From the command line</a></h1>
 <p>The schema checking and the converting run without the windows, for a
 Makefile or a CI job:</p>
 <pre class="code sh literal-block">
@@ -983,7 +1106,7 @@ the <tt class="docutils literal"><span class="pre">--set</span></tt> that answer
 of a version, which the tests use.</p>
 </div>
 <div class="section" id="testing">
-<h1><a class="toc-backref" href="#toc-entry-19">Testing</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-23">Testing</a></h1>
 <p><tt class="docutils literal">make test</tt> in the tcs-xtce checkout runs the editor's tests with the
 rest (<tt class="docutils literal">make <span class="pre">test-editor</span></tt> runs them alone): its documents, schemas,
 checker, conversions and windows, the windows drawn without a display.
@@ -992,14 +1115,14 @@ documents of every version, converts each to every other, and has
 <tt class="docutils literal">xmllint</tt> judge every document made.</p>
 </div>
 <div class="section" id="license">
-<h1><a class="toc-backref" href="#toc-entry-20">License</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-24">License</a></h1>
 <p>tcs-xtcee is part of tcs-xtce, and is licensed as it is: under either of
 the Apache License, Version 2.0 (<tt class="docutils literal"><span class="pre">LICENSE-APACHE</span></tt>, or
 <a class="reference external" href="http://www.apache.org/licenses/LICENSE-2.0">http://www.apache.org/licenses/LICENSE-2.0</a>) or the MIT license
 (<tt class="docutils literal"><span class="pre">LICENSE-MIT</span></tt>, or <a class="reference external" href="http://opensource.org/licenses/MIT">http://opensource.org/licenses/MIT</a>), at your option.</p>
 </div>
 <div class="section" id="see-also">
-<h1><a class="toc-backref" href="#toc-entry-21">See Also</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-25">See Also</a></h1>
 <dl class="docutils">
 <dt><a class="reference external" href="manual.html">The tcs-xtce manuals</a></dt>
 <dd>What each of tcs-xtce's manuals covers.</dd>

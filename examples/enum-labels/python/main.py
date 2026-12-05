@@ -83,10 +83,17 @@ def main() -> None:
         if decode(b) != p:
             fail(f"{b.hex()} decoded to something else")
 
-    # A value in TEST's range, and one with no label: decoding keeps it.
-    for h in ("1463", "2850"):
-        if decode(bytes.fromhex(h)).to_bytes().hex() != h:
-            fail(f"{h} encodes again as something else")
+    # A value in TEST's range encodes again as it was.
+    if decode(bytes.fromhex("1463")).to_bytes().hex() != "1463":
+        fail("1463 encodes again as something else")
+
+    # A value no label names is refused.
+    try:
+        probe.StatusKind.decode(bytes.fromhex("2850"))
+    except PacketError as e:
+        print(f"decode 2850 -> error:{e.kind} ({e})")
+    else:
+        fail("2850 decoded")
 
     # SCIENCE mode needs a Target.
     s = probe.Status(mode=probe.ModeType.SCIENCE, battery=50)

@@ -775,6 +775,12 @@ export component DocWindow inherits Window {
     in property <string> undo-label;
     in property <string> redo-label;
     in property <bool> autosave;
+    // The files opened or saved most recently, the most recent first,
+    // which File > Open Recent offers.
+    in property <[string]> recent;
+    // How many times the outline has been asked to scroll to the
+    // selection, as going to an element does: each ask is a change.
+    in property <int> reveal-asks;
     in property <string> status;
     in-out property <string> source;
     in property <[string]> other-versions;
@@ -808,6 +814,21 @@ export component DocWindow inherits Window {
     callback save-as();
     callback close-doc();
     callback toggle-autosave();
+    // A file File > Open Recent offers was chosen, or the list emptied.
+    callback open-recent(string);
+    callback clear-recent();
+    // Every window closed, as closing each does, and the editor with them.
+    callback exit();
+    // Edit > Find asks what to find; Find next finds it again further
+    // down.
+    callback find();
+    callback find-next();
+    // View > Expand all and Collapse all.
+    callback expand-all();
+    callback collapse-all();
+    // Help > tcs-xtcee manual and About tcs-xtcee.
+    callback show-manual();
+    callback show-about();
     callback undo();
     callback redo();
     // A row's name was clicked, with Shift or Ctrl held or not.
@@ -931,6 +952,33 @@ export component DocWindow inherits Window {
     property <length> tip-y;
     property <bool> tip-wanted;
     property <bool> tip-on;
+    // Whether the outline keeps the selection in view, as it does from
+    // going to an element -- by Find, a reference or a problem -- until
+    // the person presses on a row or scrolls.  It is kept until then,
+    // rather than done once, because the rows are laid out after they are
+    // made, and the selection's place is known only when its row says it.
+    property <bool> revealing;
+    changed reveal-asks => {
+        root.revealing = true;
+        root.show-selection();
+    }
+
+    // Scrolls the outline, if it is to keep the selection in view and the
+    // selection's first row is not in view, to show that row a third of
+    // the way down.
+    function show-selection() {
+        if (!root.revealing || root.first-marked < 0) {
+            return;
+        }
+        if (root.sel-top >= -tree-view.content-y
+                && root.sel-bottom <= -tree-view.content-y
+                    + tree-view.visible-height) {
+            return;
+        }
+        tree-view.content-y = max(
+            tree-view.visible-height - tree-view.content-height,
+            min(0px, tree-view.visible-height / 3 - root.sel-top));
+    }
 
     Timer {
         interval: 600ms;
@@ -938,9 +986,9 @@ export component DocWindow inherits Window {
         triggered => { root.tip-on = true; }
     }
 
-    // The outline's keys, given the focus when a row is pressed on:
-    // Ctrl+X, Ctrl+C and Ctrl+V cut, copy and paste the rows selected.  A
-    // field being edited has the focus instead, and the keys for its text.
+    // The outline's keys, given the focus when a row is pressed on.
+    // Ctrl+X, Ctrl+C and Ctrl+V are the Edit menu's, which has them only
+    // while no text field has the focus: see text-keys.
     outline-keys := FocusScope {
         width: 0px;
         height: 0px;
@@ -951,19 +999,7 @@ export component DocWindow inherits Window {
                 root.drag-copy = true;
                 return accept;
             }
-            if (!e.modifiers.control) {
-                return reject;
-            }
-            if (e.text == "x" || e.text == "X") {
-                root.cut();
-            } else if (e.text == "c" || e.text == "C") {
-                root.copy();
-            } else if (e.text == "v" || e.text == "V") {
-                root.paste-here();
-            } else {
-                return reject;
-            }
-            return accept;
+            return reject;
         }
         key-released(e) => {
             if (e.text == Key.Control && root.drag-mode == 3) {
@@ -974,14 +1010,47 @@ export component DocWindow inherits Window {
         }
     }
 
+    // Whether the keys a text field edits its text with are the menu's.
+    // Slint gives a menu's shortcuts every key before whatever has the
+    // focus, so while a field is being edited, Undo, Redo, Cut, Copy and
+    // Paste have no keys, and Ctrl+Z, Ctrl+X, Ctrl+C and Ctrl+V are the
+    // field's, for its text, as in every other program.  Out, for the
+    // tests to see.
+    out property <bool> text-keys: !TextInputInterface.text-input-focused;
+
     MenuBar {
         Menu {
             title: "File";
             MenuItem {
                 title: "New document...";
+                shortcut: @keys(Control + N);
                 activated => { root.new-doc(); }
             }
-            MenuItem { title: "Open..."; activated => { root.open-doc(); } }
+            MenuItem {
+                title: "Open...";
+                shortcut: @keys(Control + O);
+                activated => { root.open-doc(); }
+            }
+            // The files opened or saved last, kept between runs, which
+            // open as Open opens them; one no longer there is said so in
+            // the status line and taken off.
+            Menu {
+                title: "Open Recent";
+                for path in root.recent: MenuItem {
+                    title: path;
+                    activated => { root.open-recent(path); }
+                }
+                if root.recent.length == 0: MenuItem {
+                    title: "(none yet)";
+                    enabled: false;
+                }
+                MenuSeparator { }
+                MenuItem {
+                    title: "Clear the list";
+                    enabled: root.recent.length > 0;
+                    activated => { root.clear-recent(); }
+                }
+            }
             // A mission is several documents: one added here is opened in
             // a window of its own, and references between them resolve.
             MenuItem {
@@ -989,15 +1058,34 @@ export component DocWindow inherits Window {
                 activated => { root.add-doc(); }
             }
             MenuSeparator { }
-            MenuItem { title: "Save"; activated => { root.save(); } }
-            MenuItem { title: "Save as..."; activated => { root.save-as(); } }
+            MenuItem {
+                title: "Save";
+                shortcut: @keys(Control + S);
+                activated => { root.save(); }
+            }
+            MenuItem {
+                title: "Save as...";
+                shortcut: @keys(Control + Shift + S);
+                activated => { root.save-as(); }
+            }
             MenuItem {
                 title: root.autosave ? "Autosave: on (turn off)"
                     : "Autosave: off (turn on)";
                 activated => { root.toggle-autosave(); }
             }
             MenuSeparator { }
-            MenuItem { title: "Close"; activated => { root.close-doc(); } }
+            MenuItem {
+                title: "Close";
+                shortcut: @keys(Control + W);
+                activated => { root.close-doc(); }
+            }
+            // Every window closed, each as closing it does, asking first
+            // about changes autosave would not write.
+            MenuItem {
+                title: "Exit";
+                shortcut: @keys(Control + Q);
+                activated => { root.exit(); }
+            }
         }
         Menu {
             title: "Edit";
@@ -1005,15 +1093,32 @@ export component DocWindow inherits Window {
                 title: root.undo-label == "" ? "Undo"
                     : "Undo " + root.undo-label;
                 enabled: root.undo-label != "";
+                shortcut: root.text-keys ? @keys(Control + Z) : @keys();
                 activated => { root.undo(); }
             }
             MenuItem {
                 title: root.redo-label == "" ? "Redo"
                     : "Redo " + root.redo-label;
                 enabled: root.redo-label != "";
+                shortcut: root.text-keys ? @keys(Control + Shift + Z)
+                    : @keys();
                 activated => { root.redo(); }
             }
             MenuSeparator { }
+            // Elements by name, from the top of the document, and then
+            // the next, coming round to the top after the last.
+            MenuItem {
+                title: "Find...";
+                enabled: root.doc-path != "";
+                shortcut: @keys(Control + F);
+                activated => { root.find(); }
+            }
+            MenuItem {
+                title: "Find next";
+                enabled: root.doc-path != "";
+                shortcut: @keys(F3);
+                activated => { root.find-next(); }
+            }
             MenuItem {
                 title: "Rename everywhere...";
                 enabled: root.is-definition;
@@ -1025,18 +1130,25 @@ export component DocWindow inherits Window {
                 activated => { root.find-usages(); }
             }
             MenuSeparator { }
-            // Ctrl+X, Ctrl+C and Ctrl+V are the outline's, not the
-            // menu's, so that in a text field they cut, copy and paste
-            // its text.
             MenuItem {
-                title: "Cut (Ctrl+X)";
+                title: "Cut";
                 enabled: root.can-delete;
+                shortcut: root.text-keys ? @keys(Control + X) : @keys();
                 activated => { root.cut(); }
             }
             MenuItem {
-                title: "Copy (Ctrl+C)";
+                title: "Copy";
                 enabled: root.can-copy;
+                shortcut: root.text-keys ? @keys(Control + C) : @keys();
                 activated => { root.copy(); }
+            }
+            // After the selection, or in it where only that is allowed:
+            // the one paste a key does, without choosing where.
+            MenuItem {
+                title: "Paste";
+                enabled: root.paste-after || root.paste-into;
+                shortcut: root.text-keys ? @keys(Control + V) : @keys();
+                activated => { root.paste-here(); }
             }
             MenuItem {
                 title: "Paste before";
@@ -1044,7 +1156,7 @@ export component DocWindow inherits Window {
                 activated => { root.paste(0); }
             }
             MenuItem {
-                title: "Paste after (Ctrl+V)";
+                title: "Paste after";
                 enabled: root.paste-after;
                 activated => { root.paste(1); }
             }
@@ -1073,6 +1185,20 @@ export component DocWindow inherits Window {
                 title: "Add a comment before";
                 enabled: root.has-element;
                 activated => { root.add-comment(); }
+            }
+        }
+        Menu {
+            title: "View";
+            MenuItem {
+                title: "Expand all";
+                enabled: root.doc-path != "";
+                activated => { root.expand-all(); }
+            }
+            // Back to the root's row open, as a document opens.
+            MenuItem {
+                title: "Collapse all";
+                enabled: root.doc-path != "";
+                activated => { root.collapse-all(); }
             }
         }
         Menu {
@@ -1115,6 +1241,18 @@ export component DocWindow inherits Window {
                 activated => { root.spec(); }
             }
         }
+        Menu {
+            title: "Help";
+            // The copy of the manual on this machine, or the web's.
+            MenuItem {
+                title: "tcs-xtcee manual";
+                activated => { root.show-manual(); }
+            }
+            MenuItem {
+                title: "About tcs-xtcee";
+                activated => { root.show-about(); }
+            }
+        }
     }
 
     VerticalBox {
@@ -1126,6 +1264,7 @@ export component DocWindow inherits Window {
                     spacing: 4px;
                     tree-view := ScrollView {
                         vertical-stretch: 1;
+                        scrolled => { root.revealing = false; }
                         content-height: max(tree.preferred-height,
                             self.visible-height);
                         // Wider than the window only where a value is,
@@ -1386,6 +1525,10 @@ export component DocWindow inherits Window {
                                     if (r.index == root.last-marked) {
                                         root.sel-bottom = self.y + self.height;
                                     }
+                                    if (r.index == root.first-marked
+                                            || r.index == root.last-marked) {
+                                        root.show-selection();
+                                    }
                                 }
                                 changed under => {
                                     if (self.under) {
@@ -1396,6 +1539,7 @@ export component DocWindow inherits Window {
                                     && r.index >= min(root.anchor, root.reach)
                                     && r.index <= max(root.anchor, root.reach);
                                 press(i, x, y, shift, ctrl) => {
+                                    root.revealing = false;
                                     root.anchor = i;
                                     root.reach = i;
                                     root.press-x = x;
@@ -1415,6 +1559,7 @@ export component DocWindow inherits Window {
                                 // selecting draws the rows again, which
                                 // would end the drag.
                                 grab(i, x, y, copy) => {
+                                    root.revealing = false;
                                     root.drag-copy = copy;
                                     root.anchor = i;
                                     root.reach = i;

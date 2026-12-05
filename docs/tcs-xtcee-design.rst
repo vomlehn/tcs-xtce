@@ -175,6 +175,15 @@ the TCS ground programs' are.  Its parts, each a module of the
    New elements made complete, and random valid documents of any version
    for the tests, from the content automata.
 
+``settings``, ``find`` and ``help``
+   What the File, Edit and Help menus need apart from the windows, each
+   tested on its own: the settings file, which holds whether autosave is
+   on and the recent files File > Open Recent offers, read again before
+   every change and written whole, so that two editors running at once
+   add to each other's list; the element Find selects next, in the
+   outline's order, coming round to the top; and which copy of the
+   manual Help opens, the one on this machine before the one on the web.
+
 A document opened in an older version is converted to 1.3 only in memory
 when the parser is asked about it.  The editor never changes a
 document's version except when asked to convert it.
@@ -187,10 +196,19 @@ desktop's, through the ``arboard`` crate, which Slint's own text fields
 use; the editor reads it once a second, so that text another program put
 there decides which Paste items are offered.  The tests and the
 screenshots use a clipboard kept in memory and never touch the desktop's.
-Ctrl+X, Ctrl+C and Ctrl+V are keys of the outline, given the keyboard
-when a row is pressed on, and not shortcuts of the menu: Slint gives a
-menu's shortcuts the keys before a text field, which would take them
-from fields being edited.
+The menus' keys are Slint's menu shortcuts, so each item shows its key.
+Slint gives a menu's shortcuts every key before whatever has the focus,
+which would take Ctrl+Z, Ctrl+Shift+Z, Ctrl+X, Ctrl+C and Ctrl+V from a
+field being edited; so the items those keys belong to have them only
+while no text field has the focus, as Slint's
+``TextInputInterface.text-input-focused`` says, and in a field the keys
+are the field's, for its text.
+
+Going to an element -- by Find, by a reference or from a problem -- asks
+the outline to keep the selection in view.  The window scrolls once the
+selected row has been laid out and says where it is, and goes on keeping
+it in view, as the rows around it are laid out, until a row is pressed
+on or the outline is scrolled by hand.
 
 A drag by a row's grip is followed in the window, which works out from
 the pointer's height in a row whether the rows would go before it, after

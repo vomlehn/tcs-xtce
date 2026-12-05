@@ -2240,8 +2240,8 @@ formats the message.</p>
 </tr>
 <tr><td><tt class="docutils literal">OutOfRange</tt></td>
 <td>A value doesn't fit its encoding or is outside its type's
-<tt class="docutils literal">ValidRange</tt> (or an argument's <tt class="docutils literal">ValidRangeSet</tt>), or a binary
-value is too short</td>
+<tt class="docutils literal">ValidRange</tt> (or an argument's <tt class="docutils literal">ValidRangeSet</tt>; undefined 33),
+or a binary value is too short</td>
 </tr>
 <tr><td><tt class="docutils literal">InvalidString</tt></td>
 <td>A string isn't valid in its character set, or contains its
@@ -2268,7 +2268,8 @@ bound, or an array or binary value doesn't have it</td>
 </tr>
 <tr><td><tt class="docutils literal">InvalidValue</tt></td>
 <td>A field's bits are not a value of its encoding: a BCD digit above 9,
-a DEC reserved operand, or a digit above 9 for a check digit</td>
+a DEC reserved operand, or a digit above 9 for a check digit; or an
+enumerated value that no label lists (undefined 13)</td>
 </tr>
 <tr><td><tt class="docutils literal">BadChecksum</tt></td>
 <td>A checksum field (see &quot;Error detection&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>)
@@ -2752,8 +2753,11 @@ calibrator.</p>
 argument outside every range of its <tt class="docutils literal">ValidRangeSet</tt>, fails with
 <tt class="docutils literal">OutOfRange</tt>, as a range check for commanding should. A size or count
 that encoding computes from what it sizes is checked through that
-instead: too many elements fail with <tt class="docutils literal">BadSize</tt>. Decoding takes any
-value the encoding holds, but a size or count above its range.
+instead: too many elements fail with <tt class="docutils literal">BadSize</tt>. Decoding refuses a
+value outside its range with <tt class="docutils literal">OutOfRange</tt> too, a size or count among
+them; with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">valid-range:accept</span></tt> it takes any value the
+encoding holds, but a size or count above its range still fails, with
+<tt class="docutils literal">BadSize</tt> (undefined 33).
 Comparisons with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> are not supported on
 it, as the generated code keeps only the calibrated value.</p>
 </dd>
@@ -3827,9 +3831,17 @@ label, encodes as. tcs-xtce: an integer boolean is true for any raw
 value but 0, as in Yamcs; a string boolean must be one of its two
 strings exactly, and decoding fails with <tt class="docutils literal">OutOfRange</tt> otherwise,
 where Yamcs takes anything but an empty string, <tt class="docutils literal">0</tt> or the zero
-string (ignoring case) as true. Raw values no label lists survive
-decoding and encoding; a range's label encodes as its first value,
-and a label given twice as its first.</li>
+string (ignoring case) as true. Nothing says what a raw value that no
+label of an enumeration lists means either (neither the schema nor the
+Element Description, 4.3.2.4.3.6 to 4.3.2.4.3.9, whose
+<tt class="docutils literal">EnumerationList</tt> &quot;specifies the value/label pairs of the
+enumeration&quot;); the nearest is the alarm's <tt class="docutils literal">defaultAlarmLevel</tt>, the
+&quot;Alarm state name for when no enumeration alarms evaluate to true&quot;,
+which is about alarms, not validity. tcs-xtce fails on invalid data,
+so decoding and encoding refuse such a value with <tt class="docutils literal">InvalidValue</tt>;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt> keeps it, as tcs-xtce did
+before 0.8.0. A range's label encodes as its first value, and a label
+given twice as its first.</li>
 <li><strong>Rounding to an integer.</strong> XTCE doesn't say how a calibrated value
 that isn't whole becomes an integer type's value, or how a float goes
 into an <tt class="docutils literal">IntegerDataEncoding</tt>. tcs-xtce does as Yamcs's source does
@@ -4429,6 +4441,29 @@ checks neither, and a name with <tt class="docutils literal">.</tt> or <tt class
 its default, to inside&quot;. tcs-xtce follows the schema, as Yamcs, which
 never reads <tt class="docutils literal">rangeForm</tt>, has all its ranges outside;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">range-form:inside</span></tt> takes the Element Description's.</li>
+<li><strong>A received value outside its</strong> <tt class="docutils literal">ValidRange</tt>. For a parameter type,
+the schema says &quot;violations of the valid range make a parameter
+value &quot;unreasonable&quot;, as opposed to reasonable to be reported. The
+exact effect of this state which should be of concern is
+implementation dependent&quot;; for an argument type's
+<tt class="docutils literal">ValidRangeSet</tt>, it &quot;should be treated as a boundary check in an
+implementation to validate the input or output value&quot;. The Element
+Description (4.3.2.4.4.7) calls it &quot;an overall possible range of
+value&quot; for telemetry, and its numeric alarms section &quot;the legal
+range of values&quot;, without saying whether a value outside it is
+refused. tcs-xtce fails on invalid data, so decoding refuses one
+with <tt class="docutils literal">OutOfRange</tt>, as encoding always has; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">valid-range:accept</span></tt> decodes it, as tcs-xtce did before 0.8.0.</li>
+<li><strong>Whether</strong> <tt class="docutils literal">ValidRange</tt> <strong>applies to the raw or the calibrated
+value.</strong> The schema's <tt class="docutils literal">validRangeAppliesToCalibrated</tt> says &quot;By
+default and general recommendation, the valid range is specified in
+engineering/calibrated values&quot;, and the Element Description's numeric
+alarms section has the range &quot;after calibration (typically)&quot;, but its
+4.3.2.4.4.2 says &quot;ValidRange occurs on the raw values, before
+Calibration&quot;. tcs-xtce follows the schema: a range applies to the
+calibrated value, and one marked
+<tt class="docutils literal"><span class="pre">validRangeAppliesToCalibrated=&quot;false&quot;</span></tt> on a calibrated type is
+not checked (for a type with no calibrator, the two are the same).</li>
 </ol>
 </div>
 </div>
@@ -4673,6 +4708,25 @@ Yamcs does (undefined 14; see &quot;Rounding to an integer&quot; under
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">half-away</span></tt></td>
 <td>Every one is rounded half away from zero, as tcs-xtce did before.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">valid-range</span></tt></td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>Decoding refuses a value outside its type's <tt class="docutils literal">ValidRange</tt> (an
+argument's <tt class="docutils literal">ValidRangeSet</tt>) with <tt class="docutils literal">OutOfRange</tt> (undefined 33).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">accept</tt></td>
+<td>Decoding takes it, as before 0.8.0; encoding still refuses it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">unlisted-enum</span></tt></td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>Decoding and encoding refuse an enumerated value that no label
+lists with <tt class="docutils literal">InvalidValue</tt> (undefined 13).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">accept</tt></td>
+<td>Both take it, as before 0.8.0: the generated code keeps the raw
+value, and the run-time codec's Python <tt class="docutils literal">decode</tt> gives its number.</td>
 </tr>
 <tr><td><tt class="docutils literal">overlap</tt></td>
 <td><tt class="docutils literal">overwrite</tt></td>

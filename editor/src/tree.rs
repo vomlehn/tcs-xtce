@@ -286,6 +286,25 @@ impl Element {
         })
     }
 
+    /// Gives this element and every element in it, in the order the
+    /// document has them: each before the elements in it, as the outline
+    /// shows them.
+    ///
+    /// # Returns
+    ///
+    /// The elements, this one first.
+    pub fn in_order(&self) -> Vec<&Element> {
+        let mut out = Vec::new();
+        let mut stack = vec![self];
+        while let Some(e) = stack.pop() {
+            out.push(e);
+            // Pushed last first, so that the first is taken next.
+            let kids: Vec<&Element> = e.elements().collect();
+            stack.extend(kids.into_iter().rev());
+        }
+        out
+    }
+
     /// Gives the text this element holds, with its references expanded and
     /// its CDATA sections included; comments are not text.
     ///

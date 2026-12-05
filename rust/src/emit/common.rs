@@ -416,11 +416,7 @@ pub fn fast_order(e: &impl RawEnc) -> bool {
 ///
 /// How.
 pub fn rounding(vt: &VType, mission: &Mission) -> Rounding {
-    if mission
-        .resolve_open
-        .iter()
-        .any(|r| r == "rounding:half-away")
-    {
+    if resolved(mission, "rounding:half-away") {
         return Rounding::HalfAway;
     }
     if vt.calibrator.is_some() {
@@ -468,10 +464,52 @@ pub fn eng_bounds(vt: &VType) -> (String, String) {
 ///
 /// Whether they do.
 pub fn check_unused(mission: &Mission) -> bool {
-    mission
-        .resolve_open
-        .iter()
-        .any(|r| r == "unused-bits:check")
+    resolved(mission, "unused-bits:check")
+}
+
+/// Says whether `--resolve-open` chose a resolution of an issue other
+/// than its default, for the mission.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+/// * `choice`  - The issue and resolution, as `issue:resolution`.
+///
+/// # Returns
+///
+/// Whether it was chosen.
+pub fn resolved(mission: &Mission, choice: &str) -> bool {
+    mission.resolve_open.iter().any(|r| r == choice)
+}
+
+/// Says whether the generated decoders refuse a value outside its type's
+/// valid ranges, as `--resolve-open valid-range:refuse`, the default,
+/// asks; encoders always refuse one.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn checks_range(mission: &Mission) -> bool {
+    !resolved(mission, "valid-range:accept")
+}
+
+/// Says whether the generated decoders and encoders refuse an enumerated
+/// value that no label lists, as `--resolve-open unlisted-enum:refuse`,
+/// the default, asks.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn checks_labels(mission: &Mission) -> bool {
+    !resolved(mission, "unlisted-enum:accept")
 }
 
 /// Says whether a type's raw value is an integer.
@@ -1959,16 +1997,35 @@ pub fn int_width(vt: &VType, e: &IntEnc) -> IntWidth {
     }
 }
 
-/// Says whether encoding a value checks it against its type's valid
-/// ranges: an integer's or float's, when it has them.
+/// Why a value its type doesn't allow is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// An enumerated value no label lists: InvalidValue.
+    Unlisted,
+    /// A value outside its type's valid ranges: OutOfRange.
+    OutOfRange,
+}
+
+/// Says which values of a type the generated code refuses: an enumerated
+/// value no label lists, unless `--resolve-open unlisted-enum:accept` was
+/// given; and an integer or float outside its valid ranges, which
+/// encoding always refuses and decoding refuses unless `--resolve-open
+/// valid-range:accept` was given.
 ///
 /// # Arguments
 ///
-/// * `vt` - The value's type.
+/// * `vt`      - The value's type.
+/// * `mission` - The compiled mission.
+/// * `encode`  - Whether the value is being encoded, not decoded.
 ///
 /// # Returns
 ///
-/// Whether it does.
-pub fn checks_valid(vt: &VType) -> bool {
-    !vt.valid.is_empty() && matches!(vt.kind.as_str(), "int" | "float")
+/// What it refuses, or `None` if the value needs no check.
+pub fn refusal(vt: &VType, mission: &Mission, encode: bool) -> Option<Refusal> {
+    if vt.kind == "enum" {
+        return checks_labels(mission).then_some(Refusal::Unlisted);
+    }
+    let ranged =
+        !vt.valid.is_empty() && matches!(vt.kind.as_str(), "int" | "float");
+    (ranged && (encode || checks_range(mission))).then_some(Refusal::OutOfRange)
 }

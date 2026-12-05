@@ -176,10 +176,13 @@ fn commands() {
         mode: ModeArgType(9),
         ..Default::default()
     };
-    // Unlisted enumeration values are kept.
-    let back = SetMode::decode(&set.to_bytes().unwrap()).unwrap();
-    assert_eq!(back.mode, ModeArgType(9));
-    assert_eq!(back.mode.label(), None);
+    // An enumeration value no label lists is refused, as
+    // `--resolve-open unlisted-enum:refuse`, the default, asks.
+    assert_eq!(set.mode.label(), None);
+    assert_eq!(
+        set.to_bytes(),
+        Err(PacketError::InvalidValue { field: "Mode" })
+    );
 }
 
 #[test]

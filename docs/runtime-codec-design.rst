@@ -55,6 +55,18 @@ these differences:
   kept in the store as a whole value, so that every packet unpacked
   into a store packs again from it; such values are read only through
   the packet, not as slots.
+- An entry whose value is of another shape than its parameter's or
+  argument's -- a repeated entry, which holds several copies, or an
+  ArrayParameterRefEntry or ArrayArgumentRefEntry that holds only some
+  of the array's elements -- has slots of its own, of the entry's shape:
+  one for each copy a RepeatEntry's largest count allows, or one for each
+  element of the subset its largest ending index allows, named with the
+  array's own indices. ``Mission::entry`` and ``entry_slots`` find them,
+  unpacking fills them and packing reads them; the parameter's or
+  argument's own slots, which ``parameter`` and ``argument`` find, are
+  apart from them. A value that only gives another's size or count, as
+  an ending index does, is kept when unpacking as lengths and checksums
+  are.
 - A whole aggregate or array, or a member or element of one, is a
   ``Slots``: the run of slots that hold it, which
   ``Mission::parameter_slots``, ``argument_slots`` and ``entry_slots``

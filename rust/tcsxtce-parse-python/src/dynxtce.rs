@@ -523,12 +523,13 @@ fn algorithm(kind: &str, f: Py<PyAny>) -> PyResult<Algorithm> {
 /// # Returns
 ///
 /// An `int`, `float`, `bool`, `str` or `bytes`: an enumeration's value
-/// is its label, a wide integer is an int, and a time is its seconds.
+/// is its label, or its number if no label lists it (which decoding
+/// gives only with `--resolve-open unlisted-enum:accept`), a wide
+/// integer is an int, and a time is its seconds.
 ///
 /// # Errors
 ///
-/// `PacketError`, for an enumeration's value that has no label; fails
-/// if Python can't make the value.
+/// Fails if Python can't make the value.
 fn to_py(
     py: Python<'_>,
     d: Datum<'_>,
@@ -538,9 +539,7 @@ fn to_py(
     match d {
         Datum::Enum(i) => match label {
             Some(l) => l.into_py_any(py),
-            None => Err(PacketError::new_err(format!(
-                "{i} is none of the enumeration's values"
-            ))),
+            None => i.into_py_any(py),
         },
         Datum::Int(i) => i.into_py_any(py),
         Datum::Big(w) => {
@@ -1246,9 +1245,11 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// `PacketError`, if the bytes don't decode as the type, or give an
-    /// enumeration a value that has no label; `ValueError`, for another
-    /// mission's handle, or storage made for another type.
+    /// `PacketError`, if the bytes don't decode as the type, such as an
+    /// enumeration's value that no label lists or a value outside its
+    /// type's valid ranges, unless `--resolve-open` accepts them
+    /// (`unlisted-enum:accept`, `valid-range:accept`); `ValueError`, for
+    /// another mission's handle, or storage made for another type.
     #[pyo3(signature = (t, data, *, space = None))]
     fn decode(
         &self,
@@ -1772,12 +1773,11 @@ impl Store {
     ///
     /// # Returns
     ///
-    /// The value, an enumeration's as its label, or `None` if nothing
-    /// has set it.
+    /// The value, an enumeration's as its label (or its number if no
+    /// label lists it), or `None` if nothing has set it.
     ///
     /// # Errors
     ///
-    /// `PacketError`, for an enumeration's value that has no label;
     /// `ValueError`, for another mission's slot; fails if Python can't
     /// make the value.
     fn get(&self, py: Python<'_>, slot: &Slot) -> PyResult<Option<Py<PyAny>>> {

@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Algorithm, Datum, Mission, RunError, SetError};
+use tcsxtce_parse::dynxtce::{
+    Algorithm, Datum, Mission, NodeId, RunError, SetError, Store,
+};
 
 mod common;
 
@@ -228,6 +230,109 @@ fn a_command_unpacks_into_its_arguments() {
     let mut out = Buffer::with_capacity(64);
     let packed = m.pack(cmd, &store, &mut out).unwrap();
     assert_eq!(packed, &bytes("112cc00500010102")[..]);
+}
+
+/// Unpacks a meta-command's packet into a new store.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The packet, in hexadecimal.
+///
+/// # Returns
+///
+/// The meta-command it is and the store.
+fn command(m: &Mission, h: &str) -> (NodeId, Store) {
+    let root = m.meta_command(m.top(), "/Demo/CCSDSCommand").unwrap();
+    let mut scratch = m.scratch();
+    let cmd = m.unpack(root, &bytes(h), &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    (cmd, store)
+}
+
+/// Gives the values of an entry's slots.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `store` - The store.
+/// * `cmd`   - The meta-command.
+/// * `name`  - The entry's name.
+///
+/// # Returns
+///
+/// Each slot's value, in order.
+fn entry_values(
+    m: &Mission,
+    store: &Store,
+    cmd: NodeId,
+    name: &str,
+) -> Vec<Option<i128>> {
+    let mut got = Vec::new();
+    store.each(m.entry_slots(cmd, name).unwrap(), |_, v| {
+        got.push(v.map(|d| match d {
+            Datum::Int(i) => i,
+            Datum::Enum(i) => i,
+            d => panic!("{d:?} is not an integer"),
+        }))
+    });
+    got
+}
+
+#[test]
+fn a_value_giving_a_size_is_kept_when_unpacking() {
+    let m = demo();
+    let (cmd, store) = command(&m, "112ec00600030a03aabb");
+    assert_eq!(m.path_of_node(cmd), "/Demo/Fill");
+    let last = m.argument(cmd, "Last").unwrap();
+    assert_eq!(store.get(last), Some(Datum::Int(3)));
+}
+
+#[test]
+fn a_subset_of_an_array_has_slots_of_its_own() {
+    // Fill's entry holds Slots[2..Last], so it has the slots of
+    // elements 2 to 4, the most Last allows.
+    let m = demo();
+    let (cmd, store) = command(&m, "112ec00600030a03aabb");
+    assert_eq!(
+        entry_values(&m, &store, cmd, "Slots"),
+        [Some(170), Some(187), None]
+    );
+    let first = m.entry(cmd, "Slots[2]").unwrap();
+    assert_eq!(m.path_of_slot(first), "/Demo/Fill#Slots[2]");
+    let mut out = Buffer::with_capacity(64);
+    let packed = m.pack(cmd, &store, &mut out).unwrap();
+    assert_eq!(packed, &bytes("112ec00600030a03aabb")[..]);
+}
+
+#[test]
+fn a_repeated_entry_has_a_slot_for_each_copy() {
+    let m = demo();
+    let (cmd, store) = command(&m, "112ec0060006080102000a0014");
+    assert_eq!(m.path_of_node(cmd), "/Demo/Plan");
+    assert_eq!(
+        entry_values(&m, &store, cmd, "Points"),
+        [Some(10), Some(20), None, None]
+    );
+    // The argument itself keeps its one slot.
+    assert_eq!(m.argument_slots(cmd, "Points").unwrap().len(), 1);
+    let mut out = Buffer::with_capacity(64);
+    let packed = m.pack(cmd, &store, &mut out).unwrap();
+    assert_eq!(packed, &bytes("112ec0060006080102000a0014")[..]);
+}
+
+#[test]
+fn entries_of_their_own_shape_pack_values_set() {
+    let m = demo();
+    let (plan, mut store) = command(&m, "112ec0060006080102000a0014");
+    for (i, v) in [30, 40].into_iter().enumerate() {
+        let slot = m.entry(plan, &format!("Points[{i}]")).unwrap();
+        store.set(slot, Datum::Int(v)).unwrap();
+    }
+    let mut out = Buffer::with_capacity(64);
+    let packed = m.pack(plan, &store, &mut out).unwrap();
+    assert_eq!(packed, &bytes("112ec0060006080102001e0028")[..]);
 }
 
 #[test]

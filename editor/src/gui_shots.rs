@@ -325,7 +325,7 @@ fn open(
     }
     let to = dir.join(from.file_name().unwrap());
     std::fs::write(&to, text).expect("the copy is written");
-    let app = start(&[to.display().to_string()]);
+    let app = start(&[to.display().to_string()], settings::path());
     let w = app.borrow().wins[0].window.clone_strong();
     w.window().set_size(slint::PhysicalSize::new(WIDTH, HEIGHT));
     (app, w)
@@ -358,7 +358,7 @@ fn open_all(dir: &Path, examples: &[&str]) -> (Shared, Vec<DocWindow>) {
         std::fs::copy(&from, &to).expect("the copy is written");
         paths.push(to.display().to_string());
     }
-    let app = start(&paths);
+    let app = start(&paths, settings::path());
     let wins: Vec<DocWindow> = app
         .borrow()
         .wins
@@ -544,7 +544,7 @@ fn opening(dir: &Path) {
 
     // Saving.
     click(win, at(&w, "File", 0.0));
-    snap(win, "save-1", 0, 300);
+    snap(win, "save-1", 0, 360);
     key(win, Key::Escape.into(), false);
 }
 
@@ -656,7 +656,7 @@ fn cutting(dir: &Path) {
     assert_eq!(w.get_undo_label(), "cut Parameter HeaterOn");
     click(win, at(&w, "Parameter  HeaterPower", 60.0));
     click(win, at(&w, "Edit", 0.0));
-    snap(win, "cut-1", 0, 400);
+    snap(win, "cut-1", 0, 450);
     key(win, Key::Escape.into(), false);
     key(win, "v".into(), true);
     assert_eq!(

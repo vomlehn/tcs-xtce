@@ -16,15 +16,15 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::pyfmt;
 
 use super::common::{
-    alarm_branches, alarms_summary, algorithms_summary, check_unused,
-    checks_hooks, checks_valid, checksum_mask, doc_header, eng_bounds,
-    fast_order, field_alarm_returns, field_alarm_summaries, field_range, flt,
-    header_lines, hook_doc, ident, inputs, int_role, invertible, items_hooks,
-    le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, monitor_state,
+    self, alarm_branches, alarms_summary, algorithms_summary, check_unused,
+    checks_hooks, checksum_mask, doc_header, eng_bounds, fast_order,
+    field_alarm_returns, field_alarm_summaries, field_range, flt, header_lines,
+    hook_doc, ident, inputs, int_role, invertible, items_hooks, le, lit_f64,
+    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, monitor_state,
     monitor_summary, notes, num_str, patched_at, py_opt, region, rounding,
     seek_call, size_args, stream_doc, stream_fn, string_spec, terms_hooks,
-    written, Branch, Doc, IntRole, Lang, Place, RawEnc, Ref, RegionSyntax,
-    Rounding, MONITOR_PARAMS,
+    written, Branch, Doc, IntRole, Lang, Place, RawEnc, Ref, Refusal,
+    RegionSyntax, Rounding, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -399,6 +399,39 @@ fn valid_test(vt: &VType, x: &str) -> String {
     tests.join(" or ")
 }
 
+/// Builds the Python test that a value is one its type allows, and the
+/// kind of `PacketError` that refuses it otherwise: one outside its valid
+/// ranges, `OutOfRange`, which encoding always refuses and decoding
+/// refuses unless `--resolve-open valid-range:accept` was given; and an
+/// enumerated value no label lists, `InvalidValue`, unless
+/// `--resolve-open unlisted-enum:accept` was given.
+///
+/// # Arguments
+///
+/// * `vt`      - The value's type.
+/// * `x`       - The expression for the value.
+/// * `encode`  - Whether the value is being encoded, not decoded.
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// The test, a bool, and the kind, or `None` if the value needs no
+/// check.
+fn refusal(
+    vt: &VType,
+    x: &str,
+    encode: bool,
+    mission: &Mission,
+) -> Option<(String, &'static str)> {
+    Some(match common::refusal(vt, mission, encode)? {
+        Refusal::Unlisted => (
+            format!("{}.label_of({x}) is not None", ident(vt)),
+            "InvalidValue",
+        ),
+        Refusal::OutOfRange => (valid_test(vt, x), "OutOfRange"),
+    })
+}
+
 /// Gives the runtime's checksum spec of an ErrorDetectCorrect algorithm.
 ///
 /// # Arguments
@@ -597,12 +630,18 @@ impl<'m> Cx<'m> {
         r: Ref<'_>,
         depth: usize,
     ) -> String {
-        let x = self.read_value_expr(vt, f, r, depth);
+        let mut x = self.read_value_expr(vt, f, r, depth);
         if lsb_bytes(vt) {
             // A tuple's items are evaluated in order.
-            return format!("(r.set_lsb(True), {x}, r.set_lsb(False))[1]");
+            x = format!("(r.set_lsb(True), {x}, r.set_lsb(False))[1]");
         }
-        x
+        let v = format!("_v{depth}");
+        match refusal(vt, &v, false, self.m) {
+            None => x,
+            Some((ok, kind)) => format!(
+                "({v} := {x}, pk.allowed({v}, {ok}, \"{kind}\", {f}))[1]"
+            ),
+        }
     }
 
     /// Gives `read_expr`'s expression, in the reader's usual bit order.
@@ -1698,9 +1737,10 @@ impl<'m> PythonEmitter<'m> {
         self.line(&format!("\"\"\"Enumeration ``{}``.", vt.key), 1);
         self.blank();
         self.line(
-            "Decoding keeps values the enumeration does not list (see",
+            "Decoding keeps a value the enumeration does not list only with",
             1,
         );
+        self.line("``--resolve-open unlisted-enum:accept`` (see", 1);
         self.line(":func:`tcsxtce.packet.enum_value`).\"\"\"", 1);
         self.blank();
         for lab in &vt.labels {
@@ -2271,13 +2311,10 @@ impl<'m> PythonEmitter<'m> {
                 self.line(&format!("w.bytes({data})"), depth);
             }
             _ => {
-                if checks_valid(vt) {
+                if let Some((ok, kind)) = refusal(vt, x, true, cx.m) {
+                    self.line(&format!("if not ({ok}):"), depth);
                     self.line(
-                        &format!("if not ({}):", valid_test(vt, x)),
-                        depth,
-                    );
-                    self.line(
-                        &format!("raise pk.PacketError(\"OutOfRange\", {f})"),
+                        &format!("raise pk.PacketError(\"{kind}\", {f})"),
                         depth + 1,
                     );
                 }

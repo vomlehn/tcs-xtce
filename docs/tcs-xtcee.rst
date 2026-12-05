@@ -85,7 +85,8 @@ Its windows
 given together are one mission (`Missions in several documents
 <tcs-xtce.html#missions-in-several-documents>`__): a reference in one can
 name a definition in another, and File > Open adds another document to
-the mission.
+the mission.  File > Open Recent offers the last ten files opened or
+saved (`Opening again, and leaving`_).
 
 Each window shows:
 
@@ -128,7 +129,8 @@ this manual are the editor's own windows, opened on the documents in
 
 .. figure:: shots/tcs-xtcee-open-1.png
    :alt: The editor's window just after tcs-xtcee housekeeping.xtce: the
-         menus File, Edit, Insert, Version and Tools; the Structure and
+         menus File, Edit, View, Insert, Version, Tools and Help; the
+         Structure and
          Source tabs; an outline whose only open row, <SpaceSystem
          name=[Housekeeping] >, is selected, and under it the closed
          <TelemetryMetaData>; below it a line of hints, "Problems: 0
@@ -190,6 +192,11 @@ element as deep or deeper, so that none deeper is shown, and leaves
 closed what is closed.  Elements outside the selection are not changed.
 The triangle beside a name opens or closes that element alone.
 
+View > Expand all opens every element of the document, so that the
+outline shows all of it.  View > Collapse all closes every element but
+the root, as a document is when it is opened; a selection closed away
+moves to the row above it that is still shown.
+
 Finding your way round a document
 ---------------------------------
 
@@ -238,6 +245,25 @@ of an element, and following a reference to what it names.
 
    **5.** **Go to what it names** selects the type the reference names,
    FloatParameterType TemperatureType, opening the rows above it.
+
+Finding an element by its name
+------------------------------
+
+Edit > Find... (Ctrl+F) asks for some text, and selects the first
+element, from the top of the document, whose ``name`` attribute holds
+it, upper or lower case alike: ``volt`` finds ``BusVoltage`` and
+``VoltageType``.  The rows above it are opened and the outline scrolls
+to it, as **Go to what it names** does, and the status line names it.
+Edit > Find next (F3) selects the next such element below the one
+selected, coming round to the top after the last, so pressing F3 again
+and again goes through them all.  F3 before anything has been looked
+for asks, as Find does.  The status line says so when no name holds the
+text, and the selection is left as it was.  What is looked for is
+kept for every window, so the same text can be looked for in each
+document of a mission.
+
+Find looks at names only.  To list where a definition is used, select
+it and use Edit > Find usages (`Deleting, moving and copying`_).
 
 Editing a value
 ===============
@@ -377,16 +403,18 @@ nothing.
 Cut, copy and paste
 -------------------
 
-Cut (Ctrl+X) and Copy (Ctrl+C) put the selected rows on the desktop's
-clipboard as XTCE text, the elements as they are written, each with the
-namespace declarations it needs, so they can be pasted in another
-document, in another window, or in a text editor.  Paste puts what the
-clipboard holds before the selected row, after it (Ctrl+V), or in it,
-after what it holds; each is greyed where the schema does not allow the
-clipboard's first element, as Insert offers only what fits, and Ctrl+V
-pastes in the selected row when after it is not allowed.  The keys act
-on the outline once a row has been clicked; in a field being edited
-they cut, copy and paste its text.
+Edit > Cut (Ctrl+X) and Copy (Ctrl+C) put the selected rows on the
+desktop's clipboard as XTCE text, the elements as they are written, each
+with the namespace declarations it needs, so they can be pasted in
+another document, in another window, or in a text editor.  Paste before,
+Paste after and Paste in, last put what the clipboard holds before the
+selected row, after it, or in it, after what it holds; each is greyed
+where the schema does not allow the clipboard's first element, as Insert
+offers only what fits.  Edit > Paste (Ctrl+V) pastes after the selected
+row, or in it when after it is not allowed.  While a field is being
+edited, Ctrl+X, Ctrl+C and Ctrl+V, and Ctrl+Z and Ctrl+Shift+Z, are the
+field's: they cut, copy, paste, undo and redo its text, not rows, and the
+Edit menu shows no keys beside those items until the field is left.
 
 Text pasted is put in the document's namespace prefix.  Text that
 declares no namespace, as a piece copied from a file in a text editor
@@ -437,8 +465,8 @@ kept whole as a move keeps them (`References kept whole`_).
 .. figure:: shots/tcs-xtcee-cut-1.png
    :alt: The Edit menu open after cutting Parameter HeaterOn, with
          Parameter HeaterPower selected: "Undo cut Parameter HeaterOn",
-         Cut (Ctrl+X), Copy (Ctrl+C), Paste before and Paste after
-         (Ctrl+V) available, Paste in, last greyed.
+         Cut, Copy, Paste, Paste before and Paste after available, with
+         their keys beside them, and Paste in, last greyed.
 
    **1.** Parameter HeaterOn cut with Ctrl+X, and Parameter HeaterPower
    clicked: a Parameter may go before or after another, not in it.
@@ -601,8 +629,8 @@ named ``PowrType``, which nothing defines.
 Undo and redo
 =============
 
-Edit > Undo and Redo name the change they undo or redo.  Each document
-has a history of its own.  A rename across documents -- Edit > Rename
+Edit > Undo (Ctrl+Z) and Redo (Ctrl+Shift+Z) name the change they undo
+or redo.  Each document has a history of its own.  A rename across documents -- Edit > Rename
 everywhere, which renames a definition and every reference to it in the
 open documents -- is one step in each document's history, and is undone
 in all of them at once, when it is the last change in each.  The
@@ -618,7 +646,8 @@ three seconds after it.
 
 With autosave on, a changed document is then written to its file.
 File > Autosave turns it off and on, and the setting is kept in
-``~/.config/tcs-xtcee/settings`` (``$XDG_CONFIG_HOME`` if set).  With it
+``~/.config/tcs-xtcee/settings`` (``$XDG_CONFIG_HOME`` if set), with
+the list File > Open Recent offers (`Opening again, and leaving`_).  With it
 off, a changed document that has not been saved is kept in a recovery
 copy in ``~/.local/state/tcs-xtcee/`` (``$XDG_STATE_HOME`` if set), so
 that a crash loses at most the last seconds; the next time the document
@@ -631,11 +660,15 @@ until File > Save writes it; so does a document whose file another
 program has changed, until you choose what to do (below).
 
 .. figure:: shots/tcs-xtcee-save-1.png
-   :alt: The File menu open: New document, Open, Add a document to the
-         mission, Save, Save as, "Autosave: on (turn off)" and Close.
+   :alt: The File menu open: New document (Ctrl+N), Open (Ctrl+O), Open
+         Recent, Add a document to the mission, Save (Ctrl+S), Save as
+         (Ctrl+Shift+S), "Autosave: on (turn off)", Close (Ctrl+W) and
+         Exit (Ctrl+Q).
 
-   File > Save writes the document now; the item below Save as says
-   whether autosave is on, and turns it off or on.
+   File > Save (Ctrl+S) writes the document now, and Save as
+   (Ctrl+Shift+S) writes it to another file and goes on with that one;
+   the item below Save as says whether autosave is on, and turns it off
+   or on.
 
 .. figure:: tcs-xtcee-change.svg
    :alt: A flow chart.  A change -- a field and Enter, Insert, Delete,
@@ -659,6 +692,24 @@ flushed, then renamed over it.  A file changed on disk by another
 program -- git, another editor -- is noticed, and the editor asks
 whether to reload it, which Undo can undo, or keep its own version; it
 does not write over the other change until one is chosen.
+
+Opening again, and leaving
+--------------------------
+
+File > Open Recent lists the last ten files opened or saved, the most
+recent at the top, each once and by its whole path.  Choosing one opens
+it as File > Open does.  A file that is no longer there is taken off the
+list, and the status line says so.  **Clear the list**, at the bottom,
+empties it.  The list is kept in the settings file, above, so it is
+there the next time the editor runs; an editor running beside another
+adds to the list the other keeps rather than writing over it.
+
+File > Close (Ctrl+W) closes the window and its document, offering to
+save it first when it has changes autosave would not write.  File > Exit
+(Ctrl+Q) closes every window in the same way, one after another, and the
+editor ends with the last; closing a window with its title bar's button
+does the same as Close.  Cancel, in the question about a document, keeps
+that window open.
 
 Converting between versions
 ===========================
@@ -732,6 +783,62 @@ Tools > Specification of this element
 
 A mission in XTCE 1.1 or 1.2 is converted to 1.3 in memory for the
 parser's tools, which read 1.3; its files are not changed.
+
+Help
+====
+
+Help > tcs-xtcee manual
+   Opens this manual in the desktop's browser, with ``xdg-open``: the
+   copy in the checkout the editor is run in, or was built in, or the
+   copy installed beside it (``/opt/tcs/share/doc/tcs-xtce``), and
+   where there is none, the copy on the web,
+   https://vomlehn.github.io/tcs-xtce/docs/tcs-xtcee.html.  The status
+   line says which.
+
+Help > About tcs-xtcee
+   Gives the editor's version and its licence (`License`_).
+
+Keys
+====
+
+The menus' keys, written beside their items:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Keys
+     - Menu item
+   * - Ctrl+N
+     - File > New document...
+   * - Ctrl+O
+     - File > Open...
+   * - Ctrl+S
+     - File > Save
+   * - Ctrl+Shift+S
+     - File > Save as...
+   * - Ctrl+W
+     - File > Close
+   * - Ctrl+Q
+     - File > Exit
+   * - Ctrl+Z
+     - Edit > Undo
+   * - Ctrl+Shift+Z
+     - Edit > Redo
+   * - Ctrl+F
+     - Edit > Find...
+   * - F3
+     - Edit > Find next
+   * - Ctrl+X
+     - Edit > Cut
+   * - Ctrl+C
+     - Edit > Copy
+   * - Ctrl+V
+     - Edit > Paste
+
+While a field is being edited, Ctrl+Z, Ctrl+Shift+Z, Ctrl+X, Ctrl+C and
+Ctrl+V are the field's, for its text (`Cut, copy and paste`_).  A key
+does nothing where its item is greyed.  In a field, Enter sets it
+(`Editing a value`_).
 
 From the command line
 =====================

@@ -286,8 +286,18 @@ class DynamicTest(unittest.TestCase):
                              ([label], 1))
         # A label may stand for a range of values.
         self.assertEqual(m.decode(mode, bytes([20])), (["Error"], 1))
+        # A value no label lists is refused, in both directions, unless
+        # --resolve-open unlisted-enum:accept was given; then it decodes
+        # as its number.
         with self.assertRaises(PacketError):
             m.decode(mode, bytes([5]))
+        with self.assertRaises(SetError):
+            m.encode(mode, [5])
+        lax = Mission([(MISSION / "demo.xtce").read_bytes()],
+                      resolve_open=["unlisted-enum:accept"])
+        lax_mode = lax.parameter_type(lax.top, "/Demo/ModeType")
+        self.assertEqual(lax.decode(lax_mode, bytes([5])), ([5], 1))
+        self.assertEqual(lax.encode(lax_mode, [5]), bytes([5]))
         root = m.container(m.top, "/Demo/CCSDSPacket")
         hk = bytes.fromhex("0864c02a001201a04e2805dc040302013fc00000fffe8050fc")
         scratch, store = m.scratch(), m.store()

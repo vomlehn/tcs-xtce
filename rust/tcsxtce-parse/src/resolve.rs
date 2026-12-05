@@ -1,13 +1,12 @@
 //! The resolutions of what XTCE leaves open, which `--resolve-open`
 //! chooses: for each issue, a tag, and the ways tcs-xtce can take it, the
 //! first the default. See "Where XTCE is undefined, ambiguous or
-//! contradictory" in docs/tcs-xtce.rst. The Python parser's
-//! `resolve.py` has the same issues.
+//! contradictory" in docs/tcs-xtce.rst.
 
 use crate::model::Error;
 
 /// Each issue: its tag, then its resolutions, the default first.
-pub const ISSUES: [(&str, &[&str]); 18] = [
+pub const ISSUES: [(&str, &[&str]); 20] = [
     ("bit-order", &["xtce", "ignore"]),
     ("little-endian", &["xtce", "yamcs", "spp"]),
     ("byte-order-mark", &["xtce", "yamcs", "none"]),
@@ -26,6 +25,8 @@ pub const ISSUES: [(&str, &[&str]); 18] = [
     ("range-form", &["outside", "inside"]),
     ("instance-zero", &["last", "first"]),
     ("rounding", &["yamcs", "half-away"]),
+    ("valid-range", &["refuse", "accept"]),
+    ("unlisted-enum", &["refuse", "accept"]),
 ];
 
 /// How each issue XTCE leaves open is resolved.

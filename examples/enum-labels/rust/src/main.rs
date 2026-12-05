@@ -131,12 +131,16 @@ fn main() {
         }
     }
 
-    // A value in TEST's range, and one with no label: decoding keeps it.
-    for h in ["1463", "2850"] {
-        let p = decode(&bytes(h));
-        if hex(&p.to_bytes().unwrap()) != h {
-            fail(format!("{h} encodes again as something else"));
-        }
+    // A value in TEST's range encodes again as it was.
+    let p = decode(&bytes("1463"));
+    if hex(&p.to_bytes().unwrap()) != "1463" {
+        fail("1463 encodes again as something else".into());
+    }
+
+    // A value no label names is refused.
+    match StatusKind::decode(&bytes("2850")) {
+        Ok(p) => fail(format!("2850 decoded to {p}")),
+        Err(e) => println!("decode 2850 -> error:{} ({e})", e.kind()),
     }
 
     // SCIENCE mode needs a Target.

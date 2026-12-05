@@ -271,7 +271,7 @@ int main(void) {
         demo_Event ev, bad, back, timed, untimed;
         demo_Reboot cmd;
         demo_CCSDSCommandKind cmd_kind;
-        demo_SetMode set, set_back;
+        demo_SetMode set;
         size_t full_len;
         char hex[128];
         xtce_pk_text t;
@@ -281,7 +281,6 @@ int main(void) {
         test_rounding();
         demo_CCSDSPacketKind_init(&kind);
         demo_CCSDSCommandKind_init(&cmd_kind);
-        demo_SetMode_init(&set_back);
         demo_Housekeeping_init(&hk2);
         demo_Event_init(&back);
 
@@ -416,12 +415,12 @@ int main(void) {
                 CHECK(strcmp(xtce_pk_error_kind(err.code), "BadLength") == 0);
         }
 
+        /* A mode no label lists is refused, as --resolve-open
+         * unlisted-enum:refuse, the default, asks. */
         demo_SetMode_init(&set);
         set.mode = 9;
-        CHECK(strcmp(ENCODE(demo_SetMode, &set), "Ok") == 0);
-        CHECK(demo_SetMode_decode(&set_back, buf, len, &err) == 0);
-        CHECK(set_back.mode == 9 &&
-              demo_ModeArgType_label(set_back.mode) == NULL);
+        CHECK(demo_ModeArgType_label(set.mode) == NULL);
+        CHECK(strcmp(ENCODE(demo_SetMode, &set), "InvalidValue") == 0);
 
         /* Include conditions. */
         demo_Event_init(&timed);

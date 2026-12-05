@@ -20,10 +20,13 @@ use crate::codec;
 use crate::convert::{convert, Answers, Outcome};
 use crate::edit;
 use crate::fetch::Missing;
+use crate::find;
+use crate::help;
 use crate::make::Maker;
 use crate::refs::{Kind, Loc};
 use crate::schema::{TypeRef, Version};
 use crate::session::{Change, Session};
+use crate::settings;
 use crate::tools;
 use crate::transfer::{self, Place, RefNote};
 use crate::tree::{Comment, Document, Element, Id, Node};
@@ -76,6 +79,9 @@ struct Win {
     /// Usages being shown in place of the problems, with their documents,
     /// or empty to show the problems.
     usages: Vec<Loc>,
+    /// How many times the outline has been asked to scroll to the
+    /// selection, as going to an element asks: each ask is a change.
+    reveals: i32,
 }
 
 /// A conversion being set up in its dialog.
@@ -102,6 +108,16 @@ struct App {
     last_key: u64,
     /// Whether autosave is on.
     autosave: bool,
+    /// The settings file, or `None` without a home directory: see
+    /// [`settings`].  The tests give one of their own.
+    settings_file: Option<PathBuf>,
+    /// The files opened or saved most recently, which File > Open Recent
+    /// offers, as the settings file last gave them.
+    recent: Vec<PathBuf>,
+    /// What Edit > Find was last asked to find, which Find next finds
+    /// again: the editor's, not a window's, so that it can be looked for
+    /// in each document of a mission in turn.
+    finding: String,
     /// When a document was last changed, so autosave waits for a pause.
     last_change: Instant,
     /// Windows of text, kept so they stay open.
@@ -239,50 +255,6 @@ struct Cut {
 /// on another thread, such as a download, sends its result back.
 type Shared = Rc<RefCell<App>>;
 
-/// Where the editor's settings are kept: `$XDG_CONFIG_HOME/tcs-xtcee` or
-/// `~/.config/tcs-xtcee`.
-///
-/// # Returns
-///
-/// The settings file's path, or `None` without a home directory.
-fn settings_path() -> Option<PathBuf> {
-    let base = match std::env::var_os("XDG_CONFIG_HOME") {
-        Some(d) if !d.is_empty() => PathBuf::from(d),
-        _ => PathBuf::from(std::env::var_os("HOME")?).join(".config"),
-    };
-    Some(base.join("tcs-xtcee").join("settings"))
-}
-
-/// Reads whether autosave is on.  It is on unless the settings say off.
-///
-/// # Returns
-///
-/// Whether autosave is on.
-fn read_autosave() -> bool {
-    settings_path()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .map(|t| !t.lines().any(|l| l.trim() == "autosave=off"))
-        .unwrap_or(true)
-}
-
-/// Writes whether autosave is on.
-///
-/// # Arguments
-///
-/// * `on` - Whether it is.
-///
-/// # Errors
-///
-/// Says why the setting could not be kept.
-fn write_autosave(on: bool) -> Result<(), String> {
-    let p = settings_path().ok_or("there is no home directory")?;
-    if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-    }
-    let text = format!("autosave={}\n", if on { "on" } else { "off" });
-    crate::save::save(&p, &text)
-}
-
 /// Opens the editor on files and runs it until its last window closes.
 ///
 /// # Arguments
@@ -293,7 +265,7 @@ fn write_autosave(on: bool) -> Result<(), String> {
 ///
 /// Says why the windows could not be made.
 pub fn run(files: &[String]) -> Result<(), String> {
-    let app = start(files);
+    let app = start(files, settings::path());
     app.borrow_mut().clip.use_system = true;
     // Once a second: files changed on disk, and autosave or the recovery
     // copy once the person has paused.
@@ -314,17 +286,23 @@ pub fn run(files: &[String]) -> Result<(), String> {
 ///
 /// # Arguments
 ///
-/// * `files` - The files to open, the documents of one mission.
+/// * `files`         - The files to open, the documents of one mission.
+/// * `settings_file` - Where the settings are kept, or `None` where they
+///                     cannot be: see [`settings`].
 ///
 /// # Returns
 ///
 /// The editor.
-fn start(files: &[String]) -> Shared {
+fn start(files: &[String], settings_file: Option<PathBuf>) -> Shared {
+    let kept = settings::load(settings_file.as_deref());
     let app: Shared = Rc::new(RefCell::new(App {
         session: Session::new(),
         wins: Vec::new(),
         last_key: 0,
-        autosave: read_autosave(),
+        autosave: kept.autosave,
+        settings_file,
+        recent: kept.recent,
+        finding: String::new(),
         last_change: Instant::now(),
         texts: Vec::new(),
         layouts: Vec::new(),
@@ -525,8 +503,9 @@ fn open_file(app: &Shared, path: PathBuf) -> Result<(), String> {
             }
         }
     }
+    let note = remember(&mut app.borrow_mut(), &shown);
     refresh_all(app);
-    status_of(app, key, &format!("Opened {}", shown.display()));
+    status_of(app, key, &format!("Opened {}{note}", shown.display()));
     Ok(())
 }
 
@@ -568,6 +547,7 @@ fn new_window(app: &Shared, path: Option<PathBuf>) -> u64 {
         keys: Vec::new(),
         adding: Vec::new(),
         usages: Vec::new(),
+        reveals: 0,
     });
     refresh_all(app);
     key
@@ -600,6 +580,15 @@ fn connect(app: &Shared, window: &DocWindow, key: u64) {
     on!(on_save_as, save_as);
     on!(on_close_doc, close_doc);
     on!(on_toggle_autosave, toggle_autosave);
+    on!(on_open_recent, open_recent, path);
+    on!(on_clear_recent, clear_recent);
+    on!(on_exit, exit);
+    on!(on_find, find);
+    on!(on_find_next, find_next);
+    on!(on_expand_all, expand_all);
+    on!(on_collapse_all, collapse_all);
+    on!(on_show_manual, show_manual);
+    on!(on_show_about, show_about);
     on!(on_undo, |app, key| history(app, key, true));
     on!(on_redo, |app, key| history(app, key, false));
     on!(on_pick, pick, index, shift, ctrl);
@@ -891,6 +880,13 @@ fn refresh(a: &mut App, key: u64) {
     let d = doc_index(a, &a.wins[wi]);
     let w = &a.wins[wi];
     w.window.set_autosave(autosave);
+    let recent: Vec<SharedString> = a
+        .recent
+        .iter()
+        .map(|p| p.display().to_string().into())
+        .collect();
+    w.window.set_recent(ModelRc::new(VecModel::from(recent)));
+    w.window.set_reveal_asks(w.reveals);
     let Some(d) = d else {
         w.window
             .set_doc_title("No document: use File > Open or New".into());
@@ -1595,7 +1591,10 @@ fn save(app: &Shared, key: u64) {
         return;
     };
     let msg = match a.session.save(d) {
-        Ok(()) => "Saved".to_string(),
+        Ok(()) => {
+            let path = a.session.docs[d].path.clone();
+            format!("Saved{}", remember(&mut a, &path))
+        }
         Err(e) => e,
     };
     a.wins
@@ -1630,8 +1629,9 @@ fn save_as(app: &Shared, key: u64) {
     };
     let msg = match a.session.save_as(d, &path) {
         Ok(()) => {
-            a.wins[wi].path = Some(a.session.docs[d].path.clone());
-            "Saved".to_string()
+            let path = a.session.docs[d].path.clone();
+            a.wins[wi].path = Some(path.clone());
+            format!("Saved{}", remember(&mut a, &path))
         }
         Err(e) => e,
     };
@@ -1714,7 +1714,7 @@ fn toggle_autosave(app: &Shared, _: u64) {
     let mut a = app.borrow_mut();
     a.autosave = !a.autosave;
     let on = a.autosave;
-    let msg = match write_autosave(on) {
+    let msg = match keep(&mut a, |s| s.autosave = on) {
         Ok(()) if on => {
             "Autosave is on: changes are written as they are made".into()
         }
@@ -1729,6 +1729,118 @@ fn toggle_autosave(app: &Shared, _: u64) {
     status_all(&a, &msg);
     drop(a);
     refresh_all(app);
+}
+
+/// Changes the settings kept, and takes the recent files they then list,
+/// which may include what another editor running at the same time added.
+///
+/// # Arguments
+///
+/// * `a`      - The editor.
+/// * `change` - Makes the change.
+///
+/// # Errors
+///
+/// Says why the settings could not be kept; the change is made in this
+/// editor all the same.
+fn keep(
+    a: &mut App,
+    change: impl FnOnce(&mut settings::Settings),
+) -> Result<(), String> {
+    let (kept, err) = match settings::update(a.settings_file.as_deref(), change)
+    {
+        Ok(s) => (s, None),
+        Err((s, e)) => (s, Some(e)),
+    };
+    a.recent = kept.recent;
+    err.map_or(Ok(()), Err)
+}
+
+/// Puts a file at the head of File > Open Recent, as opening or saving it
+/// does.
+///
+/// # Arguments
+///
+/// * `a`    - The editor.
+/// * `path` - The file.
+///
+/// # Returns
+///
+/// What to add to the status line: nothing, or why the list could not be
+/// kept.
+fn remember(a: &mut App, path: &std::path::Path) -> String {
+    match keep(a, |s| s.remember(path)) {
+        Ok(()) => String::new(),
+        Err(e) => format!(" (the Open Recent list could not be kept: {e})"),
+    }
+}
+
+/// Opens a file File > Open Recent offers, as File > Open opens one, or,
+/// if it is no longer there, says so and takes it off the list.
+///
+/// # Arguments
+///
+/// * `app`  - The editor.
+/// * `key`  - The window's key, whose status line says what happened.
+/// * `path` - The file, as the list gives it.
+fn open_recent(app: &Shared, key: u64, path: SharedString) {
+    let path = PathBuf::from(path.as_str());
+    if path.is_file() {
+        open_path(app, path, Some(key));
+        return;
+    }
+    let note = {
+        let mut a = app.borrow_mut();
+        match keep(&mut a, |s| {
+            s.forget(&path);
+        }) {
+            Ok(()) => String::new(),
+            Err(e) => format!(", but the list could not be kept: {e}"),
+        }
+    };
+    refresh_all(app);
+    status_of(
+        app,
+        key,
+        &format!(
+            "{} is no longer there, so it was taken off File > Open \
+             Recent{note}",
+            path.display()
+        ),
+    );
+}
+
+/// Empties File > Open Recent.
+///
+/// # Arguments
+///
+/// * `app` - The editor.
+/// * `key` - The window's key, whose status line says what happened.
+fn clear_recent(app: &Shared, key: u64) {
+    let msg = match keep(&mut app.borrow_mut(), |s| s.recent.clear()) {
+        Ok(()) => "File > Open Recent is empty".to_string(),
+        Err(e) => format!(
+            "File > Open Recent is empty here, but that could not be kept: \
+             {e}"
+        ),
+    };
+    refresh_all(app);
+    status_of(app, key, &msg);
+}
+
+/// Closes every window, each as closing it does, asking first about a
+/// document with changes autosave would not write; the editor ends with
+/// the last.
+///
+/// # Arguments
+///
+/// * `app` - The editor.
+/// * `_`   - The window's key; every window is closed.
+fn exit(app: &Shared, _: u64) {
+    let keys: Vec<u64> = app.borrow().wins.iter().map(|w| w.key).collect();
+    for k in keys {
+        close_doc(app, k);
+    }
 }
 
 /// Undoes or redoes in the window's document.
@@ -1866,17 +1978,7 @@ fn mark_range(app: &Shared, key: u64, from: i32, to: i32, add: bool) {
 /// * `depth`   - The depth.
 /// * `opening` - Whether to open, rather than close.
 fn depth_to(app: &Shared, key: u64, depth: i32, opening: bool) {
-    {
-        let mut a = app.borrow_mut();
-        let Some(wi) = a.wins.iter().position(|w| w.key == key) else {
-            return;
-        };
-        let Some(d) = doc_index(&a, &a.wins[wi]) else {
-            return;
-        };
-        let a = &mut *a;
-        let doc = &a.session.docs[d].doc;
-        let w = &mut a.wins[wi];
+    reshape(app, key, |doc, w| {
         /// Opens or closes an element and those in it.
         ///
         /// # Arguments
@@ -1922,6 +2024,29 @@ fn depth_to(app: &Shared, key: u64, depth: i32, opening: bool) {
                 walk(e, at, depth, opening, &mut w.open);
             }
         }
+    });
+}
+
+/// Changes which rows of a window's outline are open or selected, from
+/// its document, and draws the windows again.
+///
+/// # Arguments
+///
+/// * `app`    - The editor.
+/// * `key`    - The window's key.
+/// * `change` - Makes the change, given the document and the window;
+///              not called for a window with no document.
+fn reshape(app: &Shared, key: u64, change: impl FnOnce(&Document, &mut Win)) {
+    {
+        let mut a = app.borrow_mut();
+        let Some(wi) = a.wins.iter().position(|w| w.key == key) else {
+            return;
+        };
+        let Some(d) = doc_index(&a, &a.wins[wi]) else {
+            return;
+        };
+        let a = &mut *a;
+        change(&a.session.docs[d].doc, &mut a.wins[wi]);
     }
     refresh_all(app);
 }
@@ -3146,6 +3271,7 @@ fn reveal(app: &Shared, loc: Loc) {
             w.selected = Some(loc.id);
             w.marked = vec![RowKey::Node(loc.id)];
             w.usages.clear();
+            w.reveals += 1;
             let _ = w.window.show();
         }
     }
@@ -3675,6 +3801,157 @@ fn spec(app: &Shared, key: u64) {
     }
 }
 
+/// Asks what to find, and selects the first element, from the top of the
+/// window's document, whose name holds it.
+///
+/// # Arguments
+///
+/// * `app` - The editor.
+/// * `key` - The window's key.
+fn find(app: &Shared, key: u64) {
+    let start = app.borrow().finding.clone();
+    input(
+        app,
+        "Find the elements whose name holds (in any case):",
+        &start,
+        move |app, text| {
+            app.borrow_mut().finding = text;
+            find_after(app, key, None);
+        },
+    );
+}
+
+/// Selects the next element, after the one selected, whose name holds
+/// what Find was last asked for, coming round to the top after the last;
+/// asks what to find if Find has not been asked yet.
+///
+/// # Arguments
+///
+/// * `app` - The editor.
+/// * `key` - The window's key.
+fn find_next(app: &Shared, key: u64) {
+    if app.borrow().finding.is_empty() {
+        return find(app, key);
+    }
+    let after = selection(&app.borrow(), key).map(|(_, id)| id);
+    find_after(app, key, after);
+}
+
+/// Selects and shows the next element in the window's document whose
+/// name holds what is being found, or says there is none.
+///
+/// # Arguments
+///
+/// * `app`   - The editor.
+/// * `key`   - The window's key.
+/// * `after` - The element to look after, or `None` to look from the
+///             top.
+fn find_after(app: &Shared, key: u64, after: Option<Id>) {
+    let (found, finding) = {
+        let a = app.borrow();
+        let Some(d) = a
+            .wins
+            .iter()
+            .find(|w| w.key == key)
+            .and_then(|w| doc_index(&a, w))
+        else {
+            return;
+        };
+        let doc = &a.session.docs[d].doc;
+        let found = find::next(doc.root(), &a.finding, after).map(|id| {
+            let e = doc.element(id);
+            let what = e.map_or(String::new(), |e| {
+                format!("{} {}", e.local(), e.get("name").unwrap_or_default())
+            });
+            (Loc { doc: d, id }, what)
+        });
+        (found, a.finding.clone())
+    };
+    match found {
+        Some((loc, what)) => {
+            reveal(app, loc);
+            status_of(
+                app,
+                key,
+                &format!("Found {what}; Edit > Find next finds the next"),
+            );
+        }
+        None => status_of(
+            app,
+            key,
+            &format!("No element's name holds \"{finding}\""),
+        ),
+    }
+}
+
+/// Opens every element of the window's document, so that the outline
+/// shows them all.
+///
+/// # Arguments
+///
+/// * `app` - The editor.
+/// * `key` - The window's key.
+fn expand_all(app: &Shared, key: u64) {
+    reshape(app, key, |doc, w| {
+        w.open.extend(doc.root().in_order().iter().map(|e| e.id));
+    });
+}
+
+/// Closes every element of the window's document but the root, so that
+/// the outline shows what a document just opened shows.  A selection
+/// that is closed away moves to the row above it that is still shown.
+///
+/// # Arguments
+///
+/// * `app` - The editor.
+/// * `key` - The window's key.
+fn collapse_all(app: &Shared, key: u64) {
+    reshape(app, key, |doc, w| {
+        w.open.clear();
+        w.open.insert(doc.root().id);
+        if let Some(sel) = w.selected {
+            // The first row on the way down to the selection that is
+            // closed is the last shown; the selection itself if none is.
+            let chain = doc.ancestry(sel);
+            let shown = chain
+                .iter()
+                .copied()
+                .find(|at| *at == sel || !w.open.contains(at))
+                .unwrap_or(sel);
+            if shown != sel {
+                w.selected = Some(shown);
+                w.marked = vec![RowKey::Node(shown)];
+            }
+        }
+    });
+}
+
+/// Opens the editor's manual in the desktop's browser: the copy on this
+/// machine if there is one, or else the one on the web.
+///
+/// # Arguments
+///
+/// * `app` - The editor.
+/// * `key` - The window's key, whose status line says what was opened.
+fn show_manual(app: &Shared, key: u64) {
+    let target = help::manual(&help::Whence::here(), std::path::Path::is_file);
+    let msg = match tools::open_with_desktop(target.as_ref()) {
+        Ok(()) => format!("Opening {target}"),
+        Err(e) => format!("The manual, {target}, could not be opened: {e}"),
+    };
+    status_of(app, key, &msg);
+}
+
+/// Shows the editor's name, version and licence.
+///
+/// # Arguments
+///
+/// * `app` - The editor.
+/// * `_`   - The window's key; what is shown is the editor's.
+fn show_about(app: &Shared, _: u64) {
+    ask(app, &help::about(), &["OK"], |_, _| {});
+}
+
 /// The manual's screenshots, which `make screenshots` makes: the windows
 /// drawn by Slint's software renderer, without a display.
 #[cfg(test)]
@@ -3708,7 +3985,9 @@ mod tests {
             std::fs::copy(from, &to).unwrap();
             paths.push(to.display().to_string());
         }
-        let app = start(&paths);
+        // Settings of their own, so that the tests neither read nor write
+        // the person's.
+        let app = start(&paths, Some(dir.path().join("settings")));
         app.borrow_mut().session.state_dir = Some(dir.path().join("state"));
         (app, dir)
     }
@@ -3778,32 +4057,15 @@ mod tests {
             .unwrap()
     }
 
-    /// Opens every row of a window's outline, so all are shown.
+    /// Opens every row of a window's outline, so all are shown, as View >
+    /// Expand all does.
     ///
     /// # Arguments
     ///
     /// * `app` - The editor.
     /// * `i`   - The window's place.
     fn open_all(app: &Shared, i: usize) {
-        let mut a = app.borrow_mut();
-        let d = doc_index(&a, &a.wins[i]).unwrap();
-        let mut ids = Vec::new();
-        /// Gives the ids of an element and every element in it.
-        ///
-        /// # Arguments
-        ///
-        /// * `e`   - The element.
-        /// * `out` - The ids, added to.
-        fn all(e: &Element, out: &mut Vec<Id>) {
-            out.push(e.id);
-            for k in e.elements() {
-                all(k, out);
-            }
-        }
-        all(a.session.docs[d].doc.root(), &mut ids);
-        a.wins[i].open.extend(ids);
-        drop(a);
-        refresh_all(app);
+        win(app, i).invoke_expand_all();
     }
 
     /// The id of the row whose label starts with a text.
@@ -4656,5 +4918,187 @@ mod tests {
         w.invoke_apply_source(good.into());
         assert_eq!(w.get_status(), "The source was taken");
         let _ = app;
+    }
+
+    /// Presses and lets go of a key with Ctrl held, as the windowing
+    /// system gives it.
+    ///
+    /// # Arguments
+    ///
+    /// * `w`   - The window.
+    /// * `key` - The key, as the text it gives.
+    fn ctrl_key(w: &DocWindow, key: &str) {
+        use slint::platform::{Key, WindowEvent};
+        let control: SharedString = Key::Control.into();
+        let window = w.window();
+        window.dispatch_event(WindowEvent::KeyPressed {
+            text: control.clone(),
+        });
+        window.dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+        window.dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+        window.dispatch_event(WindowEvent::KeyReleased { text: control });
+    }
+
+    /// The labels of the rows selected in a window's outline.
+    ///
+    /// # Arguments
+    ///
+    /// * `w` - The window.
+    ///
+    /// # Returns
+    ///
+    /// The labels.
+    fn selected(w: &DocWindow) -> Vec<String> {
+        w.get_rows()
+            .iter()
+            .filter(|r| r.selected)
+            .map(|r| r.label.to_string())
+            .collect()
+    }
+
+    #[test]
+    fn ctrl_c_copies_rows_but_not_from_a_text_field() {
+        use slint::platform::{Key, WindowEvent};
+        let (app, _dir) = editor(&["examples/housekeeping/housekeeping.xtce"]);
+        let w = win(&app, 0);
+        open_all(&app, 0);
+        select(&w, row(&w, "Parameter  HeaterOn"));
+        // With no text field being edited, Ctrl+C is Edit > Copy's.
+        ctrl_key(&w, "c");
+        assert!(
+            w.get_status().starts_with("Copied Parameter HeaterOn"),
+            "{}",
+            w.get_status()
+        );
+        app.borrow_mut().copied = None;
+        w.set_status("".into());
+        // In a field, it is the field's, for its text.  Tab goes from
+        // the outline to its fields.
+        let tab: SharedString = Key::Tab.into();
+        for _ in 0..10 {
+            if !w.get_text_keys() {
+                break;
+            }
+            w.window()
+                .dispatch_event(WindowEvent::KeyPressed { text: tab.clone() });
+            w.window()
+                .dispatch_event(WindowEvent::KeyReleased { text: tab.clone() });
+        }
+        assert!(!w.get_text_keys(), "a field has the focus");
+        ctrl_key(&w, "c");
+        assert!(app.borrow().copied.is_none(), "{}", w.get_status());
+        assert_eq!(w.get_status(), "");
+    }
+
+    #[test]
+    fn exit_closes_every_window_asking_about_unsaved_changes() {
+        let (app, _dir) = editor(&[
+            "examples/housekeeping/housekeeping.xtce",
+            "examples/split-mission/rover.xtce",
+        ]);
+        app.borrow_mut().autosave = false;
+        let rover = win(&app, 1);
+        open_all(&app, 1);
+        select(&rover, row(&rover, "ParameterSet"));
+        rover.invoke_add_comment();
+        assert!(rover.get_dirty());
+        let asked = app.borrow().asks.len();
+        win(&app, 0).invoke_exit();
+        // The saved document's window is closed; the other asks first,
+        // as closing it would.
+        assert_eq!(app.borrow().asks.len(), asked + 1);
+        assert_eq!(app.borrow().wins.len(), 1);
+        let q = answer(&app, 1);
+        assert!(q.contains("not saved"), "{q}");
+        assert!(app.borrow().wins.is_empty());
+    }
+
+    #[test]
+    fn open_recent_lists_what_was_opened_and_saved() {
+        let (app, dir) = editor(&["examples/housekeeping/housekeeping.xtce"]);
+        let w = win(&app, 0);
+        let hk = dir.path().join("housekeeping.xtce");
+        let hk = std::fs::canonicalize(hk).unwrap();
+        let listed: Vec<String> =
+            w.get_recent().iter().map(|p| p.to_string()).collect();
+        assert_eq!(listed, vec![hk.display().to_string()]);
+        // Kept in the settings, for the next run.
+        let kept = settings::load(Some(&dir.path().join("settings")));
+        assert_eq!(kept.recent, vec![hk.clone()]);
+        // A file saved goes to the head of the list.
+        let other = dir.path().join("rover.xtce");
+        std::fs::copy(
+            format!(
+                "{}/../examples/split-mission/rover.xtce",
+                env!("CARGO_MANIFEST_DIR")
+            ),
+            &other,
+        )
+        .unwrap();
+        w.invoke_open_recent(other.display().to_string().into());
+        let rover = win(&app, 1);
+        rover.invoke_save();
+        assert_eq!(app.borrow().recent.len(), 2);
+        assert!(app.borrow().recent[0].ends_with("rover.xtce"));
+        // One no longer there is said so and taken off.
+        std::fs::remove_file(&hk).unwrap();
+        w.invoke_open_recent(hk.display().to_string().into());
+        assert!(
+            w.get_status().contains("no longer there"),
+            "{}",
+            w.get_status()
+        );
+        assert_eq!(app.borrow().recent.len(), 1);
+        assert_eq!(w.get_recent().row_count(), 1);
+        w.invoke_clear_recent();
+        assert_eq!(w.get_recent().row_count(), 0);
+        let kept = settings::load(Some(&dir.path().join("settings")));
+        assert!(kept.recent.is_empty());
+    }
+
+    #[test]
+    fn find_selects_and_shows_each_name_in_turn() {
+        let (app, _dir) = editor(&["examples/housekeeping/housekeeping.xtce"]);
+        let w = win(&app, 0);
+        let asks = w.get_reveal_asks();
+        w.invoke_find();
+        let d = app.borrow().inputs.last().unwrap().clone_strong();
+        d.invoke_done(true, "HEATER".into());
+        // The first, from the top, opened to and scrolled to.
+        assert_eq!(selected(&w), vec!["BooleanParameterType  HeaterOnType"]);
+        assert!(w.get_reveal_asks() > asks);
+        w.invoke_find_next();
+        assert_eq!(selected(&w), vec!["Parameter  HeaterOn"]);
+        w.invoke_find_next();
+        assert_eq!(selected(&w), vec!["Parameter  HeaterPower"]);
+        // After the last, round to the first.
+        w.invoke_find_next();
+        assert_eq!(selected(&w), vec!["BooleanParameterType  HeaterOnType"]);
+        app.borrow_mut().finding = "nothing like it".into();
+        w.invoke_find_next();
+        assert!(w.get_status().starts_with("No element's name holds"));
+        assert_eq!(selected(&w), vec!["BooleanParameterType  HeaterOnType"]);
+    }
+
+    #[test]
+    fn expands_and_collapses_the_whole_outline() {
+        let (app, _dir) = editor(&["examples/housekeeping/housekeeping.xtce"]);
+        let w = win(&app, 0);
+        let all = {
+            let a = app.borrow();
+            a.session.docs[0].doc.root().in_order().len()
+        };
+        w.invoke_expand_all();
+        let shown = rows(&w).len();
+        assert_eq!(shown, all, "every element is shown");
+        assert!(w
+            .get_rows()
+            .iter()
+            .all(|r| r.kind != "element" || r.open || !r.has_kids));
+        select(&w, row(&w, "Parameter  HeaterOn"));
+        w.invoke_collapse_all();
+        // As a document opens: the root open, and nothing below it.
+        assert_eq!(deepest(&w), 1);
+        assert_eq!(selected(&w), vec!["TelemetryMetaData"]);
     }
 }

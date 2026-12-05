@@ -26,15 +26,15 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::names::snake;
 
 use super::common::{
-    alarm_branches, binary_cap, check_unused, checks_hooks, checks_valid,
-    checksum_mask, doc_header, empty, eng_bounds, fast_order, field_range, flt,
-    header_lines, hex_items, hook_doc, ident, inputs, int_bytes, int_enc,
-    int_encoding, int_role, int_width, invertible, items_hooks,
-    leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
-    mask_hex, math_value, monitor_state, notes, num_lit, patched_at, py_opt,
-    region, rounding, seek_call, size_args, str_cap, stream_doc, stream_fn,
+    alarm_branches, binary_cap, check_unused, checks_hooks, checksum_mask,
+    doc_header, empty, eng_bounds, fast_order, field_range, flt, header_lines,
+    hex_items, hook_doc, ident, inputs, int_bytes, int_enc, int_encoding,
+    int_role, int_width, invertible, items_hooks, leaf_calibrators, lit_f64,
+    lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value,
+    monitor_state, notes, num_lit, patched_at, py_opt, refusal, region,
+    rounding, seek_call, size_args, str_cap, stream_doc, stream_fn,
     string_spec, terms_hooks, tf, written, Branch, Doc, IntRole, IntWidth,
-    Lang, RawEnc, Ref, RegionSyntax, Rounding,
+    Lang, RawEnc, Ref, Refusal, RegionSyntax, Rounding,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -1144,6 +1144,42 @@ impl<'m> Cx<'m> {
             .collect::<Vec<_>>()
             .join(" || ")
     }
+
+    /// Builds the C condition under which a value its type doesn't allow
+    /// is refused, and the error it is refused with: one outside its
+    /// valid ranges, with XTCE_PK_OUT_OF_RANGE, which encoding always
+    /// refuses and decoding refuses unless `--resolve-open
+    /// valid-range:accept` was given; and an enumerated value no label
+    /// lists, with XTCE_PK_INVALID_VALUE, unless `--resolve-open
+    /// unlisted-enum:accept` was given.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`     - The value's type.
+    /// * `x`      - The expression for the value.
+    /// * `encode` - Whether the value is being encoded, not decoded.
+    ///
+    /// # Returns
+    ///
+    /// The condition and the error, or `None` if the value needs no
+    /// check.
+    fn refusal(
+        &self,
+        vt: &VType,
+        x: &str,
+        encode: bool,
+    ) -> Option<(String, &'static str)> {
+        Some(match refusal(vt, self.m, encode)? {
+            Refusal::Unlisted => (
+                format!("{}{}_label({x}) == NULL", self.p, ident(vt)),
+                "XTCE_PK_INVALID_VALUE",
+            ),
+            Refusal::OutOfRange => (
+                format!("!({})", self.valid_test(vt, x)),
+                "XTCE_PK_OUT_OF_RANGE",
+            ),
+        })
+    }
 }
 
 impl Exprs for Cx<'_> {
@@ -2068,6 +2104,37 @@ impl<'m> CEmitter<'m> {
         } else {
             self.read_bytes(vt, dst, f, depth, r);
         }
+        self.refuse(vt, dst, "r->err", f, false, depth);
+    }
+
+    /// Writes the statement refusing a value its type doesn't allow, as
+    /// `Cx::refusal` says.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`     - The value's type.
+    /// * `x`      - The expression for the value.
+    /// * `err`    - The expression for where the error goes.
+    /// * `f`      - The C string literal naming the field, for errors.
+    /// * `encode` - Whether the value is being encoded, not decoded.
+    /// * `depth`  - The indentation level.
+    fn refuse(
+        &mut self,
+        vt: &VType,
+        x: &str,
+        err: &str,
+        f: &str,
+        encode: bool,
+        depth: usize,
+    ) {
+        let Some((cond, code)) = self.cx.refusal(vt, x, encode) else {
+            return;
+        };
+        self.line(&format!("if ({cond})"), depth);
+        self.line(
+            &format!("return xtce_pk_fail({err}, {code}, {f}, NULL);"),
+            depth + 1,
+        );
     }
 
     /// Writes the statements reading a calibrated integer: calibrated,
@@ -3137,16 +3204,7 @@ impl<'m> CEmitter<'m> {
             }
             _ => {}
         }
-        if checks_valid(vt) {
-            self.line(&format!("if (!({}))", cx.valid_test(vt, x)), depth);
-            self.line(
-                &format!(
-                    "return xtce_pk_fail(w->err, XTCE_PK_OUT_OF_RANGE, {f}, \
-                     NULL);"
-                ),
-                depth + 1,
-            );
-        }
+        self.refuse(vt, x, "w->err", f, true, depth);
         if matches!(vt.enc, Encoding::Int(_) | Encoding::Float(_))
             && matches!(vt.kind.as_str(), "float" | "int")
             && !invertible(vt)
@@ -3457,13 +3515,16 @@ impl<'m> CEmitter<'m> {
         self.blank();
         self.line(
             &format!(
-                "/* Enumeration {}.  Holds the raw value, so values the \
-                 enumeration",
+                "/* Enumeration {}.  Holds the raw value, which only",
                 vt.key
             ),
             0,
         );
-        self.line(" * does not list survive decoding. */", 0);
+        self.line(
+            " * --resolve-open unlisted-enum:accept lets be one no label \
+             lists. */",
+            0,
+        );
         if wide {
             // The wide integer of its encoding's width.
             let u = if vt.signed() { "" } else { "u" };

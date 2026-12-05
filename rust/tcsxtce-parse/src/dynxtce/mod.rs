@@ -351,12 +351,15 @@ struct NodeEntry {
     /// meta-command that has it.
     args: Vec<(String, String)>,
     /// The values it holds that aren't its fields, which packing computes
-    /// (packet lengths and checksums), and unpacking keeps.
+    /// (packet lengths, checksums, and the values that give another's
+    /// size or count), and unpacking keeps.
     computed: Vec<Shared<crate::model::Local>>,
 }
 
 /// Finds the values a packet holds that aren't its fields and that
-/// packing computes: packet lengths and checksums.
+/// packing computes: packet lengths, checksums, and the values that give
+/// only another's size or count, unless a field holds the same parameter
+/// or argument, which a second copy of it would overwrite.
 ///
 /// # Arguments
 ///
@@ -370,18 +373,22 @@ fn computed_of(
     node: &Shared<Node>,
     recs: &Records,
 ) -> Vec<Shared<crate::model::Local>> {
-    let fields: Vec<i64> = node
-        .get(recs)
+    let nb = node.get(recs);
+    let fields: Vec<i64> =
+        nb.fields.iter().map(|(_, l)| l.get(recs).id).collect();
+    let field_keys: Vec<&str> = nb
         .fields
         .iter()
-        .map(|(_, l)| l.get(recs).id)
+        .map(|(_, l)| l.get(recs).key.as_str())
         .collect();
     let mut out: Vec<Shared<crate::model::Local>> = Vec::new();
     for it in crate::model::walk(&node.all_items(recs), true, recs) {
         if let crate::model::Item::Value(v) = it {
             let (id, computed) = {
                 let l = v.local.get(recs);
-                (l.id, l.computed())
+                let sizes = nb.derived.0.iter().any(|e| e.0.same(&v.local))
+                    && !field_keys.contains(&l.key.as_str());
+                (l.id, l.computed() || sizes)
             };
             if computed
                 && !fields.contains(&id)
@@ -392,6 +399,66 @@ fn computed_of(
         }
     }
     out
+}
+
+/// Gives slots of their own to the entries whose values are of another
+/// shape than their parameter's or argument's: a repeated entry, which
+/// holds several copies, or an array entry that holds only some of the
+/// array's elements. A second copy of a value in one packet, and an entry
+/// with no largest size, have none; they are kept whole.
+///
+/// # Arguments
+///
+/// * `nodes`  - The containers and meta-commands.
+/// * `params` - The parameters.
+/// * `args`   - The arguments.
+/// * `recs`   - The records of the model.
+/// * `slots`  - The slots, which the entries' are added to.
+///
+/// # Returns
+///
+/// The entries, as owners of their slots, and each one's place in that
+/// list by its Local's number.
+fn entry_owners(
+    nodes: &[NodeEntry],
+    params: &[Owner],
+    args: &[Owner],
+    recs: &Records,
+    slots: &mut Vec<SlotEntry>,
+) -> (Vec<Owner>, std::collections::HashMap<i64, usize>) {
+    let mut entries = Vec::new();
+    let mut by_id = std::collections::HashMap::new();
+    for n in nodes {
+        let mut seen = std::collections::HashSet::new();
+        for (_, l) in &n.node.get(recs).fields {
+            let l = l.get(recs);
+            if !seen.insert(l.key.clone()) || by_id.contains_key(&l.id) {
+                continue;
+            }
+            let Some(Ok(own)) = params
+                .iter()
+                .chain(args)
+                .find(|o| o.key == l.key)
+                .map(|o| &o.slots)
+            else {
+                continue;
+            };
+            let mut more = Vec::new();
+            if expand(&l.key, &[], l.vt(), None, &mut more).is_err()
+                || more.len() == own.len()
+            {
+                continue;
+            }
+            let first = slots.len();
+            slots.extend(more);
+            by_id.insert(l.id, entries.len());
+            entries.push(Owner {
+                key: l.key.clone(),
+                slots: Ok((first..slots.len()).collect()),
+            });
+        }
+    }
+    (entries, by_id)
 }
 
 /// A scalar value, as a mission holds it.
@@ -473,6 +540,13 @@ pub struct Mission {
     /// The first slot of each parameter and argument, and how many it
     /// has, by its key.
     owner_slots: std::collections::HashMap<String, (usize, usize)>,
+    /// The entries whose values are of another shape than their
+    /// parameter's or argument's -- a repeated entry, or an array entry
+    /// that holds only some of the array's elements -- each with slots of
+    /// its own, of the entry's shape.
+    entries: Vec<Owner>,
+    /// Each such entry's place in `entries`, by its Local's number.
+    entry_by_id: std::collections::HashMap<i64, usize>,
     /// The place of the whole value of each field that has no slots, or
     /// is a second copy of a value in its packet, by its Local's number.
     whole_by_id: std::collections::HashMap<i64, usize>,
@@ -998,7 +1072,11 @@ impl Mission {
             &c.recs,
         );
         plan.check_unused = c.resolve.get("unused-bits") == "check";
-        plan.half_away = c.resolve.get("rounding") == "half-away";
+        plan.rules = interp::Rules {
+            half_away: c.resolve.get("rounding") == "half-away",
+            accept_out_of_range: c.resolve.get("valid-range") == "accept",
+            accept_unlisted: c.resolve.get("unlisted-enum") == "accept",
+        };
         let mut hooks: Vec<(String, String, String)> = c
             .hook_order
             .iter()
@@ -1020,6 +1098,8 @@ impl Mission {
                 }
             }
         }
+        let (entries, entry_by_id) =
+            entry_owners(&nodes, &params, &args, &c.recs, &mut slots);
         let slot_types: Vec<Arc<VType>> =
             slots.iter().map(|s| s.vt.clone()).collect();
         let slot_initials: Vec<Option<Lit>> =
@@ -1121,6 +1201,8 @@ impl Mission {
             ptypes,
             slot_caps: Arc::new(slot_caps),
             owner_slots,
+            entries,
+            entry_by_id,
             whole_by_id: std::collections::HashMap::new(),
             whole_templates: Vec::new(),
             hooks,
@@ -1723,13 +1805,21 @@ impl Mission {
             .into_iter()
             .rev()
             .find(|l| l.get(&self.model.recs).name == head)
-            .map(|l| l.get(&self.model.recs).key.clone());
+            .map(|l| {
+                let l = l.get(&self.model.recs);
+                (l.id, l.key.clone())
+            });
+        // An entry with slots of its own, of its shape, rather than its
+        // parameter's or argument's.
         let owner = match held {
-            Some(k) => self
-                .params
-                .iter()
-                .chain(self.args.iter())
-                .find(|o| o.key == k),
+            Some((id, k)) => match self.entry_by_id.get(&id) {
+                Some(&e) => Some(&self.entries[e]),
+                None => self
+                    .params
+                    .iter()
+                    .chain(self.args.iter())
+                    .find(|o| o.key == k),
+            },
             None => None,
         };
         match owner {
@@ -1740,7 +1830,9 @@ impl Mission {
     }
 
     /// Looks the slots of an entry of a container or meta-command, or of a
-    /// member or element of one, up, as [`Mission::entry`] does.
+    /// member or element of one, up, as [`Mission::entry`] does: an
+    /// entry of another shape than its parameter or argument has slots
+    /// of its own.
     ///
     /// # Arguments
     ///
@@ -1854,7 +1946,10 @@ impl Mission {
     /// Looks an entry of a container or meta-command up: a parameter or
     /// argument its entry list, or one of its bases', holds, by the name
     /// the parameter or argument has, or a member or element of one; or,
-    /// for a meta-command, any of its arguments.
+    /// for a meta-command, any of its arguments. An entry of another
+    /// shape than its parameter or argument -- a repeated entry, or an
+    /// array entry that holds only some of the elements -- has slots of
+    /// its own, of its shape, apart from the parameter's or argument's.
     ///
     /// # Arguments
     ///
