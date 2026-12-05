@@ -302,3 +302,6 @@ tm 0a08c02a000641200000006496  # trend, validity: TrSticky over 100, one sample 
 tm 0a08c02a000641200000000032  # trend, validity: TrPct 0, so TrSticky isn't valid and its sample isn't counted
 tm 0a08c02a000641200000006496  # trend, validity: TrSticky over 100 again, the second sample in a row, raised
 tm 09dbc02a000503486b416455  # dwell by name: HkA 100, whose alarm Bands reads HkA itself: warning
+tm 0aa8c02a001400400000000a01020304960602013c023c01650000  # member alarms: MaGrid[2][1] and MaProbes[0].Gains[1] over 100, both records over 50 once
+tm 0aa8c02a00120140e000001400000000000001013c00000000  # member alarms: roll 7 in mode 1, rate up 10, record 0 over 50 twice, record 1 absent
+tm 0aa8c02a001400c1a000001400000000000002010a023c00000000  # member alarms: roll -20, record 0 back in range, record 1 over 50 twice

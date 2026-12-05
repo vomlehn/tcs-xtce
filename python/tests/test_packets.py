@@ -14,10 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "mission"))
 import demo  # noqa: E402
 from tcsxtce import ManagedBuffer  # noqa: E402
 from tcsxtce.packet import (  # noqa: E402
-    AlarmLevel, Batch, BitReader, BitWriter, Codec, PacketError, bcd_decode,
-    bcd_encode, checksum, decode_text, encode_text, enum_value, float_decode,
-    float_encode, float_to_raw, math_op, read_string, spline_orders,
-    write_string)
+    AlarmLevel, Batch, alarm_index, alarm_name, BitReader, BitWriter, Codec,
+    PacketError, bcd_decode, bcd_encode, checksum, decode_text, encode_text,
+    enum_value, float_decode, float_encode, float_to_raw, math_op, read_string,
+    spline_orders, write_string)
 
 
 def with_length(data, length: int) -> bytes:
@@ -47,6 +47,35 @@ class PacketTests(unittest.TestCase):
         with self.assertRaises(PacketError) as cm:
             packet.to_bytes()
         return cm.exception.kind
+
+    def test_alarm_names_and_indices(self):
+        self.assertEqual(alarm_name("grid[][]", [2, 5]), "grid[2][5]")
+        self.assertEqual(alarm_name("recs[].temp", [3]), "recs[3].temp")
+        self.assertEqual(alarm_name("s.x", []), "s.x")
+        # Two rows from 1 of three columns from 0: the last fastest.
+        self.assertEqual(alarm_index(4, 6, [2, 3], [1, 0]), [2, 1])
+        # One dimension whose count varies, from 5.
+        self.assertEqual(alarm_index(3, 4, [0], [5]), [8])
+
+    def test_members_and_elements_have_alarms_of_their_own(self):
+        p = demo.MemberAlarmed(
+            sec_hdr_flag=True, seq_flags=demo.SeqFlagsType.UNSEGMENTED,
+            seq_count=42, ma_mode=0, ma_att=demo.MaAttType(roll=2.0, rate=10),
+            ma_grid=[1, 2, 3, 4, 150, 6],
+            ma_recs=[demo.MaRecType(id_=1, temp=60)],
+            ma_probes=[demo.MaProbeType(gains=[1, 101]),
+                       demo.MaProbeType(gains=[0, 0])])
+        levels = dict(p.alarms())
+        self.assertEqual(levels["ma_grid[2][1]"], AlarmLevel.WARNING)
+        self.assertEqual(levels["ma_grid[1][0]"], AlarmLevel.NORMAL)
+        self.assertEqual(levels["ma_probes[0].gains[1]"], AlarmLevel.WARNING)
+        self.assertEqual(levels["ma_recs[0].temp"], AlarmLevel.WARNING)
+        self.assertNotIn("ma_recs[1].temp", levels)
+        m = demo.AlarmMonitor()
+        self.assertEqual(dict(p.monitor(m, 0.0))["ma_recs[0].temp"],
+                         AlarmLevel.NORMAL)
+        self.assertEqual(dict(p.monitor(m, 1.0))["ma_recs[0].temp"],
+                         AlarmLevel.WARNING)
 
     def test_binary32_rounding(self):
         # The Rust and C runtimes must give the same bits.
