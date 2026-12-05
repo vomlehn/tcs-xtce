@@ -273,8 +273,8 @@ class DynamicTest(unittest.TestCase):
         bad = bytes.fromhex("112ec003000b130207ffff000108006400c8")
         with self.assertRaisesRegex(
                 PacketError,
-                "^/Demo/SetManyLimits#LimitsContainer\\[1\\].LimitKind "
-                "is 8, but /Demo/Limits requires LimitKind = 7$"):
+                "^/Demo/SetManyLimits#LimitsContainer\\[1\\].LimitKind is 8, "
+                "but /Demo/Limits requires LimitKind = 7$"):
             m.unpack(root, bad, m.scratch())
 
     def test_slots_give_the_values_their_nodes_require(self):
@@ -285,12 +285,10 @@ class DynamicTest(unittest.TestCase):
             return m.required(node, m.entry(node, slot))
 
         for i in range(2):
-            self.assertEqual(
-                required("/Demo/SetManyLimits",
-                         f"LimitsContainer[{i}].LimitKind"),
-                7)
-        self.assertIsNone(
-            required("/Demo/SetManyLimits", "LimitsContainer[0].Lo"))
+            self.assertEqual(required("/Demo/SetManyLimits",
+                                      f"LimitsContainer[{i}].LimitKind"), 7)
+        self.assertIsNone(required("/Demo/SetManyLimits",
+                                   "LimitsContainer[0].Lo"))
         self.assertEqual(required("/Demo/SetLimits", "LimitKind"), 7)
         self.assertIsNone(required("/Demo/SetLimits", "Lo"))
         self.assertEqual(required("/Demo/SetMode", "APID"), 0x12c)
