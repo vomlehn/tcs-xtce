@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use crate::model::{
     Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band, CustomAlarm, Encoding,
-    Input, Local, Node, Num, Term, VType,
+    Input, Local, Node, Num, SiteStep, Term, VType, Watched, MAX_ALARM_RANK,
 };
 use crate::packet::{self as pk, AlarmLevel};
 use num_bigint::Sign;
@@ -173,32 +173,34 @@ pub struct Monitor {
     states: Vec<State>,
 }
 
-/// Which parameters a mission's alarm monitor keeps, and how many
-/// samples of each.
+/// Which values a mission's alarm monitor keeps, and how many samples of
+/// each: a value in an array has a state for each of its elements.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Monitored {
-    /// The place of each parameter's state, by its qualified name.
+    /// The place of each value's first state, by its key
+    /// ([`Watched::key`]).
     index: HashMap<String, usize>,
-    /// The samples each one's change ranges look back at.
+    /// The samples each state's change ranges look back at.
     history: Vec<usize>,
 }
 
 impl Monitored {
-    /// Makes the list of a mission's monitored parameters.
+    /// Makes the list of a mission's monitored values.
     ///
     /// # Arguments
     ///
-    /// * `list` - The model's: each parameter's qualified name, its name in
-    ///            the generated code and its history.
+    /// * `list` - The model's.
     ///
     /// # Returns
     ///
     /// The list.
-    pub(crate) fn new(list: &[(String, String, i64)]) -> Self {
+    pub(crate) fn new(list: &[Watched]) -> Self {
         let mut m = Monitored::default();
-        for (key, _, h) in list {
-            m.index.insert(key.clone(), m.history.len());
-            m.history.push((*h).max(0) as usize);
+        for w in list {
+            m.index.insert(w.key.clone(), m.history.len());
+            let states = w.elements.max(1) as usize;
+            let h = w.history.max(0) as usize;
+            m.history.extend(std::iter::repeat_n(h, states));
         }
         m
     }
@@ -551,53 +553,116 @@ fn level_of(
     lv
 }
 
-/// Gives a field's alarm level: an array's is the worst of its
-/// elements'.
+/// Gives a value's alarm level, counting earlier samples when the
+/// monitor keeps its state.
 ///
 /// # Arguments
 ///
-/// * `l`     - The field's Local.
 /// * `a`     - Its alarm, bound to the packet.
+/// * `x`     - The value.
+/// * `vt`    - Its type.
 /// * `vals`  - The values of the packet.
-/// * `state` - Its parameter's monitored state and the sample's time, to
-///             count earlier samples.
+/// * `state` - Its monitored state and the sample's time, to count
+///             earlier samples.
 ///
 /// # Returns
 ///
-/// The level, or `None` when the field is absent.
-fn field_level(
-    l: &Local,
+/// The level.
+fn value_level(
     a: &Alarm,
+    x: &Val,
+    vt: &VType,
     vals: &dyn Look,
     state: Option<(&mut State, f64)>,
-) -> Option<AlarmLevel> {
-    let vt = l.vt();
-    let v = vals.val(l.id)?;
+) -> AlarmLevel {
     let mut live = state.map(|(s, t)| Live { s, t, mv: 1, mc: 1 });
-    let lv = match (&vt.enc, v) {
-        (Encoding::Array(e), Val::Arr(es, used)) => es[..*used]
-            .iter()
-            .map(|x| level_of(a, x, &e.elem, vals, live.as_mut()))
-            .max()
-            .unwrap_or(0),
-        _ => level_of(a, v, &vt, vals, live.as_mut()),
-    };
+    let lv = level_of(a, x, vt, vals, live.as_mut());
     let Some(l) = live else {
-        return Some(AlarmLevel::from_index(lv));
+        return AlarmLevel::from_index(lv);
     };
     let history =
         any_def(a, |d| d.change.as_ref().is_some_and(|c| c.samples > 0));
     if history {
-        if let Ok(x) = interp::math_value(v) {
-            l.s.push(x, l.t);
+        if let Ok(v) = interp::math_value(x) {
+            l.s.push(v, l.t);
         }
     }
-    Some(AlarmLevel::from_index(l.s.update(lv, l.mv, l.mc)))
+    AlarmLevel::from_index(l.s.update(lv, l.mv, l.mc))
 }
 
-/// Gives the alarm level of each field of a packet with an alarm. A field
-/// whose ValidityCondition doesn't hold has none, and the monitor neither
-/// counts nor records it.
+/// Where [`visit`] is inside a field: the indices so far and the place of
+/// the value's monitored state among those of its alarm.
+struct At {
+    /// The indices so far, the first `rank` of them used.
+    index: [u32; MAX_ALARM_RANK],
+    /// How many there are.
+    rank: usize,
+    /// The place of the value's state: each array's element's place,
+    /// counted in the arrays' largest counts.
+    state: usize,
+}
+
+/// Finds the values a site's steps lead to inside a field's value: one,
+/// or each element decoded of the arrays on the way.
+///
+/// # Arguments
+///
+/// * `v`     - The value so far.
+/// * `vt`    - Its type.
+/// * `steps` - The steps still to take.
+/// * `at`    - The indices and state place so far.
+/// * `leaf`  - Called with each value found, its type, its indices and
+///             the place of its state.
+fn visit(
+    v: &Val,
+    vt: &VType,
+    steps: &[SiteStep],
+    at: &mut At,
+    leaf: &mut dyn FnMut(&Val, &VType, &[u32], usize),
+) {
+    match steps.split_first() {
+        None => leaf(v, vt, &at.index[..at.rank], at.state),
+        Some((SiteStep::Member(i), rest)) => {
+            let (Encoding::Aggregate(e), Val::Agg(ms)) = (&vt.enc, v) else {
+                return;
+            };
+            let i = *i as usize;
+            if let (Some(m), Some(x)) = (e.members.get(i), ms.get(i)) {
+                visit(x, &m.vtype, rest, at, leaf);
+            }
+        }
+        Some((SiteStep::Elements, rest)) => {
+            let (Encoding::Array(e), Val::Arr(es, used)) = (&vt.enc, v) else {
+                return;
+            };
+            let (sizes, starts, dims) = e.index_dims();
+            let most = e.count.max_total().max(1) as usize;
+            let (rank, state) = (at.rank, at.state);
+            if rank + dims > MAX_ALARM_RANK {
+                return;
+            }
+            for (i, x) in es[..*used].iter().enumerate() {
+                pk::alarm_index(
+                    i,
+                    *used,
+                    &sizes[..dims],
+                    &starts[..dims],
+                    &mut at.index[rank..rank + dims],
+                );
+                at.rank = rank + dims;
+                at.state = state * most + i;
+                visit(x, &e.elem, rest, at, leaf);
+            }
+            at.rank = rank;
+            at.state = state;
+        }
+    }
+}
+
+/// Gives the alarm level of each value of a packet with an alarm: one for
+/// each such value in no array, and one for each element decoded of an
+/// array. A value whose parameter's ValidityCondition doesn't hold has
+/// none, and the monitor neither counts nor records it.
 ///
 /// # Arguments
 ///
@@ -606,27 +671,50 @@ fn field_level(
 /// * `monitor` - The alarm monitor, its plan and the sample's time, to
 ///               count earlier samples for alarms that depend on them and
 ///               record this one; `None` to count only this one.
-/// * `f`       - Called with each field's name and level, `None` when the
-///               field is absent or not valid.
+/// * `f`       - Called with each value's name (XTCE names, `[]` where
+///               each index goes), its indices and its level, `None` when
+///               the value is absent or not valid.
 pub(crate) fn levels(
     n: &Node,
     vals: &dyn Look,
     mut monitor: Option<(&mut Monitor, &Monitored, f64)>,
-    f: &mut dyn FnMut(&str, Option<AlarmLevel>),
+    f: &mut dyn FnMut(&str, &[u32], Option<AlarmLevel>),
 ) {
-    for (name, l, a) in &n.alarms {
-        if invalid(n, l, vals) {
-            f(name, None);
+    for site in &n.alarms {
+        let l = site.local.get(vals.recs());
+        let a = &site.alarm;
+        let Some(v) = vals.val(l.id) else {
+            // An absent array has no elements to report.
+            if !site.in_array() {
+                f(&site.xtce, &[], None);
+            }
             continue;
-        }
-        let state = match &mut monitor {
-            Some((m, plan, t)) if any_def(a, def_stateful) => plan
-                .index
-                .get(a.key.as_str())
-                .map(|&i| (&mut m.states[i], *t)),
+        };
+        let invalid = invalid(n, &site.local, vals);
+        let first = match &monitor {
+            Some((_, plan, _)) if any_def(a, def_stateful) => {
+                plan.index.get(a.key.as_str()).copied()
+            }
             _ => None,
         };
-        f(name, field_level(&l.get(vals.recs()), a, vals, state));
+        let mut at = At {
+            index: [0; MAX_ALARM_RANK],
+            rank: 0,
+            state: 0,
+        };
+        visit(v, l.vt(), &site.steps, &mut at, &mut |x, vt, index, k| {
+            if invalid {
+                f(&site.xtce, index, None);
+                return;
+            }
+            let state = match (&mut monitor, first) {
+                (Some((m, _, t)), Some(i)) => {
+                    m.states.get_mut(i + k).map(|s| (s, *t))
+                }
+                _ => None,
+            };
+            f(&site.xtce, index, Some(value_level(a, x, vt, vals, state)));
+        });
     }
 }
 

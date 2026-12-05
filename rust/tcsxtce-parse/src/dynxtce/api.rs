@@ -2385,18 +2385,25 @@ impl Mission {
         Ok(())
     }
 
-    /// Evaluates the alarms of the fields of the packet last unpacked into
+    /// Evaluates the alarms of the values of the packet last unpacked into
     /// a scratch, on that packet alone: change ranges, minViolations and
-    /// minConformance count only it (see [`Mission::monitor_alarms`]). A
-    /// field whose ValidityCondition doesn't hold has no level.
+    /// minConformance count only it (see [`Mission::monitor_alarms`]).
+    /// Each field, member and element with an alarm gives one: a value in
+    /// no array always one, an array's elements one each for those
+    /// decoded, and none when the array is absent. A value whose
+    /// parameter's ValidityCondition doesn't hold has no level.
     ///
     /// # Arguments
     ///
     /// * `scratch` - What unpacking gave.
-    /// * `f`       - Called with the name of each field with an alarm, in
-    ///               order, and its level: `None` when the field is absent
-    ///               or not valid. Nothing is called if the last unpacking
-    ///               failed.
+    /// * `f`       - Called for each in order with the value's name from
+    ///               XTCE names, `[]` where each index goes (such as
+    ///               `Grid[][]` or `Recs[].Temp`); its indices, as XTCE
+    ///               numbers them, one for each `[]` (see
+    ///               [`crate::packet::write_alarm_name`] for the name with
+    ///               them in place); and its level, `None` when the value
+    ///               is absent or not valid. Nothing is called if the last
+    ///               unpacking failed.
     ///
     /// # Errors
     ///
@@ -2404,7 +2411,7 @@ impl Mission {
     pub fn alarms(
         &self,
         scratch: &Scratch,
-        mut f: impl FnMut(&str, Option<AlarmLevel>),
+        mut f: impl FnMut(&str, &[u32], Option<AlarmLevel>),
     ) -> Result<(), RunError> {
         if scratch.mission != self.id {
             return Err(RunError::Foreign);
@@ -2421,11 +2428,12 @@ impl Mission {
         Ok(())
     }
 
-    /// Evaluates the alarms of the fields of the packet last unpacked into
+    /// Evaluates the alarms of the values of the packet last unpacked into
     /// a scratch, as [`Mission::alarms`] does but counting the earlier
-    /// samples an alarm monitor keeps, and recording this one there. A
-    /// sample whose ValidityCondition doesn't hold is neither counted nor
-    /// recorded.
+    /// samples an alarm monitor keeps, and recording this one there: each
+    /// member and element has its own. A sample whose ValidityCondition
+    /// doesn't hold is neither counted nor recorded, nor is an element
+    /// not decoded.
     ///
     /// # Arguments
     ///
@@ -2442,7 +2450,7 @@ impl Mission {
         scratch: &Scratch,
         monitor: &mut Monitor,
         t: f64,
-        mut f: impl FnMut(&str, Option<AlarmLevel>),
+        mut f: impl FnMut(&str, &[u32], Option<AlarmLevel>),
     ) -> Result<(), RunError> {
         if scratch.mission != self.id || monitor.mission != self.id {
             return Err(RunError::Foreign);

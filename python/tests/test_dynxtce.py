@@ -138,6 +138,18 @@ def number(text: str) -> float:
         text, None) or float(text)
 
 
+
+def levels(text: str) -> list:
+    """Gives the levels of alarms as the packet tools describe them.
+
+    Args:
+        text: ``name=level`` for each alarm, separated by ``, ``.
+
+    Returns:
+        Each level, in order.
+    """
+    return [x.rsplit("=", 1)[1] for x in text.split(", ") if x]
+
 class DynamicTest(unittest.TestCase):
     """The run-time codec, through Python."""
 
@@ -191,11 +203,15 @@ class DynamicTest(unittest.TestCase):
             extra = dict(p.split(": ", 1) for p in parts[2:])
             alarms = m.alarms(scratch)
             monitor = m.monitor_alarms(scratch, mon, float(t - 1))
-            text = ", ".join(f"{n}={lv or 'none'}" for n, lv in alarms)
+            # The codec names alarms by XTCE names, the generated code by
+            # its own: their levels, in order, are the same.
+            got = [lv or "none" for _, lv in alarms]
             if alarms:
-                self.assertEqual(text, extra.get("alarms"), v)
-                mtext = ", ".join(f"{n}={lv or 'none'}" for n, lv in monitor)
-                self.assertEqual(mtext, extra.get("monitor", text), v)
+                want_a = levels(extra.get("alarms", ""))
+                self.assertEqual(got, want_a, v)
+                mgot = [lv or "none" for _, lv in monitor]
+                self.assertEqual(mgot,
+                                 levels(extra.get("monitor", "")) or want_a, v)
             validity = m.validity(scratch)
             names = {True: "valid", False: "invalid", None: "none"}
             vtext = ", ".join(f"{n}={names[x]}" for n, x in validity)

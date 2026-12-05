@@ -1603,8 +1603,10 @@ impl Mission {
         Ok(b)
     }
 
-    /// Gives the alarm level of each field of the packet last unpacked
-    /// into a scratch, on that packet alone.
+    /// Gives the alarm level of each value with an alarm of the packet
+    /// last unpacked into a scratch, on that packet alone: one for each
+    /// such value in no array, and one for each element decoded of an
+    /// array.
     ///
     /// # Arguments
     ///
@@ -1612,8 +1614,9 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// Each field's name and level, such as `warning`, or `None` when the
-    /// field is absent.
+    /// Each value's name from XTCE names with its indices, such as
+    /// `Grid[2][5]` or `Recs[3].Temp`, and its level, such as `warning`,
+    /// or `None` when the value is absent or not valid.
     ///
     /// # Errors
     ///
@@ -1624,8 +1627,8 @@ impl Mission {
     ) -> PyResult<Vec<(String, Option<&'static str>)>> {
         let mut v = Vec::new();
         self.m
-            .alarms(&scratch.s, |n, l| {
-                v.push((n.to_string(), l.map(|l| l.name())))
+            .alarms(&scratch.s, |n, ix, l| {
+                v.push((alarm_name(n, ix), l.map(|l| l.name())))
             })
             .map_err(|e| run_error(&self.m, e))?;
         raise_kept()?;
@@ -1656,8 +1659,8 @@ impl Mission {
     ) -> PyResult<Vec<(String, Option<&'static str>)>> {
         let mut v = Vec::new();
         self.m
-            .monitor_alarms(&scratch.s, &mut monitor.m, t, |n, l| {
-                v.push((n.to_string(), l.map(|l| l.name())))
+            .monitor_alarms(&scratch.s, &mut monitor.m, t, |n, ix, l| {
+                v.push((alarm_name(n, ix), l.map(|l| l.name())))
             })
             .map_err(|e| run_error(&self.m, e))?;
         raise_kept()?;
@@ -2032,4 +2035,22 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     m.add("UnsupportedError", py.get_type::<UnsupportedError>())?;
     m.add("SetError", py.get_type::<SetError>())?;
     Ok(m)
+}
+
+/// Writes an alarm's name: its pattern with each `[]` holding the next of
+/// its indices.
+///
+/// # Arguments
+///
+/// * `pattern` - The value's name, `[]` where each index goes.
+/// * `index`   - The indices.
+///
+/// # Returns
+///
+/// The name, such as `Grid[2][5]`.
+fn alarm_name(pattern: &str, index: &[u32]) -> String {
+    let mut out = String::new();
+    // Writing to a String can't fail.
+    let _ = tcsxtce_parse::packet::write_alarm_name(&mut out, pattern, index);
+    out
 }

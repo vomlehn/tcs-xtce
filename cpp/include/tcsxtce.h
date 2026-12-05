@@ -14000,14 +14000,20 @@ xtce_dyn_datum xtce_dyn_bytes_datum(xtce_dyn_kind kind, xtce_bytes_ref bytes);
 
 /* --- alarms and algorithms' outputs --- */
 
-/** Called with each field's alarm level.
+/** Called with each alarm's level.
  *
- * @param ctx    The context.
- * @param name   The field's name, without a NUL.
- * @param len    Its bytes.
- * @param level  Its xtce_pk_level, or -1 if it has no value. */
-typedef void (*xtce_dyn_level_fn)(void* ctx, const char* name, size_t len,
-                                  int level);
+ * @param ctx      The context.
+ * @param pattern  The value's name from XTCE names, `[]` where each index
+ *                 goes, such as "Grid[][]" or "Recs[].Temp", without a
+ *                 NUL.
+ * @param len      Its bytes.
+ * @param index    Its indices, as XTCE numbers them (each dimension from
+ *                 its StartingIndex), one for each `[]`.
+ * @param rank     How many there are, at most XTCE_PK_MAX_RANK.
+ * @param level    Its xtce_pk_level, or -1 if it has no value. */
+typedef void (*xtce_dyn_level_fn)(void* ctx, const char* pattern,
+                                  size_t len, const unsigned* index,
+                                  size_t rank, int level);
 
 /** Called with each output of an algorithm.
  *
@@ -14029,8 +14035,11 @@ typedef void (*xtce_dyn_output_fn)(void* ctx, const char* name, size_t len,
 typedef void (*xtce_dyn_valid_fn)(void* ctx, const char* name, size_t len,
                                   int valid);
 
-/** Gives the alarm level of each field of the packet last unpacked into a
- * scratch; a field whose ValidityCondition doesn't hold has none (-1).
+/** Gives the alarm level of each value with an alarm of the packet last
+ * unpacked into a scratch: one for each such value in no array, -1 when it
+ * is absent, and one for each element decoded of an array, none when the
+ * array is absent; a value whose parameter's ValidityCondition doesn't
+ * hold has none (-1).
  *
  * @param m        The mission.
  * @param scratch  The scratch.
@@ -14068,10 +14077,11 @@ xtce_dyn_result xtce_dyn_monitor_new(const xtce_dyn_mission* m,
  * @param mon  The monitor, or NULL. */
 void xtce_dyn_monitor_free(xtce_dyn_monitor* mon);
 
-/** Gives the alarm level of each field of the packet last unpacked into a
- * scratch, counting change ranges and minimum violations in a monitor; a
- * sample whose ValidityCondition doesn't hold is neither counted nor
- * recorded.
+/** Gives the alarm level of each value with an alarm of the packet last
+ * unpacked into a scratch as xtce_dyn_alarms does, counting change ranges
+ * and minimum violations in a monitor, which keeps each member's and
+ * element's own; a sample whose ValidityCondition doesn't hold is neither
+ * counted nor recorded, nor is an element not decoded.
  *
  * @param m        The mission.
  * @param scratch  The scratch.
@@ -15668,36 +15678,42 @@ inline Result<std::span<const std::uint8_t>> pack(const Mission& m,
         return check(r, std::span<const std::uint8_t>(out.ptr, out.len));
 }
 
-/** Gives the alarm level of each field of the packet last unpacked into a
- * scratch.
+/** Gives the alarm level of each value with an alarm of the packet last
+ * unpacked into a scratch, as xtce_dyn_alarms does.
  *
  * @param m        The mission.
  * @param scratch  The scratch.
- * @param f        Called with each field's name and level, an
- *                 xtce_pk_level or -1 if it has no value.
+ * @param f        Called with each value's name from XTCE names, `[]`
+ *                 where each index goes (a std::string_view); its indices,
+ *                 one for each `[]` (a std::span<const unsigned>); and its
+ *                 level, an xtce_pk_level or -1 if it has no value.
  * @return         Nothing, or why they couldn't be given. */
 template <class F>
 Result<void> alarms(const Mission& m, const Scratch& scratch, F&& f) {
         using Fn = std::remove_reference_t<F>;
         return check(xtce_dyn_alarms(
                 m.get(), scratch.get(),
-                [](void* ctx, const char* name, std::size_t len, int level) {
-                        (*static_cast<Fn*>(ctx))(std::string_view(name, len),
-                                                 level);
+                [](void* ctx, const char* pattern, std::size_t len,
+                   const unsigned* index, std::size_t rank, int level) {
+                        (*static_cast<Fn*>(ctx))(
+                                std::string_view(pattern, len),
+                                std::span<const unsigned>(index, rank),
+                                level);
                 },
                 const_cast<void*>(static_cast<const void*>(&f))));
 }
 
-/** Gives the alarm level of each field of the packet last unpacked into a
- * scratch, counting change ranges and minimum violations in a monitor; a
- * sample whose ValidityCondition doesn't hold is neither counted nor
- * recorded.
+/** Gives the alarm level of each value with an alarm of the packet last
+ * unpacked into a scratch as xtce_dyn_alarms does, counting change ranges
+ * and minimum violations in a monitor, which keeps each member's and
+ * element's own; a sample whose ValidityCondition doesn't hold is neither
+ * counted nor recorded, nor is an element not decoded.
  *
  * @param m        The mission.
  * @param scratch  The scratch.
  * @param mon      The monitor.
  * @param t        The packet's time, in seconds.
- * @param f        Called with each field's name and level.
+ * @param f        Called as alarms calls it.
  * @return         Nothing, or why they couldn't be given. */
 template <class F>
 Result<void> monitor_alarms(const Mission& m, const Scratch& scratch,
@@ -15705,9 +15721,12 @@ Result<void> monitor_alarms(const Mission& m, const Scratch& scratch,
         using Fn = std::remove_reference_t<F>;
         return check(xtce_dyn_monitor_alarms(
                 m.get(), scratch.get(), mon.get(), t,
-                [](void* ctx, const char* name, std::size_t len, int level) {
-                        (*static_cast<Fn*>(ctx))(std::string_view(name, len),
-                                                 level);
+                [](void* ctx, const char* pattern, std::size_t len,
+                   const unsigned* index, std::size_t rank, int level) {
+                        (*static_cast<Fn*>(ctx))(
+                                std::string_view(pattern, len),
+                                std::span<const unsigned>(index, rank),
+                                level);
                 },
                 const_cast<void*>(static_cast<const void*>(&f))));
 }

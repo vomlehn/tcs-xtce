@@ -3693,12 +3693,16 @@ pub fn xtce_dyn_bytes_datum<'a>(
 
 // --- alarms and algorithms ---------------------------------------------
 
-/// Called with each field's alarm level: the field's name, `len` bytes
-/// without a NUL, and its `xtce_pk_level`, or -1 if it has no value.
+/// Called with each alarm's level: its value's name from XTCE names, `[]`
+/// where each index goes, `len` bytes without a NUL; its indices, `rank`
+/// of them, as XTCE numbers them; and its `xtce_pk_level`, or -1 if it
+/// has no value.
 pub type xtce_dyn_level_fn = extern "C" fn(
     ctx: *mut c_void,
-    name: *const c_char,
+    pattern: *const c_char,
     len: usize,
+    index: *const u32,
+    rank: usize,
     level: c_int,
 );
 
@@ -3735,8 +3739,9 @@ fn level(l: Option<AlarmLevel>) -> c_int {
     l.map_or(-1, |l| l as c_int)
 }
 
-/// Gives the alarm level of each field of the packet last unpacked into
-/// a scratch.
+/// Gives the alarm level of each value of the packet last unpacked into
+/// a scratch with an alarm: one for each such value in no array, and one
+/// for each element decoded of an array.
 ///
 /// # Arguments
 ///
@@ -3756,8 +3761,15 @@ pub fn xtce_dyn_alarms(
     ctx: *mut c_void,
 ) -> xtce_dyn_result {
     guard(|| {
-        let r = m.m.alarms(&scratch.s, |n, l| {
-            f(ctx, n.as_ptr().cast(), n.len(), level(l))
+        let r = m.m.alarms(&scratch.s, |n, ix, l| {
+            f(
+                ctx,
+                n.as_ptr().cast(),
+                n.len(),
+                ix.as_ptr(),
+                ix.len(),
+                level(l),
+            )
         });
         match r {
             Ok(()) => OK,
@@ -3832,9 +3844,10 @@ pub fn xtce_dyn_monitor_free(mon: Option<repr_c::Box<xtce_dyn_monitor>>) {
     drop(mon);
 }
 
-/// Gives the alarm level of each field of the packet last unpacked into
-/// a scratch, counting change ranges and minimum violations in a
-/// monitor.
+/// Gives the alarm level of each value with an alarm of the packet last
+/// unpacked into a scratch, as `xtce_dyn_alarms` does, counting change
+/// ranges and minimum violations in a monitor, which keeps each member's
+/// and element's own.
 ///
 /// # Arguments
 ///
@@ -3858,8 +3871,15 @@ pub fn xtce_dyn_monitor_alarms(
     ctx: *mut c_void,
 ) -> xtce_dyn_result {
     guard(|| {
-        let r = m.m.monitor_alarms(&scratch.s, &mut mon.m, t, |n, l| {
-            f(ctx, n.as_ptr().cast(), n.len(), level(l))
+        let r = m.m.monitor_alarms(&scratch.s, &mut mon.m, t, |n, ix, l| {
+            f(
+                ctx,
+                n.as_ptr().cast(),
+                n.len(),
+                ix.as_ptr(),
+                ix.len(),
+                level(l),
+            )
         });
         match r {
             Ok(()) => OK,
