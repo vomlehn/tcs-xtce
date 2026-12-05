@@ -512,6 +512,39 @@ fn array_len(e: &crate::model::ArrayEnc) -> usize {
     }
 }
 
+/// Gives the criteria among some that compare a value with a constant by
+/// `==`, as an argument assignment does.
+///
+/// # Arguments
+///
+/// * `terms` - The criteria, ANDed.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// Each one's value, the path to the scalar it compares, and the
+/// constant.
+fn constants<'r>(
+    terms: &[crate::model::Term],
+    recs: &'r crate::model::Records,
+) -> Vec<(&'r Shared<Local>, &'r [crate::model::PathStep], &'r Lit)> {
+    terms
+        .iter()
+        .filter_map(|t| match t {
+            crate::model::Term::Criterion(c) => {
+                let c = c.get(recs);
+                match (&c.value, &c.other) {
+                    (Some(v), None) if c.op == "==" => {
+                        Some((&c.local, c.path.as_slice(), v))
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 /// Gives the place, among a value's slots, of the scalar a path reaches.
 ///
 /// # Arguments
@@ -1406,6 +1439,136 @@ impl Mission {
         }
         self.whole_by_id = by_id;
         self.whole_templates = templates;
+    }
+
+    /// Finds, for each node, the value each of its slots must hold: the
+    /// constant an `==` criterion compares it with, whether an argument
+    /// assignment's or a restriction criterion's, and whether the codec
+    /// writes it or checks it. A slot a field reads takes its value
+    /// before one only a fixed value shares; the first found wins.
+    pub(crate) fn find_required(&mut self) {
+        let recs = &self.model.recs;
+        let mut out = std::collections::HashMap::new();
+        for (ni, n) in self.nodes.iter().enumerate() {
+            let nb = n.node.get(recs);
+            let mut put = |slot: usize, lit: &Lit| {
+                out.entry((ni, slot)).or_insert_with(|| {
+                    let mut v = self.slot_templates[slot].clone();
+                    interp::lit_assign(&mut v, &self.slot_types[slot], lit);
+                    v
+                });
+            };
+            // The checks on fields, such as a conditional copy's.
+            let items = crate::model::walk(&n.node.all_items(recs), true, recs);
+            for it in &items {
+                let crate::model::Item::Require(r) = it else {
+                    continue;
+                };
+                for (l, path, lit) in constants(&r.criteria, recs) {
+                    let l = l.get(recs);
+                    if self.whole_by_id.contains_key(&l.id) {
+                        continue;
+                    }
+                    let Some((first, count)) = self.slot_run(&l) else {
+                        continue;
+                    };
+                    match slot_offset(&l.vt(), path) {
+                        Some(at) if at < count => put(first + at, lit),
+                        _ => {}
+                    }
+                }
+            }
+            // The checks on each copy of a repeated container.
+            for (_, l) in &nb.fields {
+                let l = l.get(recs);
+                let vt = l.vt();
+                let Encoding::Array(e) = &vt.enc else {
+                    continue;
+                };
+                let Encoding::Aggregate(agg) = &e.elem.enc else {
+                    continue;
+                };
+                let Some((first, count)) = self.slot_run(&l) else {
+                    continue;
+                };
+                let per = slot_count(&e.elem).max(1);
+                for r in &agg.checks {
+                    for (_, path, lit) in constants(&r.criteria, recs) {
+                        let Some(at) = slot_offset(&e.elem, path) else {
+                            continue;
+                        };
+                        for i in 0..count / per {
+                            put(first + i * per + at, lit);
+                        }
+                    }
+                }
+            }
+            // The values it fixes, which no field holds.
+            for (l, lit) in &nb.fixed.0 {
+                if let Some((first, 1)) = self.slot_run(&l.get(recs)) {
+                    put(first, lit);
+                }
+            }
+        }
+        // The bytes of those too wide for 64 bits, which the C interface
+        // gives.
+        self.required_wide = out
+            .iter()
+            .filter_map(|(k, v)| {
+                let b = match to_datum(v) {
+                    Datum::Int(i) if i64::try_from(i).is_err() => {
+                        i.to_le_bytes().to_vec()
+                    }
+                    Datum::Big(w) => w.to_le_bytes().to_vec(),
+                    _ => return None,
+                };
+                Some((*k, b))
+            })
+            .collect();
+        self.required = out;
+    }
+
+    /// Gives the value a slot of a node must hold: the constant an
+    /// argument assignment or an `==` restriction criterion gives it,
+    /// whether the codec writes that value or checks it. Values are as
+    /// [`Store::get`] gives them.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The container or meta-command.
+    /// * `slot` - The slot.
+    ///
+    /// # Returns
+    ///
+    /// The value, or `None` if nothing fixes it, or the node or slot is
+    /// another mission's.
+    pub fn required(&self, node: NodeId, slot: SlotId) -> Option<Datum<'_>> {
+        if node.mission != self.id || slot.mission != self.id {
+            return None;
+        }
+        self.required.get(&(node.index, slot.index)).map(to_datum)
+    }
+
+    /// Gives the little-endian bytes of the value a slot of a node must
+    /// hold, when it is an integer too wide for 64 bits, as
+    /// [`Mission::required`] gives it: for interfaces, such as C's, that
+    /// give such integers as bytes.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The container or meta-command.
+    /// * `slot` - The slot.
+    ///
+    /// # Returns
+    ///
+    /// The bytes, or `None` if the value isn't so wide or there is none.
+    pub fn required_wide(&self, node: NodeId, slot: SlotId) -> Option<&[u8]> {
+        if node.mission != self.id || slot.mission != self.id {
+            return None;
+        }
+        self.required_wide
+            .get(&(node.index, slot.index))
+            .map(Vec::as_slice)
     }
 
     /// Gives where a field keeps its whole value, if it has no slots or

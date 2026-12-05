@@ -3174,6 +3174,66 @@ pub fn xtce_dyn_store_get_raw<'a>(
     get(m, s, h, true, out, has)
 }
 
+/// Gives the value a slot of a node must hold: the constant an argument
+/// assignment or an `==` restriction criterion gives it, whether packing
+/// writes that value or checks it.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `node` - The container or meta-command.
+/// * `h`    - The slot.
+/// * `out`  - Where the value goes; its bytes are the mission's, valid
+///            while it lives.
+/// * `has`  - Where whether something fixes the slot goes, or NULL.
+///
+/// # Returns
+///
+/// Success, or `XTCE_DYN_STATUS_ARGUMENT` for a handle that isn't the
+/// mission's.
+#[ffi_export]
+pub fn xtce_dyn_required<'a>(
+    m: &'a xtce_dyn_mission,
+    node: xtce_dyn_node,
+    h: xtce_dyn_slot,
+    out: Out<'a, xtce_dyn_datum<'a>>,
+    has: Option<&mut bool>,
+) -> xtce_dyn_result {
+    let mut found = false;
+    let r = match (self::node(&m.m, node), slot(&m.m, h)) {
+        (Some(n), Some(h)) => {
+            let wide = m.m.required_wide(n, h);
+            match (m.m.required(n, h), wide) {
+                (Some(_), Some(b)) => {
+                    out.write(xtce_dyn_datum {
+                        bytes: c_slice::Ref::from(b),
+                        ..datum(XTCE_DYN_KIND_BIG)
+                    });
+                    found = true;
+                }
+                (Some(d), None) => {
+                    // Not wide, so it needs no room of its own.
+                    let c = c_datum(d, &mut []).expect("a narrow value");
+                    out.write(c);
+                    found = true;
+                }
+                (None, _) => {
+                    out.write(datum(XTCE_DYN_KIND_INT));
+                }
+            }
+            OK
+        }
+        _ => {
+            out.write(datum(XTCE_DYN_KIND_INT));
+            FOREIGN
+        }
+    };
+    if let Some(has) = has {
+        *has = found;
+    }
+    r
+}
+
 /// Gives a C datum as a Rust value.
 ///
 /// # Arguments

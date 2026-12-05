@@ -267,6 +267,25 @@ class DynamicTest(unittest.TestCase):
                 PacketError, "^/Demo/Pairs#Pair\\[2\\].PairB has no value"):
             m.pack(node, store)
 
+    def test_slots_give_the_values_their_nodes_require(self):
+        m = self.m
+
+        def required(cmd, slot):
+            node = m.meta_command(m.top, cmd)
+            return m.required(node, m.entry(node, slot))
+
+        for i in range(2):
+            self.assertEqual(
+                required("/Demo/SetManyLimits",
+                         f"LimitsContainer[{i}].LimitKind"),
+                7)
+        self.assertIsNone(
+            required("/Demo/SetManyLimits", "LimitsContainer[0].Lo"))
+        self.assertEqual(required("/Demo/SetLimits", "LimitKind"), 7)
+        self.assertIsNone(required("/Demo/SetLimits", "Lo"))
+        self.assertEqual(required("/Demo/SetMode", "APID"), 0x12c)
+        self.assertIsNone(required("/Demo/SetMode", "Mode"))
+
     def test_a_size_set_must_agree_with_the_packet(self):
         m = self.m
         root = m.container(m.top, "/Demo/CCSDSPacket")

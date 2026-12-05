@@ -13727,6 +13727,22 @@ xtce_dyn_result xtce_dyn_store_get_raw(const xtce_dyn_mission* m,
                                        xtce_dyn_store* s, xtce_dyn_slot h,
                                        xtce_dyn_datum* out, bool* has);
 
+/** Gives the value a slot of a node must hold: the constant an argument
+ * assignment or an == restriction criterion gives it, whether packing
+ * writes that value or checks it.
+ *
+ * @param m     The mission.
+ * @param node  The container or meta-command.
+ * @param h     The slot.
+ * @param out   Where the value goes; its bytes are the mission's, valid
+ *              while it lives.
+ * @param has   Where whether something fixes the slot goes, or NULL.
+ * @return      Success, or XTCE_DYN_STATUS_ARGUMENT for a handle that
+ *              isn't the mission's. */
+xtce_dyn_result xtce_dyn_required(const xtce_dyn_mission* m,
+                                  xtce_dyn_node node, xtce_dyn_slot h,
+                                  xtce_dyn_datum* out, bool* has);
+
 /** Sets a slot's engineering value.
  *
  * @param m  The mission.
@@ -14837,6 +14853,24 @@ public:
          * @return   The bytes, or 0 if there is no bound. */
         std::size_t max_bytes(xtce_dyn_node h) const noexcept {
                 return xtce_dyn_max_bytes(get(), h);
+        }
+
+        /** Gives the value a slot of a node must hold: the constant an
+         * argument assignment or an == restriction criterion gives it.
+         *
+         * @param node  The container or meta-command.
+         * @param h     The slot.
+         * @return      The value, nothing if nothing fixes the slot, or
+         *              why it can't be given. */
+        Result<std::optional<xtce_dyn_datum>> required(xtce_dyn_node node,
+                                                       xtce_dyn_slot h) const {
+                xtce_dyn_datum d = xtce_dyn_int_datum(0);
+                bool has = false;
+                xtce_dyn_result r =
+                        xtce_dyn_required(get(), node, h, &d, &has);
+                std::optional<xtce_dyn_datum> o;
+                if (has) o = d;
+                return check(r, std::move(o));
         }
 
         /** Gives how many scalars a value of a type has.

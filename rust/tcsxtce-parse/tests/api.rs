@@ -1107,3 +1107,30 @@ fn algorithms_may_be_closures_with_state() {
     let mut out = Buffer::with_capacity(256);
     assert_eq!(m.pack(got, &store, &mut out).unwrap(), &bytes(XOR)[..]);
 }
+
+#[test]
+fn slots_give_the_values_their_nodes_require() {
+    let m = demo();
+    let required = |cmd: &str, slot: &str| {
+        let cmd = m.meta_command(m.top(), cmd).unwrap();
+        m.required(cmd, m.entry(cmd, slot).unwrap())
+    };
+    // Each copy of Limits' container inherits LimitKind = 7.
+    for i in 0..2 {
+        let slot = format!("LimitsContainer[{i}].LimitKind");
+        assert_eq!(required("/Demo/SetManyLimits", &slot), Some(Datum::Int(7)));
+    }
+    assert_eq!(
+        required("/Demo/SetManyLimits", "LimitsContainer[0].Lo"),
+        None
+    );
+    // SetLimits' conditional copy is checked, and still reported.
+    assert_eq!(
+        required("/Demo/SetLimits", "LimitKind"),
+        Some(Datum::Int(7))
+    );
+    assert_eq!(required("/Demo/SetLimits", "Lo"), None);
+    // A command's own assignments, though packing writes them.
+    assert_eq!(required("/Demo/SetMode", "APID"), Some(Datum::Int(0x12c)));
+    assert_eq!(required("/Demo/SetMode", "Mode"), None);
+}

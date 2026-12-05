@@ -927,6 +927,50 @@ static void run_copies(xtce_dyn_mission *m)
         xtce_dyn_scratch_free(scratch);
 }
 
+/** Checks the values that slots of the demo mission's commands must
+ * hold: each copy's LimitKind in SetManyLimits, SetLimits' conditional
+ * copy's, SetMode's APID, and a slot that nothing fixes.
+ *
+ * @param m  The mission. */
+static void run_required(xtce_dyn_mission *m)
+{
+        static const struct {
+                const char *cmd, *slot;
+                bool has;
+                int64_t value;
+        } want[] = {
+                {"/Demo/SetManyLimits", "LimitsContainer[0].LimitKind", true,
+                 7},
+                {"/Demo/SetManyLimits", "LimitsContainer[1].LimitKind", true,
+                 7},
+                {"/Demo/SetManyLimits", "LimitsContainer[0].Lo", false, 0},
+                {"/Demo/SetLimits", "LimitKind", true, 7},
+                {"/Demo/SetLimits", "Lo", false, 0},
+                {"/Demo/SetMode", "APID", true, 0x12c},
+        };
+        xtce_dyn_space top = xtce_dyn_top(m);
+        size_t i;
+
+        for (i = 0; i < sizeof want / sizeof want[0]; i++) {
+                xtce_dyn_node cmd;
+                xtce_dyn_slot h;
+                xtce_dyn_datum d;
+                bool has = !want[i].has;
+
+                ok(xtce_dyn_meta_command(m, top, want[i].cmd, &cmd, NULL, 0,
+                                         NULL),
+                   m, want[i].cmd);
+                ok(xtce_dyn_entry(m, cmd, want[i].slot, &h, NULL, 0, NULL),
+                   m, want[i].slot);
+                check(ok(xtce_dyn_required(m, cmd, h, &d, &has), m,
+                         "required")
+                      && has == want[i].has
+                      && (!has || (d.kind == XTCE_DYN_KIND_INT
+                                   && d.i == want[i].value)),
+                      want[i].slot);
+        }
+}
+
 /** Encodes and decodes lone values of the demo mission's parameter
  * types: two probes of a 4-bit Id and two 4-bit gains, and an
  * enumeration.
@@ -1091,6 +1135,7 @@ int main(int argc, char **argv)
         run_vectors(m, argv[1]);
         run_values(m);
         run_copies(m);
+        run_required(m);
         run_interface(m);
         if (failures != 0) {
                 fprintf(stderr, "dyn_test: %d checks failed\n", failures);

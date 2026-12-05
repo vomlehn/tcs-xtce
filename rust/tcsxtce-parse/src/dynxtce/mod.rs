@@ -607,6 +607,12 @@ pub struct Mission {
     whole_by_id: std::collections::HashMap<i64, usize>,
     /// The storage of each such whole value, as it starts.
     whole_templates: Vec<interp::Val>,
+    /// The value each slot of a node must hold, by the node's and the
+    /// slot's places, as [`Mission::required`] gives it.
+    required: std::collections::HashMap<(usize, usize), interp::Val>,
+    /// The little-endian bytes of each of those too wide for 64 bits, as
+    /// [`Mission::required_wide`] gives them.
+    required_wide: std::collections::HashMap<(usize, usize), Vec<u8>>,
 }
 
 /// Adds a SpaceSystem and those inside it to a list, each once.
@@ -1260,12 +1266,15 @@ impl Mission {
             entry_by_id,
             whole_by_id: std::collections::HashMap::new(),
             whole_templates: Vec::new(),
+            required: std::collections::HashMap::new(),
+            required_wide: std::collections::HashMap::new(),
             hooks,
             monitored,
             patterns,
             unbounded,
         };
         m.find_wholes();
+        m.find_required();
         Ok(m)
     }
 

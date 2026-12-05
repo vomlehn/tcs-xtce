@@ -1302,6 +1302,42 @@ impl Mission {
         Ok(self.m.is_abstract(self.node(node)?))
     }
 
+    /// Gives the value a slot of a node must hold: the constant an
+    /// argument assignment or an `==` restriction criterion gives it,
+    /// whether packing writes that value or checks it.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `node` - The container or meta-command.
+    /// * `slot` - The slot.
+    ///
+    /// # Returns
+    ///
+    /// The value, as `Store.get` gives it, or `None` if nothing fixes
+    /// the slot.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's node or slot; fails if Python
+    /// can't make the value.
+    fn required(
+        &self,
+        py: Python<'_>,
+        node: &Node,
+        slot: &Slot,
+    ) -> PyResult<Option<Py<PyAny>>> {
+        let (n, h) = (self.node(node)?, self.slot(slot)?);
+        match self.m.required(n, h) {
+            Some(d @ Datum::Enum(v)) => {
+                let ty = self.m.slot_type(h);
+                to_py(py, d, ty.label(v)).map(Some)
+            }
+            Some(d) => to_py(py, d, None).map(Some),
+            None => Ok(None),
+        }
+    }
+
     /// Lists what the mission's packets use that the codec doesn't run
     /// yet.
     ///
