@@ -618,6 +618,44 @@ fn patterns_using_what_is_not_supported_are_refused() {
     assert!(m.skipped[0].contains(why), "{:?}", m.skipped);
 }
 
+#[test]
+fn errors_in_alarm_criteria_fail_whatever_the_options() {
+    let context = |cmp: &str| {
+        format!(
+            r#"{RANGES}<ContextAlarmList><ContextAlarm><StaticAlarmRanges>
+            <WatchRange maxInclusive="5"/></StaticAlarmRanges>
+            <ContextMatch>{cmp}</ContextMatch>
+            </ContextAlarm></ContextAlarmList>"#
+        )
+    };
+    let condition = r#"<DefaultAlarm><AlarmConditions><WarningAlarm>
+        <Comparison parameterRef="Nope" value="1"/></WarningAlarm>
+        </AlarmConditions></DefaultAlarm>"#;
+    let cases = [
+        (
+            context(r#"<Comparison parameterRef="Nope" value="1"/>"#),
+            "Nope",
+        ),
+        (
+            context(r#"<Comparison parameterRef="B" value="high"/>"#),
+            "'high'",
+        ),
+        (condition.to_string(), "Nope"),
+    ];
+    for (alarm, why) in cases {
+        assert_invalid(&alarm_mission(&alarm, "A B"), why);
+    }
+}
+
+#[test]
+fn errors_in_validity_conditions_fail_whatever_the_options() {
+    let text = validity_mission("A B").replace(
+        r#"<Comparison parameterRef="B" value="1"/>"#,
+        r#"<Comparison parameterRef="Nope" value="1"/>"#,
+    );
+    assert_invalid(&text, "Nope");
+}
+
 /// What says an alarm context of A reads B, which isn't in the packet.
 const OUTSIDE: &str = "alarm of A: context 1: criterion on /Sat/B, \
                        which is not decoded before it";

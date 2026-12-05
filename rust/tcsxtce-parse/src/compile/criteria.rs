@@ -15,7 +15,8 @@ use crate::dump::Shared;
 use crate::model::Records;
 use crate::model::{
     ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom, Encoding,
-    Index, Input, Key, Lit, Local, Num, PathStep, Result, Step, Term, VType,
+    Error, Index, Input, Key, Lit, Local, Num, PathStep, Result, Step, Term,
+    VType,
 };
 use crate::pyfmt::repr;
 
@@ -148,6 +149,14 @@ fn input_xref(ch: &InputRef<'_>) -> Option<XRef> {
     }
 }
 
+/// How the message of an error ends when a value isn't decoded before
+/// what reads it.
+const NOT_DECODED: &str = ", which is not decoded before it";
+
+/// How the message of an error ends when a value the packet computes is
+/// read where it can't be.
+const COMPUTED: &str = ", which the packet computes";
+
 /// Refuses criteria or an input on a value not decoded before them.
 ///
 /// # Arguments
@@ -159,9 +168,43 @@ fn input_xref(ch: &InputRef<'_>) -> Option<XRef> {
 ///
 /// The error, always.
 fn not_decoded<T>(where_: &str, pkey: &str) -> Result<T> {
-    unsupported(format!(
-        "{where_}: criterion on {pkey}, which is not decoded before it"
-    ))
+    unsupported(format!("{where_}: criterion on {pkey}{NOT_DECODED}"))
+}
+
+/// Refuses criteria or an input on a value the packet computes, which
+/// they can't read.
+///
+/// # Arguments
+///
+/// * `where_` - What they are in, for the message.
+/// * `what`   - What reads it, such as `criteria on X`.
+///
+/// # Returns
+///
+/// The error, always.
+pub fn computed<T>(where_: &str, what: &str) -> Result<T> {
+    unsupported(format!("{where_}: {what}{COMPUTED}"))
+}
+
+/// Tells whether an error says only that what was compiled reads a value
+/// the packet doesn't hold or computes: valid XTCE that tcs-xtce can't
+/// evaluate there, rather than an error in the documents. The two
+/// functions above make every such error.
+///
+/// # Arguments
+///
+/// * `e` - The error.
+///
+/// # Returns
+///
+/// Whether it says so.
+pub fn unevaluable(e: &Error) -> bool {
+    match e {
+        Error::Unsupported(m) => {
+            m.ends_with(NOT_DECODED) || m.ends_with(COMPUTED)
+        }
+        Error::Cycle(_) => false,
+    }
 }
 
 /// Lists the inputs of a custom algorithm of telemetry.

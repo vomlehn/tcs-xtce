@@ -961,8 +961,9 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        documents is never left out: a type, container or meta-command
        that inherits from or includes itself, an aggregate that contains
        itself, or streams that feed one another always fail the run,
-       naming what is in the loop. Nor are errors in an alarm's
-       definition (see Alarms).
+       naming what is in the loop. Nor are mistakes in an alarm or a
+       validity condition, or a range with two minimums or two maximums,
+       which always fail the run (see Alarms and Validity conditions).
    * - ``--dialect yamcs``
      - Read the documents as the ground system named does where XTCE
        leaves a meaning open, unless they say otherwise (see Dialects)
@@ -2911,10 +2912,17 @@ Alarms
      backreference, look-around or flags other than a leading ``(?i)``)
      or is too large: only that field's alarm is dropped.
 
-   Errors in an alarm's definition always fail the run, even with
-   ``--skip-unsupported``, as a loop does: an ``enumerationLabel`` that is
-   none of the type's labels, ranges or ``ChangeAlarmRanges`` on a value
-   that isn't a number, and a ``matchPattern`` whose syntax is wrong.
+   ``--skip-unsupported`` skips only what tcs-xtce can't do, never a
+   mistake in the documents. Mistakes in an alarm always fail the run,
+   with or without it, as a loop does:
+
+   * an ``enumerationLabel`` that is none of the type's labels;
+   * ranges or ``ChangeAlarmRanges`` on a value that isn't a number;
+   * a range with two minimums or two maximums;
+   * a ``matchPattern`` whose syntax is wrong;
+   * a ``ContextMatch``, ``AlarmConditions`` or ``CustomAlarm`` input
+     that names a parameter that doesn't exist, or compares a value with
+     what it can't be (such as an integer with ``high``).
 
    A packet leaves out alarms inside aggregates and arrays of arrays; and a
    ``CustomAlarm`` with an input it can't take (one that may be absent,
@@ -2961,7 +2969,9 @@ Validity conditions
 
    With ``--skip-unsupported`` the condition alone is dropped, with a
    warning, and the value has no validity; the packet keeps the rest,
-   and its generated documentation says why.
+   and its generated documentation says why. A mistake in a condition,
+   one that names a parameter that doesn't exist or compares a value
+   with what it can't be, always fails the run, as it does in an alarm.
 
 Algorithms
    An ``AlgorithmSet``'s ``MathAlgorithm``, a postfix expression like a

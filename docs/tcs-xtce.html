@@ -1408,8 +1408,9 @@ conditions), with a warning, instead of failing. A loop in the
 documents is never left out: a type, container or meta-command
 that inherits from or includes itself, an aggregate that contains
 itself, or streams that feed one another always fail the run,
-naming what is in the loop. Nor are errors in an alarm's
-definition (see Alarms).</td>
+naming what is in the loop. Nor are mistakes in an alarm or a
+validity condition, or a range with two minimums or two maximums,
+which always fail the run (see Alarms and Validity conditions).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--dialect</span> yamcs</tt></td>
 <td>Read the documents as the ground system named does where XTCE
@@ -3323,10 +3324,18 @@ dropped, its <tt class="docutils literal">DefaultAlarm</tt> and contexts alike.<
 backreference, look-around or flags other than a leading <tt class="docutils literal"><span class="pre">(?i)</span></tt>)
 or is too large: only that field's alarm is dropped.</li>
 </ul>
-<p>Errors in an alarm's definition always fail the run, even with
-<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, as a loop does: an <tt class="docutils literal">enumerationLabel</tt> that is
-none of the type's labels, ranges or <tt class="docutils literal">ChangeAlarmRanges</tt> on a value
-that isn't a number, and a <tt class="docutils literal">matchPattern</tt> whose syntax is wrong.</p>
+<p><tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips only what tcs-xtce can't do, never a
+mistake in the documents. Mistakes in an alarm always fail the run,
+with or without it, as a loop does:</p>
+<ul class="simple">
+<li>an <tt class="docutils literal">enumerationLabel</tt> that is none of the type's labels;</li>
+<li>ranges or <tt class="docutils literal">ChangeAlarmRanges</tt> on a value that isn't a number;</li>
+<li>a range with two minimums or two maximums;</li>
+<li>a <tt class="docutils literal">matchPattern</tt> whose syntax is wrong;</li>
+<li>a <tt class="docutils literal">ContextMatch</tt>, <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">CustomAlarm</tt> input
+that names a parameter that doesn't exist, or compares a value with
+what it can't be (such as an integer with <tt class="docutils literal">high</tt>).</li>
+</ul>
 <p class="last">A packet leaves out alarms inside aggregates and arrays of arrays; and a
 <tt class="docutils literal">CustomAlarm</tt> with an input it can't take (one that may be absent,
 one that isn't a number, a constant that isn't a number, or too many
@@ -3369,7 +3378,9 @@ list.</li>
 </ul>
 <p class="last">With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the condition alone is dropped, with a
 warning, and the value has no validity; the packet keeps the rest,
-and its generated documentation says why.</p>
+and its generated documentation says why. A mistake in a condition,
+one that names a parameter that doesn't exist or compares a value
+with what it can't be, always fails the run, as it does in an alarm.</p>
 </dd>
 <dt>Algorithms</dt>
 <dd><p class="first">An <tt class="docutils literal">AlgorithmSet</tt>'s <tt class="docutils literal">MathAlgorithm</tt>, a postfix expression like a
