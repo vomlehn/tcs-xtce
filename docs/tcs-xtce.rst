@@ -955,12 +955,13 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        in snake_case followed by ``_``, such as ``demo_``)
    * - ``--skip-unsupported``
      - Leave out containers and meta-commands that use unsupported XTCE
-       features, and validity conditions a packet can't evaluate (see
-       Validity conditions), with a warning, instead of failing. A loop
-       in the documents is never left out: a type, container or
-       meta-command that inherits from or includes itself, an aggregate
-       that contains itself, or streams that feed one another always fail
-       the run, naming what is in the loop.
+       features, and the alarm contexts and validity conditions a packet
+       can't evaluate (see Alarms and Validity conditions), with a
+       warning, instead of failing. A loop in the documents is never left
+       out: a type, container or meta-command that inherits from or
+       includes itself, an aggregate that contains itself, or streams
+       that feed one another always fail the run, naming what is in the
+       loop.
    * - ``--dialect yamcs``
      - Read the documents as the ground system named does where XTCE
        leaves a meaning open, unless they say otherwise (see Dialects)
@@ -2881,12 +2882,18 @@ Alarms
    levels after the packet (and the monitor's, when they differ):
    ``... | alarms: al_mode=normal, al_temp=warning, ...``.
 
-   A packet leaves out an alarm that it can't evaluate, and its generated
-   documentation says why: one whose criteria use a value the packet
-   doesn't hold, or one the packet computes (a size or length field); a
-   change range with a ``spanOfInterestInSeconds`` or on an array; and
-   alarms inside aggregates and arrays of arrays. A ``CustomAlarm`` is
-   its hook's (see Custom algorithms).
+   A ``ContextMatch`` that reads a value the packet doesn't hold, or one
+   the packet computes (a size or length field), can't be evaluated, and
+   is unsupported. With ``--skip-unsupported`` that context alone is
+   dropped, with a warning: the alarm keeps its other contexts and its
+   ``DefaultAlarm``, and the generated documentation says why.
+
+   A packet leaves out other alarms that it can't evaluate, and its
+   generated documentation says why: one whose alarm conditions or
+   ``CustomAlarm`` inputs use a value the packet doesn't hold or
+   computes; a change range with a ``spanOfInterestInSeconds`` or on an
+   array; and alarms inside aggregates and arrays of arrays. A
+   ``CustomAlarm`` is its hook's (see Custom algorithms).
 
 Validity conditions
    A parameter's ``ParameterProperties/ValidityCondition``, the same
@@ -2912,10 +2919,10 @@ Validity conditions
    test tools print ``... | validity: al_temp=invalid`` after the alarms.
 
    A condition that reads a value the packet doesn't hold or computes
-   can't be evaluated, and is unsupported: unlike an alarm's, it isn't
-   left out quietly. With ``--skip-unsupported`` the condition alone is
-   dropped, with a warning, and the field has no validity; the packet
-   keeps the rest, and its generated documentation says why.
+   can't be evaluated, and is unsupported, as such an alarm context is.
+   With ``--skip-unsupported`` the condition alone is dropped, with a
+   warning, and the field has no validity; the packet keeps the rest,
+   and its generated documentation says why.
 
 Algorithms
    An ``AlgorithmSet``'s ``MathAlgorithm``, a postfix expression like a

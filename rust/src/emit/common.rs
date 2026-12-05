@@ -838,16 +838,16 @@ pub fn written(n: &Node, lc: &Shared<Local>, recs: &Records) -> Arc<VType> {
 ///
 /// # Returns
 ///
-/// A sentence for each alarm, ValidityCondition and MathAlgorithm left
-/// out.
+/// A sentence for each alarm, alarm context, ValidityCondition and
+/// MathAlgorithm left out.
 pub fn notes(n: &Node) -> Vec<String> {
     n.alarm_notes
         .iter()
         .map(|x| format!("Alarm left out: {x}."))
         .chain(
-            n.validity_notes
+            n.dropped
                 .iter()
-                .map(|x| format!("ValidityCondition left out: {x}.")),
+                .map(|x| format!("Skipped as unsupported: {x}.")),
         )
         .chain(
             n.algorithm_notes

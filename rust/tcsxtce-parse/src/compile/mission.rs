@@ -682,19 +682,19 @@ impl Compiler<'_> {
                 }
             }
         }
-        // A validity condition the packet can't evaluate is refused, or
-        // under skip_unsupported dropped and listed with what was skipped.
-        let invalid: Vec<String> = concrete
+        // Criteria a packet can't evaluate are refused, or under
+        // skip_unsupported dropped and listed with what was skipped.
+        let dropped: Vec<String> = concrete
             .iter()
-            .flat_map(|n| n.get(&self.recs).validity_notes.clone())
+            .flat_map(|n| n.get(&self.recs).dropped.clone())
             .collect();
-        if !invalid.is_empty() && !self.skip_unsupported {
+        if !dropped.is_empty() && !self.skip_unsupported {
             return unsupported(format!(
                 "unsupported XTCE constructs:\n  {}",
-                invalid.join("\n  ")
+                dropped.join("\n  ")
             ));
         }
-        msgs.extend(invalid);
+        msgs.extend(dropped);
         for vt in &used {
             let id = names.take(&[&camel(&vt.name), &camel(&vt.key)]);
             vt.ident.set(id).expect("a type is named once");
@@ -897,8 +897,9 @@ impl Compiler<'_> {
 
     /// Adds the alarms of a packet's fields to its `alarms`, their
     /// criteria bound to its values. An array's alarm is its elements'.
-    /// Alarms that can't be evaluated are left out, and `alarm_notes`
-    /// says why.
+    /// A context that can't be evaluated is dropped (see
+    /// `terms_or_drop`); other alarms that can't be are left out, and
+    /// `alarm_notes` says why.
     ///
     /// # Arguments
     ///
@@ -970,15 +971,22 @@ impl Compiler<'_> {
                     None => None,
                 };
                 let mut contexts = Vec::new();
-                for (mc, d) in &a.contexts {
+                for (i, (mc, d)) in a.contexts.iter().enumerate() {
                     let terms = match mc {
-                        AlarmContext::Unbound(e) => self.alarm_terms(
-                            CritRef::context(&e.value),
-                            &a.path,
-                            &scope,
-                            &known,
-                            &where_,
-                        )?,
+                        AlarmContext::Unbound(e) => {
+                            let w = format!("{where_}: context {}", i + 1);
+                            match self.terms_or_drop(
+                                n,
+                                CritRef::context(&e.value),
+                                &a.path,
+                                &scope,
+                                &known,
+                                &w,
+                            )? {
+                                Some(t) => t,
+                                None => continue,
+                            }
+                        }
                         AlarmContext::Bound(t) => t.clone(),
                     };
                     let d = self.bound_def(d, &a, &scope, &known, &where_)?;
@@ -1026,8 +1034,7 @@ impl Compiler<'_> {
 
     /// Adds the ValidityCondition of each field's parameter to a packet's
     /// `validity`, its criteria bound to the packet's values. One that
-    /// can't be evaluated is left out, and `validity_notes` says why;
-    /// `compile` refuses it unless `skip_unsupported` is set.
+    /// can't be evaluated is dropped (see `terms_or_drop`).
     ///
     /// # Arguments
     ///
@@ -1064,25 +1071,62 @@ impl Compiler<'_> {
                 continue;
             };
             let where_ = format!("{nkey}: validity condition of {lname}");
-            match self.alarm_terms(
+            if let Some(terms) = self.terms_or_drop(
+                n,
                 CritRef::match_criteria(mc),
                 &ppath,
                 &scope,
                 &known,
                 &where_,
-            ) {
-                Ok(terms) => n.get_mut(&mut self.recs).validity.push((
+            )? {
+                n.get_mut(&mut self.recs).validity.push((
                     name,
                     lc.clone(),
                     terms,
-                )),
-                Err(Error::Unsupported(m)) => {
-                    n.get_mut(&mut self.recs).validity_notes.push(m)
-                }
-                Err(e) => return Err(e),
+                ));
             }
         }
         Ok(())
+    }
+
+    /// Compiles criteria that a packet must be able to evaluate, an alarm
+    /// context or a ValidityCondition. If it can't, they are dropped and
+    /// the packet's `dropped` says why, for `compile` to refuse them
+    /// unless `skip_unsupported` is set.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`      - The packet.
+    /// * `mc`     - The XTCE match criteria.
+    /// * `path`   - The key of the SpaceSystem they are written in.
+    /// * `scope`  - The packet's values.
+    /// * `known`  - The packet's fields and the values it fixes.
+    /// * `where_` - What the criteria are of, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Their terms, or None if they were dropped.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, if compiling a criterion finds a loop.
+    fn terms_or_drop(
+        &mut self,
+        n: &Shared<Node>,
+        mc: CritRef<'_>,
+        path: &Key,
+        scope: &[Shared<Local>],
+        known: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<Option<Vec<Term>>> {
+        match self.alarm_terms(mc, path, scope, known, where_) {
+            Ok(terms) => Ok(Some(terms)),
+            Err(Error::Unsupported(m)) => {
+                n.get_mut(&mut self.recs).dropped.push(m);
+                Ok(None)
+            }
+            Err(e) => Err(e),
+        }
     }
 
     /// Compiles an alarm's context or condition on a packet.

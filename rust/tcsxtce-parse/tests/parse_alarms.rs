@@ -444,30 +444,44 @@ fn change_alarms_are_monitored() {
 
 #[test]
 fn alarms_that_cannot_be_evaluated_are_noted() {
-    // The context's B isn't in the packet; a span in seconds needs times
-    // the packets don't give.
+    // A span in seconds needs times the packets don't give.
     let change = r#"<DefaultAlarm><ChangeAlarmRanges
         spanOfInterestInSeconds="10"><WarningRange maxInclusive="3"/>
         </ChangeAlarmRanges></DefaultAlarm>"#;
-    let context = format!("{RANGES}{CONTEXT}");
-    let cases = [
-        (
-            context.as_str(),
-            "criterion on /Sat/B, which is not decoded before it",
-        ),
-        (change, "ChangeAlarmRanges"),
-    ];
-    for (alarm, why) in cases {
-        let m = compile(&alarm_mission(alarm, "A"));
-        let n = m.nodes[0].get(&m.recs);
-        assert!(n.alarms.is_empty(), "{why}: {:?}", n.alarms);
-        assert_eq!(n.alarm_notes.len(), 1, "{why}");
-        assert!(
-            n.alarm_notes[0].contains(why),
-            "{:?} does not say {why:?}",
-            n.alarm_notes[0]
-        );
-    }
+    let m = compile(&alarm_mission(change, "A"));
+    let n = m.nodes[0].get(&m.recs);
+    assert!(n.alarms.is_empty(), "{:?}", n.alarms);
+    assert_eq!(n.alarm_notes.len(), 1);
+    assert!(
+        n.alarm_notes[0].contains("ChangeAlarmRanges"),
+        "{:?}",
+        n.alarm_notes[0]
+    );
+}
+
+/// What says an alarm context of A reads B, which isn't in the packet.
+const OUTSIDE: &str = "alarm of A: context 1: criterion on /Sat/B, \
+                       which is not decoded before it";
+
+#[test]
+fn alarm_contexts_that_cannot_be_evaluated_are_refused() {
+    let e = unsupported(&alarm_mission(&format!("{RANGES}{CONTEXT}"), "A"));
+    assert!(e.contains(OUTSIDE), "{e}");
+}
+
+#[test]
+fn skipping_drops_alarm_contexts_that_cannot_be_evaluated() {
+    let text = alarm_mission(&format!("{RANGES}{CONTEXT}"), "A");
+    let m = compile_skipping(&text);
+    let n = m.nodes[0].get(&m.recs);
+    // The alarm keeps its default; only the context is dropped.
+    assert_eq!(n.alarms.len(), 1);
+    let a = &n.alarms[0].2;
+    assert!(a.default.is_some() && a.contexts.is_empty());
+    assert!(n.alarm_notes.is_empty(), "{:?}", n.alarm_notes);
+    assert_eq!(n.dropped.len(), 1);
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
+    assert!(m.skipped[0].contains(OUTSIDE), "{:?}", m.skipped);
 }
 
 /// Builds a mission whose parameter A is valid only when B is 1, and a
@@ -519,7 +533,7 @@ fn validity_conditions_are_bound() {
         panic!("a comparison: {:?}", terms[0])
     };
     assert_eq!(c.get(&m.recs).local.get(&m.recs).key, "/Sat/B");
-    assert!(n.validity_notes.is_empty(), "{:?}", n.validity_notes);
+    assert!(n.dropped.is_empty(), "{:?}", n.dropped);
 }
 
 #[test]
@@ -537,7 +551,7 @@ fn skipping_drops_validity_conditions_that_cannot_be_evaluated() {
     let m = compile_skipping(&validity_mission("A"));
     let n = m.nodes[0].get(&m.recs);
     assert!(n.validity.is_empty(), "{:?}", n.validity);
-    assert_eq!(n.validity_notes.len(), 1);
+    assert_eq!(n.dropped.len(), 1);
     assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
     assert!(
         m.skipped[0].contains("validity condition of A")
