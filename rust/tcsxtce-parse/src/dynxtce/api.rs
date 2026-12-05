@@ -84,6 +84,24 @@ pub enum RunError {
         /// The slot it is about it with: see [`CopyFault`].
         other: SlotId,
     },
+    /// The program set a value the packet works out from another's size
+    /// or count, such as a string's size field, to something else.
+    Computed {
+        /// The value's slot.
+        slot: SlotId,
+    },
+    /// A copy of a repeated container doesn't meet the container's own
+    /// criteria, such as an argument assignment it inherits.
+    Requires {
+        /// The slot of the member the criterion reads.
+        slot: SlotId,
+        /// The member's value, if it is an integer, enumeration or
+        /// boolean, as an integer.
+        got: Option<i128>,
+        /// The number of the criterion's name, `container: criterion`,
+        /// as [`Mission::field_name`] numbers names.
+        criterion: u32,
+    },
 }
 
 /// What is wrong with the copies or elements of an entry that has slots
@@ -133,6 +151,18 @@ impl fmt::Display for RunError {
                     ),
                 }
             }
+            RunError::Computed { slot } => write!(
+                f,
+                "slot #{} is set, but not to what the packet works out",
+                slot.index
+            ),
+            RunError::Requires {
+                slot, criterion, ..
+            } => write!(
+                f,
+                "slot #{} doesn't meet criterion #{criterion}",
+                slot.index
+            ),
         }
     }
 }
@@ -194,7 +224,29 @@ impl Mission {
     ) -> fmt::Result {
         match e {
             RunError::Packet(c) => {
-                write!(f, "{}: {}", self.field_name(c), c.error)
+                let name = self.field_name(c);
+                // A criterion's name is `container: criterion`.
+                match (&c.error, name.split_once(": ")) {
+                    (PacketError::Mismatch { .. }, Some((n, t))) => {
+                        write!(f, "{n} requires {t}")
+                    }
+                    _ => write!(f, "{name}: {}", c.error),
+                }
+            }
+            RunError::Requires {
+                slot,
+                got,
+                criterion,
+            } if slot.mission == self.id => {
+                let s = self.path_of_slot(*slot);
+                let name = self.plan.name(*criterion);
+                let (n, t) = name.split_once(": ").unwrap_or((name, "?"));
+                match got {
+                    Some(g) => write!(f, "{s} is {g}, but {n} requires {t}"),
+                    None => {
+                        write!(f, "{s} doesn't meet {t}, which {n} requires")
+                    }
+                }
             }
             RunError::Copies { fault, slot, other }
                 if slot.mission == self.id && other.mission == self.id =>
@@ -219,6 +271,12 @@ impl Mission {
                     ),
                 }
             }
+            RunError::Computed { slot } if slot.mission == self.id => write!(
+                f,
+                "{} is set, but not to what the packet works out from the \
+                 size or count it gives",
+                self.path_of_slot(*slot)
+            ),
             e => write!(f, "{e}"),
         }
     }
@@ -373,6 +431,11 @@ pub struct Store {
     /// Whether each slot's raw value is to be packed as it is, because
     /// `set_raw` gave it.
     raw_set: Vec<bool>,
+    /// Whether the program gave each slot its value, through `set` or
+    /// `set_raw`, rather than unpacking or an initialValue: a value the
+    /// packet works out, such as a count, is checked against what it
+    /// works out only then.
+    program_set: Vec<bool>,
     /// The storage packing reuses, locked for the length of one packing so
     /// that a store shared between threads packs from one at a time.
     work: Mutex<Workspace>,
@@ -447,6 +510,42 @@ fn array_len(e: &crate::model::ArrayEnc) -> usize {
             Count::Int(n) => *n as usize,
         }
     }
+}
+
+/// Gives the place, among a value's slots, of the scalar a path reaches.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `path` - The member and index steps to the scalar.
+///
+/// # Returns
+///
+/// The place, or `None` for a step into an array whose count varies in
+/// another dimension.
+fn slot_offset(vt: &VType, path: &[crate::model::PathStep]) -> Option<usize> {
+    let mut at = 0;
+    let mut vt = vt;
+    for s in path {
+        match (s, &vt.enc) {
+            (crate::model::PathStep::Field(ident), Encoding::Aggregate(e)) => {
+                let i = e.members.iter().position(|m| &m.ident == ident)?;
+                at += e.members[..i]
+                    .iter()
+                    .map(|m| slot_count(&m.vtype))
+                    .sum::<usize>();
+                vt = &e.members[i].vtype;
+            }
+            (crate::model::PathStep::Index(ix), Encoding::Array(e))
+                if ix.stride == 0 =>
+            {
+                at += ix.i as usize * slot_count(&e.elem);
+                vt = &e.elem;
+            }
+            _ => return None,
+        }
+    }
+    Some(at)
 }
 
 /// Describes the shape of a value's storage: its kinds, members,
@@ -581,10 +680,11 @@ fn gather(vt: &VType, dst: &mut Val, store: &Store, at: &mut usize) -> bool {
             };
             let n = slot_count(&e.elem);
             let fixed = matches!(e.count, Count::Int(_));
+            // The storage, made with the store, has room for every element
+            // the array's count allows (see interp::template), so nothing
+            // is made here.
             let most = array_len(e);
-            while es.len() < most {
-                es.push(interp::template(&e.elem));
-            }
+            debug_assert!(es.len() >= most, "storage made too small");
             let mut got = 0;
             let mut ended = false;
             for x in es.iter_mut().take(most) {
@@ -859,6 +959,7 @@ impl Store {
                 self.values.put(i as i64, x);
                 self.raws.absent(i as i64);
                 self.raw_set[i] = false;
+                self.program_set[i] = true;
                 Ok(())
             }
             Err(e) => {
@@ -928,6 +1029,7 @@ impl Store {
         self.raws.put(i as i64, x);
         self.values.absent(i as i64);
         self.raw_set[i] = true;
+        self.program_set[i] = true;
         Ok(())
     }
 
@@ -941,6 +1043,7 @@ impl Store {
             self.values.absent(slot.index as i64);
             self.raws.absent(slot.index as i64);
             self.raw_set[slot.index] = false;
+            self.program_set[slot.index] = false;
         }
     }
 
@@ -973,6 +1076,7 @@ impl Store {
                 }
             }
             self.raw_set[i] = false;
+            self.program_set[i] = false;
         }
         for &w in &scratch.touched_wholes {
             let id = w as i64;
@@ -1005,6 +1109,7 @@ impl Mission {
             values: Values::like(&self.slot_templates),
             raws: Values::like(&self.slot_raw_templates),
             raw_set: vec![false; self.slots.len()],
+            program_set: vec![false; self.slots.len()],
             work: Mutex::new(Workspace::new(&self.plan)),
             wholes: Values::like(&self.whole_templates),
             rules: self.plan.rules,
@@ -1552,10 +1657,154 @@ impl Mission {
                 ws.vals.restore(l.id, x);
             }
         }
+        self.check_requires(n, &ws)?;
+        self.check_counted(n, &ws)?;
         let bytes = interp::encode(n, &self.plan, &mut ws, out)
             .map_err(RunError::Packet)?;
-        self.check_counts(n, values, &ws)?;
+        self.check_worked_out(n, values, &ws)?;
         Ok(bytes)
+    }
+
+    /// Checks, before packing, that each copy of a repeated container
+    /// that has slots meets the container's own criteria, such as an
+    /// argument assignment it inherits, so that the error names the
+    /// member, what it needs and what it is.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`  - The node packed.
+    /// * `ws` - The workspace, holding the node's fields.
+    ///
+    /// # Errors
+    ///
+    /// Requires, for a copy that doesn't meet a criterion.
+    fn check_requires(
+        &self,
+        n: &Shared<Node>,
+        ws: &Workspace,
+    ) -> Result<(), RunError> {
+        let recs = self.plan.recs();
+        for (_, l) in &n.get(recs).fields {
+            let l = l.get(recs);
+            if !self.entry_by_id.contains_key(&l.id) {
+                continue;
+            }
+            let vt = l.vt();
+            let Encoding::Array(e) = &vt.enc else {
+                continue;
+            };
+            let Encoding::Aggregate(agg) = &e.elem.enc else {
+                continue;
+            };
+            let (Some(Val::Arr(es, used)), Some((first, _))) =
+                (ws.vals.val(l.id), self.slot_run(&l))
+            else {
+                continue;
+            };
+            let per = slot_count(&e.elem);
+            for (i, copy) in es.iter().take(*used).enumerate() {
+                let Some((r, t)) = interp::copy_failing(agg, copy, &ws.vals)
+                else {
+                    continue;
+                };
+                let crate::model::Term::Criterion(cr) = t else {
+                    continue;
+                };
+                let path = &cr.get(recs).path;
+                let Some(at) = slot_offset(&e.elem, path) else {
+                    continue;
+                };
+                let got = match interp::reach_value(copy, &e.elem, path) {
+                    Some(Val::Int(x)) => Some(*x),
+                    Some(Val::Enum(x)) => Some(i128::from(*x)),
+                    Some(Val::Bool(b)) => Some(i128::from(*b)),
+                    _ => None,
+                };
+                return Err(RunError::Requires {
+                    slot: SlotId {
+                        mission: self.id,
+                        index: first + i * per + at,
+                    },
+                    got,
+                    criterion: self.plan.mismatch_id(&r.container, &r.text),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks, before packing, that each entry with slots of its own
+    /// whose count is a value of the packet the program sets, such as
+    /// Plan's Leg.Count, has as many copies set as that value gives.
+    /// Counts the packet works out are checked after it is packed.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`  - The node packed.
+    /// * `ws` - The workspace, holding the node's fields.
+    ///
+    /// # Errors
+    ///
+    /// Copies, with Count, naming the count's slot and the entry's first,
+    /// for a count the copies set don't give.
+    fn check_counted(
+        &self,
+        n: &Shared<Node>,
+        ws: &Workspace,
+    ) -> Result<(), RunError> {
+        let nb = n.get(self.plan.recs());
+        for (_, l) in &nb.fields {
+            let l = l.get(self.plan.recs());
+            if !self.entry_by_id.contains_key(&l.id) {
+                continue;
+            }
+            let vt = l.vt();
+            let Encoding::Array(e) = &vt.enc else {
+                continue;
+            };
+            let Count::Dyn(d) = &e.count else {
+                continue;
+            };
+            let (Some(c), Some(Val::Arr(_, used)), Some((first, _))) =
+                (&d.local, ws.vals.val(l.id), self.slot_run(&l))
+            else {
+                continue;
+            };
+            let c = c.get(self.plan.recs());
+            // A count the packet works out, and one in a lookup or of a
+            // member of the same copy, isn't one the program sets here.
+            if d.lookup.is_some()
+                || d.member.is_some()
+                || nb
+                    .derived
+                    .0
+                    .iter()
+                    .any(|x| x.0.get(self.plan.recs()).id == c.id)
+            {
+                continue;
+            }
+            let Some(want) = interp::outer_count(&e.count, &ws.vals) else {
+                continue;
+            };
+            if want == *used {
+                continue;
+            }
+            let owner = self.params.iter().chain(self.args.iter());
+            let slot = owner
+                .filter(|o| o.key == c.key)
+                .find_map(|o| self.slot(o, &d.members, "entry", "").ok());
+            if let Some(slot) = slot {
+                return Err(RunError::Copies {
+                    fault: CopyFault::Count,
+                    slot,
+                    other: SlotId {
+                        mission: self.id,
+                        index: first,
+                    },
+                });
+            }
+        }
+        Ok(())
     }
 
     /// Checks the copies or elements of an entry with slots of its own
@@ -1611,9 +1860,10 @@ impl Mission {
         Ok(())
     }
 
-    /// Checks, after packing, that each count or ending index a node
-    /// works out from the copies of an entry with slots of its own
-    /// agrees with the value the store holds for it, if it holds one.
+    /// Checks, after packing, that each value the node works out from
+    /// another's size or count -- a count or ending index of an entry's
+    /// copies, a string's or array's size field -- agrees with the value
+    /// the program set for it, if it set one.
     ///
     /// # Arguments
     ///
@@ -1623,50 +1873,55 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Copies, with Count, for a count the store holds that the copies
-    /// don't give.
-    fn check_counts(
+    /// Copies, with Count, for a count of an entry with slots of its own
+    /// that the copies set don't give; Computed, for any other value the
+    /// program set that the node works out otherwise.
+    fn check_worked_out(
         &self,
         n: &Shared<Node>,
         store: &Store,
         ws: &Workspace,
     ) -> Result<(), RunError> {
+        let slot_id = |index| SlotId {
+            mission: self.id,
+            index,
+        };
         for (l, (c, _)) in &n.get(self.plan.recs()).derived.0 {
-            let c = c.get(self.plan.recs());
-            if !self.entry_by_id.contains_key(&c.id) {
-                continue;
-            }
-            let (Some((slot, 1)), Some((first, _))) =
-                (self.slot_run(&l.get(self.plan.recs())), self.slot_run(&c))
-            else {
+            let (l, c) = (l.get(self.plan.recs()), c.get(self.plan.recs()));
+            let Some((slot, 1)) = self.slot_run(&l) else {
                 continue;
             };
+            // A value unpacking kept, or none, is worked out again.
+            if !store.program_set[slot] {
+                continue;
+            }
             let held = if store.raw_set[slot] {
                 store.raws.val(slot as i64)
             } else {
                 store.values.val(slot as i64)
             };
-            let Some(held) = held else {
-                continue;
-            };
-            let worked = ws.vals.val(l.get(self.plan.recs()).id);
-            let agree = match (held, worked) {
-                (Val::Int(a), Some(Val::Int(b))) => a == b,
+            let agree = match (held, ws.vals.val(l.id)) {
+                (Some(Val::Int(a)), Some(Val::Int(b))) => a == b,
                 _ => false,
             };
-            if !agree {
-                return Err(RunError::Copies {
-                    fault: CopyFault::Count,
-                    slot: SlotId {
-                        mission: self.id,
-                        index: slot,
-                    },
-                    other: SlotId {
-                        mission: self.id,
-                        index: first,
-                    },
-                });
+            if agree {
+                continue;
             }
+            let copies = self
+                .entry_by_id
+                .contains_key(&c.id)
+                .then(|| self.slot_run(&c))
+                .flatten();
+            return Err(match copies {
+                Some((first, _)) => RunError::Copies {
+                    fault: CopyFault::Count,
+                    slot: slot_id(slot),
+                    other: slot_id(first),
+                },
+                None => RunError::Computed {
+                    slot: slot_id(slot),
+                },
+            });
         }
         Ok(())
     }

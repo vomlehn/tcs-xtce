@@ -271,6 +271,22 @@ class DynamicTest(unittest.TestCase):
                 PacketError, "^/Demo/Pairs#Pair\\[2\\].PairB has no value"):
             m.pack(node, store)
 
+    def test_a_size_set_must_agree_with_the_packet(self):
+        m = self.m
+        root = m.container(m.top, "/Demo/CCSDSPacket")
+        samples = bytes.fromhex(
+            "08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a")
+        scratch, store = m.scratch(), m.store()
+        node = m.unpack(root, samples, scratch)
+        store.commit(scratch)
+        size = m.entry(node, "PayloadSize")
+        store.set(size, store.get(size) + 1)
+        with self.assertRaisesRegex(PacketError,
+                                    "^/Demo/PayloadSize is set, but not"):
+            m.pack(node, store)
+        store.clear(size)
+        self.assertEqual(m.pack(node, store), samples)
+
     def test_lone_values_encode_and_decode(self):
         m = self.m
         probes = m.parameter_type(m.top, "/Demo/ProbesType")

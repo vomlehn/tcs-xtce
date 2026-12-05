@@ -72,22 +72,39 @@ these differences:
   apart from them. A value that only gives another's size or count, as
   an ending index does, is kept when unpacking as lengths and checksums
   are.
-- In a meta-command, the copies of a repeated ContainerRefEntry have
-  slots too, named by the container: ``Pair[1].PairB`` is the second
-  copy's PairB. A meta-command that refers to one container in two such
-  entries gives neither slots, and their lookups say so; they are kept
-  whole.
+- The copies of a repeated ContainerRefEntry, in a meta-command or a
+  telemetry container, have slots too, named by the container:
+  ``Pair[1].PairB`` is the second copy's PairB. A node that refers to
+  one container in two such entries gives neither slots, and their
+  lookups say so; they are kept whole.
 - Packing such an entry takes the copies or elements set from the
   first: a copy set after one with nothing set is refused, naming both
   (``CopyFault::Gap``), and so is a copy only some of whose slots are
   set, naming the one missing (``CopyFault::Partial``). A count or
   ending index the packet works out from the copies, such as Pairs'
-  PairCount or Fill's Last, needn't be set; if the store holds one, it
-  must agree, or packing is refused (``CopyFault::Count``). A count the
-  packet holds as a value of its own, such as Plan's Leg.Count, is set
-  as any value is, and the encoder refuses copies of another number.
-  The C bridge gives these as ``XTCE_DYN_ERROR_COPIES``, its ``packet``
-  an ``XTCE_DYN_COPIES_`` code.
+  PairCount or Fill's Last, needn't be set; if the program set one, with
+  ``Store::set`` or ``set_raw``, it must agree, or packing is refused
+  (``CopyFault::Count``). One unpacking kept, or one ``Store::clear``
+  took away, is worked out again: a store remembers which of its slots
+  the program set, in room it is made with. A count the packet holds as
+  a value of its own, such as Plan's Leg.Count, is set as any value is;
+  copies of another number are refused as ``CopyFault::Count`` too,
+  naming the count and the entry's first slot. The C bridge gives these
+  as ``XTCE_DYN_ERROR_COPIES``, its ``packet`` an ``XTCE_DYN_COPIES_``
+  code.
+- Any other value a packet works out from another's size or count, such
+  as a string's or array's size field, is checked the same way: if the
+  program set it, packing refuses one that disagrees with what the
+  packet works out (``RunError::Computed``, ``XTCE_DYN_ERROR_COMPUTED``
+  in C), naming its slot; if not, it is worked out. Packet lengths and
+  checksums are worked out whatever the store holds.
+- A copy of a repeated container that doesn't meet the container's own
+  criteria, such as the LimitKind = 7 each copy of Limits' container
+  inherits from its ArgumentAssignment, is refused before packing as
+  ``RunError::Requires``, naming the member's slot, the criterion and
+  the member's value (``XTCE_DYN_ERROR_REQUIRES`` in C, whose result has
+  no room for the value). Any criterion a packet doesn't meet is named
+  as ``container requires criterion``.
 - A whole aggregate or array, or a member or element of one, is a
   ``Slots``: the run of slots that hold it, which
   ``Mission::parameter_slots``, ``argument_slots`` and ``entry_slots``

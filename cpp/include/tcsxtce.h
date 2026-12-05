@@ -12738,15 +12738,16 @@ typedef struct xtce_dyn_result {
          * document, from 0 (READ), 1 if the node was being packed
          * (UNSUPPORTED), the place of a name in the codec's list
          * (SET_KIND, NOT_FOUND, UNUSABLE), which xtce_dyn_describe names,
-         * or the other slot named, as its xtce_dyn_slot's `index`
-         * (COPIES). */
+         * the other slot named, as its xtce_dyn_slot's `index`
+         * (COPIES), or the criterion, as the mission numbers names
+         * (REQUIRES). */
         size_t n;
         /* The number of the mission `at` is of, 0 for none. */
         uint64_t mission;
         /* The field or container the error is about, as the mission
          * numbers them (PACKET), the node, as its xtce_dyn_node's
          * `index` (UNSUPPORTED), or the slot, as its xtce_dyn_slot's
-         * `index` (COPIES); SIZE_MAX for none. */
+         * `index` (COPIES, COMPUTED, REQUIRES); SIZE_MAX for none. */
         size_t at;
 } xtce_dyn_result;
 
@@ -12816,6 +12817,13 @@ typedef struct xtce_dyn_result {
  * that they can't be packed: `packet` is an XTCE_DYN_COPIES_ code, `at`
  * the slot it is about and `n` the other slot it names. */
 #define XTCE_DYN_ERROR_COPIES 30
+/* The program set a value the packet works out from another's size or
+ * count, slot `at`, to something else. */
+#define XTCE_DYN_ERROR_COMPUTED 31
+/* A copy of a repeated container doesn't meet the container's own
+ * criterion `n`, at the member in slot `at`; the message names them, but
+ * not the member's value, which the result has no room for. */
+#define XTCE_DYN_ERROR_REQUIRES 32
 
 /* The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
  * set, but slot `n`, of an earlier copy with nothing set, isn't. */

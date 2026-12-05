@@ -954,6 +954,25 @@ static void run_copies(xtce_dyn_mission *m)
               && strstr(path, "/Demo/Pairs#Pair[2].PairB has no value")
                          == path,
               path);
+        /* A copy that breaks its container's criteria is named, with the
+         * criterion; C's result has no room for the value. */
+        n = unhex("112ec003000b130207ffff000107006400c8", data, sizeof data);
+        ok(xtce_dyn_unpack(m, root, data, n, scratch, &got), m,
+           "SetManyLimits");
+        ok(xtce_dyn_commit(store, scratch), m, "commit");
+        ok(xtce_dyn_entry(m, got, "LimitsContainer[1].LimitKind", &b, NULL,
+                          0, NULL),
+           m, "LimitKind");
+        d.kind = XTCE_DYN_KIND_INT;
+        d.i = 3;
+        ok(xtce_dyn_store_set(m, store, b, &d), m, "LimitKind 3");
+        r = xtce_dyn_pack(m, got, store, &out);
+        xtce_dyn_describe(&r, m, path, sizeof path);
+        check(r.error == XTCE_DYN_ERROR_REQUIRES
+              && strcmp(path, "/Demo/SetManyLimits#LimitsContainer[1]"
+                              ".LimitKind doesn't meet LimitKind = 7, "
+                              "which /Demo/Limits requires") == 0,
+              path);
         xtce_dyn_store_free(store);
         xtce_dyn_scratch_free(scratch);
 }

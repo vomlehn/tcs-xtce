@@ -471,6 +471,30 @@ fn a_repeated_containers_count_comes_from_its_copies() {
 }
 
 #[test]
+fn only_a_count_the_program_set_is_checked() {
+    // Unpacking keeps PairCount 2; a third copy set after it is packed
+    // with the count worked out again.
+    let m = demo();
+    let (pairs, mut store) = command(&m, PAIRS);
+    for (name, v) in [("Pair[2].PairA", 7), ("Pair[2].PairB", 0x0809)] {
+        store
+            .set(m.entry(pairs, name).unwrap(), Datum::Int(v))
+            .unwrap();
+    }
+    let three = bytes("112ec005000a1003010203040506070809");
+    assert_eq!(pack(&m, pairs, &store).unwrap(), three);
+    // Set by the program, it must agree.
+    let count = m.entry(pairs, "PairCount").unwrap();
+    store.set(count, Datum::Int(3)).unwrap();
+    assert_eq!(pack(&m, pairs, &store).unwrap(), three);
+    store.set_raw(count, Datum::Int(2)).unwrap();
+    assert_eq!(copies_fault(&m, pairs, &store).0, CopyFault::Count);
+    // Cleared, it is worked out again.
+    store.clear(count);
+    assert_eq!(pack(&m, pairs, &store).unwrap(), three);
+}
+
+#[test]
 fn a_copy_is_set_whole_or_not_at_all() {
     let m = demo();
     let pairs = m.meta_command(m.top(), "/Demo/Pairs").unwrap();
@@ -597,24 +621,37 @@ fn a_subsets_ending_index_comes_from_its_elements() {
 
 #[test]
 fn a_count_in_a_member_must_agree_with_the_copies() {
-    // Leg.Count is a value of the packet, not worked out: the encoder
-    // refuses a Points of another length.
+    // Leg.Count is a value of the packet the program sets, not worked
+    // out: copies of another number are refused, naming both.
     let m = demo();
     let plan = m.meta_command(m.top(), "/Demo/Plan").unwrap();
-    let store = set_values(
-        &m,
-        plan,
-        &[
-            ("SeqCount", 6),
-            ("Leg.Mode", 1),
-            ("Leg.Count", 3),
-            ("Points[0]", 10),
-            ("Points[1]", 20),
-        ],
-    );
-    let e = pack(&m, plan, &store).unwrap_err();
-    assert!(matches!(e, RunError::Packet(_)), "{e:?}");
-    assert_eq!(m.describe(&e), "Points: invalid size or count for field");
+    for (count, points) in [(3, &[10, 20][..]), (2, &[10, 20, 30][..])] {
+        let mut values = vec![
+            ("SeqCount".to_string(), 6),
+            ("Leg.Mode".to_string(), 1),
+            ("Leg.Count".to_string(), count),
+        ];
+        for (i, p) in points.iter().enumerate() {
+            values.push((format!("Points[{i}]"), *p));
+        }
+        let values: Vec<(&str, i128)> =
+            values.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+        let store = set_values(&m, plan, &values);
+        assert_eq!(
+            copies_fault(&m, plan, &store),
+            (
+                CopyFault::Count,
+                "/Demo/Plan#Leg.Count".into(),
+                "/Demo/Plan#Points[0]".into()
+            )
+        );
+        let e = pack(&m, plan, &store).unwrap_err();
+        assert_eq!(
+            m.describe(&e),
+            "/Demo/Plan#Leg.Count is set, but not to what the copies set \
+             from /Demo/Plan#Points[0] on give"
+        );
+    }
 }
 
 #[test]
@@ -667,6 +704,157 @@ fn a_container_repeated_in_two_entries_has_no_slots() {
     let mut store = m.store();
     store.commit(&scratch).unwrap();
     assert_eq!(pack(&m, cmd, &store).unwrap(), data);
+}
+
+/// The Log vector: records (3, 0x1234) and (15, -1).
+const LOG: &str = "0918c02a000a023048d000f3fffc008000";
+
+#[test]
+fn the_copies_of_a_repeated_telemetry_container_have_slots() {
+    let m = demo();
+    let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
+    let mut scratch = m.scratch();
+    let log = m.unpack(root, &bytes(LOG), &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(log), "/Demo/Log");
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert_eq!(
+        entry_values(&m, &store, log, "LogRecord")[..6],
+        [Some(3), Some(0x1234), Some(15), Some(-1), None, None]
+    );
+    let r = m.entry(log, "LogRecord[1].Reading").unwrap();
+    assert_eq!(m.path_of_slot(r), "/Demo/Log#LogRecord[1].Reading");
+    assert_eq!(pack(&m, log, &store).unwrap(), bytes(LOG));
+    // The same packing rules as a command's copies.
+    let c = m.entry(log, "LogRecord[3].Channel").unwrap();
+    store.set(c, Datum::Int(1)).unwrap();
+    assert_eq!(
+        copies_fault(&m, log, &store),
+        (
+            CopyFault::Gap,
+            "/Demo/Log#LogRecord[3].Channel".into(),
+            "/Demo/Log#LogRecord[2].Channel".into()
+        )
+    );
+    store.clear(c);
+    let c = m.entry(log, "LogRecord[2].Channel").unwrap();
+    store.set(c, Datum::Int(1)).unwrap();
+    assert_eq!(
+        copies_fault(&m, log, &store),
+        (
+            CopyFault::Partial,
+            "/Demo/Log#LogRecord[2].Reading".into(),
+            "/Demo/Log#LogRecord[2].Channel".into()
+        )
+    );
+}
+
+#[test]
+fn a_telemetry_container_repeated_in_two_entries_has_no_slots() {
+    let doc = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+        name="Sat"><TelemetryMetaData>
+      <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <ValidRange minInclusive="0" maxInclusive="3"/>
+        </IntegerParameterType></ParameterTypeSet>
+      <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+        <Parameter name="N" parameterTypeRef="U8"/>
+        <Parameter name="M" parameterTypeRef="U8"/></ParameterSet>
+      <ContainerSet>
+        <SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ContainerRefEntry containerRef="Pair"><RepeatEntry><Count>
+            <DynamicValue><ParameterInstanceRef parameterRef="N"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+          <ParameterRefEntry parameterRef="M"/>
+          <ContainerRefEntry containerRef="Pair"><RepeatEntry><Count>
+            <DynamicValue><ParameterInstanceRef parameterRef="M"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+        </EntryList></SequenceContainer>
+        <SequenceContainer name="Pair"><EntryList>
+          <ParameterRefEntry parameterRef="A"/></EntryList>
+        </SequenceContainer>
+      </ContainerSet>
+    </TelemetryMetaData></SpaceSystem>"#;
+    let m = Mission::read_from([doc.as_bytes()]).unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let e = m.entry_slots(p, "Pair").unwrap_err();
+    assert_eq!(
+        e.reason.as_deref(),
+        Some(
+            "/Sat/P refers to Pair in more than one entry, so its copies \
+             have no slots"
+        )
+    );
+    let data = [1, 2, 2, 3, 1];
+    let mut scratch = m.scratch();
+    m.unpack(p, &data, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert_eq!(pack(&m, p, &store).unwrap(), data);
+}
+
+/// The Samples vector, whose label fills its size.
+const SAMPLES: &str = "08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a";
+
+#[test]
+fn a_size_the_program_sets_must_agree_with_the_packet() {
+    let m = demo();
+    let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
+    let mut scratch = m.scratch();
+    let node = m.unpack(root, &bytes(SAMPLES), &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(node), "/Demo/Samples");
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    for name in ["PayloadSize", "SampleCount"] {
+        let slot = m.entry(node, name).unwrap();
+        let Some(Datum::Int(kept)) = store.get(slot) else {
+            panic!("{name} wasn't kept");
+        };
+        // Set to what the packet works out, it packs.
+        store.set(slot, Datum::Int(kept)).unwrap();
+        assert_eq!(pack(&m, node, &store).unwrap(), bytes(SAMPLES), "{name}");
+        store.set(slot, Datum::Int(kept + 1)).unwrap();
+        let e = pack(&m, node, &store).unwrap_err();
+        assert_eq!(e, RunError::Computed { slot }, "{name}");
+        assert_eq!(
+            m.describe(&e),
+            format!(
+                "/Demo/{name} is set, but not to what the packet works out \
+                 from the size or count it gives"
+            )
+        );
+        // Cleared, it is worked out again.
+        store.clear(slot);
+        assert_eq!(pack(&m, node, &store).unwrap(), bytes(SAMPLES), "{name}");
+    }
+}
+
+#[test]
+fn a_copy_that_breaks_its_containers_criteria_is_named() {
+    // Each copy of Limits' container inherits LimitKind = 7.
+    let m = demo();
+    let (cmd, mut store) = command(&m, LIMITS);
+    let kind = m.entry(cmd, "LimitsContainer[1].LimitKind").unwrap();
+    store.set(kind, Datum::Int(3)).unwrap();
+    let e = pack(&m, cmd, &store).unwrap_err();
+    let RunError::Requires { slot, got, .. } = e else {
+        panic!("{e:?}");
+    };
+    assert_eq!((slot, got), (kind, Some(3)));
+    assert_eq!(
+        m.describe(&e),
+        "/Demo/SetManyLimits#LimitsContainer[1].LimitKind is 3, but \
+         /Demo/Limits requires LimitKind = 7"
+    );
+    // A criterion of a node, as SetLimits' second copy has, is named as
+    // what the container requires.
+    let (cmd, mut store) = command(&m, "112ec002000b120107ffff000107fffe0002");
+    store
+        .set(m.entry(cmd, "LimitKind").unwrap(), Datum::Int(3))
+        .unwrap();
+    let e = pack(&m, cmd, &store).unwrap_err();
+    assert_eq!(m.describe(&e), "/Demo/Limits requires LimitKind = 7");
 }
 
 #[test]
