@@ -1586,11 +1586,12 @@ type, shown here for ``T`` = ``demo_Housekeeping``.
      - assignment; compare ``T_describe`` output
      - dataclass ``==``
      - Comparison
-   * - ``alarms() -> pk::Alarms<N>``, ``ALARMS``
+   * - ``alarms(&mut pk::Alarms<N>)``, ``ALARMS``
      - ``size_t T_alarms(const T*, xtce_pk_alarm* out)``, ``T_ALARMS``
      - ``alarms()``
-     - Each alarmed field's alarm level (see Alarms)
-   * - ``monitor(&mut AlarmMonitor, t) -> pk::Alarms<N>``
+     - The alarm level of each value with one: field, member or element
+       (see Alarms)
+   * - ``monitor(&mut AlarmMonitor, t, &mut pk::Alarms<N>)``
      - ``size_t T_monitor(const T*, P_AlarmMonitor*, double t, xtce_pk_alarm* out)``
      - ``monitor(m, t)``
      - The same, counting earlier samples
@@ -2886,19 +2887,71 @@ Alarms
    * ``AlarmConditions``: each level whose criteria hold, for any type.
    * ``disabled="true"``: no alarm.
 
-   ``alarms()`` lists each field with an alarm and its level, from
-   ``normal`` up to ``severe``, or none for a field that is absent or
-   whose ``ValidityCondition`` doesn't hold (see Validity conditions). An
-   array's level is its worst element's. Criteria may compare any field
-   of the packet, before or after the value. Integers are compared with
-   the ranges exactly, in every language.
+   ``alarms()`` lists each value with an alarm and its level, from
+   ``normal`` up to ``severe``, or none for a value that is absent or
+   whose parameter's ``ValidityCondition`` doesn't hold (see Validity
+   conditions). The values are fields, and the members and elements of
+   aggregates and arrays, however deep, whose types have alarms (XTCE
+   gives aggregate and array types none of their own):
+
+   * A value in no array, a field or a member such as ``attitude.roll``,
+     always has one entry, with no level when it is absent.
+   * A value in an array has one entry for each element decoded, such as
+     ``grid[2][5]`` or ``recs[3].temp``, and none when the array is
+     absent; an array whose count varies gives as many as it holds.
+   * A parameter whose ``ValidityCondition`` doesn't hold gives its
+     members and elements no level, as it gives itself none.
+
+   Each entry is named by a fixed pattern, the value's names with ``[]``
+   where each index goes, and its indices, one for each dimension of the
+   arrays it is in, at most 8 (``XTCE_PK_MAX_RANK``); the name is made
+   into text only when it is shown, into a buffer the caller supplies.
+   Generated code names values as its fields are named
+   (``attitude.roll``, ``grid[2][5]``); the run-time codec names them by
+   their XTCE names, as its slots are (``Attitude.Roll``, ``Grid[2][5]``,
+   ``Recs[3].Temp``). The indices are XTCE's: each dimension's from its
+   ``StartingIndex``, the last dimension's changing fastest, in generated
+   code as in the codec, though a generated array's elements are a flat
+   list from 0.
+
+   ====================  ==============================================
+   Language              An entry
+   ====================  ==============================================
+   Rust                  ``pk::Alarm``: ``pattern``, ``index`` and
+                         ``rank`` (``indices()``), ``level``;
+                         ``name()`` formats as the name
+   C/C++                 ``xtce_pk_alarm``: ``pattern``,
+                         ``index[XTCE_PK_MAX_RANK]``, ``rank``,
+                         ``level``; ``xtce_pk_alarm_text(a, buf, cap)``
+                         writes the name like ``snprintf``
+   Python                ``(name, level)``, the name written out
+   ====================  ==============================================
+
+   The caller owns the list, made once at setup: in Rust
+   ``pk::Alarms<N>`` with ``N`` at least the packet's ``ALARMS``, which
+   compiling checks, passed to ``alarms(&mut out)``; in C an array of
+   ``T_ALARMS``. ``ALARMS`` is the most entries the packet gives: one for
+   each value in no array, and for each value in arrays the product of
+   their largest counts. Every array in a packet has a largest count, so
+   the list never grows; an array whose count another value gives is as
+   large as that value's range allows, so give such counts a
+   ``ValidRange`` to keep the list small.
+
+   Criteria may compare any field of the packet, before or after the
+   value. Integers are compared with the ranges exactly, in every
+   language.
 
    Some alarms depend on earlier samples of the parameter, which a packet
    doesn't hold: ``alarms()`` judges them by this sample alone, and
    ``monitor(m, t)`` counts the earlier samples, whose state the
    mission's ``AlarmMonitor`` ``m`` keeps (in C ``P_AlarmMonitor``, set up
    with ``P_AlarmMonitor_init``), at time ``t`` in seconds. It keeps one
-   state per parameter, whatever packets hold it.
+   state per parameter, whatever packets hold it, and one for each
+   member, and for each element of a value in an array, all made at
+   setup: each counts its own ``minViolations`` and ``minConformance``
+   and keeps its own earlier values. An element that isn't decoded,
+   past the count of an array whose count varies, leaves its state as
+   it was.
 
    * ``minViolations``: an alarm is raised only once that many samples in
      a row are in alarm; ``minConformance``: it is cleared only once that
@@ -2914,10 +2967,15 @@ Alarms
      second, in ``timeUnits``.
 
    The demo's ``Alarmed`` packet has one of each kind that a packet can
-   judge alone, and ``Trend`` the others. The test tools keep one monitor
-   for all the vectors, each at the time of its index, and print the
-   levels after the packet (and the monitor's, when they differ):
-   ``... | alarms: al_mode=normal, al_temp=warning, ...``.
+   judge alone, ``Trend`` the others, and ``MemberAlarmed`` alarms of
+   members and elements: a context on another parameter, a change alarm
+   on a member, a grid numbered from 1, records as many as ``MaCount``
+   says, each in alarm only after two samples, and arrays in aggregates
+   in an array. The test tools keep one monitor for all the vectors, each
+   at the time of its index, and print the levels after the packet (and
+   the monitor's, when they differ): ``... | alarms: al_mode=normal,
+   al_temp=warning, ...``, ``... | alarms: ..., ma_grid[2][1]=warning,
+   ...``.
 
    A packet can't evaluate some alarms. Each of these is unsupported:
    without ``--skip-unsupported`` the run fails, naming the packet, the
@@ -2935,7 +2993,18 @@ Alarms
      that field's alarm is dropped, its ``DefaultAlarm`` and contexts
      alike.
    * ``ChangeAlarmRanges`` or ``ChangePerSecondAlarmRanges`` on an
-     array: only that array's alarm is dropped.
+     array's elements, or on members of an array's elements: only that
+     alarm is dropped. A member of an aggregate in no array may have
+     them.
+   * An alarm of a value in arrays of more than 8 dimensions in all, or
+     in an array whose indices go past 32 bits: only that alarm is
+     dropped.
+   * A member's or element's ``ContextMatch``, ``AlarmConditions`` or
+     ``CustomAlarm`` input that reads the parameter the value is in: XTCE
+     says nothing of what such a reference means relative to the member
+     or element. A context is dropped, the others drop the alarm. A
+     reference to another parameter, or to a member of one by its full
+     path (``P.x``), is evaluated as for a field.
    * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``, which
      needs times the packets don't give: only that field's alarm is
      dropped, its ``DefaultAlarm`` and contexts alike.
@@ -2963,9 +3032,7 @@ Alarms
      that names a parameter that doesn't exist, or compares a value with
      what it can't be (such as an integer with ``high``).
 
-   A packet leaves out alarms inside aggregates and arrays of arrays, and
-   its generated documentation says why. A ``CustomAlarm`` is its hook's
-   (see Custom algorithms).
+   A ``CustomAlarm`` is its hook's (see Custom algorithms).
 
 Validity conditions
    A parameter's ``ParameterProperties/ValidityCondition``, the same

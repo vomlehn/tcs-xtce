@@ -409,10 +409,21 @@ adapter that calls the closure installed for that one call;
 <tt class="docutils literal"><span class="pre">Mission::algorithms</span></tt> lists them, and a packet that needs one not
 set fails with <tt class="docutils literal">NoAlgorithm</tt>. They are set after the mission is read, not before
 it resolves.</li>
-<li><tt class="docutils literal"><span class="pre">Mission::alarms</span></tt> gives the alarm level of each field of the packet
-last unpacked into a scratch, as the generated code's <tt class="docutils literal">alarms()</tt>
-does, and <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> counts the earlier samples a
-<tt class="docutils literal">Monitor</tt> keeps, as <tt class="docutils literal">monitor()</tt> does; <tt class="docutils literal"><span class="pre">Mission::validity</span></tt> gives
+<li><tt class="docutils literal"><span class="pre">Mission::alarms</span></tt> gives the alarm level of each value with an alarm
+of the packet last unpacked into a scratch -- a field, or a member or
+element in it -- as the generated code's <tt class="docutils literal">alarms()</tt> does, one entry
+for each value in no array and one for each element decoded of an
+array, named by the fixed pattern of its XTCE names with <tt class="docutils literal">[]</tt> where
+each index goes (<tt class="docutils literal"><span class="pre">Recs[].Temp</span></tt>) and its indices as XTCE numbers
+them, at most <tt class="docutils literal">XTCE_PK_MAX_RANK</tt> (8); only where it is shown is the
+name made into text, in a buffer the caller gives
+(<tt class="docutils literal">xtce_pk_alarm_text</tt>), or written out in Python. In C the callback
+is <tt class="docutils literal">(ctx, pattern, len, index, rank, level)</tt>, in C++ a callable
+taking a <tt class="docutils literal"><span class="pre">std::string_view</span></tt>, a <tt class="docutils literal"><span class="pre">std::span&lt;const</span> unsigned&gt;</tt> and the
+level. The monitor keeps a state for each member and each element of
+an array up to its largest count, all made with the monitor, and
+<tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> counts the earlier samples a <tt class="docutils literal">Monitor</tt>
+keeps, as <tt class="docutils literal">monitor()</tt> does; <tt class="docutils literal"><span class="pre">Mission::validity</span></tt> gives
 whether each field's <tt class="docutils literal">ValidityCondition</tt> holds, as <tt class="docutils literal">validity()</tt>
 does, and a field whose condition doesn't hold has no alarm level, its
 sample neither counted nor recorded by the monitor (in C

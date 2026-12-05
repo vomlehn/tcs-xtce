@@ -2031,12 +2031,13 @@ type, shown here for <tt class="docutils literal">T</tt> = <tt class="docutils l
 <td>dataclass <tt class="docutils literal">==</tt></td>
 <td>Comparison</td>
 </tr>
-<tr><td><tt class="docutils literal">alarms() <span class="pre">-&gt;</span> <span class="pre">pk::Alarms&lt;N&gt;</span></tt>, <tt class="docutils literal">ALARMS</tt></td>
+<tr><td><tt class="docutils literal"><span class="pre">alarms(&amp;mut</span> <span class="pre">pk::Alarms&lt;N&gt;)</span></tt>, <tt class="docutils literal">ALARMS</tt></td>
 <td><tt class="docutils literal">size_t T_alarms(const T*, xtce_pk_alarm* out)</tt>, <tt class="docutils literal">T_ALARMS</tt></td>
 <td><tt class="docutils literal">alarms()</tt></td>
-<td>Each alarmed field's alarm level (see Alarms)</td>
+<td>The alarm level of each value with one: field, member or element
+(see Alarms)</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">monitor(&amp;mut</span> AlarmMonitor, t) <span class="pre">-&gt;</span> <span class="pre">pk::Alarms&lt;N&gt;</span></tt></td>
+<tr><td><tt class="docutils literal"><span class="pre">monitor(&amp;mut</span> AlarmMonitor, t, &amp;mut <span class="pre">pk::Alarms&lt;N&gt;)</span></tt></td>
 <td><tt class="docutils literal">size_t T_monitor(const T*, P_AlarmMonitor*, double t, xtce_pk_alarm* out)</tt></td>
 <td><tt class="docutils literal">monitor(m, t)</tt></td>
 <td>The same, counting earlier samples</td>
@@ -3302,18 +3303,82 @@ expression library.</li>
 <li><tt class="docutils literal">AlarmConditions</tt>: each level whose criteria hold, for any type.</li>
 <li><tt class="docutils literal"><span class="pre">disabled=&quot;true&quot;</span></tt>: no alarm.</li>
 </ul>
-<p><tt class="docutils literal">alarms()</tt> lists each field with an alarm and its level, from
-<tt class="docutils literal">normal</tt> up to <tt class="docutils literal">severe</tt>, or none for a field that is absent or
-whose <tt class="docutils literal">ValidityCondition</tt> doesn't hold (see Validity conditions). An
-array's level is its worst element's. Criteria may compare any field
-of the packet, before or after the value. Integers are compared with
-the ranges exactly, in every language.</p>
+<p><tt class="docutils literal">alarms()</tt> lists each value with an alarm and its level, from
+<tt class="docutils literal">normal</tt> up to <tt class="docutils literal">severe</tt>, or none for a value that is absent or
+whose parameter's <tt class="docutils literal">ValidityCondition</tt> doesn't hold (see Validity
+conditions). The values are fields, and the members and elements of
+aggregates and arrays, however deep, whose types have alarms (XTCE
+gives aggregate and array types none of their own):</p>
+<ul class="simple">
+<li>A value in no array, a field or a member such as <tt class="docutils literal">attitude.roll</tt>,
+always has one entry, with no level when it is absent.</li>
+<li>A value in an array has one entry for each element decoded, such as
+<tt class="docutils literal"><span class="pre">grid[2][5]</span></tt> or <tt class="docutils literal"><span class="pre">recs[3].temp</span></tt>, and none when the array is
+absent; an array whose count varies gives as many as it holds.</li>
+<li>A parameter whose <tt class="docutils literal">ValidityCondition</tt> doesn't hold gives its
+members and elements no level, as it gives itself none.</li>
+</ul>
+<p>Each entry is named by a fixed pattern, the value's names with <tt class="docutils literal">[]</tt>
+where each index goes, and its indices, one for each dimension of the
+arrays it is in, at most 8 (<tt class="docutils literal">XTCE_PK_MAX_RANK</tt>); the name is made
+into text only when it is shown, into a buffer the caller supplies.
+Generated code names values as its fields are named
+(<tt class="docutils literal">attitude.roll</tt>, <tt class="docutils literal"><span class="pre">grid[2][5]</span></tt>); the run-time codec names them by
+their XTCE names, as its slots are (<tt class="docutils literal">Attitude.Roll</tt>, <tt class="docutils literal"><span class="pre">Grid[2][5]</span></tt>,
+<tt class="docutils literal"><span class="pre">Recs[3].Temp</span></tt>). The indices are XTCE's: each dimension's from its
+<tt class="docutils literal">StartingIndex</tt>, the last dimension's changing fastest, in generated
+code as in the codec, though a generated array's elements are a flat
+list from 0.</p>
+<table border="1" class="docutils">
+<colgroup>
+<col width="30%" />
+<col width="70%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">Language</th>
+<th class="head">An entry</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td>Rust</td>
+<td><tt class="docutils literal"><span class="pre">pk::Alarm</span></tt>: <tt class="docutils literal">pattern</tt>, <tt class="docutils literal">index</tt> and
+<tt class="docutils literal">rank</tt> (<tt class="docutils literal">indices()</tt>), <tt class="docutils literal">level</tt>;
+<tt class="docutils literal">name()</tt> formats as the name</td>
+</tr>
+<tr><td>C/C++</td>
+<td><tt class="docutils literal">xtce_pk_alarm</tt>: <tt class="docutils literal">pattern</tt>,
+<tt class="docutils literal">index[XTCE_PK_MAX_RANK]</tt>, <tt class="docutils literal">rank</tt>,
+<tt class="docutils literal">level</tt>; <tt class="docutils literal">xtce_pk_alarm_text(a, buf, cap)</tt>
+writes the name like <tt class="docutils literal">snprintf</tt></td>
+</tr>
+<tr><td>Python</td>
+<td><tt class="docutils literal">(name, level)</tt>, the name written out</td>
+</tr>
+</tbody>
+</table>
+<p>The caller owns the list, made once at setup: in Rust
+<tt class="docutils literal"><span class="pre">pk::Alarms&lt;N&gt;</span></tt> with <tt class="docutils literal">N</tt> at least the packet's <tt class="docutils literal">ALARMS</tt>, which
+compiling checks, passed to <tt class="docutils literal"><span class="pre">alarms(&amp;mut</span> out)</tt>; in C an array of
+<tt class="docutils literal">T_ALARMS</tt>. <tt class="docutils literal">ALARMS</tt> is the most entries the packet gives: one for
+each value in no array, and for each value in arrays the product of
+their largest counts. Every array in a packet has a largest count, so
+the list never grows; an array whose count another value gives is as
+large as that value's range allows, so give such counts a
+<tt class="docutils literal">ValidRange</tt> to keep the list small.</p>
+<p>Criteria may compare any field of the packet, before or after the
+value. Integers are compared with the ranges exactly, in every
+language.</p>
 <p>Some alarms depend on earlier samples of the parameter, which a packet
 doesn't hold: <tt class="docutils literal">alarms()</tt> judges them by this sample alone, and
 <tt class="docutils literal">monitor(m, t)</tt> counts the earlier samples, whose state the
 mission's <tt class="docutils literal">AlarmMonitor</tt> <tt class="docutils literal">m</tt> keeps (in C <tt class="docutils literal">P_AlarmMonitor</tt>, set up
 with <tt class="docutils literal">P_AlarmMonitor_init</tt>), at time <tt class="docutils literal">t</tt> in seconds. It keeps one
-state per parameter, whatever packets hold it.</p>
+state per parameter, whatever packets hold it, and one for each
+member, and for each element of a value in an array, all made at
+setup: each counts its own <tt class="docutils literal">minViolations</tt> and <tt class="docutils literal">minConformance</tt>
+and keeps its own earlier values. An element that isn't decoded,
+past the count of an array whose count varies, leaves its state as
+it was.</p>
 <ul class="simple">
 <li><tt class="docutils literal">minViolations</tt>: an alarm is raised only once that many samples in
 a row are in alarm; <tt class="docutils literal">minConformance</tt>: it is cleared only once that
@@ -3329,10 +3394,15 @@ raises nothing.</li>
 second, in <tt class="docutils literal">timeUnits</tt>.</li>
 </ul>
 <p>The demo's <tt class="docutils literal">Alarmed</tt> packet has one of each kind that a packet can
-judge alone, and <tt class="docutils literal">Trend</tt> the others. The test tools keep one monitor
-for all the vectors, each at the time of its index, and print the
-levels after the packet (and the monitor's, when they differ):
-<tt class="docutils literal">... | alarms: al_mode=normal, al_temp=warning, ...</tt>.</p>
+judge alone, <tt class="docutils literal">Trend</tt> the others, and <tt class="docutils literal">MemberAlarmed</tt> alarms of
+members and elements: a context on another parameter, a change alarm
+on a member, a grid numbered from 1, records as many as <tt class="docutils literal">MaCount</tt>
+says, each in alarm only after two samples, and arrays in aggregates
+in an array. The test tools keep one monitor for all the vectors, each
+at the time of its index, and print the levels after the packet (and
+the monitor's, when they differ): <tt class="docutils literal">... | alarms: al_mode=normal,
+al_temp=warning, ...</tt>, <tt class="docutils literal">... | alarms: <span class="pre">...,</span> <span class="pre">ma_grid[2][1]=warning,</span>
+...</tt>.</p>
 <p>A packet can't evaluate some alarms. Each of these is unsupported:
 without <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the run fails, naming the packet, the
 field and why. With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the run goes on, dropping
@@ -3349,7 +3419,18 @@ dropped. The alarm keeps its other contexts and its
 that field's alarm is dropped, its <tt class="docutils literal">DefaultAlarm</tt> and contexts
 alike.</li>
 <li><tt class="docutils literal">ChangeAlarmRanges</tt> or <tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on an
-array: only that array's alarm is dropped.</li>
+array's elements, or on members of an array's elements: only that
+alarm is dropped. A member of an aggregate in no array may have
+them.</li>
+<li>An alarm of a value in arrays of more than 8 dimensions in all, or
+in an array whose indices go past 32 bits: only that alarm is
+dropped.</li>
+<li>A member's or element's <tt class="docutils literal">ContextMatch</tt>, <tt class="docutils literal">AlarmConditions</tt> or
+<tt class="docutils literal">CustomAlarm</tt> input that reads the parameter the value is in: XTCE
+says nothing of what such a reference means relative to the member
+or element. A context is dropped, the others drop the alarm. A
+reference to another parameter, or to a member of one by its full
+path (<tt class="docutils literal">P.x</tt>), is evaluated as for a field.</li>
 <li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt>, which
 needs times the packets don't give: only that field's alarm is
 dropped, its <tt class="docutils literal">DefaultAlarm</tt> and contexts alike.</li>
@@ -3377,9 +3458,7 @@ with or without it, as a loop does:</p>
 that names a parameter that doesn't exist, or compares a value with
 what it can't be (such as an integer with <tt class="docutils literal">high</tt>).</li>
 </ul>
-<p class="last">A packet leaves out alarms inside aggregates and arrays of arrays, and
-its generated documentation says why. A <tt class="docutils literal">CustomAlarm</tt> is its hook's
-(see Custom algorithms).</p>
+<p class="last">A <tt class="docutils literal">CustomAlarm</tt> is its hook's (see Custom algorithms).</p>
 </dd>
 <dt>Validity conditions</dt>
 <dd><p class="first">A parameter's <tt class="docutils literal">ParameterProperties/ValidityCondition</tt>, the same

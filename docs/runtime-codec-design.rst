@@ -47,10 +47,21 @@ these differences:
   ``Mission::algorithms`` lists them, and a packet that needs one not
   set fails with ``NoAlgorithm``. They are set after the mission is read, not before
   it resolves.
-- ``Mission::alarms`` gives the alarm level of each field of the packet
-  last unpacked into a scratch, as the generated code's ``alarms()``
-  does, and ``Mission::monitor_alarms`` counts the earlier samples a
-  ``Monitor`` keeps, as ``monitor()`` does; ``Mission::validity`` gives
+- ``Mission::alarms`` gives the alarm level of each value with an alarm
+  of the packet last unpacked into a scratch -- a field, or a member or
+  element in it -- as the generated code's ``alarms()`` does, one entry
+  for each value in no array and one for each element decoded of an
+  array, named by the fixed pattern of its XTCE names with ``[]`` where
+  each index goes (``Recs[].Temp``) and its indices as XTCE numbers
+  them, at most ``XTCE_PK_MAX_RANK`` (8); only where it is shown is the
+  name made into text, in a buffer the caller gives
+  (``xtce_pk_alarm_text``), or written out in Python. In C the callback
+  is ``(ctx, pattern, len, index, rank, level)``, in C++ a callable
+  taking a ``std::string_view``, a ``std::span<const unsigned>`` and the
+  level. The monitor keeps a state for each member and each element of
+  an array up to its largest count, all made with the monitor, and
+  ``Mission::monitor_alarms`` counts the earlier samples a ``Monitor``
+  keeps, as ``monitor()`` does; ``Mission::validity`` gives
   whether each field's ``ValidityCondition`` holds, as ``validity()``
   does, and a field whose condition doesn't hold has no alarm level, its
   sample neither counted nor recorded by the monitor (in C
