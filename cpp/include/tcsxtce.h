@@ -12715,7 +12715,41 @@ typedef struct xtce_dyn_result {
          * `index` (UNSUPPORTED), or the slot, as its xtce_dyn_slot's
          * `index` (COPIES, COMPUTED, REQUIRES); SIZE_MAX for none. */
         size_t at;
+        /* For XTCE_DYN_ERROR_REQUIRES, what the value is: an
+         * XTCE_DYN_GOT_ code; XTCE_DYN_GOT_NONE for the others. */
+        int32_t got_kind;
+        /* The value, for XTCE_DYN_GOT_INT and XTCE_DYN_GOT_BOOL (0 or 1);
+         * 0 for the others. */
+        int64_t got_i;
+        /* The value, for XTCE_DYN_GOT_FLOAT; 0 for the others. */
+        double got_f;
+        /* For XTCE_DYN_ERROR_REQUIRES about a value with no slot, `at`
+         * being SIZE_MAX: the node, as its xtce_dyn_node's `index`;
+         * SIZE_MAX for the others. */
+        size_t node;
+        /* For such a value, the number the codec gives the field holding
+         * it; 0 for the others. */
+        int64_t field;
+        /* For such a value, the copy holding it, of a field holding the
+         * copies of a repeated container; SIZE_MAX for the others. */
+        size_t copy;
+        /* For such a value, its place among the scalars of the field, or
+         * of the copy; 0 for the others. */
+        size_t member;
 } xtce_dyn_result;
+
+/* What an xtce_dyn_result's value is: its `got_kind`. */
+/* No value. */
+#define XTCE_DYN_GOT_NONE 0
+/* An integer or enumeration's value, in `got_i`. */
+#define XTCE_DYN_GOT_INT 1
+/* A float's or time's value, in `got_f`. */
+#define XTCE_DYN_GOT_FLOAT 2
+/* A boolean's value, in `got_i`. */
+#define XTCE_DYN_GOT_BOOL 3
+/* A string or binary value, which xtce_dyn_describe_in reads from the
+ * store or scratch. */
+#define XTCE_DYN_GOT_TEXT 4
 
 /* Which error an xtce_dyn_result is: its `error`. */
 /* Success. */
@@ -12786,9 +12820,10 @@ typedef struct xtce_dyn_result {
 /* The program set a value the packet works out from another's size or
  * count, slot `at`, to something else. */
 #define XTCE_DYN_ERROR_COMPUTED 31
-/* A copy of a repeated container doesn't meet the container's own
- * criterion `n`, at the member in slot `at`; the message names them, but
- * not the member's value, which the result has no room for. */
+/* A value doesn't meet criterion `n` that its container requires: the
+ * value in slot `at`, or for one with no slot, `at` being SIZE_MAX, the
+ * one `node`, `field`, `copy` and `member` give; `got_kind` and `got_i`
+ * or `got_f` give its value. */
 #define XTCE_DYN_ERROR_REQUIRES 32
 
 /* The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
@@ -12822,6 +12857,28 @@ size_t xtce_dyn_describe(const xtce_dyn_result* r, const xtce_dyn_mission* m,
                          xtce_bytes_mut buf);
 #define xtce_dyn_describe(r, m, buf, len) \
         xtce_dyn_describe((r), (m), XTCE_MUTN_(buf, len))
+
+/** Writes the message of a call's result into a buffer, as
+ * xtce_dyn_describe does, with a string or binary value it is about read
+ * from the store the packing read or the scratch the unpacking filled.
+ * Naming a value with no slot allocates; nothing else does.  Called as
+ * (r, m, store, scratch, buf, len).
+ *
+ * @param r        The result.
+ * @param m        The mission the call was given, or NULL.
+ * @param store    The store packing read, or NULL.
+ * @param scratch  The scratch unpacking filled, or NULL; the store is
+ *                 used if both are given.
+ * @param buf      Where the message goes.
+ * @return         The bytes the message takes, without its NUL. */
+size_t xtce_dyn_describe_in(const xtce_dyn_result* r,
+                            const xtce_dyn_mission* m,
+                            const xtce_dyn_store* store,
+                            const xtce_dyn_scratch* scratch,
+                            xtce_bytes_mut buf);
+#define xtce_dyn_describe_in(r, m, store, scratch, buf, len) \
+        xtce_dyn_describe_in((r), (m), (store), (scratch), \
+                             XTCE_MUTN_(buf, len))
 
 /* --- missions --- */
 

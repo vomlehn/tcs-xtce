@@ -24,7 +24,8 @@ pub use wide::{from_big, from_le_bytes, to_big, WideInt};
 pub use crate::packet::AlarmLevel;
 pub use alarms::Monitor;
 pub use api::{
-    CopyFault, Datum, Measured, RunError, Scratch, SetError, Store, Unsupported,
+    CopyFault, Datum, Measured, Place, RunError, Scratch, SetError, Shown,
+    Source, Store, Unsupported,
 };
 pub use funcs::{
     AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,

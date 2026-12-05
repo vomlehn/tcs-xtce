@@ -143,10 +143,21 @@ these differences:
 - A copy of a repeated container that doesn't meet the container's own
   criteria, such as the LimitKind = 7 each copy of Limits' container
   inherits from its ArgumentAssignment, is refused before packing as
-  ``RunError::Requires``, naming the member's slot, the criterion and
-  the member's value (``XTCE_DYN_ERROR_REQUIRES`` in C, whose result has
-  no room for the value). Any criterion a packet doesn't meet is named
-  as ``container requires criterion``.
+  ``RunError::Requires``, as is one unpacking or encoding finds,
+  including a conditional copy such as SetLimits': "/Demo/SetManyLimits#
+  LimitsContainer[1].LimitKind is 8, but /Demo/Limits requires
+  LimitKind = 7". The error carries no text: the value's slot, or for a
+  copy with no slots of its own its node, field, copy and place, which
+  are named only when shown, the number of the criterion's name, and an
+  integer, float or boolean value itself (``Shown``). A string or binary
+  value is read only when shown, from the store packing read or the
+  scratch unpacking filled, through ``Mission::describe_in``; at most 50
+  characters of it are shown, then "...", or, if it isn't UTF-8, at most
+  50 bytes, escaped as ``\xff``. Plain ``describe`` calls it "a string".
+  In C, ``xtce_dyn_result`` carries the same in ``got_kind``, ``got_i``,
+  ``got_f``, ``node``, ``field``, ``copy`` and ``member``, and
+  ``xtce_dyn_describe_in`` shows the text; Python's ``PacketError``
+  shows it. Any criterion is named as ``container requires criterion``.
 - A whole aggregate or array, or a member or element of one, is a
   ``Slots``: the run of slots that hold it, which
   ``Mission::parameter_slots``, ``argument_slots`` and ``entry_slots``

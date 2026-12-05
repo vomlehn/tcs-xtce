@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{
-    Algorithm, CopyFault, Datum, Mission, NodeId, RunError, SetError, Store,
+    Algorithm, CopyFault, Datum, Mission, NodeId, Place, RunError, SetError,
+    Shown, Source, Store,
 };
 
 mod common;
@@ -838,23 +839,200 @@ fn a_copy_that_breaks_its_containers_criteria_is_named() {
     let kind = m.entry(cmd, "LimitsContainer[1].LimitKind").unwrap();
     store.set(kind, Datum::Int(3)).unwrap();
     let e = pack(&m, cmd, &store).unwrap_err();
-    let RunError::Requires { slot, got, .. } = e else {
+    let RunError::Requires { place, got, .. } = e else {
         panic!("{e:?}");
     };
-    assert_eq!((slot, got), (kind, Some(3)));
+    assert_eq!((place, got), (Place::Slot(kind), Shown::Int(3)));
     assert_eq!(
         m.describe(&e),
         "/Demo/SetManyLimits#LimitsContainer[1].LimitKind is 3, but \
          /Demo/Limits requires LimitKind = 7"
     );
-    // A criterion of a node, as SetLimits' second copy has, is named as
-    // what the container requires.
+    // So is a copy a condition includes, as SetLimits' second, with the
+    // value the program set.
     let (cmd, mut store) = command(&m, "112ec002000b120107ffff000107fffe0002");
     store
         .set(m.entry(cmd, "LimitKind").unwrap(), Datum::Int(3))
         .unwrap();
     let e = pack(&m, cmd, &store).unwrap_err();
-    assert_eq!(m.describe(&e), "/Demo/Limits requires LimitKind = 7");
+    assert_eq!(
+        m.describe(&e),
+        "/Demo/LimitsBase#LimitKind is 3, but /Demo/Limits requires \
+         LimitKind = 7"
+    );
+}
+
+#[test]
+fn unpacking_a_copy_that_breaks_its_criteria_names_it() {
+    let m = demo();
+    let root = m.meta_command(m.top(), "/Demo/CCSDSCommand").unwrap();
+    let mut scratch = m.scratch();
+    for (h, said) in [
+        (
+            "112ec003000b130207ffff000108006400c8",
+            "/Demo/SetManyLimits#LimitsContainer[1].LimitKind is 8, but \
+             /Demo/Limits requires LimitKind = 7",
+        ),
+        (
+            "112ec002000b120107ffff000108fffe0002",
+            "/Demo/LimitsBase#LimitKind is 8, but /Demo/Limits requires \
+             LimitKind = 7",
+        ),
+    ] {
+        let e = m.unpack(root, &bytes(h), &mut scratch).unwrap_err();
+        assert!(
+            matches!(
+                e,
+                RunError::Requires {
+                    got: Shown::Int(8),
+                    ..
+                }
+            ),
+            "{e:?}"
+        );
+        assert_eq!(m.describe(&e), said);
+    }
+}
+
+/// A mission whose criteria compare a float, a string and an assignment
+/// in a container repeated in two entries, whose copies have no slots.
+/// `@T@` stands for [`OK`].
+const SHOWN: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+      <FloatArgumentType name="F32" sizeInBits="32">
+        <FloatDataEncoding sizeInBits="32"/></FloatArgumentType>
+      <StringArgumentType name="Text">
+        <StringDataEncoding><SizeInBits><Fixed>
+          <FixedValue>960</FixedValue></Fixed></SizeInBits>
+        </StringDataEncoding></StringArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Kinds" abstract="true">
+        <ArgumentList><Argument name="K" argumentTypeRef="U8"/>
+          <Argument name="G" argumentTypeRef="F32"/>
+          <Argument name="T" argumentTypeRef="Text"/></ArgumentList>
+        <CommandContainer name="KC"><EntryList>
+          <ArgumentRefEntry argumentRef="K"/>
+          <ArgumentRefEntry argumentRef="G"/>
+          <ArgumentRefEntry argumentRef="T"/></EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Fixed" abstract="true">
+        <BaseMetaCommand metaCommandRef="Kinds"><ArgumentAssignmentList>
+          <ArgumentAssignment argumentName="K" argumentValue="1"/>
+          <ArgumentAssignment argumentName="G" argumentValue="1.5"/>
+          <ArgumentAssignment argumentName="T" argumentValue="@T@"/>
+        </ArgumentAssignmentList></BaseMetaCommand>
+        <CommandContainer name="FC"><EntryList/>
+          <BaseContainer containerRef="KC"/></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Many">
+        <ArgumentList><Argument name="N" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="ManyC"><EntryList>
+          <ArgumentRefEntry argumentRef="N"/>
+          <ContainerRefEntry containerRef="FC"><RepeatEntry><Count>
+            <DynamicValue><ArgumentInstanceRef argumentRef="N"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Twice">
+        <ArgumentList><Argument name="N" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="TwiceC"><EntryList>
+          <ArgumentRefEntry argumentRef="N"/>
+          <ContainerRefEntry containerRef="FC"><RepeatEntry><Count>
+            <DynamicValue><ArgumentInstanceRef argumentRef="N"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+          <ContainerRefEntry containerRef="FC"><RepeatEntry><Count>
+            <DynamicValue><ArgumentInstanceRef argumentRef="N"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData></SpaceSystem>"#;
+
+/// The T each copy of [`SHOWN`]'s FC must have.
+const OK: &[u8] = &[b'x'; 120];
+
+/// Gives the bytes of one copy of [`SHOWN`]'s FC.
+///
+/// # Arguments
+///
+/// * `k` - Its K.
+/// * `g` - Its G.
+/// * `t` - Its T, padded to 120 bytes.
+///
+/// # Returns
+///
+/// The bytes.
+fn shown_copy(k: u8, g: f32, t: &[u8]) -> Vec<u8> {
+    let mut out = vec![k];
+    out.extend(g.to_be_bytes());
+    let mut text = t.to_vec();
+    text.resize(120, 0);
+    out.extend(text);
+    out
+}
+
+#[test]
+fn requires_messages_show_floats_and_text() {
+    let doc = SHOWN.replace("@T@", std::str::from_utf8(OK).unwrap());
+    let m = Mission::read_from([doc.as_bytes()]).unwrap();
+    let many = m.meta_command(m.top(), "/Sat/Many").unwrap();
+    let mut scratch = m.scratch();
+    // Fifty characters, in the field's 120 bytes, are shown whole; more
+    // are cut after fifty, never inside one.
+    let fifty = format!("{}{}", "€".repeat(35), "a".repeat(15));
+    let sixty = "é".repeat(60);
+    for (copy, said) in [
+        (shown_copy(1, 2.5, OK), "G is 2.5".to_string()),
+        (shown_copy(2, 1.5, OK), "K is 2".to_string()),
+        (
+            shown_copy(1, 1.5, fifty.as_bytes()),
+            format!("T is \"{fifty}\""),
+        ),
+        (
+            shown_copy(1, 1.5, sixty.as_bytes()),
+            format!("T is \"{}...\"", "é".repeat(50)),
+        ),
+    ] {
+        let mut packet = vec![1];
+        packet.extend(copy);
+        let e = m.unpack(many, &packet, &mut scratch).unwrap_err();
+        let full = m.describe_in(&e, Source::Scratch(&scratch));
+        assert!(
+            full.starts_with(&format!("/Sat/Many#FC[0].{said}, but")),
+            "{full}"
+        );
+        if said.starts_with('T') {
+            assert!(m.describe(&e).contains("T is a string, but"));
+        }
+    }
+    // Copies with no slots are named as slots would be.
+    let twice = m.meta_command(m.top(), "/Sat/Twice").unwrap();
+    let mut packet = vec![1];
+    packet.extend(shown_copy(1, 1.5, OK));
+    packet.extend(shown_copy(3, 1.5, OK));
+    let e = m.unpack(twice, &packet, &mut scratch).unwrap_err();
+    assert!(
+        matches!(
+            e,
+            RunError::Requires {
+                place: Place::Whole { .. },
+                ..
+            }
+        ),
+        "{e:?}"
+    );
+    assert_eq!(
+        m.describe(&e),
+        "/Sat/Twice#FC[0].K is 3, but /Sat/Fixed requires K = 1"
+    );
 }
 
 #[test]
@@ -1341,8 +1519,9 @@ fn a_value_set_against_what_its_node_fixes_is_refused() {
     store.set(apid, Datum::Int(0x200)).unwrap();
     let e = pack(&m, cmd, &store).unwrap_err();
     assert!(
-        matches!(e, RunError::Requires { slot, got: Some(0x200), .. }
-                 if slot == apid),
+        matches!(e, RunError::Requires {
+            place: Place::Slot(s), got: Shown::Int(0x200), ..
+        } if s == apid),
         "{e:?}"
     );
     assert_eq!(

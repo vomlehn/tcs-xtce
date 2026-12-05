@@ -2613,7 +2613,7 @@ struct NodeInfo {
 /// * `items` - The items.
 /// * `f`     - The function.
 /// * `recs`  - The records of the model.
-fn each_value(
+pub(crate) fn each_value(
     items: &[Item],
     f: &mut dyn FnMut(&Shared<Local>),
     recs: &Records,
@@ -2817,6 +2817,43 @@ impl Plan {
             .or_default()
             .insert(text.to_string(), id);
         id
+    }
+
+    /// Numbers the name of each criterion of a Require alone, as
+    /// `container: criterion`, for a Requires error about it.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - The Require.
+    pub(crate) fn register_terms(&mut self, r: &Require) {
+        for t in &r.criteria {
+            if let Term::Criterion(c) = t {
+                let text = c.get(self.recs()).text.clone();
+                self.register_mismatch(&r.container, &text);
+            }
+        }
+    }
+
+    /// Numbers the name of each criterion alone of the copies of the
+    /// repeated containers a type holds, as [`Plan::register_terms`]
+    /// does, once the plan has the model.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    pub(crate) fn register_type_terms(&mut self, vt: &VType) {
+        match &vt.enc {
+            Encoding::Aggregate(e) => {
+                for r in &e.checks {
+                    self.register_terms(r);
+                }
+                for m in &e.members {
+                    self.register_type_terms(&m.vtype);
+                }
+            }
+            Encoding::Array(e) => self.register_type_terms(&e.elem),
+            _ => {}
+        }
     }
 
     /// Finds the number of the name of a container's criteria that don't
@@ -3070,6 +3107,107 @@ pub struct Workspace {
     /// The bytes of each transformed container's data kept before it was
     /// transformed, when encoding.
     kept: Vec<usize>,
+    /// What the criterion that last failed was about, if one did in the
+    /// last decoding or encoding.
+    pub fault: Option<Fault>,
+}
+
+/// What a criterion that failed in decoding or encoding was about: the
+/// value it read and what it was, kept without allocating.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fault {
+    /// The number of the Local of the field it read.
+    pub field: i64,
+    /// The copy it read, for a field holding the copies of a repeated
+    /// container.
+    pub copy: Option<usize>,
+    /// The place of the scalar it read among the field's, or the copy's.
+    pub at: usize,
+    /// The number of the criterion's name, `container: criterion`.
+    pub criterion: u32,
+    /// The scalar's value.
+    pub got: crate::dynxtce::api::Shown,
+}
+
+/// Finds the first of a Require's criteria that doesn't hold, and makes
+/// what an error about it says.
+///
+/// # Arguments
+///
+/// * `plan` - The plan, which numbers the criterion's name.
+/// * `q`    - The Require.
+/// * `vals` - The values of the packet.
+///
+/// # Returns
+///
+/// The fault, or `None` if each holds or the one that doesn't compares
+/// no single value.
+fn require_fault(plan: &Plan, q: &Require, vals: &Values) -> Option<Fault> {
+    let recs = plan.recs();
+    let t = q
+        .criteria
+        .iter()
+        .find(|t| matches!(term(t, vals), Ok(false)))?;
+    let Term::Criterion(c) = t else {
+        return None;
+    };
+    let c = c.get(recs);
+    let l = c.local.get(recs);
+    let vt = l.vt();
+    Some(Fault {
+        field: l.id,
+        copy: None,
+        at: crate::dynxtce::api::slot_offset(&vt, &c.path)?,
+        criterion: plan.mismatch_id(&q.container, &c.text),
+        got: crate::dynxtce::api::shown(
+            vals.val(l.id).and_then(|v| reach_value(v, &vt, &c.path)),
+        ),
+    })
+}
+
+/// Finds the first copy of a repeated container that doesn't meet the
+/// container's own criteria, and makes what an error about it says.
+///
+/// # Arguments
+///
+/// * `plan`  - The plan, which numbers the criterion's name.
+/// * `field` - The number of the Local holding the copies.
+/// * `vt`    - Its type.
+/// * `v`     - The copies.
+/// * `vals`  - The values of the packet.
+///
+/// # Returns
+///
+/// The fault, or `None` if each copy meets them.
+fn copy_fault(
+    plan: &Plan,
+    field: i64,
+    vt: &VType,
+    v: &Val,
+    vals: &Values,
+) -> Option<Fault> {
+    let (Encoding::Array(e), Val::Arr(es, _)) = (&vt.enc, v) else {
+        return None;
+    };
+    let Encoding::Aggregate(agg) = &e.elem.enc else {
+        return None;
+    };
+    es.iter().enumerate().find_map(|(i, copy)| {
+        let (r, t) = copy_failing(agg, copy, vals)?;
+        let Term::Criterion(c) = t else {
+            return None;
+        };
+        let c = c.get(plan.recs());
+        Some(Fault {
+            field,
+            copy: Some(i),
+            at: crate::dynxtce::api::slot_offset(&e.elem, &c.path)?,
+            criterion: plan.mismatch_id(&r.container, &c.text),
+            got: crate::dynxtce::api::shown(reach_value(
+                copy, &e.elem, &c.path,
+            )),
+        })
+    })
 }
 
 impl Workspace {
@@ -3106,6 +3244,7 @@ impl Workspace {
             spans: vec![0; p.size],
             computed: vec![0; p.size],
             derived: vec![false; p.size],
+            fault: None,
             bufs: Bufs {
                 wire: Vec::with_capacity(4 * wire + 8),
                 text: String::with_capacity(4 * wire + 8),
@@ -3243,6 +3382,15 @@ impl Dec<'_, '_, '_> {
             read_into(&mut self.r, &vt, &mut x, &ws.vals, OUTER, &mut ws.bufs)
         };
         if let Err(e) = got {
+            if let PacketError::Mismatch { .. } = e {
+                // A copy of a repeated container that breaks its
+                // criteria: kept, so that the error can show it.
+                ws.fault = copy_fault(self.plan, id, &vt, &x, &ws.vals);
+                if ws.fault.is_some() {
+                    ws.vals.put(id, x);
+                    return Err(at(self.plan, &l.name)(e));
+                }
+            }
             ws.vals.restore(id, x);
             return Err(at(self.plan, &l.name)(e));
         }
@@ -3350,13 +3498,20 @@ impl Dec<'_, '_, '_> {
                         .be(f.bits as u32, F)
                         .map_err(at(self.plan, where_))?;
                 }
-                Item::Require(q) => require(
-                    self.plan,
-                    &q.criteria,
-                    &self.ws.vals,
-                    &q.container,
-                    &q.text,
-                )?,
+                Item::Require(q) => {
+                    let got = require(
+                        self.plan,
+                        &q.criteria,
+                        &self.ws.vals,
+                        &q.container,
+                        &q.text,
+                    );
+                    if got.is_err() {
+                        self.ws.fault =
+                            require_fault(self.plan, q, &self.ws.vals);
+                    }
+                    got?
+                }
                 Item::Fill(f) => {
                     let n = count_of(&f.size, &self.ws.vals, OUTER)
                         .map_err(at(self.plan, &f.container))?;
@@ -3594,6 +3749,7 @@ fn start<'d, 'w, 'p>(
 ) -> Dec<'d, 'w, 'p> {
     ws.vals.clear();
     ws.raws.clear();
+    ws.fault = None;
     ws.vals.prepare(&plan.hooks, plan.rules);
     let mut r = BitReader::new(data);
     r.set_check_unused(plan.check_unused);
@@ -4499,13 +4655,20 @@ impl Enc<'_, '_> {
                     .w
                     .zeros(p.bits as usize)
                     .map_err(at(self.plan, where_))?,
-                Item::Require(q) => require(
-                    self.plan,
-                    &q.criteria,
-                    &self.ws.vals,
-                    &q.container,
-                    &q.text,
-                )?,
+                Item::Require(q) => {
+                    let got = require(
+                        self.plan,
+                        &q.criteria,
+                        &self.ws.vals,
+                        &q.container,
+                        &q.text,
+                    );
+                    if got.is_err() {
+                        self.ws.fault =
+                            require_fault(self.plan, q, &self.ws.vals);
+                    }
+                    got?
+                }
                 Item::Fill(f) => {
                     let n = count_of(&f.size, &self.ws.vals, OUTER)
                         .map_err(at(self.plan, &f.container))?;
@@ -4721,6 +4884,7 @@ pub fn encode<'b>(
 ) -> CodecResult<&'b [u8]> {
     let nb = n.get(plan.recs());
     ws.vals.prepare(&plan.hooks, plan.rules);
+    ws.fault = None;
     need_hooks(&nb, plan)?;
     for (l, lit) in &nb.fixed.0 {
         let l = l.get(plan.recs());

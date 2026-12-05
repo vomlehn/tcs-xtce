@@ -267,6 +267,16 @@ class DynamicTest(unittest.TestCase):
                 PacketError, "^/Demo/Pairs#Pair\\[2\\].PairB has no value"):
             m.pack(node, store)
 
+    def test_a_copy_that_breaks_its_criteria_is_named(self):
+        m = self.m
+        root = m.meta_command(m.top, "/Demo/CCSDSCommand")
+        bad = bytes.fromhex("112ec003000b130207ffff000108006400c8")
+        with self.assertRaisesRegex(
+                PacketError,
+                "^/Demo/SetManyLimits#LimitsContainer\\[1\\].LimitKind "
+                "is 8, but /Demo/Limits requires LimitKind = 7$"):
+            m.unpack(root, bad, m.scratch())
+
     def test_slots_give_the_values_their_nodes_require(self):
         m = self.m
 

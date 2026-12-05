@@ -919,9 +919,19 @@ static void run_copies(xtce_dyn_mission *m)
         r = xtce_dyn_pack(m, got, store, &out);
         xtce_dyn_describe(&r, m, path, sizeof path);
         check(r.error == XTCE_DYN_ERROR_REQUIRES
+              && r.got_kind == XTCE_DYN_GOT_INT && r.got_i == 3
               && strcmp(path, "/Demo/SetManyLimits#LimitsContainer[1]"
-                              ".LimitKind doesn't meet LimitKind = 7, "
-                              "which /Demo/Limits requires") == 0,
+                              ".LimitKind is 3, but /Demo/Limits requires "
+                              "LimitKind = 7") == 0,
+              path);
+        /* Unpacking a copy that breaks them names it too. */
+        n = unhex("112ec003000b130207ffff000108006400c8", data, sizeof data);
+        r = xtce_dyn_unpack(m, root, data, n, scratch, &got);
+        xtce_dyn_describe_in(&r, m, NULL, scratch, path, sizeof path);
+        check(r.error == XTCE_DYN_ERROR_REQUIRES && r.got_i == 8
+              && strcmp(path, "/Demo/SetManyLimits#LimitsContainer[1]"
+                              ".LimitKind is 8, but /Demo/Limits requires "
+                              "LimitKind = 7") == 0,
               path);
         xtce_dyn_store_free(store);
         xtce_dyn_scratch_free(scratch);

@@ -84,6 +84,26 @@ fn raise_kept() -> PyResult<()> {
 ///
 /// The exception, or the one a supplied function raised if one did.
 fn run_error(m: &xd::Mission, e: xd::RunError) -> PyErr {
+    run_error_in(m, e, None)
+}
+
+/// Gives the Python exception of a failure to pack or unpack, its message
+/// showing a string or binary value it is about from where it is kept.
+///
+/// # Arguments
+///
+/// * `m`    - The mission, which names the error's field.
+/// * `e`    - The failure.
+/// * `from` - The store packing read or the scratch unpacking filled.
+///
+/// # Returns
+///
+/// The exception, or the one a supplied function raised if one did.
+fn run_error_in(
+    m: &xd::Mission,
+    e: xd::RunError,
+    from: Option<xd::Source<'_>>,
+) -> PyErr {
     if let Some(k) = PENDING.with(|p| p.borrow_mut().take()) {
         return k;
     }
@@ -92,7 +112,10 @@ fn run_error(m: &xd::Mission, e: xd::RunError) -> PyErr {
         xd::RunError::Foreign => {
             PyValueError::new_err("a handle of another mission")
         }
-        e => PacketError::new_err(m.describe(&e)),
+        e => PacketError::new_err(match from {
+            Some(from) => m.describe_in(&e, from),
+            None => m.describe(&e),
+        }),
     }
 }
 
@@ -1492,10 +1515,10 @@ impl Mission {
         scratch: &mut Scratch,
     ) -> PyResult<Node> {
         let n = self.node(node)?;
-        let got = self
-            .m
-            .unpack(n, data, &mut scratch.s)
-            .map_err(|e| run_error(&self.m, e))?;
+        let got = self.m.unpack(n, data, &mut scratch.s).map_err(|e| {
+            let from = xd::Source::Scratch(&scratch.s);
+            run_error_in(&self.m, e, Some(from))
+        })?;
         raise_kept()?;
         Ok(py_node(got))
     }
@@ -1559,10 +1582,9 @@ impl Mission {
         store: &mut Store,
     ) -> PyResult<Bound<'py, PyBytes>> {
         let n = self.node(node)?;
-        let b = self
-            .m
-            .pack(n, &store.s, &mut store.out)
-            .map_err(|e| run_error(&self.m, e))?;
+        let b = self.m.pack(n, &store.s, &mut store.out).map_err(|e| {
+            run_error_in(&self.m, e, Some(xd::Source::Store(&store.s)))
+        })?;
         let b = PyBytes::new(py, b);
         raise_kept()?;
         Ok(b)

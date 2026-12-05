@@ -505,10 +505,21 @@ made when the mission is read, so a call allocates nothing.</li>
 <li>A copy of a repeated container that doesn't meet the container's own
 criteria, such as the LimitKind = 7 each copy of Limits' container
 inherits from its ArgumentAssignment, is refused before packing as
-<tt class="docutils literal"><span class="pre">RunError::Requires</span></tt>, naming the member's slot, the criterion and
-the member's value (<tt class="docutils literal">XTCE_DYN_ERROR_REQUIRES</tt> in C, whose result has
-no room for the value). Any criterion a packet doesn't meet is named
-as <tt class="docutils literal">container requires criterion</tt>.</li>
+<tt class="docutils literal"><span class="pre">RunError::Requires</span></tt>, as is one unpacking or encoding finds,
+including a conditional copy such as SetLimits': &quot;/Demo/SetManyLimits#
+LimitsContainer[1].LimitKind is 8, but /Demo/Limits requires
+LimitKind = 7&quot;. The error carries no text: the value's slot, or for a
+copy with no slots of its own its node, field, copy and place, which
+are named only when shown, the number of the criterion's name, and an
+integer, float or boolean value itself (<tt class="docutils literal">Shown</tt>). A string or binary
+value is read only when shown, from the store packing read or the
+scratch unpacking filled, through <tt class="docutils literal"><span class="pre">Mission::describe_in</span></tt>; at most 50
+characters of it are shown, then &quot;...&quot;, or, if it isn't UTF-8, at most
+50 bytes, escaped as <tt class="docutils literal">\xff</tt>. Plain <tt class="docutils literal">describe</tt> calls it &quot;a string&quot;.
+In C, <tt class="docutils literal">xtce_dyn_result</tt> carries the same in <tt class="docutils literal">got_kind</tt>, <tt class="docutils literal">got_i</tt>,
+<tt class="docutils literal">got_f</tt>, <tt class="docutils literal">node</tt>, <tt class="docutils literal">field</tt>, <tt class="docutils literal">copy</tt> and <tt class="docutils literal">member</tt>, and
+<tt class="docutils literal">xtce_dyn_describe_in</tt> shows the text; Python's <tt class="docutils literal">PacketError</tt>
+shows it. Any criterion is named as <tt class="docutils literal">container requires criterion</tt>.</li>
 <li>A whole aggregate or array, or a member or element of one, is a
 <tt class="docutils literal">Slots</tt>: the run of slots that hold it, which
 <tt class="docutils literal"><span class="pre">Mission::parameter_slots</span></tt>, <tt class="docutils literal">argument_slots</tt> and <tt class="docutils literal">entry_slots</tt>
