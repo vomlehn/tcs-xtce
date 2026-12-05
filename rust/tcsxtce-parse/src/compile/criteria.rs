@@ -1444,8 +1444,8 @@ impl Compiler<'_> {
             CritRef::Custom(_) | CritRef::ACustom(_) => {
                 let hook =
                     self.hook("criterion", &qname(&child(path, name)), 0);
-                let inputs =
-                    self.hook_inputs(&inputs, path, scope, where_, arg_key)?;
+                let inputs = self
+                    .hook_inputs(&inputs, path, scope, where_, arg_key, None)?;
                 return Ok(vec![Term::Custom(Shared::new(
                     &mut self.recs,
                     Custom {
@@ -1950,6 +1950,9 @@ impl Compiler<'_> {
     /// * `where_`  - What uses it, for error messages.
     /// * `arg_key` - In a command, gives the key of an argument from its name;
     ///               `None` elsewhere.
+    /// * `own`     - For an alarm, the value it is of, which may be absent
+    ///               but is there whenever the alarm is evaluated; `None`
+    ///               elsewhere.
     ///
     /// # Returns
     ///
@@ -1958,7 +1961,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if there are too many, a constant isn't a number, or a
-    /// value is optional, not a number, or raw but calibrated.
+    /// value is optional (but `own`), not a number, or raw but calibrated.
     pub fn hook_inputs(
         &self,
         inputs: &[InputRef<'_>],
@@ -1966,6 +1969,7 @@ impl Compiler<'_> {
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
+        own: Option<&Shared<Local>>,
     ) -> Result<Vec<Input>> {
         if inputs.len() > MAX_HOOK_INPUTS {
             return unsupported(format!(
@@ -1991,7 +1995,9 @@ impl Compiler<'_> {
             let r = input_xref(ch).expect("not a constant");
             let (local, member, vt, name) =
                 self.value_ref(&r, path, scope, where_, arg_key)?;
-            if local.get(&self.recs).optional {
+            if local.get(&self.recs).optional
+                && !own.is_some_and(|o| o.same(&local))
+            {
                 return unsupported(format!(
                     "{where_}: custom algorithm input {name} has an \
                      IncludeCondition"

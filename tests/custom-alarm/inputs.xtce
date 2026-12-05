@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CustomAlarm inputs that tcs-xtce refuses: another parameter that may
+     be absent (Other, included only when Flag is 1), a value that isn't a
+     number (S), a constant that isn't a number, and more inputs than a
+     hook takes (33 of D). Each alarm is unsupported: the run fails, or
+     with skip-unsupported only that alarm is dropped. An alarm may read
+     its own value, though it may be absent; that the demo covers. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <StringParameterType name="S8">
+        <StringDataEncoding>
+          <SizeInBits>
+            <Fixed>
+              <FixedValue>8</FixedValue>
+            </Fixed>
+          </SizeInBits>
+        </StringDataEncoding>
+      </StringParameterType>
+      <IntegerParameterType name="AbsentInput" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <CustomAlarm>
+            <InputAlgorithm name="Level">
+              <InputSet>
+                <InputParameterInstanceRef parameterRef="Other"/>
+              </InputSet>
+            </InputAlgorithm>
+          </CustomAlarm>
+        </DefaultAlarm>
+      </IntegerParameterType>
+      <IntegerParameterType name="TextInput" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <CustomAlarm>
+            <InputAlgorithm name="Level">
+              <InputSet>
+                <InputParameterInstanceRef parameterRef="S"/>
+              </InputSet>
+            </InputAlgorithm>
+          </CustomAlarm>
+        </DefaultAlarm>
+      </IntegerParameterType>
+      <IntegerParameterType name="TextConstant" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <CustomAlarm>
+            <InputAlgorithm name="Level">
+              <InputSet>
+                <Constant constantName="k" value="high"/>
+              </InputSet>
+            </InputAlgorithm>
+          </CustomAlarm>
+        </DefaultAlarm>
+      </IntegerParameterType>
+      <IntegerParameterType name="ManyInputs" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <CustomAlarm>
+            <InputAlgorithm name="Level">
+              <InputSet>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+                <InputParameterInstanceRef parameterRef="D"/>
+              </InputSet>
+            </InputAlgorithm>
+          </CustomAlarm>
+        </DefaultAlarm>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="Flag" parameterTypeRef="U8"/>
+      <Parameter name="Other" parameterTypeRef="U8"/>
+      <Parameter name="S" parameterTypeRef="S8"/>
+      <Parameter name="A" parameterTypeRef="AbsentInput"/>
+      <Parameter name="B" parameterTypeRef="TextInput"/>
+      <Parameter name="C" parameterTypeRef="TextConstant"/>
+      <Parameter name="D" parameterTypeRef="ManyInputs"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="PAbsent">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Flag"/>
+          <ParameterRefEntry parameterRef="Other">
+            <IncludeCondition>
+              <Comparison parameterRef="Flag" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="A"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="PText">
+        <EntryList>
+          <ParameterRefEntry parameterRef="S"/>
+          <ParameterRefEntry parameterRef="B"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="PConstant">
+        <EntryList>
+          <ParameterRefEntry parameterRef="C"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="PMany">
+        <EntryList>
+          <ParameterRefEntry parameterRef="D"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

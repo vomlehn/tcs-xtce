@@ -2906,6 +2906,12 @@ Alarms
    * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``, which
      needs times the packets don't give: only that field's alarm is
      dropped, its ``DefaultAlarm`` and contexts alike.
+   * A ``CustomAlarm`` with an input it can't take: another parameter
+     that may be absent, a value or ``Constant`` that isn't a number, or
+     more inputs than a hook takes: only that field's alarm is dropped.
+     An alarm may read its own value, which may be absent, since it is
+     there whenever the alarm is evaluated: the demo's ``DwellByName``
+     may hold ``HkA``, whose ``Bands`` reads ``HkA``.
    * Another alarm of a type that tcs-xtce can't evaluate: a
      ``ChangePerSecondAlarmRanges`` on a time held as text or bytes, or a
      ``StringAlarmList`` pattern that uses what isn't supported (a
@@ -2924,11 +2930,9 @@ Alarms
      that names a parameter that doesn't exist, or compares a value with
      what it can't be (such as an integer with ``high``).
 
-   A packet leaves out alarms inside aggregates and arrays of arrays; and a
-   ``CustomAlarm`` with an input it can't take (one that may be absent,
-   one that isn't a number, a constant that isn't a number, or too many
-   inputs). Its generated documentation says why. A ``CustomAlarm`` is
-   its hook's (see Custom algorithms).
+   A packet leaves out alarms inside aggregates and arrays of arrays, and
+   its generated documentation says why. A ``CustomAlarm`` is its hook's
+   (see Custom algorithms).
 
 Validity conditions
    A parameter's ``ParameterProperties/ValidityCondition``, the same
@@ -3142,8 +3146,9 @@ Custom algorithms
      bytes, or the seconds, given (see Transform algorithms).
 
    Inputs are the ``InputSet``'s values of the packet (integers, floats,
-   enumerations and booleans, which must be present) and ``Constant``\ s,
-   in order, as doubles. The generated code has a place for each hook:
+   enumerations and booleans, which must be present, but for a
+   ``CustomAlarm``'s own value, see Alarms) and ``Constant``\ s, in
+   order, as doubles. The generated code has a place for each hook:
 
    .. list-table::
       :header-rows: 1

@@ -3318,6 +3318,12 @@ array: only that array's alarm is dropped.</li>
 <li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt>, which
 needs times the packets don't give: only that field's alarm is
 dropped, its <tt class="docutils literal">DefaultAlarm</tt> and contexts alike.</li>
+<li>A <tt class="docutils literal">CustomAlarm</tt> with an input it can't take: another parameter
+that may be absent, a value or <tt class="docutils literal">Constant</tt> that isn't a number, or
+more inputs than a hook takes: only that field's alarm is dropped.
+An alarm may read its own value, which may be absent, since it is
+there whenever the alarm is evaluated: the demo's <tt class="docutils literal">DwellByName</tt>
+may hold <tt class="docutils literal">HkA</tt>, whose <tt class="docutils literal">Bands</tt> reads <tt class="docutils literal">HkA</tt>.</li>
 <li>Another alarm of a type that tcs-xtce can't evaluate: a
 <tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text or bytes, or a
 <tt class="docutils literal">StringAlarmList</tt> pattern that uses what isn't supported (a
@@ -3336,11 +3342,9 @@ with or without it, as a loop does:</p>
 that names a parameter that doesn't exist, or compares a value with
 what it can't be (such as an integer with <tt class="docutils literal">high</tt>).</li>
 </ul>
-<p class="last">A packet leaves out alarms inside aggregates and arrays of arrays; and a
-<tt class="docutils literal">CustomAlarm</tt> with an input it can't take (one that may be absent,
-one that isn't a number, a constant that isn't a number, or too many
-inputs). Its generated documentation says why. A <tt class="docutils literal">CustomAlarm</tt> is
-its hook's (see Custom algorithms).</p>
+<p class="last">A packet leaves out alarms inside aggregates and arrays of arrays, and
+its generated documentation says why. A <tt class="docutils literal">CustomAlarm</tt> is its hook's
+(see Custom algorithms).</p>
 </dd>
 <dt>Validity conditions</dt>
 <dd><p class="first">A parameter's <tt class="docutils literal">ParameterProperties/ValidityCondition</tt>, the same
@@ -3543,8 +3547,9 @@ them; a <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>: the bytes 
 bytes, or the seconds, given (see Transform algorithms).</li>
 </ul>
 <p>Inputs are the <tt class="docutils literal">InputSet</tt>'s values of the packet (integers, floats,
-enumerations and booleans, which must be present) and <tt class="docutils literal">Constant</tt>s,
-in order, as doubles. The generated code has a place for each hook:</p>
+enumerations and booleans, which must be present, but for a
+<tt class="docutils literal">CustomAlarm</tt>'s own value, see Alarms) and <tt class="docutils literal">Constant</tt>s, in
+order, as doubles. The generated code has a place for each hook:</p>
 <table border="1" class="docutils">
 <thead valign="bottom">
 <tr><th class="head">Hook</th>

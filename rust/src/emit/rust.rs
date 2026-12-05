@@ -2237,17 +2237,22 @@ impl<'m> Cx<'m> {
     ///
     /// # Returns
     ///
-    /// The f64 expressions, separated by commas.
+    /// The f64 expressions, separated by commas. An input that may be
+    /// absent, which only an alarm of that value takes, ends the alarm's
+    /// method with none if it is.
     fn hook_args(&self, inputs: &[Input], place: Place<'_>) -> String {
         inputs
             .iter()
             .map(|i| match i {
                 Input::Const(x) => rflt(lit_f64(x)),
-                Input::Value(lc, path, vt) => math_value(
-                    vt,
-                    &reach(&place(lc), path, &rstr(&self.local(lc).name)),
-                    Lang::Rust,
-                ),
+                Input::Value(lc, path, vt) => {
+                    let mut x = place(lc);
+                    if self.local(lc).optional {
+                        x = format!("{x}?");
+                    }
+                    let name = rstr(&self.local(lc).name);
+                    math_value(vt, &reach(&x, path, &name), Lang::Rust)
+                }
             })
             .collect::<Vec<_>>()
             .join(", ")
@@ -4647,12 +4652,16 @@ impl<'m> RustEmitter<'m> {
             let CustomAlarm::Bound(h, ins) = custom else {
                 panic!("a custom alarm bound to the packet")
             };
+            // The inputs first, as one may end the method with none.
+            self.line(
+                &format!("let ins = [{}];", self.cx.hook_args(ins, place)),
+                depth,
+            );
             self.line(
                 &format!(
                     "lv = lv.max(hooks::{}.get().map_or(0, |f| \
-                     f(&[{}]).min(5)));",
+                     f(&ins).min(5)));",
                     h.get(self.cx.recs).ident.to_uppercase(),
-                    self.cx.hook_args(ins, place)
                 ),
                 depth,
             );

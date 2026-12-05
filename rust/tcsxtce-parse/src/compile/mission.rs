@@ -984,14 +984,11 @@ impl<'a> Compiler<'a> {
                 continue;
             }
             // Err, inside, for an alarm left out with a note.
-            let bound: Result<std::result::Result<Alarm, String>> = (|| {
+            let bound: Result<Alarm> = (|| {
                 let default = match &a.default {
-                    Some(d) => {
-                        match self.bound_def(d, &a, &scope, &known, &where_)? {
-                            Ok(d) => Some(d),
-                            Err(note) => return Ok(Err(note)),
-                        }
-                    }
+                    Some(d) => Some(
+                        self.bound_def(d, &a, &lc, &scope, &known, &where_)?,
+                    ),
                     None => None,
                 };
                 let mut contexts = Vec::new();
@@ -1014,29 +1011,23 @@ impl<'a> Compiler<'a> {
                         AlarmContext::Bound(t) => t.clone(),
                     };
                     let d =
-                        match self.bound_def(d, &a, &scope, &known, &where_)? {
-                            Ok(d) => d,
-                            Err(note) => return Ok(Err(note)),
-                        };
+                        self.bound_def(d, &a, &lc, &scope, &known, &where_)?;
                     contexts.push((AlarmContext::Bound(terms), d));
                 }
-                Ok(Ok(Alarm {
+                Ok(Alarm {
                     path: a.path.clone(),
                     default,
                     contexts,
                     note: String::new(),
                     key: lc.get(&self.recs).key.clone(),
-                }))
-            })(
-            );
+                })
+            })();
             match bound {
-                Ok(Ok(b)) => {
+                Ok(b) => {
                     n.get_mut(&mut self.recs).alarms.push((name, lc.clone(), b))
                 }
-                Ok(Err(note)) => {
-                    n.get_mut(&mut self.recs).alarm_notes.push(note)
-                }
-                // Conditions or CustomAlarm inputs it can't evaluate.
+                // Conditions or CustomAlarm inputs it can't evaluate; an
+                // error in the documents is in `invalid` too.
                 Err(Error::Unsupported(m)) => self.drop_criteria(n, m.into()),
                 Err(e) => return Err(e),
             }
@@ -1298,29 +1289,31 @@ impl<'a> Compiler<'a> {
     ///
     /// * `d`      - The definition.
     /// * `a`      - The alarm it is of.
+    /// * `own`    - The value the alarm is of.
     /// * `scope`  - The packet's values.
     /// * `known`  - The packet's fields and the values it fixes.
     /// * `where_` - What the alarm is, for error messages.
     ///
     /// # Returns
     ///
-    /// A copy with its conditions and its custom alarm's inputs bound; or,
-    /// inside, why its custom alarm is left out, for an input it can't
-    /// take (an optional or non-numeric value, a constant that isn't a
-    /// number, or too many inputs).
+    /// A copy with its conditions and its custom alarm's inputs bound.
     ///
     /// # Errors
     ///
     /// Unsupported, if they use a value the packet doesn't hold or
-    /// computes.
+    /// computes, its custom alarm has an input it can't take (another
+    /// value that may be absent, a value or constant that isn't a number,
+    /// or too many inputs), or they have an error, which `invalid` lists
+    /// too.
     fn bound_def(
         &mut self,
         d: &AlarmDef,
         a: &Alarm,
+        own: &Shared<Local>,
         scope: &[Shared<Local>],
         known: &[Shared<Local>],
         where_: &str,
-    ) -> Result<std::result::Result<AlarmDef, String>> {
+    ) -> Result<AlarmDef> {
         let custom = match &d.custom {
             None => None,
             Some(CustomAlarm::Bound(h, i)) => {
@@ -1338,11 +1331,15 @@ impl<'a> Compiler<'a> {
                         return computed(where_, &what);
                     }
                 }
-                match self.hook_inputs(&refs, &a.path, scope, where_, None) {
-                    Ok(inputs) => Some(CustomAlarm::Bound(h.clone(), inputs)),
-                    Err(Error::Unsupported(m)) => return Ok(Err(m.into())),
-                    Err(e) => return Err(e),
-                }
+                let inputs = self.hook_inputs(
+                    &refs,
+                    &a.path,
+                    scope,
+                    where_,
+                    None,
+                    Some(own),
+                )?;
+                Some(CustomAlarm::Bound(h.clone(), inputs))
             }
         };
         let mut conditions = Vec::new();
@@ -1362,11 +1359,11 @@ impl<'a> Compiler<'a> {
             };
             conditions.push((*lv, AlarmCriteria::Bound(terms)));
         }
-        Ok(Ok(AlarmDef {
+        Ok(AlarmDef {
             conditions,
             custom,
             ..d.clone()
-        }))
+        })
     }
 
     /// Checks that an algorithm's triggers name what exists: XTCE says
@@ -1585,6 +1582,7 @@ impl<'a> Compiler<'a> {
                 path,
                 scope,
                 where_,
+                None,
                 None,
             )?;
             for x in input_locals(&inputs) {

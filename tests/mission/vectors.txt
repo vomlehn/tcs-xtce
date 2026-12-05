@@ -301,3 +301,4 @@ tm 0a9fc02a0019800000000000000000ffffffffffffffffffffffffffffffffff  # wide labe
 tm 0a08c02a000641200000006496  # trend, validity: TrSticky over 100, one sample in alarm of the two it needs
 tm 0a08c02a000641200000000032  # trend, validity: TrPct 0, so TrSticky isn't valid and its sample isn't counted
 tm 0a08c02a000641200000006496  # trend, validity: TrSticky over 100 again, the second sample in a row, raised
+tm 09dbc02a000503486b416455  # dwell by name: HkA 100, whose alarm Bands reads HkA itself: warning
