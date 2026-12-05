@@ -764,6 +764,10 @@ pub struct Mission {
     /// The value each slot of a node must hold, by the node's and the
     /// slot's places, as [`Mission::required`] gives it.
     required: std::collections::HashMap<(usize, usize), interp::Val>,
+    /// The values each node fixes, by its place: each one's slot, value
+    /// and the number of the criterion that fixes it, as
+    /// `Mission::check_fixed` checks them.
+    fixed_checks: Vec<Vec<(usize, interp::Val, u32)>>,
     /// The little-endian bytes of each of those too wide for 64 bits, as
     /// [`Mission::required_wide`] gives them.
     required_wide: std::collections::HashMap<(usize, usize), Vec<u8>>,
@@ -1438,6 +1442,7 @@ impl Mission {
             whole_templates: Vec::new(),
             required: std::collections::HashMap::new(),
             required_wide: std::collections::HashMap::new(),
+            fixed_checks: Vec::new(),
             hooks,
             monitored,
             patterns,

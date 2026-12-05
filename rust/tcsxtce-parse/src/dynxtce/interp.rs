@@ -2799,6 +2799,26 @@ impl Plan {
         id
     }
 
+    /// Numbers the name of a container's criteria as written, as
+    /// `container: text`, for a Mismatch or a Requires.
+    ///
+    /// # Arguments
+    ///
+    /// * `container` - The container.
+    /// * `text`      - The criteria as written.
+    ///
+    /// # Returns
+    ///
+    /// The number.
+    pub fn register_mismatch(&mut self, container: &str, text: &str) -> u32 {
+        let id = self.register(&format!("{container}: {text}"));
+        self.mismatch_ids
+            .entry(container.to_string())
+            .or_default()
+            .insert(text.to_string(), id);
+        id
+    }
+
     /// Finds the number of the name of a container's criteria that don't
     /// hold, without allocating.
     ///
@@ -2848,12 +2868,7 @@ impl Plan {
             Encoding::Aggregate(e) => {
                 for r in &e.checks {
                     self.register(&r.container);
-                    let id =
-                        self.register(&format!("{}: {}", r.container, r.text));
-                    self.mismatch_ids
-                        .entry(r.container.clone())
-                        .or_default()
-                        .insert(r.text.clone(), id);
+                    self.register_mismatch(&r.container, &r.text);
                 }
                 for m in &e.members {
                     self.register_copy_checks(&m.vtype);

@@ -1322,3 +1322,34 @@ fn a_store_the_program_fills_packs_each_copy() {
     let z = m.entry(got, "AC[1].BC[0].Z").unwrap();
     assert_eq!(back.get(z), Some(Datum::Int(0)));
 }
+
+#[test]
+fn a_value_set_against_what_its_node_fixes_is_refused() {
+    let m = demo();
+    let cmd = m.meta_command(m.top(), "/Demo/SetMode").unwrap();
+    let mode = "112cc00500010102";
+    let mut scratch = m.scratch();
+    let root = m.meta_command(m.top(), "/Demo/CCSDSCommand").unwrap();
+    assert_eq!(m.unpack(root, &bytes(mode), &mut scratch).unwrap(), cmd);
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    // Unpacked, it packs again.
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
+    let apid = m.entry(cmd, "APID").unwrap();
+    store.set(apid, Datum::Int(0x12c)).unwrap();
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
+    store.set(apid, Datum::Int(0x200)).unwrap();
+    let e = pack(&m, cmd, &store).unwrap_err();
+    assert!(
+        matches!(e, RunError::Requires { slot, got: Some(0x200), .. }
+                 if slot == apid),
+        "{e:?}"
+    );
+    assert_eq!(
+        m.describe(&e),
+        "/Demo/CCSDSCommand#APID is 512, but /Demo/SetMode requires APID = 300"
+    );
+    // Cleared, it is fixed again.
+    store.clear(apid);
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
+}

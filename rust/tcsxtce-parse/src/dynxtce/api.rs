@@ -1512,6 +1512,63 @@ impl Mission {
                 }
             }
         }
+        // The values each node fixes, with the criterion that fixes each,
+        // to check against one the program sets.
+        let mut fixed_checks = Vec::with_capacity(self.nodes.len());
+        for n in &self.nodes {
+            let nb = n.node.get(recs);
+            // Each fixing criterion, with the container it is of.
+            let mut whose: Vec<(&str, &crate::model::Criterion)> = Vec::new();
+            let chain = n.node.chain(recs);
+            for (m, own) in
+                chain.iter().map(|m| (m, false)).chain([(&n.node, true)])
+            {
+                let mb = m.get(recs);
+                let terms = if own { &nb.own_criteria } else { &mb.criteria };
+                for t in terms {
+                    if let crate::model::Term::Criterion(c) = t {
+                        whose.push((mb.key.as_str(), c.get(recs)));
+                    }
+                }
+            }
+            let items = crate::model::walk(&n.node.all_items(recs), true, recs);
+            for it in &items {
+                if let crate::model::Item::Require(r) = it {
+                    for t in r.criteria.iter().filter(|_| r.fixes) {
+                        if let crate::model::Term::Criterion(c) = t {
+                            whose.push((r.container.as_str(), c.get(recs)));
+                        }
+                    }
+                }
+            }
+            // A slot a field reads is that field's, not the fixed copy's.
+            let read: Vec<(usize, usize)> = nb
+                .fields
+                .iter()
+                .filter_map(|(_, f)| self.slot_run(&f.get(recs)))
+                .collect();
+            let mut checks = Vec::new();
+            for (l, lit) in &nb.fixed.0 {
+                let Some((slot, 1)) = self.slot_run(&l.get(recs)) else {
+                    continue;
+                };
+                if read.iter().any(|&(f, k)| (f..f + k).contains(&slot)) {
+                    continue;
+                }
+                let Some((container, c)) =
+                    whose.iter().find(|(_, c)| c.local.same(l))
+                else {
+                    continue;
+                };
+                self.plan.register(container);
+                let id = self.plan.register_mismatch(container, &c.text);
+                let mut v = self.slot_templates[slot].clone();
+                interp::lit_assign(&mut v, &self.slot_types[slot], lit);
+                checks.push((slot, v, id));
+            }
+            fixed_checks.push(checks);
+        }
+        self.fixed_checks = fixed_checks;
         // The bytes of those too wide for 64 bits, which the C interface
         // gives.
         self.required_wide = out
@@ -1782,11 +1839,51 @@ impl Mission {
                 ws.vals.restore(l.id, x);
             }
         }
+        self.check_fixed(node.index, values)?;
         self.check_entries(n, values, &ws)?;
         let bytes = interp::encode(n, &self.plan, &mut ws, out)
             .map_err(RunError::Packet)?;
         self.check_worked_out(n, values, &ws)?;
         Ok(bytes)
+    }
+
+    /// Checks, before packing, that each value a node fixes, such as an
+    /// argument assignment's, that the program set has the value it
+    /// fixes. One unpacking filled is written over.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`  - The node's place.
+    /// * `store` - The current values.
+    ///
+    /// # Errors
+    ///
+    /// Requires, naming the slot, its value and the criterion, for one
+    /// that doesn't.
+    fn check_fixed(&self, node: usize, store: &Store) -> Result<(), RunError> {
+        for (slot, want, criterion) in &self.fixed_checks[node] {
+            if !store.program_set[*slot] {
+                continue;
+            }
+            let slot = SlotId {
+                mission: self.id,
+                index: *slot,
+            };
+            let got = store.get(slot);
+            if got == Some(to_datum(want)) {
+                continue;
+            }
+            return Err(RunError::Requires {
+                slot,
+                got: match got {
+                    Some(Datum::Int(x) | Datum::Enum(x)) => Some(x),
+                    Some(Datum::Bool(b)) => Some(i128::from(b)),
+                    _ => None,
+                },
+                criterion: *criterion,
+            });
+        }
+        Ok(())
     }
 
     /// Checks, before packing, each entry of a node with slots of its

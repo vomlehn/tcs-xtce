@@ -119,6 +119,24 @@ these differences:
   packet works out (``RunError::Computed``, ``XTCE_DYN_ERROR_COMPUTED``
   in C), naming its slot; if not, it is worked out. Packet lengths and
   checksums are worked out whatever the store holds.
+- A value a packet fixes -- a constant that an ArgumentAssignment or an
+  ``==`` RestrictionCriteria gives it -- is written by packing. If the
+  program set its slot to another value, packing is refused as
+  ``RunError::Requires`` (``XTCE_DYN_ERROR_REQUIRES`` in C), naming the
+  slot, its value and the criterion, as in "/Demo/CCSDSCommand#APID is
+  512, but /Demo/SetMode requires APID = 300". This is a change: such a
+  value used to be ignored. One unpacking filled, or none, is written
+  over, so a packet unpacked into a store, then changed, packs again. A
+  slot a field of the packet reads, such as SetLimits' LimitKind, which
+  its conditional copy of Limits' container reads, is that field's, and
+  the field's own criteria check it.
+- ``Mission::required`` gives the value a node requires a slot to hold,
+  whether packing writes it or checks it: SetMode's APID gives 300, each
+  copy's LimitKind in SetManyLimits gives 7, and a slot nothing fixes
+  gives ``None``, as does one whose criteria aren't a constant compared
+  by ``==``, or are ORed. It is ``xtce_dyn_required`` in C and
+  ``Mission.required`` in Python, and looks the value up in a table
+  made when the mission is read, so a call allocates nothing.
 - A copy of a repeated container that doesn't meet the container's own
   criteria, such as the LimitKind = 7 each copy of Limits' container
   inherits from its ArgumentAssignment, is refused before packing as
