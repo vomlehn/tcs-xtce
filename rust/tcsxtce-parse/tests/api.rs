@@ -621,24 +621,37 @@ fn a_subsets_ending_index_comes_from_its_elements() {
 
 #[test]
 fn a_count_in_a_member_must_agree_with_the_copies() {
-    // Leg.Count is a value of the packet, not worked out: the encoder
-    // refuses a Points of another length.
+    // Leg.Count is a value of the packet the program sets, not worked
+    // out: copies of another number are refused, naming both.
     let m = demo();
     let plan = m.meta_command(m.top(), "/Demo/Plan").unwrap();
-    let store = set_values(
-        &m,
-        plan,
-        &[
-            ("SeqCount", 6),
-            ("Leg.Mode", 1),
-            ("Leg.Count", 3),
-            ("Points[0]", 10),
-            ("Points[1]", 20),
-        ],
-    );
-    let e = pack(&m, plan, &store).unwrap_err();
-    assert!(matches!(e, RunError::Packet(_)), "{e:?}");
-    assert_eq!(m.describe(&e), "Points: invalid size or count for field");
+    for (count, points) in [(3, &[10, 20][..]), (2, &[10, 20, 30][..])] {
+        let mut values = vec![
+            ("SeqCount".to_string(), 6),
+            ("Leg.Mode".to_string(), 1),
+            ("Leg.Count".to_string(), count),
+        ];
+        for (i, p) in points.iter().enumerate() {
+            values.push((format!("Points[{i}]"), *p));
+        }
+        let values: Vec<(&str, i128)> =
+            values.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+        let store = set_values(&m, plan, &values);
+        assert_eq!(
+            copies_fault(&m, plan, &store),
+            (
+                CopyFault::Count,
+                "/Demo/Plan#Leg.Count".into(),
+                "/Demo/Plan#Points[0]".into()
+            )
+        );
+        let e = pack(&m, plan, &store).unwrap_err();
+        assert_eq!(
+            m.describe(&e),
+            "/Demo/Plan#Leg.Count is set, but not to what the copies set \
+             from /Demo/Plan#Points[0] on give"
+        );
+    }
 }
 
 #[test]

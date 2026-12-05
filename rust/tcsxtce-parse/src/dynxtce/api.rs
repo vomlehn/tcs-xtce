@@ -1542,10 +1542,85 @@ impl Mission {
                 ws.vals.restore(l.id, x);
             }
         }
+        self.check_counted(n, &ws)?;
         let bytes = interp::encode(n, &self.plan, &mut ws, out)
             .map_err(RunError::Packet)?;
         self.check_worked_out(n, values, &ws)?;
         Ok(bytes)
+    }
+
+    /// Checks, before packing, that each entry with slots of its own
+    /// whose count is a value of the packet the program sets, such as
+    /// Plan's Leg.Count, has as many copies set as that value gives.
+    /// Counts the packet works out are checked after it is packed.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`  - The node packed.
+    /// * `ws` - The workspace, holding the node's fields.
+    ///
+    /// # Errors
+    ///
+    /// Copies, with Count, naming the count's slot and the entry's first,
+    /// for a count the copies set don't give.
+    fn check_counted(
+        &self,
+        n: &Shared<Node>,
+        ws: &Workspace,
+    ) -> Result<(), RunError> {
+        let nb = n.get(self.plan.recs());
+        for (_, l) in &nb.fields {
+            let l = l.get(self.plan.recs());
+            if !self.entry_by_id.contains_key(&l.id) {
+                continue;
+            }
+            let vt = l.vt();
+            let Encoding::Array(e) = &vt.enc else {
+                continue;
+            };
+            let Count::Dyn(d) = &e.count else {
+                continue;
+            };
+            let (Some(c), Some(Val::Arr(_, used)), Some((first, _))) =
+                (&d.local, ws.vals.val(l.id), self.slot_run(&l))
+            else {
+                continue;
+            };
+            let c = c.get(self.plan.recs());
+            // A count the packet works out, and one in a lookup or of a
+            // member of the same copy, isn't one the program sets here.
+            if d.lookup.is_some()
+                || d.member.is_some()
+                || nb
+                    .derived
+                    .0
+                    .iter()
+                    .any(|x| x.0.get(self.plan.recs()).id == c.id)
+            {
+                continue;
+            }
+            let Some(want) = interp::outer_count(&e.count, &ws.vals) else {
+                continue;
+            };
+            if want == *used {
+                continue;
+            }
+            let owner = self.params.iter().chain(self.args.iter());
+            let slot = owner
+                .filter(|o| o.key == c.key)
+                .find_map(|o| self.slot(o, &d.members, "entry", "").ok());
+            if let Some(slot) = slot {
+                return Err(RunError::Copies {
+                    fault: CopyFault::Count,
+                    slot,
+                    other: SlotId {
+                        mission: self.id,
+                        index: first,
+                    },
+                });
+            }
+        }
+        Ok(())
     }
 
     /// Checks the copies or elements of an entry with slots of its own

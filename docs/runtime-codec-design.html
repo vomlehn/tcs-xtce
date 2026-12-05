@@ -443,17 +443,18 @@ PairCount or Fill's Last, needn't be set; if the program set one, with
 <tt class="docutils literal"><span class="pre">Store::set</span></tt> or <tt class="docutils literal">set_raw</tt>, it must agree, or packing is refused
 (<tt class="docutils literal"><span class="pre">CopyFault::Count</span></tt>). One unpacking kept, or one <tt class="docutils literal"><span class="pre">Store::clear</span></tt>
 took away, is worked out again: a store remembers which of its slots
-the program set, in room it is made with.</li>
+the program set, in room it is made with. A count the packet holds as
+a value of its own, such as Plan's Leg.Count, is set as any value is;
+copies of another number are refused as <tt class="docutils literal"><span class="pre">CopyFault::Count</span></tt> too,
+naming the count and the entry's first slot. The C bridge gives these
+as <tt class="docutils literal">XTCE_DYN_ERROR_COPIES</tt>, its <tt class="docutils literal">packet</tt> an <tt class="docutils literal">XTCE_DYN_COPIES_</tt>
+code.</li>
 <li>Any other value a packet works out from another's size or count, such
 as a string's or array's size field, is checked the same way: if the
 program set it, packing refuses one that disagrees with what the
 packet works out (<tt class="docutils literal"><span class="pre">RunError::Computed</span></tt>, <tt class="docutils literal">XTCE_DYN_ERROR_COMPUTED</tt>
 in C), naming its slot; if not, it is worked out. Packet lengths and
-checksums are worked out whatever the store holds. A count the
-packet holds as a value of its own, such as Plan's Leg.Count, is set
-as any value is, and the encoder refuses copies of another number.
-The C bridge gives these as <tt class="docutils literal">XTCE_DYN_ERROR_COPIES</tt>, its <tt class="docutils literal">packet</tt>
-an <tt class="docutils literal">XTCE_DYN_COPIES_</tt> code.</li>
+checksums are worked out whatever the store holds.</li>
 <li>A whole aggregate or array, or a member or element of one, is a
 <tt class="docutils literal">Slots</tt>: the run of slots that hold it, which
 <tt class="docutils literal"><span class="pre">Mission::parameter_slots</span></tt>, <tt class="docutils literal">argument_slots</tt> and <tt class="docutils literal">entry_slots</tt>

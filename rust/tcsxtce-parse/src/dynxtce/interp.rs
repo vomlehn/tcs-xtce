@@ -1116,6 +1116,22 @@ fn count_of(c: &Count, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<i64> {
     }
 }
 
+/// Gives a count, fixed or from a value of the packet outside any
+/// aggregate, as encoding works it out.
+///
+/// # Arguments
+///
+/// * `c`    - The count.
+/// * `vals` - The values of the packet so far.
+///
+/// # Returns
+///
+/// The count, or `None` if the value isn't there or gives no count the
+/// DynSize allows, which encoding then reports.
+pub(crate) fn outer_count(c: &Count, vals: &dyn Look) -> Option<usize> {
+    count_of(c, vals, OUTER).ok().map(|n| n as usize)
+}
+
 /// Gives the bits a Span covers.
 ///
 /// # Arguments

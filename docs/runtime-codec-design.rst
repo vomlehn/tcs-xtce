@@ -81,17 +81,18 @@ these differences:
   ``Store::set`` or ``set_raw``, it must agree, or packing is refused
   (``CopyFault::Count``). One unpacking kept, or one ``Store::clear``
   took away, is worked out again: a store remembers which of its slots
-  the program set, in room it is made with.
+  the program set, in room it is made with. A count the packet holds as
+  a value of its own, such as Plan's Leg.Count, is set as any value is;
+  copies of another number are refused as ``CopyFault::Count`` too,
+  naming the count and the entry's first slot. The C bridge gives these
+  as ``XTCE_DYN_ERROR_COPIES``, its ``packet`` an ``XTCE_DYN_COPIES_``
+  code.
 - Any other value a packet works out from another's size or count, such
   as a string's or array's size field, is checked the same way: if the
   program set it, packing refuses one that disagrees with what the
   packet works out (``RunError::Computed``, ``XTCE_DYN_ERROR_COMPUTED``
   in C), naming its slot; if not, it is worked out. Packet lengths and
-  checksums are worked out whatever the store holds. A count the
-  packet holds as a value of its own, such as Plan's Leg.Count, is set
-  as any value is, and the encoder refuses copies of another number.
-  The C bridge gives these as ``XTCE_DYN_ERROR_COPIES``, its ``packet``
-  an ``XTCE_DYN_COPIES_`` code.
+  checksums are worked out whatever the store holds.
 - A whole aggregate or array, or a member or element of one, is a
   ``Slots``: the run of slots that hold it, which
   ``Mission::parameter_slots``, ``argument_slots`` and ``entry_slots``
