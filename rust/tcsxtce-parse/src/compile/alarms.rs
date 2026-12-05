@@ -323,7 +323,8 @@ fn range_bands(
 impl Compiler<'_> {
     /// Compiles the DefaultAlarm and ContextAlarmList of a parameter type.
     /// One that can't be evaluated is kept with a note saying why, so that
-    /// the packets still compile.
+    /// each packet that holds a value of the type refuses it, or drops it
+    /// under `skip_unsupported`.
     ///
     /// # Arguments
     ///

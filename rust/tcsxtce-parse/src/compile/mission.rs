@@ -952,9 +952,10 @@ impl<'a> Compiler<'a> {
                 continue;
             };
             if !a.note.is_empty() {
-                n.get_mut(&mut self.recs)
-                    .alarm_notes
-                    .push(format!("{nkey}: alarm of {lname}: {}", a.note));
+                self.drop_criteria(
+                    n,
+                    format!("{nkey}: alarm of {lname}: {}", a.note),
+                );
                 continue;
             }
             let where_ = format!("{nkey}: alarm of {lname}");

@@ -443,19 +443,15 @@ fn change_alarms_are_monitored() {
 }
 
 #[test]
-fn alarms_that_cannot_be_evaluated_are_noted() {
+fn change_alarms_over_seconds_are_refused() {
     // A span in seconds needs times the packets don't give.
     let change = r#"<DefaultAlarm><ChangeAlarmRanges
         spanOfInterestInSeconds="10"><WarningRange maxInclusive="3"/>
         </ChangeAlarmRanges></DefaultAlarm>"#;
-    let m = compile(&alarm_mission(change, "A"));
-    let n = m.nodes[0].get(&m.recs);
-    assert!(n.alarms.is_empty(), "{:?}", n.alarms);
-    assert_eq!(n.alarm_notes.len(), 1);
-    assert!(
-        n.alarm_notes[0].contains("ChangeAlarmRanges"),
-        "{:?}",
-        n.alarm_notes[0]
+    assert_alarm_dropped(
+        change,
+        "alarm of A: type /Sat/AT: ChangeAlarmRanges with a \
+         spanOfInterestInSeconds",
     );
 }
 
