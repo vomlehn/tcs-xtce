@@ -321,6 +321,23 @@ fn range_bands(
 }
 
 impl Compiler<'_> {
+    /// Marks an error as one in the documents, which `compile` refuses
+    /// whatever `skip_unsupported` says.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - The result.
+    ///
+    /// # Returns
+    ///
+    /// The result, as it is.
+    pub fn invalid_if<T>(&mut self, r: Result<T>) -> Result<T> {
+        if let Err(e) = &r {
+            self.invalid.push(e.message().to_string());
+        }
+        r
+    }
+
     /// Compiles the DefaultAlarm and ContextAlarmList of a parameter type.
     /// One that can't be evaluated is kept with a note saying why, so that
     /// each packet that holds a value of the type refuses it, or drops it
@@ -373,7 +390,18 @@ impl Compiler<'_> {
         };
         Some(match build() {
             Ok(a) => a,
-            Err(Error::Unsupported(m)) | Err(Error::Cycle(m)) => Alarm {
+            // A loop is an error in the documents, not a gap.
+            Err(Error::Cycle(m)) => {
+                self.invalid.push(m.clone());
+                Alarm {
+                    path: path.clone(),
+                    default: None,
+                    contexts: Vec::new(),
+                    note: m,
+                    key: String::new(),
+                }
+            }
+            Err(Error::Unsupported(m)) => Alarm {
                 path: path.clone(),
                 default: None,
                 contexts: Vec::new(),
@@ -454,10 +482,10 @@ impl Compiler<'_> {
         }
         if let Some(cr) = a.change {
             if vt.kind != "int" && vt.kind != "float" {
-                return unsupported(format!(
+                return self.invalid_if(unsupported(format!(
                     "{where_}: ChangeAlarmRanges on a {} value",
                     vt.kind
-                ));
+                )));
             }
             if cr.span_of_interest_in_seconds.is_some_and(|s| s != 0.0) {
                 return unsupported(format!(
@@ -531,10 +559,10 @@ impl Compiler<'_> {
                 .filter(|lab| lab.label == ea.enumeration_label)
                 .collect();
             if labs.is_empty() {
-                return unsupported(format!(
+                return self.invalid_if(unsupported(format!(
                     "{where_}: an alarm on unknown label {}",
                     repr(&ea.enumeration_label)
-                ));
+                )));
             }
             for lab in labs {
                 d.labels.push((
@@ -551,10 +579,10 @@ impl Compiler<'_> {
             ));
         }
         if !d.bands.is_empty() && !matches!(vt.kind.as_str(), "int" | "float") {
-            return unsupported(format!(
+            return self.invalid_if(unsupported(format!(
                 "{where_}: alarm ranges on a {} value",
                 vt.kind
-            ));
+            )));
         }
         if vt.kind == "int" {
             d.bands = d.bands.iter().map(|b| int_band(b, vt)).collect();

@@ -5,6 +5,7 @@
 //! parser's `compile`, `_finish`, `bind_alarms` and `bind_algorithms`
 //! make them.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::generated as x;
@@ -681,6 +682,20 @@ impl<'a> Compiler<'a> {
                     }
                 }
             }
+        }
+        // Errors in the documents are refused whatever the options.
+        if !self.invalid.is_empty() {
+            let mut seen = HashSet::new();
+            let errors: Vec<String> = self
+                .invalid
+                .iter()
+                .filter(|e| seen.insert(e.as_str()))
+                .cloned()
+                .collect();
+            return unsupported(format!(
+                "errors in the XTCE documents:\n  {}",
+                errors.join("\n  ")
+            ));
         }
         // Criteria a packet can't evaluate are refused, or under
         // skip_unsupported dropped and listed with what was skipped.

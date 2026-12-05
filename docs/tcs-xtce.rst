@@ -955,13 +955,14 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        in snake_case followed by ``_``, such as ``demo_``)
    * - ``--skip-unsupported``
      - Leave out containers and meta-commands that use unsupported XTCE
-       features, and the alarm contexts and validity conditions a packet
-       can't evaluate or list (see Alarms and Validity conditions), with a
-       warning, instead of failing. A loop in the documents is never left
-       out: a type, container or meta-command that inherits from or
-       includes itself, an aggregate that contains itself, or streams
-       that feed one another always fail the run, naming what is in the
-       loop.
+       features, and the alarms, alarm contexts and validity conditions a
+       packet can't evaluate or list (see Alarms and Validity
+       conditions), with a warning, instead of failing. A loop in the
+       documents is never left out: a type, container or meta-command
+       that inherits from or includes itself, an aggregate that contains
+       itself, or streams that feed one another always fail the run,
+       naming what is in the loop. Nor are errors in an alarm's
+       definition (see Alarms).
    * - ``--dialect yamcs``
      - Read the documents as the ground system named does where XTCE
        leaves a meaning open, unless they say otherwise (see Dialects)
@@ -2838,8 +2839,8 @@ Alarms
      own ``rangeForm``.
    * ``EnumerationAlarmList``: the level of the value's label, else
      ``defaultAlarmLevel``. An ``enumerationLabel`` that is none of the
-     type's labels is unsupported, as XTCE asks for that check, rather
-     than leaving the alarm out.
+     type's labels is an error in the documents, as XTCE asks for that
+     check (see below).
    * ``StringAlarmList``: the level of the first ``matchPattern`` that the
      whole string matches, else ``defaultAlarmLevel``. Patterns use
      Python's syntax (as Java's mostly does), without backreferences or
@@ -2902,6 +2903,15 @@ Alarms
    * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``, which
      needs times the packets don't give: only that field's alarm is
      dropped, its ``DefaultAlarm`` and contexts alike.
+   * Another alarm of a type that tcs-xtce can't evaluate: a
+     ``ChangePerSecondAlarmRanges`` on a time held as text or bytes, or a
+     ``StringAlarmList`` pattern that doesn't parse, uses what isn't
+     supported or is too large: only that field's alarm is dropped.
+
+   Errors in an alarm's definition always fail the run, even with
+   ``--skip-unsupported``, as a loop does: an ``enumerationLabel`` that is
+   none of the type's labels, and ranges or ``ChangeAlarmRanges`` on a
+   value that isn't a number.
 
    A packet leaves out alarms inside aggregates and arrays of arrays; and a
    ``CustomAlarm`` with an input it can't take (one that may be absent,

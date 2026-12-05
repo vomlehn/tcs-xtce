@@ -1402,13 +1402,14 @@ in snake_case followed by <tt class="docutils literal">_</tt>, such as <tt class
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt></td>
 <td>Leave out containers and meta-commands that use unsupported XTCE
-features, and the alarm contexts and validity conditions a packet
-can't evaluate or list (see Alarms and Validity conditions), with a
-warning, instead of failing. A loop in the documents is never left
-out: a type, container or meta-command that inherits from or
-includes itself, an aggregate that contains itself, or streams
-that feed one another always fail the run, naming what is in the
-loop.</td>
+features, and the alarms, alarm contexts and validity conditions a
+packet can't evaluate or list (see Alarms and Validity
+conditions), with a warning, instead of failing. A loop in the
+documents is never left out: a type, container or meta-command
+that inherits from or includes itself, an aggregate that contains
+itself, or streams that feed one another always fail the run,
+naming what is in the loop. Nor are errors in an alarm's
+definition (see Alarms).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--dialect</span> yamcs</tt></td>
 <td>Read the documents as the ground system named does where XTCE
@@ -3252,8 +3253,8 @@ make sense&quot;: the message names the range.</li>
 own <tt class="docutils literal">rangeForm</tt>.</li>
 <li><tt class="docutils literal">EnumerationAlarmList</tt>: the level of the value's label, else
 <tt class="docutils literal">defaultAlarmLevel</tt>. An <tt class="docutils literal">enumerationLabel</tt> that is none of the
-type's labels is unsupported, as XTCE asks for that check, rather
-than leaving the alarm out.</li>
+type's labels is an error in the documents, as XTCE asks for that
+check (see below).</li>
 <li><tt class="docutils literal">StringAlarmList</tt>: the level of the first <tt class="docutils literal">matchPattern</tt> that the
 whole string matches, else <tt class="docutils literal">defaultAlarmLevel</tt>. Patterns use
 Python's syntax (as Java's mostly does), without backreferences or
@@ -3314,7 +3315,15 @@ array: only that array's alarm is dropped.</li>
 <li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt>, which
 needs times the packets don't give: only that field's alarm is
 dropped, its <tt class="docutils literal">DefaultAlarm</tt> and contexts alike.</li>
+<li>Another alarm of a type that tcs-xtce can't evaluate: a
+<tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text or bytes, or a
+<tt class="docutils literal">StringAlarmList</tt> pattern that doesn't parse, uses what isn't
+supported or is too large: only that field's alarm is dropped.</li>
 </ul>
+<p>Errors in an alarm's definition always fail the run, even with
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, as a loop does: an <tt class="docutils literal">enumerationLabel</tt> that is
+none of the type's labels, and ranges or <tt class="docutils literal">ChangeAlarmRanges</tt> on a
+value that isn't a number.</p>
 <p class="last">A packet leaves out alarms inside aggregates and arrays of arrays; and a
 <tt class="docutils literal">CustomAlarm</tt> with an input it can't take (one that may be absent,
 one that isn't a number, a constant that isn't a number, or too many

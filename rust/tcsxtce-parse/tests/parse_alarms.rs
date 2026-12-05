@@ -11,8 +11,8 @@ use tcsxtce_parse::model::{
 };
 use tcsxtce_parse::regex::compile_pattern;
 use xtce::{
-    compile, compile_skipping, compile_with, dim, fixed, mission, node,
-    param_refs, unsupported, Options,
+    assert_loop, compile, compile_skipping, compile_with, dim, fixed, mission,
+    node, param_refs, try_compile_with, typed, unsupported, Options,
 };
 
 /// Runs an automaton over a string, as the runtimes do.
@@ -549,6 +549,34 @@ fn change_alarms_on_arrays_are_refused() {
     // Without change ranges, an array's alarm is its elements'.
     let m = compile(&array_alarm_mission(RANGES));
     assert_eq!(m.nodes[0].get(&m.recs).alarms.len(), 1);
+}
+
+#[test]
+fn alarms_in_a_loop_of_types_fail_whatever_the_options() {
+    let types = format!(
+        r#"<IntegerParameterType name="T" baseType="T2">{RANGES}
+           </IntegerParameterType>
+           <IntegerParameterType name="T2" baseType="T"/>"#
+    );
+    assert_loop(&typed(&types, "T"), "its baseType chain is a loop");
+}
+
+#[test]
+fn alarms_on_unknown_labels_fail_whatever_the_options() {
+    let types = r#"<EnumeratedParameterType name="E">
+        <IntegerDataEncoding sizeInBits="8"/><EnumerationList>
+        <Enumeration value="0" label="OFF"/></EnumerationList>
+        <DefaultAlarm><EnumerationAlarmList>
+        <EnumerationAlarm alarmLevel="warning" enumerationLabel="ON"/>
+        </EnumerationAlarmList></DefaultAlarm></EnumeratedParameterType>"#;
+    let text = typed(types, "E");
+    let why = "has an alarm on 'ON', which is not one of its labels";
+    for opts in [Options::default(), Options::skipping()] {
+        match try_compile_with(&[&text], &opts) {
+            Err(e) => assert!(e.message().contains(why), "{e}"),
+            Ok(_) => panic!("skip {}: compiled", opts.skip),
+        }
+    }
 }
 
 /// What says an alarm context of A reads B, which isn't in the packet.

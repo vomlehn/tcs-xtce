@@ -939,7 +939,8 @@ impl Compiler<'_> {
                 });
             }
             check_enum_values(&vt, &where_)?;
-            super::alarms::check_alarm_labels(&t, &vt, &where_)?;
+            let labels = super::alarms::check_alarm_labels(&t, &vt, &where_);
+            self.invalid_if(labels)?;
         }
         if vt.kind == "bool" {
             let (one, zero) = t.bool_strings();
