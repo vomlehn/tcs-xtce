@@ -1418,10 +1418,12 @@ impl Mission {
             for (_, l) in &n.node.get(&self.model.recs).fields {
                 let l = l.get(&self.model.recs);
                 let t = interp::template(&l.vt());
-                if !seen.insert(l.key.clone()) {
-                    // A second copy of the same value in one packet, as a
-                    // container included twice gives, has storage of its
-                    // own.
+                let later = self.copy_names.later.contains(&l.id);
+                if !seen.insert(l.key.clone())
+                    && !(later && self.slot_run(&l).is_some())
+                {
+                    // A second copy of the same value in one packet with no
+                    // slots of its own has storage of its own.
                     by_id.insert(l.id, templates.len());
                     templates.push(t);
                 } else if self.slot_run(&l).is_none() {

@@ -1134,3 +1134,191 @@ fn slots_give_the_values_their_nodes_require() {
     assert_eq!(required("/Demo/SetMode", "APID"), Some(Datum::Int(0x12c)));
     assert_eq!(required("/Demo/SetMode", "Mode"), None);
 }
+
+#[test]
+fn each_copy_of_an_included_container_has_slots_of_its_own() {
+    let m = demo();
+    let both = "112ec002000b120107ffff000107fffe0002";
+    let (cmd, unpacked) = command(&m, both);
+    let path = |n: &str| m.path_of_slot(m.entry(cmd, n).unwrap()).to_string();
+    // The first copy keeps its argument's slots, by either name.
+    assert_eq!(path("Lo"), "/Demo/Limits#Lo");
+    assert_eq!(path("LimitsContainer[0].Lo"), "/Demo/Limits#Lo");
+    // The second, its own, named through its include.
+    assert_eq!(
+        path("LimitsContainer[1].Lo"),
+        "/Demo/SetLimits#LimitsContainer[1].Lo"
+    );
+    let get = |n: &str| unpacked.get(m.entry(cmd, n).unwrap());
+    assert_eq!(get("Lo"), Some(Datum::Int(-1)));
+    assert_eq!(get("LimitsContainer[1].Lo"), Some(Datum::Int(-2)));
+    assert_eq!(get("LimitsContainer[1].Hi"), Some(Datum::Int(2)));
+    // A store the program fills packs both copies.
+    let mut store = m.store();
+    for (n, v) in [
+        ("SeqCount", 2),
+        ("Lo", -1),
+        ("Hi", 1),
+        ("LimitKind", 7),
+        ("LimitsContainer[1].Lo", -2),
+        ("LimitsContainer[1].Hi", 2),
+    ] {
+        store.set(m.entry(cmd, n).unwrap(), Datum::Int(v)).unwrap();
+    }
+    store
+        .set(m.entry(cmd, "Both").unwrap(), Datum::Bool(true))
+        .unwrap();
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(both));
+}
+
+/// A mission whose commands include containers in each way that names
+/// their copies: twice, nested, repeated, along with a repeat of the same
+/// container, against an argument of the same name, through a base, and
+/// two containers holding the same argument.
+const INCLUDES: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <CommandMetaData>
+    <ArgumentTypeSet><IntegerArgumentType name="U8" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/>
+      <ValidRangeSet><ValidRange minInclusive="0" maxInclusive="3"/>
+      </ValidRangeSet></IntegerArgumentType></ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Inner" abstract="true">
+        <ArgumentList><Argument name="Z" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="BC"><EntryList>
+          <ArgumentRefEntry argumentRef="Z"/></EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Inner2" abstract="true">
+        <BaseMetaCommand metaCommandRef="Inner"/>
+        <CommandContainer name="BC2"><EntryList/>
+          <BaseContainer containerRef="BC"/></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Outer" abstract="true">
+        <ArgumentList><Argument name="Y" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="AC"><EntryList>
+          <ArgumentRefEntry argumentRef="Y"/>
+          <ContainerRefEntry containerRef="BC"/></EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Nest">
+        <CommandContainer name="NestC"><EntryList>
+          <ContainerRefEntry containerRef="AC"/>
+          <ContainerRefEntry containerRef="AC"/></EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Rep">
+        <ArgumentList><Argument name="N" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="RepC"><EntryList>
+          <ArgumentRefEntry argumentRef="N"/>
+          <ContainerRefEntry containerRef="AC"><RepeatEntry><Count>
+            <DynamicValue><ArgumentInstanceRef argumentRef="N"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Mixed">
+        <ArgumentList><Argument name="N" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="MixedC"><EntryList>
+          <ArgumentRefEntry argumentRef="N"/>
+          <ContainerRefEntry containerRef="AC"/>
+          <ContainerRefEntry containerRef="AC"><RepeatEntry><Count>
+            <DynamicValue><ArgumentInstanceRef argumentRef="N"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Clash">
+        <ArgumentList><Argument name="AC" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="ClashC"><EntryList>
+          <ArgumentRefEntry argumentRef="AC"/>
+          <ContainerRefEntry containerRef="AC"/>
+          <ContainerRefEntry containerRef="AC"/></EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Base" abstract="true">
+        <CommandContainer name="BaseC"><EntryList>
+          <ContainerRefEntry containerRef="AC"/></EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Derived">
+        <BaseMetaCommand metaCommandRef="Base"/>
+        <CommandContainer name="DerivedC"><EntryList>
+          <ContainerRefEntry containerRef="AC"/></EntryList>
+          <BaseContainer containerRef="BaseC"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Two">
+        <CommandContainer name="TwoC"><EntryList>
+          <ContainerRefEntry containerRef="BC"/>
+          <ContainerRefEntry containerRef="BC2"/></EntryList>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData></SpaceSystem>"#;
+
+/// Gives the path of the slot a name finds in a command of [`INCLUDES`].
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `cmd`  - The command's name.
+/// * `name` - The name.
+///
+/// # Returns
+///
+/// The slot's path, or the lookup's error as text.
+fn slot_path(m: &Mission, cmd: &str, name: &str) -> String {
+    let cmd = m.meta_command(m.top(), &format!("/Sat/{cmd}")).unwrap();
+    match m.entry(cmd, name) {
+        Ok(s) => m.path_of_slot(s).to_string(),
+        Err(e) => e.reason.unwrap_or_default(),
+    }
+}
+
+#[test]
+fn copies_are_named_through_every_include() {
+    let m = Mission::read_from([INCLUDES.as_bytes()]).unwrap();
+    let p = |cmd: &str, name: &str| slot_path(&m, cmd, name);
+    // The first copy by its own name and its path; later ones by theirs.
+    assert_eq!(p("Nest", "Z"), "/Sat/Inner#Z");
+    assert_eq!(p("Nest", "AC[0].BC[0].Z"), "/Sat/Inner#Z");
+    assert_eq!(p("Nest", "AC[0].Y"), "/Sat/Outer#Y");
+    assert_eq!(p("Nest", "AC[1].Y"), "/Sat/Nest#AC[1].Y");
+    assert_eq!(p("Nest", "AC[1].BC[0].Z"), "/Sat/Nest#AC[1].BC[0].Z");
+    // A repeated copy's members, nested ones through their includes; the
+    // first of a name answers to its name alone too.
+    assert_eq!(p("Rep", "AC[1].Y"), "/Sat/Rep#AC[1].Y");
+    assert_eq!(p("Rep", "AC[1].BC[0].Z"), "/Sat/Rep#AC[1].BC[0].Z");
+    assert_eq!(p("Rep", "AC[1].Z"), "/Sat/Rep#AC[1].BC[0].Z");
+    // A container both included and repeated: the repeat has no slots.
+    assert_eq!(p("Mixed", "AC[0].BC[0].Z"), "/Sat/Inner#Z");
+    let cmd = m.meta_command(m.top(), "/Sat/Mixed").unwrap();
+    let why = m.entry_slots(cmd, "AC").unwrap_err().reason.unwrap();
+    assert!(why.contains("as well as repeating it"), "{why}");
+    // An argument named as the include wins; the copies have no slots.
+    assert_eq!(p("Clash", "AC"), "/Sat/Clash#AC");
+    assert!(p("Clash", "AC[1].Y").contains("has a value named AC"));
+    // Inclusions are numbered through the chain, the base's first.
+    assert_eq!(p("Derived", "AC[0].Y"), "/Sat/Outer#Y");
+    assert_eq!(p("Derived", "AC[1].Y"), "/Sat/Derived#AC[1].Y");
+    // Two containers holding one argument: each numbers its own.
+    assert_eq!(p("Two", "Z"), "/Sat/Inner#Z");
+    assert_eq!(p("Two", "BC[0].Z"), "/Sat/Inner#Z");
+    assert_eq!(p("Two", "BC2[0].Z"), "/Sat/Two#BC2[0].Z");
+}
+
+#[test]
+fn a_store_the_program_fills_packs_each_copy() {
+    let m = Mission::read_from([INCLUDES.as_bytes()]).unwrap();
+    let cmd = m.meta_command(m.top(), "/Sat/Nest").unwrap();
+    let mut store = m.store();
+    for (n, v) in [("Y", 1), ("Z", 2), ("AC[1].Y", 3), ("AC[1].BC[0].Z", 0)] {
+        store.set(m.entry(cmd, n).unwrap(), Datum::Int(v)).unwrap();
+    }
+    let packed = pack(&m, cmd, &store).unwrap();
+    assert_eq!(packed, [1, 2, 3, 0]);
+    let mut scratch = m.scratch();
+    let got = m.unpack(cmd, &packed, &mut scratch).unwrap();
+    let mut back = m.store();
+    back.commit(&scratch).unwrap();
+    let z = m.entry(got, "AC[1].BC[0].Z").unwrap();
+    assert_eq!(back.get(z), Some(Datum::Int(0)));
+}

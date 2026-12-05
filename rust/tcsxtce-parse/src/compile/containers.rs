@@ -1834,6 +1834,7 @@ impl<'a> Compiler<'a> {
                 measures: false,
                 checksum: false,
                 initial: None,
+                copy: Vec::new(),
             },
         );
         // The member of each value so far, by its Local's address, in order.
@@ -1941,6 +1942,7 @@ impl<'a> Compiler<'a> {
                         vtype: inner,
                         skip,
                         initial: None,
+                        copy: Vec::new(),
                     });
                     skip = 0;
                     pos = pos.map(|p| p + 8 * raw);
@@ -2013,6 +2015,7 @@ impl<'a> Compiler<'a> {
                         vtype: vt.clone(),
                         skip,
                         initial: None,
+                        copy: local.get(&self.recs).copy.clone(),
                     };
                     members.push(mem.clone());
                     match idents.iter_mut().find(|i| i.0 == local.index()) {

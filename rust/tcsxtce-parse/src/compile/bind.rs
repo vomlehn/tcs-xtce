@@ -234,6 +234,7 @@ impl Compiler<'_> {
                 measures: false,
                 checksum: false,
                 initial: None,
+                copy: Vec::new(),
             },
         )
     }

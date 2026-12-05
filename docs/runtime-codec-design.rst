@@ -50,9 +50,9 @@ these differences:
   triggers, as ``algorithms()`` does. Each calls a function with every
   result rather than returning a list, so that none of them allocates.
 - A field with no slots -- an array with no largest count, the copies
-  of a repeated container, a value read in segments, or a second copy
-  of a value in its packet, as a container included twice gives -- is
-  kept in the store as a whole value, so that every packet unpacked
+  of a repeated container that has none, a value read in segments, or a
+  second copy of a value in its packet that isn't an included
+  container's -- is kept in the store as a whole value, so that every packet unpacked
   into a store packs again from it; such values are read only through
   the packet, not as slots.
 - An entry whose value is of another shape than its parameter's or
@@ -72,6 +72,32 @@ these differences:
   ``Pair[1].PairB`` is the second copy's PairB. A node that refers to
   one container in two such entries gives neither slots, and their
   lookups say so; they are kept whole.
+- Each copy of a value that a meta-command's included container copies
+  has slots too, and one rule names them all: through each include,
+  outermost first, by the included CommandContainer's name and its place
+  among that container's plain and conditional inclusions, then the
+  value's name. SetLimits includes Limits' container twice, so its
+  second copy of Lo is ``LimitsContainer[1].Lo``; a value that AC's
+  second inclusion copies from the BC that AC includes is
+  ``AC[1].BC[0].Z``. A BaseContainer is no include: LimitKind, which
+  LimitsContainer has from its base, is ``LimitsContainer[1].LimitKind``.
+  The members of a repeated copy are named the same way below it, as
+  ``AC[0].BC[0].Z``. Inclusions are numbered through a meta-command's
+  chain, its bases' first, as the packet holds them; two containers
+  holding the same argument each number their own, so the second copy
+  of Z, from BC2, is ``BC2[0].Z``.
+- The first copy of a value keeps its argument's slots and answers both
+  to its own name and to its name through the includes: ``Lo`` and
+  ``LimitsContainer[0].Lo`` are one slot, and so are ``Z`` and
+  ``AC[0].BC[0].Z``. Later copies have slots of their own; the first of
+  a name among a repeated copy's members answers to that name alone
+  too, as ``AC[1].Z``.
+- Where a name could mean two things, the copies lose their slots and
+  are kept whole, and their lookups say why: a container that a
+  meta-command both includes and repeats gives the repeated copies none,
+  and a value of the meta-command with an include's name, such as an
+  argument AC beside inclusions of AC, keeps that name and leaves the
+  copies none.
 - Packing such an entry takes the copies or elements set from the
   first: a copy set after one with nothing set is refused, naming both
   (``CopyFault::Gap``), and so is a copy only some of whose slots are

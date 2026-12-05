@@ -590,6 +590,11 @@ pub struct Member {
     pub skip: i64,
     /// The value it starts with (its initialValue, else its type's).
     pub initial: Option<Lit>,
+    /// For a value of a container that a repeated container includes,
+    /// the includes that copy it there, as [`Local::copy`] gives them.
+    /// Not part of the model the parsers compare: only the run-time
+    /// codec's slot names use it.
+    pub copy: Vec<(String, i64)>,
 }
 value_record!(Member, "Member", [name, ident, vtype, skip, initial]);
 
@@ -1426,6 +1431,12 @@ pub struct Local {
     /// The value it starts with (the parameter's or argument's
     /// initialValue, else its type's).
     pub initial: Option<Lit>,
+    /// For a value of a container a meta-command's container includes,
+    /// the includes that copy it there, outermost first: each included
+    /// container's name and its place among that container's inclusions
+    /// in the entry list holding it. Not part of the model the parsers
+    /// compare: only the run-time codec's slot names use it.
+    pub copy: Vec<(String, i64)>,
 }
 shared_record!(
     Local,

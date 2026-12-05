@@ -405,8 +405,11 @@ fn computed_of(
 /// shape than their parameter's or argument's: a repeated entry, which
 /// holds several copies, or an array entry that holds only some of the
 /// array's elements; and to the copies of a repeated ContainerRefEntry,
-/// named by the container. A second copy of a value in one packet, and an
-/// entry with no largest size, have none; they are kept whole. A
+/// named by the container. Each later copy of a value that a
+/// meta-command's included container copies, as SetLimits' second copy
+/// of Limits' container gives, has slots of its own, named by the
+/// includes that copy it. Another second copy of a value in one packet,
+/// and an entry with no largest size, have none; they are kept whole. A
 /// container a node refers to in more than one repeated entry gives its
 /// copies none either, and their lookups say why.
 ///
@@ -420,23 +423,84 @@ fn computed_of(
 ///
 /// # Returns
 ///
-/// The entries, as owners of their slots, and each one's place in that
-/// list by its Local's number.
+/// The entries, as owners of their slots; each one's place in that list
+/// by its Local's number; and each copy of an included value, its
+/// Local's number and key, by its node's place and its name through the
+/// includes, such as `LimitsContainer[1].Lo`.
 fn entry_owners(
     nodes: &[NodeEntry],
     params: &[Owner],
     args: &[Owner],
     recs: &Records,
     slots: &mut Vec<SlotEntry>,
-) -> (Vec<Owner>, std::collections::HashMap<i64, usize>) {
+) -> (Vec<Owner>, std::collections::HashMap<i64, usize>, CopyNames) {
     let mut entries = Vec::new();
     let mut by_id = std::collections::HashMap::new();
-    for n in nodes {
+    let mut copies = CopyNames::default();
+    for (ni, n) in nodes.iter().enumerate() {
         let fields = &n.node.get(recs).fields;
+        let scope = n.node.scope(recs);
+        // A value of the node, not a copy, named as an include is.
+        let clash = |c: &str| {
+            scope.iter().map(|v| v.get(recs)).any(|v| {
+                v.name == c && v.copy.is_empty() && !is_container_copies(v.vt())
+            })
+        };
         let mut seen = std::collections::HashSet::new();
         for (_, l) in fields {
             let l = l.get(recs);
-            if !seen.insert(l.key.clone()) || by_id.contains_key(&l.id) {
+            let first = seen.insert(l.key.clone());
+            let named = copy_name(&l);
+            let clashes = l.copy.first().is_some_and(|(c, _)| clash(c));
+            if let Some(text) = &named {
+                let at = (ni, text.clone());
+                if clashes {
+                    copies.clashes.insert(
+                        at,
+                        format!(
+                            "{} has a value named {}, so the copies its \
+                             includes of {} make have no slots",
+                            n.path, l.copy[0].0, l.copy[0].0
+                        ),
+                    );
+                } else {
+                    copies.names.insert(at, (l.id, l.key.clone()));
+                }
+            }
+            if !first
+                && !by_id.contains_key(&l.id)
+                && !is_container_copies(l.vt())
+            {
+                if let Some(text) = named {
+                    // A later copy of an included value: slots of its own,
+                    // unless its name clashes with a value's.
+                    let mut more = Vec::new();
+                    let path = format!("{}#{text}", n.path);
+                    let got = match copies.clashes.get(&(ni, text.clone())) {
+                        Some(why) => Err(why.clone()),
+                        None => expand(
+                            &path,
+                            &[],
+                            l.vt(),
+                            l.initial.as_ref(),
+                            &mut more,
+                        )
+                        .map(|()| {
+                            let first = slots.len();
+                            slots.extend(more);
+                            (first..slots.len()).collect()
+                        }),
+                    };
+                    by_id.insert(l.id, entries.len());
+                    copies.later.insert(l.id);
+                    entries.push(Owner {
+                        key: path,
+                        slots: got,
+                    });
+                }
+                continue;
+            }
+            if !first || by_id.contains_key(&l.id) {
                 continue;
             }
             let owner = params.iter().chain(args).find(|o| o.key == l.key);
@@ -462,10 +526,22 @@ fn entry_owners(
                         .filter(|(_, o)| o.get(recs).key == l.key)
                         .count()
                         > 1;
+                    // Copies of the same container that plain or
+                    // conditional entries include.
+                    let included = fields.iter().any(|(_, o)| {
+                        o.get(recs).copy.first().is_some_and(|c| c.0 == l.name)
+                    });
                     let got = if twice {
                         Err(format!(
                             "{} refers to {} in more than one entry, so \
                              its copies have no slots",
+                            n.path, l.name
+                        ))
+                    } else if included {
+                        Err(format!(
+                            "{} includes {} in a plain or conditional entry \
+                             as well as repeating it, so its repeated copies \
+                             have no slots",
                             n.path, l.name
                         ))
                     } else {
@@ -497,7 +573,79 @@ fn entry_owners(
             });
         }
     }
-    (entries, by_id)
+    (entries, by_id, copies)
+}
+
+/// The names of the copies of values that meta-commands' included
+/// containers copy.
+#[derive(Debug, Default)]
+struct CopyNames {
+    /// Each copy's Local's number and key, by its node's place and its
+    /// name through the includes, such as `LimitsContainer[1].Lo`.
+    names: std::collections::HashMap<(usize, String), (i64, String)>,
+    /// The Locals' numbers of the copies after the first of a value in
+    /// its node, which have slots of their own.
+    later: std::collections::HashSet<i64>,
+    /// Why the copies whose names clash with a value's of their node have
+    /// no slots, by the node's place and the copy's name.
+    clashes: std::collections::HashMap<(usize, String), String>,
+}
+
+/// Finds the longest start of a name, ending before a member or index
+/// step or at its end, that a table holds for a node.
+///
+/// # Arguments
+///
+/// * `table` - The table, by the node's place and the name.
+/// * `node`  - The node's place.
+/// * `name`  - The name.
+///
+/// # Returns
+///
+/// What the table holds for it, and the rest of the name.
+fn longest_start<'m, 'n, V>(
+    table: &'m std::collections::HashMap<(usize, String), V>,
+    node: usize,
+    name: &'n str,
+) -> Option<(&'m V, &'n str)> {
+    if table.is_empty() {
+        return None;
+    }
+    let ends = name
+        .char_indices()
+        .filter(|(_, c)| *c == '.' || *c == '[')
+        .map(|(i, _)| i)
+        .chain([name.len()]);
+    let mut found = None;
+    for end in ends {
+        if let Some(held) = table.get(&(node, name[..end].to_string())) {
+            found = Some((held, &name[end..]));
+        }
+    }
+    found
+}
+
+/// Gives the name of a value a meta-command's included container copies,
+/// through the includes that copy it.
+///
+/// # Arguments
+///
+/// * `l` - The value.
+///
+/// # Returns
+///
+/// The name, such as `LimitsContainer[1].Lo`, or `None` for a value no
+/// include copies.
+fn copy_name(l: &crate::model::Local) -> Option<String> {
+    if l.copy.is_empty() {
+        return None;
+    }
+    let mut text = String::new();
+    for (c, k) in &l.copy {
+        text.push_str(&format!("{c}[{k}]."));
+    }
+    text.push_str(&l.name);
+    Some(text)
 }
 
 /// Says whether a field's type is the copies of a repeated container.
@@ -527,6 +675,9 @@ struct SlotEntry {
     vt: Arc<VType>,
     /// The value it starts with: its initialValue, if it has one.
     initial: Option<Lit>,
+    /// The other steps it answers to: for the first copy of a value that
+    /// a repeated container includes, its steps without the includes'.
+    alias: Option<Vec<Step>>,
 }
 
 /// A parameter or argument, with its slots or why it has none.
@@ -602,6 +753,9 @@ pub struct Mission {
     entries: Vec<Owner>,
     /// Each such entry's place in `entries`, by its Local's number.
     entry_by_id: std::collections::HashMap<i64, usize>,
+    /// The names of the copies of values that meta-commands' included
+    /// containers copy.
+    copy_names: CopyNames,
     /// The place of the whole value of each field that has no slots, or
     /// is a second copy of a value in its packet, by its Local's number.
     whole_by_id: std::collections::HashMap<i64, usize>,
@@ -737,16 +891,30 @@ fn expand(
 ) -> std::result::Result<(), String> {
     match &vt.enc {
         Encoding::Aggregate(a) => {
-            for m in &a.members {
+            for (i, m) in a.members.iter().enumerate() {
+                // A copied member is named through each include.
                 let mut st = steps.to_vec();
+                let mut p = path.to_string();
+                for (c, k) in &m.copy {
+                    st.push(Step::Name(c.clone()));
+                    st.push(Step::Index(*k));
+                    p.push_str(&format!(".{c}[{k}]"));
+                }
                 st.push(Step::Name(m.name.clone()));
-                expand(
-                    &format!("{path}.{}", m.name),
-                    &st,
-                    &m.vtype,
-                    m.initial.as_ref(),
-                    out,
-                )?;
+                p.push_str(&format!(".{}", m.name));
+                let from = out.len();
+                expand(&p, &st, &m.vtype, m.initial.as_ref(), out)?;
+                // The first member of its name answers to it alone too.
+                if !m.copy.is_empty()
+                    && !a.members[..i].iter().any(|o| o.name == m.name)
+                {
+                    let cut = steps.len()..st.len() - 1;
+                    for e in &mut out[from..] {
+                        let mut alias = e.steps.clone();
+                        alias.drain(cut.clone());
+                        e.alias = Some(alias);
+                    }
+                }
             }
             Ok(())
         }
@@ -794,6 +962,7 @@ fn expand(
                 path: path.to_string(),
                 vt: vt.clone(),
                 initial: initial.cloned(),
+                alias: None,
             });
             Ok(())
         }
@@ -1159,7 +1328,7 @@ impl Mission {
                 }
             }
         }
-        let (entries, entry_by_id) =
+        let (entries, entry_by_id, copy_names) =
             entry_owners(&nodes, &params, &args, &c.recs, &mut slots);
         let slot_types: Vec<Arc<VType>> =
             slots.iter().map(|s| s.vt.clone()).collect();
@@ -1264,6 +1433,7 @@ impl Mission {
             owner_slots,
             entries,
             entry_by_id,
+            copy_names,
             whole_by_id: std::collections::HashMap::new(),
             whole_templates: Vec::new(),
             required: std::collections::HashMap::new(),
@@ -1627,8 +1797,11 @@ impl Mission {
             reason: Some(reason),
         };
         let slots = owner.slots.as_ref().map_err(|e| fail(e.clone()))?;
-        if let Some(&i) = slots.iter().find(|&&i| self.slots[i].steps == steps)
-        {
+        let at_steps = |i: usize| {
+            let e = &self.slots[i];
+            e.steps == steps || e.alias.as_deref() == Some(steps)
+        };
+        if let Some(&i) = slots.iter().find(|&&i| at_steps(i)) {
             return Ok(SlotId {
                 mission: self.id,
                 index: i,
@@ -1861,18 +2034,34 @@ impl Mission {
             tried: Vec::new(),
             reason: Some(reason),
         };
-        let (head, steps) =
-            member_path(name).map_err(|e| fail(e.message().to_string()))?;
-        let held = n
-            .node
-            .scope(&self.model.recs)
-            .into_iter()
-            .rev()
-            .find(|l| l.get(&self.model.recs).name == head)
-            .map(|l| {
-                let l = l.get(&self.model.recs);
-                (l.id, l.key.clone())
-            });
+        let (held, steps) = match self.copy_named(node.index, name) {
+            // A copy of an included value, by its name through the
+            // includes.
+            Some((held, rest)) => {
+                let (_, steps) = member_path(&format!("_{rest}"))
+                    .map_err(|e| fail(e.message().to_string()))?;
+                (Some(held), steps)
+            }
+            None => {
+                let (head, steps) = member_path(name)
+                    .map_err(|e| fail(e.message().to_string()))?;
+                // By its name alone, the first copy of an included value.
+                let held = n
+                    .node
+                    .scope(&self.model.recs)
+                    .into_iter()
+                    .rev()
+                    .map(|l| l.get(&self.model.recs))
+                    .find(|l| {
+                        l.name == head && !self.copy_names.later.contains(&l.id)
+                    })
+                    .map(|l| (l.id, l.key.clone()));
+                if held.is_none() && !n.command {
+                    return Err(fail(format!("{} holds no {head}", n.path)));
+                }
+                (held, steps)
+            }
+        };
         // An entry with slots of its own, of its shape, rather than its
         // parameter's or argument's.
         let owner = match held {
@@ -1889,8 +2078,50 @@ impl Mission {
         match owner {
             Some(o) => Ok(Some((o, steps))),
             None if n.command => Ok(None),
-            None => Err(fail(format!("{} holds no {head}", n.path))),
+            None => Err(fail(format!("{} holds no {name}", n.path))),
         }
+    }
+
+    /// Finds the copy of an included value that the start of a name
+    /// names through the includes, such as `LimitsContainer[1].Lo`.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The node's place.
+    /// * `name` - The name, which may go on in member and index steps.
+    ///
+    /// # Returns
+    ///
+    /// The copy's Local's number and key, and the rest of the name; the
+    /// longest such start wins. `None` if no start names a copy.
+    fn copy_named<'n>(
+        &self,
+        node: usize,
+        name: &'n str,
+    ) -> Option<((i64, String), &'n str)> {
+        longest_start(&self.copy_names.names, node, name)
+            .map(|(held, rest)| (held.clone(), rest))
+    }
+
+    /// Says why a lookup failed when its name starts with that of a copy
+    /// whose name clashes with a value's of its node.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The node.
+    /// * `e`    - The lookup's error, which this changes.
+    ///
+    /// # Returns
+    ///
+    /// The error.
+    fn clash_why(&self, node: NodeId, mut e: LookupError) -> LookupError {
+        if node.mission == self.id {
+            let held = &self.copy_names.clashes;
+            if let Some((why, _)) = longest_start(held, node.index, &e.path) {
+                e.reason = Some(why.clone());
+            }
+        }
+        e
     }
 
     /// Looks the slots of an entry of a container or meta-command, or of a
@@ -1921,6 +2152,7 @@ impl Mission {
                 .argument_slots(node, name)
                 .map_err(|e| LookupError { what: "entry", ..e }),
         }
+        .map_err(|e| self.clash_why(node, e))
     }
 
     /// Looks a parameter, or a member or element of one, up from a base.
@@ -2039,6 +2271,7 @@ impl Mission {
                 .argument(node, name)
                 .map_err(|e| LookupError { what: "entry", ..e }),
         }
+        .map_err(|e| self.clash_why(node, e))
     }
 
     /// Gives the absolute path of a SpaceSystem.
