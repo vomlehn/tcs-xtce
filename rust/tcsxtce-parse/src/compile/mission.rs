@@ -14,12 +14,12 @@ use super::layout::{max_bits, tree};
 use super::types::{is_rest, triggered_items};
 use super::{qname, Compiler};
 use crate::dump::{Dict, Shared};
-use crate::model::Records;
 use crate::model::{
     unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef, Algorithm,
     Count, CustomAlarm, DynSize, Encoding, Error, Expr, Hook, Input, Item,
     Kind, Lit, Local, Mission, Node, Result, Spec, Term, VType, ValueRef,
 };
+use crate::model::{Key, Records};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
 
 /// How a packet uses one of its values, for `derived_sizes`.
@@ -654,6 +654,7 @@ impl Compiler<'_> {
         for n in &concrete {
             self.finish(n);
             self.bind_alarms(n)?;
+            self.bind_validity(n)?;
             self.bind_algorithms(n)?;
             for (_, _, a) in n.get(&self.recs).alarms.iter() {
                 if a.stateful() {
@@ -681,6 +682,19 @@ impl Compiler<'_> {
                 }
             }
         }
+        // A validity condition the packet can't evaluate is refused, or
+        // under skip_unsupported dropped and listed with what was skipped.
+        let invalid: Vec<String> = concrete
+            .iter()
+            .flat_map(|n| n.get(&self.recs).validity_notes.clone())
+            .collect();
+        if !invalid.is_empty() && !self.skip_unsupported {
+            return unsupported(format!(
+                "unsupported XTCE constructs:\n  {}",
+                invalid.join("\n  ")
+            ));
+        }
+        msgs.extend(invalid);
         for vt in &used {
             let id = names.take(&[&camel(&vt.name), &camel(&vt.key)]);
             vt.ident.set(id).expect("a type is named once");
@@ -896,9 +910,7 @@ impl Compiler<'_> {
     fn bind_alarms(&mut self, n: &Shared<Node>) -> Result<()> {
         let field_list: Vec<(String, Shared<Local>)> =
             n.get(&self.recs).fields.clone();
-        let mut known: Vec<Shared<Local>> =
-            field_list.iter().map(|f| f.1.clone()).collect();
-        known.extend(n.get(&self.recs).fixed.0.iter().map(|f| f.0.clone()));
+        let known = self.known(n);
         let scope = n.scope(&self.recs);
         let nkey = n.get(&self.recs).key.clone();
         // A value its inheritance fixes has an alarm too, of that value.
@@ -962,7 +974,7 @@ impl Compiler<'_> {
                     let terms = match mc {
                         AlarmContext::Unbound(e) => self.alarm_terms(
                             CritRef::context(&e.value),
-                            &a,
+                            &a.path,
                             &scope,
                             &known,
                             &where_,
@@ -993,15 +1005,95 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// Lists the values of a packet that criteria evaluated after decoding
+    /// may read: its fields and the values it fixes.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    ///
+    /// # Returns
+    ///
+    /// Their Locals.
+    fn known(&self, n: &Shared<Node>) -> Vec<Shared<Local>> {
+        let nb = n.get(&self.recs);
+        nb.fields
+            .iter()
+            .map(|f| f.1.clone())
+            .chain(nb.fixed.0.iter().map(|f| f.0.clone()))
+            .collect()
+    }
+
+    /// Adds the ValidityCondition of each field's parameter to a packet's
+    /// `validity`, its criteria bound to the packet's values. One that
+    /// can't be evaluated is left out, and `validity_notes` says why;
+    /// `compile` refuses it unless `skip_unsupported` is set.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, if compiling a criterion finds a loop.
+    fn bind_validity(&mut self, n: &Shared<Node>) -> Result<()> {
+        let field_list: Vec<(String, Shared<Local>)> =
+            n.get(&self.recs).fields.clone();
+        let known = self.known(n);
+        let scope = n.scope(&self.recs);
+        let nkey = n.get(&self.recs).key.clone();
+        for (name, lc) in field_list {
+            let (lkey, lname) = {
+                let l = lc.get(&self.recs);
+                (l.key.clone(), l.name.clone())
+            };
+            // Arguments, whose keys hold a `#`, have no properties.
+            let key: Key = lkey
+                .trim_start_matches('/')
+                .split('/')
+                .map(String::from)
+                .collect();
+            let Some((ppath, p)) = self.params.get(&key).cloned() else {
+                continue;
+            };
+            let Some(mc) = p
+                .parameter_properties
+                .as_ref()
+                .and_then(|pp| pp.validity_condition.as_ref())
+            else {
+                continue;
+            };
+            let where_ = format!("{nkey}: validity condition of {lname}");
+            match self.alarm_terms(
+                CritRef::match_criteria(mc),
+                &ppath,
+                &scope,
+                &known,
+                &where_,
+            ) {
+                Ok(terms) => n.get_mut(&mut self.recs).validity.push((
+                    name,
+                    lc.clone(),
+                    terms,
+                )),
+                Err(Error::Unsupported(m)) => {
+                    n.get_mut(&mut self.recs).validity_notes.push(m)
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+
     /// Compiles an alarm's context or condition on a packet.
     ///
     /// # Arguments
     ///
     /// * `mc`     - The XTCE match criteria.
-    /// * `a`      - The alarm.
+    /// * `path`   - The key of the SpaceSystem they are written in.
     /// * `scope`  - The packet's values.
     /// * `known`  - The packet's fields and the values it fixes.
-    /// * `where_` - What the alarm is, for error messages.
+    /// * `where_` - What the criteria are of, for error messages.
     ///
     /// # Returns
     ///
@@ -1013,12 +1105,12 @@ impl Compiler<'_> {
     fn alarm_terms(
         &mut self,
         mc: CritRef<'_>,
-        a: &Alarm,
+        path: &Key,
         scope: &[Shared<Local>],
         known: &[Shared<Local>],
         where_: &str,
     ) -> Result<Vec<Term>> {
-        let ts = self.match_(mc, &a.path, scope, where_, None)?;
+        let ts = self.match_(mc, path, scope, where_, None)?;
         for t in &ts {
             for x in t.locals(&self.recs) {
                 if !holds(known, &x) {
@@ -1086,7 +1178,7 @@ impl Compiler<'_> {
             let terms = match mc {
                 AlarmCriteria::Unbound(e) => self.alarm_terms(
                     CritRef::match_criteria(&e.value),
-                    a,
+                    &a.path,
                     scope,
                     known,
                     where_,

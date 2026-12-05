@@ -5,9 +5,10 @@
 //! then ` | alarms: <field=level, ...>` for a packet with alarms, and
 //! ` | monitor: <field=level, ...>` when one alarm monitor, kept across the
 //! vectors (each at the time of its index), gives other levels, then
-//! ` | derived: <output=value, ...>` for a packet that triggers
-//! MathAlgorithms.  The C++ and Python versions of this tool print identical
-//! output.
+//! ` | validity: <field=valid|invalid|none, ...>` for a packet with
+//! ValidityConditions, then ` | derived: <output=value, ...>` for a
+//! packet that triggers MathAlgorithms.  The C++ and Python versions of
+//! this tool print identical output.
 //!
 //! Usage: `packet_tool VECTORS`
 
@@ -15,7 +16,7 @@
 mod demo;
 
 use std::fmt::Display;
-use tcsxtce::packet::{Alarms, Codec, Outputs, Packet};
+use tcsxtce::packet::{Alarms, Codec, Outputs, Packet, Validities};
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -41,6 +42,23 @@ fn alarm_text<const N: usize>(a: &Alarms<N>, m: &Alarms<N>) -> String {
         }
     }
     s
+}
+
+/// Describes whether the ValidityConditions of a packet's fields hold.
+///
+/// # Arguments
+///
+/// * `v` - Each field's validity.
+///
+/// # Returns
+///
+/// ` | validity: ...`, or nothing when no field has a ValidityCondition.
+fn validity_text<const N: usize>(v: &Validities<N>) -> String {
+    if v.as_slice().is_empty() {
+        String::new()
+    } else {
+        format!(" | validity: {v}")
+    }
 }
 
 /// Describes the outputs of the MathAlgorithms a packet triggers.
@@ -262,14 +280,17 @@ fn main() {
         let out = match kind {
             "tm" => run(&data, |p: &demo::CCSDSPacketKind| {
                 alarm_text(&p.alarms(), &p.monitor(&mut mon, t))
+                    + &validity_text(&p.validity())
                     + &derived_text(&p.algorithms())
             }),
             "tc" => run(&data, |p: &demo::CCSDSCommandKind| {
                 alarm_text(&p.alarms(), &p.monitor(&mut mon, t))
+                    + &validity_text(&p.validity())
                     + &derived_text(&p.algorithms())
             }),
             "hk" => run(&data, |p: &demo::Housekeeping| {
                 alarm_text(&p.alarms(), &p.monitor(&mut mon, t))
+                    + &validity_text(&p.validity())
                     + &derived_text(&p.algorithms())
             }),
             _ => panic!("unknown vector kind {kind}"),

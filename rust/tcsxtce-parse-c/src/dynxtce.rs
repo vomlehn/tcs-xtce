@@ -3359,6 +3359,16 @@ pub type xtce_dyn_output_fn = extern "C" fn(
     value: f64,
 );
 
+/// Called with each field's validity: the field's name, `len` bytes
+/// without a NUL, and 1 if its ValidityCondition holds, 0 if it doesn't,
+/// or -1 when the field or a value the condition reads is absent.
+pub type xtce_dyn_valid_fn = extern "C" fn(
+    ctx: *mut c_void,
+    name: *const c_char,
+    len: usize,
+    valid: c_int,
+);
+
 /// Gives an alarm level to C.
 ///
 /// # Arguments
@@ -3395,6 +3405,38 @@ pub fn xtce_dyn_alarms(
     guard(|| {
         let r = m.m.alarms(&scratch.s, |n, l| {
             f(ctx, n.as_ptr().cast(), n.len(), level(l))
+        });
+        match r {
+            Ok(()) => OK,
+            Err(e) => run_error(&m.m, &e, None, false),
+        }
+    })
+}
+
+/// Gives whether the ValidityCondition of each field of the packet last
+/// unpacked into a scratch holds, for each field whose parameter has one.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `scratch` - The scratch.
+/// * `f`       - Called with each.
+/// * `ctx`     - What `f` is given first.
+///
+/// # Returns
+///
+/// Success, or a failure's result.
+#[ffi_export]
+pub fn xtce_dyn_validity(
+    m: &xtce_dyn_mission,
+    scratch: &xtce_dyn_scratch,
+    f: xtce_dyn_valid_fn,
+    ctx: *mut c_void,
+) -> xtce_dyn_result {
+    guard(|| {
+        let r = m.m.validity(&scratch.s, |n, v| {
+            let valid = v.map_or(-1, c_int::from);
+            f(ctx, n.as_ptr().cast(), n.len(), valid)
         });
         match r {
             Ok(()) => OK,

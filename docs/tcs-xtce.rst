@@ -955,11 +955,12 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        in snake_case followed by ``_``, such as ``demo_``)
    * - ``--skip-unsupported``
      - Leave out containers and meta-commands that use unsupported XTCE
-       features, with a warning, instead of failing. A loop in the
-       documents is never left out: a type, container or meta-command that
-       inherits from or includes itself, an aggregate that contains itself,
-       or streams that feed one another always fail the run, naming what
-       is in the loop.
+       features, and validity conditions a packet can't evaluate (see
+       Validity conditions), with a warning, instead of failing. A loop
+       in the documents is never left out: a type, container or
+       meta-command that inherits from or includes itself, an aggregate
+       that contains itself, or streams that feed one another always fail
+       the run, naming what is in the loop.
    * - ``--dialect yamcs``
      - Read the documents as the ground system named does where XTCE
        leaves a meaning open, unless they say otherwise (see Dialects)
@@ -1570,6 +1571,11 @@ type, shown here for ``T`` = ``demo_Housekeeping``.
      - ``size_t T_monitor(const T*, P_AlarmMonitor*, double t, xtce_pk_alarm* out)``
      - ``monitor(m, t)``
      - The same, counting earlier samples
+   * - ``validity() -> pk::Validities<N>``, ``VALIDITY``
+     - ``size_t T_validity(const T*, xtce_pk_validity* out)``, ``T_VALIDITY``
+     - ``validity()``
+     - Whether each field's ValidityCondition holds (see Validity
+       conditions)
    * - ``algorithms() -> pk::Outputs<N>``, ``ALGORITHMS``
      - ``size_t T_algorithms(const T*, xtce_pk_output* out)``, ``T_ALGORITHMS``
      - ``algorithms()``
@@ -2846,7 +2852,8 @@ Alarms
    * ``disabled="true"``: no alarm.
 
    ``alarms()`` lists each field with an alarm and its level, from
-   ``normal`` up to ``severe``, or none for a field that is absent. An
+   ``normal`` up to ``severe``, or none for a field that is absent or
+   whose ``ValidityCondition`` doesn't hold (see Validity conditions). An
    array's level is its worst element's. Criteria may compare any field
    of the packet, before or after the value. Integers are compared with
    the ranges exactly, in every language.
@@ -2883,6 +2890,35 @@ Alarms
    change range with a ``spanOfInterestInSeconds`` or on an array; and
    alarms inside aggregates and arrays of arrays. A ``CustomAlarm`` is
    its hook's (see Custom algorithms).
+
+Validity conditions
+   A parameter's ``ParameterProperties/ValidityCondition``, the same
+   ``MatchCriteriaType`` in XTCE 1.1, 1.2 and 1.3: a ``Comparison``, a
+   ``ComparisonList``, a ``BooleanExpression`` or a ``CustomAlgorithm``
+   (a criterion hook, see Custom algorithms), on any values of the
+   packet, before or after the field, compared as restriction criteria
+   compare them. ``validity()`` lists each field whose parameter has
+   one and whether it holds: ``valid``, ``invalid``, or none when the
+   field or a value the condition reads is absent (in C ``1``, ``0`` or
+   ``XTCE_PK_ABSENT``). The value decodes and encodes all the same; the
+   condition says only whether it means anything.
+
+   A field whose condition doesn't hold has no alarm level, in
+   ``alarms()`` and ``monitor()`` alike, and the monitor neither counts
+   nor records that sample: it doesn't raise or clear an alarm that
+   needs ``minViolations`` or ``minConformance`` samples in a row, and a
+   change range looks back past it. When the condition can't be told,
+   for an absent value it reads, the alarm is evaluated as usual.
+
+   The demo's ``AlTemp`` is valid only when ``AlOpt``, which may be
+   absent, is over 6, and ``TrSticky`` only when ``TrPct`` isn't 0; the
+   test tools print ``... | validity: al_temp=invalid`` after the alarms.
+
+   A condition that reads a value the packet doesn't hold or computes
+   can't be evaluated, and is unsupported: unlike an alarm's, it isn't
+   left out quietly. With ``--skip-unsupported`` the condition alone is
+   dropped, with a warning, and the field has no validity; the packet
+   keeps the rest, and its generated documentation says why.
 
 Algorithms
    An ``AlgorithmSet``'s ``MathAlgorithm``, a postfix expression like a
@@ -5457,7 +5493,7 @@ Testing
   * every language turns the hand-built packets in
     ``tests/mission/vectors.txt`` into exactly
     ``tests/mission/vectors.expected``: their text, re-encodings, alarm
-    levels and algorithm outputs;
+    levels, validity and algorithm outputs;
   * 3000 random packets give byte-identical results in Rust (generated
     both with and without dynamic allocation), Python, and the C tool
     compiled both as C and as C++;

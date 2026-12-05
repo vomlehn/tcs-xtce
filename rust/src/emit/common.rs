@@ -12,7 +12,7 @@ use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
     CalCase, Calibrator, DynSize, Encoding, Expr, FloatEnc, IntEnc, Item, Lit,
-    Local, Mission, Node, Num, Order, Records, Stream, VType,
+    Local, Mission, Node, Num, Order, Records, Stream, Term, VType,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::pyfmt;
@@ -838,17 +838,67 @@ pub fn written(n: &Node, lc: &Shared<Local>, recs: &Records) -> Arc<VType> {
 ///
 /// # Returns
 ///
-/// A sentence for each alarm and MathAlgorithm left out.
+/// A sentence for each alarm, ValidityCondition and MathAlgorithm left
+/// out.
 pub fn notes(n: &Node) -> Vec<String> {
     n.alarm_notes
         .iter()
         .map(|x| format!("Alarm left out: {x}."))
+        .chain(
+            n.validity_notes
+                .iter()
+                .map(|x| format!("ValidityCondition left out: {x}.")),
+        )
         .chain(
             n.algorithm_notes
                 .iter()
                 .map(|x| format!("MathAlgorithm left out: {x}.")),
         )
         .collect()
+}
+
+/// Lists the values that may be absent which a field's validity depends
+/// on: the field itself, and the values its ValidityCondition reads.
+///
+/// # Arguments
+///
+/// * `lc`    - The field's Local.
+/// * `terms` - The condition's criteria, bound to the packet.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The optional ones' Locals, each once, the field first.
+pub fn validity_inputs(
+    lc: &Shared<Local>,
+    terms: &[Term],
+    recs: &Records,
+) -> Vec<Shared<Local>> {
+    let mut out: Vec<Shared<Local>> = Vec::new();
+    let all = std::iter::once(*lc)
+        .chain(terms.iter().flat_map(|t| t.paths(recs)).map(|p| p.0));
+    for x in all {
+        if x.get(recs).optional && !out.contains(&x) {
+            out.push(x);
+        }
+    }
+    out
+}
+
+/// Gives the name of the field whose validity a packet's
+/// `validity()` lists for a value.
+///
+/// # Arguments
+///
+/// * `n`  - The packet.
+/// * `lc` - The value's Local.
+///
+/// # Returns
+///
+/// The field's name, or `None` if its parameter has no
+/// ValidityCondition the packet evaluates.
+pub fn validity_of<'n>(n: &'n Node, lc: &Shared<Local>) -> Option<&'n str> {
+    n.validity.iter().find(|v| v.1 == *lc).map(|v| v.0.as_str())
 }
 
 /// Lists the values that a MathOperation uses.

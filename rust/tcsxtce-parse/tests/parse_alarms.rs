@@ -10,7 +10,10 @@ use tcsxtce_parse::model::{
     AlarmContext, Band, Dfa, Encoding, IntEnc, Num, Order, Term, VType,
 };
 use tcsxtce_parse::regex::compile_pattern;
-use xtce::{compile, compile_with, mission, param_refs, Options};
+use xtce::{
+    compile, compile_skipping, compile_with, mission, param_refs, unsupported,
+    Options,
+};
 
 /// Runs an automaton over a string, as the runtimes do.
 ///
@@ -465,6 +468,83 @@ fn alarms_that_cannot_be_evaluated_are_noted() {
             n.alarm_notes[0]
         );
     }
+}
+
+/// Builds a mission whose parameter A is valid only when B is 1, and a
+/// packet P of some of its parameters.
+///
+/// # Arguments
+///
+/// * `entries` - The names of P's parameters, in order.
+///
+/// # Returns
+///
+/// The document.
+fn validity_mission(entries: &str) -> String {
+    let refs = param_refs(entries.split_whitespace());
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="A" parameterTypeRef="U8"><ParameterProperties>
+            <ValidityCondition><Comparison parameterRef="B" value="1"/>
+            </ValidityCondition></ParameterProperties></Parameter>
+          <Parameter name="B" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>{refs}</EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn validity_conditions_are_bound() {
+    // B may come after A: the condition is evaluated once the packet is
+    // decoded.
+    let m = compile(&validity_mission("A B"));
+    let n = m.nodes[0].get(&m.recs);
+    assert_eq!(n.validity.len(), 1);
+    let (name, lc, terms) = &n.validity[0];
+    assert_eq!(name, "a");
+    assert_eq!(lc.get(&m.recs).key, "/Sat/A");
+    assert_eq!(terms.len(), 1);
+    let Term::Criterion(c) = &terms[0] else {
+        panic!("a comparison: {:?}", terms[0])
+    };
+    assert_eq!(c.get(&m.recs).local.get(&m.recs).key, "/Sat/B");
+    assert!(n.validity_notes.is_empty(), "{:?}", n.validity_notes);
+}
+
+#[test]
+fn validity_conditions_that_cannot_be_evaluated_are_refused() {
+    // B isn't in the packet, so A's validity can't be told from it.
+    let e = unsupported(&validity_mission("A"));
+    assert!(
+        e.contains("validity condition of A") && e.contains("/Sat/B"),
+        "{e}"
+    );
+}
+
+#[test]
+fn skipping_drops_validity_conditions_that_cannot_be_evaluated() {
+    let m = compile_skipping(&validity_mission("A"));
+    let n = m.nodes[0].get(&m.recs);
+    assert!(n.validity.is_empty(), "{:?}", n.validity);
+    assert_eq!(n.validity_notes.len(), 1);
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
+    assert!(
+        m.skipped[0].contains("validity condition of A")
+            && m.skipped[0].contains("/Sat/B"),
+        "{:?}",
+        m.skipped
+    );
 }
 
 #[test]

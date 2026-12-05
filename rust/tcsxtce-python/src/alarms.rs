@@ -346,6 +346,28 @@ fn describe_alarms(alarms: &Bound<'_, PyAny>) -> PyResult<String> {
     Ok(out)
 }
 
+/// Writes fields' validity as every runtime describes it.
+///
+/// # Arguments
+///
+/// * `items` - Each field's (name, validity), the validity None when it
+///             can't be told.
+///
+/// # Returns
+///
+/// `field=valid`, `field=invalid` or `field=none` for each, separated by
+/// `, `.
+#[pyfunction]
+fn describe_validity(items: Vec<(String, Option<bool>)>) -> String {
+    let mut out = String::new();
+    // Writing to a String can't fail.
+    let _ = pk::write_validity(
+        items.iter().map(|(n, v)| (n.as_str(), *v)),
+        &mut out,
+    );
+    out
+}
+
 /// Writes MathAlgorithm outputs as every runtime describes them.
 ///
 /// # Arguments
@@ -447,6 +469,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pattern_alarm, m)?)?;
     m.add_function(wrap_pyfunction!(describe_alarms, m)?)?;
     m.add_function(wrap_pyfunction!(describe_outputs, m)?)?;
+    m.add_function(wrap_pyfunction!(describe_validity, m)?)?;
     m.add_function(wrap_pyfunction!(find_label, m)?)?;
     m.add_function(wrap_pyfunction!(describe_enum, m)?)?;
     Ok(())

@@ -11,7 +11,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::fmt::{Display, Write as _};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tcsxtce::fixed::{FixedBytes, FixedString};
-use tcsxtce::packet::{Alarms, Codec, Outputs, Packet};
+use tcsxtce::packet::{Alarms, Codec, Outputs, Packet, Validities};
 
 /// The system allocator, counting the allocations made through it.
 struct Counting;
@@ -73,6 +73,23 @@ fn alarm_text<const N: usize>(a: &Alarms<N>, m: &Alarms<N>, t: &mut Text) {
         if x.as_str() != y.as_str() {
             write!(t, " | monitor: {m}").expect("alarms too long");
         }
+    }
+}
+
+/// Describes whether the ValidityConditions of a packet's fields hold.
+///
+/// # Arguments
+///
+/// * `v` - Each field's validity.
+/// * `t` - Where to append ` | validity: ...`, if any field has a
+///         ValidityCondition.
+///
+/// # Panics
+///
+/// If the description doesn't fit in a `Text`.
+fn validity_text<const N: usize>(v: &Validities<N>, t: &mut Text) {
+    if !v.as_slice().is_empty() {
+        write!(t, " | validity: {v}").expect("validity too long");
     }
 }
 
@@ -325,14 +342,17 @@ fn main() {
         let out = match kind {
             "tm" => run(&mut tm, &data, |p: &demo::CCSDSPacketKind, t| {
                 alarm_text(&p.alarms(), &p.monitor(&mut mon, time), t);
+                validity_text(&p.validity(), t);
                 derived_text(&p.algorithms(), t)
             }),
             "tc" => run(&mut tc, &data, |p: &demo::CCSDSCommandKind, t| {
                 alarm_text(&p.alarms(), &p.monitor(&mut mon, time), t);
+                validity_text(&p.validity(), t);
                 derived_text(&p.algorithms(), t)
             }),
             "hk" => run(&mut hk, &data, |p: &demo::Housekeeping, t| {
                 alarm_text(&p.alarms(), &p.monitor(&mut mon, time), t);
+                validity_text(&p.validity(), t);
                 derived_text(&p.algorithms(), t)
             }),
             _ => panic!("unknown vector kind {kind}"),

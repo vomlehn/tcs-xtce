@@ -34,8 +34,8 @@ use super::common::{
     hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, invertible,
     items_hooks, leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth,
     lsb_bytes, mark, math_value, notes, num_lit, py_opt, rounding, size_args,
-    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf, written, Doc,
-    Lang, RawEnc, Ref,
+    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
+    validity_inputs, validity_of, written, Doc, Lang, RawEnc, Ref,
 };
 use super::Error;
 
@@ -3722,6 +3722,8 @@ impl<'m> CEmitter<'m> {
         self.line(&format!("#define {t}_ALARMS {}", n.alarms.len()), 0);
         self.line("/* The number of MathAlgorithms it triggers. */", 0);
         self.line(&format!("#define {t}_ALGORITHMS {}", n.algorithms.len()), 0);
+        self.line("/* The number of fields with a ValidityCondition. */", 0);
+        self.line(&format!("#define {t}_VALIDITY {}", n.validity.len()), 0);
         self.packet_prototypes(&t, &n.key, false, &n.fields);
     }
 
@@ -3973,6 +3975,26 @@ impl<'m> CEmitter<'m> {
             ),
             0,
         );
+        let valid_out = format!(
+            "Receives whether each holds, {t}_VALIDITY of them at most: 1 or \
+             0, or XTCE_PK_ABSENT when the field or a value the condition \
+             reads is absent."
+        );
+        self.doc(
+            &format!(
+                "Evaluates the ValidityCondition of each of a {what}'s fields \
+                 that has one."
+            ),
+            &[("p", "The packet."), ("out", &valid_out)],
+            Some("The number of fields stored in `out`."),
+        );
+        self.line(
+            &format!(
+                "static inline size_t {t}_validity(const {t}* p, \
+                 xtce_pk_validity* out);"
+            ),
+            0,
+        );
     }
 
     /// Defines a packet type's MAX_BYTES, refusing to build where its size
@@ -4041,6 +4063,12 @@ impl<'m> CEmitter<'m> {
             .max()
             .unwrap_or(0);
         self.line(&format!("#define {t}_ALGORITHMS {algs}"), 0);
+        self.line(
+            "/* The most fields with a ValidityCondition that a member has. */",
+            0,
+        );
+        let valid = members.iter().map(|m| m.validity.len()).max().unwrap_or(0);
+        self.line(&format!("#define {t}_VALIDITY {valid}"), 0);
         self.packet_prototypes(&t, &root.key, true, &[]);
     }
 
@@ -5407,6 +5435,7 @@ impl<'m> CEmitter<'m> {
         }
         self.line(&format!("return {};", n.algorithms.len()), 1);
         self.line("}", 0);
+        self.validity(n, t, &place);
         for live in [false, true] {
             self.blank();
             if live {
@@ -5441,7 +5470,9 @@ impl<'m> CEmitter<'m> {
                 } else {
                     None
                 };
-                self.alarm_body(i, name, lc, a, &place, state);
+                let valid =
+                    validity_of(n, lc).map(|v| format!("{t}_valid_{v}(p)"));
+                self.alarm_body(i, name, lc, a, &place, state, valid);
             }
             self.line(&format!("return {};", n.alarms.len()), 1);
             self.line("}", 0);
@@ -5461,6 +5492,10 @@ impl<'m> CEmitter<'m> {
     /// * `place` - Gives the Acc of a Local.
     /// * `state` - The AlarmMonitor field that keeps the parameter's earlier
     ///             samples, or `None` to count only this one.
+    /// * `valid` - The call giving the field's validity, if its parameter
+    ///             has a ValidityCondition: when that doesn't hold, the
+    ///             alarm has no level and its state is left as it is.
+    #[allow(clippy::too_many_arguments)]
     fn alarm_body(
         &mut self,
         i: usize,
@@ -5469,6 +5504,7 @@ impl<'m> CEmitter<'m> {
         a: &'m Alarm,
         place: Place<'_>,
         state: Option<&str>,
+        valid: Option<String>,
     ) {
         let cx = self.cx;
         let l = cx.local(lc);
@@ -5477,8 +5513,14 @@ impl<'m> CEmitter<'m> {
         self.line("{", 1);
         let mut d = 2;
         self.line(&format!("out[{i}].field = {};", cs(name)), d);
-        if l.optional {
-            self.line(&format!("if (!p->has_{name}) {{"), d);
+        let skip = match (l.optional, &valid) {
+            (true, Some(v)) => Some(format!("!p->has_{name} || {v} == 0")),
+            (true, None) => Some(format!("!p->has_{name}")),
+            (false, Some(v)) => Some(format!("{v} == 0")),
+            (false, None) => None,
+        };
+        if let Some(skip) = &skip {
+            self.line(&format!("if ({skip}) {{"), d);
             self.line(&format!("out[{i}].level = XTCE_PK_ABSENT;"), d + 1);
             self.line("} else {", d);
             d += 1;
@@ -5531,11 +5573,75 @@ impl<'m> CEmitter<'m> {
         } else {
             self.level(i, state, a, d, elem);
         }
-        if l.optional {
+        if skip.is_some() {
             d -= 1;
             self.line("}", d);
         }
         self.line("}", 1);
+    }
+
+    /// Writes a packet's `_validity`, and the function evaluating each
+    /// field's ValidityCondition that it and the alarms call.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet.
+    /// * `t`     - Its C type.
+    /// * `place` - Gives the Acc of a Local.
+    fn validity(&mut self, n: &'m Node, t: &str, place: Place<'_>) {
+        let cx = self.cx;
+        for (name, lc, terms) in &n.validity {
+            self.blank();
+            self.doc(
+                &format!(
+                    "Evaluates the ValidityCondition of field {name} ({}).",
+                    cx.local(lc).key
+                ),
+                &[("p", "The packet.")],
+                Some(
+                    "1 if it holds, 0 if not, XTCE_PK_ABSENT when the field \
+                     or a value it reads is absent.",
+                ),
+            );
+            self.line(
+                &format!("static inline int {t}_valid_{name}(const {t}* p) {{"),
+                0,
+            );
+            self.line("(void)p;", 1);
+            let absent: Vec<String> = validity_inputs(lc, terms, cx.recs)
+                .iter()
+                .map(|x| {
+                    let f = place(x).present.expect("an optional field's flag");
+                    format!("!{f}")
+                })
+                .collect();
+            if !absent.is_empty() {
+                self.line(&format!("if ({}) {{", absent.join(" || ")), 1);
+                self.line("return XTCE_PK_ABSENT;", 2);
+                self.line("}", 1);
+            }
+            self.line(
+                &format!("return ({}) ? 1 : 0;", cx.terms(terms, place)),
+                1,
+            );
+            self.line("}", 0);
+        }
+        self.blank();
+        self.line(
+            &format!(
+                "static inline size_t {t}_validity(const {t}* p, \
+                 xtce_pk_validity* out) {{"
+            ),
+            0,
+        );
+        self.line("(void)p;", 1);
+        self.line("(void)out;", 1);
+        for (i, (name, _, _)) in n.validity.iter().enumerate() {
+            self.line(&format!("out[{i}].field = {};", cs(name)), 1);
+            self.line(&format!("out[{i}].valid = {t}_valid_{name}(p);"), 1);
+        }
+        self.line(&format!("return {};", n.validity.len()), 1);
+        self.line("}", 0);
     }
 
     /// Writes the statements storing `lv` in `out[i]`; with `state`,
@@ -6639,6 +6745,18 @@ impl<'m> CEmitter<'m> {
             0,
         );
         self.switch(&t, &members, "algorithms", "out");
+        self.line("(void)out;", 1);
+        self.line("return 0;", 1);
+        self.line("}", 0);
+        self.blank();
+        self.line(
+            &format!(
+                "static inline size_t {t}_validity(const {t}* p, \
+                 xtce_pk_validity* out) {{"
+            ),
+            0,
+        );
+        self.switch(&t, &members, "validity", "out");
         self.line("(void)out;", 1);
         self.line("return 0;", 1);
         self.line("}", 0);

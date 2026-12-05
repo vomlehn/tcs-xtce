@@ -1569,7 +1569,16 @@
       <Parameter name="PulseKind" parameterTypeRef="U8"/>
       <Parameter name="PulseValue" parameterTypeRef="U16"/>
       <Parameter name="AlMode" parameterTypeRef="AlModeType"/>
-      <Parameter name="AlTemp" parameterTypeRef="AlTempType"/>
+      <!-- Valid only when AlOpt, which may be absent, is over 6: its
+           alarm is then evaluated, and otherwise left without a level. -->
+      <Parameter name="AlTemp" parameterTypeRef="AlTempType">
+        <ParameterProperties>
+          <ValidityCondition>
+            <Comparison parameterRef="AlOpt" value="6"
+                        comparisonOperator="&gt;"/>
+          </ValidityCondition>
+        </ParameterProperties>
+      </Parameter>
       <Parameter name="AlLevel" parameterTypeRef="AlLevelType"/>
       <Parameter name="AlText" parameterTypeRef="AlTextType"/>
       <Parameter name="AlFlag" parameterTypeRef="AlFlagType"/>
@@ -1578,7 +1587,18 @@
       <Parameter name="AlDelay" parameterTypeRef="AlDelayType"/>
       <Parameter name="TrRate" parameterTypeRef="TrRateType"/>
       <Parameter name="TrPct" parameterTypeRef="TrPctType"/>
-      <Parameter name="TrSticky" parameterTypeRef="TrStickyType"/>
+      <!-- Valid only when TrPct isn't 0: an invalid sample neither
+           raises nor clears its alarm. -->
+      <Parameter name="TrSticky" parameterTypeRef="TrStickyType">
+        <ParameterProperties>
+          <ValidityCondition>
+            <ComparisonList>
+              <Comparison parameterRef="TrPct" value="0"
+                          comparisonOperator="!="/>
+            </ComparisonList>
+          </ValidityCondition>
+        </ParameterProperties>
+      </Parameter>
       <Parameter name="DrSpeed" parameterTypeRef="F32"/>
       <Parameter name="DrHas" parameterTypeRef="Flag8Type"/>
       <Parameter name="DrA" parameterTypeRef="U16"/>

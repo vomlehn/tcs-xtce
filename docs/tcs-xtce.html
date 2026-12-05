@@ -1403,11 +1403,12 @@ in snake_case followed by <tt class="docutils literal">_</tt>, such as <tt class
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt></td>
 <td>Leave out containers and meta-commands that use unsupported XTCE
-features, with a warning, instead of failing. A loop in the
-documents is never left out: a type, container or meta-command that
-inherits from or includes itself, an aggregate that contains itself,
-or streams that feed one another always fail the run, naming what
-is in the loop.</td>
+features, and validity conditions a packet can't evaluate (see
+Validity conditions), with a warning, instead of failing. A loop
+in the documents is never left out: a type, container or
+meta-command that inherits from or includes itself, an aggregate
+that contains itself, or streams that feed one another always fail
+the run, naming what is in the loop.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--dialect</span> yamcs</tt></td>
 <td>Read the documents as the ground system named does where XTCE
@@ -2015,6 +2016,12 @@ type, shown here for <tt class="docutils literal">T</tt> = <tt class="docutils l
 <td><tt class="docutils literal">size_t T_monitor(const T*, P_AlarmMonitor*, double t, xtce_pk_alarm* out)</tt></td>
 <td><tt class="docutils literal">monitor(m, t)</tt></td>
 <td>The same, counting earlier samples</td>
+</tr>
+<tr><td><tt class="docutils literal">validity() <span class="pre">-&gt;</span> <span class="pre">pk::Validities&lt;N&gt;</span></tt>, <tt class="docutils literal">VALIDITY</tt></td>
+<td><tt class="docutils literal">size_t T_validity(const T*, xtce_pk_validity* out)</tt>, <tt class="docutils literal">T_VALIDITY</tt></td>
+<td><tt class="docutils literal">validity()</tt></td>
+<td>Whether each field's ValidityCondition holds (see Validity
+conditions)</td>
 </tr>
 <tr><td><tt class="docutils literal">algorithms() <span class="pre">-&gt;</span> <span class="pre">pk::Outputs&lt;N&gt;</span></tt>, <tt class="docutils literal">ALGORITHMS</tt></td>
 <td><tt class="docutils literal">size_t T_algorithms(const T*, xtce_pk_output* out)</tt>, <tt class="docutils literal">T_ALGORITHMS</tt></td>
@@ -3260,7 +3267,8 @@ expression library.</li>
 <li><tt class="docutils literal"><span class="pre">disabled=&quot;true&quot;</span></tt>: no alarm.</li>
 </ul>
 <p><tt class="docutils literal">alarms()</tt> lists each field with an alarm and its level, from
-<tt class="docutils literal">normal</tt> up to <tt class="docutils literal">severe</tt>, or none for a field that is absent. An
+<tt class="docutils literal">normal</tt> up to <tt class="docutils literal">severe</tt>, or none for a field that is absent or
+whose <tt class="docutils literal">ValidityCondition</tt> doesn't hold (see Validity conditions). An
 array's level is its worst element's. Criteria may compare any field
 of the packet, before or after the value. Integers are compared with
 the ranges exactly, in every language.</p>
@@ -3295,6 +3303,32 @@ doesn't hold, or one the packet computes (a size or length field); a
 change range with a <tt class="docutils literal">spanOfInterestInSeconds</tt> or on an array; and
 alarms inside aggregates and arrays of arrays. A <tt class="docutils literal">CustomAlarm</tt> is
 its hook's (see Custom algorithms).</p>
+</dd>
+<dt>Validity conditions</dt>
+<dd><p class="first">A parameter's <tt class="docutils literal">ParameterProperties/ValidityCondition</tt>, the same
+<tt class="docutils literal">MatchCriteriaType</tt> in XTCE 1.1, 1.2 and 1.3: a <tt class="docutils literal">Comparison</tt>, a
+<tt class="docutils literal">ComparisonList</tt>, a <tt class="docutils literal">BooleanExpression</tt> or a <tt class="docutils literal">CustomAlgorithm</tt>
+(a criterion hook, see Custom algorithms), on any values of the
+packet, before or after the field, compared as restriction criteria
+compare them. <tt class="docutils literal">validity()</tt> lists each field whose parameter has
+one and whether it holds: <tt class="docutils literal">valid</tt>, <tt class="docutils literal">invalid</tt>, or none when the
+field or a value the condition reads is absent (in C <tt class="docutils literal">1</tt>, <tt class="docutils literal">0</tt> or
+<tt class="docutils literal">XTCE_PK_ABSENT</tt>). The value decodes and encodes all the same; the
+condition says only whether it means anything.</p>
+<p>A field whose condition doesn't hold has no alarm level, in
+<tt class="docutils literal">alarms()</tt> and <tt class="docutils literal">monitor()</tt> alike, and the monitor neither counts
+nor records that sample: it doesn't raise or clear an alarm that
+needs <tt class="docutils literal">minViolations</tt> or <tt class="docutils literal">minConformance</tt> samples in a row, and a
+change range looks back past it. When the condition can't be told,
+for an absent value it reads, the alarm is evaluated as usual.</p>
+<p>The demo's <tt class="docutils literal">AlTemp</tt> is valid only when <tt class="docutils literal">AlOpt</tt>, which may be
+absent, is over 6, and <tt class="docutils literal">TrSticky</tt> only when <tt class="docutils literal">TrPct</tt> isn't 0; the
+test tools print <tt class="docutils literal">... | validity: al_temp=invalid</tt> after the alarms.</p>
+<p class="last">A condition that reads a value the packet doesn't hold or computes
+can't be evaluated, and is unsupported: unlike an alarm's, it isn't
+left out quietly. With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the condition alone is
+dropped, with a warning, and the field has no validity; the packet
+keeps the rest, and its generated documentation says why.</p>
 </dd>
 <dt>Algorithms</dt>
 <dd><p class="first">An <tt class="docutils literal">AlgorithmSet</tt>'s <tt class="docutils literal">MathAlgorithm</tt>, a postfix expression like a
@@ -5871,7 +5905,7 @@ output that also validates.</li>
 <li>every language turns the hand-built packets in
 <tt class="docutils literal">tests/mission/vectors.txt</tt> into exactly
 <tt class="docutils literal">tests/mission/vectors.expected</tt>: their text, re-encodings, alarm
-levels and algorithm outputs;</li>
+levels, validity and algorithm outputs;</li>
 <li>3000 random packets give byte-identical results in Rust (generated
 both with and without dynamic allocation), Python, and the C tool
 compiled both as C and as C++;</li>
