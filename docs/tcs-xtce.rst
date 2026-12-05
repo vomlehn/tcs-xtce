@@ -3492,8 +3492,9 @@ String alarm patterns
 Ignored, without a warning
    What describes data rather than lays it out, which a codec has no
    use for: ``ParameterProperties`` (``dataSource``, ``readOnly``,
-   ``persistence``, ``SystemName``, ``ValidityCondition``,
-   ``PhysicalAddressSet``, ``TimeAssociation``),
+   ``persistence``, ``SystemName``, ``PhysicalAddressSet``,
+   ``TimeAssociation``; its ``ValidityCondition`` is supported, see
+   Validity conditions),
    ``DefaultRateInStream``, ``NumberFormat`` and ``ToString``,
    ``LongDescription`` and ``shortDescription``, a ``Header``, and
    ``AncillaryData`` other than tcs-xtce's own (see Ancillary data). A
