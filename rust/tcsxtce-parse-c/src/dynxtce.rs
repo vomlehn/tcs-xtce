@@ -42,9 +42,9 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::CodecError;
 use tcsxtce_parse::dynxtce::{
     from_le_bytes, AlarmLevel, Algorithm, CopyFault, Datum, Error as ReadError,
-    LookupError, Measured, Mission, Monitor, NodeId, OwnedDeframer,
-    Place, Resolutions, RunError, Scratch, SetError, Shown, SlotId, Slots,
-    Source, SpaceSystemId, Store, Type, ValueSpace, WideInt,
+    LookupError, Measured, Mission, Monitor, NodeId, OwnedDeframer, Place,
+    Resolutions, RunError, Scratch, SetError, Shown, SlotId, Slots, Source,
+    SpaceSystemId, Store, Type, ValueSpace, WideInt,
 };
 
 use crate::error::xtce_parse_error;
