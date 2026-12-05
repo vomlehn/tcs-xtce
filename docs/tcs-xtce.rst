@@ -2897,9 +2897,12 @@ Alarms
      ``DefaultAlarm`` or a ``ContextAlarm``, that read such a value: only
      that field's alarm is dropped, its ``DefaultAlarm`` and contexts
      alike.
+   * ``ChangeAlarmRanges`` or ``ChangePerSecondAlarmRanges`` on an array,
+     whose elements' samples the monitor doesn't keep apart: only that
+     array's alarm is dropped.
 
-   A packet leaves out a change range with a ``spanOfInterestInSeconds``
-   or on an array; alarms inside aggregates and arrays of arrays; and a
+   A packet leaves out a change range with a ``spanOfInterestInSeconds``;
+   alarms inside aggregates and arrays of arrays; and a
    ``CustomAlarm`` with an input it can't take (one that may be absent,
    one that isn't a number, a constant that isn't a number, or too many
    inputs). Its generated documentation says why. A ``CustomAlarm`` is

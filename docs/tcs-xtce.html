@@ -3309,9 +3309,12 @@ dropped. The alarm keeps its other contexts and its
 <tt class="docutils literal">DefaultAlarm</tt> or a <tt class="docutils literal">ContextAlarm</tt>, that read such a value: only
 that field's alarm is dropped, its <tt class="docutils literal">DefaultAlarm</tt> and contexts
 alike.</li>
+<li><tt class="docutils literal">ChangeAlarmRanges</tt> or <tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on an array,
+whose elements' samples the monitor doesn't keep apart: only that
+array's alarm is dropped.</li>
 </ul>
-<p class="last">A packet leaves out a change range with a <tt class="docutils literal">spanOfInterestInSeconds</tt>
-or on an array; alarms inside aggregates and arrays of arrays; and a
+<p class="last">A packet leaves out a change range with a <tt class="docutils literal">spanOfInterestInSeconds</tt>;
+alarms inside aggregates and arrays of arrays; and a
 <tt class="docutils literal">CustomAlarm</tt> with an input it can't take (one that may be absent,
 one that isn't a number, a constant that isn't a number, or too many
 inputs). Its generated documentation says why. A <tt class="docutils literal">CustomAlarm</tt> is

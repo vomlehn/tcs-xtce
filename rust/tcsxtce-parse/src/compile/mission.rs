@@ -959,9 +959,10 @@ impl<'a> Compiler<'a> {
             }
             let where_ = format!("{nkey}: alarm of {lname}");
             if vt.kind == "array" && a.history() != 0 {
-                n.get_mut(&mut self.recs)
-                    .alarm_notes
-                    .push(format!("{where_}: change ranges on an array"));
+                self.drop_criteria(
+                    n,
+                    format!("{where_}: change ranges on an array"),
+                );
                 continue;
             }
             // Err, inside, for an alarm left out with a note.

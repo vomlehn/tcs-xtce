@@ -11,8 +11,8 @@ use tcsxtce_parse::model::{
 };
 use tcsxtce_parse::regex::compile_pattern;
 use xtce::{
-    compile, compile_skipping, compile_with, mission, node, param_refs,
-    unsupported, Options,
+    compile, compile_skipping, compile_with, dim, fixed, mission, node,
+    param_refs, unsupported, Options,
 };
 
 /// Runs an automaton over a string, as the runtimes do.
@@ -498,6 +498,61 @@ fn custom_alarms_that_cannot_be_evaluated_are_refused() {
         <InputSet><InputParameterInstanceRef parameterRef="B"/></InputSet>
         </InputAlgorithm></CustomAlarm></DefaultAlarm>"#;
     assert_alarm_dropped(alarm, B_OUTSIDE);
+}
+
+/// A change alarm, warning when the value grows by more than 3 a sample.
+const CHANGE: &str = r#"<DefaultAlarm><ChangeAlarmRanges
+    changeType="changePerSample"><WarningRange maxInclusive="3"/>
+    </ChangeAlarmRanges></DefaultAlarm>"#;
+
+/// Builds a mission whose packet P holds Arr, an array of two values of
+/// type AT, with an alarm.
+///
+/// # Arguments
+///
+/// * `alarm` - The XML of AT's alarm.
+///
+/// # Returns
+///
+/// The document.
+fn array_alarm_mission(alarm: &str) -> String {
+    let dims = dim(&fixed(0), &fixed(1));
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="AT" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/>{alarm}</IntegerParameterType>
+          <ArrayParameterType name="ArrT" arrayTypeRef="AT">
+            <DimensionList>{dims}</DimensionList></ArrayParameterType>
+        </ParameterTypeSet>
+        <ParameterSet><Parameter name="Arr" parameterTypeRef="ArrT"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="Arr"/></EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn change_alarms_on_arrays_are_refused() {
+    let text = array_alarm_mission(CHANGE);
+    let why = "alarm of Arr: change ranges on an array";
+    let e = unsupported(&text);
+    assert!(e.contains(why), "{e}");
+    let m = compile_skipping(&text);
+    let n = m.nodes[0].get(&m.recs);
+    assert!(n.alarms.is_empty(), "{:?}", n.alarms);
+    assert_eq!(n.fields.len(), 1, "Arr is still decoded");
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
+    assert!(m.skipped[0].contains(why), "{:?}", m.skipped);
+    // Without change ranges, an array's alarm is its elements'.
+    let m = compile(&array_alarm_mission(RANGES));
+    assert_eq!(m.nodes[0].get(&m.recs).alarms.len(), 1);
 }
 
 /// What says an alarm context of A reads B, which isn't in the packet.
