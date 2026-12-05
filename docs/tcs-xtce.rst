@@ -2882,18 +2882,26 @@ Alarms
    levels after the packet (and the monitor's, when they differ):
    ``... | alarms: al_mode=normal, al_temp=warning, ...``.
 
-   A ``ContextMatch`` that reads a value the packet doesn't hold, or one
-   the packet computes (a size or length field), can't be evaluated, and
-   is unsupported. With ``--skip-unsupported`` that context alone is
-   dropped, with a warning: the alarm keeps its other contexts and its
-   ``DefaultAlarm``, and the generated documentation says why.
+   A packet can't evaluate some alarms. Each of these is unsupported:
+   without ``--skip-unsupported`` the run fails, naming the packet, the
+   field and why. With ``--skip-unsupported`` the run goes on, dropping
+   only what the list says; the field is still decoded and encoded, and
+   each drop is reported, as a warning (``skipped ...``) and in the
+   packet's generated documentation.
 
-   A packet leaves out other alarms that it can't evaluate, and its
-   generated documentation says why: one whose alarm conditions or
-   ``CustomAlarm`` inputs use a value the packet doesn't hold or
-   computes; a change range with a ``spanOfInterestInSeconds`` or on an
-   array; and alarms inside aggregates and arrays of arrays. A
-   ``CustomAlarm`` is its hook's (see Custom algorithms).
+   * A ``ContextMatch`` that reads a value the packet doesn't hold, or one
+     the packet computes (a size or length field): only that context is
+     dropped. The alarm keeps its other contexts and its
+     ``DefaultAlarm``.
+   * ``AlarmConditions`` or ``CustomAlarm`` inputs, in the
+     ``DefaultAlarm`` or a ``ContextAlarm``, that read such a value: only
+     that field's alarm is dropped, its ``DefaultAlarm`` and contexts
+     alike.
+
+   A packet leaves out a change range with a ``spanOfInterestInSeconds``
+   or on an array, and alarms inside aggregates and arrays of arrays,
+   and its generated documentation says why. A ``CustomAlarm`` is its
+   hook's (see Custom algorithms).
 
 Validity conditions
    A parameter's ``ParameterProperties/ValidityCondition``, the same

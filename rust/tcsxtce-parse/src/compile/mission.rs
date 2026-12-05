@@ -898,7 +898,8 @@ impl<'a> Compiler<'a> {
     /// Adds the alarms of a packet's fields to its `alarms`, their
     /// criteria bound to its values. An array's alarm is its elements'.
     /// A context that can't be evaluated is dropped (see
-    /// `terms_or_drop`); other alarms that can't be are left out, and
+    /// `terms_or_drop`), as is an alarm whose conditions or CustomAlarm
+    /// inputs can't be; other alarms that can't be are left out, and
     /// `alarm_notes` says why.
     ///
     /// # Arguments
@@ -1004,9 +1005,8 @@ impl<'a> Compiler<'a> {
                 Ok(b) => {
                     n.get_mut(&mut self.recs).alarms.push((name, lc.clone(), b))
                 }
-                Err(Error::Unsupported(m)) => {
-                    n.get_mut(&mut self.recs).alarm_notes.push(m)
-                }
+                // Conditions or CustomAlarm inputs it can't evaluate.
+                Err(Error::Unsupported(m)) => self.drop_criteria(n, m),
                 Err(e) => return Err(e),
             }
         }
@@ -1146,8 +1146,9 @@ impl<'a> Compiler<'a> {
         Some((ppath, mc))
     }
 
-    /// Drops criteria a packet can't evaluate: its `dropped` says why,
-    /// for `compile` to refuse them unless `skip_unsupported` is set.
+    /// Drops what a packet can't evaluate, criteria or an alarm: its
+    /// `dropped` says why, for `compile` to refuse it unless
+    /// `skip_unsupported` is set.
     ///
     /// # Arguments
     ///

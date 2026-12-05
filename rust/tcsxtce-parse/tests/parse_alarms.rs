@@ -459,6 +459,47 @@ fn alarms_that_cannot_be_evaluated_are_noted() {
     );
 }
 
+/// What says an alarm of A reads B, which isn't in the packet.
+const B_OUTSIDE: &str =
+    "alarm of A: criterion on /Sat/B, which is not decoded before it";
+
+/// Checks that an alarm of A that reads B, which isn't in a packet of A
+/// alone, is refused, and that skipping drops that alarm alone and
+/// reports it, the packet keeping A.
+///
+/// # Arguments
+///
+/// * `alarm` - The XML of A's type's alarm.
+/// * `why`   - What the refusal and the report say.
+fn assert_alarm_dropped(alarm: &str, why: &str) {
+    let text = alarm_mission(alarm, "A");
+    let e = unsupported(&text);
+    assert!(e.contains(why), "{why}: {e}");
+    let m = compile_skipping(&text);
+    let n = m.nodes[0].get(&m.recs);
+    assert!(n.alarms.is_empty(), "{why}: {:?}", n.alarms);
+    assert!(n.alarm_notes.is_empty(), "{why}: {:?}", n.alarm_notes);
+    assert_eq!(n.fields.len(), 1, "{why}: A is still decoded");
+    assert_eq!(m.skipped.len(), 1, "{why}: {:?}", m.skipped);
+    assert!(m.skipped[0].contains(why), "{why}: {:?}", m.skipped);
+}
+
+#[test]
+fn alarm_conditions_that_cannot_be_evaluated_are_refused() {
+    let alarm = r#"<DefaultAlarm><AlarmConditions><WarningAlarm>
+        <Comparison parameterRef="B" value="1"/></WarningAlarm>
+        </AlarmConditions></DefaultAlarm>"#;
+    assert_alarm_dropped(alarm, B_OUTSIDE);
+}
+
+#[test]
+fn custom_alarms_that_cannot_be_evaluated_are_refused() {
+    let alarm = r#"<DefaultAlarm><CustomAlarm><InputAlgorithm name="Level">
+        <InputSet><InputParameterInstanceRef parameterRef="B"/></InputSet>
+        </InputAlgorithm></CustomAlarm></DefaultAlarm>"#;
+    assert_alarm_dropped(alarm, B_OUTSIDE);
+}
+
 /// What says an alarm context of A reads B, which isn't in the packet.
 const OUTSIDE: &str = "alarm of A: context 1: criterion on /Sat/B, \
                        which is not decoded before it";

@@ -3294,17 +3294,26 @@ judge alone, and <tt class="docutils literal">Trend</tt> the others. The test to
 for all the vectors, each at the time of its index, and print the
 levels after the packet (and the monitor's, when they differ):
 <tt class="docutils literal">... | alarms: al_mode=normal, al_temp=warning, ...</tt>.</p>
-<p>A <tt class="docutils literal">ContextMatch</tt> that reads a value the packet doesn't hold, or one
-the packet computes (a size or length field), can't be evaluated, and
-is unsupported. With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> that context alone is
-dropped, with a warning: the alarm keeps its other contexts and its
-<tt class="docutils literal">DefaultAlarm</tt>, and the generated documentation says why.</p>
-<p class="last">A packet leaves out other alarms that it can't evaluate, and its
-generated documentation says why: one whose alarm conditions or
-<tt class="docutils literal">CustomAlarm</tt> inputs use a value the packet doesn't hold or
-computes; a change range with a <tt class="docutils literal">spanOfInterestInSeconds</tt> or on an
-array; and alarms inside aggregates and arrays of arrays. A
-<tt class="docutils literal">CustomAlarm</tt> is its hook's (see Custom algorithms).</p>
+<p>A packet can't evaluate some alarms. Each of these is unsupported:
+without <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the run fails, naming the packet, the
+field and why. With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the run goes on, dropping
+only what the list says; the field is still decoded and encoded, and
+each drop is reported, as a warning (<tt class="docutils literal">skipped ...</tt>) and in the
+packet's generated documentation.</p>
+<ul class="simple">
+<li>A <tt class="docutils literal">ContextMatch</tt> that reads a value the packet doesn't hold, or one
+the packet computes (a size or length field): only that context is
+dropped. The alarm keeps its other contexts and its
+<tt class="docutils literal">DefaultAlarm</tt>.</li>
+<li><tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">CustomAlarm</tt> inputs, in the
+<tt class="docutils literal">DefaultAlarm</tt> or a <tt class="docutils literal">ContextAlarm</tt>, that read such a value: only
+that field's alarm is dropped, its <tt class="docutils literal">DefaultAlarm</tt> and contexts
+alike.</li>
+</ul>
+<p class="last">A packet leaves out a change range with a <tt class="docutils literal">spanOfInterestInSeconds</tt>
+or on an array, and alarms inside aggregates and arrays of arrays,
+and its generated documentation says why. A <tt class="docutils literal">CustomAlarm</tt> is its
+hook's (see Custom algorithms).</p>
 </dd>
 <dt>Validity conditions</dt>
 <dd><p class="first">A parameter's <tt class="docutils literal">ParameterProperties/ValidityCondition</tt>, the same

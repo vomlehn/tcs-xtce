@@ -2075,9 +2075,9 @@ pub struct Node {
     /// Each field whose parameter has a ValidityCondition: (field name,
     /// value, the condition's criteria, bound to the packet's values).
     pub validity: Vec<(String, Shared<Local>, Vec<Term>)>,
-    /// Why the alarm contexts and ValidityConditions it can't evaluate
-    /// were dropped: compiling refuses them unless `skip_unsupported` is
-    /// set.
+    /// Why the alarms, alarm contexts and ValidityConditions it can't
+    /// evaluate were dropped: compiling refuses them unless
+    /// `skip_unsupported` is set.
     pub dropped: Vec<String>,
     /// The algorithms it triggers and can evaluate.
     pub algorithms: Vec<Algorithm>,
