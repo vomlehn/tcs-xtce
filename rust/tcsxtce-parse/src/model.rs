@@ -2072,7 +2072,8 @@ pub struct Node {
     /// Each field whose parameter has a ValidityCondition: (field name,
     /// value, the condition's criteria, bound to the packet's values).
     pub validity: Vec<(String, Shared<Local>, Vec<Term>)>,
-    /// Why other ValidityConditions were left out.
+    /// Why other ValidityConditions were left out, under
+    /// `skip_unsupported`.
     pub validity_notes: Vec<String>,
     /// The algorithms it triggers and can evaluate.
     pub algorithms: Vec<Algorithm>,

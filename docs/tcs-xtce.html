@@ -1402,11 +1402,12 @@ in snake_case followed by <tt class="docutils literal">_</tt>, such as <tt class
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt></td>
 <td>Leave out containers and meta-commands that use unsupported XTCE
-features, with a warning, instead of failing. A loop in the
-documents is never left out: a type, container or meta-command that
-inherits from or includes itself, an aggregate that contains itself,
-or streams that feed one another always fail the run, naming what
-is in the loop.</td>
+features, and validity conditions a packet can't evaluate (see
+Validity conditions), with a warning, instead of failing. A loop
+in the documents is never left out: a type, container or
+meta-command that inherits from or includes itself, an aggregate
+that contains itself, or streams that feed one another always fail
+the run, naming what is in the loop.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--dialect</span> yamcs</tt></td>
 <td>Read the documents as the ground system named does where XTCE
@@ -3319,9 +3320,11 @@ for an absent value it reads, the alarm is evaluated as usual.</p>
 <p>The demo's <tt class="docutils literal">AlTemp</tt> is valid only when <tt class="docutils literal">AlOpt</tt>, which may be
 absent, is over 6, and <tt class="docutils literal">TrSticky</tt> only when <tt class="docutils literal">TrPct</tt> isn't 0; the
 test tools print <tt class="docutils literal">... | validity: al_temp=invalid</tt> after the alarms.</p>
-<p class="last">A packet leaves out a condition it can't evaluate, as it does an
-alarm, and its generated documentation says why: one that reads a
-value the packet doesn't hold or computes.</p>
+<p class="last">A condition that reads a value the packet doesn't hold or computes
+can't be evaluated, and is unsupported: unlike an alarm's, it isn't
+left out quietly. With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the condition alone is
+dropped, with a warning, and the field has no validity; the packet
+keeps the rest, and its generated documentation says why.</p>
 </dd>
 <dt>Algorithms</dt>
 <dd><p class="first">An <tt class="docutils literal">AlgorithmSet</tt>'s <tt class="docutils literal">MathAlgorithm</tt>, a postfix expression like a

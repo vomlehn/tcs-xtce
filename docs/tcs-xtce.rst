@@ -955,11 +955,12 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        in snake_case followed by ``_``, such as ``demo_``)
    * - ``--skip-unsupported``
      - Leave out containers and meta-commands that use unsupported XTCE
-       features, with a warning, instead of failing. A loop in the
-       documents is never left out: a type, container or meta-command that
-       inherits from or includes itself, an aggregate that contains itself,
-       or streams that feed one another always fail the run, naming what
-       is in the loop.
+       features, and validity conditions a packet can't evaluate (see
+       Validity conditions), with a warning, instead of failing. A loop
+       in the documents is never left out: a type, container or
+       meta-command that inherits from or includes itself, an aggregate
+       that contains itself, or streams that feed one another always fail
+       the run, naming what is in the loop.
    * - ``--dialect yamcs``
      - Read the documents as the ground system named does where XTCE
        leaves a meaning open, unless they say otherwise (see Dialects)
@@ -2910,9 +2911,11 @@ Validity conditions
    absent, is over 6, and ``TrSticky`` only when ``TrPct`` isn't 0; the
    test tools print ``... | validity: al_temp=invalid`` after the alarms.
 
-   A packet leaves out a condition it can't evaluate, as it does an
-   alarm, and its generated documentation says why: one that reads a
-   value the packet doesn't hold or computes.
+   A condition that reads a value the packet doesn't hold or computes
+   can't be evaluated, and is unsupported: unlike an alarm's, it isn't
+   left out quietly. With ``--skip-unsupported`` the condition alone is
+   dropped, with a warning, and the field has no validity; the packet
+   keeps the rest, and its generated documentation says why.
 
 Algorithms
    An ``AlgorithmSet``'s ``MathAlgorithm``, a postfix expression like a

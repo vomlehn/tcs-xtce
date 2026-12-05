@@ -10,7 +10,10 @@ use tcsxtce_parse::model::{
     AlarmContext, Band, Dfa, Encoding, IntEnc, Num, Order, Term, VType,
 };
 use tcsxtce_parse::regex::compile_pattern;
-use xtce::{compile, compile_with, mission, param_refs, Options};
+use xtce::{
+    compile, compile_skipping, compile_with, mission, param_refs, unsupported,
+    Options,
+};
 
 /// Runs an automaton over a string, as the runtimes do.
 ///
@@ -520,17 +523,27 @@ fn validity_conditions_are_bound() {
 }
 
 #[test]
-fn validity_conditions_that_cannot_be_evaluated_are_noted() {
+fn validity_conditions_that_cannot_be_evaluated_are_refused() {
     // B isn't in the packet, so A's validity can't be told from it.
-    let m = compile(&validity_mission("A"));
+    let e = unsupported(&validity_mission("A"));
+    assert!(
+        e.contains("validity condition of A") && e.contains("/Sat/B"),
+        "{e}"
+    );
+}
+
+#[test]
+fn skipping_drops_validity_conditions_that_cannot_be_evaluated() {
+    let m = compile_skipping(&validity_mission("A"));
     let n = m.nodes[0].get(&m.recs);
     assert!(n.validity.is_empty(), "{:?}", n.validity);
     assert_eq!(n.validity_notes.len(), 1);
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
     assert!(
-        n.validity_notes[0].contains("validity condition of A")
-            && n.validity_notes[0].contains("/Sat/B"),
+        m.skipped[0].contains("validity condition of A")
+            && m.skipped[0].contains("/Sat/B"),
         "{:?}",
-        n.validity_notes[0]
+        m.skipped
     );
 }
 

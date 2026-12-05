@@ -682,6 +682,19 @@ impl Compiler<'_> {
                 }
             }
         }
+        // A validity condition the packet can't evaluate is refused, or
+        // under skip_unsupported dropped and listed with what was skipped.
+        let invalid: Vec<String> = concrete
+            .iter()
+            .flat_map(|n| n.get(&self.recs).validity_notes.clone())
+            .collect();
+        if !invalid.is_empty() && !self.skip_unsupported {
+            return unsupported(format!(
+                "unsupported XTCE constructs:\n  {}",
+                invalid.join("\n  ")
+            ));
+        }
+        msgs.extend(invalid);
         for vt in &used {
             let id = names.take(&[&camel(&vt.name), &camel(&vt.key)]);
             vt.ident.set(id).expect("a type is named once");
@@ -1013,7 +1026,8 @@ impl Compiler<'_> {
 
     /// Adds the ValidityCondition of each field's parameter to a packet's
     /// `validity`, its criteria bound to the packet's values. One that
-    /// can't be evaluated is left out, and `validity_notes` says why.
+    /// can't be evaluated is left out, and `validity_notes` says why;
+    /// `compile` refuses it unless `skip_unsupported` is set.
     ///
     /// # Arguments
     ///
