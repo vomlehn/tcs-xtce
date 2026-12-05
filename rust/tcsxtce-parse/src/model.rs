@@ -590,8 +590,11 @@ pub struct Member {
     pub skip: i64,
     /// The value it starts with (its initialValue, else its type's).
     pub initial: Option<Lit>,
+    /// The key of the parameter it holds, for a member made from an
+    /// included container's entry; empty for others.
+    pub key: String,
 }
-value_record!(Member, "Member", [name, ident, vtype, skip, initial]);
+value_record!(Member, "Member", [name, ident, vtype, skip, initial, key]);
 
 /// The members of an aggregate, encoded one after another in order, then
 /// `pad` bits.
@@ -2072,9 +2075,10 @@ pub struct Node {
     /// Each field whose parameter has a ValidityCondition: (field name,
     /// value, the condition's criteria, bound to the packet's values).
     pub validity: Vec<(String, Shared<Local>, Vec<Term>)>,
-    /// Why other ValidityConditions were left out, under
-    /// `skip_unsupported`.
-    pub validity_notes: Vec<String>,
+    /// Why the alarm contexts and ValidityConditions it can't evaluate
+    /// were dropped: compiling refuses them unless `skip_unsupported` is
+    /// set.
+    pub dropped: Vec<String>,
     /// The algorithms it triggers and can evaluate.
     pub algorithms: Vec<Algorithm>,
     /// Why others can't be.
@@ -2108,7 +2112,7 @@ shared_record!(
         alarms,
         alarm_notes,
         validity,
-        validity_notes,
+        dropped,
         algorithms,
         algorithm_notes,
         hooks

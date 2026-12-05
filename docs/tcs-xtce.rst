@@ -955,12 +955,13 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        in snake_case followed by ``_``, such as ``demo_``)
    * - ``--skip-unsupported``
      - Leave out containers and meta-commands that use unsupported XTCE
-       features, and validity conditions a packet can't evaluate (see
-       Validity conditions), with a warning, instead of failing. A loop
-       in the documents is never left out: a type, container or
-       meta-command that inherits from or includes itself, an aggregate
-       that contains itself, or streams that feed one another always fail
-       the run, naming what is in the loop.
+       features, and the alarm contexts and validity conditions a packet
+       can't evaluate or list (see Alarms and Validity conditions), with a
+       warning, instead of failing. A loop in the documents is never left
+       out: a type, container or meta-command that inherits from or
+       includes itself, an aggregate that contains itself, or streams
+       that feed one another always fail the run, naming what is in the
+       loop.
    * - ``--dialect yamcs``
      - Read the documents as the ground system named does where XTCE
        leaves a meaning open, unless they say otherwise (see Dialects)
@@ -2884,12 +2885,18 @@ Alarms
    levels after the packet (and the monitor's, when they differ):
    ``... | alarms: al_mode=normal, al_temp=warning, ...``.
 
-   A packet leaves out an alarm that it can't evaluate, and its generated
-   documentation says why: one whose criteria use a value the packet
-   doesn't hold, or one the packet computes (a size or length field); a
-   change range with a ``spanOfInterestInSeconds`` or on an array; and
-   alarms inside aggregates and arrays of arrays. A ``CustomAlarm`` is
-   its hook's (see Custom algorithms).
+   A ``ContextMatch`` that reads a value the packet doesn't hold, or one
+   the packet computes (a size or length field), can't be evaluated, and
+   is unsupported. With ``--skip-unsupported`` that context alone is
+   dropped, with a warning: the alarm keeps its other contexts and its
+   ``DefaultAlarm``, and the generated documentation says why.
+
+   A packet leaves out other alarms that it can't evaluate, and its
+   generated documentation says why: one whose alarm conditions or
+   ``CustomAlarm`` inputs use a value the packet doesn't hold or
+   computes; a change range with a ``spanOfInterestInSeconds`` or on an
+   array; and alarms inside aggregates and arrays of arrays. A
+   ``CustomAlarm`` is its hook's (see Custom algorithms).
 
 Validity conditions
    A parameter's ``ParameterProperties/ValidityCondition``, the same
@@ -2901,7 +2908,11 @@ Validity conditions
    one and whether it holds: ``valid``, ``invalid``, or none when the
    field or a value the condition reads is absent (in C ``1``, ``0`` or
    ``XTCE_PK_ABSENT``). The value decodes and encodes all the same; the
-   condition says only whether it means anything.
+   condition says only whether it means anything. So the rest of the
+   packet uses it all the same too: an algorithm with an invalid input
+   is computed, and an alarm context or another validity condition that
+   reads an invalid value compares it as usual (a field's validity
+   doesn't depend on the validity of the values its condition reads).
 
    A field whose condition doesn't hold has no alarm level, in
    ``alarms()`` and ``monitor()`` alike, and the monitor neither counts
@@ -2914,11 +2925,19 @@ Validity conditions
    absent, is over 6, and ``TrSticky`` only when ``TrPct`` isn't 0; the
    test tools print ``... | validity: al_temp=invalid`` after the alarms.
 
-   A condition that reads a value the packet doesn't hold or computes
-   can't be evaluated, and is unsupported: unlike an alarm's, it isn't
-   left out quietly. With ``--skip-unsupported`` the condition alone is
-   dropped, with a warning, and the field has no validity; the packet
-   keeps the rest, and its generated documentation says why.
+   These conditions are unsupported, as an alarm context that a packet
+   can't evaluate is:
+
+   * one that reads a value the packet doesn't hold or computes;
+   * one on a parameter that the packet only fixes, by the
+     ``RestrictionCriteria`` of a container it derives from;
+   * one on a parameter inside an aggregate or array of the packet, such
+     as an entry of a repeated container, which ``validity()`` doesn't
+     list.
+
+   With ``--skip-unsupported`` the condition alone is dropped, with a
+   warning, and the value has no validity; the packet keeps the rest,
+   and its generated documentation says why.
 
 Algorithms
    An ``AlgorithmSet``'s ``MathAlgorithm``, a postfix expression like a
