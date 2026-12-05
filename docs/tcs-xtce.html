@@ -3319,13 +3319,14 @@ needs times the packets don't give: only that field's alarm is
 dropped, its <tt class="docutils literal">DefaultAlarm</tt> and contexts alike.</li>
 <li>Another alarm of a type that tcs-xtce can't evaluate: a
 <tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text or bytes, or a
-<tt class="docutils literal">StringAlarmList</tt> pattern that doesn't parse, uses what isn't
-supported or is too large: only that field's alarm is dropped.</li>
+<tt class="docutils literal">StringAlarmList</tt> pattern that uses what isn't supported (a
+backreference, look-around or flags other than a leading <tt class="docutils literal"><span class="pre">(?i)</span></tt>)
+or is too large: only that field's alarm is dropped.</li>
 </ul>
 <p>Errors in an alarm's definition always fail the run, even with
 <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, as a loop does: an <tt class="docutils literal">enumerationLabel</tt> that is
-none of the type's labels, and ranges or <tt class="docutils literal">ChangeAlarmRanges</tt> on a
-value that isn't a number.</p>
+none of the type's labels, ranges or <tt class="docutils literal">ChangeAlarmRanges</tt> on a value
+that isn't a number, and a <tt class="docutils literal">matchPattern</tt> whose syntax is wrong.</p>
 <p class="last">A packet leaves out alarms inside aggregates and arrays of arrays; and a
 <tt class="docutils literal">CustomAlarm</tt> with an input it can't take (one that may be absent,
 one that isn't a number, a constant that isn't a number, or too many

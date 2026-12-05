@@ -12,7 +12,7 @@ use crate::model::{
     CustomAlarm, Error, Key, Num, Result, VType, LEVELS,
 };
 use crate::pyfmt::repr;
-use crate::regex::compile_pattern;
+use crate::regex::{compile_pattern, is_syntax_error};
 use crate::resolve::Resolutions;
 
 /// Gives the index of a concern level.
@@ -578,10 +578,14 @@ impl Compiler<'_> {
             }
         }
         for sa in a.string_list.iter().flat_map(|l| l.string_alarm.iter()) {
-            d.patterns.push((
-                std::sync::Arc::new(compile_pattern(&sa.match_pattern)?),
-                level_of(sa.alarm_level),
-            ));
+            let dfa = compile_pattern(&sa.match_pattern);
+            let dfa = if is_syntax_error(&sa.match_pattern) {
+                self.invalid_if(dfa)?
+            } else {
+                dfa?
+            };
+            d.patterns
+                .push((std::sync::Arc::new(dfa), level_of(sa.alarm_level)));
         }
         if !d.bands.is_empty() && !matches!(vt.kind.as_str(), "int" | "float") {
             return self.invalid_if(unsupported(format!(

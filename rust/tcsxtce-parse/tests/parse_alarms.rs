@@ -575,6 +575,49 @@ fn alarms_on_unknown_labels_fail_whatever_the_options() {
     );
 }
 
+/// Builds a mission whose packet P holds S, a string of 4 bytes whose
+/// alarm is a warning when it matches a pattern.
+///
+/// # Arguments
+///
+/// * `pattern` - The pattern, as XML text.
+///
+/// # Returns
+///
+/// The document.
+fn pattern_mission(pattern: &str) -> String {
+    typed(
+        &format!(
+            r#"<StringParameterType name="ST"><StringDataEncoding>
+                 <SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>
+                 </SizeInBits></StringDataEncoding>
+               <DefaultAlarm><StringAlarmList><StringAlarm
+                 alarmLevel="warning" matchPattern="{pattern}"/>
+               </StringAlarmList></DefaultAlarm></StringParameterType>"#
+        ),
+        "ST",
+    )
+}
+
+#[test]
+fn patterns_with_bad_syntax_fail_whatever_the_options() {
+    assert_invalid(&pattern_mission("(ab"), "matchPattern '(ab'");
+}
+
+#[test]
+fn patterns_using_what_is_not_supported_are_refused() {
+    let text = pattern_mission(r"(a)\1");
+    let why = "backreferences are not supported";
+    let e = unsupported(&text);
+    assert!(e.contains(why), "{e}");
+    let m = compile_skipping(&text);
+    let n = m.nodes[0].get(&m.recs);
+    assert!(n.alarms.is_empty(), "{:?}", n.alarms);
+    assert_eq!(n.fields.len(), 1, "X is still decoded");
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
+    assert!(m.skipped[0].contains(why), "{:?}", m.skipped);
+}
+
 /// What says an alarm context of A reads B, which isn't in the packet.
 const OUTSIDE: &str = "alarm of A: context 1: criterion on /Sat/B, \
                        which is not decoded before it";

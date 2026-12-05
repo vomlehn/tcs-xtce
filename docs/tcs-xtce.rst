@@ -2907,13 +2907,14 @@ Alarms
      dropped, its ``DefaultAlarm`` and contexts alike.
    * Another alarm of a type that tcs-xtce can't evaluate: a
      ``ChangePerSecondAlarmRanges`` on a time held as text or bytes, or a
-     ``StringAlarmList`` pattern that doesn't parse, uses what isn't
-     supported or is too large: only that field's alarm is dropped.
+     ``StringAlarmList`` pattern that uses what isn't supported (a
+     backreference, look-around or flags other than a leading ``(?i)``)
+     or is too large: only that field's alarm is dropped.
 
    Errors in an alarm's definition always fail the run, even with
    ``--skip-unsupported``, as a loop does: an ``enumerationLabel`` that is
-   none of the type's labels, and ranges or ``ChangeAlarmRanges`` on a
-   value that isn't a number.
+   none of the type's labels, ranges or ``ChangeAlarmRanges`` on a value
+   that isn't a number, and a ``matchPattern`` whose syntax is wrong.
 
    A packet leaves out alarms inside aggregates and arrays of arrays; and a
    ``CustomAlarm`` with an input it can't take (one that may be absent,
