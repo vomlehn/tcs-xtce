@@ -6578,6 +6578,130 @@ where
     }
 }
 
+/// The validity of one field: whether its parameter's ValidityCondition
+/// holds, or `None` when the field, or a value the condition reads, is
+/// absent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Validity {
+    /// The field's name.
+    pub field: &'static str,
+    /// Whether the condition holds.
+    pub valid: Option<bool>,
+}
+
+/// The validity of a packet's fields that have a ValidityCondition, at
+/// most `N` of them.
+#[derive(Debug, Clone, Copy)]
+pub struct Validities<const N: usize> {
+    /// The fields' validity, the first `len` of them set.
+    items: [Validity; N],
+    /// How many are set.
+    len: usize,
+}
+
+impl<const N: usize> Default for Validities<N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<const N: usize> Validities<N> {
+    /// Creates an empty list.
+    ///
+    /// # Returns
+    ///
+    /// The list, with room for `N` fields.
+    pub fn new() -> Self {
+        Self {
+            items: [Validity {
+                field: "",
+                valid: None,
+            }; N],
+            len: 0,
+        }
+    }
+
+    /// Adds a field's validity.
+    ///
+    /// # Arguments
+    ///
+    /// * `field` - The field's name.
+    /// * `valid` - Whether its condition holds, `None` if that can't be
+    ///             told.
+    ///
+    /// # Panics
+    ///
+    /// If the list already holds `N`.
+    pub fn push(&mut self, field: &'static str, valid: Option<bool>) {
+        self.items[self.len] = Validity { field, valid };
+        self.len += 1;
+    }
+
+    /// Gives the fields' validity.
+    ///
+    /// # Returns
+    ///
+    /// Each field's, in the packet's order.
+    pub fn as_slice(&self) -> &[Validity] {
+        &self.items[..self.len]
+    }
+}
+
+/// `field=valid`, `field=invalid` or `field=none` for each field, as every
+/// runtime writes it.
+impl<const N: usize> fmt::Display for Validities<N> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_validity(self.as_slice().iter().map(|v| (v.field, v.valid)), f)
+    }
+}
+
+/// Writes fields' validity as [`Validities`] describes it, `field=valid`,
+/// `field=invalid` or `field=none` (when it can't be told) for each,
+/// separated by `, `: for fields named at run time, such as Python's.
+///
+/// # Arguments
+///
+/// * `items` - Each field's name and validity.
+/// * `f`     - Where they are written.
+///
+/// # Returns
+///
+/// `Ok(())` once they are written.
+///
+/// # Errors
+///
+/// Fails if `f` does.
+pub fn write_validity<'a, W: fmt::Write + ?Sized>(
+    items: impl IntoIterator<Item = (&'a str, Option<bool>)>,
+    f: &mut W,
+) -> fmt::Result {
+    for (i, (field, valid)) in items.into_iter().enumerate() {
+        if i > 0 {
+            f.write_str(", ")?;
+        }
+        write!(f, "{field}={}", validity_name(valid))?;
+    }
+    Ok(())
+}
+
+/// Names a field's validity as every runtime writes it.
+///
+/// # Arguments
+///
+/// * `valid` - Whether its ValidityCondition holds, `None` if that can't be
+///             told.
+///
+/// # Returns
+///
+/// `valid`, `invalid` or `none`.
+pub fn validity_name(valid: Option<bool>) -> &'static str {
+    match valid {
+        Some(true) => "valid",
+        Some(false) => "invalid",
+        None => DESCRIBE_NONE,
+    }
+}
+
 /// The output of one MathAlgorithm: its value, or `None` when an input is
 /// absent.
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -10,7 +10,10 @@ use tcsxtce_parse::model::{
     AlarmContext, Band, Dfa, Encoding, IntEnc, Num, Order, Term, VType,
 };
 use tcsxtce_parse::regex::compile_pattern;
-use xtce::{compile, compile_with, mission, param_refs, Options};
+use xtce::{
+    compile, compile_skipping, compile_with, mission, node, param_refs,
+    unsupported, Options,
+};
 
 /// Runs an automaton over a string, as the runtimes do.
 ///
@@ -441,30 +444,187 @@ fn change_alarms_are_monitored() {
 
 #[test]
 fn alarms_that_cannot_be_evaluated_are_noted() {
-    // The context's B isn't in the packet; a span in seconds needs times
-    // the packets don't give.
+    // A span in seconds needs times the packets don't give.
     let change = r#"<DefaultAlarm><ChangeAlarmRanges
         spanOfInterestInSeconds="10"><WarningRange maxInclusive="3"/>
         </ChangeAlarmRanges></DefaultAlarm>"#;
-    let context = format!("{RANGES}{CONTEXT}");
+    let m = compile(&alarm_mission(change, "A"));
+    let n = m.nodes[0].get(&m.recs);
+    assert!(n.alarms.is_empty(), "{:?}", n.alarms);
+    assert_eq!(n.alarm_notes.len(), 1);
+    assert!(
+        n.alarm_notes[0].contains("ChangeAlarmRanges"),
+        "{:?}",
+        n.alarm_notes[0]
+    );
+}
+
+/// What says an alarm context of A reads B, which isn't in the packet.
+const OUTSIDE: &str = "alarm of A: context 1: criterion on /Sat/B, \
+                       which is not decoded before it";
+
+#[test]
+fn alarm_contexts_that_cannot_be_evaluated_are_refused() {
+    let e = unsupported(&alarm_mission(&format!("{RANGES}{CONTEXT}"), "A"));
+    assert!(e.contains(OUTSIDE), "{e}");
+}
+
+#[test]
+fn skipping_drops_alarm_contexts_that_cannot_be_evaluated() {
+    let text = alarm_mission(&format!("{RANGES}{CONTEXT}"), "A");
+    let m = compile_skipping(&text);
+    let n = m.nodes[0].get(&m.recs);
+    // The alarm keeps its default; only the context is dropped.
+    assert_eq!(n.alarms.len(), 1);
+    let a = &n.alarms[0].2;
+    assert!(a.default.is_some() && a.contexts.is_empty());
+    assert!(n.alarm_notes.is_empty(), "{:?}", n.alarm_notes);
+    assert_eq!(n.dropped.len(), 1);
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
+    assert!(m.skipped[0].contains(OUTSIDE), "{:?}", m.skipped);
+}
+
+/// Builds a mission whose parameter A is valid only when B is 1, and a
+/// packet P of some of its parameters.
+///
+/// # Arguments
+///
+/// * `entries` - The names of P's parameters, in order.
+///
+/// # Returns
+///
+/// The document.
+fn validity_mission(entries: &str) -> String {
+    let refs = param_refs(entries.split_whitespace());
+    validity_containers(&format!(
+        r#"<SequenceContainer name="P"><EntryList>{refs}</EntryList>
+          </SequenceContainer>"#
+    ))
+}
+
+/// Builds a mission whose parameter A is valid only when B is 1.
+///
+/// # Arguments
+///
+/// * `containers` - The XML inside its ContainerSet.
+///
+/// # Returns
+///
+/// The document.
+fn validity_containers(containers: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="A" parameterTypeRef="U8"><ParameterProperties>
+            <ValidityCondition><Comparison parameterRef="B" value="1"/>
+            </ValidityCondition></ParameterProperties></Parameter>
+          <Parameter name="B" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>{containers}</ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// Containers in which A only has a value that D's inheritance fixes.
+const FIXED_A: &str = r#"
+    <SequenceContainer name="Base" abstract="true"><EntryList>
+      <ParameterRefEntry parameterRef="A"/>
+      <ParameterRefEntry parameterRef="B"/></EntryList>
+    </SequenceContainer>
+    <SequenceContainer name="D"><EntryList/>
+      <BaseContainer containerRef="Base"><RestrictionCriteria>
+        <Comparison parameterRef="A" value="3"/>
+      </RestrictionCriteria></BaseContainer></SequenceContainer>"#;
+
+/// Containers in which A is only inside P's repeated Rec.
+const INNER_A: &str = r#"
+    <SequenceContainer name="Rec" abstract="true"><EntryList>
+      <ParameterRefEntry parameterRef="A"/>
+      <ParameterRefEntry parameterRef="B"/></EntryList>
+    </SequenceContainer>
+    <SequenceContainer name="P"><EntryList>
+      <ContainerRefEntry containerRef="Rec"><RepeatEntry><Count>
+        <FixedValue>2</FixedValue></Count></RepeatEntry>
+      </ContainerRefEntry></EntryList></SequenceContainer>"#;
+
+#[test]
+fn validity_conditions_on_values_not_listed_are_refused() {
     let cases = [
         (
-            context.as_str(),
-            "criterion on /Sat/B, which is not decoded before it",
+            FIXED_A,
+            "validity condition of A: a value the packet only fixes",
         ),
-        (change, "ChangeAlarmRanges"),
+        (INNER_A, "validity condition of A: inside"),
     ];
-    for (alarm, why) in cases {
-        let m = compile(&alarm_mission(alarm, "A"));
-        let n = m.nodes[0].get(&m.recs);
-        assert!(n.alarms.is_empty(), "{why}: {:?}", n.alarms);
-        assert_eq!(n.alarm_notes.len(), 1, "{why}");
-        assert!(
-            n.alarm_notes[0].contains(why),
-            "{:?} does not say {why:?}",
-            n.alarm_notes[0]
-        );
+    for (containers, why) in cases {
+        let e = unsupported(&validity_containers(containers));
+        assert!(e.contains(why), "{why}: {e}");
     }
+}
+
+#[test]
+fn skipping_drops_validity_conditions_on_values_not_listed() {
+    let cases = [
+        (FIXED_A, "D", "a value the packet only fixes"),
+        (INNER_A, "P", "an aggregate or array"),
+    ];
+    for (containers, packet, why) in cases {
+        let m = compile_skipping(&validity_containers(containers));
+        let n = node(&m, packet);
+        assert!(n.validity.is_empty(), "{why}: {:?}", n.validity);
+        assert_eq!(n.dropped.len(), 1, "{why}: {:?}", n.dropped);
+        assert_eq!(m.skipped.len(), 1, "{why}: {:?}", m.skipped);
+        assert!(m.skipped[0].contains(why), "{why}: {:?}", m.skipped);
+    }
+}
+
+#[test]
+fn validity_conditions_are_bound() {
+    // B may come after A: the condition is evaluated once the packet is
+    // decoded.
+    let m = compile(&validity_mission("A B"));
+    let n = m.nodes[0].get(&m.recs);
+    assert_eq!(n.validity.len(), 1);
+    let (name, lc, terms) = &n.validity[0];
+    assert_eq!(name, "a");
+    assert_eq!(lc.get(&m.recs).key, "/Sat/A");
+    assert_eq!(terms.len(), 1);
+    let Term::Criterion(c) = &terms[0] else {
+        panic!("a comparison: {:?}", terms[0])
+    };
+    assert_eq!(c.get(&m.recs).local.get(&m.recs).key, "/Sat/B");
+    assert!(n.dropped.is_empty(), "{:?}", n.dropped);
+}
+
+#[test]
+fn validity_conditions_that_cannot_be_evaluated_are_refused() {
+    // B isn't in the packet, so A's validity can't be told from it.
+    let e = unsupported(&validity_mission("A"));
+    assert!(
+        e.contains("validity condition of A") && e.contains("/Sat/B"),
+        "{e}"
+    );
+}
+
+#[test]
+fn skipping_drops_validity_conditions_that_cannot_be_evaluated() {
+    let m = compile_skipping(&validity_mission("A"));
+    let n = m.nodes[0].get(&m.recs);
+    assert!(n.validity.is_empty(), "{:?}", n.validity);
+    assert_eq!(n.dropped.len(), 1);
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
+    assert!(
+        m.skipped[0].contains("validity condition of A")
+            && m.skipped[0].contains("/Sat/B"),
+        "{:?}",
+        m.skipped
+    );
 }
 
 #[test]

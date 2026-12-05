@@ -1,15 +1,16 @@
-//! Alarms and algorithms: the alarm level of each field of a packet with
-//! an alarm, on the packet alone or counting earlier samples as an alarm
-//! monitor keeps them, and the outputs of the MathAlgorithms and
+//! Alarms, validity and algorithms: the alarm level of each field of a
+//! packet with an alarm, on the packet alone or counting earlier samples
+//! as an alarm monitor keeps them; whether the ValidityCondition of each
+//! field with one holds; and the outputs of the MathAlgorithms and
 //! CustomAlgorithms a packet triggers, as the generated code's
-//! `alarms()`, `monitor()` and `algorithms()` give them.
+//! `alarms()`, `monitor()`, `validity()` and `algorithms()` give them.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use crate::model::{
     Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band, CustomAlarm, Encoding,
-    Local, Node, Num, Term, VType,
+    Input, Local, Node, Num, Term, VType,
 };
 use crate::packet::{self as pk, AlarmLevel};
 use num_bigint::Sign;
@@ -260,6 +261,96 @@ fn holds_all(terms: &[Term], vals: &dyn Look) -> bool {
     terms.iter().all(|t| interp::term(t, vals).unwrap_or(false))
 }
 
+/// Says whether a value that criteria read is absent.
+///
+/// # Arguments
+///
+/// * `t`    - The criteria.
+/// * `vals` - The values of the packet.
+///
+/// # Returns
+///
+/// Whether one is.
+fn reads_absent(t: &Term, vals: &dyn Look) -> bool {
+    let recs = vals.recs();
+    let absent =
+        |l: &crate::dump::Shared<Local>| vals.val(l.get(recs).id).is_none();
+    match t {
+        Term::AllOf(a) => {
+            a.get(recs).terms.iter().any(|x| reads_absent(x, vals))
+        }
+        Term::AnyOf(a) => {
+            a.get(recs).terms.iter().any(|x| reads_absent(x, vals))
+        }
+        Term::Custom(c) => c.get(recs).inputs.iter().any(|i| match i {
+            Input::Value(l, _, _) => absent(l),
+            Input::Const(_) => false,
+        }),
+        Term::Criterion(c) => {
+            let c = c.get(recs);
+            absent(&c.local) || c.other.as_ref().is_some_and(absent)
+        }
+    }
+}
+
+/// Gives whether a field's ValidityCondition holds.
+///
+/// # Arguments
+///
+/// * `l`     - The field's Local.
+/// * `terms` - The condition's criteria, bound to the packet.
+/// * `vals`  - The values of the packet.
+///
+/// # Returns
+///
+/// Whether it holds, or `None` when the field or a value the condition
+/// reads is absent.
+fn field_validity(l: &Local, terms: &[Term], vals: &dyn Look) -> Option<bool> {
+    vals.val(l.id)?;
+    if terms.iter().any(|t| reads_absent(t, vals)) {
+        return None;
+    }
+    Some(holds_all(terms, vals))
+}
+
+/// Gives whether the ValidityCondition of each field of a packet with one
+/// holds.
+///
+/// # Arguments
+///
+/// * `n`    - The packet's node.
+/// * `vals` - Its values.
+/// * `f`    - Called with each field's name and validity: `None` when the
+///            field or a value the condition reads is absent.
+pub(crate) fn validity(
+    n: &Node,
+    vals: &dyn Look,
+    f: &mut dyn FnMut(&str, Option<bool>),
+) {
+    for (name, l, terms) in &n.validity {
+        f(name, field_validity(&l.get(vals.recs()), terms, vals));
+    }
+}
+
+/// Says whether a field's ValidityCondition doesn't hold, when its
+/// parameter has one.
+///
+/// # Arguments
+///
+/// * `n`    - The packet's node.
+/// * `l`    - The field's Local.
+/// * `vals` - The values of the packet.
+///
+/// # Returns
+///
+/// True only when the condition is evaluated and is false.
+fn invalid(n: &Node, l: &crate::dump::Shared<Local>, vals: &dyn Look) -> bool {
+    n.validity.iter().any(|(_, v, terms)| {
+        v == l
+            && field_validity(&v.get(vals.recs()), terms, vals) == Some(false)
+    })
+}
+
 /// Compares a value with an integer band's bound.
 ///
 /// # Arguments
@@ -504,7 +595,9 @@ fn field_level(
     Some(AlarmLevel::from_index(l.s.update(lv, l.mv, l.mc)))
 }
 
-/// Gives the alarm level of each field of a packet with an alarm.
+/// Gives the alarm level of each field of a packet with an alarm. A field
+/// whose ValidityCondition doesn't hold has none, and the monitor neither
+/// counts nor records it.
 ///
 /// # Arguments
 ///
@@ -514,7 +607,7 @@ fn field_level(
 ///               count earlier samples for alarms that depend on them and
 ///               record this one; `None` to count only this one.
 /// * `f`       - Called with each field's name and level, `None` when the
-///               field is absent.
+///               field is absent or not valid.
 pub(crate) fn levels(
     n: &Node,
     vals: &dyn Look,
@@ -522,6 +615,10 @@ pub(crate) fn levels(
     f: &mut dyn FnMut(&str, Option<AlarmLevel>),
 ) {
     for (name, l, a) in &n.alarms {
+        if invalid(n, l, vals) {
+            f(name, None);
+            continue;
+        }
         let state = match &mut monitor {
             Some((m, plan, t)) if any_def(a, def_stateful) => plan
                 .index

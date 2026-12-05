@@ -24,8 +24,8 @@ use super::common::{
     fast_order, field_range, flt, header_lines, hook_doc, ident, inputs,
     invertible, items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark,
     math_value, notes, num_str, py_opt, rounding, size_args, stream_doc,
-    stream_fn, string_spec, terms_hooks, written, Doc, Lang, Place, RawEnc,
-    Ref, MONITOR_PARAMS,
+    stream_fn, string_spec, terms_hooks, validity_inputs, validity_of, written,
+    Doc, Lang, Place, RawEnc, Ref, MONITOR_PARAMS,
 };
 use super::Error;
 
@@ -3148,6 +3148,7 @@ impl<'m> PythonEmitter<'m> {
         }
         self.blank();
         self.alarms(n, &place);
+        self.validity(n, &place);
         self.algorithms(n, &place);
         self.describe(n);
     }
@@ -3296,6 +3297,7 @@ impl<'m> PythonEmitter<'m> {
                     ..Doc::default()
                 },
             );
+            self.unless_invalid(n, lc);
             self.alarm_body(lc, a, place, None);
             if a.stateful() {
                 self.line(
@@ -3323,8 +3325,98 @@ impl<'m> PythonEmitter<'m> {
                     .get(a.key.as_str())
                     .copied()
                     .expect("a monitored parameter");
+                self.unless_invalid(n, lc);
                 self.alarm_body(lc, a, place, Some(state));
             }
+        }
+    }
+
+    /// Writes the statement that leaves an alarm without a level when its
+    /// field's ValidityCondition doesn't hold, if it has one.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`  - The packet.
+    /// * `lc` - The alarmed value's Local.
+    fn unless_invalid(&mut self, n: &Node, lc: &Shared<Local>) {
+        if let Some(v) = validity_of(n, lc) {
+            self.line(&format!("if self._valid_{v}() is False:"), 2);
+            self.line("return None", 3);
+        }
+    }
+
+    /// Writes `validity()`: whether the ValidityCondition of each field
+    /// that has one holds, and a method evaluating each.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet.
+    /// * `place` - Gives the expression for a Local.
+    fn validity(&mut self, n: &Node, place: Place<'_>) {
+        let cx = self.cx;
+        self.line("def validity(self) -> list:", 1);
+        self.doc(
+            2,
+            Doc {
+                summary: &format!(
+                    "Evaluates the ValidityCondition of each of this ``{}`` \
+                     packet's fields that has one.",
+                    n.key
+                ),
+                returns: Some(
+                    "(field, validity) for each such field: whether its \
+                     condition holds, None when the field or a value the \
+                     condition reads is absent.",
+                ),
+                ..Doc::default()
+            },
+        );
+        if n.validity.is_empty() {
+            self.line("return []", 2);
+        } else {
+            self.line("return [", 2);
+            for (name, _, _) in &n.validity {
+                self.line(
+                    &format!("({}, self._valid_{name}()),", pstr(name)),
+                    3,
+                );
+            }
+            self.line("]", 2);
+        }
+        self.blank();
+        for (name, lc, terms) in &n.validity {
+            self.line(
+                &format!("def _valid_{name}(self) -> Optional[bool]:"),
+                1,
+            );
+            self.doc(
+                2,
+                Doc {
+                    summary: &format!(
+                        "Evaluates the ValidityCondition of field ``{name}`` \
+                         (``{}``).",
+                        cx.local(lc).key
+                    ),
+                    returns: Some(
+                        "Whether it holds, None when the field or a value it \
+                         reads is absent.",
+                    ),
+                    ..Doc::default()
+                },
+            );
+            let absent: Vec<String> = validity_inputs(lc, terms, cx.recs)
+                .iter()
+                .map(|x| format!("{} is None", place(x)))
+                .collect();
+            if !absent.is_empty() {
+                self.line(&format!("if {}:", absent.join(" or ")), 2);
+                self.line("return None", 3);
+            }
+            let t: Vec<String> =
+                terms.iter().map(|c| cx.term(c, place)).collect();
+            let cond = if t.is_empty() { "True".into() } else { and(&t) };
+            self.line(&format!("return bool({cond})"), 2);
+            self.blank();
         }
     }
 

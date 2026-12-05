@@ -1973,6 +1973,7 @@ impl<'a> Compiler<'a> {
                         initial: None,
                         copy: Vec::new(),
                         fixed: None,
+                        key: String::new(),
                     });
                     skip = 0;
                     pos = pos.map(|p| p + 8 * raw);
@@ -2047,6 +2048,7 @@ impl<'a> Compiler<'a> {
                         initial: None,
                         copy: local.get(&self.recs).copy.clone(),
                         fixed: None,
+                        key: local.get(&self.recs).key.clone(),
                     };
                     members.push(mem.clone());
                     match idents.iter_mut().find(|i| i.0 == local.index()) {

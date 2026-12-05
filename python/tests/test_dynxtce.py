@@ -196,6 +196,10 @@ class DynamicTest(unittest.TestCase):
                 self.assertEqual(text, extra.get("alarms"), v)
                 mtext = ", ".join(f"{n}={lv or 'none'}" for n, lv in monitor)
                 self.assertEqual(mtext, extra.get("monitor", text), v)
+            validity = m.validity(scratch)
+            names = {True: "valid", False: "invalid", None: "none"}
+            vtext = ", ".join(f"{n}={names[x]}" for n, x in validity)
+            self.assertEqual(vtext, extra.get("validity", ""), v)
             derived = m.derived(scratch)
             if derived:
                 want_d = dict(x.split("=")

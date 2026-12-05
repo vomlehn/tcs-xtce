@@ -2352,16 +2352,51 @@ impl Mission {
         self.monitored.monitor(self.id)
     }
 
+    /// Evaluates the ValidityCondition of each field of the packet last
+    /// unpacked into a scratch whose parameter has one.
+    ///
+    /// # Arguments
+    ///
+    /// * `scratch` - What unpacking gave.
+    /// * `f`       - Called with the name of each such field, in order, and
+    ///               whether its condition holds: `None` when the field or a
+    ///               value the condition reads is absent. Nothing is called
+    ///               if the last unpacking failed.
+    ///
+    /// # Errors
+    ///
+    /// Foreign, if the scratch is another mission's.
+    pub fn validity(
+        &self,
+        scratch: &Scratch,
+        mut f: impl FnMut(&str, Option<bool>),
+    ) -> Result<(), RunError> {
+        if scratch.mission != self.id {
+            return Err(RunError::Foreign);
+        }
+        if let Some(i) = scratch.last {
+            let n = &self.nodes[i].node;
+            alarms::validity(
+                &n.get(self.plan.recs()),
+                &scratch.work.vals,
+                &mut f,
+            );
+        }
+        Ok(())
+    }
+
     /// Evaluates the alarms of the fields of the packet last unpacked into
     /// a scratch, on that packet alone: change ranges, minViolations and
-    /// minConformance count only it (see [`Mission::monitor_alarms`]).
+    /// minConformance count only it (see [`Mission::monitor_alarms`]). A
+    /// field whose ValidityCondition doesn't hold has no level.
     ///
     /// # Arguments
     ///
     /// * `scratch` - What unpacking gave.
     /// * `f`       - Called with the name of each field with an alarm, in
-    ///               order, and its level: `None` when the field is absent.
-    ///               Nothing is called if the last unpacking failed.
+    ///               order, and its level: `None` when the field is absent
+    ///               or not valid. Nothing is called if the last unpacking
+    ///               failed.
     ///
     /// # Errors
     ///
@@ -2388,7 +2423,9 @@ impl Mission {
 
     /// Evaluates the alarms of the fields of the packet last unpacked into
     /// a scratch, as [`Mission::alarms`] does but counting the earlier
-    /// samples an alarm monitor keeps, and recording this one there.
+    /// samples an alarm monitor keeps, and recording this one there. A
+    /// sample whose ValidityCondition doesn't hold is neither counted nor
+    /// recorded.
     ///
     /// # Arguments
     ///

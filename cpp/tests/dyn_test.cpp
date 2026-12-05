@@ -459,6 +459,31 @@ void run_interface(const tcsxtce::Mission& m) {
                                [&](std::string_view, int) { count++; }),
                "alarms", &m);
         check(count == 0, "Housekeeping has no alarms of its own");
+        {
+                // Alarmed with AlOpt 5: AlTemp's ValidityCondition, AlOpt
+                // over 6, doesn't hold, so its alarm has no level.
+                auto alarmed = unhex(
+                        "09fec02a0010007fc000000a4f4b000001000000050000");
+                expect(tcsxtce::unpack(m, *root, alarmed, *scratch),
+                       "unpack Alarmed", &m);
+                std::optional<bool> valid = true;
+                int level = 99;
+                expect(tcsxtce::validity(m, *scratch,
+                                         [&](std::string_view n,
+                                             std::optional<bool> v) {
+                                                 if (n == "al_temp") valid = v;
+                                         }),
+                       "validity", &m);
+                expect(tcsxtce::alarms(m, *scratch,
+                                       [&](std::string_view n, int l) {
+                                               if (n == "al_temp") level = l;
+                                       }),
+                       "alarms", &m);
+                check(valid == false, "AlTemp isn't valid");
+                check(level == -1, "AlTemp has no alarm level");
+                expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack",
+                       &m);
+        }
         auto mon = tcsxtce::Monitor::make(m);
         check(mon && tcsxtce::monitor_alarms(
                              m, *scratch, *mon, 0.0,

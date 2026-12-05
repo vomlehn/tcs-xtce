@@ -4037,6 +4037,40 @@ size_t xtce_pk_describe_alarms(xtce_pk_alarms_ref a, xtce_bytes_mut buf);
                 XTCE_LIT_(xtce_pk_alarms_ref, (a), (size_t)(n)),           \
                 XTCE_MUTN_(buf, cap))
 
+/* The validity of one field: 1 if its ValidityCondition holds, 0 if it
+ * doesn't, or XTCE_PK_ABSENT when the field or a value the condition reads
+ * is absent. */
+typedef struct xtce_pk_validity {
+        /* The field's name, a string constant. */
+        const char* field;
+        /* 1, 0 or XTCE_PK_ABSENT. */
+        int valid;
+} xtce_pk_validity;
+
+/* Fields' validity the library reads: `len` of them at `ptr`, which is
+ * never NULL. */
+typedef struct xtce_pk_validity_ref {
+        /* The first. */
+        const xtce_pk_validity* ptr;
+        /* How many there are. */
+        size_t len;
+} xtce_pk_validity_ref;
+
+/** Writes `field=valid`, `field=invalid` or `field=none` for each field
+ * (`none` for XTCE_PK_ABSENT, and for any other value but 1 and 0),
+ * separated by ", ", as every runtime writes them, like snprintf; called as
+ * (v, n, buf, cap), where `buf` may be NULL when `cap` is 0.
+ *
+ * @param v    Each field's validity.
+ * @param buf  Where the text goes, NUL-terminated.
+ * @return     The text's whole length, which is `cap` or more if it was
+ *             cut short. */
+size_t xtce_pk_describe_validity(xtce_pk_validity_ref v, xtce_bytes_mut buf);
+#define xtce_pk_describe_validity(v, n, buf, cap)                          \
+        xtce_pk_describe_validity(                                         \
+                XTCE_LIT_(xtce_pk_validity_ref, (v), (size_t)(n)),         \
+                XTCE_MUTN_(buf, cap))
+
 /* The output of one MathAlgorithm: its value, unless an input is
  * absent. */
 typedef struct xtce_pk_output {
@@ -13931,8 +13965,18 @@ typedef void (*xtce_dyn_level_fn)(void* ctx, const char* name, size_t len,
 typedef void (*xtce_dyn_output_fn)(void* ctx, const char* name, size_t len,
                                    bool present, double value);
 
+/** Called with each field's validity.
+ *
+ * @param ctx    The context.
+ * @param name   The field's name, without a NUL.
+ * @param len    Its bytes.
+ * @param valid  1 if its ValidityCondition holds, 0 if it doesn't, or -1
+ *               when the field or a value the condition reads is absent. */
+typedef void (*xtce_dyn_valid_fn)(void* ctx, const char* name, size_t len,
+                                  int valid);
+
 /** Gives the alarm level of each field of the packet last unpacked into a
- * scratch.
+ * scratch; a field whose ValidityCondition doesn't hold has none (-1).
  *
  * @param m        The mission.
  * @param scratch  The scratch.
@@ -13942,6 +13986,18 @@ typedef void (*xtce_dyn_output_fn)(void* ctx, const char* name, size_t len,
 xtce_dyn_result xtce_dyn_alarms(const xtce_dyn_mission* m,
                                 const xtce_dyn_scratch* scratch,
                                 xtce_dyn_level_fn f, void* ctx);
+
+/** Gives whether the ValidityCondition of each field of the packet last
+ * unpacked into a scratch holds, for each field whose parameter has one.
+ *
+ * @param m        The mission.
+ * @param scratch  The scratch.
+ * @param f        Called with each.
+ * @param ctx      What `f` is given first.
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_validity(const xtce_dyn_mission* m,
+                                  const xtce_dyn_scratch* scratch,
+                                  xtce_dyn_valid_fn f, void* ctx);
 
 /** Makes a monitor, the alarm state that change ranges and minimum
  * violations count from one packet to the next.
@@ -13959,7 +14015,9 @@ xtce_dyn_result xtce_dyn_monitor_new(const xtce_dyn_mission* m,
 void xtce_dyn_monitor_free(xtce_dyn_monitor* mon);
 
 /** Gives the alarm level of each field of the packet last unpacked into a
- * scratch, counting change ranges and minimum violations in a monitor.
+ * scratch, counting change ranges and minimum violations in a monitor; a
+ * sample whose ValidityCondition doesn't hold is neither counted nor
+ * recorded.
  *
  * @param m        The mission.
  * @param scratch  The scratch.
@@ -15577,7 +15635,9 @@ Result<void> alarms(const Mission& m, const Scratch& scratch, F&& f) {
 }
 
 /** Gives the alarm level of each field of the packet last unpacked into a
- * scratch, counting change ranges and minimum violations in a monitor.
+ * scratch, counting change ranges and minimum violations in a monitor; a
+ * sample whose ValidityCondition doesn't hold is neither counted nor
+ * recorded.
  *
  * @param m        The mission.
  * @param scratch  The scratch.
@@ -15594,6 +15654,29 @@ Result<void> monitor_alarms(const Mission& m, const Scratch& scratch,
                 [](void* ctx, const char* name, std::size_t len, int level) {
                         (*static_cast<Fn*>(ctx))(std::string_view(name, len),
                                                  level);
+                },
+                const_cast<void*>(static_cast<const void*>(&f))));
+}
+
+/** Gives whether the ValidityCondition of each field of the packet last
+ * unpacked into a scratch holds, for each field whose parameter has one.
+ *
+ * @param m        The mission.
+ * @param scratch  The scratch.
+ * @param f        Called with each field's name and validity, nothing
+ *                 when the field or a value the condition reads is
+ *                 absent.
+ * @return         Nothing, or why they couldn't be given. */
+template <class F>
+Result<void> validity(const Mission& m, const Scratch& scratch, F&& f) {
+        using Fn = std::remove_reference_t<F>;
+        return check(xtce_dyn_validity(
+                m.get(), scratch.get(),
+                [](void* ctx, const char* name, std::size_t len, int valid) {
+                        std::optional<bool> v;
+                        if (valid >= 0) v = valid != 0;
+                        (*static_cast<Fn*>(ctx))(std::string_view(name, len),
+                                                 v);
                 },
                 const_cast<void*>(static_cast<const void*>(&f))));
 }

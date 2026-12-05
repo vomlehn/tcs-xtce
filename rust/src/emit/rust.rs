@@ -24,8 +24,9 @@ use super::common::{
     hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, invertible,
     items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
     math_op, math_value, notes, num_lit, num_str, py_opt, rounding, size_args,
-    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf, wire_region,
-    written, Doc, Lang, Place, RawEnc, Ref, MONITOR_PARAMS,
+    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
+    validity_inputs, validity_of, wire_region, written, Doc, Lang, Place,
+    RawEnc, Ref, MONITOR_PARAMS,
 };
 
 /// Quotes text as a Rust string literal.
@@ -4268,6 +4269,7 @@ impl<'m> RustEmitter<'m> {
         self.line("a", 2);
         self.line("}", 1);
         self.algorithms(n, &place);
+        self.validity(n, &place);
         for (name, lc, a) in &n.alarms {
             let l = cx.local(lc);
             let mut level = if l.vt().kind == "array" {
@@ -4299,6 +4301,7 @@ impl<'m> RustEmitter<'m> {
                 &format!("fn alarm_{name}(&self) -> Option<pk::AlarmLevel> {{"),
                 1,
             );
+            self.unless_invalid(n, lc);
             self.alarm_body(lc, a, &place, None);
             if a.stateful() {
                 self.blank();
@@ -4329,10 +4332,96 @@ impl<'m> RustEmitter<'m> {
                     .get(a.key.as_str())
                     .copied()
                     .expect("a monitored parameter");
+                self.unless_invalid(n, lc);
                 self.alarm_body(lc, a, &place, Some(state));
             }
         }
         self.line("}", 0);
+    }
+
+    /// Writes the statement that leaves an alarm without a level when its
+    /// field's ValidityCondition doesn't hold, if it has one.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`  - The packet.
+    /// * `lc` - The alarmed value's Local.
+    fn unless_invalid(&mut self, n: &Node, lc: &Shared<Local>) {
+        if let Some(v) = validity_of(n, lc) {
+            self.line(&format!("if self.valid_{v}() == Some(false) {{"), 2);
+            self.line("return None;", 3);
+            self.line("}", 2);
+        }
+    }
+
+    /// Writes `validity()`: whether the ValidityCondition of each field
+    /// that has one holds, and a method evaluating each.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet.
+    /// * `place` - Gives the expression for a Local.
+    fn validity(&mut self, n: &Node, place: Place<'_>) {
+        let cx = self.cx;
+        let count = n.validity.len();
+        self.blank();
+        self.line("/// The number of fields with a ValidityCondition.", 1);
+        self.line(&format!("pub const VALIDITY: usize = {count};"), 1);
+        self.blank();
+        self.doc(
+            1,
+            Doc {
+                summary: &format!(
+                    "Evaluates the ValidityCondition of each of this `{}` \
+                     packet's fields that has one.",
+                    n.key
+                ),
+                returns: Some(
+                    "Whether each holds, `None` when the field or a value \
+                     the condition reads is absent.",
+                ),
+                ..Doc::default()
+            },
+        );
+        self.line(
+            &format!("pub fn validity(&self) -> pk::Validities<{count}> {{"),
+            1,
+        );
+        self.line("let mut v = pk::Validities::new();", 2);
+        for (name, _, _) in &n.validity {
+            self.line(
+                &format!("v.push({}, self.valid_{name}());", rstr(name)),
+                2,
+            );
+        }
+        self.line("v", 2);
+        self.line("}", 1);
+        for (name, lc, terms) in &n.validity {
+            self.blank();
+            self.doc(
+                1,
+                Doc {
+                    summary: &format!(
+                        "Evaluates the ValidityCondition of field `{name}` \
+                         (`{}`).",
+                        cx.local(lc).key
+                    ),
+                    returns: Some(
+                        "Whether it holds, `None` when the field or a value \
+                         it reads is absent.",
+                    ),
+                    ..Doc::default()
+                },
+            );
+            self.line(&format!("fn valid_{name}(&self) -> Option<bool> {{"), 1);
+            for x in validity_inputs(lc, terms, cx.recs) {
+                self.line(&format!("{}.as_ref()?;", place(&x)), 2);
+            }
+            let t: Vec<String> =
+                terms.iter().map(|c| cx.term(c, place)).collect();
+            self.line(&format!("Some({})", conjunction(&t)), 2);
+            self.line("}", 1);
+        }
     }
 
     /// Writes `algorithms()`: the output of each MathAlgorithm the packet
@@ -4834,6 +4923,39 @@ impl<'m> RustEmitter<'m> {
             "for o in",
             "out.push(o.name, o.value);",
         );
+        let valid = members.iter().map(|m| m.validity.len()).max().unwrap_or(0);
+        self.blank();
+        self.line(
+            "/// The most fields with a ValidityCondition that a member has.",
+            1,
+        );
+        self.line(&format!("pub const VALIDITY: usize = {valid};"), 1);
+        self.blank();
+        self.doc(
+            1,
+            Doc {
+                summary: &format!(
+                    "Evaluates the ValidityConditions of the fields of this \
+                     packet derived from `{}`, as its own `validity()` does.",
+                    root.key
+                ),
+                returns: Some(
+                    "Whether each holds, `None` when the field or a value \
+                     the condition reads is absent.",
+                ),
+                ..Doc::default()
+            },
+        );
+        self.line(
+            &format!("pub fn validity(&self) -> pk::Validities<{valid}> {{"),
+            1,
+        );
+        self.dispatch_each(
+            &members,
+            "p.validity()",
+            "for v in",
+            "out.push(v.field, v.valid);",
+        );
         self.blank();
         self.doc(
             1,
@@ -4889,10 +5011,10 @@ impl<'m> RustEmitter<'m> {
         push: &str,
     ) {
         self.line(
-            if call == "p.algorithms()" {
-                "let mut out = pk::Outputs::new();"
-            } else {
-                "let mut out = pk::Alarms::new();"
+            match call {
+                "p.algorithms()" => "let mut out = pk::Outputs::new();",
+                "p.validity()" => "let mut out = pk::Validities::new();",
+                _ => "let mut out = pk::Alarms::new();",
             },
             2,
         );

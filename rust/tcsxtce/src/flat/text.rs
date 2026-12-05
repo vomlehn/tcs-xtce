@@ -199,6 +199,29 @@ pub fn describe_alarms<'x>(
     }
 }
 
+/// Writes `field=valid`, `field=invalid` or `field=none` for each field
+/// with a ValidityCondition, separated by ", ", as every runtime writes
+/// them.
+///
+/// # Arguments
+///
+/// * `t`     - Where the text goes.
+/// * `items` - Each field's name and whether its condition holds, `None`
+///             if that can't be told.
+pub fn describe_validity<'x>(
+    t: &mut Text,
+    items: impl IntoIterator<Item = (&'x [u8], Option<bool>)>,
+) {
+    for (i, (field, valid)) in items.into_iter().enumerate() {
+        if i > 0 {
+            t.put(b", ");
+        }
+        t.put(field);
+        t.put(b"=");
+        t.put(crate::packet::validity_name(valid).as_bytes());
+    }
+}
+
 /// Writes `name=value` for each output of the MathAlgorithms, `none` for
 /// one that is absent, separated by ", ", as every runtime writes them.
 ///

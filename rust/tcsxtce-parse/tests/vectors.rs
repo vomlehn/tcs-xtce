@@ -83,7 +83,8 @@ fn line(
 /// # Returns
 ///
 /// ` | alarms: ...`, then ` | monitor: ...` when the monitor's levels
-/// differ, then ` | derived: ...`, each left out when there are none.
+/// differ, then ` | validity: ...`, then ` | derived: ...`, each left out
+/// when there are none.
 fn alarm_text(
     m: &Mission,
     scratch: &tcsxtce_parse::dynxtce::Scratch,
@@ -103,6 +104,14 @@ fn alarm_text(
     m.alarms(scratch, |n, l| levels(&mut a, n, l)).unwrap();
     m.monitor_alarms(scratch, mon, t, |n, l| levels(&mut mo, n, l))
         .unwrap();
+    let mut v = String::new();
+    m.validity(scratch, |n, x| {
+        if !v.is_empty() {
+            v.push_str(", ");
+        }
+        v.push_str(&format!("{n}={}", tcsxtce_parse::packet::validity_name(x)));
+    })
+    .unwrap();
     m.derived(scratch, |n, v| {
         if !d.is_empty() {
             d.push_str(", ");
@@ -121,6 +130,9 @@ fn alarm_text(
         if a != mo {
             s += &format!(" | monitor: {mo}");
         }
+    }
+    if !v.is_empty() {
+        s += &format!(" | validity: {v}");
     }
     if !d.is_empty() {
         s += &format!(" | derived: {d}");

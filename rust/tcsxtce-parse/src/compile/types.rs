@@ -1411,6 +1411,7 @@ impl Compiler<'_> {
                 initial,
                 copy: Vec::new(),
                 fixed: None,
+                key: String::new(),
             });
         }
         Ok(members)

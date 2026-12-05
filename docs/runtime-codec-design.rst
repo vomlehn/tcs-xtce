@@ -50,7 +50,12 @@ these differences:
 - ``Mission::alarms`` gives the alarm level of each field of the packet
   last unpacked into a scratch, as the generated code's ``alarms()``
   does, and ``Mission::monitor_alarms`` counts the earlier samples a
-  ``Monitor`` keeps, as ``monitor()`` does; ``Mission::derived`` gives
+  ``Monitor`` keeps, as ``monitor()`` does; ``Mission::validity`` gives
+  whether each field's ``ValidityCondition`` holds, as ``validity()``
+  does, and a field whose condition doesn't hold has no alarm level, its
+  sample neither counted nor recorded by the monitor (in C
+  ``xtce_dyn_validity``, in C++ ``tcsxtce::validity``, in Python
+  ``Mission.validity``); ``Mission::derived`` gives
   the outputs of the MathAlgorithms and CustomAlgorithms the packet
   triggers, as ``algorithms()`` does. Each calls a function with every
   result rather than returning a list, so that none of them allocates.

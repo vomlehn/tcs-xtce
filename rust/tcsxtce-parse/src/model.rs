@@ -600,8 +600,15 @@ pub struct Member {
     /// included-assignment:fixed`: its value, which encoding writes and
     /// decoding checks; it is then no field of the copy.
     pub fixed: Option<MemberFix>,
+    /// The key of the parameter it holds, for a member made from an
+    /// included container's entry; empty for others.
+    pub key: String,
 }
-value_record!(Member, "Member", [name, ident, vtype, skip, initial, fixed]);
+value_record!(
+    Member,
+    "Member",
+    [name, ident, vtype, skip, initial, key, fixed]
+);
 
 /// The value a member of a repeated container's copy is fixed at, and
 /// what checks it when decoding.
@@ -2102,6 +2109,13 @@ pub struct Node {
     pub alarms: Vec<(String, Shared<Local>, Alarm)>,
     /// Why other alarms were left out.
     pub alarm_notes: Vec<String>,
+    /// Each field whose parameter has a ValidityCondition: (field name,
+    /// value, the condition's criteria, bound to the packet's values).
+    pub validity: Vec<(String, Shared<Local>, Vec<Term>)>,
+    /// Why the alarm contexts and ValidityConditions it can't evaluate
+    /// were dropped: compiling refuses them unless `skip_unsupported` is
+    /// set.
+    pub dropped: Vec<String>,
     /// The algorithms it triggers and can evaluate.
     pub algorithms: Vec<Algorithm>,
     /// Why others can't be.
@@ -2134,6 +2148,8 @@ shared_record!(
         error,
         alarms,
         alarm_notes,
+        validity,
+        dropped,
         algorithms,
         algorithm_notes,
         hooks

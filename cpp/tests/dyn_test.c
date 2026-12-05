@@ -682,6 +682,28 @@ static void count_level(void *ctx, const char *name, size_t len, int level)
         (*(int *)ctx)++;
 }
 
+/* A field's name and the value a callback gave it. */
+struct field_value {
+        /* The field's name. */
+        const char *name;
+        /* What it was given, or 99 if nothing. */
+        int value;
+};
+
+/** Keeps the value a callback gives one field.
+ *
+ * @param ctx   The field_value.
+ * @param name  A field's name, without a NUL.
+ * @param len   Its bytes.
+ * @param v     Its validity or alarm level. */
+static void keep_field(void *ctx, const char *name, size_t len, int v)
+{
+        struct field_value *f = ctx;
+
+        if (strlen(f->name) == len && memcmp(f->name, name, len) == 0)
+                f->value = v;
+}
+
 /** Counts frames.
  *
  * @param ctx    The count.
@@ -840,6 +862,34 @@ static void run_interface(xtce_dyn_mission *m)
         check(ok(xtce_dyn_alarms(m, scratch, count_level, &count), m,
                  "alarms")
               && count == 0, "no alarms");
+        {
+                /* Alarmed with AlOpt 5: AlTemp's ValidityCondition, AlOpt
+                 * over 6, doesn't hold, so its alarm has no level; with
+                 * AlOpt 9 it holds; with no AlOpt it can't be told. */
+                static const char *const alarmed[] = {
+                        "09fec02a0010007fc000000a4f4b000001000000050000",
+                        "09fec02a001002421600009645525200010178030907d0",
+                        "09fec02a000f0342820000056f6b3132000a141e03e8",
+                };
+                static const int valid[] = {0, 1, -1};
+                static const int level[] = {-1, XTCE_PK_WARNING,
+                                            XTCE_PK_CRITICAL};
+
+                for (int i = 0; i < 3; i++) {
+                        struct field_value v = {"al_temp", 99};
+                        struct field_value l = {"al_temp", 99};
+                        size_t k = unhex(alarmed[i], data, sizeof data);
+
+                        ok(xtce_dyn_unpack(m, root, data, k, scratch, &got),
+                           m, "unpack Alarmed");
+                        ok(xtce_dyn_validity(m, scratch, keep_field, &v), m,
+                           "validity");
+                        ok(xtce_dyn_alarms(m, scratch, keep_field, &l), m,
+                           "alarms");
+                        check(v.value == valid[i], "AlTemp's validity");
+                        check(l.value == level[i], "AlTemp's alarm");
+                }
+        }
         ok(xtce_dyn_stream(m, "/Demo/Downlink", &dl, NULL, 0, NULL), m,
            "Downlink");
         /* The stream keeps the mission while it lives. */

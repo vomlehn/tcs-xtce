@@ -412,7 +412,12 @@ it resolves.</li>
 <li><tt class="docutils literal"><span class="pre">Mission::alarms</span></tt> gives the alarm level of each field of the packet
 last unpacked into a scratch, as the generated code's <tt class="docutils literal">alarms()</tt>
 does, and <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> counts the earlier samples a
-<tt class="docutils literal">Monitor</tt> keeps, as <tt class="docutils literal">monitor()</tt> does; <tt class="docutils literal"><span class="pre">Mission::derived</span></tt> gives
+<tt class="docutils literal">Monitor</tt> keeps, as <tt class="docutils literal">monitor()</tt> does; <tt class="docutils literal"><span class="pre">Mission::validity</span></tt> gives
+whether each field's <tt class="docutils literal">ValidityCondition</tt> holds, as <tt class="docutils literal">validity()</tt>
+does, and a field whose condition doesn't hold has no alarm level, its
+sample neither counted nor recorded by the monitor (in C
+<tt class="docutils literal">xtce_dyn_validity</tt>, in C++ <tt class="docutils literal"><span class="pre">tcsxtce::validity</span></tt>, in Python
+<tt class="docutils literal">Mission.validity</tt>); <tt class="docutils literal"><span class="pre">Mission::derived</span></tt> gives
 the outputs of the MathAlgorithms and CustomAlgorithms the packet
 triggers, as <tt class="docutils literal">algorithms()</tt> does. Each calls a function with every
 result rather than returning a list, so that none of them allocates.</li>

@@ -14,12 +14,12 @@ use super::layout::{max_bits, tree};
 use super::types::{is_rest, triggered_items};
 use super::{qname, Compiler};
 use crate::dump::{Dict, Shared};
-use crate::model::Records;
 use crate::model::{
     unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef, Algorithm,
     Count, CustomAlarm, DynSize, Encoding, Error, Expr, Hook, Input, Item,
     Kind, Lit, Local, Mission, Node, Result, Spec, Term, VType, ValueRef,
 };
+use crate::model::{Key, Member, Records};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
 
 /// How a packet uses one of its values, for `derived_sizes`.
@@ -485,7 +485,7 @@ fn add_type(v: &mut Vec<Arc<VType>>, vt: &Arc<VType>) {
     }
 }
 
-impl Compiler<'_> {
+impl<'a> Compiler<'a> {
     /// Compiles every container, meta-command, message and stream, and
     /// names what the generated code defines.
     ///
@@ -654,6 +654,7 @@ impl Compiler<'_> {
         for n in &concrete {
             self.finish(n);
             self.bind_alarms(n)?;
+            self.bind_validity(n)?;
             self.bind_algorithms(n)?;
             for (_, _, a) in n.get(&self.recs).alarms.iter() {
                 if a.stateful() {
@@ -681,6 +682,19 @@ impl Compiler<'_> {
                 }
             }
         }
+        // Criteria a packet can't evaluate are refused, or under
+        // skip_unsupported dropped and listed with what was skipped.
+        let dropped: Vec<String> = concrete
+            .iter()
+            .flat_map(|n| n.get(&self.recs).dropped.clone())
+            .collect();
+        if !dropped.is_empty() && !self.skip_unsupported {
+            return unsupported(format!(
+                "unsupported XTCE constructs:\n  {}",
+                dropped.join("\n  ")
+            ));
+        }
+        msgs.extend(dropped);
         for vt in &used {
             let id = names.take(&[&camel(&vt.name), &camel(&vt.key)]);
             vt.ident.set(id).expect("a type is named once");
@@ -891,8 +905,9 @@ impl Compiler<'_> {
 
     /// Adds the alarms of a packet's fields to its `alarms`, their
     /// criteria bound to its values. An array's alarm is its elements'.
-    /// Alarms that can't be evaluated are left out, and `alarm_notes`
-    /// says why.
+    /// A context that can't be evaluated is dropped (see
+    /// `terms_or_drop`); other alarms that can't be are left out, and
+    /// `alarm_notes` says why.
     ///
     /// # Arguments
     ///
@@ -904,9 +919,7 @@ impl Compiler<'_> {
     fn bind_alarms(&mut self, n: &Shared<Node>) -> Result<()> {
         let field_list: Vec<(String, Shared<Local>)> =
             n.get(&self.recs).fields.clone();
-        let mut known: Vec<Shared<Local>> =
-            field_list.iter().map(|f| f.1.clone()).collect();
-        known.extend(n.get(&self.recs).fixed.0.iter().map(|f| f.0.clone()));
+        let known = self.known(n);
         let scope = n.scope(&self.recs);
         let nkey = n.get(&self.recs).key.clone();
         // A value its inheritance fixes has an alarm too, of that value.
@@ -966,15 +979,22 @@ impl Compiler<'_> {
                     None => None,
                 };
                 let mut contexts = Vec::new();
-                for (mc, d) in &a.contexts {
+                for (i, (mc, d)) in a.contexts.iter().enumerate() {
                     let terms = match mc {
-                        AlarmContext::Unbound(e) => self.alarm_terms(
-                            CritRef::context(&e.value),
-                            &a,
-                            &scope,
-                            &known,
-                            &where_,
-                        )?,
+                        AlarmContext::Unbound(e) => {
+                            let w = format!("{where_}: context {}", i + 1);
+                            match self.terms_or_drop(
+                                n,
+                                CritRef::context(&e.value),
+                                &a.path,
+                                &scope,
+                                &known,
+                                &w,
+                            )? {
+                                Some(t) => t,
+                                None => continue,
+                            }
+                        }
                         AlarmContext::Bound(t) => t.clone(),
                     };
                     let d = self.bound_def(d, &a, &scope, &known, &where_)?;
@@ -1001,15 +1021,199 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// Lists the values of a packet that criteria evaluated after decoding
+    /// may read: its fields and the values it fixes.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    ///
+    /// # Returns
+    ///
+    /// Their Locals.
+    fn known(&self, n: &Shared<Node>) -> Vec<Shared<Local>> {
+        let nb = n.get(&self.recs);
+        nb.fields
+            .iter()
+            .map(|f| f.1.clone())
+            .chain(nb.fixed.0.iter().map(|f| f.0.clone()))
+            .collect()
+    }
+
+    /// Adds the ValidityCondition of each field's parameter to a packet's
+    /// `validity`, its criteria bound to the packet's values. One that
+    /// can't be evaluated is dropped (see `terms_or_drop`), as is one on
+    /// a value the packet only fixes or holds inside an aggregate or
+    /// array, which `validity()` doesn't list.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, if compiling a criterion finds a loop.
+    fn bind_validity(&mut self, n: &Shared<Node>) -> Result<()> {
+        let field_list: Vec<(String, Shared<Local>)> =
+            n.get(&self.recs).fields.clone();
+        let known = self.known(n);
+        let scope = n.scope(&self.recs);
+        let nkey = n.get(&self.recs).key.clone();
+        for (name, lc) in &field_list {
+            let (lkey, lname, vt) = {
+                let l = lc.get(&self.recs);
+                (l.key.clone(), l.name.clone(), l.vt().clone())
+            };
+            let mut inside = Vec::new();
+            members_with_keys(&vt, &mut inside);
+            for m in inside {
+                if self.validity_condition(&m.key).is_some() {
+                    self.drop_criteria(
+                        n,
+                        format!(
+                            "{nkey}: validity condition of {}: inside \
+                             {lname}, an aggregate or array",
+                            m.name
+                        ),
+                    );
+                }
+            }
+            let Some((ppath, mc)) = self.validity_condition(&lkey) else {
+                continue;
+            };
+            let where_ = format!("{nkey}: validity condition of {lname}");
+            if let Some(terms) = self.terms_or_drop(
+                n,
+                CritRef::match_criteria(mc),
+                &ppath,
+                &scope,
+                &known,
+                &where_,
+            )? {
+                n.get_mut(&mut self.recs).validity.push((
+                    name.clone(),
+                    lc.clone(),
+                    terms,
+                ));
+            }
+        }
+        let fixed: Vec<Shared<Local>> = n
+            .get(&self.recs)
+            .fixed
+            .0
+            .iter()
+            .map(|f| f.0.clone())
+            .collect();
+        for lc in fixed {
+            let (lkey, lname) = {
+                let l = lc.get(&self.recs);
+                (l.key.clone(), l.name.clone())
+            };
+            if self.validity_condition(&lkey).is_some() {
+                self.drop_criteria(
+                    n,
+                    format!(
+                        "{nkey}: validity condition of {lname}: a value the \
+                         packet only fixes"
+                    ),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Finds the ValidityCondition of the parameter a value holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `lkey` - The value's key: a parameter's, or an argument's (which
+    ///            holds a `#` and has no properties), or empty.
+    ///
+    /// # Returns
+    ///
+    /// The key of the SpaceSystem the parameter is in and its condition,
+    /// or None if it has none.
+    fn validity_condition(
+        &self,
+        lkey: &str,
+    ) -> Option<(Key, &'a x::MatchCriteriaType)> {
+        if lkey.is_empty() {
+            return None;
+        }
+        let key: Key = lkey
+            .trim_start_matches('/')
+            .split('/')
+            .map(String::from)
+            .collect();
+        let (ppath, p) = self.params.get(&key)?.clone();
+        let mc = p
+            .parameter_properties
+            .as_ref()?
+            .validity_condition
+            .as_ref()?;
+        Some((ppath, mc))
+    }
+
+    /// Drops criteria a packet can't evaluate: its `dropped` says why,
+    /// for `compile` to refuse them unless `skip_unsupported` is set.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`   - The packet.
+    /// * `why` - What they are and why they can't be evaluated.
+    fn drop_criteria(&mut self, n: &Shared<Node>, why: String) {
+        n.get_mut(&mut self.recs).dropped.push(why);
+    }
+
+    /// Compiles criteria that a packet must be able to evaluate, an alarm
+    /// context or a ValidityCondition. If it can't, they are dropped and
+    /// the packet's `dropped` says why, for `compile` to refuse them
+    /// unless `skip_unsupported` is set.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`      - The packet.
+    /// * `mc`     - The XTCE match criteria.
+    /// * `path`   - The key of the SpaceSystem they are written in.
+    /// * `scope`  - The packet's values.
+    /// * `known`  - The packet's fields and the values it fixes.
+    /// * `where_` - What the criteria are of, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Their terms, or None if they were dropped.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, if compiling a criterion finds a loop.
+    fn terms_or_drop(
+        &mut self,
+        n: &Shared<Node>,
+        mc: CritRef<'_>,
+        path: &Key,
+        scope: &[Shared<Local>],
+        known: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<Option<Vec<Term>>> {
+        match self.alarm_terms(mc, path, scope, known, where_) {
+            Ok(terms) => Ok(Some(terms)),
+            Err(Error::Unsupported(m)) => {
+                self.drop_criteria(n, m);
+                Ok(None)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     /// Compiles an alarm's context or condition on a packet.
     ///
     /// # Arguments
     ///
     /// * `mc`     - The XTCE match criteria.
-    /// * `a`      - The alarm.
+    /// * `path`   - The key of the SpaceSystem they are written in.
     /// * `scope`  - The packet's values.
     /// * `known`  - The packet's fields and the values it fixes.
-    /// * `where_` - What the alarm is, for error messages.
+    /// * `where_` - What the criteria are of, for error messages.
     ///
     /// # Returns
     ///
@@ -1021,12 +1225,12 @@ impl Compiler<'_> {
     fn alarm_terms(
         &mut self,
         mc: CritRef<'_>,
-        a: &Alarm,
+        path: &Key,
         scope: &[Shared<Local>],
         known: &[Shared<Local>],
         where_: &str,
     ) -> Result<Vec<Term>> {
-        let ts = self.match_(mc, &a.path, scope, where_, None)?;
+        let ts = self.match_(mc, path, scope, where_, None)?;
         for t in &ts {
             for x in t.locals(&self.recs) {
                 if !holds(known, &x) {
@@ -1094,7 +1298,7 @@ impl Compiler<'_> {
             let terms = match mc {
                 AlarmCriteria::Unbound(e) => self.alarm_terms(
                     CritRef::match_criteria(&e.value),
-                    a,
+                    &a.path,
                     scope,
                     known,
                     where_,
@@ -1453,5 +1657,28 @@ impl Compiler<'_> {
                 )))
             }
         }
+    }
+}
+
+/// Lists the members of a type, at any depth inside aggregates and arrays,
+/// that hold a parameter: those made from an included container's
+/// entries.
+///
+/// # Arguments
+///
+/// * `vt`  - The type.
+/// * `out` - Where to add them.
+fn members_with_keys(vt: &VType, out: &mut Vec<Member>) {
+    match &vt.enc {
+        Encoding::Array(e) => members_with_keys(&e.elem, out),
+        Encoding::Aggregate(e) => {
+            for m in &e.members {
+                if !m.key.is_empty() {
+                    out.push(m.clone());
+                }
+                members_with_keys(&m.vtype, out);
+            }
+        }
+        _ => {}
     }
 }
