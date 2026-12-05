@@ -1403,7 +1403,7 @@ in snake_case followed by <tt class="docutils literal">_</tt>, such as <tt class
 <tr><td><tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt></td>
 <td>Leave out containers and meta-commands that use unsupported XTCE
 features, and the alarm contexts and validity conditions a packet
-can't evaluate (see Alarms and Validity conditions), with a
+can't evaluate or list (see Alarms and Validity conditions), with a
 warning, instead of failing. A loop in the documents is never left
 out: a type, container or meta-command that inherits from or
 includes itself, an aggregate that contains itself, or streams
@@ -3316,7 +3316,11 @@ compare them. <tt class="docutils literal">validity()</tt> lists each field whos
 one and whether it holds: <tt class="docutils literal">valid</tt>, <tt class="docutils literal">invalid</tt>, or none when the
 field or a value the condition reads is absent (in C <tt class="docutils literal">1</tt>, <tt class="docutils literal">0</tt> or
 <tt class="docutils literal">XTCE_PK_ABSENT</tt>). The value decodes and encodes all the same; the
-condition says only whether it means anything.</p>
+condition says only whether it means anything. So the rest of the
+packet uses it all the same too: an algorithm with an invalid input
+is computed, and an alarm context or another validity condition that
+reads an invalid value compares it as usual (a field's validity
+doesn't depend on the validity of the values its condition reads).</p>
 <p>A field whose condition doesn't hold has no alarm level, in
 <tt class="docutils literal">alarms()</tt> and <tt class="docutils literal">monitor()</tt> alike, and the monitor neither counts
 nor records that sample: it doesn't raise or clear an alarm that
@@ -3326,10 +3330,18 @@ for an absent value it reads, the alarm is evaluated as usual.</p>
 <p>The demo's <tt class="docutils literal">AlTemp</tt> is valid only when <tt class="docutils literal">AlOpt</tt>, which may be
 absent, is over 6, and <tt class="docutils literal">TrSticky</tt> only when <tt class="docutils literal">TrPct</tt> isn't 0; the
 test tools print <tt class="docutils literal">... | validity: al_temp=invalid</tt> after the alarms.</p>
-<p class="last">A condition that reads a value the packet doesn't hold or computes
-can't be evaluated, and is unsupported, as such an alarm context is.
-With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the condition alone is dropped, with a
-warning, and the field has no validity; the packet keeps the rest,
+<p>These conditions are unsupported, as an alarm context that a packet
+can't evaluate is:</p>
+<ul class="simple">
+<li>one that reads a value the packet doesn't hold or computes;</li>
+<li>one on a parameter that the packet only fixes, by the
+<tt class="docutils literal">RestrictionCriteria</tt> of a container it derives from;</li>
+<li>one on a parameter inside an aggregate or array of the packet, such
+as an entry of a repeated container, which <tt class="docutils literal">validity()</tt> doesn't
+list.</li>
+</ul>
+<p class="last">With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the condition alone is dropped, with a
+warning, and the value has no validity; the packet keeps the rest,
 and its generated documentation says why.</p>
 </dd>
 <dt>Algorithms</dt>

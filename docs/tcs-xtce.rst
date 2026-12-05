@@ -956,7 +956,7 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
    * - ``--skip-unsupported``
      - Leave out containers and meta-commands that use unsupported XTCE
        features, and the alarm contexts and validity conditions a packet
-       can't evaluate (see Alarms and Validity conditions), with a
+       can't evaluate or list (see Alarms and Validity conditions), with a
        warning, instead of failing. A loop in the documents is never left
        out: a type, container or meta-command that inherits from or
        includes itself, an aggregate that contains itself, or streams
@@ -2905,7 +2905,11 @@ Validity conditions
    one and whether it holds: ``valid``, ``invalid``, or none when the
    field or a value the condition reads is absent (in C ``1``, ``0`` or
    ``XTCE_PK_ABSENT``). The value decodes and encodes all the same; the
-   condition says only whether it means anything.
+   condition says only whether it means anything. So the rest of the
+   packet uses it all the same too: an algorithm with an invalid input
+   is computed, and an alarm context or another validity condition that
+   reads an invalid value compares it as usual (a field's validity
+   doesn't depend on the validity of the values its condition reads).
 
    A field whose condition doesn't hold has no alarm level, in
    ``alarms()`` and ``monitor()`` alike, and the monitor neither counts
@@ -2918,10 +2922,18 @@ Validity conditions
    absent, is over 6, and ``TrSticky`` only when ``TrPct`` isn't 0; the
    test tools print ``... | validity: al_temp=invalid`` after the alarms.
 
-   A condition that reads a value the packet doesn't hold or computes
-   can't be evaluated, and is unsupported, as such an alarm context is.
+   These conditions are unsupported, as an alarm context that a packet
+   can't evaluate is:
+
+   * one that reads a value the packet doesn't hold or computes;
+   * one on a parameter that the packet only fixes, by the
+     ``RestrictionCriteria`` of a container it derives from;
+   * one on a parameter inside an aggregate or array of the packet, such
+     as an entry of a repeated container, which ``validity()`` doesn't
+     list.
+
    With ``--skip-unsupported`` the condition alone is dropped, with a
-   warning, and the field has no validity; the packet keeps the rest,
+   warning, and the value has no validity; the packet keeps the rest,
    and its generated documentation says why.
 
 Algorithms

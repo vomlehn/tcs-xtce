@@ -11,8 +11,8 @@ use tcsxtce_parse::model::{
 };
 use tcsxtce_parse::regex::compile_pattern;
 use xtce::{
-    compile, compile_skipping, compile_with, mission, param_refs, unsupported,
-    Options,
+    compile, compile_skipping, compile_with, mission, node, param_refs,
+    unsupported, Options,
 };
 
 /// Runs an automaton over a string, as the runtimes do.
@@ -496,6 +496,22 @@ fn skipping_drops_alarm_contexts_that_cannot_be_evaluated() {
 /// The document.
 fn validity_mission(entries: &str) -> String {
     let refs = param_refs(entries.split_whitespace());
+    validity_containers(&format!(
+        r#"<SequenceContainer name="P"><EntryList>{refs}</EntryList>
+          </SequenceContainer>"#
+    ))
+}
+
+/// Builds a mission whose parameter A is valid only when B is 1.
+///
+/// # Arguments
+///
+/// * `containers` - The XML inside its ContainerSet.
+///
+/// # Returns
+///
+/// The document.
+fn validity_containers(containers: &str) -> String {
     mission(
         &format!(
             r#"
@@ -509,13 +525,63 @@ fn validity_mission(entries: &str) -> String {
             </ValidityCondition></ParameterProperties></Parameter>
           <Parameter name="B" parameterTypeRef="U8"/>
         </ParameterSet>
-        <ContainerSet>
-          <SequenceContainer name="P"><EntryList>{refs}</EntryList>
-          </SequenceContainer>
-        </ContainerSet>"#
+        <ContainerSet>{containers}</ContainerSet>"#
         ),
         "",
     )
+}
+
+/// Containers in which A only has a value that D's inheritance fixes.
+const FIXED_A: &str = r#"
+    <SequenceContainer name="Base" abstract="true"><EntryList>
+      <ParameterRefEntry parameterRef="A"/>
+      <ParameterRefEntry parameterRef="B"/></EntryList>
+    </SequenceContainer>
+    <SequenceContainer name="D"><EntryList/>
+      <BaseContainer containerRef="Base"><RestrictionCriteria>
+        <Comparison parameterRef="A" value="3"/>
+      </RestrictionCriteria></BaseContainer></SequenceContainer>"#;
+
+/// Containers in which A is only inside P's repeated Rec.
+const INNER_A: &str = r#"
+    <SequenceContainer name="Rec" abstract="true"><EntryList>
+      <ParameterRefEntry parameterRef="A"/>
+      <ParameterRefEntry parameterRef="B"/></EntryList>
+    </SequenceContainer>
+    <SequenceContainer name="P"><EntryList>
+      <ContainerRefEntry containerRef="Rec"><RepeatEntry><Count>
+        <FixedValue>2</FixedValue></Count></RepeatEntry>
+      </ContainerRefEntry></EntryList></SequenceContainer>"#;
+
+#[test]
+fn validity_conditions_on_values_not_listed_are_refused() {
+    let cases = [
+        (
+            FIXED_A,
+            "validity condition of A: a value the packet only fixes",
+        ),
+        (INNER_A, "validity condition of A: inside"),
+    ];
+    for (containers, why) in cases {
+        let e = unsupported(&validity_containers(containers));
+        assert!(e.contains(why), "{why}: {e}");
+    }
+}
+
+#[test]
+fn skipping_drops_validity_conditions_on_values_not_listed() {
+    let cases = [
+        (FIXED_A, "D", "a value the packet only fixes"),
+        (INNER_A, "P", "an aggregate or array"),
+    ];
+    for (containers, packet, why) in cases {
+        let m = compile_skipping(&validity_containers(containers));
+        let n = node(&m, packet);
+        assert!(n.validity.is_empty(), "{why}: {:?}", n.validity);
+        assert_eq!(n.dropped.len(), 1, "{why}: {:?}", n.dropped);
+        assert_eq!(m.skipped.len(), 1, "{why}: {:?}", m.skipped);
+        assert!(m.skipped[0].contains(why), "{why}: {:?}", m.skipped);
+    }
 }
 
 #[test]

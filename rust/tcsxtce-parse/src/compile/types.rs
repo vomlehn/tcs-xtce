@@ -1409,6 +1409,7 @@ impl Compiler<'_> {
                 vtype: mt,
                 skip: 0,
                 initial,
+                key: String::new(),
             });
         }
         Ok(members)

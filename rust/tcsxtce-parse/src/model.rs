@@ -590,8 +590,11 @@ pub struct Member {
     pub skip: i64,
     /// The value it starts with (its initialValue, else its type's).
     pub initial: Option<Lit>,
+    /// The key of the parameter it holds, for a member made from an
+    /// included container's entry; empty for others.
+    pub key: String,
 }
-value_record!(Member, "Member", [name, ident, vtype, skip, initial]);
+value_record!(Member, "Member", [name, ident, vtype, skip, initial, key]);
 
 /// The members of an aggregate, encoded one after another in order, then
 /// `pad` bits.

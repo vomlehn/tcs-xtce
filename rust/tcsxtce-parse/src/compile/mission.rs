@@ -19,7 +19,7 @@ use crate::model::{
     Count, CustomAlarm, DynSize, Encoding, Error, Expr, Hook, Input, Item,
     Kind, Lit, Local, Mission, Node, Result, Spec, Term, VType, ValueRef,
 };
-use crate::model::{Key, Records};
+use crate::model::{Key, Member, Records};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
 
 /// How a packet uses one of its values, for `derived_sizes`.
@@ -485,7 +485,7 @@ fn add_type(v: &mut Vec<Arc<VType>>, vt: &Arc<VType>) {
     }
 }
 
-impl Compiler<'_> {
+impl<'a> Compiler<'a> {
     /// Compiles every container, meta-command, message and stream, and
     /// names what the generated code defines.
     ///
@@ -1034,7 +1034,9 @@ impl Compiler<'_> {
 
     /// Adds the ValidityCondition of each field's parameter to a packet's
     /// `validity`, its criteria bound to the packet's values. One that
-    /// can't be evaluated is dropped (see `terms_or_drop`).
+    /// can't be evaluated is dropped (see `terms_or_drop`), as is one on
+    /// a value the packet only fixes or holds inside an aggregate or
+    /// array, which `validity()` doesn't list.
     ///
     /// # Arguments
     ///
@@ -1049,25 +1051,26 @@ impl Compiler<'_> {
         let known = self.known(n);
         let scope = n.scope(&self.recs);
         let nkey = n.get(&self.recs).key.clone();
-        for (name, lc) in field_list {
-            let (lkey, lname) = {
+        for (name, lc) in &field_list {
+            let (lkey, lname, vt) = {
                 let l = lc.get(&self.recs);
-                (l.key.clone(), l.name.clone())
+                (l.key.clone(), l.name.clone(), l.vt().clone())
             };
-            // Arguments, whose keys hold a `#`, have no properties.
-            let key: Key = lkey
-                .trim_start_matches('/')
-                .split('/')
-                .map(String::from)
-                .collect();
-            let Some((ppath, p)) = self.params.get(&key).cloned() else {
-                continue;
-            };
-            let Some(mc) = p
-                .parameter_properties
-                .as_ref()
-                .and_then(|pp| pp.validity_condition.as_ref())
-            else {
+            let mut inside = Vec::new();
+            members_with_keys(&vt, &mut inside);
+            for m in inside {
+                if self.validity_condition(&m.key).is_some() {
+                    self.drop_criteria(
+                        n,
+                        format!(
+                            "{nkey}: validity condition of {}: inside \
+                             {lname}, an aggregate or array",
+                            m.name
+                        ),
+                    );
+                }
+            }
+            let Some((ppath, mc)) = self.validity_condition(&lkey) else {
                 continue;
             };
             let where_ = format!("{nkey}: validity condition of {lname}");
@@ -1080,13 +1083,78 @@ impl Compiler<'_> {
                 &where_,
             )? {
                 n.get_mut(&mut self.recs).validity.push((
-                    name,
+                    name.clone(),
                     lc.clone(),
                     terms,
                 ));
             }
         }
+        let fixed: Vec<Shared<Local>> = n
+            .get(&self.recs)
+            .fixed
+            .0
+            .iter()
+            .map(|f| f.0.clone())
+            .collect();
+        for lc in fixed {
+            let (lkey, lname) = {
+                let l = lc.get(&self.recs);
+                (l.key.clone(), l.name.clone())
+            };
+            if self.validity_condition(&lkey).is_some() {
+                self.drop_criteria(
+                    n,
+                    format!(
+                        "{nkey}: validity condition of {lname}: a value the \
+                         packet only fixes"
+                    ),
+                );
+            }
+        }
         Ok(())
+    }
+
+    /// Finds the ValidityCondition of the parameter a value holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `lkey` - The value's key: a parameter's, or an argument's (which
+    ///            holds a `#` and has no properties), or empty.
+    ///
+    /// # Returns
+    ///
+    /// The key of the SpaceSystem the parameter is in and its condition,
+    /// or None if it has none.
+    fn validity_condition(
+        &self,
+        lkey: &str,
+    ) -> Option<(Key, &'a x::MatchCriteriaType)> {
+        if lkey.is_empty() {
+            return None;
+        }
+        let key: Key = lkey
+            .trim_start_matches('/')
+            .split('/')
+            .map(String::from)
+            .collect();
+        let (ppath, p) = self.params.get(&key)?.clone();
+        let mc = p
+            .parameter_properties
+            .as_ref()?
+            .validity_condition
+            .as_ref()?;
+        Some((ppath, mc))
+    }
+
+    /// Drops criteria a packet can't evaluate: its `dropped` says why,
+    /// for `compile` to refuse them unless `skip_unsupported` is set.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`   - The packet.
+    /// * `why` - What they are and why they can't be evaluated.
+    fn drop_criteria(&mut self, n: &Shared<Node>, why: String) {
+        n.get_mut(&mut self.recs).dropped.push(why);
     }
 
     /// Compiles criteria that a packet must be able to evaluate, an alarm
@@ -1122,7 +1190,7 @@ impl Compiler<'_> {
         match self.alarm_terms(mc, path, scope, known, where_) {
             Ok(terms) => Ok(Some(terms)),
             Err(Error::Unsupported(m)) => {
-                n.get_mut(&mut self.recs).dropped.push(m);
+                self.drop_criteria(n, m);
                 Ok(None)
             }
             Err(e) => Err(e),
@@ -1581,5 +1649,28 @@ impl Compiler<'_> {
                 )))
             }
         }
+    }
+}
+
+/// Lists the members of a type, at any depth inside aggregates and arrays,
+/// that hold a parameter: those made from an included container's
+/// entries.
+///
+/// # Arguments
+///
+/// * `vt`  - The type.
+/// * `out` - Where to add them.
+fn members_with_keys(vt: &VType, out: &mut Vec<Member>) {
+    match &vt.enc {
+        Encoding::Array(e) => members_with_keys(&e.elem, out),
+        Encoding::Aggregate(e) => {
+            for m in &e.members {
+                if !m.key.is_empty() {
+                    out.push(m.clone());
+                }
+                members_with_keys(&m.vtype, out);
+            }
+        }
+        _ => {}
     }
 }
