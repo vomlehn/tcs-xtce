@@ -1471,10 +1471,11 @@ impl<'m> Cx<'m> {
             }
             Term::Criterion(c) => {
                 let c = c.get(recs);
-                if self.local(&c.local).optional {
+                let x = place(&c.local);
+                // A value a copy is fixed at is its literal, never absent.
+                if self.local(&c.local).optional && !is_literal(&x) {
                     // An absent value compares as std::optional's does:
                     // less than any.
-                    let x = place(&c.local);
                     return format!(
                         "({} if {x} is None else {})",
                         empty(&c.op),
@@ -2507,7 +2508,8 @@ impl<'m> PythonEmitter<'m> {
                     }
                     let x = place(&v.local);
                     let f = pstr(&lc.name);
-                    if lc.optional {
+                    // A value a copy is fixed at is written as its literal.
+                    if lc.optional && !n.fixed.contains_key(&v.local) {
                         self.line(&format!("if {x} is None:"), depth);
                         self.line(
                             &format!("raise pk.PacketError(\"Missing\", {f})"),
@@ -3864,4 +3866,26 @@ pub fn emit(mission: &Mission, source: &str) -> Result<String, Error> {
         out: Vec::new(),
     }
     .emit())
+}
+
+/// Says whether a Python expression the generator wrote is a literal --
+/// a number, string, bytes, boolean or enumeration value, as
+/// [`literal`] writes them -- as a value a copy is fixed at is written,
+/// rather than a name or attribute, which may be `None`.
+///
+/// # Arguments
+///
+/// * `x` - The expression.
+///
+/// # Returns
+///
+/// Whether it is.
+fn is_literal(x: &str) -> bool {
+    x.starts_with(|c: char| c.is_ascii_digit() || "-\"'".contains(c))
+        || x.starts_with("b\"")
+        || x.starts_with("b'")
+        || x.starts_with("pk.enum_value(")
+        || x.starts_with("float(")
+        || x == "True"
+        || x == "False"
 }
