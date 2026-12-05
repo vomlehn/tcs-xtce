@@ -585,6 +585,49 @@ fn perl(p: &ast::ClassPerl) -> Vec<(u32, u32)> {
     }
 }
 
+/// Parses a pattern's syntax.
+///
+/// # Arguments
+///
+/// * `pattern` - The pattern.
+///
+/// # Returns
+///
+/// Its tree, or why it doesn't parse; and whether it starts with `(?i)`,
+/// which applies to the whole pattern, as Python's re takes it, even
+/// where the pattern is an alternation, whose first branch regex-syntax
+/// would put it in.
+fn parse(pattern: &str) -> (std::result::Result<Ast, ast::Error>, bool) {
+    let (body, ignore) = match pattern.strip_prefix("(?i)") {
+        Some(rest) => (rest, true),
+        None => (pattern, false),
+    };
+    (ast::parse::Parser::new().parse(body), ignore)
+}
+
+/// Tells whether a pattern is not a regular expression at all: one whose
+/// syntax is wrong, an error in the documents, rather than one that
+/// uses what isn't supported (a backreference or look-around) or is too
+/// large to compile.
+///
+/// # Arguments
+///
+/// * `pattern` - The pattern.
+///
+/// # Returns
+///
+/// Whether its syntax is wrong.
+pub fn is_syntax_error(pattern: &str) -> bool {
+    match parse(pattern).0 {
+        Ok(_) => false,
+        Err(e) => !matches!(
+            e.kind(),
+            ast::ErrorKind::UnsupportedBackreference
+                | ast::ErrorKind::UnsupportedLookAround
+        ),
+    }
+}
+
 /// Compiles a `matchPattern` into a minimal DFA over UTF-8 bytes.
 ///
 /// # Arguments
@@ -600,14 +643,8 @@ fn perl(p: &ast::ClassPerl) -> Vec<(u32, u32)> {
 /// Unsupported, if the pattern doesn't parse, uses something not
 /// supported or is too large to compile.
 pub fn compile_pattern(pattern: &str) -> Result<Dfa> {
-    // A leading (?i) applies to the whole pattern, as Python's re takes
-    // it, even where the pattern is an alternation, whose first branch
-    // regex-syntax would put it in.
-    let (body, mut ignore) = match pattern.strip_prefix("(?i)") {
-        Some(rest) => (rest, true),
-        None => (pattern, false),
-    };
-    let tree = match ast::parse::Parser::new().parse(body) {
+    let (parsed, mut ignore) = parse(pattern);
+    let tree = match parsed {
         Ok(t) => t,
         Err(e) => {
             return unsupported(format!(

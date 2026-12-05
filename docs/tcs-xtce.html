@@ -1403,13 +1403,15 @@ in snake_case followed by <tt class="docutils literal">_</tt>, such as <tt class
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt></td>
 <td>Leave out containers and meta-commands that use unsupported XTCE
-features, and the alarm contexts and validity conditions a packet
-can't evaluate or list (see Alarms and Validity conditions), with a
-warning, instead of failing. A loop in the documents is never left
-out: a type, container or meta-command that inherits from or
-includes itself, an aggregate that contains itself, or streams
-that feed one another always fail the run, naming what is in the
-loop.</td>
+features, and the alarms, alarm contexts and validity conditions a
+packet can't evaluate or list (see Alarms and Validity
+conditions), with a warning, instead of failing. A loop in the
+documents is never left out: a type, container or meta-command
+that inherits from or includes itself, an aggregate that contains
+itself, or streams that feed one another always fail the run,
+naming what is in the loop. Nor are mistakes in an alarm or a
+validity condition, or a range with two minimums or two maximums,
+which always fail the run (see Alarms and Validity conditions).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--dialect</span> yamcs</tt></td>
 <td>Read the documents as the ground system named does where XTCE
@@ -2518,7 +2520,7 @@ field, and <tt class="docutils literal"><span class="pre">tcs-xtce.max-field-byt
 the maximum field size, both described under the generated packet
 types. Other ancillary data is ignored.</dd>
 <dt>Aggregates</dt>
-<dd>Members of any supported type except the aggregate itself, values
+<dd><p class="first">Members of any supported type except the aggregate itself, values
 that take the rest of the packet, and values whose size another value
 gives, unless that value is an earlier member of the same aggregate.
 Criteria, lookups and sizes can refer to a member with XTCE's dot
@@ -2526,7 +2528,17 @@ syntax (<tt class="docutils literal"><span class="pre">parameterRef=&quot;RouteH
 <tt class="docutils literal">P.a.b</tt>, and in <tt class="docutils literal">argumentRef</tt>), but not to a whole aggregate. A
 member's calibrator may use other values of the packet decoded before
 the aggregate: the demo's <tt class="docutils literal">ScaledPair</tt> has a <tt class="docutils literal">Value</tt> that
-<tt class="docutils literal">ScaleMode</tt> chooses the calibrator of.</dd>
+<tt class="docutils literal">ScaleMode</tt> chooses the calibrator of.</p>
+<p class="last">A member may be an array, which goes beyond XTCE. The documentation
+of <tt class="docutils literal">MemberType</tt> in the XTCE 1.2 and 1.3 schemas says &quot;References to
+an array data type is currently not supported.&quot; The schemas accept
+such a member, though, and tcs-xtce supports it fully: it decodes and
+encodes it, and names its elements as any others
+(<tt class="docutils literal"><span class="pre">Probes[1].Gains[0]</span></tt>, as the demo's <tt class="docutils literal">Probes</tt> has, and
+<tt class="docutils literal"><span class="pre">Lines[i].Words[j]</span></tt> in the variable-array example). Other XTCE
+tools may refuse such a member or treat it differently, so a document
+meant to be portable should avoid one.</p>
+</dd>
 <dt>Array elements</dt>
 <dd><p class="first">Criteria, lookups and sizes can refer to an element with XTCE's
 bracket syntax, mixed with members (<tt class="docutils literal"><span class="pre">Probes[1].Gains[0]</span></tt>), with
@@ -3271,14 +3283,16 @@ Element Description's example (4.3.2.3.7.2.1) has it: a
 range's. A missing bound is infinite, and a NaN is outside every
 range. A range, here or in
 a <tt class="docutils literal">ValidRange</tt>, with both <tt class="docutils literal">minInclusive</tt> and <tt class="docutils literal">minExclusive</tt>
-(or both maximums) is not supported, as XTCE says two would &quot;not
-make sense&quot;: the message names the range.</li>
+(or both maximums) is an error in the documents, as XTCE says two
+would &quot;not make sense&quot;: the run fails, even with
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, and the message names the type and the
+range.</li>
 <li><tt class="docutils literal">AlarmMultiRanges</tt>: each <tt class="docutils literal">Range</tt> raises its own <tt class="docutils literal">level</tt>, by its
 own <tt class="docutils literal">rangeForm</tt>.</li>
 <li><tt class="docutils literal">EnumerationAlarmList</tt>: the level of the value's label, else
 <tt class="docutils literal">defaultAlarmLevel</tt>. An <tt class="docutils literal">enumerationLabel</tt> that is none of the
-type's labels is unsupported, as XTCE asks for that check, rather
-than leaving the alarm out.</li>
+type's labels is an error in the documents, as XTCE asks for that
+check (see below).</li>
 <li><tt class="docutils literal">StringAlarmList</tt>: the level of the first <tt class="docutils literal">matchPattern</tt> that the
 whole string matches, else <tt class="docutils literal">defaultAlarmLevel</tt>. Patterns use
 Python's syntax (as Java's mostly does), without backreferences or
@@ -3319,17 +3333,53 @@ judge alone, and <tt class="docutils literal">Trend</tt> the others. The test to
 for all the vectors, each at the time of its index, and print the
 levels after the packet (and the monitor's, when they differ):
 <tt class="docutils literal">... | alarms: al_mode=normal, al_temp=warning, ...</tt>.</p>
-<p>A <tt class="docutils literal">ContextMatch</tt> that reads a value the packet doesn't hold, or one
-the packet computes (a size or length field), can't be evaluated, and
-is unsupported. With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> that context alone is
-dropped, with a warning: the alarm keeps its other contexts and its
-<tt class="docutils literal">DefaultAlarm</tt>, and the generated documentation says why.</p>
-<p class="last">A packet leaves out other alarms that it can't evaluate, and its
-generated documentation says why: one whose alarm conditions or
-<tt class="docutils literal">CustomAlarm</tt> inputs use a value the packet doesn't hold or
-computes; a change range with a <tt class="docutils literal">spanOfInterestInSeconds</tt> or on an
-array; and alarms inside aggregates and arrays of arrays. A
-<tt class="docutils literal">CustomAlarm</tt> is its hook's (see Custom algorithms).</p>
+<p>A packet can't evaluate some alarms. Each of these is unsupported:
+without <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the run fails, naming the packet, the
+field and why. With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the run goes on, dropping
+only what the list says; the field is still decoded and encoded, and
+each drop is reported, as a warning (<tt class="docutils literal">skipped ...</tt>) and in the
+packet's generated documentation.</p>
+<ul class="simple">
+<li>A <tt class="docutils literal">ContextMatch</tt> that reads a value the packet doesn't hold, or one
+the packet computes (a size or length field): only that context is
+dropped. The alarm keeps its other contexts and its
+<tt class="docutils literal">DefaultAlarm</tt>.</li>
+<li><tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">CustomAlarm</tt> inputs, in the
+<tt class="docutils literal">DefaultAlarm</tt> or a <tt class="docutils literal">ContextAlarm</tt>, that read such a value: only
+that field's alarm is dropped, its <tt class="docutils literal">DefaultAlarm</tt> and contexts
+alike.</li>
+<li><tt class="docutils literal">ChangeAlarmRanges</tt> or <tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on an
+array: only that array's alarm is dropped.</li>
+<li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt>, which
+needs times the packets don't give: only that field's alarm is
+dropped, its <tt class="docutils literal">DefaultAlarm</tt> and contexts alike.</li>
+<li>A <tt class="docutils literal">CustomAlarm</tt> with an input it can't take: another parameter
+that may be absent, a value or <tt class="docutils literal">Constant</tt> that isn't a number, or
+more inputs than a hook takes: only that field's alarm is dropped.
+An alarm may read its own value, which may be absent, since it is
+there whenever the alarm is evaluated: the demo's <tt class="docutils literal">DwellByName</tt>
+may hold <tt class="docutils literal">HkA</tt>, whose <tt class="docutils literal">Bands</tt> reads <tt class="docutils literal">HkA</tt>.</li>
+<li>Another alarm of a type that tcs-xtce can't evaluate: a
+<tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text or bytes, or a
+<tt class="docutils literal">StringAlarmList</tt> pattern that uses what isn't supported (a
+backreference, look-around or flags other than a leading <tt class="docutils literal"><span class="pre">(?i)</span></tt>)
+or is too large: only that field's alarm is dropped.</li>
+</ul>
+<p><tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips only what tcs-xtce can't do, never a
+mistake in the documents. Mistakes in an alarm always fail the run,
+with or without it, as a loop does:</p>
+<ul class="simple">
+<li>an <tt class="docutils literal">enumerationLabel</tt> that is none of the type's labels;</li>
+<li>ranges or <tt class="docutils literal">ChangeAlarmRanges</tt> on a value that isn't a number;</li>
+<li>a range with two minimums or two maximums;</li>
+<li>a <tt class="docutils literal">matchPattern</tt> whose syntax is wrong;</li>
+<li>a <tt class="docutils literal">ContextMatch</tt>, <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">CustomAlarm</tt> input
+that names a parameter that doesn't exist, or compares a value with
+what it can't be (such as an integer with <tt class="docutils literal">high</tt>).</li>
+</ul>
+<p class="last">A packet leaves out alarms inside aggregates and arrays of arrays, and
+its generated documentation says why. A <tt class="docutils literal">CustomAlarm</tt> is its hook's
+(see Custom algorithms).</p>
 </dd>
 <dt>Validity conditions</dt>
 <dd><p class="first">A parameter's <tt class="docutils literal">ParameterProperties/ValidityCondition</tt>, the same
@@ -3367,7 +3417,9 @@ list.</li>
 </ul>
 <p class="last">With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the condition alone is dropped, with a
 warning, and the value has no validity; the packet keeps the rest,
-and its generated documentation says why.</p>
+and its generated documentation says why. A mistake in a condition,
+one that names a parameter that doesn't exist or compares a value
+with what it can't be, always fails the run, as it does in an alarm.</p>
 </dd>
 <dt>Algorithms</dt>
 <dd><p class="first">An <tt class="docutils literal">AlgorithmSet</tt>'s <tt class="docutils literal">MathAlgorithm</tt>, a postfix expression like a
@@ -3530,8 +3582,9 @@ them; a <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>: the bytes 
 bytes, or the seconds, given (see Transform algorithms).</li>
 </ul>
 <p>Inputs are the <tt class="docutils literal">InputSet</tt>'s values of the packet (integers, floats,
-enumerations and booleans, which must be present) and <tt class="docutils literal">Constant</tt>s,
-in order, as doubles. The generated code has a place for each hook:</p>
+enumerations and booleans, which must be present, but for a
+<tt class="docutils literal">CustomAlarm</tt>'s own value, see Alarms) and <tt class="docutils literal">Constant</tt>s, in
+order, as doubles. The generated code has a place for each hook:</p>
 <table border="1" class="docutils">
 <thead valign="bottom">
 <tr><th class="head">Hook</th>
@@ -5883,6 +5936,10 @@ an array of <tt class="docutils literal">Line</tt>:</p>
   </span><span class="name tag">&lt;/DimensionList&gt;</span><span class="whitespace">
 </span><span class="name tag">&lt;/ArrayParameterType&gt;</span>
 </pre>
+<p>A member that is an array, as <tt class="docutils literal">Words</tt> is, goes beyond XTCE, whose
+schemas document <tt class="docutils literal">MemberType</tt> with &quot;References to an array data type is
+currently not supported.&quot; tcs-xtce supports it fully, but other XTCE tools
+may not (see &quot;Aggregates&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 <p><tt class="docutils literal">WordsType</tt> is sized by <tt class="docutils literal">WordCount</tt> in the same way. <tt class="docutils literal">ValidRange</tt>s
 on the two counts bound the arrays, and so <tt class="docutils literal">MAX_BYTES</tt> (3049) and the
 size of the C structures.</p>

@@ -2084,11 +2084,14 @@ impl<'a> Compiler<'a> {
                 let fix = by.fixed.as_ref().expect("fixed");
                 let vt = sized_by_fixed(&members[i].vtype, d, &fix.value)
                     .map_err(|why| {
-                        Error::Unsupported(format!(
-                            "{what}: {}, fixed by {}, gives the size or count \
-                             of {}: {why}",
-                            by.name, fix.check.text, members[i].name
-                        ))
+                        Error::Unsupported(
+                            format!(
+                                "{what}: {}, fixed by {}, gives the size or \
+                                 count of {}: {why}",
+                                by.name, fix.check.text, members[i].name
+                            )
+                            .into(),
+                        )
                     })?;
                 members[i].vtype = Arc::new(vt);
             }
@@ -2447,7 +2450,7 @@ impl<'a> Compiler<'a> {
             Ok(()) => {}
             Err(Error::Unsupported(m)) => {
                 let n = node.get_mut(&mut self.recs);
-                n.error = Some(m);
+                n.error = Some(m.into());
                 n.base = None;
             }
             Err(e) => return Err(e),

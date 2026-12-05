@@ -28,11 +28,84 @@ pub enum Error {
     /// An XTCE construct the parser does not handle, or a document that
     /// is wrong in a way it reports as one; `--skip-unsupported` skips the
     /// containers and meta-commands that have one.
-    Unsupported(String),
+    Unsupported(Reason),
     /// A loop in something the parser follows: a chain of base types,
     /// containers or meta-commands that inherits from itself, or streams
     /// that feed one another. Always fatal.
     Cycle(String),
+}
+
+/// What an [`Error::Unsupported`] says; within the parser, also whether
+/// it says only that what was compiled reads a value its packet doesn't
+/// hold or computes, valid XTCE that can't be evaluated there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reason {
+    /// What it says.
+    text: String,
+    /// Whether it says only that a value can't be read there.
+    pub(crate) unevaluable: bool,
+}
+
+impl Reason {
+    /// Makes a reason that a value can't be read where it is wanted.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - What it says.
+    ///
+    /// # Returns
+    ///
+    /// The reason, marked so.
+    pub(crate) fn unevaluable(text: String) -> Self {
+        Reason {
+            text,
+            unevaluable: true,
+        }
+    }
+
+    /// Gives what it says.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+}
+
+impl From<String> for Reason {
+    fn from(text: String) -> Self {
+        Reason {
+            text,
+            unevaluable: false,
+        }
+    }
+}
+
+impl From<&str> for Reason {
+    fn from(text: &str) -> Self {
+        Reason::from(text.to_string())
+    }
+}
+
+impl From<Reason> for String {
+    fn from(r: Reason) -> Self {
+        r.text
+    }
+}
+
+impl std::ops::Deref for Reason {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+impl std::fmt::Display for Reason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
 }
 
 impl Error {
@@ -43,7 +116,8 @@ impl Error {
     /// Its message.
     pub fn message(&self) -> &str {
         match self {
-            Error::Unsupported(m) | Error::Cycle(m) => m,
+            Error::Unsupported(m) => m.as_str(),
+            Error::Cycle(m) => m,
         }
     }
 
@@ -81,7 +155,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 ///
 /// The error, to return.
 pub fn unsupported<T>(msg: impl Into<String>) -> Result<T> {
-    Err(Error::Unsupported(msg.into()))
+    Err(Error::Unsupported(Reason::from(msg.into())))
 }
 
 /// A number that Python holds as either an int or a float, which the text
@@ -2112,9 +2186,9 @@ pub struct Node {
     /// Each field whose parameter has a ValidityCondition: (field name,
     /// value, the condition's criteria, bound to the packet's values).
     pub validity: Vec<(String, Shared<Local>, Vec<Term>)>,
-    /// Why the alarm contexts and ValidityConditions it can't evaluate
-    /// were dropped: compiling refuses them unless `skip_unsupported` is
-    /// set.
+    /// Why the alarms, alarm contexts and ValidityConditions it can't
+    /// evaluate were dropped: compiling refuses them unless
+    /// `skip_unsupported` is set.
     pub dropped: Vec<String>,
     /// The algorithms it triggers and can evaluate.
     pub algorithms: Vec<Algorithm>,

@@ -5,11 +5,14 @@
 //! parser's `compile`, `_finish`, `bind_alarms` and `bind_algorithms`
 //! make them.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::generated as x;
 
-use super::criteria::{inputs_of, set_inputs, CritRef, XRef};
+use super::criteria::{
+    computed, inputs_of, set_inputs, unevaluable, CritRef, XRef,
+};
 use super::layout::{max_bits, tree};
 use super::types::{is_rest, triggered_items};
 use super::{qname, Compiler};
@@ -554,7 +557,7 @@ impl<'a> Compiler<'a> {
         for key in self.streams.keys().to_vec() {
             match self.stream(&key) {
                 Ok(s) => compiled.push(s),
-                Err(Error::Unsupported(m)) => roots.push(m),
+                Err(Error::Unsupported(m)) => roots.push(m.into()),
                 Err(e) => return Err(e),
             }
         }
@@ -681,6 +684,20 @@ impl<'a> Compiler<'a> {
                     }
                 }
             }
+        }
+        // Errors in the documents are refused whatever the options.
+        if !self.invalid.is_empty() {
+            let mut seen = HashSet::new();
+            let errors: Vec<String> = self
+                .invalid
+                .iter()
+                .filter(|e| seen.insert(e.as_str()))
+                .cloned()
+                .collect();
+            return unsupported(format!(
+                "errors in the XTCE documents:\n  {}",
+                errors.join("\n  ")
+            ));
         }
         // Criteria a packet can't evaluate are refused, or under
         // skip_unsupported dropped and listed with what was skipped.
@@ -906,7 +923,8 @@ impl<'a> Compiler<'a> {
     /// Adds the alarms of a packet's fields to its `alarms`, their
     /// criteria bound to its values. An array's alarm is its elements'.
     /// A context that can't be evaluated is dropped (see
-    /// `terms_or_drop`); other alarms that can't be are left out, and
+    /// `terms_or_drop`), as is an alarm whose conditions or CustomAlarm
+    /// inputs can't be; other alarms that can't be are left out, and
     /// `alarm_notes` says why.
     ///
     /// # Arguments
@@ -959,23 +977,26 @@ impl<'a> Compiler<'a> {
                 continue;
             };
             if !a.note.is_empty() {
-                n.get_mut(&mut self.recs)
-                    .alarm_notes
-                    .push(format!("{nkey}: alarm of {lname}: {}", a.note));
+                self.drop_criteria(
+                    n,
+                    format!("{nkey}: alarm of {lname}: {}", a.note),
+                );
                 continue;
             }
             let where_ = format!("{nkey}: alarm of {lname}");
             if vt.kind == "array" && a.history() != 0 {
-                n.get_mut(&mut self.recs)
-                    .alarm_notes
-                    .push(format!("{where_}: change ranges on an array"));
+                self.drop_criteria(
+                    n,
+                    format!("{where_}: change ranges on an array"),
+                );
                 continue;
             }
+            // Err, inside, for an alarm left out with a note.
             let bound: Result<Alarm> = (|| {
                 let default = match &a.default {
-                    Some(d) => {
-                        Some(self.bound_def(d, &a, &scope, &known, &where_)?)
-                    }
+                    Some(d) => Some(
+                        self.bound_def(d, &a, &lc, &scope, &known, &where_)?,
+                    ),
                     None => None,
                 };
                 let mut contexts = Vec::new();
@@ -997,7 +1018,8 @@ impl<'a> Compiler<'a> {
                         }
                         AlarmContext::Bound(t) => t.clone(),
                     };
-                    let d = self.bound_def(d, &a, &scope, &known, &where_)?;
+                    let d =
+                        self.bound_def(d, &a, &lc, &scope, &known, &where_)?;
                     contexts.push((AlarmContext::Bound(terms), d));
                 }
                 Ok(Alarm {
@@ -1012,9 +1034,9 @@ impl<'a> Compiler<'a> {
                 Ok(b) => {
                     n.get_mut(&mut self.recs).alarms.push((name, lc.clone(), b))
                 }
-                Err(Error::Unsupported(m)) => {
-                    n.get_mut(&mut self.recs).alarm_notes.push(m)
-                }
+                // Conditions or CustomAlarm inputs it can't evaluate; an
+                // error in the documents is in `invalid` too.
+                Err(Error::Unsupported(m)) => self.drop_criteria(n, m.into()),
                 Err(e) => return Err(e),
             }
         }
@@ -1154,8 +1176,9 @@ impl<'a> Compiler<'a> {
         Some((ppath, mc))
     }
 
-    /// Drops criteria a packet can't evaluate: its `dropped` says why,
-    /// for `compile` to refuse them unless `skip_unsupported` is set.
+    /// Drops what a packet can't evaluate, criteria or an alarm: its
+    /// `dropped` says why, for `compile` to refuse it unless
+    /// `skip_unsupported` is set.
     ///
     /// # Arguments
     ///
@@ -1163,6 +1186,29 @@ impl<'a> Compiler<'a> {
     /// * `why` - What they are and why they can't be evaluated.
     fn drop_criteria(&mut self, n: &Shared<Node>, why: String) {
         n.get_mut(&mut self.recs).dropped.push(why);
+    }
+
+    /// Marks an error in criteria an alarm or ValidityCondition uses as one
+    /// in the documents, which `compile` refuses whatever
+    /// `skip_unsupported` says, unless it says only that they read a value
+    /// the packet doesn't hold or computes.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - The result of compiling them.
+    ///
+    /// # Returns
+    ///
+    /// The result, as it is.
+    ///
+    /// # Errors
+    ///
+    /// The error `r` holds, if it holds one.
+    fn droppable<T>(&mut self, r: Result<T>) -> Result<T> {
+        match &r {
+            Err(e) if !unevaluable(e) => self.invalid_if(r),
+            _ => r,
+        }
     }
 
     /// Compiles criteria that a packet must be able to evaluate, an alarm
@@ -1195,10 +1241,12 @@ impl<'a> Compiler<'a> {
         known: &[Shared<Local>],
         where_: &str,
     ) -> Result<Option<Vec<Term>>> {
-        match self.alarm_terms(mc, path, scope, known, where_) {
+        let terms = self.alarm_terms(mc, path, scope, known, where_);
+        match self.droppable(terms) {
             Ok(terms) => Ok(Some(terms)),
             Err(Error::Unsupported(m)) => {
-                self.drop_criteria(n, m);
+                // An error in the documents is in `invalid` too.
+                self.drop_criteria(n, m.into());
                 Ok(None)
             }
             Err(e) => Err(e),
@@ -1234,10 +1282,9 @@ impl<'a> Compiler<'a> {
         for t in &ts {
             for x in t.locals(&self.recs) {
                 if !holds(known, &x) {
-                    return unsupported(format!(
-                        "{where_}: criteria on {}, which the packet computes",
-                        x.get(&self.recs).name
-                    ));
+                    let what =
+                        format!("criteria on {}", x.get(&self.recs).name);
+                    return computed(where_, &what);
                 }
             }
         }
@@ -1250,6 +1297,7 @@ impl<'a> Compiler<'a> {
     ///
     /// * `d`      - The definition.
     /// * `a`      - The alarm it is of.
+    /// * `own`    - The value the alarm is of.
     /// * `scope`  - The packet's values.
     /// * `known`  - The packet's fields and the values it fixes.
     /// * `where_` - What the alarm is, for error messages.
@@ -1260,11 +1308,16 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if they use a value the packet computes.
+    /// Unsupported, if they use a value the packet doesn't hold or
+    /// computes, its custom alarm has an input it can't take (another
+    /// value that may be absent, a value or constant that isn't a number,
+    /// or too many inputs), or they have an error, which `invalid` lists
+    /// too.
     fn bound_def(
         &mut self,
         d: &AlarmDef,
         a: &Alarm,
+        own: &Shared<Local>,
         scope: &[Shared<Local>],
         known: &[Shared<Local>],
         where_: &str,
@@ -1275,34 +1328,41 @@ impl<'a> Compiler<'a> {
                 Some(CustomAlarm::Bound(h.clone(), i.clone()))
             }
             Some(CustomAlarm::Unbound(h, e)) => {
+                let refs = inputs_of(&e.value);
+                for ch in &refs {
+                    let found = self.input_local(ch, &a.path, scope, where_);
+                    let Some(x) = self.droppable(found)? else {
+                        continue;
+                    };
+                    if !holds(known, &x) {
+                        let what = format!("input {}", x.get(&self.recs).name);
+                        return computed(where_, &what);
+                    }
+                }
                 let inputs = self.hook_inputs(
-                    &inputs_of(&e.value),
+                    &refs,
                     &a.path,
                     scope,
                     where_,
                     None,
+                    Some(own),
                 )?;
-                for x in input_locals(&inputs) {
-                    if !holds(known, &x) {
-                        return unsupported(format!(
-                            "{where_}: input {}, which the packet computes",
-                            x.get(&self.recs).name
-                        ));
-                    }
-                }
                 Some(CustomAlarm::Bound(h.clone(), inputs))
             }
         };
         let mut conditions = Vec::new();
         for (lv, mc) in &d.conditions {
             let terms = match mc {
-                AlarmCriteria::Unbound(e) => self.alarm_terms(
-                    CritRef::match_criteria(&e.value),
-                    &a.path,
-                    scope,
-                    known,
-                    where_,
-                )?,
+                AlarmCriteria::Unbound(e) => {
+                    let terms = self.alarm_terms(
+                        CritRef::match_criteria(&e.value),
+                        &a.path,
+                        scope,
+                        known,
+                        where_,
+                    );
+                    self.droppable(terms)?
+                }
                 AlarmCriteria::Bound(t) => t.clone(),
             };
             conditions.push((*lv, AlarmCriteria::Bound(terms)));
@@ -1486,7 +1546,7 @@ impl<'a> Compiler<'a> {
                     });
                 }
                 Err(Error::Unsupported(e)) => {
-                    n.get_mut(&mut self.recs).algorithm_notes.push(e)
+                    n.get_mut(&mut self.recs).algorithm_notes.push(e.into())
                 }
                 Err(e) => return Err(e),
             }
@@ -1531,6 +1591,7 @@ impl<'a> Compiler<'a> {
                 scope,
                 where_,
                 None,
+                None,
             )?;
             for x in input_locals(&inputs) {
                 if !holds(known, &x) {
@@ -1562,7 +1623,7 @@ impl<'a> Compiler<'a> {
         let (inputs, outs) = match got {
             Ok(g) => g,
             Err(Error::Unsupported(e)) => {
-                n.get_mut(&mut self.recs).algorithm_notes.push(e);
+                n.get_mut(&mut self.recs).algorithm_notes.push(e.into());
                 return Ok(());
             }
             Err(e) => return Err(e),

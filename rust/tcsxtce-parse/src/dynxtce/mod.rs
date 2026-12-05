@@ -108,7 +108,7 @@ pub struct Options {
 impl From<ModelError> for Error {
     fn from(e: ModelError) -> Self {
         match e {
-            ModelError::Unsupported(m) => Error::Unsupported(m),
+            ModelError::Unsupported(m) => Error::Unsupported(m.into()),
             ModelError::Cycle(m) => Error::Cycle(m),
         }
     }

@@ -196,3 +196,46 @@ fn optional_inputs_are_refused() {
         "custom algorithm input /Sat/B has an IncludeCondition",
     );
 }
+
+/// What refusing each alarm of tests/custom-alarm/inputs.xtce says, by
+/// packet.
+const REFUSED_INPUTS: [(&str, &str); 4] = [
+    (
+        "PAbsent",
+        "alarm of A: custom algorithm input /Sat/Other has an \
+         IncludeCondition",
+    ),
+    (
+        "PText",
+        "alarm of B: custom algorithm input /Sat/S is a string",
+    ),
+    ("PConstant", "alarm of C: constant k 'high' is not a number"),
+    (
+        "PMany",
+        "alarm of D: a custom algorithm with more than 32 inputs",
+    ),
+];
+
+#[test]
+fn custom_alarm_inputs_that_cannot_be_taken_are_refused() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/custom-alarm/inputs.xtce");
+    let text = std::fs::read_to_string(path).expect("the test document");
+    let e = xtce::unsupported(&text);
+    for (_, why) in REFUSED_INPUTS {
+        assert!(e.contains(why), "{why}: {e}");
+    }
+    // Skipping drops each alarm alone, and keeps each packet and value.
+    let m = xtce::compile_skipping(&text);
+    assert_eq!(m.skipped.len(), REFUSED_INPUTS.len(), "{:?}", m.skipped);
+    for (packet, why) in REFUSED_INPUTS {
+        let n = xtce::node(&m, packet);
+        assert!(n.alarms.is_empty(), "{packet}: {:?}", n.alarms);
+        assert!(!n.fields.is_empty(), "{packet}: its values are kept");
+        assert!(
+            m.skipped.iter().any(|s| s.contains(why)),
+            "{why}: {:?}",
+            m.skipped
+        );
+    }
+}

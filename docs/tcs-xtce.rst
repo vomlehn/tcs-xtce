@@ -955,13 +955,15 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        in snake_case followed by ``_``, such as ``demo_``)
    * - ``--skip-unsupported``
      - Leave out containers and meta-commands that use unsupported XTCE
-       features, and the alarm contexts and validity conditions a packet
-       can't evaluate or list (see Alarms and Validity conditions), with a
-       warning, instead of failing. A loop in the documents is never left
-       out: a type, container or meta-command that inherits from or
-       includes itself, an aggregate that contains itself, or streams
-       that feed one another always fail the run, naming what is in the
-       loop.
+       features, and the alarms, alarm contexts and validity conditions a
+       packet can't evaluate or list (see Alarms and Validity
+       conditions), with a warning, instead of failing. A loop in the
+       documents is never left out: a type, container or meta-command
+       that inherits from or includes itself, an aggregate that contains
+       itself, or streams that feed one another always fail the run,
+       naming what is in the loop. Nor are mistakes in an alarm or a
+       validity condition, or a range with two minimums or two maximums,
+       which always fail the run (see Alarms and Validity conditions).
    * - ``--dialect yamcs``
      - Read the documents as the ground system named does where XTCE
        leaves a meaning open, unless they say otherwise (see Dialects)
@@ -2071,6 +2073,16 @@ Aggregates
    the aggregate: the demo's ``ScaledPair`` has a ``Value`` that
    ``ScaleMode`` chooses the calibrator of.
 
+   A member may be an array, which goes beyond XTCE. The documentation
+   of ``MemberType`` in the XTCE 1.2 and 1.3 schemas says "References to
+   an array data type is currently not supported." The schemas accept
+   such a member, though, and tcs-xtce supports it fully: it decodes and
+   encodes it, and names its elements as any others
+   (``Probes[1].Gains[0]``, as the demo's ``Probes`` has, and
+   ``Lines[i].Words[j]`` in the variable-array example). Other XTCE
+   tools may refuse such a member or treat it differently, so a document
+   meant to be portable should avoid one.
+
 Array elements
    Criteria, lookups and sizes can refer to an element with XTCE's
    bracket syntax, mixed with members (``Probes[1].Gains[0]``), with
@@ -2855,14 +2867,16 @@ Alarms
      range's. A missing bound is infinite, and a NaN is outside every
      range. A range, here or in
      a ``ValidRange``, with both ``minInclusive`` and ``minExclusive``
-     (or both maximums) is not supported, as XTCE says two would "not
-     make sense": the message names the range.
+     (or both maximums) is an error in the documents, as XTCE says two
+     would "not make sense": the run fails, even with
+     ``--skip-unsupported``, and the message names the type and the
+     range.
    * ``AlarmMultiRanges``: each ``Range`` raises its own ``level``, by its
      own ``rangeForm``.
    * ``EnumerationAlarmList``: the level of the value's label, else
      ``defaultAlarmLevel``. An ``enumerationLabel`` that is none of the
-     type's labels is unsupported, as XTCE asks for that check, rather
-     than leaving the alarm out.
+     type's labels is an error in the documents, as XTCE asks for that
+     check (see below).
    * ``StringAlarmList``: the level of the first ``matchPattern`` that the
      whole string matches, else ``defaultAlarmLevel``. Patterns use
      Python's syntax (as Java's mostly does), without backreferences or
@@ -2905,18 +2919,53 @@ Alarms
    levels after the packet (and the monitor's, when they differ):
    ``... | alarms: al_mode=normal, al_temp=warning, ...``.
 
-   A ``ContextMatch`` that reads a value the packet doesn't hold, or one
-   the packet computes (a size or length field), can't be evaluated, and
-   is unsupported. With ``--skip-unsupported`` that context alone is
-   dropped, with a warning: the alarm keeps its other contexts and its
-   ``DefaultAlarm``, and the generated documentation says why.
+   A packet can't evaluate some alarms. Each of these is unsupported:
+   without ``--skip-unsupported`` the run fails, naming the packet, the
+   field and why. With ``--skip-unsupported`` the run goes on, dropping
+   only what the list says; the field is still decoded and encoded, and
+   each drop is reported, as a warning (``skipped ...``) and in the
+   packet's generated documentation.
 
-   A packet leaves out other alarms that it can't evaluate, and its
-   generated documentation says why: one whose alarm conditions or
-   ``CustomAlarm`` inputs use a value the packet doesn't hold or
-   computes; a change range with a ``spanOfInterestInSeconds`` or on an
-   array; and alarms inside aggregates and arrays of arrays. A
-   ``CustomAlarm`` is its hook's (see Custom algorithms).
+   * A ``ContextMatch`` that reads a value the packet doesn't hold, or one
+     the packet computes (a size or length field): only that context is
+     dropped. The alarm keeps its other contexts and its
+     ``DefaultAlarm``.
+   * ``AlarmConditions`` or ``CustomAlarm`` inputs, in the
+     ``DefaultAlarm`` or a ``ContextAlarm``, that read such a value: only
+     that field's alarm is dropped, its ``DefaultAlarm`` and contexts
+     alike.
+   * ``ChangeAlarmRanges`` or ``ChangePerSecondAlarmRanges`` on an
+     array: only that array's alarm is dropped.
+   * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``, which
+     needs times the packets don't give: only that field's alarm is
+     dropped, its ``DefaultAlarm`` and contexts alike.
+   * A ``CustomAlarm`` with an input it can't take: another parameter
+     that may be absent, a value or ``Constant`` that isn't a number, or
+     more inputs than a hook takes: only that field's alarm is dropped.
+     An alarm may read its own value, which may be absent, since it is
+     there whenever the alarm is evaluated: the demo's ``DwellByName``
+     may hold ``HkA``, whose ``Bands`` reads ``HkA``.
+   * Another alarm of a type that tcs-xtce can't evaluate: a
+     ``ChangePerSecondAlarmRanges`` on a time held as text or bytes, or a
+     ``StringAlarmList`` pattern that uses what isn't supported (a
+     backreference, look-around or flags other than a leading ``(?i)``)
+     or is too large: only that field's alarm is dropped.
+
+   ``--skip-unsupported`` skips only what tcs-xtce can't do, never a
+   mistake in the documents. Mistakes in an alarm always fail the run,
+   with or without it, as a loop does:
+
+   * an ``enumerationLabel`` that is none of the type's labels;
+   * ranges or ``ChangeAlarmRanges`` on a value that isn't a number;
+   * a range with two minimums or two maximums;
+   * a ``matchPattern`` whose syntax is wrong;
+   * a ``ContextMatch``, ``AlarmConditions`` or ``CustomAlarm`` input
+     that names a parameter that doesn't exist, or compares a value with
+     what it can't be (such as an integer with ``high``).
+
+   A packet leaves out alarms inside aggregates and arrays of arrays, and
+   its generated documentation says why. A ``CustomAlarm`` is its hook's
+   (see Custom algorithms).
 
 Validity conditions
    A parameter's ``ParameterProperties/ValidityCondition``, the same
@@ -2957,7 +3006,9 @@ Validity conditions
 
    With ``--skip-unsupported`` the condition alone is dropped, with a
    warning, and the value has no validity; the packet keeps the rest,
-   and its generated documentation says why.
+   and its generated documentation says why. A mistake in a condition,
+   one that names a parameter that doesn't exist or compares a value
+   with what it can't be, always fails the run, as it does in an alarm.
 
 Algorithms
    An ``AlgorithmSet``'s ``MathAlgorithm``, a postfix expression like a
@@ -3128,8 +3179,9 @@ Custom algorithms
      bytes, or the seconds, given (see Transform algorithms).
 
    Inputs are the ``InputSet``'s values of the packet (integers, floats,
-   enumerations and booleans, which must be present) and ``Constant``\ s,
-   in order, as doubles. The generated code has a place for each hook:
+   enumerations and booleans, which must be present, but for a
+   ``CustomAlarm``'s own value, see Alarms) and ``Constant``\ s, in
+   order, as doubles. The generated code has a place for each hook:
 
    .. list-table::
       :header-rows: 1
@@ -5449,6 +5501,11 @@ an array of ``Line``:
        </Dimension>
      </DimensionList>
    </ArrayParameterType>
+
+A member that is an array, as ``Words`` is, goes beyond XTCE, whose
+schemas document ``MemberType`` with "References to an array data type is
+currently not supported." tcs-xtce supports it fully, but other XTCE tools
+may not (see "Aggregates" under `Supported XTCE`_).
 
 ``WordsType`` is sized by ``WordCount`` in the same way. ``ValidRange``\ s
 on the two counts bound the arrays, and so ``MAX_BYTES`` (3049) and the

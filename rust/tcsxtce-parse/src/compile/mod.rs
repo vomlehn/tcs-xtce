@@ -459,6 +459,9 @@ pub struct Compiler<'a> {
     /// What the documents allow that generated code can only guess at, a
     /// warning each, once, in the order found.
     pub warnings: Vec<String>,
+    /// Errors in the documents that `compile` refuses whatever
+    /// `skip_unsupported` says, in the order found.
+    pub invalid: Vec<String>,
     /// Each CommandContainer's meta-command.
     pub mc_containers: HashMap<Key, Key>,
     /// The containers a CommandContainer may include or extend: those of
@@ -572,6 +575,7 @@ impl<'a> Compiler<'a> {
             hook_order: Vec::new(),
             mcs: Table::default(),
             warnings: Vec::new(),
+            invalid: Vec::new(),
             mc_containers: HashMap::new(),
             tc_containers: Table::default(),
             vtypes: HashMap::new(),

@@ -11,8 +11,8 @@ use tcsxtce_parse::model::{
 };
 use tcsxtce_parse::regex::compile_pattern;
 use xtce::{
-    compile, compile_skipping, compile_with, mission, node, param_refs,
-    unsupported, Options,
+    assert_invalid, assert_loop, compile, compile_skipping, compile_with, dim,
+    fixed, mission, node, param_refs, typed, unsupported, Options,
 };
 
 /// Runs an automaton over a string, as the runtimes do.
@@ -443,20 +443,217 @@ fn change_alarms_are_monitored() {
 }
 
 #[test]
-fn alarms_that_cannot_be_evaluated_are_noted() {
+fn change_alarms_over_seconds_are_refused() {
     // A span in seconds needs times the packets don't give.
     let change = r#"<DefaultAlarm><ChangeAlarmRanges
         spanOfInterestInSeconds="10"><WarningRange maxInclusive="3"/>
         </ChangeAlarmRanges></DefaultAlarm>"#;
-    let m = compile(&alarm_mission(change, "A"));
+    assert_alarm_dropped(
+        change,
+        "alarm of A: type /Sat/AT: ChangeAlarmRanges with a \
+         spanOfInterestInSeconds",
+    );
+}
+
+/// What says an alarm of A reads B, which isn't in the packet.
+const B_OUTSIDE: &str =
+    "alarm of A: criterion on /Sat/B, which is not decoded before it";
+
+/// Checks that an alarm of A that reads B, which isn't in a packet of A
+/// alone, is refused, and that skipping drops that alarm alone and
+/// reports it, the packet keeping A.
+///
+/// # Arguments
+///
+/// * `alarm` - The XML of A's type's alarm.
+/// * `why`   - What the refusal and the report say.
+fn assert_alarm_dropped(alarm: &str, why: &str) {
+    let text = alarm_mission(alarm, "A");
+    let e = unsupported(&text);
+    assert!(e.contains(why), "{why}: {e}");
+    let m = compile_skipping(&text);
+    let n = m.nodes[0].get(&m.recs);
+    assert!(n.alarms.is_empty(), "{why}: {:?}", n.alarms);
+    assert!(n.alarm_notes.is_empty(), "{why}: {:?}", n.alarm_notes);
+    assert_eq!(n.fields.len(), 1, "{why}: A is still decoded");
+    assert_eq!(m.skipped.len(), 1, "{why}: {:?}", m.skipped);
+    assert!(m.skipped[0].contains(why), "{why}: {:?}", m.skipped);
+}
+
+#[test]
+fn alarm_conditions_that_cannot_be_evaluated_are_refused() {
+    let alarm = r#"<DefaultAlarm><AlarmConditions><WarningAlarm>
+        <Comparison parameterRef="B" value="1"/></WarningAlarm>
+        </AlarmConditions></DefaultAlarm>"#;
+    assert_alarm_dropped(alarm, B_OUTSIDE);
+}
+
+#[test]
+fn custom_alarms_that_cannot_be_evaluated_are_refused() {
+    let alarm = r#"<DefaultAlarm><CustomAlarm><InputAlgorithm name="Level">
+        <InputSet><InputParameterInstanceRef parameterRef="B"/></InputSet>
+        </InputAlgorithm></CustomAlarm></DefaultAlarm>"#;
+    assert_alarm_dropped(alarm, B_OUTSIDE);
+}
+
+/// A change alarm, warning when the value grows by more than 3 a sample.
+const CHANGE: &str = r#"<DefaultAlarm><ChangeAlarmRanges
+    changeType="changePerSample"><WarningRange maxInclusive="3"/>
+    </ChangeAlarmRanges></DefaultAlarm>"#;
+
+/// Builds a mission whose packet P holds Arr, an array of two values of
+/// type AT, with an alarm.
+///
+/// # Arguments
+///
+/// * `alarm` - The XML of AT's alarm.
+///
+/// # Returns
+///
+/// The document.
+fn array_alarm_mission(alarm: &str) -> String {
+    let dims = dim(&fixed(0), &fixed(1));
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="AT" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/>{alarm}</IntegerParameterType>
+          <ArrayParameterType name="ArrT" arrayTypeRef="AT">
+            <DimensionList>{dims}</DimensionList></ArrayParameterType>
+        </ParameterTypeSet>
+        <ParameterSet><Parameter name="Arr" parameterTypeRef="ArrT"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="Arr"/></EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn change_alarms_on_arrays_are_refused() {
+    let text = array_alarm_mission(CHANGE);
+    let why = "alarm of Arr: change ranges on an array";
+    let e = unsupported(&text);
+    assert!(e.contains(why), "{e}");
+    let m = compile_skipping(&text);
     let n = m.nodes[0].get(&m.recs);
     assert!(n.alarms.is_empty(), "{:?}", n.alarms);
-    assert_eq!(n.alarm_notes.len(), 1);
-    assert!(
-        n.alarm_notes[0].contains("ChangeAlarmRanges"),
-        "{:?}",
-        n.alarm_notes[0]
+    assert_eq!(n.fields.len(), 1, "Arr is still decoded");
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
+    assert!(m.skipped[0].contains(why), "{:?}", m.skipped);
+    // Without change ranges, an array's alarm is its elements'.
+    let m = compile(&array_alarm_mission(RANGES));
+    assert_eq!(m.nodes[0].get(&m.recs).alarms.len(), 1);
+}
+
+#[test]
+fn alarms_in_a_loop_of_types_fail_whatever_the_options() {
+    let types = format!(
+        r#"<IntegerParameterType name="T" baseType="T2">{RANGES}
+           </IntegerParameterType>
+           <IntegerParameterType name="T2" baseType="T"/>"#
     );
+    assert_loop(&typed(&types, "T"), "its baseType chain is a loop");
+}
+
+#[test]
+fn alarms_on_unknown_labels_fail_whatever_the_options() {
+    let types = r#"<EnumeratedParameterType name="E">
+        <IntegerDataEncoding sizeInBits="8"/><EnumerationList>
+        <Enumeration value="0" label="OFF"/></EnumerationList>
+        <DefaultAlarm><EnumerationAlarmList>
+        <EnumerationAlarm alarmLevel="warning" enumerationLabel="ON"/>
+        </EnumerationAlarmList></DefaultAlarm></EnumeratedParameterType>"#;
+    assert_invalid(
+        &typed(types, "E"),
+        "has an alarm on 'ON', which is not one of its labels",
+    );
+}
+
+/// Builds a mission whose packet P holds S, a string of 4 bytes whose
+/// alarm is a warning when it matches a pattern.
+///
+/// # Arguments
+///
+/// * `pattern` - The pattern, as XML text.
+///
+/// # Returns
+///
+/// The document.
+fn pattern_mission(pattern: &str) -> String {
+    typed(
+        &format!(
+            r#"<StringParameterType name="ST"><StringDataEncoding>
+                 <SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>
+                 </SizeInBits></StringDataEncoding>
+               <DefaultAlarm><StringAlarmList><StringAlarm
+                 alarmLevel="warning" matchPattern="{pattern}"/>
+               </StringAlarmList></DefaultAlarm></StringParameterType>"#
+        ),
+        "ST",
+    )
+}
+
+#[test]
+fn patterns_with_bad_syntax_fail_whatever_the_options() {
+    assert_invalid(&pattern_mission("(ab"), "matchPattern '(ab'");
+}
+
+#[test]
+fn patterns_using_what_is_not_supported_are_refused() {
+    let text = pattern_mission(r"(a)\1");
+    let why = "backreferences are not supported";
+    let e = unsupported(&text);
+    assert!(e.contains(why), "{e}");
+    let m = compile_skipping(&text);
+    let n = m.nodes[0].get(&m.recs);
+    assert!(n.alarms.is_empty(), "{:?}", n.alarms);
+    assert_eq!(n.fields.len(), 1, "X is still decoded");
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
+    assert!(m.skipped[0].contains(why), "{:?}", m.skipped);
+}
+
+#[test]
+fn errors_in_alarm_criteria_fail_whatever_the_options() {
+    let context = |cmp: &str| {
+        format!(
+            r#"{RANGES}<ContextAlarmList><ContextAlarm><StaticAlarmRanges>
+            <WatchRange maxInclusive="5"/></StaticAlarmRanges>
+            <ContextMatch>{cmp}</ContextMatch>
+            </ContextAlarm></ContextAlarmList>"#
+        )
+    };
+    let condition = r#"<DefaultAlarm><AlarmConditions><WarningAlarm>
+        <Comparison parameterRef="Nope" value="1"/></WarningAlarm>
+        </AlarmConditions></DefaultAlarm>"#;
+    let cases = [
+        (
+            context(r#"<Comparison parameterRef="Nope" value="1"/>"#),
+            "Nope",
+        ),
+        (
+            context(r#"<Comparison parameterRef="B" value="high"/>"#),
+            "'high'",
+        ),
+        (condition.to_string(), "Nope"),
+    ];
+    for (alarm, why) in cases {
+        assert_invalid(&alarm_mission(&alarm, "A B"), why);
+    }
+}
+
+#[test]
+fn errors_in_validity_conditions_fail_whatever_the_options() {
+    let text = validity_mission("A B").replace(
+        r#"<Comparison parameterRef="B" value="1"/>"#,
+        r#"<Comparison parameterRef="Nope" value="1"/>"#,
+    );
+    assert_invalid(&text, "Nope");
 }
 
 /// What says an alarm context of A reads B, which isn't in the packet.

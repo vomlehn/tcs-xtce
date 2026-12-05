@@ -15,7 +15,8 @@ use crate::dump::Shared;
 use crate::model::Records;
 use crate::model::{
     ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom, Encoding,
-    Index, Input, Key, Lit, Local, Num, PathStep, Result, Step, Term, VType,
+    Error, Index, Input, Key, Lit, Local, Num, PathStep, Reason, Result, Step,
+    Term, VType,
 };
 use crate::pyfmt::repr;
 
@@ -124,6 +125,77 @@ pub enum InputRef<'b> {
     Param(&'b x::InputParameterInstanceRefType),
     /// An InputArgumentInstanceRef.
     Arg(&'b x::ArgumentInstanceRefType),
+}
+
+/// Gives the reference an input of a custom algorithm makes.
+///
+/// # Arguments
+///
+/// * `ch` - The input.
+///
+/// # Returns
+///
+/// The reference, or None for a constant.
+fn input_xref(ch: &InputRef<'_>) -> Option<XRef> {
+    match ch {
+        InputRef::Const(_) => None,
+        InputRef::Param(v) => Some(XRef {
+            arg: false,
+            name: v.parameter_ref.clone(),
+            instance: v.instance.unwrap_or(0),
+            calibrated: v.use_calibrated_value,
+        }),
+        InputRef::Arg(a) => Some(XRef::argument(a)),
+    }
+}
+
+/// Refuses criteria or an input on a value not decoded before them.
+///
+/// # Arguments
+///
+/// * `where_` - What they are in, for the message.
+/// * `pkey`   - The key of the parameter or argument.
+///
+/// # Returns
+///
+/// The error, always, marked as one of a value that can't be read there.
+fn not_decoded<T>(where_: &str, pkey: &str) -> Result<T> {
+    Err(Error::Unsupported(Reason::unevaluable(format!(
+        "{where_}: criterion on {pkey}, which is not decoded before it"
+    ))))
+}
+
+/// Refuses criteria or an input on a value the packet computes, which
+/// they can't read.
+///
+/// # Arguments
+///
+/// * `where_` - What they are in, for the message.
+/// * `what`   - What reads it, such as `criteria on X`.
+///
+/// # Returns
+///
+/// The error, always, marked as one of a value that can't be read there.
+pub fn computed<T>(where_: &str, what: &str) -> Result<T> {
+    Err(Error::Unsupported(Reason::unevaluable(format!(
+        "{where_}: {what}, which the packet computes"
+    ))))
+}
+
+/// Tells whether an error says only that what was compiled reads a value
+/// the packet doesn't hold or computes: valid XTCE that tcs-xtce can't
+/// evaluate there, rather than an error in the documents. The two
+/// functions above make every such error.
+///
+/// # Arguments
+///
+/// * `e` - The error.
+///
+/// # Returns
+///
+/// Whether it says so.
+pub fn unevaluable(e: &Error) -> bool {
+    matches!(e, Error::Unsupported(r) if r.unevaluable)
 }
 
 /// Lists the inputs of a custom algorithm of telemetry.
@@ -1372,8 +1444,8 @@ impl Compiler<'_> {
             CritRef::Custom(_) | CritRef::ACustom(_) => {
                 let hook =
                     self.hook("criterion", &qname(&child(path, name)), 0);
-                let inputs =
-                    self.hook_inputs(&inputs, path, scope, where_, arg_key)?;
+                let inputs = self
+                    .hook_inputs(&inputs, path, scope, where_, arg_key, None)?;
                 return Ok(vec![Term::Custom(Shared::new(
                     &mut self.recs,
                     Custom {
@@ -1604,31 +1676,10 @@ impl Compiler<'_> {
         where_: &str,
         arg_key: ArgKey<'_>,
     ) -> Result<Found> {
-        let (pkey, members) = if r.arg {
-            let Some(ak) = arg_key else {
-                return unsupported(format!(
-                    "{where_}: comparison of argument {} outside a command",
-                    repr(&r.name)
-                ));
-            };
-            let (base, members) = member_path(&r.name)?;
-            (ak(&base)?, members)
-        } else {
-            let (k, m) = self.param_ref(&r.name, path)?;
-            (qname(&k), m)
-        };
-        let Some(local) = instance_of(
-            scope,
-            &pkey,
-            r.instance,
-            where_,
-            &self.resolve,
-            &self.recs,
-        )?
-        else {
-            return unsupported(format!(
-                "{where_}: criterion on {pkey}, which is not decoded before it"
-            ));
+        let (found, pkey, members) =
+            self.ref_local(r, path, scope, where_, arg_key)?;
+        let Some(local) = found else {
+            return not_decoded(where_, &pkey);
         };
         let lvt = local.get(&self.recs).vt().clone();
         let (member, vt) = walk_members(
@@ -1644,6 +1695,92 @@ impl Compiler<'_> {
             ));
         }
         Ok((local, member, vt, pkey))
+    }
+
+    /// Finds the value that a reference names among those decoded before
+    /// it, if it is one.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `scope`   - The values decoded before it.
+    /// * `where_`  - What it is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument from its name;
+    ///               `None` elsewhere.
+    ///
+    /// # Returns
+    ///
+    /// The value's Local, or None if it isn't decoded before; the key of
+    /// the parameter or argument; and the path to a member.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the reference doesn't resolve.
+    fn ref_local(
+        &self,
+        r: &XRef,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: ArgKey<'_>,
+    ) -> Result<(Option<Shared<Local>>, String, Vec<Step>)> {
+        let (pkey, members) = if r.arg {
+            let Some(ak) = arg_key else {
+                return unsupported(format!(
+                    "{where_}: comparison of argument {} outside a command",
+                    repr(&r.name)
+                ));
+            };
+            let (base, members) = member_path(&r.name)?;
+            (ak(&base)?, members)
+        } else {
+            let (k, m) = self.param_ref(&r.name, path)?;
+            (qname(&k), m)
+        };
+        let found = instance_of(
+            scope,
+            &pkey,
+            r.instance,
+            where_,
+            &self.resolve,
+            &self.recs,
+        )?;
+        Ok((found, pkey, members))
+    }
+
+    /// Finds the value of a packet that an input of a custom algorithm
+    /// names.
+    ///
+    /// # Arguments
+    ///
+    /// * `ch`     - The input.
+    /// * `path`   - The key of the SpaceSystem it is written in.
+    /// * `scope`  - The packet's values.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The value's Local, or None for a constant.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the value isn't in the packet, or the reference
+    /// doesn't resolve.
+    pub fn input_local(
+        &self,
+        ch: &InputRef<'_>,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<Option<Shared<Local>>> {
+        let Some(r) = input_xref(ch) else {
+            return Ok(None);
+        };
+        match self.ref_local(&r, path, scope, where_, None)? {
+            (Some(local), ..) => Ok(Some(local)),
+            (None, pkey, _) => not_decoded(where_, &pkey),
+        }
     }
 
     /// Compiles a comparison: `ref <op> text`, or with `other`, `ref <op>
@@ -1813,6 +1950,9 @@ impl Compiler<'_> {
     /// * `where_`  - What uses it, for error messages.
     /// * `arg_key` - In a command, gives the key of an argument from its name;
     ///               `None` elsewhere.
+    /// * `own`     - For an alarm, the value it is of, which may be absent
+    ///               but is there whenever the alarm is evaluated; `None`
+    ///               elsewhere.
     ///
     /// # Returns
     ///
@@ -1821,7 +1961,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if there are too many, a constant isn't a number, or a
-    /// value is optional, not a number, or raw but calibrated.
+    /// value is optional (but `own`), not a number, or raw but calibrated.
     pub fn hook_inputs(
         &self,
         inputs: &[InputRef<'_>],
@@ -1829,6 +1969,7 @@ impl Compiler<'_> {
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
+        own: Option<&Shared<Local>>,
     ) -> Result<Vec<Input>> {
         if inputs.len() > MAX_HOOK_INPUTS {
             return unsupported(format!(
@@ -1838,31 +1979,25 @@ impl Compiler<'_> {
         }
         let mut out = Vec::new();
         for ch in inputs {
-            let r = match ch {
-                InputRef::Const(v) => {
-                    match crate::pyparse::float(&v.value) {
-                        Some(f) => out.push(Input::Const(Lit::Float(f))),
-                        None => {
-                            return unsupported(format!(
-                                "{where_}: constant {} {} is not a number",
-                                v.constant_name,
-                                repr(&v.value)
-                            ))
-                        }
+            if let InputRef::Const(v) = ch {
+                match crate::pyparse::float(&v.value) {
+                    Some(f) => out.push(Input::Const(Lit::Float(f))),
+                    None => {
+                        return unsupported(format!(
+                            "{where_}: constant {} {} is not a number",
+                            v.constant_name,
+                            repr(&v.value)
+                        ))
                     }
-                    continue;
                 }
-                InputRef::Param(v) => XRef {
-                    arg: false,
-                    name: v.parameter_ref.clone(),
-                    instance: v.instance.unwrap_or(0),
-                    calibrated: v.use_calibrated_value,
-                },
-                InputRef::Arg(a) => XRef::argument(a),
-            };
+                continue;
+            }
+            let r = input_xref(ch).expect("not a constant");
             let (local, member, vt, name) =
                 self.value_ref(&r, path, scope, where_, arg_key)?;
-            if local.get(&self.recs).optional {
+            if local.get(&self.recs).optional
+                && !own.is_some_and(|o| o.same(&local))
+            {
                 return unsupported(format!(
                     "{where_}: custom algorithm input {name} has an \
                      IncludeCondition"
