@@ -904,6 +904,133 @@ static void run_interface(xtce_dyn_mission *m)
         check(freed == 1, "IsEven's context is freed with the mission");
 }
 
+/** Reads the copies of the demo mission's Pairs command, which repeats a
+ * container, through their slots, and packs copies set only in part.
+ *
+ * @param m  The mission. */
+static void run_copies(xtce_dyn_mission *m)
+{
+        static const char pairs[] = "112ec00500071002010203040506";
+        xtce_dyn_space top = xtce_dyn_top(m);
+        xtce_dyn_node root, got;
+        xtce_dyn_slots copies;
+        xtce_dyn_slot b;
+        xtce_dyn_datum d;
+        xtce_dyn_scratch *scratch = NULL;
+        xtce_dyn_store *store = NULL;
+        xtce_dyn_result r;
+        xtce_bytes_ref out;
+        unsigned char data[32];
+        char path[256];
+        bool has = false;
+        size_t n = unhex(pairs, data, sizeof data);
+
+        ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+        ok(xtce_dyn_store_new(m, &store), m, "a store");
+        ok(xtce_dyn_meta_command(m, top, "/Demo/CCSDSCommand", &root, NULL,
+                                 0, NULL),
+           m, "CCSDSCommand");
+        ok(xtce_dyn_unpack(m, root, data, n, scratch, &got), m, "Pairs");
+        ok(xtce_dyn_commit(store, scratch), m, "commit");
+        check(ok(xtce_dyn_entry_slots(m, got, "Pair", &copies, NULL, 0,
+                                      NULL),
+                 m, "Pair")
+              && copies.count == 8, "8 slots of Pair");
+        b = xtce_dyn_slots_get(copies, 3);
+        xtce_dyn_path_of_slot(m, b, path, sizeof path);
+        check(strcmp(path, "/Demo/Pairs#Pair[1].PairB") == 0, path);
+        check(ok(xtce_dyn_store_get(m, store, b, &d, &has), m, "get")
+              && has && d.i == 0x0506, "Pair[1].PairB is 0x0506");
+        ok(xtce_dyn_entry(m, got, "Pair[2].PairA", &b, NULL, 0, NULL), m,
+           "Pair[2].PairA");
+        d.kind = XTCE_DYN_KIND_INT;
+        d.i = 9;
+        ok(xtce_dyn_store_set(m, store, b, &d), m, "Pair[2].PairA 9");
+        r = xtce_dyn_pack(m, got, store, &out);
+        xtce_dyn_describe(&r, m, path, sizeof path);
+        check(r.status == XTCE_DYN_STATUS_PACKET
+              && r.error == XTCE_DYN_ERROR_COPIES
+              && r.packet == XTCE_DYN_COPIES_PARTIAL
+              && strstr(path, "/Demo/Pairs#Pair[2].PairB has no value")
+                         == path,
+              path);
+        /* A copy that breaks its container's criteria is named, with the
+         * criterion; C's result has no room for the value. */
+        n = unhex("112ec003000b130207ffff000107006400c8", data, sizeof data);
+        ok(xtce_dyn_unpack(m, root, data, n, scratch, &got), m,
+           "SetManyLimits");
+        ok(xtce_dyn_commit(store, scratch), m, "commit");
+        ok(xtce_dyn_entry(m, got, "LimitsContainer[1].LimitKind", &b, NULL,
+                          0, NULL),
+           m, "LimitKind");
+        d.kind = XTCE_DYN_KIND_INT;
+        d.i = 3;
+        ok(xtce_dyn_store_set(m, store, b, &d), m, "LimitKind 3");
+        r = xtce_dyn_pack(m, got, store, &out);
+        xtce_dyn_describe(&r, m, path, sizeof path);
+        check(r.error == XTCE_DYN_ERROR_REQUIRES
+              && r.got_kind == XTCE_DYN_GOT_INT && r.got_i == 3
+              && strcmp(path, "/Demo/SetManyLimits#LimitsContainer[1]"
+                              ".LimitKind is 3, but /Demo/Limits requires "
+                              "LimitKind = 7") == 0,
+              path);
+        /* Unpacking a copy that breaks them names it too. */
+        n = unhex("112ec003000b130207ffff000108006400c8", data, sizeof data);
+        r = xtce_dyn_unpack(m, root, data, n, scratch, &got);
+        xtce_dyn_describe_in(&r, m, NULL, scratch, path, sizeof path);
+        check(r.error == XTCE_DYN_ERROR_REQUIRES && r.got_i == 8
+              && strcmp(path, "/Demo/SetManyLimits#LimitsContainer[1]"
+                              ".LimitKind is 8, but /Demo/Limits requires "
+                              "LimitKind = 7") == 0,
+              path);
+        xtce_dyn_store_free(store);
+        xtce_dyn_scratch_free(scratch);
+}
+
+/** Checks the values that slots of the demo mission's commands must
+ * hold: each copy's LimitKind in SetManyLimits, SetLimits' conditional
+ * copy's, SetMode's APID, and a slot that nothing fixes.
+ *
+ * @param m  The mission. */
+static void run_required(xtce_dyn_mission *m)
+{
+        static const struct {
+                const char *cmd, *slot;
+                bool has;
+                int64_t value;
+        } want[] = {
+                {"/Demo/SetManyLimits", "LimitsContainer[0].LimitKind", true,
+                 7},
+                {"/Demo/SetManyLimits", "LimitsContainer[1].LimitKind", true,
+                 7},
+                {"/Demo/SetManyLimits", "LimitsContainer[0].Lo", false, 0},
+                {"/Demo/SetLimits", "LimitKind", true, 7},
+                {"/Demo/SetLimits", "Lo", false, 0},
+                {"/Demo/SetMode", "APID", true, 0x12c},
+        };
+        xtce_dyn_space top = xtce_dyn_top(m);
+        size_t i;
+
+        for (i = 0; i < sizeof want / sizeof want[0]; i++) {
+                xtce_dyn_node cmd;
+                xtce_dyn_slot h;
+                xtce_dyn_datum d;
+                bool has = !want[i].has;
+
+                ok(xtce_dyn_meta_command(m, top, want[i].cmd, &cmd, NULL, 0,
+                                         NULL),
+                   m, want[i].cmd);
+                ok(xtce_dyn_entry(m, cmd, want[i].slot, &h, NULL, 0, NULL),
+                   m, want[i].slot);
+                check(ok(xtce_dyn_required(m, cmd, h, &d, &has), m,
+                         "required")
+                      && has == want[i].has
+                      && (!has || (d.kind == XTCE_DYN_KIND_INT
+                                   && d.i == want[i].value)),
+                      want[i].slot);
+        }
+}
+
 /** Encodes and decodes lone values of the demo mission's parameter
  * types: two probes of a 4-bit Id and two 4-bit gains, and an
  * enumeration.
@@ -986,6 +1113,28 @@ static void run_values(xtce_dyn_mission *m)
                     "decode")
               && got[0].kind == XTCE_DYN_KIND_ENUM && got[0].i == v, path);
         xtce_dyn_value_space_free(s);
+
+        /* A type whose count another value gives can't be decoded alone. */
+        {
+                xtce_dyn_type batch;
+                char msg[256];
+
+                ok(xtce_dyn_parameter_type(m, top, "/Demo/BatchValuesType",
+                                           &batch, NULL, 0, NULL),
+                   m, "BatchValuesType");
+                s = NULL;
+                ok(xtce_dyn_value_space_new(m, batch, &s), m, "storage");
+                r = xtce_dyn_decode(m, batch, s, out, 2, got, 6, &used);
+                xtce_dyn_describe(&r, m, msg, sizeof msg);
+                check(r.status == XTCE_DYN_STATUS_UNSUPPORTED
+                      && r.error == XTCE_DYN_ERROR_UNSUPPORTED
+                      && r.at == SIZE_MAX
+                      && strstr(msg, "/Demo/BatchValuesType: a size or "
+                                     "count of it is another value's")
+                                 != NULL,
+                      msg);
+                xtce_dyn_value_space_free(s);
+        }
 }
 
 /** Checks each algorithm the mission needs has its function.
@@ -1044,6 +1193,23 @@ int main(int argc, char **argv)
         if (!ok(xtce_dyn_mission_read(docs, 1, &m, NULL), NULL, "read"))
                 return 1;
         {
+                /* Setup's designations: dynamic allocations, and a flag
+                 * that isn't known. */
+                xtce_dyn_mission *dm = NULL;
+
+                check(ok(xtce_dyn_mission_read_opts(
+                                 docs, 1, NULL, XTCE_DYN_DYNAMIC_ALLOCATIONS,
+                                 &dm, NULL),
+                         NULL, "read with dynamic allocations")
+                      && dm != NULL, "a dynamic mission");
+                xtce_dyn_mission_free(dm);
+                dm = NULL;
+                r = xtce_dyn_mission_read_opts(docs, 1, NULL, 2u, &dm, NULL);
+                check(r.status == XTCE_DYN_STATUS_ARGUMENT
+                      && r.error == XTCE_DYN_ERROR_FLAGS && dm == NULL,
+                      "an unknown flag");
+        }
+        {
                 /* --resolve-open values, known and not. */
                 xtce_dyn_mission *rm = NULL;
 
@@ -1067,6 +1233,8 @@ int main(int argc, char **argv)
         run_algorithms(m);
         run_vectors(m, argv[1]);
         run_values(m);
+        run_copies(m);
+        run_required(m);
         run_interface(m);
         if (failures != 0) {
                 fprintf(stderr, "dyn_test: %d checks failed\n", failures);

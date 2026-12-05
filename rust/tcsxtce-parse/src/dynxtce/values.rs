@@ -69,7 +69,8 @@ pub(crate) fn scalars(
 ) -> Option<()> {
     match &vt.enc {
         Encoding::Aggregate(a) => {
-            for m in &a.members {
+            // A member a copy is fixed at is no value of it.
+            for m in a.members.iter().filter(|m| m.fixed.is_none()) {
                 let p = if path.is_empty() {
                     m.name.clone()
                 } else {
@@ -166,9 +167,13 @@ impl ValueSpace {
         vt: &VType,
         plan: &interp::Plan,
     ) -> Self {
-        let mut val = interp::template(vt);
+        let mut val = plan.template(vt);
         fill_counts(vt, &mut val);
         let bytes = most_bits(vt).map_or(0, |b| ((b + 7) / 8) as usize);
+        // The bytes decoded and encoded before they are converted grow as
+        // they need, for a value with no largest size of its own in a
+        // mission read with dynamic allocations.
+        let work = plan.room(bytes);
         let (depth, cap) = interp::xform_nesting(vt);
         let mut vals = Values::new(Vec::new());
         vals.prepare(plan.hooks(), plan.rules);
@@ -179,8 +184,8 @@ impl ValueSpace {
             buf: Buffer::with_capacity(bytes + 8),
             vals,
             bufs: Bufs {
-                wire: Vec::with_capacity(4 * bytes + 8),
-                text: String::with_capacity(4 * bytes + 8),
+                wire: Vec::with_capacity(4 * work + 8),
+                text: String::with_capacity(4 * work + 8),
                 xforms: (0..depth).map(|_| Vec::with_capacity(cap)).collect(),
             },
         }
@@ -232,7 +237,9 @@ fn each_scalar<E>(
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             for (m, x) in e.members.iter().zip(ms) {
-                each_scalar(&m.vtype, x, f)?;
+                if m.fixed.is_none() {
+                    each_scalar(&m.vtype, x, f)?;
+                }
             }
             Ok(())
         }
@@ -407,7 +414,9 @@ fn walk<'v>(vt: &VType, v: &'v Val, f: &mut dyn FnMut(&VType, &'v Val)) {
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             for (m, x) in e.members.iter().zip(ms) {
-                walk(&m.vtype, x, f);
+                if m.fixed.is_none() {
+                    walk(&m.vtype, x, f);
+                }
             }
         }
         (Encoding::Array(e), Val::Arr(all, used)) => {

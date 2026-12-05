@@ -41,10 +41,10 @@ use tcsxtce_c::error as pk;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::CodecError;
 use tcsxtce_parse::dynxtce::{
-    from_le_bytes, AlarmLevel, Algorithm, Datum, Error as ReadError,
-    LookupError, Measured, Mission, Monitor, NodeId, OwnedDeframer,
-    Resolutions, RunError, Scratch, SetError, SlotId, Slots, SpaceSystemId,
-    Store, Type, ValueSpace, WideInt,
+    from_le_bytes, AlarmLevel, Algorithm, CopyFault, Datum, Error as ReadError,
+    LookupError, Measured, Mission, Monitor, NodeId, Options, OwnedDeframer,
+    Place, Resolutions, RunError, Scratch, SetError, Shown, SlotId, Slots,
+    Source, SpaceSystemId, Store, Type, ValueSpace, WideInt,
 };
 
 use crate::error::xtce_parse_error;
@@ -249,7 +249,7 @@ pub struct xtce_dyn_value_space {
 /// copy; `xtce_dyn_describe` gives its message.
 #[derive_ReprC]
 #[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct xtce_dyn_result {
     /// 0 (`XTCE_DYN_STATUS_OK`) for success, else a negative
     /// `XTCE_DYN_STATUS_` code: the kind of failure.
@@ -258,22 +258,62 @@ pub struct xtce_dyn_result {
     pub error: i32,
     /// For `XTCE_DYN_ERROR_PACKET` and `XTCE_DYN_ERROR_SET_ENCODE`, what
     /// the runtime found: an `XTCE_PK_` code, or `XTCE_DYN_PACKET_UNSET`;
-    /// 0 for the others.
+    /// for `XTCE_DYN_ERROR_COPIES`, an `XTCE_DYN_COPIES_` code; 0 for the
+    /// others.
     pub packet: i32,
     /// The number the error carries, 0 if it carries none: the bytes a
     /// value needs (`SET_SHORT`), the scalars a type has (`SET_COUNT`),
-    /// the document, from 0 (`READ`), whether the node was being packed
-    /// (`UNSUPPORTED`), or the place of a name in the codec's list
+    /// the document, from 0 (`READ`), the reason, as the mission numbers
+    /// names (`UNSUPPORTED`), the place of a name in the codec's list
     /// (`SET_KIND`, `NOT_FOUND`, `UNUSABLE`), which `xtce_dyn_describe`
-    /// names.
+    /// names, the other slot named, as its `xtce_dyn_slot`'s `index`
+    /// (`COPIES`), or the criterion, as the mission numbers names
+    /// (`REQUIRES`).
     pub n: usize,
     /// The number of the mission `at` is of, 0 for none.
     pub mission: u64,
     /// The field or container the error is about, as the mission numbers
-    /// them (`PACKET`), or the node, as its `xtce_dyn_node`'s `index`
-    /// (`UNSUPPORTED`); `SIZE_MAX` for none.
+    /// them (`PACKET`), the node, as its `xtce_dyn_node`'s `index`
+    /// (`UNSUPPORTED`; `SIZE_MAX` for a value of a type), or the slot, as
+    /// its `xtce_dyn_slot`'s `index`
+    /// (`COPIES`, `COMPUTED`, `REQUIRES`); `SIZE_MAX` for none.
     pub at: usize,
+    /// For `XTCE_DYN_ERROR_REQUIRES`, what the value is: an
+    /// `XTCE_DYN_GOT_` code; `XTCE_DYN_GOT_NONE` for the others.
+    pub got_kind: i32,
+    /// The value, for `XTCE_DYN_GOT_INT` and `XTCE_DYN_GOT_BOOL` (0 or
+    /// 1); 0 for the others.
+    pub got_i: i64,
+    /// The value, for `XTCE_DYN_GOT_FLOAT`; 0 for the others.
+    pub got_f: f64,
+    /// For `XTCE_DYN_ERROR_REQUIRES` about a value with no slot, `at`
+    /// being `SIZE_MAX`: the node, as its `xtce_dyn_node`'s `index`;
+    /// `SIZE_MAX` for the others.
+    pub node: usize,
+    /// For such a value, the number the codec gives the field holding
+    /// it; 0 for the others.
+    pub field: i64,
+    /// For such a value, the copy holding it, of a field holding the
+    /// copies of a repeated container; `SIZE_MAX` for the others.
+    pub copy: usize,
+    /// For such a value, its place among the scalars of the field, or of
+    /// the copy; 0 for the others.
+    pub member: usize,
 }
+
+/// The `got_kind` of a result that shows no value.
+pub const XTCE_DYN_GOT_NONE: i32 = 0;
+/// The `got_kind` of a result whose value is an integer or enumeration's,
+/// in `got_i`.
+pub const XTCE_DYN_GOT_INT: i32 = 1;
+/// The `got_kind` of a result whose value is a float's or time's, in
+/// `got_f`.
+pub const XTCE_DYN_GOT_FLOAT: i32 = 2;
+/// The `got_kind` of a result whose value is a boolean's, in `got_i`.
+pub const XTCE_DYN_GOT_BOOL: i32 = 3;
+/// The `got_kind` of a result whose value is a string or binary value,
+/// which `xtce_dyn_describe_in` reads from the store or scratch.
+pub const XTCE_DYN_GOT_TEXT: i32 = 4;
 
 /// A buffer a caller gives for text, and where the length the text needs
 /// goes: the text is written into `buf` as `snprintf` does, as much as
@@ -388,11 +428,51 @@ pub const XTCE_DYN_ERROR_SET_SHORT: i32 = 25;
 pub const XTCE_DYN_ERROR_SET_ENCODE: i32 = 26;
 /// A packet didn't decode or encode, for `packet`, at field `at`.
 pub const XTCE_DYN_ERROR_PACKET: i32 = 27;
-/// Node `at` uses what the codec doesn't run yet.
+/// Node `at` uses what the codec doesn't run yet, or a value would
+/// allocate in a mission read without dynamic allocations; `n` numbers the
+/// reason, which `xtce_dyn_describe` gives.
 pub const XTCE_DYN_ERROR_UNSUPPORTED: i32 = 28;
 /// A handle, scratch or store of another mission was given to packing or
 /// unpacking.
 pub const XTCE_DYN_ERROR_RUN_FOREIGN: i32 = 29;
+/// The copies or elements of an entry with slots of its own were set so
+/// that they can't be packed: `packet` is an `XTCE_DYN_COPIES_` code,
+/// `at` the slot it is about and `n` the other slot it names.
+pub const XTCE_DYN_ERROR_COPIES: i32 = 30;
+/// The program set a value the packet works out from another's size or
+/// count, slot `at`, to something else.
+pub const XTCE_DYN_ERROR_COMPUTED: i32 = 31;
+/// A value doesn't meet criterion `n` that its container requires: the
+/// value in slot `at`, or for one with no slot, `at` being `SIZE_MAX`,
+/// the one `node`, `field`, `copy` and `member` give; `got_kind` and
+/// `got_i` or `got_f` give its value.
+pub const XTCE_DYN_ERROR_REQUIRES: i32 = 32;
+/// A flag given to `xtce_dyn_mission_read_opts` isn't one it knows.
+pub const XTCE_DYN_ERROR_FLAGS: i32 = 33;
+
+/// A flag of `xtce_dyn_mission_read_opts`: values whose size has no
+/// largest value may allocate while the mission runs. Strings and binary
+/// values with no largest size of their own start empty and grow; a
+/// value of a type holding an array with no largest count may be decoded
+/// alone. Without it, nothing allocates once the mission is read.
+pub const XTCE_DYN_DYNAMIC_ALLOCATIONS: u32 = 1;
+
+/// The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
+/// set, but slot `n`, of an earlier copy with nothing set, isn't.
+pub const XTCE_DYN_COPIES_GAP: i32 = 1;
+/// The `packet` of XTCE_DYN_ERROR_COPIES: slot `at` has no value, but
+/// slot `n`, of the same copy, has one.
+pub const XTCE_DYN_COPIES_PARTIAL: i32 = 2;
+/// The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, a count or ending
+/// index, is set, but not to what the copies set from slot `n` on give.
+pub const XTCE_DYN_COPIES_COUNT: i32 = 3;
+
+/// The faults of XTCE_DYN_ERROR_COPIES, by their `packet` codes.
+const COPY_FAULTS: [(i32, CopyFault); 3] = [
+    (XTCE_DYN_COPIES_GAP, CopyFault::Gap),
+    (XTCE_DYN_COPIES_PARTIAL, CopyFault::Partial),
+    (XTCE_DYN_COPIES_COUNT, CopyFault::Count),
+];
 
 /// The `packet` of a field that has no value to pack: the store holds
 /// none, and it has no include condition.  The packet runtime's codes
@@ -400,7 +480,7 @@ pub const XTCE_DYN_ERROR_RUN_FOREIGN: i32 = 29;
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 17] = [
+const MESSAGES: [(i32, &str); 18] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -421,6 +501,7 @@ const MESSAGES: [(i32, &str); 17] = [
         XTCE_DYN_ERROR_CYCLE,
         "the documents define something in terms of itself",
     ),
+    (XTCE_DYN_ERROR_FLAGS, "a flag that isn't known"),
     (XTCE_DYN_ERROR_NO_ALGORITHM, "no such algorithm"),
     (
         XTCE_DYN_ERROR_STREAMS_ALIVE,
@@ -483,6 +564,13 @@ const OK: xtce_dyn_result = xtce_dyn_result {
     n: 0,
     mission: 0,
     at: usize::MAX,
+    got_kind: XTCE_DYN_GOT_NONE,
+    got_i: 0,
+    got_f: 0.0,
+    node: usize::MAX,
+    field: 0,
+    copy: usize::MAX,
+    member: 0,
 };
 
 /// Makes the result of a failure.
@@ -628,10 +716,9 @@ fn set_error_of(r: &xtce_dyn_result) -> Option<SetError> {
 ///
 /// # Arguments
 ///
-/// * `m`       - The mission.
-/// * `e`       - Why.
-/// * `node`    - The node packed or unpacked, if there is one.
-/// * `packing` - Whether it was being packed.
+/// * `m`    - The mission.
+/// * `e`    - Why.
+/// * `node` - The node packed or unpacked, if there is one.
 ///
 /// # Returns
 ///
@@ -640,7 +727,6 @@ fn run_error(
     m: &Mission,
     e: &RunError,
     node: Option<NodeId>,
-    packing: bool,
 ) -> xtce_dyn_result {
     match e {
         RunError::Packet(c) => xtce_dyn_result {
@@ -649,14 +735,71 @@ fn run_error(
             at: c.field as usize,
             ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_PACKET)
         },
-        RunError::Unsupported(_) => xtce_dyn_result {
-            n: usize::from(packing),
+        RunError::Unsupported(w) => xtce_dyn_result {
+            n: *w as usize,
             mission: number(m),
             at: node.map_or(usize::MAX, |n| Mission::node_raw(n).1),
             ..fail(XTCE_DYN_STATUS_UNSUPPORTED, XTCE_DYN_ERROR_UNSUPPORTED)
         },
         RunError::Foreign => {
             fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_RUN_FOREIGN)
+        }
+        RunError::Copies { fault, slot, other } => xtce_dyn_result {
+            packet: COPY_FAULTS
+                .iter()
+                .find(|(_, f)| f == fault)
+                .map_or(0, |(c, _)| *c),
+            n: Mission::slot_raw(*other).1,
+            mission: number(m),
+            at: Mission::slot_raw(*slot).1,
+            ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_COPIES)
+        },
+        RunError::Computed { slot } => xtce_dyn_result {
+            mission: number(m),
+            at: Mission::slot_raw(*slot).1,
+            ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_COMPUTED)
+        },
+        RunError::Requires {
+            place,
+            got,
+            criterion,
+        } => {
+            let (got_kind, got_i, got_f) = match *got {
+                Shown::Int(x) => match i64::try_from(x) {
+                    Ok(x) => (XTCE_DYN_GOT_INT, x, 0.0),
+                    Err(_) => (XTCE_DYN_GOT_NONE, 0, 0.0),
+                },
+                Shown::Float(x) => (XTCE_DYN_GOT_FLOAT, 0, x),
+                Shown::Bool(b) => (XTCE_DYN_GOT_BOOL, i64::from(b), 0.0),
+                Shown::Text => (XTCE_DYN_GOT_TEXT, 0, 0.0),
+                Shown::Absent => (XTCE_DYN_GOT_NONE, 0, 0.0),
+            };
+            let r = xtce_dyn_result {
+                n: *criterion as usize,
+                mission: number(m),
+                got_kind,
+                got_i,
+                got_f,
+                ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_REQUIRES)
+            };
+            match *place {
+                Place::Slot(slot) => xtce_dyn_result {
+                    at: Mission::slot_raw(slot).1,
+                    ..r
+                },
+                Place::Whole {
+                    node,
+                    field,
+                    copy,
+                    at,
+                } => xtce_dyn_result {
+                    node: Mission::node_raw(node).1,
+                    field,
+                    copy: copy.unwrap_or(usize::MAX),
+                    member: at,
+                    ..r
+                },
+            }
         }
     }
 }
@@ -731,9 +874,12 @@ fn explain(why: Option<&mut xtce_parse_error>, e: &dyn fmt::Display) {
 ///
 /// # Arguments
 ///
-/// * `r` - The result.
-/// * `m` - The mission that gave it, if known, to name its field or node.
-/// * `f` - Where the message goes.
+/// * `r`    - The result.
+/// * `m`    - The mission that gave it, if known, to name its field or
+///            node.
+/// * `from` - The store or scratch holding a string or binary value it
+///            is about, if known.
+/// * `f`    - Where the message goes.
 ///
 /// # Returns
 ///
@@ -745,6 +891,7 @@ fn explain(why: Option<&mut xtce_parse_error>, e: &dyn fmt::Display) {
 fn describe(
     r: &xtce_dyn_result,
     m: Option<&Mission>,
+    from: Option<Source<'_>>,
     f: &mut dyn fmt::Write,
 ) -> fmt::Result {
     let m = m.filter(|m| r.mission != 0 && number(m) == r.mission);
@@ -777,19 +924,89 @@ fn describe(
             }
         }
         XTCE_DYN_ERROR_UNSUPPORTED => {
-            // RunError's own words, without allocating for the reason,
-            // which the mission gives.
-            write!(f, "{}", RunError::Unsupported(String::new()))?;
-            let why = m.and_then(|m| {
-                let n = m.node_from_raw(r.mission, r.at)?;
-                m.why_unsupported(n, r.n != 0)
-            });
-            match why {
-                Some(w) => write!(f, "{w}"),
-                None => f.write_str("?"),
+            let w = RunError::Unsupported(u32::try_from(r.n).unwrap_or(0));
+            match m {
+                Some(m) => m.write_error(&w, f),
+                None => write!(f, "{w}"),
             }
         }
         XTCE_DYN_ERROR_RUN_FOREIGN => write!(f, "{}", RunError::Foreign),
+        XTCE_DYN_ERROR_COPIES => {
+            let fault = COPY_FAULTS.iter().find(|(c, _)| *c == r.packet);
+            let slots = m.and_then(|m| {
+                Some((
+                    m,
+                    m.slot_from_raw(r.mission, r.at)?,
+                    m.slot_from_raw(r.mission, r.n)?,
+                ))
+            });
+            match (fault, slots) {
+                (Some((_, fault)), Some((m, slot, other))) => {
+                    let e = RunError::Copies {
+                        fault: *fault,
+                        slot,
+                        other,
+                    };
+                    m.write_error(&e, f)
+                }
+                _ => write!(
+                    f,
+                    "the copies of an entry can't be packed as set (fault \
+                     {}, slots #{} and #{})",
+                    r.packet, r.at, r.n
+                ),
+            }
+        }
+        XTCE_DYN_ERROR_REQUIRES => {
+            let criterion = u32::try_from(r.n).unwrap_or(0);
+            let got = match r.got_kind {
+                XTCE_DYN_GOT_INT => Shown::Int(i128::from(r.got_i)),
+                XTCE_DYN_GOT_FLOAT => Shown::Float(r.got_f),
+                XTCE_DYN_GOT_BOOL => Shown::Bool(r.got_i != 0),
+                XTCE_DYN_GOT_TEXT => Shown::Text,
+                _ => Shown::Absent,
+            };
+            let place = m.and_then(|m| {
+                let place = match m.slot_from_raw(r.mission, r.at) {
+                    Some(slot) => Place::Slot(slot),
+                    None => Place::Whole {
+                        node: m.node_from_raw(r.mission, r.node)?,
+                        field: r.field,
+                        copy: (r.copy != usize::MAX).then_some(r.copy),
+                        at: r.member,
+                    },
+                };
+                Some((m, place))
+            });
+            match place {
+                Some((m, place)) => m.write_error_in(
+                    &RunError::Requires {
+                        place,
+                        got,
+                        criterion,
+                    },
+                    from,
+                    f,
+                ),
+                None => write!(
+                    f,
+                    "slot #{} doesn't meet criterion #{criterion}",
+                    r.at
+                ),
+            }
+        }
+        XTCE_DYN_ERROR_COMPUTED => {
+            match m.and_then(|m| Some((m, m.slot_from_raw(r.mission, r.at)?))) {
+                Some((m, slot)) => {
+                    m.write_error(&RunError::Computed { slot }, f)
+                }
+                None => write!(
+                    f,
+                    "slot #{} is set, but not to what the packet works out",
+                    r.at
+                ),
+            }
+        }
         e => match MESSAGES.iter().find(|(c, _)| *c == e) {
             Some((_, t)) => f.write_str(t),
             None => write!(f, "unknown error {e}"),
@@ -821,7 +1038,43 @@ pub fn xtce_dyn_describe(
 ) -> usize {
     let mut t = Text::new(buf.as_slice());
     // Writing to a Text can't fail.
-    let _ = describe(r, m.map(|m| &*m.m), &mut t);
+    let _ = describe(r, m.map(|m| &*m.m), None, &mut t);
+    t.len
+}
+
+/// Writes the message of a call's result into a buffer, as
+/// `xtce_dyn_describe` does, with a string or binary value it is about
+/// read from the store the packing read or the scratch the unpacking
+/// filled.  Naming a value with no slot allocates; nothing else does.
+///
+/// # Arguments
+///
+/// * `r`       - The result.
+/// * `m`       - The mission the call was given, or NULL.
+/// * `store`   - The store packing read, or NULL.
+/// * `scratch` - The scratch unpacking filled, or NULL; the store is
+///               used if both are given.
+/// * `buf`     - Where the message goes.
+///
+/// # Returns
+///
+/// The bytes the message takes, without its NUL.
+#[ffi_export]
+pub fn xtce_dyn_describe_in(
+    r: &xtce_dyn_result,
+    m: Option<&xtce_dyn_mission>,
+    store: Option<&xtce_dyn_store>,
+    scratch: Option<&xtce_dyn_scratch>,
+    buf: c_slice::Mut<'_, u8>,
+) -> usize {
+    let from = match (store, scratch) {
+        (Some(s), _) => Some(Source::Store(&s.s)),
+        (None, Some(s)) => Some(Source::Scratch(&s.s)),
+        (None, None) => None,
+    };
+    let mut t = Text::new(buf.as_slice());
+    // Writing to a Text can't fail.
+    let _ = describe(r, m.map(|m| &*m.m), from, &mut t);
     t.len
 }
 
@@ -859,22 +1112,22 @@ fn text(p: Option<char_p::Ref<'_>>) -> Option<&str> {
 ///
 /// # Arguments
 ///
-/// * `docs`    - The documents, in the order they build on one another.
-/// * `resolve` - How to resolve what XTCE leaves open.
-/// * `out`     - Where the mission goes; NULL on failure.
-/// * `why`     - Where the reader's message goes on failure, or `None`.
+/// * `docs` - The documents, in the order they build on one another.
+/// * `opts` - How to read it.
+/// * `out`  - Where the mission goes; NULL on failure.
+/// * `why`  - Where the reader's message goes on failure, or `None`.
 ///
 /// # Returns
 ///
 /// Success, or `XTCE_DYN_STATUS_READ`.
 fn read(
     docs: c_slice::Ref<'_, c_slice::Ref<'_, u8>>,
-    resolve: &Resolutions,
+    opts: &Options,
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
     why: Option<&mut xtce_parse_error>,
 ) -> xtce_dyn_result {
     let readers = docs.as_slice().iter().map(|d| d.as_slice());
-    match Mission::read_from_with(readers, resolve) {
+    match Mission::read_from_opts(readers, opts) {
         Ok(m) => {
             out.write(Some(
                 Box::new(xtce_dyn_mission { m: Arc::new(m) }).into(),
@@ -907,7 +1160,7 @@ pub fn xtce_dyn_mission_read(
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
     why: Option<&mut xtce_parse_error>,
 ) -> xtce_dyn_result {
-    guard(move || read(docs, &Resolutions::default(), out, why))
+    guard(move || read(docs, &Options::default(), out, why))
 }
 
 /// Reads and resolves a mission from documents in memory, resolving what
@@ -934,7 +1187,40 @@ pub fn xtce_dyn_mission_read_resolved(
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
     why: Option<&mut xtce_parse_error>,
 ) -> xtce_dyn_result {
+    xtce_dyn_mission_read_opts(docs, resolve, 0, out, why)
+}
+
+/// Reads and resolves a mission from documents in memory, with the
+/// designations its setup makes.
+///
+/// # Arguments
+///
+/// * `docs`    - The documents, in the order they build on one another.
+/// * `resolve` - A `--resolve-open` value: a comma-separated list of
+///               `issue:resolution`, or NULL for the defaults.
+/// * `flags`   - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
+/// * `out`     - Where the mission goes, to free with
+///               `xtce_dyn_mission_free`; NULL on failure.
+/// * `why`     - Where the reader's whole message goes on failure, which
+///               the result's codes can't hold, or NULL.
+///
+/// # Returns
+///
+/// Success, `XTCE_DYN_STATUS_ARGUMENT` for a resolution or flag that
+/// isn't known, or `XTCE_DYN_STATUS_READ`.
+#[ffi_export]
+pub fn xtce_dyn_mission_read_opts(
+    docs: c_slice::Ref<'_, c_slice::Ref<'_, u8>>,
+    resolve: Option<char_p::Ref<'_>>,
+    flags: u32,
+    out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
+    why: Option<&mut xtce_parse_error>,
+) -> xtce_dyn_result {
     guard(move || {
+        if flags & !XTCE_DYN_DYNAMIC_ALLOCATIONS != 0 {
+            out.write(None);
+            return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_FLAGS);
+        }
         let spec = match resolve {
             None => "",
             Some(r) => match std::str::from_utf8(r.to_bytes()) {
@@ -949,7 +1235,14 @@ pub fn xtce_dyn_mission_read_resolved(
             },
         };
         match Resolutions::parse([spec]) {
-            Ok(r) => read(docs, &r, out, why),
+            Ok(resolve) => {
+                let opts = Options {
+                    resolve,
+                    dynamic_allocations: flags & XTCE_DYN_DYNAMIC_ALLOCATIONS
+                        != 0,
+                };
+                read(docs, &opts, out, why)
+            }
             Err(e) => {
                 out.write(None);
                 explain(why, &e);
@@ -1188,7 +1481,7 @@ struct Said<'a> {
 
 impl fmt::Display for Said<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        describe(self.r, self.m, f)
+        describe(self.r, self.m, None, f)
     }
 }
 
@@ -2762,7 +3055,7 @@ pub fn xtce_dyn_unpack(
                 }
                 OK
             }
-            Err(e) => run_error(&m.m, &e, Some(n), false),
+            Err(e) => run_error(&m.m, &e, Some(n)),
         }
     })
 }
@@ -2807,7 +3100,7 @@ pub fn xtce_dyn_measure(
                 };
                 OK
             }
-            Err(e) => run_error(&m.m, &e, Some(n), false),
+            Err(e) => run_error(&m.m, &e, Some(n)),
         }
     })
 }
@@ -2876,7 +3169,7 @@ pub fn xtce_dyn_pack<'a>(
         }
         Err(e) => {
             out.write(c_slice::Ref::from(&[][..]));
-            run_error(&m.m, &e, Some(n), true)
+            run_error(&m.m, &e, Some(n))
         }
     }
 }
@@ -3061,6 +3354,66 @@ pub fn xtce_dyn_store_get_raw<'a>(
     has: Option<&mut bool>,
 ) -> xtce_dyn_result {
     get(m, s, h, true, out, has)
+}
+
+/// Gives the value a slot of a node must hold: the constant an argument
+/// assignment or an `==` restriction criterion gives it, whether packing
+/// writes that value or checks it.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `node` - The container or meta-command.
+/// * `h`    - The slot.
+/// * `out`  - Where the value goes; its bytes are the mission's, valid
+///            while it lives.
+/// * `has`  - Where whether something fixes the slot goes, or NULL.
+///
+/// # Returns
+///
+/// Success, or `XTCE_DYN_STATUS_ARGUMENT` for a handle that isn't the
+/// mission's.
+#[ffi_export]
+pub fn xtce_dyn_required<'a>(
+    m: &'a xtce_dyn_mission,
+    node: xtce_dyn_node,
+    h: xtce_dyn_slot,
+    out: Out<'a, xtce_dyn_datum<'a>>,
+    has: Option<&mut bool>,
+) -> xtce_dyn_result {
+    let mut found = false;
+    let r = match (self::node(&m.m, node), slot(&m.m, h)) {
+        (Some(n), Some(h)) => {
+            let wide = m.m.required_wide(n, h);
+            match (m.m.required(n, h), wide) {
+                (Some(_), Some(b)) => {
+                    out.write(xtce_dyn_datum {
+                        bytes: c_slice::Ref::from(b),
+                        ..datum(XTCE_DYN_KIND_BIG)
+                    });
+                    found = true;
+                }
+                (Some(d), None) => {
+                    // Not wide, so it needs no room of its own.
+                    let c = c_datum(d, &mut []).expect("a narrow value");
+                    out.write(c);
+                    found = true;
+                }
+                (None, _) => {
+                    out.write(datum(XTCE_DYN_KIND_INT));
+                }
+            }
+            OK
+        }
+        _ => {
+            out.write(datum(XTCE_DYN_KIND_INT));
+            FOREIGN
+        }
+    };
+    if let Some(has) = has {
+        *has = found;
+    }
+    r
 }
 
 /// Gives a C datum as a Rust value.
@@ -3408,7 +3761,7 @@ pub fn xtce_dyn_alarms(
         });
         match r {
             Ok(()) => OK,
-            Err(e) => run_error(&m.m, &e, None, false),
+            Err(e) => run_error(&m.m, &e, None),
         }
     })
 }
@@ -3440,7 +3793,7 @@ pub fn xtce_dyn_validity(
         });
         match r {
             Ok(()) => OK,
-            Err(e) => run_error(&m.m, &e, None, false),
+            Err(e) => run_error(&m.m, &e, None),
         }
     })
 }
@@ -3510,7 +3863,7 @@ pub fn xtce_dyn_monitor_alarms(
         });
         match r {
             Ok(()) => OK,
-            Err(e) => run_error(&m.m, &e, None, false),
+            Err(e) => run_error(&m.m, &e, None),
         }
     })
 }
@@ -3542,7 +3895,7 @@ pub fn xtce_dyn_derived(
         });
         match r {
             Ok(()) => OK,
-            Err(e) => run_error(&m.m, &e, None, false),
+            Err(e) => run_error(&m.m, &e, None),
         }
     })
 }
@@ -4055,7 +4408,7 @@ pub fn xtce_dyn_decode<'a>(
             Err(RunError::Foreign) => {
                 fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_OTHER_TYPE)
             }
-            Err(e) => run_error(&m.m, &e, None, false),
+            Err(e) => run_error(&m.m, &e, None),
         }
     })
 }

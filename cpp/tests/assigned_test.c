@@ -1,0 +1,133 @@
+/* Tests of the codecs generated from tests/mission/demo-assigned.xtce
+ * with --resolve-open included-assignment:fixed: every copy of an included
+ * container that an argument assignment fixes is written by the codec, and
+ * has no member.  The Makefile builds this file both as C and as C++.
+ */
+#include <stdio.h>
+#include <string.h>
+
+#define ASG_HOOKS /* this file defines the mission's hooks: it has none */
+#include "mission/demo_assigned.h"
+
+static int failures = 0;
+
+/** Records a check, printing it to standard error if it failed.
+ *
+ * @param ok    Whether the check passed.
+ * @param what  The checked expression's text.
+ * @param line  The line of this file the check is on. */
+static void check(bool ok, const char* what, int line) {
+        if (!ok) {
+                fprintf(stderr, "assigned_test.c:%d: check failed: %s\n",
+                        line, what);
+                ++failures;
+        }
+}
+#define CHECK(x) check((x), #x, __LINE__)
+
+/** Checks that decoding bytes fails, as each copy's LimitKind must be 7.
+ *
+ * @param r    What decoding returned.
+ * @param err  Why it failed.
+ * @param line The line of this file the check is on. */
+static void mismatch(int r, const xtce_pk_error* err, int line) {
+        check(r == XTCE_PK_MISMATCH && strcmp(err->field, "/Asg/Limits") == 0
+                      && strcmp(err->detail, "LimitKind = 7") == 0,
+              "a Mismatch for /Asg/Limits' LimitKind = 7", line);
+}
+
+/** Checks a conditional copy: written as it is fixed, and checked. */
+static void conditional_copy(void) {
+        static const uint8_t want[] = {1, 7, 0, 1, 0, 2, 7, 0, 3, 0, 4};
+        uint8_t buf[asg_SetLimits_MAX_BYTES];
+        size_t len = 0;
+        xtce_pk_error err;
+        asg_SetLimits p;
+        memset(&p, 0, sizeof p);
+        p.both = true;
+        p.lo = 1;
+        p.hi = 2;
+        p.has_lo2 = p.has_hi2 = true;
+        p.lo2 = 3;
+        p.hi2 = 4;
+        CHECK(asg_SetLimits_encode(&p, buf, sizeof buf, &len, &err)
+              == XTCE_PK_OK);
+        CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+        asg_SetLimits back;
+        CHECK(asg_SetLimits_decode(&back, buf, len, &err) == XTCE_PK_OK);
+        CHECK(back.lo2 == 3 && back.hi2 == 4);
+        buf[6] = 8;
+        mismatch(asg_SetLimits_decode(&back, buf, len, &err), &err,
+                 __LINE__);
+}
+
+/** Checks a repeated copy: written as it is fixed, and checked. */
+static void repeated_copy(void) {
+        static const uint8_t want[] = {2, 7, 0, 1, 0, 2, 7, 0, 3, 0, 4};
+        uint8_t buf[asg_SetMany_MAX_BYTES];
+        size_t len = 0;
+        xtce_pk_error err;
+        asg_SetMany p;
+        memset(&p, 0, sizeof p);
+        p.limits_container.len = 2;
+        p.limits_container.data[0].lo = 1;
+        p.limits_container.data[0].hi = 2;
+        p.limits_container.data[1].lo = 3;
+        p.limits_container.data[1].hi = 4;
+        CHECK(asg_SetMany_encode(&p, buf, sizeof buf, &len, &err)
+              == XTCE_PK_OK);
+        CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+        asg_SetMany back;
+        CHECK(asg_SetMany_decode(&back, buf, len, &err) == XTCE_PK_OK);
+        CHECK(back.limits_container.len == 2
+              && back.limits_container.data[1].hi == 4);
+        buf[6] = 8;
+        mismatch(asg_SetMany_decode(&back, buf, len, &err), &err, __LINE__);
+}
+
+/** Checks a copy whose fixed Len gives its Values count and Blob bytes:
+ * each has a fixed size, and Len is written and checked. */
+static void fixed_size(void) {
+        static const uint8_t want[] = {1, 3, 1, 2, 3, 'a', 'b', 'c'};
+        uint8_t buf[asg_SetSamples_MAX_BYTES];
+        size_t len = 0;
+        xtce_pk_error err;
+        asg_SetSamples p;
+        memset(&p, 0, sizeof p);
+        p.samples_container.len = 1;
+        asg_SamplesContainer* c = &p.samples_container.data[0];
+        c->values.len = 3;
+        c->values.data[0] = 1;
+        c->values.data[1] = 2;
+        c->values.data[2] = 3;
+        memcpy(c->blob.data, "abc", 3);
+        CHECK(asg_SetSamples_encode(&p, buf, sizeof buf, &len, &err)
+              == XTCE_PK_OK);
+        CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+        asg_SetSamples back;
+        CHECK(asg_SetSamples_decode(&back, buf, len, &err) == XTCE_PK_OK);
+        CHECK(back.samples_container.len == 1
+              && back.samples_container.data[0].values.data[2] == 3
+              && memcmp(back.samples_container.data[0].blob.data, "abc", 3)
+                         == 0);
+        buf[1] = 2;
+        int r = asg_SetSamples_decode(&back, buf, len, &err);
+        CHECK(r == XTCE_PK_MISMATCH && strcmp(err.field, "/Asg/Samples") == 0
+              && strcmp(err.detail, "Len = 3") == 0);
+        c->values.len = 2;
+        CHECK(asg_SetSamples_encode(&p, buf, sizeof buf, &len, &err)
+              != XTCE_PK_OK);
+}
+
+/** Runs the tests.
+ *
+ * @return  0 if every check held, else 1. */
+int main(void) {
+        conditional_copy();
+        repeated_copy();
+        fixed_size();
+        if (failures != 0)
+                return 1;
+        printf("assigned_test: all checks hold\n");
+        return 0;
+}

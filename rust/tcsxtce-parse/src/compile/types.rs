@@ -1411,6 +1411,8 @@ impl Compiler<'_> {
                 vtype: mt,
                 skip: 0,
                 initial,
+                copy: Vec::new(),
+                fixed: None,
                 key: String::new(),
             });
         }

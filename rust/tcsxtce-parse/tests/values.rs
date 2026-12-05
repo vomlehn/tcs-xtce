@@ -186,3 +186,36 @@ fn storage_belongs_to_its_type_and_mission() {
         Err(SetError::Foreign)
     );
 }
+
+#[test]
+fn a_value_sized_by_another_is_refused_alone() {
+    // BatchValuesType's count is the Size parameter's, which a value
+    // decoded or encoded alone doesn't have.
+    let m = demo();
+    let values = m.parameter_type(m.top(), "/Demo/BatchValuesType").unwrap();
+    let mut space = m.value_space(&values);
+    let e = m
+        .decode_each(&values, &[1, 2], &mut space, &mut |_, _, _| {})
+        .unwrap_err();
+    let RunError::Unsupported(w) = e else {
+        panic!("{e:?}")
+    };
+    assert_eq!(
+        m.describe(&e),
+        "not supported yet: /Demo/BatchValuesType: a size or count of it \
+         is another value's, which a value decoded or encoded alone \
+         doesn't have"
+    );
+    assert!(m.reason(w).starts_with("/Demo/BatchValuesType: "));
+    // Within an aggregate that holds its size, it is decoded alone.
+    let batch = m.parameter_type(m.top(), "/Demo/BatchType").unwrap();
+    let mut space = m.value_space(&batch);
+    let mut got = Vec::new();
+    m.decode_each(&batch, &[0x20, 0x10, 0x20], &mut space, &mut |_, d, _| {
+        if let Datum::Int(i) = d {
+            got.push(i)
+        }
+    })
+    .unwrap();
+    assert_eq!(got, [2, 1, 2]);
+}

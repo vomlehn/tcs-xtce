@@ -8,7 +8,8 @@ import threading
 import unittest
 from pathlib import Path
 
-from tcsxtce_parse.dynxtce import (Mission, PacketError, SetError, ValueSpace)
+from tcsxtce_parse.dynxtce import (Mission, PacketError, SetError,
+                                   UnsupportedError, ValueSpace)
 
 MISSION = Path(__file__).resolve().parents[2] / "tests" / "mission"
 
@@ -140,6 +141,19 @@ def number(text: str) -> float:
 class DynamicTest(unittest.TestCase):
     """The run-time codec, through Python."""
 
+    def test_dynamic_allocations_is_keyword_only(self):
+        doc = (MISSION / "demo.xtce").read_bytes()
+        m = Mission([doc], dynamic_allocations=True)
+        self.assertIsNotNone(m.top)
+        with self.assertRaises(TypeError):
+            Mission([doc], None, True)
+
+    def test_a_type_sized_by_another_is_refused_alone(self):
+        m = Mission([(MISSION / "demo.xtce").read_bytes()])
+        t = m.parameter_type(m.top, "/Demo/BatchValuesType")
+        with self.assertRaisesRegex(UnsupportedError, "another value's"):
+            m.decode(t, bytes([1, 2]))
+
     def setUp(self):
         self.m = Mission([(MISSION / "demo.xtce").read_bytes()])
         self.calls = []
@@ -253,6 +267,66 @@ class DynamicTest(unittest.TestCase):
             m.set_algorithm("Invert", lambda bit: bit)
         del dl
         m.set_algorithm("Invert", lambda bit: bit ^ 1)
+
+    def test_the_copies_of_a_repeated_container(self):
+        m = self.m
+        root = m.meta_command(m.top, "/Demo/CCSDSCommand")
+        pairs = bytes.fromhex("112ec00500071002010203040506")
+        scratch, store = m.scratch(), m.store()
+        node = m.unpack(root, pairs, scratch)
+        store.commit(scratch)
+        copies = m.entry_slots(node, "Pair")
+        self.assertEqual(len(copies), 8)
+        self.assertEqual(m.path_of(copies[3]), "/Demo/Pairs#Pair[1].PairB")
+        self.assertEqual([store.get(s) for s in copies[:4]],
+                         [1, 0x0203, 4, 0x0506])
+        store.set(m.entry(node, "Pair[2].PairA"), 9)
+        with self.assertRaisesRegex(
+                PacketError, "^/Demo/Pairs#Pair\\[2\\].PairB has no value"):
+            m.pack(node, store)
+
+    def test_a_copy_that_breaks_its_criteria_is_named(self):
+        m = self.m
+        root = m.meta_command(m.top, "/Demo/CCSDSCommand")
+        bad = bytes.fromhex("112ec003000b130207ffff000108006400c8")
+        with self.assertRaisesRegex(
+                PacketError,
+                "^/Demo/SetManyLimits#LimitsContainer\\[1\\].LimitKind is 8, "
+                "but /Demo/Limits requires LimitKind = 7$"):
+            m.unpack(root, bad, m.scratch())
+
+    def test_slots_give_the_values_their_nodes_require(self):
+        m = self.m
+
+        def required(cmd, slot):
+            node = m.meta_command(m.top, cmd)
+            return m.required(node, m.entry(node, slot))
+
+        for i in range(2):
+            self.assertEqual(required("/Demo/SetManyLimits",
+                                      f"LimitsContainer[{i}].LimitKind"), 7)
+        self.assertIsNone(required("/Demo/SetManyLimits",
+                                   "LimitsContainer[0].Lo"))
+        self.assertEqual(required("/Demo/SetLimits", "LimitKind"), 7)
+        self.assertIsNone(required("/Demo/SetLimits", "Lo"))
+        self.assertEqual(required("/Demo/SetMode", "APID"), 0x12c)
+        self.assertIsNone(required("/Demo/SetMode", "Mode"))
+
+    def test_a_size_set_must_agree_with_the_packet(self):
+        m = self.m
+        root = m.container(m.top, "/Demo/CCSDSPacket")
+        samples = bytes.fromhex(
+            "08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a")
+        scratch, store = m.scratch(), m.store()
+        node = m.unpack(root, samples, scratch)
+        store.commit(scratch)
+        size = m.entry(node, "PayloadSize")
+        store.set(size, store.get(size) + 1)
+        with self.assertRaisesRegex(PacketError,
+                                    "^/Demo/PayloadSize is set, but not"):
+            m.pack(node, store)
+        store.clear(size)
+        self.assertEqual(m.pack(node, store), samples)
 
     def test_lone_values_encode_and_decode(self):
         m = self.m

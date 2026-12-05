@@ -825,15 +825,23 @@ impl<'a> Compiler<'a> {
             }
         }
         // An included meta-command's argument assignments, unless inside a
-        // Cond (which walk would splice in).
-        for it in n.all_items(&self.recs) {
+        // Cond (which walk would splice in), as included-assignment:checked
+        // has it; with included-assignment:fixed, those inside one too,
+        // which encoding writes only when its condition holds.
+        let conds = self.resolve.get("included-assignment") == "fixed";
+        let items = if conds {
+            walk(&n.all_items(&self.recs), false, &self.recs)
+        } else {
+            n.all_items(&self.recs)
+        };
+        for it in items {
             if let Item::Require(r) = it {
                 if r.fixes {
                     for c in &r.criteria {
                         if let Term::Criterion(c) = c {
                             let c = c.get(&self.recs);
                             if !has(&fixed, &c.local)
-                                && !c.local.get(&self.recs).optional
+                                && (conds || !c.local.get(&self.recs).optional)
                             {
                                 fixed.0.push((
                                     c.local.clone(),

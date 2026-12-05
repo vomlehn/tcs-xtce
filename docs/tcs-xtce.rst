@@ -171,8 +171,8 @@ Limitations
 ===========
 
 These are the limits on sizes and numbers. The parts of XTCE that
-tcs-xtce doesn't support are listed at the end of `Supported XTCE`_,
-and other behaviour to know about under `Known limitations`_.
+tcs-xtce doesn't implement are listed under `Not implemented`_, and
+other behaviour to know about under `Known limitations`_.
 
 Message size
    tcs-xtce sets no limit of its own on a packet's size. Each generated
@@ -1010,6 +1010,8 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
 
 By default the parser stops if any container or meta-command uses an
 unsupported construct, and lists every such construct with its cause.
+`Not implemented`_ lists the constructs, and what
+``--skip-unsupported`` does with each.
 
 It warns, on standard error, and writes the code all the same, where a
 document leaves the generated code to guess:
@@ -1106,6 +1108,26 @@ Python
 ways and checks that they give identical results. The check fails if the
 code generated with ``false`` allocates while decoding, encoding or
 describing a packet.
+
+The run-time codec
+   Allocates nothing once its stores, scratches, monitors, streams and
+   value spaces are made, failures and their messages included, unless
+   the mission is read with dynamic allocations, a designation made at
+   setup and off by default: ``Options::dynamic_allocations`` with
+   ``Mission::read_from_opts`` in Rust, the
+   ``XTCE_DYN_DYNAMIC_ALLOCATIONS`` flag of
+   ``xtce_dyn_mission_read_opts`` in C,
+   ``tcsxtce::DynamicAllocations::On`` in C++'s ``Mission::make``, and
+   ``Mission(docs, dynamic_allocations=True)`` in Python. It governs
+   string and binary values with no largest size of their own: with it
+   they start empty and grow, and without it they have room for the
+   maximum field size from the start. No array allocates, as every array
+   in a packet has a largest count. Lookups are made while setting up,
+   and may allocate; a program keeps the handles they give.
+   ``Mission::describe_into`` writes an error's message into a buffer
+   without allocating. The Python bridge makes Python objects on every
+   call, so the option governs only the core codec beneath it. See
+   `Run-time Codec Design <runtime-codec-design.html>`__.
 
 Size report
 -----------
@@ -1799,7 +1821,7 @@ formats the message.
      - A restriction criterion or argument assignment doesn't hold
    * - ``OutOfRange``
      - A value doesn't fit its encoding or is outside its type's
-       ``ValidRange`` (or an argument's ``ValidRangeSet``; undefined 33),
+       ``ValidRange`` (or an argument's ``ValidRangeSet``; contradictory 33),
        or a binary value is too short
    * - ``InvalidString``
      - A string isn't valid in its character set, or contains its
@@ -2008,7 +2030,8 @@ Supported XTCE
 --------------
 
 The parser supports the subset below. Anything else is reported as
-unsupported, naming the construct and its location.
+unsupported, naming the construct and its location; `Not implemented`_
+lists it all.
 
 Parameter and argument types
    Integer, Float, Enumerated, Boolean, String, Binary, AbsoluteTime,
@@ -2340,7 +2363,7 @@ Rounding to an integer
    value outside its range with ``OutOfRange`` too, a size or count among
    them; with ``--resolve-open valid-range:accept`` it takes any value the
    encoding holds, but a size or count above its range still fails, with
-   ``BadSize`` (undefined 33).
+   ``BadSize`` (contradictory 33).
    Comparisons with ``useCalibratedValue="false"`` are not supported on
    it, as the generated code keeps only the calibrated value.
 
@@ -3382,26 +3405,202 @@ Name references
    name.
 
 Not supported
-   Instances of values in other packets, an entry located from an end
-   whose size only decoding it tells (a terminated string, say), a check
-   from outside a transformed container whose field is inside it and
-   which covers the container's bytes, or bytes after a container of a
-   size that varies, ``ErrorDetectCorrect`` in a data encoding (which
-   XTCE deprecates), a location from the end of an included
-   container without a ``SizeInBits`` whose entries' sizes vary, and a
-   string type's ``restrictionPattern`` or ``SizeRangeInCharacters``,
-   which would make other strings invalid: the type is unsupported, so
-   ``--skip-unsupported`` leaves out the packets that use it.
+   See `Not implemented`_, which lists every construct the parser
+   refuses as unsupported and every one it ignores.
 
-Ignored, with a warning
-   What changes none of a command's bits: a ``MetaCommand``'s
-   ``TransmissionConstraintList``, ``DefaultSignificance``,
-   ``ContextSignificanceList``, ``Interlock``, ``VerifierSet``,
-   ``ParameterToSetList`` and ``ParametersToSuspendAlarmsOnSet``, which
-   are a commanding system's work, and a ``MetaCommandSet``'s
-   ``BlockMetaCommand`` and ``MetaCommandRef``. The parser warns of
-   each, naming it and where it is, and compiles the rest. A reference
-   that would resolve only through a ``MetaCommandRef`` is unresolved.
+Not implemented
+---------------
+
+This is every part of XTCE that tcs-xtce doesn't implement. What XTCE
+itself leaves undefined, ambiguous or contradictory isn't here: those
+points have a default reading and, for some, others to choose from (see
+`Where XTCE is undefined, ambiguous or contradictory`_ and `Resolving
+open issues: --resolve-open`_). Nor are documents that break XTCE's
+rules, such as a duplicated enumeration value or a dangling reference,
+which are refused as wrong rather than as unsupported.
+
+Unless an item says otherwise, the parser refuses a document that uses
+one: it reports it as unsupported, naming the construct and where it is,
+and writes nothing. With ``--skip-unsupported`` it leaves out the
+containers and meta-commands that use it, with a warning, and writes the
+rest. The run-time codec (``tcsxtce-parse``, and its C and Python
+bridges) reads a mission the same way. Generated Rust, C and Python are
+made from one model, so each implements the same parts; the bridges add
+no limits of their own.
+
+Types and encodings
+   * A string type's ``restrictionPattern`` or ``SizeRangeInCharacters``.
+   * ``ErrorDetectCorrect`` in a data encoding, which XTCE deprecates;
+     give it in the container's ``BinaryEncoding``.
+   * An ``IntegerDataEncoding`` of a 1-bit signed integer; BCD that
+     isn't whole bytes; packed BCD that isn't whole digits; and a
+     calibrated integer type wider than 64 bits.
+   * A ``FloatDataEncoding`` of a size its format doesn't have.
+   * A data encoding the type's kind can't take (a float as a string,
+     say), and a calibrator on a type that isn't numeric.
+   * A value of more than a byte that isn't whole bytes, under a
+     ``byteOrder`` or a ``bitOrder`` of ``leastSignificantBitFirst``; a
+     string size tag of that kind; and a little-endian value of more
+     than 64 bits under ``--resolve-open little-endian:yamcs`` or
+     ``spp``.
+   * A string size tag of more than 32 bits; a string or binary
+     ``SizeInBits`` of ``-1`` outside the ``yamcs`` dialect (see
+     Dialects).
+   * Transformed binary data whose size another value gives, or whose
+     ``bitOrder`` is ``leastSignificantBitFirst``.
+   * A time type without an ``Encoding``; a time held as text or bytes
+     with units, a scale or an offset; an ``Epoch`` other than a date, a
+     date and time, ``TAI``, ``J2000``, ``UNIX`` or ``GPS``; and an
+     ``xs:dateTime`` value for a time counted from ``TAI``, ``J2000`` or
+     ``GPS``, or from an ``OffsetFrom``, as tcs-xtce applies no leap
+     seconds.
+   * Enumeration labels whose ``value`` to ``maxValue`` ranges overlap.
+   * An array's ``StartingIndex`` from a ``DynamicValue``, more than one
+     dimension from one, and elements that take the rest of the packet.
+   * An aggregate member whose size comes from a
+     ``DiscreteLookupList``, or from a value other than an earlier
+     member, or that takes the rest of the packet; and a reference from
+     inside an aggregate to anything else (see Aggregates).
+   * A size, count or calibrator from a ``ParameterInstanceRef`` to a
+     value yet to come (a positive ``instance``), or to an instance the
+     packet doesn't hold before it; a ``LinearAdjustment`` that isn't
+     finite.
+   * An ``initialValue`` of an array or an aggregate, which XTCE gives
+     in JSON; one of binary data whose size varies; and escapes in a
+     string value other than ``\0``.
+
+Containers
+   * Dynamic container matching: a ``ContainerRefEntry`` to an abstract
+     container that others derive from, which the Element Description
+     (4.3.4.8.5.2) says includes whichever derived container matches.
+     Yamcs does it, starting from the root of the included container's
+     tree; matching as Yamcs does may be added later, as a
+     ``--resolve-open`` issue ``dynamic-match`` (see contradictory 21).
+   * Instances of values in other packets.
+   * A ``SizeInBits`` on a concrete container that others derive from,
+     which would size their packets too; a container ``SizeInBits``
+     with entries whose size or position varies.
+   * Bytes after a container whose size varies.
+   * Locations (``LocationInContainerInBits``): from the container's
+     end or the next entry, where other values give the distance; from
+     the next entry, for an entry whose size varies, or that is located
+     from another, or with no entry after it; from the end, for an
+     included container, for an entry whose size varies or only decoding
+     it tells (a terminated string, say), for an entry with an
+     ``IncludeCondition``, or for one that isn't the last; and from the
+     end of an included container without a ``SizeInBits`` whose
+     entries' sizes vary.
+   * A value that takes the rest of the packet but isn't last, or that
+     other packets follow with entries of a different size.
+   * ``RepeatEntry`` on a packet length or checksum field, or on a value
+     that takes the rest of the packet; a ``Count`` from a
+     ``DiscreteLookupList`` under ``--resolve-open
+     repeat-count:green-book``; a repeated ``FixedValueEntry`` or
+     ``IndirectParameterRefEntry``; and a repeated container that has a
+     ``BaseContainer``, or whose size another value gives.
+   * In a repeated container, which is decoded as an aggregate of its
+     entries: an ``IncludeCondition``, criteria on values outside it, an
+     included container whose size varies, a checksum, transformed data
+     whose size varies, a location that other values give or that is
+     relative to another container's start or after a value whose size
+     varies, entries that overlap, a value in segments, and a packet
+     length or checksum field.
+   * Transform algorithms: in a container that also has
+     ``ErrorDetectCorrect``; in one whose ``SizeInBits`` isn't whole
+     bytes, or, when included, isn't fixed; on data that may not start
+     on a byte boundary; with more than one packet length field; and a
+     check from outside a transformed container on a field inside it
+     that covers the container's bytes.
+   * A packet length field that isn't an uncalibrated unsigned binary
+     integer in whole bytes, most significant bit first; more than one;
+     one with an ``IncludeCondition``; and criteria or assignments on
+     one.
+   * A checksum field of the same kinds, or with an
+     ``IncludeCondition``; a CRC wider than 64 bits; and criteria or
+     assignments on a checksum field.
+   * An ``IndirectParameterRefEntry`` chosen by a value that isn't an
+     integer or a string, or that selects a packet length field.
+
+Criteria and comparisons
+   * A criterion on a value decoded after it, on a packet length or
+     checksum field, or on a value the packet computes.
+   * ``useCalibratedValue="false"`` on a comparison of a calibrated
+     value, as the generated code keeps only the calibrated one, or of a
+     boolean held as text; a raw comparison of two values; and a
+     comparison with a label that stands for more than one raw value.
+   * A comparison of a value that may be absent with another value.
+
+Commands
+   * A ``CommandContainer`` that extends a container other than its
+     ``BaseMetaCommand``'s, and ``NextContainer`` on one.
+   * Transform algorithms in a base container of a command, and
+     ``ErrorDetectCorrect`` in a container a command includes.
+   * A size or comparison from an argument outside a command.
+   * Ignored, with a warning that names each and where it is, as they
+     change none of a command's bits and are a commanding system's
+     work: a ``MetaCommand``'s ``TransmissionConstraintList``,
+     ``DefaultSignificance``, ``ContextSignificanceList``,
+     ``Interlock``, ``VerifierSet``, ``ParameterToSetList`` and
+     ``ParametersToSuspendAlarmsOnSet``, and a ``MetaCommandSet``'s
+     ``BlockMetaCommand`` and ``MetaCommandRef``. A reference that would
+     resolve only through a ``MetaCommandRef`` is unresolved.
+
+Alarms
+   * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``, or on a
+     value that isn't an integer or a float; alarm ranges on such a
+     value; and ``ChangePerSecondAlarmRanges`` on a time held as text or
+     bytes.
+
+Algorithms
+   * Algorithms are evaluated within one packet, when it triggers them.
+     Evaluating them across packets, on an ``OnPeriodicRateTrigger``,
+     or at a ``triggerRate``, is a processor's work, and isn't done.
+   * A packet leaves out, without refusing the document, an algorithm
+     whose inputs it doesn't hold or computes itself, or that uses
+     ``ThisParameterOperand``, the output's own earlier value; its
+     generated documentation says why.
+   * A ``CustomAlgorithm`` with more inputs than its hook takes, an
+     input with an ``IncludeCondition`` or that is a string, binary
+     data, a time, an array or an aggregate, and an input that is the
+     raw value of a calibrated one; the same for a
+     ``MathOperationCalibrator``'s operands. An algorithm's
+     ``AlgorithmText`` is never run: the application supplies the
+     function (see Custom algorithms).
+
+Streams
+   * An ``InvertAlgorithm`` on a ``VariableFrameStream``; a flag of
+     fewer than 2 bits; a sync pattern that is empty or lies outside the
+     frame; and a stream that decodes into one that feeds it.
+   * A ``CustomStream``'s ``EncodingAlgorithm`` is not used: streams
+     only find frames.
+
+String alarm patterns
+   * In a ``StringAlarmList``'s ``matchPattern``: backreferences,
+     lookarounds and other assertions, POSIX and Unicode classes, a
+     class inside a class, class operations, and flags other than
+     ``(?i)`` at the start; and a pattern too large to compile.
+
+Ignored, without a warning
+   What describes data rather than lays it out, which a codec has no
+   use for: ``ParameterProperties`` (``dataSource``, ``readOnly``,
+   ``persistence``, ``SystemName``, ``PhysicalAddressSet``,
+   ``TimeAssociation``; its ``ValidityCondition`` is supported, see
+   Validity conditions),
+   ``DefaultRateInStream``, ``NumberFormat`` and ``ToString``,
+   ``LongDescription`` and ``shortDescription``, a ``Header``, and
+   ``AncillaryData`` other than tcs-xtce's own (see Ancillary data). A
+   container's ``idlePattern`` is ignored too, as unallocated bits are
+   zero (see contradictory 20).
+
+The run-time codec
+   It reads every mission the parser does, but doesn't yet run a packet
+   that uses a context calibrator not bound to the packet, a calibrated
+   integer of more than 64 bits, an integer of more than 8192 bits, or
+   an entry located from another entry (from the container's end or
+   the next entry); decoding or encoding one fails with ``Unsupported``,
+   and the mission's ``unsupported()`` lists each such packet in
+   advance. It packs no
+   abstract container, as no packet is one.
 
 Known limitations
 -----------------
@@ -3416,12 +3615,6 @@ Known limitations
 * A field that gives a size or count is computed when encoding only in
   the cases described under `Generated packet types`_; otherwise set the
   field and the data to agree.
-* Dynamic container matching, the Element Description's inclusion of a
-  derived container in place of an abstract one (4.3.4.8.5.2), is not
-  supported: a container that includes such an abstract container is
-  refused (see `Supported XTCE`_). Yamcs does it, starting from the root
-  of the included container's tree; matching as Yamcs does may be added
-  later, as a ``--resolve-open`` issue ``dynamic-match``.
 
 
 Where XTCE is undefined, ambiguous or contradictory
@@ -3662,58 +3855,94 @@ Commands
     base meta-command's container or a ``CommandContainerSet`` or
     telemetry container that a command extends or includes; other
     criteria leave the value a field, which decoding and encoding check.
+27. **Assignments in an included container.** A meta-command may
+    include, with a ``ContainerRefEntry``, the ``CommandContainer`` of
+    another whose ``BaseMetaCommand`` assigns some of its arguments, or
+    whose container's restriction criteria compare one ``==`` with a
+    constant; the Element Description (4.4.5.2.4.8) calls such criteria
+    "assertions", whose values the system works out. XTCE doesn't say
+    whether the including command's packet is built with those values,
+    as its own assignments are, or only checked for them; nor, when the
+    container is included more than once, which copies they apply to.
+    tcs-xtce reads what XTCE leaves unstated so:
+
+    * a copy is plain only when no ``IncludeCondition`` or
+      ``RepeatEntry`` encloses it, at any depth of inclusion;
+    * otherwise the innermost enclosing kind decides whether it is
+      conditional or repeated;
+    * the whole ``BaseMetaCommand`` chain of the included meta-command
+      supplies the assignments, the most derived winning;
+    * a meta-command that includes another's container can't assign the
+      included container's arguments.
+
+    Then, by default (``--resolve-open included-assignment:checked``),
+    a plain copy's assigned values are written by the codec, as the
+    command's own are; a conditional or repeated copy's are values the
+    application sets, which decoding and encoding check, and which the
+    run-time codec gives slots of their own, named through the includes
+    as docs/runtime-codec-design.rst describes. With
+    ``--resolve-open included-assignment:fixed``, every copy's are
+    written by the codec and checked when decoding, and are no fields:
+    a conditional copy's when its condition holds, each repeated copy's
+    in every copy. Both cover argument assignments and ``==`` restriction
+    criteria with a constant alike. Under ``fixed``, a value whose size
+    or count a fixed value gives has the size that value gives, the same
+    in every copy: an array a fixed count, a string or binary value a
+    fixed size. A fixed value that gives no size the value allows -- not
+    a whole, non-negative number of its units, or more than its largest
+    -- is refused, naming both values.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-27. **The regular expressions of string alarms.** "The specific
+28. **The regular expressions of string alarms.** "The specific
     implementation of the regular expression syntax is not specified in
     the schema at this time" (``StringAlarmType``), nor whether a pattern
     must match the whole string or a part of it. tcs-xtce: Python's
     syntax, without backreferences or lookarounds, matching the whole
     string.
-28. **How kinds of alarm combine.** An alarm may have ranges, labels or
+29. **How kinds of alarm combine.** An alarm may have ranges, labels or
     patterns and ``AlarmConditions``, but nothing says how they combine.
     tcs-xtce takes the most severe level any of them gives.
-29. **Which level a** ``CustomAlarm`` **raises.** "The algorithm is assumed
+30. **Which level a** ``CustomAlarm`` **raises.** "The algorithm is assumed
     to return a boolean value: true or false" (``CustomAlarmType``), which
     has no level attribute, so the level ``true`` raises is unstated.
     tcs-xtce's hook returns a level, 0 (normal) to 5 (severe).
-30. **The level of a value outside every range of**
+31. **The level of a value outside every range of**
     ``AlarmMultiRanges``. "Ranges within the value spectrum non-specified
     are non-normal" (``AlarmMultiRangesType``), but not which level they
     are; and a ``Range``'s ``level`` has no default and isn't required.
     tcs-xtce: such a value, and a range without a level, are normal.
-31. ``minViolations`` **and** ``minConformance`` **with several levels.**
+32. ``minViolations`` **and** ``minConformance`` **with several levels.**
     The Element Description (4.3.2.3.3.1 and 4.3.2.3.3.2) defines them
     for "the alarm state", not for a change from one alarm level to
     another, nor for contexts. tcs-xtce: once an alarm is raised, every sample in alarm
     sets its level at once, higher or lower; each parameter has one
     state, which all its contexts share, each with its own counts.
-32. **Static alarm ranges that don't nest.** Less severe ranges "are a
+33. **Static alarm ranges that don't nest.** Less severe ranges "are a
     subset of more severe ranges" (``AlarmRangesType``), but nothing says
     what ranges that aren't mean. tcs-xtce doesn't check, and takes the
     most severe range the value violates.
-33. **Raw values no label lists, in an alarm.** "Implementations should
+34. **Raw values no label lists, in an alarm.** "Implementations should
     implicitly define this as an alarm case, of which the manifestation
     of that is program/implementation specific" (``EnumerationAlarmType``).
     tcs-xtce gives them the ``defaultAlarmLevel``, normal unless the
     document says otherwise.
-34. **Undefined operations.** The math operators' annotations say, for
+35. **Undefined operations.** The math operators' annotations say, for
     instance, "An undefined condition exists if x2 is 0", and "Use
     bitwise operators only on unsigned operands", without saying what
     follows when that happens. tcs-xtce gives IEEE 754's results (an
     infinity for ``/`` by 0, NaN for the rest) rather than failing, and
     takes bitwise operands as 64-bit two's complement integers.
-35. **A computed value for an integer or enumeration.** The example
+36. **A computed value for an integer or enumeration.** The example
     "4 8 /, would result as 0.5" (``MathOperationType``) makes the
     arithmetic floating point, but nothing says how a result reaches an
     output parameter of an integer or enumerated type. tcs-xtce gives
     every algorithm's output as a double.
-36. **Comparing floats.** Nothing says at what precision ``==`` compares a
+37. **Comparing floats.** Nothing says at what precision ``==`` compares a
     float. tcs-xtce compares the decoded value, as a double, with the
     value written, as a double, so a 32-bit float never equals ``0.1``.
-37. **Ordering enumerations.** Comparisons are on calibrated values,
+38. **Ordering enumerations.** Comparisons are on calibrated values,
     which for an enumeration are labels, but nothing says how labels
     order for ``<`` and the like. tcs-xtce orders a label of one raw
     value by that value, and refuses ``<``, ``<=``, ``>`` and ``>=`` with
@@ -4033,7 +4262,7 @@ Containers and streams
     will be dynamically included as a union"; its 5.5 says "the abstract
     container is always included". tcs-xtce doesn't do this dynamic
     matching, and refuses a container that includes an abstract
-    container others derive from (see Known limitations).
+    container others derive from (see `Not implemented`_).
 
 Commands
 ~~~~~~~~
@@ -4159,7 +4388,9 @@ Resolving open issues: --resolve-open
 -------------------------------------
 
 Each point above has a default resolution, the one its entry describes,
-which follows the order at the start of this section. For the points of
+which follows the order at the start of this section. What tcs-xtce
+doesn't implement at all is no open point and has no resolution; it is
+listed under `Not implemented`_. For the points of
 bit layout that the table below lists, ``--resolve-open`` chooses
 another, for instance to give the same bits as another
 implementation (each implementation's section below ends with the
@@ -4178,8 +4409,10 @@ resolution is an error that lists the known ones. The generated code has
 the resolutions built in, and its header comment names those that aren't
 the defaults. The run-time codec takes the same values: in Rust,
 ``Mission::read_from_with`` or ``Mission::from_documents_with`` with
-``Resolutions::parse``; in C, ``xtce_dyn_mission_read_resolved``; in
-C++, ``tcsxtce::Mission::make(docs, resolve)``; in
+``Resolutions::parse``, or ``Options::resolve`` with
+``Mission::read_from_opts``; in C, ``xtce_dyn_mission_read_resolved`` or
+``xtce_dyn_mission_read_opts``; in C++,
+``tcsxtce::Mission::make(docs, resolve)``; in
 Python, ``Mission(docs, resolve_open=[...])``. ``--dialect`` is separate:
 it reads constructs a ground system adds to XTCE, and sets none of these.
 
@@ -4362,7 +4595,7 @@ The issues, each with its resolutions, the default first:
    * - ``valid-range``
      - ``refuse``
      - Decoding refuses a value outside its type's ``ValidRange`` (an
-       argument's ``ValidRangeSet``) with ``OutOfRange`` (undefined 33).
+       argument's ``ValidRangeSet``) with ``OutOfRange`` (contradictory 33).
    * -
      - ``accept``
      - Decoding takes it, as before 0.8.0; encoding still refuses it.
@@ -4374,6 +4607,19 @@ The issues, each with its resolutions, the default first:
      - ``accept``
      - Both take it, as before 0.8.0: the generated code keeps the raw
        value, and the run-time codec's Python ``decode`` gives its number.
+   * - ``included-assignment``
+     - ``checked``
+     - A value that an argument assignment or an ``==`` restriction
+       criterion fixes in a container another meta-command includes is
+       written by the codec in a plain copy, and is a field, which
+       decoding and encoding check, in a conditional or repeated one
+       (undefined 27).
+   * -
+     - ``fixed``
+     - It is written by the codec, and checked when decoding, in every
+       copy, and is never a field: the generated code has no member for
+       it and the run-time codec no slot, whose lookup says what fixes
+       it; a value whose size or count it gives has the size it gives.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when

@@ -7,7 +7,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Algorithm, Datum, Mission, RunError, SetError};
+use tcsxtce_parse::dynxtce::{
+    Algorithm, CopyFault, Datum, Mission, NodeId, Place, RunError, SetError,
+    Shown, Source, Store,
+};
 
 mod common;
 
@@ -230,6 +233,808 @@ fn a_command_unpacks_into_its_arguments() {
     assert_eq!(packed, &bytes("112cc00500010102")[..]);
 }
 
+/// Unpacks a meta-command's packet into a new store.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The packet, in hexadecimal.
+///
+/// # Returns
+///
+/// The meta-command it is and the store.
+fn command(m: &Mission, h: &str) -> (NodeId, Store) {
+    let root = m.meta_command(m.top(), "/Demo/CCSDSCommand").unwrap();
+    let mut scratch = m.scratch();
+    let cmd = m.unpack(root, &bytes(h), &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    (cmd, store)
+}
+
+/// Gives the values of an entry's slots.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `store` - The store.
+/// * `cmd`   - The meta-command.
+/// * `name`  - The entry's name.
+///
+/// # Returns
+///
+/// Each slot's value, in order.
+fn entry_values(
+    m: &Mission,
+    store: &Store,
+    cmd: NodeId,
+    name: &str,
+) -> Vec<Option<i128>> {
+    let mut got = Vec::new();
+    store.each(m.entry_slots(cmd, name).unwrap(), |_, v| {
+        got.push(v.map(|d| match d {
+            Datum::Int(i) => i,
+            Datum::Enum(i) => i,
+            d => panic!("{d:?} is not an integer"),
+        }))
+    });
+    got
+}
+
+#[test]
+fn a_value_giving_a_size_is_kept_when_unpacking() {
+    let m = demo();
+    let (cmd, store) = command(&m, "112ec00600030a03aabb");
+    assert_eq!(m.path_of_node(cmd), "/Demo/Fill");
+    let last = m.argument(cmd, "Last").unwrap();
+    assert_eq!(store.get(last), Some(Datum::Int(3)));
+}
+
+#[test]
+fn a_subset_of_an_array_has_slots_of_its_own() {
+    // Fill's entry holds Slots[2..Last], so it has the slots of
+    // elements 2 to 4, the most Last allows.
+    let m = demo();
+    let (cmd, store) = command(&m, "112ec00600030a03aabb");
+    assert_eq!(
+        entry_values(&m, &store, cmd, "Slots"),
+        [Some(170), Some(187), None]
+    );
+    let first = m.entry(cmd, "Slots[2]").unwrap();
+    assert_eq!(m.path_of_slot(first), "/Demo/Fill#Slots[2]");
+    let mut out = Buffer::with_capacity(64);
+    let packed = m.pack(cmd, &store, &mut out).unwrap();
+    assert_eq!(packed, &bytes("112ec00600030a03aabb")[..]);
+}
+
+#[test]
+fn a_repeated_entry_has_a_slot_for_each_copy() {
+    let m = demo();
+    let (cmd, store) = command(&m, "112ec0060006080102000a0014");
+    assert_eq!(m.path_of_node(cmd), "/Demo/Plan");
+    assert_eq!(
+        entry_values(&m, &store, cmd, "Points"),
+        [Some(10), Some(20), None, None]
+    );
+    // The argument itself keeps its one slot.
+    assert_eq!(m.argument_slots(cmd, "Points").unwrap().len(), 1);
+    let mut out = Buffer::with_capacity(64);
+    let packed = m.pack(cmd, &store, &mut out).unwrap();
+    assert_eq!(packed, &bytes("112ec0060006080102000a0014")[..]);
+}
+
+#[test]
+fn entries_of_their_own_shape_pack_values_set() {
+    let m = demo();
+    let (plan, mut store) = command(&m, "112ec0060006080102000a0014");
+    for (i, v) in [30, 40].into_iter().enumerate() {
+        let slot = m.entry(plan, &format!("Points[{i}]")).unwrap();
+        store.set(slot, Datum::Int(v)).unwrap();
+    }
+    let mut out = Buffer::with_capacity(64);
+    let packed = m.pack(plan, &store, &mut out).unwrap();
+    assert_eq!(packed, &bytes("112ec0060006080102001e0028")[..]);
+}
+
+/// Gives a store of a meta-command's values, as a program sets them.
+///
+/// # Arguments
+///
+/// * `m`      - The mission.
+/// * `cmd`    - The meta-command.
+/// * `values` - Each entry's name and value.
+///
+/// # Returns
+///
+/// The store.
+fn set_values(m: &Mission, cmd: NodeId, values: &[(&str, i128)]) -> Store {
+    let mut store = m.store();
+    for (name, v) in values {
+        let slot = m.entry(cmd, name).unwrap();
+        let d = match m.slot_type(slot).kind() {
+            "enum" => Datum::Enum(*v),
+            _ => Datum::Int(*v),
+        };
+        store.set(slot, d).unwrap();
+    }
+    store
+}
+
+/// Packs a meta-command.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `cmd`   - The meta-command.
+/// * `store` - Its values.
+///
+/// # Returns
+///
+/// The bytes, or the error.
+fn pack(m: &Mission, cmd: NodeId, store: &Store) -> Result<Vec<u8>, RunError> {
+    let mut out = Buffer::with_capacity(64);
+    m.pack(cmd, store, &mut out).map(|b| b.to_vec())
+}
+
+/// Packs a meta-command whose copies can't be packed as set.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `cmd`   - The meta-command.
+/// * `store` - Its values.
+///
+/// # Returns
+///
+/// What is wrong, the path of the slot it is about and of the other slot
+/// it names.
+fn copies_fault(
+    m: &Mission,
+    cmd: NodeId,
+    store: &Store,
+) -> (CopyFault, String, String) {
+    let e = pack(m, cmd, store).unwrap_err();
+    let RunError::Copies { fault, slot, other } = e else {
+        panic!("{e:?} is not about copies");
+    };
+    let said = m.describe(&e);
+    let (s, o) = (m.path_of_slot(slot), m.path_of_slot(other));
+    assert!(said.contains(s) && said.contains(o), "{said}");
+    (fault, s.to_string(), o.to_string())
+}
+
+/// The Pairs vector: (1, 0x0203) and (4, 0x0506).
+const PAIRS: &str = "112ec00500071002010203040506";
+
+/// The SetManyLimits vector: (-1, 1) and (100, 200).
+const LIMITS: &str = "112ec003000b130207ffff000107006400c8";
+
+#[test]
+fn the_copies_of_a_repeated_container_have_slots() {
+    let m = demo();
+    let (cmd, store) = command(&m, PAIRS);
+    assert_eq!(m.path_of_node(cmd), "/Demo/Pairs");
+    let count = m.argument(cmd, "PairCount").unwrap();
+    assert_eq!(store.get(count), Some(Datum::Int(2)));
+    assert_eq!(
+        entry_values(&m, &store, cmd, "Pair"),
+        [
+            Some(1),
+            Some(0x0203),
+            Some(4),
+            Some(0x0506),
+            None,
+            None,
+            None,
+            None
+        ]
+    );
+    let b = m.entry(cmd, "Pair[1].PairB").unwrap();
+    assert_eq!(m.path_of_slot(b), "/Demo/Pairs#Pair[1].PairB");
+    assert_eq!(store.get(b), Some(Datum::Int(0x0506)));
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(PAIRS));
+    let (cmd, store) = command(&m, LIMITS);
+    assert_eq!(m.path_of_node(cmd), "/Demo/SetManyLimits");
+    assert_eq!(
+        entry_values(&m, &store, cmd, "LimitsContainer[1]"),
+        [Some(7), Some(100), Some(200)]
+    );
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(LIMITS));
+}
+
+#[test]
+fn a_repeated_containers_count_comes_from_its_copies() {
+    let m = demo();
+    let pairs = m.meta_command(m.top(), "/Demo/Pairs").unwrap();
+    let copies = [
+        ("SeqCount", 5),
+        ("Pair[0].PairA", 1),
+        ("Pair[0].PairB", 0x0203),
+        ("Pair[1].PairA", 4),
+        ("Pair[1].PairB", 0x0506),
+    ];
+    let store = set_values(&m, pairs, &copies);
+    assert_eq!(pack(&m, pairs, &store).unwrap(), bytes(PAIRS));
+    // A count the program sets must agree with the copies set.
+    let mut store = set_values(&m, pairs, &copies);
+    let count = m.entry(pairs, "PairCount").unwrap();
+    store.set(count, Datum::Int(2)).unwrap();
+    assert_eq!(pack(&m, pairs, &store).unwrap(), bytes(PAIRS));
+    store.set(count, Datum::Int(3)).unwrap();
+    assert_eq!(
+        copies_fault(&m, pairs, &store),
+        (
+            CopyFault::Count,
+            "/Demo/Pairs#PairCount".into(),
+            "/Demo/Pairs#Pair[0].PairA".into()
+        )
+    );
+}
+
+#[test]
+fn only_a_count_the_program_set_is_checked() {
+    // Unpacking keeps PairCount 2; a third copy set after it is packed
+    // with the count worked out again.
+    let m = demo();
+    let (pairs, mut store) = command(&m, PAIRS);
+    for (name, v) in [("Pair[2].PairA", 7), ("Pair[2].PairB", 0x0809)] {
+        store
+            .set(m.entry(pairs, name).unwrap(), Datum::Int(v))
+            .unwrap();
+    }
+    let three = bytes("112ec005000a1003010203040506070809");
+    assert_eq!(pack(&m, pairs, &store).unwrap(), three);
+    // Set by the program, it must agree.
+    let count = m.entry(pairs, "PairCount").unwrap();
+    store.set(count, Datum::Int(3)).unwrap();
+    assert_eq!(pack(&m, pairs, &store).unwrap(), three);
+    store.set_raw(count, Datum::Int(2)).unwrap();
+    assert_eq!(copies_fault(&m, pairs, &store).0, CopyFault::Count);
+    // Cleared, it is worked out again.
+    store.clear(count);
+    assert_eq!(pack(&m, pairs, &store).unwrap(), three);
+}
+
+#[test]
+fn a_copy_is_set_whole_or_not_at_all() {
+    let m = demo();
+    let pairs = m.meta_command(m.top(), "/Demo/Pairs").unwrap();
+    let store = set_values(
+        &m,
+        pairs,
+        &[
+            ("SeqCount", 5),
+            ("Pair[0].PairA", 1),
+            ("Pair[0].PairB", 2),
+            ("Pair[1].PairA", 4),
+        ],
+    );
+    assert_eq!(
+        copies_fault(&m, pairs, &store),
+        (
+            CopyFault::Partial,
+            "/Demo/Pairs#Pair[1].PairB".into(),
+            "/Demo/Pairs#Pair[1].PairA".into()
+        )
+    );
+    // A member the container's criteria check is a member like any other.
+    let limits = m.meta_command(m.top(), "/Demo/SetManyLimits").unwrap();
+    let store = set_values(
+        &m,
+        limits,
+        &[
+            ("SeqCount", 3),
+            ("LimitsContainer[0].Lo", -1),
+            ("LimitsContainer[0].Hi", 1),
+        ],
+    );
+    assert_eq!(
+        copies_fault(&m, limits, &store),
+        (
+            CopyFault::Partial,
+            "/Demo/SetManyLimits#LimitsContainer[0].LimitKind".into(),
+            "/Demo/SetManyLimits#LimitsContainer[0].Lo".into()
+        )
+    );
+}
+
+#[test]
+fn copies_are_set_from_the_first_with_none_left_out() {
+    let m = demo();
+    let pairs = m.meta_command(m.top(), "/Demo/Pairs").unwrap();
+    let store = set_values(
+        &m,
+        pairs,
+        &[
+            ("SeqCount", 5),
+            ("Pair[0].PairA", 1),
+            ("Pair[0].PairB", 2),
+            ("Pair[2].PairA", 3),
+            ("Pair[2].PairB", 4),
+        ],
+    );
+    assert_eq!(
+        copies_fault(&m, pairs, &store),
+        (
+            CopyFault::Gap,
+            "/Demo/Pairs#Pair[2].PairA".into(),
+            "/Demo/Pairs#Pair[1].PairA".into()
+        )
+    );
+    let plan = m.meta_command(m.top(), "/Demo/Plan").unwrap();
+    let store = set_values(
+        &m,
+        plan,
+        &[
+            ("SeqCount", 6),
+            ("Leg.Mode", 1),
+            ("Leg.Count", 2),
+            ("Points[0]", 10),
+            ("Points[2]", 30),
+        ],
+    );
+    assert_eq!(
+        copies_fault(&m, plan, &store),
+        (
+            CopyFault::Gap,
+            "/Demo/Plan#Points[2]".into(),
+            "/Demo/Plan#Points[1]".into()
+        )
+    );
+    let fill = m.meta_command(m.top(), "/Demo/Fill").unwrap();
+    let store = set_values(
+        &m,
+        fill,
+        &[("SeqCount", 6), ("Slots[2]", 1), ("Slots[4]", 3)],
+    );
+    assert_eq!(
+        copies_fault(&m, fill, &store),
+        (
+            CopyFault::Gap,
+            "/Demo/Fill#Slots[4]".into(),
+            "/Demo/Fill#Slots[3]".into()
+        )
+    );
+}
+
+#[test]
+fn a_subsets_ending_index_comes_from_its_elements() {
+    let m = demo();
+    let fill = m.meta_command(m.top(), "/Demo/Fill").unwrap();
+    let elements = [("SeqCount", 6), ("Slots[2]", 0xaa), ("Slots[3]", 0xbb)];
+    let store = set_values(&m, fill, &elements);
+    assert_eq!(
+        pack(&m, fill, &store).unwrap(),
+        bytes("112ec00600030a03aabb")
+    );
+    let mut store = set_values(&m, fill, &elements);
+    let last = m.entry(fill, "Last").unwrap();
+    store.set(last, Datum::Int(4)).unwrap();
+    assert_eq!(
+        copies_fault(&m, fill, &store),
+        (
+            CopyFault::Count,
+            "/Demo/Fill#Last".into(),
+            "/Demo/Fill#Slots[2]".into()
+        )
+    );
+}
+
+#[test]
+fn a_count_in_a_member_must_agree_with_the_copies() {
+    // Leg.Count is a value of the packet the program sets, not worked
+    // out: copies of another number are refused, naming both.
+    let m = demo();
+    let plan = m.meta_command(m.top(), "/Demo/Plan").unwrap();
+    for (count, points) in [(3, &[10, 20][..]), (2, &[10, 20, 30][..])] {
+        let mut values = vec![
+            ("SeqCount".to_string(), 6),
+            ("Leg.Mode".to_string(), 1),
+            ("Leg.Count".to_string(), count),
+        ];
+        for (i, p) in points.iter().enumerate() {
+            values.push((format!("Points[{i}]"), *p));
+        }
+        let values: Vec<(&str, i128)> =
+            values.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+        let store = set_values(&m, plan, &values);
+        assert_eq!(
+            copies_fault(&m, plan, &store),
+            (
+                CopyFault::Count,
+                "/Demo/Plan#Leg.Count".into(),
+                "/Demo/Plan#Points[0]".into()
+            )
+        );
+        let e = pack(&m, plan, &store).unwrap_err();
+        assert_eq!(
+            m.describe(&e),
+            "/Demo/Plan#Leg.Count is set, but not to what the copies set \
+             from /Demo/Plan#Points[0] on give"
+        );
+    }
+}
+
+#[test]
+fn a_container_repeated_in_two_entries_has_no_slots() {
+    // Which entry "Pair" means is ambiguous, so neither has slots.
+    let doc = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+        name="Sat"><CommandMetaData>
+      <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+      </ParameterTypeSet>
+      <ParameterSet><Parameter name="A" parameterTypeRef="U8"/></ParameterSet>
+      <ArgumentTypeSet><IntegerArgumentType name="N" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <ValidRangeSet><ValidRange minInclusive="0" maxInclusive="3"/>
+        </ValidRangeSet></IntegerArgumentType></ArgumentTypeSet>
+      <MetaCommandSet><MetaCommand name="Twice">
+        <ArgumentList><Argument name="N" argumentTypeRef="N"/>
+          <Argument name="M" argumentTypeRef="N"/></ArgumentList>
+        <CommandContainer name="TwiceContainer"><EntryList>
+          <ArgumentRefEntry argumentRef="N"/>
+          <ContainerRefEntry containerRef="Pair"><RepeatEntry><Count>
+            <DynamicValue><ArgumentInstanceRef argumentRef="N"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+          <ArgumentRefEntry argumentRef="M"/>
+          <ContainerRefEntry containerRef="Pair"><RepeatEntry><Count>
+            <DynamicValue><ArgumentInstanceRef argumentRef="M"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+        </EntryList></CommandContainer></MetaCommand></MetaCommandSet>
+      <CommandContainerSet><CommandContainer name="Pair"><EntryList>
+        <ParameterRefEntry parameterRef="A"/></EntryList>
+      </CommandContainer></CommandContainerSet>
+    </CommandMetaData></SpaceSystem>"#;
+    let m = Mission::read_from([doc.as_bytes()]).unwrap();
+    let cmd = m.meta_command(m.top(), "/Sat/Twice").unwrap();
+    for name in ["Pair", "Pair[0].A"] {
+        let e = m.entry_slots(cmd, name).unwrap_err();
+        assert_eq!(
+            e.reason.as_deref(),
+            Some(
+                "/Sat/Twice refers to Pair in more than one entry, so its \
+                 copies have no slots"
+            ),
+            "{name}"
+        );
+    }
+    // Whole, they still unpack and pack again.
+    let data = [1, 5, 2, 6, 7];
+    let mut scratch = m.scratch();
+    m.unpack(cmd, &data, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert_eq!(pack(&m, cmd, &store).unwrap(), data);
+}
+
+/// The Log vector: records (3, 0x1234) and (15, -1).
+const LOG: &str = "0918c02a000a023048d000f3fffc008000";
+
+#[test]
+fn the_copies_of_a_repeated_telemetry_container_have_slots() {
+    let m = demo();
+    let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
+    let mut scratch = m.scratch();
+    let log = m.unpack(root, &bytes(LOG), &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(log), "/Demo/Log");
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert_eq!(
+        entry_values(&m, &store, log, "LogRecord")[..6],
+        [Some(3), Some(0x1234), Some(15), Some(-1), None, None]
+    );
+    let r = m.entry(log, "LogRecord[1].Reading").unwrap();
+    assert_eq!(m.path_of_slot(r), "/Demo/Log#LogRecord[1].Reading");
+    assert_eq!(pack(&m, log, &store).unwrap(), bytes(LOG));
+    // The same packing rules as a command's copies.
+    let c = m.entry(log, "LogRecord[3].Channel").unwrap();
+    store.set(c, Datum::Int(1)).unwrap();
+    assert_eq!(
+        copies_fault(&m, log, &store),
+        (
+            CopyFault::Gap,
+            "/Demo/Log#LogRecord[3].Channel".into(),
+            "/Demo/Log#LogRecord[2].Channel".into()
+        )
+    );
+    store.clear(c);
+    let c = m.entry(log, "LogRecord[2].Channel").unwrap();
+    store.set(c, Datum::Int(1)).unwrap();
+    assert_eq!(
+        copies_fault(&m, log, &store),
+        (
+            CopyFault::Partial,
+            "/Demo/Log#LogRecord[2].Reading".into(),
+            "/Demo/Log#LogRecord[2].Channel".into()
+        )
+    );
+}
+
+#[test]
+fn a_telemetry_container_repeated_in_two_entries_has_no_slots() {
+    let doc = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+        name="Sat"><TelemetryMetaData>
+      <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <ValidRange minInclusive="0" maxInclusive="3"/>
+        </IntegerParameterType></ParameterTypeSet>
+      <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+        <Parameter name="N" parameterTypeRef="U8"/>
+        <Parameter name="M" parameterTypeRef="U8"/></ParameterSet>
+      <ContainerSet>
+        <SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ContainerRefEntry containerRef="Pair"><RepeatEntry><Count>
+            <DynamicValue><ParameterInstanceRef parameterRef="N"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+          <ParameterRefEntry parameterRef="M"/>
+          <ContainerRefEntry containerRef="Pair"><RepeatEntry><Count>
+            <DynamicValue><ParameterInstanceRef parameterRef="M"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+        </EntryList></SequenceContainer>
+        <SequenceContainer name="Pair"><EntryList>
+          <ParameterRefEntry parameterRef="A"/></EntryList>
+        </SequenceContainer>
+      </ContainerSet>
+    </TelemetryMetaData></SpaceSystem>"#;
+    let m = Mission::read_from([doc.as_bytes()]).unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let e = m.entry_slots(p, "Pair").unwrap_err();
+    assert_eq!(
+        e.reason.as_deref(),
+        Some(
+            "/Sat/P refers to Pair in more than one entry, so its copies \
+             have no slots"
+        )
+    );
+    let data = [1, 2, 2, 3, 1];
+    let mut scratch = m.scratch();
+    m.unpack(p, &data, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert_eq!(pack(&m, p, &store).unwrap(), data);
+}
+
+/// The Samples vector, whose label fills its size.
+const SAMPLES: &str = "08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a";
+
+#[test]
+fn a_size_the_program_sets_must_agree_with_the_packet() {
+    let m = demo();
+    let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
+    let mut scratch = m.scratch();
+    let node = m.unpack(root, &bytes(SAMPLES), &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(node), "/Demo/Samples");
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    for name in ["PayloadSize", "SampleCount"] {
+        let slot = m.entry(node, name).unwrap();
+        let Some(Datum::Int(kept)) = store.get(slot) else {
+            panic!("{name} wasn't kept");
+        };
+        // Set to what the packet works out, it packs.
+        store.set(slot, Datum::Int(kept)).unwrap();
+        assert_eq!(pack(&m, node, &store).unwrap(), bytes(SAMPLES), "{name}");
+        store.set(slot, Datum::Int(kept + 1)).unwrap();
+        let e = pack(&m, node, &store).unwrap_err();
+        assert_eq!(e, RunError::Computed { slot }, "{name}");
+        assert_eq!(
+            m.describe(&e),
+            format!(
+                "/Demo/{name} is set, but not to what the packet works out \
+                 from the size or count it gives"
+            )
+        );
+        // Cleared, it is worked out again.
+        store.clear(slot);
+        assert_eq!(pack(&m, node, &store).unwrap(), bytes(SAMPLES), "{name}");
+    }
+}
+
+#[test]
+fn a_copy_that_breaks_its_containers_criteria_is_named() {
+    // Each copy of Limits' container inherits LimitKind = 7.
+    let m = demo();
+    let (cmd, mut store) = command(&m, LIMITS);
+    let kind = m.entry(cmd, "LimitsContainer[1].LimitKind").unwrap();
+    store.set(kind, Datum::Int(3)).unwrap();
+    let e = pack(&m, cmd, &store).unwrap_err();
+    let RunError::Requires { place, got, .. } = e else {
+        panic!("{e:?}");
+    };
+    assert_eq!((place, got), (Place::Slot(kind), Shown::Int(3)));
+    assert_eq!(
+        m.describe(&e),
+        "/Demo/SetManyLimits#LimitsContainer[1].LimitKind is 3, but \
+         /Demo/Limits requires LimitKind = 7"
+    );
+    // So is a copy a condition includes, as SetLimits' second, with the
+    // value the program set.
+    let (cmd, mut store) = command(&m, "112ec002000b120107ffff000107fffe0002");
+    store
+        .set(m.entry(cmd, "LimitKind").unwrap(), Datum::Int(3))
+        .unwrap();
+    let e = pack(&m, cmd, &store).unwrap_err();
+    assert_eq!(
+        m.describe(&e),
+        "/Demo/LimitsBase#LimitKind is 3, but /Demo/Limits requires \
+         LimitKind = 7"
+    );
+}
+
+#[test]
+fn unpacking_a_copy_that_breaks_its_criteria_names_it() {
+    let m = demo();
+    let root = m.meta_command(m.top(), "/Demo/CCSDSCommand").unwrap();
+    let mut scratch = m.scratch();
+    for (h, said) in [
+        (
+            "112ec003000b130207ffff000108006400c8",
+            "/Demo/SetManyLimits#LimitsContainer[1].LimitKind is 8, but \
+             /Demo/Limits requires LimitKind = 7",
+        ),
+        (
+            "112ec002000b120107ffff000108fffe0002",
+            "/Demo/LimitsBase#LimitKind is 8, but /Demo/Limits requires \
+             LimitKind = 7",
+        ),
+    ] {
+        let e = m.unpack(root, &bytes(h), &mut scratch).unwrap_err();
+        assert!(
+            matches!(
+                e,
+                RunError::Requires {
+                    got: Shown::Int(8),
+                    ..
+                }
+            ),
+            "{e:?}"
+        );
+        assert_eq!(m.describe(&e), said);
+    }
+}
+
+/// A mission whose criteria compare a float, a string and an assignment
+/// in a container repeated in two entries, whose copies have no slots.
+/// `@T@` stands for [`OK`].
+const SHOWN: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+      <FloatArgumentType name="F32" sizeInBits="32">
+        <FloatDataEncoding sizeInBits="32"/></FloatArgumentType>
+      <StringArgumentType name="Text">
+        <StringDataEncoding><SizeInBits><Fixed>
+          <FixedValue>960</FixedValue></Fixed></SizeInBits>
+        </StringDataEncoding></StringArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Kinds" abstract="true">
+        <ArgumentList><Argument name="K" argumentTypeRef="U8"/>
+          <Argument name="G" argumentTypeRef="F32"/>
+          <Argument name="T" argumentTypeRef="Text"/></ArgumentList>
+        <CommandContainer name="KC"><EntryList>
+          <ArgumentRefEntry argumentRef="K"/>
+          <ArgumentRefEntry argumentRef="G"/>
+          <ArgumentRefEntry argumentRef="T"/></EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Fixed" abstract="true">
+        <BaseMetaCommand metaCommandRef="Kinds"><ArgumentAssignmentList>
+          <ArgumentAssignment argumentName="K" argumentValue="1"/>
+          <ArgumentAssignment argumentName="G" argumentValue="1.5"/>
+          <ArgumentAssignment argumentName="T" argumentValue="@T@"/>
+        </ArgumentAssignmentList></BaseMetaCommand>
+        <CommandContainer name="FC"><EntryList/>
+          <BaseContainer containerRef="KC"/></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Many">
+        <ArgumentList><Argument name="N" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="ManyC"><EntryList>
+          <ArgumentRefEntry argumentRef="N"/>
+          <ContainerRefEntry containerRef="FC"><RepeatEntry><Count>
+            <DynamicValue><ArgumentInstanceRef argumentRef="N"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Twice">
+        <ArgumentList><Argument name="N" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="TwiceC"><EntryList>
+          <ArgumentRefEntry argumentRef="N"/>
+          <ContainerRefEntry containerRef="FC"><RepeatEntry><Count>
+            <DynamicValue><ArgumentInstanceRef argumentRef="N"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+          <ContainerRefEntry containerRef="FC"><RepeatEntry><Count>
+            <DynamicValue><ArgumentInstanceRef argumentRef="N"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData></SpaceSystem>"#;
+
+/// The T each copy of [`SHOWN`]'s FC must have.
+const OK: &[u8] = &[b'x'; 120];
+
+/// Gives the bytes of one copy of [`SHOWN`]'s FC.
+///
+/// # Arguments
+///
+/// * `k` - Its K.
+/// * `g` - Its G.
+/// * `t` - Its T, padded to 120 bytes.
+///
+/// # Returns
+///
+/// The bytes.
+fn shown_copy(k: u8, g: f32, t: &[u8]) -> Vec<u8> {
+    let mut out = vec![k];
+    out.extend(g.to_be_bytes());
+    let mut text = t.to_vec();
+    text.resize(120, 0);
+    out.extend(text);
+    out
+}
+
+#[test]
+fn requires_messages_show_floats_and_text() {
+    let doc = SHOWN.replace("@T@", std::str::from_utf8(OK).unwrap());
+    let m = Mission::read_from([doc.as_bytes()]).unwrap();
+    let many = m.meta_command(m.top(), "/Sat/Many").unwrap();
+    let mut scratch = m.scratch();
+    // Fifty characters, in the field's 120 bytes, are shown whole; more
+    // are cut after fifty, never inside one.
+    let fifty = format!("{}{}", "€".repeat(35), "a".repeat(15));
+    let sixty = "é".repeat(60);
+    for (copy, said) in [
+        (shown_copy(1, 2.5, OK), "G is 2.5".to_string()),
+        (shown_copy(2, 1.5, OK), "K is 2".to_string()),
+        (
+            shown_copy(1, 1.5, fifty.as_bytes()),
+            format!("T is \"{fifty}\""),
+        ),
+        (
+            shown_copy(1, 1.5, sixty.as_bytes()),
+            format!("T is \"{}...\"", "é".repeat(50)),
+        ),
+    ] {
+        let mut packet = vec![1];
+        packet.extend(copy);
+        let e = m.unpack(many, &packet, &mut scratch).unwrap_err();
+        let full = m.describe_in(&e, Source::Scratch(&scratch));
+        assert!(
+            full.starts_with(&format!("/Sat/Many#FC[0].{said}, but")),
+            "{full}"
+        );
+        if said.starts_with('T') {
+            assert!(m.describe(&e).contains("T is a string, but"));
+        }
+    }
+    // Copies with no slots are named as slots would be.
+    let twice = m.meta_command(m.top(), "/Sat/Twice").unwrap();
+    let mut packet = vec![1];
+    packet.extend(shown_copy(1, 1.5, OK));
+    packet.extend(shown_copy(3, 1.5, OK));
+    let e = m.unpack(twice, &packet, &mut scratch).unwrap_err();
+    assert!(
+        matches!(
+            e,
+            RunError::Requires {
+                place: Place::Whole { .. },
+                ..
+            }
+        ),
+        "{e:?}"
+    );
+    assert_eq!(
+        m.describe(&e),
+        "/Sat/Twice#FC[0].K is 3, but /Sat/Fixed requires K = 1"
+    );
+}
+
 #[test]
 fn abstract_nodes_are_refused_for_packing() {
     let m = demo();
@@ -238,6 +1043,17 @@ fn abstract_nodes_are_refused_for_packing() {
     let mut out = Buffer::with_capacity(64);
     let e = m.pack(abstract_, &m.store(), &mut out).unwrap_err();
     assert!(matches!(e, RunError::Unsupported(_)), "{e:?}");
+    let want = "not supported yet: /Demo/CCSDSPacket: an abstract \
+                container or meta-command";
+    assert_eq!(m.describe(&e), want);
+    // Into a buffer, whole or cut short.
+    let mut buf = [0u8; 128];
+    assert_eq!(m.describe_into(&e, None, &mut buf), (want, want.len()));
+    let mut buf = [0u8; 10];
+    assert_eq!(
+        m.describe_into(&e, None, &mut buf),
+        ("not suppor", want.len())
+    );
 }
 
 /// The vector of a packet with a transform: XorBlock, its data masked.
@@ -479,4 +1295,417 @@ fn algorithms_may_be_closures_with_state() {
     );
     let mut out = Buffer::with_capacity(256);
     assert_eq!(m.pack(got, &store, &mut out).unwrap(), &bytes(XOR)[..]);
+}
+
+#[test]
+fn slots_give_the_values_their_nodes_require() {
+    let m = demo();
+    let required = |cmd: &str, slot: &str| {
+        let cmd = m.meta_command(m.top(), cmd).unwrap();
+        m.required(cmd, m.entry(cmd, slot).unwrap())
+    };
+    // Each copy of Limits' container inherits LimitKind = 7.
+    for i in 0..2 {
+        let slot = format!("LimitsContainer[{i}].LimitKind");
+        assert_eq!(required("/Demo/SetManyLimits", &slot), Some(Datum::Int(7)));
+    }
+    assert_eq!(
+        required("/Demo/SetManyLimits", "LimitsContainer[0].Lo"),
+        None
+    );
+    // SetLimits' conditional copy is checked, and still reported.
+    assert_eq!(
+        required("/Demo/SetLimits", "LimitKind"),
+        Some(Datum::Int(7))
+    );
+    assert_eq!(required("/Demo/SetLimits", "Lo"), None);
+    // A command's own assignments, though packing writes them.
+    assert_eq!(required("/Demo/SetMode", "APID"), Some(Datum::Int(0x12c)));
+    assert_eq!(required("/Demo/SetMode", "Mode"), None);
+}
+
+#[test]
+fn each_copy_of_an_included_container_has_slots_of_its_own() {
+    let m = demo();
+    let both = "112ec002000b120107ffff000107fffe0002";
+    let (cmd, unpacked) = command(&m, both);
+    let path = |n: &str| m.path_of_slot(m.entry(cmd, n).unwrap()).to_string();
+    // The first copy keeps its argument's slots, by either name.
+    assert_eq!(path("Lo"), "/Demo/Limits#Lo");
+    assert_eq!(path("LimitsContainer[0].Lo"), "/Demo/Limits#Lo");
+    // The second, its own, named through its include.
+    assert_eq!(
+        path("LimitsContainer[1].Lo"),
+        "/Demo/SetLimits#LimitsContainer[1].Lo"
+    );
+    let get = |n: &str| unpacked.get(m.entry(cmd, n).unwrap());
+    assert_eq!(get("Lo"), Some(Datum::Int(-1)));
+    assert_eq!(get("LimitsContainer[1].Lo"), Some(Datum::Int(-2)));
+    assert_eq!(get("LimitsContainer[1].Hi"), Some(Datum::Int(2)));
+    // A store the program fills packs both copies.
+    let mut store = m.store();
+    for (n, v) in [
+        ("SeqCount", 2),
+        ("Lo", -1),
+        ("Hi", 1),
+        ("LimitKind", 7),
+        ("LimitsContainer[1].Lo", -2),
+        ("LimitsContainer[1].Hi", 2),
+    ] {
+        store.set(m.entry(cmd, n).unwrap(), Datum::Int(v)).unwrap();
+    }
+    store
+        .set(m.entry(cmd, "Both").unwrap(), Datum::Bool(true))
+        .unwrap();
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(both));
+}
+
+/// A mission whose commands include containers in each way that names
+/// their copies: twice, nested, repeated, along with a repeat of the same
+/// container, against an argument of the same name, through a base, and
+/// two containers holding the same argument.
+const INCLUDES: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <CommandMetaData>
+    <ArgumentTypeSet><IntegerArgumentType name="U8" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/>
+      <ValidRangeSet><ValidRange minInclusive="0" maxInclusive="3"/>
+      </ValidRangeSet></IntegerArgumentType></ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Inner" abstract="true">
+        <ArgumentList><Argument name="Z" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="BC"><EntryList>
+          <ArgumentRefEntry argumentRef="Z"/></EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Inner2" abstract="true">
+        <BaseMetaCommand metaCommandRef="Inner"/>
+        <CommandContainer name="BC2"><EntryList/>
+          <BaseContainer containerRef="BC"/></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Outer" abstract="true">
+        <ArgumentList><Argument name="Y" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="AC"><EntryList>
+          <ArgumentRefEntry argumentRef="Y"/>
+          <ContainerRefEntry containerRef="BC"/></EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Nest">
+        <CommandContainer name="NestC"><EntryList>
+          <ContainerRefEntry containerRef="AC"/>
+          <ContainerRefEntry containerRef="AC"/></EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Rep">
+        <ArgumentList><Argument name="N" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="RepC"><EntryList>
+          <ArgumentRefEntry argumentRef="N"/>
+          <ContainerRefEntry containerRef="AC"><RepeatEntry><Count>
+            <DynamicValue><ArgumentInstanceRef argumentRef="N"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Mixed">
+        <ArgumentList><Argument name="N" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="MixedC"><EntryList>
+          <ArgumentRefEntry argumentRef="N"/>
+          <ContainerRefEntry containerRef="AC"/>
+          <ContainerRefEntry containerRef="AC"><RepeatEntry><Count>
+            <DynamicValue><ArgumentInstanceRef argumentRef="N"/>
+            </DynamicValue></Count></RepeatEntry></ContainerRefEntry>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Clash">
+        <ArgumentList><Argument name="AC" argumentTypeRef="U8"/></ArgumentList>
+        <CommandContainer name="ClashC"><EntryList>
+          <ArgumentRefEntry argumentRef="AC"/>
+          <ContainerRefEntry containerRef="AC"/>
+          <ContainerRefEntry containerRef="AC"/></EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Base" abstract="true">
+        <CommandContainer name="BaseC"><EntryList>
+          <ContainerRefEntry containerRef="AC"/></EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Derived">
+        <BaseMetaCommand metaCommandRef="Base"/>
+        <CommandContainer name="DerivedC"><EntryList>
+          <ContainerRefEntry containerRef="AC"/></EntryList>
+          <BaseContainer containerRef="BaseC"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Two">
+        <CommandContainer name="TwoC"><EntryList>
+          <ContainerRefEntry containerRef="BC"/>
+          <ContainerRefEntry containerRef="BC2"/></EntryList>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData></SpaceSystem>"#;
+
+/// Gives the path of the slot a name finds in a command of [`INCLUDES`].
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `cmd`  - The command's name.
+/// * `name` - The name.
+///
+/// # Returns
+///
+/// The slot's path, or the lookup's error as text.
+fn slot_path(m: &Mission, cmd: &str, name: &str) -> String {
+    let cmd = m.meta_command(m.top(), &format!("/Sat/{cmd}")).unwrap();
+    match m.entry(cmd, name) {
+        Ok(s) => m.path_of_slot(s).to_string(),
+        Err(e) => e.reason.unwrap_or_default(),
+    }
+}
+
+#[test]
+fn copies_are_named_through_every_include() {
+    let m = Mission::read_from([INCLUDES.as_bytes()]).unwrap();
+    let p = |cmd: &str, name: &str| slot_path(&m, cmd, name);
+    // The first copy by its own name and its path; later ones by theirs.
+    assert_eq!(p("Nest", "Z"), "/Sat/Inner#Z");
+    assert_eq!(p("Nest", "AC[0].BC[0].Z"), "/Sat/Inner#Z");
+    assert_eq!(p("Nest", "AC[0].Y"), "/Sat/Outer#Y");
+    assert_eq!(p("Nest", "AC[1].Y"), "/Sat/Nest#AC[1].Y");
+    assert_eq!(p("Nest", "AC[1].BC[0].Z"), "/Sat/Nest#AC[1].BC[0].Z");
+    // A repeated copy's members, nested ones through their includes; the
+    // first of a name answers to its name alone too.
+    assert_eq!(p("Rep", "AC[1].Y"), "/Sat/Rep#AC[1].Y");
+    assert_eq!(p("Rep", "AC[1].BC[0].Z"), "/Sat/Rep#AC[1].BC[0].Z");
+    assert_eq!(p("Rep", "AC[1].Z"), "/Sat/Rep#AC[1].BC[0].Z");
+    // A container both included and repeated: the repeat has no slots.
+    assert_eq!(p("Mixed", "AC[0].BC[0].Z"), "/Sat/Inner#Z");
+    let cmd = m.meta_command(m.top(), "/Sat/Mixed").unwrap();
+    let why = m.entry_slots(cmd, "AC").unwrap_err().reason.unwrap();
+    assert!(why.contains("as well as repeating it"), "{why}");
+    // An argument named as the include wins; the copies have no slots.
+    assert_eq!(p("Clash", "AC"), "/Sat/Clash#AC");
+    assert!(p("Clash", "AC[1].Y").contains("has a value named AC"));
+    // Inclusions are numbered through the chain, the base's first.
+    assert_eq!(p("Derived", "AC[0].Y"), "/Sat/Outer#Y");
+    assert_eq!(p("Derived", "AC[1].Y"), "/Sat/Derived#AC[1].Y");
+    // Two containers holding one argument: each numbers its own.
+    assert_eq!(p("Two", "Z"), "/Sat/Inner#Z");
+    assert_eq!(p("Two", "BC[0].Z"), "/Sat/Inner#Z");
+    assert_eq!(p("Two", "BC2[0].Z"), "/Sat/Two#BC2[0].Z");
+}
+
+#[test]
+fn a_store_the_program_fills_packs_each_copy() {
+    let m = Mission::read_from([INCLUDES.as_bytes()]).unwrap();
+    let cmd = m.meta_command(m.top(), "/Sat/Nest").unwrap();
+    let mut store = m.store();
+    for (n, v) in [("Y", 1), ("Z", 2), ("AC[1].Y", 3), ("AC[1].BC[0].Z", 0)] {
+        store.set(m.entry(cmd, n).unwrap(), Datum::Int(v)).unwrap();
+    }
+    let packed = pack(&m, cmd, &store).unwrap();
+    assert_eq!(packed, [1, 2, 3, 0]);
+    let mut scratch = m.scratch();
+    let got = m.unpack(cmd, &packed, &mut scratch).unwrap();
+    let mut back = m.store();
+    back.commit(&scratch).unwrap();
+    let z = m.entry(got, "AC[1].BC[0].Z").unwrap();
+    assert_eq!(back.get(z), Some(Datum::Int(0)));
+}
+
+#[test]
+fn a_value_set_against_what_its_node_fixes_is_refused() {
+    let m = demo();
+    let cmd = m.meta_command(m.top(), "/Demo/SetMode").unwrap();
+    let mode = "112cc00500010102";
+    let mut scratch = m.scratch();
+    let root = m.meta_command(m.top(), "/Demo/CCSDSCommand").unwrap();
+    assert_eq!(m.unpack(root, &bytes(mode), &mut scratch).unwrap(), cmd);
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    // Unpacked, it packs again.
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
+    let apid = m.entry(cmd, "APID").unwrap();
+    store.set(apid, Datum::Int(0x12c)).unwrap();
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
+    store.set(apid, Datum::Int(0x200)).unwrap();
+    let e = pack(&m, cmd, &store).unwrap_err();
+    assert!(
+        matches!(e, RunError::Requires {
+            place: Place::Slot(s), got: Shown::Int(0x200), ..
+        } if s == apid),
+        "{e:?}"
+    );
+    assert_eq!(
+        m.describe(&e),
+        "/Demo/CCSDSCommand#APID is 512, but /Demo/SetMode requires APID = 300"
+    );
+    // Cleared, it is fixed again.
+    store.clear(apid);
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
+}
+
+#[test]
+fn a_length_set_must_agree_with_the_packet() {
+    let m = demo();
+    let mode = "112cc00500010102";
+    let (cmd, mut store) = command(&m, mode);
+    let length = m.entry(cmd, "PacketLength").unwrap();
+    // Unpacked, it is worked out again; set, it must agree.
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
+    store.set(length, Datum::Int(1)).unwrap();
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
+    store.set(length, Datum::Int(9)).unwrap();
+    let e = pack(&m, cmd, &store).unwrap_err();
+    assert!(
+        matches!(e, RunError::Computed { slot } if slot == length),
+        "{e:?}"
+    );
+    store.clear(length);
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
+}
+
+#[test]
+fn a_checksum_set_must_agree_with_the_packet() {
+    let m = demo();
+    let checked = "0990c02a000a0712345a00a7a57b5586b8";
+    let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
+    let mut scratch = m.scratch();
+    let node = m.unpack(root, &bytes(checked), &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let check = m.entry(node, "BlockCheck").unwrap();
+    store.set(check, Datum::Int(0x5a)).unwrap();
+    assert_eq!(pack(&m, node, &store).unwrap(), bytes(checked));
+    store.set(check, Datum::Int(0x5b)).unwrap();
+    let e = pack(&m, node, &store).unwrap_err();
+    assert!(
+        matches!(e, RunError::Computed { slot } if slot == check),
+        "{e:?}"
+    );
+}
+
+/// Reads the demo mission with `--resolve-open
+/// included-assignment:fixed`.
+///
+/// # Returns
+///
+/// The mission.
+fn demo_fixed() -> Mission {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/mission/demo.xtce");
+    let r = tcsxtce_parse::dynxtce::Resolutions::parse([
+        "included-assignment:fixed",
+    ])
+    .unwrap();
+    Mission::read_from_with([File::open(path).unwrap()], &r).unwrap()
+}
+
+#[test]
+fn with_fixed_every_copy_is_written_and_has_no_slot() {
+    let m = demo_fixed();
+    let many = m.meta_command(m.top(), "/Demo/SetManyLimits").unwrap();
+    let e = m.entry(many, "LimitsContainer[0].LimitKind").unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "entry LimitsContainer[0].LimitKind: \
+         /Demo/SetManyLimits#LimitsContainer[0].LimitKind is fixed at 7 by \
+         /Demo/Limits (LimitKind = 7), so it has no slot"
+    );
+    // Packed with no LimitKind set, each copy's is written.
+    let mut store = m.store();
+    for (n, v) in [
+        ("SeqCount", 3),
+        ("LimitsContainer[0].Lo", 1),
+        ("LimitsContainer[0].Hi", 2),
+        ("LimitsContainer[1].Lo", 3),
+        ("LimitsContainer[1].Hi", 4),
+    ] {
+        store.set(m.entry(many, n).unwrap(), Datum::Int(v)).unwrap();
+    }
+    let packed = "112ec003000b130207000100020700030004";
+    assert_eq!(pack(&m, many, &store).unwrap(), bytes(packed));
+    // Unpacking checks each.
+    let root = m.meta_command(m.top(), "/Demo/CCSDSCommand").unwrap();
+    let mut scratch = m.scratch();
+    assert_eq!(m.unpack(root, &bytes(packed), &mut scratch).unwrap(), many);
+    let bad = "112ec003000b130207000100020800030004";
+    let e = m.unpack(root, &bytes(bad), &mut scratch).unwrap_err();
+    assert!(
+        matches!(
+            e,
+            RunError::Requires {
+                place: Place::Whole { .. },
+                ..
+            }
+        ),
+        "{e:?}"
+    );
+    assert_eq!(
+        m.describe(&e),
+        "/Demo/SetManyLimits#LimitsContainer[1].LimitKind is 8, but \
+         /Demo/Limits requires LimitKind = 7"
+    );
+    // A conditional copy's too, when its condition holds.
+    let sl = m.meta_command(m.top(), "/Demo/SetLimits").unwrap();
+    let e = m.entry(sl, "LimitsContainer[1].LimitKind").unwrap_err();
+    assert!(e.to_string().ends_with(
+        "is fixed at 7 by /Demo/Limits \
+                                     (LimitKind = 7), so it has no slot"
+    ));
+    let mut store = m.store();
+    for (n, v) in [
+        ("SeqCount", 3),
+        ("Lo", 1),
+        ("Hi", 2),
+        ("LimitsContainer[1].Lo", 3),
+        ("LimitsContainer[1].Hi", 4),
+    ] {
+        store.set(m.entry(sl, n).unwrap(), Datum::Int(v)).unwrap();
+    }
+    let both = m.entry(sl, "Both").unwrap();
+    store.set(both, Datum::Bool(true)).unwrap();
+    assert_eq!(
+        pack(&m, sl, &store).unwrap(),
+        bytes("112ec003000b120107000100020700030004")
+    );
+    store.set(both, Datum::Bool(false)).unwrap();
+    assert_eq!(
+        pack(&m, sl, &store).unwrap(),
+        bytes("112ec003000612000700010002")
+    );
+}
+
+#[test]
+fn with_fixed_a_fixed_count_gives_a_fixed_size() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/mission/demo-assigned.xtce");
+    let r = tcsxtce_parse::dynxtce::Resolutions::parse([
+        "included-assignment:fixed",
+    ])
+    .unwrap();
+    let m = Mission::read_from_with([File::open(path).unwrap()], &r).unwrap();
+    let cmd = m.meta_command(m.top(), "/Asg/SetSamples").unwrap();
+    let e = m.entry(cmd, "SamplesContainer[0].Len").unwrap_err();
+    assert!(e.to_string().contains("is fixed at 3"), "{e}");
+    // Values has a slot for each of its 3 elements, Blob one of 3 bytes.
+    let mut store = m.store();
+    store
+        .set(m.entry(cmd, "N").unwrap(), Datum::Int(1))
+        .unwrap();
+    for i in 0..3 {
+        let name = format!("SamplesContainer[0].Values[{i}]");
+        let slot = m.entry(cmd, &name).unwrap();
+        store.set(slot, Datum::Int(i as i128 + 1)).unwrap();
+    }
+    assert!(m.entry(cmd, "SamplesContainer[0].Values[3]").is_err());
+    let blob = m.entry(cmd, "SamplesContainer[0].Blob").unwrap();
+    store.set(blob, Datum::Binary(b"abc")).unwrap();
+    let packed = pack(&m, cmd, &store).unwrap();
+    assert_eq!(packed, [1, 3, 1, 2, 3, b'a', b'b', b'c']);
+    let mut scratch = m.scratch();
+    assert_eq!(m.unpack(cmd, &packed, &mut scratch).unwrap(), cmd);
+    let mut bad = packed.clone();
+    bad[1] = 2;
+    let e = m.unpack(cmd, &bad, &mut scratch).unwrap_err();
+    assert!(m.describe(&e).contains("Len = 3"), "{}", m.describe(&e));
 }

@@ -156,6 +156,16 @@ $(BUILD)/stream_tool_cxx: tests/stream_tool.c $(PKT_DEPS) | $(BUILD)
 $(BUILD)/packet_test: tests/packet_test.c $(PKT_DEPS) | $(BUILD)
 	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
 
+# The codecs generated with --resolve-open included-assignment:fixed.
+ASG_DEPS := tests/mission/demo_assigned.h include/tcsxtce.h $(TCSXTCE_LIB)
+
+$(BUILD)/assigned_test: tests/assigned_test.c $(ASG_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
+
+$(BUILD)/assigned_test_cxx: tests/assigned_test.c $(ASG_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(RT_LIBS) -o $@
+
 $(BUILD)/packet_test_cxx: tests/packet_test.c $(PKT_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
@@ -191,7 +201,8 @@ $(BUILD)/bnum_tool_cxx: tests/bnum_tool.c include/tcsxtce.h \
 .PHONY: test
 test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/observe_test_cxx $(BUILD)/dyn_test $(BUILD)/dyn_test_cxx \
-      $(BUILD)/packet_test $(BUILD)/packet_test_cxx
+      $(BUILD)/packet_test $(BUILD)/packet_test_cxx \
+      $(BUILD)/assigned_test $(BUILD)/assigned_test_cxx
 	$(BUILD)/roundtrip_test $(SAMPLES)
 	$(BUILD)/c_api_test
 	$(BUILD)/observe_test
@@ -200,6 +211,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/dyn_test_cxx ../tests/mission
 	$(BUILD)/packet_test
 	$(BUILD)/packet_test_cxx
+	$(BUILD)/assigned_test
+	$(BUILD)/assigned_test_cxx
 
 $(BUILD):
 	mkdir -p $@

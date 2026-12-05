@@ -10,17 +10,20 @@ use crate::generated as x;
 
 use super::bind::{dims_p, LocRef, RepeatRef};
 use super::checks::{check_length, edc_items};
+use super::commands::and_text;
 use super::criteria::{ArgKey, CritRef, XRef};
 use super::layout::{check_aligned, fixed_bits, max_bits, span_of, static_end};
 use super::types::{dyn_units, int_bounds, is_rest, IntValue, IntValueRef};
 use super::{qname, Bin, Compiler, Included};
 use crate::dump::{Mut, Shared};
+use crate::model::Lit;
 use crate::model::Records;
 use crate::model::{
-    unsupported, walk, AggregateEnc, AnyOf, BinaryEnc, Cond, Count, Criterion,
-    DynSize, Encoding, EndSeek, Error, Fill, IntEnc, Item, Key, LengthEnd,
-    Local, Mark, Member, Node, Pad, PathStep, Require, Result, Seek, Segment,
-    TailPad, TailSeek, Term, Transform, VType, Value, Verify, XformEnc,
+    unsupported, walk, AggregateEnc, AnyOf, ArrayEnc, BinaryEnc, Cond, Count,
+    Criterion, DynSize, Encoding, EndSeek, Error, Fill, IntEnc, Item, Key,
+    LengthEnd, Local, Mark, Member, MemberFix, Node, Pad, PathStep, Require,
+    Result, Seek, Segment, StringEnc, TailPad, TailSeek, Term, Transform,
+    VType, Value, Verify, XformEnc,
 };
 use crate::names::{snake, Namer};
 
@@ -1718,7 +1721,7 @@ impl<'a> Compiler<'a> {
             &qname(ckey),
             &inc.name,
             xf,
-            "one copy of a repeated container",
+            crate::model::CONTAINER_COPY_DOC,
         )?;
         self.ctypes.insert(ckey.clone(), vt.clone());
         Ok(vt)
@@ -1834,6 +1837,7 @@ impl<'a> Compiler<'a> {
                 measures: false,
                 checksum: false,
                 initial: None,
+                copy: Vec::new(),
             },
         );
         // The member of each value so far, by its Local's address, in order.
@@ -1854,6 +1858,8 @@ impl<'a> Compiler<'a> {
                 }
                 Item::Require(r) => {
                     let mut crit = Vec::new();
+                    let fixing = r.fixes
+                        && self.resolve.get("included-assignment") == "fixed";
                     for c in &r.criteria {
                         let Term::Criterion(cr) = c else {
                             return unsupported(format!(
@@ -1868,6 +1874,22 @@ impl<'a> Compiler<'a> {
                                 "{what} has criteria on values outside it"
                             ));
                         };
+                        if fixing && cr.path.is_empty() {
+                            // With included-assignment:fixed, a value an
+                            // assignment fixes is no field of the copy:
+                            // encoding writes it and decoding checks it.
+                            let mem = mem.clone();
+                            let value = cr.value.clone().expect("a value");
+                            let text = cr.text.clone();
+                            let fix =
+                                self.member_fix(&this, value, text, &mem, r);
+                            let ident = mem.ident;
+                            members
+                                .iter_mut()
+                                .filter(|m| m.ident == ident)
+                                .for_each(|m| m.fixed = Some(fix.clone()));
+                            continue;
+                        }
                         let mut p = vec![PathStep::Field(mem.ident.clone())];
                         p.extend(cr.path.iter().cloned());
                         let new = Criterion {
@@ -1888,10 +1910,18 @@ impl<'a> Compiler<'a> {
                         let new = Shared::new(&mut self.recs, new);
                         crit.push(Term::Criterion(new));
                     }
+                    if crit.is_empty() {
+                        continue;
+                    }
+                    let text = if crit.len() == r.criteria.len() {
+                        r.text.clone()
+                    } else {
+                        and_text(&crit, &self.recs)
+                    };
                     checks.push(Require {
                         criteria: crit,
                         container: r.container.clone(),
-                        text: r.text.clone(),
+                        text,
                         fixes: false,
                     });
                 }
@@ -1941,6 +1971,8 @@ impl<'a> Compiler<'a> {
                         vtype: inner,
                         skip,
                         initial: None,
+                        copy: Vec::new(),
+                        fixed: None,
                         key: String::new(),
                     });
                     skip = 0;
@@ -2014,6 +2046,8 @@ impl<'a> Compiler<'a> {
                         vtype: vt.clone(),
                         skip,
                         initial: None,
+                        copy: local.get(&self.recs).copy.clone(),
+                        fixed: None,
                         key: local.get(&self.recs).key.clone(),
                     };
                     members.push(mem.clone());
@@ -2037,6 +2071,31 @@ impl<'a> Compiler<'a> {
         if members.is_empty() {
             return unsupported(format!("{what} has no entries"));
         }
+        // A member fixed by an assignment is no field of the copy: one
+        // whose size or count it gives has the size its value gives.
+        for i in 0..members.len() {
+            let Some(d) = members[i].vtype.dyn_size() else {
+                continue;
+            };
+            let by = members.iter().find(|m| {
+                m.fixed.is_some() && d.member.as_deref() == Some(&m.ident)
+            });
+            if let Some(by) = by {
+                let fix = by.fixed.as_ref().expect("fixed");
+                let vt = sized_by_fixed(&members[i].vtype, d, &fix.value)
+                    .map_err(|why| {
+                        Error::Unsupported(
+                            format!(
+                                "{what}: {}, fixed by {}, gives the size or \
+                                 count of {}: {why}",
+                                by.name, fix.check.text, members[i].name
+                            )
+                            .into(),
+                        )
+                    })?;
+                members[i].vtype = Arc::new(vt);
+            }
+        }
         let mut vt = VType::new(
             key,
             name,
@@ -2053,6 +2112,55 @@ impl<'a> Compiler<'a> {
         let vt = Arc::new(vt);
         this.get_mut(&mut self.recs).vtype = Some(vt.clone());
         Ok(vt)
+    }
+
+    /// Makes what fixes a member of a repeated container's copy, from the
+    /// criterion of an assignment that fixes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `this`  - The copy's aggregate value.
+    /// * `value` - The value the criterion, `==` a constant, compares
+    ///             the member's with.
+    /// * `text`  - The criterion as written.
+    /// * `mem`   - The member.
+    /// * `r`     - The Require the criterion is in.
+    ///
+    /// # Returns
+    ///
+    /// The member's value and the criterion that checks it, on the
+    /// member's value itself.
+    fn member_fix(
+        &mut self,
+        this: &Shared<Local>,
+        value: Lit,
+        text: String,
+        mem: &Member,
+        r: &Require,
+    ) -> MemberFix {
+        let check = Criterion {
+            local: this.clone(),
+            op: "==".into(),
+            value: Some(value.clone()),
+            text: text.clone(),
+            path: Vec::new(),
+            target: Some(mem.vtype.clone()),
+            other: None,
+            other_path: Vec::new(),
+            other_target: None,
+        };
+        MemberFix {
+            value,
+            check: Require {
+                criteria: vec![Term::Criterion(Shared::new(
+                    &mut self.recs,
+                    check,
+                ))],
+                container: r.container.clone(),
+                text,
+                fixes: true,
+            },
+        }
     }
 
     /// Binds a type whose size or count another value gives to the latest
@@ -2649,4 +2757,72 @@ pub fn check_tail(
         where_,
         recs,
     )
+}
+
+/// Makes a type whose size or count an earlier member gives the fixed
+/// size it has when that member is fixed at a value, as
+/// `--resolve-open included-assignment:fixed` fixes it.
+///
+/// # Arguments
+///
+/// * `vt`    - The type: an array, string or binary data.
+/// * `d`     - Its size or count, from the member.
+/// * `value` - The value the member is fixed at.
+///
+/// # Returns
+///
+/// The type, of a fixed size.
+///
+/// # Errors
+///
+/// Why the value gives no size the type allows: not an integer, negative,
+/// not whole in the size's units, or more than its largest.
+fn sized_by_fixed(
+    vt: &VType,
+    d: &DynSize,
+    value: &Lit,
+) -> std::result::Result<VType, String> {
+    let x = match value {
+        Lit::Int(i) => {
+            num_traits::ToPrimitive::to_f64(i).unwrap_or(f64::INFINITY)
+        }
+        _ => return Err("not an integer".into()),
+    };
+    let y = d.slope * x + d.intercept;
+    let unit = d.unit.max(1) as f64;
+    if !(y >= 0.0) || y.fract() != 0.0 || (y / unit).fract() != 0.0 {
+        return Err(format!(
+            "{y} isn't a whole, non-negative number of its units"
+        ));
+    }
+    let units = y / unit;
+    if units > d.max as f64 {
+        return Err(format!("{units} is more than its largest, {}", d.max));
+    }
+    let n = units as i64;
+    let enc = match &vt.enc {
+        Encoding::Array(e) => {
+            let sizes: Vec<Option<i64>> =
+                e.sizes.iter().map(|s| Some(s.unwrap_or(n))).collect();
+            Encoding::Array(ArrayEnc {
+                count: Count::Int(n * d.factor.max(1)),
+                shape: sizes.iter().map(|s| s.unwrap_or(n)).collect(),
+                sizes,
+                ..e.clone()
+            })
+        }
+        Encoding::String(e) => Encoding::String(StringEnc {
+            fixed_bits: Some(n * 8),
+            max_bits: n * 8,
+            dyn_: None,
+            ..e.clone()
+        }),
+        Encoding::Binary(e) => Encoding::Binary(BinaryEnc {
+            bits: n * 8,
+            dyn_: None,
+            ..e.clone()
+        }),
+        _ => return Err("its type has no size".into()),
+    };
+    Ok(VType { enc, ..vt.clone() })
 }

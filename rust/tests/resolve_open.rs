@@ -1141,3 +1141,24 @@ print(attempt(lambda: sat.P(r_=5, e=pk.enum_value(sat.ET, 2)).to_bytes().hex()))
         }
     }
 }
+
+#[test]
+fn a_fixed_size_must_be_whole() {
+    // Blob's size in bits is 4 * Len, 12 for Len fixed at 3: not whole
+    // bytes.
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/mission/demo-assigned.xtce"
+    ))
+    .unwrap()
+    .replace(
+        r#"<LinearAdjustment slope="8"/>"#,
+        r#"<LinearAdjustment slope="4"/>"#,
+    );
+    let e = refused(&text, "included-assignment:fixed");
+    assert!(
+        e.contains("Len, fixed by Len = 3, gives the size or count of Blob"),
+        "{e}"
+    );
+    assert!(e.contains("isn't a whole"), "{e}");
+}

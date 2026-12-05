@@ -24,7 +24,8 @@ pub use wide::{from_big, from_le_bytes, to_big, WideInt};
 pub use crate::packet::AlarmLevel;
 pub use alarms::Monitor;
 pub use api::{
-    Datum, Measured, RunError, Scratch, SetError, Store, Unsupported,
+    CopyFault, Datum, Measured, Place, RunError, Scratch, SetError, Shown,
+    Source, Store, Unsupported,
 };
 pub use funcs::{
     AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,
@@ -80,6 +81,29 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// Why a value of a type can't be decoded or encoded alone, after the
+/// type's name.
+const OUTSIDE: &str = "a size or count of it is another value's, which \
+     a value decoded or encoded alone doesn't have";
+
+/// How a mission is read: the designations made when it is set up.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Options {
+    /// How to resolve what XTCE leaves undefined, ambiguous or
+    /// contradictory, as `--resolve-open` does.
+    pub resolve: Resolutions,
+    /// Whether values whose size has no largest value may be stored so
+    /// that they allocate while the mission runs. Strings and binary
+    /// values with no largest size of their own start empty and grow as
+    /// they need with it, and have room for the maximum field size from
+    /// the start without. A value of a parameter type holding an array
+    /// whose count has no largest value, such as one an earlier member
+    /// gives, may be decoded alone ([`Mission::decode`]) only with it;
+    /// without it, that is refused. Packets need nothing of it: every
+    /// array in a packet has a largest count.
+    pub dynamic_allocations: bool,
+}
 
 impl From<ModelError> for Error {
     fn from(e: ModelError) -> Self {
@@ -351,12 +375,15 @@ struct NodeEntry {
     /// meta-command that has it.
     args: Vec<(String, String)>,
     /// The values it holds that aren't its fields, which packing computes
-    /// (packet lengths and checksums), and unpacking keeps.
+    /// (packet lengths, checksums, and the values that give another's
+    /// size or count), and unpacking keeps.
     computed: Vec<Shared<crate::model::Local>>,
 }
 
 /// Finds the values a packet holds that aren't its fields and that
-/// packing computes: packet lengths and checksums.
+/// packing computes: packet lengths, checksums, and the values that give
+/// only another's size or count, unless a field holds the same parameter
+/// or argument, which a second copy of it would overwrite.
 ///
 /// # Arguments
 ///
@@ -370,18 +397,22 @@ fn computed_of(
     node: &Shared<Node>,
     recs: &Records,
 ) -> Vec<Shared<crate::model::Local>> {
-    let fields: Vec<i64> = node
-        .get(recs)
+    let nb = node.get(recs);
+    let fields: Vec<i64> =
+        nb.fields.iter().map(|(_, l)| l.get(recs).id).collect();
+    let field_keys: Vec<&str> = nb
         .fields
         .iter()
-        .map(|(_, l)| l.get(recs).id)
+        .map(|(_, l)| l.get(recs).key.as_str())
         .collect();
     let mut out: Vec<Shared<crate::model::Local>> = Vec::new();
     for it in crate::model::walk(&node.all_items(recs), true, recs) {
         if let crate::model::Item::Value(v) = it {
             let (id, computed) = {
                 let l = v.local.get(recs);
-                (l.id, l.computed())
+                let sizes = nb.derived.0.iter().any(|e| e.0.same(&v.local))
+                    && !field_keys.contains(&l.key.as_str());
+                (l.id, l.computed() || sizes)
             };
             if computed
                 && !fields.contains(&id)
@@ -392,6 +423,410 @@ fn computed_of(
         }
     }
     out
+}
+
+/// Gives slots of their own to the entries whose values are of another
+/// shape than their parameter's or argument's: a repeated entry, which
+/// holds several copies, or an array entry that holds only some of the
+/// array's elements; and to the copies of a repeated ContainerRefEntry,
+/// named by the container. Each later copy of a value that a
+/// meta-command's included container copies, as SetLimits' second copy
+/// of Limits' container gives, has slots of its own, named by the
+/// includes that copy it. Another second copy of a value in one packet,
+/// and an entry with no largest size, have none; they are kept whole. A
+/// container a node refers to in more than one repeated entry gives its
+/// copies none either, and their lookups say why.
+///
+/// # Arguments
+///
+/// * `nodes`  - The containers and meta-commands.
+/// * `params` - The parameters.
+/// * `args`   - The arguments.
+/// * `recs`   - The records of the model.
+/// * `slots`  - The slots, which the entries' are added to.
+///
+/// # Returns
+///
+/// The entries, as owners of their slots; each one's place in that list
+/// by its Local's number; and each copy of an included value, its
+/// Local's number and key, by its node's place and its name through the
+/// includes, such as `LimitsContainer[1].Lo`.
+fn entry_owners(
+    nodes: &[NodeEntry],
+    params: &[Owner],
+    args: &[Owner],
+    recs: &Records,
+    slots: &mut Vec<SlotEntry>,
+) -> (Vec<Owner>, std::collections::HashMap<i64, usize>, CopyNames) {
+    let mut entries = Vec::new();
+    let mut by_id = std::collections::HashMap::new();
+    let mut copies = CopyNames::default();
+    for (ni, n) in nodes.iter().enumerate() {
+        let fields = &n.node.get(recs).fields;
+        let scope = n.node.scope(recs);
+        // A value of the node, not a copy, named as an include is.
+        let clash = |c: &str| {
+            scope.iter().map(|v| v.get(recs)).any(|v| {
+                v.name == c && v.copy.is_empty() && !is_container_copies(v.vt())
+            })
+        };
+        for (name, why) in fixed_copies(n, recs) {
+            copies.clashes.insert((ni, name), why);
+        }
+        let mut seen = std::collections::HashSet::new();
+        for (_, l) in fields {
+            let l = l.get(recs);
+            let first = seen.insert(l.key.clone());
+            let named = copy_name(&l);
+            let clashes = l.copy.first().is_some_and(|(c, _)| clash(c));
+            if let Some(text) = &named {
+                let at = (ni, text.clone());
+                if clashes {
+                    copies.clashes.insert(
+                        at,
+                        format!(
+                            "{} has a value named {}, so the copies its \
+                             includes of {} make have no slots",
+                            n.path, l.copy[0].0, l.copy[0].0
+                        ),
+                    );
+                } else {
+                    copies.names.insert(at, (l.id, l.key.clone()));
+                }
+            }
+            if !first
+                && !by_id.contains_key(&l.id)
+                && !is_container_copies(l.vt())
+            {
+                if let Some(text) = named {
+                    // A later copy of an included value: slots of its own,
+                    // unless its name clashes with a value's.
+                    let mut more = Vec::new();
+                    let path = format!("{}#{text}", n.path);
+                    let got = match copies.clashes.get(&(ni, text.clone())) {
+                        Some(why) => Err(why.clone()),
+                        None => expand(
+                            &path,
+                            &[],
+                            l.vt(),
+                            l.initial.as_ref(),
+                            false,
+                            &mut more,
+                        )
+                        .map(|()| {
+                            let first = slots.len();
+                            slots.extend(more);
+                            (first..slots.len()).collect()
+                        }),
+                    };
+                    by_id.insert(l.id, entries.len());
+                    copies.later.insert(l.id);
+                    entries.push(Owner {
+                        key: path,
+                        slots: got,
+                        fixed: Vec::new(),
+                    });
+                }
+                continue;
+            }
+            if !first || by_id.contains_key(&l.id) {
+                continue;
+            }
+            let owner = params.iter().chain(args).find(|o| o.key == l.key);
+            let (path, got) = match owner {
+                Some(o) => {
+                    let Ok(own) = &o.slots else {
+                        continue;
+                    };
+                    let mut more = Vec::new();
+                    if expand(&l.key, &[], l.vt(), None, false, &mut more)
+                        .is_err()
+                        || more.len() == own.len()
+                    {
+                        continue;
+                    }
+                    (l.key.clone(), Ok(more))
+                }
+                // The copies of a repeated container, which have no
+                // parameter or argument of their own.
+                None if is_container_copies(l.vt()) => {
+                    let path = format!("{}#{}", n.path, l.name);
+                    let twice = fields
+                        .iter()
+                        .filter(|(_, o)| o.get(recs).key == l.key)
+                        .count()
+                        > 1;
+                    // Copies of the same container that plain or
+                    // conditional entries include.
+                    let included = fields.iter().any(|(_, o)| {
+                        o.get(recs).copy.first().is_some_and(|c| c.0 == l.name)
+                    });
+                    let got = if twice {
+                        Err(format!(
+                            "{} refers to {} in more than one entry, so \
+                             its copies have no slots",
+                            n.path, l.name
+                        ))
+                    } else if included {
+                        Err(format!(
+                            "{} includes {} in a plain or conditional entry \
+                             as well as repeating it, so its repeated copies \
+                             have no slots",
+                            n.path, l.name
+                        ))
+                    } else {
+                        let mut more = Vec::new();
+                        expand(&path, &[], l.vt(), None, false, &mut more)
+                            .map(|()| more)
+                    };
+                    (path, got)
+                }
+                None => continue,
+            };
+            let place = entries.len();
+            let got = got.map(|more| {
+                let first = slots.len();
+                slots.extend(more);
+                (first..slots.len()).collect()
+            });
+            for (_, o) in fields {
+                let o = o.get(recs);
+                // Every copy of a container referred to twice shares the
+                // reason it has no slots.
+                if o.id == l.id || (got.is_err() && o.key == l.key) {
+                    by_id.insert(o.id, place);
+                }
+            }
+            entries.push(Owner {
+                key: path,
+                fixed: match got {
+                    Ok(_) => fixed_members(&l),
+                    Err(_) => Vec::new(),
+                },
+                slots: got,
+            });
+        }
+    }
+    (entries, by_id, copies)
+}
+
+/// Says why a member of a repeated container's copies has no slot, if it
+/// is one they are fixed at.
+///
+/// # Arguments
+///
+/// * `owner` - The field holding the copies.
+/// * `steps` - The steps to the member.
+///
+/// # Returns
+///
+/// Why, naming the member, or `None` if it is no such member.
+fn fixed_why(owner: &Owner, steps: &[Step]) -> Option<String> {
+    let (_, why) = owner.fixed.iter().find(|f| f.0 == steps)?;
+    let at: String = steps.iter().map(step_text).collect();
+    Some(format!("{}{at} {why}", owner.key))
+}
+
+/// Says what fixes a value that has no slot for it.
+///
+/// # Arguments
+///
+/// * `vt`    - The value's type.
+/// * `value` - What it is fixed at.
+/// * `by`    - The Require that fixes it.
+///
+/// # Returns
+///
+/// The words, which follow the value's name.
+fn fixed_text(vt: &VType, value: &Lit, by: &crate::model::Require) -> String {
+    let mut v = interp::template(vt);
+    interp::lit_assign(&mut v, vt, value);
+    let mut shown = String::new();
+    interp::describe(vt, &v, &mut shown);
+    format!(
+        "is fixed at {shown} by {} ({}), so it has no slot",
+        by.container, by.text
+    )
+}
+
+/// Says why each copy of an included value that a node fixes, with
+/// `--resolve-open included-assignment:fixed` or in a plain entry, has
+/// no slot, by its name through the includes.
+///
+/// # Arguments
+///
+/// * `n`    - The node.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Each one's name and why.
+fn fixed_copies(n: &NodeEntry, recs: &Records) -> Vec<(String, String)> {
+    let nb = n.node.get(recs);
+    let all = n.node.all_items(recs);
+    let requires: Vec<crate::model::Require> =
+        crate::model::walk(&all, true, recs)
+            .into_iter()
+            .filter_map(|it| match it {
+                crate::model::Item::Require(r) if r.fixes => Some(r),
+                _ => None,
+            })
+            .collect();
+    nb.fixed
+        .0
+        .iter()
+        .filter_map(|(l, lit)| {
+            let l = l.get(recs);
+            let name = copy_name(&l)?;
+            let by = requires.iter().find(|r| {
+                r.criteria.iter().any(|t| match t {
+                    crate::model::Term::Criterion(c) => {
+                        c.get(recs).local.get(recs).id == l.id
+                    }
+                    _ => false,
+                })
+            })?;
+            let why = fixed_text(l.vt(), lit, by);
+            Some((name.clone(), format!("{}#{name} {why}", n.path)))
+        })
+        .collect()
+}
+
+/// Lists the members the copies of a repeated container are fixed at,
+/// with `--resolve-open included-assignment:fixed`, which have no slots.
+///
+/// # Arguments
+///
+/// * `l` - The field holding the copies.
+///
+/// # Returns
+///
+/// Each one's steps, and why it has no slot.
+fn fixed_members(l: &crate::model::Local) -> Vec<(Vec<Step>, String)> {
+    let vt = l.vt();
+    let Encoding::Array(a) = &vt.enc else {
+        return Vec::new();
+    };
+    let Encoding::Aggregate(e) = &a.elem.enc else {
+        return Vec::new();
+    };
+    let mut all = Vec::new();
+    if e.members.iter().all(|m| m.fixed.is_none())
+        || expand("", &[], vt, None, true, &mut all).is_err()
+    {
+        return Vec::new();
+    }
+    // Each fixed member's last steps, through its includes, and why.
+    let fixed: Vec<(Vec<Step>, String)> = e
+        .members
+        .iter()
+        .filter_map(|m| {
+            let f = m.fixed.as_ref()?;
+            let mut tail = Vec::new();
+            for (c, k) in &m.copy {
+                tail.push(Step::Name(c.clone()));
+                tail.push(Step::Index(*k));
+            }
+            tail.push(Step::Name(m.name.clone()));
+            Some((tail, fixed_text(&m.vtype, &f.value, &f.check)))
+        })
+        .collect();
+    all.into_iter()
+        .filter_map(|entry| {
+            let (_, why) =
+                fixed.iter().find(|(t, _)| entry.steps.ends_with(t))?;
+            Some((entry.steps, why.clone()))
+        })
+        .collect()
+}
+
+/// The names of the copies of values that meta-commands' included
+/// containers copy.
+#[derive(Debug, Default)]
+struct CopyNames {
+    /// Each copy's Local's number and key, by its node's place and its
+    /// name through the includes, such as `LimitsContainer[1].Lo`.
+    names: std::collections::HashMap<(usize, String), (i64, String)>,
+    /// The Locals' numbers of the copies after the first of a value in
+    /// its node, which have slots of their own.
+    later: std::collections::HashSet<i64>,
+    /// Why the copies whose names clash with a value's of their node, and
+    /// those their node fixes, have no slots, by the node's place and the
+    /// copy's name.
+    clashes: std::collections::HashMap<(usize, String), String>,
+}
+
+/// Finds the longest start of a name, ending before a member or index
+/// step or at its end, that a table holds for a node.
+///
+/// # Arguments
+///
+/// * `table` - The table, by the node's place and the name.
+/// * `node`  - The node's place.
+/// * `name`  - The name.
+///
+/// # Returns
+///
+/// What the table holds for it, and the rest of the name.
+fn longest_start<'m, 'n, V>(
+    table: &'m std::collections::HashMap<(usize, String), V>,
+    node: usize,
+    name: &'n str,
+) -> Option<(&'m V, &'n str)> {
+    if table.is_empty() {
+        return None;
+    }
+    let ends = name
+        .char_indices()
+        .filter(|(_, c)| *c == '.' || *c == '[')
+        .map(|(i, _)| i)
+        .chain([name.len()]);
+    let mut found = None;
+    for end in ends {
+        if let Some(held) = table.get(&(node, name[..end].to_string())) {
+            found = Some((held, &name[end..]));
+        }
+    }
+    found
+}
+
+/// Gives the name of a value a meta-command's included container copies,
+/// through the includes that copy it.
+///
+/// # Arguments
+///
+/// * `l` - The value.
+///
+/// # Returns
+///
+/// The name, such as `LimitsContainer[1].Lo`, or `None` for a value no
+/// include copies.
+fn copy_name(l: &crate::model::Local) -> Option<String> {
+    if l.copy.is_empty() {
+        return None;
+    }
+    let mut text = String::new();
+    for (c, k) in &l.copy {
+        text.push_str(&format!("{c}[{k}]."));
+    }
+    text.push_str(&l.name);
+    Some(text)
+}
+
+/// Says whether a field's type is the copies of a repeated container.
+///
+/// # Arguments
+///
+/// * `vt` - The field's type.
+///
+/// # Returns
+///
+/// Whether it is an array of copies of a container.
+fn is_container_copies(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::Array(a) => a.elem.doc == crate::model::CONTAINER_COPY_DOC,
+        _ => false,
+    }
 }
 
 /// A scalar value, as a mission holds it.
@@ -405,6 +840,9 @@ struct SlotEntry {
     vt: Arc<VType>,
     /// The value it starts with: its initialValue, if it has one.
     initial: Option<Lit>,
+    /// The other steps it answers to: for the first copy of a value that
+    /// a repeated container includes, its steps without the includes'.
+    alias: Option<Vec<Step>>,
 }
 
 /// A parameter or argument, with its slots or why it has none.
@@ -414,9 +852,20 @@ struct Owner {
     key: String,
     /// Its slots, or why it has none.
     slots: std::result::Result<Vec<usize>, String>,
+    /// The steps of each member its copies are fixed at, which has no
+    /// slot, and why.
+    fixed: Vec<(Vec<Step>, String)>,
 }
 
 /// A mission, read and resolved: its packets and the names they use.
+///
+/// Looking names up -- [`Mission::entry`], [`Mission::entry_slots`],
+/// [`Mission::meta_command`], [`Mission::argument`] and the rest -- is
+/// done while setting up, and may allocate. A program that mustn't
+/// allocate while running looks up what it needs then, and keeps the
+/// [`SlotId`] and [`NodeId`] handles; packing, unpacking, setting and
+/// committing allocate nothing, unless the mission was read with
+/// [`Options::dynamic_allocations`].
 #[derive(Debug)]
 pub struct Mission {
     /// The mission's number, which its handles carry.
@@ -470,14 +919,41 @@ pub struct Mission {
     patterns: streams::Patterns,
     /// The string and binary slots with no maximum size of their own.
     unbounded: Vec<SlotId>,
+    /// For each type, by its place in `types`, the number of the reason
+    /// a value of it can't be decoded or encoded alone, if it can't: a
+    /// size or count of it is another value's.
+    alone: Vec<Option<u32>>,
     /// The first slot of each parameter and argument, and how many it
     /// has, by its key.
     owner_slots: std::collections::HashMap<String, (usize, usize)>,
+    /// The entries whose values are of another shape than their
+    /// parameter's or argument's -- a repeated entry, or an array entry
+    /// that holds only some of the array's elements -- each with slots of
+    /// its own, of the entry's shape.
+    entries: Vec<Owner>,
+    /// Each such entry's place in `entries`, by its Local's number.
+    entry_by_id: std::collections::HashMap<i64, usize>,
+    /// The names of the copies of values that meta-commands' included
+    /// containers copy.
+    copy_names: CopyNames,
     /// The place of the whole value of each field that has no slots, or
     /// is a second copy of a value in its packet, by its Local's number.
     whole_by_id: std::collections::HashMap<i64, usize>,
     /// The storage of each such whole value, as it starts.
     whole_templates: Vec<interp::Val>,
+    /// The value each slot of a node must hold, by the node's and the
+    /// slot's places, as [`Mission::required`] gives it.
+    required: std::collections::HashMap<(usize, usize), interp::Val>,
+    /// The values each node fixes, by its place: each one's slot, value
+    /// and the number of the criterion that fixes it, as
+    /// `Mission::check_fixed` checks them.
+    fixed_checks: Vec<Vec<(usize, interp::Val, u32)>>,
+    /// The packet lengths and checksums of each node, by its place: each
+    /// one's slot and its Local's number.
+    computed_slots: Vec<Vec<(usize, i64)>>,
+    /// The little-endian bytes of each of those too wide for 64 bits, as
+    /// [`Mission::required_wide`] gives them.
+    required_wide: std::collections::HashMap<(usize, usize), Vec<u8>>,
 }
 
 /// Adds a SpaceSystem and those inside it to a list, each once.
@@ -588,6 +1064,8 @@ fn wire_room(vt: &VType) -> Option<usize> {
 /// * `steps`   - The steps to it from the parameter or argument.
 /// * `vt`      - Its type.
 /// * `initial` - The value it starts with, for a scalar, if it has one.
+/// * `all`     - Whether to name the members a repeated container's copy
+///               is fixed at too, which have no slots, as errors do.
 /// * `out`     - Where the slots go.
 ///
 /// # Errors
@@ -598,20 +1076,38 @@ fn expand(
     steps: &[Step],
     vt: &Arc<VType>,
     initial: Option<&Lit>,
+    all: bool,
     out: &mut Vec<SlotEntry>,
 ) -> std::result::Result<(), String> {
     match &vt.enc {
         Encoding::Aggregate(a) => {
-            for m in &a.members {
+            for (i, m) in a.members.iter().enumerate() {
+                if m.fixed.is_some() && !all {
+                    continue;
+                }
+                // A copied member is named through each include.
                 let mut st = steps.to_vec();
+                let mut p = path.to_string();
+                for (c, k) in &m.copy {
+                    st.push(Step::Name(c.clone()));
+                    st.push(Step::Index(*k));
+                    p.push_str(&format!(".{c}[{k}]"));
+                }
                 st.push(Step::Name(m.name.clone()));
-                expand(
-                    &format!("{path}.{}", m.name),
-                    &st,
-                    &m.vtype,
-                    m.initial.as_ref(),
-                    out,
-                )?;
+                p.push_str(&format!(".{}", m.name));
+                let from = out.len();
+                expand(&p, &st, &m.vtype, m.initial.as_ref(), all, out)?;
+                // The first member of its name answers to it alone too.
+                if !m.copy.is_empty()
+                    && !a.members[..i].iter().any(|o| o.name == m.name)
+                {
+                    let cut = steps.len()..st.len() - 1;
+                    for e in &mut out[from..] {
+                        let mut alias = e.steps.clone();
+                        alias.drain(cut.clone());
+                        e.alias = Some(alias);
+                    }
+                }
             }
             Ok(())
         }
@@ -637,7 +1133,7 @@ fn expand(
                     st.push(Step::Index(at));
                     p.push_str(&format!("[{at}]"));
                 }
-                expand(&p, &st, &a.elem, None, out)?;
+                expand(&p, &st, &a.elem, None, all, out)?;
                 // The last index fastest, as XTCE flattens arrays.
                 let mut k = shape.len();
                 loop {
@@ -659,6 +1155,7 @@ fn expand(
                 path: path.to_string(),
                 vt: vt.clone(),
                 initial: initial.cloned(),
+                alias: None,
             });
             Ok(())
         }
@@ -718,7 +1215,7 @@ impl Mission {
         I: IntoIterator<Item = R>,
         R: std::io::Read,
     {
-        Self::read_from_with(readers, &Resolutions::default())
+        Self::read_from_opts(readers, &Options::default())
     }
 
     /// Reads and resolves a mission from its documents, resolving what
@@ -746,6 +1243,37 @@ impl Mission {
         I: IntoIterator<Item = R>,
         R: std::io::Read,
     {
+        let opts = Options {
+            resolve: resolve.clone(),
+            ..Options::default()
+        };
+        Self::read_from_opts(readers, &opts)
+    }
+
+    /// Reads and resolves a mission from its documents, with the
+    /// designations its setup makes.
+    ///
+    /// # Arguments
+    ///
+    /// * `readers` - Each document, as anything that reads its text, in the
+    ///               order the mission's documents build on one another.
+    /// * `opts`    - How to read it.
+    ///
+    /// # Returns
+    ///
+    /// The mission.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::read_from`]'s.
+    pub fn read_from_opts<I, R>(
+        readers: I,
+        opts: &Options,
+    ) -> Result<Mission, Error>
+    where
+        I: IntoIterator<Item = R>,
+        R: std::io::Read,
+    {
         let mut docs = Vec::new();
         for (i, r) in readers.into_iter().enumerate() {
             let mut d = Document::new(SpaceSystemType::default());
@@ -755,7 +1283,7 @@ impl Mission {
             })?;
             docs.push(d);
         }
-        Self::from_documents_with(&docs, None, resolve)
+        Self::from_documents_opts(&docs, None, opts)
     }
 
     /// Resolves a mission from documents already read. The mission keeps
@@ -824,6 +1352,36 @@ impl Mission {
         dialect: Option<&str>,
         resolve: &Resolutions,
     ) -> Result<Mission, Error> {
+        let opts = Options {
+            resolve: resolve.clone(),
+            ..Options::default()
+        };
+        Self::from_documents_opts(docs, dialect, &opts)
+    }
+
+    /// Resolves a mission from documents already read, in a dialect of
+    /// XTCE, with the designations its setup makes.
+    ///
+    /// # Arguments
+    ///
+    /// * `docs`    - The documents, in the order they build on one another.
+    /// * `dialect` - The dialect they follow, such as `yamcs`, when they don't
+    ///               say; `None` for none.
+    /// * `opts`    - How to read it.
+    ///
+    /// # Returns
+    ///
+    /// The mission.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::read_from_opts`]'s.
+    pub fn from_documents_opts(
+        docs: &[Document],
+        dialect: Option<&str>,
+        opts: &Options,
+    ) -> Result<Mission, Error> {
+        let resolve = &opts.resolve;
         let roots: Vec<&SpaceSystemType> =
             docs.iter().map(|d| &d.root).collect();
         let mut spaces = vec![Key::new()];
@@ -862,12 +1420,13 @@ impl Mission {
                 .map_err(|e| e.message().to_string())
                 .and_then(|(vt, init)| {
                     let first = slots.len();
-                    expand(&pkey, &[], &vt, init.as_ref(), &mut slots)?;
+                    expand(&pkey, &[], &vt, init.as_ref(), false, &mut slots)?;
                     Ok((first..slots.len()).collect())
                 });
             params.push(Owner {
                 key: pkey,
                 slots: got,
+                fixed: Vec::new(),
             });
         }
         // Every ParameterType, those no parameter has too, which a program
@@ -954,12 +1513,20 @@ impl Mission {
                         .map_err(|e| e.message().to_string())
                         .and_then(|(vt, init)| {
                             let first = slots.len();
-                            expand(&akey, &[], &vt, init.as_ref(), &mut slots)?;
+                            expand(
+                                &akey,
+                                &[],
+                                &vt,
+                                init.as_ref(),
+                                false,
+                                &mut slots,
+                            )?;
                             Ok((first..slots.len()).collect())
                         });
                     args.push(Owner {
                         key: akey,
                         slots: got,
+                        fixed: Vec::new(),
                     });
                 }
             }
@@ -1003,6 +1570,13 @@ impl Mission {
             accept_out_of_range: c.resolve.get("valid-range") == "accept",
             accept_unlisted: c.resolve.get("unlisted-enum") == "accept",
         };
+        // With dynamic allocations, values with no largest size of their
+        // own, which the maximum field size bounds instead, start with no
+        // room and grow as they need; without, they have all of it.
+        let field = (c.max_field_bits / 8).max(0) as usize;
+        if opts.dynamic_allocations {
+            plan.set_lean(field);
+        }
         let mut hooks: Vec<(String, String, String)> = c
             .hook_order
             .iter()
@@ -1024,6 +1598,8 @@ impl Mission {
                 }
             }
         }
+        let (entries, entry_by_id, copy_names) =
+            entry_owners(&nodes, &params, &args, &c.recs, &mut slots);
         let slot_types: Vec<Arc<VType>> =
             slots.iter().map(|s| s.vt.clone()).collect();
         let slot_initials: Vec<Option<Lit>> =
@@ -1033,9 +1609,9 @@ impl Mission {
             .map(|t| Arc::new(interp::raw_type(t)))
             .collect();
         let slot_templates =
-            slot_types.iter().map(|t| interp::template(t)).collect();
+            slot_types.iter().map(|t| plan.template(t)).collect();
         let slot_raw_templates =
-            slot_raw_types.iter().map(|t| interp::template(t)).collect();
+            slot_raw_types.iter().map(|t| plan.template(t)).collect();
         let slot_caps = slot_types
             .iter()
             .map(|t| match t.kind.as_str() {
@@ -1080,7 +1656,6 @@ impl Mission {
         let id = NEXT_MISSION.fetch_add(1, Ordering::Relaxed);
         // Those the documents give no maximum size: the maximum field size
         // bounds them instead.
-        let field = (c.max_field_bits / 8).max(0) as usize;
         let unbounded = slot_types
             .iter()
             .enumerate()
@@ -1095,9 +1670,16 @@ impl Mission {
                 }
             }
         }
-        // Lone values' errors are about their types.
+        // Lone values' errors are about their types. One whose size or
+        // count another value gives can't be decoded or encoded alone,
+        // for the reason numbered here.
+        let mut alone = Vec::with_capacity(types.len());
         for t in &types {
             plan.register(&t.key);
+            alone.push(
+                interp::sized_outside(t)
+                    .then(|| plan.register(&format!("{}: {OUTSIDE}", t.key))),
+            );
         }
         // Made: the model is only read from now on, and shared by the
         // mission and every store and scratch made from it.
@@ -1125,15 +1707,47 @@ impl Mission {
             ptypes,
             slot_caps: Arc::new(slot_caps),
             owner_slots,
+            entries,
+            entry_by_id,
+            copy_names,
             whole_by_id: std::collections::HashMap::new(),
             whole_templates: Vec::new(),
+            required: std::collections::HashMap::new(),
+            required_wide: std::collections::HashMap::new(),
+            fixed_checks: Vec::new(),
+            computed_slots: Vec::new(),
             hooks,
             monitored,
             patterns,
             unbounded,
+            alone,
         };
+        // Binding gives every array in a packet a largest count, at most
+        // what the maximum field size holds (dyn_units, in
+        // compile/types.rs), so no packet's storage grows.
+        debug_assert!(m.growing().is_none(), "{:?}", m.growing());
         m.find_wholes();
+        m.find_required();
         Ok(m)
+    }
+
+    /// Finds a field of a packet whose storage would grow while the
+    /// mission runs: one holding an array whose count has no largest
+    /// value, which binding never leaves.
+    ///
+    /// # Returns
+    ///
+    /// The first such field, named, or `None`.
+    fn growing(&self) -> Option<String> {
+        let recs = &self.model.recs;
+        let fields = self.nodes.iter().flat_map(|n| {
+            n.node.get(recs).fields.iter().map(move |(_, l)| {
+                let l = l.get(recs);
+                (format!("{}#{}", n.path, l.name), l.vt().clone())
+            })
+        });
+        let (what, _) = fields.into_iter().find(|(_, vt)| interp::grows(vt))?;
+        Some(what)
     }
 
     /// Computes the digest of a mission's documents, as `xtce-digest`
@@ -1485,14 +2099,20 @@ impl Mission {
             reason: Some(reason),
         };
         let slots = owner.slots.as_ref().map_err(|e| fail(e.clone()))?;
-        if let Some(&i) = slots.iter().find(|&&i| self.slots[i].steps == steps)
-        {
+        let at_steps = |i: usize| {
+            let e = &self.slots[i];
+            e.steps == steps || e.alias.as_deref() == Some(steps)
+        };
+        if let Some(&i) = slots.iter().find(|&&i| at_steps(i)) {
             return Ok(SlotId {
                 mission: self.id,
                 index: i,
             });
         }
         let at: String = steps.iter().map(step_text).collect();
+        if let Some(why) = fixed_why(owner, steps) {
+            return Err(fail(why));
+        }
         let inside = slots
             .iter()
             .any(|&i| self.slots[i].steps.starts_with(steps));
@@ -1544,10 +2164,9 @@ impl Mission {
             .filter(|&i| self.slots[i].steps.starts_with(steps));
         let Some(first) = inside.next() else {
             let at: String = steps.iter().map(step_text).collect();
-            return Err(fail(format!(
-                "{} has no member or element {at}",
-                owner.key
-            )));
+            return Err(fail(fixed_why(owner, steps).unwrap_or_else(|| {
+                format!("{} has no member or element {at}", owner.key)
+            })));
         };
         // Depth first, so a value's slots are together.
         let last = inside.last().unwrap_or(first);
@@ -1719,32 +2338,100 @@ impl Mission {
             tried: Vec::new(),
             reason: Some(reason),
         };
-        let (head, steps) =
-            member_path(name).map_err(|e| fail(e.message().to_string()))?;
-        let held = n
-            .node
-            .scope(&self.model.recs)
-            .into_iter()
-            .rev()
-            .find(|l| l.get(&self.model.recs).name == head)
-            .map(|l| l.get(&self.model.recs).key.clone());
+        let (held, steps) = match self.copy_named(node.index, name) {
+            // A copy of an included value, by its name through the
+            // includes.
+            Some((held, rest)) => {
+                let (_, steps) = member_path(&format!("_{rest}"))
+                    .map_err(|e| fail(e.message().to_string()))?;
+                (Some(held), steps)
+            }
+            None => {
+                let (head, steps) = member_path(name)
+                    .map_err(|e| fail(e.message().to_string()))?;
+                // By its name alone, the first copy of an included value.
+                let held = n
+                    .node
+                    .scope(&self.model.recs)
+                    .into_iter()
+                    .rev()
+                    .map(|l| l.get(&self.model.recs))
+                    .find(|l| {
+                        l.name == head && !self.copy_names.later.contains(&l.id)
+                    })
+                    .map(|l| (l.id, l.key.clone()));
+                if held.is_none() && !n.command {
+                    return Err(fail(format!("{} holds no {head}", n.path)));
+                }
+                (held, steps)
+            }
+        };
+        // An entry with slots of its own, of its shape, rather than its
+        // parameter's or argument's.
         let owner = match held {
-            Some(k) => self
-                .params
-                .iter()
-                .chain(self.args.iter())
-                .find(|o| o.key == k),
+            Some((id, k)) => match self.entry_by_id.get(&id) {
+                Some(&e) => Some(&self.entries[e]),
+                None => self
+                    .params
+                    .iter()
+                    .chain(self.args.iter())
+                    .find(|o| o.key == k),
+            },
             None => None,
         };
         match owner {
             Some(o) => Ok(Some((o, steps))),
             None if n.command => Ok(None),
-            None => Err(fail(format!("{} holds no {head}", n.path))),
+            None => Err(fail(format!("{} holds no {name}", n.path))),
         }
     }
 
+    /// Finds the copy of an included value that the start of a name
+    /// names through the includes, such as `LimitsContainer[1].Lo`.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The node's place.
+    /// * `name` - The name, which may go on in member and index steps.
+    ///
+    /// # Returns
+    ///
+    /// The copy's Local's number and key, and the rest of the name; the
+    /// longest such start wins. `None` if no start names a copy.
+    fn copy_named<'n>(
+        &self,
+        node: usize,
+        name: &'n str,
+    ) -> Option<((i64, String), &'n str)> {
+        longest_start(&self.copy_names.names, node, name)
+            .map(|(held, rest)| (held.clone(), rest))
+    }
+
+    /// Says why a lookup failed when its name starts with that of a copy
+    /// whose name clashes with a value's of its node.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The node.
+    /// * `e`    - The lookup's error, which this changes.
+    ///
+    /// # Returns
+    ///
+    /// The error.
+    fn clash_why(&self, node: NodeId, mut e: LookupError) -> LookupError {
+        if node.mission == self.id {
+            let held = &self.copy_names.clashes;
+            if let Some((why, _)) = longest_start(held, node.index, &e.path) {
+                e.reason = Some(why.clone());
+            }
+        }
+        e
+    }
+
     /// Looks the slots of an entry of a container or meta-command, or of a
-    /// member or element of one, up, as [`Mission::entry`] does.
+    /// member or element of one, up, as [`Mission::entry`] does: an
+    /// entry of another shape than its parameter or argument has slots
+    /// of its own.
     ///
     /// # Arguments
     ///
@@ -1769,6 +2456,7 @@ impl Mission {
                 .argument_slots(node, name)
                 .map_err(|e| LookupError { what: "entry", ..e }),
         }
+        .map_err(|e| self.clash_why(node, e))
     }
 
     /// Looks a parameter, or a member or element of one, up from a base.
@@ -1858,7 +2546,10 @@ impl Mission {
     /// Looks an entry of a container or meta-command up: a parameter or
     /// argument its entry list, or one of its bases', holds, by the name
     /// the parameter or argument has, or a member or element of one; or,
-    /// for a meta-command, any of its arguments.
+    /// for a meta-command, any of its arguments. An entry of another
+    /// shape than its parameter or argument -- a repeated entry, or an
+    /// array entry that holds only some of the elements -- has slots of
+    /// its own, of its shape, apart from the parameter's or argument's.
     ///
     /// # Arguments
     ///
@@ -1884,6 +2575,7 @@ impl Mission {
                 .argument(node, name)
                 .map_err(|e| LookupError { what: "entry", ..e }),
         }
+        .map_err(|e| self.clash_why(node, e))
     }
 
     /// Gives the absolute path of a SpaceSystem.
@@ -2199,7 +2891,9 @@ impl Mission {
     ///
     /// Packet, if the bytes don't decode as the type, or `out` isn't the
     /// type's number of values; Foreign, for another mission's type, or
-    /// storage made for another type.
+    /// storage made for another type; Unsupported, for a type whose size
+    /// or count another value gives, which a value decoded alone doesn't
+    /// have.
     pub fn decode<'s>(
         &self,
         ty: &Type,
@@ -2248,7 +2942,8 @@ impl Mission {
     /// # Errors
     ///
     /// Packet, if the bytes don't decode as the type; Foreign, for another
-    /// mission's type, or storage made for another type.
+    /// mission's type, or storage made for another type; Unsupported, as
+    /// [`Mission::decode`] gives it.
     pub fn decode_each<'s>(
         &self,
         ty: &Type,
@@ -2261,6 +2956,9 @@ impl Mission {
             || space.ty != ty.id.index
         {
             return Err(RunError::Foreign);
+        }
+        if let Some(w) = self.alone[ty.id.index] {
+            return Err(RunError::Unsupported(w));
         }
         let field = self.plan.name_id(&ty.vt.key);
         values::decode(&ty.vt, field, bytes, space, &self.plan, each)
@@ -2615,9 +3313,10 @@ impl Mission {
     /// Lists the string and binary slots whose documents give them no
     /// maximum size, so that the maximum field size bounds them: each
     /// gets that much room in every store and scratch, so that a program
-    /// that must stay small can refuse the mission before it starts.
-    /// Arrays with no largest count have no slots at all, and their
-    /// lookups say so.
+    /// that must stay small can refuse the mission before it starts; or,
+    /// for a mission read with dynamic allocations, starts empty and
+    /// grows as it needs. Arrays with no largest count have no slots at
+    /// all, and their lookups say so.
     ///
     /// # Returns
     ///
