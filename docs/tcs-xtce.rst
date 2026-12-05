@@ -1790,7 +1790,7 @@ formats the message.
      - A restriction criterion or argument assignment doesn't hold
    * - ``OutOfRange``
      - A value doesn't fit its encoding or is outside its type's
-       ``ValidRange`` (or an argument's ``ValidRangeSet``; undefined 33),
+       ``ValidRange`` (or an argument's ``ValidRangeSet``; contradictory 33),
        or a binary value is too short
    * - ``InvalidString``
      - A string isn't valid in its character set, or contains its
@@ -2321,7 +2321,7 @@ Rounding to an integer
    value outside its range with ``OutOfRange`` too, a size or count among
    them; with ``--resolve-open valid-range:accept`` it takes any value the
    encoding holds, but a size or count above its range still fails, with
-   ``BadSize`` (undefined 33).
+   ``BadSize`` (contradictory 33).
    Comparisons with ``useCalibratedValue="false"`` are not supported on
    it, as the generated code keeps only the calibrated value.
 
@@ -3555,58 +3555,89 @@ Commands
     base meta-command's container or a ``CommandContainerSet`` or
     telemetry container that a command extends or includes; other
     criteria leave the value a field, which decoding and encoding check.
+27. **Assignments in an included container.** A meta-command may
+    include, with a ``ContainerRefEntry``, the ``CommandContainer`` of
+    another whose ``BaseMetaCommand`` assigns some of its arguments, or
+    whose container's restriction criteria compare one ``==`` with a
+    constant; the Element Description (4.4.5.2.4.8) calls such criteria
+    "assertions", whose values the system works out. XTCE doesn't say
+    whether the including command's packet is built with those values,
+    as its own assignments are, or only checked for them; nor, when the
+    container is included more than once, which copies they apply to.
+    tcs-xtce reads what XTCE leaves unstated so:
+
+    * a copy is plain only when no ``IncludeCondition`` or
+      ``RepeatEntry`` encloses it, at any depth of inclusion;
+    * otherwise the innermost enclosing kind decides whether it is
+      conditional or repeated;
+    * the whole ``BaseMetaCommand`` chain of the included meta-command
+      supplies the assignments, the most derived winning;
+    * a meta-command that includes another's container can't assign the
+      included container's arguments.
+
+    Then, by default (``--resolve-open included-assignment:checked``),
+    a plain copy's assigned values are written by the codec, as the
+    command's own are; a conditional or repeated copy's are values the
+    application sets, which decoding and encoding check, and which the
+    run-time codec gives slots of their own, named through the includes
+    as docs/runtime-codec-design.rst describes. With
+    ``--resolve-open included-assignment:fixed``, every copy's are
+    written by the codec and checked when decoding, and are no fields:
+    a conditional copy's when its condition holds, each repeated copy's
+    in every copy. Both cover argument assignments and ``==`` restriction
+    criteria with a constant alike.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-27. **The regular expressions of string alarms.** "The specific
+28. **The regular expressions of string alarms.** "The specific
     implementation of the regular expression syntax is not specified in
     the schema at this time" (``StringAlarmType``), nor whether a pattern
     must match the whole string or a part of it. tcs-xtce: Python's
     syntax, without backreferences or lookarounds, matching the whole
     string.
-28. **How kinds of alarm combine.** An alarm may have ranges, labels or
+29. **How kinds of alarm combine.** An alarm may have ranges, labels or
     patterns and ``AlarmConditions``, but nothing says how they combine.
     tcs-xtce takes the most severe level any of them gives.
-29. **Which level a** ``CustomAlarm`` **raises.** "The algorithm is assumed
+30. **Which level a** ``CustomAlarm`` **raises.** "The algorithm is assumed
     to return a boolean value: true or false" (``CustomAlarmType``), which
     has no level attribute, so the level ``true`` raises is unstated.
     tcs-xtce's hook returns a level, 0 (normal) to 5 (severe).
-30. **The level of a value outside every range of**
+31. **The level of a value outside every range of**
     ``AlarmMultiRanges``. "Ranges within the value spectrum non-specified
     are non-normal" (``AlarmMultiRangesType``), but not which level they
     are; and a ``Range``'s ``level`` has no default and isn't required.
     tcs-xtce: such a value, and a range without a level, are normal.
-31. ``minViolations`` **and** ``minConformance`` **with several levels.**
+32. ``minViolations`` **and** ``minConformance`` **with several levels.**
     The Element Description (4.3.2.3.3.1 and 4.3.2.3.3.2) defines them
     for "the alarm state", not for a change from one alarm level to
     another, nor for contexts. tcs-xtce: once an alarm is raised, every sample in alarm
     sets its level at once, higher or lower; each parameter has one
     state, which all its contexts share, each with its own counts.
-32. **Static alarm ranges that don't nest.** Less severe ranges "are a
+33. **Static alarm ranges that don't nest.** Less severe ranges "are a
     subset of more severe ranges" (``AlarmRangesType``), but nothing says
     what ranges that aren't mean. tcs-xtce doesn't check, and takes the
     most severe range the value violates.
-33. **Raw values no label lists, in an alarm.** "Implementations should
+34. **Raw values no label lists, in an alarm.** "Implementations should
     implicitly define this as an alarm case, of which the manifestation
     of that is program/implementation specific" (``EnumerationAlarmType``).
     tcs-xtce gives them the ``defaultAlarmLevel``, normal unless the
     document says otherwise.
-34. **Undefined operations.** The math operators' annotations say, for
+35. **Undefined operations.** The math operators' annotations say, for
     instance, "An undefined condition exists if x2 is 0", and "Use
     bitwise operators only on unsigned operands", without saying what
     follows when that happens. tcs-xtce gives IEEE 754's results (an
     infinity for ``/`` by 0, NaN for the rest) rather than failing, and
     takes bitwise operands as 64-bit two's complement integers.
-35. **A computed value for an integer or enumeration.** The example
+36. **A computed value for an integer or enumeration.** The example
     "4 8 /, would result as 0.5" (``MathOperationType``) makes the
     arithmetic floating point, but nothing says how a result reaches an
     output parameter of an integer or enumerated type. tcs-xtce gives
     every algorithm's output as a double.
-36. **Comparing floats.** Nothing says at what precision ``==`` compares a
+37. **Comparing floats.** Nothing says at what precision ``==`` compares a
     float. tcs-xtce compares the decoded value, as a double, with the
     value written, as a double, so a 32-bit float never equals ``0.1``.
-37. **Ordering enumerations.** Comparisons are on calibrated values,
+38. **Ordering enumerations.** Comparisons are on calibrated values,
     which for an enumeration are labels, but nothing says how labels
     order for ``<`` and the like. tcs-xtce orders a label of one raw
     value by that value, and refuses ``<``, ``<=``, ``>`` and ``>=`` with
@@ -4255,7 +4286,7 @@ The issues, each with its resolutions, the default first:
    * - ``valid-range``
      - ``refuse``
      - Decoding refuses a value outside its type's ``ValidRange`` (an
-       argument's ``ValidRangeSet``) with ``OutOfRange`` (undefined 33).
+       argument's ``ValidRangeSet``) with ``OutOfRange`` (contradictory 33).
    * -
      - ``accept``
      - Decoding takes it, as before 0.8.0; encoding still refuses it.
@@ -4267,6 +4298,19 @@ The issues, each with its resolutions, the default first:
      - ``accept``
      - Both take it, as before 0.8.0: the generated code keeps the raw
        value, and the run-time codec's Python ``decode`` gives its number.
+   * - ``included-assignment``
+     - ``checked``
+     - A value that an argument assignment or an ``==`` restriction
+       criterion fixes in a container another meta-command includes is
+       written by the codec in a plain copy, and is a field, which
+       decoding and encoding check, in a conditional or repeated one
+       (undefined 27).
+   * -
+     - ``fixed``
+     - It is written by the codec, and checked when decoding, in every
+       copy, and is never a field: the generated code has no member for
+       it and the run-time codec no slot, whose lookup says what fixes
+       it.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when

@@ -447,6 +447,9 @@ fn entry_owners(
                 v.name == c && v.copy.is_empty() && !is_container_copies(v.vt())
             })
         };
+        for (name, why) in fixed_copies(n, recs) {
+            copies.clashes.insert((ni, name), why);
+        }
         let mut seen = std::collections::HashSet::new();
         for (_, l) in fields {
             let l = l.get(recs);
@@ -484,6 +487,7 @@ fn entry_owners(
                             &[],
                             l.vt(),
                             l.initial.as_ref(),
+                            false,
                             &mut more,
                         )
                         .map(|()| {
@@ -497,6 +501,7 @@ fn entry_owners(
                     entries.push(Owner {
                         key: path,
                         slots: got,
+                        fixed: Vec::new(),
                     });
                 }
                 continue;
@@ -511,7 +516,8 @@ fn entry_owners(
                         continue;
                     };
                     let mut more = Vec::new();
-                    if expand(&l.key, &[], l.vt(), None, &mut more).is_err()
+                    if expand(&l.key, &[], l.vt(), None, false, &mut more)
+                        .is_err()
                         || more.len() == own.len()
                     {
                         continue;
@@ -547,7 +553,7 @@ fn entry_owners(
                         ))
                     } else {
                         let mut more = Vec::new();
-                        expand(&path, &[], l.vt(), None, &mut more)
+                        expand(&path, &[], l.vt(), None, false, &mut more)
                             .map(|()| more)
                     };
                     (path, got)
@@ -570,11 +576,145 @@ fn entry_owners(
             }
             entries.push(Owner {
                 key: path,
+                fixed: match got {
+                    Ok(_) => fixed_members(&l),
+                    Err(_) => Vec::new(),
+                },
                 slots: got,
             });
         }
     }
     (entries, by_id, copies)
+}
+
+/// Says why a member of a repeated container's copies has no slot, if it
+/// is one they are fixed at.
+///
+/// # Arguments
+///
+/// * `owner` - The field holding the copies.
+/// * `steps` - The steps to the member.
+///
+/// # Returns
+///
+/// Why, naming the member, or `None` if it is no such member.
+fn fixed_why(owner: &Owner, steps: &[Step]) -> Option<String> {
+    let (_, why) = owner.fixed.iter().find(|f| f.0 == steps)?;
+    let at: String = steps.iter().map(step_text).collect();
+    Some(format!("{}{at} {why}", owner.key))
+}
+
+/// Says what fixes a value that has no slot for it.
+///
+/// # Arguments
+///
+/// * `vt`    - The value's type.
+/// * `value` - What it is fixed at.
+/// * `by`    - The Require that fixes it.
+///
+/// # Returns
+///
+/// The words, which follow the value's name.
+fn fixed_text(vt: &VType, value: &Lit, by: &crate::model::Require) -> String {
+    let mut v = interp::template(vt);
+    interp::lit_assign(&mut v, vt, value);
+    let mut shown = String::new();
+    interp::describe(vt, &v, &mut shown);
+    format!(
+        "is fixed at {shown} by {} ({}), so it has no slot",
+        by.container, by.text
+    )
+}
+
+/// Says why each copy of an included value that a node fixes, with
+/// `--resolve-open included-assignment:fixed` or in a plain entry, has
+/// no slot, by its name through the includes.
+///
+/// # Arguments
+///
+/// * `n`    - The node.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Each one's name and why.
+fn fixed_copies(n: &NodeEntry, recs: &Records) -> Vec<(String, String)> {
+    let nb = n.node.get(recs);
+    let all = n.node.all_items(recs);
+    let requires: Vec<crate::model::Require> =
+        crate::model::walk(&all, true, recs)
+            .into_iter()
+            .filter_map(|it| match it {
+                crate::model::Item::Require(r) if r.fixes => Some(r),
+                _ => None,
+            })
+            .collect();
+    nb.fixed
+        .0
+        .iter()
+        .filter_map(|(l, lit)| {
+            let l = l.get(recs);
+            let name = copy_name(&l)?;
+            let by = requires.iter().find(|r| {
+                r.criteria.iter().any(|t| match t {
+                    crate::model::Term::Criterion(c) => {
+                        c.get(recs).local.get(recs).id == l.id
+                    }
+                    _ => false,
+                })
+            })?;
+            let why = fixed_text(l.vt(), lit, by);
+            Some((name.clone(), format!("{}#{name} {why}", n.path)))
+        })
+        .collect()
+}
+
+/// Lists the members the copies of a repeated container are fixed at,
+/// with `--resolve-open included-assignment:fixed`, which have no slots.
+///
+/// # Arguments
+///
+/// * `l` - The field holding the copies.
+///
+/// # Returns
+///
+/// Each one's steps, and why it has no slot.
+fn fixed_members(l: &crate::model::Local) -> Vec<(Vec<Step>, String)> {
+    let vt = l.vt();
+    let Encoding::Array(a) = &vt.enc else {
+        return Vec::new();
+    };
+    let Encoding::Aggregate(e) = &a.elem.enc else {
+        return Vec::new();
+    };
+    let mut all = Vec::new();
+    if e.members.iter().all(|m| m.fixed.is_none())
+        || expand("", &[], vt, None, true, &mut all).is_err()
+    {
+        return Vec::new();
+    }
+    // Each fixed member's last steps, through its includes, and why.
+    let fixed: Vec<(Vec<Step>, String)> = e
+        .members
+        .iter()
+        .filter_map(|m| {
+            let f = m.fixed.as_ref()?;
+            let mut tail = Vec::new();
+            for (c, k) in &m.copy {
+                tail.push(Step::Name(c.clone()));
+                tail.push(Step::Index(*k));
+            }
+            tail.push(Step::Name(m.name.clone()));
+            Some((tail, fixed_text(&m.vtype, &f.value, &f.check)))
+        })
+        .collect();
+    all.into_iter()
+        .filter_map(|entry| {
+            let (_, why) =
+                fixed.iter().find(|(t, _)| entry.steps.ends_with(t))?;
+            Some((entry.steps, why.clone()))
+        })
+        .collect()
 }
 
 /// The names of the copies of values that meta-commands' included
@@ -587,8 +727,9 @@ struct CopyNames {
     /// The Locals' numbers of the copies after the first of a value in
     /// its node, which have slots of their own.
     later: std::collections::HashSet<i64>,
-    /// Why the copies whose names clash with a value's of their node have
-    /// no slots, by the node's place and the copy's name.
+    /// Why the copies whose names clash with a value's of their node, and
+    /// those their node fixes, have no slots, by the node's place and the
+    /// copy's name.
     clashes: std::collections::HashMap<(usize, String), String>,
 }
 
@@ -688,6 +829,9 @@ struct Owner {
     key: String,
     /// Its slots, or why it has none.
     slots: std::result::Result<Vec<usize>, String>,
+    /// The steps of each member its copies are fixed at, which has no
+    /// slot, and why.
+    fixed: Vec<(Vec<Step>, String)>,
 }
 
 /// A mission, read and resolved: its packets and the names they use.
@@ -885,6 +1029,8 @@ fn wire_room(vt: &VType) -> Option<usize> {
 /// * `steps`   - The steps to it from the parameter or argument.
 /// * `vt`      - Its type.
 /// * `initial` - The value it starts with, for a scalar, if it has one.
+/// * `all`     - Whether to name the members a repeated container's copy
+///               is fixed at too, which have no slots, as errors do.
 /// * `out`     - Where the slots go.
 ///
 /// # Errors
@@ -895,11 +1041,15 @@ fn expand(
     steps: &[Step],
     vt: &Arc<VType>,
     initial: Option<&Lit>,
+    all: bool,
     out: &mut Vec<SlotEntry>,
 ) -> std::result::Result<(), String> {
     match &vt.enc {
         Encoding::Aggregate(a) => {
             for (i, m) in a.members.iter().enumerate() {
+                if m.fixed.is_some() && !all {
+                    continue;
+                }
                 // A copied member is named through each include.
                 let mut st = steps.to_vec();
                 let mut p = path.to_string();
@@ -911,7 +1061,7 @@ fn expand(
                 st.push(Step::Name(m.name.clone()));
                 p.push_str(&format!(".{}", m.name));
                 let from = out.len();
-                expand(&p, &st, &m.vtype, m.initial.as_ref(), out)?;
+                expand(&p, &st, &m.vtype, m.initial.as_ref(), all, out)?;
                 // The first member of its name answers to it alone too.
                 if !m.copy.is_empty()
                     && !a.members[..i].iter().any(|o| o.name == m.name)
@@ -948,7 +1098,7 @@ fn expand(
                     st.push(Step::Index(at));
                     p.push_str(&format!("[{at}]"));
                 }
-                expand(&p, &st, &a.elem, None, out)?;
+                expand(&p, &st, &a.elem, None, all, out)?;
                 // The last index fastest, as XTCE flattens arrays.
                 let mut k = shape.len();
                 loop {
@@ -1174,12 +1324,13 @@ impl Mission {
                 .map_err(|e| e.message().to_string())
                 .and_then(|(vt, init)| {
                     let first = slots.len();
-                    expand(&pkey, &[], &vt, init.as_ref(), &mut slots)?;
+                    expand(&pkey, &[], &vt, init.as_ref(), false, &mut slots)?;
                     Ok((first..slots.len()).collect())
                 });
             params.push(Owner {
                 key: pkey,
                 slots: got,
+                fixed: Vec::new(),
             });
         }
         // Every ParameterType, those no parameter has too, which a program
@@ -1266,12 +1417,20 @@ impl Mission {
                         .map_err(|e| e.message().to_string())
                         .and_then(|(vt, init)| {
                             let first = slots.len();
-                            expand(&akey, &[], &vt, init.as_ref(), &mut slots)?;
+                            expand(
+                                &akey,
+                                &[],
+                                &vt,
+                                init.as_ref(),
+                                false,
+                                &mut slots,
+                            )?;
                             Ok((first..slots.len()).collect())
                         });
                     args.push(Owner {
                         key: akey,
                         slots: got,
+                        fixed: Vec::new(),
                     });
                 }
             }
@@ -1818,6 +1977,9 @@ impl Mission {
             });
         }
         let at: String = steps.iter().map(step_text).collect();
+        if let Some(why) = fixed_why(owner, steps) {
+            return Err(fail(why));
+        }
         let inside = slots
             .iter()
             .any(|&i| self.slots[i].steps.starts_with(steps));
@@ -1869,10 +2031,9 @@ impl Mission {
             .filter(|&i| self.slots[i].steps.starts_with(steps));
         let Some(first) = inside.next() else {
             let at: String = steps.iter().map(step_text).collect();
-            return Err(fail(format!(
-                "{} has no member or element {at}",
-                owner.key
-            )));
+            return Err(fail(fixed_why(owner, steps).unwrap_or_else(|| {
+                format!("{} has no member or element {at}", owner.key)
+            })));
         };
         // Depth first, so a value's slots are together.
         let last = inside.last().unwrap_or(first);

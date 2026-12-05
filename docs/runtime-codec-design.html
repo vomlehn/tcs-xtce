@@ -454,6 +454,16 @@ to its own name and to its name through the includes: <tt class="docutils litera
 <tt class="docutils literal"><span class="pre">AC[0].BC[0].Z</span></tt>. Later copies have slots of their own; the first of
 a name among a repeated copy's members answers to that name alone
 too, as <tt class="docutils literal"><span class="pre">AC[1].Z</span></tt>.</li>
+<li>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment:fixed</span></tt>, a value an
+assignment or <tt class="docutils literal">==</tt> criterion fixes is written by packing in every
+copy, conditional and repeated ones too, and checked by unpacking, and
+has no slot: <tt class="docutils literal">entry</tt> for <tt class="docutils literal"><span class="pre">LimitsContainer[1].LimitKind</span></tt> fails,
+saying it &quot;is fixed at 7 by /Demo/Limits (LimitKind = 7), so it has no
+slot&quot;. SetManyLimits packs with only each copy's Lo and Hi set. An
+unpacked copy that breaks it is named as a slot would be, with its
+value: &quot;/Demo/SetManyLimits#LimitsContainer[1].LimitKind is 8, but
+/Demo/Limits requires LimitKind = 7&quot;. By default
+(<tt class="docutils literal"><span class="pre">included-assignment:checked</span></tt>), only a plain copy's are written.</li>
 <li>Where a name could mean two things, the copies lose their slots and
 are kept whole, and their lookups say why: a container that a
 meta-command both includes and repeats gives the repeated copies none,

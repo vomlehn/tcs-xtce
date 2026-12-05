@@ -69,7 +69,8 @@ pub(crate) fn scalars(
 ) -> Option<()> {
     match &vt.enc {
         Encoding::Aggregate(a) => {
-            for m in &a.members {
+            // A member a copy is fixed at is no value of it.
+            for m in a.members.iter().filter(|m| m.fixed.is_none()) {
                 let p = if path.is_empty() {
                     m.name.clone()
                 } else {
@@ -232,7 +233,9 @@ fn each_scalar<E>(
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             for (m, x) in e.members.iter().zip(ms) {
-                each_scalar(&m.vtype, x, f)?;
+                if m.fixed.is_none() {
+                    each_scalar(&m.vtype, x, f)?;
+                }
             }
             Ok(())
         }
@@ -407,7 +410,9 @@ fn walk<'v>(vt: &VType, v: &'v Val, f: &mut dyn FnMut(&VType, &'v Val)) {
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             for (m, x) in e.members.iter().zip(ms) {
-                walk(&m.vtype, x, f);
+                if m.fixed.is_none() {
+                    walk(&m.vtype, x, f);
+                }
             }
         }
         (Encoding::Array(e), Val::Arr(all, used)) => {

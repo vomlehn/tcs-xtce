@@ -595,8 +595,26 @@ pub struct Member {
     /// Not part of the model the parsers compare: only the run-time
     /// codec's slot names use it.
     pub copy: Vec<(String, i64)>,
+    /// For a member of a repeated container's copy that an argument
+    /// assignment or `==` criterion fixes, with `--resolve-open
+    /// included-assignment:fixed`: its value, which encoding writes and
+    /// decoding checks; it is then no field of the copy.
+    pub fixed: Option<MemberFix>,
 }
-value_record!(Member, "Member", [name, ident, vtype, skip, initial]);
+value_record!(Member, "Member", [name, ident, vtype, skip, initial, fixed]);
+
+/// The value a member of a repeated container's copy is fixed at, and
+/// what checks it when decoding.
+#[derive(Debug, Clone)]
+pub struct MemberFix {
+    /// The value.
+    pub value: Lit,
+    /// The criterion that fixes it, on the member's value itself: its
+    /// Criterion's `local` is the copy's aggregate and its `path` empty,
+    /// so the member's own value stands in for it.
+    pub check: Require,
+}
+value_record!(MemberFix, "MemberFix", [value, check]);
 
 /// The members of an aggregate, encoded one after another in order, then
 /// `pad` bits.

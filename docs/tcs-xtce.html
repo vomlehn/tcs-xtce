@@ -2240,7 +2240,7 @@ formats the message.</p>
 </tr>
 <tr><td><tt class="docutils literal">OutOfRange</tt></td>
 <td>A value doesn't fit its encoding or is outside its type's
-<tt class="docutils literal">ValidRange</tt> (or an argument's <tt class="docutils literal">ValidRangeSet</tt>; undefined 33),
+<tt class="docutils literal">ValidRange</tt> (or an argument's <tt class="docutils literal">ValidRangeSet</tt>; contradictory 33),
 or a binary value is too short</td>
 </tr>
 <tr><td><tt class="docutils literal">InvalidString</tt></td>
@@ -2757,7 +2757,7 @@ instead: too many elements fail with <tt class="docutils literal">BadSize</tt>. 
 value outside its range with <tt class="docutils literal">OutOfRange</tt> too, a size or count among
 them; with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">valid-range:accept</span></tt> it takes any value the
 encoding holds, but a size or count above its range still fails, with
-<tt class="docutils literal">BadSize</tt> (undefined 33).
+<tt class="docutils literal">BadSize</tt> (contradictory 33).
 Comparisons with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> are not supported on
 it, as the generated code keeps only the calibrated value.</p>
 </dd>
@@ -3937,22 +3937,24 @@ counts a frame in bits.</li>
 </div>
 <div class="section" id="commands">
 <h3>Commands</h3>
-<ol class="arabic simple" start="24">
-<li><strong>How a received command is recognised.</strong> XTCE describes building
+<ol class="arabic" start="24">
+<li><p class="first"><strong>How a received command is recognised.</strong> XTCE describes building
 commands, not telling which <tt class="docutils literal">MetaCommand</tt> a packet is; the Element
 Description (4.4.5.2.4.8) calls a command's restriction criteria
 &quot;assertions&quot;. The commands are &quot;an unordered collection of command
 definitions&quot; (<tt class="docutils literal">MetaCommandSetType</tt>). tcs-xtce: argument assignments
 and <tt class="docutils literal">==</tt> criteria choose a command, among those derived from one in
 document order, the first whose criteria hold; one with neither
-matches any packet its base matches.</li>
-<li><strong>What an argument with no value is sent as.</strong> XTCE gives an
+matches any packet its base matches.</p>
+</li>
+<li><p class="first"><strong>What an argument with no value is sent as.</strong> XTCE gives an
 argument's <tt class="docutils literal">initialValue</tt> precedence over its type's (&quot;Takes
 precedence over an initial value given in the data type&quot;), but never
 says that it is sent when the operator gives none, or that a command
 can't be sent without one. tcs-xtce ignores <tt class="docutils literal">initialValue</tt>: a field
-is zero (or empty) until the application sets it.</li>
-<li><strong>Criteria other than</strong> <tt class="docutils literal">==</tt> <strong>on a command.</strong> The Element
+is zero (or empty) until the application sets it.</p>
+</li>
+<li><p class="first"><strong>Criteria other than</strong> <tt class="docutils literal">==</tt> <strong>on a command.</strong> The Element
 Description (4.4.5.2.4.8): &quot;The system processes the expressions to
 determine which values will make the expressions true.&quot; For <tt class="docutils literal">&lt;</tt>,
 <tt class="docutils literal">!=</tt> or <tt class="docutils literal">ORedConditions</tt> no one value does. tcs-xtce: an <tt class="docutils literal">==</tt>
@@ -3960,12 +3962,45 @@ comparison with a constant that a <tt class="docutils literal">RestrictionCriter
 commanding ANDs fixes the value, whether its <tt class="docutils literal">BaseContainer</tt> is a
 base meta-command's container or a <tt class="docutils literal">CommandContainerSet</tt> or
 telemetry container that a command extends or includes; other
-criteria leave the value a field, which decoding and encoding check.</li>
+criteria leave the value a field, which decoding and encoding check.</p>
+</li>
+<li><p class="first"><strong>Assignments in an included container.</strong> A meta-command may
+include, with a <tt class="docutils literal">ContainerRefEntry</tt>, the <tt class="docutils literal">CommandContainer</tt> of
+another whose <tt class="docutils literal">BaseMetaCommand</tt> assigns some of its arguments, or
+whose container's restriction criteria compare one <tt class="docutils literal">==</tt> with a
+constant; the Element Description (4.4.5.2.4.8) calls such criteria
+&quot;assertions&quot;, whose values the system works out. XTCE doesn't say
+whether the including command's packet is built with those values,
+as its own assignments are, or only checked for them; nor, when the
+container is included more than once, which copies they apply to.
+tcs-xtce reads what XTCE leaves unstated so:</p>
+<ul class="simple">
+<li>a copy is plain only when no <tt class="docutils literal">IncludeCondition</tt> or
+<tt class="docutils literal">RepeatEntry</tt> encloses it, at any depth of inclusion;</li>
+<li>otherwise the innermost enclosing kind decides whether it is
+conditional or repeated;</li>
+<li>the whole <tt class="docutils literal">BaseMetaCommand</tt> chain of the included meta-command
+supplies the assignments, the most derived winning;</li>
+<li>a meta-command that includes another's container can't assign the
+included container's arguments.</li>
+</ul>
+<p>Then, by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment:checked</span></tt>),
+a plain copy's assigned values are written by the codec, as the
+command's own are; a conditional or repeated copy's are values the
+application sets, which decoding and encoding check, and which the
+run-time codec gives slots of their own, named through the includes
+as docs/runtime-codec-design.rst describes. With
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment:fixed</span></tt>, every copy's are
+written by the codec and checked when decoding, and are no fields:
+a conditional copy's when its condition holds, each repeated copy's
+in every copy. Both cover argument assignments and <tt class="docutils literal">==</tt> restriction
+criteria with a constant alike.</p>
+</li>
 </ol>
 </div>
 <div class="section" id="alarms-algorithms-and-names">
 <h3>Alarms, algorithms and names</h3>
-<ol class="arabic simple" start="27">
+<ol class="arabic simple" start="28">
 <li><strong>The regular expressions of string alarms.</strong> &quot;The specific
 implementation of the regular expression syntax is not specified in
 the schema at this time&quot; (<tt class="docutils literal">StringAlarmType</tt>), nor whether a pattern
@@ -4712,7 +4747,7 @@ Yamcs does (undefined 14; see &quot;Rounding to an integer&quot; under
 <tr><td><tt class="docutils literal"><span class="pre">valid-range</span></tt></td>
 <td><tt class="docutils literal">refuse</tt></td>
 <td>Decoding refuses a value outside its type's <tt class="docutils literal">ValidRange</tt> (an
-argument's <tt class="docutils literal">ValidRangeSet</tt>) with <tt class="docutils literal">OutOfRange</tt> (undefined 33).</td>
+argument's <tt class="docutils literal">ValidRangeSet</tt>) with <tt class="docutils literal">OutOfRange</tt> (contradictory 33).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">accept</tt></td>
@@ -4727,6 +4762,21 @@ lists with <tt class="docutils literal">InvalidValue</tt> (undefined 13).</td>
 <td><tt class="docutils literal">accept</tt></td>
 <td>Both take it, as before 0.8.0: the generated code keeps the raw
 value, and the run-time codec's Python <tt class="docutils literal">decode</tt> gives its number.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">included-assignment</span></tt></td>
+<td><tt class="docutils literal">checked</tt></td>
+<td>A value that an argument assignment or an <tt class="docutils literal">==</tt> restriction
+criterion fixes in a container another meta-command includes is
+written by the codec in a plain copy, and is a field, which
+decoding and encoding check, in a conditional or repeated one
+(undefined 27).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">fixed</tt></td>
+<td>It is written by the codec, and checked when decoding, in every
+copy, and is never a field: the generated code has no member for
+it and the run-time codec no slot, whose lookup says what fixes
+it.</td>
 </tr>
 <tr><td><tt class="docutils literal">overlap</tt></td>
 <td><tt class="docutils literal">overwrite</tt></td>

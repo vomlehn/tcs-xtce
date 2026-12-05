@@ -1572,3 +1572,94 @@ fn a_checksum_set_must_agree_with_the_packet() {
         "{e:?}"
     );
 }
+
+/// Reads the demo mission with `--resolve-open
+/// included-assignment:fixed`.
+///
+/// # Returns
+///
+/// The mission.
+fn demo_fixed() -> Mission {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/mission/demo.xtce");
+    let r = tcsxtce_parse::dynxtce::Resolutions::parse([
+        "included-assignment:fixed",
+    ])
+    .unwrap();
+    Mission::read_from_with([File::open(path).unwrap()], &r).unwrap()
+}
+
+#[test]
+fn with_fixed_every_copy_is_written_and_has_no_slot() {
+    let m = demo_fixed();
+    let many = m.meta_command(m.top(), "/Demo/SetManyLimits").unwrap();
+    let e = m.entry(many, "LimitsContainer[0].LimitKind").unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "entry LimitsContainer[0].LimitKind: \
+         /Demo/SetManyLimits#LimitsContainer[0].LimitKind is fixed at 7 by \
+         /Demo/Limits (LimitKind = 7), so it has no slot"
+    );
+    // Packed with no LimitKind set, each copy's is written.
+    let mut store = m.store();
+    for (n, v) in [
+        ("SeqCount", 3),
+        ("LimitsContainer[0].Lo", 1),
+        ("LimitsContainer[0].Hi", 2),
+        ("LimitsContainer[1].Lo", 3),
+        ("LimitsContainer[1].Hi", 4),
+    ] {
+        store.set(m.entry(many, n).unwrap(), Datum::Int(v)).unwrap();
+    }
+    let packed = "112ec003000b130207000100020700030004";
+    assert_eq!(pack(&m, many, &store).unwrap(), bytes(packed));
+    // Unpacking checks each.
+    let root = m.meta_command(m.top(), "/Demo/CCSDSCommand").unwrap();
+    let mut scratch = m.scratch();
+    assert_eq!(m.unpack(root, &bytes(packed), &mut scratch).unwrap(), many);
+    let bad = "112ec003000b130207000100020800030004";
+    let e = m.unpack(root, &bytes(bad), &mut scratch).unwrap_err();
+    assert!(
+        matches!(
+            e,
+            RunError::Requires {
+                place: Place::Whole { .. },
+                ..
+            }
+        ),
+        "{e:?}"
+    );
+    assert_eq!(
+        m.describe(&e),
+        "/Demo/SetManyLimits#LimitsContainer[1].LimitKind is 8, but \
+         /Demo/Limits requires LimitKind = 7"
+    );
+    // A conditional copy's too, when its condition holds.
+    let sl = m.meta_command(m.top(), "/Demo/SetLimits").unwrap();
+    let e = m.entry(sl, "LimitsContainer[1].LimitKind").unwrap_err();
+    assert!(e.to_string().ends_with(
+        "is fixed at 7 by /Demo/Limits \
+                                     (LimitKind = 7), so it has no slot"
+    ));
+    let mut store = m.store();
+    for (n, v) in [
+        ("SeqCount", 3),
+        ("Lo", 1),
+        ("Hi", 2),
+        ("LimitsContainer[1].Lo", 3),
+        ("LimitsContainer[1].Hi", 4),
+    ] {
+        store.set(m.entry(sl, n).unwrap(), Datum::Int(v)).unwrap();
+    }
+    let both = m.entry(sl, "Both").unwrap();
+    store.set(both, Datum::Bool(true)).unwrap();
+    assert_eq!(
+        pack(&m, sl, &store).unwrap(),
+        bytes("112ec003000b120107000100020700030004")
+    );
+    store.set(both, Datum::Bool(false)).unwrap();
+    assert_eq!(
+        pack(&m, sl, &store).unwrap(),
+        bytes("112ec003000612000700010002")
+    );
+}

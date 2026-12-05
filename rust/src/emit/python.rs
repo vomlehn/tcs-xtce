@@ -711,6 +711,7 @@ fn describer(vt: &VType) -> String {
             let parts: Vec<String> = e
                 .members
                 .iter()
+                .filter(|m| m.fixed.is_none())
                 .map(|m| {
                     format!(
                         "{} + ({})(v.{})",
@@ -1167,21 +1168,45 @@ impl<'m> Cx<'m> {
             size: &size,
             place: r.place,
         };
-        let parts: Vec<String> = e
-            .members
-            .iter()
-            .map(|m| {
-                let mut x = self.read_expr(&m.vtype, f, inner, depth + 1);
-                if sizes.contains(&m.ident.as_str()) {
-                    x = format!("({a}{} := {x})", m.ident);
-                }
-                if m.skip != 0 {
-                    x = format!("(r.pad({}, {f}), {x})[1]", m.skip);
-                }
-                format!("{}={x}", m.ident)
-            })
-            .collect();
+        // What the members a copy is fixed at read, which are checked and
+        // no arguments: evaluated before the next member's, or after the
+        // last's.
+        let mut pending: Vec<String> = Vec::new();
+        let mut parts: Vec<String> = Vec::new();
+        for m in &e.members {
+            let mut x = self.read_expr(&m.vtype, f, inner, depth + 1);
+            if sizes.contains(&m.ident.as_str()) {
+                x = format!("({a}{} := {x})", m.ident);
+            }
+            if m.skip != 0 {
+                x = format!("(r.pad({}, {f}), {x})[1]", m.skip);
+            }
+            if let Some(fx) = &m.fixed {
+                let this = |_: &Shared<Local>| "_c".to_string();
+                let t: Vec<String> = fx
+                    .check
+                    .criteria
+                    .iter()
+                    .map(|t| self.term(t, &this))
+                    .collect();
+                pending.push(format!(
+                    "pk.checked({x}, lambda _c: {}, {}, {})",
+                    and(&t),
+                    pstr(&fx.check.container),
+                    pstr(&fx.check.text)
+                ));
+                continue;
+            }
+            if !pending.is_empty() {
+                x = format!("({}, {x})[-1]", pending.join(", "));
+                pending.clear();
+            }
+            parts.push(format!("{}={x}", m.ident));
+        }
         let mut agg = format!("{}({})", ident(vt), parts.join(", "));
+        if !pending.is_empty() {
+            agg = format!("({agg}, {})[0]", pending.join(", "));
+        }
         if e.pad != 0 {
             agg = format!("({agg}, r.pad({}, {f}))[0]", e.pad);
         }
@@ -2128,7 +2153,8 @@ impl<'m> PythonEmitter<'m> {
             1,
         );
         self.blank();
-        for m in &e.members {
+        // A member a copy is fixed at is no field of it.
+        for m in e.members.iter().filter(|m| m.fixed.is_none()) {
             self.line(
                 &format!(
                     "{}: {} = {}",
@@ -2572,13 +2598,12 @@ impl<'m> PythonEmitter<'m> {
                     if m.skip != 0 {
                         self.line(&format!("w.zeros({})", m.skip), depth);
                     }
-                    self.write_value(
-                        &m.vtype,
-                        &format!("{x}.{}", m.ident),
-                        f,
-                        inner,
-                        depth,
-                    );
+                    // What a copy is fixed at is written, not a field.
+                    let v = match &m.fixed {
+                        Some(fx) => literal(&m.vtype, &fx.value),
+                        None => format!("{x}.{}", m.ident),
+                    };
+                    self.write_value(&m.vtype, &v, f, inner, depth);
                 }
                 if e.pad != 0 {
                     self.line(&format!("w.zeros({})", e.pad), depth);

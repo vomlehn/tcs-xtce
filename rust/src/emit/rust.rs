@@ -221,6 +221,26 @@ fn wide_literal(vt: &VType, v: &BigInt) -> String {
     )
 }
 
+/// Writes the value a field or member is fixed at, as the place it is
+/// written from.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+/// * `v`  - The value, as the type's kind needs.
+///
+/// # Returns
+///
+/// The literal, a binary value's byte slice in parentheses.
+fn fixed_literal(vt: &VType, v: &Lit) -> String {
+    let x = literal(vt, v);
+    if vt.kind == "binary" {
+        format!("({x})")
+    } else {
+        x
+    }
+}
+
 /// Writes a Rust literal of a value of a type.
 ///
 /// # Arguments
@@ -767,7 +787,8 @@ fn describe(vt: &VType, x: &str) -> String {
                 panic!("an aggregate without an AggregateEnc")
             };
             let mut parts = Vec::new();
-            for (i, m) in e.members.iter().enumerate() {
+            let fields = e.members.iter().filter(|m| m.fixed.is_none());
+            for (i, m) in fields.enumerate() {
                 let sep = if i > 0 { ", " } else { "" };
                 parts.push(format!(
                     "f.write_str({})?;",
@@ -1555,21 +1576,35 @@ impl<'m> Cx<'m> {
             })
             .collect();
         let vi = ident(vt);
-        let mut agg = if e.members.iter().any(|m| m.vtype.dyn_size().is_some())
+        let mut agg = if e
+            .members
+            .iter()
+            .any(|m| m.vtype.dyn_size().is_some() || m.fixed.is_some())
         {
             // Read members into locals, in order, so later ones can use
-            // them.
+            // them; one a copy is fixed at is checked, and no field.
             let lets: Vec<String> = reads
                 .iter()
-                .map(|(i, x)| format!("let {a}{i} = {x};"))
+                .zip(&e.members)
+                .map(|((i, x), m)| match &m.fixed {
+                    Some(fx) => format!(
+                        "let {a}{i} = {x}; {}",
+                        self.require(&fx.check, &format!("{a}{i}"))
+                    ),
+                    None => format!("let {a}{i} = {x};"),
+                })
                 .collect();
             let pad = if e.pad != 0 {
                 format!(" r.pad({}, {f})?;", e.pad)
             } else {
                 String::new()
             };
-            let fields: Vec<String> =
-                reads.iter().map(|(i, _)| format!("{i}: {a}{i}")).collect();
+            let fields: Vec<String> = reads
+                .iter()
+                .zip(&e.members)
+                .filter(|(_, m)| m.fixed.is_none())
+                .map(|((i, _), _)| format!("{i}: {a}{i}"))
+                .collect();
             format!(
                 "{{ {}{pad} {vi} {{ {} }} }}",
                 lets.join(" "),
@@ -1830,24 +1865,33 @@ impl<'m> Cx<'m> {
     /// Statements failing with Mismatch unless the copy meets each
     /// criterion.
     fn checks(&self, e: &AggregateEnc, x: &str) -> String {
-        let place = |_: &Shared<Local>| x.to_string();
-        let out: Vec<String> = e
-            .checks
-            .iter()
-            .map(|r| {
-                let t: Vec<String> =
-                    r.criteria.iter().map(|t| self.term(t, &place)).collect();
-                format!(
-                    "if !({}) {{ return Err(PacketError::Mismatch {{ \
-                     container: \
-                     {}, criterion: {} }}); }}",
-                    conjunction(&t),
-                    rstr(&r.container),
-                    rstr(&r.text)
-                )
-            })
-            .collect();
+        let out: Vec<String> =
+            e.checks.iter().map(|r| self.require(r, x)).collect();
         out.join(" ")
+    }
+
+    /// Writes the check of a Require on one value.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - The Require, whose criteria are on the value.
+    /// * `x` - The expression for the value.
+    ///
+    /// # Returns
+    ///
+    /// A statement failing with Mismatch unless the value meets each
+    /// criterion.
+    fn require(&self, r: &Require, x: &str) -> String {
+        let place = |_: &Shared<Local>| x.to_string();
+        let t: Vec<String> =
+            r.criteria.iter().map(|t| self.term(t, &place)).collect();
+        format!(
+            "if !({}) {{ return Err(PacketError::Mismatch {{ container: \
+             {}, criterion: {} }}); }}",
+            conjunction(&t),
+            rstr(&r.container),
+            rstr(&r.text)
+        )
     }
 
     /// Writes the statement writing a value with BitWriter `w`.
@@ -2013,12 +2057,12 @@ impl<'m> Cx<'m> {
                     if m.skip != 0 {
                         parts.push(format!("w.zeros({})?;", m.skip));
                     }
-                    parts.push(self.write_stmt(
-                        &m.vtype,
-                        &format!("{x}.{}", m.ident),
-                        f,
-                        inner,
-                    ));
+                    // What a copy is fixed at is written, not a field.
+                    let v = match &m.fixed {
+                        Some(fx) => fixed_literal(&m.vtype, &fx.value),
+                        None => format!("{x}.{}", m.ident),
+                    };
+                    parts.push(self.write_stmt(&m.vtype, &v, f, inner));
                 }
                 if e.pad != 0 {
                     parts.push(format!("w.zeros({})?;", e.pad));
@@ -2365,9 +2409,10 @@ impl<'m> Cx<'m> {
             return format!("d{}", self.local(lc).id);
         }
         let vt = self.vt(lc);
-        let x = literal(vt, n.fixed.get(lc).expect("a fixed value"));
-        if vt.kind == "binary" {
-            format!("({x})")
+        let x = fixed_literal(vt, n.fixed.get(lc).expect("a fixed value"));
+        // A conditional copy's, which criteria compare as an Option.
+        if self.local(lc).optional {
+            format!("Some({x})")
         } else {
             x
         }
@@ -3072,9 +3117,11 @@ impl<'m> RustEmitter<'m> {
             ),
             0,
         );
+        // A member a copy is fixed at is no field of it.
         let fields: Vec<(String, &VType, Option<&Lit>, bool)> = e
             .members
             .iter()
+            .filter(|m| m.fixed.is_none())
             .map(|m| (m.ident.clone(), &*m.vtype, m.initial.as_ref(), false))
             .collect();
         let init: Vec<InitField<'_>> =
@@ -3082,7 +3129,7 @@ impl<'m> RustEmitter<'m> {
         let derived = if has_initial(&init) { "" } else { ", Default" };
         self.line(&format!("#[derive(Debug, Clone, PartialEq{derived})]"), 0);
         self.line(&format!("pub struct {} {{", ident(vt)), 0);
-        for m in &e.members {
+        for m in e.members.iter().filter(|m| m.fixed.is_none()) {
             self.line(&format!("/// `{}` ({})", m.name, m.vtype.key), 1);
             self.line(
                 &format!(
@@ -3541,7 +3588,10 @@ impl<'m> RustEmitter<'m> {
                         continue;
                     }
                     let f = rstr(&lc.name);
-                    let x = if lc.optional {
+                    // A conditional copy's value its packet fixes is no
+                    // field: written as what it is fixed at.
+                    let field = !n.fixed.contains_key(&v.local);
+                    let x = if lc.optional && field {
                         self.line(
                             &format!(
                                 "let o{id} = self.{}.as_ref().ok_or(\
@@ -3558,8 +3608,13 @@ impl<'m> RustEmitter<'m> {
                         } else {
                             format!("(*o{id})")
                         }
-                    } else {
+                    } else if field {
                         place(&v.local)
+                    } else {
+                        fixed_literal(
+                            lc.vt(),
+                            n.fixed.get(&v.local).expect("a fixed value"),
+                        )
                     };
                     let vt = written(n, &v.local, recs);
                     let stmt = cx.write_stmt(&vt, &x, &f, write_ref);

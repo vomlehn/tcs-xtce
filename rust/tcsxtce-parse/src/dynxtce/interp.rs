@@ -1680,9 +1680,19 @@ pub(crate) fn put_big(dst: &mut Val, x: crate::dynxtce::wide::WideInt) {
 /// The storage, holding a value of the type.
 pub fn template(vt: &VType) -> Val {
     match &vt.enc {
-        Encoding::Aggregate(e) => {
-            Val::Agg(e.members.iter().map(|m| template(&m.vtype)).collect())
-        }
+        Encoding::Aggregate(e) => Val::Agg(
+            e.members
+                .iter()
+                .map(|m| {
+                    let mut v = template(&m.vtype);
+                    // What a copy is fixed at, which it always holds.
+                    if let Some(f) = &m.fixed {
+                        lit_assign(&mut v, &m.vtype, &f.value);
+                    }
+                    v
+                })
+                .collect(),
+        ),
         Encoding::Array(e) => {
             let most = if !e.shape.is_empty() {
                 e.shape.iter().product::<i64>() as usize
@@ -2445,6 +2455,12 @@ fn copy_checks(
     copy: &Val,
     vals: &dyn Look,
 ) -> pk::Result<()> {
+    if copy_failing(e, copy, vals).is_some() {
+        return Err(PacketError::Mismatch {
+            container: F,
+            criterion: F,
+        });
+    }
     if e.checks.is_empty() {
         return Ok(());
     }
@@ -2478,13 +2494,25 @@ fn copy_checks(
 ///
 /// # Returns
 ///
-/// The check and the criterion that fails, or `None` if all hold or a
-/// value they read isn't there, which encoding then reports.
+/// The check and the criterion that fails, with the place of the member
+/// it is about if it is one the copy is fixed at, or `None` if all hold
+/// or a value they read isn't there, which encoding then reports.
 pub(crate) fn copy_failing<'e>(
     e: &'e crate::model::AggregateEnc,
     copy: &Val,
     vals: &dyn Look,
-) -> Option<(&'e Require, &'e Term)> {
+) -> Option<(&'e Require, &'e Term, Option<usize>)> {
+    // The members it is fixed at first, as they come first in the copy.
+    if let Val::Agg(ms) = copy {
+        for (i, (m, x)) in e.members.iter().zip(ms).enumerate() {
+            let Some(f) = &m.fixed else {
+                continue;
+            };
+            if !holds("==", cmp_lit(x, &m.vtype, &f.value)) {
+                return Some((&f.check, &f.check.criteria[0], Some(i)));
+            }
+        }
+    }
     let this = e.this.as_ref()?;
     let with = With {
         base: vals,
@@ -2495,7 +2523,7 @@ pub(crate) fn copy_failing<'e>(
         r.criteria
             .iter()
             .find(|t| matches!(term(t, &with), Ok(false)))
-            .map(|t| (r, t))
+            .map(|t| (r, t, None))
     })
 }
 
@@ -2848,6 +2876,9 @@ impl Plan {
                     self.register_terms(r);
                 }
                 for m in &e.members {
+                    if let Some(f) = &m.fixed {
+                        self.register_terms(&f.check);
+                    }
                     self.register_type_terms(&m.vtype);
                 }
             }
@@ -2903,7 +2934,8 @@ impl Plan {
     fn register_copy_checks(&mut self, vt: &VType) {
         match &vt.enc {
             Encoding::Aggregate(e) => {
-                for r in &e.checks {
+                let fixed = e.members.iter().filter_map(|m| m.fixed.as_ref());
+                for r in e.checks.iter().chain(fixed.map(|f| &f.check)) {
                     self.register(&r.container);
                     self.register_mismatch(&r.container, &r.text);
                 }
@@ -3121,8 +3153,12 @@ pub struct Fault {
     /// The copy it read, for a field holding the copies of a repeated
     /// container.
     pub copy: Option<usize>,
-    /// The place of the scalar it read among the field's, or the copy's.
+    /// The place of the scalar it read among all the field's scalars, or
+    /// the copy's, those of members a copy is fixed at included.
     pub at: usize,
+    /// Its place among the field's slots, or the copy's; `None` for a
+    /// member a copy is fixed at, which has none.
+    pub slot: Option<usize>,
     /// The number of the criterion's name, `container: criterion`.
     pub criterion: u32,
     /// The scalar's value.
@@ -3157,7 +3193,8 @@ fn require_fault(plan: &Plan, q: &Require, vals: &Values) -> Option<Fault> {
     Some(Fault {
         field: l.id,
         copy: None,
-        at: crate::dynxtce::api::slot_offset(&vt, &c.path)?,
+        at: crate::dynxtce::api::scalar_offset(&vt, &c.path, true)?,
+        slot: crate::dynxtce::api::slot_offset(&vt, &c.path),
         criterion: plan.mismatch_id(&q.container, &c.text),
         got: crate::dynxtce::api::shown(
             vals.val(l.id).and_then(|v| reach_value(v, &vt, &c.path)),
@@ -3179,33 +3216,45 @@ fn require_fault(plan: &Plan, q: &Require, vals: &Values) -> Option<Fault> {
 /// # Returns
 ///
 /// The fault, or `None` if each copy meets them.
-fn copy_fault(
+pub(crate) fn copy_fault(
     plan: &Plan,
     field: i64,
     vt: &VType,
     v: &Val,
     vals: &Values,
 ) -> Option<Fault> {
-    let (Encoding::Array(e), Val::Arr(es, _)) = (&vt.enc, v) else {
+    use crate::dynxtce::api::{member_offset, scalar_offset, shown};
+    let (Encoding::Array(e), Val::Arr(es, used)) = (&vt.enc, v) else {
         return None;
     };
     let Encoding::Aggregate(agg) = &e.elem.enc else {
         return None;
     };
-    es.iter().enumerate().find_map(|(i, copy)| {
-        let (r, t) = copy_failing(agg, copy, vals)?;
+    es.iter().take(*used).enumerate().find_map(|(i, copy)| {
+        let (r, t, member) = copy_failing(agg, copy, vals)?;
         let Term::Criterion(c) = t else {
             return None;
         };
         let c = c.get(plan.recs());
-        Some(Fault {
-            field,
-            copy: Some(i),
-            at: crate::dynxtce::api::slot_offset(&e.elem, &c.path)?,
-            criterion: plan.mismatch_id(&r.container, &c.text),
-            got: crate::dynxtce::api::shown(reach_value(
-                copy, &e.elem, &c.path,
-            )),
+        let criterion = plan.mismatch_id(&r.container, &c.text);
+        Some(match (member, copy) {
+            // A member the copy is fixed at, which has no slot.
+            (Some(m), Val::Agg(ms)) => Fault {
+                field,
+                copy: Some(i),
+                at: member_offset(agg, m, true),
+                slot: None,
+                criterion,
+                got: shown(ms.get(m)),
+            },
+            _ => Fault {
+                field,
+                copy: Some(i),
+                at: scalar_offset(&e.elem, &c.path, true)?,
+                slot: crate::dynxtce::api::slot_offset(&e.elem, &c.path),
+                criterion,
+                got: shown(reach_value(copy, &e.elem, &c.path)),
+            },
         })
     })
 }

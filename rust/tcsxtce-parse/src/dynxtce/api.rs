@@ -109,9 +109,9 @@ pub enum RunError {
 pub enum Place {
     /// A slot.
     Slot(SlotId),
-    /// A value with no slot, kept whole: a scalar of a field of a node,
+    /// A value with no slot: a scalar of a field of a node kept whole,
     /// or of one copy of it, such as a copy of a container repeated in
-    /// two entries.
+    /// two entries, or a member a copy is fixed at.
     Whole {
         /// The node.
         node: NodeId,
@@ -119,7 +119,8 @@ pub enum Place {
         field: i64,
         /// The copy, for a field holding copies of a repeated container.
         copy: Option<usize>,
-        /// The scalar's place among those of the field, or of the copy.
+        /// The scalar's place among all those of the field, or of the
+        /// copy, those of members a copy is fixed at included.
         at: usize,
     },
 }
@@ -528,7 +529,7 @@ impl Mission {
             _ => vt.clone(),
         };
         let mut names = Vec::new();
-        let _ = super::expand(&prefix, &[], &vt, None, &mut names);
+        let _ = super::expand(&prefix, &[], &vt, None, true, &mut names);
         match names.get(at) {
             Some(n) => f.write_str(&n.path),
             None => f.write_str(&prefix),
@@ -560,7 +561,7 @@ impl Mission {
                     return None;
                 }
                 let v = scratch.work.vals.val(l.id)?;
-                nth_scalar(v, &l.vt(), slot - first)
+                nth_scalar(v, &l.vt(), slot - first, false)
             })
         })
     }
@@ -611,7 +612,7 @@ impl Mission {
                     }
                     _ => (whole, vt.clone()),
                 };
-                nth_scalar(v, &vt, *at)
+                nth_scalar(v, &vt, *at, true)
             }
         }?;
         match v {
@@ -821,13 +822,33 @@ pub struct Scratch {
 /// # Returns
 ///
 /// One for a scalar, and the sum of its members' or elements' for an
-/// aggregate or array.
+/// aggregate or array; a member a repeated container's copy is fixed
+/// at has none.
 fn slot_count(vt: &VType) -> usize {
+    scalar_count(vt, false)
+}
+
+/// Gives the number of scalars a value of a type has.
+///
+/// # Arguments
+///
+/// * `vt`  - The type.
+/// * `all` - Whether to count the members a repeated container's copy
+///           is fixed at, which have no slots.
+///
+/// # Returns
+///
+/// One for a scalar, and the sum of its members' or elements' for an
+/// aggregate or array.
+fn scalar_count(vt: &VType, all: bool) -> usize {
     match &vt.enc {
-        Encoding::Aggregate(e) => {
-            e.members.iter().map(|m| slot_count(&m.vtype)).sum()
-        }
-        Encoding::Array(e) => array_len(e) * slot_count(&e.elem),
+        Encoding::Aggregate(e) => e
+            .members
+            .iter()
+            .filter(|m| all || m.fixed.is_none())
+            .map(|m| scalar_count(&m.vtype, all))
+            .sum(),
+        Encoding::Array(e) => array_len(e) * scalar_count(&e.elem, all),
         _ => 1,
     }
 }
@@ -886,33 +907,43 @@ fn constants<'r>(
 }
 
 /// Gives the scalar at a place among a value's slots, as
-/// [`slot_offset`] counts them.
+/// [`slot_offset`] counts them, or among all its scalars.
 ///
 /// # Arguments
 ///
-/// * `v`  - The value.
-/// * `vt` - Its type.
-/// * `at` - The place.
+/// * `v`   - The value.
+/// * `vt`  - Its type.
+/// * `at`  - The place.
+/// * `all` - Whether the members a repeated container's copy is fixed
+///           at, which have no slots, count.
 ///
 /// # Returns
 ///
 /// The scalar, or `None` if it isn't there.
-fn nth_scalar<'v>(v: &'v Val, vt: &VType, at: usize) -> Option<&'v Val> {
+fn nth_scalar<'v>(
+    v: &'v Val,
+    vt: &VType,
+    at: usize,
+    all: bool,
+) -> Option<&'v Val> {
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             let mut at = at;
             for (m, x) in e.members.iter().zip(ms) {
-                let n = slot_count(&m.vtype);
+                if !all && m.fixed.is_some() {
+                    continue;
+                }
+                let n = scalar_count(&m.vtype, all);
                 if at < n {
-                    return nth_scalar(x, &m.vtype, at);
+                    return nth_scalar(x, &m.vtype, at, all);
                 }
                 at -= n;
             }
             None
         }
         (Encoding::Array(e), Val::Arr(es, _)) => {
-            let n = slot_count(&e.elem).max(1);
-            nth_scalar(es.get(at / n)?, &e.elem, at % n)
+            let n = scalar_count(&e.elem, all).max(1);
+            nth_scalar(es.get(at / n)?, &e.elem, at % n, all)
         }
         _ => (at == 0).then_some(v),
     }
@@ -928,10 +959,33 @@ fn nth_scalar<'v>(v: &'v Val, vt: &VType, at: usize) -> Option<&'v Val> {
 /// # Returns
 ///
 /// The place, or `None` for a step into an array whose count varies in
-/// another dimension.
+/// another dimension, or to a member a repeated container's copy is
+/// fixed at, which has no slot.
 pub(crate) fn slot_offset(
     vt: &VType,
     path: &[crate::model::PathStep],
+) -> Option<usize> {
+    scalar_offset(vt, path, false)
+}
+
+/// Gives the place, among a value's slots or all its scalars, of the
+/// scalar a path reaches.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `path` - The member and index steps to the scalar.
+/// * `all`  - Whether the members a repeated container's copy is fixed
+///            at, which have no slots, count.
+///
+/// # Returns
+///
+/// The place, or `None` for a step into an array whose count varies in
+/// another dimension, or, unless `all`, to a fixed member.
+pub(crate) fn scalar_offset(
+    vt: &VType,
+    path: &[crate::model::PathStep],
+    all: bool,
 ) -> Option<usize> {
     let mut at = 0;
     let mut vt = vt;
@@ -939,22 +993,47 @@ pub(crate) fn slot_offset(
         match (s, &vt.enc) {
             (crate::model::PathStep::Field(ident), Encoding::Aggregate(e)) => {
                 let i = e.members.iter().position(|m| &m.ident == ident)?;
-                at += e.members[..i]
-                    .iter()
-                    .map(|m| slot_count(&m.vtype))
-                    .sum::<usize>();
+                if !all && e.members[i].fixed.is_some() {
+                    return None;
+                }
+                at += member_offset(e, i, all);
                 vt = &e.members[i].vtype;
             }
             (crate::model::PathStep::Index(ix), Encoding::Array(e))
                 if ix.stride == 0 =>
             {
-                at += ix.i as usize * slot_count(&e.elem);
+                at += ix.i as usize * scalar_count(&e.elem, all);
                 vt = &e.elem;
             }
             _ => return None,
         }
     }
     Some(at)
+}
+
+/// Gives the place of a member's first scalar among an aggregate's slots
+/// or all its scalars.
+///
+/// # Arguments
+///
+/// * `e`   - The aggregate's encoding.
+/// * `i`   - The member's place among its members.
+/// * `all` - Whether the members a repeated container's copy is fixed
+///           at, which have no slots, count.
+///
+/// # Returns
+///
+/// The place.
+pub(crate) fn member_offset(
+    e: &crate::model::AggregateEnc,
+    i: usize,
+    all: bool,
+) -> usize {
+    e.members[..i]
+        .iter()
+        .filter(|m| all || m.fixed.is_none())
+        .map(|m| scalar_count(&m.vtype, all))
+        .sum()
 }
 
 /// Describes the shape of a value's storage: its kinds, members,
@@ -1032,7 +1111,9 @@ fn scatter(vt: &VType, v: Option<&Val>, slots: &mut Values, at: &mut usize) {
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Some(Val::Agg(ms))) => {
             for (m, x) in e.members.iter().zip(ms) {
-                scatter(&m.vtype, Some(x), slots, at);
+                if m.fixed.is_none() {
+                    scatter(&m.vtype, Some(x), slots, at);
+                }
             }
         }
         (Encoding::Array(e), Some(Val::Arr(xs, used))) => {
@@ -1079,7 +1160,11 @@ fn gather(vt: &VType, dst: &mut Val, store: &Store, at: &mut usize) -> bool {
             };
             let mut ok = true;
             for (m, x) in e.members.iter().zip(ms.iter_mut()) {
-                ok &= gather(&m.vtype, x, store, at);
+                match &m.fixed {
+                    // What a copy is fixed at is written whatever is set.
+                    Some(f) => interp::lit_assign(x, &m.vtype, &f.value),
+                    None => ok &= gather(&m.vtype, x, store, at),
+                }
             }
             ok
         }
@@ -2293,21 +2378,46 @@ impl Mission {
         else {
             return RunError::Packet(e);
         };
-        let vt = l.vt();
-        let per = match &vt.enc {
+        let first = match self.whole_of(&l) {
+            Some(_) => None,
+            None => self.slot_run(&l).map(|r| r.0),
+        };
+        RunError::Requires {
+            place: self.fault_place(node, &l, &f, first),
+            got: f.got,
+            criterion: f.criterion,
+        }
+    }
+
+    /// Gives the place of the value a criterion that failed read.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`  - The place of the node whose field holds it.
+    /// * `l`     - The field.
+    /// * `f`     - What failed.
+    /// * `first` - The field's first slot, if it has slots.
+    ///
+    /// # Returns
+    ///
+    /// Its slot, if it has one, else where it is in the field.
+    fn fault_place(
+        &self,
+        node: usize,
+        l: &Local,
+        f: &interp::Fault,
+        first: Option<usize>,
+    ) -> Place {
+        let per = match &l.vt().enc {
             Encoding::Array(a) => slot_count(&a.elem),
             _ => 0,
         };
-        let slots = match self.whole_of(&l) {
-            Some(_) => None,
-            None => self.slot_run(&l),
-        };
-        let place = match slots {
-            Some((first, _)) => Place::Slot(SlotId {
+        match (first, f.slot) {
+            (Some(first), Some(at)) => Place::Slot(SlotId {
                 mission: self.id,
-                index: first + f.copy.unwrap_or(0) * per + f.at,
+                index: first + f.copy.unwrap_or(0) * per + at,
             }),
-            None => Place::Whole {
+            _ => Place::Whole {
                 node: NodeId {
                     mission: self.id,
                     index: node,
@@ -2316,11 +2426,6 @@ impl Mission {
                 copy: f.copy,
                 at: f.at,
             },
-        };
-        RunError::Requires {
-            place,
-            got: f.got,
-            criterion: f.criterion,
         }
     }
 
@@ -2440,11 +2545,11 @@ impl Mission {
             match slots {
                 Some((first, _)) => {
                     self.check_copies(e, first, store)?;
-                    self.check_requires(node, &l, e, Some(first), ws)?;
+                    self.check_requires(node, &l, Some(first), ws)?;
                     self.check_counted(&nb, &l, e, first, ws)?;
                 }
                 None if super::is_container_copies(&vt) => {
-                    self.check_requires(node, &l, e, None, ws)?;
+                    self.check_requires(node, &l, None, ws)?;
                 }
                 None => {}
             }
@@ -2460,8 +2565,7 @@ impl Mission {
     /// # Arguments
     ///
     /// * `node`  - The node's place.
-    /// * `l`     - The entry's field.
-    /// * `e`     - Its type's encoding, an array of its copies.
+    /// * `l`     - The entry's field, an array of its copies.
     /// * `first` - Its first slot, or `None` for copies kept whole.
     /// * `ws`    - The workspace, holding the node's fields.
     ///
@@ -2472,51 +2576,20 @@ impl Mission {
         &self,
         node: usize,
         l: &Local,
-        e: &crate::model::ArrayEnc,
         first: Option<usize>,
         ws: &Workspace,
     ) -> Result<(), RunError> {
-        let recs = self.plan.recs();
-        let Encoding::Aggregate(agg) = &e.elem.enc else {
+        let Some(v) = ws.vals.val(l.id) else {
             return Ok(());
         };
-        let Some(Val::Arr(es, used)) = ws.vals.val(l.id) else {
-            return Ok(());
-        };
-        let per = slot_count(&e.elem);
-        for (i, copy) in es.iter().take(*used).enumerate() {
-            let Some((r, t)) = interp::copy_failing(agg, copy, &ws.vals) else {
-                continue;
-            };
-            let crate::model::Term::Criterion(cr) = t else {
-                continue;
-            };
-            let Some(at) = slot_offset(&e.elem, &cr.get(recs).path) else {
-                continue;
-            };
-            let place = match first {
-                Some(first) => Place::Slot(SlotId {
-                    mission: self.id,
-                    index: first + i * per + at,
-                }),
-                None => Place::Whole {
-                    node: NodeId {
-                        mission: self.id,
-                        index: node,
-                    },
-                    field: l.id,
-                    copy: Some(i),
-                    at,
-                },
-            };
-            let cr = cr.get(recs);
-            return Err(RunError::Requires {
-                place,
-                got: shown(interp::reach_value(copy, &e.elem, &cr.path)),
-                criterion: self.plan.mismatch_id(&r.container, &cr.text),
-            });
+        match interp::copy_fault(&self.plan, l.id, &l.vt(), v, &ws.vals) {
+            Some(f) => Err(RunError::Requires {
+                place: self.fault_place(node, l, &f, first),
+                got: f.got,
+                criterion: f.criterion,
+            }),
+            None => Ok(()),
         }
-        Ok(())
     }
 
     /// Checks, before packing, that an entry with slots of its own whose

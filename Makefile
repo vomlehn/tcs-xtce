@@ -121,6 +121,14 @@ PKT_RUST := rust/tests/mission/demo.rs rust/tests/mission/demo_fixed.rs
 PKT_CPP  := cpp/tests/mission/demo.h
 PKT_PY   := python/tests/mission/demo.py
 PKT_GEN  := $(PKT_RUST) $(PKT_CPP) $(PKT_PY)
+# A small mission whose copies of an included container an argument
+# assignment fixes, generated with --resolve-open included-assignment:fixed.
+ASG      := tests/mission/demo-assigned.xtce
+ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) \
+            --resolve-open included-assignment:fixed
+ASG_GEN  := rust/tests/mission/demo_assigned.rs \
+            cpp/tests/mission/demo_assigned.h \
+            python/tests/mission/demo_assigned.py
 RUST_PKT_TOOL := rust/target/release/examples/packet_tool
 RUST_FIXED_PKT_TOOL := rust/target/release/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -145,7 +153,8 @@ $(XSD):
 	$(MAKE) -C references
 
 .PHONY: generate
-generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN)
+generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
+          $(ASG_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -215,21 +224,27 @@ $(PKT_GEN) &: $(MISSION) $(TCS_XTCE)
 	$(PKT) $(PKT_PY) --lang python
 	@touch $(PKT_GEN)
 
+$(ASG_GEN) &: $(ASG) $(TCS_XTCE)
+	$(ASG_PKT) rust/tests/mission/demo_assigned.rs --lang rust
+	$(ASG_PKT) cpp/tests/mission/demo_assigned.h --lang c
+	$(ASG_PKT) python/tests/mission/demo_assigned.py --lang python
+	@touch $(ASG_GEN)
+
 .PHONY: packets
-packets: $(PKT_GEN)
+packets: $(PKT_GEN) $(ASG_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
-rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) fmt-check
+rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
-cpp: $(C_GEN) $(PKT_CPP)
+cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
-python: $(PY_GEN) $(PKT_PY) $(NATIVE) $(RT_NATIVE)
+python: $(PY_GEN) $(PKT_PY) $(ASG_GEN) $(NATIVE) $(RT_NATIVE)
 	$(PYTHON) -m compileall -q python/tcsxtce python/tcsxtce_parse
 
 EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
@@ -634,7 +649,8 @@ fmt: $(TCS_XTCE) pyalign
 # does, and first makes the generated Rust that the crates it checks
 # include, so that it works in a fresh checkout.
 .PHONY: fmt-check
-fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) pyalign
+fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
+           $(ASG_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

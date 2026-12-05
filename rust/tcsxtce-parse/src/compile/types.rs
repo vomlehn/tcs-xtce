@@ -1410,6 +1410,7 @@ impl Compiler<'_> {
                 skip: 0,
                 initial,
                 copy: Vec::new(),
+                fixed: None,
             });
         }
         Ok(members)

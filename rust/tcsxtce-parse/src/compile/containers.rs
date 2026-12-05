@@ -10,17 +10,20 @@ use crate::generated as x;
 
 use super::bind::{dims_p, LocRef, RepeatRef};
 use super::checks::{check_length, edc_items};
+use super::commands::and_text;
 use super::criteria::{ArgKey, CritRef, XRef};
 use super::layout::{check_aligned, fixed_bits, max_bits, span_of, static_end};
 use super::types::{dyn_units, int_bounds, is_rest, IntValue, IntValueRef};
 use super::{qname, Bin, Compiler, Included};
 use crate::dump::{Mut, Shared};
+use crate::model::Lit;
 use crate::model::Records;
 use crate::model::{
     unsupported, walk, AggregateEnc, AnyOf, BinaryEnc, Cond, Count, Criterion,
     DynSize, Encoding, EndSeek, Error, Fill, IntEnc, Item, Key, LengthEnd,
-    Local, Mark, Member, Node, Pad, PathStep, Require, Result, Seek, Segment,
-    TailPad, TailSeek, Term, Transform, VType, Value, Verify, XformEnc,
+    Local, Mark, Member, MemberFix, Node, Pad, PathStep, Require, Result, Seek,
+    Segment, TailPad, TailSeek, Term, Transform, VType, Value, Verify,
+    XformEnc,
 };
 use crate::names::{snake, Namer};
 
@@ -1855,6 +1858,8 @@ impl<'a> Compiler<'a> {
                 }
                 Item::Require(r) => {
                     let mut crit = Vec::new();
+                    let fixing = r.fixes
+                        && self.resolve.get("included-assignment") == "fixed";
                     for c in &r.criteria {
                         let Term::Criterion(cr) = c else {
                             return unsupported(format!(
@@ -1869,6 +1874,22 @@ impl<'a> Compiler<'a> {
                                 "{what} has criteria on values outside it"
                             ));
                         };
+                        if fixing && cr.path.is_empty() {
+                            // With included-assignment:fixed, a value an
+                            // assignment fixes is no field of the copy:
+                            // encoding writes it and decoding checks it.
+                            let mem = mem.clone();
+                            let value = cr.value.clone().expect("a value");
+                            let text = cr.text.clone();
+                            let fix =
+                                self.member_fix(&this, value, text, &mem, r);
+                            let ident = mem.ident;
+                            members
+                                .iter_mut()
+                                .filter(|m| m.ident == ident)
+                                .for_each(|m| m.fixed = Some(fix.clone()));
+                            continue;
+                        }
                         let mut p = vec![PathStep::Field(mem.ident.clone())];
                         p.extend(cr.path.iter().cloned());
                         let new = Criterion {
@@ -1889,10 +1910,18 @@ impl<'a> Compiler<'a> {
                         let new = Shared::new(&mut self.recs, new);
                         crit.push(Term::Criterion(new));
                     }
+                    if crit.is_empty() {
+                        continue;
+                    }
+                    let text = if crit.len() == r.criteria.len() {
+                        r.text.clone()
+                    } else {
+                        and_text(&crit, &self.recs)
+                    };
                     checks.push(Require {
                         criteria: crit,
                         container: r.container.clone(),
-                        text: r.text.clone(),
+                        text,
                         fixes: false,
                     });
                 }
@@ -1943,6 +1972,7 @@ impl<'a> Compiler<'a> {
                         skip,
                         initial: None,
                         copy: Vec::new(),
+                        fixed: None,
                     });
                     skip = 0;
                     pos = pos.map(|p| p + 8 * raw);
@@ -2016,6 +2046,7 @@ impl<'a> Compiler<'a> {
                         skip,
                         initial: None,
                         copy: local.get(&self.recs).copy.clone(),
+                        fixed: None,
                     };
                     members.push(mem.clone());
                     match idents.iter_mut().find(|i| i.0 == local.index()) {
@@ -2038,6 +2069,22 @@ impl<'a> Compiler<'a> {
         if members.is_empty() {
             return unsupported(format!("{what} has no entries"));
         }
+        // A member fixed by an assignment is no field of the copy, so it
+        // can't give another's size or count.
+        if let Some(m) = members.iter().find(|m| {
+            m.fixed.is_some()
+                && members.iter().any(|o| {
+                    o.vtype.dyn_size().and_then(|d| d.member.as_deref())
+                        == Some(m.ident.as_str())
+                })
+        }) {
+            return unsupported(format!(
+                "{what}: {}, which an assignment fixes, gives the size of \
+                 another of its values, which --resolve-open \
+                 included-assignment:fixed doesn't support",
+                m.name
+            ));
+        }
         let mut vt = VType::new(
             key,
             name,
@@ -2054,6 +2101,55 @@ impl<'a> Compiler<'a> {
         let vt = Arc::new(vt);
         this.get_mut(&mut self.recs).vtype = Some(vt.clone());
         Ok(vt)
+    }
+
+    /// Makes what fixes a member of a repeated container's copy, from the
+    /// criterion of an assignment that fixes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `this`  - The copy's aggregate value.
+    /// * `value` - The value the criterion, `==` a constant, compares
+    ///             the member's with.
+    /// * `text`  - The criterion as written.
+    /// * `mem`   - The member.
+    /// * `r`     - The Require the criterion is in.
+    ///
+    /// # Returns
+    ///
+    /// The member's value and the criterion that checks it, on the
+    /// member's value itself.
+    fn member_fix(
+        &mut self,
+        this: &Shared<Local>,
+        value: Lit,
+        text: String,
+        mem: &Member,
+        r: &Require,
+    ) -> MemberFix {
+        let check = Criterion {
+            local: this.clone(),
+            op: "==".into(),
+            value: Some(value.clone()),
+            text: text.clone(),
+            path: Vec::new(),
+            target: Some(mem.vtype.clone()),
+            other: None,
+            other_path: Vec::new(),
+            other_target: None,
+        };
+        MemberFix {
+            value,
+            check: Require {
+                criteria: vec![Term::Criterion(Shared::new(
+                    &mut self.recs,
+                    check,
+                ))],
+                container: r.container.clone(),
+                text,
+                fixes: true,
+            },
+        }
     }
 
     /// Binds a type whose size or count another value gives to the latest

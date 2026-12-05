@@ -371,7 +371,7 @@ pub fn mc_node_key(key: &Key) -> Key {
 /// # Returns
 ///
 /// Each one's text, joined by `and`.
-fn and_text(terms: &[Term], recs: &Records) -> String {
+pub(super) fn and_text(terms: &[Term], recs: &Records) -> String {
     let t: Vec<String> = terms.iter().map(|t| t.text(recs)).collect();
     t.join(" and ")
 }

@@ -92,6 +92,16 @@ these differences:
   ``AC[0].BC[0].Z``. Later copies have slots of their own; the first of
   a name among a repeated copy's members answers to that name alone
   too, as ``AC[1].Z``.
+- With ``--resolve-open included-assignment:fixed``, a value an
+  assignment or ``==`` criterion fixes is written by packing in every
+  copy, conditional and repeated ones too, and checked by unpacking, and
+  has no slot: ``entry`` for ``LimitsContainer[1].LimitKind`` fails,
+  saying it "is fixed at 7 by /Demo/Limits (LimitKind = 7), so it has no
+  slot". SetManyLimits packs with only each copy's Lo and Hi set. An
+  unpacked copy that breaks it is named as a slot would be, with its
+  value: "/Demo/SetManyLimits#LimitsContainer[1].LimitKind is 8, but
+  /Demo/Limits requires LimitKind = 7". By default
+  (``included-assignment:checked``), only a plain copy's are written.
 - Where a name could mean two things, the copies lose their slots and
   are kept whole, and their lookups say why: a container that a
   meta-command both includes and repeats gives the repeated copies none,
