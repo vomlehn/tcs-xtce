@@ -14,9 +14,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use num_bigint::BigInt;
-use num_traits::ToPrimitive;
 use tcsxtce_parse::compile::layout::tree;
-use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, walk, AggregateEnc, Alarm, AlarmCriteria, AlarmDef,
@@ -28,14 +26,15 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::names::snake;
 
 use super::common::{
-    alarm_branches, binary_cap, check_unused, checks_hooks, checksum_mask,
-    doc_header, empty, fast_order, field_range, flt, header_lines, hex_items,
-    hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, invertible,
-    items_hooks, leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth,
-    lsb_bytes, mark, mask_hex, math_value, monitor_state, notes, num_lit,
-    patched_at, py_opt, region, rounding, seek_call, size_args, str_cap,
-    stream_doc, stream_fn, string_spec, terms_hooks, tf, written, Branch, Doc,
-    Lang, RawEnc, Ref, RegionSyntax,
+    alarm_branches, binary_cap, check_unused, checks_hooks, checks_valid,
+    checksum_mask, doc_header, empty, eng_bounds, fast_order, field_range, flt,
+    header_lines, hex_items, hook_doc, ident, inputs, int_bytes, int_enc,
+    int_encoding, int_role, int_width, invertible, items_hooks,
+    leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
+    mask_hex, math_value, monitor_state, notes, num_lit, patched_at, py_opt,
+    region, rounding, seek_call, size_args, str_cap, stream_doc, stream_fn,
+    string_spec, terms_hooks, tf, written, Branch, Doc, IntRole, IntWidth,
+    Lang, RawEnc, Ref, RegionSyntax, Rounding,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -492,20 +491,6 @@ fn cflt(x: f64) -> String {
     flt(x)
 }
 
-/// Writes an integer as a double literal, as the Python's `flt` writes
-/// one.
-///
-/// # Arguments
-///
-/// * `v` - The integer.
-///
-/// # Returns
-///
-/// The literal.
-fn int_flt(v: &BigInt) -> String {
-    flt(v.to_f64().unwrap_or(f64::INFINITY))
-}
-
 /// Builds the expression for a member or element inside a value.
 ///
 /// # Arguments
@@ -552,9 +537,9 @@ fn access(x: &str, path: &[PathStep]) -> String {
 /// The constant's name.
 fn round_mode(vt: &VType, mission: &Mission) -> &'static str {
     match rounding(vt, mission) {
-        "half-away" => "XTCE_PK_ROUND_HALF_AWAY",
-        "half-up" => "XTCE_PK_ROUND_HALF_UP",
-        _ => "XTCE_PK_ROUND_TRUNC",
+        Rounding::HalfAway => "XTCE_PK_ROUND_HALF_AWAY",
+        Rounding::HalfUp => "XTCE_PK_ROUND_HALF_UP",
+        Rounding::Trunc => "XTCE_PK_ROUND_TRUNC",
     }
 }
 
@@ -2085,6 +2070,41 @@ impl<'m> CEmitter<'m> {
         }
     }
 
+    /// Writes the statements reading a calibrated integer: calibrated,
+    /// then rounded into its type's range.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The integer's type.
+    /// * `x`     - The expression for the raw value, a double.
+    /// * `dst`   - What receives the value.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the expression for a Local the calibrator uses.
+    fn rounded(
+        &mut self,
+        vt: &VType,
+        x: &str,
+        dst: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+    ) {
+        let cx = self.cx;
+        let (lo, lim) = eng_bounds(vt);
+        self.line("double y, v;", depth);
+        self.calibrate(vt, x, "y", f, depth, r);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_round_to_int(y, {lo}, {lim}, {}, {f}, \
+                 r->err, &v));",
+                round_mode(vt, cx.m)
+            ),
+            depth,
+        );
+        self.line(&format!("{dst} = ({})v;", cx.ctype(vt)), depth);
+    }
+
     /// Writes the statements reading one value, like `read_value`, in the
     /// reader's usual bit order.
     ///
@@ -2207,18 +2227,20 @@ impl<'m> CEmitter<'m> {
                 }
                 self.line("}", depth);
             }
-            Encoding::Int(_) if vt.wide() => self.read_wide(vt, dst, f, depth),
-            Encoding::Int(e) if e.bits > 64 && vt.kind == "bool" => {
+            Encoding::Int(e) if int_width(vt, e) == IntWidth::Wide => {
+                self.read_wide(vt, dst, f, depth)
+            }
+            Encoding::Int(e) if int_width(vt, e) == IntWidth::WideFlag => {
                 self.read_wide_flag(vt, dst, f, depth)
             }
-            Encoding::Int(e) if e.bits > 64 => {
+            Encoding::Int(e) if int_width(vt, e) == IntWidth::WideRaw => {
                 self.read_wide_f64(vt, dst, f, depth, r)
             }
             Encoding::Float(e) => {
                 self.line("{", depth);
                 let d = depth + 1;
                 self.read_raw(e, f, d, true);
-                if e.fmt == "IEEE754" && matches!(e.bits, 32 | 64) {
+                if e.native() {
                     let x = format!("xtce_pk_float_from_raw(raw, {})", e.bits);
                     self.calibrate(vt, &x, dst, f, d, r);
                 } else {
@@ -2246,7 +2268,7 @@ impl<'m> CEmitter<'m> {
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_bcd_decode(raw, {bits}, {}, \
                              {f}, r->err, &raw));",
-                            tf(e.encoding == "packedBCD")
+                            tf(e.packed())
                         ),
                         d,
                     );
@@ -2255,32 +2277,17 @@ impl<'m> CEmitter<'m> {
                 let signed = format!("xtce_pk_to_signed(raw, {bits}, {enc})");
                 let to_double =
                     format!("xtce_pk_int_to_double(raw, {bits}, {enc})");
-                match vt.kind.as_str() {
-                    "int" if vt.calibrator.is_some() => {
-                        let (lo, lim) = eng_limits(vt);
-                        self.line("double y, v;", d);
-                        self.calibrate(vt, &to_double, "y", f, d, r);
-                        self.line(
-                            &format!(
-                                "XTCE_PK_TRY(xtce_pk_round_to_int(y, {}, {}, \
-                                 {}, {f}, r->err, &v));",
-                                int_flt(&lo),
-                                int_flt(&lim),
-                                round_mode(vt, cx.m)
-                            ),
-                            d,
-                        );
-                        self.line(&format!("{dst} = ({})v;", cx.ctype(vt)), d);
+                match int_role(vt) {
+                    IntRole::Rounded => {
+                        self.rounded(vt, &to_double, dst, f, d, r)
                     }
-                    "int" => {
-                        let raw =
-                            if vt.signed() { signed.as_str() } else { "raw" };
-                        self.line(
-                            &format!("{dst} = ({})({raw});", cx.ctype(vt)),
-                            d,
-                        );
-                    }
-                    "enum" => {
+                    IntRole::Signed => self.line(
+                        &format!("{dst} = ({})({signed});", cx.ctype(vt)),
+                        d,
+                    ),
+                    IntRole::Unsigned => self
+                        .line(&format!("{dst} = ({})(raw);", cx.ctype(vt)), d),
+                    IntRole::Enum => {
                         let raw = if vt.signed() {
                             signed.as_str()
                         } else {
@@ -2288,8 +2295,12 @@ impl<'m> CEmitter<'m> {
                         };
                         self.line(&format!("{dst} = {raw};"), d);
                     }
-                    "bool" => self.line(&format!("{dst} = raw != 0;"), d),
-                    _ => self.calibrate(vt, &to_double, dst, f, d, r),
+                    IntRole::Flag => {
+                        self.line(&format!("{dst} = raw != 0;"), d)
+                    }
+                    IntRole::Real => {
+                        self.calibrate(vt, &to_double, dst, f, d, r)
+                    }
                 }
                 self.line("}", depth);
             }
@@ -2528,7 +2539,7 @@ impl<'m> CEmitter<'m> {
                 "XTCE_PK_TRY(xtce_pk_wide_bcd_{what}(raw, {n}, {}, {}, {f}, \
                  {rw}->err, s));",
                 e.bits,
-                tf(e.encoding == "packedBCD")
+                tf(e.packed())
             ),
             depth,
         );
@@ -2611,7 +2622,6 @@ impl<'m> CEmitter<'m> {
         depth: usize,
         r: CRef<'_>,
     ) {
-        let cx = self.cx;
         let e = int_encoding(vt);
         let d = depth + 1;
         let n = (e.bits + 7) / 8;
@@ -2631,21 +2641,8 @@ impl<'m> CEmitter<'m> {
         }
         let x =
             format!("xtce_pk_wide_to_double(raw, {n}, {}, {enc}, s)", e.bits);
-        if vt.kind == "int" {
-            let (lo, lim) = eng_limits(vt);
-            self.line("double y, v;", d);
-            self.calibrate(vt, &x, "y", f, d, r);
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_round_to_int(y, {}, {}, {}, {f}, \
-                     r->err, &v));",
-                    int_flt(&lo),
-                    int_flt(&lim),
-                    round_mode(vt, cx.m)
-                ),
-                d,
-            );
-            self.line(&format!("{dst} = ({})v;", cx.ctype(vt)), d);
+        if int_role(vt) == IntRole::Rounded {
+            self.rounded(vt, &x, dst, f, d, r);
         } else {
             self.calibrate(vt, &x, dst, f, d, r);
         }
@@ -3140,7 +3137,7 @@ impl<'m> CEmitter<'m> {
             }
             _ => {}
         }
-        if !vt.valid.is_empty() && matches!(vt.kind.as_str(), "int" | "float") {
+        if checks_valid(vt) {
             self.line(&format!("if (!({}))", cx.valid_test(vt, x)), depth);
             self.line(
                 &format!(
@@ -3164,18 +3161,20 @@ impl<'m> CEmitter<'m> {
             return;
         }
         match &vt.enc {
-            Encoding::Int(_) if vt.wide() => self.write_wide(vt, x, f, depth),
-            Encoding::Int(e) if e.bits > 64 && vt.kind == "bool" => {
+            Encoding::Int(e) if int_width(vt, e) == IntWidth::Wide => {
+                self.write_wide(vt, x, f, depth)
+            }
+            Encoding::Int(e) if int_width(vt, e) == IntWidth::WideFlag => {
                 self.write_wide_flag(vt, x, depth)
             }
-            Encoding::Int(e) if e.bits > 64 => {
+            Encoding::Int(e) if int_width(vt, e) == IntWidth::WideRaw => {
                 self.write_wide_f64(vt, x, f, depth, r)
             }
             Encoding::Float(e) => {
                 self.line("{", depth);
                 let d = depth + 1;
                 self.uncalibrate(vt, x, f, d, r);
-                if e.fmt == "IEEE754" && matches!(e.bits, 32 | 64) {
+                if e.native() {
                     self.line(
                         &format!(
                             "uint64_t raw = xtce_pk_float_to_raw(y, {});",
@@ -3209,35 +3208,37 @@ impl<'m> CEmitter<'m> {
                     "XTCE_PK_TRY(xtce_pk_double_to_int(y, {bits}, {enc}, \
                      {round}, {f}, w->err, &raw));"
                 );
-                match vt.kind.as_str() {
-                    "int" if vt.calibrator.is_some() => {
+                match int_role(vt) {
+                    IntRole::Rounded => {
                         let y = format!("(double)({x})");
                         self.uncalibrate(vt, &y, f, d, r);
                         self.line(&to_int, d);
                     }
-                    "int" if vt.signed() => self.line(
+                    IntRole::Signed => self.line(
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_from_signed((int64_t)({x}), \
                              {bits}, {enc}, {f}, w->err, &raw));"
                         ),
                         d,
                     ),
-                    "int" => self.line(
+                    IntRole::Unsigned => self.line(
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_from_unsigned(\
                              (uint64_t)({x}), {bits}, {f}, w->err, &raw));"
                         ),
                         d,
                     ),
-                    "enum" => self.line(
+                    IntRole::Enum => self.line(
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_from_signed({x}, {bits}, \
                              {enc}, {f}, w->err, &raw));"
                         ),
                         d,
                     ),
-                    "bool" => self.line(&format!("raw = ({x}) ? 1u : 0u;"), d),
-                    _ => {
+                    IntRole::Flag => {
+                        self.line(&format!("raw = ({x}) ? 1u : 0u;"), d)
+                    }
+                    IntRole::Real => {
                         self.uncalibrate(vt, x, f, d, r);
                         self.line(&to_int, d);
                     }
@@ -3247,7 +3248,7 @@ impl<'m> CEmitter<'m> {
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_bcd_encode(raw, {bits}, {}, \
                              {f}, w->err, &raw));",
-                            tf(e.encoding == "packedBCD")
+                            tf(e.packed())
                         ),
                         d,
                     );

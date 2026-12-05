@@ -6,9 +6,6 @@
 
 use std::collections::HashMap;
 
-use num_bigint::BigInt;
-use num_traits::ToPrimitive;
-use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, walk, AggregateEnc, Alarm, AlarmCriteria, AlarmDef, Band,
@@ -20,13 +17,14 @@ use tcsxtce_parse::pyfmt;
 
 use super::common::{
     alarm_branches, alarms_summary, algorithms_summary, check_unused,
-    checks_hooks, checksum_mask, doc_header, fast_order, field_alarm_returns,
-    field_alarm_summaries, field_range, flt, header_lines, hook_doc, ident,
-    inputs, invertible, items_hooks, le, lit_f64, lit_repr, lit_truth,
-    lsb_bytes, mark, mask_hex, monitor_state, monitor_summary, notes, num_str,
-    patched_at, py_opt, region, rounding, seek_call, size_args, stream_doc,
-    stream_fn, string_spec, terms_hooks, written, Branch, Doc, Lang, Place,
-    RawEnc, Ref, RegionSyntax, MONITOR_PARAMS,
+    checks_hooks, checks_valid, checksum_mask, doc_header, eng_bounds,
+    fast_order, field_alarm_returns, field_alarm_summaries, field_range, flt,
+    header_lines, hook_doc, ident, inputs, int_role, invertible, items_hooks,
+    le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, monitor_state,
+    monitor_summary, notes, num_str, patched_at, py_opt, region, rounding,
+    seek_call, size_args, stream_doc, stream_fn, string_spec, terms_hooks,
+    written, Branch, Doc, IntRole, Lang, Place, RawEnc, Ref, RegionSyntax,
+    Rounding, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -640,8 +638,7 @@ impl<'m> Cx<'m> {
             Encoding::Int(e) => self.read_int(vt, e, f, r),
             Encoding::Float(e) => {
                 let raw = raw_read(e, f);
-                let x = if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64)
-                {
+                let x = if e.native() {
                     format!("pk.float_from_raw({raw}, {})", e.bits)
                 } else {
                     format!(
@@ -798,7 +795,7 @@ impl<'m> Cx<'m> {
             raw = format!(
                 "pk.bcd_decode({raw}, {}, {}, {f})",
                 e.bits,
-                pb(e.encoding == "packedBCD")
+                pb(e.packed())
             );
         }
         let enc = int_encoding(e);
@@ -810,28 +807,28 @@ impl<'m> Cx<'m> {
                 raw
             }
         };
-        match vt.kind.as_str() {
-            "int" if vt.calibrator.is_some() => {
+        match int_role(vt) {
+            IntRole::Rounded => {
                 let y = self.apply_cal(
                     vt.calibrator.as_ref(),
                     &as_float,
                     f,
                     r.place,
                 );
-                let (lo, lim) = eng_limits(vt);
-                let flt_big =
-                    |b: &BigInt| flt(b.to_f64().unwrap_or(f64::INFINITY));
+                let (lo, lim) = eng_bounds(vt);
                 format!(
-                    "pk.round_to_int({y}, {}, {}, {f}, {})",
-                    flt_big(&lo),
-                    flt_big(&lim),
+                    "pk.round_to_int({y}, {lo}, {lim}, {f}, {})",
                     self.round_mode(vt)
                 )
             }
-            "int" => signed(raw),
-            "enum" => format!("pk.enum_value({}, {})", ident(vt), signed(raw)),
-            "bool" => format!("{raw} != 0"),
-            _ => self.apply_cal(vt.calibrator.as_ref(), &as_float, f, r.place),
+            IntRole::Signed | IntRole::Unsigned => signed(raw),
+            IntRole::Enum => {
+                format!("pk.enum_value({}, {})", ident(vt), signed(raw))
+            }
+            IntRole::Flag => format!("{raw} != 0"),
+            IntRole::Real => {
+                self.apply_cal(vt.calibrator.as_ref(), &as_float, f, r.place)
+            }
         }
     }
 
@@ -847,9 +844,9 @@ impl<'m> Cx<'m> {
     /// The constant's expression.
     fn round_mode(&self, vt: &VType) -> &'static str {
         match rounding(vt, self.m) {
-            "half-away" => "pk.ROUND_HALF_AWAY",
-            "half-up" => "pk.ROUND_HALF_UP",
-            _ => "pk.ROUND_TRUNC",
+            Rounding::HalfAway => "pk.ROUND_HALF_AWAY",
+            Rounding::HalfUp => "pk.ROUND_HALF_UP",
+            Rounding::Trunc => "pk.ROUND_TRUNC",
         }
     }
 
@@ -886,8 +883,8 @@ impl<'m> Cx<'m> {
                     "float_to_int"
                 };
                 let mode = self.round_mode(vt);
-                let mut raw = match vt.kind.as_str() {
-                    "int" if vt.calibrator.is_some() => {
+                let mut raw = match int_role(vt) {
+                    IntRole::Rounded => {
                         if !invertible(vt) {
                             return not_inv();
                         }
@@ -899,12 +896,14 @@ impl<'m> Cx<'m> {
                         );
                         format!("pk.{to_int}({y}, {bits}, {enc}, {f}, {mode})")
                     }
-                    "int" => format!("pk.from_signed({x}, {bits}, {enc}, {f})"),
-                    "enum" => {
+                    IntRole::Signed | IntRole::Unsigned => {
+                        format!("pk.from_signed({x}, {bits}, {enc}, {f})")
+                    }
+                    IntRole::Enum => {
                         format!("pk.from_signed(int({x}), {bits}, {enc}, {f})")
                     }
-                    "bool" => format!("1 if {x} else 0"),
-                    _ => {
+                    IntRole::Flag => format!("1 if {x} else 0"),
+                    IntRole::Real => {
                         if !invertible(vt) {
                             return not_inv();
                         }
@@ -922,7 +921,7 @@ impl<'m> Cx<'m> {
                 if e.bcd() {
                     raw = format!(
                         "pk.bcd_encode({raw}, {bits}, {}, {f})",
-                        pb(e.encoding == "packedBCD")
+                        pb(e.packed())
                     );
                 }
                 raw_write(e, &raw, f)
@@ -932,7 +931,7 @@ impl<'m> Cx<'m> {
                     return not_inv();
                 }
                 let y = self.invert_cal(vt.calibrator.as_ref(), x, f, r.place);
-                if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64) {
+                if e.native() {
                     return raw_write(
                         e,
                         &format!("pk.float_to_raw({y}, {})", e.bits),
@@ -2272,9 +2271,7 @@ impl<'m> PythonEmitter<'m> {
                 self.line(&format!("w.bytes({data})"), depth);
             }
             _ => {
-                if !vt.valid.is_empty()
-                    && matches!(vt.kind.as_str(), "int" | "float")
-                {
+                if checks_valid(vt) {
                     self.line(
                         &format!("if not ({}):", valid_test(vt, x)),
                         depth,

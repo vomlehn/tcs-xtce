@@ -414,20 +414,47 @@ pub fn fast_order(e: &impl RawEnc) -> bool {
 ///
 /// # Returns
 ///
-/// `half-away`, `half-up` or `trunc`.
-pub fn rounding(vt: &VType, mission: &Mission) -> &'static str {
+/// How.
+pub fn rounding(vt: &VType, mission: &Mission) -> Rounding {
     if mission
         .resolve_open
         .iter()
         .any(|r| r == "rounding:half-away")
     {
-        return "half-away";
+        return Rounding::HalfAway;
     }
     if vt.calibrator.is_some() {
-        "half-up"
+        Rounding::HalfUp
     } else {
-        "trunc"
+        Rounding::Trunc
     }
+}
+
+/// How a value is rounded to an integer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rounding {
+    /// Half away from zero.
+    HalfAway,
+    /// Half up, with negatives made 0 for an unsigned integer.
+    HalfUp,
+    /// Towards zero.
+    Trunc,
+}
+
+/// Gives the engineering bounds a calibrated integer is rounded into.
+///
+/// # Arguments
+///
+/// * `vt` - The integer's type.
+///
+/// # Returns
+///
+/// Its least value and the bound above its greatest, as double literals;
+/// infinity for a bound a double can't hold.
+pub fn eng_bounds(vt: &VType) -> (String, String) {
+    let (lo, lim) = tcsxtce_parse::compile::types::eng_limits(vt);
+    let f = |b: &BigInt| flt(b.to_f64().unwrap_or(f64::INFINITY));
+    (f(&lo), f(&lim))
 }
 
 /// Says whether the generated decoders check that the bits no entry
@@ -1855,4 +1882,93 @@ pub fn field_alarm_returns(
         level += &format!(", or {none} when the field is absent");
     }
     level + "."
+}
+
+/// What a value with an integer encoding is, which decides how its raw
+/// integer becomes the value, and back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IntRole {
+    /// An integer with a calibrator: calibrated, then rounded.
+    Rounded,
+    /// A signed integer.
+    Signed,
+    /// An unsigned integer.
+    Unsigned,
+    /// An enumeration.
+    Enum,
+    /// A boolean: zero or not.
+    Flag,
+    /// A float, through its calibrator if it has one.
+    Real,
+}
+
+/// Says what a value with an integer encoding is.
+///
+/// # Arguments
+///
+/// * `vt` - The value's type.
+///
+/// # Returns
+///
+/// Its role.
+pub fn int_role(vt: &VType) -> IntRole {
+    match vt.kind.as_str() {
+        "int" if vt.calibrator.is_some() => IntRole::Rounded,
+        "int" if vt.signed() => IntRole::Signed,
+        "int" => IntRole::Unsigned,
+        "enum" => IntRole::Enum,
+        "bool" => IntRole::Flag,
+        _ => IntRole::Real,
+    }
+}
+
+/// How the generated code holds a value with an integer encoding of more
+/// than 64 bits, or a value wider than 64 bits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IntWidth {
+    /// In 64 bits.
+    Narrow,
+    /// An integer or enumeration value of more than 64 bits.
+    Wide,
+    /// A boolean in an encoding of more than 64 bits.
+    WideFlag,
+    /// A float, or a calibrated integer, in an encoding of more than 64
+    /// bits.
+    WideRaw,
+}
+
+/// Says how the generated code holds a value with an integer encoding.
+///
+/// # Arguments
+///
+/// * `vt` - The value's type.
+/// * `e`  - Its encoding.
+///
+/// # Returns
+///
+/// How.
+pub fn int_width(vt: &VType, e: &IntEnc) -> IntWidth {
+    if vt.wide() {
+        IntWidth::Wide
+    } else if e.bits <= 64 {
+        IntWidth::Narrow
+    } else if vt.kind == "bool" {
+        IntWidth::WideFlag
+    } else {
+        IntWidth::WideRaw
+    }
+}
+
+/// Says whether encoding a value checks it against its type's valid
+/// ranges: an integer's or float's, when it has them.
+///
+/// # Arguments
+///
+/// * `vt` - The value's type.
+///
+/// # Returns
+///
+/// Whether it does.
+pub fn checks_valid(vt: &VType) -> bool {
+    !vt.valid.is_empty() && matches!(vt.kind.as_str(), "int" | "float")
 }

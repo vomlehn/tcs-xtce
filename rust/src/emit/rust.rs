@@ -7,8 +7,6 @@
 use std::collections::HashMap;
 
 use num_bigint::BigInt;
-use num_traits::ToPrimitive;
-use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, walk, AggregateEnc, Alarm, AlarmCriteria, AlarmDef, Band,
@@ -19,15 +17,16 @@ use tcsxtce_parse::model::{
 
 use super::common::{
     alarm_branches, alarms_summary, algorithms_summary, binary_cap,
-    check_unused, checks_hooks, checksum_mask, doc_header, empty, fast_order,
-    field_alarm_returns, field_alarm_summaries, field_range, flt, header_lines,
-    hex_items, hook_doc, ident, inputs, int_bytes, int_enc, int_encoding,
-    invertible, items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes,
-    mark, mask_hex, math_op, math_value, monitor_state, monitor_summary, notes,
+    check_unused, checks_hooks, checks_valid, checksum_mask, doc_header, empty,
+    eng_bounds, fast_order, field_alarm_returns, field_alarm_summaries,
+    field_range, flt, header_lines, hex_items, hook_doc, ident, inputs,
+    int_bytes, int_enc, int_encoding, int_role, int_width, invertible,
+    items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
+    mask_hex, math_op, math_value, monitor_state, monitor_summary, notes,
     num_lit, num_str, patched_at, py_opt, region, rounding, seek_call,
     size_args, str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
-    wire_region, written, Branch, Doc, Lang, Place, RawEnc, Ref, RegionSyntax,
-    MONITOR_PARAMS,
+    wire_region, written, Branch, Doc, IntRole, IntWidth, Lang, Place, RawEnc,
+    Ref, RegionSyntax, Rounding, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -599,7 +598,7 @@ fn read_wide_flag(vt: &VType, f: &str) -> String {
         raw = format!(
             "pk::wide_bcd_decode({raw}, {}, {}, {f})?",
             e.bits,
-            tf(e.encoding == "packedBCD")
+            tf(e.packed())
         );
     }
     format!("!{raw}.is_zero()")
@@ -656,7 +655,7 @@ fn read_wide(vt: &VType, f: &str) -> String {
         x = format!(
             "pk::wide_bcd_decode({x}, {}, {}, {f})?",
             e.bits,
-            tf(e.encoding == "packedBCD")
+            tf(e.packed())
         );
     }
     if vt.signed() {
@@ -693,7 +692,7 @@ fn write_wide(vt: &VType, x: &str, f: &str) -> String {
         format!(
             "pk::wide_bcd_encode({v}, {}, {}, {f})?",
             e.bits,
-            tf(e.encoding == "packedBCD")
+            tf(e.packed())
         )
     } else if vt.signed() {
         format!(
@@ -1052,7 +1051,7 @@ impl<'m> Cx<'m> {
             Encoding::Int(e) => self.read_int(vt, e, f, r),
             Encoding::Float(e) => {
                 let raw = raw_read(e, f);
-                if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64) {
+                if e.native() {
                     return self.apply_cal(
                         vt.calibrator.as_ref(),
                         &format!("pk::float_from_raw({raw}, {})", e.bits),
@@ -1256,59 +1255,55 @@ impl<'m> Cx<'m> {
     ///
     /// The expression.
     fn read_int(&self, vt: &VType, e: &IntEnc, f: &str, r: Ref<'_>) -> String {
-        if vt.kind == "enum" && vt.wide() {
-            return format!("{}({})", ident(vt), read_wide(vt, f));
-        }
-        if vt.wide() {
-            return read_wide(vt, f);
-        }
-        if e.bits > 64 && vt.kind == "bool" {
-            return read_wide_flag(vt, f);
+        let role = int_role(vt);
+        match int_width(vt, e) {
+            IntWidth::Wide if role == IntRole::Enum => {
+                return format!("{}({})", ident(vt), read_wide(vt, f));
+            }
+            IntWidth::Wide => return read_wide(vt, f),
+            IntWidth::WideFlag => return read_wide_flag(vt, f),
+            IntWidth::Narrow | IntWidth::WideRaw => {}
         }
         let mut raw = raw_read(e, f);
         if e.bcd() {
             raw = format!(
                 "pk::bcd_decode({raw}, {}, {}, {f})?",
                 e.bits,
-                tf(e.encoding == "packedBCD")
+                tf(e.packed())
             );
         }
         let enc = format!("IntEncoding::{}", int_enc(vt));
-        match vt.kind.as_str() {
-            "int" if vt.calibrator.is_some() => {
+        match role {
+            IntRole::Rounded => {
                 let y = self.apply_cal(
                     vt.calibrator.as_ref(),
                     &self.int_f64(vt, f),
                     f,
                     r.place,
                 );
-                let (lo, lim) = eng_limits(vt);
-                let flt_big =
-                    |b: &BigInt| flt(b.to_f64().unwrap_or(f64::INFINITY));
+                let (lo, lim) = eng_bounds(vt);
                 format!(
-                    "pk::round_to_int({y}, {}, {}, {f}, {})? as {}",
-                    flt_big(&lo),
-                    flt_big(&lim),
+                    "pk::round_to_int({y}, {lo}, {lim}, {f}, {})? as {}",
                     self.round_mode(vt),
                     field_type(vt, self.alloc, false)
                 )
             }
-            "int" if vt.signed() => format!(
+            IntRole::Signed => format!(
                 "pk::to_signed({raw}, {}, {enc}) as i{}",
                 e.bits,
                 vt.width()
             ),
-            "int" => format!("{raw} as u{}", vt.width()),
-            "enum" if vt.signed() => {
+            IntRole::Unsigned => format!("{raw} as u{}", vt.width()),
+            IntRole::Enum if vt.signed() => {
                 format!(
                     "{}(pk::to_signed({raw}, {}, {enc}))",
                     ident(vt),
                     e.bits
                 )
             }
-            "enum" => format!("{}({raw} as i64)", ident(vt)),
-            "bool" => format!("{raw} != 0"),
-            _ => self.apply_cal(
+            IntRole::Enum => format!("{}({raw} as i64)", ident(vt)),
+            IntRole::Flag => format!("{raw} != 0"),
+            IntRole::Real => self.apply_cal(
                 vt.calibrator.as_ref(),
                 &self.int_f64(vt, f),
                 f,
@@ -1332,7 +1327,7 @@ impl<'m> Cx<'m> {
     fn int_f64(&self, vt: &VType, f: &str) -> String {
         let e = int_encoding(vt);
         let enc = format!("IntEncoding::{}", int_enc(vt));
-        let packed = tf(e.encoding == "packedBCD");
+        let packed = tf(e.packed());
         if e.bits <= 64 {
             let mut raw = raw_read(e, f);
             if e.bcd() {
@@ -1371,9 +1366,9 @@ impl<'m> Cx<'m> {
     /// The value's expression.
     fn round_mode(&self, vt: &VType) -> &'static str {
         match rounding(vt, self.m) {
-            "half-away" => "pk::Rounding::HalfAway",
-            "half-up" => "pk::Rounding::HalfUp",
-            _ => "pk::Rounding::Trunc",
+            Rounding::HalfAway => "pk::Rounding::HalfAway",
+            Rounding::HalfUp => "pk::Rounding::HalfUp",
+            Rounding::Trunc => "pk::Rounding::Trunc",
         }
     }
 
@@ -1393,7 +1388,7 @@ impl<'m> Cx<'m> {
     fn f64_int_write(&self, vt: &VType, y: &str, f: &str) -> String {
         let e = int_encoding(vt);
         let enc = format!("IntEncoding::{}", int_enc(vt));
-        let packed = tf(e.encoding == "packedBCD");
+        let packed = tf(e.packed());
         let mode = self.round_mode(vt);
         if e.bits <= 64 {
             let mut raw =
@@ -1494,7 +1489,7 @@ impl<'m> Cx<'m> {
     /// OutOfRange.
     fn write_stmt(&self, vt: &VType, x: &str, f: &str, r: Ref<'_>) -> String {
         let stmt = self.write_value_stmt(vt, x, f, r);
-        if vt.valid.is_empty() || !matches!(vt.kind.as_str(), "int" | "float") {
+        if !checks_valid(vt) {
             return stmt;
         }
         let tests: Vec<String> = vt
@@ -1654,18 +1649,20 @@ impl<'m> Cx<'m> {
                          w.bytes({data})?; }}"
                 )
             }
-            Encoding::Int(_) if vt.kind == "enum" && vt.wide() => {
-                write_wide(vt, &format!("{x}.0"), f)
-            }
-            Encoding::Int(_) if vt.wide() => write_wide(vt, x, f),
-            Encoding::Int(e) if e.bits > 64 && vt.kind == "bool" => {
-                write_wide_flag(vt, x, f)
-            }
             Encoding::Int(e) => {
+                let role = int_role(vt);
+                match int_width(vt, e) {
+                    IntWidth::Wide if role == IntRole::Enum => {
+                        return write_wide(vt, &format!("{x}.0"), f);
+                    }
+                    IntWidth::Wide => return write_wide(vt, x, f),
+                    IntWidth::WideFlag => return write_wide_flag(vt, x, f),
+                    IntWidth::Narrow | IntWidth::WideRaw => {}
+                }
                 let bits = e.bits;
                 let enc = format!("IntEncoding::{}", int_enc(vt));
-                let mut raw = match vt.kind.as_str() {
-                    "int" if vt.calibrator.is_some() => {
+                let mut raw = match role {
+                    IntRole::Rounded => {
                         if !invertible(vt) {
                             return not_inv();
                         }
@@ -1677,19 +1674,19 @@ impl<'m> Cx<'m> {
                         );
                         return self.f64_int_write(vt, &y, f);
                     }
-                    "int" if vt.signed() => {
+                    IntRole::Signed => {
                         format!(
                             "pk::from_signed({x} as i64, {bits}, {enc}, {f})?"
                         )
                     }
-                    "int" => {
+                    IntRole::Unsigned => {
                         format!("pk::from_unsigned({x} as u64, {bits}, {f})?")
                     }
-                    "enum" => {
+                    IntRole::Enum => {
                         format!("pk::from_signed({x}.0, {bits}, {enc}, {f})?")
                     }
-                    "bool" => format!("{x} as u64"),
-                    _ => {
+                    IntRole::Flag => format!("{x} as u64"),
+                    IntRole::Real => {
                         if !invertible(vt) {
                             return not_inv();
                         }
@@ -1705,7 +1702,7 @@ impl<'m> Cx<'m> {
                 if e.bcd() {
                     raw = format!(
                         "pk::bcd_encode({raw}, {bits}, {}, {f})?",
-                        tf(e.encoding == "packedBCD")
+                        tf(e.packed())
                     );
                 }
                 raw_write(e, &raw, f)
@@ -1715,7 +1712,7 @@ impl<'m> Cx<'m> {
                     return not_inv();
                 }
                 let y = self.invert_cal(vt.calibrator.as_ref(), x, f, r.place);
-                if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64) {
+                if e.native() {
                     return raw_write(
                         e,
                         &format!("pk::float_to_raw({y}, {})", e.bits),

@@ -190,6 +190,15 @@ impl IntEnc {
         matches!(self.encoding.as_str(), "BCD" | "packedBCD")
     }
 
+    /// Says whether the encoding is packed BCD, two digits a byte.
+    ///
+    /// # Returns
+    ///
+    /// True for packed BCD.
+    pub fn packed(&self) -> bool {
+        self.encoding == "packedBCD"
+    }
+
     /// Says whether the encoding is little endian in whole bytes.
     ///
     /// # Returns
@@ -215,6 +224,16 @@ pub struct FloatEnc {
 value_record!(FloatEnc, "FloatEnc", [bits, fmt, order, lsb]);
 
 impl FloatEnc {
+    /// Says whether the runtimes convert the encoding with the machine's
+    /// own floats.
+    ///
+    /// # Returns
+    ///
+    /// True for 32- and 64-bit IEEE 754.
+    pub fn native(&self) -> bool {
+        self.fmt == "IEEE754" && matches!(self.bits, 32 | 64)
+    }
+
     /// Says whether the encoding is little endian in whole bytes.
     ///
     /// # Returns
