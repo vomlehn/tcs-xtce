@@ -871,7 +871,12 @@ impl Compiler<'_> {
                         // the type's own size, not the encoding's.
                         let (size, signed) = t.int_size();
                         let bits = size.unwrap_or(32);
-                        if !(1..=64).contains(&bits) {
+                        if bits < 1 {
+                            return invalid(format!(
+                                "{where_}: {bits}-bit integers"
+                            ));
+                        }
+                        if bits > 64 {
                             return unsupported(format!(
                                 "{where_}: {bits}-bit integers"
                             ));
@@ -1655,9 +1660,7 @@ impl Compiler<'_> {
                 let kind =
                     ie.encoding.map(|k| k.as_str()).unwrap_or("unsigned");
                 if bits < 1 {
-                    return unsupported(format!(
-                        "{where_}: {bits}-bit integers"
-                    ));
+                    return invalid(format!("{where_}: {bits}-bit integers"));
                 }
                 if kind == "BCD" && bits % 8 != 0 {
                     return unsupported(format!(

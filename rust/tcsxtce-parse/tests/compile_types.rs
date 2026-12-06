@@ -934,3 +934,17 @@ fn mistakes_in_what_nothing_uses_are_refused() {
         "U8",
     ));
 }
+
+#[test]
+fn integers_of_no_bits_are_mistakes() {
+    let zero = "<IntegerParameterType name='Z' signed='false'>\
+                <IntegerDataEncoding sizeInBits='0'/></IntegerParameterType>";
+    wrong(&one_param(zero, "Z"), "0-bit integers", "an encoding");
+    let cal = "<IntegerParameterType name='Z' signed='false' \
+               sizeInBits='0'><IntegerDataEncoding sizeInBits='8'>\
+               <DefaultCalibrator><PolynomialCalibrator>\
+               <Term coefficient='2' exponent='1'/>\
+               </PolynomialCalibrator></DefaultCalibrator>\
+               </IntegerDataEncoding></IntegerParameterType>";
+    wrong(&one_param(cal, "Z"), "0-bit integers", "a calibrated type");
+}

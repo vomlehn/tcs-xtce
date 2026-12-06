@@ -2857,10 +2857,11 @@ Indirect entries
    labels, or an integer or string whose values, are aliases in that name
    space, as Yamcs reads it. Each parameter the value can name gives an
    optional field, present when the value names it. An enumeration
-   label that names no parameter, such as the demo's ``NONE``, selects
-   nothing; a value that is none of the enumeration's labels, or (for an
-   integer or string) names no parameter, fails with ``Mismatch``, when
-   decoding and when encoding, before anything after it. In the demo's ``Dwell`` packet, ``DwellSel`` chooses
+   label that names no parameter is a mistake, since the value must name
+   one (Element Description 4.3.4.8.8), and so is a float selector. A
+   value that is none of the enumeration's labels, or (for an integer or
+   string) names no parameter, fails with ``Mismatch``, when decoding
+   and when encoding, before anything after it. In the demo's ``Dwell`` packet, ``DwellSel`` chooses
    ``DwellTemp`` or ``DwellVolt``, and ``DwellAliasSel`` chooses them
    again by their ``dwell`` aliases, as ``dwell_temp2`` and
    ``dwell_volt2``.

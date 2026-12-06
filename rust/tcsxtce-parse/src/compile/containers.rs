@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::generated as x;
+use crate::pyfmt::repr;
 
 use super::bind::{dims_p, LocRef, RepeatRef};
 use super::checks::{check_length, edc_items};
@@ -1090,7 +1091,10 @@ impl<'a> Compiler<'a> {
         let choices: Vec<(Vec<String>, Key)> = if vt.kind == "enum" {
             let mut out = Vec::new();
             for lab in &vt.labels {
-                let key = match &aliases {
+                // A label that names no parameter could never select one:
+                // a mistake, as the Element Description (4.3.4.8.8) has the
+                // value be a parameter's name or alias.
+                let found = match &aliases {
                     Some(a) => {
                         a.iter().find(|x| x.0 == lab.label).map(|x| x.1.clone())
                     }
@@ -1098,9 +1102,13 @@ impl<'a> Compiler<'a> {
                         self.resolve(&lab.label, path, &has, "parameter").ok()
                     }
                 };
-                if let Some(k) = key {
-                    out.push((vec![lab.label.clone()], k));
-                }
+                let Some(key) = found else {
+                    return invalid(format!(
+                        "{where_}: label {} of {pkey} names no parameter",
+                        repr(&lab.label)
+                    ));
+                };
+                out.push((vec![lab.label.clone()], key));
             }
             out
         } else if aliases.is_some() && (vt.kind == "int" || vt.kind == "string")
@@ -1114,6 +1122,13 @@ impl<'a> Compiler<'a> {
                 .collect()
         } else if vt.kind == "int" || vt.kind == "string" {
             self.named_by(&vt, path)
+        } else if vt.kind == "float" {
+            // The value must be a parameter's name or alias (Element
+            // Description, 4.3.4.8.8), which a float can't be.
+            return invalid(format!(
+                "{where_}: an IndirectParameterRefEntry chosen by float value \
+                 {pkey}, which can't be a parameter's name or alias"
+            ));
         } else {
             return unsupported(format!(
                 "{where_}: an IndirectParameterRefEntry chosen by {} value \
