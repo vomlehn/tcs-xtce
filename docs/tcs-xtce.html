@@ -1514,8 +1514,11 @@ supported, a backreference or look-around, is unsupported instead);</li>
 malformed, out of range, on the wrong SpaceSystem or that documents
 disagree on.</li>
 </ul>
-<p>The parser lists every mistake it finds, under <tt class="docutils literal">errors in the XTCE
-documents</tt>, and writes nothing. Mistakes are their own class of error
+<p>The parser checks every parameter type, argument type, parameter and
+algorithm, whether or not anything uses it: a mistake in one that nothing
+uses fails the run too, while what tcs-xtce can't do in one matters only
+where it is used. It lists every mistake it finds, under <tt class="docutils literal">errors in the
+XTCE documents</tt>, and writes nothing. Mistakes are their own class of error
 everywhere: <tt class="docutils literal"><span class="pre">Error::Invalid</span></tt> in Rust, <tt class="docutils literal">XTCE_DYN_ERROR_MODEL_INVALID</tt>
 in C and <tt class="docutils literal">InvalidError</tt>, a <tt class="docutils literal">ValueError</tt>, in Python.</p>
 </div>

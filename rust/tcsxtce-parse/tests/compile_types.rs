@@ -882,3 +882,55 @@ fn duplicate_names_are_refused() {
     // definitions in different SpaceSystems (TypeTests).
     compile(&mission(&base, &atypes));
 }
+
+#[test]
+fn mistakes_in_what_nothing_uses_are_refused() {
+    let u8 = "<IntegerParameterType name='U8' signed='false'>\
+              <IntegerDataEncoding sizeInBits='8'/></IntegerParameterType>";
+    // A type no parameter has, with two labels of one value.
+    let dup = "<EnumeratedParameterType name='E'><IntegerDataEncoding \
+               sizeInBits='8'/><EnumerationList>\
+               <Enumeration value='1' label='A'/>\
+               <Enumeration value='1' label='B'/>\
+               </EnumerationList></EnumeratedParameterType>";
+    wrong(
+        &one_param(&format!("{u8}{dup}"), "U8"),
+        "values cannot be duplicated",
+        "an unused type",
+    );
+    // A parameter no container holds, of a type that doesn't exist.
+    let text = one_param(u8, "U8").replace(
+        "</ParameterSet>",
+        "<Parameter name='Y' parameterTypeRef='Nope'/></ParameterSet>",
+    );
+    wrong(
+        &text,
+        "unresolved parameter type reference 'Nope'",
+        "a param",
+    );
+    // An algorithm no packet triggers, whose output names nothing.
+    let text = one_param(u8, "U8").replace(
+        "</ContainerSet>",
+        "</ContainerSet><AlgorithmSet><MathAlgorithm name='M'>\
+         <MathOperation outputParameterRef='Nope'>\
+         <ValueOperand>1</ValueOperand><TriggerSet>\
+         <OnPeriodicRateTrigger fireRateInSeconds='1'/>\
+         </TriggerSet></MathOperation>\
+         </MathAlgorithm></AlgorithmSet>",
+    );
+    wrong(
+        &text,
+        "unresolved parameter reference 'Nope'",
+        "an algorithm",
+    );
+    // What can't be done in an unused type, a 1-bit signed integer, is
+    // no matter.
+    compile(&one_param(
+        &format!(
+            "{u8}<IntegerParameterType name='Wide' signed='true'>\
+             <IntegerDataEncoding sizeInBits='1' \
+             encoding='twosComplement'/></IntegerParameterType>"
+        ),
+        "U8",
+    ));
+}

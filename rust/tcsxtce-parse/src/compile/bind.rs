@@ -1100,7 +1100,37 @@ impl Compiler<'_> {
     ) -> Result<Shared<Local>> {
         let params = |k: &[String]| self.params.contains(k);
         let pkey = self.resolve(ref_, path, &params, "parameter")?;
-        let (ppath, p) = self.params.get(&pkey).expect("a parameter").clone();
+        let name = self.params.get(&pkey).expect("a parameter").1.name.clone();
+        let (vt, len, initial) = self.param_parts(&pkey)?;
+        let local = self.local(&name, &qname(&pkey), vt);
+        let l = local.get_mut(&mut self.recs);
+        l.length = len;
+        l.initial = initial;
+        Ok(local)
+    }
+
+    /// Compiles what a parameter is apart from where it is: its type, its
+    /// length adjustment if it is a packet length field, and its initial
+    /// value.
+    ///
+    /// # Arguments
+    ///
+    /// * `pkey` - The parameter's key.
+    ///
+    /// # Returns
+    ///
+    /// The type, the length adjustment and the initial value.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if the type reference doesn't resolve or a value is wrong;
+    /// Unsupported, if the type isn't supported.
+    #[allow(clippy::type_complexity)]
+    pub fn param_parts(
+        &mut self,
+        pkey: &Key,
+    ) -> Result<(Arc<VType>, Option<i64>, Option<crate::model::Lit>)> {
+        let (ppath, p) = self.params.get(pkey).expect("a parameter").clone();
         let tkey = self.resolve_type(
             &p.parameter_type_ref,
             &ppath,
@@ -1108,24 +1138,21 @@ impl Compiler<'_> {
             "parameter type",
         )?;
         let vt = self.vtype(&tkey, TypeTable::Param)?;
-        let local = self.local(&p.name, &qname(&pkey), vt.clone());
         let len = length_adjust(
             p.ancillary_data_set.as_ref(),
             &vt,
-            &format!("parameter {}", qname(&pkey)),
+            &format!("parameter {}", qname(pkey)),
         )?;
-        local.get_mut(&mut self.recs).length = len;
         // The parameter's initialValue takes precedence over its type's.
         let initial = match &p.initial_value {
             Some(v) => Some(super::criteria::initial(
                 &vt,
                 super::xtype::InitialValue::Text(v),
-                &format!("parameter {}", qname(&pkey)),
+                &format!("parameter {}", qname(pkey)),
             )?),
             None => vt.initial.clone(),
         };
-        local.get_mut(&mut self.recs).initial = initial;
-        Ok(local)
+        Ok((vt, len, initial))
     }
 
     /// Places an entry with a nextEntry location, now that the entry after

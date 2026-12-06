@@ -1057,8 +1057,11 @@ loop does. Mistakes are
   malformed, out of range, on the wrong SpaceSystem or that documents
   disagree on.
 
-The parser lists every mistake it finds, under ``errors in the XTCE
-documents``, and writes nothing. Mistakes are their own class of error
+The parser checks every parameter type, argument type, parameter and
+algorithm, whether or not anything uses it: a mistake in one that nothing
+uses fails the run too, while what tcs-xtce can't do in one matters only
+where it is used. It lists every mistake it finds, under ``errors in the
+XTCE documents``, and writes nothing. Mistakes are their own class of error
 everywhere: ``Error::Invalid`` in Rust, ``XTCE_DYN_ERROR_MODEL_INVALID``
 in C and ``InvalidError``, a ``ValueError``, in Python.
 

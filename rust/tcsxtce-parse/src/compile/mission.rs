@@ -5,15 +5,19 @@
 //! parser's `compile`, `_finish`, `bind_alarms` and `bind_algorithms`
 //! make them.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::generated as x;
 
-use super::criteria::{computed, inputs_of, set_inputs, CritRef, XRef};
+use super::criteria::{
+    computed, inputs_of, set_inputs, CritRef, InputRef, XRef,
+};
 use super::layout::{max_bits, tree};
 use super::types::{is_rest, triggered_items};
-use super::{mistakes, qname, Compiler};
+use super::{mistakes, qname, Compiler, TypeTable};
 use crate::dump::{Dict, Shared};
+use crate::model::Error;
 use crate::model::{
     invalid, unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef,
     AlarmSite, Algorithm, Count, CustomAlarm, DynSize, Encoding, Expr, Hook,
@@ -487,6 +491,110 @@ fn add_type(v: &mut Vec<Arc<VType>>, vt: &Arc<VType>) {
 }
 
 impl<'a> Compiler<'a> {
+    /// Checks every parameter type, argument type, parameter and
+    /// algorithm once, used or not, so that a mistake in one that nothing
+    /// uses fails the run as one in a packet does; what tcs-xtce can't do
+    /// in one is left for where it is used. Everything compiling them
+    /// makes is undone, so that compiling the packets goes as without it.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, for a loop; the mistakes go on `invalid`.
+    fn check_all(&mut self) -> Result<()> {
+        let (hooks, warnings, ids) =
+            (self.hook_order.len(), self.warnings.len(), self.ids);
+        let cached: HashSet<(TypeTable, super::Key)> =
+            self.vtypes.keys().cloned().collect();
+        for key in self.ptypes.keys().to_vec() {
+            let r = self.vtype(&key, TypeTable::Param);
+            self.keep_mistake(r)?;
+        }
+        for key in self.atypes.keys().to_vec() {
+            let r = self.vtype(&key, TypeTable::Arg);
+            self.keep_mistake(r)?;
+        }
+        for key in self.params.keys().to_vec() {
+            let r = self.param_parts(&key);
+            self.keep_mistake(r)?;
+        }
+        for key in self.algorithms.keys().to_vec() {
+            let r = self.check_algorithm(&key);
+            self.keep_mistake(r)?;
+        }
+        for h in self.hook_order.drain(hooks..) {
+            let h = h.get(&self.recs);
+            self.hooks.remove(&(h.kind.clone(), h.name.clone()));
+        }
+        self.warnings.truncate(warnings);
+        self.ids = ids;
+        self.vtypes.retain(|k, _| cached.contains(k));
+        Ok(())
+    }
+
+    /// Keeps a mistake that checking found, for `compile` to refuse.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - What checking gave.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, for a loop; a mistake goes on `invalid`, and what isn't
+    /// supported is left for where it is used.
+    fn keep_mistake<T>(&mut self, r: Result<T>) -> Result<()> {
+        match r {
+            Err(Error::Invalid(m)) => self.invalid.push(m.into()),
+            Err(e @ Error::Cycle(_)) => return Err(e),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Checks what an algorithm names, whether or not a packet triggers
+    /// it: its outputs, the inputs of a CustomAlgorithm, and the
+    /// operation of a MathAlgorithm.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The algorithm's key.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, for a reference that names nothing or an operation that
+    /// is wrong; Unsupported, for what isn't supported.
+    fn check_algorithm(&mut self, key: &super::Key) -> Result<()> {
+        let (path, alg) = self.algorithms.get(key).unwrap().clone();
+        let has = |k: &[String]| self.params.contains(k);
+        match alg {
+            x::AlgorithmSetChoice::MathAlgorithm(m) => {
+                let mo = &m.math_operation;
+                self.resolve(
+                    &mo.output_parameter_ref,
+                    &path,
+                    &has,
+                    "parameter",
+                )?;
+                let where_ = format!("MathAlgorithm {}", qname(key));
+                self.math_operation(&triggered_items(mo), &path, &where_)?;
+            }
+            x::AlgorithmSetChoice::CustomAlgorithm(c) => {
+                for o in c
+                    .output_set
+                    .iter()
+                    .flat_map(|s| s.output_parameter_ref.iter())
+                {
+                    self.resolve(&o.parameter_ref, &path, &has, "parameter")?;
+                }
+                for i in set_inputs(c.input_set.as_ref()) {
+                    if let InputRef::Param(p) = i {
+                        self.param_ref(&p.parameter_ref, &path)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Compiles every container, meta-command, message and stream, and
     /// names what the generated code defines.
     ///
@@ -501,6 +609,7 @@ impl<'a> Compiler<'a> {
     /// isn't set, the message listing the root causes; Cycle, for a loop
     /// in the documents.
     pub fn compile(&mut self) -> Result<Mission> {
+        self.check_all()?;
         for key in self.containers.keys().to_vec() {
             self.tm_node(&key)?;
         }
