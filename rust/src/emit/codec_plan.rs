@@ -3,13 +3,16 @@
 //! decided once so that the languages' codecs do the same thing, each
 //! generator only writing it in its syntax.
 
+use std::sync::Arc;
+
+use num_bigint::BigInt;
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    walk, Check, Cond, Count, DynSize, Fill, Item, Local, Node, Records,
-    Require, Seek, Segment, Span, TailSeek, Term, Transform, Value,
+    walk, Check, Cond, Count, DynSize, Fill, Item, Lit, Local, Node, Records,
+    Require, Seek, Segment, Span, TailSeek, Term, Transform, VType, Value,
 };
 
-use super::common::mark;
+use super::common::{mark, written};
 
 /// Where a seek moves to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -431,6 +434,319 @@ pub fn walk_read<'m, R: ReadItems<'m>>(
                 r.close_cond(at);
             }
             Item::Fixed(f) => r.read_fixed(at, f.bits),
+            Item::EndSeek(_) | Item::NextSeek(_) => {
+                panic!("an item that only compiling has")
+            }
+        }
+    }
+}
+
+/// Where encoding takes a value from.
+#[derive(Debug, Clone, Copy)]
+pub enum Source<'m> {
+    /// The packet's field for it.
+    Field {
+        /// Whether the field is optional and must be there, failing with
+        /// Missing if it isn't (see [`must_be_present`]).
+        present: bool,
+    },
+    /// The size or count it works out from what the value sizes.
+    Derived,
+    /// What the packet fixes it at, as it is no field.
+    Fixed(&'m Lit),
+}
+
+/// How an encoder writes a value, whole or in segments.
+#[derive(Debug, Clone)]
+pub struct WriteSource<'m> {
+    /// The value.
+    pub local: &'m Shared<Local>,
+    /// Where its value comes from.
+    pub source: Source<'m>,
+    /// Its type as written: a derived value's without its valid ranges
+    /// (see [`written`]).
+    pub vt: Arc<VType>,
+}
+
+/// Plans where encoding takes a value from.
+///
+/// # Arguments
+///
+/// * `n`     - The packet being encoded.
+/// * `local` - The value.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The plan.
+pub fn write_source<'m>(
+    n: &'m Node,
+    local: &'m Shared<Local>,
+    recs: &Records,
+) -> WriteSource<'m> {
+    let source = if let Some(v) = n.fixed.get(local) {
+        Source::Fixed(v)
+    } else if n.derived.contains_key(local) {
+        Source::Derived
+    } else {
+        Source::Field {
+            present: must_be_present(n, local, recs),
+        }
+    };
+    WriteSource {
+        local,
+        source,
+        vt: written(n, local, recs),
+    }
+}
+
+/// How an encoder writes one value.
+#[derive(Debug, Clone)]
+pub enum WriteValue<'m> {
+    /// A packet length or checksum, which is worked out once the bits it
+    /// covers are written: its place is noted and zeros written there.
+    Computed(&'m Local),
+    /// A value written from where it comes from.
+    Whole(WriteSource<'m>),
+}
+
+/// How an encoder writes one segment of a value.
+#[derive(Debug, Clone)]
+pub struct WriteSegment<'m> {
+    /// The value.
+    pub local: &'m Local,
+    /// For its first segment: the whole value to encode first, and the
+    /// bits of its encoding, which each segment takes its bits from.
+    pub first: Option<(WriteSource<'m>, i64)>,
+    /// The segment's bits.
+    pub bits: i64,
+    /// How far right of the value's encoding the segment's bits are.
+    pub shift: i64,
+}
+
+/// What a generator writes for each item it encodes, in its language: the
+/// walk over the items is [`walk_write`]'s.
+pub trait WriteItems<'m> {
+    /// Moves the writer as a seek says.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `s`  - The seek.
+    fn write_seek(&mut self, at: &At<'_>, s: &'m Seek);
+
+    /// Notes where the writer is.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `id` - The mark's number.
+    fn write_mark(&mut self, at: &At<'_>, id: i64);
+
+    /// Writes bits whose value is fixed.
+    ///
+    /// # Arguments
+    ///
+    /// * `at`    - Where the walk stands.
+    /// * `bits`  - The bits.
+    /// * `value` - Their value.
+    fn write_fixed(&mut self, at: &At<'_>, bits: i64, value: &BigInt);
+
+    /// Writes zeros: padding, or the packet's last bits.
+    ///
+    /// # Arguments
+    ///
+    /// * `at`   - Where the walk stands.
+    /// * `bits` - The bits.
+    fn write_zeros(&mut self, at: &At<'_>, bits: i64);
+
+    /// Moves the writer to where the packet's tail starts.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `t`  - The tail seek.
+    fn write_tail_seek(&mut self, at: &At<'_>, t: &'m TailSeek);
+
+    /// Writes the length of a span into its length field, now that the
+    /// span is written.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `l`  - The value whose length gives the span.
+    fn write_length_end(&mut self, at: &At<'_>, l: &'m Local);
+
+    /// Checks criteria that must hold.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `r`  - The criteria.
+    fn write_require(&mut self, at: &At<'_>, r: &'m Require);
+
+    /// Works out a checksum and writes it into its field.
+    ///
+    /// # Arguments
+    ///
+    /// * `at`    - Where the walk stands.
+    /// * `c`     - The check.
+    /// * `early` - Whether it is inside a transform, before what the
+    ///             transform makes of the bits.
+    fn write_patch(&mut self, at: &At<'_>, c: &'m Check, early: bool);
+
+    /// Writes zeros to the end of a container with a size.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `f`  - The fill.
+    fn write_fill(&mut self, at: &At<'_>, f: &'m Fill);
+
+    /// Writes one segment of a value.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `s`  - How.
+    fn write_segment(&mut self, at: &At<'_>, s: &WriteSegment<'m>);
+
+    /// Writes a value.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `v`  - How.
+    fn write_value(&mut self, at: &At<'_>, v: &WriteValue<'m>);
+
+    /// Starts the items an include condition holds, written when it holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `at`       - Where the walk stands, outside the condition.
+    /// * `criteria` - Its criteria, all of which must hold.
+    fn open_write_cond(&mut self, at: &At<'_>, criteria: &'m [Term]);
+
+    /// Ends the items an include condition holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands, outside the condition.
+    fn close_write_cond(&mut self, at: &At<'_>);
+
+    /// Notes where the bytes a transform is given start.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `t`  - The transform.
+    fn open_transform(&mut self, at: &At<'_>, t: &'m Transform);
+
+    /// Writes a packet length field, once the bits it counts are written.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `l`  - The length field.
+    fn write_patch_length(&mut self, at: &At<'_>, l: &'m Shared<Local>);
+
+    /// Copies out the bytes a transform is given, for the checks of what
+    /// follows it.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `t`  - The transform.
+    fn keep_transformed(&mut self, at: &At<'_>, t: &'m Transform);
+
+    /// Replaces the bytes a transform is given with what it makes of them.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `t`  - The transform.
+    fn close_transform(&mut self, at: &At<'_>, t: &'m Transform);
+}
+
+/// Writes the statements encoding items, each as the generator renders
+/// it.
+///
+/// # Arguments
+///
+/// * `w`     - The generator.
+/// * `n`     - The packet being encoded.
+/// * `recs`  - The records of the model.
+/// * `items` - The items.
+/// * `at`    - Where they stand.
+///
+/// # Panics
+///
+/// On an item that only compiling has, which a packet never holds.
+pub fn walk_write<'m, W: WriteItems<'m>>(
+    w: &mut W,
+    n: &'m Node,
+    recs: &'m Records,
+    items: &'m [Item],
+    at: &At<'_>,
+) {
+    for it in items {
+        match it {
+            Item::Seek(s) => w.write_seek(at, s),
+            Item::Mark(m) => w.write_mark(at, m.id),
+            Item::Fixed(f) => w.write_fixed(at, f.bits, &f.value),
+            Item::Pad(p) => w.write_zeros(at, p.bits),
+            Item::TailPad(p) => w.write_zeros(at, p.bits),
+            Item::TailSeek(t) => w.write_tail_seek(at, t),
+            Item::LengthEnd(l) => w.write_length_end(at, l.local.get(recs)),
+            Item::Transform(t) => {
+                // Its items, then what the transform makes of them.
+                let t = t.get(recs);
+                w.open_transform(at, t);
+                walk_write(w, n, recs, &t.items, at);
+                if let Some(l) = &t.length {
+                    w.write_patch_length(at, l);
+                }
+                for c in &t.patches {
+                    w.write_patch(at, c.get(recs), true);
+                }
+                if t.keeps {
+                    w.keep_transformed(at, t);
+                }
+                w.close_transform(at, t);
+            }
+            Item::Require(r) => w.write_require(at, r),
+            Item::Verify(v) => w.write_patch(at, v.check.get(recs), false),
+            Item::Fill(f) => w.write_fill(at, f),
+            Item::Cond(c) => {
+                w.open_write_cond(at, &c.criteria);
+                walk_write(w, n, recs, &c.items, &at.inside());
+                w.close_write_cond(at);
+            }
+            Item::Segment(s) => {
+                let s = s.get(recs);
+                let first =
+                    s.first.then(|| (write_source(n, &s.local, recs), s.total));
+                w.write_segment(
+                    at,
+                    &WriteSegment {
+                        local: s.local.get(recs),
+                        first,
+                        bits: s.bits,
+                        shift: s.shift,
+                    },
+                );
+            }
+            // Written by its segments.
+            Item::Value(v) if v.assembled != 0 => {}
+            Item::Value(v) => {
+                let lc = v.local.get(recs);
+                let plan = if lc.computed() {
+                    WriteValue::Computed(lc)
+                } else {
+                    WriteValue::Whole(write_source(n, &v.local, recs))
+                };
+                w.write_value(at, &plan);
+            }
             Item::EndSeek(_) | Item::NextSeek(_) => {
                 panic!("an item that only compiling has")
             }
