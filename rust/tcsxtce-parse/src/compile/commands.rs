@@ -1267,14 +1267,9 @@ impl<'a> Compiler<'a> {
                             let vt =
                                 self.mc_container_type(&owner, where_, stack)?;
                             let local = self.local(&cname, &qname(&owner), vt);
-                            let local = self.repeat(local, rp, path, where_)?;
-                            let local =
-                                self.bind(local, values, where_, arg_key)?;
-                            out.push(Item::Value(Value {
-                                local: local.clone(),
-                                assembled: 0,
-                            }));
-                            values.push(local);
+                            out.push(self.repeated(
+                                local, rp, path, where_, values, arg_key,
+                            )?);
                         }
                     } else {
                         let ckey = self.tc_key(name, path)?;
@@ -1284,26 +1279,10 @@ impl<'a> Compiler<'a> {
                             )?;
                             out.extend(measure(got, where_, &mut self.recs)?);
                         } else {
-                            let inc = self.tc_containers.get(&ckey).unwrap().1;
-                            if inc.base_container.is_some() {
-                                return unsupported(format!(
-                                    "{where_}: repeated container {} has a \
-                                     BaseContainer",
-                                    qname(&ckey)
-                                ));
-                            }
-                            let vt = self
-                                .container_type(&ckey, stack, where_, true)?;
-                            let local =
-                                self.local(&inc.name, &qname(&ckey), vt);
-                            let local = self.repeat(local, rp, path, where_)?;
-                            let local =
-                                self.bind(local, values, where_, arg_key)?;
-                            out.push(Item::Value(Value {
-                                local: local.clone(),
-                                assembled: 0,
-                            }));
-                            values.push(local);
+                            out.push(self.repeated_container(
+                                &ckey, true, rp, path, where_, stack, values,
+                                arg_key,
+                            )?);
                         }
                     }
                 }

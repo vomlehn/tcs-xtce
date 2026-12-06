@@ -589,28 +589,12 @@ impl<'a> Compiler<'a> {
                 qname(&ckey)
             ));
         }
-        if inc.base_container.is_some() && e.repeat_entry.is_some() {
-            return unsupported(format!(
-                "{where_}: repeated container {} has a BaseContainer",
-                qname(&ckey)
-            ));
-        }
         let mut out = Vec::new();
         if e.repeat_entry.is_some() {
-            let vt = self.container_type(&ckey, stack, where_, false)?;
-            let local = self.local(&inc.name, &qname(&ckey), vt);
-            let local = self.repeat(
-                local,
-                RepeatRef::of(e.repeat_entry.as_ref()),
-                path,
-                where_,
-            )?;
-            let local = self.bind(local, scope, where_, None)?;
-            out.push(Item::Value(Value {
-                local: local.clone(),
-                assembled: 0,
-            }));
-            scope.push(local);
+            let rp = RepeatRef::of(e.repeat_entry.as_ref());
+            out.push(self.repeated_container(
+                &ckey, false, rp, path, where_, stack, scope, None,
+            )?);
             return Ok(out);
         }
         let m = self.next_id();
@@ -1677,6 +1661,95 @@ impl<'a> Compiler<'a> {
         } else {
             Vec::new()
         })
+    }
+
+    /// Compiles a repeated container as one value, an array of the
+    /// aggregate of its entries.
+    ///
+    /// # Arguments
+    ///
+    /// * `ckey`    - The container's key.
+    /// * `tc`      - Whether the container is one a command may include,
+    ///               in `tc_containers`, rather than telemetry's.
+    /// * `rp`      - How it repeats.
+    /// * `path`    - The path of the SpaceSystem the entry is in.
+    /// * `where_`  - What repeats it, for error messages.
+    /// * `stack`   - The keys of the containers being compiled.
+    /// * `values`  - The values so far; it is added to them.
+    /// * `arg_key` - Finds an argument a size names, in a command.
+    ///
+    /// # Returns
+    ///
+    /// The value's item.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the container has a BaseContainer, or its entries
+    /// can't be the members of an aggregate.
+    #[allow(clippy::too_many_arguments)]
+    pub fn repeated_container(
+        &mut self,
+        ckey: &Key,
+        tc: bool,
+        rp: Option<RepeatRef<'_>>,
+        path: &Key,
+        where_: &str,
+        stack: &[Key],
+        values: &mut Vec<Shared<Local>>,
+        arg_key: ArgKey<'_>,
+    ) -> Result<Item> {
+        let table = if tc {
+            &self.tc_containers
+        } else {
+            &self.containers
+        };
+        let inc = table.get(ckey).unwrap().1.clone();
+        if inc.base_container.is_some() {
+            return unsupported(format!(
+                "{where_}: repeated container {} has a BaseContainer",
+                qname(ckey)
+            ));
+        }
+        let vt = self.container_type(ckey, stack, where_, tc)?;
+        let local = self.local(&inc.name, &qname(ckey), vt);
+        self.repeated(local, rp, path, where_, values, arg_key)
+    }
+
+    /// Repeats and binds the value a repeated container is, and adds it to
+    /// the values.
+    ///
+    /// # Arguments
+    ///
+    /// * `local`   - The value, of one copy's type.
+    /// * `rp`      - How it repeats.
+    /// * `path`    - The path of the SpaceSystem the entry is in.
+    /// * `where_`  - What repeats it, for error messages.
+    /// * `values`  - The values so far; it is added to them.
+    /// * `arg_key` - Finds an argument a size names, in a command.
+    ///
+    /// # Returns
+    ///
+    /// The value's item.
+    ///
+    /// # Errors
+    ///
+    /// Invalid or Unsupported, if its count or sizes can't be compiled.
+    pub fn repeated(
+        &mut self,
+        local: Shared<Local>,
+        rp: Option<RepeatRef<'_>>,
+        path: &Key,
+        where_: &str,
+        values: &mut Vec<Shared<Local>>,
+        arg_key: ArgKey<'_>,
+    ) -> Result<Item> {
+        let local = self.repeat(local, rp, path, where_)?;
+        let local = self.bind(local, values, where_, arg_key)?;
+        values.push(local.clone());
+        Ok(Item::Value(Value {
+            local,
+            assembled: 0,
+        }))
     }
 
     /// Compiles the aggregate holding one copy of a repeated container's
