@@ -2427,11 +2427,25 @@ impl Term {
     ///
     /// The Locals, in the term's order, repeats included.
     pub fn locals(&self, recs: &Records) -> Vec<Shared<Local>> {
+        self.reads(recs).into_iter().map(|(l, _)| l).collect()
+    }
+
+    /// Finds the values the term reads, each with the path into it.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// Each Local and the path into it, in the term's order, repeats
+    /// included.
+    pub fn reads(&self, recs: &Records) -> Vec<(Shared<Local>, Vec<PathStep>)> {
         match self {
             Term::Criterion(t) => {
                 let c = t.get(recs);
-                let mut out = vec![c.local.clone()];
-                out.extend(c.other.clone());
+                let mut out = vec![(c.local.clone(), c.path.clone())];
+                out.extend(c.other.clone().map(|o| (o, c.other_path.clone())));
                 out
             }
             Term::Custom(t) => t
@@ -2439,7 +2453,7 @@ impl Term {
                 .inputs
                 .iter()
                 .filter_map(|i| match i {
-                    Input::Value(l, _, _) => Some(l.clone()),
+                    Input::Value(l, p, _) => Some((l.clone(), p.clone())),
                     Input::Const(_) => None,
                 })
                 .collect(),
@@ -2447,13 +2461,13 @@ impl Term {
                 .get(recs)
                 .terms
                 .iter()
-                .flat_map(|x| x.locals(recs))
+                .flat_map(|x| x.reads(recs))
                 .collect(),
             Term::AnyOf(t) => t
                 .get(recs)
                 .terms
                 .iter()
-                .flat_map(|x| x.locals(recs))
+                .flat_map(|x| x.reads(recs))
                 .collect(),
         }
     }

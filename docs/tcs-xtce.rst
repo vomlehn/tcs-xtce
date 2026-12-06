@@ -2968,7 +2968,8 @@ Alarms
 
    The demo's ``Alarmed`` packet has one of each kind that a packet can
    judge alone, ``Trend`` the others, and ``MemberAlarmed`` alarms of
-   members and elements: a context on another parameter, a change alarm
+   members and elements: contexts on another parameter and on a sibling
+   member, a change alarm
    on a member, a grid numbered from 1, records as many as ``MaCount``
    says, each in alarm only after two samples, and arrays in aggregates
    in an array. The test tools keep one monitor for all the vectors, each
@@ -2999,12 +3000,14 @@ Alarms
    * An alarm of a value in arrays of more than 8 dimensions in all, or
      in an array whose indices go past 32 bits: only that alarm is
      dropped.
-   * A member's or element's ``ContextMatch``, ``AlarmConditions`` or
-     ``CustomAlarm`` input that reads the parameter the value is in: XTCE
-     says nothing of what such a reference means relative to the member
-     or element. A context is dropped, the others drop the alarm. A
-     reference to another parameter, or to a member of one by its full
-     path (``P.x``), is evaluated as for a field.
+   * The ``ContextMatch``, ``AlarmConditions`` or ``CustomAlarm`` input
+     of a value in an array that reads an element of that array by index
+     (``Recs[1].Id`` for ``Recs[].Temp``): XTCE says nothing of whether
+     it means that element or the value's own. A context is dropped, the
+     others drop the alarm. A path that names one value, through no
+     array the value is in, is evaluated as for a field: another
+     parameter, a member of one (``P.x``), or a sibling in the value's
+     own parameter (``Attitude.Rate`` for ``Attitude.Roll``).
    * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``, which
      needs times the packets don't give: only that field's alarm is
      dropped, its ``DefaultAlarm`` and contexts alike.

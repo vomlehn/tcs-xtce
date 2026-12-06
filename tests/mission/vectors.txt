@@ -305,3 +305,4 @@ tm 09dbc02a000503486b416455  # dwell by name: HkA 100, whose alarm Bands reads H
 tm 0aa8c02a001400400000000a01020304960602013c023c01650000  # member alarms: MaGrid[2][1] and MaProbes[0].Gains[1] over 100, both records over 50 once
 tm 0aa8c02a00120140e000001400000000000001013c00000000  # member alarms: roll 7 in mode 1, rate up 10, record 0 over 50 twice, record 1 absent
 tm 0aa8c02a001400c1a000001400000000000002010a023c00000000  # member alarms: roll -20, record 0 back in range, record 1 over 50 twice
+tm 0aa8c02a001200400000006300000000000001013c00000000  # member alarms: roll 2 with MaAtt.Rate 99, a sibling's context, so roll is a warning

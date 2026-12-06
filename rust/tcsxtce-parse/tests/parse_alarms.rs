@@ -878,8 +878,8 @@ fn valid_ranges_are_bands() {
 
 /// Builds a mission whose packet P holds B, then S, an aggregate whose
 /// member X has an alarm, and Recs, an array numbered from 1 of two
-/// aggregates, each holding Gains, a grid of two by three values of the
-/// same type.
+/// aggregates, each holding Id and Gains, a grid of two by three values
+/// of the same type.
 ///
 /// # Arguments
 ///
@@ -906,6 +906,7 @@ fn member_alarm_mission(alarm: &str) -> String {
           <ArrayParameterType name="GainsT" arrayTypeRef="AT">
             <DimensionList>{grid}</DimensionList></ArrayParameterType>
           <AggregateParameterType name="RecT"><MemberList>
+            <Member name="Id" typeRef="U8"/>
             <Member name="Gains" typeRef="GainsT"/>
           </MemberList></AggregateParameterType>
           <ArrayParameterType name="RecsT" arrayTypeRef="RecT">
@@ -971,25 +972,59 @@ fn change_alarms_on_members_are_monitored_but_not_on_elements() {
     assert_eq!(w, [0, 12]);
 }
 
-#[test]
-fn alarms_reading_their_own_parameter_are_refused() {
-    let why = "reads S, the aggregate or array the value is in";
-    let reads_s = [
-        r#"<ContextAlarmList><ContextAlarm><StaticAlarmRanges>
+/// Builds the alarms of each kind that read a value.
+///
+/// # Arguments
+///
+/// * `r` - The value's reference.
+///
+/// # Returns
+///
+/// A context, AlarmConditions and a CustomAlarm, each reading it.
+fn alarms_reading(r: &str) -> [String; 3] {
+    [
+        format!(
+            r#"<ContextAlarmList><ContextAlarm><StaticAlarmRanges>
         <WatchRange maxInclusive="5"/></StaticAlarmRanges>
-        <ContextMatch><Comparison parameterRef="S.Y" value="1"/>
-        </ContextMatch></ContextAlarm></ContextAlarmList>"#,
-        r#"<DefaultAlarm><AlarmConditions><WarningAlarm>
-        <Comparison parameterRef="S.Y" value="1"/></WarningAlarm>
-        </AlarmConditions></DefaultAlarm>"#,
-        r#"<DefaultAlarm><CustomAlarm><InputAlgorithm name="Level">
-        <InputSet><InputParameterInstanceRef parameterRef="S"/></InputSet>
-        </InputAlgorithm></CustomAlarm></DefaultAlarm>"#,
-    ];
-    for alarm in reads_s {
-        // Recs' gains have the alarm too; only S's member reads S.
-        let e = unsupported(&member_alarm_mission(alarm));
+        <ContextMatch><Comparison parameterRef="{r}" value="1"/>
+        </ContextMatch></ContextAlarm></ContextAlarmList>"#
+        ),
+        format!(
+            r#"<DefaultAlarm><AlarmConditions><WarningAlarm>
+        <Comparison parameterRef="{r}" value="1"/></WarningAlarm>
+        </AlarmConditions></DefaultAlarm>"#
+        ),
+        format!(
+            r#"<DefaultAlarm><CustomAlarm><InputAlgorithm name="Level">
+        <InputSet><InputParameterInstanceRef parameterRef="{r}"/>
+        </InputSet></InputAlgorithm></CustomAlarm></DefaultAlarm>"#
+        ),
+    ]
+}
+
+#[test]
+fn alarms_may_read_one_member_of_their_own_parameter() {
+    // S.Y names one value, for S.X and for every gain.
+    for alarm in alarms_reading("S.Y") {
+        let m = compile(&member_alarm_mission(&alarm));
+        let n = m.nodes[0].get(&m.recs);
+        assert_eq!(n.alarms.len(), 2, "{alarm}");
+    }
+}
+
+#[test]
+fn alarms_reading_their_own_array_by_index_are_refused() {
+    // For a gain, Recs[1].Id means nothing relative to the gain's own
+    // record; for S.X it is one value.
+    let why = "reads an element of Recs's array that the value is in";
+    for alarm in alarms_reading("Recs[1].Id") {
+        let text = member_alarm_mission(&alarm);
+        let e = unsupported(&text);
         assert!(e.contains(why), "{e}");
+        assert!(e.contains("alarm of Recs[].Gains[][]"), "{e}");
+        let m = compile_skipping(&text);
+        let n = m.nodes[0].get(&m.recs);
+        assert!(n.alarms.iter().any(|s| s.xtce == "S.X"), "{alarm}");
     }
 }
 

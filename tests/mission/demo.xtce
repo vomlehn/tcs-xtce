@@ -1025,6 +1025,15 @@
               <Comparison parameterRef="MaMode" value="1"/>
             </ContextMatch>
           </ContextAlarm>
+          <!-- A sibling member of the same parameter names one value. -->
+          <ContextAlarm>
+            <StaticAlarmRanges>
+              <WarningRange minInclusive="-1" maxInclusive="1"/>
+            </StaticAlarmRanges>
+            <ContextMatch>
+              <Comparison parameterRef="MaAtt.Rate" value="99"/>
+            </ContextMatch>
+          </ContextAlarm>
         </ContextAlarmList>
       </FloatParameterType>
       <IntegerParameterType name="MaRateType" signed="false">
@@ -2661,10 +2670,11 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
-      <!-- Alarms of members and elements, each its own: a context from
-           another parameter, a change alarm on a member, a grid numbered
-           from 1, records as many as MaCount says, each in alarm only
-           after two samples, and arrays in an aggregate in an array. -->
+      <!-- Alarms of members and elements, each its own: contexts from
+           another parameter and from a sibling member, a change alarm on
+           a member, a grid numbered from 1, records as many as MaCount
+           says, each in alarm only after two samples, and arrays in an
+           aggregate in an array. -->
       <SequenceContainer name="MemberAlarmed">
         <EntryList>
           <ParameterRefEntry parameterRef="MaMode"/>

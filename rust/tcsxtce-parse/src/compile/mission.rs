@@ -23,7 +23,7 @@ use crate::model::{
     Item, Kind, Lit, Local, Mission, Node, Result, SiteStep, Spec, Term, VType,
     ValueRef, Watched, MAX_ALARM_RANK,
 };
-use crate::model::{Key, Member, Records};
+use crate::model::{Key, Member, PathStep, Records};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
 
 /// How a packet uses one of its values, for `derived_sizes`.
@@ -1013,7 +1013,7 @@ impl<'a> Compiler<'a> {
                     );
                     continue;
                 }
-                let nested = !f.steps.is_empty();
+                let prefix = array_prefix(&vt, &f.steps);
                 let in_array = f.steps.contains(&SiteStep::Elements);
                 if in_array && a.history() != 0 {
                     self.drop_criteria(
@@ -1022,7 +1022,10 @@ impl<'a> Compiler<'a> {
                     );
                     continue;
                 }
-                let own = Own { local: &lc, nested };
+                let own = Own {
+                    local: &lc,
+                    array: prefix.as_deref(),
+                };
                 let bound = self.bind_alarm(n, &a, own, &scope, &known, &what);
                 let mut alarm = match bound {
                     Ok(b) => b,
@@ -1129,9 +1132,12 @@ impl<'a> Compiler<'a> {
         })
     }
 
-    /// Finds whether criteria of a member's or element's alarm read the
-    /// field the value is in, which XTCE gives no meaning relative to the
-    /// value: such references are refused as unsupported.
+    /// Finds whether criteria of an element's alarm, or of a member's of
+    /// an element, read the array the value is in through an index, which
+    /// XTCE gives no meaning relative to the value ("the same index"):
+    /// such references are refused as unsupported. A path to one member,
+    /// a sibling of the value's included, through no such array names
+    /// exactly one value and is evaluated as any other.
     ///
     /// # Arguments
     ///
@@ -1148,18 +1154,15 @@ impl<'a> Compiler<'a> {
         own: Own<'_>,
         where_: &str,
     ) -> Option<String> {
-        if !own.nested {
-            return None;
-        }
         let reads = terms
             .iter()
-            .flat_map(|t| t.locals(&self.recs))
-            .any(|l| l == *own.local);
+            .flat_map(|t| t.reads(&self.recs))
+            .any(|(l, p)| own.same_instance(&l, &p));
         reads.then(|| self.same_instance_why(where_, own.local))
     }
 
-    /// Says why a member's or element's alarm is refused for reading the
-    /// field the value is in.
+    /// Says why an alarm inside an array is refused for reading an element
+    /// of that array.
     ///
     /// # Arguments
     ///
@@ -1171,8 +1174,8 @@ impl<'a> Compiler<'a> {
     /// The reason.
     fn same_instance_why(&self, where_: &str, field: &Shared<Local>) -> String {
         format!(
-            "{where_}: reads {}, the aggregate or array the value is in, \
-             which XTCE gives no meaning relative to the value",
+            "{where_}: reads an element of {}'s array that the value is \
+             in, which XTCE gives no meaning relative to the value",
             field.get(&self.recs).name
         )
     }
@@ -1468,10 +1471,6 @@ impl<'a> Compiler<'a> {
                     let Some(x) = self.droppable(found)? else {
                         continue;
                     };
-                    if own.nested && x == *own.local {
-                        let w = format!("{where_}: CustomAlarm input");
-                        return unsupported(self.same_instance_why(&w, &x));
-                    }
                     if !holds(known, &x) {
                         let what = format!("input {}", x.get(&self.recs).name);
                         return computed(where_, &what);
@@ -1483,8 +1482,17 @@ impl<'a> Compiler<'a> {
                     scope,
                     where_,
                     None,
-                    (!own.nested).then_some(own.local),
+                    Some(own.local),
                 )?;
+                let reads = inputs.iter().any(|i| match i {
+                    Input::Value(l, p, _) => own.same_instance(l, p),
+                    Input::Const(_) => false,
+                });
+                if reads {
+                    let w = format!("{where_}: CustomAlarm input");
+                    let why = self.same_instance_why(&w, own.local);
+                    return unsupported(why);
+                }
                 Some(CustomAlarm::Bound(h.clone(), inputs))
             }
         };
@@ -1891,9 +1899,63 @@ fn members_with_keys(vt: &VType, out: &mut Vec<Member>) {
 struct Own<'a> {
     /// The field.
     local: &'a Shared<Local>,
-    /// Whether the value is a member or element inside it, not the field
-    /// itself.
-    nested: bool,
+    /// When the value is in an array, the members' field names from the
+    /// field to the outermost array the value is in.
+    array: Option<&'a [String]>,
+}
+
+impl Own<'_> {
+    /// Finds whether a reference reads an element of the outermost array
+    /// the value is in, which only "the same index" could give a meaning.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`    - The value referred to.
+    /// * `path` - The path into it.
+    ///
+    /// # Returns
+    ///
+    /// Whether it does.
+    fn same_instance(&self, l: &Shared<Local>, path: &[PathStep]) -> bool {
+        let Some(prefix) = self.array else {
+            return false;
+        };
+        if l != self.local || path.len() <= prefix.len() {
+            return false;
+        }
+        let members = prefix
+            .iter()
+            .zip(path)
+            .all(|(m, s)| matches!(s, PathStep::Field(f) if f == m));
+        members && matches!(path[prefix.len()], PathStep::Index(_))
+    }
+}
+
+/// Gives the members' field names from a field to the outermost array
+/// that a site is in.
+///
+/// # Arguments
+///
+/// * `vt`    - The field's type.
+/// * `steps` - The site's steps.
+///
+/// # Returns
+///
+/// The names, or `None` if the site is in no array.
+fn array_prefix(mut vt: &VType, steps: &[SiteStep]) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for s in steps {
+        match (s, &vt.enc) {
+            (SiteStep::Member(i), Encoding::Aggregate(ag)) => {
+                let m = &ag.members[*i as usize];
+                out.push(m.ident.clone());
+                vt = &m.vtype;
+            }
+            (SiteStep::Elements, _) => return Some(out),
+            _ => return None,
+        }
+    }
+    None
 }
 
 /// A value inside a field that [`find_sites`] reaches: its steps and

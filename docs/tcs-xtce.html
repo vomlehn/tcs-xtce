@@ -3395,7 +3395,8 @@ second, in <tt class="docutils literal">timeUnits</tt>.</li>
 </ul>
 <p>The demo's <tt class="docutils literal">Alarmed</tt> packet has one of each kind that a packet can
 judge alone, <tt class="docutils literal">Trend</tt> the others, and <tt class="docutils literal">MemberAlarmed</tt> alarms of
-members and elements: a context on another parameter, a change alarm
+members and elements: contexts on another parameter and on a sibling
+member, a change alarm
 on a member, a grid numbered from 1, records as many as <tt class="docutils literal">MaCount</tt>
 says, each in alarm only after two samples, and arrays in aggregates
 in an array. The test tools keep one monitor for all the vectors, each
@@ -3425,12 +3426,14 @@ them.</li>
 <li>An alarm of a value in arrays of more than 8 dimensions in all, or
 in an array whose indices go past 32 bits: only that alarm is
 dropped.</li>
-<li>A member's or element's <tt class="docutils literal">ContextMatch</tt>, <tt class="docutils literal">AlarmConditions</tt> or
-<tt class="docutils literal">CustomAlarm</tt> input that reads the parameter the value is in: XTCE
-says nothing of what such a reference means relative to the member
-or element. A context is dropped, the others drop the alarm. A
-reference to another parameter, or to a member of one by its full
-path (<tt class="docutils literal">P.x</tt>), is evaluated as for a field.</li>
+<li>The <tt class="docutils literal">ContextMatch</tt>, <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">CustomAlarm</tt> input
+of a value in an array that reads an element of that array by index
+(<tt class="docutils literal"><span class="pre">Recs[1].Id</span></tt> for <tt class="docutils literal"><span class="pre">Recs[].Temp</span></tt>): XTCE says nothing of whether
+it means that element or the value's own. A context is dropped, the
+others drop the alarm. A path that names one value, through no
+array the value is in, is evaluated as for a field: another
+parameter, a member of one (<tt class="docutils literal">P.x</tt>), or a sibling in the value's
+own parameter (<tt class="docutils literal">Attitude.Rate</tt> for <tt class="docutils literal">Attitude.Roll</tt>).</li>
 <li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt>, which
 needs times the packets don't give: only that field's alarm is
 dropped, its <tt class="docutils literal">DefaultAlarm</tt> and contexts alike.</li>

@@ -684,8 +684,8 @@ largest count, so ``ALARMS``, the sum of the rooms, bounds what a packet
 reports and the caller's list is made once. An entry carries the pattern
 and the indices, XTCE's (``pk::alarm_index``), never text: the name is
 written only where it is shown. A site past 8 dimensions or 32-bit
-indices, a change alarm inside an array, and a member's or element's
-criteria that read the field it is in are unsupported. A member skipped
+indices, a change alarm inside an array, and criteria of a value in an
+array that read an element of that array by index are unsupported. A member skipped
 because a copy fixes it has no site.
 
 A type's ``ValidRange`` (an argument's ``ValidRangeSet``) becomes Bands
