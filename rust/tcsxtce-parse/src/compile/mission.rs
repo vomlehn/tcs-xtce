@@ -2008,6 +2008,12 @@ fn find_sites(vt: &Arc<VType>, at: Found, out: &mut Vec<Found>) {
         }
         Encoding::Aggregate(e) => {
             for (i, m) in e.members.iter().enumerate() {
+                // Only an ArgumentAssignment fixes a member of a copy
+                // (with included-assignment:fixed), so a fixed member is
+                // always an argument, and no XTCE argument type has an
+                // alarm: no *ArgumentType of the 1.1, 1.2 or 1.3 schema
+                // has DefaultAlarm, ContextAlarmList or any other. It is
+                // no field of the copy either, so it has no site.
                 if m.fixed.is_some() {
                     continue;
                 }
