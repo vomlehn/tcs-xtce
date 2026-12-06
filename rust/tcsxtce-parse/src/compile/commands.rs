@@ -209,6 +209,35 @@ fn tm_entries(sc: &x::SequenceContainerType) -> Vec<Entry<'_>> {
         .collect()
 }
 
+/// What a CommandContainer's BaseContainer names.
+enum CcBase {
+    /// It has no BaseContainer.
+    None,
+    /// The CommandContainer of a meta-command, by its key in
+    /// `mc_containers`.
+    Command(Key),
+    /// A container of a CommandContainerSet, or of telemetry, whose
+    /// entries come first.
+    Shared(Key),
+}
+
+/// Gives the RestrictionCriteria of a CommandContainer's BaseContainer.
+///
+/// # Arguments
+///
+/// * `cc` - The CommandContainer.
+///
+/// # Returns
+///
+/// The criteria, or nothing.
+fn cc_criteria(
+    cc: &x::CommandContainerType,
+) -> Option<&x::RestrictionCriteriaType> {
+    cc.base_container
+        .as_ref()
+        .and_then(|b| b.restriction_criteria.as_ref())
+}
+
 /// Views the entries of a CommandContainer.
 ///
 /// # Arguments
@@ -815,33 +844,12 @@ impl<'a> Compiler<'a> {
                 .map(|b| b.scope(&self.recs))
                 .unwrap_or_default();
             let mut prefix: Vec<Item> = Vec::new();
-            let mut shared = None;
-            let mut bc = None;
-            if let Some(bcon) = &cc.base_container {
-                match self.mcc_key(&bcon.container_ref, path) {
-                    Ok(k) => bc = Some(k),
-                    // A container of a CommandContainerSet, or of
-                    // telemetry: its entries come first.
-                    Err(Error::Invalid(_)) => {
-                        shared = Some(self.tc_key(&bcon.container_ref, path)?)
-                    }
-                    Err(e) => return Err(e),
-                }
-            }
-            if let Some(sh) = &shared {
-                if base.is_some() {
-                    return unsupported(format!(
-                        "{where_}: a CommandContainer that extends a container \
-                         other than its BaseMetaCommand's"
-                    ));
-                }
+            let what = format!("{where_}: its CommandContainer");
+            let cb = self.cc_base(cc, path, base.is_some(), &what)?;
+            if let CcBase::Shared(sh) = &cb {
                 prefix =
                     self.tc_include(sh, &scope, &where_, &mut values, &[])?;
-                let rc = cc
-                    .base_container
-                    .as_ref()
-                    .and_then(|b| b.restriction_criteria.as_ref());
-                if let Some(rc) = rc {
+                if let Some(rc) = cc_criteria(cc) {
                     let terms = self.match_(
                         CritRef::restriction(rc),
                         path,
@@ -851,7 +859,7 @@ impl<'a> Compiler<'a> {
                     )?;
                     prefix.extend(asserted(terms, qname(sh), &self.recs));
                 }
-            } else if let Some(bc) = &bc {
+            } else if let CcBase::Command(bc) = &cb {
                 let owner = self.mc_containers.get(bc).unwrap().clone();
                 let owner = self.nodes.get(&mc_node_key(&owner)).cloned();
                 // The container of its BaseMetaCommand, or, through bases
@@ -876,16 +884,7 @@ impl<'a> Compiler<'a> {
                         qname(bc)
                     ));
                 }
-                let rc = cc
-                    .base_container
-                    .as_ref()
-                    .and_then(|b| b.restriction_criteria.as_ref());
-                if rc.is_some_and(|r| r.next_container.is_some()) {
-                    return unsupported(format!(
-                        "{where_}: NextContainer on a CommandContainer"
-                    ));
-                }
-                if let Some(rc) = rc {
+                if let Some(rc) = cc_criteria(cc) {
                     // Like argument assignments: what they fix, encoding
                     // writes, and decoding picks the command by them.
                     let bscope = base.as_ref().unwrap().scope(&self.recs);
@@ -1491,6 +1490,54 @@ impl<'a> Compiler<'a> {
             .map(|k| self.mc_containers.get(&k).unwrap().clone())
     }
 
+    /// Finds what a meta-command's CommandContainer extends, and checks
+    /// what XTCE leaves undefined there.
+    ///
+    /// # Arguments
+    ///
+    /// * `cc`       - The CommandContainer.
+    /// * `path`     - The path of the SpaceSystem it is in.
+    /// * `has_base` - Whether its meta-command has a BaseMetaCommand.
+    /// * `what`     - The CommandContainer, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// What its BaseContainer names.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if the reference names nothing; Unsupported, if it
+    /// extends a container other than its BaseMetaCommand's, or its
+    /// criteria have a NextContainer.
+    fn cc_base(
+        &mut self,
+        cc: &x::CommandContainerType,
+        path: &Key,
+        has_base: bool,
+        what: &str,
+    ) -> Result<CcBase> {
+        if cc_criteria(cc).is_some_and(|r| r.next_container.is_some()) {
+            return unsupported(format!("{what}: NextContainer on it"));
+        }
+        let Some(b) = &cc.base_container else {
+            return Ok(CcBase::None);
+        };
+        match self.mcc_key(&b.container_ref, path) {
+            Ok(k) => Ok(CcBase::Command(k)),
+            Err(Error::Invalid(_)) => {
+                let k = self.tc_key(&b.container_ref, path)?;
+                if has_base {
+                    return unsupported(format!(
+                        "{what}: it extends a container other than its \
+                         BaseMetaCommand's"
+                    ));
+                }
+                Ok(CcBase::Shared(k))
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     /// Gives the items for the CommandContainer of a meta-command, which a
     /// command includes: those of the container it extends (its
     /// BaseMetaCommand's, included the same way, or another), then its
@@ -1562,28 +1609,12 @@ impl<'a> Compiler<'a> {
             Some(b) => Some(self.mc_key(&b.meta_command_ref, &path)?),
             None => None,
         };
-        let mut bc = None;
-        let mut shared = None;
-        if let Some(b) = &cc.base_container {
-            match self.mcc_key(&b.container_ref, &path) {
-                Ok(k) => bc = Some(k),
-                Err(Error::Invalid(_)) => {
-                    shared = Some(self.tc_key(&b.container_ref, &path)?)
-                }
-                Err(e) => return Err(e),
-            }
-        }
-        if let Some(sh) = &shared {
-            if bkey.is_some() {
-                return unsupported(format!(
-                    "{where_}: the CommandContainer of {} extends a container \
-                     other than its BaseMetaCommand's",
-                    qname(key)
-                ));
-            }
+        let what = format!("{where_}: the CommandContainer of {}", qname(key));
+        let cb = self.cc_base(cc, &path, bkey.is_some(), &what)?;
+        if let CcBase::Shared(sh) = &cb {
             inner.extend(self.tc_include(sh, &scope, where_, values, &stack)?);
         } else if let Some(bk) = &bkey {
-            if let Some(bc) = &bc {
+            if let CcBase::Command(bc) = &cb {
                 if self.mc_containers.get(bc) != Some(bk) {
                     return unsupported(format!(
                         "{where_}: the CommandContainer of {} extends {}, \
@@ -1608,16 +1639,7 @@ impl<'a> Compiler<'a> {
             where_,
             &mut self.recs,
         )?);
-        let rc = cc
-            .base_container
-            .as_ref()
-            .and_then(|b| b.restriction_criteria.as_ref());
-        if let Some(rc) = rc {
-            if rc.next_container.is_some() {
-                return unsupported(format!(
-                    "{where_}: NextContainer on a CommandContainer"
-                ));
-            }
+        if let Some(rc) = cc_criteria(cc) {
             let terms = self.match_(
                 CritRef::restriction(rc),
                 &path,
