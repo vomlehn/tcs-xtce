@@ -11,9 +11,9 @@ use num_bigint::BigInt;
 use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
-    AlarmSite, CalCase, Calibrator, DynSize, Encoding, Expr, FloatEnc, IntEnc,
-    Item, Lit, Local, Mission, Node, Num, Order, Records, Stream, Term, VType,
-    Watched,
+    AlarmSite, CalCase, Calibrator, Check, DynSize, Encoding, Expr, FloatEnc,
+    IntEnc, Item, Lit, Local, Mission, Node, Num, Order, Records, Seek, Stream,
+    Term, VType, Watched,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::pyfmt;
@@ -454,16 +454,43 @@ pub fn fast_order(e: &impl RawEnc) -> bool {
 ///
 /// # Returns
 ///
-/// `half-away`, `half-up` or `trunc`.
-pub fn rounding(vt: &VType, mission: &Mission) -> &'static str {
+/// How.
+pub fn rounding(vt: &VType, mission: &Mission) -> Rounding {
     if resolved(mission, "rounding:half-away") {
-        return "half-away";
+        return Rounding::HalfAway;
     }
     if vt.calibrator.is_some() {
-        "half-up"
+        Rounding::HalfUp
     } else {
-        "trunc"
+        Rounding::Trunc
     }
+}
+
+/// How a value is rounded to an integer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rounding {
+    /// Half away from zero.
+    HalfAway,
+    /// Half up, with negatives made 0 for an unsigned integer.
+    HalfUp,
+    /// Towards zero.
+    Trunc,
+}
+
+/// Gives the engineering bounds a calibrated integer is rounded into.
+///
+/// # Arguments
+///
+/// * `vt` - The integer's type.
+///
+/// # Returns
+///
+/// Its least value and the bound above its greatest, as double literals;
+/// infinity for a bound a double can't hold.
+pub fn eng_bounds(vt: &VType) -> (String, String) {
+    let (lo, lim) = tcsxtce_parse::compile::types::eng_limits(vt);
+    let f = |b: &BigInt| flt(b.to_f64().unwrap_or(f64::INFINITY));
+    (f(&lo), f(&lim))
 }
 
 /// Says whether the generated decoders check that the bits no entry
@@ -1630,4 +1657,423 @@ mod tests {
         );
         assert_eq!(doc_header(Lang::C, &only, 0), ["/** Does it. */"]);
     }
+}
+
+/// How a language writes the parts of a check's region, the bits it
+/// covers, which [`region`] puts together.
+pub trait RegionSyntax {
+    /// Gives the start of the region.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The Mark it is counted from, as [`mark`] names it.
+    /// * `skip` - The bits after it the region starts, if any.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn start(&self, base: &str, skip: Option<i64>) -> String;
+
+    /// Gives the end of the packet.
+    ///
+    /// # Arguments
+    ///
+    /// * `rw` - `r` for the reader, `w` for the writer.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn packet_end(&self, rw: &str) -> String;
+
+    /// Gives a position less some bits, but no less than 0.
+    ///
+    /// # Arguments
+    ///
+    /// * `e` - The position.
+    /// * `n` - The bits.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn minus(&self, e: &str, n: i64) -> String;
+
+    /// Gives the field's position when it is at or after the start, and
+    /// otherwise the end.
+    ///
+    /// # Arguments
+    ///
+    /// * `pos`   - The field's position.
+    /// * `start` - The region's start.
+    /// * `end`   - The region's end, when the field is before it.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn pick(&self, pos: &str, start: &str, end: &str) -> String;
+}
+
+/// Gives the start and end of the bits a check covers.
+///
+/// # Arguments
+///
+/// * `s`  - How the language writes them.
+/// * `c`  - The check.
+/// * `id` - The number of the check's field's Local.
+/// * `rw` - `r` when decoding, where `p<id>` holds the position of the
+///          field, or `w` when encoding, where `l<id>` does.
+///
+/// # Returns
+///
+/// The expressions for the start and the end, in bits.
+pub fn region(
+    s: &impl RegionSyntax,
+    c: &Check,
+    id: i64,
+    rw: &str,
+) -> (String, String) {
+    let pos = format!("{}{id}", if rw == "r" { 'p' } else { 'l' });
+    let skip = (c.skip != 0 && !c.from_end).then_some(c.skip);
+    let start = s.start(&mark(c.start), skip);
+    let end = match c.end {
+        Some(e) => format!("m{e}"),
+        None => s.packet_end(rw),
+    };
+    let end = if let Some(stop) = c.stop {
+        s.minus(&format!("m{stop}"), c.stop_back)
+    } else if c.late.is_some() {
+        // The field is before the bits, which run to the end.
+        end
+    } else if c.from_end {
+        s.minus(&end, c.skip)
+    } else if c.start == 0 && skip.is_none() {
+        // The field always follows the packet's start.
+        pos
+    } else {
+        s.pick(&pos, &start, &end)
+    };
+    (start, end)
+}
+
+/// Gives the mask of the bits of a check's field.
+///
+/// # Arguments
+///
+/// * `vt` - The field's type.
+///
+/// # Returns
+///
+/// The mask, in hexadecimal without a prefix.
+pub fn checksum_mask(vt: &VType) -> String {
+    mask_hex(vt.enc.bits())
+}
+
+/// Gives the mask of some low bits.
+///
+/// # Arguments
+///
+/// * `bits` - How many.
+///
+/// # Returns
+///
+/// The mask, in hexadecimal without a prefix.
+pub fn mask_hex(bits: i64) -> String {
+    let mask: BigInt = (BigInt::from(1) << bits as u32) - 1;
+    format!("{mask:x}")
+}
+
+/// Chooses the runtime's call that moves to a Seek's place.
+///
+/// # Arguments
+///
+/// * `s`    - The Seek.
+/// * `here` - The expression for the current position.
+///
+/// # Returns
+///
+/// The name of the reader's or writer's method, `skip`, `seek` or
+/// `seek_ahead`, and the position it counts from, `None` for `skip`,
+/// which counts from the current one.
+pub fn seek_call(s: &Seek, here: &str) -> (&'static str, Option<String>) {
+    match s.from_start {
+        None if s.ahead => ("seek_ahead", Some(here.into())),
+        None => ("skip", None),
+        Some(m) if s.ahead => ("seek_ahead", Some(mark(m))),
+        Some(m) => ("seek", Some(mark(m))),
+    }
+}
+
+/// Tells whether a check's value is put into its field at a place: before
+/// a transform when it has a `stop`, and otherwise where the packet or its
+/// container ends; a late one is put in after its transform.
+///
+/// # Arguments
+///
+/// * `c`     - The check.
+/// * `early` - Whether the place is before the transform of its field.
+///
+/// # Returns
+///
+/// Whether it is.
+pub fn patched_at(c: &Check, early: bool) -> bool {
+    c.late.is_none() && c.stop.is_some() == early
+}
+
+/// Quotes code in a language's doc comments.
+///
+/// # Arguments
+///
+/// * `lang` - Rust (Markdown), Python (reStructuredText) or C (plain).
+/// * `code` - The code.
+///
+/// # Returns
+///
+/// The quoted code.
+fn doc_code(lang: Lang, code: &str) -> String {
+    match lang {
+        Lang::Python => format!("``{code}``"),
+        Lang::C => code.to_string(),
+        _ => format!("`{code}`"),
+    }
+}
+
+/// Gives the summary of a packet's `alarms` method.
+///
+/// # Arguments
+///
+/// * `lang` - The language.
+/// * `key`  - The packet's qualified name.
+///
+/// # Returns
+///
+/// The summary.
+pub fn alarms_summary(lang: Lang, key: &str) -> String {
+    format!(
+        "Evaluates the alarms of this {} packet's values.{}Alarms that \
+         depend on earlier samples count only this one (see {}).",
+        doc_code(lang, key),
+        sentence_gap(lang),
+        doc_code(lang, "monitor")
+    )
+}
+
+/// Gives the space between sentences in a language's doc comments.
+///
+/// # Arguments
+///
+/// * `lang` - The language.
+///
+/// # Returns
+///
+/// One space for Rust, two for the others.
+fn sentence_gap(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Rust => " ",
+        _ => "  ",
+    }
+}
+
+/// Gives the summary of a packet's `monitor` method.
+///
+/// # Arguments
+///
+/// * `lang` - The language.
+/// * `key`  - The packet's qualified name.
+///
+/// # Returns
+///
+/// The summary.
+pub fn monitor_summary(lang: Lang, key: &str) -> String {
+    format!(
+        "Evaluates the alarms of this {} packet's values like {}, counting \
+         the earlier samples for change ranges, minViolations and \
+         minConformance.",
+        doc_code(lang, key),
+        doc_code(lang, "alarms()")
+    )
+}
+
+/// Gives the summary of the method adding the alarm of one value with
+/// an alarm to a list.
+///
+/// # Arguments
+///
+/// * `lang`    - The language.
+/// * `pattern` - The value's name, with its indices as a pattern.
+/// * `key`     - Its field's qualified name.
+/// * `live`    - Whether the method counts earlier samples.
+///
+/// # Returns
+///
+/// The summary.
+pub fn site_alarm_summary(
+    lang: Lang,
+    pattern: &str,
+    key: &str,
+    live: bool,
+) -> String {
+    format!(
+        "Adds the alarm of {} ({}) to a list{}.",
+        doc_code(lang, pattern),
+        doc_code(lang, key),
+        if live {
+            format!(
+                ", counting the earlier samples that {} keeps and \
+                 recording this one there",
+                doc_code(lang, "m")
+            )
+        } else {
+            String::new()
+        }
+    )
+}
+
+/// Gives the summary of the method giving the level the alarm of one
+/// value with an alarm gives a value.
+///
+/// # Arguments
+///
+/// * `lang`    - The language.
+/// * `pattern` - The value's name, with its indices as a pattern.
+/// * `live`    - Whether the method counts earlier samples.
+///
+/// # Returns
+///
+/// The summary.
+pub fn site_level_summary(lang: Lang, pattern: &str, live: bool) -> String {
+    format!(
+        "Gives the level the alarm of {} gives a value{}.",
+        doc_code(lang, pattern),
+        if live {
+            ", counting the earlier samples its state keeps and recording \
+             this one there"
+        } else {
+            ", on this sample alone"
+        }
+    )
+}
+
+/// Gives the summary of a packet's `algorithms` method.
+///
+/// # Arguments
+///
+/// * `lang` - The language.
+/// * `key`  - The packet's qualified name.
+///
+/// # Returns
+///
+/// The summary.
+pub fn algorithms_summary(lang: Lang, key: &str) -> String {
+    format!(
+        "Evaluates the MathAlgorithms that a {} packet triggers, from this \
+         one's values.",
+        doc_code(lang, key)
+    )
+}
+
+/// What a value with an integer encoding is, which decides how its raw
+/// integer becomes the value, and back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IntRole {
+    /// An integer with a calibrator: calibrated, then rounded.
+    Rounded,
+    /// A signed integer.
+    Signed,
+    /// An unsigned integer.
+    Unsigned,
+    /// An enumeration.
+    Enum,
+    /// A boolean: zero or not.
+    Flag,
+    /// A float, through its calibrator if it has one.
+    Real,
+}
+
+/// Says what a value with an integer encoding is.
+///
+/// # Arguments
+///
+/// * `vt` - The value's type.
+///
+/// # Returns
+///
+/// Its role.
+pub fn int_role(vt: &VType) -> IntRole {
+    match vt.kind.as_str() {
+        "int" if vt.calibrator.is_some() => IntRole::Rounded,
+        "int" if vt.signed() => IntRole::Signed,
+        "int" => IntRole::Unsigned,
+        "enum" => IntRole::Enum,
+        "bool" => IntRole::Flag,
+        _ => IntRole::Real,
+    }
+}
+
+/// How the generated code holds a value with an integer encoding of more
+/// than 64 bits, or a value wider than 64 bits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IntWidth {
+    /// In 64 bits.
+    Narrow,
+    /// An integer or enumeration value of more than 64 bits.
+    Wide,
+    /// A boolean in an encoding of more than 64 bits.
+    WideFlag,
+    /// A float, or a calibrated integer, in an encoding of more than 64
+    /// bits.
+    WideRaw,
+}
+
+/// Says how the generated code holds a value with an integer encoding.
+///
+/// # Arguments
+///
+/// * `vt` - The value's type.
+/// * `e`  - Its encoding.
+///
+/// # Returns
+///
+/// How.
+pub fn int_width(vt: &VType, e: &IntEnc) -> IntWidth {
+    if vt.wide() {
+        IntWidth::Wide
+    } else if e.bits <= 64 {
+        IntWidth::Narrow
+    } else if vt.kind == "bool" {
+        IntWidth::WideFlag
+    } else {
+        IntWidth::WideRaw
+    }
+}
+
+/// Why a value its type doesn't allow is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// An enumerated value no label lists: InvalidValue.
+    Unlisted,
+    /// A value outside its type's valid ranges: OutOfRange.
+    OutOfRange,
+}
+
+/// Says which values of a type the generated code refuses: an enumerated
+/// value no label lists, unless `--resolve-open unlisted-enum:accept` was
+/// given; and an integer or float outside its valid ranges, which
+/// encoding always refuses and decoding refuses unless `--resolve-open
+/// valid-range:accept` was given.
+///
+/// # Arguments
+///
+/// * `vt`      - The value's type.
+/// * `mission` - The compiled mission.
+/// * `encode`  - Whether the value is being encoded, not decoded.
+///
+/// # Returns
+///
+/// What it refuses, or `None` if the value needs no check.
+pub fn refusal(vt: &VType, mission: &Mission, encode: bool) -> Option<Refusal> {
+    if vt.kind == "enum" {
+        return checks_labels(mission).then_some(Refusal::Unlisted);
+    }
+    let ranged =
+        !vt.valid.is_empty() && matches!(vt.kind.as_str(), "int" | "float");
+    (ranged && (encode || checks_range(mission))).then_some(Refusal::OutOfRange)
 }
