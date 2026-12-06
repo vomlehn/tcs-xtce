@@ -11,15 +11,15 @@ use num_traits::ToPrimitive;
 use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, AlarmContext, AlarmCriteria,
-    AlarmDef, AlarmSite, ArrayEnc, Band, CalCase, Calibrator, Check,
-    ContextCal, Count, Criterion, CustomAlarm, Dfa, DynSize, Encoding, Expr,
-    Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num,
-    Order, PathStep, Records, Require, Seek, SiteStep, Span, Spec, Spline,
-    Stream, TailSeek, Term, VType,
+    stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc, Band,
+    CalCase, Calibrator, Check, ContextCal, Count, Criterion, Dfa, DynSize,
+    Encoding, Expr, Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission,
+    Node, Num, Order, PathStep, Records, Require, Seek, SiteStep, Span, Spec,
+    Spline, Stream, TailSeek, Term, VType,
 };
 use tcsxtce_parse::pyfmt;
 
+use super::alarm_plan::{branches, raises, Branch, Raise};
 use super::common::{
     check_unused, checks_hooks, checks_labels, checks_range, doc_header,
     fast_order, field_range, flt, header_lines, hook_doc, ident, inputs,
@@ -3480,23 +3480,23 @@ impl<'m> PythonEmitter<'m> {
         }
         self.line("lv = 0", 2);
         let al = &a.alarm;
-        for (k, (ctx, ad)) in al.contexts.iter().enumerate() {
-            let AlarmContext::Bound(terms) = ctx else {
-                panic!("an alarm bound to the packet")
-            };
-            let t: Vec<String> =
-                terms.iter().map(|c| cx.term(c, place)).collect();
-            let kw = if k == 0 { "if" } else { "elif" };
-            self.line(&format!("{kw} {}:", and(&t)), 2);
-            self.alarm_def(ad, kind, place, 3, live);
-        }
-        if !al.contexts.is_empty() {
-            if let Some(def) = &al.default {
-                self.line("else:", 2);
-                self.alarm_def(def, kind, place, 3, live);
+        let br = branches(al);
+        let inner = if br.closed { 3 } else { 2 };
+        for (b, ad) in &br.arms {
+            match b {
+                Branch::First(t) | Branch::Next(t) => {
+                    let t: Vec<String> =
+                        t.iter().map(|c| cx.term(c, place)).collect();
+                    let kw = match b {
+                        Branch::First(_) => "if",
+                        _ => "elif",
+                    };
+                    self.line(&format!("{kw} {}:", and(&t)), 2);
+                }
+                Branch::Else => self.line("else:", 2),
+                Branch::Only => {}
             }
-        } else if let Some(def) = &al.default {
-            self.alarm_def(def, kind, place, 2, live);
+            self.alarm_def(ad, kind, place, inner, live);
         }
         if live {
             if al.history() != 0 {
@@ -3684,86 +3684,74 @@ impl<'m> PythonEmitter<'m> {
         live: bool,
     ) {
         let start = self.out.len();
-        if let (true, Some(c)) = (live, &ad.change) {
-            self.line(
-                &format!(
-                    "d = s.change(pk.int_float(x), t, {}, {}, {})",
-                    c.samples,
-                    pb(c.per_second),
-                    pb(c.percent)
-                ),
-                depth,
-            );
-            self.line("if d is not None:", depth);
-            for b in &c.bands {
-                self.band(b, "d", depth + 1);
+        for r in raises(ad, kind, live) {
+            match r {
+                Raise::Change(c) => {
+                    self.line(
+                        &format!(
+                            "d = s.change(pk.int_float(x), t, {}, {}, {})",
+                            c.samples,
+                            pb(c.per_second),
+                            pb(c.percent)
+                        ),
+                        depth,
+                    );
+                    self.line("if d is not None:", depth);
+                    for b in &c.bands {
+                        self.band(b, "d", depth + 1);
+                    }
+                    if c.bands.is_empty() {
+                        self.line("pass", depth + 1);
+                    }
+                }
+                Raise::Persist(mv, mc) => {
+                    self.line(&format!("mv, mc = {mv}, {mc}"), depth);
+                }
+                Raise::Band(b) => self.band(b, "x", depth),
+                Raise::Labels(labels, default) => {
+                    let labels: String = labels
+                        .iter()
+                        .map(|(lo, hi, lv)| format!("({lo}, {hi}, {lv}), "))
+                        .collect();
+                    self.line(
+                        &format!(
+                            "lv = max(lv, pk.enum_alarm(x, ({}), {default}))",
+                            labels.trim_end()
+                        ),
+                        depth,
+                    );
+                }
+                Raise::Patterns(patterns, default) => {
+                    let mut pats = String::new();
+                    for (dfa, lv) in patterns {
+                        pats += &format!("({}, {lv}), ", self.dfa(dfa));
+                    }
+                    self.line(
+                        &format!(
+                            "lv = max(lv, pk.pattern_alarm(x, ({}), \
+                             {default}))",
+                            pats.trim_end()
+                        ),
+                        depth,
+                    );
+                }
+                Raise::Custom(h, ins) => {
+                    self.line(
+                        &format!(
+                            "lv = max(lv, pk.alarm_hook(HOOKS, {}, ({})))",
+                            pstr(&h.get(self.cx.recs).ident),
+                            self.cx.hook_args(ins, place)
+                        ),
+                        depth,
+                    );
+                }
+                Raise::Condition(level, terms) => {
+                    let t: Vec<String> =
+                        terms.iter().map(|c| self.cx.term(c, place)).collect();
+                    self.line(&format!("if {}:", and(&t)), depth);
+                    self.line(&format!("lv = max(lv, {level})"), depth + 1);
+                }
             }
-            if c.bands.is_empty() {
-                self.line("pass", depth + 1);
-            }
-        }
-        if live && (ad.min_violations, ad.min_conformance) != (1, 1) {
-            self.line(
-                &format!(
-                    "mv, mc = {}, {}",
-                    ad.min_violations, ad.min_conformance
-                ),
-                depth,
-            );
-        }
-        for b in &ad.bands {
-            self.band(b, "x", depth);
-        }
-        if kind == "enum" && (!ad.labels.is_empty() || ad.default != 0) {
-            let labels: String = ad
-                .labels
-                .iter()
-                .map(|(lo, hi, lv)| format!("({lo}, {hi}, {lv}), "))
-                .collect();
-            self.line(
-                &format!(
-                    "lv = max(lv, pk.enum_alarm(x, ({}), {}))",
-                    labels.trim_end(),
-                    ad.default
-                ),
-                depth,
-            );
-        }
-        if kind == "string" && (!ad.patterns.is_empty() || ad.default != 0) {
-            let mut pats = String::new();
-            for (dfa, lv) in &ad.patterns {
-                pats += &format!("({}, {lv}), ", self.dfa(dfa));
-            }
-            self.line(
-                &format!(
-                    "lv = max(lv, pk.pattern_alarm(x, ({}), {}))",
-                    pats.trim_end(),
-                    ad.default
-                ),
-                depth,
-            );
-        }
-        if let Some(custom) = &ad.custom {
-            let CustomAlarm::Bound(h, ins) = custom else {
-                panic!("a custom alarm bound to the packet")
-            };
-            self.line(
-                &format!(
-                    "lv = max(lv, pk.alarm_hook(HOOKS, {}, ({})))",
-                    pstr(&h.get(self.cx.recs).ident),
-                    self.cx.hook_args(ins, place)
-                ),
-                depth,
-            );
-        }
-        for (level, terms) in &ad.conditions {
-            let AlarmCriteria::Bound(terms) = terms else {
-                panic!("alarm conditions bound to the packet")
-            };
-            let t: Vec<String> =
-                terms.iter().map(|c| self.cx.term(c, place)).collect();
-            self.line(&format!("if {}:", and(&t)), depth);
-            self.line(&format!("lv = max(lv, {level})"), depth + 1);
         }
         if self.out.len() == start {
             self.line("pass", depth);
