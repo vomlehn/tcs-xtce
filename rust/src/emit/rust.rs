@@ -12,17 +12,16 @@ use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc, Band,
-    CalCase, Calibrator, Check, Cond, ContextCal, Count, Dfa, DynSize,
-    Encoding, Expr, Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission,
-    Node, Num, Order, PathStep, Records, Require, Seek, Segment, Span, Spec,
-    Spline, Stream, TailSeek, Term, Transform, VType, Watched,
-    NARROW_MAX_BYTES,
+    CalCase, Calibrator, Check, ContextCal, Count, Dfa, DynSize, Encoding,
+    Expr, Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node,
+    Num, Order, PathStep, Records, Require, Seek, Segment, Span, Spec, Spline,
+    Stream, TailSeek, Term, Transform, VType, Watched, NARROW_MAX_BYTES,
 };
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
     must_be_present, seek_offset, seek_to, walk_read, At, LengthUse, Offset,
-    ReadItems, ReadValue, SeekTo, Store,
+    ReadCond, ReadItems, ReadValue, SeekTo, Store,
 };
 use super::common::{
     binary_cap, check_unused, checks_hooks, checks_labels, checks_range,
@@ -5290,26 +5289,19 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         }
     }
 
-    fn read_cond(&mut self, at: &At<'_>, c: &'m Cond) {
+    fn open_cond(&mut self, at: &At<'_>, c: &ReadCond<'m>) {
         let cx = self.cx;
-        let recs = cx.recs;
-        let depth = at.depth;
-        let v_place = |lc: &Shared<Local>| cx.v(lc);
-        if !at.nested {
-            for v in walk(&c.items, true, recs) {
-                if let Item::Value(v) = v {
-                    self.line(
-                        &format!("let mut {} = None;", cx.v(&v.local)),
-                        depth,
-                    );
-                }
-            }
+        for lc in &c.declare {
+            self.line(&format!("let mut v{} = None;", lc.id), at.depth);
         }
+        let v_place = |lc: &Shared<Local>| cx.v(lc);
         let t: Vec<String> =
             c.criteria.iter().map(|t| cx.term(t, &v_place)).collect();
-        self.line(&format!("if {} {{", conjunction(&t)), depth);
-        walk_read(self, recs, &c.items, &at.inside());
-        self.line("}", depth);
+        self.line(&format!("if {} {{", conjunction(&t)), at.depth);
+    }
+
+    fn close_cond(&mut self, at: &At<'_>) {
+        self.line("}", at.depth);
     }
 
     fn read_transform(&mut self, at: &At<'_>, t: &'m Transform) {

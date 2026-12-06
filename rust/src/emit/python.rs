@@ -11,18 +11,18 @@ use num_traits::ToPrimitive;
 use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc, Band,
-    CalCase, Calibrator, Check, Cond, ContextCal, Count, Criterion, Dfa,
-    DynSize, Encoding, Expr, Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local,
-    Mission, Node, Num, Order, PathStep, Records, Require, Seek, Segment, Span,
-    Spec, Spline, Stream, TailSeek, Term, Transform, VType,
+    stream_functions, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc, Band,
+    CalCase, Calibrator, Check, ContextCal, Count, Criterion, Dfa, DynSize,
+    Encoding, Expr, Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission,
+    Node, Num, Order, PathStep, Records, Require, Seek, Segment, Span, Spec,
+    Spline, Stream, TailSeek, Term, Transform, VType,
 };
 use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
     must_be_present, seek_offset, seek_to, walk_read, At, LengthUse, Offset,
-    ReadItems, ReadValue, SeekTo,
+    ReadCond, ReadItems, ReadValue, SeekTo,
 };
 use super::common::{
     check_unused, checks_hooks, checks_labels, checks_range, doc_header,
@@ -3995,23 +3995,18 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         }
     }
 
-    fn read_cond(&mut self, at: &At<'_>, c: &'m Cond) {
+    fn open_cond(&mut self, at: &At<'_>, c: &ReadCond<'m>) {
         let cx = self.cx;
-        let recs = cx.recs;
-        let depth = at.depth;
-        let v_place = |lc: &Shared<Local>| cx.v(lc);
-        if !at.nested {
-            for v in walk(&c.items, true, recs) {
-                if let Item::Value(v) = v {
-                    self.line(&format!("{} = None", cx.v(&v.local)), depth);
-                }
-            }
+        for lc in &c.declare {
+            self.line(&format!("v{} = None", lc.id), at.depth);
         }
+        let v_place = |lc: &Shared<Local>| cx.v(lc);
         let t: Vec<String> =
             c.criteria.iter().map(|t| cx.term(t, &v_place)).collect();
-        self.line(&format!("if {}:", and(&t)), depth);
-        walk_read(self, recs, &c.items, &at.inside());
+        self.line(&format!("if {}:", and(&t)), at.depth);
     }
+
+    fn close_cond(&mut self, _at: &At<'_>) {}
 
     fn read_transform(&mut self, at: &At<'_>, t: &'m Transform) {
         // Read its items from what the transform makes of its bytes.

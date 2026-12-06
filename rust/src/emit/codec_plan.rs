@@ -5,8 +5,8 @@
 
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    Check, Cond, Count, DynSize, Fill, Item, Local, Node, Records, Require,
-    Seek, Segment, Span, TailSeek, Transform, Value,
+    walk, Check, Cond, Count, DynSize, Fill, Item, Local, Node, Records,
+    Require, Seek, Segment, Span, TailSeek, Term, Transform, Value,
 };
 
 use super::common::mark;
@@ -171,6 +171,53 @@ pub fn read_value<'m>(
     }
 }
 
+/// How a decoder reads the items an include condition holds.
+#[derive(Debug, Clone)]
+pub struct ReadCond<'m> {
+    /// The values to declare before it, absent until it holds: each it
+    /// holds, through the conditions and transforms inside it; none for a
+    /// condition inside another, whose values the outermost declares.
+    pub declare: Vec<&'m Local>,
+    /// The criteria, all of which must hold.
+    pub criteria: &'m [Term],
+    /// The items it holds.
+    pub items: &'m [Item],
+}
+
+/// Plans how a decoder reads an include condition.
+///
+/// # Arguments
+///
+/// * `recs`   - The records of the model.
+/// * `c`      - The condition.
+/// * `nested` - Whether it is inside another.
+///
+/// # Returns
+///
+/// The plan.
+pub fn read_cond<'m>(
+    recs: &'m Records,
+    c: &'m Cond,
+    nested: bool,
+) -> ReadCond<'m> {
+    let declare = if nested {
+        Vec::new()
+    } else {
+        walk(&c.items, true, recs)
+            .into_iter()
+            .filter_map(|it| match it {
+                Item::Value(v) => Some(v.local.get(recs)),
+                _ => None,
+            })
+            .collect()
+    };
+    ReadCond {
+        declare,
+        criteria: &c.criteria,
+        items: &c.items,
+    }
+}
+
 /// Says whether encoding a value must first check that it is there: a
 /// value in an include condition that its packet doesn't fix, whose
 /// absence fails with Missing, whether it is written whole or in
@@ -318,13 +365,22 @@ pub trait ReadItems<'m> {
     /// * `v`  - How.
     fn read_value(&mut self, at: &At<'_>, v: &ReadValue<'m>);
 
-    /// Reads items that an include condition holds, when it holds.
+    /// Reads items that an include condition holds, when it holds: their
+    /// own statements are [`walk_read`]'s, from `open_cond` to
+    /// `close_cond`.
     ///
     /// # Arguments
     ///
-    /// * `at` - Where the walk stands.
-    /// * `c`  - The condition.
-    fn read_cond(&mut self, at: &At<'_>, c: &'m Cond);
+    /// * `at` - Where the walk stands, outside the condition.
+    /// * `c`  - How.
+    fn open_cond(&mut self, at: &At<'_>, c: &ReadCond<'m>);
+
+    /// Ends the items an include condition holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands, outside the condition.
+    fn close_cond(&mut self, at: &At<'_>);
 
     /// Reads items from what a transform makes of their bytes.
     ///
@@ -368,7 +424,12 @@ pub fn walk_read<'m, R: ReadItems<'m>>(
             Item::Fill(f) => r.read_fill(at, f),
             Item::Segment(s) => r.read_segment(at, s.get(recs)),
             Item::Value(v) => r.read_value(at, &read_value(recs, v, at.nested)),
-            Item::Cond(c) => r.read_cond(at, c),
+            Item::Cond(c) => {
+                let c = read_cond(recs, c, at.nested);
+                r.open_cond(at, &c);
+                walk_read(r, recs, c.items, &at.inside());
+                r.close_cond(at);
+            }
             Item::Fixed(f) => r.read_fixed(at, f.bits),
             Item::EndSeek(_) | Item::NextSeek(_) => {
                 panic!("an item that only compiling has")

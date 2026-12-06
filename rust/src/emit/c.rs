@@ -20,17 +20,17 @@ use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc, Band,
-    CalCase, Calibrator, Check, Cond, ContextCal, Count, Criterion, Dfa,
-    DynSize, Encoding, Expr, Fill, Hook, Index, Input, Item, Kind, Lit, Local,
-    Mission, Node, Num, Order, PathStep, Records, Require, Seek, Segment, Span,
-    Spec, Stream, TailSeek, Term, Transform, VType, NARROW_MAX_BYTES,
+    CalCase, Calibrator, Check, ContextCal, Count, Criterion, Dfa, DynSize,
+    Encoding, Expr, Fill, Hook, Index, Input, Item, Kind, Lit, Local, Mission,
+    Node, Num, Order, PathStep, Records, Require, Seek, Segment, Span, Spec,
+    Stream, TailSeek, Term, Transform, VType, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    seek_offset, seek_to, walk_read, At, LengthUse, Offset, ReadItems,
-    ReadValue, SeekTo, Store,
+    seek_offset, seek_to, walk_read, At, LengthUse, Offset, ReadCond,
+    ReadItems, ReadValue, SeekTo, Store,
 };
 use super::common::{
     binary_cap, check_unused, checks_hooks, checks_labels, checks_range,
@@ -7235,28 +7235,25 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
         cx.with_read(|r| self.read_item_value(p, at.depth, r));
     }
 
-    fn read_cond(&mut self, at: &At<'_>, c: &'m Cond) {
+    fn open_cond(&mut self, at: &At<'_>, c: &ReadCond<'m>) {
         let cx = self.cx;
         let recs = cx.recs;
         let depth = at.depth;
         let read_acc = |lc: &Shared<Local>| cx.read_acc(lc);
-        if !at.nested {
-            for v in walk(&c.items, true, recs) {
-                if let Item::Value(v) = v {
-                    let l = cx.local(&v.local);
-                    self.line(&format!("bool h{} = false;", l.id), depth);
-                    self.line(&format!("(void)h{};", l.id), depth);
-                    self.declare_local(l.vt(), &format!("v{}", l.id), depth);
-                }
-            }
+        for l in &c.declare {
+            self.line(&format!("bool h{} = false;", l.id), depth);
+            self.line(&format!("(void)h{};", l.id), depth);
+            self.declare_local(l.vt(), &format!("v{}", l.id), depth);
         }
         let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
             c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
         self.element_guards(&refs, &read_acc, "r->err", depth);
-        let cond = cx.terms(&c.criteria, &read_acc);
+        let cond = cx.terms(c.criteria, &read_acc);
         self.line(&format!("if {} {{", wrapped(&cond)), depth);
-        walk_read(self, recs, &c.items, &at.inside());
-        self.line("}", depth);
+    }
+
+    fn close_cond(&mut self, at: &At<'_>) {
+        self.line("}", at.depth);
     }
 
     fn read_transform(&mut self, at: &At<'_>, t: &'m Transform) {
