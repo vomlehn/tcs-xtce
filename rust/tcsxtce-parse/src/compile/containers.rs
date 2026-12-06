@@ -2313,24 +2313,7 @@ impl<'a> Compiler<'a> {
                 ))
             }
         };
-        if sib.vtype.kind != "int" {
-            return unsupported(format!(
-                "{what}: size or count from {} entry {}",
-                sib.vtype.kind, sib.name
-            ));
-        }
-        let wide = if sib.vtype.wide() {
-            Some(sib.vtype.clone())
-        } else {
-            None
-        };
-        let b = DynSize {
-            member: Some(sib.ident.clone()),
-            wide_type: wide,
-            ..d
-        };
-        let rng = int_bounds(&sib.vtype);
-        Ok(Arc::new(self.bound(vt, b, &rng, what)))
+        self.member_sized(vt, d, sib, "entry", what)
     }
 
     /// Puts a container's items (from Mark `start`, which must be first)

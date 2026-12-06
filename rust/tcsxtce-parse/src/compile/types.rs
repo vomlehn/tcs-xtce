@@ -1329,6 +1329,53 @@ impl Compiler<'_> {
         ))
     }
 
+    /// Binds a type whose size or count another value gives to an earlier
+    /// member of the same aggregate value, or of the same copy of a
+    /// repeated container.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`     - The type.
+    /// * `d`      - Where its size or count comes from.
+    /// * `sib`    - The earlier member that gives it.
+    /// * `role`   - What `sib` is, "member" or "entry", for error messages.
+    /// * `where_` - What the type is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// A bounded copy of `vt`.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if `sib` isn't an integer.
+    pub fn member_sized(
+        &mut self,
+        vt: &Arc<VType>,
+        d: DynSize,
+        sib: &Member,
+        role: &str,
+        where_: &str,
+    ) -> Result<Arc<VType>> {
+        if sib.vtype.kind != "int" {
+            return unsupported(format!(
+                "{where_}: size or count from {} {role} {}",
+                sib.vtype.kind, sib.name
+            ));
+        }
+        let wide = if sib.vtype.wide() {
+            Some(sib.vtype.clone())
+        } else {
+            None
+        };
+        let b = DynSize {
+            member: Some(sib.ident.clone()),
+            wide_type: wide,
+            ..d
+        };
+        let rng = int_bounds(&sib.vtype);
+        Ok(Arc::new(self.bound(vt, b, &rng, where_)))
+    }
+
     /// Compiles the members of an aggregate type.
     ///
     /// # Arguments
@@ -1376,18 +1423,7 @@ impl Compiler<'_> {
                         m.name, d.name
                     ));
                 };
-                if sib.vtype.kind != "int" {
-                    return unsupported(format!(
-                        "{where_}: size or count from {} member {}",
-                        sib.vtype.kind, sib.name
-                    ));
-                }
-                let b = DynSize {
-                    member: Some(sib.ident.clone()),
-                    ..d
-                };
-                let rng = int_bounds(&sib.vtype);
-                mt = Arc::new(self.bound(&mt, b, &rng, where_));
+                mt = self.member_sized(&mt, d, sib, "member", where_)?;
             }
             if is_rest(&mt) {
                 return unsupported(format!(
