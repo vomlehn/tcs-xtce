@@ -19,24 +19,24 @@ use tcsxtce_parse::compile::layout::tree;
 use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, AlarmContext, AlarmCriteria,
-    AlarmDef, AlarmSite, ArrayEnc, Band, CalCase, Calibrator, Check,
-    ContextCal, Count, Criterion, CustomAlarm, Dfa, DynSize, Encoding, Expr,
-    Fill, Hook, Index, Input, Item, Kind, Lit, Local, Mission, Node, Num,
-    Order, PathStep, Records, Require, Seek, SiteStep, Span, Spec, Stream,
+    stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc, Band,
+    CalCase, Calibrator, Check, ContextCal, Count, Criterion, Dfa, DynSize,
+    Encoding, Expr, Fill, Hook, Index, Input, Item, Kind, Lit, Local, Mission,
+    Node, Num, Order, PathStep, Records, Require, Seek, Span, Spec, Stream,
     TailSeek, Term, VType, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
+use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::common::{
     binary_cap, check_unused, checks_hooks, checks_labels, checks_range,
     doc_header, empty, fast_order, field_range, flt, header_lines, hex_items,
     hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, invertible,
     items_hooks, leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth,
     lsb_bytes, mark, math_value, notes, num_lit, py_opt, rounding, site_state,
-    site_type, size_args, str_cap, stream_doc, stream_fn, string_spec,
-    terms_hooks, tf, validity_inputs, validity_of, written, Doc, Lang, RawEnc,
-    Ref, ALARMS_RETURN,
+    size_args, str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
+    validity_inputs, validity_of, written, Doc, Lang, RawEnc, Ref,
+    ALARMS_RETURN,
 };
 use super::Error;
 
@@ -5606,20 +5606,26 @@ impl<'m> CEmitter<'m> {
             self.line("return n;", 2);
             self.line("}", 1);
         }
-        let mut vt: &VType = l.vt();
+        let plan = site_plan(l.vt(), a);
         let mut e = acc.expr.clone();
-        let (mut d, mut depth, mut rank) = (0usize, 1usize, 0usize);
+        // The loops are numbered on their own, not by the plan's steps.
+        let (mut d, mut depth) = (0usize, 1usize);
         let mut k = "0".to_string();
         let mut loops = Vec::new();
-        for step in &a.steps {
-            match (step, &vt.enc) {
-                (SiteStep::Member(i), Encoding::Aggregate(ag)) => {
-                    let m = &ag.members[*i as usize];
-                    e = format!("{e}.{}", m.ident);
-                    vt = &m.vtype;
+        for step in &plan.steps {
+            match *step {
+                Walk::Member { member, .. } => {
+                    e = format!("{e}.{}", member.ident);
                 }
-                (SiteStep::Elements, Encoding::Array(ar)) => {
-                    let (sizes, starts, dims) = ar.index_dims();
+                Walk::Elements {
+                    array,
+                    sizes,
+                    starts,
+                    dims,
+                    rank,
+                    most,
+                    ..
+                } => {
                     let list = |v: &[u32]| {
                         v.iter()
                             .map(|x| format!("{x}u"))
@@ -5654,27 +5660,22 @@ impl<'m> CEmitter<'m> {
                         ),
                         depth,
                     );
-                    k = format!(
-                        "({k}) * {} + i{d}",
-                        ar.count.max_total().max(1)
-                    );
+                    k = format!("({k}) * {most} + i{d}");
                     // A pointer to the element keeps the lines short.
                     self.line(
                         &format!(
                             "const {}* e{d} = &{e}.data[i{d}];",
-                            self.cx.ctype(&ar.elem)
+                            self.cx.ctype(&array.elem)
                         ),
                         depth,
                     );
                     e = format!("(*e{d})");
-                    rank += dims;
-                    vt = &ar.elem;
                     loops.push(d);
                     d += 1;
                 }
-                _ => panic!("a site's step that doesn't fit its type"),
             }
         }
+        let rank = plan.rank;
         let call = if live {
             let w = site_state(cx.m, a).expect("a monitored value");
             let i = if a.in_array() {
@@ -5720,7 +5721,7 @@ impl<'m> CEmitter<'m> {
         live: bool,
     ) {
         let cx = self.cx;
-        let vt = site_type(cx.local(&a.local).vt(), a);
+        let vt = site_plan(cx.local(&a.local).vt(), a).leaf;
         let al = &a.alarm;
         self.blank();
         let summary = format!(
@@ -5773,23 +5774,25 @@ impl<'m> CEmitter<'m> {
         self.line("(void)p;", 1);
         self.line("(void)x;", 1);
         let history = live.then(|| al.history());
-        for (k, (ctx, ad)) in al.contexts.iter().enumerate() {
-            let AlarmContext::Bound(terms) = ctx else {
-                panic!("an alarm bound to the packet")
-            };
-            let cond = cx.terms(terms, place);
-            let kw = if k == 0 { "if" } else { "} else if" };
-            self.line(&format!("{kw} ({cond}) {{"), 1);
-            self.alarm_def(ad, vt, place, 2, history);
-        }
-        if !al.contexts.is_empty() {
-            if let Some(def) = &al.default {
-                self.line("} else {", 1);
-                self.alarm_def(def, vt, place, 2, history);
+        let br = branches(al);
+        let inner = if br.closed { 2 } else { 1 };
+        for (b, ad) in &br.arms {
+            match b {
+                Branch::First(t) | Branch::Next(t) => {
+                    let cond = cx.terms(t, place);
+                    let kw = match b {
+                        Branch::First(_) => "if",
+                        _ => "} else if",
+                    };
+                    self.line(&format!("{kw} ({cond}) {{"), 1);
+                }
+                Branch::Else => self.line("} else {", 1),
+                Branch::Only => {}
             }
+            self.alarm_def(ad, vt, place, inner, history);
+        }
+        if br.closed {
             self.line("}", 1);
-        } else if let Some(def) = &al.default {
-            self.alarm_def(def, vt, place, 1, history);
         }
         if live {
             let h = al.history();
@@ -5895,137 +5898,149 @@ impl<'m> CEmitter<'m> {
         live: Option<i64>,
     ) {
         let cx = self.cx;
-        let kind = vt.kind.as_str();
-        if let (Some(history), Some(c)) = (live, &ad.change) {
-            self.line("{", depth);
-            self.line("double d;", depth + 1);
-            self.line(
-                &format!(
-                    "if (xtce_pk_alarm_change(s, values, times, {history}, \
-                     {}, t, {}, {}, {}, &d)) {{",
-                    math_value(vt, "x", Lang::C),
-                    c.samples,
-                    tf(c.per_second),
-                    tf(c.percent)
-                ),
-                depth + 1,
-            );
-            for b in &c.bands {
-                self.band(b, "d", vt, depth + 2, true);
-            }
-            self.line("}", depth + 1);
-            self.line("}", depth);
-        }
-        if live.is_some() && (ad.min_violations, ad.min_conformance) != (1, 1) {
-            self.line(&format!("mv = {};", ad.min_violations), depth);
-            self.line(&format!("mc = {};", ad.min_conformance), depth);
-        }
-        for b in &ad.bands {
-            self.band(b, "x", vt, depth, false);
-        }
-        let labelled = !ad.labels.is_empty() || ad.default != 0;
-        if kind == "enum" && vt.wide() && labelled {
-            // The first range holding the value gives its level.
-            let n = vt.width() / 8;
-            let cmp = |v: i64| {
-                format!(
-                    "xtce_bn_cmp(x.bytes, ({}).bytes, {n}, {})",
-                    cx.literal(vt, &Lit::Int(v.into())),
-                    tf(vt.signed())
-                )
-            };
-            self.line("{", depth);
-            self.line(&format!("int l = {};", ad.default), depth + 1);
-            for (i, (lo, hi, lv)) in ad.labels.iter().enumerate() {
-                let el = if i > 0 { "else " } else { "" };
-                self.line(
-                    &format!("{el}if ({} >= 0 && {} <= 0)", cmp(*lo), cmp(*hi)),
-                    depth + 1,
-                );
-                self.line(&format!("l = {lv};"), depth + 2);
-            }
-            self.line("if (l > lv) lv = l;", depth + 1);
-            self.line("}", depth);
-        } else if kind == "enum" && labelled {
-            self.line("{", depth);
-            if !ad.labels.is_empty() {
-                self.line(
-                    "static const xtce_pk_label_alarm labels[] = {",
-                    depth + 1,
-                );
-                for (lo, hi, lv) in &ad.labels {
+        for r in raises(ad, &vt.kind, live.is_some()) {
+            match r {
+                Raise::Change(c) => {
+                    let history = live.expect("a change only when live");
+                    self.line("{", depth);
+                    self.line("double d;", depth + 1);
                     self.line(
-                        &format!("{{{}, {}, {lv}}},", islit(*lo), islit(*hi)),
-                        depth + 2,
+                        &format!(
+                            "if (xtce_pk_alarm_change(s, values, times, \
+                             {history}, {}, t, {}, {}, {}, &d)) {{",
+                            math_value(vt, "x", Lang::C),
+                            c.samples,
+                            tf(c.per_second),
+                            tf(c.percent)
+                        ),
+                        depth + 1,
                     );
+                    for b in &c.bands {
+                        self.band(b, "d", vt, depth + 2, true);
+                    }
+                    self.line("}", depth + 1);
+                    self.line("}", depth);
                 }
-                self.line("};", depth + 1);
-            }
-            // The library takes at least one: with none, the level is
-            // the default.
-            let l = if ad.labels.is_empty() {
-                ad.default.to_string()
-            } else {
-                format!(
-                    "xtce_pk_enum_alarm(x, labels, {}, {})",
-                    ad.labels.len(),
-                    ad.default
-                )
-            };
-            self.line(&format!("int l = {l};"), depth + 1);
-            self.line("if (l > lv) lv = l;", depth + 1);
-            self.line("}", depth);
-        }
-        if kind == "string" && (!ad.patterns.is_empty() || ad.default != 0) {
-            self.line("{", depth);
-            if !ad.patterns.is_empty() {
-                self.line(
-                    "static const xtce_pk_pattern patterns[] = {",
-                    depth + 1,
-                );
-                for (dfa, lv) in &ad.patterns {
-                    let name = self.dfa(dfa);
-                    self.line(&format!("{{&{name}, {lv}}},"), depth + 2);
+                Raise::Persist(mv, mc) => {
+                    self.line(&format!("mv = {mv};"), depth);
+                    self.line(&format!("mc = {mc};"), depth);
                 }
-                self.line("};", depth + 1);
+                Raise::Band(b) => self.band(b, "x", vt, depth, false),
+                Raise::Labels(labels, default) if vt.wide() => {
+                    // The first range holding the value gives its level.
+                    let n = vt.width() / 8;
+                    let cmp = |v: i64| {
+                        format!(
+                            "xtce_bn_cmp(x.bytes, ({}).bytes, {n}, {})",
+                            cx.literal(vt, &Lit::Int(v.into())),
+                            tf(vt.signed())
+                        )
+                    };
+                    self.line("{", depth);
+                    self.line(&format!("int l = {default};"), depth + 1);
+                    for (i, (lo, hi, lv)) in labels.iter().enumerate() {
+                        let el = if i > 0 { "else " } else { "" };
+                        self.line(
+                            &format!(
+                                "{el}if ({} >= 0 && {} <= 0)",
+                                cmp(*lo),
+                                cmp(*hi)
+                            ),
+                            depth + 1,
+                        );
+                        self.line(&format!("l = {lv};"), depth + 2);
+                    }
+                    self.line("if (l > lv) lv = l;", depth + 1);
+                    self.line("}", depth);
+                }
+                Raise::Labels(labels, default) => {
+                    self.line("{", depth);
+                    if !labels.is_empty() {
+                        self.line(
+                            "static const xtce_pk_label_alarm labels[] = {",
+                            depth + 1,
+                        );
+                        for (lo, hi, lv) in labels {
+                            self.line(
+                                &format!(
+                                    "{{{}, {}, {lv}}},",
+                                    islit(*lo),
+                                    islit(*hi)
+                                ),
+                                depth + 2,
+                            );
+                        }
+                        self.line("};", depth + 1);
+                    }
+                    // The library takes at least one: with none, the
+                    // level is the default.
+                    let l = if labels.is_empty() {
+                        default.to_string()
+                    } else {
+                        format!(
+                            "xtce_pk_enum_alarm(x, labels, {}, {default})",
+                            labels.len()
+                        )
+                    };
+                    self.line(&format!("int l = {l};"), depth + 1);
+                    self.line("if (l > lv) lv = l;", depth + 1);
+                    self.line("}", depth);
+                }
+                Raise::Patterns(patterns, default) => {
+                    self.line("{", depth);
+                    if !patterns.is_empty() {
+                        self.line(
+                            "static const xtce_pk_pattern patterns[] = {",
+                            depth + 1,
+                        );
+                        for (dfa, lv) in patterns {
+                            let name = self.dfa(dfa);
+                            self.line(
+                                &format!("{{&{name}, {lv}}},"),
+                                depth + 2,
+                            );
+                        }
+                        self.line("};", depth + 1);
+                    }
+                    // The library takes at least one: with none, the
+                    // level is the default.
+                    let l = if patterns.is_empty() {
+                        default.to_string()
+                    } else {
+                        format!(
+                            "xtce_pk_pattern_alarm(x.data, x.len, patterns, \
+                             {}, {default})",
+                            patterns.len()
+                        )
+                    };
+                    self.line(&format!("int l = {l};"), depth + 1);
+                    self.line("if (l > lv) lv = l;", depth + 1);
+                    self.line("}", depth);
+                }
+                Raise::Custom(h, ins) => {
+                    let f = cx.hook(h);
+                    self.line(&format!("if ({f}) {{"), depth);
+                    self.line(
+                        &format!(
+                            "int l = {f}({});",
+                            cx.hook_inputs(ins, place)
+                        ),
+                        depth + 1,
+                    );
+                    self.line("if (l > 5) l = 5;", depth + 1);
+                    self.line("if (l > lv) lv = l;", depth + 1);
+                    self.line("}", depth);
+                }
+                Raise::Condition(level, terms) => {
+                    let cond = cx.terms(terms, place);
+                    self.line(&format!("if {} {{", wrapped(&cond)), depth);
+                    self.line(
+                        &format!("if (lv < {level}) lv = {level};"),
+                        depth + 1,
+                    );
+                    self.line("}", depth);
+                }
             }
-            // The library takes at least one: with none, the level is
-            // the default.
-            let l = if ad.patterns.is_empty() {
-                ad.default.to_string()
-            } else {
-                format!(
-                    "xtce_pk_pattern_alarm(x.data, x.len, patterns, {}, {})",
-                    ad.patterns.len(),
-                    ad.default
-                )
-            };
-            self.line(&format!("int l = {l};"), depth + 1);
-            self.line("if (l > lv) lv = l;", depth + 1);
-            self.line("}", depth);
-        }
-        if let Some(custom) = &ad.custom {
-            let CustomAlarm::Bound(h, ins) = custom else {
-                panic!("a custom alarm bound to the packet")
-            };
-            let f = cx.hook(h);
-            self.line(&format!("if ({f}) {{"), depth);
-            self.line(
-                &format!("int l = {f}({});", cx.hook_inputs(ins, place)),
-                depth + 1,
-            );
-            self.line("if (l > 5) l = 5;", depth + 1);
-            self.line("if (l > lv) lv = l;", depth + 1);
-            self.line("}", depth);
-        }
-        for (level, terms) in &ad.conditions {
-            let AlarmCriteria::Bound(terms) = terms else {
-                panic!("alarm conditions bound to the packet")
-            };
-            let cond = cx.terms(terms, place);
-            self.line(&format!("if {} {{", wrapped(&cond)), depth);
-            self.line(&format!("if (lv < {level}) lv = {level};"), depth + 1);
-            self.line("}", depth);
         }
     }
 

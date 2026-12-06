@@ -12,8 +12,8 @@ use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
     AlarmSite, CalCase, Calibrator, DynSize, Encoding, Expr, FloatEnc, IntEnc,
-    Item, Lit, Local, Mission, Node, Num, Order, Records, SiteStep, Stream,
-    Term, VType, Watched,
+    Item, Lit, Local, Mission, Node, Num, Order, Records, Stream, Term, VType,
+    Watched,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::pyfmt;
@@ -935,30 +935,6 @@ pub fn validity_inputs(
 /// ValidityCondition the packet evaluates.
 pub fn validity_of<'n>(n: &'n Node, lc: &Shared<Local>) -> Option<&'n str> {
     n.validity.iter().find(|v| v.1 == *lc).map(|v| v.0.as_str())
-}
-
-/// Gives the type of the value an alarm is on, from its field's type.
-///
-/// # Arguments
-///
-/// * `vt`   - The field's type.
-/// * `site` - The value.
-///
-/// # Returns
-///
-/// The type the site's steps lead to.
-///
-/// # Panics
-///
-/// If a step doesn't fit the type, which compiling never leaves.
-pub fn site_type<'v>(vt: &'v VType, site: &AlarmSite) -> &'v VType {
-    site.steps.iter().fold(vt, |t, step| match (step, &t.enc) {
-        (SiteStep::Member(i), Encoding::Aggregate(e)) => {
-            &e.members[*i as usize].vtype
-        }
-        (SiteStep::Elements, Encoding::Array(e)) => &e.elem,
-        _ => panic!("a site's step that doesn't fit its type"),
-    })
 }
 
 /// Finds the monitor state of a value whose alarm depends on earlier
