@@ -14,7 +14,17 @@ use tcsxtce_parse::model::{
 
 use super::common::{mark, written};
 
-/// Where a seek moves to.
+/// Seals [`ReadItems`] and [`WriteItems`]: only this crate's generators
+/// implement them, so that a kind of item added later can add a method to
+/// them without breaking anything outside it.
+mod sealed {
+    /// What only this crate's generators are.
+    pub trait Sealed {}
+}
+
+/// Where a seek moves to. Plans, here and below, may gain variants and
+/// fields as more of XTCE is supported.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SeekTo {
     /// On from where it is, by the offset: back is allowed.
@@ -66,6 +76,7 @@ pub fn seek_to(s: &Seek) -> SeekTo {
 }
 
 /// How far a seek moves, before the span it leaves room for.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy)]
 pub enum Offset<'m> {
     /// A number of bits, its back already taken off.
@@ -100,6 +111,7 @@ pub fn seek_offset(s: &Seek) -> (Offset<'_>, Option<&Span>) {
 }
 
 /// Where a decoder puts a value it reads.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Store {
     /// In a local declared where it is read.
@@ -110,6 +122,7 @@ pub enum Store {
 }
 
 /// What a value that gives a length does once it is read.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LengthUse {
     /// Nothing: it gives no length.
@@ -122,6 +135,7 @@ pub enum LengthUse {
 }
 
 /// How a decoder reads one value.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy)]
 pub struct ReadValue<'m> {
     /// The value.
@@ -175,6 +189,7 @@ pub fn read_value<'m>(
 }
 
 /// How a decoder reads the items an include condition holds.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct ReadCond<'m> {
     /// The values to declare before it, absent until it holds: each it
@@ -271,7 +286,7 @@ impl<'a> At<'a> {
 
 /// What a generator writes for each item it decodes, in its language: the
 /// walk over the items is [`walk_read`]'s.
-pub trait ReadItems<'m> {
+pub trait ReadItems<'m>: sealed::Sealed {
     /// Moves the reader as a seek says.
     ///
     /// # Arguments
@@ -442,6 +457,7 @@ pub fn walk_read<'m, R: ReadItems<'m>>(
 }
 
 /// Where encoding takes a value from.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy)]
 pub enum Source<'m> {
     /// The packet's field for it.
@@ -457,6 +473,7 @@ pub enum Source<'m> {
 }
 
 /// How an encoder writes a value, whole or in segments.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct WriteSource<'m> {
     /// The value.
@@ -501,6 +518,7 @@ pub fn write_source<'m>(
 }
 
 /// How an encoder writes one value.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub enum WriteValue<'m> {
     /// A packet length or checksum, which is worked out once the bits it
@@ -511,6 +529,7 @@ pub enum WriteValue<'m> {
 }
 
 /// How an encoder writes one segment of a value.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct WriteSegment<'m> {
     /// The value.
@@ -526,7 +545,7 @@ pub struct WriteSegment<'m> {
 
 /// What a generator writes for each item it encodes, in its language: the
 /// walk over the items is [`walk_write`]'s.
-pub trait WriteItems<'m> {
+pub trait WriteItems<'m>: sealed::Sealed {
     /// Moves the writer as a seek says.
     ///
     /// # Arguments
@@ -753,3 +772,10 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
         }
     }
 }
+
+impl sealed::Sealed for super::rust::RustEmitter<'_> {}
+impl sealed::Sealed for super::rust::RustWrite<'_, '_> {}
+impl sealed::Sealed for super::python::PythonEmitter<'_> {}
+impl sealed::Sealed for super::python::PythonWrite<'_, '_> {}
+impl sealed::Sealed for super::c::CEmitter<'_> {}
+impl sealed::Sealed for super::c::CWrite<'_, '_> {}

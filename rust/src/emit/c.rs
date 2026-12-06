@@ -1295,7 +1295,7 @@ struct Table {
 }
 
 /// Writes the C header of a mission's packet codecs, line by line.
-struct CEmitter<'m> {
+pub(super) struct CEmitter<'m> {
     /// What the generator reads.
     cx: Cx<'m>,
     /// The name of the XTCE documents, for the notice at the top.
@@ -7135,7 +7135,7 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
 
 /// Writes a packet's items for encoding: the generator, with the packet
 /// and the accesses of its fields.
-struct CWrite<'e, 'm> {
+pub(super) struct CWrite<'e, 'm> {
     /// The generator.
     e: &'e mut CEmitter<'m>,
     /// The packet being encoded.

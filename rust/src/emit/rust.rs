@@ -2535,7 +2535,7 @@ fn in_band(b: &Band, x: &str) -> String {
 }
 
 /// Writes a Rust module of a mission's packet codecs, line by line.
-struct RustEmitter<'m> {
+pub(super) struct RustEmitter<'m> {
     /// What the generator reads.
     cx: Cx<'m>,
     /// The name of the XTCE documents, for the notice at the top.
@@ -5145,7 +5145,7 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
 
 /// Writes a packet's items for encoding: the generator, with the packet
 /// and the names of its fields.
-struct RustWrite<'e, 'm> {
+pub(super) struct RustWrite<'e, 'm> {
     /// The generator.
     e: &'e mut RustEmitter<'m>,
     /// The packet being encoded.
