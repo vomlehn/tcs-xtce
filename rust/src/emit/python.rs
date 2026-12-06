@@ -14,20 +14,20 @@ use tcsxtce_parse::model::{
     stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc, Band,
     CalCase, Calibrator, Check, ContextCal, Count, Criterion, Dfa, DynSize,
     Encoding, Expr, Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission,
-    Node, Num, Order, PathStep, Records, Require, Seek, SiteStep, Span, Spec,
-    Spline, Stream, TailSeek, Term, VType,
+    Node, Num, Order, PathStep, Records, Require, Seek, Span, Spec, Spline,
+    Stream, TailSeek, Term, VType,
 };
 use tcsxtce_parse::pyfmt;
 
-use super::alarm_plan::{branches, raises, Branch, Raise};
+use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::common::{
     check_unused, checks_hooks, checks_labels, checks_range, doc_header,
     fast_order, field_range, flt, header_lines, hook_doc, ident, inputs,
     invertible, items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark,
-    math_value, notes, num_str, py_opt, rounding, site_state, site_type,
-    size_args, stream_doc, stream_fn, string_spec, terms_hooks,
-    validity_inputs, validity_of, written, Doc, Lang, Place, RawEnc, Ref,
-    ALARMS_RETURN, MONITOR_PARAMS,
+    math_value, notes, num_str, py_opt, rounding, site_state, size_args,
+    stream_doc, stream_fn, string_spec, terms_hooks, validity_inputs,
+    validity_of, written, Doc, Lang, Place, RawEnc, Ref, ALARMS_RETURN,
+    MONITOR_PARAMS,
 };
 use super::Error;
 
@@ -3350,19 +3350,26 @@ impl<'m> PythonEmitter<'m> {
             }
             self.line("return", 3);
         }
-        let mut vt: &VType = l.vt();
-        let (mut d, mut depth) = (0usize, 2usize);
+        let plan = site_plan(l.vt(), a);
+        let mut depth = 2usize;
         let mut ix = "()".to_string();
         let mut k = "0".to_string();
-        for step in &a.steps {
-            match (step, &vt.enc) {
-                (SiteStep::Member(i), Encoding::Aggregate(e)) => {
-                    let m = &e.members[*i as usize];
-                    self.line(&format!("v{} = v{d}.{}", d + 1, m.ident), depth);
-                    vt = &m.vtype;
+        for step in &plan.steps {
+            match *step {
+                Walk::Member { d, member } => {
+                    self.line(
+                        &format!("v{} = v{d}.{}", d + 1, member.ident),
+                        depth,
+                    );
                 }
-                (SiteStep::Elements, Encoding::Array(e)) => {
-                    let (sizes, starts, dims) = e.index_dims();
+                Walk::Elements {
+                    d,
+                    sizes,
+                    starts,
+                    dims,
+                    most,
+                    ..
+                } => {
                     let tuple = |v: &[u32]| {
                         let items: Vec<String> =
                             v.iter().map(u32::to_string).collect();
@@ -3386,16 +3393,11 @@ impl<'m> PythonEmitter<'m> {
                     } else {
                         format!("{ix} + ix{d}")
                     };
-                    k = format!(
-                        "({k}) * {} + i{d}",
-                        e.count.max_total().max(1)
-                    );
-                    vt = &e.elem;
+                    k = format!("({k}) * {most} + i{d}");
                 }
-                _ => panic!("a site's step that doesn't fit its type"),
             }
-            d += 1;
         }
+        let d = plan.last;
         let x = format!("v{d}");
         let call = if live {
             let w = site_state(cx.m, a).expect("a monitored value");
@@ -3431,7 +3433,7 @@ impl<'m> PythonEmitter<'m> {
     /// * `live`  - Whether to write `_watch_<site>`.
     fn site_level(&mut self, a: &'m AlarmSite, place: Place<'_>, live: bool) {
         let cx = self.cx;
-        let vt = site_type(cx.local(&a.local).vt(), a);
+        let vt = site_plan(cx.local(&a.local).vt(), a).leaf;
         let kind = vt.kind.as_str();
         if live {
             self.line(

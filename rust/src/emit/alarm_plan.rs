@@ -1,14 +1,16 @@
 //! The plan of a packet's alarms that every generator renders in its own
 //! language: which branches an alarm's contexts make, what raises the
-//! level in each. Deciding these once keeps the languages' alarms the
+//! level in each, and the steps from a field to each member or element
+//! with an alarm. Deciding these once keeps the languages' alarms the
 //! same; each generator only writes them in its syntax.
 
 use std::sync::Arc;
 
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band, Change, CustomAlarm,
-    Dfa, Hook, Input, Term,
+    Alarm, AlarmContext, AlarmCriteria, AlarmDef, AlarmSite, ArrayEnc, Band,
+    Change, CustomAlarm, Dfa, Encoding, Hook, Input, Member, SiteStep, Term,
+    VType,
 };
 
 /// Where a branch of an alarm's contexts stands among the others.
@@ -134,4 +136,98 @@ pub fn raises<'m>(ad: &'m AlarmDef, kind: &str, live: bool) -> Vec<Raise<'m>> {
         out.push(Raise::Condition(*level, terms));
     }
     out
+}
+
+/// A step from a field's value towards a value with an alarm, numbered
+/// as the generated code's variables are: `v{d}` is the value the step
+/// starts from, `v{d + 1}` the one it reaches.
+#[derive(Debug, Clone, Copy)]
+pub enum Walk<'m> {
+    /// Into a member of an aggregate.
+    Member {
+        /// The number of the value it starts from.
+        d: usize,
+        /// The member.
+        member: &'m Member,
+    },
+    /// Over each element of an array, in a loop with index `i{d}`.
+    Elements {
+        /// The number of the value it starts from, and of its loop.
+        d: usize,
+        /// The array's encoding.
+        array: &'m ArrayEnc,
+        /// Each dimension's size, 0 for the one whose size varies.
+        sizes: [u32; 8],
+        /// Each dimension's StartingIndex.
+        starts: [u32; 8],
+        /// How many dimensions it has, and so indices it adds.
+        dims: usize,
+        /// The indices before its own.
+        rank: usize,
+        /// Its largest count, at least 1: how many monitor states each
+        /// of the outer value's states holds for its elements.
+        most: i64,
+    },
+}
+
+/// The steps from a field's value to one with an alarm.
+#[derive(Debug, Clone)]
+pub struct SitePlan<'m> {
+    /// The steps, in order.
+    pub steps: Vec<Walk<'m>>,
+    /// The type of the value reached.
+    pub leaf: &'m VType,
+    /// The number of the value reached, `v{last}`.
+    pub last: usize,
+    /// How many indices it has.
+    pub rank: usize,
+}
+
+/// Plans the steps from a field's value to one of its alarm sites.
+///
+/// # Arguments
+///
+/// * `vt`   - The field's type.
+/// * `site` - The site.
+///
+/// # Returns
+///
+/// The plan.
+///
+/// # Panics
+///
+/// If a step doesn't fit the type, which a site's steps always do.
+pub fn site_plan<'m>(vt: &'m VType, site: &AlarmSite) -> SitePlan<'m> {
+    let (mut vt, mut rank) = (vt, 0usize);
+    let mut steps = Vec::new();
+    for (d, step) in site.steps.iter().enumerate() {
+        match (step, &vt.enc) {
+            (SiteStep::Member(i), Encoding::Aggregate(e)) => {
+                let member = &e.members[*i as usize];
+                steps.push(Walk::Member { d, member });
+                vt = &member.vtype;
+            }
+            (SiteStep::Elements, Encoding::Array(e)) => {
+                let (sizes, starts, dims) = e.index_dims();
+                steps.push(Walk::Elements {
+                    d,
+                    array: e,
+                    sizes,
+                    starts,
+                    dims,
+                    rank,
+                    most: e.count.max_total().max(1),
+                });
+                rank += dims;
+                vt = &e.elem;
+            }
+            _ => panic!("a site's step that doesn't fit its type"),
+        }
+    }
+    SitePlan {
+        last: steps.len(),
+        steps,
+        leaf: vt,
+        rank,
+    }
 }

@@ -22,21 +22,21 @@ use tcsxtce_parse::model::{
     stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc, Band,
     CalCase, Calibrator, Check, ContextCal, Count, Criterion, Dfa, DynSize,
     Encoding, Expr, Fill, Hook, Index, Input, Item, Kind, Lit, Local, Mission,
-    Node, Num, Order, PathStep, Records, Require, Seek, SiteStep, Span, Spec,
-    Stream, TailSeek, Term, VType, NARROW_MAX_BYTES,
+    Node, Num, Order, PathStep, Records, Require, Seek, Span, Spec, Stream,
+    TailSeek, Term, VType, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
-use super::alarm_plan::{branches, raises, Branch, Raise};
+use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::common::{
     binary_cap, check_unused, checks_hooks, checks_labels, checks_range,
     doc_header, empty, fast_order, field_range, flt, header_lines, hex_items,
     hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, invertible,
     items_hooks, leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth,
     lsb_bytes, mark, math_value, notes, num_lit, py_opt, rounding, site_state,
-    site_type, size_args, str_cap, stream_doc, stream_fn, string_spec,
-    terms_hooks, tf, validity_inputs, validity_of, written, Doc, Lang, RawEnc,
-    Ref, ALARMS_RETURN,
+    size_args, str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
+    validity_inputs, validity_of, written, Doc, Lang, RawEnc, Ref,
+    ALARMS_RETURN,
 };
 use super::Error;
 
@@ -5606,20 +5606,26 @@ impl<'m> CEmitter<'m> {
             self.line("return n;", 2);
             self.line("}", 1);
         }
-        let mut vt: &VType = l.vt();
+        let plan = site_plan(l.vt(), a);
         let mut e = acc.expr.clone();
-        let (mut d, mut depth, mut rank) = (0usize, 1usize, 0usize);
+        // The loops are numbered on their own, not by the plan's steps.
+        let (mut d, mut depth) = (0usize, 1usize);
         let mut k = "0".to_string();
         let mut loops = Vec::new();
-        for step in &a.steps {
-            match (step, &vt.enc) {
-                (SiteStep::Member(i), Encoding::Aggregate(ag)) => {
-                    let m = &ag.members[*i as usize];
-                    e = format!("{e}.{}", m.ident);
-                    vt = &m.vtype;
+        for step in &plan.steps {
+            match *step {
+                Walk::Member { member, .. } => {
+                    e = format!("{e}.{}", member.ident);
                 }
-                (SiteStep::Elements, Encoding::Array(ar)) => {
-                    let (sizes, starts, dims) = ar.index_dims();
+                Walk::Elements {
+                    array,
+                    sizes,
+                    starts,
+                    dims,
+                    rank,
+                    most,
+                    ..
+                } => {
                     let list = |v: &[u32]| {
                         v.iter()
                             .map(|x| format!("{x}u"))
@@ -5654,27 +5660,22 @@ impl<'m> CEmitter<'m> {
                         ),
                         depth,
                     );
-                    k = format!(
-                        "({k}) * {} + i{d}",
-                        ar.count.max_total().max(1)
-                    );
+                    k = format!("({k}) * {most} + i{d}");
                     // A pointer to the element keeps the lines short.
                     self.line(
                         &format!(
                             "const {}* e{d} = &{e}.data[i{d}];",
-                            self.cx.ctype(&ar.elem)
+                            self.cx.ctype(&array.elem)
                         ),
                         depth,
                     );
                     e = format!("(*e{d})");
-                    rank += dims;
-                    vt = &ar.elem;
                     loops.push(d);
                     d += 1;
                 }
-                _ => panic!("a site's step that doesn't fit its type"),
             }
         }
+        let rank = plan.rank;
         let call = if live {
             let w = site_state(cx.m, a).expect("a monitored value");
             let i = if a.in_array() {
@@ -5720,7 +5721,7 @@ impl<'m> CEmitter<'m> {
         live: bool,
     ) {
         let cx = self.cx;
-        let vt = site_type(cx.local(&a.local).vt(), a);
+        let vt = site_plan(cx.local(&a.local).vt(), a).leaf;
         let al = &a.alarm;
         self.blank();
         let summary = format!(
