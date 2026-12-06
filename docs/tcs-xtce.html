@@ -1404,9 +1404,9 @@ in snake_case followed by <tt class="docutils literal">_</tt>, such as <tt class
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt></td>
 <td>Leave out containers and meta-commands that use unsupported XTCE
-features, and the alarms, alarm contexts and validity conditions a
-packet can't evaluate or list (see Alarms and Validity
-conditions), with a warning, instead of failing. A loop in the
+features, and the alarms, alarm contexts, validity conditions and
+algorithms a packet can't evaluate or list (see Alarms, Validity
+conditions and Algorithms), with a warning, instead of failing. A loop in the
 documents is never left out: a type, container or meta-command
 that inherits from or includes itself, an aggregate that contains
 itself, or streams that feed one another always fail the run,
@@ -3549,13 +3549,17 @@ a double, or none when an input is absent. The demo's <tt class="docutils litera
 packet triggers <tt class="docutils literal">SpeedToKph</tt> by <tt class="docutils literal">DrSpeed</tt> and <tt class="docutils literal">Ratio</tt> by its
 container (<tt class="docutils literal">Ratio</tt>'s <tt class="docutils literal">DrB</tt> may be absent), and the test tools
 print the outputs: <tt class="docutils literal">... | derived: dr_speed_kph=36.0, dr_ratio=1.5</tt>.</p>
-<p>A trigger that names no parameter or container is unsupported, as
-XTCE allows &quot;no dangling name references&quot;; with
-<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> its algorithm is left out of every packet.</p>
-<p class="last">A packet leaves out an algorithm it triggers but can't evaluate, and
-its generated documentation says why: one whose inputs it doesn't
-hold, or computes, or that uses <tt class="docutils literal">ThisParameterOperand</tt>, the output's
-own earlier value, like the demo's <tt class="docutils literal">Count</tt>. Evaluating algorithms
+<p>A trigger or output that names no parameter or container is a
+mistake, as XTCE allows &quot;no dangling name references&quot;, and so are a
+<tt class="docutils literal">ValueOperand</tt> that isn't a number, an operator without enough
+operands, a <tt class="docutils literal">MathOperation</tt> that leaves other than one value, and
+an algorithm with no outputs: each always fails the run (see
+<a class="reference internal" href="#mistakes-in-the-documents">Mistakes in the documents</a>).</p>
+<p class="last">An algorithm a packet triggers but can't evaluate is unsupported: one
+whose inputs the packet doesn't hold, or computes, or that uses
+<tt class="docutils literal">ThisParameterOperand</tt>, the output's own earlier value. With
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> that packet leaves it out, with a warning,
+and its generated documentation says why. Evaluating algorithms
 across packets, on a <tt class="docutils literal">OnPeriodicRateTrigger</tt>, or at a
 <tt class="docutils literal">triggerRate</tt>, is a processor's work, not a codec's. A
 <tt class="docutils literal">CustomAlgorithm</tt> is evaluated the same way, by its hook (see
@@ -4087,10 +4091,10 @@ bytes.</li>
 <li>Algorithms are evaluated within one packet, when it triggers them.
 Evaluating them across packets, on an <tt class="docutils literal">OnPeriodicRateTrigger</tt>,
 or at a <tt class="docutils literal">triggerRate</tt>, is a processor's work, and isn't done.</li>
-<li>A packet leaves out, without refusing the document, an algorithm
-whose inputs it doesn't hold or computes itself, or that uses
-<tt class="docutils literal">ThisParameterOperand</tt>, the output's own earlier value; its
-generated documentation says why.</li>
+<li>An algorithm a packet triggers whose inputs it doesn't hold or
+computes itself, or that uses <tt class="docutils literal">ThisParameterOperand</tt>, the
+output's own earlier value; with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> only that
+packet's algorithm is left out.</li>
 <li>A <tt class="docutils literal">CustomAlgorithm</tt> with more inputs than its hook takes, an
 input with an <tt class="docutils literal">IncludeCondition</tt> or that is a string, binary
 data, a time, an array or an aggregate, and an input that is the

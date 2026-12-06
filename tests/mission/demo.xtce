@@ -1722,7 +1722,6 @@
       <Parameter name="DrB" parameterTypeRef="U16"/>
       <Parameter name="DrSpeedKph" parameterTypeRef="DrDoubleType"/>
       <Parameter name="DrRatio" parameterTypeRef="DrDoubleType"/>
-      <Parameter name="DrCount" parameterTypeRef="DrDoubleType"/>
       <Parameter name="DlSync" parameterTypeRef="U32"/>
       <Parameter name="DlCount" parameterTypeRef="U8"/>
       <Parameter name="DlData" parameterTypeRef="DlDataType"/>
@@ -3645,16 +3644,6 @@
           <Operator>/</Operator>
           <TriggerSet>
             <OnContainerUpdateTrigger containerRef="Derive"/>
-          </TriggerSet>
-        </MathOperation>
-      </MathAlgorithm>
-      <MathAlgorithm name="Count">
-        <MathOperation outputParameterRef="DrCount">
-          <ThisParameterOperand/>
-          <ValueOperand>1</ValueOperand>
-          <Operator>+</Operator>
-          <TriggerSet>
-            <OnParameterUpdateTrigger parameterRef="DrSpeed"/>
           </TriggerSet>
         </MathOperation>
       </MathAlgorithm>

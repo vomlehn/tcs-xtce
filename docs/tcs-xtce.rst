@@ -955,9 +955,9 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        in snake_case followed by ``_``, such as ``demo_``)
    * - ``--skip-unsupported``
      - Leave out containers and meta-commands that use unsupported XTCE
-       features, and the alarms, alarm contexts and validity conditions a
-       packet can't evaluate or list (see Alarms and Validity
-       conditions), with a warning, instead of failing. A loop in the
+       features, and the alarms, alarm contexts, validity conditions and
+       algorithms a packet can't evaluate or list (see Alarms, Validity
+       conditions and Algorithms), with a warning, instead of failing. A loop in the
        documents is never left out: a type, container or meta-command
        that inherits from or includes itself, an aggregate that contains
        itself, or streams that feed one another always fail the run,
@@ -3127,14 +3127,18 @@ Algorithms
    container (``Ratio``'s ``DrB`` may be absent), and the test tools
    print the outputs: ``... | derived: dr_speed_kph=36.0, dr_ratio=1.5``.
 
-   A trigger that names no parameter or container is unsupported, as
-   XTCE allows "no dangling name references"; with
-   ``--skip-unsupported`` its algorithm is left out of every packet.
+   A trigger or output that names no parameter or container is a
+   mistake, as XTCE allows "no dangling name references", and so are a
+   ``ValueOperand`` that isn't a number, an operator without enough
+   operands, a ``MathOperation`` that leaves other than one value, and
+   an algorithm with no outputs: each always fails the run (see
+   `Mistakes in the documents`_).
 
-   A packet leaves out an algorithm it triggers but can't evaluate, and
-   its generated documentation says why: one whose inputs it doesn't
-   hold, or computes, or that uses ``ThisParameterOperand``, the output's
-   own earlier value, like the demo's ``Count``. Evaluating algorithms
+   An algorithm a packet triggers but can't evaluate is unsupported: one
+   whose inputs the packet doesn't hold, or computes, or that uses
+   ``ThisParameterOperand``, the output's own earlier value. With
+   ``--skip-unsupported`` that packet leaves it out, with a warning,
+   and its generated documentation says why. Evaluating algorithms
    across packets, on a ``OnPeriodicRateTrigger``, or at a
    ``triggerRate``, is a processor's work, not a codec's. A
    ``CustomAlgorithm`` is evaluated the same way, by its hook (see
@@ -3660,10 +3664,10 @@ Algorithms
    * Algorithms are evaluated within one packet, when it triggers them.
      Evaluating them across packets, on an ``OnPeriodicRateTrigger``,
      or at a ``triggerRate``, is a processor's work, and isn't done.
-   * A packet leaves out, without refusing the document, an algorithm
-     whose inputs it doesn't hold or computes itself, or that uses
-     ``ThisParameterOperand``, the output's own earlier value; its
-     generated documentation says why.
+   * An algorithm a packet triggers whose inputs it doesn't hold or
+     computes itself, or that uses ``ThisParameterOperand``, the
+     output's own earlier value; with ``--skip-unsupported`` only that
+     packet's algorithm is left out.
    * A ``CustomAlgorithm`` with more inputs than its hook takes, an
      input with an ``IncludeCondition`` or that is a string, binary
      data, a time, an array or an aggregate, and an input that is the

@@ -15,10 +15,10 @@ use super::types::{is_rest, triggered_items};
 use super::{mistakes, qname, Compiler};
 use crate::dump::{Dict, Shared};
 use crate::model::{
-    unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef, AlarmSite,
-    Algorithm, Count, CustomAlarm, DynSize, Encoding, Error, Expr, Hook, Input,
-    Item, Kind, Lit, Local, Mission, Node, Result, SiteStep, Spec, Term, VType,
-    ValueRef, Watched, MAX_ALARM_RANK,
+    invalid, unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef,
+    AlarmSite, Algorithm, Count, CustomAlarm, DynSize, Encoding, Expr, Hook,
+    Input, Item, Kind, Lit, Local, Mission, Node, Result, SiteStep, Spec, Term,
+    VType, ValueRef, Watched, MAX_ALARM_RANK,
 };
 use crate::model::{Key, Member, PathStep, Records};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
@@ -563,8 +563,9 @@ impl<'a> Compiler<'a> {
         }
         let streams = self.link_streams(&compiled, &mut roots)?;
         for key in self.algorithms.keys().to_vec() {
+            // XTCE allows "no dangling name references": a mistake.
             if let Some(why) = self.trigger_error(&key) {
-                roots.push(why);
+                self.invalid.push(why);
             }
         }
         // Mistakes are refused before what is unsupported is listed.
@@ -1306,9 +1307,9 @@ impl<'a> Compiler<'a> {
         Some((ppath, mc))
     }
 
-    /// Drops what a packet can't evaluate, criteria or an alarm: its
-    /// `dropped` says why, for `compile` to refuse it unless
-    /// `skip_unsupported` is set.
+    /// Drops what a packet can't evaluate, criteria, an alarm or an
+    /// algorithm: its `dropped` says why, for `compile` to refuse it
+    /// unless `skip_unsupported` is set.
     ///
     /// # Arguments
     ///
@@ -1551,8 +1552,9 @@ impl<'a> Compiler<'a> {
     }
 
     /// Finds the MathAlgorithms and CustomAlgorithms that a packet
-    /// triggers, and adds them to its `algorithms`; one whose inputs the
-    /// packet doesn't hold is left out, and `algorithm_notes` says why.
+    /// triggers, and adds them to its `algorithms`. One the packet can't
+    /// compute is dropped, as criteria it can't evaluate are, and a
+    /// mistake in one goes on `invalid` too.
     ///
     /// # Arguments
     ///
@@ -1604,8 +1606,8 @@ impl<'a> Compiler<'a> {
                 },
                 qname(&key)
             );
-            // One with a trigger that names nothing, which compile
-            // reports, is left out.
+            // One with a trigger that names nothing, a mistake that
+            // compile refuses, is left out.
             if self.trigger_error(&key).is_some() {
                 continue;
             }
@@ -1665,18 +1667,18 @@ impl<'a> Compiler<'a> {
                         index: 0,
                     });
                 }
-                Err(Error::Unsupported(e)) => {
-                    n.get_mut(&mut self.recs).algorithm_notes.push(e.into())
+                Err(e) => {
+                    let m = self.caught(e)?;
+                    self.drop_criteria(n, m);
                 }
-                Err(e) => return Err(e),
             }
         }
         Ok(())
     }
 
     /// Adds the outputs of a CustomAlgorithm that a packet triggers to its
-    /// `algorithms`; or, if it can't be computed, why to its
-    /// `algorithm_notes`.
+    /// `algorithms`; or, if it can't be computed, drops it, as criteria it
+    /// can't evaluate are, a mistake in it going on `invalid` too.
     ///
     /// # Arguments
     ///
@@ -1736,17 +1738,17 @@ impl<'a> Compiler<'a> {
                 )?));
             }
             if outs.is_empty() {
-                return unsupported(format!("{where_}: no outputs"));
+                return invalid(format!("{where_}: no outputs"));
             }
             Ok((inputs, outs))
         })();
         let (inputs, outs) = match got {
             Ok(g) => g,
-            Err(Error::Unsupported(e)) => {
-                n.get_mut(&mut self.recs).algorithm_notes.push(e.into());
+            Err(e) => {
+                let m = self.caught(e)?;
+                self.drop_criteria(n, m);
                 return Ok(());
             }
-            Err(e) => return Err(e),
         };
         let hook = self.hook("algorithm", &qname(key), outs.len() as i64);
         for (i, out) in outs.into_iter().enumerate() {
