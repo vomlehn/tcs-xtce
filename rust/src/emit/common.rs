@@ -11,9 +11,9 @@ use num_bigint::BigInt;
 use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
-    Alarm, AlarmContext, AlarmDef, AlarmSite, CalCase, Calibrator, Check,
-    DynSize, Encoding, Expr, FloatEnc, IntEnc, Item, Lit, Local, Mission, Node,
-    Num, Order, Records, Seek, SiteStep, Stream, Term, VType, Watched,
+    AlarmSite, CalCase, Calibrator, Check, DynSize, Encoding, Expr, FloatEnc,
+    IntEnc, Item, Lit, Local, Mission, Node, Num, Order, Records, Seek, Stream,
+    Term, VType, Watched,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::pyfmt;
@@ -964,30 +964,6 @@ pub fn validity_of<'n>(n: &'n Node, lc: &Shared<Local>) -> Option<&'n str> {
     n.validity.iter().find(|v| v.1 == *lc).map(|v| v.0.as_str())
 }
 
-/// Gives the type of the value an alarm is on, from its field's type.
-///
-/// # Arguments
-///
-/// * `vt`   - The field's type.
-/// * `site` - The value.
-///
-/// # Returns
-///
-/// The type the site's steps lead to.
-///
-/// # Panics
-///
-/// If a step doesn't fit the type, which compiling never leaves.
-pub fn site_type<'v>(vt: &'v VType, site: &AlarmSite) -> &'v VType {
-    site.steps.iter().fold(vt, |t, step| match (step, &t.enc) {
-        (SiteStep::Member(i), Encoding::Aggregate(e)) => {
-            &e.members[*i as usize].vtype
-        }
-        (SiteStep::Elements, Encoding::Array(e)) => &e.elem,
-        _ => panic!("a site's step that doesn't fit its type"),
-    })
-}
-
 /// Finds the monitor state of a value whose alarm depends on earlier
 /// samples.
 ///
@@ -1842,67 +1818,11 @@ pub fn patched_at(c: &Check, early: bool) -> bool {
     c.late.is_none() && c.stop.is_some() == early
 }
 
-/// Where one of an alarm's definitions applies, in the order the
-/// generated code tests them.
-#[derive(Debug, Clone, Copy)]
-pub enum Branch<'a> {
-    /// The first context, whose criteria are given.
-    If(&'a [Term]),
-    /// A later context, whose criteria are given.
-    ElseIf(&'a [Term]),
-    /// The default, when no context holds.
-    Else,
-    /// The default, when there are no contexts.
-    Always,
-}
-
-/// Lists an alarm's definitions with where each applies.
-///
-/// # Arguments
-///
-/// * `a` - The alarm, bound to a packet's values.
-///
-/// # Returns
-///
-/// Each definition and its branch, contexts first; the chain of contexts
-/// needs closing when it isn't empty.
-///
-/// # Panics
-///
-/// For an alarm not bound to a packet.
-pub fn alarm_branches(a: &Alarm) -> Vec<(Branch<'_>, &AlarmDef)> {
-    let mut out: Vec<(Branch<'_>, &AlarmDef)> = a
-        .contexts
-        .iter()
-        .enumerate()
-        .map(|(k, (ctx, ad))| {
-            let AlarmContext::Bound(terms) = ctx else {
-                panic!("an alarm bound to the packet")
-            };
-            let b = if k == 0 {
-                Branch::If(terms)
-            } else {
-                Branch::ElseIf(terms)
-            };
-            (b, ad)
-        })
-        .collect();
-    if let Some(def) = &a.default {
-        let b = if a.contexts.is_empty() {
-            Branch::Always
-        } else {
-            Branch::Else
-        };
-        out.push((b, def));
-    }
-    out
-}
-
 /// Quotes code in a language's doc comments.
 ///
 /// # Arguments
 ///
-/// * `lang` - Rust (Markdown) or Python (reStructuredText).
+/// * `lang` - Rust (Markdown), Python (reStructuredText) or C (plain).
 /// * `code` - The code.
 ///
 /// # Returns
@@ -1911,6 +1831,7 @@ pub fn alarm_branches(a: &Alarm) -> Vec<(Branch<'_>, &AlarmDef)> {
 fn doc_code(lang: Lang, code: &str) -> String {
     match lang {
         Lang::Python => format!("``{code}``"),
+        Lang::C => code.to_string(),
         _ => format!("`{code}`"),
     }
 }

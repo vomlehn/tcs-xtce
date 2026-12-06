@@ -1,6 +1,7 @@
 //! The generators: each writes one language's definitions of a mission's
 //! packets from its resolved model.
 
+pub mod alarm_plan;
 pub mod c;
 pub mod common;
 pub mod expr;

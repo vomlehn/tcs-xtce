@@ -8,24 +8,24 @@ use std::collections::HashMap;
 
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, AlarmCriteria, AlarmDef, AlarmSite,
-    Band, Check, Count, Criterion, Custom, CustomAlarm, Dfa, DynSize, Encoding,
-    Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num,
-    Order, PathStep, Records, Require, SiteStep, Spec, Stream, Term, VType,
+    stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, Band, Check,
+    Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Hook, Input,
+    IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
+    Records, Require, Spec, Stream, Term, VType,
 };
 use tcsxtce_parse::pyfmt;
 
+use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::common::{
-    self, alarm_branches, alarms_summary, algorithms_summary, check_unused,
-    checks_hooks, checksum_mask, doc_header, eng_bounds, fast_order,
-    field_range, flt, header_lines, hook_doc, ident, inputs, int_role,
-    invertible, items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark,
-    mask_hex, monitor_summary, notes, num_str, patched_at, py_opt, region,
-    rounding, seek_call, site_alarm_summary, site_level_summary, site_state,
-    site_type, size_args, stream_doc, stream_fn, string_spec, terms_hooks,
-    validity_inputs, validity_of, written, Branch, Doc, IntRole, Lang, Place,
-    RawEnc, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
-    MONITOR_PARAMS,
+    self, alarms_summary, algorithms_summary, check_unused, checks_hooks,
+    checksum_mask, doc_header, eng_bounds, fast_order, field_range, flt,
+    header_lines, hook_doc, ident, inputs, int_role, invertible, items_hooks,
+    le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
+    monitor_summary, notes, num_str, patched_at, py_opt, region, rounding,
+    seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
+    stream_doc, stream_fn, string_spec, terms_hooks, validity_inputs,
+    validity_of, written, Doc, IntRole, Lang, Place, RawEnc, Ref, Refusal,
+    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -3061,19 +3061,26 @@ impl<'m> PythonEmitter<'m> {
             }
             self.line("return", 3);
         }
-        let mut vt: &VType = l.vt();
-        let (mut d, mut depth) = (0usize, 2usize);
+        let plan = site_plan(l.vt(), a);
+        let mut depth = 2usize;
         let mut ix = "()".to_string();
         let mut k = "0".to_string();
-        for step in &a.steps {
-            match (step, &vt.enc) {
-                (SiteStep::Member(i), Encoding::Aggregate(e)) => {
-                    let m = &e.members[*i as usize];
-                    self.line(&format!("v{} = v{d}.{}", d + 1, m.ident), depth);
-                    vt = &m.vtype;
+        for step in &plan.steps {
+            match *step {
+                Walk::Member { d, member } => {
+                    self.line(
+                        &format!("v{} = v{d}.{}", d + 1, member.ident),
+                        depth,
+                    );
                 }
-                (SiteStep::Elements, Encoding::Array(e)) => {
-                    let (sizes, starts, dims) = e.index_dims();
+                Walk::Elements {
+                    d,
+                    sizes,
+                    starts,
+                    dims,
+                    most,
+                    ..
+                } => {
                     let tuple = |v: &[u32]| {
                         let items: Vec<String> =
                             v.iter().map(u32::to_string).collect();
@@ -3097,16 +3104,11 @@ impl<'m> PythonEmitter<'m> {
                     } else {
                         format!("{ix} + ix{d}")
                     };
-                    k = format!(
-                        "({k}) * {} + i{d}",
-                        e.count.max_total().max(1)
-                    );
-                    vt = &e.elem;
+                    k = format!("({k}) * {most} + i{d}");
                 }
-                _ => panic!("a site's step that doesn't fit its type"),
             }
-            d += 1;
         }
+        let d = plan.last;
         let x = format!("v{d}");
         let call = if live {
             let w = site_state(cx.m, a).expect("a monitored value");
@@ -3142,7 +3144,7 @@ impl<'m> PythonEmitter<'m> {
     /// * `live`  - Whether to write `_watch_<site>`.
     fn site_level(&mut self, a: &'m AlarmSite, place: Place<'_>, live: bool) {
         let cx = self.cx;
-        let vt = site_type(cx.local(&a.local).vt(), a);
+        let vt = site_plan(cx.local(&a.local).vt(), a).leaf;
         let kind = vt.kind.as_str();
         if live {
             self.line(
@@ -3182,23 +3184,23 @@ impl<'m> PythonEmitter<'m> {
         }
         self.line("lv = 0", 2);
         let al = &a.alarm;
-        let test = |terms: &[Term]| {
-            let t: Vec<String> =
-                terms.iter().map(|c| cx.term(c, place)).collect();
-            and(&t)
-        };
-        for (b, ad) in alarm_branches(al) {
-            let kw = match b {
-                Branch::If(t) => format!("if {}:", test(t)),
-                Branch::ElseIf(t) => format!("elif {}:", test(t)),
-                Branch::Else => "else:".into(),
-                Branch::Always => {
-                    self.alarm_def(ad, kind, place, 2, live);
-                    continue;
+        let br = branches(al);
+        let inner = if br.closed { 3 } else { 2 };
+        for (b, ad) in &br.arms {
+            match b {
+                Branch::First(t) | Branch::Next(t) => {
+                    let t: Vec<String> =
+                        t.iter().map(|c| cx.term(c, place)).collect();
+                    let kw = match b {
+                        Branch::First(_) => "if",
+                        _ => "elif",
+                    };
+                    self.line(&format!("{kw} {}:", and(&t)), 2);
                 }
-            };
-            self.line(&kw, 2);
-            self.alarm_def(ad, kind, place, 3, live);
+                Branch::Else => self.line("else:", 2),
+                Branch::Only => {}
+            }
+            self.alarm_def(ad, kind, place, inner, live);
         }
         if live {
             if al.history() != 0 {
@@ -3382,86 +3384,74 @@ impl<'m> PythonEmitter<'m> {
         live: bool,
     ) {
         let start = self.out.len();
-        if let (true, Some(c)) = (live, &ad.change) {
-            self.line(
-                &format!(
-                    "d = s.change(pk.int_float(x), t, {}, {}, {})",
-                    c.samples,
-                    pb(c.per_second),
-                    pb(c.percent)
-                ),
-                depth,
-            );
-            self.line("if d is not None:", depth);
-            for b in &c.bands {
-                self.band(b, "d", depth + 1);
+        for r in raises(ad, kind, live) {
+            match r {
+                Raise::Change(c) => {
+                    self.line(
+                        &format!(
+                            "d = s.change(pk.int_float(x), t, {}, {}, {})",
+                            c.samples,
+                            pb(c.per_second),
+                            pb(c.percent)
+                        ),
+                        depth,
+                    );
+                    self.line("if d is not None:", depth);
+                    for b in &c.bands {
+                        self.band(b, "d", depth + 1);
+                    }
+                    if c.bands.is_empty() {
+                        self.line("pass", depth + 1);
+                    }
+                }
+                Raise::Persist(mv, mc) => {
+                    self.line(&format!("mv, mc = {mv}, {mc}"), depth);
+                }
+                Raise::Band(b) => self.band(b, "x", depth),
+                Raise::Labels(labels, default) => {
+                    let labels: String = labels
+                        .iter()
+                        .map(|(lo, hi, lv)| format!("({lo}, {hi}, {lv}), "))
+                        .collect();
+                    self.line(
+                        &format!(
+                            "lv = max(lv, pk.enum_alarm(x, ({}), {default}))",
+                            labels.trim_end()
+                        ),
+                        depth,
+                    );
+                }
+                Raise::Patterns(patterns, default) => {
+                    let mut pats = String::new();
+                    for (dfa, lv) in patterns {
+                        pats += &format!("({}, {lv}), ", self.dfa(dfa));
+                    }
+                    self.line(
+                        &format!(
+                            "lv = max(lv, pk.pattern_alarm(x, ({}), \
+                             {default}))",
+                            pats.trim_end()
+                        ),
+                        depth,
+                    );
+                }
+                Raise::Custom(h, ins) => {
+                    self.line(
+                        &format!(
+                            "lv = max(lv, pk.alarm_hook(HOOKS, {}, ({})))",
+                            pstr(&h.get(self.cx.recs).ident),
+                            self.cx.hook_args(ins, place)
+                        ),
+                        depth,
+                    );
+                }
+                Raise::Condition(level, terms) => {
+                    let t: Vec<String> =
+                        terms.iter().map(|c| self.cx.term(c, place)).collect();
+                    self.line(&format!("if {}:", and(&t)), depth);
+                    self.line(&format!("lv = max(lv, {level})"), depth + 1);
+                }
             }
-            if c.bands.is_empty() {
-                self.line("pass", depth + 1);
-            }
-        }
-        if live && (ad.min_violations, ad.min_conformance) != (1, 1) {
-            self.line(
-                &format!(
-                    "mv, mc = {}, {}",
-                    ad.min_violations, ad.min_conformance
-                ),
-                depth,
-            );
-        }
-        for b in &ad.bands {
-            self.band(b, "x", depth);
-        }
-        if kind == "enum" && ad.labelled() {
-            let labels: String = ad
-                .labels
-                .iter()
-                .map(|(lo, hi, lv)| format!("({lo}, {hi}, {lv}), "))
-                .collect();
-            self.line(
-                &format!(
-                    "lv = max(lv, pk.enum_alarm(x, ({}), {}))",
-                    labels.trim_end(),
-                    ad.default
-                ),
-                depth,
-            );
-        }
-        if kind == "string" && ad.patterned() {
-            let mut pats = String::new();
-            for (dfa, lv) in &ad.patterns {
-                pats += &format!("({}, {lv}), ", self.dfa(dfa));
-            }
-            self.line(
-                &format!(
-                    "lv = max(lv, pk.pattern_alarm(x, ({}), {}))",
-                    pats.trim_end(),
-                    ad.default
-                ),
-                depth,
-            );
-        }
-        if let Some(custom) = &ad.custom {
-            let CustomAlarm::Bound(h, ins) = custom else {
-                panic!("a custom alarm bound to the packet")
-            };
-            self.line(
-                &format!(
-                    "lv = max(lv, pk.alarm_hook(HOOKS, {}, ({})))",
-                    pstr(&h.get(self.cx.recs).ident),
-                    self.cx.hook_args(ins, place)
-                ),
-                depth,
-            );
-        }
-        for (level, terms) in &ad.conditions {
-            let AlarmCriteria::Bound(terms) = terms else {
-                panic!("alarm conditions bound to the packet")
-            };
-            let t: Vec<String> =
-                terms.iter().map(|c| self.cx.term(c, place)).collect();
-            self.line(&format!("if {}:", and(&t)), depth);
-            self.line(&format!("lv = max(lv, {level})"), depth + 1);
         }
         if self.out.len() == start {
             self.line("pass", depth);
