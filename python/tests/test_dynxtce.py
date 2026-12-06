@@ -204,7 +204,11 @@ class DynamicTest(unittest.TestCase):
             alarms = m.alarms(scratch)
             monitor = m.monitor_alarms(scratch, mon, float(t - 1))
             # The codec names alarms by XTCE names, the generated code by
-            # its own: their levels, in order, are the same.
+            # its own identifiers, and Python can't reach the model that
+            # maps one to the other: here the levels, in order, are
+            # compared. The names are compared in full by the Rust vectors
+            # test and by the generated code's packet tools in each
+            # language (make packet-check).
             got = [lv or "none" for _, lv in alarms]
             if alarms:
                 want_a = levels(extra.get("alarms", ""))
