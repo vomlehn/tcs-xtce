@@ -16,8 +16,9 @@ use tcsxtce_parse::model::{
     Mission, Order, Spec, Term, VType,
 };
 use xtce::{
-    command, command_with, compile, compile_skipping, field_vt, last_vt,
-    mission, node, param_refs, typed, unsupported, U8_ARG,
+    assert_invalid, assert_refused_as, command, command_with, compile,
+    field_vt, invalid, last_vt, mission, node, param_refs, typed, unsupported,
+    U8_ARG,
 };
 
 /// Writes a literal as the Python writes the value it holds.
@@ -351,7 +352,7 @@ fn orders() {
         r#"sizeInBits="16" byteOrder="0,0""#,
         r#"sizeInBits="12" byteOrder="0,1""#,
     ] {
-        let got = unsupported(&typed(&int_type(attrs, ""), "T"));
+        let got = invalid(&typed(&int_type(attrs, ""), "T"));
         assert!(got.contains("does not give each of the"), "{attrs}: {got}");
     }
 }
@@ -405,7 +406,7 @@ fn float_formats() {
         let vt = typed_vt(&float(kind, size));
         assert_eq!(vt.enc.bits(), size, "{kind}");
     }
-    let got = unsupported(&typed(&float("TI", 64), "T"));
+    let got = invalid(&typed(&float("TI", 64), "T"));
     assert!(got.contains("TI has no 64-bit format"), "{got}");
 }
 
@@ -467,12 +468,10 @@ fn charsets() {
     // after it.
     let le = r#"encoding="UTF-16" byteOrder="leastSignificantByteFirst""#;
     assert_eq!(string_enc(&string_type(le, "64", "0000")).1, "UTF-16/LE");
-    let got = unsupported(&typed(
-        &string_type(r#"encoding="UTF-32""#, "48", ""),
-        "T",
-    ));
+    let got =
+        invalid(&typed(&string_type(r#"encoding="UTF-32""#, "48", ""), "T"));
     assert!(got.contains("not whole UTF-32 code units"), "{got}");
-    let got = unsupported(&typed(
+    let got = invalid(&typed(
         &string_type(r#"encoding="UTF-16""#, "64", "0A"),
         "T",
     ));
@@ -485,7 +484,7 @@ fn boolean_strings_must_fit_the_charset() {
         zeroStringValue="no"><StringDataEncoding encoding="US-ASCII">
         <SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>
         </SizeInBits></StringDataEncoding></BooleanParameterType>"#;
-    let got = unsupported(&typed(text, "T"));
+    let got = invalid(&typed(text, "T"));
     assert!(got.contains("'€' is not US-ASCII"), "{got}");
 }
 
@@ -647,7 +646,7 @@ fn math_operation_rejected() {
                 "<ValueOperand>two</ValueOperand>",
             );
         }
-        let got = unsupported(&text);
+        let got = invalid(&text);
         assert!(got.contains(why), "{items:?}: {got}");
     }
 }
@@ -746,7 +745,7 @@ fn spline_orders() {
     );
     assert_eq!(orders(&mixed, "").1, [1, 0, 1, 1]);
     let two = pts + r#"<SplinePoint raw="1" calibrated="5"/>"#;
-    let got = unsupported(&calibrated_by(&spline(&two, ""), &[]));
+    let got = invalid(&calibrated_by(&spline(&two, ""), &[]));
     assert!(got.contains("two points at raw value 1"), "{got}");
 }
 
@@ -953,8 +952,9 @@ fn error_detection_rejected() {
         ),
     ];
     for (text, why) in cases {
-        let got = unsupported(&text);
-        assert!(got.contains(why), "{why}: {got}");
+        let wrong = why.contains("is not in container")
+            || why.contains("already a packet length");
+        assert_refused_as(&text, why, wrong);
     }
 }
 
@@ -1255,16 +1255,5 @@ fn message() {
 
 #[test]
 fn message_unknown_container() {
-    let m = compile_skipping(&message_mission("Q"));
-    let names: Vec<&str> = m
-        .nodes
-        .iter()
-        .map(|n| n.get(&m.recs).name.as_str())
-        .collect();
-    assert_eq!(names, ["R"]);
-    assert!(
-        m.skipped[0].contains("unresolved container reference 'Q'"),
-        "{:?}",
-        m.skipped
-    );
+    assert_invalid(&message_mission("Q"), "unresolved container reference 'Q'");
 }

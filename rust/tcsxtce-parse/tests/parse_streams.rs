@@ -5,7 +5,7 @@
 mod xtce;
 
 use tcsxtce_parse::model::{stream_functions, Mission, Stream};
-use xtce::{assert_loop, compile, compile_with, mission, Options};
+use xtce::{assert_invalid, assert_loop, compile, mission};
 
 /// Builds telemetry with a container F and a StreamSet.
 ///
@@ -246,7 +246,7 @@ fn streams_in_a_loop_are_refused() {
 }
 
 #[test]
-fn unsupported_streams_are_skipped() {
+fn stream_mistakes_are_never_skipped() {
     let cases = [(
         fixed(
             concat!(
@@ -259,14 +259,7 @@ fn unsupported_streams_are_skipped() {
         ),
         "a sync pattern outside the frame",
     )];
-    let opts = Options::skipping();
     for (stream, why) in cases {
-        let m = compile_with(&[&stream_mission(&stream)], &opts);
-        assert!(m.streams.is_empty(), "{why}");
-        assert!(
-            m.skipped[0].contains(why),
-            "{:?} does not say {why:?}",
-            m.skipped[0]
-        );
+        assert_invalid(&stream_mission(&stream), why);
     }
 }

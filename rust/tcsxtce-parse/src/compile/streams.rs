@@ -8,7 +8,7 @@ use num_bigint::BigInt;
 use super::{qname, Compiler};
 use crate::dump::Mut;
 use crate::model::{
-    stream_chain, stream_loop, unsupported, Error, Key, Result, Stream,
+    invalid, stream_chain, stream_loop, unsupported, Error, Key, Result, Stream,
 };
 
 /// What a stream refers to, which `link_streams` resolves once every
@@ -49,7 +49,7 @@ fn hex(s: &str, what: &str, where_: &str) -> Result<BigInt> {
         .unwrap_or(t);
     match crate::pyparse::big_int(body, 16) {
         Some(v) => Ok(v),
-        None => unsupported(format!(
+        None => invalid(format!(
             "{where_}: {what} {} is not hexadecimal",
             crate::pyfmt::repr(s)
         )),
@@ -215,7 +215,7 @@ impl Compiler<'_> {
             .and_then(|a| a.invert_algorithm.as_ref())
         {
             if !out.fixed {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: an InvertAlgorithm on a variable stream, which \
                      doesn't invert"
                 ));
@@ -268,7 +268,7 @@ impl Compiler<'_> {
             || out.frame_bits < 1
             || out.location + n > out.frame_bits
         {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: a sync pattern outside the frame"
             ));
         }
@@ -383,8 +383,10 @@ impl Compiler<'_> {
             })();
             match linked {
                 Ok(()) => {}
-                Err(Error::Unsupported(m)) => bad.push((key, m.into())),
-                Err(e) => return Err(e),
+                Err(e) => {
+                    let m = self.caught(e)?;
+                    bad.push((key, m));
+                }
             }
         }
         let is_bad =

@@ -449,6 +449,9 @@ pub const XTCE_DYN_ERROR_COMPUTED: i32 = 31;
 pub const XTCE_DYN_ERROR_REQUIRES: i32 = 32;
 /// A flag given to `xtce_dyn_mission_read_opts` isn't one it knows.
 pub const XTCE_DYN_ERROR_FLAGS: i32 = 33;
+/// The documents have a mistake in them: a reference that names nothing,
+/// a type that doesn't fit, a contradiction or a bad value.
+pub const XTCE_DYN_ERROR_MODEL_INVALID: i32 = 34;
 
 /// A flag of `xtce_dyn_mission_read_opts`: values whose size has no
 /// largest value may allocate while the mission runs. Strings and binary
@@ -480,7 +483,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 18] = [
+const MESSAGES: [(i32, &str); 19] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -496,6 +499,10 @@ const MESSAGES: [(i32, &str); 18] = [
     (
         XTCE_DYN_ERROR_MODEL_UNSUPPORTED,
         "the mission uses what the codec doesn't support",
+    ),
+    (
+        XTCE_DYN_ERROR_MODEL_INVALID,
+        "the documents have a mistake in them",
     ),
     (
         XTCE_DYN_ERROR_CYCLE,
@@ -846,7 +853,10 @@ fn read_error(
     let (error, n) = match e {
         ReadError::Read { document, .. } => (XTCE_DYN_ERROR_READ, *document),
         ReadError::Unsupported(_) => (XTCE_DYN_ERROR_MODEL_UNSUPPORTED, 0),
+        ReadError::Invalid(_) => (XTCE_DYN_ERROR_MODEL_INVALID, 0),
         ReadError::Cycle(_) => (XTCE_DYN_ERROR_CYCLE, 0),
+        // A kind of error added later: its message says what it is.
+        _ => (XTCE_DYN_ERROR_MODEL_UNSUPPORTED, 0),
     };
     xtce_dyn_result {
         n,

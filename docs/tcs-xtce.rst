@@ -961,9 +961,8 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        documents is never left out: a type, container or meta-command
        that inherits from or includes itself, an aggregate that contains
        itself, or streams that feed one another always fail the run,
-       naming what is in the loop. Nor are mistakes in an alarm or a
-       validity condition, or a range with two minimums or two maximums,
-       which always fail the run (see Alarms and Validity conditions).
+       naming what is in the loop. Nor is a mistake in the documents,
+       which always fails the run (see `Mistakes in the documents`_).
    * - ``--dialect yamcs``
      - Read the documents as the ground system named does where XTCE
        leaves a meaning open, unless they say otherwise (see Dialects)
@@ -1027,6 +1026,41 @@ document leaves the generated code to guess:
 A string always states its maximum, as XTCE requires. ``--skip-unsupported``
 warns of each construct it leaves out too. ``--fatal-warnings`` turns every
 warning into a failure, for a build that must know each buffer's size.
+
+Mistakes in the documents
+-------------------------
+
+A document that breaks XTCE's rules is refused as wrong rather than as
+unsupported: ``--skip-unsupported`` skips only what tcs-xtce can't do,
+never a mistake, and a mistake fails the run with or without it, as a
+loop does. Mistakes are
+
+* a reference that names nothing, in an entry, a criterion, a size, a
+  trigger or anywhere else, and two items of one name where XTCE says
+  names must be unique;
+* a type that doesn't fit what uses it: a ``baseType`` of another kind,
+  a ``DimensionList`` on a value that isn't an array or with the wrong
+  number of dimensions, an index or member that the type doesn't have,
+  or a float size its encoding has no format for;
+* a contradiction: an ``EndingIndex`` before its ``StartingIndex``, a
+  range with two minimums or two maximums, an encoding and a
+  ``byteOrder`` that disagree, entries that take more than the
+  container's ``SizeInBits``, or a value that takes the rest of the
+  packet with entries after it;
+* a value that is wrong in itself: text that isn't hexBinary, a size,
+  count or offset that is negative or zero where it must be positive,
+  two enumeration labels of one value, a value a type or its encoding
+  can't hold, a malformed spline or ``MathOperation``, or a
+  ``matchPattern`` whose syntax is wrong (one that uses what isn't
+  supported, a backreference or look-around, is unsupported instead);
+* the setup checks: an unknown dialect, and ``AncillaryData`` that is
+  malformed, out of range, on the wrong SpaceSystem or that documents
+  disagree on.
+
+The parser lists every mistake it finds, under ``errors in the XTCE
+documents``, and writes nothing. Mistakes are their own class of error
+everywhere: ``Error::Invalid`` in Rust, ``XTCE_DYN_ERROR_MODEL_INVALID``
+in C and ``InvalidError``, a ``ValueError``, in Python.
 
 Missions in several documents
 -----------------------------
@@ -3469,8 +3503,8 @@ Name references
    together; two argument types, meta-commands or block meta-commands;
    two services or messages; two containers of its ``ContainerSet`` and
    ``CommandContainerSet`` together; or two arguments in one
-   meta-command's ``ArgumentList``, are unsupported, and the message
-   names them. The keys leave other pairs apart, so a parameter type and
+   meta-command's ``ArgumentList``, are mistakes (see `Mistakes in the
+   documents`_), and the message names them. The keys leave other pairs apart, so a parameter type and
    an argument type, or a container and a meta-command, may share a
    name.
 
@@ -3487,7 +3521,8 @@ points have a default reading and, for some, others to choose from (see
 `Where XTCE is undefined, ambiguous or contradictory`_ and `Resolving
 open issues: --resolve-open`_). Nor are documents that break XTCE's
 rules, such as a duplicated enumeration value or a dangling reference,
-which are refused as wrong rather than as unsupported.
+which are refused as wrong rather than as unsupported (see `Mistakes in
+the documents`_).
 
 Unless an item says otherwise, the parser refuses a document that uses
 one: it reports it as unsupported, naming the construct and where it is,

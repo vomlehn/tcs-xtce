@@ -251,7 +251,7 @@ fn parse_errors_say_what_is_wrong() {
         ("bit-order:maybe", "has no resolution 'maybe'"),
     ] {
         match Resolutions::parse([bad]) {
-            Err(Error::Unsupported(m)) => {
+            Err(Error::Invalid(m)) => {
                 assert!(m.contains(says), "{bad}: {m}")
             }
             other => panic!("{bad}: {other:?}"),
@@ -878,9 +878,13 @@ fn repeat_count() {
             assert_eq!(got, [dynamic_x], "{flags}: dynamic");
         }
     }
-    // A Count of 0: refused as not positive, or a single X.
+    // A Count of 0: a mistake, as XTCE 1.3 says it "must be positive", or
+    // a single X.
     let zero = doc("<FixedValue>0</FixedValue>");
-    refused(&zero, "");
+    match try_compile_with(&[&zero], &Options::skipping()) {
+        Err(Error::Invalid(m)) => assert!(m.contains("is not positive"), "{m}"),
+        r => panic!("a Count of 0: {r:?}"),
+    }
     let script = "print(sat.P.decode(bytes([1, 2])).x)\n";
     if let Some(got) = in_python(&zero, "repeat-count:green-book", script) {
         assert_eq!(got, ["2"]);

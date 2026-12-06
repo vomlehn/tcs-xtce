@@ -10,8 +10,8 @@ use tcsxtce_parse::compile::{Compiler, TypeTable};
 use tcsxtce_parse::model::{Int, Item, Lit};
 use tcsxtce_parse::Document;
 use xtce::{
-    assert_invalid, assert_loop, command, compile, compile_skipping, mission,
-    node, unsupported, U8_ARG,
+    assert_invalid, assert_loop, command, compile, compile_skipping, invalid,
+    mission, node, unsupported, U8_ARG,
 };
 
 /// Checks that a document is refused as unsupported, saying something.
@@ -27,6 +27,24 @@ use xtce::{
 /// If the document compiles, or the error says something else.
 fn refused(text: &str, want: &str, case: &str) {
     let got = unsupported(text);
+    assert!(got.contains(want), "{case}: {got:?} does not say {want:?}");
+}
+
+/// Checks that a document is refused as a mistake in it, with and
+/// without `--skip-unsupported`, saying something.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+/// * `want` - What the error must say, in part.
+/// * `case` - The case, for the message if it fails.
+///
+/// # Panics
+///
+/// If the document compiles, fails otherwise, or the error says
+/// something else.
+fn wrong(text: &str, want: &str, case: &str) {
+    let got = invalid(text);
     assert!(got.contains(want), "{case}: {got:?} does not say {want:?}");
 }
 
@@ -223,8 +241,7 @@ fn ping(value: &str, bits: i64) -> String {
 fn malformed_fixed_value() {
     for value in ["0xZZ", "0x10", "1_0", "zz"] {
         let text = ping(value, 8);
-        refused(&text, "is not hexBinary", value);
-        assert!(compile_skipping(&text).nodes.is_empty(), "{value}");
+        wrong(&text, "is not hexBinary", value);
     }
 }
 
@@ -275,7 +292,7 @@ fn malformed_termination_char() {
             </ContainerSet>"#,
         "",
     );
-    refused(&text, "is not hexBinary", "GG");
+    wrong(&text, "is not hexBinary", "GG");
 }
 
 #[test]
@@ -353,7 +370,7 @@ fn negative_sizes() {
             "string size -8 is negative",
         ),
     ] {
-        refused(&one_param(ptype, "T"), why, ptype);
+        wrong(&one_param(ptype, "T"), why, ptype);
     }
 }
 
@@ -388,7 +405,7 @@ fn duplicate_enumeration_values_are_refused() {
             "labels 'C' and 'D' both have value 4",
         ),
     ] {
-        refused(&enum_type(labels), why, why);
+        wrong(&enum_type(labels), why, why);
     }
     // Ranges that touch but don't overlap, and one label of two values,
     // are fine.
@@ -433,7 +450,7 @@ fn an_alarm_on_an_unknown_label_is_refused() {
     };
     let default_b =
         format!("<DefaultAlarm>{}</DefaultAlarm>", label_alarm("B"));
-    refused(
+    wrong(
         &alarmed(&format!(
             "<DefaultAlarm>{}</DefaultAlarm>",
             label_alarm("NOPE")
@@ -446,7 +463,7 @@ fn an_alarm_on_an_unknown_label_is_refused() {
         format!("<ContextAlarmList><ContextAlarm>{}", label_alarm("C"))
             + r#"<ContextMatch><Comparison parameterRef="X" value="A"/>"#
             + "</ContextMatch></ContextAlarm></ContextAlarmList>";
-    refused(
+    wrong(
         &alarmed(&(default_b.clone() + &context)),
         "its ContextAlarm 1 has an alarm on 'C'",
         "C",
@@ -776,14 +793,15 @@ fn initial_values() {
             "",
             "value 'abcde' does not fit the field of type /Sat/T",
         ),
-        (
-            with(STRING_T, r#" initialValue="a\x41""#),
-            "",
-            r"has an escape, \x, that tcs-xtce doesn't read",
-        ),
     ] {
-        refused(&go(&atype, arg), why, why);
+        wrong(&go(&atype, arg), why, why);
     }
+    let why = r"has an escape, \x, that tcs-xtce doesn't read";
+    refused(
+        &go(&with(STRING_T, r#" initialValue="a\x41""#), ""),
+        why,
+        why,
+    );
 }
 
 #[test]
@@ -858,7 +876,7 @@ fn duplicate_names_are_refused() {
             "meta-command /Sat/Go: two arguments are named 'A'",
         ),
     ] {
-        refused(&text, why, why);
+        wrong(&text, why, why);
     }
     // A parameter type and an argument type may share a name, as may two
     // definitions in different SpaceSystems (TypeTests).

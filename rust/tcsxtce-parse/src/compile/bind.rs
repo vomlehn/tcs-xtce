@@ -17,9 +17,9 @@ use super::{ancillary_int, qname, Compiler, TypeTable, LENGTH_TAG};
 use crate::dump::{Elem, Shared};
 use crate::model::Records;
 use crate::model::{
-    unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, Count, DynSize,
-    Encoding, EndSeek, Expr, IntEnc, Item, Key, Local, LookupList, MathOp,
-    NextSeek, Order, Result, Seek, VType, ValueRef,
+    invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, Count,
+    DynSize, Encoding, EndSeek, Expr, IntEnc, Item, Key, Local, LookupList,
+    MathOp, NextSeek, Order, Result, Seek, VType, ValueRef,
 };
 use crate::pyfmt::repr;
 
@@ -458,7 +458,7 @@ impl Compiler<'_> {
             // (Element Description, 5.3.3).
             count = match count {
                 IntValue::Int(c) if c < 0 => {
-                    return unsupported(format!(
+                    return invalid(format!(
                         "{where_}: RepeatEntry Count {c} is negative"
                     ))
                 }
@@ -479,7 +479,7 @@ impl Compiler<'_> {
         if let Some(o) = rp.offset {
             gap = match self.int_value(o, path, "RepeatEntry Offset", where_)? {
                 IntValue::Int(g) if g < 0 => {
-                    return unsupported(format!(
+                    return invalid(format!(
                         "{where_}: RepeatEntry Offset {g} is negative"
                     ))
                 }
@@ -489,7 +489,7 @@ impl Compiler<'_> {
         }
         let count = match count {
             IntValue::Int(c) if c < 1 => {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: RepeatEntry Count {c} is not positive"
                 ))
             }
@@ -556,21 +556,21 @@ impl Compiler<'_> {
         let vt = local.get(&self.recs).vt().clone();
         let name = local.get(&self.recs).name.clone();
         let Encoding::Array(full) = &vt.enc else {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: DimensionList on {} value {name}",
                 vt.kind
             ));
         };
         let enc = self.dimensions(full.elem.clone(), &dl, path, where_)?;
         if enc.dims != full.dims {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: {} dimensions for {}-dimensional {name}",
                 enc.dims, full.dims
             ));
         }
         for (k, start) in enc.starts.iter().enumerate() {
             if *start < full.starts[k] {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: subset of {name} starts before its index {}",
                     full.starts[k]
                 ));
@@ -579,7 +579,7 @@ impl Compiler<'_> {
                 && !enc.shape.is_empty()
                 && start + enc.shape[k] > full.starts[k] + full.shape[k]
             {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: subset of {name} ends after its index {}",
                     full.starts[k] + full.shape[k] - 1
                 ));
@@ -1011,7 +1011,7 @@ impl Compiler<'_> {
         }
         let (key, name) = if let Some(arg) = &d.arg {
             let Some(ak) = arg_key else {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: size from argument {} outside a command",
                     repr(arg)
                 ));
@@ -1020,7 +1020,7 @@ impl Compiler<'_> {
         } else if let Some(k) = &d.key {
             (k.clone(), k.clone())
         } else {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: unresolved parameter reference {}",
                 repr(&d.name)
             ));
@@ -1211,7 +1211,7 @@ impl Compiler<'_> {
             })
             .sum();
         if !loc.is_empty() && (given != k || loc.len() > 1) {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: an entry located {k} bits before the next one, \
                  which says otherwise"
             ));
@@ -1243,7 +1243,7 @@ impl Compiler<'_> {
             .iter()
             .any(|i| matches!(i, Item::NextSeek(_)))
         {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: an entry located from the next entry, without one \
                  after it in its entry list and condition"
             ));

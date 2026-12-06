@@ -27,7 +27,7 @@ use crate::generated as x;
 
 use crate::dump::Shared;
 use crate::model::{
-    unsupported, Error, Hook, Key, Node, Result, VType, MAX_FIELD_BITS,
+    invalid, Error, Hook, Key, Node, Result, VType, MAX_FIELD_BITS,
     MAX_FIELD_BYTES_LIMIT,
 };
 use crate::pyfmt::repr;
@@ -194,7 +194,7 @@ impl Names {
         name: &str,
     ) -> Result<Key> {
         if !self.seen.entry(what).or_default().insert(name.to_string()) {
-            return unsupported(format!(
+            return invalid(format!(
                 "SpaceSystem {}: two {what} are named {}",
                 qname(path),
                 repr(name)
@@ -382,7 +382,7 @@ pub fn ancillary_str(
     match tags.len() {
         0 => Ok(None),
         1 => Ok(Some(tags[0].value.trim().to_string())),
-        _ => unsupported(format!("{where_}: more than one {tag}")),
+        _ => invalid(format!("{where_}: more than one {tag}")),
     }
 }
 
@@ -410,7 +410,7 @@ pub fn ancillary_int(
         None => Ok(None),
         Some(v) => match crate::pyparse::int(&v) {
             Some(n) => Ok(Some(n)),
-            None => unsupported(format!(
+            None => invalid(format!(
                 "{where_}: {tag} {} is not an integer",
                 repr(&v)
             )),
@@ -541,17 +541,45 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if the dialect is unknown, two documents have the same
-    /// root SpaceSystem, or the roots' AncillaryData is invalid or
-    /// disagrees.
+    /// Invalid, if the dialect is unknown, two items or documents have the
+    /// same name, or the roots' AncillaryData is invalid or disagrees.
     pub fn new(
+        roots: Vec<&'a x::SpaceSystemType>,
+        skip_unsupported: bool,
+        dialect: Option<&str>,
+    ) -> Result<Self> {
+        Self::set_up(roots, skip_unsupported, dialect).map_err(|e| match e {
+            Error::Invalid(m) => mistakes(&[m.into()]),
+            e => e,
+        })
+    }
+
+    /// Makes a parser for [`Compiler::new`], whose mistakes it lists as
+    /// `compile` lists its own.
+    ///
+    /// # Arguments
+    ///
+    /// * `roots`            - The root SpaceSystem of each document.
+    /// * `skip_unsupported` - Whether `compile` leaves out what it can't
+    ///                        compile instead of failing.
+    /// * `dialect`          - The dialect the documents follow when they don't
+    ///                        say, or `None`.
+    ///
+    /// # Returns
+    ///
+    /// The parser, with nothing compiled yet.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::new`]'s, a mistake alone.
+    fn set_up(
         roots: Vec<&'a x::SpaceSystemType>,
         skip_unsupported: bool,
         dialect: Option<&str>,
     ) -> Result<Self> {
         if let Some(d) = dialect {
             if !DIALECTS.contains(&d) {
-                return unsupported(format!(
+                return invalid(format!(
                     "dialect {} is not one of {}",
                     repr(d),
                     DIALECTS.join(", ")
@@ -597,7 +625,7 @@ impl<'a> Compiler<'a> {
         let mut seen = HashSet::new();
         for root in c.roots.clone() {
             if !seen.insert(root.name.clone()) {
-                return unsupported(format!(
+                return invalid(format!(
                     "two documents have the root SpaceSystem {}",
                     repr(&root.name)
                 ));
@@ -615,6 +643,33 @@ impl<'a> Compiler<'a> {
             c.tc_containers.set_default(k, (p, sc));
         }
         Ok(c)
+    }
+
+    /// Sorts out an error caught where something the documents name is
+    /// compiled: a mistake goes on `invalid`, which `compile` refuses
+    /// whatever `skip_unsupported` says, and a loop goes on up.
+    ///
+    /// # Arguments
+    ///
+    /// * `e` - The error.
+    ///
+    /// # Returns
+    ///
+    /// What a mistake or something unsupported says, for what has it.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, for a loop.
+    pub fn caught(&mut self, e: Error) -> Result<String> {
+        match e {
+            Error::Unsupported(m) => Ok(m.into()),
+            Error::Invalid(m) => {
+                let m: String = m.into();
+                self.invalid.push(m.clone());
+                Ok(m)
+            }
+            e @ Error::Cycle(_) => Err(e),
+        }
     }
 
     /// Finds the most bytes a field whose size another value gives may
@@ -641,7 +696,7 @@ impl<'a> Compiler<'a> {
                 continue;
             };
             if !(1..=MAX_FIELD_BYTES_LIMIT).contains(&n) {
-                return unsupported(format!(
+                return invalid(format!(
                     "SpaceSystem {}: {MAX_FIELD_TAG} {n} is not from 1 to \
                      {MAX_FIELD_BYTES_LIMIT}",
                     root.name
@@ -653,7 +708,7 @@ impl<'a> Compiler<'a> {
         if distinct.len() > 1 {
             let names: Vec<String> =
                 given.iter().map(|(k, v)| format!("{k} ({v})")).collect();
-            return unsupported(format!(
+            return invalid(format!(
                 "the documents' {MAX_FIELD_TAG} differ: {}",
                 names.join(", ")
             ));
@@ -691,7 +746,7 @@ impl<'a> Compiler<'a> {
                 continue;
             };
             if !DIALECTS.contains(&d.as_str()) {
-                return unsupported(format!(
+                return invalid(format!(
                     "SpaceSystem {}: {DIALECT_TAG} {} is not one of {}",
                     root.name,
                     repr(&d),
@@ -708,7 +763,7 @@ impl<'a> Compiler<'a> {
         if distinct.len() > 1 {
             let names: Vec<String> =
                 given.iter().map(|(k, v)| format!("{k} ({v})")).collect();
-            return unsupported(format!(
+            return invalid(format!(
                 "the documents' {DIALECT_TAG} differ: {}",
                 names.join(", ")
             ));
@@ -740,7 +795,7 @@ impl<'a> Compiler<'a> {
         if !parent.is_empty()
             && ancillary_int(ads, MAX_FIELD_TAG, &qname(&path))?.is_some()
         {
-            return unsupported(format!(
+            return invalid(format!(
                 "SpaceSystem {}: {MAX_FIELD_TAG} is only read on a \
                  document's root SpaceSystem",
                 qname(&path)
@@ -749,7 +804,7 @@ impl<'a> Compiler<'a> {
         if !parent.is_empty()
             && ancillary_str(ads, DIALECT_TAG, &qname(&path))?.is_some()
         {
-            return unsupported(format!(
+            return invalid(format!(
                 "SpaceSystem {}: {DIALECT_TAG} is only read on a \
                  document's root SpaceSystem",
                 qname(&path)
@@ -932,7 +987,7 @@ impl<'a> Compiler<'a> {
                         mc.argument_list.iter().flat_map(|l| l.argument.iter())
                     {
                         if !seen.insert(a.name.as_str()) {
-                            return unsupported(format!(
+                            return invalid(format!(
                                 "meta-command {}: two arguments are named {}",
                                 qname(&key),
                                 repr(&a.name)
@@ -988,7 +1043,7 @@ impl<'a> Compiler<'a> {
                 return Ok(key);
             }
         }
-        unsupported(format!(
+        invalid(format!(
             "unresolved {what} reference {} in {}",
             repr(r),
             qname(cur)
@@ -1186,16 +1241,25 @@ pub fn compile_documents(
     c.compile()
 }
 
-/// Keeps errors that are not cycles, so that the caller can tell them
-/// apart.
+/// Makes the error that refuses mistakes in the documents, listing each
+/// once, in the order found.
 ///
 /// # Arguments
 ///
-/// * `e` - The error.
+/// * `errors` - What each says.
 ///
 /// # Returns
 ///
-/// Whether it is Unsupported.
-pub fn is_unsupported(e: &Error) -> bool {
-    matches!(e, Error::Unsupported(_))
+/// The error.
+pub fn mistakes(errors: &[String]) -> Error {
+    let mut seen = HashSet::new();
+    let errors: Vec<&str> = errors
+        .iter()
+        .map(String::as_str)
+        .filter(|e| seen.insert(*e))
+        .collect();
+    Error::Invalid(
+        format!("errors in the XTCE documents:\n  {}", errors.join("\n  "))
+            .into(),
+    )
 }

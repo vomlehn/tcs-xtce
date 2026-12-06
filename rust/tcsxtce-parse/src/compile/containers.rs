@@ -19,11 +19,11 @@ use crate::dump::{Mut, Shared};
 use crate::model::Lit;
 use crate::model::Records;
 use crate::model::{
-    unsupported, walk, AggregateEnc, AnyOf, ArrayEnc, BinaryEnc, Cond, Count,
-    Criterion, DynSize, Encoding, EndSeek, Error, Fill, IntEnc, Item, Key,
-    LengthEnd, Local, Mark, Member, MemberFix, Node, Pad, PathStep, Require,
-    Result, Seek, Segment, StringEnc, TailPad, TailSeek, Term, Transform,
-    VType, Value, Verify, XformEnc,
+    invalid, unsupported, walk, AggregateEnc, AnyOf, ArrayEnc, BinaryEnc, Cond,
+    Count, Criterion, DynSize, Encoding, EndSeek, Error, Fill, IntEnc, Item,
+    Key, LengthEnd, Local, Mark, Member, MemberFix, Node, Pad, PathStep,
+    Require, Result, Seek, Segment, StringEnc, TailPad, TailSeek, Term,
+    Transform, VType, Value, Verify, XformEnc,
 };
 use crate::names::{snake, Namer};
 
@@ -743,7 +743,7 @@ impl<'a> Compiler<'a> {
         let no_gap = matches!(gap, None | Some(IntValue::Int(0)));
         if let (IntValue::Int(c), true) = (&count, no_gap) {
             if *c < 1 {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: RepeatEntry Count {c} is not positive"
                 ));
             }
@@ -807,7 +807,7 @@ impl<'a> Compiler<'a> {
             return Ok(None);
         };
         if c < 1 || g < 0 {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: RepeatEntry Count {c} or Offset {g} is out of range"
             ));
         }
@@ -919,7 +919,7 @@ impl<'a> Compiler<'a> {
                 .sum();
             if let Some(total) = total.filter(|t| *t <= 64 && got >= *t) {
                 if got > total {
-                    return unsupported(format!(
+                    return invalid(format!(
                         "{where_}: the segments of {r} have {got} bits, and \
                          its encoding {total}"
                     ));
@@ -1230,14 +1230,14 @@ impl<'a> Compiler<'a> {
             if vt.kind == "int" && aliases.is_none() {
                 // Every value would name no parameter, which fails: the
                 // packet could never be read or written.
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: no parameter has a name that integer {pkey} can \
                      hold, so it can never select one; give the entry an \
                      aliasNameSpace whose aliases are numbers, or make the \
                      selector an enumeration of parameter names or a string"
                 ));
             }
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: no label of {pkey} names a parameter"
             ));
         }
@@ -1628,7 +1628,7 @@ impl<'a> Compiler<'a> {
             IntValue::Int(s) => s,
         };
         if size < 0 {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: container size {size} is negative"
             ));
         }
@@ -1647,7 +1647,7 @@ impl<'a> Compiler<'a> {
             })]);
         };
         if extent > size {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: entries take {extent} bits, more than the container \
                  size {size}"
             ));
@@ -2448,12 +2448,12 @@ impl<'a> Compiler<'a> {
         self.nodes.insert(key.clone(), node.clone());
         match self.tm_build(&node, key, &path, sc) {
             Ok(()) => {}
-            Err(Error::Unsupported(m)) => {
+            Err(e) => {
+                let m = self.caught(e)?;
                 let n = node.get_mut(&mut self.recs);
-                n.error = Some(m.into());
+                n.error = Some(m);
                 n.base = None;
             }
-            Err(e) => return Err(e),
         }
         node.get_mut(&mut self.recs).building = false;
         self.order.push(node.clone());
@@ -2602,7 +2602,7 @@ fn assemble(
     } else {
         let mut seen = std::collections::HashSet::new();
         if orders.iter().any(|o| o.is_none() || !seen.insert(*o)) {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: segments of {r} whose order is missing or repeated"
             ));
         }

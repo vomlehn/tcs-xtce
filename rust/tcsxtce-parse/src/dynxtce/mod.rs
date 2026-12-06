@@ -55,6 +55,7 @@ static NEXT_MISSION: AtomicU64 = AtomicU64::new(1);
 
 /// Why a mission can't be read or resolved.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Error {
     /// A document isn't valid XTCE, or can't be read.
     Read {
@@ -65,6 +66,8 @@ pub enum Error {
     },
     /// The mission uses something that isn't supported.
     Unsupported(String),
+    /// The documents have a mistake in them.
+    Invalid(String),
     /// The documents define something in terms of itself.
     Cycle(String),
 }
@@ -75,7 +78,9 @@ impl fmt::Display for Error {
             Error::Read { document, message } => {
                 write!(f, "document {}: {message}", document + 1)
             }
-            Error::Unsupported(m) | Error::Cycle(m) => f.write_str(m),
+            Error::Unsupported(m) | Error::Invalid(m) | Error::Cycle(m) => {
+                f.write_str(m)
+            }
         }
     }
 }
@@ -109,6 +114,7 @@ impl From<ModelError> for Error {
     fn from(e: ModelError) -> Self {
         match e {
             ModelError::Unsupported(m) => Error::Unsupported(m.into()),
+            ModelError::Invalid(m) => Error::Invalid(m.into()),
             ModelError::Cycle(m) => Error::Cycle(m),
         }
     }

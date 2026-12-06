@@ -8,7 +8,7 @@ mod xtce;
 
 use tcsxtce_parse::model::{walk, Item, Lit, Mission, Node};
 use xtce::{
-    app_doc, assert_loop, assert_refused, assert_unsupported, command,
+    app_doc, assert_invalid, assert_invalid_all, assert_loop, command,
     command_with, compile, compile_all, compile_with, field_names, field_vt,
     fixed_values, header_doc, mission, node, space, texts, typed, types_doc,
     Options, U8_ARG,
@@ -84,7 +84,7 @@ fn order_does_not_matter() {
 
 #[test]
 fn a_missing_document_leaves_references_unresolved() {
-    assert_refused(
+    assert_invalid_all(
         &[&header_doc(), &app_doc()],
         "unresolved parameter type reference '/dt/U8'",
     );
@@ -92,7 +92,7 @@ fn a_missing_document_leaves_references_unresolved() {
 
 #[test]
 fn root_names_differ() {
-    assert_refused(
+    assert_invalid_all(
         &[&types_doc(), &header_doc(), &types_doc()],
         "two documents have the root SpaceSystem 'dt'",
     );
@@ -116,7 +116,7 @@ fn paths_name_exactly_what_they_point_to() {
         r#"containerRef="../hdr/Packet""#,
         r#"containerRef="hdr/Packet""#,
     );
-    assert_refused(
+    assert_invalid_all(
         &[&types_doc(), &header_doc(), &app],
         "unresolved container reference 'hdr/Packet'",
     );
@@ -135,7 +135,7 @@ fn dot_paths_are_not_searched_upward() {
         r#"containerRef="../hdr/Packet""#,
         r#"containerRef="./Packet""#,
     );
-    assert_refused(
+    assert_invalid_all(
         &[&types_doc(), &header_doc(), &app],
         "unresolved container reference './Packet'",
     );
@@ -217,7 +217,7 @@ fn base_types_rejected() {
             r#"<IntegerParameterType name="T" baseType="Nope"/>"#,
         ),
     ] {
-        assert_unsupported(&typed(types, "T"), msg);
+        assert_invalid(&typed(types, "T"), msg);
     }
 }
 

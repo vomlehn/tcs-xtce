@@ -252,7 +252,7 @@ fn several_documents() {
     args.extend(["-", "--lang", "rust"]);
     let (status, _, err) = tcs_xtce(&args);
     assert_eq!(status, 1);
-    assert!(err.starts_with("tcs-xtce: unsupported"), "{err}");
+    assert!(err.starts_with("tcs-xtce: errors in the XTCE"), "{err}");
 }
 
 #[test]

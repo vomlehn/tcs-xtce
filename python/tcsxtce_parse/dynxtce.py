@@ -81,8 +81,9 @@ Type = _dynxtce.Type
 ValueSpace = _dynxtce.ValueSpace
 PacketError = _dynxtce.PacketError
 UnsupportedError = _dynxtce.UnsupportedError
+InvalidError = _dynxtce.InvalidError
 SetError = _dynxtce.SetError
 
-__all__ = ["Deframer", "Mission", "Monitor", "Node", "PacketError", "Scratch",
-           "SetError", "Slot", "Space", "Store", "Type", "UnsupportedError",
-           "ValueSpace"]
+__all__ = ["Deframer", "InvalidError", "Mission", "Monitor", "Node",
+           "PacketError", "Scratch", "SetError", "Slot", "Space", "Store",
+           "Type", "UnsupportedError", "ValueSpace"]

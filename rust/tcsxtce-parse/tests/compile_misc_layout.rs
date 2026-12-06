@@ -12,8 +12,8 @@ use tcsxtce_parse::model::{
     Cond, Count, Encoding, Item, Local, Mission, Require, Segment, Term, Value,
 };
 use xtce::{
-    command, compile, dynamic, field_names, first, fixed, local_names, mission,
-    param_refs, texts, unsupported, U8_ARG,
+    assert_refused_as, command, compile, dynamic, field_names, first, fixed,
+    invalid, local_names, mission, param_refs, texts, unsupported, U8_ARG,
 };
 
 /// Gives the name of a value.
@@ -323,8 +323,8 @@ fn length_rejected() {
         ),
     ];
     for (text, why) in cases {
-        let got = unsupported(&text);
-        assert!(got.contains(why), "{why}: {got}");
+        let wrong = why.contains("tcs-xtce.length");
+        assert_refused_as(&text, why, wrong);
     }
 }
 
@@ -699,8 +699,8 @@ fn segments_rejected() {
         (seg("V", 70, "", "", ""), "a 70-bit segment of /Sat/V"),
     ];
     for (entries, why) in cases {
-        let got = unsupported(&segment_mission(&entries));
-        assert!(got.contains(why), "{why}: {got}");
+        let wrong = !why.contains("-bit segment");
+        assert_refused_as(&segment_mission(&entries), why, wrong);
     }
 }
 
@@ -899,7 +899,7 @@ fn indirect_rejected() {
             "no label of /Sat/E names a parameter",
         ),
     ] {
-        let got = unsupported(&text);
+        let got = invalid(&text);
         assert!(got.contains(why), "{why}: {got}");
     }
 }

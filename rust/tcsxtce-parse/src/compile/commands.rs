@@ -21,8 +21,8 @@ use super::{qname, Bin, Compiler, TypeTable};
 use crate::dump::Shared;
 use crate::model::Records;
 use crate::model::{
-    unsupported, walk, Cond, Count, Criterion, Error, Fixed, Item, Key, Local,
-    Mark, Node, Require, Result, Seek, Term, VType, Value,
+    invalid, unsupported, walk, Cond, Count, Criterion, Error, Fixed, Item,
+    Key, Local, Mark, Node, Require, Result, Seek, Term, VType, Value,
 };
 
 /// The arguments visible in a meta-command: each one's name, with the key
@@ -338,7 +338,7 @@ pub fn arg_key_of(
 ) -> Result<String> {
     match scope.get(name) {
         Some((owner, _)) => Ok(format!("{}#{name}", qname(owner))),
-        None => unsupported(format!(
+        None => invalid(format!(
             "{where_}: unknown argument {}",
             crate::pyfmt::repr(name)
         )),
@@ -590,7 +590,7 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<Shared<Local>> {
         let Some((owner, a)) = scope.get(name).cloned() else {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: unknown argument {}",
                 crate::pyfmt::repr(name)
             ));
@@ -677,7 +677,7 @@ impl<'a> Compiler<'a> {
                 None,
             )?;
             if crit.is_empty() {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: MatchCriteria with no comparisons"
                 ));
             }
@@ -687,12 +687,12 @@ impl<'a> Compiler<'a> {
         })();
         match built {
             Ok(()) => {}
-            Err(Error::Unsupported(msg)) => {
+            Err(e) => {
+                let m = self.caught(e)?;
                 let n = node.get_mut(&mut self.recs);
-                n.error = Some(msg.into());
+                n.error = Some(m);
                 n.base = None;
             }
-            Err(e) => return Err(e),
         }
         self.order.push(node.clone());
         Ok(node)
@@ -740,12 +740,12 @@ impl<'a> Compiler<'a> {
         self.nodes.insert(nkey, node.clone());
         match self.tc_build(&node, key, &path, mc) {
             Ok(()) => {}
-            Err(Error::Unsupported(m)) => {
+            Err(e) => {
+                let m = self.caught(e)?;
                 let n = node.get_mut(&mut self.recs);
-                n.error = Some(m.into());
+                n.error = Some(m);
                 n.base = None;
             }
-            Err(e) => return Err(e),
         }
         node.get_mut(&mut self.recs).building = false;
         self.order.push(node.clone());
@@ -822,7 +822,7 @@ impl<'a> Compiler<'a> {
                     Ok(k) => bc = Some(k),
                     // A container of a CommandContainerSet, or of
                     // telemetry: its entries come first.
-                    Err(Error::Unsupported(_)) => {
+                    Err(Error::Invalid(_)) => {
                         shared = Some(self.tc_key(&bcon.container_ref, path)?)
                     }
                     Err(e) => return Err(e),
@@ -1004,7 +1004,7 @@ impl<'a> Compiler<'a> {
         {
             let name = &asg.argument_name;
             let Some((owner, _)) = scope.get(name) else {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: assignment to unknown argument {}",
                     crate::pyfmt::repr(name)
                 ));
@@ -1540,7 +1540,7 @@ impl<'a> Compiler<'a> {
         stack.push(mark);
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let Some(cc) = &mc.command_container else {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: meta-command {} has no CommandContainer",
                 qname(key)
             ));
@@ -1567,7 +1567,7 @@ impl<'a> Compiler<'a> {
         if let Some(b) = &cc.base_container {
             match self.mcc_key(&b.container_ref, &path) {
                 Ok(k) => bc = Some(k),
-                Err(Error::Unsupported(_)) => {
+                Err(Error::Invalid(_)) => {
                     shared = Some(self.tc_key(&b.container_ref, &path)?)
                 }
                 Err(e) => return Err(e),
@@ -1814,7 +1814,7 @@ impl<'a> Compiler<'a> {
             ));
         }
         if bits < 1 {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: FixedValueEntry {} in {bits} bits",
                 e.binary_value
             ));
@@ -1861,7 +1861,7 @@ impl<'a> Compiler<'a> {
             ));
         };
         if count < 1 || gap < 0 {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: RepeatEntry Count {count} or Offset {gap}"
             ));
         }

@@ -5,17 +5,14 @@
 //! parser's `compile`, `_finish`, `bind_alarms` and `bind_algorithms`
 //! make them.
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::generated as x;
 
-use super::criteria::{
-    computed, inputs_of, set_inputs, unevaluable, CritRef, XRef,
-};
+use super::criteria::{computed, inputs_of, set_inputs, CritRef, XRef};
 use super::layout::{max_bits, tree};
 use super::types::{is_rest, triggered_items};
-use super::{qname, Compiler};
+use super::{mistakes, qname, Compiler};
 use crate::dump::{Dict, Shared};
 use crate::model::{
     unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef, AlarmSite,
@@ -558,8 +555,10 @@ impl<'a> Compiler<'a> {
         for key in self.streams.keys().to_vec() {
             match self.stream(&key) {
                 Ok(s) => compiled.push(s),
-                Err(Error::Unsupported(m)) => roots.push(m.into()),
-                Err(e) => return Err(e),
+                Err(e) => {
+                    let m = self.caught(e)?;
+                    roots.push(m);
+                }
             }
         }
         let streams = self.link_streams(&compiled, &mut roots)?;
@@ -567,6 +566,10 @@ impl<'a> Compiler<'a> {
             if let Some(why) = self.trigger_error(&key) {
                 roots.push(why);
             }
+        }
+        // Mistakes are refused before what is unsupported is listed.
+        if !self.invalid.is_empty() {
+            return Err(mistakes(&self.invalid));
         }
         let mut msgs = roots.clone();
         msgs.extend(derived.iter().cloned());
@@ -694,17 +697,7 @@ impl<'a> Compiler<'a> {
         }
         // Errors in the documents are refused whatever the options.
         if !self.invalid.is_empty() {
-            let mut seen = HashSet::new();
-            let errors: Vec<String> = self
-                .invalid
-                .iter()
-                .filter(|e| seen.insert(e.as_str()))
-                .cloned()
-                .collect();
-            return unsupported(format!(
-                "errors in the XTCE documents:\n  {}",
-                errors.join("\n  ")
-            ));
+            return Err(mistakes(&self.invalid));
         }
         // Criteria a packet can't evaluate are refused, or under
         // skip_unsupported dropped and listed with what was skipped.
@@ -1030,12 +1023,12 @@ impl<'a> Compiler<'a> {
                 let mut alarm = match bound {
                     Ok(b) => b,
                     // Conditions or CustomAlarm inputs it can't evaluate;
-                    // an error in the documents is in `invalid` too.
-                    Err(Error::Unsupported(m)) => {
-                        self.drop_criteria(n, m.into());
+                    // a mistake goes on `invalid` too.
+                    Err(e) => {
+                        let m = self.caught(e)?;
+                        self.drop_criteria(n, m);
                         continue;
                     }
-                    Err(e) => return Err(e),
                 };
                 let key = lc.get(&self.recs).key.clone();
                 alarm.key = format!("{key}{}", &f.xtce[lname.len()..]);
@@ -1325,29 +1318,6 @@ impl<'a> Compiler<'a> {
         n.get_mut(&mut self.recs).dropped.push(why);
     }
 
-    /// Marks an error in criteria an alarm or ValidityCondition uses as one
-    /// in the documents, which `compile` refuses whatever
-    /// `skip_unsupported` says, unless it says only that they read a value
-    /// the packet doesn't hold or computes.
-    ///
-    /// # Arguments
-    ///
-    /// * `r` - The result of compiling them.
-    ///
-    /// # Returns
-    ///
-    /// The result, as it is.
-    ///
-    /// # Errors
-    ///
-    /// The error `r` holds, if it holds one.
-    fn droppable<T>(&mut self, r: Result<T>) -> Result<T> {
-        match &r {
-            Err(e) if !unevaluable(e) => self.invalid_if(r),
-            _ => r,
-        }
-    }
-
     /// Compiles criteria that a packet must be able to evaluate, an alarm
     /// context or a ValidityCondition. If it can't, they are dropped and
     /// the packet's `dropped` says why, for `compile` to refuse them
@@ -1379,14 +1349,14 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<Option<Vec<Term>>> {
         let terms = self.alarm_terms(mc, path, scope, known, where_);
-        match self.droppable(terms) {
+        match terms {
             Ok(terms) => Ok(Some(terms)),
-            Err(Error::Unsupported(m)) => {
-                // An error in the documents is in `invalid` too.
-                self.drop_criteria(n, m.into());
+            Err(e) => {
+                // A mistake goes on `invalid` too.
+                let m = self.caught(e)?;
+                self.drop_criteria(n, m);
                 Ok(None)
             }
-            Err(e) => Err(e),
         }
     }
 
@@ -1468,7 +1438,7 @@ impl<'a> Compiler<'a> {
                 let refs = inputs_of(&e.value);
                 for ch in &refs {
                     let found = self.input_local(ch, &a.path, scope, where_);
-                    let Some(x) = self.droppable(found)? else {
+                    let Some(x) = found? else {
                         continue;
                     };
                     if !holds(known, &x) {
@@ -1507,7 +1477,7 @@ impl<'a> Compiler<'a> {
                         known,
                         where_,
                     );
-                    self.droppable(terms)?
+                    terms?
                 }
                 AlarmCriteria::Bound(t) => t.clone(),
             };
