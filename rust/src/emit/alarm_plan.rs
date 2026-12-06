@@ -117,10 +117,10 @@ pub fn raises<'m>(ad: &'m AlarmDef, kind: &str, live: bool) -> Vec<Raise<'m>> {
         out.push(Raise::Persist(ad.min_violations, ad.min_conformance));
     }
     out.extend(ad.bands.iter().map(Raise::Band));
-    if kind == "enum" && (!ad.labels.is_empty() || ad.default != 0) {
+    if kind == "enum" && ad.labelled() {
         out.push(Raise::Labels(&ad.labels, ad.default));
     }
-    if kind == "string" && (!ad.patterns.is_empty() || ad.default != 0) {
+    if kind == "string" && ad.patterned() {
         out.push(Raise::Patterns(&ad.patterns, ad.default));
     }
     if let Some(custom) = &ad.custom {

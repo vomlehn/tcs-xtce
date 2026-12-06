@@ -8,11 +8,11 @@ use std::sync::Arc;
 use num_bigint::BigInt;
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    walk, Check, Cond, Count, DynSize, Fill, Item, Lit, Local, Node, Records,
-    Require, Seek, Segment, Span, TailSeek, Term, Transform, VType, Value,
+    walk, Check, Cond, Fill, Item, Lit, Local, Node, Records, Require, Seek,
+    Segment, TailSeek, Term, Transform, VType, Value,
 };
 
-use super::common::{mark, written};
+use super::common::written;
 
 /// Seals [`ReadItems`] and [`WriteItems`]: only this crate's generators
 /// implement them, so that a kind of item added later can add a method to
@@ -20,94 +20,6 @@ use super::common::{mark, written};
 mod sealed {
     /// What only this crate's generators are.
     pub trait Sealed {}
-}
-
-/// Where a seek moves to. Plans, here and below, may gain variants and
-/// fields as more of XTCE is supported.
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SeekTo {
-    /// On from where it is, by the offset: back is allowed.
-    Skip,
-    /// On from where it is, by the offset, failing if that goes back.
-    AheadHere,
-    /// The offset from a mark.
-    Mark {
-        /// The expression for the mark's position: `0` or `m<id>`.
-        mark: String,
-        /// Whether a place before the current one fails.
-        ahead: bool,
-    },
-}
-
-impl SeekTo {
-    /// Names the reader's or writer's method that seeks from a mark.
-    ///
-    /// # Returns
-    ///
-    /// `seek_ahead` when going back fails, else `seek`.
-    pub fn method(ahead: bool) -> &'static str {
-        if ahead {
-            "seek_ahead"
-        } else {
-            "seek"
-        }
-    }
-}
-
-/// Plans where a seek moves to.
-///
-/// # Arguments
-///
-/// * `s` - The seek.
-///
-/// # Returns
-///
-/// Where.
-pub fn seek_to(s: &Seek) -> SeekTo {
-    match s.from_start {
-        None if s.ahead => SeekTo::AheadHere,
-        None => SeekTo::Skip,
-        Some(m) => SeekTo::Mark {
-            mark: mark(m),
-            ahead: s.ahead,
-        },
-    }
-}
-
-/// How far a seek moves, before the span it leaves room for.
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy)]
-pub enum Offset<'m> {
-    /// A number of bits, its back already taken off.
-    Bits(i64),
-    /// The bits another value gives, less `back`.
-    Dyn {
-        /// The size the other value gives.
-        size: &'m DynSize,
-        /// The bits to take off it.
-        back: i64,
-    },
-}
-
-/// Plans how far a seek moves.
-///
-/// # Arguments
-///
-/// * `s` - The seek.
-///
-/// # Returns
-///
-/// Its offset, and the span to take off it, if any.
-pub fn seek_offset(s: &Seek) -> (Offset<'_>, Option<&Span>) {
-    let off = match &s.offset {
-        Count::Int(o) => Offset::Bits(o - s.back),
-        Count::Dyn(d) => Offset::Dyn {
-            size: d,
-            back: s.back,
-        },
-    };
-    (off, s.span.as_ref())
 }
 
 /// Where a decoder puts a value it reads.
