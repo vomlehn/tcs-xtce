@@ -19,6 +19,7 @@ use tcsxtce_parse::model::{
 };
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
+use super::codec_plan::{seek_offset, seek_to, Offset, SeekTo};
 use super::common::{
     binary_cap, check_unused, checks_hooks, checks_labels, checks_range,
     doc_header, empty, fast_order, field_range, flt, header_lines, hex_items,
@@ -29,6 +30,30 @@ use super::common::{
     validity_inputs, validity_of, wire_region, written, Doc, Lang, Place,
     RawEnc, Ref, ALARMS_RETURN, MONITOR_PARAMS,
 };
+
+/// Writes the statement that seeks a reader or writer.
+///
+/// # Arguments
+///
+/// * `rw`  - `r` for the reader, `w` for the writer.
+/// * `s`   - The seek.
+/// * `off` - The expression for its offset.
+/// * `w`   - The container's name, as a string literal, for errors.
+///
+/// # Returns
+///
+/// The statement.
+fn seek_stmt(rw: &str, s: &Seek, off: &str, w: &str) -> String {
+    match seek_to(s) {
+        SeekTo::AheadHere => {
+            format!("{rw}.seek_ahead({rw}.position(), {off}, {w})?;")
+        }
+        SeekTo::Skip => format!("{rw}.skip({off}, {w})?;"),
+        SeekTo::Mark { mark, ahead } => {
+            format!("{rw}.{}({mark}, {off}, {w})?;", SeekTo::method(ahead))
+        }
+    }
+}
 
 /// Quotes text as a Rust string literal.
 ///
@@ -1187,23 +1212,24 @@ impl<'m> Cx<'m> {
     /// An i64 expression: the offset in bits, less the bits the Seek backs
     /// up.
     fn offset(&self, s: &Seek, r: Ref<'_>, f: &str) -> String {
-        let x = match &s.offset {
-            Count::Int(o) => (o - s.back).to_string(),
-            Count::Dyn(d) => {
+        let (off, span) = seek_offset(s);
+        let x = match off {
+            Offset::Bits(b) => b.to_string(),
+            Offset::Dyn { size: d, back } => {
                 let n = self.size(d, &r.call(d), f);
                 let x = if d.factor != 1 {
                     format!("({n}) as i64")
                 } else {
                     format!("{n} as i64")
                 };
-                if s.back != 0 {
-                    format!("{x} - {}", s.back)
+                if back != 0 {
+                    format!("{x} - {back}")
                 } else {
                     x
                 }
             }
         };
-        match &s.span {
+        match span {
             Some(sp) => format!("{x} - {} as i64", self.span(sp, r, f)),
             None => x,
         }
@@ -3262,25 +3288,7 @@ impl<'m> RustEmitter<'m> {
             match it {
                 Item::Seek(s) => {
                     let off = cx.offset(s, read_ref, &w);
-                    match s.from_start {
-                        None if s.ahead => self.line(
-                            &format!(
-                                "r.seek_ahead(r.position(), {off}, {w})?;"
-                            ),
-                            depth,
-                        ),
-                        None => {
-                            self.line(&format!("r.skip({off}, {w})?;"), depth)
-                        }
-                        Some(m) => {
-                            let seek =
-                                if s.ahead { "seek_ahead" } else { "seek" };
-                            self.line(
-                                &format!("r.{seek}({}, {off}, {w})?;", mark(m)),
-                                depth,
-                            );
-                        }
-                    }
+                    self.line(&seek_stmt("r", s, &off, &w), depth);
                 }
                 Item::Mark(m) => {
                     self.line(&format!("let m{} = r.position();", m.id), depth)
@@ -3477,25 +3485,7 @@ impl<'m> RustEmitter<'m> {
             match it {
                 Item::Seek(s) => {
                     let off = cx.offset(s, write_ref, &w);
-                    match s.from_start {
-                        None if s.ahead => self.line(
-                            &format!(
-                                "w.seek_ahead(w.position(), {off}, {w})?;"
-                            ),
-                            depth,
-                        ),
-                        None => {
-                            self.line(&format!("w.skip({off}, {w})?;"), depth)
-                        }
-                        Some(m) => {
-                            let seek =
-                                if s.ahead { "seek_ahead" } else { "seek" };
-                            self.line(
-                                &format!("w.{seek}({}, {off}, {w})?;", mark(m)),
-                                depth,
-                            );
-                        }
-                    }
+                    self.line(&seek_stmt("w", s, &off, &w), depth);
                 }
                 Item::Mark(m) => {
                     self.line(&format!("let m{} = w.position();", m.id), depth)

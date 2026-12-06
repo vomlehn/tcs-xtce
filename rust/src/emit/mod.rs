@@ -3,6 +3,7 @@
 
 pub mod alarm_plan;
 pub mod c;
+pub mod codec_plan;
 pub mod common;
 pub mod python;
 pub mod rust;

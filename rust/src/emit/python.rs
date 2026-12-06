@@ -20,6 +20,7 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
+use super::codec_plan::{seek_offset, seek_to, Offset, SeekTo};
 use super::common::{
     check_unused, checks_hooks, checks_labels, checks_range, doc_header,
     fast_order, field_range, flt, header_lines, hook_doc, ident, inputs,
@@ -225,6 +226,30 @@ fn points(cal: &Spline) -> String {
     format!("({},)", p.join(", "))
 }
 
+/// Writes the statement that seeks a reader or writer.
+///
+/// # Arguments
+///
+/// * `rw`  - `r` for the reader, `w` for the writer.
+/// * `s`   - The seek.
+/// * `off` - The expression for its offset.
+/// * `w`   - The container's name, as a string literal, for errors.
+///
+/// # Returns
+///
+/// The statement.
+fn seek_stmt(rw: &str, s: &Seek, off: &str, w: &str) -> String {
+    match seek_to(s) {
+        SeekTo::AheadHere => {
+            format!("{rw}.seek_ahead({rw}.position(), {off}, {w})")
+        }
+        SeekTo::Skip => format!("{rw}.skip({off}, {w})"),
+        SeekTo::Mark { mark, ahead } => {
+            format!("{rw}.{}({mark}, {off}, {w})", SeekTo::method(ahead))
+        }
+    }
+}
+
 /// Gives the expression for the offset of a Seek.
 ///
 /// # Arguments
@@ -240,18 +265,19 @@ fn points(cal: &Spline) -> String {
 /// The expression for the offset in bits, less the bits the Seek steps
 /// back.
 fn offset(s: &Seek, r: Ref<'_>, f: &str) -> String {
-    let x = match &s.offset {
-        Count::Int(o) => (o - s.back).to_string(),
-        Count::Dyn(d) => {
+    let (off, room) = seek_offset(s);
+    let x = match off {
+        Offset::Bits(b) => b.to_string(),
+        Offset::Dyn { size: d, back } => {
             let x = size(d, &r.call(d), f);
-            if s.back != 0 {
-                format!("{x} - {}", s.back)
+            if back != 0 {
+                format!("{x} - {back}")
             } else {
                 x
             }
         }
     };
-    match &s.span {
+    match room {
         Some(sp) => format!("{x} - {}", span(sp, r, f)),
         None => x,
     }
@@ -2208,18 +2234,7 @@ impl<'m> PythonEmitter<'m> {
             match it {
                 Item::Seek(s) => {
                     let off = offset(s, read_ref, &w);
-                    let line = match s.from_start {
-                        None if s.ahead => {
-                            format!("r.seek_ahead(r.position(), {off}, {w})")
-                        }
-                        None => format!("r.skip({off}, {w})"),
-                        Some(m) => {
-                            let seek =
-                                if s.ahead { "seek_ahead" } else { "seek" };
-                            format!("r.{seek}({}, {off}, {w})", mark(m))
-                        }
-                    };
-                    self.line(&line, depth);
+                    self.line(&seek_stmt("r", s, &off, &w), depth);
                 }
                 Item::Mark(m) => {
                     self.line(&format!("m{} = r.pos", m.id), depth)
@@ -2386,18 +2401,7 @@ impl<'m> PythonEmitter<'m> {
             match it {
                 Item::Seek(s) => {
                     let off = offset(s, write_ref, &w);
-                    let line = match s.from_start {
-                        None if s.ahead => {
-                            format!("w.seek_ahead(w.position(), {off}, {w})")
-                        }
-                        None => format!("w.skip({off}, {w})"),
-                        Some(m) => {
-                            let seek =
-                                if s.ahead { "seek_ahead" } else { "seek" };
-                            format!("w.{seek}({}, {off}, {w})", mark(m))
-                        }
-                    };
-                    self.line(&line, depth);
+                    self.line(&seek_stmt("w", s, &off, &w), depth);
                 }
                 Item::Mark(m) => {
                     self.line(&format!("m{} = w.pos", m.id), depth)

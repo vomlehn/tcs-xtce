@@ -28,6 +28,7 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::names::snake;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
+use super::codec_plan::{seek_offset, seek_to, Offset, SeekTo};
 use super::common::{
     binary_cap, check_unused, checks_hooks, checks_labels, checks_range,
     doc_header, empty, fast_order, field_range, flt, header_lines, hex_items,
@@ -4124,41 +4125,41 @@ impl<'m> CEmitter<'m> {
     ) {
         let obj = if side == "read" { "r" } else { "w" };
         let f = cs(where_);
-        let mut off = match &it.offset {
-            Count::Int(o) => (o - it.back).to_string(),
-            Count::Dyn(_) => String::new(),
+        let (offset, span) = seek_offset(it);
+        let mut off = match offset {
+            Offset::Bits(b) => b.to_string(),
+            Offset::Dyn { .. } => String::new(),
         };
         let varies = it.varies();
         if varies {
             self.line("{", depth);
             depth += 1;
         }
-        if let Some(sp) = &it.span {
+        if let Some(sp) = span {
             self.span(sp, &format!("{obj}->err"), &f, r, depth);
         }
-        if let Count::Dyn(d) = &it.offset {
+        if let Offset::Dyn { size: d, back } = offset {
             self.size_dyn(d, &format!("{obj}->err"), &f, r, depth);
-            off = if it.back != 0 {
-                format!("(int64_t)n - {}", it.back)
+            off = if back != 0 {
+                format!("(int64_t)n - {back}")
             } else {
                 "(int64_t)n".into()
             };
         }
-        if it.span.is_some() {
+        if span.is_some() {
             off += " - (int64_t)span_bits";
         }
-        let seek = if it.ahead { "seek_ahead" } else { "seek" };
-        let text = match it.from_start {
-            None if it.ahead => format!(
+        let text = match seek_to(it) {
+            SeekTo::AheadHere => format!(
                 "XTCE_PK_TRY(xtce_pk_{side}_seek_ahead({obj}, {obj}->pos, \
                  {off}, {f}));"
             ),
-            None => {
+            SeekTo::Skip => {
                 format!("XTCE_PK_TRY(xtce_pk_{side}_skip({obj}, {off}, {f}));")
             }
-            Some(m) => format!(
-                "XTCE_PK_TRY(xtce_pk_{side}_{seek}({obj}, {}, {off}, {f}));",
-                mark(m)
+            SeekTo::Mark { mark, ahead } => format!(
+                "XTCE_PK_TRY(xtce_pk_{side}_{}({obj}, {mark}, {off}, {f}));",
+                SeekTo::method(ahead)
             ),
         };
         self.line(&text, depth);
