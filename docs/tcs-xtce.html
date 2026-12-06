@@ -4004,9 +4004,9 @@ that covers the container's bytes.</li>
 integer in whole bytes, most significant bit first; more than one;
 one with an <tt class="docutils literal">IncludeCondition</tt>; and criteria or assignments on
 one.</li>
-<li>A checksum field of the same kinds, or with an
-<tt class="docutils literal">IncludeCondition</tt>; a CRC wider than 64 bits; and criteria or
-assignments on a checksum field.</li>
+<li>A checksum field of the same kinds, with an <tt class="docutils literal">IncludeCondition</tt>,
+or split into <tt class="docutils literal">ParameterSegmentRefEntry</tt> segments; a CRC wider
+than 64 bits; and criteria or assignments on a checksum field.</li>
 <li>An <tt class="docutils literal">IndirectParameterRefEntry</tt> chosen by a value that isn't an
 integer or a string, or that selects a packet length field.</li>
 </ul>

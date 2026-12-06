@@ -951,6 +951,18 @@ fn error_detection_rejected() {
             ),
             "the 32-bit value of its Checksum doesn't fit its 16-bit field",
         ),
+        // A field in segments: its value would have to be written into
+        // each segment's bits after the bits it covers are known.
+        (
+            checked_mission(
+                xor,
+                r#"<ParameterSegmentRefEntry parameterRef="K" sizeInBits="4"/>
+                <ParameterRefEntry parameterRef="A"/>
+                <ParameterSegmentRefEntry parameterRef="K" sizeInBits="4"/>"#,
+                "U8",
+            ),
+            "checksum field K is split into segments",
+        ),
     ];
     for (text, why) in cases {
         let got = unsupported(&text);
