@@ -456,13 +456,47 @@ void run_interface(const tcsxtce::Mission& m) {
         expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack", &m);
         int count = 0;
         expect(tcsxtce::alarms(m, *scratch,
-                               [&](std::string_view, int) { count++; }),
+                               [&](std::string_view, std::span<const unsigned>,
+                                   int) { count++; }),
                "alarms", &m);
         check(count == 0, "Housekeeping has no alarms of its own");
+        {
+                // Alarmed with AlOpt 5: AlTemp's ValidityCondition, AlOpt
+                // over 6, doesn't hold, so its alarm has no level.
+                auto alarmed = unhex(
+                        "09fec02a0010007fc000000a4f4b000001000000050000");
+                expect(tcsxtce::unpack(m, *root, alarmed, *scratch),
+                       "unpack Alarmed", &m);
+                std::optional<bool> valid = true;
+                int level = 99;
+                expect(tcsxtce::validity(m, *scratch,
+                                         [&](std::string_view n,
+                                             std::optional<bool> v) {
+                                                 if (n == "al_temp") valid = v;
+                                         }),
+                       "validity", &m);
+                int second = 99;
+                expect(tcsxtce::alarms(
+                               m, *scratch,
+                               [&](std::string_view n,
+                                   std::span<const unsigned> ix, int l) {
+                                       if (n == "AlTemp") level = l;
+                                       if (n == "AlSamples[]" &&
+                                           ix.size() == 1 && ix[0] == 1)
+                                               second = l;
+                               }),
+                       "alarms", &m);
+                check(valid == false, "AlTemp isn't valid");
+                check(level == -1, "AlTemp has no alarm level");
+                check(second == XTCE_PK_NORMAL, "AlSamples[1] is normal");
+                expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack",
+                       &m);
+        }
         auto mon = tcsxtce::Monitor::make(m);
         check(mon && tcsxtce::monitor_alarms(
                              m, *scratch, *mon, 0.0,
-                             [&](std::string_view, int) { count++; }),
+                             [&](std::string_view, std::span<const unsigned>,
+                                 int) { count++; }),
               "monitored alarms");
 
         // Lone values.
@@ -522,6 +556,9 @@ int main(int argc, char** argv) {
                 auto bad = tcsxtce::Mission::make(junk);
                 check(!bad && bad.error().error() == XTCE_DYN_ERROR_READ,
                       "a document that isn't XTCE");
+                auto dynamic = tcsxtce::Mission::make(
+                        docs, nullptr, tcsxtce::DynamicAllocations::On);
+                check(dynamic.has_value(), "a dynamic mission");
                 auto m = tcsxtce::Mission::make(docs);
                 if (!expect(m, "read")) return 1;
                 // Moved, the mission is the new owner's; freed once.

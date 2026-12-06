@@ -4,7 +4,10 @@
 //! codecs generated with `--dynamic-allocations false` don't: every
 //! string, binary value and array has the room its largest value needs
 //! from the start, and integers of more than 64 bits are held in a fixed
-//! width. A packet that fails is the exception, for its error's message.
+//! width. The message of a packet that fails is written into a buffer
+//! the test supplies, without allocating either. Deframing a stream, and
+//! with dynamic allocations, setting a string or binary value with no
+//! largest size, are checked too.
 
 mod common;
 
@@ -14,7 +17,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::Mission;
+use tcsxtce_parse::dynxtce::{Datum, Mission, Options, RunError, Source};
 
 /// Counts the allocations the test makes.
 struct Counting;
@@ -89,6 +92,7 @@ fn packets_unpack_and_pack_without_allocating() {
     let mut store = m.store();
     let mut scratch = m.scratch();
     let mut out = Buffer::with_capacity(70_000);
+    let mut message = [0u8; 512];
     let mut mon = m.monitor();
     let mut t = 0.0;
     let mut clean = 0;
@@ -107,8 +111,15 @@ fn packets_unpack_and_pack_without_allocating() {
         let before = ALLOCS.load(Ordering::Relaxed);
         let got = match m.unpack(*node, data, &mut scratch) {
             Ok(got) => got,
-            // A packet that fails to decode allocates nothing either.
-            Err(tcsxtce_parse::dynxtce::RunError::Packet(_)) => {
+            // A packet that fails to decode allocates nothing either, nor
+            // does saying why.
+            Err(e @ RunError::Packet(_)) => {
+                let (text, _) = m.describe_into(
+                    &e,
+                    Some(Source::Scratch(&scratch)),
+                    &mut message,
+                );
+                assert!(!text.is_empty());
                 let made = ALLOCS.load(Ordering::Relaxed) - before;
                 if made == 0 {
                     failed += 1;
@@ -122,8 +133,8 @@ fn packets_unpack_and_pack_without_allocating() {
         store.commit(&scratch).unwrap();
         t += 1.0;
         let mut worst = None;
-        m.alarms(&scratch, |_, l| worst = worst.max(l)).unwrap();
-        m.monitor_alarms(&scratch, &mut mon, t, |_, l| worst = worst.max(l))
+        m.alarms(&scratch, |_, _, l| worst = worst.max(l)).unwrap();
+        m.monitor_alarms(&scratch, &mut mon, t, |_, _, l| worst = worst.max(l))
             .unwrap();
         let mut sum = 0.0;
         m.derived(&scratch, |_, v| sum += v.unwrap_or(0.0)).unwrap();
@@ -145,4 +156,143 @@ fn packets_unpack_and_pack_without_allocating() {
     );
     assert!(clean > 120, "only {clean} packets were run");
     assert!(failed > 20, "only {failed} packets failed");
+    copies_a_program_sets_pack_without_allocating(&m);
+    deframing_allocates_nothing(&m);
+    unbounded_values_grow_only_with_dynamic_allocations(&m);
+}
+
+/// Checks that a stream deframes the bytes pushed through it without
+/// allocating, once it is made. Called from the one test.
+///
+/// # Arguments
+///
+/// * `m` - The demo mission.
+fn deframing_allocates_nothing(m: &Mission) {
+    let mut dl = m.stream("/Demo/Downlink").unwrap();
+    let h = "1acffc1d011111111111111111111111";
+    let frame: Vec<u8> = (0..h.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap())
+        .collect();
+    let mut frames = 0;
+    let before = ALLOCS.load(Ordering::Relaxed);
+    for _ in 0..4 {
+        dl.push(&frame, |_| frames += 1);
+    }
+    let made = ALLOCS.load(Ordering::Relaxed) - before;
+    assert!(frames > 0, "no frames found");
+    assert_eq!(made, 0, "deframing allocates");
+}
+
+/// Checks that a binary value with no largest size of its own, which the
+/// maximum field size bounds, is set without allocating in a mission read
+/// without dynamic allocations, having that room from the start, and
+/// that with them its storage starts empty and grows. Called from the
+/// one test.
+///
+/// # Arguments
+///
+/// * `m` - The demo mission, read without dynamic allocations.
+fn unbounded_values_grow_only_with_dynamic_allocations(m: &Mission) {
+    let big = vec![0x5au8; 60_000];
+    let opts = Options {
+        dynamic_allocations: true,
+        ..Options::default()
+    };
+    let dynamic = Mission::read_from_opts(
+        [File::open(mission_file("demo.xtce")).unwrap()],
+        &opts,
+    )
+    .unwrap();
+    for (m, grows) in [(m, false), (&dynamic, true)] {
+        let rest = m.parameter_slots(m.top(), "/Demo/Rest").unwrap();
+        let slot = rest.get(0).unwrap();
+        assert!(m.unbounded().contains(&slot));
+        let mut store = m.store();
+        let before = ALLOCS.load(Ordering::Relaxed);
+        store.set(slot, Datum::Binary(&big)).unwrap();
+        let made = ALLOCS.load(Ordering::Relaxed) - before;
+        assert_eq!(made != 0, grows, "{made} allocations");
+        assert!(
+            matches!(store.get(slot), Some(Datum::Binary(b)) if b == &big[..])
+        );
+    }
+}
+
+/// Checks that a store a program fills, never unpacked into, packs the
+/// copies of repeated entries and containers, and a subset of an array,
+/// from the room it was made with, and that unpacking what it packs, and
+/// committing that, makes nothing either. Called from the one test, as
+/// the allocation count is the whole program's.
+///
+/// # Arguments
+///
+/// * `m` - The demo mission.
+fn copies_a_program_sets_pack_without_allocating(m: &Mission) {
+    let top = m.top();
+    let cases: [(&str, &[(&str, i128)]); 5] = [
+        (
+            "/Demo/Plan",
+            &[
+                ("SeqCount", 6),
+                ("Leg.Mode", 1),
+                ("Leg.Count", 2),
+                ("Points[0]", 10),
+                ("Points[1]", 20),
+            ],
+        ),
+        (
+            "/Demo/Fill",
+            &[("SeqCount", 6), ("Slots[2]", 1), ("Slots[3]", 2)],
+        ),
+        (
+            "/Demo/Pairs",
+            &[
+                ("SeqCount", 5),
+                ("Pair[0].PairA", 1),
+                ("Pair[0].PairB", 2),
+                ("Pair[1].PairA", 3),
+                ("Pair[1].PairB", 4),
+            ],
+        ),
+        (
+            "/Demo/SetManyLimits",
+            &[
+                ("SeqCount", 3),
+                ("LimitsContainer[0].LimitKind", 7),
+                ("LimitsContainer[0].Lo", -1),
+                ("LimitsContainer[0].Hi", 1),
+            ],
+        ),
+        // Integers of more than 64 bits, held in a fixed width.
+        (
+            "/Demo/SetWide",
+            &[("SeqCount", 1), ("Offset", -5), ("Key", 1 << 100)],
+        ),
+    ];
+    let mut out = Buffer::with_capacity(256);
+    let mut scratch = m.scratch();
+    let mut back = m.store();
+    for (path, values) in cases {
+        let cmd = m.meta_command(top, path).unwrap();
+        let mut store = m.store();
+        for (name, v) in values {
+            let slot = m.entry(cmd, name).unwrap();
+            let d = match m.slot_type(slot).kind() {
+                "enum" => Datum::Enum(*v),
+                _ => Datum::Int(*v),
+            };
+            store.set(slot, d).unwrap();
+        }
+        let before = ALLOCS.load(Ordering::Relaxed);
+        let packed = m.pack(cmd, &store, &mut out).unwrap();
+        let made = ALLOCS.load(Ordering::Relaxed) - before;
+        assert_eq!(made, 0, "packing {path} allocates");
+        let before = ALLOCS.load(Ordering::Relaxed);
+        let got = m.unpack(cmd, packed, &mut scratch).unwrap();
+        back.commit(&scratch).unwrap();
+        let made = ALLOCS.load(Ordering::Relaxed) - before;
+        assert_eq!(got, cmd, "{path}");
+        assert_eq!(made, 0, "unpacking {path} allocates");
+    }
 }

@@ -46,15 +46,63 @@ pub fn xtce_pk_inputs_of(args: c_slice::Ref<'_, f64>) -> xtce_pk_inputs {
     x
 }
 
-/// The alarm of one field: its level, or `XTCE_PK_ABSENT`.
+/// The most indices an alarm's entry has: `XTCE_PK_MAX_RANK`.
+pub const XTCE_PK_MAX_RANK: usize = packet::MAX_RANK;
+
+/// The alarm of a value with one: a field, or a member or element inside
+/// one, named by `pattern` with each `[]` holding the next of its
+/// indices, as `xtce_pk_alarm_text` writes it; its level, or
+/// `XTCE_PK_ABSENT` when the value is absent or not valid.
 #[derive_ReprC]
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct xtce_pk_alarm {
-    /// The field's name.
-    pub field: Name,
+    /// The value's name, `[]` where each index goes.
+    pub pattern: Name,
+    /// Its indices, as XTCE numbers them, the first `rank` used.
+    pub index: [u32; XTCE_PK_MAX_RANK],
+    /// How many indices it has.
+    pub rank: u8,
     /// Its level.
     pub level: c_int,
+}
+
+impl xtce_pk_alarm {
+    /// Gives the indices the alarm's value has.
+    ///
+    /// # Returns
+    ///
+    /// The first `rank` of `index`.
+    pub fn indices(&self) -> &[u32] {
+        &self.index[..(self.rank as usize).min(XTCE_PK_MAX_RANK)]
+    }
+}
+
+/// Gives the indices of an element of an array, as XTCE numbers them,
+/// as [`packet::alarm_index`] does.
+///
+/// # Arguments
+///
+/// * `i`      - The element's place among the array's elements.
+/// * `len`    - How many elements the array holds.
+/// * `sizes`  - Each dimension's size, 0 for the one whose size varies.
+/// * `starts` - Each dimension's StartingIndex, as many as `sizes`.
+/// * `out`    - Gets the indices, as many as `sizes`.
+#[ffi_export]
+pub fn xtce_pk_alarm_index(
+    i: usize,
+    len: usize,
+    sizes: c_slice::Ref<'_, u32>,
+    starts: c_slice::Ref<'_, u32>,
+    out: c_slice::Mut<'_, u32>,
+) {
+    packet::alarm_index(
+        i,
+        len,
+        sizes.as_slice(),
+        starts.as_slice(),
+        out.as_slice(),
+    );
 }
 
 /// Names a concern level as XTCE does.

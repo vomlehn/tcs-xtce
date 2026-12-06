@@ -12,7 +12,7 @@ use crate::model::{
     CustomAlarm, Error, Key, Num, Result, VType, LEVELS,
 };
 use crate::pyfmt::repr;
-use crate::regex::compile_pattern;
+use crate::regex::{compile_pattern, is_syntax_error};
 use crate::resolve::Resolutions;
 
 /// Gives the index of a concern level.
@@ -159,7 +159,8 @@ pub fn check_alarm_labels(t: &XType, vt: &VType, where_: &str) -> Result<()> {
 }
 
 /// Refuses a type whose ValidRange, a range of its ValidRangeSet or a
-/// range of one of its alarms has two minimums or two maximums.
+/// range of one of its alarms has two minimums or two maximums: an error
+/// in the documents, which the caller marks so.
 ///
 /// # Arguments
 ///
@@ -321,9 +322,31 @@ fn range_bands(
 }
 
 impl Compiler<'_> {
+    /// Marks an error as one in the documents, which `compile` refuses
+    /// whatever `skip_unsupported` says.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - The result.
+    ///
+    /// # Returns
+    ///
+    /// The result, as it is.
+    ///
+    /// # Errors
+    ///
+    /// The error `r` holds, if it holds one.
+    pub fn invalid_if<T>(&mut self, r: Result<T>) -> Result<T> {
+        if let Err(e) = &r {
+            self.invalid.push(e.message().to_string());
+        }
+        r
+    }
+
     /// Compiles the DefaultAlarm and ContextAlarmList of a parameter type.
     /// One that can't be evaluated is kept with a note saying why, so that
-    /// the packets still compile.
+    /// each packet that holds a value of the type refuses it, or drops it
+    /// under `skip_unsupported`.
     ///
     /// # Arguments
     ///
@@ -372,11 +395,22 @@ impl Compiler<'_> {
         };
         Some(match build() {
             Ok(a) => a,
-            Err(Error::Unsupported(m)) | Err(Error::Cycle(m)) => Alarm {
+            // A loop is an error in the documents, not a gap.
+            Err(Error::Cycle(m)) => {
+                self.invalid.push(m.clone());
+                Alarm {
+                    path: path.clone(),
+                    default: None,
+                    contexts: Vec::new(),
+                    note: m,
+                    key: String::new(),
+                }
+            }
+            Err(Error::Unsupported(m)) => Alarm {
                 path: path.clone(),
                 default: None,
                 contexts: Vec::new(),
-                note: m,
+                note: m.into(),
                 key: String::new(),
             },
         })
@@ -453,10 +487,10 @@ impl Compiler<'_> {
         }
         if let Some(cr) = a.change {
             if vt.kind != "int" && vt.kind != "float" {
-                return unsupported(format!(
+                return self.invalid_if(unsupported(format!(
                     "{where_}: ChangeAlarmRanges on a {} value",
                     vt.kind
-                ));
+                )));
             }
             if cr.span_of_interest_in_seconds.is_some_and(|s| s != 0.0) {
                 return unsupported(format!(
@@ -530,10 +564,10 @@ impl Compiler<'_> {
                 .filter(|lab| lab.label == ea.enumeration_label)
                 .collect();
             if labs.is_empty() {
-                return unsupported(format!(
+                return self.invalid_if(unsupported(format!(
                     "{where_}: an alarm on unknown label {}",
                     repr(&ea.enumeration_label)
-                ));
+                )));
             }
             for lab in labs {
                 d.labels.push((
@@ -544,16 +578,20 @@ impl Compiler<'_> {
             }
         }
         for sa in a.string_list.iter().flat_map(|l| l.string_alarm.iter()) {
-            d.patterns.push((
-                std::sync::Arc::new(compile_pattern(&sa.match_pattern)?),
-                level_of(sa.alarm_level),
-            ));
+            let dfa = compile_pattern(&sa.match_pattern);
+            let dfa = if is_syntax_error(&sa.match_pattern) {
+                self.invalid_if(dfa)?
+            } else {
+                dfa?
+            };
+            d.patterns
+                .push((std::sync::Arc::new(dfa), level_of(sa.alarm_level)));
         }
         if !d.bands.is_empty() && !matches!(vt.kind.as_str(), "int" | "float") {
-            return unsupported(format!(
+            return self.invalid_if(unsupported(format!(
                 "{where_}: alarm ranges on a {} value",
                 vt.kind
-            ));
+            )));
         }
         if vt.kind == "int" {
             d.bands = d.bands.iter().map(|b| int_band(b, vt)).collect();

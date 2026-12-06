@@ -383,7 +383,7 @@ impl Compiler<'_> {
             })();
             match linked {
                 Ok(()) => {}
-                Err(Error::Unsupported(m)) => bad.push((key, m)),
+                Err(Error::Unsupported(m)) => bad.push((key, m.into())),
                 Err(e) => return Err(e),
             }
         }

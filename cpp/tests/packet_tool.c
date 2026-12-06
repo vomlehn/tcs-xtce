@@ -394,6 +394,19 @@ static void print_alarms(const xtce_pk_alarm* a, size_t n,
         if (strcmp(text, other) != 0) printf(" | monitor: %s", other);
 }
 
+static xtce_pk_validity validity[64];
+
+/** Prints ` | validity: field=valid, ...` for a packet with
+ * ValidityConditions.
+ *
+ * @param n  How many fields there are, in `validity`; nothing is printed if
+ *           none. */
+static void print_validity(size_t n) {
+        if (!n) return;
+        xtce_pk_describe_validity(validity, n, text, sizeof text);
+        printf(" | validity: %s", text);
+}
+
 static xtce_pk_output outputs[64];
 
 /* Prints ` | derived: output=value, ...` for a packet that triggers
@@ -444,6 +457,7 @@ static void print_hex(const uint8_t* b, size_t n) {
                 }                                                           \
                 print_alarms(alarms, type##_alarms(&packet, alarms),        \
                              type##_monitor(&packet, &mon, now, monitored)); \
+                print_validity(type##_validity(&packet, validity));         \
                 print_outputs(type##_algorithms(&packet, outputs));         \
                 printf("\n");                                               \
         } while (0)

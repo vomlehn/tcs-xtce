@@ -437,11 +437,14 @@ pub fn inherit(
         yamcs(t, base, out, notes)
     };
     if notes.no_base_encoding {
-        return Err(Error::Unsupported(format!(
+        return Err(Error::Unsupported(
+            format!(
             "{}: it gives a data encoding and its base type has none, which \
              the Element Description doesn't allow (Table 4-1)",
             notes.where_
-        )));
+        )
+            .into(),
+        ));
     }
     Ok(out)
 }

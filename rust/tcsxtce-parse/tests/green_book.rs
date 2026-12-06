@@ -192,7 +192,7 @@ fn level(m: &Mission, data: &[u8]) -> String {
     let mut scratch = m.scratch();
     m.unpack(p, data, &mut scratch).unwrap();
     let mut levels = Vec::new();
-    m.alarms(&scratch, |_, l| levels.push(format!("{l:?}")))
+    m.alarms(&scratch, |_, _, l| levels.push(format!("{l:?}")))
         .unwrap();
     assert_eq!(levels.len(), 1);
     levels.remove(0)

@@ -229,7 +229,7 @@ pub fn unsupported(text: &str) -> String {
     match try_compile(text) {
         Ok(_) => panic!("compiled, but should be unsupported"),
         Err(Error::Cycle(m)) => panic!("Cycle, not Unsupported: {m}"),
-        Err(Error::Unsupported(m)) => m,
+        Err(Error::Unsupported(m)) => m.into(),
     }
 }
 
@@ -272,6 +272,30 @@ pub fn assert_loop(text: &str, message: &str) {
             ),
             Err(e) => panic!("skip {skip}: {}: {e}", e.class()),
             Ok(_) => panic!("skip {skip}: compiled, but has a loop"),
+        }
+    }
+}
+
+/// Checks that a document is refused as an error in it, with and without
+/// `--skip-unsupported`.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+/// * `want` - What the error must say, in part.
+///
+/// # Panics
+///
+/// If it compiles either way, or the error says something else.
+pub fn assert_invalid(text: &str, want: &str) {
+    for opts in [Options::default(), Options::skipping()] {
+        match try_compile_with(&[text], &opts) {
+            Err(e) => assert!(
+                e.message().contains(want),
+                "skip {}: {e} does not say {want:?}",
+                opts.skip
+            ),
+            Ok(_) => panic!("skip {}: compiled, but is invalid", opts.skip),
         }
     }
 }

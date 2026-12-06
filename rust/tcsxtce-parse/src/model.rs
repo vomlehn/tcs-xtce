@@ -28,11 +28,84 @@ pub enum Error {
     /// An XTCE construct the parser does not handle, or a document that
     /// is wrong in a way it reports as one; `--skip-unsupported` skips the
     /// containers and meta-commands that have one.
-    Unsupported(String),
+    Unsupported(Reason),
     /// A loop in something the parser follows: a chain of base types,
     /// containers or meta-commands that inherits from itself, or streams
     /// that feed one another. Always fatal.
     Cycle(String),
+}
+
+/// What an [`Error::Unsupported`] says; within the parser, also whether
+/// it says only that what was compiled reads a value its packet doesn't
+/// hold or computes, valid XTCE that can't be evaluated there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reason {
+    /// What it says.
+    text: String,
+    /// Whether it says only that a value can't be read there.
+    pub(crate) unevaluable: bool,
+}
+
+impl Reason {
+    /// Makes a reason that a value can't be read where it is wanted.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - What it says.
+    ///
+    /// # Returns
+    ///
+    /// The reason, marked so.
+    pub(crate) fn unevaluable(text: String) -> Self {
+        Reason {
+            text,
+            unevaluable: true,
+        }
+    }
+
+    /// Gives what it says.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+}
+
+impl From<String> for Reason {
+    fn from(text: String) -> Self {
+        Reason {
+            text,
+            unevaluable: false,
+        }
+    }
+}
+
+impl From<&str> for Reason {
+    fn from(text: &str) -> Self {
+        Reason::from(text.to_string())
+    }
+}
+
+impl From<Reason> for String {
+    fn from(r: Reason) -> Self {
+        r.text
+    }
+}
+
+impl std::ops::Deref for Reason {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+impl std::fmt::Display for Reason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
 }
 
 impl Error {
@@ -43,7 +116,8 @@ impl Error {
     /// Its message.
     pub fn message(&self) -> &str {
         match self {
-            Error::Unsupported(m) | Error::Cycle(m) => m,
+            Error::Unsupported(m) => m.as_str(),
+            Error::Cycle(m) => m,
         }
     }
 
@@ -81,7 +155,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 ///
 /// The error, to return.
 pub fn unsupported<T>(msg: impl Into<String>) -> Result<T> {
-    Err(Error::Unsupported(msg.into()))
+    Err(Error::Unsupported(Reason::from(msg.into())))
 }
 
 /// A number that Python holds as either an int or a float, which the text
@@ -577,6 +651,36 @@ value_record!(
 );
 
 impl ArrayEnc {
+    /// Gives the size and StartingIndex of each dimension, as alarms'
+    /// indices take them ([`tcsxtce::packet::alarm_index`]).
+    ///
+    /// # Returns
+    ///
+    /// The sizes, 0 for the one that varies and for a single dimension,
+    /// whose size is the array's length; the starts; and how many
+    /// dimensions there are, at most [`MAX_ALARM_RANK`].
+    pub fn index_dims(
+        &self,
+    ) -> ([u32; MAX_ALARM_RANK], [u32; MAX_ALARM_RANK], usize) {
+        let dims = (self.dims.max(1) as usize).min(MAX_ALARM_RANK);
+        let mut sizes = [0u32; MAX_ALARM_RANK];
+        let mut starts = [0u32; MAX_ALARM_RANK];
+        for k in 0..dims {
+            let size = match self.sizes.get(k) {
+                Some(Some(n)) => *n,
+                _ => self.shape.get(k).copied().unwrap_or(0),
+            };
+            sizes[k] = u32::try_from(size).unwrap_or(0);
+            let start = self.starts.get(k).copied().unwrap_or(0);
+            starts[k] = u32::try_from(start).unwrap_or(0);
+        }
+        if dims == 1 {
+            // A single dimension's size is the array's length.
+            sizes[0] = 0;
+        }
+        (sizes, starts, dims)
+    }
+
     /// Gives the most elements the array can have.
     ///
     /// # Returns
@@ -609,8 +713,38 @@ pub struct Member {
     pub skip: i64,
     /// The value it starts with (its initialValue, else its type's).
     pub initial: Option<Lit>,
+    /// For a value of a container that a repeated container includes,
+    /// the includes that copy it there, as [`Local::copy`] gives them.
+    /// Not part of the model the parsers compare: only the run-time
+    /// codec's slot names use it.
+    pub copy: Vec<(String, i64)>,
+    /// For a member of a repeated container's copy that an argument
+    /// assignment or `==` criterion fixes, with `--resolve-open
+    /// included-assignment:fixed`: its value, which encoding writes and
+    /// decoding checks; it is then no field of the copy.
+    pub fixed: Option<MemberFix>,
+    /// The key of the parameter it holds, for a member made from an
+    /// included container's entry; empty for others.
+    pub key: String,
 }
-value_record!(Member, "Member", [name, ident, vtype, skip, initial]);
+value_record!(
+    Member,
+    "Member",
+    [name, ident, vtype, skip, initial, key, fixed]
+);
+
+/// The value a member of a repeated container's copy is fixed at, and
+/// what checks it when decoding.
+#[derive(Debug, Clone)]
+pub struct MemberFix {
+    /// The value.
+    pub value: Lit,
+    /// The criterion that fixes it, on the member's value itself: its
+    /// Criterion's `local` is the copy's aggregate and its `path` empty,
+    /// so the member's own value stands in for it.
+    pub check: Require,
+}
+value_record!(MemberFix, "MemberFix", [value, check]);
 
 /// The members of an aggregate, encoded one after another in order, then
 /// `pad` bits.
@@ -750,6 +884,10 @@ impl Encoding {
 /// The most bits a field whose size or count another value gives may
 /// take on the wire, unless the mission sets its own.
 pub const MAX_FIELD_BITS: i64 = 65536 * 8;
+
+/// The documentation of the aggregate type that holds one copy of a
+/// repeated container, which marks a field as the copies of one.
+pub const CONTAINER_COPY_DOC: &str = "one copy of a repeated container";
 /// The largest `tcs-xtce.max-field-bytes`.
 pub const MAX_FIELD_BYTES_LIMIT: i64 = (1 << 32) - 1;
 /// The most bytes a packet can take and still count its bits in a 32-bit
@@ -1379,7 +1517,7 @@ pub struct Alarm {
     pub contexts: Vec<(AlarmContext, AlarmDef)>,
     /// Why it can't be evaluated, if it can't.
     pub note: String,
-    /// Bound: the qualified name of the parameter.
+    /// Bound: the key of its value, as [`Watched::key`] gives it.
     pub key: String,
 }
 value_record!(Alarm, "Alarm", [path, default, contexts, note, key]);
@@ -1421,6 +1559,93 @@ impl Alarm {
     }
 }
 
+/// The most indices an alarm's entry has, one for each dimension of the
+/// arrays its value is in: values in arrays nested deeper have their
+/// alarms refused as unsupported.
+pub const MAX_ALARM_RANK: usize = 8;
+
+/// A step from a field's value toward a value inside it that has an
+/// alarm.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SiteStep {
+    /// Into the member at this place among the aggregate's members.
+    Member(i64),
+    /// Into each element of the array, its dimensions each giving an
+    /// index.
+    Elements,
+}
+
+impl ToTree for SiteStep {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
+        match self {
+            SiteStep::Member(i) => i.tree(cx),
+            SiteStep::Elements => "[]".to_string().tree(cx),
+        }
+    }
+}
+
+/// A value of a packet with an alarm: a field, or a member or element
+/// of one. Its entries are named by a fixed pattern with `[]` where each
+/// index goes, which XTCE names can't hold.
+#[derive(Debug, Clone)]
+pub struct AlarmSite {
+    /// The name its generated methods are made from, unique in the
+    /// packet.
+    pub name: String,
+    /// The field it is in.
+    pub local: Shared<Local>,
+    /// The steps from the field's value to it.
+    pub steps: Vec<SiteStep>,
+    /// Its name in generated code, from field and member names: `grid[][]`,
+    /// `attitude.roll`.
+    pub pattern: String,
+    /// Its name from XTCE names, as the run-time codec gives it:
+    /// `Grid[][]`, `Attitude.Roll`.
+    pub xtce: String,
+    /// The number of indices, one for each dimension of the arrays it is
+    /// in.
+    pub rank: i64,
+    /// The most entries it gives: the product of the largest counts of
+    /// the arrays it is in, or 1.
+    pub room: i64,
+    /// Its alarm, bound to the packet's values.
+    pub alarm: Alarm,
+}
+value_record!(
+    AlarmSite,
+    "AlarmSite",
+    [name, local, steps, pattern, xtce, rank, room, alarm]
+);
+
+impl AlarmSite {
+    /// Says whether the value is in an array, so gives an entry for each
+    /// element decoded rather than exactly one.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub fn in_array(&self) -> bool {
+        self.steps.contains(&SiteStep::Elements)
+    }
+}
+
+/// A value whose alarm depends on earlier samples, whose state an alarm
+/// monitor keeps.
+#[derive(Debug, Clone)]
+pub struct Watched {
+    /// Its key: its parameter's qualified name, then the XTCE names and
+    /// `[]` of the steps into it, as `/Demo/Recs[].Temp`.
+    pub key: String,
+    /// Its field name in the generated monitor.
+    pub ident: String,
+    /// The samples of history its change ranges look back at.
+    pub history: i64,
+    /// The elements it keeps a state for, or 0 for a value in no array,
+    /// which keeps one.
+    pub elements: i64,
+}
+value_record!(Watched, "Watched", [key, ident, history, elements]);
+
 // --- what packets hold --------------------------------------------------
 
 /// A CustomAlgorithm that the application supplies as a function.
@@ -1459,6 +1684,12 @@ pub struct Local {
     /// The value it starts with (the parameter's or argument's
     /// initialValue, else its type's).
     pub initial: Option<Lit>,
+    /// For a value of a container a meta-command's container includes,
+    /// the includes that copy it there, outermost first: each included
+    /// container's name and its place among that container's inclusions
+    /// in the entry list holding it. Not part of the model the parsers
+    /// compare: only the run-time codec's slot names use it.
+    pub copy: Vec<(String, i64)>,
 }
 shared_record!(
     Local,
@@ -2102,10 +2333,15 @@ pub struct Node {
     pub max_bytes: i64,
     /// Why it can't be compiled, if it can't.
     pub error: Option<String>,
-    /// Each field with an alarm: (field name, value, bound alarm).
-    pub alarms: Vec<(String, Shared<Local>, Alarm)>,
-    /// Why other alarms were left out.
-    pub alarm_notes: Vec<String>,
+    /// Each value with an alarm, in the order their entries are given.
+    pub alarms: Vec<AlarmSite>,
+    /// Each field whose parameter has a ValidityCondition: (field name,
+    /// value, the condition's criteria, bound to the packet's values).
+    pub validity: Vec<(String, Shared<Local>, Vec<Term>)>,
+    /// Why the alarms, alarm contexts and ValidityConditions it can't
+    /// evaluate were dropped: compiling refuses them unless
+    /// `skip_unsupported` is set.
+    pub dropped: Vec<String>,
     /// The algorithms it triggers and can evaluate.
     pub algorithms: Vec<Algorithm>,
     /// Why others can't be.
@@ -2137,7 +2373,8 @@ shared_record!(
         max_bytes,
         error,
         alarms,
-        alarm_notes,
+        validity,
+        dropped,
         algorithms,
         algorithm_notes,
         hooks
@@ -2227,11 +2464,25 @@ impl Term {
     ///
     /// The Locals, in the term's order, repeats included.
     pub fn locals(&self, recs: &Records) -> Vec<Shared<Local>> {
+        self.reads(recs).into_iter().map(|(l, _)| l).collect()
+    }
+
+    /// Finds the values the term reads, each with the path into it.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// Each Local and the path into it, in the term's order, repeats
+    /// included.
+    pub fn reads(&self, recs: &Records) -> Vec<(Shared<Local>, Vec<PathStep>)> {
         match self {
             Term::Criterion(t) => {
                 let c = t.get(recs);
-                let mut out = vec![c.local.clone()];
-                out.extend(c.other.clone());
+                let mut out = vec![(c.local.clone(), c.path.clone())];
+                out.extend(c.other.clone().map(|o| (o, c.other_path.clone())));
                 out
             }
             Term::Custom(t) => t
@@ -2239,7 +2490,7 @@ impl Term {
                 .inputs
                 .iter()
                 .filter_map(|i| match i {
-                    Input::Value(l, _, _) => Some(l.clone()),
+                    Input::Value(l, p, _) => Some((l.clone(), p.clone())),
                     Input::Const(_) => None,
                 })
                 .collect(),
@@ -2247,13 +2498,13 @@ impl Term {
                 .get(recs)
                 .terms
                 .iter()
-                .flat_map(|x| x.locals(recs))
+                .flat_map(|x| x.reads(recs))
                 .collect(),
             Term::AnyOf(t) => t
                 .get(recs)
                 .terms
                 .iter()
-                .flat_map(|x| x.locals(recs))
+                .flat_map(|x| x.reads(recs))
                 .collect(),
         }
     }
@@ -2740,9 +2991,8 @@ pub struct Mission {
     pub skipped: Vec<String>,
     /// What the documents allow that generated code can only guess at.
     pub warnings: Vec<String>,
-    /// The parameters whose alarms depend on earlier samples: each one's
-    /// qualified name, field name and samples of history.
-    pub monitored: Vec<(String, String, i64)>,
+    /// The values whose alarms depend on earlier samples.
+    pub monitored: Vec<Watched>,
     /// The streams.
     pub streams: Vec<Mut<Stream>>,
     /// The hooks, in the order made.

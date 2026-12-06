@@ -12,7 +12,7 @@ mod probe;
 
 use probe::{ModeType, ReasonType, SafeStatus, Status, StatusKind};
 use std::process::exit;
-use tcsxtce::packet::Packet;
+use tcsxtce::packet::{Alarms, Packet};
 
 fn fail(msg: String) -> ! {
     eprintln!("enum-labels: {msg}");
@@ -72,7 +72,10 @@ fn encode<P: Packet + std::fmt::Display>(p: &P) -> Vec<u8> {
 fn decode(b: &[u8]) -> StatusKind {
     match StatusKind::decode(b) {
         Ok(p) => {
-            println!("decode {} -> {p} | alarms: {}", hex(b), p.alarms());
+            // The caller owns the list; in flight code it is made once.
+            let mut a = Alarms::<{ StatusKind::ALARMS }>::new();
+            p.alarms(&mut a);
+            println!("decode {} -> {p} | alarms: {a}", hex(b));
             p
         }
         Err(e) => fail(format!("decoding {}: {e}", hex(b))),

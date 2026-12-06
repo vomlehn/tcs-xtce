@@ -84,15 +84,40 @@ fn raise_kept() -> PyResult<()> {
 ///
 /// The exception, or the one a supplied function raised if one did.
 fn run_error(m: &xd::Mission, e: xd::RunError) -> PyErr {
+    run_error_in(m, e, None)
+}
+
+/// Gives the Python exception of a failure to pack or unpack, its message
+/// showing a string or binary value it is about from where it is kept.
+///
+/// # Arguments
+///
+/// * `m`    - The mission, which names the error's field.
+/// * `e`    - The failure.
+/// * `from` - The store packing read or the scratch unpacking filled.
+///
+/// # Returns
+///
+/// The exception, or the one a supplied function raised if one did.
+fn run_error_in(
+    m: &xd::Mission,
+    e: xd::RunError,
+    from: Option<xd::Source<'_>>,
+) -> PyErr {
     if let Some(k) = PENDING.with(|p| p.borrow_mut().take()) {
         return k;
     }
     match e {
-        xd::RunError::Unsupported(w) => UnsupportedError::new_err(w),
+        xd::RunError::Unsupported(w) => {
+            UnsupportedError::new_err(m.reason(w).to_string())
+        }
         xd::RunError::Foreign => {
             PyValueError::new_err("a handle of another mission")
         }
-        e => PacketError::new_err(m.describe(&e)),
+        e => PacketError::new_err(match from {
+            Some(from) => m.describe_in(&e, from),
+            None => m.describe(&e),
+        }),
     }
 }
 
@@ -660,11 +685,16 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `docs`         - Each document's text, as `bytes` or `str`, in the
-    ///                    order they build on one another.
-    /// * `resolve_open` - `--resolve-open` values, each a comma-separated
-    ///                    list of `issue:resolution`, or `None` for the
-    ///                    defaults.
+    /// * `docs`                - Each document's text, as `bytes` or
+    ///                           `str`, in the order they build on one
+    ///                           another.
+    /// * `resolve_open`        - `--resolve-open` values, each a
+    ///                           comma-separated list of
+    ///                           `issue:resolution`, or `None` for the
+    ///                           defaults.
+    /// * `dynamic_allocations` - Whether values whose size has no largest
+    ///                           value may make the core codec allocate
+    ///                           while it runs; keyword-only.
     ///
     /// # Returns
     ///
@@ -674,10 +704,12 @@ impl Mission {
     ///
     /// `ValueError`, if a document can't be read or resolved.
     #[new]
-    #[pyo3(signature = (docs, resolve_open = None))]
+    #[pyo3(signature = (docs, resolve_open = None, *,
+                        dynamic_allocations = false))]
     fn new(
         docs: Vec<Bound<'_, PyAny>>,
         resolve_open: Option<Vec<String>>,
+        dynamic_allocations: bool,
     ) -> PyResult<Self> {
         let resolve = xd::Resolutions::parse(
             resolve_open.iter().flatten().map(String::as_str),
@@ -691,8 +723,12 @@ impl Mission {
                 texts.push(d.extract::<Vec<u8>>()?);
             }
         }
+        let opts = xd::Options {
+            resolve,
+            dynamic_allocations,
+        };
         let m =
-            xd::Mission::read_from_with(texts.iter().map(|t| &t[..]), &resolve)
+            xd::Mission::read_from_opts(texts.iter().map(|t| &t[..]), &opts)
                 .map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(Mission { m: Arc::new(m) })
     }
@@ -1302,6 +1338,42 @@ impl Mission {
         Ok(self.m.is_abstract(self.node(node)?))
     }
 
+    /// Gives the value a slot of a node must hold: the constant an
+    /// argument assignment or an `==` restriction criterion gives it,
+    /// whether packing writes that value or checks it.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `node` - The container or meta-command.
+    /// * `slot` - The slot.
+    ///
+    /// # Returns
+    ///
+    /// The value, as `Store.get` gives it, or `None` if nothing fixes
+    /// the slot.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's node or slot; fails if Python
+    /// can't make the value.
+    fn required(
+        &self,
+        py: Python<'_>,
+        node: &Node,
+        slot: &Slot,
+    ) -> PyResult<Option<Py<PyAny>>> {
+        let (n, h) = (self.node(node)?, self.slot(slot)?);
+        match self.m.required(n, h) {
+            Some(d @ Datum::Enum(v)) => {
+                let ty = self.m.slot_type(h);
+                to_py(py, d, ty.label(v)).map(Some)
+            }
+            Some(d) => to_py(py, d, None).map(Some),
+            None => Ok(None),
+        }
+    }
+
     /// Lists what the mission's packets use that the codec doesn't run
     /// yet.
     ///
@@ -1456,10 +1528,10 @@ impl Mission {
         scratch: &mut Scratch,
     ) -> PyResult<Node> {
         let n = self.node(node)?;
-        let got = self
-            .m
-            .unpack(n, data, &mut scratch.s)
-            .map_err(|e| run_error(&self.m, e))?;
+        let got = self.m.unpack(n, data, &mut scratch.s).map_err(|e| {
+            let from = xd::Source::Scratch(&scratch.s);
+            run_error_in(&self.m, e, Some(from))
+        })?;
         raise_kept()?;
         Ok(py_node(got))
     }
@@ -1523,17 +1595,18 @@ impl Mission {
         store: &mut Store,
     ) -> PyResult<Bound<'py, PyBytes>> {
         let n = self.node(node)?;
-        let b = self
-            .m
-            .pack(n, &store.s, &mut store.out)
-            .map_err(|e| run_error(&self.m, e))?;
+        let b = self.m.pack(n, &store.s, &mut store.out).map_err(|e| {
+            run_error_in(&self.m, e, Some(xd::Source::Store(&store.s)))
+        })?;
         let b = PyBytes::new(py, b);
         raise_kept()?;
         Ok(b)
     }
 
-    /// Gives the alarm level of each field of the packet last unpacked
-    /// into a scratch, on that packet alone.
+    /// Gives the alarm level of each value with an alarm of the packet
+    /// last unpacked into a scratch, on that packet alone: one for each
+    /// such value in no array, and one for each element decoded of an
+    /// array.
     ///
     /// # Arguments
     ///
@@ -1541,8 +1614,9 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// Each field's name and level, such as `warning`, or `None` when the
-    /// field is absent.
+    /// Each value's name from XTCE names with its indices, such as
+    /// `Grid[2][5]` or `Recs[3].Temp`, and its level, such as `warning`,
+    /// or `None` when the value is absent or not valid.
     ///
     /// # Errors
     ///
@@ -1553,8 +1627,8 @@ impl Mission {
     ) -> PyResult<Vec<(String, Option<&'static str>)>> {
         let mut v = Vec::new();
         self.m
-            .alarms(&scratch.s, |n, l| {
-                v.push((n.to_string(), l.map(|l| l.name())))
+            .alarms(&scratch.s, |n, ix, l| {
+                v.push((alarm_name(n, ix), l.map(|l| l.name())))
             })
             .map_err(|e| run_error(&self.m, e))?;
         raise_kept()?;
@@ -1585,9 +1659,37 @@ impl Mission {
     ) -> PyResult<Vec<(String, Option<&'static str>)>> {
         let mut v = Vec::new();
         self.m
-            .monitor_alarms(&scratch.s, &mut monitor.m, t, |n, l| {
-                v.push((n.to_string(), l.map(|l| l.name())))
+            .monitor_alarms(&scratch.s, &mut monitor.m, t, |n, ix, l| {
+                v.push((alarm_name(n, ix), l.map(|l| l.name())))
             })
+            .map_err(|e| run_error(&self.m, e))?;
+        raise_kept()?;
+        Ok(v)
+    }
+
+    /// Gives whether the ValidityCondition of each field of the packet
+    /// last unpacked into a scratch holds, for each field whose parameter
+    /// has one.
+    ///
+    /// # Arguments
+    ///
+    /// * `scratch` - What unpacking gave.
+    ///
+    /// # Returns
+    ///
+    /// Each field's name and whether its condition holds, `None` when the
+    /// field or a value the condition reads is absent.
+    ///
+    /// # Errors
+    ///
+    /// What a supplied function raised.
+    fn validity(
+        &self,
+        scratch: &Scratch,
+    ) -> PyResult<Vec<(String, Option<bool>)>> {
+        let mut v = Vec::new();
+        self.m
+            .validity(&scratch.s, |n, x| v.push((n.to_string(), x)))
             .map_err(|e| run_error(&self.m, e))?;
         raise_kept()?;
         Ok(v)
@@ -1933,4 +2035,22 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     m.add("UnsupportedError", py.get_type::<UnsupportedError>())?;
     m.add("SetError", py.get_type::<SetError>())?;
     Ok(m)
+}
+
+/// Writes an alarm's name: its pattern with each `[]` holding the next of
+/// its indices.
+///
+/// # Arguments
+///
+/// * `pattern` - The value's name, `[]` where each index goes.
+/// * `index`   - The indices.
+///
+/// # Returns
+///
+/// The name, such as `Grid[2][5]`.
+fn alarm_name(pattern: &str, index: &[u32]) -> String {
+    let mut out = String::new();
+    // Writing to a String can't fail.
+    let _ = tcsxtce_parse::packet::write_alarm_name(&mut out, pattern, index);
+    out
 }

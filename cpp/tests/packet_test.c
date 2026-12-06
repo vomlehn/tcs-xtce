@@ -260,6 +260,52 @@ static void test_rounding(void) {
               raw == 2);
 }
 
+/** Checks alarms of members and elements: their indices, as XTCE
+ * numbers them, and their names, made only when shown. */
+static void test_member_alarms(void) {
+        static const unsigned sizes[] = {2, 3}, starts[] = {1, 0};
+        static const unsigned varying[] = {0}, from5[] = {5};
+        /* MaGrid[2][1] and MaProbes[0].Gains[1] over 100; one record. */
+        static const uint8_t packet[] = {
+                0x0a, 0xa8, 0xc0, 0x2a, 0x00, 0x12, 0x00, 0x40, 0x00,
+                0x00, 0x00, 0x0a, 0x01, 0x02, 0x03, 0x04, 0x96, 0x06,
+                0x01, 0x01, 0x3c, 0x01, 0x65, 0x00, 0x00};
+        static demo_MemberAlarmed p;
+        xtce_pk_alarm a[demo_MemberAlarmed_ALARMS];
+        unsigned ix[2];
+        char name[32];
+        size_t n, k;
+        int found = 0;
+
+        xtce_pk_alarm_index(4, 6, sizes, starts, ix, 2);
+        CHECK(ix[0] == 2 && ix[1] == 1);
+        xtce_pk_alarm_index(3, 4, varying, from5, ix, 1);
+        CHECK(ix[0] == 8);
+        CHECK(demo_MemberAlarmed_decode(&p, packet, sizeof packet, &err)
+              == 0);
+        n = demo_MemberAlarmed_alarms(&p, a);
+        /* Two members, six of the grid, one record, four gains. */
+        CHECK(n == 13);
+        for (k = 0; k < n; k++) {
+                size_t w = xtce_pk_alarm_text(&a[k], name, sizeof name);
+                if (w < sizeof name && strcmp(name, "ma_grid[2][1]") == 0) {
+                        CHECK(a[k].rank == 2 && a[k].index[0] == 2);
+                        CHECK(a[k].level == XTCE_PK_WARNING);
+                        found++;
+                }
+                if (w < sizeof name
+                    && strcmp(name, "ma_recs[0].temp") == 0) {
+                        CHECK(strcmp(a[k].pattern, "ma_recs[].temp") == 0);
+                        CHECK(a[k].level == XTCE_PK_WARNING);
+                        found++;
+                }
+        }
+        CHECK(found == 2);
+        /* Like snprintf, it gives the whole length when cut short. */
+        CHECK(xtce_pk_alarm_text(&a[2], name, 4) == strlen("ma_grid[1][0]")
+              && strcmp(name, "ma_") == 0);
+}
+
 /** Runs the tests.
  *
  * @return  EXIT_SUCCESS if every check passes, else EXIT_FAILURE. */
@@ -279,6 +325,7 @@ int main(void) {
 
         /* Decoding fills these; zero them so the compiler sees them set. */
         test_rounding();
+        test_member_alarms();
         demo_CCSDSPacketKind_init(&kind);
         demo_CCSDSCommandKind_init(&cmd_kind);
         demo_Housekeeping_init(&hk2);

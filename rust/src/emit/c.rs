@@ -17,11 +17,12 @@ use num_bigint::BigInt;
 use tcsxtce_parse::compile::layout::tree;
 use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, Alarm, AlarmCriteria, AlarmDef,
+    stream_functions, walk, AggregateEnc, AlarmCriteria, AlarmDef, AlarmSite,
     ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal, Count, Criterion,
     Custom, CustomAlarm, Dfa, DynSize, Encoding, Fill, Hook, Index, Input,
     Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep, Records,
-    Require, Seek, Spec, Stream, TailSeek, Term, VType, NARROW_MAX_BYTES,
+    Require, Seek, SiteStep, Spec, Stream, TailSeek, Term, VType,
+    NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
@@ -30,11 +31,12 @@ use super::common::{
     doc_header, empty, eng_bounds, fast_order, field_range, flt, header_lines,
     hex_items, hook_doc, ident, inputs, int_bytes, int_enc, int_encoding,
     int_role, int_width, invertible, items_hooks, leaf_calibrators, lit_f64,
-    lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value,
-    monitor_state, notes, num_lit, patched_at, py_opt, refusal, region,
-    rounding, seek_call, size_args, str_cap, stream_doc, stream_fn,
-    string_spec, terms_hooks, tf, written, Branch, Doc, IntRole, IntWidth,
-    Lang, RawEnc, Ref, Refusal, RegionSyntax, Rounding,
+    lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes,
+    num_lit, patched_at, py_opt, refusal, region, rounding, seek_call,
+    site_state, site_type, size_args, str_cap, stream_doc, stream_fn,
+    string_spec, terms_hooks, tf, validity_inputs, validity_of, written,
+    Branch, Doc, IntRole, IntWidth, Lang, RawEnc, Ref, Refusal, RegionSyntax,
+    Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -780,7 +782,7 @@ impl<'m> Cx<'m> {
     ) {
         if let Encoding::Aggregate(e) = &vt.enc {
             if vt.kind == "aggregate" {
-                for m in &e.members {
+                for m in e.members.iter().filter(|m| m.fixed.is_none()) {
                     self.initial(
                         &m.vtype,
                         m.initial.as_ref(),
@@ -1464,7 +1466,8 @@ impl<'m> CEmitter<'m> {
                         0,
                     );
                     self.line(&format!("typedef struct {name} {{"), 0);
-                    for m in &e.members {
+                    // A member a copy is fixed at is no member of it.
+                    for m in e.members.iter().filter(|m| m.fixed.is_none()) {
                         self.line(
                             &format!(
                                 "{} {}; /* {} ({}) */",
@@ -2480,13 +2483,25 @@ impl<'m> CEmitter<'m> {
                     depth,
                 );
             }
-            self.read_value(
-                &m.vtype,
-                &format!("{dst}.{}", m.ident),
-                f,
-                depth,
-                inner,
-            );
+            let Some(fx) = &m.fixed else {
+                self.read_value(
+                    &m.vtype,
+                    &format!("{dst}.{}", m.ident),
+                    f,
+                    depth,
+                    inner,
+                );
+                continue;
+            };
+            // A member the copy is fixed at: read into a value of its
+            // own, which must be what it is fixed at.
+            let d = depth + 1;
+            let v = format!("fx{d}");
+            self.line("{", depth);
+            self.line(&format!("{} {v};", self.cx.ctype(&m.vtype)), d);
+            self.read_value(&m.vtype, &v, f, d, inner);
+            self.require(&fx.check, &|_| Acc::new(&v), "r->err", d);
+            self.line("}", depth);
         }
         if e.pad != 0 {
             self.line(
@@ -3083,14 +3098,25 @@ impl<'m> CEmitter<'m> {
                             depth,
                         );
                     }
-                    self.write_value(
-                        &m.vtype,
-                        &format!("{x}.{}", m.ident),
-                        f,
-                        depth,
-                        inner,
-                        None,
-                    );
+                    // What a copy is fixed at is written, not a member.
+                    match &m.fixed {
+                        Some(fx) => self.write_value(
+                            &m.vtype,
+                            &self.cx.literal(&m.vtype, &fx.value),
+                            f,
+                            depth,
+                            inner,
+                            Some(&fx.value),
+                        ),
+                        None => self.write_value(
+                            &m.vtype,
+                            &format!("{x}.{}", m.ident),
+                            f,
+                            depth,
+                            inner,
+                            None,
+                        ),
+                    }
                 }
                 if e.pad != 0 {
                     self.line(
@@ -3629,19 +3655,13 @@ impl<'m> CEmitter<'m> {
         };
         self.blank();
         self.line(&format!("/* {what} {}.", n.key), 0);
-        if !n.fixed.0.is_empty() {
-            let fixed: Vec<String> = n
-                .fixed
-                .0
-                .iter()
-                .map(|(lc, v)| {
-                    format!("{} = {}", cx.local(lc).name, lit_repr(v))
-                })
-                .collect();
-            self.line(
-                &format!(" * Fixed by its inheritance: {}.", fixed.join(", ")),
-                0,
-            );
+        let fixed = n
+            .fixed
+            .0
+            .iter()
+            .map(|(lc, v)| (cx.local(lc).name.clone(), lit_repr(v)));
+        if let Some(text) = super::common::fixed_by_inheritance(fixed, "") {
+            self.line(&format!(" * {text}"), 0);
         }
         if let Some(l) = ns.length_field(recs) {
             self.line(
@@ -3704,10 +3724,22 @@ impl<'m> CEmitter<'m> {
             self.line("char unused_; /* C structs need a member */", 1);
         }
         self.line(&format!("}} {t};"), 0);
-        self.line("/* The number of fields with an alarm. */", 0);
-        self.line(&format!("#define {t}_ALARMS {}", n.alarms.len()), 0);
+        self.line(
+            "/* The most alarms it gives: one for each value with an alarm in \
+             no",
+            0,
+        );
+        self.line(
+            " * array, and the largest count of each array's elements with \
+             one. */",
+            0,
+        );
+        let count: i64 = n.alarms.iter().map(|a| a.room).sum();
+        self.line(&format!("#define {t}_ALARMS {count}"), 0);
         self.line("/* The number of MathAlgorithms it triggers. */", 0);
         self.line(&format!("#define {t}_ALGORITHMS {}", n.algorithms.len()), 0);
+        self.line("/* The number of fields with a ValidityCondition. */", 0);
+        self.line(&format!("#define {t}_VALIDITY {}", n.validity.len()), 0);
         self.packet_prototypes(&t, &n.key, false, &n.fields);
     }
 
@@ -3899,14 +3931,14 @@ impl<'m> CEmitter<'m> {
             0,
         );
         let alarms_out = format!(
-            "Receives the level of each field with an alarm, {t}_ALARMS of \
-             them at most."
+            "Receives the alarms, {t}_ALARMS of them at most: the caller \
+             owns it, made once at setup."
         );
         self.doc(
             &format!(
-                "Evaluates the alarms of a {what}'s fields.  Alarms that \
+                "Evaluates the alarms of a {what}'s values.  Alarms that \
                  depend on earlier samples count only this one (see \
-                 _monitor)."
+                 _monitor).  {ALARMS_RETURN}"
             ),
             &[("p", "The packet."), ("out", &alarms_out)],
             Some("The number of alarms stored in `out`."),
@@ -3920,7 +3952,7 @@ impl<'m> CEmitter<'m> {
         );
         self.doc(
             &format!(
-                "Evaluates the alarms of a {what}'s fields like _alarms, \
+                "Evaluates the alarms of a {what}'s values like _alarms, \
                  counting the earlier samples for change ranges, \
                  minViolations and minConformance."
             ),
@@ -3956,6 +3988,26 @@ impl<'m> CEmitter<'m> {
             &format!(
                 "static inline size_t {t}_algorithms(const {t}* p, \
                  xtce_pk_output* out);"
+            ),
+            0,
+        );
+        let valid_out = format!(
+            "Receives whether each holds, {t}_VALIDITY of them at most: 1 or \
+             0, or XTCE_PK_ABSENT when the field or a value the condition \
+             reads is absent."
+        );
+        self.doc(
+            &format!(
+                "Evaluates the ValidityCondition of each of a {what}'s fields \
+                 that has one."
+            ),
+            &[("p", "The packet."), ("out", &valid_out)],
+            Some("The number of fields stored in `out`."),
+        );
+        self.line(
+            &format!(
+                "static inline size_t {t}_validity(const {t}* p, \
+                 xtce_pk_validity* out);"
             ),
             0,
         );
@@ -4017,8 +4069,12 @@ impl<'m> CEmitter<'m> {
         }
         self.line("} u;", 1);
         self.line(&format!("}} {t};"), 0);
-        self.line("/* The most fields with an alarm that a member has. */", 0);
-        let alarms = members.iter().map(|m| m.alarms.len()).max().unwrap_or(0);
+        self.line("/* The most alarms that a member gives. */", 0);
+        let alarms = members
+            .iter()
+            .map(|m| m.alarms.iter().map(|a| a.room).sum::<i64>())
+            .max()
+            .unwrap_or(0);
         self.line(&format!("#define {t}_ALARMS {alarms}"), 0);
         self.line("/* The most MathAlgorithms that a member triggers. */", 0);
         let algs = members
@@ -4027,6 +4083,12 @@ impl<'m> CEmitter<'m> {
             .max()
             .unwrap_or(0);
         self.line(&format!("#define {t}_ALGORITHMS {algs}"), 0);
+        self.line(
+            "/* The most fields with a ValidityCondition that a member has. */",
+            0,
+        );
+        let valid = members.iter().map(|m| m.validity.len()).max().unwrap_or(0);
+        self.line(&format!("#define {t}_VALIDITY {valid}"), 0);
         self.packet_prototypes(&t, &root.key, true, &[]);
     }
 
@@ -5377,6 +5439,15 @@ impl<'m> CEmitter<'m> {
         }
         self.line(&format!("return {};", n.algorithms.len()), 1);
         self.line("}", 0);
+        self.validity(n, t, &place);
+        for a in &n.alarms {
+            self.site_level(t, a, &place, false);
+            self.site_walk(n, t, a, &place, false);
+            if site_state(cx.m, a).is_some() {
+                self.site_level(t, a, &place, true);
+                self.site_walk(n, t, a, &place, true);
+            }
+        }
         for live in [false, true] {
             self.blank();
             if live {
@@ -5388,8 +5459,6 @@ impl<'m> CEmitter<'m> {
                     ),
                     0,
                 );
-                self.line("(void)m;", 1);
-                self.line("(void)t;", 1);
             } else {
                 self.line(
                     &format!(
@@ -5399,73 +5468,288 @@ impl<'m> CEmitter<'m> {
                     0,
                 );
             }
+            self.line("size_t n = 0;", 1);
             self.line("(void)p;", 1);
             self.line("(void)out;", 1);
-            for (i, (name, lc, a)) in n.alarms.iter().enumerate() {
-                let state =
-                    (live && a.stateful()).then(|| monitor_state(cx.m, a));
-                self.alarm_body(i, name, lc, a, &place, state);
+            if live {
+                self.line("(void)m;", 1);
+                self.line("(void)t;", 1);
             }
-            self.line(&format!("return {};", n.alarms.len()), 1);
+            for a in &n.alarms {
+                if live && site_state(cx.m, a).is_some() {
+                    self.line(
+                        &format!(
+                            "n = {t}_monitor_{}(p, m, t, out, n);",
+                            a.name
+                        ),
+                        1,
+                    );
+                } else {
+                    self.line(
+                        &format!("n = {t}_alarm_{}(p, out, n);", a.name),
+                        1,
+                    );
+                }
+            }
+            self.line("return n;", 1);
             self.line("}", 0);
         }
     }
 
-    /// Writes the statements storing a field's alarm in `out[i]`:
-    /// XTCE_PK_ABSENT for an absent field, the worst of the elements' for
-    /// an array.
+    /// Writes the function that stores the alarms of one value with an
+    /// alarm in `out`: `_alarm_<site>`, or `_monitor_<site>`, which counts
+    /// earlier samples.
     ///
     /// # Arguments
     ///
-    /// * `i`     - The alarm's place in `out`.
-    /// * `name`  - The field's name in the packet's struct.
-    /// * `lc`    - The field's Local.
-    /// * `a`     - The alarm, bound to the packet's values.
+    /// * `n`     - The packet.
+    /// * `t`     - Its C type.
+    /// * `a`     - The value.
     /// * `place` - Gives the Acc of a Local.
-    /// * `state` - The AlarmMonitor field that keeps the parameter's earlier
-    ///             samples, or `None` to count only this one.
-    fn alarm_body(
+    /// * `live`  - Whether to write `_monitor_<site>`.
+    fn site_walk(
         &mut self,
-        i: usize,
-        name: &str,
-        lc: &Shared<Local>,
-        a: &'m Alarm,
+        n: &Node,
+        t: &str,
+        a: &AlarmSite,
         place: Place<'_>,
-        state: Option<&str>,
+        live: bool,
     ) {
         let cx = self.cx;
-        let l = cx.local(lc);
-        let vt: &VType = l.vt();
-        let elem = vt.elem();
-        self.line("{", 1);
-        let mut d = 2;
-        self.line(&format!("out[{i}].field = {};", cs(name)), d);
-        if l.optional {
-            self.line(&format!("if (!p->has_{name}) {{"), d);
-            self.line(&format!("out[{i}].level = XTCE_PK_ABSENT;"), d + 1);
-            self.line("} else {", d);
-            d += 1;
+        let l = cx.local(&a.local);
+        self.blank();
+        let summary = format!(
+            "Stores the alarm of {} ({}) in `out`{}.",
+            a.pattern,
+            l.key,
+            if live {
+                ", counting the earlier samples that `m` keeps and \
+                 recording this one there"
+            } else {
+                ""
+            }
+        );
+        let mut params = vec![("p", "The packet.")];
+        if live {
+            params.push((
+                "m",
+                "The state of the alarms that depend on earlier samples, \
+                 which it reads and updates.",
+            ));
+            params.push(("t", "This sample's time, in seconds."));
         }
-        if let Some(s) = state {
-            self.line(&format!("xtce_pk_alarm_state* s = &m->{s};"), d);
-            self.line("uint32_t mv = 1, mc = 1;", d);
+        params.push(("out", "The alarms."));
+        params.push(("n", "How many `out` holds already."));
+        self.doc(&summary, &params, Some("How many `out` holds after them."));
+        let (name, args) = if live {
+            ("monitor", format!("{}AlarmMonitor* m, double t, ", cx.p))
+        } else {
+            ("alarm", String::new())
+        };
+        self.line(
+            &format!(
+                "static inline size_t {t}_{name}_{}(const {t}* p, \
+                 {args}xtce_pk_alarm* out, size_t n) {{",
+                a.name
+            ),
+            0,
+        );
+        self.line("unsigned ix[XTCE_PK_MAX_RANK] = {0};", 1);
+        self.line("(void)p;", 1);
+        let valid = match validity_of(n, &a.local) {
+            Some(v) => format!("{t}_valid_{v}(p) != 0"),
+            None => "1".into(),
+        };
+        self.line(&format!("int valid = {valid};"), 1);
+        let pat = cs(&a.pattern);
+        let acc = place(&a.local);
+        let store = |rank: usize, level: &str| {
+            [
+                format!("out[n].pattern = {pat};"),
+                "memcpy(out[n].index, ix, sizeof ix);".to_string(),
+                format!("out[n].rank = {rank};"),
+                format!("out[n].level = {level};"),
+                "++n;".to_string(),
+            ]
+        };
+        if let Some(present) = &acc.present {
+            self.line(&format!("if (!({present})) {{"), 1);
+            if !a.in_array() {
+                for s in store(0, "XTCE_PK_ABSENT") {
+                    self.line(&s, 2);
+                }
+            }
+            self.line("return n;", 2);
+            self.line("}", 1);
         }
-        if vt.kind == "array" {
-            self.line("int worst = 0;", d);
-            self.line("size_t k;", d);
-            self.line(&format!("for (k = 0; k < p->{name}.len; ++k) {{"), d);
-            d += 1;
-            self.line(&format!("{} x = p->{name}.data[k];", cx.ctype(elem)), d);
+        let mut vt: &VType = l.vt();
+        let mut e = acc.expr.clone();
+        let (mut d, mut depth, mut rank) = (0usize, 1usize, 0usize);
+        let mut k = "0".to_string();
+        let mut loops = Vec::new();
+        for step in &a.steps {
+            match (step, &vt.enc) {
+                (SiteStep::Member(i), Encoding::Aggregate(ag)) => {
+                    let m = &ag.members[*i as usize];
+                    e = format!("{e}.{}", m.ident);
+                    vt = &m.vtype;
+                }
+                (SiteStep::Elements, Encoding::Array(ar)) => {
+                    let (sizes, starts, dims) = ar.index_dims();
+                    let list = |v: &[u32]| {
+                        v.iter()
+                            .map(|x| format!("{x}u"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    };
+                    // Each array's names differ, so they need no block.
+                    self.line(
+                        &format!(
+                            "static const unsigned sizes{d}[] = {{{}}};",
+                            list(&sizes[..dims])
+                        ),
+                        depth,
+                    );
+                    self.line(
+                        &format!(
+                            "static const unsigned starts{d}[] = {{{}}};",
+                            list(&starts[..dims])
+                        ),
+                        depth,
+                    );
+                    self.line(&format!("size_t i{d};"), depth);
+                    self.line(
+                        &format!("for (i{d} = 0; i{d} < {e}.len; ++i{d}) {{"),
+                        depth,
+                    );
+                    depth += 1;
+                    self.line(
+                        &format!(
+                            "xtce_pk_alarm_index(i{d}, {e}.len, sizes{d}, \
+                             starts{d}, ix + {rank}, {dims});"
+                        ),
+                        depth,
+                    );
+                    k = format!(
+                        "({k}) * {} + i{d}",
+                        ar.count.max_total().max(1)
+                    );
+                    // A pointer to the element keeps the lines short.
+                    self.line(
+                        &format!(
+                            "const {}* e{d} = &{e}.data[i{d}];",
+                            self.cx.ctype(&ar.elem)
+                        ),
+                        depth,
+                    );
+                    e = format!("(*e{d})");
+                    rank += dims;
+                    vt = &ar.elem;
+                    loops.push(d);
+                    d += 1;
+                }
+                _ => panic!("a site's step that doesn't fit its type"),
+            }
+        }
+        let call = if live {
+            let w = site_state(cx.m, a).expect("a monitored value");
+            let i = if a.in_array() {
+                format!("[{k}]")
+            } else {
+                String::new()
+            };
+            let h = if w.history != 0 {
+                format!("m->{0}_values{i}, m->{0}_times{i}", w.ident)
+            } else {
+                "NULL, NULL".into()
+            };
+            format!("{t}_watch_{}(p, {e}, &m->{}{i}, {h}, t)", a.name, w.ident)
+        } else {
+            format!("{t}_level_{}(p, {e})", a.name)
+        };
+        for s in store(rank, &format!("valid ? {call} : XTCE_PK_ABSENT")) {
+            self.line(&s, depth);
+        }
+        for _ in loops {
+            depth -= 1;
+            self.line("}", depth);
+        }
+        self.line("return n;", 1);
+        self.line("}", 0);
+    }
+
+    /// Writes the function giving the level one value's alarm gives it:
+    /// `_level_<site>` on this sample alone, or `_watch_<site>`, counting
+    /// the earlier samples its state keeps.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`     - The packet's C type.
+    /// * `a`     - The value.
+    /// * `place` - Gives the Acc of a Local, for criteria.
+    /// * `live`  - Whether to write `_watch_<site>`.
+    fn site_level(
+        &mut self,
+        t: &str,
+        a: &'m AlarmSite,
+        place: Place<'_>,
+        live: bool,
+    ) {
+        let cx = self.cx;
+        let vt = site_type(cx.local(&a.local).vt(), a);
+        let al = &a.alarm;
+        self.blank();
+        let summary = format!(
+            "Gives the level the alarm of {} gives a value{}.",
+            a.pattern,
+            if live {
+                ", counting the earlier samples its state keeps and \
+                 recording this one there"
+            } else {
+                ", on this sample alone"
+            }
+        );
+        let mut params = vec![("p", "The packet."), ("x", "The value.")];
+        if live {
+            params.push(("s", "Its state, read and updated."));
+            params.push(("values", "Its last values, or NULL for none."));
+            params.push(("times", "Their times, or NULL."));
+            params.push(("t", "This sample's time, in seconds."));
+        }
+        self.doc(
+            &summary,
+            &params,
+            Some("The level, XTCE_PK_NORMAL to XTCE_PK_SEVERE."),
+        );
+        let ty = cx.ctype(vt);
+        if live {
+            self.line(
+                &format!(
+                    "static inline int {t}_watch_{}(const {t}* p, {ty} x, \
+                     xtce_pk_alarm_state* s, double* values, double* times, \
+                     double t) {{",
+                    a.name
+                ),
+                0,
+            );
+            self.line("uint32_t mv = 1, mc = 1;", 1);
+            self.line("(void)values;", 1);
+            self.line("(void)times;", 1);
+            self.line("(void)t;", 1);
         } else {
             self.line(
-                &format!("{} x = {};", cx.ctype(elem), place(lc).expr),
-                d,
+                &format!(
+                    "static inline int {t}_level_{}(const {t}* p, {ty} x) {{",
+                    a.name
+                ),
+                0,
             );
         }
-        self.line("int lv = 0;", d);
-        self.line("(void)x;", d);
-        let live = state.map(|s| (s, a.history()));
-        for (b, ad) in alarm_branches(a) {
+        self.line("int lv = 0;", 1);
+        self.line("(void)p;", 1);
+        self.line("(void)x;", 1);
+        let history = live.then(|| al.history());
+        for (b, ad) in alarm_branches(al) {
             let kw = match b {
                 Branch::If(t) => format!("if ({}) {{", cx.terms(t, place)),
                 Branch::ElseIf(t) => {
@@ -5473,72 +5757,96 @@ impl<'m> CEmitter<'m> {
                 }
                 Branch::Else => "} else {".into(),
                 Branch::Always => {
-                    self.alarm_def(ad, elem, place, d, live);
+                    self.alarm_def(ad, vt, place, 1, history);
                     continue;
                 }
             };
-            self.line(&kw, d);
-            self.alarm_def(ad, elem, place, d + 1, live);
+            self.line(&kw, 1);
+            self.alarm_def(ad, vt, place, 2, history);
         }
-        if !a.contexts.is_empty() {
-            self.line("}", d);
+        if !al.contexts.is_empty() {
+            self.line("}", 1);
         }
-        if vt.kind == "array" {
-            self.line("if (lv > worst) worst = lv;", d);
-            d -= 1;
-            self.line("}", d);
-            self.line("{", d);
-            self.line("int lv = worst;", d + 1);
-            self.level(i, state, a, d + 1, elem);
-            self.line("}", d);
+        if live {
+            let h = al.history();
+            if h != 0 {
+                self.line(
+                    &format!(
+                        "xtce_pk_alarm_push(s, values, times, {h}, {}, t);",
+                        math_value(vt, "x", Lang::C)
+                    ),
+                    1,
+                );
+            }
+            self.line("return xtce_pk_alarm_update(s, lv, mv, mc);", 1);
         } else {
-            self.level(i, state, a, d, elem);
+            self.line("return lv;", 1);
         }
-        if l.optional {
-            d -= 1;
-            self.line("}", d);
-        }
-        self.line("}", 1);
+        self.line("}", 0);
     }
 
-    /// Writes the statements storing `lv` in `out[i]`; with `state`,
-    /// through the alarm's state, after recording `x` in its history.
+    /// Writes a packet's `_validity`, and the function evaluating each
+    /// field's ValidityCondition that it and the alarms call.
     ///
     /// # Arguments
     ///
-    /// * `i`     - The alarm's place in `out`.
-    /// * `state` - The AlarmMonitor field that keeps the parameter's earlier
-    ///             samples, or `None`.
-    /// * `a`     - The alarm.
-    /// * `depth` - The indentation of the statements.
-    /// * `vt`    - The type of the value `x` (an array's element's).
-    fn level(
-        &mut self,
-        i: usize,
-        state: Option<&str>,
-        a: &Alarm,
-        depth: usize,
-        vt: &VType,
-    ) {
-        let Some(state) = state else {
-            self.line(&format!("out[{i}].level = lv;"), depth);
-            return;
-        };
-        let history = a.history();
-        if history != 0 {
-            self.line(
+    /// * `n`     - The packet.
+    /// * `t`     - Its C type.
+    /// * `place` - Gives the Acc of a Local.
+    fn validity(&mut self, n: &'m Node, t: &str, place: Place<'_>) {
+        let cx = self.cx;
+        for (name, lc, terms) in &n.validity {
+            self.blank();
+            self.doc(
                 &format!(
-                    "xtce_pk_alarm_push(s, m->{state}_values, \
-                     m->{state}_times, {history}, {}, t);",
-                    math_value(vt, "x", Lang::C)
+                    "Evaluates the ValidityCondition of field {name} ({}).",
+                    cx.local(lc).key
                 ),
-                depth,
+                &[("p", "The packet.")],
+                Some(
+                    "1 if it holds, 0 if not, XTCE_PK_ABSENT when the field \
+                     or a value it reads is absent.",
+                ),
             );
+            self.line(
+                &format!("static inline int {t}_valid_{name}(const {t}* p) {{"),
+                0,
+            );
+            self.line("(void)p;", 1);
+            let absent: Vec<String> = validity_inputs(lc, terms, cx.recs)
+                .iter()
+                .map(|x| {
+                    let f = place(x).present.expect("an optional field's flag");
+                    format!("!{f}")
+                })
+                .collect();
+            if !absent.is_empty() {
+                self.line(&format!("if ({}) {{", absent.join(" || ")), 1);
+                self.line("return XTCE_PK_ABSENT;", 2);
+                self.line("}", 1);
+            }
+            self.line(
+                &format!("return ({}) ? 1 : 0;", cx.terms(terms, place)),
+                1,
+            );
+            self.line("}", 0);
         }
+        self.blank();
         self.line(
-            &format!("out[{i}].level = xtce_pk_alarm_update(s, lv, mv, mc);"),
-            depth,
+            &format!(
+                "static inline size_t {t}_validity(const {t}* p, \
+                 xtce_pk_validity* out) {{"
+            ),
+            0,
         );
+        self.line("(void)p;", 1);
+        self.line("(void)out;", 1);
+        for (i, (name, _, _)) in n.validity.iter().enumerate() {
+            self.line(&format!("out[{i}].field = {};", cs(name)), 1);
+            self.line(&format!("out[{i}].valid = {t}_valid_{name}(p);"), 1);
+        }
+        self.line(&format!("return {};", n.validity.len()), 1);
+        self.line("}", 0);
     }
 
     /// Writes the statements raising `lv` to the level that an alarm
@@ -5550,9 +5858,9 @@ impl<'m> CEmitter<'m> {
     /// * `vt`    - The type of `x`.
     /// * `place` - Gives the Acc of a Local that its conditions use.
     /// * `depth` - The indentation level.
-    /// * `live`  - The AlarmMonitor field and its history's length, to apply
-    ///             the change ranges too (on AlarmState `s`, at time `t`)
-    ///             and set `mv` and `mc` to the minViolations and
+    /// * `live`  - The length of the history in `values` and `times`, to
+    ///             apply the change ranges too (on AlarmState `s`, at time
+    ///             `t`) and set `mv` and `mc` to the minViolations and
     ///             minConformance; `None` for neither.
     fn alarm_def(
         &mut self,
@@ -5560,17 +5868,17 @@ impl<'m> CEmitter<'m> {
         vt: &VType,
         place: Place<'_>,
         depth: usize,
-        live: Option<(&str, i64)>,
+        live: Option<i64>,
     ) {
         let cx = self.cx;
         let kind = vt.kind.as_str();
-        if let (Some((state, history)), Some(c)) = (live, &ad.change) {
+        if let (Some(history), Some(c)) = (live, &ad.change) {
             self.line("{", depth);
             self.line("double d;", depth + 1);
             self.line(
                 &format!(
-                    "if (xtce_pk_alarm_change(s, m->{state}_values, \
-                     m->{state}_times, {history}, {}, t, {}, {}, {}, &d)) {{",
+                    "if (xtce_pk_alarm_change(s, values, times, {history}, \
+                     {}, t, {}, {}, {}, &d)) {{",
                     math_value(vt, "x", Lang::C),
                     c.samples,
                     tf(c.per_second),
@@ -6139,24 +6447,34 @@ impl<'m> CEmitter<'m> {
         let t = format!("{}AlarmMonitor", cx.p);
         self.blank();
         self.line(
-            "/* The alarm state of each parameter whose alarms depend on \
-             earlier samples,",
+            "/* The alarm state of each value whose alarms depend on earlier \
+             samples, one",
             0,
         );
         self.line(
             &format!(
-                " * which the packets' _monitor functions read and update; \
-                 {t}_init"
+                " * for each element of one in an array, which the packets' \
+                 _monitor functions read and update; {t}_init"
             ),
             0,
         );
         self.line(" * clears it. */", 0);
         self.line(&format!("typedef struct {t} {{"), 0);
-        for (key, ident, history) in &cx.m.monitored {
-            self.line(&format!("xtce_pk_alarm_state {ident}; /* {key} */"), 1);
-            if *history != 0 {
-                self.line(&format!("double {ident}_values[{history}];"), 1);
-                self.line(&format!("double {ident}_times[{history}];"), 1);
+        for w in &cx.m.monitored {
+            let (ident, h) = (&w.ident, w.history);
+            // One for each element of a value in an array.
+            let each = if w.elements > 0 {
+                format!("[{}]", w.elements)
+            } else {
+                String::new()
+            };
+            self.line(
+                &format!("xtce_pk_alarm_state {ident}{each}; /* {} */", w.key),
+                1,
+            );
+            if h != 0 {
+                self.line(&format!("double {ident}_values{each}[{h}];"), 1);
+                self.line(&format!("double {ident}_times{each}[{h}];"), 1);
             }
         }
         if cx.m.monitored.is_empty() {
@@ -6180,8 +6498,8 @@ impl<'m> CEmitter<'m> {
         let cx = self.cx;
         let recs = cx.recs;
         for n in &cx.m.nodes {
-            for (_, _, a) in &n.get(recs).alarms {
-                for d in a.defs() {
+            for site in &n.get(recs).alarms {
+                for d in site.alarm.defs() {
                     for (dfa, _) in &d.patterns {
                         if self.dfas.iter().any(|(x, _)| Arc::ptr_eq(x, dfa)) {
                             continue;
@@ -6389,7 +6707,8 @@ impl<'m> CEmitter<'m> {
         match (vt.kind.as_str(), &vt.enc) {
             ("aggregate", Encoding::Aggregate(e)) => {
                 self.line("xtce_pk_text_putc(t, '{');", depth);
-                for (j, m) in e.members.iter().enumerate() {
+                let fields = e.members.iter().filter(|m| m.fixed.is_none());
+                for (j, m) in fields.enumerate() {
                     let sep = if j > 0 { ", " } else { "" };
                     self.line(
                         &format!(
@@ -6602,6 +6921,18 @@ impl<'m> CEmitter<'m> {
             0,
         );
         self.switch(&t, &members, "algorithms", "out");
+        self.line("(void)out;", 1);
+        self.line("return 0;", 1);
+        self.line("}", 0);
+        self.blank();
+        self.line(
+            &format!(
+                "static inline size_t {t}_validity(const {t}* p, \
+                 xtce_pk_validity* out) {{"
+            ),
+            0,
+        );
+        self.switch(&t, &members, "validity", "out");
         self.line("(void)out;", 1);
         self.line("return 0;", 1);
         self.line("}", 0);

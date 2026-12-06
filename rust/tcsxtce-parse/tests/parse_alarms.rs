@@ -10,7 +10,10 @@ use tcsxtce_parse::model::{
     AlarmContext, Band, Dfa, Encoding, IntEnc, Num, Order, Term, VType,
 };
 use tcsxtce_parse::regex::compile_pattern;
-use xtce::{compile, compile_with, mission, param_refs, Options};
+use xtce::{
+    assert_invalid, assert_loop, compile, compile_skipping, compile_with, dim,
+    fixed, mission, node, param_refs, typed, unsupported, Options,
+};
 
 /// Runs an automaton over a string, as the runtimes do.
 ///
@@ -378,8 +381,11 @@ fn alarms_are_bound() {
     let m = compile(&text);
     let n = m.nodes[0].get(&m.recs);
     assert_eq!(n.alarms.len(), 1);
-    let (name, lc, a) = &n.alarms[0];
+    let site = &n.alarms[0];
+    let (name, lc, a) = (&site.name, &site.local, &site.alarm);
     assert_eq!((name.as_str(), lc.get(&m.recs).name.as_str()), ("a", "A"));
+    assert_eq!((site.pattern.as_str(), site.xtce.as_str()), ("a", "A"));
+    assert_eq!((site.rank, site.room), (0, 1));
     // An inclusive bound is in alarm, as the Element Description's
     // example (4.3.2.3.7.2.1) has it: the normal values are 11 to 19.
     let d = a.default.as_ref().expect("a default alarm");
@@ -406,7 +412,7 @@ fn alarms_are_bound() {
     let opts = Options::resolving("alarm-bounds:yamcs");
     let m = compile_with(&[&text], &opts);
     let n = m.nodes[0].get(&m.recs);
-    let (_, _, a) = &n.alarms[0];
+    let a = &n.alarms[0].alarm;
     assert_bands(
         &a.default.as_ref().expect("a default alarm").bands,
         &[band(2, Some(10.0), true, Some(20.0), true, false)],
@@ -426,10 +432,16 @@ fn change_alarms_are_monitored() {
         <WarningRange maxInclusive="3"/></ChangeAlarmRanges>
         </DefaultAlarm>"#;
     let m = compile(&alarm_mission(change, "A A"));
-    assert_eq!(m.monitored, vec![("/Sat/A".into(), "a".into(), 4)]);
+    let w = &m.monitored;
+    assert_eq!(w.len(), 1);
+    assert_eq!(
+        (w[0].key.as_str(), w[0].ident.as_str(), w[0].history),
+        ("/Sat/A", "a", 4)
+    );
+    assert_eq!(w[0].elements, 0);
     let n = m.nodes[0].get(&m.recs);
     assert_eq!(n.alarms.len(), 2);
-    let (a1, a2) = (&n.alarms[0].2, &n.alarms[1].2);
+    let (a1, a2) = (&n.alarms[0].alarm, &n.alarms[1].alarm);
     let d = a1.default.as_ref().expect("a default alarm");
     let c = d.change.as_ref().expect("change ranges");
     assert_eq!((c.per_second, c.percent, c.samples), (true, true, 4));
@@ -440,31 +452,383 @@ fn change_alarms_are_monitored() {
 }
 
 #[test]
-fn alarms_that_cannot_be_evaluated_are_noted() {
-    // The context's B isn't in the packet; a span in seconds needs times
-    // the packets don't give.
+fn change_alarms_over_seconds_are_refused() {
+    // A span in seconds needs times the packets don't give.
     let change = r#"<DefaultAlarm><ChangeAlarmRanges
         spanOfInterestInSeconds="10"><WarningRange maxInclusive="3"/>
         </ChangeAlarmRanges></DefaultAlarm>"#;
-    let context = format!("{RANGES}{CONTEXT}");
+    assert_alarm_dropped(
+        change,
+        "alarm of A: type /Sat/AT: ChangeAlarmRanges with a \
+         spanOfInterestInSeconds",
+    );
+}
+
+/// What says an alarm of A reads B, which isn't in the packet.
+const B_OUTSIDE: &str =
+    "alarm of A: criterion on /Sat/B, which is not decoded before it";
+
+/// Checks that an alarm of A that reads B, which isn't in a packet of A
+/// alone, is refused, and that skipping drops that alarm alone and
+/// reports it, the packet keeping A.
+///
+/// # Arguments
+///
+/// * `alarm` - The XML of A's type's alarm.
+/// * `why`   - What the refusal and the report say.
+fn assert_alarm_dropped(alarm: &str, why: &str) {
+    let text = alarm_mission(alarm, "A");
+    let e = unsupported(&text);
+    assert!(e.contains(why), "{why}: {e}");
+    let m = compile_skipping(&text);
+    let n = m.nodes[0].get(&m.recs);
+    assert!(n.alarms.is_empty(), "{why}: {:?}", n.alarms);
+    assert_eq!(n.fields.len(), 1, "{why}: A is still decoded");
+    assert_eq!(m.skipped.len(), 1, "{why}: {:?}", m.skipped);
+    assert!(m.skipped[0].contains(why), "{why}: {:?}", m.skipped);
+}
+
+#[test]
+fn alarm_conditions_that_cannot_be_evaluated_are_refused() {
+    let alarm = r#"<DefaultAlarm><AlarmConditions><WarningAlarm>
+        <Comparison parameterRef="B" value="1"/></WarningAlarm>
+        </AlarmConditions></DefaultAlarm>"#;
+    assert_alarm_dropped(alarm, B_OUTSIDE);
+}
+
+#[test]
+fn custom_alarms_that_cannot_be_evaluated_are_refused() {
+    let alarm = r#"<DefaultAlarm><CustomAlarm><InputAlgorithm name="Level">
+        <InputSet><InputParameterInstanceRef parameterRef="B"/></InputSet>
+        </InputAlgorithm></CustomAlarm></DefaultAlarm>"#;
+    assert_alarm_dropped(alarm, B_OUTSIDE);
+}
+
+/// A change alarm, warning when the value grows by more than 3 a sample.
+const CHANGE: &str = r#"<DefaultAlarm><ChangeAlarmRanges
+    changeType="changePerSample"><WarningRange maxInclusive="3"/>
+    </ChangeAlarmRanges></DefaultAlarm>"#;
+
+/// Builds a mission whose packet P holds Arr, an array of two values of
+/// type AT, with an alarm.
+///
+/// # Arguments
+///
+/// * `alarm` - The XML of AT's alarm.
+///
+/// # Returns
+///
+/// The document.
+fn array_alarm_mission(alarm: &str) -> String {
+    let dims = dim(&fixed(0), &fixed(1));
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="AT" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/>{alarm}</IntegerParameterType>
+          <ArrayParameterType name="ArrT" arrayTypeRef="AT">
+            <DimensionList>{dims}</DimensionList></ArrayParameterType>
+        </ParameterTypeSet>
+        <ParameterSet><Parameter name="Arr" parameterTypeRef="ArrT"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="Arr"/></EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn change_alarms_on_arrays_are_refused() {
+    let text = array_alarm_mission(CHANGE);
+    let why = "alarm of Arr[]: change ranges on an array";
+    let e = unsupported(&text);
+    assert!(e.contains(why), "{e}");
+    let m = compile_skipping(&text);
+    let n = m.nodes[0].get(&m.recs);
+    assert!(n.alarms.is_empty(), "{:?}", n.alarms);
+    assert_eq!(n.fields.len(), 1, "Arr is still decoded");
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
+    assert!(m.skipped[0].contains(why), "{:?}", m.skipped);
+    // Without change ranges, each element has its own alarm.
+    let m = compile(&array_alarm_mission(RANGES));
+    assert_eq!(m.nodes[0].get(&m.recs).alarms.len(), 1);
+}
+
+#[test]
+fn alarms_in_a_loop_of_types_fail_whatever_the_options() {
+    let types = format!(
+        r#"<IntegerParameterType name="T" baseType="T2">{RANGES}
+           </IntegerParameterType>
+           <IntegerParameterType name="T2" baseType="T"/>"#
+    );
+    assert_loop(&typed(&types, "T"), "its baseType chain is a loop");
+}
+
+#[test]
+fn alarms_on_unknown_labels_fail_whatever_the_options() {
+    let types = r#"<EnumeratedParameterType name="E">
+        <IntegerDataEncoding sizeInBits="8"/><EnumerationList>
+        <Enumeration value="0" label="OFF"/></EnumerationList>
+        <DefaultAlarm><EnumerationAlarmList>
+        <EnumerationAlarm alarmLevel="warning" enumerationLabel="ON"/>
+        </EnumerationAlarmList></DefaultAlarm></EnumeratedParameterType>"#;
+    assert_invalid(
+        &typed(types, "E"),
+        "has an alarm on 'ON', which is not one of its labels",
+    );
+}
+
+/// Builds a mission whose packet P holds S, a string of 4 bytes whose
+/// alarm is a warning when it matches a pattern.
+///
+/// # Arguments
+///
+/// * `pattern` - The pattern, as XML text.
+///
+/// # Returns
+///
+/// The document.
+fn pattern_mission(pattern: &str) -> String {
+    typed(
+        &format!(
+            r#"<StringParameterType name="ST"><StringDataEncoding>
+                 <SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>
+                 </SizeInBits></StringDataEncoding>
+               <DefaultAlarm><StringAlarmList><StringAlarm
+                 alarmLevel="warning" matchPattern="{pattern}"/>
+               </StringAlarmList></DefaultAlarm></StringParameterType>"#
+        ),
+        "ST",
+    )
+}
+
+#[test]
+fn patterns_with_bad_syntax_fail_whatever_the_options() {
+    assert_invalid(&pattern_mission("(ab"), "matchPattern '(ab'");
+}
+
+#[test]
+fn patterns_using_what_is_not_supported_are_refused() {
+    let text = pattern_mission(r"(a)\1");
+    let why = "backreferences are not supported";
+    let e = unsupported(&text);
+    assert!(e.contains(why), "{e}");
+    let m = compile_skipping(&text);
+    let n = m.nodes[0].get(&m.recs);
+    assert!(n.alarms.is_empty(), "{:?}", n.alarms);
+    assert_eq!(n.fields.len(), 1, "X is still decoded");
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
+    assert!(m.skipped[0].contains(why), "{:?}", m.skipped);
+}
+
+#[test]
+fn errors_in_alarm_criteria_fail_whatever_the_options() {
+    let context = |cmp: &str| {
+        format!(
+            r#"{RANGES}<ContextAlarmList><ContextAlarm><StaticAlarmRanges>
+            <WatchRange maxInclusive="5"/></StaticAlarmRanges>
+            <ContextMatch>{cmp}</ContextMatch>
+            </ContextAlarm></ContextAlarmList>"#
+        )
+    };
+    let condition = r#"<DefaultAlarm><AlarmConditions><WarningAlarm>
+        <Comparison parameterRef="Nope" value="1"/></WarningAlarm>
+        </AlarmConditions></DefaultAlarm>"#;
     let cases = [
         (
-            context.as_str(),
-            "criterion on /Sat/B, which is not decoded before it",
+            context(r#"<Comparison parameterRef="Nope" value="1"/>"#),
+            "Nope",
         ),
-        (change, "ChangeAlarmRanges"),
+        (
+            context(r#"<Comparison parameterRef="B" value="high"/>"#),
+            "'high'",
+        ),
+        (condition.to_string(), "Nope"),
     ];
     for (alarm, why) in cases {
-        let m = compile(&alarm_mission(alarm, "A"));
-        let n = m.nodes[0].get(&m.recs);
-        assert!(n.alarms.is_empty(), "{why}: {:?}", n.alarms);
-        assert_eq!(n.alarm_notes.len(), 1, "{why}");
-        assert!(
-            n.alarm_notes[0].contains(why),
-            "{:?} does not say {why:?}",
-            n.alarm_notes[0]
-        );
+        assert_invalid(&alarm_mission(&alarm, "A B"), why);
     }
+}
+
+#[test]
+fn errors_in_validity_conditions_fail_whatever_the_options() {
+    let text = validity_mission("A B").replace(
+        r#"<Comparison parameterRef="B" value="1"/>"#,
+        r#"<Comparison parameterRef="Nope" value="1"/>"#,
+    );
+    assert_invalid(&text, "Nope");
+}
+
+/// What says an alarm context of A reads B, which isn't in the packet.
+const OUTSIDE: &str = "alarm of A: context 1: criterion on /Sat/B, \
+                       which is not decoded before it";
+
+#[test]
+fn alarm_contexts_that_cannot_be_evaluated_are_refused() {
+    let e = unsupported(&alarm_mission(&format!("{RANGES}{CONTEXT}"), "A"));
+    assert!(e.contains(OUTSIDE), "{e}");
+}
+
+#[test]
+fn skipping_drops_alarm_contexts_that_cannot_be_evaluated() {
+    let text = alarm_mission(&format!("{RANGES}{CONTEXT}"), "A");
+    let m = compile_skipping(&text);
+    let n = m.nodes[0].get(&m.recs);
+    // The alarm keeps its default; only the context is dropped.
+    assert_eq!(n.alarms.len(), 1);
+    let a = &n.alarms[0].alarm;
+    assert!(a.default.is_some() && a.contexts.is_empty());
+    assert_eq!(n.dropped.len(), 1);
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
+    assert!(m.skipped[0].contains(OUTSIDE), "{:?}", m.skipped);
+}
+
+/// Builds a mission whose parameter A is valid only when B is 1, and a
+/// packet P of some of its parameters.
+///
+/// # Arguments
+///
+/// * `entries` - The names of P's parameters, in order.
+///
+/// # Returns
+///
+/// The document.
+fn validity_mission(entries: &str) -> String {
+    let refs = param_refs(entries.split_whitespace());
+    validity_containers(&format!(
+        r#"<SequenceContainer name="P"><EntryList>{refs}</EntryList>
+          </SequenceContainer>"#
+    ))
+}
+
+/// Builds a mission whose parameter A is valid only when B is 1.
+///
+/// # Arguments
+///
+/// * `containers` - The XML inside its ContainerSet.
+///
+/// # Returns
+///
+/// The document.
+fn validity_containers(containers: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="A" parameterTypeRef="U8"><ParameterProperties>
+            <ValidityCondition><Comparison parameterRef="B" value="1"/>
+            </ValidityCondition></ParameterProperties></Parameter>
+          <Parameter name="B" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>{containers}</ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// Containers in which A only has a value that D's inheritance fixes.
+const FIXED_A: &str = r#"
+    <SequenceContainer name="Base" abstract="true"><EntryList>
+      <ParameterRefEntry parameterRef="A"/>
+      <ParameterRefEntry parameterRef="B"/></EntryList>
+    </SequenceContainer>
+    <SequenceContainer name="D"><EntryList/>
+      <BaseContainer containerRef="Base"><RestrictionCriteria>
+        <Comparison parameterRef="A" value="3"/>
+      </RestrictionCriteria></BaseContainer></SequenceContainer>"#;
+
+/// Containers in which A is only inside P's repeated Rec.
+const INNER_A: &str = r#"
+    <SequenceContainer name="Rec" abstract="true"><EntryList>
+      <ParameterRefEntry parameterRef="A"/>
+      <ParameterRefEntry parameterRef="B"/></EntryList>
+    </SequenceContainer>
+    <SequenceContainer name="P"><EntryList>
+      <ContainerRefEntry containerRef="Rec"><RepeatEntry><Count>
+        <FixedValue>2</FixedValue></Count></RepeatEntry>
+      </ContainerRefEntry></EntryList></SequenceContainer>"#;
+
+#[test]
+fn validity_conditions_on_values_not_listed_are_refused() {
+    let cases = [
+        (
+            FIXED_A,
+            "validity condition of A: a value the packet only fixes",
+        ),
+        (INNER_A, "validity condition of A: inside"),
+    ];
+    for (containers, why) in cases {
+        let e = unsupported(&validity_containers(containers));
+        assert!(e.contains(why), "{why}: {e}");
+    }
+}
+
+#[test]
+fn skipping_drops_validity_conditions_on_values_not_listed() {
+    let cases = [
+        (FIXED_A, "D", "a value the packet only fixes"),
+        (INNER_A, "P", "an aggregate or array"),
+    ];
+    for (containers, packet, why) in cases {
+        let m = compile_skipping(&validity_containers(containers));
+        let n = node(&m, packet);
+        assert!(n.validity.is_empty(), "{why}: {:?}", n.validity);
+        assert_eq!(n.dropped.len(), 1, "{why}: {:?}", n.dropped);
+        assert_eq!(m.skipped.len(), 1, "{why}: {:?}", m.skipped);
+        assert!(m.skipped[0].contains(why), "{why}: {:?}", m.skipped);
+    }
+}
+
+#[test]
+fn validity_conditions_are_bound() {
+    // B may come after A: the condition is evaluated once the packet is
+    // decoded.
+    let m = compile(&validity_mission("A B"));
+    let n = m.nodes[0].get(&m.recs);
+    assert_eq!(n.validity.len(), 1);
+    let (name, lc, terms) = &n.validity[0];
+    assert_eq!(name, "a");
+    assert_eq!(lc.get(&m.recs).key, "/Sat/A");
+    assert_eq!(terms.len(), 1);
+    let Term::Criterion(c) = &terms[0] else {
+        panic!("a comparison: {:?}", terms[0])
+    };
+    assert_eq!(c.get(&m.recs).local.get(&m.recs).key, "/Sat/B");
+    assert!(n.dropped.is_empty(), "{:?}", n.dropped);
+}
+
+#[test]
+fn validity_conditions_that_cannot_be_evaluated_are_refused() {
+    // B isn't in the packet, so A's validity can't be told from it.
+    let e = unsupported(&validity_mission("A"));
+    assert!(
+        e.contains("validity condition of A") && e.contains("/Sat/B"),
+        "{e}"
+    );
+}
+
+#[test]
+fn skipping_drops_validity_conditions_that_cannot_be_evaluated() {
+    let m = compile_skipping(&validity_mission("A"));
+    let n = m.nodes[0].get(&m.recs);
+    assert!(n.validity.is_empty(), "{:?}", n.validity);
+    assert_eq!(n.dropped.len(), 1);
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
+    assert!(
+        m.skipped[0].contains("validity condition of A")
+            && m.skipped[0].contains("/Sat/B"),
+        "{:?}",
+        m.skipped
+    );
 }
 
 #[test]
@@ -510,4 +874,185 @@ fn valid_ranges_are_bands() {
         &[band(0, Some(-1.5), false, Some(2.5), true, true)],
         "B",
     );
+}
+
+/// Builds a mission whose packet P holds B, then S, an aggregate whose
+/// member X has an alarm, and Recs, an array numbered from 1 of two
+/// aggregates, each holding Id and Gains, a grid of two by three values
+/// of the same type.
+///
+/// # Arguments
+///
+/// * `alarm` - The XML of X's and the gains' type's alarm.
+///
+/// # Returns
+///
+/// The document.
+fn member_alarm_mission(alarm: &str) -> String {
+    let rows = dim(&fixed(1), &fixed(2));
+    let grid =
+        format!("{}{}", dim(&fixed(0), &fixed(1)), dim(&fixed(0), &fixed(2)));
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="AT" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/>{alarm}</IntegerParameterType>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+          <AggregateParameterType name="ST"><MemberList>
+            <Member name="X" typeRef="AT"/><Member name="Y" typeRef="U8"/>
+          </MemberList></AggregateParameterType>
+          <ArrayParameterType name="GainsT" arrayTypeRef="AT">
+            <DimensionList>{grid}</DimensionList></ArrayParameterType>
+          <AggregateParameterType name="RecT"><MemberList>
+            <Member name="Id" typeRef="U8"/>
+            <Member name="Gains" typeRef="GainsT"/>
+          </MemberList></AggregateParameterType>
+          <ArrayParameterType name="RecsT" arrayTypeRef="RecT">
+            <DimensionList>{rows}</DimensionList></ArrayParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="B" parameterTypeRef="U8"/>
+          <Parameter name="S" parameterTypeRef="ST"/>
+          <Parameter name="Recs" parameterTypeRef="RecsT"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="B"/>
+            <ParameterRefEntry parameterRef="S"/>
+            <ParameterRefEntry parameterRef="Recs"/></EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn members_and_elements_have_alarms_of_their_own() {
+    let m = compile(&member_alarm_mission(&format!("{RANGES}{CONTEXT}")));
+    let n = m.nodes[0].get(&m.recs);
+    let sites: Vec<_> = n
+        .alarms
+        .iter()
+        .map(|s| (s.pattern.as_str(), s.xtce.as_str(), s.rank, s.room))
+        .collect();
+    assert_eq!(
+        sites,
+        [
+            ("s.x", "S.X", 0, 1),
+            ("recs[].gains[][]", "Recs[].Gains[][]", 3, 12),
+        ]
+    );
+    // A context on another parameter stays.
+    assert!(n.alarms.iter().all(|s| s.alarm.contexts.len() == 1));
+}
+
+#[test]
+fn change_alarms_on_members_are_monitored_but_not_on_elements() {
+    let text = member_alarm_mission(CHANGE);
+    let why = "alarm of Recs[].Gains[][]: change ranges on an array";
+    let e = unsupported(&text);
+    assert!(e.contains(why), "{e}");
+    let m = compile_skipping(&text);
+    let n = m.nodes[0].get(&m.recs);
+    assert_eq!(n.alarms.len(), 1, "{:?}", n.alarms);
+    assert_eq!(n.alarms[0].xtce, "S.X");
+    assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
+    let w = &m.monitored;
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert_eq!((w[0].history, w[0].elements), (1, 0));
+    // Without change ranges, each element keeps its own state.
+    let sticky = r#"<DefaultAlarm minViolations="2"><StaticAlarmRanges>
+        <WarningRange maxInclusive="5"/></StaticAlarmRanges>
+        </DefaultAlarm>"#;
+    let m = compile(&member_alarm_mission(sticky));
+    let w: Vec<_> = m.monitored.iter().map(|w| w.elements).collect();
+    assert_eq!(w, [0, 12]);
+}
+
+/// Builds the alarms of each kind that read a value.
+///
+/// # Arguments
+///
+/// * `r` - The value's reference.
+///
+/// # Returns
+///
+/// A context, AlarmConditions and a CustomAlarm, each reading it.
+fn alarms_reading(r: &str) -> [String; 3] {
+    [
+        format!(
+            r#"<ContextAlarmList><ContextAlarm><StaticAlarmRanges>
+        <WatchRange maxInclusive="5"/></StaticAlarmRanges>
+        <ContextMatch><Comparison parameterRef="{r}" value="1"/>
+        </ContextMatch></ContextAlarm></ContextAlarmList>"#
+        ),
+        format!(
+            r#"<DefaultAlarm><AlarmConditions><WarningAlarm>
+        <Comparison parameterRef="{r}" value="1"/></WarningAlarm>
+        </AlarmConditions></DefaultAlarm>"#
+        ),
+        format!(
+            r#"<DefaultAlarm><CustomAlarm><InputAlgorithm name="Level">
+        <InputSet><InputParameterInstanceRef parameterRef="{r}"/>
+        </InputSet></InputAlgorithm></CustomAlarm></DefaultAlarm>"#
+        ),
+    ]
+}
+
+#[test]
+fn alarms_may_read_one_member_of_their_own_parameter() {
+    // S.Y names one value, for S.X and for every gain.
+    for alarm in alarms_reading("S.Y") {
+        let m = compile(&member_alarm_mission(&alarm));
+        let n = m.nodes[0].get(&m.recs);
+        assert_eq!(n.alarms.len(), 2, "{alarm}");
+    }
+}
+
+#[test]
+fn alarms_reading_their_own_array_by_index_are_refused() {
+    // For a gain, Recs[1].Id means nothing relative to the gain's own
+    // record; for S.X it is one value.
+    let why = "reads an element of Recs's array that the value is in";
+    for alarm in alarms_reading("Recs[1].Id") {
+        let text = member_alarm_mission(&alarm);
+        let e = unsupported(&text);
+        assert!(e.contains(why), "{e}");
+        assert!(e.contains("alarm of Recs[].Gains[][]"), "{e}");
+        let m = compile_skipping(&text);
+        let n = m.nodes[0].get(&m.recs);
+        assert!(n.alarms.iter().any(|s| s.xtce == "S.X"), "{alarm}");
+    }
+}
+
+#[test]
+fn alarms_in_more_than_8_dimensions_are_refused() {
+    let dims = (0..9)
+        .map(|_| dim(&fixed(0), &fixed(0)))
+        .collect::<String>();
+    let text = mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="AT" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/>{RANGES}
+          </IntegerParameterType>
+          <ArrayParameterType name="ArrT" arrayTypeRef="AT">
+            <DimensionList>{dims}</DimensionList></ArrayParameterType>
+        </ParameterTypeSet>
+        <ParameterSet><Parameter name="Arr" parameterTypeRef="ArrT"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="Arr"/></EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    );
+    let e = unsupported(&text);
+    assert!(e.contains("in arrays of more than 8 dimensions"), "{e}");
 }

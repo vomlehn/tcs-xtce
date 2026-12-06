@@ -3717,13 +3717,67 @@ enum {
         XTCE_PK_SEVERE
 };
 
-/* The alarm of one field: its level, or XTCE_PK_ABSENT. */
+/* The most indices an alarm has, one for each dimension of the arrays its
+ * value is in. */
+#define XTCE_PK_MAX_RANK 8
+
+/* The alarm of a value with one: a field, or a member or element inside
+ * one, named by `pattern` with each `[]` holding the next of its indices
+ * (xtce_pk_alarm_text writes the name); its level, or XTCE_PK_ABSENT when
+ * the value is absent or its parameter's ValidityCondition doesn't hold. */
 typedef struct xtce_pk_alarm {
-        /* The field's name, a string constant. */
-        const char* field;
+        /* The value's name, `[]` where each index goes, such as "grid[][]"
+         * or "recs[].temp": a string constant. */
+        const char* pattern;
+        /* Its indices, as XTCE numbers them (each dimension from its
+         * StartingIndex), the first `rank` of them used. */
+        unsigned index[XTCE_PK_MAX_RANK];
+        /* How many indices it has. */
+        uint8_t rank;
         /* Its level. */
         int level;
 } xtce_pk_alarm;
+
+/** Writes an alarm's name, its pattern with each `[]` holding the next of
+ * its indices, such as "grid[2][5]", like snprintf; called as (a, buf,
+ * cap), where `buf` may be NULL when `cap` is 0.
+ *
+ * @param a    The alarm.
+ * @param buf  Where the name goes, NUL-terminated.
+ * @return     The name's whole length, which is `cap` or more if it was
+ *             cut short. */
+size_t xtce_pk_alarm_text(const xtce_pk_alarm* a, xtce_bytes_mut buf);
+#define xtce_pk_alarm_text(a, buf, cap) \
+        xtce_pk_alarm_text((a), XTCE_MUTN_(buf, cap))
+
+/* Unsigned ints the library writes: `len` of them at `ptr`, which is never
+ * NULL. */
+typedef struct xtce_uints_mut {
+        /* The first. */
+        unsigned* ptr;
+        /* How many there are. */
+        size_t len;
+} xtce_uints_mut;
+
+/** Gives the indices of an element of an array, as XTCE numbers them:
+ * each dimension's from its StartingIndex, the last dimension's changing
+ * fastest; called as (i, len, sizes, starts, out, dims), where `sizes`,
+ * `starts` and `out` have `dims` ints.
+ *
+ * @param i       The element's place among the array's elements.
+ * @param len     How many elements the array holds.
+ * @param sizes   Each dimension's size, 0 for the one whose size varies,
+ *                which `len` gives.
+ * @param starts  Each dimension's StartingIndex.
+ * @param out     Gets the indices. */
+void xtce_pk_alarm_index(size_t i, size_t len, xtce_uints_ref sizes,
+                         xtce_uints_ref starts, xtce_uints_mut out);
+#define xtce_pk_alarm_index(i, len, sizes, starts, out, dims)            \
+        xtce_pk_alarm_index(                                              \
+                (i), (len),                                               \
+                XTCE_LIT_(xtce_uints_ref, (sizes), (size_t)(dims)),       \
+                XTCE_LIT_(xtce_uints_ref, (starts), (size_t)(dims)),      \
+                XTCE_LIT_(xtce_uints_mut, (out), (size_t)(dims)))
 
 /** Names a concern level as XTCE does.
  *
@@ -4023,7 +4077,7 @@ typedef struct xtce_pk_alarms_ref {
         size_t len;
 } xtce_pk_alarms_ref;
 
-/** Writes `field=level` for each alarm, `none` for a field that is absent,
+/** Writes `name=level` for each alarm, `none` for a value that is absent,
  * separated by ", ", as every runtime writes them, like snprintf; called
  * as (a, n, buf, cap), where `buf` may be NULL when `cap` is 0.
  *
@@ -4035,6 +4089,40 @@ size_t xtce_pk_describe_alarms(xtce_pk_alarms_ref a, xtce_bytes_mut buf);
 #define xtce_pk_describe_alarms(a, n, buf, cap)                            \
         xtce_pk_describe_alarms(                                           \
                 XTCE_LIT_(xtce_pk_alarms_ref, (a), (size_t)(n)),           \
+                XTCE_MUTN_(buf, cap))
+
+/* The validity of one field: 1 if its ValidityCondition holds, 0 if it
+ * doesn't, or XTCE_PK_ABSENT when the field or a value the condition reads
+ * is absent. */
+typedef struct xtce_pk_validity {
+        /* The field's name, a string constant. */
+        const char* field;
+        /* 1, 0 or XTCE_PK_ABSENT. */
+        int valid;
+} xtce_pk_validity;
+
+/* Fields' validity the library reads: `len` of them at `ptr`, which is
+ * never NULL. */
+typedef struct xtce_pk_validity_ref {
+        /* The first. */
+        const xtce_pk_validity* ptr;
+        /* How many there are. */
+        size_t len;
+} xtce_pk_validity_ref;
+
+/** Writes `field=valid`, `field=invalid` or `field=none` for each field
+ * (`none` for XTCE_PK_ABSENT, and for any other value but 1 and 0),
+ * separated by ", ", as every runtime writes them, like snprintf; called as
+ * (v, n, buf, cap), where `buf` may be NULL when `cap` is 0.
+ *
+ * @param v    Each field's validity.
+ * @param buf  Where the text goes, NUL-terminated.
+ * @return     The text's whole length, which is `cap` or more if it was
+ *             cut short. */
+size_t xtce_pk_describe_validity(xtce_pk_validity_ref v, xtce_bytes_mut buf);
+#define xtce_pk_describe_validity(v, n, buf, cap)                          \
+        xtce_pk_describe_validity(                                         \
+                XTCE_LIT_(xtce_pk_validity_ref, (v), (size_t)(n)),         \
                 XTCE_MUTN_(buf, cap))
 
 /* The output of one MathAlgorithm: its value, unless an input is
@@ -12696,21 +12784,61 @@ typedef struct xtce_dyn_result {
         int32_t error;
         /* For XTCE_DYN_ERROR_PACKET and XTCE_DYN_ERROR_SET_ENCODE, what
          * the runtime found: an XTCE_PK_ code, or XTCE_DYN_PACKET_UNSET;
-         * 0 for the others. */
+         * for XTCE_DYN_ERROR_COPIES, an XTCE_DYN_COPIES_ code; 0 for the
+         * others. */
         int32_t packet;
         /* The number the error carries, 0 if it carries none: the bytes a
          * value needs (SET_SHORT), the scalars a type has (SET_COUNT), the
-         * document, from 0 (READ), 1 if the node was being packed
-         * (UNSUPPORTED), or the place of a name in the codec's list
-         * (SET_KIND, NOT_FOUND, UNUSABLE), which xtce_dyn_describe names. */
+         * document, from 0 (READ), the reason, as the mission numbers
+         * names (UNSUPPORTED), the place of a name in the codec's list
+         * (SET_KIND, NOT_FOUND, UNUSABLE), which xtce_dyn_describe names,
+         * the other slot named, as its xtce_dyn_slot's `index`
+         * (COPIES), or the criterion, as the mission numbers names
+         * (REQUIRES). */
         size_t n;
         /* The number of the mission `at` is of, 0 for none. */
         uint64_t mission;
         /* The field or container the error is about, as the mission
-         * numbers them (PACKET), or the node, as its xtce_dyn_node's
-         * `index` (UNSUPPORTED); SIZE_MAX for none. */
+         * numbers them (PACKET), the node, as its xtce_dyn_node's
+         * `index` (UNSUPPORTED; SIZE_MAX for a value of a type), or the
+         * slot, as its xtce_dyn_slot's
+         * `index` (COPIES, COMPUTED, REQUIRES); SIZE_MAX for none. */
         size_t at;
+        /* For XTCE_DYN_ERROR_REQUIRES, what the value is: an
+         * XTCE_DYN_GOT_ code; XTCE_DYN_GOT_NONE for the others. */
+        int32_t got_kind;
+        /* The value, for XTCE_DYN_GOT_INT and XTCE_DYN_GOT_BOOL (0 or 1);
+         * 0 for the others. */
+        int64_t got_i;
+        /* The value, for XTCE_DYN_GOT_FLOAT; 0 for the others. */
+        double got_f;
+        /* For XTCE_DYN_ERROR_REQUIRES about a value with no slot, `at`
+         * being SIZE_MAX: the node, as its xtce_dyn_node's `index`;
+         * SIZE_MAX for the others. */
+        size_t node;
+        /* For such a value, the number the codec gives the field holding
+         * it; 0 for the others. */
+        int64_t field;
+        /* For such a value, the copy holding it, of a field holding the
+         * copies of a repeated container; SIZE_MAX for the others. */
+        size_t copy;
+        /* For such a value, its place among the scalars of the field, or
+         * of the copy; 0 for the others. */
+        size_t member;
 } xtce_dyn_result;
+
+/* What an xtce_dyn_result's value is: its `got_kind`. */
+/* No value. */
+#define XTCE_DYN_GOT_NONE 0
+/* An integer or enumeration's value, in `got_i`. */
+#define XTCE_DYN_GOT_INT 1
+/* A float's or time's value, in `got_f`. */
+#define XTCE_DYN_GOT_FLOAT 2
+/* A boolean's value, in `got_i`. */
+#define XTCE_DYN_GOT_BOOL 3
+/* A string or binary value, which xtce_dyn_describe_in reads from the
+ * store or scratch. */
+#define XTCE_DYN_GOT_TEXT 4
 
 /* Which error an xtce_dyn_result is: its `error`. */
 /* Success. */
@@ -12769,11 +12897,44 @@ typedef struct xtce_dyn_result {
 #define XTCE_DYN_ERROR_SET_ENCODE 26
 /* A packet didn't decode or encode, for `packet`, at field `at`. */
 #define XTCE_DYN_ERROR_PACKET 27
-/* Node `at` uses what the codec doesn't run yet. */
+/* Node `at` uses what the codec doesn't run yet, or a value would
+ * allocate in a mission read without dynamic allocations; `n` numbers the
+ * reason, which xtce_dyn_describe gives. */
 #define XTCE_DYN_ERROR_UNSUPPORTED 28
 /* A handle, scratch or store of another mission was given to packing or
  * unpacking. */
 #define XTCE_DYN_ERROR_RUN_FOREIGN 29
+/* The copies or elements of an entry with slots of its own were set so
+ * that they can't be packed: `packet` is an XTCE_DYN_COPIES_ code, `at`
+ * the slot it is about and `n` the other slot it names. */
+#define XTCE_DYN_ERROR_COPIES 30
+/* The program set a value the packet works out from another's size or
+ * count, slot `at`, to something else. */
+#define XTCE_DYN_ERROR_COMPUTED 31
+/* A value doesn't meet criterion `n` that its container requires: the
+ * value in slot `at`, or for one with no slot, `at` being SIZE_MAX, the
+ * one `node`, `field`, `copy` and `member` give; `got_kind` and `got_i`
+ * or `got_f` give its value. */
+#define XTCE_DYN_ERROR_REQUIRES 32
+/* A flag given to xtce_dyn_mission_read_opts isn't one it knows. */
+#define XTCE_DYN_ERROR_FLAGS 33
+
+/* A flag of xtce_dyn_mission_read_opts: values whose size has no largest
+ * value may allocate while the mission runs.  Strings and binary values
+ * with no largest size of their own start empty and grow; a value of a
+ * type holding an array with no largest count may be decoded alone.
+ * Without it, nothing allocates once the mission is read. */
+#define XTCE_DYN_DYNAMIC_ALLOCATIONS 1u
+
+/* The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
+ * set, but slot `n`, of an earlier copy with nothing set, isn't. */
+#define XTCE_DYN_COPIES_GAP 1
+/* The `packet` of XTCE_DYN_ERROR_COPIES: slot `at` has no value, but slot
+ * `n`, of the same copy, has one. */
+#define XTCE_DYN_COPIES_PARTIAL 2
+/* The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, a count or ending
+ * index, is set, but not to what the copies set from slot `n` on give. */
+#define XTCE_DYN_COPIES_COUNT 3
 
 /* The `packet` of a field that has no value to pack: the store holds
  * none, and it has no include condition.  The packet runtime's XTCE_PK_
@@ -12796,6 +12957,28 @@ size_t xtce_dyn_describe(const xtce_dyn_result* r, const xtce_dyn_mission* m,
                          xtce_bytes_mut buf);
 #define xtce_dyn_describe(r, m, buf, len) \
         xtce_dyn_describe((r), (m), XTCE_MUTN_(buf, len))
+
+/** Writes the message of a call's result into a buffer, as
+ * xtce_dyn_describe does, with a string or binary value it is about read
+ * from the store the packing read or the scratch the unpacking filled.
+ * Naming a value with no slot allocates; nothing else does.  Called as
+ * (r, m, store, scratch, buf, len).
+ *
+ * @param r        The result.
+ * @param m        The mission the call was given, or NULL.
+ * @param store    The store packing read, or NULL.
+ * @param scratch  The scratch unpacking filled, or NULL; the store is
+ *                 used if both are given.
+ * @param buf      Where the message goes.
+ * @return         The bytes the message takes, without its NUL. */
+size_t xtce_dyn_describe_in(const xtce_dyn_result* r,
+                            const xtce_dyn_mission* m,
+                            const xtce_dyn_store* store,
+                            const xtce_dyn_scratch* scratch,
+                            xtce_bytes_mut buf);
+#define xtce_dyn_describe_in(r, m, store, scratch, buf, len) \
+        xtce_dyn_describe_in((r), (m), (store), (scratch), \
+                             XTCE_MUTN_(buf, len))
 
 /* --- missions --- */
 
@@ -12837,6 +13020,30 @@ xtce_dyn_result xtce_dyn_mission_read_resolved(xtce_bytes_refs docs,
         xtce_dyn_mission_read_resolved(                                   \
                 XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
                 (resolve), (out), (why))
+
+/** Reads and resolves a mission from documents in memory, with the
+ * designations its setup makes; called as (docs, n, resolve, flags, out,
+ * why).
+ *
+ * @param docs     The documents, in the order they build on one another.
+ * @param resolve  A --resolve-open value: a comma-separated list of
+ *                 `issue:resolution`, or NULL for the defaults.
+ * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
+ * @param out      Where the mission goes, to free with
+ *                 xtce_dyn_mission_free; NULL on failure.
+ * @param why      Where the reader's whole message goes on failure, which
+ *                 the result's codes can't hold, or NULL.
+ * @return         Success, XTCE_DYN_STATUS_ARGUMENT for a resolution or
+ *                 flag that isn't known, or XTCE_DYN_STATUS_READ. */
+xtce_dyn_result xtce_dyn_mission_read_opts(xtce_bytes_refs docs,
+                                           const char* resolve,
+                                           uint32_t flags,
+                                           xtce_dyn_mission** out,
+                                           xtce_parse_error* why);
+#define xtce_dyn_mission_read_opts(docs, n, resolve, flags, out, why)     \
+        xtce_dyn_mission_read_opts(                                       \
+                XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
+                (resolve), (flags), (out), (why))
 
 /** Frees a mission; its streams keep what they need until they are
  * freed.
@@ -13701,6 +13908,22 @@ xtce_dyn_result xtce_dyn_store_get_raw(const xtce_dyn_mission* m,
                                        xtce_dyn_store* s, xtce_dyn_slot h,
                                        xtce_dyn_datum* out, bool* has);
 
+/** Gives the value a slot of a node must hold: the constant an argument
+ * assignment or an == restriction criterion gives it, whether packing
+ * writes that value or checks it.
+ *
+ * @param m     The mission.
+ * @param node  The container or meta-command.
+ * @param h     The slot.
+ * @param out   Where the value goes; its bytes are the mission's, valid
+ *              while it lives.
+ * @param has   Where whether something fixes the slot goes, or NULL.
+ * @return      Success, or XTCE_DYN_STATUS_ARGUMENT for a handle that
+ *              isn't the mission's. */
+xtce_dyn_result xtce_dyn_required(const xtce_dyn_mission* m,
+                                  xtce_dyn_node node, xtce_dyn_slot h,
+                                  xtce_dyn_datum* out, bool* has);
+
 /** Sets a slot's engineering value.
  *
  * @param m  The mission.
@@ -13777,14 +14000,20 @@ xtce_dyn_datum xtce_dyn_bytes_datum(xtce_dyn_kind kind, xtce_bytes_ref bytes);
 
 /* --- alarms and algorithms' outputs --- */
 
-/** Called with each field's alarm level.
+/** Called with each alarm's level.
  *
- * @param ctx    The context.
- * @param name   The field's name, without a NUL.
- * @param len    Its bytes.
- * @param level  Its xtce_pk_level, or -1 if it has no value. */
-typedef void (*xtce_dyn_level_fn)(void* ctx, const char* name, size_t len,
-                                  int level);
+ * @param ctx      The context.
+ * @param pattern  The value's name from XTCE names, `[]` where each index
+ *                 goes, such as "Grid[][]" or "Recs[].Temp", without a
+ *                 NUL.
+ * @param len      Its bytes.
+ * @param index    Its indices, as XTCE numbers them (each dimension from
+ *                 its StartingIndex), one for each `[]`.
+ * @param rank     How many there are, at most XTCE_PK_MAX_RANK.
+ * @param level    Its xtce_pk_level, or -1 if it has no value. */
+typedef void (*xtce_dyn_level_fn)(void* ctx, const char* pattern,
+                                  size_t len, const unsigned* index,
+                                  size_t rank, int level);
 
 /** Called with each output of an algorithm.
  *
@@ -13796,8 +14025,21 @@ typedef void (*xtce_dyn_level_fn)(void* ctx, const char* name, size_t len,
 typedef void (*xtce_dyn_output_fn)(void* ctx, const char* name, size_t len,
                                    bool present, double value);
 
-/** Gives the alarm level of each field of the packet last unpacked into a
- * scratch.
+/** Called with each field's validity.
+ *
+ * @param ctx    The context.
+ * @param name   The field's name, without a NUL.
+ * @param len    Its bytes.
+ * @param valid  1 if its ValidityCondition holds, 0 if it doesn't, or -1
+ *               when the field or a value the condition reads is absent. */
+typedef void (*xtce_dyn_valid_fn)(void* ctx, const char* name, size_t len,
+                                  int valid);
+
+/** Gives the alarm level of each value with an alarm of the packet last
+ * unpacked into a scratch: one for each such value in no array, -1 when it
+ * is absent, and one for each element decoded of an array, none when the
+ * array is absent; a value whose parameter's ValidityCondition doesn't
+ * hold has none (-1).
  *
  * @param m        The mission.
  * @param scratch  The scratch.
@@ -13807,6 +14049,18 @@ typedef void (*xtce_dyn_output_fn)(void* ctx, const char* name, size_t len,
 xtce_dyn_result xtce_dyn_alarms(const xtce_dyn_mission* m,
                                 const xtce_dyn_scratch* scratch,
                                 xtce_dyn_level_fn f, void* ctx);
+
+/** Gives whether the ValidityCondition of each field of the packet last
+ * unpacked into a scratch holds, for each field whose parameter has one.
+ *
+ * @param m        The mission.
+ * @param scratch  The scratch.
+ * @param f        Called with each.
+ * @param ctx      What `f` is given first.
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_validity(const xtce_dyn_mission* m,
+                                  const xtce_dyn_scratch* scratch,
+                                  xtce_dyn_valid_fn f, void* ctx);
 
 /** Makes a monitor, the alarm state that change ranges and minimum
  * violations count from one packet to the next.
@@ -13823,8 +14077,11 @@ xtce_dyn_result xtce_dyn_monitor_new(const xtce_dyn_mission* m,
  * @param mon  The monitor, or NULL. */
 void xtce_dyn_monitor_free(xtce_dyn_monitor* mon);
 
-/** Gives the alarm level of each field of the packet last unpacked into a
- * scratch, counting change ranges and minimum violations in a monitor.
+/** Gives the alarm level of each value with an alarm of the packet last
+ * unpacked into a scratch as xtce_dyn_alarms does, counting change ranges
+ * and minimum violations in a monitor, which keeps each member's and
+ * element's own; a sample whose ValidityCondition doesn't hold is neither
+ * counted nor recorded, nor is an element not decoded.
  *
  * @param m        The mission.
  * @param scratch  The scratch.
@@ -14507,6 +14764,15 @@ inline Result<std::string> digest_files(
 
 /* --- the run-time codec ------------------------------------------------ */
 
+/* Whether values whose size has no largest value may allocate while a
+ * mission runs: the XTCE_DYN_DYNAMIC_ALLOCATIONS flag. */
+enum class DynamicAllocations : bool {
+        /* No: nothing allocates once the mission is read. */
+        Off = false,
+        /* Yes: such values grow as they need. */
+        On = true,
+};
+
 /* A mission: its XTCE documents read and resolved, which its streams
  * keep alive while they exist. */
 class Mission : public Owned<xtce_dyn_mission, xtce_dyn_mission_free> {
@@ -14517,19 +14783,22 @@ public:
          *                 another.
          * @param resolve  A --resolve-open value, or nullptr for the
          *                 defaults.
+         * @param dynamic  Whether values whose size has no largest value
+         *                 may allocate while it runs.
          * @return         The mission, or why it couldn't be read. */
-        static Result<Mission> make(std::span<const std::string_view> docs,
-                                    const char* resolve = nullptr) {
+        static Result<Mission>
+        make(std::span<const std::string_view> docs,
+             const char* resolve = nullptr,
+             DynamicAllocations dynamic = DynamicAllocations::Off) {
                 Docs d(docs);
                 xtce_dyn_mission* m = nullptr;
                 xtce_parse_error why{};
-                xtce_dyn_result r =
-                        resolve == nullptr
-                                ? xtce_dyn_mission_read(d.data(), d.size(),
-                                                        &m, &why)
-                                : xtce_dyn_mission_read_resolved(
-                                          d.data(), d.size(), resolve, &m,
-                                          &why);
+                std::uint32_t flags =
+                        dynamic == DynamicAllocations::On
+                                ? XTCE_DYN_DYNAMIC_ALLOCATIONS
+                                : 0;
+                xtce_dyn_result r = xtce_dyn_mission_read_opts(
+                        d.data(), d.size(), resolve, flags, &m, &why);
                 if (r.status != XTCE_DYN_STATUS_OK)
                         return std::unexpected(Error(why, r));
                 return Mission(m);
@@ -14811,6 +15080,24 @@ public:
          * @return   The bytes, or 0 if there is no bound. */
         std::size_t max_bytes(xtce_dyn_node h) const noexcept {
                 return xtce_dyn_max_bytes(get(), h);
+        }
+
+        /** Gives the value a slot of a node must hold: the constant an
+         * argument assignment or an == restriction criterion gives it.
+         *
+         * @param node  The container or meta-command.
+         * @param h     The slot.
+         * @return      The value, nothing if nothing fixes the slot, or
+         *              why it can't be given. */
+        Result<std::optional<xtce_dyn_datum>> required(xtce_dyn_node node,
+                                                       xtce_dyn_slot h) const {
+                xtce_dyn_datum d = xtce_dyn_int_datum(0);
+                bool has = false;
+                xtce_dyn_result r =
+                        xtce_dyn_required(get(), node, h, &d, &has);
+                std::optional<xtce_dyn_datum> o;
+                if (has) o = d;
+                return check(r, std::move(o));
         }
 
         /** Gives how many scalars a value of a type has.
@@ -15391,34 +15678,42 @@ inline Result<std::span<const std::uint8_t>> pack(const Mission& m,
         return check(r, std::span<const std::uint8_t>(out.ptr, out.len));
 }
 
-/** Gives the alarm level of each field of the packet last unpacked into a
- * scratch.
+/** Gives the alarm level of each value with an alarm of the packet last
+ * unpacked into a scratch, as xtce_dyn_alarms does.
  *
  * @param m        The mission.
  * @param scratch  The scratch.
- * @param f        Called with each field's name and level, an
- *                 xtce_pk_level or -1 if it has no value.
+ * @param f        Called with each value's name from XTCE names, `[]`
+ *                 where each index goes (a std::string_view); its indices,
+ *                 one for each `[]` (a std::span<const unsigned>); and its
+ *                 level, an xtce_pk_level or -1 if it has no value.
  * @return         Nothing, or why they couldn't be given. */
 template <class F>
 Result<void> alarms(const Mission& m, const Scratch& scratch, F&& f) {
         using Fn = std::remove_reference_t<F>;
         return check(xtce_dyn_alarms(
                 m.get(), scratch.get(),
-                [](void* ctx, const char* name, std::size_t len, int level) {
-                        (*static_cast<Fn*>(ctx))(std::string_view(name, len),
-                                                 level);
+                [](void* ctx, const char* pattern, std::size_t len,
+                   const unsigned* index, std::size_t rank, int level) {
+                        (*static_cast<Fn*>(ctx))(
+                                std::string_view(pattern, len),
+                                std::span<const unsigned>(index, rank),
+                                level);
                 },
                 const_cast<void*>(static_cast<const void*>(&f))));
 }
 
-/** Gives the alarm level of each field of the packet last unpacked into a
- * scratch, counting change ranges and minimum violations in a monitor.
+/** Gives the alarm level of each value with an alarm of the packet last
+ * unpacked into a scratch as xtce_dyn_alarms does, counting change ranges
+ * and minimum violations in a monitor, which keeps each member's and
+ * element's own; a sample whose ValidityCondition doesn't hold is neither
+ * counted nor recorded, nor is an element not decoded.
  *
  * @param m        The mission.
  * @param scratch  The scratch.
  * @param mon      The monitor.
  * @param t        The packet's time, in seconds.
- * @param f        Called with each field's name and level.
+ * @param f        Called as alarms calls it.
  * @return         Nothing, or why they couldn't be given. */
 template <class F>
 Result<void> monitor_alarms(const Mission& m, const Scratch& scratch,
@@ -15426,9 +15721,35 @@ Result<void> monitor_alarms(const Mission& m, const Scratch& scratch,
         using Fn = std::remove_reference_t<F>;
         return check(xtce_dyn_monitor_alarms(
                 m.get(), scratch.get(), mon.get(), t,
-                [](void* ctx, const char* name, std::size_t len, int level) {
+                [](void* ctx, const char* pattern, std::size_t len,
+                   const unsigned* index, std::size_t rank, int level) {
+                        (*static_cast<Fn*>(ctx))(
+                                std::string_view(pattern, len),
+                                std::span<const unsigned>(index, rank),
+                                level);
+                },
+                const_cast<void*>(static_cast<const void*>(&f))));
+}
+
+/** Gives whether the ValidityCondition of each field of the packet last
+ * unpacked into a scratch holds, for each field whose parameter has one.
+ *
+ * @param m        The mission.
+ * @param scratch  The scratch.
+ * @param f        Called with each field's name and validity, nothing
+ *                 when the field or a value the condition reads is
+ *                 absent.
+ * @return         Nothing, or why they couldn't be given. */
+template <class F>
+Result<void> validity(const Mission& m, const Scratch& scratch, F&& f) {
+        using Fn = std::remove_reference_t<F>;
+        return check(xtce_dyn_validity(
+                m.get(), scratch.get(),
+                [](void* ctx, const char* name, std::size_t len, int valid) {
+                        std::optional<bool> v;
+                        if (valid >= 0) v = valid != 0;
                         (*static_cast<Fn*>(ctx))(std::string_view(name, len),
-                                                 level);
+                                                 v);
                 },
                 const_cast<void*>(static_cast<const void*>(&f))));
 }

@@ -5,21 +5,25 @@
 //! parser's `compile`, `_finish`, `bind_alarms` and `bind_algorithms`
 //! make them.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::generated as x;
 
-use super::criteria::{inputs_of, set_inputs, CritRef, XRef};
+use super::criteria::{
+    computed, inputs_of, set_inputs, unevaluable, CritRef, XRef,
+};
 use super::layout::{max_bits, tree};
 use super::types::{is_rest, triggered_items};
 use super::{qname, Compiler};
 use crate::dump::{Dict, Shared};
-use crate::model::Records;
 use crate::model::{
-    unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef, Algorithm,
-    Count, CustomAlarm, DynSize, Encoding, Error, Expr, Hook, Input, Item,
-    Kind, Lit, Local, Mission, Node, Result, Spec, Term, VType, ValueRef,
+    unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef, AlarmSite,
+    Algorithm, Count, CustomAlarm, DynSize, Encoding, Error, Expr, Hook, Input,
+    Item, Kind, Lit, Local, Mission, Node, Result, SiteStep, Spec, Term, VType,
+    ValueRef, Watched, MAX_ALARM_RANK,
 };
+use crate::model::{Key, Member, PathStep, Records};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
 
 /// How a packet uses one of its values, for `derived_sizes`.
@@ -485,7 +489,7 @@ fn add_type(v: &mut Vec<Arc<VType>>, vt: &Arc<VType>) {
     }
 }
 
-impl Compiler<'_> {
+impl<'a> Compiler<'a> {
     /// Compiles every container, meta-command, message and stream, and
     /// names what the generated code defines.
     ///
@@ -554,7 +558,7 @@ impl Compiler<'_> {
         for key in self.streams.keys().to_vec() {
             match self.stream(&key) {
                 Ok(s) => compiled.push(s),
-                Err(Error::Unsupported(m)) => roots.push(m),
+                Err(Error::Unsupported(m)) => roots.push(m.into()),
                 Err(e) => return Err(e),
             }
         }
@@ -650,17 +654,24 @@ impl Compiler<'_> {
         let mut used: Vec<Arc<VType>> = Vec::new();
         let mut aggregates: Vec<Arc<VType>> = Vec::new();
         let mut copies: Vec<Arc<VType>> = Vec::new();
-        let mut monitored: Vec<(String, i64)> = Vec::new();
+        // Each monitored value's key, history and elements.
+        let mut monitored: Vec<(String, i64, i64)> = Vec::new();
         for n in &concrete {
             self.finish(n);
             self.bind_alarms(n)?;
+            self.bind_validity(n)?;
             self.bind_algorithms(n)?;
-            for (_, _, a) in n.get(&self.recs).alarms.iter() {
+            for site in n.get(&self.recs).alarms.iter() {
+                let a = &site.alarm;
                 if a.stateful() {
-                    let h = a.history();
+                    let h = a.history().max(0);
+                    let k = if site.in_array() { site.room } else { 0 };
                     match monitored.iter_mut().find(|m| m.0 == a.key) {
-                        Some(m) => m.1 = m.1.max(h),
-                        None => monitored.push((a.key.clone(), h.max(0))),
+                        Some(m) => {
+                            m.1 = m.1.max(h);
+                            m.2 = m.2.max(k);
+                        }
+                        None => monitored.push((a.key.clone(), h, k)),
                     }
                 }
             }
@@ -681,6 +692,33 @@ impl Compiler<'_> {
                 }
             }
         }
+        // Errors in the documents are refused whatever the options.
+        if !self.invalid.is_empty() {
+            let mut seen = HashSet::new();
+            let errors: Vec<String> = self
+                .invalid
+                .iter()
+                .filter(|e| seen.insert(e.as_str()))
+                .cloned()
+                .collect();
+            return unsupported(format!(
+                "errors in the XTCE documents:\n  {}",
+                errors.join("\n  ")
+            ));
+        }
+        // Criteria a packet can't evaluate are refused, or under
+        // skip_unsupported dropped and listed with what was skipped.
+        let dropped: Vec<String> = concrete
+            .iter()
+            .flat_map(|n| n.get(&self.recs).dropped.clone())
+            .collect();
+        if !dropped.is_empty() && !self.skip_unsupported {
+            return unsupported(format!(
+                "unsupported XTCE constructs:\n  {}",
+                dropped.join("\n  ")
+            ));
+        }
+        msgs.extend(dropped);
         for vt in &used {
             let id = names.take(&[&camel(&vt.name), &camel(&vt.key)]);
             vt.ident.set(id).expect("a type is named once");
@@ -744,9 +782,14 @@ impl Compiler<'_> {
         // is its own: the documents it builds on come first.
         let monitored = monitored
             .into_iter()
-            .map(|(k, h)| {
-                let id = mnames.take(&[&snake(last(&k)), &snake(&k)]);
-                (k, id, h)
+            .map(|(key, history, elements)| {
+                let id = mnames.take(&[&snake(last(&key)), &snake(&key)]);
+                Watched {
+                    key,
+                    ident: id,
+                    history,
+                    elements,
+                }
             })
             .collect();
         Ok(Mission {
@@ -794,15 +837,23 @@ impl Compiler<'_> {
             }
         }
         // An included meta-command's argument assignments, unless inside a
-        // Cond (which walk would splice in).
-        for it in n.all_items(&self.recs) {
+        // Cond (which walk would splice in), as included-assignment:checked
+        // has it; with included-assignment:fixed, those inside one too,
+        // which encoding writes only when its condition holds.
+        let conds = self.resolve.get("included-assignment") == "fixed";
+        let items = if conds {
+            walk(&n.all_items(&self.recs), false, &self.recs)
+        } else {
+            n.all_items(&self.recs)
+        };
+        for it in items {
             if let Item::Require(r) = it {
                 if r.fixes {
                     for c in &r.criteria {
                         if let Term::Criterion(c) = c {
                             let c = c.get(&self.recs);
                             if !has(&fixed, &c.local)
-                                && !c.local.get(&self.recs).optional
+                                && (conds || !c.local.get(&self.recs).optional)
                             {
                                 fixed.0.push((
                                     c.local.clone(),
@@ -881,10 +932,14 @@ impl Compiler<'_> {
         n.get_mut(&mut self.recs).hooks = hooks;
     }
 
-    /// Adds the alarms of a packet's fields to its `alarms`, their
-    /// criteria bound to its values. An array's alarm is its elements'.
-    /// Alarms that can't be evaluated are left out, and `alarm_notes`
-    /// says why.
+    /// Adds the values of a packet with alarms to its `alarms`: its fields,
+    /// and the members and elements inside them, their criteria bound to
+    /// its values. A context that can't be evaluated is dropped (see
+    /// `terms_or_drop`), as is an alarm whose conditions or CustomAlarm
+    /// inputs can't be, one in arrays nested more than
+    /// [`MAX_ALARM_RANK`] deep, one with change ranges inside an array,
+    /// and a context, condition or input of a member's or element's alarm
+    /// that reads the field it is in.
     ///
     /// # Arguments
     ///
@@ -896,9 +951,7 @@ impl Compiler<'_> {
     fn bind_alarms(&mut self, n: &Shared<Node>) -> Result<()> {
         let field_list: Vec<(String, Shared<Local>)> =
             n.get(&self.recs).fields.clone();
-        let mut known: Vec<Shared<Local>> =
-            field_list.iter().map(|f| f.1.clone()).collect();
-        known.extend(n.get(&self.recs).fixed.0.iter().map(|f| f.0.clone()));
+        let known = self.known(n);
         let scope = n.scope(&self.recs);
         let nkey = n.get(&self.recs).key.clone();
         // A value its inheritance fixes has an alarm too, of that value.
@@ -919,78 +972,422 @@ impl Compiler<'_> {
                 all.push((id, lc));
             }
         }
+        // The names of the methods of members' and elements' alarms.
+        let mut site_names =
+            Namer::with_reserved(all.iter().map(|f| f.0.as_str()));
         for (name, lc) in all {
             let vt = lc.get(&self.recs).vt().clone();
             let lname = lc.get(&self.recs).name.clone();
-            let target = match &vt.enc {
-                Encoding::Array(e) => e.elem.clone(),
-                _ => vt.clone(),
+            let mut found = Vec::new();
+            let top = Found {
+                steps: Vec::new(),
+                pattern: name.clone(),
+                xtce: lname.clone(),
+                rank: 0,
+                room: 1,
+                wide: false,
+                alarm: None,
             };
-            if target.kind == "array" || target.kind == "aggregate" {
-                if tree(&target).iter().any(|t| t.alarm.is_some()) {
-                    n.get_mut(&mut self.recs).alarm_notes.push(format!(
-                        "{nkey}: the alarms inside {lname} are not evaluated"
-                    ));
+            find_sites(&vt, top, &mut found);
+            for f in found {
+                let Some(a) = f.alarm.clone() else { continue };
+                let what = format!("{nkey}: alarm of {}", f.xtce);
+                if !a.note.is_empty() {
+                    self.drop_criteria(n, format!("{what}: {}", a.note));
+                    continue;
                 }
-                continue;
-            }
-            let Some(a) = target.alarm.clone() else {
-                continue;
-            };
-            if !a.note.is_empty() {
-                n.get_mut(&mut self.recs)
-                    .alarm_notes
-                    .push(format!("{nkey}: alarm of {lname}: {}", a.note));
-                continue;
-            }
-            let where_ = format!("{nkey}: alarm of {lname}");
-            if vt.kind == "array" && a.history() != 0 {
-                n.get_mut(&mut self.recs)
-                    .alarm_notes
-                    .push(format!("{where_}: change ranges on an array"));
-                continue;
-            }
-            let bound: Result<Alarm> = (|| {
-                let default = match &a.default {
-                    Some(d) => {
-                        Some(self.bound_def(d, &a, &scope, &known, &where_)?)
-                    }
-                    None => None,
+                if f.rank > MAX_ALARM_RANK as i64 {
+                    self.drop_criteria(
+                        n,
+                        format!(
+                            "{what}: in arrays of more than {MAX_ALARM_RANK} \
+                             dimensions"
+                        ),
+                    );
+                    continue;
+                }
+                if f.wide {
+                    self.drop_criteria(
+                        n,
+                        format!("{what}: array indices past 32 bits"),
+                    );
+                    continue;
+                }
+                let prefix = array_prefix(&vt, &f.steps);
+                let in_array = f.steps.contains(&SiteStep::Elements);
+                if in_array && a.history() != 0 {
+                    self.drop_criteria(
+                        n,
+                        format!("{what}: change ranges on an array"),
+                    );
+                    continue;
+                }
+                let own = Own {
+                    local: &lc,
+                    array: prefix.as_deref(),
                 };
-                let mut contexts = Vec::new();
-                for (mc, d) in &a.contexts {
-                    let terms = match mc {
-                        AlarmContext::Unbound(e) => self.alarm_terms(
-                            CritRef::context(&e.value),
-                            &a,
-                            &scope,
-                            &known,
-                            &where_,
-                        )?,
-                        AlarmContext::Bound(t) => t.clone(),
-                    };
-                    let d = self.bound_def(d, &a, &scope, &known, &where_)?;
-                    contexts.push((AlarmContext::Bound(terms), d));
-                }
-                Ok(Alarm {
-                    path: a.path.clone(),
-                    default,
-                    contexts,
-                    note: String::new(),
-                    key: lc.get(&self.recs).key.clone(),
-                })
-            })();
-            match bound {
-                Ok(b) => {
-                    n.get_mut(&mut self.recs).alarms.push((name, lc.clone(), b))
-                }
-                Err(Error::Unsupported(m)) => {
-                    n.get_mut(&mut self.recs).alarm_notes.push(m)
-                }
-                Err(e) => return Err(e),
+                let bound = self.bind_alarm(n, &a, own, &scope, &known, &what);
+                let mut alarm = match bound {
+                    Ok(b) => b,
+                    // Conditions or CustomAlarm inputs it can't evaluate;
+                    // an error in the documents is in `invalid` too.
+                    Err(Error::Unsupported(m)) => {
+                        self.drop_criteria(n, m.into());
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                };
+                let key = lc.get(&self.recs).key.clone();
+                alarm.key = format!("{key}{}", &f.xtce[lname.len()..]);
+                // A field's own value, or its elements: its one site.
+                let own_value =
+                    f.steps.iter().all(|s| *s == SiteStep::Elements);
+                let site = if own_value {
+                    name.clone()
+                } else {
+                    let plain = f.pattern.replace("[]", "").replace('.', "_");
+                    site_names.take(&[&plain])
+                };
+                n.get_mut(&mut self.recs).alarms.push(AlarmSite {
+                    name: site,
+                    local: lc.clone(),
+                    steps: f.steps,
+                    pattern: f.pattern,
+                    xtce: f.xtce,
+                    rank: f.rank,
+                    room: f.room,
+                    alarm,
+                });
             }
         }
         Ok(())
+    }
+
+    /// Binds an alarm to a packet's values.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`      - The packet.
+    /// * `a`      - The alarm, of its value's type.
+    /// * `own`    - The field the value is in.
+    /// * `scope`  - The values its references may name.
+    /// * `known`  - The values of the packet criteria may read.
+    /// * `where_` - Names the alarm, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The alarm, bound, without the contexts that were dropped.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for conditions or CustomAlarm inputs that can't be
+    /// evaluated or that read the field a member's or element's alarm is
+    /// in; Cycle, if compiling a criterion finds a loop.
+    #[allow(clippy::too_many_arguments)]
+    fn bind_alarm(
+        &mut self,
+        n: &Shared<Node>,
+        a: &Alarm,
+        own: Own<'_>,
+        scope: &[Shared<Local>],
+        known: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<Alarm> {
+        let default = match &a.default {
+            Some(d) => Some(self.bound_def(d, a, own, scope, known, where_)?),
+            None => None,
+        };
+        let mut contexts = Vec::new();
+        for (i, (mc, d)) in a.contexts.iter().enumerate() {
+            let w = format!("{where_}: context {}", i + 1);
+            let terms = match mc {
+                AlarmContext::Unbound(e) => {
+                    match self.terms_or_drop(
+                        n,
+                        CritRef::context(&e.value),
+                        &a.path,
+                        scope,
+                        known,
+                        &w,
+                    )? {
+                        Some(t) => t,
+                        None => continue,
+                    }
+                }
+                AlarmContext::Bound(t) => t.clone(),
+            };
+            if let Some(why) = self.same_instance(&terms, own, &w) {
+                self.drop_criteria(n, why);
+                continue;
+            }
+            let d = self.bound_def(d, a, own, scope, known, where_)?;
+            contexts.push((AlarmContext::Bound(terms), d));
+        }
+        Ok(Alarm {
+            path: a.path.clone(),
+            default,
+            contexts,
+            note: String::new(),
+            key: String::new(),
+        })
+    }
+
+    /// Finds whether criteria of an element's alarm, or of a member's of
+    /// an element, read the array the value is in through an index, which
+    /// XTCE gives no meaning relative to the value ("the same index"):
+    /// such references are refused as unsupported. A path to one member,
+    /// a sibling of the value's included, through no such array names
+    /// exactly one value and is evaluated as any other.
+    ///
+    /// # Arguments
+    ///
+    /// * `terms`  - The criteria.
+    /// * `own`    - The field the value is in.
+    /// * `where_` - Names the criteria, for messages.
+    ///
+    /// # Returns
+    ///
+    /// Why they are refused, or `None` if they aren't.
+    fn same_instance(
+        &self,
+        terms: &[Term],
+        own: Own<'_>,
+        where_: &str,
+    ) -> Option<String> {
+        let reads = terms
+            .iter()
+            .flat_map(|t| t.reads(&self.recs))
+            .any(|(l, p)| own.same_instance(&l, &p));
+        reads.then(|| self.same_instance_why(where_, own.local))
+    }
+
+    /// Says why an alarm inside an array is refused for reading an element
+    /// of that array.
+    ///
+    /// # Arguments
+    ///
+    /// * `where_` - Names what reads it, for messages.
+    /// * `field`  - The field.
+    ///
+    /// # Returns
+    ///
+    /// The reason.
+    fn same_instance_why(&self, where_: &str, field: &Shared<Local>) -> String {
+        format!(
+            "{where_}: reads an element of {}'s array that the value is \
+             in, which XTCE gives no meaning relative to the value",
+            field.get(&self.recs).name
+        )
+    }
+
+    /// Lists the values of a packet that criteria evaluated after decoding
+    /// may read: its fields and the values it fixes.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    ///
+    /// # Returns
+    ///
+    /// Their Locals.
+    fn known(&self, n: &Shared<Node>) -> Vec<Shared<Local>> {
+        let nb = n.get(&self.recs);
+        nb.fields
+            .iter()
+            .map(|f| f.1.clone())
+            .chain(nb.fixed.0.iter().map(|f| f.0.clone()))
+            .collect()
+    }
+
+    /// Adds the ValidityCondition of each field's parameter to a packet's
+    /// `validity`, its criteria bound to the packet's values. One that
+    /// can't be evaluated is dropped (see `terms_or_drop`), as is one on
+    /// a value the packet only fixes or holds inside an aggregate or
+    /// array, which `validity()` doesn't list.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, if compiling a criterion finds a loop.
+    fn bind_validity(&mut self, n: &Shared<Node>) -> Result<()> {
+        let field_list: Vec<(String, Shared<Local>)> =
+            n.get(&self.recs).fields.clone();
+        let known = self.known(n);
+        let scope = n.scope(&self.recs);
+        let nkey = n.get(&self.recs).key.clone();
+        for (name, lc) in &field_list {
+            let (lkey, lname, vt) = {
+                let l = lc.get(&self.recs);
+                (l.key.clone(), l.name.clone(), l.vt().clone())
+            };
+            let mut inside = Vec::new();
+            members_with_keys(&vt, &mut inside);
+            for m in inside {
+                if self.validity_condition(&m.key).is_some() {
+                    self.drop_criteria(
+                        n,
+                        format!(
+                            "{nkey}: validity condition of {}: inside \
+                             {lname}, an aggregate or array",
+                            m.name
+                        ),
+                    );
+                }
+            }
+            let Some((ppath, mc)) = self.validity_condition(&lkey) else {
+                continue;
+            };
+            let where_ = format!("{nkey}: validity condition of {lname}");
+            if let Some(terms) = self.terms_or_drop(
+                n,
+                CritRef::match_criteria(mc),
+                &ppath,
+                &scope,
+                &known,
+                &where_,
+            )? {
+                n.get_mut(&mut self.recs).validity.push((
+                    name.clone(),
+                    lc.clone(),
+                    terms,
+                ));
+            }
+        }
+        let fixed: Vec<Shared<Local>> = n
+            .get(&self.recs)
+            .fixed
+            .0
+            .iter()
+            .map(|f| f.0.clone())
+            .collect();
+        for lc in fixed {
+            let (lkey, lname) = {
+                let l = lc.get(&self.recs);
+                (l.key.clone(), l.name.clone())
+            };
+            if self.validity_condition(&lkey).is_some() {
+                self.drop_criteria(
+                    n,
+                    format!(
+                        "{nkey}: validity condition of {lname}: a value the \
+                         packet only fixes"
+                    ),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Finds the ValidityCondition of the parameter a value holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `lkey` - The value's key: a parameter's, or an argument's (which
+    ///            holds a `#` and has no properties), or empty.
+    ///
+    /// # Returns
+    ///
+    /// The key of the SpaceSystem the parameter is in and its condition,
+    /// or None if it has none.
+    fn validity_condition(
+        &self,
+        lkey: &str,
+    ) -> Option<(Key, &'a x::MatchCriteriaType)> {
+        if lkey.is_empty() {
+            return None;
+        }
+        let key: Key = lkey
+            .trim_start_matches('/')
+            .split('/')
+            .map(String::from)
+            .collect();
+        let (ppath, p) = self.params.get(&key)?.clone();
+        let mc = p
+            .parameter_properties
+            .as_ref()?
+            .validity_condition
+            .as_ref()?;
+        Some((ppath, mc))
+    }
+
+    /// Drops what a packet can't evaluate, criteria or an alarm: its
+    /// `dropped` says why, for `compile` to refuse it unless
+    /// `skip_unsupported` is set.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`   - The packet.
+    /// * `why` - What they are and why they can't be evaluated.
+    fn drop_criteria(&mut self, n: &Shared<Node>, why: String) {
+        n.get_mut(&mut self.recs).dropped.push(why);
+    }
+
+    /// Marks an error in criteria an alarm or ValidityCondition uses as one
+    /// in the documents, which `compile` refuses whatever
+    /// `skip_unsupported` says, unless it says only that they read a value
+    /// the packet doesn't hold or computes.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - The result of compiling them.
+    ///
+    /// # Returns
+    ///
+    /// The result, as it is.
+    ///
+    /// # Errors
+    ///
+    /// The error `r` holds, if it holds one.
+    fn droppable<T>(&mut self, r: Result<T>) -> Result<T> {
+        match &r {
+            Err(e) if !unevaluable(e) => self.invalid_if(r),
+            _ => r,
+        }
+    }
+
+    /// Compiles criteria that a packet must be able to evaluate, an alarm
+    /// context or a ValidityCondition. If it can't, they are dropped and
+    /// the packet's `dropped` says why, for `compile` to refuse them
+    /// unless `skip_unsupported` is set.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`      - The packet.
+    /// * `mc`     - The XTCE match criteria.
+    /// * `path`   - The key of the SpaceSystem they are written in.
+    /// * `scope`  - The packet's values.
+    /// * `known`  - The packet's fields and the values it fixes.
+    /// * `where_` - What the criteria are of, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Their terms, or None if they were dropped.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, if compiling a criterion finds a loop.
+    fn terms_or_drop(
+        &mut self,
+        n: &Shared<Node>,
+        mc: CritRef<'_>,
+        path: &Key,
+        scope: &[Shared<Local>],
+        known: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<Option<Vec<Term>>> {
+        let terms = self.alarm_terms(mc, path, scope, known, where_);
+        match self.droppable(terms) {
+            Ok(terms) => Ok(Some(terms)),
+            Err(Error::Unsupported(m)) => {
+                // An error in the documents is in `invalid` too.
+                self.drop_criteria(n, m.into());
+                Ok(None)
+            }
+            Err(e) => Err(e),
+        }
     }
 
     /// Compiles an alarm's context or condition on a packet.
@@ -998,10 +1395,10 @@ impl Compiler<'_> {
     /// # Arguments
     ///
     /// * `mc`     - The XTCE match criteria.
-    /// * `a`      - The alarm.
+    /// * `path`   - The key of the SpaceSystem they are written in.
     /// * `scope`  - The packet's values.
     /// * `known`  - The packet's fields and the values it fixes.
-    /// * `where_` - What the alarm is, for error messages.
+    /// * `where_` - What the criteria are of, for error messages.
     ///
     /// # Returns
     ///
@@ -1013,19 +1410,18 @@ impl Compiler<'_> {
     fn alarm_terms(
         &mut self,
         mc: CritRef<'_>,
-        a: &Alarm,
+        path: &Key,
         scope: &[Shared<Local>],
         known: &[Shared<Local>],
         where_: &str,
     ) -> Result<Vec<Term>> {
-        let ts = self.match_(mc, &a.path, scope, where_, None)?;
+        let ts = self.match_(mc, path, scope, where_, None)?;
         for t in &ts {
             for x in t.locals(&self.recs) {
                 if !holds(known, &x) {
-                    return unsupported(format!(
-                        "{where_}: criteria on {}, which the packet computes",
-                        x.get(&self.recs).name
-                    ));
+                    let what =
+                        format!("criteria on {}", x.get(&self.recs).name);
+                    return computed(where_, &what);
                 }
             }
         }
@@ -1038,6 +1434,7 @@ impl Compiler<'_> {
     ///
     /// * `d`      - The definition.
     /// * `a`      - The alarm it is of.
+    /// * `own`    - The value the alarm is of.
     /// * `scope`  - The packet's values.
     /// * `known`  - The packet's fields and the values it fixes.
     /// * `where_` - What the alarm is, for error messages.
@@ -1048,11 +1445,16 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if they use a value the packet computes.
+    /// Unsupported, if they use a value the packet doesn't hold or
+    /// computes, its custom alarm has an input it can't take (another
+    /// value that may be absent, a value or constant that isn't a number,
+    /// or too many inputs), or they have an error, which `invalid` lists
+    /// too.
     fn bound_def(
         &mut self,
         d: &AlarmDef,
         a: &Alarm,
+        own: Own<'_>,
         scope: &[Shared<Local>],
         known: &[Shared<Local>],
         where_: &str,
@@ -1063,20 +1465,33 @@ impl Compiler<'_> {
                 Some(CustomAlarm::Bound(h.clone(), i.clone()))
             }
             Some(CustomAlarm::Unbound(h, e)) => {
+                let refs = inputs_of(&e.value);
+                for ch in &refs {
+                    let found = self.input_local(ch, &a.path, scope, where_);
+                    let Some(x) = self.droppable(found)? else {
+                        continue;
+                    };
+                    if !holds(known, &x) {
+                        let what = format!("input {}", x.get(&self.recs).name);
+                        return computed(where_, &what);
+                    }
+                }
                 let inputs = self.hook_inputs(
-                    &inputs_of(&e.value),
+                    &refs,
                     &a.path,
                     scope,
                     where_,
                     None,
+                    Some(own.local),
                 )?;
-                for x in input_locals(&inputs) {
-                    if !holds(known, &x) {
-                        return unsupported(format!(
-                            "{where_}: input {}, which the packet computes",
-                            x.get(&self.recs).name
-                        ));
-                    }
+                let reads = inputs.iter().any(|i| match i {
+                    Input::Value(l, p, _) => own.same_instance(l, p),
+                    Input::Const(_) => false,
+                });
+                if reads {
+                    let w = format!("{where_}: CustomAlarm input");
+                    let why = self.same_instance_why(&w, own.local);
+                    return unsupported(why);
                 }
                 Some(CustomAlarm::Bound(h.clone(), inputs))
             }
@@ -1084,15 +1499,22 @@ impl Compiler<'_> {
         let mut conditions = Vec::new();
         for (lv, mc) in &d.conditions {
             let terms = match mc {
-                AlarmCriteria::Unbound(e) => self.alarm_terms(
-                    CritRef::match_criteria(&e.value),
-                    a,
-                    scope,
-                    known,
-                    where_,
-                )?,
+                AlarmCriteria::Unbound(e) => {
+                    let terms = self.alarm_terms(
+                        CritRef::match_criteria(&e.value),
+                        &a.path,
+                        scope,
+                        known,
+                        where_,
+                    );
+                    self.droppable(terms)?
+                }
                 AlarmCriteria::Bound(t) => t.clone(),
             };
+            let w = format!("{where_}: AlarmConditions");
+            if let Some(why) = self.same_instance(&terms, own, &w) {
+                return unsupported(why);
+            }
             conditions.push((*lv, AlarmCriteria::Bound(terms)));
         }
         Ok(AlarmDef {
@@ -1274,7 +1696,7 @@ impl Compiler<'_> {
                     });
                 }
                 Err(Error::Unsupported(e)) => {
-                    n.get_mut(&mut self.recs).algorithm_notes.push(e)
+                    n.get_mut(&mut self.recs).algorithm_notes.push(e.into())
                 }
                 Err(e) => return Err(e),
             }
@@ -1319,6 +1741,7 @@ impl Compiler<'_> {
                 scope,
                 where_,
                 None,
+                None,
             )?;
             for x in input_locals(&inputs) {
                 if !holds(known, &x) {
@@ -1350,7 +1773,7 @@ impl Compiler<'_> {
         let (inputs, outs) = match got {
             Ok(g) => g,
             Err(Error::Unsupported(e)) => {
-                n.get_mut(&mut self.recs).algorithm_notes.push(e);
+                n.get_mut(&mut self.recs).algorithm_notes.push(e.into());
                 return Ok(());
             }
             Err(e) => return Err(e),
@@ -1443,6 +1866,170 @@ impl Compiler<'_> {
                         vtype: Some(vt),
                     },
                 )))
+            }
+        }
+    }
+}
+
+/// Lists the members of a type, at any depth inside aggregates and arrays,
+/// that hold a parameter: those made from an included container's
+/// entries.
+///
+/// # Arguments
+///
+/// * `vt`  - The type.
+/// * `out` - Where to add them.
+fn members_with_keys(vt: &VType, out: &mut Vec<Member>) {
+    match &vt.enc {
+        Encoding::Array(e) => members_with_keys(&e.elem, out),
+        Encoding::Aggregate(e) => {
+            for m in &e.members {
+                if !m.key.is_empty() {
+                    out.push(m.clone());
+                }
+                members_with_keys(&m.vtype, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The field a value with an alarm is in.
+#[derive(Clone, Copy)]
+struct Own<'a> {
+    /// The field.
+    local: &'a Shared<Local>,
+    /// When the value is in an array, the members' field names from the
+    /// field to the outermost array the value is in.
+    array: Option<&'a [String]>,
+}
+
+impl Own<'_> {
+    /// Finds whether a reference reads an element of the outermost array
+    /// the value is in, which only "the same index" could give a meaning.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`    - The value referred to.
+    /// * `path` - The path into it.
+    ///
+    /// # Returns
+    ///
+    /// Whether it does.
+    fn same_instance(&self, l: &Shared<Local>, path: &[PathStep]) -> bool {
+        let Some(prefix) = self.array else {
+            return false;
+        };
+        if l != self.local || path.len() <= prefix.len() {
+            return false;
+        }
+        let members = prefix
+            .iter()
+            .zip(path)
+            .all(|(m, s)| matches!(s, PathStep::Field(f) if f == m));
+        members && matches!(path[prefix.len()], PathStep::Index(_))
+    }
+}
+
+/// Gives the members' field names from a field to the outermost array
+/// that a site is in.
+///
+/// # Arguments
+///
+/// * `vt`    - The field's type.
+/// * `steps` - The site's steps.
+///
+/// # Returns
+///
+/// The names, or `None` if the site is in no array.
+fn array_prefix(mut vt: &VType, steps: &[SiteStep]) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for s in steps {
+        match (s, &vt.enc) {
+            (SiteStep::Member(i), Encoding::Aggregate(ag)) => {
+                let m = &ag.members[*i as usize];
+                out.push(m.ident.clone());
+                vt = &m.vtype;
+            }
+            (SiteStep::Elements, _) => return Some(out),
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// A value inside a field that [`find_sites`] reaches: its steps and
+/// names so far, and its alarm when it has one.
+#[derive(Clone)]
+struct Found {
+    /// The steps from the field's value to it.
+    steps: Vec<SiteStep>,
+    /// Its name from field and member names, `[]` for each index.
+    pattern: String,
+    /// Its name from XTCE names, `[]` for each index.
+    xtce: String,
+    /// The indices it has.
+    rank: i64,
+    /// The most values of it there are.
+    room: i64,
+    /// Whether an array it is in has indices that don't fit 32 bits.
+    wide: bool,
+    /// Its alarm, unbound, when it has one.
+    alarm: Option<Alarm>,
+}
+
+/// Finds the values with alarms in a value: itself, or the members and
+/// elements of an aggregate or array, however deep. A member that a
+/// copy fixes is no field, so has none.
+///
+/// # Arguments
+///
+/// * `vt`  - The value's type.
+/// * `at`  - The value's steps and names.
+/// * `out` - Gets each value with an alarm.
+fn find_sites(vt: &Arc<VType>, at: Found, out: &mut Vec<Found>) {
+    match &vt.enc {
+        Encoding::Array(e) => {
+            let mut f = at;
+            f.steps.push(SiteStep::Elements);
+            let dims = e.dims.max(1);
+            for _ in 0..dims {
+                f.pattern.push_str("[]");
+                f.xtce.push_str("[]");
+            }
+            f.rank += dims;
+            let most = e.count.max_total().max(0);
+            f.room = f.room.saturating_mul(most);
+            f.wide |= e
+                .starts
+                .iter()
+                .any(|&s| s < 0 || s.saturating_add(most) > u32::MAX as i64);
+            find_sites(&e.elem, f, out);
+        }
+        Encoding::Aggregate(e) => {
+            for (i, m) in e.members.iter().enumerate() {
+                // Only an ArgumentAssignment fixes a member of a copy
+                // (with included-assignment:fixed), so a fixed member is
+                // always an argument, and no XTCE argument type has an
+                // alarm: no *ArgumentType of the 1.1, 1.2 or 1.3 schema
+                // has DefaultAlarm, ContextAlarmList or any other. It is
+                // no field of the copy either, so it has no site.
+                if m.fixed.is_some() {
+                    continue;
+                }
+                let mut f = at.clone();
+                f.steps.push(SiteStep::Member(i as i64));
+                f.pattern = format!("{}.{}", f.pattern, m.ident);
+                f.xtce = format!("{}.{}", f.xtce, m.name);
+                find_sites(&m.vtype, f, out);
+            }
+        }
+        _ => {
+            if let Some(a) = &vt.alarm {
+                out.push(Found {
+                    alarm: Some(a.clone()),
+                    ..at
+                });
             }
         }
     }

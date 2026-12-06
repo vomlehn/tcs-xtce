@@ -11,9 +11,9 @@ use num_bigint::BigInt;
 use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
-    Alarm, AlarmContext, AlarmDef, CalCase, Calibrator, Check, DynSize,
-    Encoding, Expr, FloatEnc, IntEnc, Item, Lit, Local, Mission, Node, Num,
-    Order, Records, Seek, Stream, Term, VType,
+    Alarm, AlarmContext, AlarmDef, AlarmSite, CalCase, Calibrator, Check,
+    DynSize, Encoding, Expr, FloatEnc, IntEnc, Item, Lit, Local, Mission, Node,
+    Num, Order, Records, Seek, SiteStep, Stream, Term, VType, Watched,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::pyfmt;
@@ -42,6 +42,46 @@ pub enum Lang {
     C,
     /// Python.
     Python,
+}
+
+/// Writes what a node's inheritance fixes, as its generated type's
+/// comment says it: each name and value once, in the order first found,
+/// a value fixed the same in several copies of an included container
+/// saying how many.
+///
+/// # Arguments
+///
+/// * `fixed` - Each fixed value's name and value, as the language writes
+///             them.
+/// * `quote` - What the language's comments put around a name.
+///
+/// # Returns
+///
+/// The sentence, or `None` if nothing is fixed.
+pub fn fixed_by_inheritance(
+    fixed: impl IntoIterator<Item = (String, String)>,
+    quote: &str,
+) -> Option<String> {
+    let mut seen: Vec<((String, String), usize)> = Vec::new();
+    for f in fixed {
+        match seen.iter_mut().find(|(g, _)| *g == f) {
+            Some((_, n)) => *n += 1,
+            None => seen.push((f, 1)),
+        }
+    }
+    if seen.is_empty() {
+        return None;
+    }
+    let terms: Vec<String> = seen
+        .iter()
+        .map(|((name, value), n)| match n {
+            1 => format!("{quote}{name}{quote} = {value}"),
+            n => format!(
+                "{quote}{name}{quote} = {value} in each of its {n} copies"
+            ),
+        })
+        .collect();
+    Some(format!("Fixed by its inheritance: {}.", terms.join(", ")))
 }
 
 /// Names the runtimes' integer encoding of an XTCE integer encoding: BCD
@@ -866,11 +906,12 @@ pub fn written(n: &Node, lc: &Shared<Local>, recs: &Records) -> Arc<VType> {
 ///
 /// # Returns
 ///
-/// A sentence for each alarm and MathAlgorithm left out.
+/// A sentence for each alarm, alarm context, ValidityCondition and
+/// MathAlgorithm left out.
 pub fn notes(n: &Node) -> Vec<String> {
-    n.alarm_notes
+    n.dropped
         .iter()
-        .map(|x| format!("Alarm left out: {x}."))
+        .map(|x| format!("Skipped as unsupported: {x}."))
         .chain(
             n.algorithm_notes
                 .iter()
@@ -878,6 +919,101 @@ pub fn notes(n: &Node) -> Vec<String> {
         )
         .collect()
 }
+
+/// Lists the values that may be absent which a field's validity depends
+/// on: the field itself, and the values its ValidityCondition reads.
+///
+/// # Arguments
+///
+/// * `lc`    - The field's Local.
+/// * `terms` - The condition's criteria, bound to the packet.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The optional ones' Locals, each once, the field first.
+pub fn validity_inputs(
+    lc: &Shared<Local>,
+    terms: &[Term],
+    recs: &Records,
+) -> Vec<Shared<Local>> {
+    let mut out: Vec<Shared<Local>> = Vec::new();
+    let all = std::iter::once(*lc)
+        .chain(terms.iter().flat_map(|t| t.paths(recs)).map(|p| p.0));
+    for x in all {
+        if x.get(recs).optional && !out.contains(&x) {
+            out.push(x);
+        }
+    }
+    out
+}
+
+/// Gives the name of the field whose validity a packet's
+/// `validity()` lists for a value.
+///
+/// # Arguments
+///
+/// * `n`  - The packet.
+/// * `lc` - The value's Local.
+///
+/// # Returns
+///
+/// The field's name, or `None` if its parameter has no
+/// ValidityCondition the packet evaluates.
+pub fn validity_of<'n>(n: &'n Node, lc: &Shared<Local>) -> Option<&'n str> {
+    n.validity.iter().find(|v| v.1 == *lc).map(|v| v.0.as_str())
+}
+
+/// Gives the type of the value an alarm is on, from its field's type.
+///
+/// # Arguments
+///
+/// * `vt`   - The field's type.
+/// * `site` - The value.
+///
+/// # Returns
+///
+/// The type the site's steps lead to.
+///
+/// # Panics
+///
+/// If a step doesn't fit the type, which compiling never leaves.
+pub fn site_type<'v>(vt: &'v VType, site: &AlarmSite) -> &'v VType {
+    site.steps.iter().fold(vt, |t, step| match (step, &t.enc) {
+        (SiteStep::Member(i), Encoding::Aggregate(e)) => {
+            &e.members[*i as usize].vtype
+        }
+        (SiteStep::Elements, Encoding::Array(e)) => &e.elem,
+        _ => panic!("a site's step that doesn't fit its type"),
+    })
+}
+
+/// Finds the monitor state of a value whose alarm depends on earlier
+/// samples.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `site` - The value.
+///
+/// # Returns
+///
+/// Its state, or `None` when its alarm counts only one sample.
+pub fn site_state<'m>(m: &'m Mission, site: &AlarmSite) -> Option<&'m Watched> {
+    if !site.alarm.stateful() {
+        return None;
+    }
+    m.monitored.iter().find(|w| w.key == site.alarm.key)
+}
+
+/// The text of the generated documentation of the values whose alarms a
+/// packet's `alarms` and `monitor` give.
+pub const ALARMS_RETURN: &str = "Each value with an alarm, a field or a \
+    member or element of one, gives one: a value in no array always one, \
+    with no level when it is absent; an array's elements one each for those \
+    decoded, none when the array is absent. A value whose parameter's \
+    ValidityCondition doesn't hold has no level, and the monitor neither \
+    counts nor records it.";
 
 /// Lists the values that a MathOperation uses.
 ///
@@ -1762,28 +1898,6 @@ pub fn alarm_branches(a: &Alarm) -> Vec<(Branch<'_>, &AlarmDef)> {
     out
 }
 
-/// Names the AlarmMonitor member that keeps a parameter's earlier samples.
-///
-/// # Arguments
-///
-/// * `m` - The mission.
-/// * `a` - The parameter's alarm, which must be stateful.
-///
-/// # Returns
-///
-/// The member's name.
-///
-/// # Panics
-///
-/// For a parameter the mission doesn't monitor.
-pub fn monitor_state<'m>(m: &'m Mission, a: &Alarm) -> &'m str {
-    m.monitored
-        .iter()
-        .find(|(k, _, _)| *k == a.key)
-        .map(|(_, ident, _)| ident.as_str())
-        .expect("a monitored parameter")
-}
-
 /// Quotes code in a language's doc comments.
 ///
 /// # Arguments
@@ -1813,11 +1927,28 @@ fn doc_code(lang: Lang, code: &str) -> String {
 /// The summary.
 pub fn alarms_summary(lang: Lang, key: &str) -> String {
     format!(
-        "Evaluates the alarms of this {} packet's fields.  Alarms that \
+        "Evaluates the alarms of this {} packet's values.{}Alarms that \
          depend on earlier samples count only this one (see {}).",
         doc_code(lang, key),
+        sentence_gap(lang),
         doc_code(lang, "monitor")
     )
+}
+
+/// Gives the space between sentences in a language's doc comments.
+///
+/// # Arguments
+///
+/// * `lang` - The language.
+///
+/// # Returns
+///
+/// One space for Rust, two for the others.
+fn sentence_gap(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Rust => " ",
+        _ => "  ",
+    }
 }
 
 /// Gives the summary of a packet's `monitor` method.
@@ -1832,11 +1963,71 @@ pub fn alarms_summary(lang: Lang, key: &str) -> String {
 /// The summary.
 pub fn monitor_summary(lang: Lang, key: &str) -> String {
     format!(
-        "Evaluates the alarms of this {} packet's fields like {}, counting \
+        "Evaluates the alarms of this {} packet's values like {}, counting \
          the earlier samples for change ranges, minViolations and \
          minConformance.",
         doc_code(lang, key),
         doc_code(lang, "alarms()")
+    )
+}
+
+/// Gives the summary of the method adding the alarm of one value with
+/// an alarm to a list.
+///
+/// # Arguments
+///
+/// * `lang`    - The language.
+/// * `pattern` - The value's name, with its indices as a pattern.
+/// * `key`     - Its field's qualified name.
+/// * `live`    - Whether the method counts earlier samples.
+///
+/// # Returns
+///
+/// The summary.
+pub fn site_alarm_summary(
+    lang: Lang,
+    pattern: &str,
+    key: &str,
+    live: bool,
+) -> String {
+    format!(
+        "Adds the alarm of {} ({}) to a list{}.",
+        doc_code(lang, pattern),
+        doc_code(lang, key),
+        if live {
+            format!(
+                ", counting the earlier samples that {} keeps and \
+                 recording this one there",
+                doc_code(lang, "m")
+            )
+        } else {
+            String::new()
+        }
+    )
+}
+
+/// Gives the summary of the method giving the level the alarm of one
+/// value with an alarm gives a value.
+///
+/// # Arguments
+///
+/// * `lang`    - The language.
+/// * `pattern` - The value's name, with its indices as a pattern.
+/// * `live`    - Whether the method counts earlier samples.
+///
+/// # Returns
+///
+/// The summary.
+pub fn site_level_summary(lang: Lang, pattern: &str, live: bool) -> String {
+    format!(
+        "Gives the level the alarm of {} gives a value{}.",
+        doc_code(lang, pattern),
+        if live {
+            ", counting the earlier samples its state keeps and recording \
+             this one there"
+        } else {
+            ", on this sample alone"
+        }
     )
 }
 
@@ -1856,70 +2047,6 @@ pub fn algorithms_summary(lang: Lang, key: &str) -> String {
          one's values.",
         doc_code(lang, key)
     )
-}
-
-/// Gives the summaries of the methods evaluating one field's alarm: on
-/// its sample alone, and counting earlier samples.
-///
-/// # Arguments
-///
-/// * `lang` - The language.
-/// * `name` - The field's name.
-/// * `key`  - The field's qualified name.
-///
-/// # Returns
-///
-/// The two summaries.
-pub fn field_alarm_summaries(
-    lang: Lang,
-    name: &str,
-    key: &str,
-) -> (String, String) {
-    let (name, key) = (doc_code(lang, name), doc_code(lang, key));
-    (
-        format!(
-            "Evaluates the alarm of field {name} ({key}) on this sample \
-             alone."
-        ),
-        format!(
-            "Evaluates the alarm of field {name} ({key}), counting the \
-             earlier samples whose state {} keeps and recording this one \
-             there.",
-            doc_code(lang, "m")
-        ),
-    )
-}
-
-/// Gives what the methods evaluating one field's alarm return.
-///
-/// # Arguments
-///
-/// * `lang`     - The language.
-/// * `name`     - The field's name.
-/// * `array`    - Whether the field is an array.
-/// * `optional` - Whether the field may be absent.
-///
-/// # Returns
-///
-/// The description.
-pub fn field_alarm_returns(
-    lang: Lang,
-    name: &str,
-    array: bool,
-    optional: bool,
-) -> String {
-    let mut level = format!("The level of {}'s alarm", doc_code(lang, name));
-    if array {
-        level += ", the worst of its elements'";
-    }
-    if optional {
-        let none = match lang {
-            Lang::Python => "None".to_string(),
-            _ => doc_code(lang, "None"),
-        };
-        level += &format!(", or {none} when the field is absent");
-    }
-    level + "."
 }
 
 /// What a value with an integer encoding is, which decides how its raw

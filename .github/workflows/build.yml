@@ -15,17 +15,17 @@ jobs:
       run:
         working-directory: tcs-xtce
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: tcs-xtce
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: vomlehn/tcs-helpers
           path: tcs-helpers
 
       # The oldest Python building and testing support: tcs-helpers'
       # operational-names, which make test runs, needs 3.11's tomllib.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
@@ -36,7 +36,7 @@ jobs:
       # The OMG documents change only with a new XTCE release; caching them
       # keeps every run from downloading them.
       - name: Cache XTCE references
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             tcs-xtce/references/*
@@ -44,7 +44,7 @@ jobs:
           key: references-${{ hashFiles('tcs-xtce/references/Makefile') }}
 
       - name: Cache public XTCE documents
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: tcs-xtce/tests/external/files
           key: external-${{ hashFiles('tcs-xtce/tests/external/sources.txt') }}

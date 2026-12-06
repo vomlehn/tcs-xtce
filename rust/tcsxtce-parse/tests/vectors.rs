@@ -5,12 +5,14 @@
 
 mod common;
 
+use std::collections::HashMap;
 use std::fs::File;
 use std::path::PathBuf;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::{self, Decoded, Plan, Workspace};
 use tcsxtce_parse::dynxtce::{AlarmLevel, Mission};
+use tcsxtce_parse::packet::write_alarm_name;
 
 /// Gives a file of the demo mission.
 ///
@@ -71,11 +73,14 @@ fn line(
 }
 
 /// Describes the alarms and derived values of the packet last unpacked,
-/// as `examples/packet_tool.rs` does.
+/// as `examples/packet_tool.rs` does: the codec names alarms by XTCE
+/// names, which `names` turns into the generated code's.
 ///
 /// # Arguments
 ///
 /// * `m`       - The mission.
+/// * `names`   - Each alarm's pattern of XTCE names, and the generated
+///               code's.
 /// * `scratch` - What unpacking gave.
 /// * `mon`     - The alarm monitor kept across the vectors.
 /// * `t`       - The packet's time.
@@ -83,26 +88,40 @@ fn line(
 /// # Returns
 ///
 /// ` | alarms: ...`, then ` | monitor: ...` when the monitor's levels
-/// differ, then ` | derived: ...`, each left out when there are none.
+/// differ, then ` | validity: ...`, then ` | derived: ...`, each left out
+/// when there are none.
 fn alarm_text(
     m: &Mission,
+    names: &HashMap<String, String>,
     scratch: &tcsxtce_parse::dynxtce::Scratch,
     mon: &mut tcsxtce_parse::dynxtce::Monitor,
     t: f64,
 ) -> String {
-    let levels = |out: &mut String, n: &str, l: Option<AlarmLevel>| {
-        if !out.is_empty() {
-            out.push_str(", ");
-        }
-        match l {
-            Some(l) => out.push_str(&format!("{n}={l}")),
-            None => out.push_str(&format!("{n}=none")),
-        }
-    };
+    let levels =
+        |out: &mut String, n: &str, ix: &[u32], l: Option<AlarmLevel>| {
+            if !out.is_empty() {
+                out.push_str(", ");
+            }
+            let n = names.get(n).map_or(n, String::as_str);
+            write_alarm_name(out, n, ix).unwrap();
+            match l {
+                Some(l) => out.push_str(&format!("={l}")),
+                None => out.push_str("=none"),
+            }
+        };
     let (mut a, mut mo, mut d) = (String::new(), String::new(), String::new());
-    m.alarms(scratch, |n, l| levels(&mut a, n, l)).unwrap();
-    m.monitor_alarms(scratch, mon, t, |n, l| levels(&mut mo, n, l))
+    m.alarms(scratch, |n, ix, l| levels(&mut a, n, ix, l))
         .unwrap();
+    m.monitor_alarms(scratch, mon, t, |n, ix, l| levels(&mut mo, n, ix, l))
+        .unwrap();
+    let mut v = String::new();
+    m.validity(scratch, |n, x| {
+        if !v.is_empty() {
+            v.push_str(", ");
+        }
+        v.push_str(&format!("{n}={}", tcsxtce_parse::packet::validity_name(x)));
+    })
+    .unwrap();
     m.derived(scratch, |n, v| {
         if !d.is_empty() {
             d.push_str(", ");
@@ -122,6 +141,9 @@ fn alarm_text(
             s += &format!(" | monitor: {mo}");
         }
     }
+    if !v.is_empty() {
+        s += &format!(" | validity: {v}");
+    }
     if !d.is_empty() {
         s += &format!(" | derived: {d}");
     }
@@ -136,6 +158,12 @@ fn vectors_decode_and_encode_as_the_generated_codecs_do() {
     common::set_algorithms(&mut m);
     let model = m.model();
     let plan = m.plan();
+    let names: HashMap<String, String> = model
+        .nodes
+        .iter()
+        .flat_map(|n| n.get(&model.recs).alarms.iter())
+        .map(|a| (a.xtce.clone(), a.pattern.clone()))
+        .collect();
     let mut ws = Workspace::new(plan);
     let root = |key: &str| {
         model
@@ -186,14 +214,14 @@ fn vectors_decode_and_encode_as_the_generated_codecs_do() {
             _ => handles[2],
         };
         let extra = match m.unpack(node, &data, &mut scratch) {
-            Ok(_) => alarm_text(&m, &scratch, &mut mon, t),
+            Ok(_) => alarm_text(&m, &names, &scratch, &mut mon, t),
             Err(_) => String::new(),
         };
         let got = match kind {
             "tm" => interp::classify(&tm, &data, plan, &mut ws),
             "tc" => interp::classify(&tc, &data, plan, &mut ws),
             _ => match plan.unsupported(&hk) {
-                Some(w) => Err(w.to_string()),
+                Some(w) => Err(w),
                 None => Ok(interp::decode(&hk, &data, plan, &mut ws)),
             },
         };
@@ -202,7 +230,7 @@ fn vectors_decode_and_encode_as_the_generated_codecs_do() {
             Err(w) => {
                 skipped += 1;
                 if std::env::var_os("VECTORS_WHY").is_some() {
-                    eprintln!("skipped: {w}");
+                    eprintln!("skipped: {}", plan.name(w));
                 }
                 continue;
             }

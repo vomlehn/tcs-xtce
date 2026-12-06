@@ -6,7 +6,7 @@
 use crate::model::Error;
 
 /// Each issue: its tag, then its resolutions, the default first.
-pub const ISSUES: [(&str, &[&str]); 20] = [
+pub const ISSUES: [(&str, &[&str]); 21] = [
     ("bit-order", &["xtce", "ignore"]),
     ("little-endian", &["xtce", "yamcs", "spp"]),
     ("byte-order-mark", &["xtce", "yamcs", "none"]),
@@ -27,6 +27,7 @@ pub const ISSUES: [(&str, &[&str]); 20] = [
     ("rounding", &["yamcs", "half-away"]),
     ("valid-range", &["refuse", "accept"]),
     ("unlisted-enum", &["refuse", "accept"]),
+    ("included-assignment", &["checked", "fixed"]),
 ];
 
 /// How each issue XTCE leaves open is resolved.
@@ -74,9 +75,12 @@ impl Resolutions {
                     continue;
                 }
                 let Some((issue, resolution)) = item.split_once(':') else {
-                    return Err(Error::Unsupported(format!(
-                        "--resolve-open: '{item}' is not issue:resolution"
-                    )));
+                    return Err(Error::Unsupported(
+                        format!(
+                            "--resolve-open: '{item}' is not issue:resolution"
+                        )
+                        .into(),
+                    ));
                 };
                 out.set(issue.trim(), resolution.trim())?;
             }
@@ -97,18 +101,24 @@ impl Resolutions {
     pub fn set(&mut self, issue: &str, resolution: &str) -> Result<(), Error> {
         let Some(i) = ISSUES.iter().position(|(t, _)| *t == issue) else {
             let all: Vec<&str> = ISSUES.iter().map(|(t, _)| *t).collect();
-            return Err(Error::Unsupported(format!(
-                "--resolve-open: no issue '{issue}'; the issues are {}",
-                all.join(", ")
-            )));
+            return Err(Error::Unsupported(
+                format!(
+                    "--resolve-open: no issue '{issue}'; the issues are {}",
+                    all.join(", ")
+                )
+                .into(),
+            ));
         };
         let rs = ISSUES[i].1;
         let Some(r) = rs.iter().find(|r| **r == resolution) else {
-            return Err(Error::Unsupported(format!(
+            return Err(Error::Unsupported(
+                format!(
                 "--resolve-open: {issue} has no resolution '{resolution}'; \
                  its resolutions are {}",
                 rs.join(", ")
-            )));
+            )
+                .into(),
+            ));
         };
         self.chosen[i] = r;
         Ok(())

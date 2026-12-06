@@ -1,7 +1,7 @@
 //! Text and descriptions: `xtce_pk_text` and its functions, on
 //! [`tcsxtce::flat::text`].
 
-use core::ffi::c_char;
+use core::ffi::{c_char, c_int};
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat::text::{self, Text};
@@ -173,9 +173,30 @@ fn name_bytes(n: Name) -> &'static [u8] {
     n.map_or(&[], |n| n.to_bytes())
 }
 
-/// Writes `field=level` for each alarm, `none` for a field that is
-/// absent, separated by ", ", as every runtime writes them, like
-/// snprintf.
+/// Writes an alarm's name, its pattern with each `[]` holding the next of
+/// its indices, like snprintf.
+///
+/// # Arguments
+///
+/// * `a`   - The alarm.
+/// * `buf` - Where the name goes, NUL-terminated.
+///
+/// # Returns
+///
+/// The name's whole length, which is the size of `buf` or more if it was
+/// cut short.
+#[ffi_export]
+pub fn xtce_pk_alarm_text(
+    a: &xtce_pk_alarm,
+    buf: c_slice::Mut<'_, u8>,
+) -> usize {
+    let mut t = Text::new(buf.as_slice());
+    text::alarm_name(&mut t, name_bytes(a.pattern), a.indices());
+    t.len
+}
+
+/// Writes `name=level` for each alarm, `none` for a value that is absent,
+/// separated by ", ", as every runtime writes them, like snprintf.
 ///
 /// # Arguments
 ///
@@ -192,8 +213,54 @@ pub fn xtce_pk_describe_alarms(
     buf: c_slice::Mut<'_, u8>,
 ) -> usize {
     let mut t = Text::new(buf.as_slice());
-    let alarms = a.as_slice().iter().map(|x| (name_bytes(x.field), x.level));
+    let alarms = a
+        .as_slice()
+        .iter()
+        .map(|x| (name_bytes(x.pattern), x.indices(), x.level));
     text::describe_alarms(&mut t, alarms);
+    t.len
+}
+
+/// The validity of one field: 1 if its ValidityCondition holds, 0 if it
+/// doesn't, or `XTCE_PK_ABSENT` when the field or a value the condition
+/// reads is absent.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_pk_validity {
+    /// The field's name.
+    pub field: Name,
+    /// 1, 0 or `XTCE_PK_ABSENT`.
+    pub valid: c_int,
+}
+
+/// Writes `field=valid`, `field=invalid` or `field=none` for each field,
+/// separated by ", ", as every runtime writes them, like snprintf.
+///
+/// # Arguments
+///
+/// * `v`   - Each field's validity.
+/// * `buf` - Where the text goes, NUL-terminated.
+///
+/// # Returns
+///
+/// The text's whole length, which is the size of `buf` or more if it was
+/// cut short.
+#[ffi_export]
+pub fn xtce_pk_describe_validity(
+    v: c_slice::Ref<'_, xtce_pk_validity>,
+    buf: c_slice::Mut<'_, u8>,
+) -> usize {
+    let mut t = Text::new(buf.as_slice());
+    let items = v.as_slice().iter().map(|x| {
+        let valid = match x.valid {
+            1 => Some(true),
+            0 => Some(false),
+            _ => None,
+        };
+        (name_bytes(x.field), valid)
+    });
+    text::describe_validity(&mut t, items);
     t.len
 }
 

@@ -124,13 +124,14 @@ fn a_label_stands_for_all_its_raw_values() {
     m.unpack(p, &[3, 7], &mut scratch).unwrap();
     store.commit(&scratch).unwrap();
     assert_eq!(store.get(x), Some(Datum::Int(7)));
-    // Raw 9 is OFF, which is a warning, as raw 0 is.
+    // Raw 9 is OFF, which is a warning, as raw 0 is; the codec names M
+    // by its XTCE name.
     for raw in [0, 9] {
         m.unpack(p, &[raw], &mut scratch).unwrap();
         let mut levels = Vec::new();
-        m.alarms(&scratch, |n, l| levels.push(format!("{n}={l:?}")))
+        m.alarms(&scratch, |n, _, l| levels.push(format!("{n}={l:?}")))
             .unwrap();
-        assert_eq!(levels, ["m=Some(Warning)"], "raw {raw}");
+        assert_eq!(levels, ["M=Some(Warning)"], "raw {raw}");
     }
 }
 

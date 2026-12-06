@@ -9,24 +9,26 @@ use std::collections::HashMap;
 use num_bigint::BigInt;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, Alarm, AlarmCriteria, AlarmDef, Band,
-    Check, Count, Criterion, Custom, CustomAlarm, Dfa, DynSize, Encoding, Fill,
-    Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order,
-    PathStep, Records, Require, Spec, Stream, Term, VType, NARROW_MAX_BYTES,
+    stream_functions, walk, AggregateEnc, AlarmCriteria, AlarmDef, AlarmSite,
+    Band, Check, Count, Criterion, Custom, CustomAlarm, Dfa, DynSize, Encoding,
+    Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num,
+    Order, PathStep, Records, Require, SiteStep, Spec, Stream, Term, VType,
+    Watched, NARROW_MAX_BYTES,
 };
 
 use super::common::{
     alarm_branches, alarms_summary, algorithms_summary, binary_cap,
     check_unused, checks_hooks, checksum_mask, doc_header, empty, eng_bounds,
-    fast_order, field_alarm_returns, field_alarm_summaries, field_range, flt,
-    header_lines, hex_items, hook_doc, ident, inputs, int_bytes, int_enc,
-    int_encoding, int_role, int_width, invertible, items_hooks, lit_f64,
-    lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_op,
-    math_value, monitor_state, monitor_summary, notes, num_lit, num_str,
-    patched_at, py_opt, refusal, region, rounding, seek_call, size_args,
-    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf, wire_region,
-    written, Branch, Doc, IntRole, IntWidth, Lang, Place, RawEnc, Ref, Refusal,
-    RegionSyntax, Rounding, MONITOR_PARAMS,
+    fast_order, field_range, flt, header_lines, hex_items, hook_doc, ident,
+    inputs, int_bytes, int_enc, int_encoding, int_role, int_width, invertible,
+    items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
+    mask_hex, math_op, math_value, monitor_summary, notes, num_lit, num_str,
+    patched_at, py_opt, refusal, region, rounding, seek_call,
+    site_alarm_summary, site_level_summary, site_state, site_type, size_args,
+    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
+    validity_inputs, validity_of, wire_region, written, Branch, Doc, IntRole,
+    IntWidth, Lang, Place, RawEnc, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -221,6 +223,26 @@ fn wide_literal(vt: &VType, v: &BigInt) -> String {
         wide_type(vt).replace('<', "::<"),
         hex_items(&b)
     )
+}
+
+/// Writes the value a field or member is fixed at, as the place it is
+/// written from.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+/// * `v`  - The value, as the type's kind needs.
+///
+/// # Returns
+///
+/// The literal, a binary value's byte slice in parentheses.
+fn fixed_literal(vt: &VType, v: &Lit) -> String {
+    let x = literal(vt, v);
+    if vt.kind == "binary" {
+        format!("({x})")
+    } else {
+        x
+    }
 }
 
 /// Writes a Rust literal of a value of a type.
@@ -751,7 +773,8 @@ fn describe(vt: &VType, x: &str) -> String {
                 panic!("an aggregate without an AggregateEnc")
             };
             let mut parts = Vec::new();
-            for (i, m) in e.members.iter().enumerate() {
+            let fields = e.members.iter().filter(|m| m.fixed.is_none());
+            for (i, m) in fields.enumerate() {
                 let sep = if i > 0 { ", " } else { "" };
                 parts.push(format!(
                     "f.write_str({})?;",
@@ -1187,21 +1210,35 @@ impl<'m> Cx<'m> {
             })
             .collect();
         let vi = ident(vt);
-        let mut agg = if e.members.iter().any(|m| m.vtype.dyn_size().is_some())
+        let mut agg = if e
+            .members
+            .iter()
+            .any(|m| m.vtype.dyn_size().is_some() || m.fixed.is_some())
         {
             // Read members into locals, in order, so later ones can use
-            // them.
+            // them; one a copy is fixed at is checked, and no field.
             let lets: Vec<String> = reads
                 .iter()
-                .map(|(i, x)| format!("let {a}{i} = {x};"))
+                .zip(&e.members)
+                .map(|((i, x), m)| match &m.fixed {
+                    Some(fx) => format!(
+                        "let {a}{i} = {x}; {}",
+                        self.require(&fx.check, &format!("{a}{i}"))
+                    ),
+                    None => format!("let {a}{i} = {x};"),
+                })
                 .collect();
             let pad = if e.pad != 0 {
                 format!(" r.pad({}, {f})?;", e.pad)
             } else {
                 String::new()
             };
-            let fields: Vec<String> =
-                reads.iter().map(|(i, _)| format!("{i}: {a}{i}")).collect();
+            let fields: Vec<String> = reads
+                .iter()
+                .zip(&e.members)
+                .filter(|(_, m)| m.fixed.is_none())
+                .map(|((i, _), _)| format!("{i}: {a}{i}"))
+                .collect();
             format!(
                 "{{ {}{pad} {vi} {{ {} }} }}",
                 lets.join(" "),
@@ -1458,24 +1495,33 @@ impl<'m> Cx<'m> {
     /// Statements failing with Mismatch unless the copy meets each
     /// criterion.
     fn checks(&self, e: &AggregateEnc, x: &str) -> String {
-        let place = |_: &Shared<Local>| x.to_string();
-        let out: Vec<String> = e
-            .checks
-            .iter()
-            .map(|r| {
-                let t: Vec<String> =
-                    r.criteria.iter().map(|t| self.term(t, &place)).collect();
-                format!(
-                    "if !({}) {{ return Err(PacketError::Mismatch {{ \
-                     container: \
-                     {}, criterion: {} }}); }}",
-                    conjunction(&t),
-                    rstr(&r.container),
-                    rstr(&r.text)
-                )
-            })
-            .collect();
+        let out: Vec<String> =
+            e.checks.iter().map(|r| self.require(r, x)).collect();
         out.join(" ")
+    }
+
+    /// Writes the check of a Require on one value.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - The Require, whose criteria are on the value.
+    /// * `x` - The expression for the value.
+    ///
+    /// # Returns
+    ///
+    /// A statement failing with Mismatch unless the value meets each
+    /// criterion.
+    fn require(&self, r: &Require, x: &str) -> String {
+        let place = |_: &Shared<Local>| x.to_string();
+        let t: Vec<String> =
+            r.criteria.iter().map(|t| self.term(t, &place)).collect();
+        format!(
+            "if !({}) {{ return Err(PacketError::Mismatch {{ container: \
+             {}, criterion: {} }}); }}",
+            conjunction(&t),
+            rstr(&r.container),
+            rstr(&r.text)
+        )
     }
 
     /// Writes the statement writing a value with BitWriter `w`.
@@ -1635,12 +1681,12 @@ impl<'m> Cx<'m> {
                     if m.skip != 0 {
                         parts.push(format!("w.zeros({})?;", m.skip));
                     }
-                    parts.push(self.write_stmt(
-                        &m.vtype,
-                        &format!("{x}.{}", m.ident),
-                        f,
-                        inner,
-                    ));
+                    // What a copy is fixed at is written, not a field.
+                    let v = match &m.fixed {
+                        Some(fx) => fixed_literal(&m.vtype, &fx.value),
+                        None => format!("{x}.{}", m.ident),
+                    };
+                    parts.push(self.write_stmt(&m.vtype, &v, f, inner));
                 }
                 if e.pad != 0 {
                     parts.push(format!("w.zeros({})?;", e.pad));
@@ -1811,9 +1857,20 @@ impl<'m> Cx<'m> {
     ///
     /// # Returns
     ///
-    /// The f64 expressions, separated by commas.
+    /// The f64 expressions, separated by commas. An input that may be
+    /// absent, which only an alarm of that value takes, ends the alarm's
+    /// method with none if it is.
     fn hook_args(&self, inputs: &[Input], place: Place<'_>) -> String {
-        self.hook_values(inputs, place).join(", ")
+        // An absent input ends the alarm's method with none.
+        let present = |lc: &Shared<Local>| {
+            let x = place(lc);
+            if self.local(lc).optional {
+                format!("{x}?")
+            } else {
+                x
+            }
+        };
+        self.hook_values(inputs, &present).join(", ")
     }
 
     /// Writes the comparison of one criterion.
@@ -1929,9 +1986,10 @@ impl<'m> Cx<'m> {
             return format!("d{}", self.local(lc).id);
         }
         let vt = self.vt(lc);
-        let x = literal(vt, n.fixed.get(lc).expect("a fixed value"));
-        if vt.kind == "binary" {
-            format!("({x})")
+        let x = fixed_literal(vt, n.fixed.get(lc).expect("a fixed value"));
+        // A conditional copy's, which criteria compare as an Option.
+        if self.local(lc).optional {
+            format!("Some({x})")
         } else {
             x
         }
@@ -2612,25 +2670,52 @@ impl<'m> RustEmitter<'m> {
         self.line("}", 0);
     }
 
-    /// Writes `AlarmMonitor`: the state of each parameter whose alarms
-    /// depend on earlier samples.
+    /// Writes `AlarmMonitor`: the state of each value whose alarms depend
+    /// on earlier samples, one for each element of a value in an array.
     fn alarm_monitor(&mut self) {
         self.blank();
         self.line(
-            "/// The alarm state of each parameter whose alarms depend on \
-             earlier",
+            "/// The alarm state of each value whose alarms depend on earlier",
             0,
         );
         self.line(
-            "/// samples, which the packets' `monitor()` reads and updates.",
+            "/// samples, which the packets' `monitor()` reads and updates: \
+             one",
             0,
         );
-        self.line("#[derive(Debug, Clone, Default)]", 0);
+        self.line(
+            "/// for each element of a value in an array, all made at setup.",
+            0,
+        );
+        self.line("#[derive(Debug, Clone)]", 0);
         self.line("pub struct AlarmMonitor {", 0);
-        for (key, ident, history) in &self.cx.m.monitored {
-            self.line(&format!("/// `{key}`"), 1);
-            self.line(&format!("pub {ident}: pk::AlarmState<{history}>,"), 1);
+        let ty = |w: &Watched| {
+            let one = format!("pk::AlarmState<{}>", w.history);
+            if w.elements > 0 {
+                format!("[{one}; {}]", w.elements)
+            } else {
+                one
+            }
+        };
+        for w in &self.cx.m.monitored {
+            self.line(&format!("/// `{}`", w.key), 1);
+            self.line(&format!("pub {}: {},", w.ident, ty(w)), 1);
         }
+        self.line("}", 0);
+        self.blank();
+        self.line("impl Default for AlarmMonitor {", 0);
+        self.line("fn default() -> Self {", 1);
+        self.line("Self {", 2);
+        for w in &self.cx.m.monitored {
+            let v = if w.elements > 0 {
+                "core::array::from_fn(|_| pk::AlarmState::new())"
+            } else {
+                "pk::AlarmState::new()"
+            };
+            self.line(&format!("{}: {v},", w.ident), 3);
+        }
+        self.line("}", 2);
+        self.line("}", 1);
         self.line("}", 0);
     }
 
@@ -2763,9 +2848,11 @@ impl<'m> RustEmitter<'m> {
             ),
             0,
         );
+        // A member a copy is fixed at is no field of it.
         let fields: Vec<(String, &VType, Option<&Lit>, bool)> = e
             .members
             .iter()
+            .filter(|m| m.fixed.is_none())
             .map(|m| (m.ident.clone(), &*m.vtype, m.initial.as_ref(), false))
             .collect();
         let init: Vec<InitField<'_>> =
@@ -2773,7 +2860,7 @@ impl<'m> RustEmitter<'m> {
         let derived = if has_initial(&init) { "" } else { ", Default" };
         self.line(&format!("#[derive(Debug, Clone, PartialEq{derived})]"), 0);
         self.line(&format!("pub struct {} {{", ident(vt)), 0);
-        for m in &e.members {
+        for m in e.members.iter().filter(|m| m.fixed.is_none()) {
             self.line(&format!("/// `{}` ({})", m.name, m.vtype.key), 1);
             self.line(
                 &format!(
@@ -3202,7 +3289,10 @@ impl<'m> RustEmitter<'m> {
                         continue;
                     }
                     let f = rstr(&lc.name);
-                    let x = if lc.optional {
+                    // A conditional copy's value its packet fixes is no
+                    // field: written as what it is fixed at.
+                    let field = !n.fixed.contains_key(&v.local);
+                    let x = if lc.optional && field {
                         self.line(
                             &format!(
                                 "let o{id} = self.{}.as_ref().ok_or(\
@@ -3219,8 +3309,13 @@ impl<'m> RustEmitter<'m> {
                         } else {
                             format!("(*o{id})")
                         }
-                    } else {
+                    } else if field {
                         place(&v.local)
+                    } else {
+                        fixed_literal(
+                            lc.vt(),
+                            n.fixed.get(&v.local).expect("a fixed value"),
+                        )
                     };
                     let vt = written(n, &v.local, recs);
                     let stmt = cx.write_stmt(&vt, &x, &f, write_ref);
@@ -3506,18 +3601,14 @@ impl<'m> RustEmitter<'m> {
         };
         self.blank();
         self.line(&format!("/// {what} `{}`.", n.key), 0);
-        let fixed: Vec<String> = n
+        let fixed = n
             .fixed
             .0
             .iter()
-            .map(|(lc, v)| format!("`{}` = {}", cx.local(lc).name, lit_repr(v)))
-            .collect();
-        if !fixed.is_empty() {
+            .map(|(lc, v)| (cx.local(lc).name.clone(), lit_repr(v)));
+        if let Some(text) = super::common::fixed_by_inheritance(fixed, "`") {
             self.line("///", 0);
-            self.line(
-                &format!("/// Fixed by its inheritance: {}.", fixed.join(", ")),
-                0,
-            );
+            self.line(&format!("/// {text}"), 0);
         }
         let length = ns.length_field(recs);
         if let Some(l) = &length {
@@ -3767,8 +3858,9 @@ impl<'m> RustEmitter<'m> {
 
     // -- dispatch --
 
-    /// Writes `alarms()` and `monitor()`, which give each alarmed field's
-    /// level, and a method computing each one, then `algorithms()`.
+    /// Writes `alarms()` and `monitor()`, which give the level of each
+    /// value with an alarm, the methods each of those calls, then
+    /// `algorithms()` and `validity()`.
     ///
     /// # Arguments
     ///
@@ -3781,112 +3873,422 @@ impl<'m> RustEmitter<'m> {
             .map(|(name, lc)| (*lc, name.clone()))
             .collect();
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
-        let count = n.alarms.len();
-        let returns =
-            "The alarm level of each field with an alarm, `None` when \
-                       the field is absent.";
+        let count: i64 = n.alarms.iter().map(|a| a.room).sum();
         self.line(&format!("impl {} {{", n.ident), 0);
-        self.line("/// The number of fields with an alarm.", 1);
+        self.line(
+            "/// The most alarms the packet gives: one for each value with an",
+            1,
+        );
+        self.line(
+            "/// alarm in no array, and the largest count of each array's",
+            1,
+        );
+        self.line("/// elements with one.", 1);
         self.line(&format!("pub const ALARMS: usize = {count};"), 1);
         self.blank();
+        let out = (
+            "out",
+            "Emptied, then given the alarms: room for at least `ALARMS`, \
+             which compiling checks.",
+        );
+        let summary =
+            format!("{} {ALARMS_RETURN}", alarms_summary(Lang::Rust, &n.key));
         self.doc(
             1,
             Doc {
-                summary: &alarms_summary(Lang::Rust, &n.key),
-                returns: Some(returns),
+                summary: &summary,
+                params: &[out],
                 ..Doc::default()
             },
         );
         self.line(
-            &format!("pub fn alarms(&self) -> pk::Alarms<{count}> {{"),
+            "pub fn alarms<const N: usize>(&self, out: &mut pk::Alarms<N>) {",
             1,
         );
-        self.line("let mut a = pk::Alarms::new();", 2);
-        for (name, _, _) in &n.alarms {
+        self.line(&format!("let () = pk::Room::<N, {count}>::CHECK;"), 2);
+        self.line("out.clear();", 2);
+        for a in &n.alarms {
+            self.line(&format!("self.alarm_{}(out);", a.name), 2);
+        }
+        self.line("}", 1);
+        self.blank();
+        let summary = monitor_summary(Lang::Rust, &n.key);
+        let params = [MONITOR_PARAMS[0], MONITOR_PARAMS[1], out];
+        self.doc(
+            1,
+            Doc {
+                summary: &summary,
+                params: &params,
+                ..Doc::default()
+            },
+        );
+        self.line(
+            "pub fn monitor<const N: usize>(&self, m: &mut AlarmMonitor, t: \
+             f64, out: &mut pk::Alarms<N>) {",
+            1,
+        );
+        self.line(&format!("let () = pk::Room::<N, {count}>::CHECK;"), 2);
+        self.line("out.clear();", 2);
+        for a in &n.alarms {
+            if site_state(cx.m, a).is_some() {
+                self.line(&format!("self.monitor_{}(m, t, out);", a.name), 2);
+            } else {
+                self.line(&format!("self.alarm_{}(out);", a.name), 2);
+            }
+        }
+        self.line("}", 1);
+        self.algorithms(n, &place);
+        self.validity(n, &place);
+        for a in &n.alarms {
+            self.site_walk(n, a, &place, false);
+            self.site_level(a, &place, false);
+            if site_state(cx.m, a).is_some() {
+                self.site_walk(n, a, &place, true);
+                self.site_level(a, &place, true);
+            }
+        }
+        self.line("}", 0);
+    }
+
+    /// Writes the method that adds the alarms of one value with an alarm
+    /// to a list: `alarm_<site>`, or `monitor_<site>`, which counts earlier
+    /// samples.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet.
+    /// * `a`     - The value.
+    /// * `place` - Gives the expression for a Local.
+    /// * `live`  - Whether to write `monitor_<site>`.
+    fn site_walk(
+        &mut self,
+        n: &Node,
+        a: &AlarmSite,
+        place: Place<'_>,
+        live: bool,
+    ) {
+        let cx = self.cx;
+        let l = cx.local(&a.local);
+        let pat = rstr(&a.pattern);
+        let summary = site_alarm_summary(Lang::Rust, &a.pattern, &l.key, live);
+        let out = ("out", "The list.");
+        let params = [MONITOR_PARAMS[0], MONITOR_PARAMS[1], out];
+        self.blank();
+        self.doc(
+            1,
+            Doc {
+                summary: &summary,
+                params: if live { &params } else { &params[2..] },
+                ..Doc::default()
+            },
+        );
+        if live {
             self.line(
-                &format!("a.push({}, self.alarm_{name}());", rstr(name)),
+                &format!(
+                    "fn monitor_{}<const N: usize>(&self, m: &mut \
+                     AlarmMonitor, t: f64, out: &mut pk::Alarms<N>) {{",
+                    a.name
+                ),
+                1,
+            );
+        } else {
+            self.line(
+                &format!(
+                    "fn alarm_{}<const N: usize>(&self, out: &mut \
+                     pk::Alarms<N>) {{",
+                    a.name
+                ),
+                1,
+            );
+        }
+        let valid = validity_of(n, &a.local);
+        if let Some(v) = valid {
+            self.line(
+                &format!("let valid = self.valid_{v}() != Some(false);"),
                 2,
             );
         }
-        self.line("a", 2);
-        self.line("}", 1);
+        if l.optional {
+            let absent = if a.in_array() {
+                String::new()
+            } else {
+                format!("out.push({pat}, &[], None); ")
+            };
+            self.line(&format!("let f = &{};", place(&a.local)), 2);
+            self.line(
+                &format!(
+                    "let Some(v0) = f.as_ref() else {{ {absent}return; }};"
+                ),
+                2,
+            );
+        } else {
+            self.line(&format!("let v0 = &{};", place(&a.local)), 2);
+        }
+        if a.in_array() {
+            self.line("let mut ix = [0u32; pk::MAX_RANK];", 2);
+        }
+        if live && a.in_array() {
+            self.line("let k0 = 0usize;", 2);
+        }
+        let mut vt: &VType = l.vt();
+        let (mut d, mut depth, mut rank) = (0usize, 2usize, 0usize);
+        // The place of the value's monitor state so far.
+        let mut k = "k0".to_string();
+        for step in &a.steps {
+            match (step, &vt.enc) {
+                (SiteStep::Member(i), Encoding::Aggregate(e)) => {
+                    let m = &e.members[*i as usize];
+                    self.line(
+                        &format!("let v{} = &v{d}.{};", d + 1, m.ident),
+                        depth,
+                    );
+                    vt = &m.vtype;
+                }
+                (SiteStep::Elements, Encoding::Array(e)) => {
+                    let (sizes, starts, dims) = e.index_dims();
+                    let list = |v: &[u32]| {
+                        v.iter()
+                            .map(u32::to_string)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    };
+                    self.line(&format!("let n{d} = v{d}.len();"), depth);
+                    self.line(
+                        &format!(
+                            "for (i{d}, v{}) in v{d}.iter().enumerate() {{",
+                            d + 1
+                        ),
+                        depth,
+                    );
+                    depth += 1;
+                    self.line(
+                        &format!(
+                            "pk::alarm_index(i{d}, n{d}, &[{}], &[{}], &mut \
+                             ix[{rank}..{}]);",
+                            list(&sizes[..dims]),
+                            list(&starts[..dims]),
+                            rank + dims
+                        ),
+                        depth,
+                    );
+                    if live {
+                        self.line(
+                            &format!(
+                                "let k{} = {k} * {} + i{d};",
+                                d + 1,
+                                e.count.max_total().max(1)
+                            ),
+                            depth,
+                        );
+                        k = format!("k{}", d + 1);
+                    }
+                    rank += dims;
+                    vt = &e.elem;
+                }
+                _ => panic!("a site's step that doesn't fit its type"),
+            }
+            d += 1;
+        }
+        let x = if vt.kind == "string" {
+            format!("v{d}.as_str()")
+        } else {
+            format!("*v{d}")
+        };
+        let call = if live {
+            let w = site_state(cx.m, a).expect("a monitored value");
+            let s = if a.in_array() {
+                format!("&mut m.{}[{k}]", w.ident)
+            } else {
+                format!("&mut m.{}", w.ident)
+            };
+            format!("self.watch_{}({x}, {s}, t)", a.name)
+        } else {
+            format!("self.level_{}({x})", a.name)
+        };
+        let ix = if a.in_array() {
+            format!("&ix[..{rank}]")
+        } else {
+            "&[]".into()
+        };
+        let lv = if valid.is_some() {
+            format!("if valid {{ {call} }} else {{ None }}")
+        } else {
+            call
+        };
+        self.line(&format!("let lv = {lv};"), depth);
+        self.line(
+            &format!(
+                "out.push({pat}, {ix}, lv.map(pk::AlarmLevel::from_index));"
+            ),
+            depth,
+        );
+        while depth > 1 {
+            self.line("}", depth - 1);
+            depth -= 1;
+        }
+    }
+
+    /// Writes the method that gives the level one value's alarm gives
+    /// it: `level_<site>` on this sample alone, or `watch_<site>`,
+    /// counting the earlier samples its state keeps.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`     - The value.
+    /// * `place` - Gives the expression for a Local, for criteria.
+    /// * `live`  - Whether to write `watch_<site>`.
+    fn site_level(&mut self, a: &'m AlarmSite, place: Place<'_>, live: bool) {
+        let cx = self.cx;
+        let vt = site_type(cx.vt(&a.local), a);
+        let ty = if vt.kind == "string" {
+            "&str".to_string()
+        } else {
+            field_type(vt, cx.alloc, false)
+        };
+        let x = ("x", "The value.");
+        let s = ("s", "Its state, read and updated.");
+        let t = MONITOR_PARAMS[1];
+        let params = [x, s, t];
+        let summary = site_level_summary(Lang::Rust, &a.pattern, live);
         self.blank();
         self.doc(
             1,
             Doc {
-                summary: &monitor_summary(Lang::Rust, &n.key),
-                params: &MONITOR_PARAMS,
-                returns: Some(returns),
+                summary: &summary,
+                params: if live { &params } else { &params[..1] },
+                returns: Some(
+                    "The level, 0 (normal) to 5 (severe), or `None` when a \
+                     value it reads is absent.",
+                ),
+                ..Doc::default()
+            },
+        );
+        if live {
+            let w = site_state(cx.m, a).expect("a monitored value");
+            self.line(
+                &format!(
+                    "fn watch_{}(&self, x: {ty}, s: &mut pk::AlarmState<{}>, \
+                     t: f64) -> Option<u8> {{",
+                    a.name, w.history
+                ),
+                1,
+            );
+            self.line("let mut mv = 1u32;", 2);
+            self.line("let mut mc = 1u32;", 2);
+        } else {
+            self.line(
+                &format!(
+                    "fn level_{}(&self, x: {ty}) -> Option<u8> {{",
+                    a.name
+                ),
+                1,
+            );
+        }
+        self.line("let mut lv = 0u8;", 2);
+        let al = &a.alarm;
+        let test = |terms: &[Term]| {
+            let t: Vec<String> =
+                terms.iter().map(|c| cx.term(c, place)).collect();
+            conjunction(&t)
+        };
+        for (b, ad) in alarm_branches(al) {
+            let kw = match b {
+                Branch::If(t) => format!("if {} {{", test(t)),
+                Branch::ElseIf(t) => format!("}} else if {} {{", test(t)),
+                Branch::Else => "} else {".into(),
+                Branch::Always => {
+                    self.alarm_def(ad, vt, place, 2, live);
+                    continue;
+                }
+            };
+            self.line(&kw, 2);
+            self.alarm_def(ad, vt, place, 3, live);
+        }
+        if !al.contexts.is_empty() {
+            self.line("}", 2);
+        }
+        if live {
+            if al.history() != 0 {
+                self.line(
+                    &format!("s.push({}, t);", math_value(vt, "x", Lang::Rust)),
+                    2,
+                );
+            }
+            self.line("Some(s.update(lv, mv, mc))", 2);
+        } else {
+            self.line("Some(lv)", 2);
+        }
+        self.line("}", 1);
+    }
+
+    /// Writes `validity()`: whether the ValidityCondition of each field
+    /// that has one holds, and a method evaluating each.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet.
+    /// * `place` - Gives the expression for a Local.
+    fn validity(&mut self, n: &Node, place: Place<'_>) {
+        let cx = self.cx;
+        let count = n.validity.len();
+        self.blank();
+        self.line("/// The number of fields with a ValidityCondition.", 1);
+        self.line(&format!("pub const VALIDITY: usize = {count};"), 1);
+        self.blank();
+        self.doc(
+            1,
+            Doc {
+                summary: &format!(
+                    "Evaluates the ValidityCondition of each of this `{}` \
+                     packet's fields that has one.",
+                    n.key
+                ),
+                returns: Some(
+                    "Whether each holds, `None` when the field or a value \
+                     the condition reads is absent.",
+                ),
                 ..Doc::default()
             },
         );
         self.line(
-            &format!(
-                "pub fn monitor(&self, m: &mut AlarmMonitor, t: f64) -> \
-                 pk::Alarms<{count}> {{"
-            ),
+            &format!("pub fn validity(&self) -> pk::Validities<{count}> {{"),
             1,
         );
-        self.line("let mut a = pk::Alarms::new();", 2);
-        for (name, _, a) in &n.alarms {
-            let call = if a.stateful() {
-                format!("self.monitor_{name}(m, t)")
-            } else {
-                format!("self.alarm_{name}()")
-            };
-            self.line(&format!("a.push({}, {call});", rstr(name)), 2);
-        }
-        self.line("a", 2);
-        self.line("}", 1);
-        self.algorithms(n, &place);
-        for (name, lc, a) in &n.alarms {
-            let l = cx.local(lc);
-            let level = field_alarm_returns(
-                Lang::Rust,
-                name,
-                l.vt().kind == "array",
-                l.optional,
+        self.line("let mut v = pk::Validities::new();", 2);
+        for (name, _, _) in &n.validity {
+            self.line(
+                &format!("v.push({}, self.valid_{name}());", rstr(name)),
+                2,
             );
-            let (alone, counting) =
-                field_alarm_summaries(Lang::Rust, name, &l.key);
+        }
+        self.line("v", 2);
+        self.line("}", 1);
+        for (name, lc, terms) in &n.validity {
             self.blank();
             self.doc(
                 1,
                 Doc {
-                    summary: &alone,
-                    returns: Some(&level),
+                    summary: &format!(
+                        "Evaluates the ValidityCondition of field `{name}` \
+                         (`{}`).",
+                        cx.local(lc).key
+                    ),
+                    returns: Some(
+                        "Whether it holds, `None` when the field or a value \
+                         it reads is absent.",
+                    ),
                     ..Doc::default()
                 },
             );
-            self.line(
-                &format!("fn alarm_{name}(&self) -> Option<pk::AlarmLevel> {{"),
-                1,
-            );
-            self.alarm_body(lc, a, &place, None);
-            if a.stateful() {
-                self.blank();
-                self.doc(
-                    1,
-                    Doc {
-                        summary: &counting,
-                        params: &MONITOR_PARAMS,
-                        returns: Some(&level),
-                        ..Doc::default()
-                    },
-                );
-                self.line(
-                    &format!(
-                        "fn monitor_{name}(&self, m: &mut AlarmMonitor, t: \
-                         f64) \
-                         -> Option<pk::AlarmLevel> {{"
-                    ),
-                    1,
-                );
-                let state = monitor_state(cx.m, a);
-                self.alarm_body(lc, a, &place, Some(state));
+            self.line(&format!("fn valid_{name}(&self) -> Option<bool> {{"), 1);
+            for x in validity_inputs(lc, terms, cx.recs) {
+                self.line(&format!("{}.as_ref()?;", place(&x)), 2);
             }
+            let t: Vec<String> =
+                terms.iter().map(|c| cx.term(c, place)).collect();
+            self.line(&format!("Some({})", conjunction(&t)), 2);
+            self.line("}", 1);
         }
-        self.line("}", 0);
     }
 
     /// Writes `algorithms()`: the output of each MathAlgorithm the packet
@@ -3978,102 +4380,6 @@ impl<'m> RustEmitter<'m> {
         self.line("}", 1);
     }
 
-    /// Writes the body of a method giving a field's alarm level.
-    ///
-    /// # Arguments
-    ///
-    /// * `lc`    - The field's Local.
-    /// * `a`     - Its alarm, bound to the packet's values.
-    /// * `place` - Gives the expression for a Local.
-    /// * `state` - The AlarmMonitor field that keeps its parameter's earlier
-    ///             samples, or `None` to count only this one.
-    fn alarm_body(
-        &mut self,
-        lc: &Shared<Local>,
-        a: &'m Alarm,
-        place: Place<'_>,
-        state: Option<&str>,
-    ) {
-        let l = self.cx.local(lc);
-        let vt: &VType = l.vt();
-        let et = vt.elem();
-        let kind = et.kind.as_str();
-        let mut x = place(lc);
-        if l.optional {
-            x = if kind == "string" || vt.kind == "array" {
-                format!("{x}.as_ref()?")
-            } else {
-                format!("{x}?")
-            };
-        }
-        if let Some(s) = state {
-            self.line(&format!("let s = &mut m.{s};"), 2);
-            self.line("let mut mv = 1u32;", 2);
-            self.line("let mut mc = 1u32;", 2);
-        }
-        let mut d = 2;
-        if vt.kind == "array" {
-            self.line("let mut worst = 0u8;", 2);
-            self.line(&format!("for x in {x}.iter() {{"), 2);
-            self.line(
-                if kind == "string" {
-                    "let x = x.as_str();"
-                } else {
-                    "let x = *x;"
-                },
-                3,
-            );
-            d = 3;
-        } else if kind == "string" {
-            self.line(&format!("let x = {x}.as_str();"), 2);
-        } else {
-            self.line(&format!("let x = {x};"), 2);
-        }
-        self.line("let mut lv = 0u8;", d);
-        let live = state.is_some();
-        for (b, ad) in alarm_branches(a) {
-            let test = |terms: &[Term]| {
-                let t: Vec<String> =
-                    terms.iter().map(|c| self.cx.term(c, place)).collect();
-                conjunction(&t)
-            };
-            let kw = match b {
-                Branch::If(t) => format!("if {} {{", test(t)),
-                Branch::ElseIf(t) => format!("}} else if {} {{", test(t)),
-                Branch::Else => "} else {".into(),
-                Branch::Always => {
-                    self.alarm_def(ad, et, place, d, live);
-                    continue;
-                }
-            };
-            self.line(&kw, d);
-            self.alarm_def(ad, et, place, d + 1, live);
-        }
-        if !a.contexts.is_empty() {
-            self.line("}", d);
-        }
-        if vt.kind == "array" {
-            self.line("worst = worst.max(lv);", d);
-            self.line("}", 2);
-            self.line("let lv = worst;", 2);
-        }
-        if state.is_none() {
-            self.line("Some(pk::AlarmLevel::from_index(lv))", 2);
-        } else {
-            if a.history() != 0 {
-                self.line(
-                    &format!("s.push({}, t);", math_value(et, "x", Lang::Rust)),
-                    2,
-                );
-            }
-            self.line(
-                "Some(pk::AlarmLevel::from_index(s.update(lv, mv, mc)))",
-                2,
-            );
-        }
-        self.line("}", 1);
-    }
-
     /// Writes statements raising `lv` to the level that an alarm definition
     /// gives the value `x`.
     ///
@@ -4161,12 +4467,16 @@ impl<'m> RustEmitter<'m> {
             let CustomAlarm::Bound(h, ins) = custom else {
                 panic!("a custom alarm bound to the packet")
             };
+            // The inputs first, as one may end the method with none.
+            self.line(
+                &format!("let ins = [{}];", self.cx.hook_args(ins, place)),
+                depth,
+            );
             self.line(
                 &format!(
                     "lv = lv.max(hooks::{}.get().map_or(0, |f| \
-                     f(&[{}]).min(5)));",
+                     f(&ins).min(5)));",
                     h.get(self.cx.recs).ident.to_uppercase(),
-                    self.cx.hook_args(ins, place)
                 ),
                 depth,
             );
@@ -4323,34 +4633,44 @@ impl<'m> RustEmitter<'m> {
         self.line("}", 2);
         self.line("}", 1);
         self.line("}", 0);
-        let most = members.iter().map(|m| m.alarms.len()).max().unwrap_or(0);
-        let returns =
-            "The alarm level of each field with an alarm, `None` when \
-                       the field is absent.";
+        let most = members
+            .iter()
+            .map(|m| m.alarms.iter().map(|a| a.room).sum::<i64>())
+            .max()
+            .unwrap_or(0);
+        let out = (
+            "out",
+            "Emptied, then given the alarms: room for at least `ALARMS`, \
+             which compiling checks.",
+        );
         self.blank();
         self.line(&format!("impl {} {{", k.ident), 0);
-        self.line("/// The most fields with an alarm that a member has.", 1);
+        self.line("/// The most alarms that a member gives.", 1);
         self.line(&format!("pub const ALARMS: usize = {most};"), 1);
         self.blank();
         self.doc(
             1,
             Doc {
                 summary: &format!(
-                    "Evaluates the alarms of the fields of this packet derived \
-                     from `{}`, as its own `alarms()` does.",
+                    "Evaluates the alarms of the values of this packet \
+                     derived from `{}`, as its own `alarms()` does.",
                     root.key
                 ),
-                returns: Some(returns),
+                params: &[out],
                 ..Doc::default()
             },
         );
-        self.line(&format!("pub fn alarms(&self) -> pk::Alarms<{most}> {{"), 1);
-        self.dispatch_each(
-            &members,
-            "p.alarms()",
-            "for a in",
-            "out.push(a.field, a.level);",
+        self.line(
+            "pub fn alarms<const N: usize>(&self, out: &mut pk::Alarms<N>) {",
+            1,
         );
+        self.line(&format!("let () = pk::Room::<N, {most}>::CHECK;"), 2);
+        self.line("match self {", 2);
+        for m in &members {
+            self.line(&format!("Self::{}(p) => p.alarms(out),", m.ident), 3);
+        }
+        self.line("}", 2);
+        self.line("}", 1);
         let algs = members
             .iter()
             .map(|m| m.algorithms.len())
@@ -4386,33 +4706,68 @@ impl<'m> RustEmitter<'m> {
             "for o in",
             "out.push(o.name, o.value);",
         );
+        let valid = members.iter().map(|m| m.validity.len()).max().unwrap_or(0);
+        self.blank();
+        self.line(
+            "/// The most fields with a ValidityCondition that a member has.",
+            1,
+        );
+        self.line(&format!("pub const VALIDITY: usize = {valid};"), 1);
         self.blank();
         self.doc(
             1,
             Doc {
                 summary: &format!(
-                    "Evaluates the alarms of the fields of this packet derived \
-                     from `{}`, as its own `monitor()` does.",
+                    "Evaluates the ValidityConditions of the fields of this \
+                     packet derived from `{}`, as its own `validity()` does.",
                     root.key
                 ),
-                params: &MONITOR_PARAMS,
-                returns: Some(returns),
+                returns: Some(
+                    "Whether each holds, `None` when the field or a value \
+                     the condition reads is absent.",
+                ),
                 ..Doc::default()
             },
         );
         self.line(
-            &format!(
-                "pub fn monitor(&self, m: &mut AlarmMonitor, t: f64) -> \
-                 pk::Alarms<{most}> {{"
-            ),
+            &format!("pub fn validity(&self) -> pk::Validities<{valid}> {{"),
             1,
         );
         self.dispatch_each(
             &members,
-            "p.monitor(m, t)",
-            "for a in",
-            "out.push(a.field, a.level);",
+            "p.validity()",
+            "for v in",
+            "out.push(v.field, v.valid);",
         );
+        self.blank();
+        let params = [MONITOR_PARAMS[0], MONITOR_PARAMS[1], out];
+        self.doc(
+            1,
+            Doc {
+                summary: &format!(
+                    "Evaluates the alarms of the values of this packet \
+                     derived from `{}`, as its own `monitor()` does.",
+                    root.key
+                ),
+                params: &params,
+                ..Doc::default()
+            },
+        );
+        self.line(
+            "pub fn monitor<const N: usize>(&self, m: &mut AlarmMonitor, t: \
+             f64, out: &mut pk::Alarms<N>) {",
+            1,
+        );
+        self.line(&format!("let () = pk::Room::<N, {most}>::CHECK;"), 2);
+        self.line("match self {", 2);
+        for m in &members {
+            self.line(
+                &format!("Self::{}(p) => p.monitor(m, t, out),", m.ident),
+                3,
+            );
+        }
+        self.line("}", 2);
+        self.line("}", 1);
         self.line("}", 0);
         for m in &members {
             self.blank();
@@ -4441,10 +4796,9 @@ impl<'m> RustEmitter<'m> {
         push: &str,
     ) {
         self.line(
-            if call == "p.algorithms()" {
-                "let mut out = pk::Outputs::new();"
-            } else {
-                "let mut out = pk::Alarms::new();"
+            match call {
+                "p.algorithms()" => "let mut out = pk::Outputs::new();",
+                _ => "let mut out = pk::Validities::new();",
             },
             2,
         );
