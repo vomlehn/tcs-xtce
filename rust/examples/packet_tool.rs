@@ -279,17 +279,29 @@ fn main() {
         index += 1;
         let out = match kind {
             "tm" => run(&data, |p: &demo::CCSDSPacketKind| {
-                alarm_text(&p.alarms(), &p.monitor(&mut mon, t))
+                let mut a = Alarms::<{ demo::CCSDSPacketKind::ALARMS }>::new();
+                let mut m = a;
+                p.alarms(&mut a);
+                p.monitor(&mut mon, t, &mut m);
+                alarm_text(&a, &m)
                     + &validity_text(&p.validity())
                     + &derived_text(&p.algorithms())
             }),
             "tc" => run(&data, |p: &demo::CCSDSCommandKind| {
-                alarm_text(&p.alarms(), &p.monitor(&mut mon, t))
+                let mut a = Alarms::<{ demo::CCSDSCommandKind::ALARMS }>::new();
+                let mut m = a;
+                p.alarms(&mut a);
+                p.monitor(&mut mon, t, &mut m);
+                alarm_text(&a, &m)
                     + &validity_text(&p.validity())
                     + &derived_text(&p.algorithms())
             }),
             "hk" => run(&data, |p: &demo::Housekeeping| {
-                alarm_text(&p.alarms(), &p.monitor(&mut mon, t))
+                let mut a = Alarms::<{ demo::Housekeeping::ALARMS }>::new();
+                let mut m = a;
+                p.alarms(&mut a);
+                p.monitor(&mut mon, t, &mut m);
+                alarm_text(&a, &m)
                     + &validity_text(&p.validity())
                     + &derived_text(&p.algorithms())
             }),

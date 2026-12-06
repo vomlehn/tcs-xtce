@@ -1007,6 +1007,117 @@
           </StaticAlarmRanges>
         </DefaultAlarm>
       </RelativeTimeParameterType>
+      <!-- Alarms of members and elements, for the MemberAlarmed packet:
+           each member and element has its own. -->
+      <FloatParameterType name="MaRollType">
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange minInclusive="-10" maxInclusive="10"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+        <ContextAlarmList>
+          <ContextAlarm>
+            <StaticAlarmRanges>
+              <WarningRange minInclusive="-5" maxInclusive="5"/>
+            </StaticAlarmRanges>
+            <ContextMatch>
+              <Comparison parameterRef="MaMode" value="1"/>
+            </ContextMatch>
+          </ContextAlarm>
+          <!-- A sibling member of the same parameter names one value. -->
+          <ContextAlarm>
+            <StaticAlarmRanges>
+              <WarningRange minInclusive="-1" maxInclusive="1"/>
+            </StaticAlarmRanges>
+            <ContextMatch>
+              <Comparison parameterRef="MaAtt.Rate" value="99"/>
+            </ContextMatch>
+          </ContextAlarm>
+        </ContextAlarmList>
+      </FloatParameterType>
+      <IntegerParameterType name="MaRateType" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <ChangeAlarmRanges changeType="changePerSample">
+            <WarningRange minInclusive="-5" maxInclusive="5"/>
+          </ChangeAlarmRanges>
+        </DefaultAlarm>
+      </IntegerParameterType>
+      <AggregateParameterType name="MaAttType">
+        <MemberList>
+          <Member name="Roll" typeRef="MaRollType"/>
+          <Member name="Rate" typeRef="MaRateType"/>
+        </MemberList>
+      </AggregateParameterType>
+      <!-- Two rows, numbered from 1, of three columns. -->
+      <ArrayParameterType name="MaGridType" arrayTypeRef="AlSampleType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex><FixedValue>1</FixedValue></StartingIndex>
+            <EndingIndex><FixedValue>2</FixedValue></EndingIndex>
+          </Dimension>
+          <Dimension>
+            <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+            <EndingIndex><FixedValue>2</FixedValue></EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
+      <IntegerParameterType name="MaCountType" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <ValidRange minInclusive="0" maxInclusive="3"/>
+      </IntegerParameterType>
+      <!-- In alarm only after two samples in a row are. -->
+      <IntegerParameterType name="MaTempType" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm minViolations="2">
+          <StaticAlarmRanges>
+            <WarningRange maxInclusive="50"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </IntegerParameterType>
+      <AggregateParameterType name="MaRecType">
+        <MemberList>
+          <Member name="Id" typeRef="U8"/>
+          <Member name="Temp" typeRef="MaTempType"/>
+        </MemberList>
+      </AggregateParameterType>
+      <ArrayParameterType name="MaRecsType" arrayTypeRef="MaRecType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+            <EndingIndex>
+              <DynamicValue>
+                <ParameterInstanceRef parameterRef="MaCount"/>
+                <LinearAdjustment intercept="-1"/>
+              </DynamicValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
+      <!-- An aggregate's member that is an array, which XTCE's MemberType
+           doesn't support but tcs-xtce does. -->
+      <ArrayParameterType name="MaGainsType" arrayTypeRef="AlSampleType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+            <EndingIndex><FixedValue>1</FixedValue></EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
+      <AggregateParameterType name="MaProbeType">
+        <MemberList>
+          <Member name="Gains" typeRef="MaGainsType"/>
+        </MemberList>
+      </AggregateParameterType>
+      <ArrayParameterType name="MaProbesType" arrayTypeRef="MaProbeType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+            <EndingIndex><FixedValue>1</FixedValue></EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
       <!-- Alarms that depend on earlier samples, for the Trend packet. -->
       <FloatParameterType name="TrRateType">
         <FloatDataEncoding sizeInBits="32"/>
@@ -1585,6 +1696,12 @@
       <Parameter name="AlSamples" parameterTypeRef="AlSamplesType"/>
       <Parameter name="AlOpt" parameterTypeRef="AlOptType"/>
       <Parameter name="AlDelay" parameterTypeRef="AlDelayType"/>
+      <Parameter name="MaMode" parameterTypeRef="U8"/>
+      <Parameter name="MaAtt" parameterTypeRef="MaAttType"/>
+      <Parameter name="MaGrid" parameterTypeRef="MaGridType"/>
+      <Parameter name="MaCount" parameterTypeRef="MaCountType"/>
+      <Parameter name="MaRecs" parameterTypeRef="MaRecsType"/>
+      <Parameter name="MaProbes" parameterTypeRef="MaProbesType"/>
       <Parameter name="TrRate" parameterTypeRef="TrRateType"/>
       <Parameter name="TrPct" parameterTypeRef="TrPctType"/>
       <!-- Valid only when TrPct isn't 0: an invalid sample neither
@@ -2550,6 +2667,26 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="520"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Alarms of members and elements, each its own: contexts from
+           another parameter and from a sibling member, a change alarm on
+           a member, a grid numbered from 1, records as many as MaCount
+           says, each in alarm only after two samples, and arrays in an
+           aggregate in an array. -->
+      <SequenceContainer name="MemberAlarmed">
+        <EntryList>
+          <ParameterRefEntry parameterRef="MaMode"/>
+          <ParameterRefEntry parameterRef="MaAtt"/>
+          <ParameterRefEntry parameterRef="MaGrid"/>
+          <ParameterRefEntry parameterRef="MaCount"/>
+          <ParameterRefEntry parameterRef="MaRecs"/>
+          <ParameterRefEntry parameterRef="MaProbes"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="680"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

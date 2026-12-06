@@ -146,7 +146,7 @@ fn an_alarm_is_a_hook() {
     let m = compile(&hook_mission(A, alarm, "", ""));
     let n = m.nodes[0].get(&m.recs);
     assert_eq!(n.alarms.len(), 1);
-    let d = n.alarms[0].2.default.as_ref().expect("a default alarm");
+    let d = n.alarms[0].alarm.default.as_ref().expect("a default alarm");
     let Some(CustomAlarm::Bound(h, inputs)) = &d.custom else {
         panic!("no bound custom alarm: {:?}", d.custom);
     };

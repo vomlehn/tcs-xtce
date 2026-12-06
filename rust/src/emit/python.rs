@@ -11,11 +11,12 @@ use num_traits::ToPrimitive;
 use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, Alarm, AlarmContext, AlarmCriteria,
-    AlarmDef, ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal, Count,
-    Criterion, CustomAlarm, Dfa, DynSize, Encoding, Expr, Fill, Hook, Input,
-    IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
-    Records, Require, Seek, Span, Spec, Spline, Stream, TailSeek, Term, VType,
+    stream_functions, walk, AggregateEnc, AlarmContext, AlarmCriteria,
+    AlarmDef, AlarmSite, ArrayEnc, Band, CalCase, Calibrator, Check,
+    ContextCal, Count, Criterion, CustomAlarm, Dfa, DynSize, Encoding, Expr,
+    Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num,
+    Order, PathStep, Records, Require, Seek, SiteStep, Span, Spec, Spline,
+    Stream, TailSeek, Term, VType,
 };
 use tcsxtce_parse::pyfmt;
 
@@ -23,9 +24,10 @@ use super::common::{
     check_unused, checks_hooks, checks_labels, checks_range, doc_header,
     fast_order, field_range, flt, header_lines, hook_doc, ident, inputs,
     invertible, items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark,
-    math_value, notes, num_str, py_opt, rounding, size_args, stream_doc,
-    stream_fn, string_spec, terms_hooks, validity_inputs, validity_of, written,
-    Doc, Lang, Place, RawEnc, Ref, MONITOR_PARAMS,
+    math_value, notes, num_str, py_opt, rounding, site_state, site_type,
+    size_args, stream_doc, stream_fn, string_spec, terms_hooks,
+    validity_inputs, validity_of, written, Doc, Lang, Place, RawEnc, Ref,
+    ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::Error;
 
@@ -2037,23 +2039,27 @@ impl<'m> PythonEmitter<'m> {
         self.blank();
         self.line("class AlarmMonitor:", 0);
         self.line(
-            "\"\"\"The alarm state of each parameter whose alarms depend on \
+            "\"\"\"The alarm state of each value whose alarms depend on \
              earlier",
             1,
         );
         self.line(
-            "samples, which the packets' ``monitor()`` reads and \
-             updates.\"\"\"",
+            "samples, one for each element of one in an array, which the \
+             packets' ``monitor()`` reads and updates.\"\"\"",
             1,
         );
         self.blank();
         self.line("def __init__(self) -> None:", 1);
         let m = self.cx.m;
-        for (key, ident, history) in &m.monitored {
-            self.line(
-                &format!("self.{ident} = pk.AlarmState({history})  # {key}"),
-                2,
-            );
+        for w in &m.monitored {
+            let one = format!("pk.AlarmState({})", w.history);
+            // One for each element of a value in an array.
+            let v = if w.elements > 0 {
+                format!("[{one} for _ in range({})]", w.elements)
+            } else {
+                one
+            };
+            self.line(&format!("self.{} = {v}  # {}", w.ident, w.key), 2);
         }
         if m.monitored.is_empty() {
             self.line("pass", 2);
@@ -3203,8 +3209,8 @@ impl<'m> PythonEmitter<'m> {
         self.line(")) + \"}\"", 2);
     }
 
-    /// Writes `alarms()` and `monitor()`, which give each alarmed field's
-    /// level, and a method computing each one.
+    /// Writes `alarms()` and `monitor()`, which give the level of each
+    /// value with an alarm, and the methods each of those calls.
     ///
     /// # Arguments
     ///
@@ -3212,32 +3218,30 @@ impl<'m> PythonEmitter<'m> {
     /// * `place` - Gives the expression for a Local.
     fn alarms(&mut self, n: &'m Node, place: Place<'_>) {
         let cx = self.cx;
-        let monitored: HashMap<&str, &str> =
-            cx.m.monitored
-                .iter()
-                .map(|(k, ident, _)| (k.as_str(), ident.as_str()))
-                .collect();
-        let returns = "(field, alarm level) for each field with an alarm; the \
-                       level is None when the field is absent.";
+        let returns = format!(
+            "(name, alarm level) for each value with an alarm, the name \
+             with its indices, such as ``grid[2][5]``, and the level None \
+             when the value is absent.  {ALARMS_RETURN}"
+        );
         self.line("def alarms(self) -> list:", 1);
         self.doc(
             2,
             Doc {
                 summary: &format!(
-                    "Evaluates the alarms of this ``{}`` packet's fields.  \
+                    "Evaluates the alarms of this ``{}`` packet's values.  \
                      Alarms that depend on earlier samples count only this \
                      one (see ``monitor``).",
                     n.key
                 ),
-                returns: Some(returns),
+                returns: Some(&returns),
                 ..Doc::default()
             },
         );
-        self.line("return [", 2);
-        for (name, _, _) in &n.alarms {
-            self.line(&format!("({}, self._alarm_{name}()),", pstr(name)), 3);
+        self.line("out: list = []", 2);
+        for a in &n.alarms {
+            self.line(&format!("self._alarm_{}(out)", a.name), 2);
         }
-        self.line("]", 2);
+        self.line("return out", 2);
         self.blank();
         self.line(
             "def monitor(self, m: AlarmMonitor, t: float = 0.0) -> list:",
@@ -3247,104 +3251,262 @@ impl<'m> PythonEmitter<'m> {
             2,
             Doc {
                 summary: &format!(
-                    "Evaluates the alarms of this ``{}`` packet's fields like \
+                    "Evaluates the alarms of this ``{}`` packet's values like \
                      ``alarms()``, counting the earlier samples for change \
                      ranges, minViolations and minConformance.",
                     n.key
                 ),
                 params: &MONITOR_PARAMS,
-                returns: Some(returns),
+                returns: Some(&returns),
                 ..Doc::default()
             },
         );
-        self.line("return [", 2);
-        for (name, _, a) in &n.alarms {
-            let call = if a.stateful() {
-                format!("self._monitor_{name}(m, t)")
+        self.line("out: list = []", 2);
+        for a in &n.alarms {
+            if site_state(cx.m, a).is_some() {
+                self.line(&format!("self._monitor_{}(m, t, out)", a.name), 2);
             } else {
-                format!("self._alarm_{name}()")
-            };
-            self.line(&format!("({}, {call}),", pstr(name)), 3);
+                self.line(&format!("self._alarm_{}(out)", a.name), 2);
+            }
         }
-        self.line("]", 2);
+        self.line("return out", 2);
         self.blank();
-        for (name, lc, a) in &n.alarms {
-            let l = cx.local(lc);
-            let mut level = if l.vt().kind == "array" {
-                format!(
-                    "The level of ``{name}``'s alarm, the worst of its \
-                     elements'"
-                )
-            } else {
-                format!("The level of ``{name}``'s alarm")
-            };
-            level += if l.optional {
-                ", or None when the field is absent."
-            } else {
-                "."
-            };
-            self.line(
-                &format!("def _alarm_{name}(self) -> Optional[pk.AlarmLevel]:"),
-                1,
-            );
-            self.doc(
-                2,
-                Doc {
-                    summary: &format!(
-                        "Evaluates the alarm of field ``{name}`` (``{}``) on \
-                         this sample alone.",
-                        l.key
-                    ),
-                    returns: Some(&level),
-                    ..Doc::default()
-                },
-            );
-            self.unless_invalid(n, lc);
-            self.alarm_body(lc, a, place, None);
-            if a.stateful() {
-                self.line(
-                    &format!(
-                        "def _monitor_{name}(self, m: AlarmMonitor, t: float) \
-                         -> Optional[pk.AlarmLevel]:"
-                    ),
-                    1,
-                );
-                self.doc(
-                    2,
-                    Doc {
-                        summary: &format!(
-                            "Evaluates the alarm of field ``{name}`` \
-                             (``{}``), counting the earlier samples whose \
-                             state ``m`` keeps and recording this one there.",
-                            l.key
-                        ),
-                        params: &MONITOR_PARAMS,
-                        returns: Some(&level),
-                        ..Doc::default()
-                    },
-                );
-                let state = monitored
-                    .get(a.key.as_str())
-                    .copied()
-                    .expect("a monitored parameter");
-                self.unless_invalid(n, lc);
-                self.alarm_body(lc, a, place, Some(state));
+        for a in &n.alarms {
+            self.site_walk(n, a, place, false);
+            self.site_level(a, place, false);
+            if site_state(cx.m, a).is_some() {
+                self.site_walk(n, a, place, true);
+                self.site_level(a, place, true);
             }
         }
     }
 
-    /// Writes the statement that leaves an alarm without a level when its
-    /// field's ValidityCondition doesn't hold, if it has one.
+    /// Writes the method that adds the alarms of one value with an alarm
+    /// to a list: `_alarm_<site>`, or `_monitor_<site>`, which counts
+    /// earlier samples.
     ///
     /// # Arguments
     ///
-    /// * `n`  - The packet.
-    /// * `lc` - The alarmed value's Local.
-    fn unless_invalid(&mut self, n: &Node, lc: &Shared<Local>) {
-        if let Some(v) = validity_of(n, lc) {
-            self.line(&format!("if self._valid_{v}() is False:"), 2);
-            self.line("return None", 3);
+    /// * `n`     - The packet.
+    /// * `a`     - The value.
+    /// * `place` - Gives the expression for a Local.
+    /// * `live`  - Whether to write `_monitor_<site>`.
+    fn site_walk(
+        &mut self,
+        n: &Node,
+        a: &AlarmSite,
+        place: Place<'_>,
+        live: bool,
+    ) {
+        let cx = self.cx;
+        let l = cx.local(&a.local);
+        if live {
+            self.line(
+                &format!(
+                    "def _monitor_{}(self, m: AlarmMonitor, t: float, out: \
+                     list) -> None:",
+                    a.name
+                ),
+                1,
+            );
+        } else {
+            self.line(
+                &format!("def _alarm_{}(self, out: list) -> None:", a.name),
+                1,
+            );
         }
+        let summary = format!(
+            "Adds the alarm of ``{}`` (``{}``) to a list{}.",
+            a.pattern,
+            l.key,
+            if live {
+                ", counting the earlier samples that ``m`` keeps and \
+                 recording this one there"
+            } else {
+                ""
+            }
+        );
+        let out = ("out", "The list.");
+        let params = [MONITOR_PARAMS[0], MONITOR_PARAMS[1], out];
+        self.doc(
+            2,
+            Doc {
+                summary: &summary,
+                params: if live { &params } else { &params[2..] },
+                ..Doc::default()
+            },
+        );
+        let valid = match validity_of(n, &a.local) {
+            Some(v) => format!("self._valid_{v}() is not False"),
+            None => "True".into(),
+        };
+        self.line(&format!("valid = {valid}"), 2);
+        let pat = pstr(&a.pattern);
+        self.line(&format!("v0 = {}", place(&a.local)), 2);
+        if l.optional {
+            self.line("if v0 is None:", 2);
+            if !a.in_array() {
+                self.line(&format!("out.append(({pat}, None))"), 3);
+            }
+            self.line("return", 3);
+        }
+        let mut vt: &VType = l.vt();
+        let (mut d, mut depth) = (0usize, 2usize);
+        let mut ix = "()".to_string();
+        let mut k = "0".to_string();
+        for step in &a.steps {
+            match (step, &vt.enc) {
+                (SiteStep::Member(i), Encoding::Aggregate(e)) => {
+                    let m = &e.members[*i as usize];
+                    self.line(&format!("v{} = v{d}.{}", d + 1, m.ident), depth);
+                    vt = &m.vtype;
+                }
+                (SiteStep::Elements, Encoding::Array(e)) => {
+                    let (sizes, starts, dims) = e.index_dims();
+                    let tuple = |v: &[u32]| {
+                        let items: Vec<String> =
+                            v.iter().map(u32::to_string).collect();
+                        format!("({},)", items.join(", "))
+                    };
+                    self.line(
+                        &format!("for i{d}, v{} in enumerate(v{d}):", d + 1),
+                        depth,
+                    );
+                    depth += 1;
+                    self.line(
+                        &format!(
+                            "ix{d} = pk.alarm_index(i{d}, len(v{d}), {}, {})",
+                            tuple(&sizes[..dims]),
+                            tuple(&starts[..dims])
+                        ),
+                        depth,
+                    );
+                    ix = if ix == "()" {
+                        format!("ix{d}")
+                    } else {
+                        format!("{ix} + ix{d}")
+                    };
+                    k = format!(
+                        "({k}) * {} + i{d}",
+                        e.count.max_total().max(1)
+                    );
+                    vt = &e.elem;
+                }
+                _ => panic!("a site's step that doesn't fit its type"),
+            }
+            d += 1;
+        }
+        let x = format!("v{d}");
+        let call = if live {
+            let w = site_state(cx.m, a).expect("a monitored value");
+            let s = if a.in_array() {
+                format!("m.{}[{k}]", w.ident)
+            } else {
+                format!("m.{}", w.ident)
+            };
+            format!("self._watch_{}({x}, {s}, t)", a.name)
+        } else {
+            format!("self._level_{}({x})", a.name)
+        };
+        let name = if a.in_array() {
+            format!("pk.alarm_name({pat}, {ix})")
+        } else {
+            pat
+        };
+        self.line(
+            &format!("out.append(({name}, {call} if valid else None))"),
+            depth,
+        );
+        self.blank();
+    }
+
+    /// Writes the method that gives the level one value's alarm gives
+    /// it: `_level_<site>` on this sample alone, or `_watch_<site>`,
+    /// counting the earlier samples its state keeps.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`     - The value.
+    /// * `place` - Gives the expression for a Local, for criteria.
+    /// * `live`  - Whether to write `_watch_<site>`.
+    fn site_level(&mut self, a: &'m AlarmSite, place: Place<'_>, live: bool) {
+        let cx = self.cx;
+        let vt = site_type(cx.local(&a.local).vt(), a);
+        let kind = vt.kind.as_str();
+        if live {
+            self.line(
+                &format!(
+                    "def _watch_{}(self, x: Any, s: pk.AlarmState, t: float) \
+                     -> Optional[pk.AlarmLevel]:",
+                    a.name
+                ),
+                1,
+            );
+        } else {
+            self.line(
+                &format!(
+                    "def _level_{}(self, x: Any) -> Optional[pk.AlarmLevel]:",
+                    a.name
+                ),
+                1,
+            );
+        }
+        let summary = format!(
+            "Gives the level the alarm of ``{}`` gives a value{}.",
+            a.pattern,
+            if live {
+                ", counting the earlier samples its state keeps and \
+                 recording this one there"
+            } else {
+                ", on this sample alone"
+            }
+        );
+        let params = [
+            ("x", "The value."),
+            ("s", "Its state, read and updated."),
+            MONITOR_PARAMS[1],
+        ];
+        self.doc(
+            2,
+            Doc {
+                summary: &summary,
+                params: if live { &params } else { &params[..1] },
+                returns: Some("The level."),
+                ..Doc::default()
+            },
+        );
+        if live {
+            self.line("mv = mc = 1", 2);
+        }
+        self.line("lv = 0", 2);
+        let al = &a.alarm;
+        for (k, (ctx, ad)) in al.contexts.iter().enumerate() {
+            let AlarmContext::Bound(terms) = ctx else {
+                panic!("an alarm bound to the packet")
+            };
+            let t: Vec<String> =
+                terms.iter().map(|c| cx.term(c, place)).collect();
+            let kw = if k == 0 { "if" } else { "elif" };
+            self.line(&format!("{kw} {}:", and(&t)), 2);
+            self.alarm_def(ad, kind, place, 3, live);
+        }
+        if !al.contexts.is_empty() {
+            if let Some(def) = &al.default {
+                self.line("else:", 2);
+                self.alarm_def(def, kind, place, 3, live);
+            }
+        } else if let Some(def) = &al.default {
+            self.alarm_def(def, kind, place, 2, live);
+        }
+        if live {
+            if al.history() != 0 {
+                self.line("s.push(pk.int_float(x), t)", 2);
+            }
+            self.line("return pk.AlarmLevel(s.update(lv, mv, mc))", 2);
+        } else {
+            self.line("return pk.AlarmLevel(lv)", 2);
+        }
+        self.blank();
     }
 
     /// Writes `validity()`: whether the ValidityCondition of each field
@@ -3479,75 +3641,6 @@ impl<'m> PythonEmitter<'m> {
             self.line(&format!("({name}, {value}),"), 3);
         }
         self.line("]", 2);
-        self.blank();
-    }
-
-    /// Writes the body of a method giving a field's alarm level.
-    ///
-    /// # Arguments
-    ///
-    /// * `lc`    - The field's Local.
-    /// * `a`     - The field's alarm.
-    /// * `place` - Gives the expression for a Local.
-    /// * `state` - The AlarmMonitor attribute that keeps the parameter's
-    ///             earlier samples, or `None` to count this sample alone.
-    fn alarm_body(
-        &mut self,
-        lc: &Shared<Local>,
-        a: &'m Alarm,
-        place: Place<'_>,
-        state: Option<&str>,
-    ) {
-        let l = self.cx.local(lc);
-        let vt: &VType = l.vt();
-        self.line(&format!("x = {}", place(lc)), 2);
-        if l.optional {
-            self.line("if x is None:", 2);
-            self.line("return None", 3);
-        }
-        if let Some(s) = state {
-            self.line(&format!("s = m.{s}"), 2);
-            self.line("mv = mc = 1", 2);
-        }
-        let mut d = 2;
-        if vt.kind == "array" {
-            self.line("worst = 0", 2);
-            self.line("for x in x:", 2);
-            d = 3;
-        }
-        self.line("lv = 0", d);
-        let kind = vt.elem().kind.as_str();
-        let live = state.is_some();
-        for (k, (ctx, ad)) in a.contexts.iter().enumerate() {
-            let AlarmContext::Bound(terms) = ctx else {
-                panic!("an alarm bound to the packet")
-            };
-            let t: Vec<String> =
-                terms.iter().map(|c| self.cx.term(c, place)).collect();
-            let kw = if k == 0 { "if" } else { "elif" };
-            self.line(&format!("{kw} {}:", and(&t)), d);
-            self.alarm_def(ad, kind, place, d + 1, live);
-        }
-        if !a.contexts.is_empty() {
-            if let Some(def) = &a.default {
-                self.line("else:", d);
-                self.alarm_def(def, kind, place, d + 1, live);
-            }
-        } else if let Some(def) = &a.default {
-            self.alarm_def(def, kind, place, d, live);
-        }
-        if vt.kind == "array" {
-            self.line("worst = max(worst, lv)", d);
-            self.line("lv = worst", 2);
-        }
-        if state.is_none() {
-            self.line("return pk.AlarmLevel(lv)", 2);
-        } else {
-            if a.history() != 0 {
-                self.line("s.push(pk.int_float(x), t)", 2);
-            }
-            self.line("return pk.AlarmLevel(s.update(lv, mv, mc))", 2);
-        }
         self.blank();
     }
 

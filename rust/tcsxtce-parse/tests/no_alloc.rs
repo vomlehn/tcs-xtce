@@ -133,8 +133,8 @@ fn packets_unpack_and_pack_without_allocating() {
         store.commit(&scratch).unwrap();
         t += 1.0;
         let mut worst = None;
-        m.alarms(&scratch, |_, l| worst = worst.max(l)).unwrap();
-        m.monitor_alarms(&scratch, &mut mon, t, |_, l| worst = worst.max(l))
+        m.alarms(&scratch, |_, _, l| worst = worst.max(l)).unwrap();
+        m.monitor_alarms(&scratch, &mut mon, t, |_, _, l| worst = worst.max(l))
             .unwrap();
         let mut sum = 0.0;
         m.derived(&scratch, |_, v| sum += v.unwrap_or(0.0)).unwrap();

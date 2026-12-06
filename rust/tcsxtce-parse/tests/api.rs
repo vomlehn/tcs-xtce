@@ -1601,6 +1601,32 @@ fn demo_fixed() -> Mission {
 }
 
 #[test]
+fn with_fixed_a_fixed_member_has_no_alarm() {
+    // Only an ArgumentAssignment fixes a copy's member, and no XTCE
+    // argument type has an alarm, so a fixed member never has a site.
+    let m = demo_fixed();
+    let model = m.model();
+    let many = model
+        .nodes
+        .iter()
+        .map(|n| n.get(&model.recs))
+        .find(|n| n.key == "/Demo/SetManyLimits")
+        .expect("SetManyLimits");
+    let fixed = many.fields.iter().any(|f| {
+        let vt = f.1.get(&model.recs).vt();
+        let tcsxtce_parse::model::Encoding::Array(a) = &vt.enc else {
+            return false;
+        };
+        let tcsxtce_parse::model::Encoding::Aggregate(g) = &a.elem.enc else {
+            return false;
+        };
+        g.members.iter().any(|x| x.fixed.is_some())
+    });
+    assert!(fixed, "LimitKind is fixed in each copy");
+    assert!(many.alarms.is_empty(), "{:?}", many.alarms.len());
+}
+
+#[test]
 fn with_fixed_every_copy_is_written_and_has_no_slot() {
     let m = demo_fixed();
     let many = m.meta_command(m.top(), "/Demo/SetManyLimits").unwrap();

@@ -11,8 +11,9 @@ use num_bigint::BigInt;
 use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
-    CalCase, Calibrator, DynSize, Encoding, Expr, FloatEnc, IntEnc, Item, Lit,
-    Local, Mission, Node, Num, Order, Records, Stream, Term, VType,
+    AlarmSite, CalCase, Calibrator, DynSize, Encoding, Expr, FloatEnc, IntEnc,
+    Item, Lit, Local, Mission, Node, Num, Order, Records, SiteStep, Stream,
+    Term, VType, Watched,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::pyfmt;
@@ -881,14 +882,9 @@ pub fn written(n: &Node, lc: &Shared<Local>, recs: &Records) -> Arc<VType> {
 /// A sentence for each alarm, alarm context, ValidityCondition and
 /// MathAlgorithm left out.
 pub fn notes(n: &Node) -> Vec<String> {
-    n.alarm_notes
+    n.dropped
         .iter()
-        .map(|x| format!("Alarm left out: {x}."))
-        .chain(
-            n.dropped
-                .iter()
-                .map(|x| format!("Skipped as unsupported: {x}.")),
-        )
+        .map(|x| format!("Skipped as unsupported: {x}."))
         .chain(
             n.algorithm_notes
                 .iter()
@@ -940,6 +936,57 @@ pub fn validity_inputs(
 pub fn validity_of<'n>(n: &'n Node, lc: &Shared<Local>) -> Option<&'n str> {
     n.validity.iter().find(|v| v.1 == *lc).map(|v| v.0.as_str())
 }
+
+/// Gives the type of the value an alarm is on, from its field's type.
+///
+/// # Arguments
+///
+/// * `vt`   - The field's type.
+/// * `site` - The value.
+///
+/// # Returns
+///
+/// The type the site's steps lead to.
+///
+/// # Panics
+///
+/// If a step doesn't fit the type, which compiling never leaves.
+pub fn site_type<'v>(vt: &'v VType, site: &AlarmSite) -> &'v VType {
+    site.steps.iter().fold(vt, |t, step| match (step, &t.enc) {
+        (SiteStep::Member(i), Encoding::Aggregate(e)) => {
+            &e.members[*i as usize].vtype
+        }
+        (SiteStep::Elements, Encoding::Array(e)) => &e.elem,
+        _ => panic!("a site's step that doesn't fit its type"),
+    })
+}
+
+/// Finds the monitor state of a value whose alarm depends on earlier
+/// samples.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `site` - The value.
+///
+/// # Returns
+///
+/// Its state, or `None` when its alarm counts only one sample.
+pub fn site_state<'m>(m: &'m Mission, site: &AlarmSite) -> Option<&'m Watched> {
+    if !site.alarm.stateful() {
+        return None;
+    }
+    m.monitored.iter().find(|w| w.key == site.alarm.key)
+}
+
+/// The text of the generated documentation of the values whose alarms a
+/// packet's `alarms` and `monitor` give.
+pub const ALARMS_RETURN: &str = "Each value with an alarm, a field or a \
+    member or element of one, gives one: a value in no array always one, \
+    with no level when it is absent; an array's elements one each for those \
+    decoded, none when the array is absent. A value whose parameter's \
+    ValidityCondition doesn't hold has no level, and the monitor neither \
+    counts nor records it.";
 
 /// Lists the values that a MathOperation uses.
 ///

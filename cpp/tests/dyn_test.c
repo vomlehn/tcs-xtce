@@ -670,14 +670,19 @@ static void run_vectors(xtce_dyn_mission *m, const char *dir)
 
 /** Counts alarm levels.
  *
- * @param ctx    The count.
- * @param name   The field's name.
- * @param len    Its length.
- * @param level  Its level. */
-static void count_level(void *ctx, const char *name, size_t len, int level)
+ * @param ctx      The count.
+ * @param pattern  The value's name, `[]` where each index goes.
+ * @param len      Its length.
+ * @param index    Its indices.
+ * @param rank     How many there are.
+ * @param level    Its level. */
+static void count_level(void *ctx, const char *pattern, size_t len,
+                        const unsigned *index, size_t rank, int level)
 {
-        (void)name;
+        (void)pattern;
         (void)len;
+        (void)index;
+        (void)rank;
         (void)level;
         (*(int *)ctx)++;
 }
@@ -702,6 +707,43 @@ static void keep_field(void *ctx, const char *name, size_t len, int v)
 
         if (strlen(f->name) == len && memcmp(f->name, name, len) == 0)
                 f->value = v;
+}
+
+/* An alarm's name and the level a callback gave it. */
+struct alarm_value {
+        /* The value's name with its indices, such as "AlSamples[1]". */
+        const char *name;
+        /* Its level, or 99 if none was given. */
+        int level;
+};
+
+/** Keeps the level a callback gives one alarm, its name made from its
+ * pattern and indices.
+ *
+ * @param ctx      The alarm_value.
+ * @param pattern  The value's name, `[]` where each index goes, without a
+ *                 NUL.
+ * @param len      Its bytes.
+ * @param index    Its indices.
+ * @param rank     How many there are.
+ * @param level    Its level. */
+static void keep_level(void *ctx, const char *pattern, size_t len,
+                       const unsigned *index, size_t rank, int level)
+{
+        struct alarm_value *a = ctx;
+        xtce_pk_alarm al = {0};
+        char p[64], name[80];
+
+        if (len >= sizeof p || rank > XTCE_PK_MAX_RANK)
+                return;
+        memcpy(p, pattern, len);
+        p[len] = 0;
+        al.pattern = p;
+        al.rank = (uint8_t)rank;
+        memcpy(al.index, index, rank * sizeof *index);
+        if (xtce_pk_alarm_text(&al, name, sizeof name) < sizeof name
+            && strcmp(name, a->name) == 0)
+                a->level = level;
 }
 
 /** Counts frames.
@@ -875,19 +917,28 @@ static void run_interface(xtce_dyn_mission *m)
                 static const int level[] = {-1, XTCE_PK_WARNING,
                                             XTCE_PK_CRITICAL};
 
+                /* AlSamples' elements, each its own: 120 is over 100. */
+                static const int second[] = {XTCE_PK_NORMAL,
+                                             XTCE_PK_WARNING,
+                                             XTCE_PK_NORMAL};
+
                 for (int i = 0; i < 3; i++) {
                         struct field_value v = {"al_temp", 99};
-                        struct field_value l = {"al_temp", 99};
+                        struct alarm_value l = {"AlTemp", 99};
+                        struct alarm_value e = {"AlSamples[1]", 99};
                         size_t k = unhex(alarmed[i], data, sizeof data);
 
                         ok(xtce_dyn_unpack(m, root, data, k, scratch, &got),
                            m, "unpack Alarmed");
                         ok(xtce_dyn_validity(m, scratch, keep_field, &v), m,
                            "validity");
-                        ok(xtce_dyn_alarms(m, scratch, keep_field, &l), m,
+                        ok(xtce_dyn_alarms(m, scratch, keep_level, &l), m,
+                           "alarms");
+                        ok(xtce_dyn_alarms(m, scratch, keep_level, &e), m,
                            "alarms");
                         check(v.value == valid[i], "AlTemp's validity");
-                        check(l.value == level[i], "AlTemp's alarm");
+                        check(l.level == level[i], "AlTemp's alarm");
+                        check(e.level == second[i], "AlSamples[1]'s alarm");
                 }
         }
         ok(xtce_dyn_stream(m, "/Demo/Downlink", &dl, NULL, 0, NULL), m,

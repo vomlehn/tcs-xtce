@@ -5904,17 +5904,158 @@ impl fmt::Display for AlarmLevel {
     }
 }
 
-/// The alarm of one field: its level, or `None` when the field is absent.
+/// The most indices an alarm's entry has, one for each dimension of the
+/// arrays its value is in: `XTCE_PK_MAX_RANK`.
+pub const MAX_RANK: usize = 8;
+
+/// The alarm of a value with one: a field, or a member or element inside
+/// one. Its name is `pattern` with each `[]` holding the next of its
+/// indices, which [`Alarm::name`] writes only when it is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Alarm {
-    pub field: &'static str,
+    /// The value's name, with `[]` where each index goes, such as
+    /// `grid[][]` or `recs[].temp`.
+    pub pattern: &'static str,
+    /// Its indices, as XTCE numbers them (each dimension from its
+    /// StartingIndex), the first `rank` of them used.
+    pub index: [u32; MAX_RANK],
+    /// How many indices it has.
+    pub rank: u8,
+    /// Its level, or `None` when the value is absent or its parameter's
+    /// ValidityCondition doesn't hold.
     pub level: Option<AlarmLevel>,
 }
 
-/// The alarms of a packet's fields, at most `N` of them.
+impl Alarm {
+    /// Gives the indices the alarm's value has.
+    ///
+    /// # Returns
+    ///
+    /// The first `rank` of `index`.
+    pub fn indices(&self) -> &[u32] {
+        &self.index[..(self.rank as usize).min(MAX_RANK)]
+    }
+
+    /// Gives the alarm's name, which formatting writes: its pattern with
+    /// its indices in place.
+    ///
+    /// # Returns
+    ///
+    /// The name, such as `grid[2][5]`.
+    pub fn name(&self) -> AlarmName<'_> {
+        AlarmName {
+            pattern: self.pattern,
+            index: self.indices(),
+        }
+    }
+}
+
+/// The name of an alarm's value, a pattern and its indices, which
+/// formatting writes with each `[]` of the pattern holding the next
+/// index: no text is made until it is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AlarmName<'a> {
+    /// The name with `[]` where each index goes.
+    pub pattern: &'a str,
+    /// The indices.
+    pub index: &'a [u32],
+}
+
+impl fmt::Display for AlarmName<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_alarm_name(f, self.pattern, self.index)
+    }
+}
+
+/// Writes an alarm's name: its pattern with each `[]` holding the next of
+/// its indices; a `[]` past the last index stays as it is.
+///
+/// # Arguments
+///
+/// * `f`       - Where the name is written.
+/// * `pattern` - The name with `[]` where each index goes.
+/// * `index`   - The indices.
+///
+/// # Returns
+///
+/// `Ok(())` once it is written.
+///
+/// # Errors
+///
+/// Fails if `f` does.
+pub fn write_alarm_name<W: fmt::Write + ?Sized>(
+    f: &mut W,
+    pattern: &str,
+    index: &[u32],
+) -> fmt::Result {
+    let mut rest = pattern;
+    let mut next = index.iter();
+    while let Some(at) = rest.find("[]") {
+        f.write_str(&rest[..at])?;
+        match next.next() {
+            Some(i) => write!(f, "[{i}]")?,
+            None => f.write_str("[]")?,
+        }
+        rest = &rest[at + 2..];
+    }
+    f.write_str(rest)
+}
+
+/// Gives the indices of an element of an array, as XTCE numbers them:
+/// each dimension's from its StartingIndex, the last dimension's
+/// changing fastest, as XTCE flattens arrays.
+///
+/// # Arguments
+///
+/// * `i`      - The element's place among the array's elements.
+/// * `len`    - How many elements the array holds.
+/// * `sizes`  - Each dimension's size, 0 for the one whose size varies,
+///              which `len` gives.
+/// * `starts` - Each dimension's StartingIndex.
+/// * `out`    - Gets the indices, one for each dimension.
+pub fn alarm_index(
+    i: usize,
+    len: usize,
+    sizes: &[u32],
+    starts: &[u32],
+    out: &mut [u32],
+) {
+    let fixed: usize = sizes
+        .iter()
+        .filter(|&&n| n != 0)
+        .map(|&n| n as usize)
+        .product();
+    let varying = len.checked_div(fixed).unwrap_or(0).max(1);
+    let mut rest = i;
+    for k in (0..sizes.len().min(out.len())).rev() {
+        let n = match sizes[k] {
+            0 => varying,
+            n => n as usize,
+        };
+        let start = starts.get(k).copied().unwrap_or(0);
+        out[k] = start.wrapping_add((rest % n) as u32);
+        rest /= n;
+    }
+}
+
+/// Checks, when the code is compiled, that a list with room for `N`
+/// items holds the `M` a packet can give: `let () =
+/// Room::<N, M>::CHECK;` fails to compile when `N` is less.
+pub struct Room<const N: usize, const M: usize>;
+
+impl<const N: usize, const M: usize> Room<N, M> {
+    /// Fails to compile when `N` is less than `M`.
+    pub const CHECK: () = assert!(N >= M, "the list has too little room");
+}
+
+/// The alarms of a packet's values with alarms, at most `N` of them: one
+/// for each such value in no array, and one for each element decoded of
+/// an array. The caller owns it, so that it is made once, at setup.
 #[derive(Debug, Clone, Copy)]
 pub struct Alarms<const N: usize> {
+    /// The alarms, the first `len` of them given.
     items: [Alarm; N],
+    /// How many there are.
     len: usize,
 }
 
@@ -5933,43 +6074,79 @@ impl<const N: usize> Alarms<N> {
     pub fn new() -> Self {
         Self {
             items: [Alarm {
-                field: "",
+                pattern: "",
+                index: [0; MAX_RANK],
+                rank: 0,
                 level: None,
             }; N],
             len: 0,
         }
     }
 
-    pub fn push(&mut self, field: &'static str, level: Option<AlarmLevel>) {
-        self.items[self.len] = Alarm { field, level };
+    /// Empties the list.
+    pub fn clear(&mut self) {
+        self.len = 0;
+    }
+
+    /// Adds an alarm; one past the room for `N` is dropped, which the
+    /// generated code, sized for the most there can be, never does.
+    ///
+    /// # Arguments
+    ///
+    /// * `pattern` - The value's name, `[]` where each index goes.
+    /// * `index`   - Its indices, at most [`MAX_RANK`] of them.
+    /// * `level`   - Its level, `None` when it is absent or not valid.
+    pub fn push(
+        &mut self,
+        pattern: &'static str,
+        index: &[u32],
+        level: Option<AlarmLevel>,
+    ) {
+        let Some(a) = self.items.get_mut(self.len) else {
+            return;
+        };
+        let rank = index.len().min(MAX_RANK);
+        a.pattern = pattern;
+        a.index[..rank].copy_from_slice(&index[..rank]);
+        a.rank = rank as u8;
+        a.level = level;
         self.len += 1;
     }
 
+    /// Gives the alarms.
+    ///
+    /// # Returns
+    ///
+    /// Those added since the list was made or last emptied.
     pub fn as_slice(&self) -> &[Alarm] {
         &self.items[..self.len]
     }
 
-    /// The most severe level among the fields present, if any is.
+    /// The most severe level among the values present, if any is.
+    ///
+    /// # Returns
+    ///
+    /// The level, or `None` if no value has one.
     pub fn worst(&self) -> Option<AlarmLevel> {
         self.as_slice().iter().filter_map(|a| a.level).max()
     }
 }
 
-/// `field=level` for each alarm, `none` when the field is absent, as every
+/// `name=level` for each alarm, `none` when the value is absent, as every
 /// runtime writes it.
 impl<const N: usize> fmt::Display for Alarms<N> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_alarms(self.as_slice().iter().map(|a| (a.field, a.level)), f)
+        write_alarms(self.as_slice().iter().map(|a| (a.name(), a.level)), f)
     }
 }
 
-/// Writes alarms as [`Alarms`] describes them, `field=level` (`none` when
-/// the field is absent) for each, separated by `, `: for alarms whose
-/// fields are named at run time, such as Python's.
+/// Writes alarms as [`Alarms`] describes them, `name=level` (`none` when
+/// the value is absent) for each, separated by `, `: for alarms whose
+/// values are named at run time, such as Python's.
 ///
 /// # Arguments
 ///
-/// * `alarms` - Each alarm's field and level.
+/// * `alarms` - Each alarm's name and level.
 /// * `f`      - Where they are written.
 ///
 /// # Returns
@@ -5979,17 +6156,17 @@ impl<const N: usize> fmt::Display for Alarms<N> {
 /// # Errors
 ///
 /// Fails if `f` does.
-pub fn write_alarms<'a, W: fmt::Write + ?Sized>(
-    alarms: impl IntoIterator<Item = (&'a str, Option<AlarmLevel>)>,
+pub fn write_alarms<W: fmt::Write + ?Sized, D: fmt::Display>(
+    alarms: impl IntoIterator<Item = (D, Option<AlarmLevel>)>,
     f: &mut W,
 ) -> fmt::Result {
-    for (i, (field, level)) in alarms.into_iter().enumerate() {
+    for (i, (name, level)) in alarms.into_iter().enumerate() {
         if i > 0 {
             f.write_str(", ")?;
         }
         match level {
-            Some(l) => write!(f, "{field}={l}")?,
-            None => write!(f, "{field}={DESCRIBE_NONE}")?,
+            Some(l) => write!(f, "{name}={l}")?,
+            None => write!(f, "{name}={DESCRIBE_NONE}")?,
         }
     }
     Ok(())
@@ -7446,6 +7623,53 @@ mod tests {
         let mut w = BitWriter::new(&mut buf);
         w.be(6, 0x2d).unwrap();
         assert_eq!(w.segment_bits(6), 0x2d);
+    }
+
+    #[test]
+    fn alarm_names_put_each_index_in_its_place() {
+        let name = |p, i: &[u32]| {
+            AlarmName {
+                pattern: p,
+                index: i,
+            }
+            .to_string()
+        };
+        assert_eq!(name("grid[][]", &[2, 5]), "grid[2][5]");
+        assert_eq!(name("recs[].temp", &[3]), "recs[3].temp");
+        assert_eq!(name("probes[].gains[]", &[1, 0]), "probes[1].gains[0]");
+        assert_eq!(name("attitude.roll", &[]), "attitude.roll");
+        // A missing index leaves its place as it is.
+        assert_eq!(name("grid[][]", &[2]), "grid[2][]");
+    }
+
+    #[test]
+    fn alarm_indices_count_from_each_start_the_last_fastest() {
+        let mut out = [0u32; 2];
+        alarm_index(7, 12, &[3, 4], &[0, 0], &mut out);
+        assert_eq!(out, [1, 3]);
+        alarm_index(7, 12, &[3, 4], &[1, 10], &mut out);
+        assert_eq!(out, [2, 13]);
+        // The varying dimension's size comes from the length.
+        alarm_index(5, 6, &[2, 0], &[0, 0], &mut out);
+        assert_eq!(out, [1, 2]);
+        let mut one = [0u32; 1];
+        alarm_index(4, 9, &[0], &[2], &mut one);
+        assert_eq!(one, [6]);
+    }
+
+    #[test]
+    fn alarms_hold_their_indices_and_clear() {
+        let mut a = Alarms::<3>::new();
+        a.push("grid[][]", &[0, 1], Some(AlarmLevel::Warning));
+        a.push("mode", &[], None);
+        assert_eq!(a.to_string(), "grid[0][1]=warning, mode=none");
+        assert_eq!(a.as_slice()[0].indices(), &[0, 1]);
+        a.push("x", &[], None);
+        // Past its room, nothing more is kept.
+        a.push("y", &[], None);
+        assert_eq!(a.as_slice().len(), 3);
+        a.clear();
+        assert!(a.as_slice().is_empty());
     }
 
     #[test]

@@ -25,8 +25,8 @@ from typing import Optional
 from ._buffer import ManagedBuffer
 from ._native import (
     BATCH_LENGTH_BYTES, ROUND_HALF_AWAY, ROUND_HALF_UP, ROUND_TRUNC, AlarmState,
-    Batch, BitReader, BitWriter, allowed, bcd_decode, bcd_encode,
-    bool_from_string, check_size, checksum, code_unit, decode_text,
+    Batch, BitReader, BitWriter, alarm_index, alarm_name, allowed, bcd_decode,
+    bcd_encode, bool_from_string, check_size, checksum, code_unit, decode_text,
     describe_alarms, describe_bytes, describe_enum, describe_outputs,
     describe_validity, describe_str, dfa_match, dynamic_size, element,
     element_at, encode_text, enum_alarm, find_label, float_decode, float_encode,

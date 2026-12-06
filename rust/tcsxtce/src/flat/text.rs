@@ -177,23 +177,41 @@ impl<'a> Text<'a> {
     }
 }
 
-/// Writes `field=level` for each alarm, `none` for a field that is
-/// absent, separated by ", ", as every runtime writes them.
+/// Writes an alarm's name: its pattern with each `[]` holding the next of
+/// its indices, as [`crate::packet::write_alarm_name`] does; a pattern
+/// that isn't UTF-8 is written as it is.
+///
+/// # Arguments
+///
+/// * `t`       - Where the text goes.
+/// * `pattern` - The name with `[]` where each index goes.
+/// * `index`   - The indices.
+pub fn alarm_name(t: &mut Text, pattern: &[u8], index: &[u32]) {
+    match core::str::from_utf8(pattern) {
+        Ok(p) => {
+            let _ = crate::packet::write_alarm_name(t, p, index);
+        }
+        Err(_) => t.put(pattern),
+    }
+}
+
+/// Writes `name=level` for each alarm, `none` for a value that is absent,
+/// separated by ", ", as every runtime writes them.
 ///
 /// # Arguments
 ///
 /// * `t`      - Where the text goes.
-/// * `alarms` - Each alarm's field name and level, as
+/// * `alarms` - Each alarm's pattern, indices and level, as
 ///              [`super::algorithm::alarm_name`] takes it.
 pub fn describe_alarms<'x>(
     t: &mut Text,
-    alarms: impl IntoIterator<Item = (&'x [u8], i32)>,
+    alarms: impl IntoIterator<Item = (&'x [u8], &'x [u32], i32)>,
 ) {
-    for (i, (field, level)) in alarms.into_iter().enumerate() {
+    for (i, (pattern, index, level)) in alarms.into_iter().enumerate() {
         if i > 0 {
             t.put(b", ");
         }
-        t.put(field);
+        alarm_name(t, pattern, index);
         t.put(b"=");
         t.put(super::algorithm::alarm_name(level).to_bytes());
     }
@@ -322,8 +340,11 @@ mod tests {
         assert_eq!(text(|t| t.int(-12)), "-12");
         assert_eq!(text(|t| t.uint(u64::MAX)), "18446744073709551615");
         assert_eq!(
-            text(|t| describe_alarms(t, [(&b"a"[..], 2), (b"b", -1)])),
-            "a=warning, b=none"
+            text(|t| describe_alarms(
+                t,
+                [(&b"a"[..], &[][..], 2), (b"g[][]", &[2, 5], -1)]
+            )),
+            "a=warning, g[2][5]=none"
         );
         assert_eq!(
             text(|t| describe_outputs(

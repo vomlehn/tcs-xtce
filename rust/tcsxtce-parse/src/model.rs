@@ -632,6 +632,36 @@ value_record!(
 );
 
 impl ArrayEnc {
+    /// Gives the size and StartingIndex of each dimension, as alarms'
+    /// indices take them ([`tcsxtce::packet::alarm_index`]).
+    ///
+    /// # Returns
+    ///
+    /// The sizes, 0 for the one that varies and for a single dimension,
+    /// whose size is the array's length; the starts; and how many
+    /// dimensions there are, at most [`MAX_ALARM_RANK`].
+    pub fn index_dims(
+        &self,
+    ) -> ([u32; MAX_ALARM_RANK], [u32; MAX_ALARM_RANK], usize) {
+        let dims = (self.dims.max(1) as usize).min(MAX_ALARM_RANK);
+        let mut sizes = [0u32; MAX_ALARM_RANK];
+        let mut starts = [0u32; MAX_ALARM_RANK];
+        for k in 0..dims {
+            let size = match self.sizes.get(k) {
+                Some(Some(n)) => *n,
+                _ => self.shape.get(k).copied().unwrap_or(0),
+            };
+            sizes[k] = u32::try_from(size).unwrap_or(0);
+            let start = self.starts.get(k).copied().unwrap_or(0);
+            starts[k] = u32::try_from(start).unwrap_or(0);
+        }
+        if dims == 1 {
+            // A single dimension's size is the array's length.
+            sizes[0] = 0;
+        }
+        (sizes, starts, dims)
+    }
+
     /// Gives the most elements the array can have.
     ///
     /// # Returns
@@ -1450,7 +1480,7 @@ pub struct Alarm {
     pub contexts: Vec<(AlarmContext, AlarmDef)>,
     /// Why it can't be evaluated, if it can't.
     pub note: String,
-    /// Bound: the qualified name of the parameter.
+    /// Bound: the key of its value, as [`Watched::key`] gives it.
     pub key: String,
 }
 value_record!(Alarm, "Alarm", [path, default, contexts, note, key]);
@@ -1491,6 +1521,93 @@ impl Alarm {
             .unwrap_or(0)
     }
 }
+
+/// The most indices an alarm's entry has, one for each dimension of the
+/// arrays its value is in: values in arrays nested deeper have their
+/// alarms refused as unsupported.
+pub const MAX_ALARM_RANK: usize = 8;
+
+/// A step from a field's value toward a value inside it that has an
+/// alarm.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SiteStep {
+    /// Into the member at this place among the aggregate's members.
+    Member(i64),
+    /// Into each element of the array, its dimensions each giving an
+    /// index.
+    Elements,
+}
+
+impl ToTree for SiteStep {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
+        match self {
+            SiteStep::Member(i) => i.tree(cx),
+            SiteStep::Elements => "[]".to_string().tree(cx),
+        }
+    }
+}
+
+/// A value of a packet with an alarm: a field, or a member or element
+/// of one. Its entries are named by a fixed pattern with `[]` where each
+/// index goes, which XTCE names can't hold.
+#[derive(Debug, Clone)]
+pub struct AlarmSite {
+    /// The name its generated methods are made from, unique in the
+    /// packet.
+    pub name: String,
+    /// The field it is in.
+    pub local: Shared<Local>,
+    /// The steps from the field's value to it.
+    pub steps: Vec<SiteStep>,
+    /// Its name in generated code, from field and member names: `grid[][]`,
+    /// `attitude.roll`.
+    pub pattern: String,
+    /// Its name from XTCE names, as the run-time codec gives it:
+    /// `Grid[][]`, `Attitude.Roll`.
+    pub xtce: String,
+    /// The number of indices, one for each dimension of the arrays it is
+    /// in.
+    pub rank: i64,
+    /// The most entries it gives: the product of the largest counts of
+    /// the arrays it is in, or 1.
+    pub room: i64,
+    /// Its alarm, bound to the packet's values.
+    pub alarm: Alarm,
+}
+value_record!(
+    AlarmSite,
+    "AlarmSite",
+    [name, local, steps, pattern, xtce, rank, room, alarm]
+);
+
+impl AlarmSite {
+    /// Says whether the value is in an array, so gives an entry for each
+    /// element decoded rather than exactly one.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub fn in_array(&self) -> bool {
+        self.steps.contains(&SiteStep::Elements)
+    }
+}
+
+/// A value whose alarm depends on earlier samples, whose state an alarm
+/// monitor keeps.
+#[derive(Debug, Clone)]
+pub struct Watched {
+    /// Its key: its parameter's qualified name, then the XTCE names and
+    /// `[]` of the steps into it, as `/Demo/Recs[].Temp`.
+    pub key: String,
+    /// Its field name in the generated monitor.
+    pub ident: String,
+    /// The samples of history its change ranges look back at.
+    pub history: i64,
+    /// The elements it keeps a state for, or 0 for a value in no array,
+    /// which keeps one.
+    pub elements: i64,
+}
+value_record!(Watched, "Watched", [key, ident, history, elements]);
 
 // --- what packets hold --------------------------------------------------
 
@@ -2179,10 +2296,8 @@ pub struct Node {
     pub max_bytes: i64,
     /// Why it can't be compiled, if it can't.
     pub error: Option<String>,
-    /// Each field with an alarm: (field name, value, bound alarm).
-    pub alarms: Vec<(String, Shared<Local>, Alarm)>,
-    /// Why other alarms were left out.
-    pub alarm_notes: Vec<String>,
+    /// Each value with an alarm, in the order their entries are given.
+    pub alarms: Vec<AlarmSite>,
     /// Each field whose parameter has a ValidityCondition: (field name,
     /// value, the condition's criteria, bound to the packet's values).
     pub validity: Vec<(String, Shared<Local>, Vec<Term>)>,
@@ -2221,7 +2336,6 @@ shared_record!(
         max_bytes,
         error,
         alarms,
-        alarm_notes,
         validity,
         dropped,
         algorithms,
@@ -2313,11 +2427,25 @@ impl Term {
     ///
     /// The Locals, in the term's order, repeats included.
     pub fn locals(&self, recs: &Records) -> Vec<Shared<Local>> {
+        self.reads(recs).into_iter().map(|(l, _)| l).collect()
+    }
+
+    /// Finds the values the term reads, each with the path into it.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// Each Local and the path into it, in the term's order, repeats
+    /// included.
+    pub fn reads(&self, recs: &Records) -> Vec<(Shared<Local>, Vec<PathStep>)> {
         match self {
             Term::Criterion(t) => {
                 let c = t.get(recs);
-                let mut out = vec![c.local.clone()];
-                out.extend(c.other.clone());
+                let mut out = vec![(c.local.clone(), c.path.clone())];
+                out.extend(c.other.clone().map(|o| (o, c.other_path.clone())));
                 out
             }
             Term::Custom(t) => t
@@ -2325,7 +2453,7 @@ impl Term {
                 .inputs
                 .iter()
                 .filter_map(|i| match i {
-                    Input::Value(l, _, _) => Some(l.clone()),
+                    Input::Value(l, p, _) => Some((l.clone(), p.clone())),
                     Input::Const(_) => None,
                 })
                 .collect(),
@@ -2333,13 +2461,13 @@ impl Term {
                 .get(recs)
                 .terms
                 .iter()
-                .flat_map(|x| x.locals(recs))
+                .flat_map(|x| x.reads(recs))
                 .collect(),
             Term::AnyOf(t) => t
                 .get(recs)
                 .terms
                 .iter()
-                .flat_map(|x| x.locals(recs))
+                .flat_map(|x| x.reads(recs))
                 .collect(),
         }
     }
@@ -2826,9 +2954,8 @@ pub struct Mission {
     pub skipped: Vec<String>,
     /// What the documents allow that generated code can only guess at.
     pub warnings: Vec<String>,
-    /// The parameters whose alarms depend on earlier samples: each one's
-    /// qualified name, field name and samples of history.
-    pub monitored: Vec<(String, String, i64)>,
+    /// The values whose alarms depend on earlier samples.
+    pub monitored: Vec<Watched>,
     /// The streams.
     pub streams: Vec<Mut<Stream>>,
     /// The hooks, in the order made.

@@ -674,6 +674,20 @@ packets, which a codec doesn't keep.
 A value that its inheritance fixes still has its alarm, of the constant,
 so a derived packet such as a ``SafeStatus`` reports the mode it fixes.
 
+``bind_alarms`` finds each alarm site of a field (``AlarmSite``): the
+field itself, or a member or element inside it, however deep, whose type
+has an alarm, with the steps that reach it (``SiteStep``: a member, or
+every element of an array), a fixed pattern of names with ``[]`` for each
+index, in generated identifiers and in XTCE names, its rank and its room,
+the product of its arrays' largest counts. Every array in a packet has a
+largest count, so ``ALARMS``, the sum of the rooms, bounds what a packet
+reports and the caller's list is made once. An entry carries the pattern
+and the indices, XTCE's (``pk::alarm_index``), never text: the name is
+written only where it is shown. A site past 8 dimensions or 32-bit
+indices, a change alarm inside an array, and criteria of a value in an
+array that read an element of that array by index are unsupported. A member skipped
+because a copy fixes it has no site.
+
 A type's ``ValidRange`` (an argument's ``ValidRangeSet``) becomes Bands
 too (``VType.valid``), and encoding checks each integer and float against
 them where it writes it, failing with ``OutOfRange``. Sizes and counts that
@@ -691,8 +705,9 @@ every range in every language.
 Alarms that depend on earlier samples (``minViolations``,
 ``minConformance``, change ranges) are XTCE's per parameter, not per
 packet, so their state lives in one mission-wide ``AlarmMonitor`` with a
-field per such parameter (``Mission.monitored``), whatever packets hold
-it. Each field is an ``AlarmState``: the run of samples in and out of
+field per such parameter, member or element (``Mission.monitored``,
+each a ``Watched`` with the number of elements it holds a state for),
+whatever packets hold it. Each field is an ``AlarmState``: the run of samples in and out of
 alarm, the level last raised, and a ring of the last values and times, as
 long as the longest span of the parameter's change ranges. The ring is a
 fixed array (a const generic in Rust, arrays beside the state in C), so

@@ -341,17 +341,29 @@ fn main() {
         index += 1;
         let out = match kind {
             "tm" => run(&mut tm, &data, |p: &demo::CCSDSPacketKind, t| {
-                alarm_text(&p.alarms(), &p.monitor(&mut mon, time), t);
+                let mut a = Alarms::<{ demo::CCSDSPacketKind::ALARMS }>::new();
+                let mut m = a;
+                p.alarms(&mut a);
+                p.monitor(&mut mon, time, &mut m);
+                alarm_text(&a, &m, t);
                 validity_text(&p.validity(), t);
                 derived_text(&p.algorithms(), t)
             }),
             "tc" => run(&mut tc, &data, |p: &demo::CCSDSCommandKind, t| {
-                alarm_text(&p.alarms(), &p.monitor(&mut mon, time), t);
+                let mut a = Alarms::<{ demo::CCSDSCommandKind::ALARMS }>::new();
+                let mut m = a;
+                p.alarms(&mut a);
+                p.monitor(&mut mon, time, &mut m);
+                alarm_text(&a, &m, t);
                 validity_text(&p.validity(), t);
                 derived_text(&p.algorithms(), t)
             }),
             "hk" => run(&mut hk, &data, |p: &demo::Housekeeping, t| {
-                alarm_text(&p.alarms(), &p.monitor(&mut mon, time), t);
+                let mut a = Alarms::<{ demo::Housekeeping::ALARMS }>::new();
+                let mut m = a;
+                p.alarms(&mut a);
+                p.monitor(&mut mon, time, &mut m);
+                alarm_text(&a, &m, t);
                 validity_text(&p.validity(), t);
                 derived_text(&p.algorithms(), t)
             }),

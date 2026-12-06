@@ -456,7 +456,8 @@ void run_interface(const tcsxtce::Mission& m) {
         expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack", &m);
         int count = 0;
         expect(tcsxtce::alarms(m, *scratch,
-                               [&](std::string_view, int) { count++; }),
+                               [&](std::string_view, std::span<const unsigned>,
+                                   int) { count++; }),
                "alarms", &m);
         check(count == 0, "Housekeeping has no alarms of its own");
         {
@@ -474,20 +475,28 @@ void run_interface(const tcsxtce::Mission& m) {
                                                  if (n == "al_temp") valid = v;
                                          }),
                        "validity", &m);
-                expect(tcsxtce::alarms(m, *scratch,
-                                       [&](std::string_view n, int l) {
-                                               if (n == "al_temp") level = l;
-                                       }),
+                int second = 99;
+                expect(tcsxtce::alarms(
+                               m, *scratch,
+                               [&](std::string_view n,
+                                   std::span<const unsigned> ix, int l) {
+                                       if (n == "AlTemp") level = l;
+                                       if (n == "AlSamples[]" &&
+                                           ix.size() == 1 && ix[0] == 1)
+                                               second = l;
+                               }),
                        "alarms", &m);
                 check(valid == false, "AlTemp isn't valid");
                 check(level == -1, "AlTemp has no alarm level");
+                check(second == XTCE_PK_NORMAL, "AlSamples[1] is normal");
                 expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack",
                        &m);
         }
         auto mon = tcsxtce::Monitor::make(m);
         check(mon && tcsxtce::monitor_alarms(
                              m, *scratch, *mon, 0.0,
-                             [&](std::string_view, int) { count++; }),
+                             [&](std::string_view, std::span<const unsigned>,
+                                 int) { count++; }),
               "monitored alarms");
 
         // Lone values.
