@@ -102,3 +102,36 @@ fn a_fixed_count_gives_a_fixed_size() {
     };
     assert!(short.to_bytes().is_err());
 }
+
+#[test]
+fn a_condition_inside_a_condition_holds_only_when_both_do() {
+    let all = SetNested {
+        outer: 1,
+        mid: Some(2),
+        extra: Some(9),
+    };
+    let bytes = all.to_bytes().unwrap();
+    assert_eq!(bytes, [1, 2, 9]);
+    assert_eq!(SetNested::decode(&bytes).unwrap(), all);
+    let inner = SetNested {
+        mid: Some(3),
+        extra: None,
+        ..all
+    };
+    assert_eq!(inner.to_bytes().unwrap(), [1, 3]);
+    assert_eq!(SetNested::decode(&[1, 3]).unwrap(), inner);
+    let none = SetNested {
+        outer: 0,
+        mid: None,
+        extra: None,
+    };
+    assert_eq!(none.to_bytes().unwrap(), [0]);
+    assert_eq!(SetNested::decode(&[0]).unwrap(), none);
+}
+
+#[test]
+fn a_gap_before_an_entry_is_skipped_ahead() {
+    let p = SetGapped { early: 5, late: 6 };
+    assert_eq!(p.to_bytes().unwrap(), [5, 0, 6]);
+    assert_eq!(SetGapped::decode(&[5, 0xff, 6]).unwrap(), p);
+}
