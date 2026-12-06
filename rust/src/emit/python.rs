@@ -2366,8 +2366,9 @@ impl<'m> PythonEmitter<'m> {
                             &format!("w, w{id} = pk.segment_writer(), w"),
                             depth,
                         );
+                        // As a whole value is: a derived one unchecked.
                         self.write_value(
-                            lc.vt(),
+                            &written(n, &s.local, recs),
                             &place(&s.local),
                             &pstr(&lc.name),
                             write_ref,

@@ -3430,12 +3430,10 @@ impl<'m> RustEmitter<'m> {
                             &format!("let t{id} = w.stash({});", s.total),
                             depth,
                         );
-                        let stmt = cx.write_stmt(
-                            lc.vt(),
-                            &x,
-                            &rstr(&lc.name),
-                            write_ref,
-                        );
+                        // As a whole value is: a derived one unchecked.
+                        let vt = written(n, &s.local, recs);
+                        let stmt =
+                            cx.write_stmt(&vt, &x, &rstr(&lc.name), write_ref);
                         self.line(&stmt, depth);
                         self.line(
                             &format!("let s{id} = w.unstash(t{id})?;"),

@@ -5110,9 +5110,10 @@ impl<'m> CEmitter<'m> {
         self.need_hooks(&n.hooks, "w->err", 1);
         let names = field_accs(cx, n);
         for (lc, (c, d)) in &n.derived.0 {
-            // Sizes and counts come from the lengths of what they size.
+            // Sizes and counts come from the lengths of what they size,
+            // in z<id>: s<id> holds a value's segments' bits.
             let l = cx.local(lc);
-            let s = format!("s{}", l.id);
+            let s = format!("z{}", l.id);
             let f = cs(&l.name);
             let cname = cs(&cx.local(c).name);
             let sized = &names[c].expr;

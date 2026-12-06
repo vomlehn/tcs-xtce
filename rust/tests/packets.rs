@@ -856,3 +856,18 @@ fn a_value_in_segments_inside_a_condition() {
         Err(PacketError::Missing { field: "SegHalf" })
     );
 }
+
+#[test]
+fn a_count_in_segments_is_worked_out_and_unchecked() {
+    // SegN's halves around SegNMid count SegItems, at most 2.
+    let bytes = [0x09, 0xce, 0xc0, 0x2a, 0x00, 0x03, 0x0a, 0xb2, 5, 6];
+    let mut p = SegCount::decode(&bytes).unwrap();
+    assert_eq!((p.seg_n_mid, p.seg_items.clone()), (0xab, vec![5, 6]));
+    assert_eq!(p.to_bytes().unwrap(), bytes);
+    // Too many items fail as with a count that isn't in segments.
+    p.seg_items.push(7);
+    assert_eq!(
+        p.to_bytes(),
+        Err(PacketError::BadSize { field: "SegItems" })
+    );
+}

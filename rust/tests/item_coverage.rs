@@ -75,11 +75,15 @@ fn note(
                 "Value"
             }
             Item::Segment(s) => {
-                seen.insert(if s.get(recs).first {
+                let s = s.get(recs);
+                seen.insert(if s.first {
                     "segment: first"
                 } else {
                     "segment: later"
                 });
+                if n.derived.contains_key(&s.local) {
+                    seen.insert("segment: of a derived value");
+                }
                 "Segment"
             }
             Item::Fixed(_) => "Fixed",
@@ -155,6 +159,7 @@ const WANTED: &[&str] = &[
     "seek: to a mark",
     "segment: first",
     "segment: later",
+    "segment: of a derived value",
     "transform: kept for later checks",
     "transform: with a length",
     "transform: with checks",

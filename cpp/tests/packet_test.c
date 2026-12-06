@@ -1291,6 +1291,27 @@ int main(void) {
                       strcmp(err.field, "SegHalf") == 0);
         }
 
+        {
+                /* SegN's halves around SegNMid count SegItems, at most
+                 * 2. */
+                static const uint8_t counted[] = {0x09, 0xce, 0xc0, 0x2a, 0x00,
+                                                  0x03, 0x0a, 0xb2, 5, 6};
+                demo_SegCount sn;
+                CHECK(demo_SegCount_decode(&sn, counted, sizeof counted,
+                                           &err) == 0);
+                CHECK(sn.seg_n_mid == 0xab && sn.seg_items.len == 2 &&
+                      sn.seg_items.data[0] == 5 && sn.seg_items.data[1] == 6);
+                CHECK(strcmp(ENCODE(demo_SegCount, &sn), "Ok") == 0);
+                CHECK(len == sizeof counted &&
+                      memcmp(buf, counted, len) == 0);
+                /* Too many items fail as with a count that isn't in
+                 * segments; the encoder reads no element past the
+                 * capacity. */
+                sn.seg_items.len = 3;
+                CHECK(strcmp(ENCODE(demo_SegCount, &sn), "BadSize") == 0 &&
+                      strcmp(err.field, "SegItems") == 0);
+        }
+
         if (failures) return EXIT_FAILURE;
         printf("packet_test: all checks passed\n");
         return EXIT_SUCCESS;
