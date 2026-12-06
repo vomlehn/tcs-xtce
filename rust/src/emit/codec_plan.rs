@@ -3,9 +3,10 @@
 //! decided once so that the languages' codecs do the same thing, each
 //! generator only writing it in its syntax.
 
+use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    Check, Cond, Count, DynSize, Fill, Item, Local, Records, Require, Seek,
-    Segment, Span, TailSeek, Transform, Value,
+    Check, Cond, Count, DynSize, Fill, Item, Local, Node, Records, Require,
+    Seek, Segment, Span, TailSeek, Transform, Value,
 };
 
 use super::common::mark;
@@ -93,6 +94,103 @@ pub fn seek_offset(s: &Seek) -> (Offset<'_>, Option<&Span>) {
         },
     };
     (off, s.span.as_ref())
+}
+
+/// Where a decoder puts a value it reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Store {
+    /// In a local declared where it is read.
+    Declare,
+    /// In a local declared before the include condition it is inside,
+    /// which then says the value is present.
+    Assign,
+}
+
+/// What a value that gives a length does once it is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LengthUse {
+    /// Nothing: it gives no length.
+    None,
+    /// Limits the reader to the bytes it gives, less the number.
+    Limit(i64),
+    /// Notes where the span it gives ends, less the number, for a
+    /// LengthEnd to check.
+    SpanEnd(i64),
+}
+
+/// How a decoder reads one value.
+#[derive(Debug, Clone, Copy)]
+pub struct ReadValue<'m> {
+    /// The value.
+    pub local: &'m Local,
+    /// Whether to note the packet reader's position first, where a
+    /// checksum's field is. A checksum is never assembled from segments
+    /// (the compiler refuses one), but were it, the position would still
+    /// be the packet reader's, taken before reading from the segments.
+    pub record_pos: bool,
+    /// The bits of its encoding if it is assembled from the segments
+    /// read before it, which it is then read from.
+    pub assembled: Option<i64>,
+    /// What it does if it gives a length.
+    pub length: LengthUse,
+    /// Where it is put.
+    pub store: Store,
+}
+
+/// Plans how a decoder reads a value.
+///
+/// # Arguments
+///
+/// * `recs`   - The records of the model.
+/// * `v`      - The value.
+/// * `nested` - Whether it is inside an include condition.
+///
+/// # Returns
+///
+/// The plan.
+pub fn read_value<'m>(
+    recs: &'m Records,
+    v: &'m Value,
+    nested: bool,
+) -> ReadValue<'m> {
+    let local = v.local.get(recs);
+    ReadValue {
+        local,
+        record_pos: local.checksum,
+        assembled: (v.assembled != 0).then_some(v.assembled),
+        length: match local.length {
+            Some(len) if local.measures => LengthUse::SpanEnd(len),
+            Some(len) => LengthUse::Limit(len),
+            None => LengthUse::None,
+        },
+        store: if nested {
+            Store::Assign
+        } else {
+            Store::Declare
+        },
+    }
+}
+
+/// Says whether encoding a value must first check that it is there: a
+/// value in an include condition that its packet doesn't fix, whose
+/// absence fails with Missing, whether it is written whole or in
+/// segments.
+///
+/// # Arguments
+///
+/// * `n`     - The packet being encoded.
+/// * `local` - The value.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// True if it must be checked.
+pub fn must_be_present(
+    n: &Node,
+    local: &Shared<Local>,
+    recs: &Records,
+) -> bool {
+    local.get(recs).optional && !n.fixed.contains_key(local)
 }
 
 /// Where a walk over a container's items stands.
@@ -217,8 +315,8 @@ pub trait ReadItems<'m> {
     /// # Arguments
     ///
     /// * `at` - Where the walk stands.
-    /// * `v`  - The value.
-    fn read_value(&mut self, at: &At<'_>, v: &'m Value);
+    /// * `v`  - How.
+    fn read_value(&mut self, at: &At<'_>, v: &ReadValue<'m>);
 
     /// Reads items that an include condition holds, when it holds.
     ///
@@ -269,7 +367,7 @@ pub fn walk_read<'m, R: ReadItems<'m>>(
             Item::Verify(v) => r.read_verify(at, v.check.get(recs)),
             Item::Fill(f) => r.read_fill(at, f),
             Item::Segment(s) => r.read_segment(at, s.get(recs)),
-            Item::Value(v) => r.read_value(at, v),
+            Item::Value(v) => r.read_value(at, &read_value(recs, v, at.nested)),
             Item::Cond(c) => r.read_cond(at, c),
             Item::Fixed(f) => r.read_fixed(at, f.bits),
             Item::EndSeek(_) | Item::NextSeek(_) => {

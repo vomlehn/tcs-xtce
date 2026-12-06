@@ -348,6 +348,22 @@ class DynamicTest(unittest.TestCase):
         store.clear(size)
         self.assertEqual(m.pack(node, store), samples)
 
+    def test_a_value_in_segments_inside_a_condition(self):
+        m = self.m
+        root = m.container(m.top, "/Demo/CCSDSPacket")
+        # SegHalf's bytes around SegGap, there only when SegSel is 1.
+        chosen = bytes.fromhex("09cdc02a00030112ab34")
+        scratch, store = m.scratch(), m.store()
+        node = m.unpack(root, chosen, scratch)
+        store.commit(scratch)
+        half = m.entry(node, "SegHalf")
+        self.assertEqual(store.get(half), 0x1234)
+        self.assertEqual(store.get(m.entry(node, "SegGap")), 0xab)
+        self.assertEqual(m.pack(node, store), chosen)
+        store.clear(half)
+        with self.assertRaisesRegex(PacketError, "^SegHalf: field has no"):
+            m.pack(node, store)
+
     def test_lone_values_encode_and_decode(self):
         m = self.m
         probes = m.parameter_type(m.top, "/Demo/ProbesType")

@@ -15,13 +15,14 @@ use tcsxtce_parse::model::{
     CalCase, Calibrator, Check, Cond, ContextCal, Count, Dfa, DynSize,
     Encoding, Expr, Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission,
     Node, Num, Order, PathStep, Records, Require, Seek, Segment, Span, Spec,
-    Spline, Stream, TailSeek, Term, Transform, VType, Value, Watched,
+    Spline, Stream, TailSeek, Term, Transform, VType, Watched,
     NARROW_MAX_BYTES,
 };
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    seek_offset, seek_to, walk_read, At, Offset, ReadItems, SeekTo,
+    must_be_present, seek_offset, seek_to, walk_read, At, LengthUse, Offset,
+    ReadItems, ReadValue, SeekTo, Store,
 };
 use super::common::{
     binary_cap, check_unused, checks_hooks, checks_labels, checks_range,
@@ -1891,13 +1892,13 @@ impl<'m> Cx<'m> {
     ///
     /// The expression; for a field of more than 64 bits, one that fails with
     /// BadLength when a u64 can't hold the value.
-    fn length_u64(&self, lc: &Shared<Local>, x: &str) -> String {
-        if !self.vt(lc).wide() {
+    fn length_u64(&self, lc: &Local, x: &str) -> String {
+        if !lc.vt().wide() {
             return format!("{x} as u64");
         }
         format!(
             "pk::fits_u64({x}).ok_or(PacketError::BadLength {{ field: {} }})?",
-            rstr(&self.local(lc).name)
+            rstr(&lc.name)
         )
     }
 
@@ -3425,13 +3426,14 @@ impl<'m> RustEmitter<'m> {
                     if s.first {
                         // Encode the whole value, then write each segment's
                         // bits.
+                        let x = self.write_source(n, &s.local, names, depth);
                         self.line(
                             &format!("let t{id} = w.stash({});", s.total),
                             depth,
                         );
                         let stmt = cx.write_stmt(
                             lc.vt(),
-                            &place(&s.local),
+                            &x,
                             &rstr(&lc.name),
                             write_ref,
                         );
@@ -3463,34 +3465,7 @@ impl<'m> RustEmitter<'m> {
                         continue;
                     }
                     let f = rstr(&lc.name);
-                    // A conditional copy's value its packet fixes is no
-                    // field: written as what it is fixed at.
-                    let field = !n.fixed.contains_key(&v.local);
-                    let x = if lc.optional && field {
-                        self.line(
-                            &format!(
-                                "let o{id} = self.{}.as_ref().ok_or(\
-                                 PacketError::Missing {{ field: {f} }})?;",
-                                names[&v.local]
-                            ),
-                            depth,
-                        );
-                        if matches!(
-                            lc.vt().kind.as_str(),
-                            "string" | "binary" | "array" | "aggregate"
-                        ) {
-                            format!("o{id}")
-                        } else {
-                            format!("(*o{id})")
-                        }
-                    } else if field {
-                        place(&v.local)
-                    } else {
-                        fixed_literal(
-                            lc.vt(),
-                            n.fixed.get(&v.local).expect("a fixed value"),
-                        )
-                    };
+                    let x = self.write_source(n, &v.local, names, depth);
                     let vt = written(n, &v.local, recs);
                     let stmt = cx.write_stmt(&vt, &x, &f, write_ref);
                     self.line(&stmt, depth);
@@ -3499,6 +3474,57 @@ impl<'m> RustEmitter<'m> {
                     panic!("an item that only compiling has")
                 }
             }
+        }
+    }
+
+    /// Gives the expression for a value that encoding writes, first
+    /// writing the statement that fails with Missing if it must be there
+    /// and isn't.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet being encoded.
+    /// * `local` - The value.
+    /// * `names` - The field name of each of the packet's Locals.
+    /// * `depth` - The indentation of the statements.
+    ///
+    /// # Returns
+    ///
+    /// The expression: the field, unwrapped if it is optional; or what a
+    /// conditional copy's value its packet fixes is fixed at, as it is no
+    /// field.
+    fn write_source(
+        &mut self,
+        n: &Node,
+        local: &Shared<Local>,
+        names: &HashMap<Shared<Local>, String>,
+        depth: usize,
+    ) -> String {
+        let cx = self.cx;
+        let lc = cx.local(local);
+        let id = lc.id;
+        if must_be_present(n, local, cx.recs) {
+            self.line(
+                &format!(
+                    "let o{id} = self.{}.as_ref().ok_or(\
+                     PacketError::Missing {{ field: {} }})?;",
+                    names[local],
+                    rstr(&lc.name)
+                ),
+                depth,
+            );
+            return if matches!(
+                lc.vt().kind.as_str(),
+                "string" | "binary" | "array" | "aggregate"
+            ) {
+                format!("o{id}")
+            } else {
+                format!("(*o{id})")
+            };
+        }
+        match n.fixed.get(local) {
+            Some(v) => fixed_literal(lc.vt(), v),
+            None => cx.place(n, local, names),
         }
     }
 
@@ -5216,48 +5242,51 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         self.line(&format!("let s{} = {x};", lc.id), at.depth);
     }
 
-    fn read_value(&mut self, at: &At<'_>, v: &'m Value) {
+    fn read_value(&mut self, at: &At<'_>, p: &ReadValue<'m>) {
         let cx = self.cx;
         let depth = at.depth;
-        let lc = cx.local(&v.local);
+        let lc = p.local;
         let id = lc.id;
-        if lc.checksum {
+        if p.record_pos {
             self.line(&format!("let p{id} = r.position();"), depth);
         }
         let expr =
             cx.with_read(|r| cx.read_expr(lc.vt(), &rstr(&lc.name), r, 0));
-        if v.assembled != 0 {
+        let (open, close) = match p.store {
+            Store::Declare => (format!("let v{id} = "), ";"),
+            Store::Assign => (format!("v{id} = Some("), ");"),
+        };
+        if let Some(bits) = p.assembled {
             // Decode the value from its segments' bits.
             self.line(&format!("let mut b{id} = [0u8; 8];"), depth);
-            self.line(&format!("let v{id} = {{"), depth);
+            self.line(&format!("{open}{{"), depth);
             self.line(
                 &format!(
-                    "let mut r = pk::segment_reader(&mut b{id}, s{id}, {});",
-                    v.assembled
+                    "let mut r = pk::segment_reader(&mut b{id}, s{id}, \
+                     {bits});"
                 ),
                 depth + 1,
             );
             self.line(&expr, depth + 1);
-            self.line("};", depth);
-        } else if at.nested {
-            self.line(&format!("v{id} = Some({expr});"), depth);
+            self.line(&format!("}}{close}"), depth);
         } else {
-            self.line(&format!("let v{id} = {expr};"), depth);
+            self.line(&format!("{open}{expr}{close}"), depth);
         }
-        let n = cx.length_u64(&v.local, &format!("v{id}"));
-        match lc.length {
-            Some(len) if lc.measures => self.line(
+        let n = || cx.length_u64(lc, &format!("v{id}"));
+        match p.length {
+            LengthUse::SpanEnd(len) => self.line(
                 &format!(
-                    "let e{id} = r.span_end({n}, {len}, {})?;",
+                    "let e{id} = r.span_end({}, {len}, {})?;",
+                    n(),
                     rstr(&lc.name)
                 ),
                 depth,
             ),
-            Some(len) => self.line(
-                &format!("r.limit({n}, {len}, {})?;", rstr(&lc.name)),
+            LengthUse::Limit(len) => self.line(
+                &format!("r.limit({}, {len}, {})?;", n(), rstr(&lc.name)),
                 depth,
             ),
-            None => {}
+            LengthUse::None => {}
         }
     }
 

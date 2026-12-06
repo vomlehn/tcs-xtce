@@ -1272,6 +1272,25 @@ int main(void) {
                       XTCE_PK_TOO_LONG);
         }
 
+        {
+                /* SegHalf's bytes around SegGap, there only when SegSel is
+                 * 1. */
+                static const uint8_t chosen[] = {0x09, 0xcd, 0xc0, 0x2a, 0x00,
+                                                 0x03, 0x01, 0x12, 0xab, 0x34};
+                demo_SegChosen sc;
+                CHECK(demo_SegChosen_decode(&sc, chosen, sizeof chosen,
+                                            &err) == 0);
+                CHECK(sc.seg_sel == 1 && sc.has_seg_half &&
+                      sc.seg_half == 0x1234 && sc.has_seg_gap &&
+                      sc.seg_gap == 0xab);
+                CHECK(strcmp(ENCODE(demo_SegChosen, &sc), "Ok") == 0);
+                CHECK(len == sizeof chosen &&
+                      memcmp(buf, chosen, len) == 0);
+                sc.has_seg_half = false;
+                CHECK(strcmp(ENCODE(demo_SegChosen, &sc), "Missing") == 0 &&
+                      strcmp(err.field, "SegHalf") == 0);
+        }
+
         if (failures) return EXIT_FAILURE;
         printf("packet_test: all checks passed\n");
         return EXIT_SUCCESS;

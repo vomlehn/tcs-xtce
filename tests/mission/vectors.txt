@@ -154,6 +154,8 @@ tm 09c2c02a00040107050355  # compared: opt 7, 5 not below 3
 tm 09c2c02a00040080806677  # compared: no opt, -128 below 128
 tm 09ccc02a000a1ab234500004020776b7c8  # segmented: word 0x1234 around 0xab, part 5, 2.5 low half first, flag, section, stream
 tm 09ccc02a0009001fff10000bf8002003  # segmented: word 0x0fff, part 1, -1.0, no flag
+tm 09cdc02a00030112ab34  # segments in a condition: SegHalf 0x1234 around SegGap 0xab, as SegSel is 1
+tm 09cdc02a000000  # segments in a condition: SegSel 0, so no SegHalf or SegGap
 tc 112ec00500040e34beef12  # split: word 0x1234, low byte first, around 0xbeef
 tc 112ec00500090f010207abcd00000000  # stamp: count 0x0102, trailer kind 7, tag 0xabcd, padded to 16 bytes
 tc 112ec00500090f010208abcd00000000  # stamp, a trailer kind that isn't 7

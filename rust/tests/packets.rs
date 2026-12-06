@@ -829,3 +829,30 @@ fn a_batch_carries_its_packets_in_order() {
     }
     received.finish().unwrap();
 }
+
+#[test]
+fn a_value_in_segments_inside_a_condition() {
+    // SegHalf's bytes around SegGap, there only when SegSel is 1.
+    let bytes = [0x09, 0xcd, 0xc0, 0x2a, 0x00, 0x03, 0x01, 0x12, 0xab, 0x34];
+    let p = SegChosen::decode(&bytes).unwrap();
+    assert_eq!(
+        (p.seg_sel, p.seg_half, p.seg_gap),
+        (1, Some(0x1234), Some(0xab))
+    );
+    assert_eq!(p.to_bytes().unwrap(), bytes);
+    let none = SegChosen {
+        seg_sel: 0,
+        seg_half: None,
+        seg_gap: None,
+        ..p.clone()
+    };
+    assert_eq!(none.to_bytes().unwrap(), [0x09, 0xcd, 0xc0, 0x2a, 0, 0, 0]);
+    let half = SegChosen {
+        seg_half: None,
+        ..p
+    };
+    assert_eq!(
+        half.to_bytes(),
+        Err(PacketError::Missing { field: "SegHalf" })
+    );
+}

@@ -23,13 +23,14 @@ use tcsxtce_parse::model::{
     CalCase, Calibrator, Check, Cond, ContextCal, Count, Criterion, Dfa,
     DynSize, Encoding, Expr, Fill, Hook, Index, Input, Item, Kind, Lit, Local,
     Mission, Node, Num, Order, PathStep, Records, Require, Seek, Segment, Span,
-    Spec, Stream, TailSeek, Term, Transform, VType, Value, NARROW_MAX_BYTES,
+    Spec, Stream, TailSeek, Term, Transform, VType, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    seek_offset, seek_to, walk_read, At, Offset, ReadItems, SeekTo,
+    seek_offset, seek_to, walk_read, At, LengthUse, Offset, ReadItems,
+    ReadValue, SeekTo, Store,
 };
 use super::common::{
     binary_cap, check_unused, checks_hooks, checks_labels, checks_range,
@@ -4303,50 +4304,44 @@ impl<'m> CEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `v`        - The Value.
+    /// * `p`        - How: in a condition, `v<id>` was declared before it
+    ///                and `h<id>` is set.
     /// * `depth`    - The indentation level.
-    /// * `nested`   - Whether it is inside a condition, so that `v<id>` was
-    ///                declared before it and `h<id>` is set.
     /// * `read_ref` - Gives the value that gives a size or count.
     fn read_item_value(
         &mut self,
-        v: &Value,
+        p: &ReadValue<'_>,
         depth: usize,
-        nested: bool,
         read_ref: CRef<'_>,
     ) {
-        let cx = self.cx;
-        let lc = cx.local(&v.local);
+        let lc = p.local;
         let id = lc.id;
         let name = cs(&lc.name);
-        if lc.checksum {
+        if p.record_pos {
             self.line(&format!("size_t p{id} = r->pos;"), depth);
             self.line(&format!("(void)p{id};"), depth);
         }
-        if !nested {
+        if p.store == Store::Declare {
             self.declare_local(lc.vt(), &format!("v{id}"), depth);
         }
-        if v.assembled != 0 {
+        if let Some(bits) = p.assembled {
             // Decode the value from its segments' bits.
             self.line("{", depth);
             let d = depth + 1;
             self.line("uint8_t b[8];", d);
             self.line("xtce_pk_reader sub;", d);
-            self.line(
-                &format!("xtce_pk_segment_bytes(b, s{id}, {});", v.assembled),
-                d,
-            );
+            self.line(&format!("xtce_pk_segment_bytes(b, s{id}, {bits});"), d);
             self.line("sub = xtce_pk_reader_init(b, 8, r->err);", d);
             self.line("{", d);
             self.line("xtce_pk_reader* r = &sub;", d + 1);
             self.read_value(lc.vt(), &format!("v{id}"), &name, d + 1, read_ref);
             self.line("}", d);
             self.line("}", depth);
-            return;
+        } else {
+            self.read_value(lc.vt(), &format!("v{id}"), &name, depth, read_ref);
         }
-        self.read_value(lc.vt(), &format!("v{id}"), &name, depth, read_ref);
         let mut n = format!("v{id}");
-        if lc.length.is_some() && lc.vt().wide() {
+        if p.length != LengthUse::None && lc.vt().wide() {
             // Its value, which a uint64_t must hold.
             n = format!("n{id}");
             self.line(&format!("uint64_t {n} = 0;"), depth);
@@ -4365,8 +4360,8 @@ impl<'m> CEmitter<'m> {
                 depth + 1,
             );
         }
-        match lc.length {
-            Some(len) if lc.measures => {
+        match p.length {
+            LengthUse::SpanEnd(len) => {
                 self.line(&format!("int64_t e{id};"), depth);
                 self.line(
                     &format!(
@@ -4376,16 +4371,16 @@ impl<'m> CEmitter<'m> {
                     depth,
                 );
             }
-            Some(len) => self.line(
+            LengthUse::Limit(len) => self.line(
                 &format!(
                     "XTCE_PK_TRY(xtce_pk_read_limit(r, {n}, INT64_C({len}), \
                      {name}));"
                 ),
                 depth,
             ),
-            None => {}
+            LengthUse::None => {}
         }
-        if nested {
+        if p.store == Store::Assign {
             self.line(&format!("h{id} = true;"), depth);
         }
     }
@@ -7235,9 +7230,9 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
         self.line("}", depth);
     }
 
-    fn read_value(&mut self, at: &At<'_>, v: &'m Value) {
+    fn read_value(&mut self, at: &At<'_>, p: &ReadValue<'m>) {
         let cx = self.cx;
-        cx.with_read(|r| self.read_item_value(v, at.depth, at.nested, r));
+        cx.with_read(|r| self.read_item_value(p, at.depth, r));
     }
 
     fn read_cond(&mut self, at: &At<'_>, c: &'m Cond) {

@@ -48,6 +48,17 @@ class PacketTests(unittest.TestCase):
             packet.to_bytes()
         return cm.exception.kind
 
+    def test_a_value_in_segments_inside_a_condition(self):
+        # SegHalf's bytes around SegGap, there only when SegSel is 1.
+        data = bytes.fromhex("09cdc02a00030112ab34")
+        p = demo.SegChosen.decode(data)
+        self.assertEqual((p.seg_sel, p.seg_half, p.seg_gap), (1, 0x1234, 0xab))
+        self.assertEqual(p.to_bytes(), data)
+        none = dataclasses.replace(p, seg_sel=0, seg_half=None, seg_gap=None)
+        self.assertEqual(none.to_bytes(), bytes.fromhex("09cdc02a000000"))
+        self.assertEqual(self.kind(dataclasses.replace(p, seg_half=None)),
+                         "Missing")
+
     def test_alarm_names_and_indices(self):
         self.assertEqual(alarm_name("grid[][]", [2, 5]), "grid[2][5]")
         self.assertEqual(alarm_name("recs[].temp", [3]), "recs[3].temp")

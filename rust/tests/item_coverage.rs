@@ -47,7 +47,11 @@ fn note(
             Item::Value(v) => {
                 let lc = v.local.get(recs);
                 if v.assembled != 0 {
-                    seen.insert("value: assembled from segments");
+                    seen.insert(if nested {
+                        "value: assembled in a condition"
+                    } else {
+                        "value: assembled from segments"
+                    });
                 }
                 if lc.checksum {
                     seen.insert("value: a checksum");
@@ -158,6 +162,7 @@ const WANTED: &[&str] = &[
     "value: a limit's length",
     "value: a span's length",
     "value: assembled from segments",
+    "value: assembled in a condition",
     "value: fixed by its packet",
     "value: in a condition",
     "value: optional",

@@ -15,13 +15,14 @@ use tcsxtce_parse::model::{
     CalCase, Calibrator, Check, Cond, ContextCal, Count, Criterion, Dfa,
     DynSize, Encoding, Expr, Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local,
     Mission, Node, Num, Order, PathStep, Records, Require, Seek, Segment, Span,
-    Spec, Spline, Stream, TailSeek, Term, Transform, VType, Value,
+    Spec, Spline, Stream, TailSeek, Term, Transform, VType,
 };
 use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    seek_offset, seek_to, walk_read, At, Offset, ReadItems, SeekTo,
+    must_be_present, seek_offset, seek_to, walk_read, At, LengthUse, Offset,
+    ReadItems, ReadValue, SeekTo,
 };
 use super::common::{
     check_unused, checks_hooks, checks_labels, checks_range, doc_header,
@@ -2355,6 +2356,12 @@ impl<'m> PythonEmitter<'m> {
                     if s.first {
                         // Encode the whole value, then write each segment's
                         // bits.
+                        self.check_present(
+                            n,
+                            &s.local,
+                            &place(&s.local),
+                            depth,
+                        );
                         self.line(
                             &format!("w, w{id} = pk.segment_writer(), w"),
                             depth,
@@ -2398,13 +2405,7 @@ impl<'m> PythonEmitter<'m> {
                     let x = place(&v.local);
                     let f = pstr(&lc.name);
                     // A value a copy is fixed at is written as its literal.
-                    if lc.optional && !n.fixed.contains_key(&v.local) {
-                        self.line(&format!("if {x} is None:"), depth);
-                        self.line(
-                            &format!("raise pk.PacketError(\"Missing\", {f})"),
-                            depth + 1,
-                        );
-                    }
+                    self.check_present(n, &v.local, &x, depth);
                     let vt = written(n, &v.local, recs);
                     self.write_value(&vt, &x, &f, write_ref, depth);
                 }
@@ -2412,6 +2413,36 @@ impl<'m> PythonEmitter<'m> {
                     panic!("an item that only compiling has")
                 }
             }
+        }
+    }
+
+    /// Writes the statement that fails with Missing if a value encoding
+    /// writes must be there and isn't.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet being encoded.
+    /// * `local` - The value.
+    /// * `x`     - The expression for its field.
+    /// * `depth` - The statements' indentation level.
+    fn check_present(
+        &mut self,
+        n: &Node,
+        local: &Shared<Local>,
+        x: &str,
+        depth: usize,
+    ) {
+        let cx = self.cx;
+        if must_be_present(n, local, cx.recs) {
+            let lc = cx.local(local);
+            self.line(&format!("if {x} is None:"), depth);
+            self.line(
+                &format!(
+                    "raise pk.PacketError(\"Missing\", {})",
+                    pstr(&lc.name)
+                ),
+                depth + 1,
+            );
         }
     }
 
@@ -3928,39 +3959,38 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         );
     }
 
-    fn read_value(&mut self, at: &At<'_>, v: &'m Value) {
+    fn read_value(&mut self, at: &At<'_>, p: &ReadValue<'m>) {
         let cx = self.cx;
         let depth = at.depth;
-        let lc = cx.local(&v.local);
+        let lc = p.local;
         let id = lc.id;
         let f = pstr(&lc.name);
-        if v.assembled != 0 {
+        if p.record_pos {
+            self.line(&format!("p{id} = r.pos"), depth);
+        }
+        if let Some(bits) = p.assembled {
             // Decode the value from its segments' bits.
             self.line(
-                &format!(
-                    "r, r{id} = (pk.segment_reader(s{id}, {}), r)",
-                    v.assembled
-                ),
+                &format!("r, r{id} = (pk.segment_reader(s{id}, {bits}), r)"),
                 depth,
             );
-        }
-        if lc.checksum {
-            self.line(&format!("p{id} = r.pos"), depth);
         }
         let expr = cx.with_read(|r| cx.read_expr(lc.vt(), &f, r, 0));
         self.line(&format!("v{id} = {expr}"), depth);
         let mut n = format!("v{id}");
-        if lc.length.is_some() && lc.vt().wide() {
+        if p.length != LengthUse::None && lc.vt().wide() {
             // A 64-bit value, as in the other runtimes.
             n = format!("pk.length_u64(v{id}, {f})");
         }
-        match lc.length {
-            Some(len) if lc.measures => self
+        match p.length {
+            LengthUse::SpanEnd(len) => self
                 .line(&format!("e{id} = r.span_end({n}, {len}, {f})"), depth),
-            Some(len) => self.line(&format!("r.limit({n}, {len}, {f})"), depth),
-            None => {}
+            LengthUse::Limit(len) => {
+                self.line(&format!("r.limit({n}, {len}, {f})"), depth)
+            }
+            LengthUse::None => {}
         }
-        if v.assembled != 0 {
+        if p.assembled.is_some() {
             self.line(&format!("r = r{id}"), depth);
         }
     }
