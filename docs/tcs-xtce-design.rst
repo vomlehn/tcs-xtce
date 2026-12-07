@@ -613,38 +613,15 @@ A transformed binary or time value is instead an ordinary ``Value``
 whose encoding is an ``XformEnc``, so it can be optional, repeated or
 inside an array or aggregate like any value. The runtimes' readers
 *offer* the transform the bytes on the wire (a fixed number, or the
-rest of the packet) without reading them, and then move past as many as
-it says it took. That one step serves both readings of a size of -1:
-the standard one, where the value is last and takes what is left, and
-Yamcs's, selected by the ``tcs-xtce.dialect`` AncillaryData or
-``--dialect``, where the algorithm finds its own size and later entries
-follow it. ``XformEnc.sized`` records the choice only so that
-``check_rest`` knows whether entries may follow.
-
-The Yamcs dialect changes only how the parser reads a document, never
-the runtimes' meaning of a model: ``_yamcs_ignore`` drops a string's
-DynSize, leaving its leading size; ``Yamcs:EmbeddedTc`` turns a binary
-value that would take the rest of the packet into ``BinaryEnc`` with
-``embedded``, a variable size the runtimes read from the value's own
-CCSDS header (``embedded_bytes``) and write back when encoding
-(``write_embedded``); ``param_ref`` reads a reference such as
-``P/m`` that names no parameter as member ``m`` of ``P``. A repeated container's copy is an aggregate, so
-a size from an earlier entry of the copy binds to that member, as one
-inside an aggregate type does (``member_bound``).
-
-Binary data of size -1 may have entries after it when they always take
-the same bits: ``check_rest`` sums them (``tail_bits``) into
-``BinaryEnc.tail``, and decoding gives the data the rest of the packet
-but those bits (``rest_bytes``). The value's Local is shared by a base
-container and the packets built on it, so ``check_rest`` refuses one
-whose tail differs from packet to packet.
-
-A length field inside an included container can't mean the packet's
-length, so ``measure`` makes it measure the container: it marks the
-field and puts a ``LengthEnd`` where the container ends, where decoding
-checks the field and encoding patches it, as the packet's own length
-field is patched at the packet's end. Innermost includes are measured
-first, so each field measures the container nearest it.
+rest of a packet's own transformed container) without reading them,
+and then move past as many as it says it took. A transformed value's
+``SizeInBits`` of -1, which tcs-xtce once read as Yamcs does when a
+``tcs-xtce.dialect`` asked, is refused, as is ``_yamcs_ignore`` that
+names no parameter, a reference such as ``P/m``, and binary data of
+size -1, with or without ``Yamcs:EmbeddedTc``. A repeated container's
+copy is an aggregate, so a size from an earlier entry of the copy binds
+to that member, as one inside an aggregate type does
+(``member_bound``).
 
 Segments are kept in step with their parameter by counting them per
 entry list. A ``RepeatEntry`` with a fixed count and no ``Offset`` is
@@ -835,15 +812,13 @@ in the order they appear, which lets later values cover earlier ones;
 the opposite (a value covering one computed after it) would need the
 computation order to be given, which XTCE has no way to say.
 
-A checksum field is computed, not set, like the packet length field: it
-is not in the generated struct, and the same rules keep anything else
-from depending on it. The encoder writes a zero placeholder and patches
-it at the end, after the length field (which the covered bits usually
-include). For a check declared on a base container, the field is looked
-up per concrete packet, so that each derived container may have its own,
-but it must be in the declaring container or below: marking a field of a
-base container computed would take it out of sibling packets that don't
-have the check.
+A checksum field is computed, not set: it is not in the generated
+struct, and nothing else may depend on it. The encoder writes a zero
+placeholder and patches it at the end. For a check declared on a base
+container, the field is looked up per concrete packet, so that each
+derived container may have its own, but it must be in the declaring
+container or below: marking a field of a base container computed would
+take it out of sibling packets that don't have the check.
 
 A check in a container that is included only when an ``IncludeCondition``
 holds can't wait for the end of the packet: the marks that bound it are
@@ -942,13 +917,12 @@ earlier in the packet, and given a bound:
   its calibrator, for a calibrated integer);
 * capped at the parser's ``max_field_bits``.
 
-``max_field_bits`` comes from the ``tcs-xtce.max-field-bytes``
-``AncillaryData`` of the documents' root ``SpaceSystem``\ s, or is
-``MAX_FIELD_BITS`` (64 KiB) without one. It is one value for the whole
-mission, read before anything is compiled, because a type's bound is
-cached with the type and a type can be used from any document; that is
-why roots must agree and other ``SpaceSystem``\ s may not give one. A
-size in bytes is limited to 32 bits. The runtimes count positions in
+``max_field_bits`` is ``MAX_FIELD_BITS`` (64 KiB), one value for the
+whole mission, because a type's bound is cached with the type and a type
+can be used from any document. (tcs-xtce once let a
+``tcs-xtce.max-field-bytes`` ``AncillaryData`` change it; the manual's
+Possible Future Extensions says why it no longer does.) A size in bytes
+is limited to 32 bits. The runtimes count positions in
 bits in a ``size_t`` or ``usize``, so for a packet whose ``MAX_BYTES``
 is over ``NARROW_MAX_BYTES`` (512 MiB) the C emitter adds a
 ``SIZE_MAX`` check with ``#error``, and the Rust emitter a ``const``
@@ -1160,27 +1134,14 @@ XTCE 1.3 can say that a field's size comes from another value, but not
 that a value is the size of its packet. Its algorithms could compute
 one, but have no operand for the packet's size, and tools such as Yamcs
 fill in the CCSDS length with code written for that header. tcs-xtce
-reads an ``AncillaryData`` named ``tcs-xtce.length`` instead, the
-standard place for tool-specific notes, so the document stays valid
-XTCE. The CCSDS Electronic Data Sheets that cFS can use take the same
-approach with a ``LengthEntry``.
-
-The parser sets ``Local.length`` to the adjustment, and
-``Node.length_field()`` finds the packet's length field. Its value
-depends on everything written after it, so encoding writes zeros in
-its place, remembers the position, and ``patch_length`` fills it in once
-the packet is written, from the size of the buffer. Decoding reads it
-like any field, then ``limit`` shortens the data to the packet, so a
-value that takes the rest of the packet gets the right size and bytes
-after the packet are never read. ``finish`` checks, just before the
-struct is built, that the furthest bit read reaches the end. The reader
-counts bits skipped by seeks as read, because the writer fills them.
-
-The length is left out of ``Node.fields``, like a value fixed by its
-inheritance, so it can't be set wrong. The checks in
-``check_length`` keep the code simple: it must be written once, from a
-known position, and nothing may depend on its value while the packet is
-being encoded.
+once read an ``AncillaryData`` named ``tcs-xtce.length`` for it; it now
+reads only what XTCE states, so a length field is an ordinary field
+that the application sets, and decoding stops after the packet's last
+entry without reading it. ``refuse_own_ancillary`` refuses any
+``AncillaryData`` whose name starts ``tcs-xtce.``, so a document written
+for the extension fails instead of meaning something else. Where a
+``DynamicValue`` sizes an entry from the length field, it is a size
+field like any other, computed from that entry when encoding.
 
 Runtime
 -------
@@ -1517,8 +1478,7 @@ Limitations and future work
   has no way to leave an expression early, checks with
   ``xtce_pk_element()`` before each statement that reads it.
 
-* **Computed fields:** packet length fields are computed when the
-  document marks them, and sizes and counts when what they size is a
+* **Computed fields:** sizes and counts are computed when what they size is a
   whole value that is always present; criteria, locations and lookups
   that read them see the computed value. A size or count that also sizes
   a string, a member or an element, or a value that may be absent, is

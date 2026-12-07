@@ -503,9 +503,8 @@ Supported features:
   the next entry, include conditions, container sizes, parameter
   segments (repeated too), indirect entries, messages, and transform
   algorithms the application supplies;
-* packet length fields, also of included containers, sizes and counts
-  from other values, and error detection: CRCs, checksums, XOR and
-  parity;
+* sizes and counts from other values, and error detection: CRCs,
+  checksums, XOR and parity;
 * commands, including containers from a `CommandContainerSet` and
   other meta-commands' containers, even whole commands;
 * missions split across several documents, with one digest for the set;

@@ -182,13 +182,10 @@ Message size
    varies is the maximum field size.
 
 Maximum field size
-   A value whose size, count or location another value gives, or that
-   takes the rest of the packet, takes at most 64 KiB (65536 bytes) on
-   the wire. A ``tcs-xtce.max-field-bytes`` setting in the document
-   changes that to anything from 1 to 4294967295 bytes, and a
-   ``ValidRange`` on the size or count field bounds it more tightly: see
-   `Generated packet types`_. A size or count past its bound fails with
-   ``BadSize``.
+   A value whose size, count or location another value gives takes at
+   most 64 KiB (65536 bytes) on the wire. A ``ValidRange`` on the size or
+   count field bounds it more tightly: see `Generated packet types`_. A
+   size or count past its bound fails with ``BadSize``.
 
 32-bit targets
    A packet of more than 512 MiB (2\ :sup:`32` - 1 bits) builds on 64-bit
@@ -964,9 +961,6 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        naming what is in the loop. Nor are mistakes in an alarm or a
        validity condition, or a range with two minimums or two maximums,
        which always fail the run (see Alarms and Validity conditions).
-   * - ``--dialect yamcs``
-     - Read the documents as the ground system named does where XTCE
-       leaves a meaning open, unless they say otherwise (see Dialects)
    * - ``--resolve-open ISSUE:RESOLUTION[,...]``
      - Resolve what XTCE leaves undefined, ambiguous or contradictory
        another way than the default, such as
@@ -1019,10 +1013,7 @@ document leaves the generated code to guess:
 * binary data whose size another value gives, where nothing bounds that
   value below the maximum field size -- no ``ValidRange``, and a width
   that allows more -- so that its buffer is the maximum field size, which
-  the document does not state (give the size a ``ValidRange``);
-* binary data that takes the rest of the packet (a size of -1), which
-  only the end of the packet bounds, but for a Yamcs ``EmbeddedTc``, whose
-  own packet length does.
+  the document does not state (give the size a ``ValidRange``).
 
 A string always states its maximum, as XTCE requires. ``--skip-unsupported``
 warns of each construct it leaves out too. ``--fatal-warnings`` turns every
@@ -1423,70 +1414,33 @@ demo's ``SampleCount`` (``0..6``) makes ``Readings`` a
 ``demo_int16_list6``, where an 8-bit count without a range would allow
 255 elements, and a 32-bit one 32768 of them.
 
-**The maximum field size.** An ``AncillaryData`` named
-``tcs-xtce.max-field-bytes`` on a document's root ``SpaceSystem`` sets
-it, in bytes, from 1 to 4294967295 (a 32-bit size):
-
-.. code-block:: xml
-
-   <SpaceSystem name="Rover">
-     <AncillaryDataSet>
-       <AncillaryData name="tcs-xtce.max-field-bytes">1048576</AncillaryData>
-     </AncillaryDataSet>
-     ...
-
-The setting is in the document, so a sender and a receiver that check
-the document's digest also agree on it. When a mission is split over
-several documents, every root that gives it must give the same value;
-on any other ``SpaceSystem`` it is an error. It bounds every value
-whose size, count or location another value gives, and values that
-take the rest of the packet. A packet too large to count its bits in a
-32-bit ``size_t`` (over 512 MiB) still builds on 64-bit targets, but
-its generated C and Rust refuse to compile on 32-bit ones.
+**The maximum field size** is fixed at 64 KiB. It bounds every value
+whose size, count or location another value gives. A packet too large
+to count its bits in a 32-bit ``size_t`` (over 512 MiB) still builds on
+64-bit targets, but its generated C and Rust refuse to compile on
+32-bit ones.
 
 **Packet length fields.** XTCE has no way to say that a field holds the
-length of its packet, so tcs-xtce reads it from an ``AncillaryData``
-named ``tcs-xtce.length`` on the parameter or argument. Its value is an
-integer that is added to the number of bytes after the field. The CCSDS
-packet length, the bytes after the 6-byte primary header minus 1, is:
+length of its packet: it can use a field's value to size a later entry,
+but not compute the field from the entries after it. So a packet length
+field, such as the CCSDS ``PacketLength``, is an ordinary field of the
+generated struct:
 
-.. code-block:: xml
+* encoding writes the value the program sets; the program computes it
+  from the packet's size;
+* decoding reads it like any other field and doesn't use it to find
+  the packet's end. Decoding stops after the packet's last entry and
+  ignores any bytes after it, so packets that follow one another in a
+  buffer can be decoded one at a time when the program splits them by
+  their length fields; it fails with ``Truncated`` if the data ends
+  before the last entry does.
 
-   <Parameter name="PacketLength" parameterTypeRef="U16">
-     <AncillaryDataSet>
-       <AncillaryData name="tcs-xtce.length">-1</AncillaryData>
-     </AncillaryDataSet>
-   </Parameter>
-
-Other tools ignore the ``AncillaryData``, so the document stays valid
-XTCE. A length field is not a field of the generated struct:
-
-* encoding writes the packet, then fills in the length from its size;
-  it fails with ``OutOfRange`` if the length doesn't fit the field;
-* decoding ends the packet where the length says. It fails with
-  ``Truncated`` if the data is shorter, and with ``BadLength`` if the
-  packet's entries end before that. Bytes after the end are ignored, so
-  packets that follow one another in a buffer can be decoded one at a
-  time.
-
-This matches cFS, whose ``CFE_MSG_SetSize`` sets the CCSDS length from a
-message's size and whose applications reject commands of the wrong
-length. Decoding a packet as its base container fails with ``BadLength``,
-as the base's entries end before the packet does; decode the ``Kind``
-instead. A length field must be an unsigned integer without a
-calibrator, and at most one per packet. It can't have an
-``IncludeCondition`` or ``RepeatEntry``, be compared by a criterion or
-set by an argument assignment, give a size or count, or be inside a
-repeated container.
-
-A length field inside an included container (a ``ContainerRefEntry``'s,
-in telemetry or a command) measures that container instead: the bytes
-after it to the container's end, plus its value. Encoding fills it in
-where the container ends, and decoding fails with ``BadLength`` there if
-the container doesn't end where the field says. So a command can carry
-a whole other command, header and all: the demo's ``Forward`` includes
-``SetModeContainer``, whose own ``PacketLength`` counts only the
-``SetMode`` command.
+Where a standard construct sizes an entry from the field, as a
+``DynamicValue`` that refers to it does, encoding works the field out
+from that entry, as it does for any size field: the demo's ``Poke``
+sizes its ``Data`` from ``PacketLength``, so ``PacketLength`` is not a
+field of ``Poke``'s struct. (tcs-xtce once had an extension that made
+any length field computed; see `Possible Future Extensions`_.)
 
 Integer field widths come from the *encoding*: an 11-bit unsigned field
 is a ``u16``, and a 12-bit sign-magnitude field is an ``i16``. Floats
@@ -1706,9 +1660,10 @@ reads, one for the length and one for the rest, however many packets
 there are and however their sizes vary.
 
 The packets carry no tags, so the receiver must decode them in the order
-the sender added them. A packet whose last value takes the rest of the
-packet, and that has no packet length field, takes the rest of the
-batch, so it must come last.
+the sender added them. A packet that reads to the end of its data -- a
+packet's own transformed container without a ``SizeInBits``, or an
+entry located from the packet's end -- takes the rest of the batch, so
+it must come last.
 
 Rust has ``tcsxtce::packet::Batch`` and Python ``tcsxtce.packet.Batch``.
 In C/C++ (``tcsxtce.h``) an ``xtce_pk_batch`` is kept in a buffer the
@@ -1839,7 +1794,7 @@ formats the message.
      - A size or count that another field gives is invalid or above its
        bound, or an array or binary value doesn't have it
    * - ``BadLength``
-     - The packet's entries end before the end its packet length field gives
+     - A batch's packets don't fill the length it gives
    * - ``InvalidValue``
      - A field's bits are not a value of its encoding: a BCD digit above 9,
        a DEC reserved operand, or a digit above 9 for a check digit; or an
@@ -1923,10 +1878,6 @@ a function changes is used by one thread at a time.
    and ``wide_to_signed``, ``wide_from_signed``, ``wide_from_unsigned``,
    ``wide_bcd_decode`` and ``wide_bcd_encode`` convert them as their
    64-bit counterparts do. Python's ``ordered`` reads any size.
-   ``limit(value, adjust, field)`` (``xtce_pk_read_limit``) ends the packet
-   where a packet length field that was just read says, and
-   ``finish(field)`` (``xtce_pk_read_finish``) checks that decoding
-   reached that end.
 
 ``BitWriter(buffer)``
    Clears the buffer, then ``be(bits, value)``, ``le(bits, value)``,
@@ -1940,9 +1891,7 @@ a function changes is used by one thread at a time.
    (``xtce_pk_write_zeros``) writes a run of zero bits. The buffer grows,
    zero filled, to cover the furthest bit written. Writing over earlier
    bits replaces them. Byte-aligned ``bytes`` and ``zeros`` copy or fill
-   whole bytes at once. ``patch_length(at, bits, little_endian, adjust,
-   field)`` (``xtce_pk_patch_length``) fills in the packet length field at
-   bit ``at`` once the packet is written.
+   whole bytes at once.
 
 Integers
    ``to_signed(raw, bits, encoding)`` and
@@ -1995,11 +1944,8 @@ Strings and binary
    ``StringSpec::sized(bytes)`` (Rust), ``xtce_pk_string_spec_sized``
    (C/C++) and ``sized(spec, bytes)`` (Python) give the spec of a string
    whose size another field gives. The reader's ``pad(bits, field)``
-   (``xtce_pk_read_pad``) skips padding that must be present. The
-   reader's ``rest_bytes(max, tail, field)``
-   (``xtce_pk_read_rest`` in C/C++) gives the size of a binary value that
-   takes the rest of the packet but the ``tail`` bits after it, and ``write_rest`` writes one (C/C++
-   generates it inline). ``string_from_bytes(bytes, field)`` (Rust,
+   (``xtce_pk_read_pad``) skips padding that must be present.
+   ``string_from_bytes(bytes, field)`` (Rust,
    Python), ``xtce_pk_read_utf8`` and ``xtce_pk_write_utf8`` (C/C++) read
    and write strings encoded as binary. Python's ``bool_from_string(s,
    one, zero, field)`` decodes a boolean encoded as a string; the other
@@ -2058,15 +2004,18 @@ Parameter and argument types
    may have several entries of different values.
 
 Ancillary data
-   ``tcs-xtce.length`` on a parameter or argument marks a packet length
-   field, and ``tcs-xtce.max-field-bytes`` on a root ``SpaceSystem`` sets
-   the maximum field size, both described under the generated packet
-   types. Other ancillary data is ignored.
+   Ignored, but for ``AncillaryData`` whose name starts ``tcs-xtce.``:
+   names tcs-xtce once read as extensions of its own, so it refuses each
+   as unsupported rather than ignore what a document meant (see
+   `Possible Future Extensions`_). On a parameter, argument, type,
+   container or meta-command, ``--skip-unsupported`` skips what holds
+   it; on a ``SpaceSystem``, which would change every packet, it always
+   fails the run.
 
 Aggregates
-   Members of any supported type except the aggregate itself, values
-   that take the rest of the packet, and values whose size another value
-   gives, unless that value is an earlier member of the same aggregate.
+   Members of any supported type except the aggregate itself, arrays,
+   and values whose size another value gives, unless that value is an
+   earlier member of the same aggregate.
    Criteria, lookups and sizes can refer to a member with XTCE's dot
    syntax (``parameterRef="RouteHdr.Count"``, also nested, as in
    ``P.a.b``, and in ``argumentRef``), but not to a whole aggregate. A
@@ -2074,26 +2023,24 @@ Aggregates
    the aggregate: the demo's ``ScaledPair`` has a ``Value`` that
    ``ScaleMode`` chooses the calibrator of.
 
-   A member may be an array, which goes beyond XTCE. The documentation
-   of ``MemberType`` in the XTCE 1.2 and 1.3 schemas says "References to
-   an array data type is currently not supported." The schemas accept
-   such a member, though, and tcs-xtce supports it fully: it decodes and
-   encodes it, and names its elements as any others
-   (``Probes[1].Gains[0]``, as the demo's ``Probes`` has, and
-   ``Lines[i].Words[j]`` in the variable-array example). Other XTCE
-   tools may refuse such a member or treat it differently, so a document
-   meant to be portable should avoid one.
+   A member may not be an array. The documentation of ``MemberType`` in
+   the XTCE 1.2 and 1.3 schemas says "References to an array data type
+   is currently not supported", though the schemas accept such a member;
+   tcs-xtce refuses one as unsupported (see `Possible Future
+   Extensions`_). Members of their own, as the demo's ``Probes`` has
+   (``Gain0`` and ``Gain1``), or a repeated container, as the
+   variable-array example's ``Line`` is, do instead.
 
 Array elements
    Criteria, lookups and sizes can refer to an element with XTCE's
-   bracket syntax, mixed with members (``Probes[1].Gains[0]``), with
+   bracket syntax, mixed with members (``Probes[1].Gain0``), with
    one index per dimension (``Matrix[1][2]``). Each index must be within
    its dimension, counting from its ``StartingIndex``; for a subset, the
    indexes are the full array's, and must fall inside the subset. When encoding, criteria are checked before any field is
    written, so arrays they index are first checked to have their count,
    and encoding fails with ``BadSize`` (naming the field) otherwise. In
    the demo, ``ProbeOne`` and ``ProbeOther`` are chosen by
-   ``Probes[0].Id``, and ``ProbeData`` is sized by ``Probes[1].Gains[0]``.
+   ``Probes[0].Id``, and ``ProbeData`` is sized by ``Probes[1].Gain0``.
 
    The array's count may come from another value in any one dimension.
    In a later one it moves every element after the first row, so where
@@ -2110,8 +2057,7 @@ Array elements
 Arrays
    Elements of any supported type, arrays among them (an array of
    arrays is a list of lists), and values whose size another field
-   gives, which every element then has; an element can't take the rest
-   of the packet. Each dimension's ``StartingIndex`` is a
+   gives, which every element then has. Each dimension's ``StartingIndex`` is a
    ``FixedValue``; its ``EndingIndex`` is a ``FixedValue`` or, in at most
    one dimension, a ``DynamicValue``. ``ArrayParameterRefEntry`` and
    ``ArrayArgumentRefEntry`` (or a plain ``ParameterRefEntry`` or
@@ -2196,13 +2142,13 @@ Integer encoding
    enumerations of 72 and 136 bits with labels at the ends of
    ``xs:long``, an alarm, and a comparison that includes a field.
 
-   A packet length or checksum field may have more than 64 bits: it holds
-   its value with zeros above it. Decoding fails with ``BadLength`` or
-   ``BadChecksum`` if any of those bits is set. The demo's ``WideFramed``
-   includes ``WideBox``, whose 72-bit ``WideBoxLen`` measures it and whose
-   72-bit ``WideBoxSum`` is its ``sum8``. The demo's ``Wide`` packet has integers of 65 to 200 bits in
-   every encoding and order, and ``SetWide`` command arguments of 96 and
-   136 bits.
+   A checksum field may have more than 64 bits: it holds its value with
+   zeros above it. Decoding fails with ``BadChecksum`` if any of those
+   bits is set. The demo's ``WideFramed`` includes ``WideBox``, whose
+   72-bit ``WideBoxSum`` is its ``sum8``, and whose 72-bit
+   ``WideBoxLen`` is an ordinary field. The demo's ``Wide`` packet has
+   integers of 65 to 200 bits in every encoding and order, and
+   ``SetWide`` command arguments of 96 and 136 bits.
 
 Float encoding
    ``IEEE754_1985`` and ``IEEE754`` (16, 32, 64, 80 or 128 bits: binary16,
@@ -2432,20 +2378,16 @@ Booleans
 
 Binary
    A fixed size in whole bytes, or a size another field gives. Values
-   must have exactly that length.
+   must have exactly that length. A size of a packet length field's, as
+   a ``DynamicValue`` with a ``LinearAdjustment`` gives it, sizes data
+   that fills the rest of a packet: the demo's ``Tailed`` command sizes
+   its ``TailData`` from ``PacketLength``, less the float after it.
 
-   A ``SizeInBits`` of ``-1`` (a Yamcs convention for "the size of the
-   value given") takes the rest of the packet, up to the maximum field
-   size (64 KiB by default). Only entries that always have the same size
-   may follow it, outside any ``IncludeCondition``, and it then takes the
-   rest but those: a float after it is the packet's last 4 bytes, as in
-   the demo's ``Tailed`` command. A packet that contains it must always
-   have the same entries after it, and it can't be an array element, an
-   aggregate member or repeated. Decoding fails with ``BadSize`` unless
-   what is left is whole bytes, and encoding fails with ``TooLong`` above
-   that size. Yamcs also allows such values before entries whose size
-   varies, where only the sender knows their size; those packets are not
-   supported.
+   A ``SizeInBits`` of ``-1`` is refused as unsupported. The schema
+   allows it, as a ``FixedValue`` is any ``xs:long``, but XTCE gives it
+   no meaning; Yamcs reads it as "the size of the value given", and
+   tcs-xtce once read it as the rest of the packet (see `Possible Future
+   Extensions`_).
 
 Times
    ``AbsoluteTime`` and ``RelativeTime`` types with an integer or float
@@ -2512,9 +2454,9 @@ Error detection
    one, or of a command container): every ``CRC``, ``Checksum``, ``XOR``
    and ``Parity`` whose ``parameterRef`` names the field that holds its
    value. (One without a ``parameterRef`` only documents the container,
-   and is ignored.) Like a packet length field, that field is not a field
-   of the generated struct: encoding computes it once the packet is
-   written (after the length), and decoding computes it and fails with
+   and is ignored.) That field is not a field of the generated struct:
+   encoding computes it once the packet is written, and decoding
+   computes it and fails with
    ``BadChecksum`` if the field differs. It must be an uncalibrated
    unsigned binary integer, big or little endian in whole bytes, without
    an ``IncludeCondition``, and nothing may compare it or take a size
@@ -2636,8 +2578,8 @@ Locations
    A ``containerEnd`` location puts the end of the entry that many bits
    before the end of its container. In a container with a fixed
    ``SizeInBits`` that is a place from its start. In a packet whose size
-   varies, it is the packet's end, which decoding knows (the end of the
-   data, or where its length field says); there it must be the packet's
+   varies, it is the packet's end, which decoding knows as the end of the
+   data; there it must be the packet's
    last entry, always present. Decoding moves there (failing with
    ``BadPosition`` if that is before the previous entry's end) and treats
    the bits after it as the packet's; encoding writes it after the
@@ -2836,8 +2778,8 @@ Indirect entries
    for every other parameter, so its generated code grows with the
    mission; an enumeration or an alias name space keeps it to the
    parameters meant. A value naming a parameter that can't be read
-   there (one that takes the rest of the packet, or whose size comes
-   from a value the packet doesn't have) fails with ``Mismatch``. An
+   there (one whose size comes from a value the packet doesn't have)
+   fails with ``Mismatch``. An
    integer selector likewise holds a name, so it can only name
    parameters whose names are numbers. When there are none, it can never
    select anything, and every packet would fail, so the generator refuses
@@ -2986,7 +2928,7 @@ Alarms
    packet's generated documentation.
 
    * A ``ContextMatch`` that reads a value the packet doesn't hold, or one
-     the packet computes (a size or length field): only that context is
+     the packet computes (a size or checksum field): only that context is
      dropped. The alarm keeps its other contexts and its
      ``DefaultAlarm``.
    * ``AlarmConditions`` or ``CustomAlarm`` inputs, in the
@@ -3120,15 +3062,10 @@ Transform algorithms
    transform makes of its bytes, of any size up to the maximum field
    size. On an absolute or relative time type's, it is the time the
    transform makes of them, in seconds, as a double like any other
-   time. Its ``SizeInBits`` is its size on the wire, or ``-1``, which
-   offers the decoding transform the rest of the packet; the transform
-   says how many of those bytes it takes, and a fixed size must be all
-   of them. In standard XTCE ``-1`` leaves nothing for later entries,
-   so such a value must be the packet's last. Yamcs reads ``-1`` as a
-   size that the algorithm finds, so entries may follow it; documents
-   written for Yamcs say so with the ``yamcs`` dialect (see Dialects,
-   below). Transformed values may be optional, repeated, array elements
-   or aggregate members.
+   time. Its ``SizeInBits`` is its size on the wire, and the decoding
+   transform must take all of those bytes; a ``SizeInBits`` of ``-1`` is
+   refused, as for other binary data. Transformed values may be
+   optional, repeated, array elements or aggregate members.
 
    On a container's ``BinaryEncoding``, its own entries (not a base
    container's) are read from what the transform makes of its bytes,
@@ -3150,20 +3087,16 @@ Transform algorithms
    ``ZipSummed``. An entry located from its end is located from their
    end, which decoding knows from what the transform gives, as for an
    entry at the end of a packet; it must be the container's last, as in
-   ``ZipTailed``. Its length fields count those bytes too: a packet
-   length field in it counts the bytes after it to their end, as
-   ``ZipLen`` does in the demo's ``ZipLengthed``, whose ``PacketLength``
-   counts the bytes on the wire; it may hold one. A length field of the
-   container, when it is included, or of a container it includes,
-   measures that container before the transform, as ``ZipBoxLen``
-   measures ``ZipLenBox``. A check from outside the container whose
+   ``ZipTailed``. Length fields in it, such as ``ZipLen`` in the demo's
+   ``ZipLengthed`` and ``ZipBoxLen`` in ``ZipLenBox``, are ordinary
+   fields, which the application sets. A check from outside the container whose
    field is inside it may cover bytes before the container on the wire,
    which encoding checks before the transform: a check that runs up to
    its field runs up to the container, as ``ZipGuardSum``'s does in the
    demo's ``ZipGuarded``, and one located from the end must leave out at
    least the container, which must be last and of a fixed size, as in
-   ``ZipTrailed``. Those bytes can't hold a length field or another
-   check's field, which encoding fills in later. Or it may cover bytes
+   ``ZipTrailed``. Those bytes can't hold another check's field, which
+   encoding fills in later. Or it may cover bytes
    after the container, when its ``bitsFromReference`` passes what comes
    before the container, which must be of a fixed size, and the
    container, which must have a fixed size on the wire and be the only
@@ -3186,48 +3119,12 @@ Transform algorithms
    ``XTCE_PK_NO_TRANSFORM``. A decoding transform also says how many of
    the bytes it was given it took. Encoding transforms in the output
    buffer, after what it writes, so ``MAX_BYTES`` counts that room: for
-   data that takes the rest of the packet or whose size the transform
-   finds, the maximum field size, which ``tcs-xtce.max-field-bytes`` can
-   lower. The demo's ``ZipBlock`` doubles every byte of its entries on
-   the wire, its ``XorBlock`` has a ``XorBlob`` masked by XOR, and its
-   ``StuffBlock`` has bytes framed by their length, a time in
-   milliseconds and a delay in a varint, with entries after each.
-
-Dialects
-   Where XTCE leaves a meaning open and a ground system settles it, an
-   ``AncillaryData`` named ``tcs-xtce.dialect`` on a document's root
-   ``SpaceSystem`` says whose reading to follow. The one dialect is
-   ``yamcs``, which reads as Yamcs does:
-
-   * a transformed value's ``SizeInBits`` of ``-1``: the algorithm finds
-     the size, and entries may follow (see Transform algorithms);
-   * a string's ``Variable`` size from ``_yamcs_ignore``: the schema
-     requires a size, and this one stands for none, so the
-     ``LeadingSize`` or ``TerminationChar`` alone gives it, as for the
-     demo's ``RecLabel``;
-   * binary data of size ``-1`` whose type has an ``AncillaryData``
-     named ``Yamcs:EmbeddedTc``: a complete CCSDS packet, whose packet
-     length field gives its size, so entries may follow it. Encoding
-     sets that field from the value's size, as Yamcs's command
-     post-processor does; the sequence count and any CRC stay as the
-     application gives them. The value must be from 7 bytes to the
-     maximum field size. The demo's ``Embed`` command carries one;
-   * a parameter reference such as ``CCSDS_Packet_ID/Version`` that
-     names no parameter: a member of an aggregate parameter, as
-     ``CCSDS_Packet_ID.Version`` names it in XTCE.
-
-   .. code-block:: xml
-
-      <SpaceSystem name="Rover">
-        <AncillaryDataSet>
-          <AncillaryData name="tcs-xtce.dialect">yamcs</AncillaryData>
-        </AncillaryDataSet>
-        ...
-
-   As with ``tcs-xtce.max-field-bytes``, every root of a mission that
-   gives it must agree, and on any other ``SpaceSystem`` it is an error.
-   ``--dialect`` gives it for documents that can't be changed; a document
-   that gives one must agree with it.
+   a packet's own transformed container that takes the rest of the
+   packet, the maximum field size. The demo's ``ZipBlock`` doubles every
+   byte of its entries on the wire, its ``XorBlock`` has a ``XorBlob``
+   masked by XOR, and its ``StuffBlock`` has four bytes framing up to
+   three by their length, a time in milliseconds and a delay in a
+   two-byte varint, with entries after each.
 
 Custom algorithms
    A ``CustomAlgorithm`` names code that the document doesn't hold, so
@@ -3514,8 +3411,8 @@ Types and encodings
      than 64 bits under ``--resolve-open little-endian:yamcs`` or
      ``spp``.
    * A string size tag of more than 32 bits; a string or binary
-     ``SizeInBits`` of ``-1`` outside the ``yamcs`` dialect (see
-     Dialects).
+     ``SizeInBits`` of ``-1`` (see Binary and `Possible Future
+     Extensions`_).
    * Transformed binary data whose size another value gives, or whose
      ``bitOrder`` is ``leastSignificantBitFirst``.
    * A time type without an ``Encoding``; a time held as text or bytes
@@ -3525,12 +3422,14 @@ Types and encodings
      ``GPS``, or from an ``OffsetFrom``, as tcs-xtce applies no leap
      seconds.
    * Enumeration labels whose ``value`` to ``maxValue`` ranges overlap.
-   * An array's ``StartingIndex`` from a ``DynamicValue``, more than one
-     dimension from one, and elements that take the rest of the packet.
-   * An aggregate member whose size comes from a
-     ``DiscreteLookupList``, or from a value other than an earlier
-     member, or that takes the rest of the packet; and a reference from
-     inside an aggregate to anything else (see Aggregates).
+   * An array's ``StartingIndex`` from a ``DynamicValue``, and more than
+     one dimension from one.
+   * An aggregate member that is an array (see Aggregates and `Possible
+     Future Extensions`_), or whose size comes from a
+     ``DiscreteLookupList`` or from a value other than an earlier
+     member; and a reference from inside an aggregate to anything else.
+   * ``AncillaryData`` whose name starts ``tcs-xtce.`` (see Ancillary
+     data and `Possible Future Extensions`_).
    * A size, count or calibrator from a ``ParameterInstanceRef`` to a
      value yet to come (a positive ``instance``), or to an instance the
      packet doesn't hold before it; a ``LinearAdjustment`` that isn't
@@ -3560,10 +3459,10 @@ Containers
      ``IncludeCondition``, or for one that isn't the last; and from the
      end of an included container without a ``SizeInBits`` whose
      entries' sizes vary.
-   * A value that takes the rest of the packet but isn't last, or that
-     other packets follow with entries of a different size.
-   * ``RepeatEntry`` on a packet length or checksum field, or on a value
-     that takes the rest of the packet; a ``Count`` from a
+   * A packet's own transformed container without a ``SizeInBits``,
+     which takes the rest of the packet, that isn't the packet's last
+     entry.
+   * ``RepeatEntry`` on a checksum field; a ``Count`` from a
      ``DiscreteLookupList`` under ``--resolve-open
      repeat-count:green-book``; a repeated ``FixedValueEntry`` or
      ``IndirectParameterRefEntry``; and a repeated container that has a
@@ -3573,27 +3472,24 @@ Containers
      included container whose size varies, a checksum, transformed data
      whose size varies, a location that other values give or that is
      relative to another container's start or after a value whose size
-     varies, entries that overlap, a value in segments, and a packet
-     length or checksum field.
+     varies, entries that overlap, a value in segments, and a checksum
+     field.
    * Transform algorithms: in a container that also has
      ``ErrorDetectCorrect``; in one whose ``SizeInBits`` isn't whole
      bytes, or, when included, isn't fixed; on data that may not start
-     on a byte boundary; with more than one packet length field; and a
-     check from outside a transformed container on a field inside it
-     that covers the container's bytes.
-   * A packet length field that isn't an uncalibrated unsigned binary
-     integer in whole bytes, most significant bit first; more than one;
-     one with an ``IncludeCondition``; and criteria or assignments on
-     one.
-   * A checksum field of the same kinds, with an ``IncludeCondition``,
-     or split into ``ParameterSegmentRefEntry`` segments; a CRC wider
-     than 64 bits; and criteria or assignments on a checksum field.
+     on a byte boundary; and a check from outside a transformed
+     container on a field inside it that covers the container's bytes.
+   * A checksum field that isn't an uncalibrated unsigned binary integer
+     in whole bytes, most significant bit first; one with an
+     ``IncludeCondition``, or split into ``ParameterSegmentRefEntry``
+     segments; a CRC wider than 64 bits; and criteria or assignments on
+     a checksum field.
    * An ``IndirectParameterRefEntry`` chosen by a value that isn't an
-     integer or a string, or that selects a packet length field.
+     integer or a string, or that selects a checksum field.
 
 Criteria and comparisons
-   * A criterion on a value decoded after it, on a packet length or
-     checksum field, or on a value the packet computes.
+   * A criterion on a value decoded after it, on a checksum field, or on
+     a value the packet computes.
    * ``useCalibratedValue="false"`` on a comparison of a calibrated
      value, as the generated code keeps only the calibrated one, or of a
      boolean held as text; a raw comparison of two values; and a
@@ -3675,8 +3571,11 @@ The run-time codec
 Known limitations
 -----------------
 
-* A length field needs the ``tcs-xtce.length`` ``AncillaryData``; without
-  it, it is an ordinary field that the application sets.
+* A packet length field is an ordinary field: the application sets it
+  before encoding, and decoding neither uses nor checks it (see Packet
+  length fields under `Generated packet types`_). Where a standard
+  construct sizes an entry from it, encoding works it out from that
+  entry.
 * Decoding ignores bytes after the packet. Spare bits and gaps are
   written as zeros, so re-encoding a decoded packet can change them.
 * Binary fields default to empty and must be set to their exact size
@@ -3686,6 +3585,89 @@ Known limitations
   the cases described under `Generated packet types`_; otherwise set the
   field and the data to agree.
 
+
+Possible Future Extensions
+--------------------------
+
+tcs-xtce once read some constructs that standard XTCE doesn't define,
+and has dropped them, so that it reads only what XTCE states. Each could
+come back as an extension that a document or the command line asks for.
+Until then each is refused as unsupported, with a message that names the
+construct and says it is "a tcs-xtce extension that was removed", so
+that a document written for it fails rather than means something else;
+``--skip-unsupported`` skips what uses one where it can (see `Not
+implemented`_).
+
+Packet length fields (``tcs-xtce.length``)
+   An ``AncillaryData`` named ``tcs-xtce.length`` on a parameter or
+   argument made it a packet length field, its value added to the
+   number of bytes after the field (-1 for the CCSDS packet length).
+   The field was left out of the generated struct: encoding filled it in
+   from the packet's size, and decoding ended the packet where it said,
+   failing with ``BadLength`` if the entries ended sooner. In an
+   included container it measured that container instead. Standard XTCE
+   can't say this: a ``DynamicValue`` can size a later entry from a
+   field, but nothing computes a field from the size of the entries
+   after it. The field is now an ordinary one, which the application
+   sets (see Packet length fields under `Generated packet types`_).
+
+The maximum field size (``tcs-xtce.max-field-bytes``)
+   An ``AncillaryData`` named ``tcs-xtce.max-field-bytes`` on a root
+   ``SpaceSystem`` set the most bytes a value whose size another value
+   gives may take, from 1 to 4294967295. XTCE has no such setting: it
+   bounds a size only by the ``ValidRange`` of the field that gives it.
+   The maximum is now fixed at 64 KiB; a ``ValidRange`` still bounds a
+   size more tightly.
+
+Dialects (``tcs-xtce.dialect`` and ``--dialect yamcs``)
+   An ``AncillaryData`` named ``tcs-xtce.dialect`` on a root
+   ``SpaceSystem``, or ``--dialect yamcs`` on the command line, read a
+   document as Yamcs does in four places:
+
+   * a transformed binary value's ``SizeInBits`` of ``-1``: the
+     decoding algorithm found the size, so entries could follow it.
+     XTCE gives ``-1`` no meaning (see the next entry);
+   * a string's ``Variable`` size from a ``ParameterInstanceRef`` to
+     ``_yamcs_ignore``, a name for no parameter, so that the
+     ``LeadingSize`` or ``TerminationChar`` alone gave the size. XTCE
+     1.3 says this directly: leave the ``DynamicValue`` out, as the
+     demo's ``RecLabel`` does. tcs-xtce refuses ``_yamcs_ignore`` only
+     when no parameter has that name;
+   * binary data of size ``-1`` whose type had an ``AncillaryData``
+     named ``Yamcs:EmbeddedTc``: a complete CCSDS packet, sized by its
+     own packet length field, which encoding filled in. Standard XTCE
+     can't size an entry from a field inside it. ``Yamcs:EmbeddedTc``
+     is now ignored, as other ancillary data is, and the size of
+     ``-1`` refused;
+   * a parameter reference such as ``Hdr/Version`` that named no
+     parameter: a member of the aggregate parameter ``Hdr``. XTCE names
+     a member as ``Hdr.Version``, and the refusal says so.
+
+   ``--dialect`` is now refused as a usage error, and
+   ``tcs-xtce.dialect`` as unsupported.
+
+Aggregate members of an array type
+   tcs-xtce decoded, encoded and named a member whose type is an array
+   (``Probes[1].Gains[0]``). The documentation of ``MemberType`` in the
+   XTCE 1.2 and 1.3 schemas says "References to an array data type is
+   currently not supported", though the schemas accept one, so other
+   tools may refuse it or read it otherwise. Such a member is now
+   refused; members of their own (``Gain0`` and ``Gain1`` in the demo's
+   ``ProbeType``) or a repeated container (the variable-array example's
+   ``Line``) express the same layouts.
+
+Binary data that takes the rest of the packet (``SizeInBits`` of ``-1``)
+   A binary ``SizeInBits`` of ``-1`` took the rest of the packet, up to
+   the maximum field size, but the bits of fixed-size entries after it,
+   with a warning that only the packet's end bounded it. The schema
+   allows ``-1``, as a ``FixedValue`` is any ``xs:long``, but XTCE gives
+   it no meaning: Yamcs reads it as "the size of the value given". So it
+   is unsupported rather than wrong. A size from the packet length
+   field, as a ``DynamicValue`` with a ``LinearAdjustment``, says the
+   same in standard XTCE when the packet has such a field: the demo's
+   ``Poke`` and ``Tailed`` commands size their data so. A packet's own
+   transformed container without a ``SizeInBits`` still takes the rest
+   of the packet, as XTCE reads it.
 
 Where XTCE is undefined, ambiguous or contradictory
 ===================================================
@@ -3882,8 +3864,8 @@ Containers and streams
     from the end of the container, and the Element Description
     (4.3.4.8.10.2.2) says "The use of both containerEnd and nextEntry
     depends on a known fixed size or range", but nothing says where the
-    end of a packet whose size varies is. tcs-xtce: where the data or its
-    length field ends; the entry must be the packet's last (see Locations
+    end of a packet whose size varies is. tcs-xtce: where the data ends;
+    the entry must be the packet's last (see Locations
     under `Supported XTCE`_).
 23. **What a stream's settings mean.** ``inverted`` has no annotation, so
     whether the line levels or the decoded bits are inverted is open
@@ -4483,8 +4465,7 @@ the defaults. The run-time codec takes the same values: in Rust,
 ``Mission::read_from_opts``; in C, ``xtce_dyn_mission_read_resolved`` or
 ``xtce_dyn_mission_read_opts``; in C++,
 ``tcsxtce::Mission::make(docs, resolve)``; in
-Python, ``Mission(docs, resolve_open=[...])``. ``--dialect`` is separate:
-it reads constructs a ground system adds to XTCE, and sets none of these.
+Python, ``Mission(docs, resolve_open=[...])``.
 
 The issues, each with its resolutions, the default first:
 
@@ -5372,9 +5353,10 @@ The examples are:
   and an alarm all compare by label, with a label for a range of values
   and a value that no label names.
 * `housekeeping <../examples/housekeeping/index.html>`__: status packets
-  with a packet length field, calibrated temperatures, voltages and powers,
-  and a field present only when a heater is on, stored one after another
-  in a stream and split apart again by their length fields.
+  with a packet length field that the program sets, calibrated
+  temperatures, voltages and powers, and a field present only when a
+  heater is on, stored one after another in a stream and split apart
+  again by their length fields.
 * `simple-string <../examples/simple-string/index.html>`__: a structure
   holding one string of up to 8 bytes, serialized into and deserialized
   from managed buffers.
@@ -5401,21 +5383,20 @@ Each is summarized below; its README has the details.
 
 ::
 
-   PacketLength    16 bits   bytes after this field; computed when encoding
+   PacketLength    16 bits   bytes after this field; set by the program
    HeaterOn         4 bits   0 for false, anything else for true
    Temperature     12 bits   raw / 16 - 50 degrees C
    BusVoltage       8 bits   raw / 8 volts
    HeaterPower     16 bits   raw / 64 watts, only when HeaterOn is true
 
-``PacketLength`` is a packet length field (see `Generated packet types`_):
-its ``tcs-xtce.length`` ``AncillaryData`` makes the generated code compute
-it when encoding and check it when decoding, and it isn't a field of the
-structure. ``Temperature``, ``BusVoltage`` and ``HeaterPower`` have
-``PolynomialCalibrator``\ s, so the structure holds degrees, volts and
-watts while the packet holds raw counts. ``HeaterPower`` has an
-``IncludeCondition`` on the boolean ``HeaterOn``, so it is optional: ``Option<f64>``
-in Rust, ``has_heater_power`` and ``heater_power`` in C/C++, and
-``Optional[float]`` in Python.
+``PacketLength`` is a packet length field, an ordinary field of the
+structure (see `Generated packet types`_): the program sets it before
+encoding and checks it after decoding. ``Temperature``, ``BusVoltage``
+and ``HeaterPower`` have ``PolynomialCalibrator``\ s, so the structure
+holds degrees, volts and watts while the packet holds raw counts.
+``HeaterPower`` has an ``IncludeCondition`` on the boolean ``HeaterOn``,
+so it is optional: ``Option<f64>`` in Rust, ``has_heater_power`` and
+``heater_power`` in C/C++, and ``Optional[float]`` in Python.
 
 Each program starts a stream with the digest of ``housekeeping.xtce`` and
 encodes four readings into it, one packet after another, then walks the
@@ -5423,15 +5404,15 @@ stream: it checks the digest against that of its own copy, then reads each
 packet's ``PacketLength`` to
 find where the packet ends, decodes it, and checks it against the reading,
 rounded to the nearest step of each calibrator. It then shows the errors
-for a missing heater power, a temperature out of range, a packet cut short
-and a wrong ``PacketLength``:
+for a missing heater power, a temperature out of range and a packet cut
+short, and its own check's for a wrong ``PacketLength``:
 
 ::
 
-   XTCE digest: 27a384a7bcaa921a001f482d2d82e282, the same on both sides
-   decode at 21: 7 bytes -> Status{heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
-   decode at 28: 7 bytes -> Status{heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
-   encode Status{heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -> error:Missing (HeaterPower has no value, but its include condition requires one)
+   XTCE digest: c02787921936b4d47d53aff7271812ff, the same on both sides
+   decode at 21: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
+   decode at 28: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
+   encode Status{packet_length=5, heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -> error:Missing (HeaterPower has no value, but its include condition requires one)
 
 See the `housekeeping README <../examples/housekeeping/index.html>`__ for
 more.
@@ -5534,50 +5515,48 @@ See the `to-from README <../examples/to-from/index.html>`__ for more.
 ------------------
 
 ``examples/variable-array/variable_array.xtce`` describes a container,
-``Paragraph``, holding a two-dimensional array whose dimensions both vary:
-an array of lines, each an array of words. A count before each array gives
-its number of elements, so every line can have its own number of words:
+``Paragraph``, holding two dimensions that both vary: copies of a
+repeated container, ``Line``, each an array of words. A count before each
+gives its number of elements, so every line can have its own number of
+words:
 
 ::
 
    LineCount               8 bits, 0 to 8
-   Lines[LineCount]
+   Line, LineCount times
      WordCount             8 bits, 0 to 20
      Words[WordCount]      strings of up to 15 bytes, each after a 32-bit size tag
 
 An array type can have only one dimension whose size varies (see
-"Arrays" under `Supported XTCE`_), so the inner array is a member of an
-aggregate, ``Line``, after its count, ``WordCount``, and the outer array is
-an array of ``Line``:
+"Arrays" under `Supported XTCE`_), and an aggregate member can't be an
+array (see "Aggregates"), so each line is a copy of a container,
+``Line``, holding ``WordCount`` and the array ``Words``, which
+``Paragraph`` repeats ``LineCount`` times:
 
 .. code-block:: xml
 
-   <AggregateParameterType name="Line">
-     <MemberList>
-       <Member name="WordCount" typeRef="WordCountType"/>
-       <Member name="Words" typeRef="WordsType"/>
-     </MemberList>
-   </AggregateParameterType>
-   <ArrayParameterType name="LinesType" arrayTypeRef="Line">
-     <DimensionList>
-       <Dimension>
-         <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
-         <EndingIndex>
-           <DynamicValue>
-             <ParameterInstanceRef parameterRef="LineCount"/>
-             <LinearAdjustment intercept="-1"/>
-           </DynamicValue>
-         </EndingIndex>
-       </Dimension>
-     </DimensionList>
-   </ArrayParameterType>
+   <SequenceContainer name="Line" abstract="true">
+     <EntryList>
+       <ParameterRefEntry parameterRef="WordCount"/>
+       <ArrayParameterRefEntry parameterRef="Words"/>
+     </EntryList>
+   </SequenceContainer>
+   <SequenceContainer name="Paragraph">
+     <EntryList>
+       <ParameterRefEntry parameterRef="LineCount"/>
+       <ContainerRefEntry containerRef="Line">
+         <RepeatEntry>
+           <Count>
+             <DynamicValue>
+               <ParameterInstanceRef parameterRef="LineCount"/>
+             </DynamicValue>
+           </Count>
+         </RepeatEntry>
+       </ContainerRefEntry>
+     </EntryList>
+   </SequenceContainer>
 
-A member that is an array, as ``Words`` is, goes beyond XTCE, whose
-schemas document ``MemberType`` with "References to an array data type is
-currently not supported." tcs-xtce supports it fully, but other XTCE tools
-may not (see "Aggregates" under `Supported XTCE`_).
-
-``WordsType`` is sized by ``WordCount`` in the same way. ``ValidRange``\ s
+``WordsType`` is sized by ``WordCount``. ``ValidRange``\ s
 on the two counts bound the arrays, and so ``MAX_BYTES`` (3049) and the
 size of the C structures.
 
@@ -5591,13 +5570,13 @@ generated code. Another thread checks the digest against that of its own
 copy, then reads and decodes each 4-byte ``Length``,
 then reads that many bytes, deserializes the ``Paragraph`` and checks
 every line and word.
-It then prints each inner array as a line, with spaces between the words,
+It then prints each line, with spaces between the words,
 or exits with status 1 if anything differs. The lengths let the receiver
 find where each packet ends, since a TCP stream doesn't keep writes apart:
 
 ::
 
-   XTCE digest: 904beed3fc463cd7addc91dfca67c304, the same on both sides
+   XTCE digest: 7513fa55955144c86c11851957c1cfeb, the same on both sides
    Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut
    labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco
    laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in
