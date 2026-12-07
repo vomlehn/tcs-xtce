@@ -25,7 +25,10 @@ Object Management Group (OMG), at https://www.omg.org/spec/XTCE/, and
 by the Consultative Committee for Space Data Systems (CCSDS), as
 CCSDS 660.0-B-2, at https://ccsds.org/Pubs/660x0b2.pdf. The CCSDS
 Blue Book adopts XTCE 1.2; tcs-xtce follows the latest OMG version,
-currently 1.3. An
+currently 1.3. Where those documents leave a point undefined, ambiguous
+or contradictory, `Issues in the XTCE specifications
+<xtce-issues.html>`__ says so and where, and `Where XTCE is undefined,
+ambiguous or contradictory`_ says what tcs-xtce does. An
 XTCE document is a mission database. It describes each message's
 parameters, their types, units and encodings, and how they are laid
 out in packets. XTCE describes the messages, not the code that handles
@@ -1827,7 +1830,7 @@ formats the message.
      - A restriction criterion or argument assignment doesn't hold
    * - ``OutOfRange``
      - A value doesn't fit its encoding or is outside its type's
-       ``ValidRange`` (or an argument's ``ValidRangeSet``; contradictory 34),
+       ``ValidRange`` (or an argument's ``ValidRangeSet``; `contradictory 34`_),
        or a binary value is too short
    * - ``InvalidString``
      - A string isn't valid in its character set, or contains its
@@ -1848,7 +1851,7 @@ formats the message.
    * - ``InvalidValue``
      - A field's bits are not a value of its encoding: a BCD digit above 9,
        a DEC reserved operand, or a digit above 9 for a check digit; or an
-       enumerated value that no label lists (undefined 13)
+       enumerated value that no label lists (`undefined 13`_)
    * - ``BadChecksum``
      - A checksum field (see "Error detection" under `Supported XTCE`_)
        doesn't match the data it checks
@@ -2129,7 +2132,7 @@ Repeated entries
    Count of 1 indicates no repetition"); ``--resolve-open
    repeat-count:green-book`` reads it as the Element Description does,
    the number of repeats after the first, so 1 is two entries and 0 is
-   one (contradictory 15), for segment entries as for the rest.
+   one (`contradictory 15`_), for segment entries as for the rest.
 
 Sizes and counts from other fields
    ``DynamicValue`` with ``ParameterInstanceRef`` (instance 0) or, in
@@ -2333,7 +2336,7 @@ Calibrators
 
 Rounding to an integer
    XTCE doesn't say how a calibrated value, or a float, becomes an
-   integer (undefined 14), so tcs-xtce does as Yamcs's source does. A
+   integer (`undefined 14`_), so tcs-xtce does as Yamcs's source does. A
    value through a calibrator, decoded into an integer type or encoded
    through the inverse calibrator into an integer encoding, is rounded
    half up, towards +infinity (Java's ``Math.round``: 2.5 is 3, -2.5 is
@@ -2360,7 +2363,7 @@ Rounding to an integer
    value outside its range with ``OutOfRange`` too, a size or count among
    them; with ``--resolve-open valid-range:accept`` it takes any value the
    encoding holds, but a size or count above its range still fails, with
-   ``BadSize`` (contradictory 34).
+   ``BadSize`` (`contradictory 34`_).
    A comparison with ``useCalibratedValue="false"`` reads its raw value
    (see Criteria).
 
@@ -3446,7 +3449,7 @@ Instances
    value decoded, as the Element Description says (3.4.4: "An instance of
    zero means the last decommutated value"); ``--resolve-open
    instance-zero:first`` makes it the first in the packet, as the schema
-   says ("the first value in a container"; contradictory 28). The demo's
+   says ("the first value in a container"; `contradictory 28`_). The demo's
    ``History``
    holds ``HistVal`` twice, and the first decides whether ``HistPrev`` is
    there and gives ``HistData``'s size.
@@ -3515,18 +3518,18 @@ made from one model, so each implements the same parts; the bridges add
 no limits of their own.
 
 Types and encodings
-   * A string type's ``restrictionPattern`` (undefined 18) or
+   * A string type's ``restrictionPattern`` (`undefined 18`_) or
      ``SizeRangeInCharacters``.
    * ``ErrorDetectCorrect`` in a data encoding, which XTCE deprecates
-     (contradictory 14); give it in the container's
+     (`contradictory 14`_); give it in the container's
      ``BinaryEncoding``.
-   * An ``IntegerDataEncoding`` of a 1-bit signed integer (undefined
-     21); BCD that isn't whole bytes; packed BCD that isn't whole
-     digits; and a calibrated integer type wider than 64 bits (undefined
-     22).
+   * An ``IntegerDataEncoding`` of a 1-bit signed integer (`undefined
+     21`_); BCD that isn't whole bytes; packed BCD that isn't whole
+     digits; and a calibrated integer type wider than 64 bits (`undefined
+     22`_).
    * A ``FloatDataEncoding`` of a size its format doesn't have.
    * A data encoding the type's kind can't take, such as a number held
-     as text (undefined 19), and a calibrator on a type that isn't
+     as text (`undefined 19`_), and a calibrator on a type that isn't
      numeric.
    * A value of more than a byte that isn't whole bytes, under a
      ``byteOrder`` or a ``bitOrder`` of ``leastSignificantBitFirst``; a
@@ -3543,7 +3546,7 @@ Types and encodings
      ``GPS``, or from an ``OffsetFrom``, as tcs-xtce applies no leap
      seconds.
    * Enumeration labels whose ``value`` to ``maxValue`` ranges overlap
-     (undefined 20).
+     (`undefined 20`_).
    * An array's ``StartingIndex`` from a ``DynamicValue``, and more than
      one dimension from one.
    * An aggregate member that is an array (see Aggregates and `Possible
@@ -3559,7 +3562,7 @@ Types and encodings
    * An ``initialValue`` of an array or an aggregate, which XTCE gives
      in JSON; one of binary data whose size varies; and octal,
      hexadecimal and universal-character escapes in a string value
-     (undefined 23).
+     (`undefined 23`_).
 
 Containers
    * Dynamic container matching: a ``ContainerRefEntry`` to an abstract
@@ -3567,7 +3570,7 @@ Containers
      (4.3.4.8.5.2) says includes whichever derived container matches.
      Yamcs does it, starting from the root of the included container's
      tree; matching as Yamcs does may be added later, as a
-     ``--resolve-open`` issue ``dynamic-match`` (see contradictory 22).
+     ``--resolve-open`` issue ``dynamic-match`` (see `contradictory 22`_).
    * Instances of values in other packets.
    * A ``SizeInBits`` on a concrete container that others derive from,
      which would size their packets too; a container ``SizeInBits``
@@ -3592,30 +3595,30 @@ Containers
    * In a repeated container, which is decoded as an aggregate of its
      entries: an ``IncludeCondition``, criteria on values outside it, an
      included container whose size varies, a checksum or checksum field
-     (undefined 31), transformed data whose size varies, a location that
+     (`undefined 31`_), transformed data whose size varies, a location that
      other values give or that is relative to another container's start
      or after a value whose size varies, entries that overlap, and a
      value in segments.
    * Transform algorithms: in a container that also has
      ``ErrorDetectCorrect``; in one whose ``SizeInBits`` isn't whole
      bytes, or, when included, isn't fixed; on data that may not start
-     on a byte boundary (undefined 30); a check from outside a
+     on a byte boundary (`undefined 30`_); a check from outside a
      transformed container on a field inside it that covers the
      container's bytes; and a check inside a transformed container whose
-     size varies that covers bytes after the container (undefined 32).
+     size varies that covers bytes after the container (`undefined 32`_).
    * A checksum field that isn't an uncalibrated unsigned binary integer
      in whole bytes, most significant bit first; one with an
      ``IncludeCondition`` in transformed data, or split into
      ``ParameterSegmentRefEntry`` segments; a CRC wider than 64 bits; and criteria or assignments on
-     a checksum field (undefined 31).
+     a checksum field (`undefined 31`_).
    * An ``IndirectParameterRefEntry`` chosen by a value that isn't an
      integer, a string or an enumeration (a float is a mistake, as it
-     can't be a name; see undefined 33), or that selects a checksum
+     can't be a name; see `undefined 33`_), or that selects a checksum
      field.
 
 Criteria and comparisons
    * A criterion or ``IncludeCondition`` on a value decoded after it
-     (undefined 35), on a checksum field, or on
+     (`undefined 35`_), on a checksum field, or on
      a value the packet computes.
    * ``useCalibratedValue="false"`` where the raw value differs from the
      value and is not kept: in an alarm or validity condition, which
@@ -3623,7 +3626,7 @@ Criteria and comparisons
      element; on a value that a transform algorithm decodes; and on an
      integer encoding of more than 64 bits.
    * A comparison of a value that may be absent with another value
-     (undefined 34).
+     (`undefined 34`_).
 
 Commands
    * A ``CommandContainer`` that extends a container other than its
@@ -3685,7 +3688,7 @@ Ignored, without a warning
    ``LongDescription`` and ``shortDescription``, a ``Header``, and
    ``AncillaryData`` other than tcs-xtce's own (see Ancillary data). A
    container's ``idlePattern`` is ignored too, as unallocated bits are
-   zero (see contradictory 21).
+   zero (see `contradictory 21`_).
 
 The run-time codec
    It reads every mission the parser does, but doesn't yet run a packet
@@ -3806,14 +3809,20 @@ Binary data that takes the rest of the packet (``SizeInBits`` of ``-1``)
 Where XTCE is undefined, ambiguous or contradictory
 ===================================================
 
-These sections are about where XTCE's documents fall short in three
-ways:
+XTCE's documents fall short in places in three ways:
 
 * **undefined**: XTCE says nothing, so a tool must choose;
 * **ambiguous**: XTCE says something that can be read more than one way,
   and the readings give different bits or values;
 * **contradictory**: two statements, or the schema and the text, say
   different things.
+
+`Issues in the XTCE specifications <xtce-issues.html>`__ lists each of
+these points, numbered through each kind (as in "undefined 33" or
+"contradictory 14", which this manual uses to refer to them), with what
+the documents say and every place in the OMG specifications, their
+schemas and the CCSDS documents where the point appears. This section
+says what tcs-xtce does about each.
 
 The tools that read XTCE differ in all three. tcs-xtce follows, in order:
 
@@ -3825,298 +3834,249 @@ The tools that read XTCE differ in all three. tcs-xtce follows, in order:
 
 Where all of them are silent but every implementation and CCSDS's own
 conventions agree (bit 0 is the first bit sent, unused bits are zero),
-tcs-xtce follows them. The first three sections list the points and what
-tcs-xtce does, grouped by area: how bits are laid out; types and
-encodings; containers and streams; commands; and alarms, algorithms and
-names. The points are numbered through each section, whatever their
-area. The sections after them say what other sources say or do about
-each, starting with the CCSDS documents. Quotations are from the XTCE 1.3
-schema's annotations unless noted.
+tcs-xtce follows them. The lists below give, for each point, a link to
+it and tcs-xtce's reading, grouped by area as the points are: how bits
+are laid out; types and encodings; containers and streams; commands; and
+alarms, algorithms and names. `Resolving open issues: --resolve-open`_
+says which readings can be changed, and the sections after it what other
+implementations do.
 
 Undefined
 ---------
 
+
 Bit layout
 ~~~~~~~~~~
 
-1. **Where bit 0 is.** "Each container starts at bit 0", but XTCE doesn't
-   say which bit of the first octet that is. tcs-xtce: the first bit sent,
-   the most significant bit of the first octet, as CCSDS and Yamcs have
-   it.
-2. **Fields of different bit order in one octet.** tcs-xtce numbers every
-   octet's bits one way, so they may share one.
-3. ``byteOrder`` **for sizes that aren't whole bytes.** XTCE describes big
-   and little endian, and byte lists "viewed as representing memory", for
-   whole bytes. tcs-xtce: a value of a byte or less has no byte order; a
-   larger one that isn't whole bytes must be big endian and most
-   significant bit first, and is refused otherwise, as nothing places its
-   shorter group (Yamcs's layout moves it off the bits its location
-   gives).
-4. **Bit and byte order on strings and binary.** Both attributes are on
-   every encoding, but XTCE doesn't say what they mean for bytes or a
-   size tag. tcs-xtce: ``leastSignificantBitFirst`` makes each byte, and
-   the size tag, least significant bit first; ``leastSignificantByteFirst``
-   makes ``UTF-16`` and ``UTF-32`` little endian after their byte order
-   mark.
-5. **Binary values that aren't whole bytes.** XTCE allows any
-   ``SizeInBits`` but doesn't say how the bits map to bytes. tcs-xtce
+1. .. _reading-undefined-1:
+
+   **Where bit 0 is** (`undefined 1`_). tcs-xtce: the first bit sent, the
+   most significant bit of the first octet, as CCSDS and Yamcs have it.
+2. .. _reading-undefined-2:
+
+   **Fields of different bit order in one octet** (`undefined 2`_).
+   tcs-xtce numbers every octet's bits one way, so they may share one.
+3. .. _reading-undefined-3:
+
+   ``byteOrder`` **for sizes that aren't whole bytes** (`undefined 3`_).
+   tcs-xtce: a value of a byte or less has no byte order; a larger one
+   that isn't whole bytes must be big endian and most significant bit
+   first, and is refused otherwise, as nothing places its shorter group
+   (Yamcs's layout moves it off the bits its location gives).
+4. .. _reading-undefined-4:
+
+   **Bit and byte order on strings and binary** (`undefined 4`_).
+   tcs-xtce: ``leastSignificantBitFirst`` makes each byte, and the size
+   tag, least significant bit first; ``leastSignificantByteFirst`` makes
+   ``UTF-16`` and ``UTF-32`` little endian after their byte order mark.
+5. .. _reading-undefined-5:
+
+   **Binary values that aren't whole bytes** (`undefined 5`_). tcs-xtce
    refuses them.
-6. **The value of bits no entry occupies**: gaps, padding to a
-   container's ``SizeInBits``, and the bits that round a packet up to
-   whole octets. tcs-xtce writes zeros, as CCSDS requires and Yamcs does,
-   and doesn't check them when decoding.
-7. **Containers that don't end on an octet boundary.** XTCE doesn't say
-   whether they are padded. tcs-xtce pads at the end with zeros, as
-   CCSDS's whole octets need.
-8. **Overlapping entries.** Negative offsets "are implementation
-   dependent - these should be flagged as likely errors". tcs-xtce writes
-   entries in order, so a later one overwrites.
-9. **A value outside any container.** XTCE has no such thing;
-   the run-time codec encodes one as a container holding only it, from bit 0,
-   padded with zeros to whole octets.
-10. **How a** ``FixedValueEntry`` **is ordered.** It has no encoding, so
-    no bit or byte order. tcs-xtce writes it big endian, most significant
-    bit first, and doesn't check it when decoding.
+6. .. _reading-undefined-6:
+
+   **The value of bits no entry occupies** (`undefined 6`_): gaps,
+   padding to a container's ``SizeInBits``, and the bits that round a
+   packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
+   Yamcs does, and doesn't check them when decoding.
+7. .. _reading-undefined-7:
+
+   **Containers that don't end on an octet boundary** (`undefined 7`_).
+   tcs-xtce pads at the end with zeros, as CCSDS's whole octets need.
+8. .. _reading-undefined-8:
+
+   **Overlapping entries** (`undefined 8`_). tcs-xtce writes entries in
+   order, so a later one overwrites.
+9. .. _reading-undefined-9:
+
+   **A value outside any container** (`undefined 9`_). The run-time codec
+   encodes one as a container holding only it, from bit 0, padded with
+   zeros to whole octets.
+10. .. _reading-undefined-10:
+
+    **How a** ``FixedValueEntry`` **is ordered** (`undefined 10`_).
+    tcs-xtce writes it big endian, most significant bit first, and doesn't
+    check it when decoding.
 
 Types and encodings
 ~~~~~~~~~~~~~~~~~~~
 
-11. **BCD.** The schema only lists ``BCD`` and ``packedBCD``
-    (``IntegerEncodingType``), and the specification only names them.
-    Neither says how they differ (a digit in each byte, or in each 4
-    bits; many systems call the packed form BCD), what fills the rest of
-    a byte, whether there is a sign, or what sizes are allowed. The
-    Element Description's Table 4-7 gives ``BCD`` sizes of "4+ in 4 or 8
-    bit increments", on signed types too. tcs-xtce: ``packedBCD`` has a
-    digit in every 4 bits, ``BCD`` one in the low 4 bits of every byte,
-    whose high 4 bits are zero, and so a size in whole bytes; both are
-    unsigned, and decoding fails with ``InvalidValue`` for any other bits.
-12. **What a string's size tag counts, and what its sizes include.**
-    ``LeadingSize``: "the size of the string contents (not the memory
-    allocation size) is determined by a leading numeric value", without a
-    unit (bytes, bits, characters or code units). ``Fixed`` is the "Size
-    in bits of this string data type for both the memory allocation ...
-    and also the size in bits for this parameter when it appears in a
-    container", and ``maxSizeInBits`` is "The upper bound of the size of
-    this string data type so that the implementation can reserve/allocate
-    enough memory"; neither says whether it counts the tag or the
-    terminator. tcs-xtce: a tag counts bytes, and the tag and the
-    terminator are inside the fixed size and inside ``maxSizeInBits``,
-    as for Yamcs, whose manual says ``maxSizeInBits`` "refers to the size
-    of the buffer".
-13. **Values that a boolean or enumeration doesn't list.** A boolean "has
-    two values only: "True" (1) or "False" (0)", and ``oneStringValue`` is
-    the "Enumeration string representing the 1 value", but nothing says
-    what a raw 2, or a string that is neither, is. For enumerations,
-    nothing says what a label given twice, or a ``maxValue`` range's
-    label, encodes as. tcs-xtce: an integer boolean is true for any raw
+11. .. _reading-undefined-11:
+
+    **BCD** (`undefined 11`_). tcs-xtce: ``packedBCD`` has a digit in
+    every 4 bits, ``BCD`` one in the low 4 bits of every byte, whose high
+    4 bits are zero, and so a size in whole bytes; both are unsigned, and
+    decoding fails with ``InvalidValue`` for any other bits.
+12. .. _reading-undefined-12:
+
+    **What a string's size tag counts, and what its sizes include**
+    (`undefined 12`_). tcs-xtce: a tag counts bytes, and the tag and the
+    terminator are inside the fixed size and inside ``maxSizeInBits``, as
+    for Yamcs, whose manual says ``maxSizeInBits`` "refers to the size of
+    the buffer".
+13. .. _reading-undefined-13:
+
+    **Values that a boolean or enumeration doesn't list**
+    (`undefined 13`_). tcs-xtce: an integer boolean is true for any raw
     value but 0, as in Yamcs; a string boolean must be one of its two
     strings exactly, and decoding fails with ``OutOfRange`` otherwise,
     where Yamcs takes anything but an empty string, ``0`` or the zero
-    string (ignoring case) as true. Nothing says what a raw value that no
-    label of an enumeration lists means either (neither the schema nor the
-    Element Description, 4.3.2.4.3.6 to 4.3.2.4.3.9, whose
-    ``EnumerationList`` "specifies the value/label pairs of the
-    enumeration"); the nearest is the alarm's ``defaultAlarmLevel``, the
-    "Alarm state name for when no enumeration alarms evaluate to true",
-    which is about alarms, not validity. tcs-xtce fails on invalid data,
-    so decoding and encoding refuse such a value with ``InvalidValue``;
+    string (ignoring case) as true. tcs-xtce fails on invalid data, so
+    decoding and encoding refuse a raw value that no label of an
+    enumeration lists with ``InvalidValue``;
     ``--resolve-open unlisted-enum:accept`` keeps it, as tcs-xtce did
     before 0.8.0. A range's label encodes as its first value, and a label
     given twice as its first.
-14. **Rounding to an integer.** XTCE doesn't say how a calibrated value
-    that isn't whole becomes an integer type's value, or how a float goes
-    into an ``IntegerDataEncoding``. tcs-xtce does as Yamcs's source does
-    (see "Rounding to an integer" under `Supported XTCE`_): through a
-    calibrator, half up, with a negative value 0 for an unsigned integer,
-    as Java's ``Math.round``; without one, truncated, as a Java cast to
-    ``long`` (which Yamcs's manual describes for every case).
-    ``--resolve-open rounding:half-away`` rounds half away from zero.
-15. **Time types: calibrators, epochs and** ``OffsetFrom``. ``scale`` and
-    ``offset`` describe "a y=mx+b relationship" (``EncodingType``), but
-    nothing says whether they apply before or after the calibrator of the
-    integer encoding inside it. The epochs "are TAI (used by CCSDS and
-    others), J2000, UNIX (also known as POSIX), and GPS": TAI is a time
-    scale, not an instant, though the Element Description (4.3.2.4.8.6)
-    gives it one, "(TAI, January 1, 1958)"; no other epoch's instant, no
-    epoch's time scale and not that of a date without a zone is given. "Most time values are relative to
-    another time e.g. seconds are relative to minutes", but ``OffsetFrom``
-    doesn't say how the values combine. tcs-xtce: the calibrator, then
-    ``scale`` and ``offset``; the reference time is recorded in the
-    generated documentation and never applied, so a time is the seconds
-    from its reference.
-16. **A calibrator on an enumeration or boolean.** The schema lets an
-    ``EnumeratedParameterType``'s ``IntegerDataEncoding`` have a
-    ``DefaultCalibrator``, and the Element Description (4.3.2.2.5.6.1) says
-    "it is not impossible in XTCE for the calibrator to be applied from the
-    IntegerDataEncoding to IntegerParameterType, or even various other
-    ParameterTypes", but not
-    whether the labels then match the raw or the calibrated value.
+14. .. _reading-undefined-14:
+
+    **Rounding to an integer** (`undefined 14`_). tcs-xtce does as
+    Yamcs's source does (see "Rounding to an integer" under `Supported
+    XTCE`_): through a calibrator, half up, with a negative value 0 for an
+    unsigned integer, as Java's ``Math.round``; without one, truncated, as
+    a Java cast to ``long`` (which Yamcs's manual describes for every
+    case). ``--resolve-open rounding:half-away`` rounds half away from
+    zero.
+15. .. _reading-undefined-15:
+
+    **Time types: calibrators, epochs and** ``OffsetFrom``
+    (`undefined 15`_). tcs-xtce: the calibrator, then ``scale`` and
+    ``offset``; the reference time is recorded in the generated
+    documentation and never applied, so a time is the seconds from its
+    reference.
+16. .. _reading-undefined-16:
+
+    **A calibrator on an enumeration or boolean** (`undefined 16`_).
     tcs-xtce refuses it.
-17. **What a time written in a document means.** A comparison's or an
-    assignment's value is "a string compliant with the XML schema (xs)
-    type specified for each XTCE type: ... relative time=xs:duration;
-    absolute time=xs:dateTime" (``ComparisonType``,
-    ``ArgumentAssignmentType``), and the Element Description (3.4.3.2.6)
-    says the same. Nothing says how an ``xs:dateTime``, a civil time,
-    compares with a value counted from an epoch whose time scale is
-    undefined (undefined 15). tcs-xtce refuses both forms, and takes a
-    number, the time's seconds from its reference.
-18. **The regular expressions of string types.** A string
-    type's ``restrictionPattern`` "is used to restrict the string with
-    this regular expression" (Element Description, 4.3.2.4.2.4), and
-    neither it nor the schema gives the syntax, nor whether the pattern
-    must match all of the string. tcs-xtce refuses it.
-19. **Numbers and times held as text.** The schema lets an
-    integer, float or time type have a ``StringDataEncoding``, but nothing
-    says how the text reads: its base, sign, decimal point, exponent or,
-    for a time, its form. tcs-xtce refuses a number held as text, keeps a
-    time held as text as its text, unconverted, and refuses such a time
-    with units, a scale or an offset.
-20. **Enumeration ranges that overlap.** An ``Enumeration``'s
-    ``value`` to ``maxValue`` is a range of raw values, but neither the
-    schema nor the Element Description (4.3.2.4.3.6 to 4.3.2.4.3.9) says
-    which label a raw value in two ranges has. tcs-xtce refuses ranges
-    that overlap.
-21. **A 1-bit signed integer.** The Element Description's tables
-    of integer settings (Tables 4-6 and 4-15) give signed sizes from 2
-    bits, and nothing says what a 1-bit two's complement, one's
-    complement or sign-magnitude value is. tcs-xtce refuses it.
-22. **The precision of calibration.** Nothing says at what
-    precision a calibrator's arithmetic is done, which decides the low
-    digits of a value wider than a double holds exactly. tcs-xtce
+17. .. _reading-undefined-17:
+
+    **What a time written in a document means** (`undefined 17`_).
+    tcs-xtce refuses both forms, ``xs:dateTime`` and ``xs:duration``, and
+    takes a number, the time's seconds from its reference.
+18. .. _reading-undefined-18:
+
+    **The regular expressions of string types** (`undefined 18`_).
+    tcs-xtce refuses ``restrictionPattern``.
+19. .. _reading-undefined-19:
+
+    **Numbers and times held as text** (`undefined 19`_). tcs-xtce
+    refuses a number held as text, keeps a time held as text as its text,
+    unconverted, and refuses such a time with units, a scale or an offset.
+20. .. _reading-undefined-20:
+
+    **Enumeration ranges that overlap** (`undefined 20`_). tcs-xtce
+    refuses ranges that overlap.
+21. .. _reading-undefined-21:
+
+    **A 1-bit signed integer** (`undefined 21`_). tcs-xtce refuses it.
+22. .. _reading-undefined-22:
+
+    **The precision of calibration** (`undefined 22`_). tcs-xtce
     calibrates in 64-bit floating point, and refuses a calibrated integer
     type wider than 64 bits.
-23. **Escapes in a string value.** A string ``initialValue``
-    "may include C language style (\\n, \\t, \\", \\\\, etc.) escape
-    sequences", and "etc." leaves open which. tcs-xtce reads C's simple
-    escapes and ``\0``, and refuses octal, hexadecimal and
+23. .. _reading-undefined-23:
+
+    **Escapes in a string value** (`undefined 23`_). tcs-xtce reads C's
+    simple escapes and ``\0``, and refuses octal, hexadecimal and
     universal-character escapes (``\ooo``, ``\x``, ``\u`` and ``\U``).
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
 
-24. **Which derived container a packet is.** The containers are an
-    "Unordered Set of Containers" (``ContainerSetType``), and nothing says
-    which derived container a packet is when the criteria of several
-    hold. The Element Description (5.5) leaves it open: "The order of
-    evaluation of the conditions in each derived child are defined by the
-    implementer." tcs-xtce tries the containers derived from one in
-    document order (with several documents, in the order they are given)
-    and takes the first whose criteria hold. If that one is abstract and
-    none derived from it matches, decoding fails with ``NoMatch`` rather
-    than trying the next. The ``Message``\ s on a container are tried
-    after the containers derived from it.
-25. **What an error check covers.** "The bits involved in the calculation
-    may start at the beginning or the end of the container"
-    (``ErrorDetectCorrectType``), but not where they stop, nor whether
-    the field that holds the value is left out. tcs-xtce: with
+24. .. _reading-undefined-24:
+
+    **Which derived container a packet is** (`undefined 24`_). tcs-xtce
+    tries the containers derived from one in document order (with several
+    documents, in the order they are given) and takes the first whose
+    criteria hold. If that one is abstract and none derived from it
+    matches, decoding fails with ``NoMatch`` rather than trying the next.
+    The ``Message``\ s on a container are tried after the containers derived
+    from it.
+25. .. _reading-undefined-25:
+
+    **What an error check covers** (`undefined 25`_). tcs-xtce: with
     ``reference="start"``, from ``bitsFromReference`` bits after the
     container's start to the field; with ``reference="end"``, from the
     container's start to ``bitsFromReference`` bits before its end (see
     Error detection under `Supported XTCE`_).
-26. **A check value of another size than its field.** A CRC's width "is
-    not necessarily the number of bits of the parameter holding the
-    value", but nothing says how a value goes into a smaller or larger
-    field. tcs-xtce: the field holds the value's low bits, with zeros
-    above them.
-27. **Checks on a transformed container.** A container's
-    ``ErrorDetectCorrect`` covers "all or part of this container", and
-    its transforms "convert binary data", but nothing says which side of
-    the transform a check covers. tcs-xtce: the bytes before the
-    transform, its entries.
-28. ``containerEnd`` **in a container whose size varies.** It is an offset
-    from the end of the container, and the Element Description
-    (4.3.4.8.10.2.2) says "The use of both containerEnd and nextEntry
-    depends on a known fixed size or range", but nothing says where the
-    end of a packet whose size varies is. tcs-xtce: where the data ends;
-    the entry must be the packet's last (see Locations under `Supported
-    XTCE`_). The schema says "The "nextEntry" attribute value is proposed
-    for deprecation and should be avoided"
-    (``LocationInContainerInBitsType``); tcs-xtce still reads one where
-    the size of the entry and the place of the next are fixed, and
+26. .. _reading-undefined-26:
+
+    **A check value of another size than its field** (`undefined 26`_).
+    tcs-xtce: the field holds the value's low bits, with zeros above them.
+27. .. _reading-undefined-27:
+
+    **Checks on a transformed container** (`undefined 27`_). tcs-xtce: the
+    bytes before the transform, its entries.
+28. .. _reading-undefined-28:
+
+    ``containerEnd`` **in a container whose size varies**
+    (`undefined 28`_). tcs-xtce: where the data ends; the entry must be the
+    packet's last (see Locations under `Supported XTCE`_). Though
+    ``nextEntry`` is proposed for deprecation, tcs-xtce still reads one
+    where the size of the entry and the place of the next are fixed, and
     refuses it where they vary, or with no entry after it, which is a
     mistake.
-29. **What a stream's settings mean.** ``inverted`` has no annotation, so
-    whether the line levels or the decoded bits are inverted is open
-    (they differ for NRZ-M, NRZ-S, Bi-phase-M and Bi-phase-S), as is the
-    starting level of an NRZ-M or NRZ-S stream. A variable stream's flag
-    is "a series of one's or zero's ... made to be illegal ... by zero or
-    one bit insertion", with no pattern given. A sync mask is truncated
-    "from the left", without saying whether a 1 compares a bit. Nor is it
-    said whether a bi-phase stream's ``frameLengthInBits`` counts bits or
-    half bits. tcs-xtce inverts the levels before decoding, starts NRZ at
-    level 0, takes a flag as ``flagSizeInBits`` ones with a zero on each
-    side (HDLC's, for 6) and removes the bit stuffed after
-    ``flagSizeInBits - 1`` ones, takes a 1 in the mask as "compare", and
-    counts a frame in bits.
-30. **Transforms on data that isn't whole bytes.** Nothing
-    says how a transform algorithm takes data that doesn't fill whole
-    bytes, or doesn't start on a byte boundary. tcs-xtce refuses a
-    transform in a container whose ``SizeInBits`` isn't whole bytes, or
-    on data that may not start on a byte boundary.
-31. **Checksums repeated, compared or assigned.** A checksum
-    field's value is computed from the container, but nothing says what
-    a repeated one covers, nor what a criterion or an assignment means
-    on a value the packet computes. tcs-xtce refuses a ``RepeatEntry``
-    on a checksum field, a checksum in a repeated container, and
-    criteria and assignments on a checksum field.
-32. **A check in a transformed container that covers bytes
-    after it.** Nothing says where such a check stops when the
-    container's size varies, as the transform's output is all that
-    follows it. tcs-xtce refuses it.
-33. **An enumeration or integer that chooses an indirect
-    entry.** The Element Description (4.3.4.8.8) has an
-    ``IndirectParameterRefEntry``'s value be a parameter's name or, with
-    ``aliasNameSpace``, its alias, but doesn't say which of an
-    enumeration's raw value or label that is, nor how an integer is
-    one. tcs-xtce takes an enumeration's label as the name or alias, a
-    label that names no parameter being a mistake, and matches an
-    integer's decimal text against the names, or aliases, that are
-    integer texts.
-34. **Comparing a value that may be absent.** A criterion may
-    compare a value that an ``IncludeCondition`` leaves out of some
-    packets, but nothing says what the comparison gives then. tcs-xtce:
+29. .. _reading-undefined-29:
+
+    **What a stream's settings mean** (`undefined 29`_). tcs-xtce inverts
+    the levels before decoding, starts NRZ at level 0, takes a flag as
+    ``flagSizeInBits`` ones with a zero on each side (HDLC's, for 6) and
+    removes the bit stuffed after ``flagSizeInBits - 1`` ones, takes a 1 in
+    the mask as "compare", and counts a frame in bits.
+30. .. _reading-undefined-30:
+
+    **Transforms on data that isn't whole bytes** (`undefined 30`_).
+    tcs-xtce refuses a transform in a container whose ``SizeInBits`` isn't
+    whole bytes, or on data that may not start on a byte boundary.
+31. .. _reading-undefined-31:
+
+    **Checksums repeated, compared or assigned** (`undefined 31`_).
+    tcs-xtce refuses a ``RepeatEntry`` on a checksum field, a checksum in a
+    repeated container, and criteria and assignments on a checksum field.
+32. .. _reading-undefined-32:
+
+    **A check in a transformed container that covers bytes after it**
+    (`undefined 32`_). tcs-xtce refuses it.
+33. .. _reading-undefined-33:
+
+    **An enumeration or integer that chooses an indirect entry**
+    (`undefined 33`_). tcs-xtce takes an enumeration's label as the name or
+    alias, a label that names no parameter being a mistake, and matches an
+    integer's decimal text against the names, or aliases, that are integer
+    texts.
+34. .. _reading-undefined-34:
+
+    **Comparing a value that may be absent** (`undefined 34`_). tcs-xtce:
     as with C++'s ``std::optional``, an absent value is below every
-    constant (see Comparisons under `Supported XTCE`_); comparing one
-    with another value of the packet is refused.
-35. **A condition on a value that comes later.** An
-    ``IncludeCondition`` or a criterion may name a value that comes
-    after it in the packet, but nothing says how a decoder knows it
-    before reading it. tcs-xtce refuses it.
-36. **How a received command is recognised.** XTCE describes building
-    commands, not telling which ``MetaCommand`` a packet is; the Element
-    Description (4.4.5.2.4.8) calls a command's restriction criteria
-    "assertions". The commands are "an unordered collection of command
-    definitions" (``MetaCommandSetType``). tcs-xtce: argument assignments
-    and ``==`` criteria choose a command, among those derived from one in
-    document order, the first whose criteria hold; one with neither
-    matches any packet its base matches.
-37. **What an argument with no value is sent as.** XTCE gives an
-    argument's ``initialValue`` precedence over its type's ("Takes
-    precedence over an initial value given in the data type"), but never
-    says that it is sent when the operator gives none, or that a command
-    can't be sent without one. tcs-xtce ignores ``initialValue``: a field
-    is zero (or empty) until the application sets it.
-38. **Criteria other than** ``==`` **on a command.** The Element
-    Description (4.4.5.2.4.8): "The system processes the expressions to
-    determine which values will make the expressions true." For ``<``,
-    ``!=`` or ``ORedConditions`` no one value does. tcs-xtce: an ``==``
-    comparison with a constant that a ``RestrictionCriteria`` in
-    commanding ANDs fixes the value, whether its ``BaseContainer`` is a
-    base meta-command's container or a ``CommandContainerSet`` or
-    telemetry container that a command extends or includes; other
-    criteria leave the value a field, which decoding and encoding check.
-39. **Assignments in an included container.** A meta-command may
-    include, with a ``ContainerRefEntry``, the ``CommandContainer`` of
-    another whose ``BaseMetaCommand`` assigns some of its arguments, or
-    whose container's restriction criteria compare one ``==`` with a
-    constant; the Element Description (4.4.5.2.4.8) calls such criteria
-    "assertions", whose values the system works out. XTCE doesn't say
-    whether the including command's packet is built with those values,
-    as its own assignments are, or only checked for them; nor, when the
-    container is included more than once, which copies they apply to.
-    tcs-xtce reads what XTCE leaves unstated so:
+    constant (see Comparisons under `Supported XTCE`_); comparing one with
+    another value of the packet is refused.
+35. .. _reading-undefined-35:
+
+    **A condition on a value that comes later** (`undefined 35`_).
+    tcs-xtce refuses it.
+36. .. _reading-undefined-36:
+
+    **How a received command is recognised** (`undefined 36`_). tcs-xtce:
+    argument assignments and ``==`` criteria choose a command, among those
+    derived from one in document order, the first whose criteria hold; one
+    with neither matches any packet its base matches.
+37. .. _reading-undefined-37:
+
+    **What an argument with no value is sent as** (`undefined 37`_).
+    tcs-xtce ignores ``initialValue``: a field is zero (or empty) until the
+    application sets it.
+38. .. _reading-undefined-38:
+
+    **Criteria other than** ``==`` **on a command** (`undefined 38`_).
+    tcs-xtce: an ``==`` comparison with a constant that a
+    ``RestrictionCriteria`` in commanding ANDs fixes the value, whether its
+    ``BaseContainer`` is a base meta-command's container or a
+    ``CommandContainerSet`` or telemetry container that a command extends
+    or includes; other criteria leave the value a field, which decoding and
+    encoding check.
+39. .. _reading-undefined-39:
+
+    **Assignments in an included container** (`undefined 39`_). tcs-xtce
+    reads what XTCE leaves unstated so:
 
     * a copy is plain only when no ``IncludeCondition`` or
       ``RepeatEntry`` encloses it, at any depth of inclusion;
@@ -4144,411 +4104,395 @@ Containers and streams
     a whole, non-negative number of its units, or more than its largest
     -- is refused, naming both values.
 
+51. .. _reading-undefined-51:
+
+    **The CRC's** ``direction`` (`undefined 51`_). tcs-xtce:
+    ``direction="leastSignificantBitFirst"`` reflects the data too, so
+    with ``reflectData`` the two together cancel (see Error detection
+    under `Supported XTCE`_, and `ambiguous 11`_).
+
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-40. **The regular expressions of string alarms.** "The specific
-    implementation of the regular expression syntax is not specified in
-    the schema at this time" (``StringAlarmType``), nor whether a pattern
-    must match the whole string or a part of it. tcs-xtce: Python's
-    syntax, without backreferences or lookarounds, matching the whole
-    string.
-41. **How kinds of alarm combine.** An alarm may have ranges, labels or
-    patterns and ``AlarmConditions``, but nothing says how they combine.
-    tcs-xtce takes the most severe level any of them gives.
-42. **Which level a** ``CustomAlarm`` **raises.** "The algorithm is assumed
-    to return a boolean value: true or false" (``CustomAlarmType``), which
-    has no level attribute, so the level ``true`` raises is unstated.
+40. .. _reading-undefined-40:
+
+    **The regular expressions of string alarms** (`undefined 40`_).
+    tcs-xtce: Python's syntax, without backreferences or lookarounds,
+    matching the whole string.
+41. .. _reading-undefined-41:
+
+    **How kinds of alarm combine** (`undefined 41`_). tcs-xtce takes the
+    most severe level any of them gives.
+42. .. _reading-undefined-42:
+
+    **Which level a** ``CustomAlarm`` **raises** (`undefined 42`_).
     tcs-xtce's hook returns a level, 0 (normal) to 5 (severe).
-43. **The level of a value outside every range of**
-    ``AlarmMultiRanges``. "Ranges within the value spectrum non-specified
-    are non-normal" (``AlarmMultiRangesType``), but not which level they
-    are; and a ``Range``'s ``level`` has no default and isn't required.
-    tcs-xtce: such a value, and a range without a level, are normal.
-44. ``minViolations`` **and** ``minConformance`` **with several levels.**
-    The Element Description (4.3.2.3.3.1 and 4.3.2.3.3.2) defines them
-    for "the alarm state", not for a change from one alarm level to
-    another, nor for contexts. tcs-xtce: once an alarm is raised, every sample in alarm
-    sets its level at once, higher or lower; each parameter has one
+43. .. _reading-undefined-43:
+
+    **The level of a value outside every range of** ``AlarmMultiRanges``
+    (`undefined 43`_). tcs-xtce: such a value, and a range without a
+    level, are normal.
+44. .. _reading-undefined-44:
+
+    ``minViolations`` **and** ``minConformance`` **with several levels**
+    (`undefined 44`_). tcs-xtce: once an alarm is raised, every sample in
+    alarm sets its level at once, higher or lower; each parameter has one
     state, which all its contexts share, each with its own counts.
-45. **Static alarm ranges that don't nest.** Less severe ranges "are a
-    subset of more severe ranges" (``AlarmRangesType``), but nothing says
-    what ranges that aren't mean. tcs-xtce doesn't check, and takes the
-    most severe range the value violates.
-46. **Raw values no label lists, in an alarm.** "Implementations should
-    implicitly define this as an alarm case, of which the manifestation
-    of that is program/implementation specific" (``EnumerationAlarmType``).
+45. .. _reading-undefined-45:
+
+    **Static alarm ranges that don't nest** (`undefined 45`_). tcs-xtce
+    doesn't check, and takes the most severe range the value violates.
+46. .. _reading-undefined-46:
+
+    **Raw values no label lists, in an alarm** (`undefined 46`_).
     tcs-xtce gives them the ``defaultAlarmLevel``, normal unless the
     document says otherwise.
-47. **Undefined operations.** The math operators' annotations say, for
-    instance, "An undefined condition exists if x2 is 0", and "Use
-    bitwise operators only on unsigned operands", without saying what
-    follows when that happens. tcs-xtce gives IEEE 754's results (an
-    infinity for ``/`` by 0, NaN for the rest) rather than failing, and
-    takes bitwise operands as 64-bit two's complement integers.
-48. **A computed value for an integer or enumeration.** The example
-    "4 8 /, would result as 0.5" (``MathOperationType``) makes the
-    arithmetic floating point, but nothing says how a result reaches an
-    output parameter of an integer or enumerated type. tcs-xtce gives
-    every algorithm's output as a double.
-49. **Comparing floats.** Nothing says at what precision ``==`` compares a
-    float. tcs-xtce compares the decoded value, as a double, with the
-    value written, as a double, so a 32-bit float never equals ``0.1``.
-50. **Ordering enumerations.** Comparisons are on calibrated values,
-    which for an enumeration are labels, but nothing says how labels
-    order for ``<`` and the like. tcs-xtce orders a label of one raw
-    value by that value, and refuses ``<``, ``<=``, ``>`` and ``>=`` with
-    a label of several.
+47. .. _reading-undefined-47:
+
+    **Undefined operations** (`undefined 47`_). tcs-xtce gives IEEE 754's
+    results (an infinity for ``/`` by 0, NaN for the rest) rather than
+    failing, and takes bitwise operands as 64-bit two's complement
+    integers.
+48. .. _reading-undefined-48:
+
+    **A computed value for an integer or enumeration** (`undefined 48`_).
+    tcs-xtce gives every algorithm's output as a double.
+49. .. _reading-undefined-49:
+
+    **Comparing floats** (`undefined 49`_). tcs-xtce compares the decoded
+    value, as a double, with the value written, as a double, so a 32-bit
+    float never equals ``0.1``.
+50. .. _reading-undefined-50:
+
+    **Ordering enumerations** (`undefined 50`_). tcs-xtce orders a label of
+    one raw value by that value, and refuses ``<``, ``<=``, ``>`` and
+    ``>=`` with a label of several.
 
 Ambiguous
 ---------
 
+
 Bit layout
 ~~~~~~~~~~
 
-1. **What** ``bitOrder`` **means.** XTCE: it "Describes the bit ordering of
-   the encoded value", which could mean the order bits are sent in, or
-   the order they are numbered within each octet (the layout of C bit
-   fields). The Element Description settles it: which bit "is the first
-   bit in the stream". tcs-xtce follows that, for each group of 8 bits
-   of the value.
-2. ``bitOrder`` **and** ``byteOrder`` **together.** The Element Description
-   says both "Within each byte in this construction, the bits are ordered
-   from low-bit first to high-bit" and "The bit ordering applies to the
-   entire construction", which could also mean the whole value reversed.
-   tcs-xtce takes the first, which its example shows: the bit order
-   applies within each byte.
-3. ``FixedValueEntry`` **values.** "The value provided should be in
-   network byte order", and "If the value is larger, the most significant
-   unnecessary bits are dropped", but for a size that isn't whole bytes
-   it isn't said which bits of the hexadecimal value those are. tcs-xtce
-   reads the value as a big-endian number and keeps its low
-   ``sizeInBits`` bits, so ``A5`` in 4 bits is ``5``; a value with fewer
-   bits than its size gets leading zeros.
-4. **Array and aggregate layout.** "The last dimension is assumed to be
-   the least significant", and aggregate members "are assued to be added
-   sequentially", but neither says normatively that there is no padding
-   between them. tcs-xtce packs them with none, as every implementation
-   does.
+1. .. _reading-ambiguous-1:
+
+   **What** ``bitOrder`` **means** (`ambiguous 1`_). tcs-xtce follows the
+   Element Description, which says which bit "is the first bit in the
+   stream", for each group of 8 bits of the value.
+2. .. _reading-ambiguous-2:
+
+   ``bitOrder`` **and** ``byteOrder`` **together** (`ambiguous 2`_).
+   tcs-xtce takes the first reading, which the Element Description's
+   example shows: the bit order applies within each byte.
+3. .. _reading-ambiguous-3:
+
+   ``FixedValueEntry`` **values** (`ambiguous 3`_). tcs-xtce reads the
+   value as a big-endian number and keeps its low ``sizeInBits`` bits, so
+   ``A5`` in 4 bits is ``5``; a value with fewer bits than its size gets
+   leading zeros.
+4. .. _reading-ambiguous-4:
+
+   **Array and aggregate layout** (`ambiguous 4`_). tcs-xtce packs array
+   elements and aggregate members with no padding between them, as every
+   implementation does.
 
 Types and encodings
 ~~~~~~~~~~~~~~~~~~~
 
-5. ``ThisParameterOperand`` **in a calibrator.** In a
-   ``MathOperationCalibrator``: "Use the value of this parameter in the
-   calculation. It is the calibrator's value only. If the raw value is
-   needed, specify it explicitly using ParameterInstanceRefOperand." In an
-   algorithm, the same operand "is the calibrated/engineering value only"
-   (``MathOperationType``). A calibrator computes the calibrated value,
-   so that reading is circular, and the raw value is said to need another
-   operand. tcs-xtce: the raw value, the calibrator's input.
-6. **Spline orders above 1.** "Order 2 would be quadratic and in this
-   special case, 3 points would be required" (``SplineCalibratorType``),
-   "Order 2 is quadratic fit and requires at least 3 points"
-   (``SplinePointType``), and in the Element Description (4.3.2.2.6.2.4)
-   "two: a quadratic spline; three: a cubic spline". A fit, a spline and
-   interpolation through neighbouring points give different values
-   between the points, and nothing says which segments a point's own
-   ``order`` covers. tcs-xtce interpolates each segment with the
-   polynomial through its first point and those after it, and a point's
-   ``order`` applies to the segment that starts at it (see Calibrators
-   under `Supported XTCE`_).
-7. **An array's** ``StartingIndex``. "For partial entries of an array, the
-   starting and ending index for each dimension, OR the Size must be
-   specified. Indexes are zero based." (``DimensionType``). There is no
-   ``Size`` element, and an array type's own dimensions may start at
-   another index than 0: the array could then be ``EndingIndex`` + 1
-   long with its first elements absent, or ``EndingIndex`` -
-   ``StartingIndex`` + 1 long, indexed from ``StartingIndex``. tcs-xtce
-   takes the second.
-8. **Boolean values written in a document.** A comparison's or
-   assignment's value is "boolean=xs:boolean", that is ``true``,
-   ``false``, ``1`` or ``0``, but a boolean type names its values with
-   ``oneStringValue`` and ``zeroStringValue``, ``True`` and ``False`` by
-   default, which ``xs:boolean`` doesn't allow. tcs-xtce accepts both.
+5. .. _reading-ambiguous-5:
+
+   ``ThisParameterOperand`` **in a calibrator** (`ambiguous 5`_). tcs-xtce:
+   the raw value, the calibrator's input.
+6. .. _reading-ambiguous-6:
+
+   **Spline orders above 1** (`ambiguous 6`_). tcs-xtce interpolates each
+   segment with the polynomial through its first point and those after it,
+   and a point's ``order`` applies to the segment that starts at it (see
+   Calibrators under `Supported XTCE`_).
+7. .. _reading-ambiguous-7:
+
+   **An array's** ``StartingIndex`` (`ambiguous 7`_). tcs-xtce takes a
+   dimension to be ``EndingIndex`` - ``StartingIndex`` + 1 long, indexed
+   from ``StartingIndex``.
+8. .. _reading-ambiguous-8:
+
+   **Boolean values written in a document** (`ambiguous 8`_). tcs-xtce
+   accepts both ``xs:boolean``'s values and the type's ``oneStringValue``
+   and ``zeroStringValue``.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
 
-9. **A container's** ``SizeInBits``. "This is only needed to "force" the
-   bit length of the container to be a fixed value"
-   (``ContainerType``'s ``BinaryEncoding``), while the Element Description
-   (4.3.4.8.2) says "If also specified in the BinaryEncoding/SizeInBits
-   element, then the two values should match", and its Table 4-19 that a
-   derived container "gets parent's content if specified". Neither says
-   whether a base container's size is that of its own entries or of the
-   whole packet. tcs-xtce follows Table 4-19: a container without a
+9. .. _reading-ambiguous-9:
+
+   **A container's** ``SizeInBits`` (`ambiguous 9`_). tcs-xtce follows
+   the Element Description's Table 4-19: a container without a
    ``BinaryEncoding`` has its base's, and the size covers the whole
-   packet, base containers' entries too; a concrete container with a
-   size that others derive from is refused (see Containers under
-   `Supported XTCE`_).
-10. **The Check state.** "Should a sync marker be missed in the 'Lock'
-    state, the state machine will transition into the 'Check' state, if
-    the next sync marker is where it's expected within a specified number
-    of frames, then the state machine will transition back to the 'Lock'
-    state" (``SyncStrategyType``). That reads as one good marker within
-    ``checkToLockGoodFrames`` frames; the name reads as that many good
-    frames. Nor is it said whether the marker found in Search counts
-    towards ``verifyToLockGoodFrames``, or what a miss in Verify does.
-    tcs-xtce needs ``checkToLockGoodFrames`` good markers in a row, and
-    goes back to Search on a miss in Check or Verify; the marker found in
-    Search counts.
-11. **What** ``reflectData`` **reflects.** "Endianness of the input data,
-    true=little, false=big" (``CRCType``) reads as a byte order. tcs-xtce
+   packet, base containers' entries too; a concrete container with a size
+   that others derive from is refused (see Containers under `Supported
+   XTCE`_).
+10. .. _reading-ambiguous-10:
+
+    **The Check state** (`ambiguous 10`_). tcs-xtce needs
+    ``checkToLockGoodFrames`` good markers in a row, and goes back to
+    Search on a miss in Check or Verify; the marker found in Search counts.
+11. .. _reading-ambiguous-11:
+
+    **What** ``reflectData`` **reflects** (`ambiguous 11`_). tcs-xtce
     takes it as the usual model of CRCs does, reflecting the bits of each
     byte.
 
 Commands
 ~~~~~~~~
 
-12. **Which names share a namespace.** The two ``ParameterSet``\ s are
-    "built independently but from a single namespace"
-    (``ParameterSetType``), and the schema's ``containerNameKey`` covers
-    the ``ContainerSet`` and the ``CommandContainerSet``, but nothing says
-    whether a ``MetaCommand``'s ``CommandContainer`` name is in the same
-    namespace. tcs-xtce looks a ``BaseContainer`` up first among
-    meta-commands' containers, and a ``ContainerRefEntry`` first among
-    the others.
+12. .. _reading-ambiguous-12:
+
+    **Which names share a namespace** (`ambiguous 12`_). tcs-xtce looks a
+    ``BaseContainer`` up first among meta-commands' containers, and a
+    ``ContainerRefEntry`` first among the others.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-13. **Inclusive bounds of alarm ranges.** "each min, max pair are a
-    range: (-inf, min) or (-inf, min], and [max, inf) or (max, inf)"
-    (``AlarmRangesType``), without saying which attribute gives which.
-    The Element Description (4.3.2.3.7.2.1) reads ``minInclusive="-5"``
-    and ``maxInclusive="5"`` as "the normal range is -5 < x < 5", so the
-    bounds are in alarm, and "the 'min' specification always implies that
-    it 'points' towards -Infinity". tcs-xtce follows the Element
-    Description: outside, an inclusive bound is in alarm.
-    ``--resolve-open alarm-bounds:yamcs`` takes a range as ``[min, max]``,
-    as Yamcs does, so a value at an inclusive bound is normal.
-14. **What** ``disabled`` **cuts short.** "When true, this leaves the alarm
-    definition empty for the parameter and also short circuits the
-    remaining context matches and the default so no alarm is active on
-    the parameter" (``AlarmType``). A disabled context alarm may disable
-    the parameter's alarm whether or not its match holds, or only when it
-    is the one chosen. tcs-xtce: only when it is chosen, as an empty
-    definition.
+13. .. _reading-ambiguous-13:
+
+    **Inclusive bounds of alarm ranges** (`ambiguous 13`_). tcs-xtce
+    follows the Element Description: outside, an inclusive bound is in
+    alarm. ``--resolve-open alarm-bounds:yamcs`` takes a range as ``[min,
+    max]``, as Yamcs does, so a value at an inclusive bound is normal.
+14. .. _reading-ambiguous-14:
+
+    **What** ``disabled`` **cuts short** (`ambiguous 14`_). tcs-xtce: a
+    disabled context alarm disables the parameter's alarm only when it is
+    the one chosen, as an empty definition.
 
 Contradictory
 -------------
 
+
 Bit layout
 ~~~~~~~~~~
 
-1. **A character set's own byte order and** ``byteOrder``. ``UTF-16LE``
-   and the like have a byte order, and so may their encoding's
-   ``byteOrder``, which the Element Description says "may conflict with
-   the byteOrder attribute which should elicit at least a warning".
-   Likewise "With UTF-16, encoded bits must be prepended with a Byte Order
-   Mark", whose mark says the order too. tcs-xtce: a contrary
-   ``byteOrder`` draws a warning and the character set's order is used;
-   ``UTF-16`` and ``UTF-32`` are written with their mark, in the order
-   ``byteOrder`` gives, read in the order the mark gives, and refused
-   without one.
-2. **A container's** ``BinaryEncoding``. The schema gives it the content of
-   ``BinaryDataEncoding``, ``bitOrder`` and byte order included; the
-   Element Description says "The Container/BinaryEncoding/@bitOrder and
-   BinaryEncoding/ByteOrderList should be ignored." tcs-xtce ignores
-   them.
-3. **The form of a byte order list.** XTCE 1.1 has a ``ByteOrderList``
-   element; XTCE 1.2 and 1.3 a ``byteOrder`` attribute holding the list.
-   The Element Description says the element "has been reworked in XTCE
-   1.2 to be a text-based attribute" but its example still uses the
-   element. tcs-xtce reads the attribute, as XTCE 1.3 has it.
-4. **The character sets.** The specification's text says a string
-   encoding "specifies the bit order, the encoding (UTF-8 or UTF-16)";
-   the schema has ten character sets. tcs-xtce supports the schema's
-   ten.
-5. **A location example.** The Element Description puts a parameter "44
-   bits past the end of" a 16-bit one at bit "50 = 44 + 16" (5.3.2.2.2,
-   table 5-1). tcs-xtce does the arithmetic: 60.
+1. .. _reading-contradictory-1:
+
+   **A character set's own byte order and** ``byteOrder``
+   (`contradictory 1`_). tcs-xtce: a contrary ``byteOrder`` draws a
+   warning and the character set's order is used; ``UTF-16`` and
+   ``UTF-32`` are written with their mark, in the order ``byteOrder``
+   gives, read in the order the mark gives, and refused without one.
+2. .. _reading-contradictory-2:
+
+   **A container's** ``BinaryEncoding`` (`contradictory 2`_). tcs-xtce
+   ignores its ``bitOrder`` and byte order.
+3. .. _reading-contradictory-3:
+
+   **The form of a byte order list** (`contradictory 3`_). tcs-xtce reads
+   the ``byteOrder`` attribute, as XTCE 1.3 has it.
+4. .. _reading-contradictory-4:
+
+   **The character sets** (`contradictory 4`_). tcs-xtce supports the
+   schema's ten.
+5. .. _reading-contradictory-5:
+
+   **A location example** (`contradictory 5`_). tcs-xtce does the
+   arithmetic: 60.
 
 Types and encodings
 ~~~~~~~~~~~~~~~~~~~
 
-6. **Float formats and sizes.** ``FloatEncodingSizeInBitsType``: 16 bits
-   are "only valid in cases of IEEE754 and vendor specific MILSTD_1750A
-   variation", 80 "only valid in the case of IEEE754_1985", and 128 "only
-   valid in the case of IEEE754_1985 and IEEE754". The specification's
-   text names only "IEEE754_1985 or MILSTD_1750A". The Element Description
-   (4.3.2.2.5.7.2) says "Both IEEE-754 and MIL-1750A are supported. If
-   another floating-point format is needed, BinaryEncoding is used" and
-   (4.3.2.2.5.7.3) "The sizeInBits attribute supports sizes 32, 64, or
-   128 bits", while 4.3.2.2.5.7.1 lists all six formats, and its Table 4-8
-   gives an 80-bit value as 32 bits with ancillary data saying "interpret
-   as 80". Nothing says which 80-bit layout is meant, or which 64-bit DEC
-   format. tcs-xtce: ``IEEE754_1985`` and ``IEEE754`` alike of 16, 32,
-   64, 80 (x87's) or 128 bits, ``MILSTD_1750A`` of 32 or 48, ``DEC`` of
-   32 (F_floating) or 64 (D_floating), ``IBM`` of 32, 64 or 128 and
-   ``TI`` of 16, 32 or 40; the Element Description's ancillary data
-   changes nothing.
-7. **More than one size on a string.** ``SizeInBits`` may hold both a
-   ``TerminationChar`` and a ``LeadingSize``: "If a LeadingSize is
-   specified, then the TerminationChar element does not have a functional
-   meaning." A ``Variable`` string with a ``DynamicValue`` must also have
-   one of them (``VariableStringType``). The Element Description
-   (4.3.2.2.5.5.6) says "It is an error if SizeInBits is set and both
-   TerminationChar and LeadingSize are set", and (4.3.2.2.5.5.7) of a
-   ``DynamicValue``, a leading size and a termination character "It an
-   error for more than one of these to be set, even though the syntax
-   allows it." tcs-xtce follows the schema: a size tag wins over a
-   terminator, and a ``DynamicValue`` bounds a terminated or tagged
-   string.
-8. **What** ``SizeRangeInCharacters`` **restricts.** Its annotation: "The
-   size in bits may be greater than or equal to minInclusive. It may be
-   less than or equal to maxInclusive." That of ``StringDataType``: "the
-   size range in character restricts the character set". The Element
-   Description (4.3.2.4.2.8): it "is used to clip the character set",
-   with bounds such as ``0x7F``, which its type, ``xs:long``, doesn't
-   allow. It may limit a length in characters, a length in bits, or the
-   code points. tcs-xtce ignores it.
-9. **Inheriting a type through** ``baseType``. A type "will inherit all
-   the attributes from the baseType any of which may be redefined in
-   this type definition", and the schema says nothing of child elements.
-   The Element Description (4.3.2.2.3.1): "Only certain elements and
-   attributes may be overridden or inherited by the child" and "Empty or
-   unspecified content does not override explicit content"; its Table
-   4-1 says a ``DataEncoding`` "cannot be overridden or changed by the
-   child" except for its calibrators, and that a ``ContextAlarmList`` and
-   ``AncillaryDataSet`` are "prefixed to the parent's content"; Table 4-2
-   that "The child may add enumerations that are prefixed to the
-   parent's", and that for ``sizeInBits``, ``signed``,
-   ``validRangeAppliesToCalibrated``, ``oneStringValue`` and
-   ``zeroStringValue`` "The child gets the parent's value even if it
-   specifies a different value." tcs-xtce follows the Element
-   Description, which alone says what happens to elements, and warns of
-   what a type gives that it can't change (see Parameter and argument
-   types under `Supported XTCE`_); ``--resolve-open base-type:yamcs``
-   reads types as Yamcs does, and as the schema's "any of which may be
-   redefined" has it for attributes.
-10. **An enumeration's value written as a number.** A comparison's or
-    assignment's value is "enum=xs:string from EnumerationList", and the
-    Element Description's 4.4.5.2.3.3 assigns a label (``"ON"``), but its
-    5.6.2 assigns ``argumentValue="1"`` to an enumerated argument.
+6. .. _reading-contradictory-6:
+
+   **Float formats and sizes** (`contradictory 6`_). tcs-xtce:
+   ``IEEE754_1985`` and ``IEEE754`` alike of 16, 32, 64, 80 (x87's) or 128
+   bits, ``MILSTD_1750A`` of 32 or 48, ``DEC`` of 32 (F_floating) or 64
+   (D_floating), ``IBM`` of 32, 64 or 128 and ``TI`` of 16, 32 or 40; the
+   Element Description's ancillary data changes nothing.
+7. .. _reading-contradictory-7:
+
+   **More than one size on a string** (`contradictory 7`_). tcs-xtce
+   follows the schema: a size tag wins over a terminator, and a
+   ``DynamicValue`` bounds a terminated or tagged string.
+8. .. _reading-contradictory-8:
+
+   **What** ``SizeRangeInCharacters`` **restricts** (`contradictory 8`_).
+   tcs-xtce ignores it.
+9. .. _reading-contradictory-9:
+
+   **Inheriting a type through** ``baseType`` (`contradictory 9`_).
+   tcs-xtce follows the Element Description, which alone says what
+   happens to elements, and warns of what a type gives that it can't
+   change (see Parameter and argument types under `Supported XTCE`_);
+   ``--resolve-open base-type:yamcs`` reads types as Yamcs does, and as
+   the schema's "any of which may be redefined" has it for attributes.
+10. .. _reading-contradictory-10:
+
+    **An enumeration's value written as a number** (`contradictory 10`_).
     tcs-xtce takes a label, and otherwise reads the value as an integer,
     so a label that is itself a number wins over the value.
-11. **A value too large for what it is compared with.** "The value is
-    truncated to use the least significant bits that match the bit size
-    of the Parameter being compared to" (``ComparisonType``), while
-    "Supplied value must be within the ValidRange specified for the type"
-    and "Values must not exceed the characteristics for the data type or
-    this is a validation error" (``ConditionType``). tcs-xtce does
-    neither: it compares with the value as written, so ``300`` never
-    equals an 8-bit unsigned value.
-12. **Whether a time type needs an encoding.** "A data encoding must be
-    set. ... if the time data type is not telemetered, it still must have
-    a data encoding set" (``BaseTimeDataType``), but the element has
-    ``minOccurs="0"``, and the Element Description's ``MissionTimeType``
-    (9.2.1.3) has none. Its 4.3.2.4.8.4 says "IntegerDataEncoding is used.
-    BinaryDataEncoding may be necessary for some cases. The other
-    encodings are not defined.", where the schema allows all four.
+11. .. _reading-contradictory-11:
+
+    **A value too large for what it is compared with**
+    (`contradictory 11`_). tcs-xtce neither truncates nor refuses it: it
+    compares with the value as written, so ``300`` never equals an 8-bit
+    unsigned value.
+12. .. _reading-contradictory-12:
+
+    **Whether a time type needs an encoding** (`contradictory 12`_).
     tcs-xtce refuses a time type without an ``Encoding``, and supports
-    all four.
-13. **A context with no calibrator.** "It is also possible that a match
-    can have an empty context change, in which case the default is
-    replaced with nothing" (``ContextCalibratorType``), but the schema
-    requires the context's ``Calibrator``. tcs-xtce follows the schema.
-14. ``ErrorDetectCorrect`` **in a data encoding.** The Element
-    Description (4.3.2.2.5.3) numbers the bits a parity covers from
-    either end, and puts the parity at "length of item -1" for both, so
-    with ``reference="end"`` it is the bit it calls "the first bit in the
-    stream of the item"; and XTCE deprecates the element there. tcs-xtce
-    refuses it; give it in the container's ``BinaryEncoding``.
+    all four encodings.
+13. .. _reading-contradictory-13:
+
+    **A context with no calibrator** (`contradictory 13`_). tcs-xtce
+    follows the schema, which requires the context's ``Calibrator``.
+14. .. _reading-contradictory-14:
+
+    ``ErrorDetectCorrect`` **in a data encoding** (`contradictory 14`_).
+    tcs-xtce refuses it; give it in the container's ``BinaryEncoding``.
+
+36. .. _reading-contradictory-36:
+
+    **Table 4-6's signedness** (`contradictory 36`_). tcs-xtce reads its
+    example's ``IntegerDataEncoding``, which gives no ``encoding``, as
+    unsigned.
+37. .. _reading-contradictory-37:
+
+    **Table 4-1's** ``@initialValue`` **row** (`contradictory 37`_). No
+    reading needed: tcs-xtce takes the row to be about ``initialValue``,
+    which a type inherits as it inherits any attribute (see Parameter and
+    argument types under `Supported XTCE`_, and `contradictory 9`_).
+
+39. .. _reading-contradictory-39:
+
+    **The default** ``oneStringValue`` **and** ``zeroStringValue``
+    (`contradictory 39`_). tcs-xtce follows the schema: ``True`` and
+    ``False`` by default (see Booleans under `Supported XTCE`_).
+40. .. _reading-contradictory-40:
+
+    **What an** ``Epoch`` **may be** (`contradictory 40`_). tcs-xtce
+    follows the schema: an ``Epoch`` is ``TAI``, ``J2000``, ``UNIX``,
+    ``GPS``, a date or a date and time (see Times under `Supported
+    XTCE`_).
+41. .. _reading-contradictory-41:
+
+    **Escapes in a string** ``initialValue`` (`contradictory 41`_).
+    tcs-xtce reads C's simple escapes and ``\0``, and refuses octal,
+    hexadecimal and universal-character escapes (``\ooo``, ``\x``, ``\u``
+    and ``\U``), so the Element Description's ``\u`` is refused (see
+    `undefined 23`_ and Initial values under `Supported XTCE`_).
+42. .. _reading-contradictory-42:
+
+    **Element Description examples the schema refuses**
+    (`contradictory 42`_). tcs-xtce follows the schema: its reader checks
+    a document against the XTCE 1.3 schema, and refuses these examples.
+
+47. .. _reading-contradictory-47:
+
+    **The names of the integer encodings** (`contradictory 47`_).
+    tcs-xtce reads the XTCE 1.2 and 1.3 schemas' names, ``unsigned``,
+    ``twosComplement``, ``signMagnitude``, ``onesComplement``, ``BCD`` and
+    ``packedBCD`` (see Integer encoding under `Supported XTCE`_). Its
+    editor, tcs-xtcee, writes XTCE 1.1's ``twosCompliment`` and
+    ``onesCompliment`` as ``twosComplement`` and ``onesComplement`` when
+    it converts a document from XTCE 1.1, and back when it converts one to
+    XTCE 1.1 (see `Converting between versions
+    <tcs-xtcee.html#converting-between-versions>`__ in the tcs-xtcee
+    manual).
+
+49. .. _reading-contradictory-49:
+
+    **Who maps an enumeration's values to labels**
+    (`contradictory 49`_). tcs-xtce maps labels to values as the
+    ``EnumerationList`` gives them (see Parameter and argument types under
+    `Supported XTCE`_).
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
 
-15. ``RepeatEntry`` ``Count``. "A Count of 1 indicates no repetition" and
-    "The value must be positive where 1 is the same as not specifying a
-    RepeatEntry element at all" (``RepeatType``). The Element Description
-    (4.3.4.8.10.3.2): "If the count is one, the entry repeats one time,
-    resulting in two entries", and (5.3.3) "A RepeatEntry is defined as
-    the original entry + (the original entry × repeat count). A
-    RepeatEntry of '0' is the same as an entry without RepeatEntry". The
-    readings give different bits for every count. tcs-xtce: the count is
-    the number of entries, as XTCE 1.3 says and Yamcs does; a fixed count
-    below 1 is refused, and one another value gives may be 0, for no
-    entries. ``--resolve-open repeat-count:green-book`` reads it as the
+15. .. _reading-contradictory-15:
+
+    ``RepeatEntry`` ``Count`` (`contradictory 15`_). tcs-xtce: the count
+    is the number of entries, as XTCE 1.3 says and Yamcs does; a fixed
+    count below 1 is refused, and one another value gives may be 0, for
+    no entries. ``--resolve-open repeat-count:green-book`` reads it as the
     Element Description does.
-16. ``RepeatEntry`` ``Offset``. "The default is 0, which is contiguous"
-    (``RepeatType``); the Element Description (4.3.4.8.10.3.1): "The
-    optional offsetSizeInBits specifies the offset between repeats
-    (defaults to one)", an attribute the schema doesn't have. tcs-xtce:
-    0, as the schema says, with no gap after the last repeat.
-17. **Criteria on a derived container's own entries.** The specification's
-    text: "the function of RestrictionCriteria is to constrain the values
-    of one or more entries from the parent Container." The Element
-    Description (4.3.4.9.3) gives a derived container whose own entry
-    ``ID`` its criterion compares, and says "the following construction
-    is legal, and ID is visible to the RestrictionCriteria comparisons."
-    tcs-xtce follows the specification: criteria are on the base's
-    values, and the Element Description's container is unsupported.
-18. ``NextContainer``. The schema puts it after the match criteria of a
-    ``RestrictionCriteria``, whose annotation says the constraints "may
-    be a comparison, a list of comparisons, a boolean expression, or a
-    graph of containers", as if it were another choice; it is the
-    "container that must follow this container in the stream sequence".
-    The Element Description (4.3.4.9.4) puts it inside a
-    ``ComparisonList``, which the schema doesn't allow, and says the
-    container holding it "is not processed unless the container specified
-    ... is matched", without saying which comes first. tcs-xtce can't see
-    the next packet: decoding the base never picks such a container, so
-    it must be decoded directly.
-19. ``IndirectParameterRefEntry``. In ``EntryListType``: "Specify a
-    previous (not last reported) value of a Parmeter to be a part of this
-    container layout definition." In ``IndirectParameterRefEntryType``:
-    an entry whose parameter the value of a ``ParameterInstance`` names,
-    for dwell telemetry, as the Element Description (4.3.4.8.8) has it.
-    tcs-xtce follows the second.
-20. **Segment** ``order``. "the first segment order="0"", but ``order`` is
-    a ``PositiveLongType``, at least 1; the Element Description
-    (4.3.4.8.7) numbers from 0. Nor is it said whether the first part is
-    the most significant. tcs-xtce accepts 0, and puts the segments of
-    lowest ``order`` in the most significant bits.
-21. ``idlePattern``. "The idle pattern is part of any unallocated space in
-    the container" (``SequenceContainerType``); the Element Description
-    (4.3.4.4): "the expected container pattern when no telemetry is
-    received. For CCSDS missions, this applies to special idle packets".
-    tcs-xtce ignores it: unallocated bits are zero (undefined 6).
-22. **Including an abstract container that others derive from.** The
-    schema says nothing of it. The Element Description (4.3.4.8.5.2)
-    says a ``ContainerRefEntry`` to one includes the derived container
-    whose criteria match, "If no match occurs" the abstract one, and "If
-    multiple derived containers of that abstract container match, all
-    will be dynamically included as a union"; its 5.5 says "the abstract
-    container is always included". tcs-xtce doesn't do this dynamic
-    matching, and refuses a container that includes an abstract
-    container others derive from (see `Not implemented`_).
+16. .. _reading-contradictory-16:
+
+    ``RepeatEntry`` ``Offset`` (`contradictory 16`_). tcs-xtce: 0, as the
+    schema says, with no gap after the last repeat.
+17. .. _reading-contradictory-17:
+
+    **Criteria on a derived container's own entries**
+    (`contradictory 17`_). tcs-xtce follows the specification: criteria
+    are on the base's values, and the Element Description's container is
+    unsupported.
+18. .. _reading-contradictory-18:
+
+    ``NextContainer`` (`contradictory 18`_). tcs-xtce can't see the next
+    packet: decoding the base never picks such a container, so it must be
+    decoded directly.
+19. .. _reading-contradictory-19:
+
+    ``IndirectParameterRefEntry`` (`contradictory 19`_). tcs-xtce follows
+    the second reading, an entry whose parameter the value of a
+    ``ParameterInstance`` names.
+20. .. _reading-contradictory-20:
+
+    **Segment** ``order`` (`contradictory 20`_). tcs-xtce accepts 0, and
+    puts the segments of lowest ``order`` in the most significant bits.
+21. .. _reading-contradictory-21:
+
+    ``idlePattern`` (`contradictory 21`_). tcs-xtce ignores it:
+    unallocated bits are zero (`undefined 6`_).
+22. .. _reading-contradictory-22:
+
+    **Including an abstract container that others derive from**
+    (`contradictory 22`_). tcs-xtce doesn't do this dynamic matching, and
+    refuses a container that includes an abstract container others derive
+    from (see `Not implemented`_).
+
+43. .. _reading-contradictory-43:
+
+    **The stream example's sync pattern** (`contradictory 43`_). tcs-xtce
+    truncates the pattern from the left, as the schema says, so the
+    example's pattern is ``1D``, surely not what was meant (see Streams
+    under `Supported XTCE`_).
+44. .. _reading-contradictory-44:
+
+    **An** ``IncludeCondition`` **the 5.5 example doesn't have**
+    (`contradictory 44`_). No reading needed: tcs-xtce doesn't do dynamic
+    container matching, and refuses a container that includes an abstract
+    container others derive from (`contradictory 22`_; see `Not
+    implemented`_).
+45. .. _reading-contradictory-45:
+
+    **"Otherwise it is always included"** (`contradictory 45`_). tcs-xtce
+    reads it as XTCE 1.1 words it: an entry with an ``IncludeCondition``
+    is included only when its condition holds, and one without is always
+    included (see Include conditions under `Supported XTCE`_).
+
+48. .. _reading-contradictory-48:
+
+    **Slips in the Element Description** (`contradictory 48`_). No
+    reading needed: editorial.
 
 Commands
 ~~~~~~~~
 
-23. **Referring to a meta-command's** ``CommandContainer``. "A
-    MetaCommand's CommandContainer is private except as referred to in
-    BaseMetaCommand (they are not visible to other containers and cannot
-    be used in an entry list)" (``MetaCommandType``). The Element
-    Description says a ``ContainerRefEntry`` to one is "probably bad form"
-    (4.4.5.2.4.3), not that it is invalid, and (4.4.6.2) "It is legal to
-    use NameReference to extend either a TelemetryMetaData/ContainerSet
-    container or a MetaCommand/CommandContainer Container." tcs-xtce
-    allows a ``ContainerRefEntry`` to one, and doesn't let a
-    ``CommandContainerSet`` container extend one.
-24. **Whether** ``ArgumentAssignmentList`` **is required.** "It's required
-    ArgumentAssignmentList narrows ... this command from the parent"
-    (``BaseMetaCommandType``), but the schema has ``minOccurs="0"``.
-    tcs-xtce follows the schema.
-25. **Inheriting a** ``CommandContainer``. "When a MetaCommand
-    inherits/extends another MetaCommand, this references the
-    CommandContainer from the BaseMetaCommand" (``CommandContainerType``'s
-    ``BaseContainer``). The Element Description (4.4.5.2.3.4): "Its
-    CommandContainer is only inherited if the BaseContainer is explicitly
-    set between the child and parent", and Table 4-20 "Otherwise, it is
-    not inherited"; yet its ``PowerON`` example (4.4.5.2.3.3), a
-    meta-command with a ``BaseMetaCommand`` and no ``CommandContainer``,
-    is plainly the narrowed ``Power`` command. tcs-xtce: a meta-command
-    without a ``CommandContainer`` has its base's, and a
+23. .. _reading-contradictory-23:
+
+    **Referring to a meta-command's** ``CommandContainer``
+    (`contradictory 23`_). tcs-xtce allows a ``ContainerRefEntry`` to one,
+    and doesn't let a ``CommandContainerSet`` container extend one.
+24. .. _reading-contradictory-24:
+
+    **Whether** ``ArgumentAssignmentList`` **is required**
+    (`contradictory 24`_). tcs-xtce follows the schema: it may be left
+    out.
+25. .. _reading-contradictory-25:
+
+    **Inheriting a** ``CommandContainer`` (`contradictory 25`_). tcs-xtce:
+    a meta-command without a ``CommandContainer`` has its base's, and a
     ``CommandContainer`` without a ``BaseContainer`` doesn't extend the
     base's container, as the Element Description says;
     ``--resolve-open command-base:yamcs`` makes it extend it, as Yamcs
@@ -4557,32 +4501,24 @@ Commands
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-26. **The default of** ``minConformance``. The schema gives it
-    ``default="1"``; its annotation says "If this attribute is not
-    specified, it is treated as being equal to minViolations
-    (symmetric)." tcs-xtce: 1.
-27. **Change alarms: absolute or signed.** "it is further assumed the
-    absolute value of each range and sampled value it taken to evaluate
-    the alarm" (``ChangeAlarmRangesType``); the Element Description's
-    examples (4.3.2.3.7.4 and 4.3.2.3.7.5) have signed ranges, such as
-    "severe range: x <= -10 and x >= 10". tcs-xtce compares the signed
-    change with the ranges as given, as the examples do.
-28. **Instance 0.** "a 0 value for count means use the current value of
-    the parameter or the first value in a container"
-    (``ParameterInstanceRefType``); the Element Description (3.4.4): "An
-    instance of zero means the last decommutated value of the named
-    Parameter (Last Recorded Value)." They differ for a parameter that is
-    twice in a container. tcs-xtce: the value decoded last before the
-    reference; ``--resolve-open instance-zero:first`` takes the first in
-    the packet, as the schema says. Yamcs takes the first in a
+26. .. _reading-contradictory-26:
+
+    **The default of** ``minConformance`` (`contradictory 26`_). tcs-xtce:
+    1.
+27. .. _reading-contradictory-27:
+
+    **Change alarms: absolute or signed** (`contradictory 27`_). tcs-xtce
+    compares the signed change with the ranges as given, as the Element
+    Description's examples do.
+28. .. _reading-contradictory-28:
+
+    **Instance 0** (`contradictory 28`_). tcs-xtce: the value decoded last
+    before the reference; ``--resolve-open instance-zero:first`` takes the
+    first in the packet, as the schema says. Yamcs takes the first in a
     ``DynamicValue`` and the last in a ``Comparison``.
-29. **Unqualified names and relative paths.** "The unqualified form refers
-    to an item in the SpaceSystem the reference is used in"
-    (``NameReferenceType``); the Element Description (3.3.1):
-    "Unqualified NameReferences refer first to an item in the local
-    SpaceSystem. If the name does not exist, then all SpaceSystems in the
-    SpaceSystem tree above it will be searched", and "a qualified
-    NameReference refers to an item specifically pointed to by the path."
+29. .. _reading-contradictory-29:
+
+    **Unqualified names and relative paths** (`contradictory 29`_).
     tcs-xtce searches upward for an unqualified name, as the Element
     Description says and Yamcs does (``--resolve-open name-scope:local``
     looks in its SpaceSystem alone, as the schema says), and takes a
@@ -4590,57 +4526,173 @@ Alarms, algorithms and names
     upward for one that doesn't start with ``.`` or ``..``, as
     ``--resolve-open name-path:yamcs`` does (see `Missions in several
     documents`_).
-30. **The math operators.** Several annotations disagree with their own
-    stack notation: ``!`` is "logical not (x1 x2 -- x1 ! x2)", with two
-    operands; ``~`` is "Bitwise not operation (x1 x2 -- x1 ~ x2) The
-    result of this can only be 0 or 1"; ``over`` is "Duplicate top item
-    on the stack (x1 x2 -- x1 x2 x1)", whose notation copies the second;
-    ``div`` is "Euclidean division quotient (x1 -- div(x1))", with one;
-    and ``%`` is "Divide x1 by x2, giving the modulo x3", whose
-    annotation asks implementations to "verify modulo versus remainder
-    behavior". tcs-xtce: ``!`` and ``~`` take one operand, ``~`` gives the
-    64-bit complement, ``over`` follows its notation, ``div`` takes two
-    operands, and ``%`` takes the sign of the divisor (see Calibrators
-    under `Supported XTCE`_).
-31. **What a math algorithm is.** The specification's text (6.1.2.6.1): "A
-    Math Algorithm is a simple mathematical operation with two operands";
-    the schema gives it a whole postfix expression. tcs-xtce follows the
-    schema.
-32. **What a name may hold.** The specification's text ("Note on Names"):
-    names "may only contain numeric, a-z letters, underscores, hyphens,
-    or backslashes"; the schema's ``NameType``: "all characters are
-    allowed except '.', '[', ']', ':', '/', and whitespace". tcs-xtce
-    checks neither, and a name with ``.`` or ``[`` can't be referred to.
-33. **The default** ``rangeForm``. The schema's default is ``outside``
-    (``AlarmRangesType``, ``MultiRangeType``); the Element Description
-    (4.3.2.3.7.6, 4.3.2.3.8.1) calls ``inside`` "the default", though
-    4.3.2.3.8.1 also says "the rangeForm should be set to the opposite of
-    its default, to inside". tcs-xtce follows the schema, as Yamcs, which
-    never reads ``rangeForm``, has all its ranges outside;
-    ``--resolve-open range-form:inside`` takes the Element Description's.
-34. **A received value outside its** ``ValidRange``. For a parameter type,
-    the schema says "violations of the valid range make a parameter
-    value "unreasonable", as opposed to reasonable to be reported. The
-    exact effect of this state which should be of concern is
-    implementation dependent"; for an argument type's
-    ``ValidRangeSet``, it "should be treated as a boundary check in an
-    implementation to validate the input or output value". The Element
-    Description (4.3.2.4.4.7) calls it "an overall possible range of
-    value" for telemetry, and its numeric alarms section "the legal
-    range of values", without saying whether a value outside it is
-    refused. tcs-xtce fails on invalid data, so decoding refuses one
-    with ``OutOfRange``, as encoding always has; ``--resolve-open
-    valid-range:accept`` decodes it, as tcs-xtce did before 0.8.0.
-35. **Whether** ``ValidRange`` **applies to the raw or the calibrated
-    value.** The schema's ``validRangeAppliesToCalibrated`` says "By
-    default and general recommendation, the valid range is specified in
-    engineering/calibrated values", and the Element Description's numeric
-    alarms section has the range "after calibration (typically)", but its
-    4.3.2.4.4.2 says "ValidRange occurs on the raw values, before
-    Calibration". tcs-xtce follows the schema: a range applies to the
-    calibrated value, and one marked
-    ``validRangeAppliesToCalibrated="false"`` on a calibrated type is
-    not checked (for a type with no calibrator, the two are the same).
+30. .. _reading-contradictory-30:
+
+    **The math operators** (`contradictory 30`_). tcs-xtce: ``!`` and
+    ``~`` take one operand, ``~`` gives the 64-bit complement, ``over``
+    follows its notation, ``div`` takes two operands, and ``%`` takes the
+    sign of the divisor (see Calibrators under `Supported XTCE`_).
+31. .. _reading-contradictory-31:
+
+    **What a math algorithm is** (`contradictory 31`_). tcs-xtce follows
+    the schema: a whole postfix expression.
+32. .. _reading-contradictory-32:
+
+    **What a name may hold** (`contradictory 32`_). tcs-xtce checks
+    neither the specification's rule nor the schema's, and a name with
+    ``.`` or ``[`` can't be referred to.
+33. .. _reading-contradictory-33:
+
+    **The default** ``rangeForm`` (`contradictory 33`_). tcs-xtce follows
+    the schema, ``outside``, as Yamcs, which never reads ``rangeForm``,
+    has all its ranges outside; ``--resolve-open range-form:inside``
+    takes the Element Description's.
+34. .. _reading-contradictory-34:
+
+    **A received value outside its** ``ValidRange``
+    (`contradictory 34`_). tcs-xtce fails on invalid data, so decoding
+    refuses one with ``OutOfRange``, as encoding always has;
+    ``--resolve-open valid-range:accept`` decodes it, as tcs-xtce did
+    before 0.8.0.
+35. .. _reading-contradictory-35:
+
+    **Whether** ``ValidRange`` **applies to the raw or the calibrated
+    value** (`contradictory 35`_). tcs-xtce follows the schema: a range
+    applies to the calibrated value, and one marked
+    ``validRangeAppliesToCalibrated="false"`` on a calibrated type is not
+    checked (for a type with no calibrator, the two are the same).
+
+38. .. _reading-contradictory-38:
+
+    ``useCalibratedValue="false"`` **for parameters and commands**
+    (`contradictory 38`_). tcs-xtce takes command arguments as it takes
+    parameters: with ``useCalibratedValue="false"``, a comparison reads
+    the raw value (see Criteria under `Supported XTCE`_).
+
+46. .. _reading-contradictory-46:
+
+    **Integer constants in a comparison** (`contradictory 46`_). tcs-xtce
+    takes an integer as an ``xs:integer`` in base 10, or, as the Element
+    Description recommends (3.4.3.2.6), one of the forms of the schema's
+    ``FixedIntegerValueType``: ``HexadecimalType`` (``0x1F``),
+    ``OctalType`` (``0o17``) or ``BinaryType`` (``0b101``), with no sign
+    (``-0x1F`` is refused), as an ``initialValue`` may be too (see
+    Criteria under `Supported XTCE`_).
+
+.. _undefined 1: xtce-issues.html#undefined-1
+.. _undefined 2: xtce-issues.html#undefined-2
+.. _undefined 3: xtce-issues.html#undefined-3
+.. _undefined 4: xtce-issues.html#undefined-4
+.. _undefined 5: xtce-issues.html#undefined-5
+.. _undefined 6: xtce-issues.html#undefined-6
+.. _undefined 7: xtce-issues.html#undefined-7
+.. _undefined 8: xtce-issues.html#undefined-8
+.. _undefined 9: xtce-issues.html#undefined-9
+.. _undefined 10: xtce-issues.html#undefined-10
+.. _undefined 11: xtce-issues.html#undefined-11
+.. _undefined 12: xtce-issues.html#undefined-12
+.. _undefined 13: xtce-issues.html#undefined-13
+.. _undefined 14: xtce-issues.html#undefined-14
+.. _undefined 15: xtce-issues.html#undefined-15
+.. _undefined 16: xtce-issues.html#undefined-16
+.. _undefined 17: xtce-issues.html#undefined-17
+.. _undefined 18: xtce-issues.html#undefined-18
+.. _undefined 19: xtce-issues.html#undefined-19
+.. _undefined 20: xtce-issues.html#undefined-20
+.. _undefined 21: xtce-issues.html#undefined-21
+.. _undefined 22: xtce-issues.html#undefined-22
+.. _undefined 23: xtce-issues.html#undefined-23
+.. _undefined 24: xtce-issues.html#undefined-24
+.. _undefined 25: xtce-issues.html#undefined-25
+.. _undefined 26: xtce-issues.html#undefined-26
+.. _undefined 27: xtce-issues.html#undefined-27
+.. _undefined 28: xtce-issues.html#undefined-28
+.. _undefined 29: xtce-issues.html#undefined-29
+.. _undefined 30: xtce-issues.html#undefined-30
+.. _undefined 31: xtce-issues.html#undefined-31
+.. _undefined 32: xtce-issues.html#undefined-32
+.. _undefined 33: xtce-issues.html#undefined-33
+.. _undefined 34: xtce-issues.html#undefined-34
+.. _undefined 35: xtce-issues.html#undefined-35
+.. _undefined 36: xtce-issues.html#undefined-36
+.. _undefined 37: xtce-issues.html#undefined-37
+.. _undefined 38: xtce-issues.html#undefined-38
+.. _undefined 39: xtce-issues.html#undefined-39
+.. _undefined 51: xtce-issues.html#undefined-51
+.. _undefined 40: xtce-issues.html#undefined-40
+.. _undefined 41: xtce-issues.html#undefined-41
+.. _undefined 42: xtce-issues.html#undefined-42
+.. _undefined 43: xtce-issues.html#undefined-43
+.. _undefined 44: xtce-issues.html#undefined-44
+.. _undefined 45: xtce-issues.html#undefined-45
+.. _undefined 46: xtce-issues.html#undefined-46
+.. _undefined 47: xtce-issues.html#undefined-47
+.. _undefined 48: xtce-issues.html#undefined-48
+.. _undefined 49: xtce-issues.html#undefined-49
+.. _undefined 50: xtce-issues.html#undefined-50
+.. _ambiguous 1: xtce-issues.html#ambiguous-1
+.. _ambiguous 2: xtce-issues.html#ambiguous-2
+.. _ambiguous 3: xtce-issues.html#ambiguous-3
+.. _ambiguous 4: xtce-issues.html#ambiguous-4
+.. _ambiguous 5: xtce-issues.html#ambiguous-5
+.. _ambiguous 6: xtce-issues.html#ambiguous-6
+.. _ambiguous 7: xtce-issues.html#ambiguous-7
+.. _ambiguous 8: xtce-issues.html#ambiguous-8
+.. _ambiguous 9: xtce-issues.html#ambiguous-9
+.. _ambiguous 10: xtce-issues.html#ambiguous-10
+.. _ambiguous 11: xtce-issues.html#ambiguous-11
+.. _ambiguous 12: xtce-issues.html#ambiguous-12
+.. _ambiguous 13: xtce-issues.html#ambiguous-13
+.. _ambiguous 14: xtce-issues.html#ambiguous-14
+.. _contradictory 1: xtce-issues.html#contradictory-1
+.. _contradictory 2: xtce-issues.html#contradictory-2
+.. _contradictory 3: xtce-issues.html#contradictory-3
+.. _contradictory 4: xtce-issues.html#contradictory-4
+.. _contradictory 5: xtce-issues.html#contradictory-5
+.. _contradictory 6: xtce-issues.html#contradictory-6
+.. _contradictory 7: xtce-issues.html#contradictory-7
+.. _contradictory 8: xtce-issues.html#contradictory-8
+.. _contradictory 9: xtce-issues.html#contradictory-9
+.. _contradictory 10: xtce-issues.html#contradictory-10
+.. _contradictory 11: xtce-issues.html#contradictory-11
+.. _contradictory 12: xtce-issues.html#contradictory-12
+.. _contradictory 13: xtce-issues.html#contradictory-13
+.. _contradictory 14: xtce-issues.html#contradictory-14
+.. _contradictory 36: xtce-issues.html#contradictory-36
+.. _contradictory 37: xtce-issues.html#contradictory-37
+.. _contradictory 39: xtce-issues.html#contradictory-39
+.. _contradictory 40: xtce-issues.html#contradictory-40
+.. _contradictory 41: xtce-issues.html#contradictory-41
+.. _contradictory 42: xtce-issues.html#contradictory-42
+.. _contradictory 47: xtce-issues.html#contradictory-47
+.. _contradictory 49: xtce-issues.html#contradictory-49
+.. _contradictory 15: xtce-issues.html#contradictory-15
+.. _contradictory 16: xtce-issues.html#contradictory-16
+.. _contradictory 17: xtce-issues.html#contradictory-17
+.. _contradictory 18: xtce-issues.html#contradictory-18
+.. _contradictory 19: xtce-issues.html#contradictory-19
+.. _contradictory 20: xtce-issues.html#contradictory-20
+.. _contradictory 21: xtce-issues.html#contradictory-21
+.. _contradictory 22: xtce-issues.html#contradictory-22
+.. _contradictory 43: xtce-issues.html#contradictory-43
+.. _contradictory 44: xtce-issues.html#contradictory-44
+.. _contradictory 45: xtce-issues.html#contradictory-45
+.. _contradictory 48: xtce-issues.html#contradictory-48
+.. _contradictory 23: xtce-issues.html#contradictory-23
+.. _contradictory 24: xtce-issues.html#contradictory-24
+.. _contradictory 25: xtce-issues.html#contradictory-25
+.. _contradictory 26: xtce-issues.html#contradictory-26
+.. _contradictory 27: xtce-issues.html#contradictory-27
+.. _contradictory 28: xtce-issues.html#contradictory-28
+.. _contradictory 29: xtce-issues.html#contradictory-29
+.. _contradictory 30: xtce-issues.html#contradictory-30
+.. _contradictory 31: xtce-issues.html#contradictory-31
+.. _contradictory 32: xtce-issues.html#contradictory-32
+.. _contradictory 33: xtce-issues.html#contradictory-33
+.. _contradictory 34: xtce-issues.html#contradictory-34
+.. _contradictory 35: xtce-issues.html#contradictory-35
+.. _contradictory 38: xtce-issues.html#contradictory-38
+.. _contradictory 46: xtce-issues.html#contradictory-46
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -4685,7 +4737,7 @@ The issues, each with its resolutions, the default first:
    * - ``bit-order``
      - ``xtce``
      - ``bitOrder`` says which bit of each group of 8 is sent first, as
-       the Element Description has it (ambiguous 1 and 2).
+       the Element Description has it (`ambiguous 1`_ and `ambiguous 2`_).
    * -
      - ``ignore``
      - ``bitOrder`` changes nothing, as in Yamcs and space_packet_parser:
@@ -4694,7 +4746,7 @@ The issues, each with its resolutions, the default first:
      - ``xtce``
      - A ``leastSignificantByteFirst`` value's groups of 8 bits are sent
        in the order the byte order gives; one of more than a byte that
-       isn't whole bytes is refused (undefined 3).
+       isn't whole bytes is refused (`undefined 3`_).
    * -
      - ``yamcs``
      - Every ``leastSignificantByteFirst`` value is laid out as Yamcs
@@ -4715,7 +4767,7 @@ The issues, each with its resolutions, the default first:
    * - ``byte-order-mark``
      - ``xtce``
      - ``UTF-16`` and ``UTF-32`` are written with a byte order mark, and
-       refused without one (contradictory 1).
+       refused without one (`contradictory 1`_).
    * -
      - ``yamcs``
      - As Java, and so Yamcs, has them: ``UTF-16`` is written with the
@@ -4730,7 +4782,7 @@ The issues, each with its resolutions, the default first:
    * - ``charset-byte-order``
      - ``charset``
      - A character set such as ``UTF-16LE`` whose byte order contradicts
-       ``byteOrder`` keeps its own, with a warning (contradictory 1).
+       ``byteOrder`` keeps its own, with a warning (`contradictory 1`_).
    * -
      - ``byte-order``
      - ``byteOrder`` wins, with a warning.
@@ -4740,22 +4792,22 @@ The issues, each with its resolutions, the default first:
    * - ``fixed-value-short``
      - ``pad``
      - A ``FixedValueEntry`` whose ``binaryValue`` has fewer bits than its
-       ``sizeInBits`` gets leading zeros (ambiguous 3).
+       ``sizeInBits`` gets leading zeros (`ambiguous 3`_).
    * -
      - ``refuse``
      - It is refused, as Yamcs refuses it.
    * - ``container-size``
      - ``pad``
      - A command container's ``BinaryEncoding`` ``SizeInBits`` pads the
-       command to that size (undefined 6).
+       command to that size (`undefined 6`_).
    * -
      - ``none``
      - It doesn't, as in Yamcs, which doesn't read a container's
        ``BinaryEncoding``.
    * - ``unused-bits``
      - ``ignore``
-     - Decoding doesn't look at bits that no entry occupies (undefined
-       6).
+     - Decoding doesn't look at bits that no entry occupies (`undefined
+       6`_).
    * -
      - ``check``
      - Decoding fails with ``Unused`` unless padding, gaps that locations
@@ -4777,7 +4829,7 @@ The issues, each with its resolutions, the default first:
    * - ``base-type``
      - ``green-book``
      - A type inherits from its ``baseType`` as the Element Description's
-       Tables 4-1 and 4-2 say (contradictory 9; see `Supported XTCE`_).
+       Tables 4-1 and 4-2 say (`contradictory 9`_; see `Supported XTCE`_).
    * -
      - ``yamcs``
      - As Yamcs reads it, and as the schema's "any of which may be
@@ -4791,7 +4843,7 @@ The issues, each with its resolutions, the default first:
      - ``green-book``
      - Outside, an alarm range's inclusive bound is in alarm, its
        exclusive one normal, as the Element Description's example has it
-       (ambiguous 13).
+       (`ambiguous 13`_).
    * -
      - ``yamcs``
      - The bounds are the normal values', as Yamcs reads them: an
@@ -4800,14 +4852,14 @@ The issues, each with its resolutions, the default first:
      - ``xtce``
      - A ``CommandContainer`` without a ``BaseContainer`` doesn't extend
        its ``BaseMetaCommand``'s container, as the Element Description
-       says (contradictory 25; see `Supported XTCE`_).
+       says (`contradictory 25`_; see `Supported XTCE`_).
    * -
      - ``yamcs``
      - It does, as Yamcs reads it.
    * - ``name-path``
      - ``xtce``
-     - A relative path names exactly what it points to (contradictory
-       29; see `Missions in several documents`_).
+     - A relative path names exactly what it points to (`contradictory
+       29`_; see `Missions in several documents`_).
    * -
      - ``yamcs``
      - One that doesn't start with ``.`` or ``..`` is also looked up from
@@ -4815,28 +4867,28 @@ The issues, each with its resolutions, the default first:
    * - ``name-scope``
      - ``upward``
      - An unqualified name is looked up in its SpaceSystem, then in each
-       enclosing one, as the Element Description says (contradictory 29).
+       enclosing one, as the Element Description says (`contradictory 29`_).
    * -
      - ``local``
      - It is looked up in its SpaceSystem alone, as the schema says.
    * - ``repeat-count``
      - ``xtce``
      - A ``RepeatEntry`` ``Count`` is the number of entries
-       (contradictory 15).
+       (`contradictory 15`_).
    * -
      - ``green-book``
      - It is the number of repeats after the first, so 0 is one entry.
    * - ``range-form``
      - ``outside``
      - An alarm range without a ``rangeForm`` is of the outside form, as
-       the schema has it (contradictory 33).
+       the schema has it (`contradictory 33`_).
    * -
      - ``inside``
      - It is of the inside form, as the Element Description has it.
    * - ``instance-zero``
      - ``last``
      - A ``ParameterInstanceRef``'s instance 0 is the value decoded last
-       (contradictory 28).
+       (`contradictory 28`_).
    * -
      - ``first``
      - It is the first in the packet, as the schema has it.
@@ -4844,7 +4896,7 @@ The issues, each with its resolutions, the default first:
      - ``yamcs``
      - A value through a calibrator is rounded half up, with negatives 0
        for an unsigned integer, and a float without one truncated, as
-       Yamcs does (undefined 14; see "Rounding to an integer" under
+       Yamcs does (`undefined 14`_; see "Rounding to an integer" under
        `Supported XTCE`_).
    * -
      - ``half-away``
@@ -4852,14 +4904,14 @@ The issues, each with its resolutions, the default first:
    * - ``valid-range``
      - ``refuse``
      - Decoding refuses a value outside its type's ``ValidRange`` (an
-       argument's ``ValidRangeSet``) with ``OutOfRange`` (contradictory 34).
+       argument's ``ValidRangeSet``) with ``OutOfRange`` (`contradictory 34`_).
    * -
      - ``accept``
      - Decoding takes it, as before 0.8.0; encoding still refuses it.
    * - ``unlisted-enum``
      - ``refuse``
      - Decoding and encoding refuse an enumerated value that no label
-       lists with ``InvalidValue`` (undefined 13).
+       lists with ``InvalidValue`` (`undefined 13`_).
    * -
      - ``accept``
      - Both take it, as before 0.8.0: the generated code keeps the raw
@@ -4870,7 +4922,7 @@ The issues, each with its resolutions, the default first:
        criterion fixes in a container another meta-command includes is
        written by the codec in a plain copy, and is a field, which
        decoding and encoding check, in a conditional or repeated one
-       (undefined 39).
+       (`undefined 39`_).
    * -
      - ``fixed``
      - It is written by the codec, and checked when decoding, in every
@@ -4880,162 +4932,11 @@ The issues, each with its resolutions, the default first:
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when
-       encoding, and reads them again when decoding (undefined 8).
+       encoding, and reads them again when decoding (`undefined 8`_).
    * -
      - ``refuse``
      - Placing an entry before the end of the one before it fails with
        ``BadPosition``.
-
-What the CCSDS documents say
-----------------------------
-
-CCSDS 133.0-B-2, Space Packet Protocol (June 2020), defines conventions
-XTCE leaves undefined. Section 1.6.3: "The first bit in the field to be
-transmitted (i.e., the most left justified when drawing a figure) is
-defined to be 'Bit 0'", and "When the field is used to express a binary
-value (such as a counter), the Most Significant Bit (MSB) shall be the
-first transmitted bit of the field"; eight-bit words are octets, numbered
-from zero; and "By CCSDS convention, all 'spare' bits shall be
-permanently set to '0'." Section 4.1.4.3.3: "the User Data Field shall
-consist of an integral number of octets."
-
-CCSDS 660.0-B-2, XTCE Version 1.2 (February 2020), adopts OMG XTCE 1.2
-and adds nothing on these points.
-
-CCSDS 660.1-G-2, XTCE Element Description (August 2021), a Green Book, is
-the only source that explains how bits are laid out:
-
-* ``bitOrder`` (4.3.2.2.5.2): "The bitOrder attribute is used to specify
-  whether the Most Significant Bit (MSB) or Least Significant Bit (LSB) is
-  the first bit in the stream. The default is mostSignificantBitFirst."
-  This resolves ambiguity 1.
-* Byte order (4.3.2.2.5.4): "the first Byte element in the list
-  corresponds to the first item in the stream", with an example of a
-  24-bit ``leastSignificantBitFirst`` value whose most significant byte
-  is sent first: "Within each byte in this construction, the bits are
-  ordered from low-bit first to high-bit." and "The bit ordering applies
-  to the entire construction." (ambiguity 2). It calls the list an
-  attribute where its example uses the element (contradiction 3), and
-  says nothing of sizes that aren't whole bytes.
-* Character sets (4.3.2.2.5.5.2): "Where the byte order is applicable, it
-  may conflict with the byteOrder attribute which should elicit at least
-  a warning in any implementation." (contradiction 1). And
-  (4.3.2.4.2.7.2): "some have byte order marks or other meta data that
-  should be accounted for in the size."
-* A container's ``BinaryEncoding`` (4.3.4.7): "The
-  Container/BinaryEncoding/@bitOrder and BinaryEncoding/ByteOrderList
-  should be ignored." (contradiction 2).
-* Packing (4.3.4.8.2, 4.3.4.8.10.2.2): entries "are assumed to be
-  'packed' together based on their bit widths", "placed 'back to back'
-  without gap."
-* Its location example adds 44 and 16 to make 50 (5.3.2.2.2, table 5-1;
-  contradiction 5).
-
-It doesn't address the value of unused bits, whether strings and binary
-must be byte aligned, or which bits a ``FixedValueEntry`` drops.
-
-On the other areas it says more than XTCE does, and in places other
-things:
-
-* Types (4.3.2.2.3, Tables 4-1 and 4-2): which elements and attributes a
-  derived type may override, which it can't, and which it adds to its
-  base's (contradictory 9).
-* Strings: of ``SizeInBits/Fixed`` (4.3.2.2.5.5.4), "If no other elements
-  are set, then this is the specific size of the string", which tcs-xtce
-  follows; and (4.3.2.2.5.5.6 and 4.3.2.2.5.5.7) that a string with more
-  than one way to find its size is an error (contradictory 7).
-* Times (4.3.2.4.8.4 and 4.3.2.4.8.5): only integer and binary encodings
-  are defined (contradictory 12), and ``OffsetFrom`` "allows for the
-  stringing together of several dissimilar but related time parameters",
-  without saying how (undefined 15).
-* Values in a document (3.4.3.2.6): "In the case of
-  RelativeTimeParameterType and AbsoluteTimeParameterType values,
-  xsd:duration and xsd:dateTime are used." (undefined 17).
-* Name references (3.3.1) and instances (3.4.4): an unqualified name is
-  looked for in each enclosing ``SpaceSystem`` in turn, and instance 0 is
-  "the last decommutated value" (contradictory 28 and 29).
-* Alarms: "In XTCE, the 'min' specification always implies that it
-  'points' towards -Infinity" (4.3.2.3.7.2.1), with its example's
-  inclusive bounds in alarm (ambiguous 13); change ranges are signed in
-  its examples (4.3.2.3.7.4 and 4.3.2.3.7.5; contradictory 27).
-* Containers: a ``ContainerRefEntry`` to an abstract container includes
-  the containers derived from it whose criteria match (4.3.4.8.5.2 and
-  5.5; contradictory 22), which it tries in an order "defined by the
-  implementer" (undefined 24); criteria may compare a derived
-  container's own entries (4.3.4.9.3; contradictory 17); a derived
-  container inherits its base's ``SizeInBits`` (Table 4-19; ambiguous
-  9); ``idlePattern`` is for idle packets (4.3.4.4; contradictory 21);
-  and a ``RepeatEntry`` repeats an entry ``Count`` more times
-  (4.3.4.8.10.3 and 5.3.3; contradictory 15 and 16).
-* Commands: a derived meta-command inherits its base's
-  ``CommandContainer`` only through a ``BaseContainer`` (4.4.5.2.3.4,
-  Table 4-20; contradictory 25); "If argument is the same name, it
-  overrides the parent's ArgumentAssignment" (Table 4-20), which tcs-xtce
-  follows; and "In CommandMetaData, RestrictionCriteria are assertions.
-  The system processes the expressions to determine which values will
-  make the expressions true." (4.4.5.2.4.8; undefined 36 and 38).
-
-Its own text contradicts itself, or the schema, in other places, and
-some of its examples are invalid against the XTCE 1.3 schema:
-
-* ``RepeatEntry``: 4.3.4.8.10.3.2 and 5.3.3 agree that the count is the
-  number of repeats after the first entry, against the schema; 5.3.3
-  allows a count of 0, which the schema doesn't; and 4.3.4.8.10.3.1
-  gives the offset between repeats a default of one, through an
-  ``offsetSizeInBits`` the schema doesn't have.
-* Dynamic container matching: 4.3.4.8.5.2 includes the abstract
-  container "If no match occurs", and 5.5 says "the abstract container
-  is always included". A note in 5.5 says "the MySecondaryHeader
-  container is only included if SecondaryHeaderFlag is '1'", where the
-  example has no ``IncludeCondition``.
-* Table 4-6 is titled "Settings for Uncalibrated Unsigned
-  IntegerParameterType", as Table 4-5 is, but every row of it is signed,
-  and its example ``SignedLongType`` has
-  ``<xtce:IntegerDataEncoding sizeInBits="32"/>``, which the schema's
-  default makes unsigned. tcs-xtce reads it as unsigned.
-* Table 4-1's row for ``@initialValue`` reads "The child overrides
-  parent's shortDescription if supplied".
-* Comparisons (3.4.3.2.6): for telemetry, "If the useCalibratedValue is
-  'false', then the value should be converted to the ParameterType's
-  DataEncoding data type"; for command parameters the reverse, "If the
-  useCalibratedValue is 'false', then the data type represented by the
-  ParameterType is used." tcs-xtce takes command arguments as it takes
-  parameters.
-* ``rangeForm``: 4.3.2.3.7.6 and 4.3.2.3.8.1 call ``inside`` "the
-  default", where the schema's default is ``outside``, and 4.3.2.3.8.1
-  then says "the rangeForm should be set to the opposite of its default,
-  to inside." tcs-xtce follows the schema.
-* Float sizes: "The sizeInBits attribute supports sizes 32, 64, or 128
-  bits" (4.3.2.2.5.7.3), where 4.3.2.2.5.7.1 lists sizes from 16 to 128
-  (contradictory 6). Table 4-7 gives ``BCD`` sizes in "4 or 8 bit
-  increments" (undefined 11).
-* Booleans (4.3.2.4.7.2): ``oneStringValue`` is "the string associated
-  with value '1' (default is 'true')", where the schema's default is
-  ``True``.
-* Epochs (4.3.2.4.8.6): "This schema type is a union between xsd:date
-  and the string International Atomic Time (TAI, January 1, 1958)",
-  where the schema's is a union of a date, a date and time, and four
-  names.
-* String initial values (4.3.2.4.2.3): "The initialValue attribute uses
-  \\u for Unicode escapes characters", where the schema allows "C
-  language style (\\n, \\t, \\", \\\\, etc.) escape sequences".
-* Examples the schema refuses: the derived type of 4.3.2.2.3.3.2 has an
-  empty ``StringDataEncoding``, which must have a ``SizeInBits`` or a
-  ``Variable``; 4.3.2.2.5.5.5 puts a ``TerminationChar`` in a
-  ``SizeInBits`` without the ``Fixed`` it needs; 4.3.4.9.4 puts a
-  ``NextContainer`` in a ``ComparisonList``; 4.4.5.4.3 gives a
-  ``MetaCommandStep`` an ``ArgumentList`` of ``Argument``\ s with a
-  ``value``, where the schema has an ``ArgumentAssignmentList``;
-  4.3.2.3.5.3 and 4.3.2.4.3.11.1 give ``EnumerationAlarm`` an
-  ``enumerationValue``, where the schema has ``enumerationLabel``; and
-  4.3.2.4.2.8 gives ``SizeRangeInCharacters`` the bounds ``0x00`` and
-  ``0x7F``, which ``xs:long`` doesn't allow.
-* Its stream example (4.3.6) has ``pattern="1ACFFC1D"
-  patternLengthInBits="8"``: truncated from the left, as the schema
-  says, that is ``1D``, surely not what was meant.
-
-CCSDS 660.2-G-2, the XTCE Informational Report (February 2021), says
-nothing on these points.
 
 Yamcs
 -----
@@ -5062,12 +4963,12 @@ a test document (Yamcs 5.14.1, November 2026):
 * Strings and binary must start on a byte boundary and be whole bytes;
   a terminator is one byte. A string's size tag is written big endian
   but read in whatever byte order the field before it left.
-* Contradiction 1: ``byteOrder`` is never read on strings, so the
+* `Contradictory 1`_: ``byteOrder`` is never read on strings, so the
   character set alone decides, through Java: ``UTF-16`` is written with
   the mark ``FE FF`` and read with or without one (big endian without);
   ``UTF-32`` is written with no mark. Any character set name Java knows
-  is accepted (contradiction 4).
-* Contradiction 2: "BinaryEncoding not supported in the container
+  is accepted (`contradictory 4`_).
+* `Contradictory 2`_: "BinaryEncoding not supported in the container
   definitions" (its manual).
 * A ``FixedValueEntry`` keeps the low ``sizeInBits`` bits of its value;
   a value with fewer bits than its size is refused. It is never checked
@@ -5079,7 +4980,7 @@ a test document (Yamcs 5.14.1, November 2026):
 * ``RelativeTimeParameterType`` is skipped.
 * A calibrated value becomes an integer by ``Math.round``, a negative one
   0 for an unsigned type, and a float without a calibrator by a cast,
-  which truncates (undefined 14): tcs-xtce's default.
+  which truncates (`undefined 14`_): tcs-xtce's default.
 * A ``ParameterInstanceRef``'s instance 0 is the first value in the
   packet in a ``DynamicValue`` or condition, and the last in a
   ``Comparison``, so neither ``instance-zero`` resolution copies it.
@@ -5089,10 +4990,10 @@ a test document (Yamcs 5.14.1, November 2026):
 * A meta-command with a ``BaseMetaCommand`` always extends its base's
   container; a ``BaseContainer`` of its ``CommandContainer`` isn't
   encoded at all.
-* An alarm range's bounds are the normal values' (ambiguous 13): with
+* An alarm range's bounds are the normal values' (`ambiguous 13`_): with
   ``minInclusive="-5" maxInclusive="5"``, -5 and 5 are normal. It never
   reads ``rangeForm``, so every range is outside.
-* A type with a ``baseType`` (contradictory 9) keeps what its base
+* A type with a ``baseType`` (`contradictory 9`_) keeps what its base
   type's attributes are only where it gives none, takes its base type's
   enumerations, alarms and context calibrators only if it gives none of
   its own, and fills in what its data encoding leaves out from its base
@@ -5124,7 +5025,7 @@ in its source and run on the same test document:
   string and its bytes reversed, padded to whole bytes. For values of a
   byte or less, and whole bytes anywhere, that gives the same values as
   tcs-xtce.
-* Contradiction 1: ``UTF-16`` and ``UTF-32`` need a byte order, from
+* `Contradictory 1`_: ``UTF-16`` and ``UTF-32`` need a byte order, from
   ``byteOrder`` or the character set's name, and a byte order mark isn't
   detected.
 
@@ -6011,6 +5912,11 @@ See Also
     standard.
 
 .. __: https://ccsds.org/Pubs/660x0b2.pdf
+
+`Issues in the XTCE specifications <xtce-issues.html>`__
+    Where the OMG XTCE specifications, their schemas and the CCSDS XTCE
+    documents are undefined, ambiguous or contradictory, with every place
+    each issue appears.
 
 `The tcs-xtce manuals <manual.html>`__
     What each of tcs-xtce's manuals covers.

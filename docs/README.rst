@@ -14,6 +14,8 @@ each covers.
 
 - `tcs-xtce <tcs-xtce.html>`__: the XTCE code generator.
 - `tcs-xtcee <tcs-xtcee.html>`__: the XTCE editor.
+- `Issues in the XTCE specifications <xtce-issues.html>`__: where XTCE's
+  documents are undefined, ambiguous or contradictory, and where.
 
 The designs
 ===========
