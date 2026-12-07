@@ -88,6 +88,7 @@ macro_rules! numeric {
         impl Encoding for $t {
             fn over(&self, b: &Self) -> Self {
                 Self {
+                    at: self.at,
                     bit_order: self.bit_order.clone().or(b.bit_order.clone()),
                     byte_order: self
                         .byte_order
@@ -139,6 +140,7 @@ macro_rules! numeric {
                     (o, b) => o.clone().or(b.clone()),
                 };
                 Self {
+                    at: self.at,
                     default_calibrator: self
                         .default_calibrator
                         .clone()
@@ -160,6 +162,7 @@ macro_rules! string {
         impl Encoding for $t {
             fn over(&self, b: &Self) -> Self {
                 Self {
+                    at: self.at,
                     bit_order: self.bit_order.clone().or(b.bit_order.clone()),
                     byte_order: self
                         .byte_order
@@ -194,6 +197,7 @@ macro_rules! binary {
         impl Encoding for $t {
             fn over(&self, b: &Self) -> Self {
                 Self {
+                    at: self.at,
                     bit_order: self.bit_order.clone().or(b.bit_order.clone()),
                     byte_order: self
                         .byte_order
@@ -225,6 +229,7 @@ macro_rules! binary {
 
             fn calibrated(&self, b: &Self) -> Self {
                 Self {
+                    at: self.at,
                     from_binary_transform_algorithm: self
                         .from_binary_transform_algorithm
                         .clone()

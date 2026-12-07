@@ -197,7 +197,7 @@ impl<'b> HandlerEmitter<'b> {
             "/// the binding's own structs.",
             "pub mod handler {",
             "    use super::*;",
-            "    use crate::xml::{Reader, Result, Tag};",
+            "    use crate::xml::{Pos, Reader, Result, Tag};",
             "",
         ] {
             self.out.w(line);
@@ -380,6 +380,8 @@ impl<'b> HandlerEmitter<'b> {
         }
         let bound = if g { "<H: Handler + ?Sized>" } else { "" };
         w!(o, "    pub struct {}Parts{bound} {{", r.name);
+        w!(o, "        /// Where the element starts.");
+        w!(o, "        pub at: Pos,");
         for a in &r.attrs {
             w!(
                 o,
@@ -529,11 +531,12 @@ impl<'b> HandlerEmitter<'b> {
             );
             w!(o, "        }};");
         }
-        let mut fields: Vec<String> = r
-            .attrs
-            .iter()
-            .map(|a| format!("{}: a_{}", ident(&a.ident), a.ident))
-            .collect();
+        let mut fields: Vec<String> = vec!["at: Pos::of(tag)".to_string()];
+        fields.extend(
+            r.attrs
+                .iter()
+                .map(|a| format!("{}: a_{}", ident(&a.ident), a.ident)),
+        );
         if let Some(t) = &r.text {
             w!(o, "        let text = r.read_value()?;");
             fields.push(format!("{}: text", ident(&t.ident)));
@@ -822,6 +825,7 @@ impl<'b> HandlerEmitter<'b> {
             r.name
         );
         w!(o, "        super::{} {{", r.name);
+        w!(o, "            at: parts.at,");
         for a in &r.attrs {
             let n = ident(&a.ident);
             w!(o, "            {n}: parts.{n},");
