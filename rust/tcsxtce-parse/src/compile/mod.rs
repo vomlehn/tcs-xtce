@@ -488,6 +488,9 @@ pub struct Compiler<'a> {
     pub order: Vec<Shared<Node>>,
     /// The ids of the Locals `check_rest` has seen.
     pub tailed: HashSet<i64>,
+    /// The ids of the Locals of parameters split into segments, which may
+    /// not hold a checksum.
+    pub segmented: HashSet<i64>,
     /// The aggregate of each repeated container compiled so far.
     pub ctypes: HashMap<Key, Arc<VType>>,
     /// The ErrorDetectCorrect of the containers included in the node being
@@ -622,6 +625,7 @@ impl<'a> Compiler<'a> {
             nodes: Table::default(),
             order: Vec::new(),
             tailed: HashSet::new(),
+            segmented: HashSet::new(),
             ctypes: HashMap::new(),
             included_checks: Vec::new(),
             recs: crate::model::Records::default(),

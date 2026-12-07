@@ -5,7 +5,11 @@
      container plainly and when Both is true, SetMany repeats it.
      SetSamples repeats Samples' container, whose assignment fixes Len,
      the count of Values and the bytes of Blob, so that both have a fixed
-     size in each copy. -->
+     size in each copy. SetNested includes Inner's container when Outer
+     is 1, and Inner's own Extra only when Mid is 2: a condition inside a
+     condition. SetGapped leaves 8 bits before Late, which the resolution
+     overlap:refuse (also in the Makefile) makes a seek that may only go
+     ahead. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <CommandMetaData>
     <ArgumentTypeSet>
@@ -160,6 +164,57 @@
                 </Count>
               </RepeatEntry>
             </ContainerRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Inner" abstract="true">
+        <ArgumentList>
+          <Argument name="Mid" argumentTypeRef="U8"/>
+          <Argument name="Extra" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="InnerContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Mid"/>
+            <ArgumentRefEntry argumentRef="Extra">
+              <IncludeCondition>
+                <Comparison value="2">
+                  <ArgumentInstanceRef argumentRef="Mid"/>
+                </Comparison>
+              </IncludeCondition>
+            </ArgumentRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetNested">
+        <ArgumentList>
+          <Argument name="Outer" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="SetNestedContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Outer"/>
+            <ContainerRefEntry containerRef="InnerContainer">
+              <IncludeCondition>
+                <Comparison value="1">
+                  <ArgumentInstanceRef argumentRef="Outer"/>
+                </Comparison>
+              </IncludeCondition>
+            </ContainerRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetGapped">
+        <ArgumentList>
+          <Argument name="Early" argumentTypeRef="U8"/>
+          <Argument name="Late" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="SetGappedContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Early"/>
+            <ArgumentRefEntry argumentRef="Late">
+              <LocationInContainerInBits referenceLocation="previousEntry">
+                <FixedValue>8</FixedValue>
+              </LocationInContainerInBits>
+            </ArgumentRefEntry>
           </EntryList>
         </CommandContainer>
       </MetaCommand>

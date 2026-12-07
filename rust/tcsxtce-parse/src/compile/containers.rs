@@ -858,6 +858,7 @@ impl<'a> Compiler<'a> {
                 None => {
                     let local = self.param_local(pref, path)?;
                     local.get_mut(&mut self.recs).length = None;
+                    self.segmented.insert(local.get(&self.recs).id);
                     let total = fixed_bits(&local.get(&self.recs).vt().clone());
                     segs.groups.push((r.clone(), local, total, Vec::new()));
                     segs.groups.len() - 1

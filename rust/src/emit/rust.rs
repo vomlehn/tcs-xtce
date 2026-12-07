@@ -7,28 +7,51 @@
 use std::collections::HashMap;
 
 use num_bigint::BigInt;
-use num_traits::ToPrimitive;
-use tcsxtce_parse::compile::types::eng_limits;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc, Band,
-    CalCase, Calibrator, Check, ContextCal, Count, Dfa, DynSize, Encoding,
-    Expr, Fill, Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node,
-    Num, Order, PathStep, Records, Require, Seek, Span, Spec, Spline, Stream,
-    TailSeek, Term, VType, Watched, NARROW_MAX_BYTES,
+    stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, Band, Check,
+    Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Hook, Input,
+    IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
+    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
+    VType, Watched, NARROW_MAX_BYTES,
 };
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
-use super::common::{
-    binary_cap, check_unused, checks_hooks, checks_labels, checks_range,
-    doc_header, empty, fast_order, field_range, flt, header_lines, hex_items,
-    hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, invertible,
-    items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
-    math_op, math_value, notes, num_lit, num_str, py_opt, rounding, site_state,
-    size_args, str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
-    validity_inputs, validity_of, wire_region, written, Doc, Lang, Place,
-    RawEnc, Ref, ALARMS_RETURN, MONITOR_PARAMS,
+use super::codec_plan::{
+    walk_read, walk_write, At, LengthUse, ReadCond, ReadItems, ReadValue,
+    Source, Store, WriteItems, WriteSegment, WriteSource, WriteValue,
 };
+use super::common::{
+    alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
+    checksum_mask, doc_header, empty, eng_bounds, fast_order, field_range, flt,
+    header_lines, hex_items, hook_doc, ident, inputs, int_bytes, int_enc,
+    int_encoding, int_role, int_width, invertible, items_hooks, lit_f64,
+    lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_op,
+    math_value, monitor_summary, notes, num_lit, num_str, patched_at, py_opt,
+    refusal, region, rounding, seek_call, site_alarm_summary,
+    site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
+    string_spec, terms_hooks, tf, validity_inputs, validity_of, wire_region,
+    Doc, IntRole, IntWidth, Lang, Place, RawEnc, Ref, Refusal, RegionSyntax,
+    Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+};
+use super::expr::{Amount, Exprs, ValueExprs};
+
+/// Writes the statement that seeks a reader or writer.
+///
+/// # Arguments
+///
+/// * `rw`  - `r` for the reader, `w` for the writer.
+/// * `s`   - The seek.
+/// * `off` - The expression for its offset.
+/// * `w`   - The container's name, as a string literal, for errors.
+///
+/// # Returns
+///
+/// The statement.
+fn seek_stmt(rw: &str, s: &Seek, off: &str, w: &str) -> String {
+    let (op, from) = seek_call(s, &format!("{rw}.position()"));
+    format!("{rw}.{op}({from}{off}, {w})?;")
+}
 
 /// Quotes text as a Rust string literal.
 ///
@@ -333,24 +356,6 @@ fn has_initial(fields: &[InitField<'_>]) -> bool {
     })
 }
 
-/// Writes a spline's points as a Rust slice.
-///
-/// # Arguments
-///
-/// * `cal` - The spline.
-///
-/// # Returns
-///
-/// The slice of (raw, calibrated) pairs.
-fn points(cal: &Spline) -> String {
-    let p: Vec<String> = cal
-        .points
-        .iter()
-        .map(|(a, b)| format!("({}, {})", flt(*a), flt(*b)))
-        .collect();
-    format!("&[{}]", p.join(", "))
-}
-
 /// Joins conditions with `&&`.
 ///
 /// # Arguments
@@ -636,7 +641,7 @@ fn read_wide_flag(vt: &VType, f: &str) -> String {
         raw = format!(
             "pk::wide_bcd_decode({raw}, {}, {}, {f})?",
             e.bits,
-            tf(e.encoding == "packedBCD")
+            tf(e.packed())
         );
     }
     format!("!{raw}.is_zero()")
@@ -693,7 +698,7 @@ fn read_wide(vt: &VType, f: &str) -> String {
         x = format!(
             "pk::wide_bcd_decode({x}, {}, {}, {f})?",
             e.bits,
-            tf(e.encoding == "packedBCD")
+            tf(e.packed())
         );
     }
     if vt.signed() {
@@ -730,7 +735,7 @@ fn write_wide(vt: &VType, x: &str, f: &str) -> String {
         format!(
             "pk::wide_bcd_encode({v}, {}, {}, {f})?",
             e.bits,
-            tf(e.encoding == "packedBCD")
+            tf(e.packed())
         )
     } else if vt.signed() {
         format!(
@@ -873,6 +878,30 @@ fn checksum_spec(spec: &Spec, recs: &Records) -> String {
     }
 }
 
+/// How Rust writes a check's region.
+struct RustRegion;
+
+impl RegionSyntax for RustRegion {
+    fn start(&self, base: &str, skip: Option<i64>) -> String {
+        match skip {
+            Some(n) => format!("{base} + {n}"),
+            None => base.into(),
+        }
+    }
+
+    fn packet_end(&self, rw: &str) -> String {
+        format!("{rw}.packet_end()")
+    }
+
+    fn minus(&self, e: &str, n: i64) -> String {
+        format!("{e}.saturating_sub({n})")
+    }
+
+    fn pick(&self, pos: &str, start: &str, end: &str) -> String {
+        format!("if {pos} >= {start} {{ {pos} }} else {{ {end} }}")
+    }
+}
+
 /// What the free-standing parts of the generator read: the mission and
 /// whether the code may allocate.
 #[derive(Clone, Copy)]
@@ -886,6 +915,24 @@ struct Cx<'m> {
 }
 
 impl<'m> Cx<'m> {
+    /// Runs `f` with how decoding reaches values: the locals it read.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - What to run.
+    ///
+    /// # Returns
+    ///
+    /// What `f` gives.
+    fn with_read<T>(self, f: impl FnOnce(Ref<'_>) -> T) -> T {
+        let place = |lc: &Shared<Local>| self.v(lc);
+        let size = |d: &DynSize| self.source(d, &place);
+        f(Ref {
+            size: &size,
+            place: &place,
+        })
+    }
+
     /// Gives a value's Local.
     ///
     /// # Arguments
@@ -925,192 +972,6 @@ impl<'m> Cx<'m> {
         format!("v{}", self.local(lc).id)
     }
 
-    /// Writes the expression of a MathOperationCalibrator or MathAlgorithm
-    /// tree.
-    ///
-    /// # Arguments
-    ///
-    /// * `e`     - The tree.
-    /// * `x`     - The expression for the value being calibrated, which
-    ///             `Raw` stands for.
-    /// * `place` - Gives the expression for a Local whose value the tree uses.
-    ///
-    /// # Returns
-    ///
-    /// An f64 expression; it can't fail, so it needs no field name for
-    /// errors, which the Python's takes.
-    fn math_expr(&self, e: &Expr, x: &str, place: Place<'_>) -> String {
-        match e {
-            Expr::Const(c) => format!("({})", flt(*c)),
-            Expr::Raw => x.into(),
-            Expr::Value(r) => {
-                let r = r.get(self.recs);
-                let lc = r.local.expect("a bound value");
-                math_value(
-                    r.vtype.as_ref().expect("a bound value's type"),
-                    &reach(
-                        &place(&lc),
-                        &r.member,
-                        &rstr(&self.local(&lc).name),
-                    ),
-                    Lang::Rust,
-                )
-            }
-            Expr::Op(op, a) => {
-                let args: Vec<String> =
-                    a.iter().map(|a| self.math_expr(a, x, place)).collect();
-                if matches!(op.as_str(), "+" | "-" | "*") {
-                    return format!("({} {op} {})", args[0], args[1]);
-                }
-                let b = args.get(1).map_or("0.0", String::as_str);
-                format!(
-                    "pk::math(pk::MathOperator::{}, {}, {b})",
-                    math_op(op),
-                    args[0]
-                )
-            }
-        }
-    }
-
-    /// Writes the expression calibrating a raw value.
-    ///
-    /// # Arguments
-    ///
-    /// * `cal`   - The calibrator, or `None` for none.
-    /// * `x`     - The f64 expression for the raw value.
-    /// * `f`     - The field's name, as a Rust string literal, for errors.
-    /// * `place` - Gives the expression for a Local that the calibrator uses.
-    ///
-    /// # Returns
-    ///
-    /// The f64 expression for the engineering value; a spline's fails with
-    /// Calibration when the value is outside it.
-    fn apply_cal(
-        &self,
-        cal: Option<&Calibrator>,
-        x: &str,
-        f: &str,
-        place: Place<'_>,
-    ) -> String {
-        match cal {
-            None => x.into(),
-            Some(Calibrator::Poly(p)) => {
-                let terms: Vec<String> = p
-                    .terms
-                    .iter()
-                    .map(|(c, e)| format!("({}, {e})", flt(*c)))
-                    .collect();
-                format!("pk::polynomial({x}, &[{}])", terms.join(", "))
-            }
-            Some(Calibrator::Spline(s)) => {
-                let ext = tf(s.extrapolate);
-                if !s.orders.is_empty() {
-                    let orders: Vec<String> =
-                        s.orders.iter().map(i64::to_string).collect();
-                    return format!(
-                        "pk::spline_orders({x}, {}, &[{}], {ext}, {f})?",
-                        points(s),
-                        orders.join(", ")
-                    );
-                }
-                format!(
-                    "pk::spline({x}, {}, {}, {ext}, {f})?",
-                    points(s),
-                    s.order
-                )
-            }
-            Some(Calibrator::Math(m)) => format!(
-                "{{ let x: f64 = {x}; {} }}",
-                self.math_expr(&m.expr, "x", place)
-            ),
-            Some(Calibrator::Context(c)) => format!(
-                "{{ let x: f64 = {x}; {} }}",
-                self.choose(c, &|c| self.apply_cal(c, "x", f, place), place)
-            ),
-        }
-    }
-
-    /// Writes the expression inverting a calibrator.
-    ///
-    /// # Arguments
-    ///
-    /// * `cal`   - The calibrator, or `None` for none.
-    /// * `y`     - The f64 expression for the engineering value.
-    /// * `f`     - The field's name, as a Rust string literal, for errors.
-    /// * `place` - Gives the expression for a Local that the calibrator uses.
-    ///
-    /// # Returns
-    ///
-    /// The f64 expression for the raw value, or for a calibrator that can't
-    /// be inverted a statement returning NotInvertible.
-    fn invert_cal(
-        &self,
-        cal: Option<&Calibrator>,
-        y: &str,
-        f: &str,
-        place: Place<'_>,
-    ) -> String {
-        let Some(cal) = cal else {
-            return y.into();
-        };
-        if !cal.invertible() {
-            return format!(
-                "return Err(PacketError::NotInvertible {{ field: {f} }})"
-            );
-        }
-        match cal {
-            Calibrator::Poly(p) => format!(
-                "pk::polynomial_inverse({y}, {}, {})",
-                flt(p.intercept()),
-                flt(p.slope())
-            ),
-            Calibrator::Spline(s) => format!(
-                "pk::spline_inverse({y}, {}, {}, {f})?",
-                points(s),
-                tf(s.extrapolate)
-            ),
-            Calibrator::Context(c) => format!(
-                "{{ let y: f64 = {y}; {} }}",
-                self.choose(c, &|c| self.invert_cal(c, "y", f, place), place)
-            ),
-            Calibrator::Math(_) => unreachable!("a MathOp isn't invertible"),
-        }
-    }
-
-    /// Writes an if-else chain over a context calibrator's cases.
-    ///
-    /// # Arguments
-    ///
-    /// * `cal`   - The context calibrator.
-    /// * `body`  - Gives the expression for one of its calibrators.
-    /// * `place` - Gives the expression for a Local that the criteria use.
-    ///
-    /// # Returns
-    ///
-    /// The chain: `body(c)` for the calibrator of the first case whose
-    /// criteria hold, else for the default.
-    fn choose(
-        &self,
-        cal: &ContextCal,
-        body: &dyn Fn(Option<&Calibrator>) -> String,
-        place: Place<'_>,
-    ) -> String {
-        let mut out = String::new();
-        for case in &cal.cases {
-            let CalCase::Bound(terms, c) = case else {
-                panic!("a context calibrator bound to the packet")
-            };
-            let t: Vec<String> =
-                terms.iter().map(|t| self.term(t, place)).collect();
-            out += &format!(
-                "if {} {{ {} }} else ",
-                conjunction(&t),
-                body(Some(c))
-            );
-        }
-        out + &format!("{{ {} }}", body(cal.default.as_deref()))
-    }
-
     /// Writes the StringSpec of a string type.
     ///
     /// # Arguments
@@ -1146,196 +1007,6 @@ impl<'m> Cx<'m> {
                 format!("&({text}).sized({})", self.size(d, &r.call(d), f))
             }
             None => format!("&{text}"),
-        }
-    }
-
-    /// Writes the expression for the value a bound DynSize adjusts.
-    ///
-    /// # Arguments
-    ///
-    /// * `d`     - The DynSize.
-    /// * `place` - Gives the expression for a Local.
-    ///
-    /// # Returns
-    ///
-    /// A field (or its member or element), or for a DiscreteLookupList an
-    /// i64 expression giving the first matching value, or the default.
-    fn source(&self, d: &DynSize, place: Place<'_>) -> String {
-        let Some(lookup) = &d.lookup else {
-            let lc = d.local.expect("a bound DynSize");
-            return reach(&place(&lc), &d.path, &rstr(&self.local(&lc).name));
-        };
-        let mut x = format!("{}i64", d.default);
-        for (criteria, v) in lookup.iter().rev() {
-            let t: Vec<String> =
-                criteria.iter().map(|c| self.term(c, place)).collect();
-            x = format!("if {} {{ {v}i64 }} else {{ {x} }}", conjunction(&t));
-        }
-        format!("({x})")
-    }
-
-    /// Writes the expression for the offset of a Seek.
-    ///
-    /// # Arguments
-    ///
-    /// * `s` - The Seek.
-    /// * `r` - Gives the value that a dynamic offset uses.
-    /// * `f` - The name to give errors, as a Rust string literal.
-    ///
-    /// # Returns
-    ///
-    /// An i64 expression: the offset in bits, less the bits the Seek backs
-    /// up.
-    fn offset(&self, s: &Seek, r: Ref<'_>, f: &str) -> String {
-        let x = match &s.offset {
-            Count::Int(o) => (o - s.back).to_string(),
-            Count::Dyn(d) => {
-                let n = self.size(d, &r.call(d), f);
-                let x = if d.factor != 1 {
-                    format!("({n}) as i64")
-                } else {
-                    format!("{n} as i64")
-                };
-                if s.back != 0 {
-                    format!("{x} - {}", s.back)
-                } else {
-                    x
-                }
-            }
-        };
-        match &s.span {
-            Some(sp) => format!("{x} - {} as i64", self.span(sp, r, f)),
-            None => x,
-        }
-    }
-
-    /// Writes a count or gap: a number, or the size a value gives.
-    ///
-    /// # Arguments
-    ///
-    /// * `c` - The count.
-    /// * `r` - Gives the value that a DynSize uses.
-    /// * `f` - The name to give errors, as a Rust string literal.
-    ///
-    /// # Returns
-    ///
-    /// The number, or a usize expression.
-    fn count_expr(&self, c: &Count, r: Ref<'_>, f: &str) -> String {
-        match c {
-            Count::Int(n) => n.to_string(),
-            Count::Dyn(d) => self.size(d, &r.call(d), f),
-        }
-    }
-
-    /// Writes the expression for the bits of a Span.
-    ///
-    /// # Arguments
-    ///
-    /// * `sp` - The Span.
-    /// * `r`  - Gives the value that a count or gap uses.
-    /// * `f`  - The name to give errors, as a Rust string literal.
-    ///
-    /// # Returns
-    ///
-    /// A usize expression.
-    fn span(&self, sp: &Span, r: Ref<'_>, f: &str) -> String {
-        format!(
-            "pk::span_bits({}, {}, {})",
-            self.count_expr(&sp.count, r, f),
-            sp.each,
-            self.count_expr(&sp.gap, r, f)
-        )
-    }
-
-    /// Writes the expression for the bits a TailSeek goes back from the
-    /// end.
-    ///
-    /// # Arguments
-    ///
-    /// * `t` - The TailSeek.
-    /// * `r` - Gives the value that a span uses.
-    /// * `f` - The name to give errors, as a Rust string literal.
-    ///
-    /// # Returns
-    ///
-    /// A usize expression.
-    fn tail_back(&self, t: &TailSeek, r: Ref<'_>, f: &str) -> String {
-        match &t.span {
-            Some(sp) => format!("{} + {}", t.back, self.span(sp, r, f)),
-            None => t.back.to_string(),
-        }
-    }
-
-    /// Writes the expression for a size or count that a value gives.
-    ///
-    /// # Arguments
-    ///
-    /// * `d` - The DynSize.
-    /// * `x` - The expression for the value.
-    /// * `f` - The field's name, as a Rust string literal, for errors.
-    ///
-    /// # Returns
-    ///
-    /// A usize expression, scaled by the DynSize's factor; it fails with
-    /// BadSize when the result isn't a size the DynSize allows.
-    fn size(&self, d: &DynSize, x: &str, f: &str) -> String {
-        let v = if d.wide_type.is_some() {
-            format!("pk::wide_f64({x})")
-        } else {
-            format!("{x} as f64")
-        };
-        let mut n = format!(
-            "pk::dynamic_size({v}, {}, {}, {}, {}, {f})?",
-            flt(d.slope),
-            flt(d.intercept),
-            d.unit,
-            d.max
-        );
-        if d.positive {
-            n = format!("pk::positive({n}, {f})?");
-        }
-        if d.factor != 1 {
-            format!("{n} * {}", d.factor)
-        } else {
-            n
-        }
-    }
-
-    /// Writes the bits between an array's elements.
-    ///
-    /// # Arguments
-    ///
-    /// * `e` - The array's encoding.
-    /// * `r` - Gives the value that a dynamic gap uses.
-    /// * `f` - The field's name, as a Rust string literal, for errors.
-    ///
-    /// # Returns
-    ///
-    /// An i64 expression.
-    fn gap_expr(&self, e: &ArrayEnc, r: Ref<'_>, f: &str) -> String {
-        match &e.gap {
-            Count::Int(g) => g.to_string(),
-            Count::Dyn(d) => {
-                format!("({}) as i64", self.size(d, &r.call(d), f))
-            }
-        }
-    }
-
-    /// Writes the expression for an array's count.
-    ///
-    /// # Arguments
-    ///
-    /// * `e` - The array's encoding.
-    /// * `r` - Gives the value that a dynamic count uses.
-    /// * `f` - The field's name, as a Rust string literal, for errors.
-    ///
-    /// # Returns
-    ///
-    /// A usize expression.
-    fn count(&self, e: &ArrayEnc, r: Ref<'_>, f: &str) -> String {
-        match &e.count {
-            Count::Dyn(d) => self.size(d, &r.call(d), f),
-            Count::Int(c) => format!("{c}usize"),
         }
     }
 
@@ -1402,7 +1073,7 @@ impl<'m> Cx<'m> {
                 } else {
                     format!(
                         "if i > 0 {{ r.skip({}, {f})?; }}",
-                        self.gap_expr(e, r, f)
+                        self.amount(&Amount::count(&e.gap), r, f, true)
                     )
                 };
                 let elem = self.read_expr(&e.elem, f, r, depth + 1);
@@ -1446,7 +1117,7 @@ impl<'m> Cx<'m> {
             Encoding::Int(e) => self.read_int(vt, e, f, r),
             Encoding::Float(e) => {
                 let raw = raw_read(e, f);
-                if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64) {
+                if e.native() {
                     return self.apply_cal(
                         vt.calibrator.as_ref(),
                         &format!("pk::float_from_raw({raw}, {})", e.bits),
@@ -1664,59 +1335,55 @@ impl<'m> Cx<'m> {
     ///
     /// The expression.
     fn read_int(&self, vt: &VType, e: &IntEnc, f: &str, r: Ref<'_>) -> String {
-        if vt.kind == "enum" && vt.wide() {
-            return format!("{}({})", ident(vt), read_wide(vt, f));
-        }
-        if vt.wide() {
-            return read_wide(vt, f);
-        }
-        if e.bits > 64 && vt.kind == "bool" {
-            return read_wide_flag(vt, f);
+        let role = int_role(vt);
+        match int_width(vt, e) {
+            IntWidth::Wide if role == IntRole::Enum => {
+                return format!("{}({})", ident(vt), read_wide(vt, f));
+            }
+            IntWidth::Wide => return read_wide(vt, f),
+            IntWidth::WideFlag => return read_wide_flag(vt, f),
+            IntWidth::Narrow | IntWidth::WideRaw => {}
         }
         let mut raw = raw_read(e, f);
         if e.bcd() {
             raw = format!(
                 "pk::bcd_decode({raw}, {}, {}, {f})?",
                 e.bits,
-                tf(e.encoding == "packedBCD")
+                tf(e.packed())
             );
         }
         let enc = format!("IntEncoding::{}", int_enc(vt));
-        match vt.kind.as_str() {
-            "int" if vt.calibrator.is_some() => {
+        match role {
+            IntRole::Rounded => {
                 let y = self.apply_cal(
                     vt.calibrator.as_ref(),
                     &self.int_f64(vt, f),
                     f,
                     r.place,
                 );
-                let (lo, lim) = eng_limits(vt);
-                let flt_big =
-                    |b: &BigInt| flt(b.to_f64().unwrap_or(f64::INFINITY));
+                let (lo, lim) = eng_bounds(vt);
                 format!(
-                    "pk::round_to_int({y}, {}, {}, {f}, {})? as {}",
-                    flt_big(&lo),
-                    flt_big(&lim),
+                    "pk::round_to_int({y}, {lo}, {lim}, {f}, {})? as {}",
                     self.round_mode(vt),
                     field_type(vt, self.alloc, false)
                 )
             }
-            "int" if vt.signed() => format!(
+            IntRole::Signed => format!(
                 "pk::to_signed({raw}, {}, {enc}) as i{}",
                 e.bits,
                 vt.width()
             ),
-            "int" => format!("{raw} as u{}", vt.width()),
-            "enum" if vt.signed() => {
+            IntRole::Unsigned => format!("{raw} as u{}", vt.width()),
+            IntRole::Enum if vt.signed() => {
                 format!(
                     "{}(pk::to_signed({raw}, {}, {enc}))",
                     ident(vt),
                     e.bits
                 )
             }
-            "enum" => format!("{}({raw} as i64)", ident(vt)),
-            "bool" => format!("{raw} != 0"),
-            _ => self.apply_cal(
+            IntRole::Enum => format!("{}({raw} as i64)", ident(vt)),
+            IntRole::Flag => format!("{raw} != 0"),
+            IntRole::Real => self.apply_cal(
                 vt.calibrator.as_ref(),
                 &self.int_f64(vt, f),
                 f,
@@ -1740,7 +1407,7 @@ impl<'m> Cx<'m> {
     fn int_f64(&self, vt: &VType, f: &str) -> String {
         let e = int_encoding(vt);
         let enc = format!("IntEncoding::{}", int_enc(vt));
-        let packed = tf(e.encoding == "packedBCD");
+        let packed = tf(e.packed());
         if e.bits <= 64 {
             let mut raw = raw_read(e, f);
             if e.bcd() {
@@ -1779,9 +1446,9 @@ impl<'m> Cx<'m> {
     /// The value's expression.
     fn round_mode(&self, vt: &VType) -> &'static str {
         match rounding(vt, self.m) {
-            "half-away" => "pk::Rounding::HalfAway",
-            "half-up" => "pk::Rounding::HalfUp",
-            _ => "pk::Rounding::Trunc",
+            Rounding::HalfAway => "pk::Rounding::HalfAway",
+            Rounding::HalfUp => "pk::Rounding::HalfUp",
+            Rounding::Trunc => "pk::Rounding::Trunc",
         }
     }
 
@@ -1801,7 +1468,7 @@ impl<'m> Cx<'m> {
     fn f64_int_write(&self, vt: &VType, y: &str, f: &str) -> String {
         let e = int_encoding(vt);
         let enc = format!("IntEncoding::{}", int_enc(vt));
-        let packed = tf(e.encoding == "packedBCD");
+        let packed = tf(e.packed());
         let mode = self.round_mode(vt);
         if e.bits <= 64 {
             let mut raw =
@@ -1844,13 +1511,13 @@ impl<'m> Cx<'m> {
     ///
     /// The expression; for a field of more than 64 bits, one that fails with
     /// BadLength when a u64 can't hold the value.
-    fn length_u64(&self, lc: &Shared<Local>, x: &str) -> String {
-        if !self.vt(lc).wide() {
+    fn length_u64(&self, lc: &Local, x: &str) -> String {
+        if !lc.vt().wide() {
             return format!("{x} as u64");
         }
         format!(
             "pk::fits_u64({x}).ok_or(PacketError::BadLength {{ field: {} }})?",
-            rstr(&self.local(lc).name)
+            rstr(&lc.name)
         )
     }
 
@@ -1942,21 +1609,15 @@ impl<'m> Cx<'m> {
         f: &str,
         encode: bool,
     ) -> String {
-        let m = self.m;
-        if vt.kind == "enum" {
-            if !checks_labels(m) {
-                return String::new();
+        match refusal(vt, self.m, encode) {
+            None => return String::new(),
+            Some(Refusal::Unlisted) => {
+                return format!(
+                    "if ({x}).label().is_none() {{ return \
+                     Err(PacketError::InvalidValue {{ field: {f} }}); }}"
+                );
             }
-            return format!(
-                "if ({x}).label().is_none() {{ return \
-                 Err(PacketError::InvalidValue {{ field: {f} }}); }}"
-            );
-        }
-        if vt.valid.is_empty()
-            || !matches!(vt.kind.as_str(), "int" | "float")
-            || !(encode || checks_range(m))
-        {
-            return String::new();
+            Some(Refusal::OutOfRange) => {}
         }
         let tests: Vec<String> = vt
             .valid
@@ -2085,7 +1746,7 @@ impl<'m> Cx<'m> {
                 } else {
                     format!(
                         "if i > 0 {{ w.skip({}, {f})?; }}",
-                        self.gap_expr(e, r, f)
+                        self.amount(&Amount::count(&e.gap), r, f, true)
                     )
                 };
                 format!(
@@ -2114,18 +1775,20 @@ impl<'m> Cx<'m> {
                          w.bytes({data})?; }}"
                 )
             }
-            Encoding::Int(_) if vt.kind == "enum" && vt.wide() => {
-                write_wide(vt, &format!("{x}.0"), f)
-            }
-            Encoding::Int(_) if vt.wide() => write_wide(vt, x, f),
-            Encoding::Int(e) if e.bits > 64 && vt.kind == "bool" => {
-                write_wide_flag(vt, x, f)
-            }
             Encoding::Int(e) => {
+                let role = int_role(vt);
+                match int_width(vt, e) {
+                    IntWidth::Wide if role == IntRole::Enum => {
+                        return write_wide(vt, &format!("{x}.0"), f);
+                    }
+                    IntWidth::Wide => return write_wide(vt, x, f),
+                    IntWidth::WideFlag => return write_wide_flag(vt, x, f),
+                    IntWidth::Narrow | IntWidth::WideRaw => {}
+                }
                 let bits = e.bits;
                 let enc = format!("IntEncoding::{}", int_enc(vt));
-                let mut raw = match vt.kind.as_str() {
-                    "int" if vt.calibrator.is_some() => {
+                let mut raw = match role {
+                    IntRole::Rounded => {
                         if !invertible(vt) {
                             return not_inv();
                         }
@@ -2137,19 +1800,19 @@ impl<'m> Cx<'m> {
                         );
                         return self.f64_int_write(vt, &y, f);
                     }
-                    "int" if vt.signed() => {
+                    IntRole::Signed => {
                         format!(
                             "pk::from_signed({x} as i64, {bits}, {enc}, {f})?"
                         )
                     }
-                    "int" => {
+                    IntRole::Unsigned => {
                         format!("pk::from_unsigned({x} as u64, {bits}, {f})?")
                     }
-                    "enum" => {
+                    IntRole::Enum => {
                         format!("pk::from_signed({x}.0, {bits}, {enc}, {f})?")
                     }
-                    "bool" => format!("{x} as u64"),
-                    _ => {
+                    IntRole::Flag => format!("{x} as u64"),
+                    IntRole::Real => {
                         if !invertible(vt) {
                             return not_inv();
                         }
@@ -2165,7 +1828,7 @@ impl<'m> Cx<'m> {
                 if e.bcd() {
                     raw = format!(
                         "pk::bcd_encode({raw}, {bits}, {}, {f})?",
-                        tf(e.encoding == "packedBCD")
+                        tf(e.packed())
                     );
                 }
                 raw_write(e, &raw, f)
@@ -2175,7 +1838,7 @@ impl<'m> Cx<'m> {
                     return not_inv();
                 }
                 let y = self.invert_cal(vt.calibrator.as_ref(), x, f, r.place);
-                if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64) {
+                if e.native() {
                     return raw_write(
                         e,
                         &format!("pk::float_to_raw({y}, {})", e.bits),
@@ -2223,55 +1886,6 @@ impl<'m> Cx<'m> {
         }
     }
 
-    /// Writes the expression for a criterion or a tree of them.
-    ///
-    /// # Arguments
-    ///
-    /// * `t`     - The term.
-    /// * `place` - Gives the expression for a Local.
-    ///
-    /// # Returns
-    ///
-    /// A boolean expression. An absent value compares as C++'s
-    /// `std::optional` does: less than any value.
-    fn term(&self, t: &Term, place: Place<'_>) -> String {
-        let recs = self.recs;
-        let join = |terms: &[Term], sep: &str| {
-            terms
-                .iter()
-                .map(|x| format!("({})", self.term(x, place)))
-                .collect::<Vec<_>>()
-                .join(sep)
-        };
-        match t {
-            Term::AllOf(a) => join(&a.get(recs).terms, " && "),
-            Term::AnyOf(a) => join(&a.get(recs).terms, " || "),
-            Term::Custom(c) => {
-                let c = c.get(recs);
-                format!(
-                    "hooks::{}.get().is_some_and(|f| f(&[{}]))",
-                    c.hook.get(recs).ident.to_uppercase(),
-                    self.hook_args(&c.inputs, place)
-                )
-            }
-            Term::Criterion(c) => {
-                let c = c.get(recs);
-                if self.local(&c.local).optional {
-                    // An absent value compares as std::optional's does:
-                    // less than any.
-                    return format!(
-                        "{}.as_ref().map_or({}, |o| {})",
-                        place(&c.local),
-                        tf(empty(&c.op)),
-                        self.condition(c, "(*o)", None)
-                    );
-                }
-                let y = c.other.map(|o| place(&o));
-                self.condition(c, &place(&c.local), y.as_deref())
-            }
-        }
-    }
-
     /// Writes the items of a slice of a custom algorithm's inputs.
     ///
     /// # Arguments
@@ -2286,21 +1900,16 @@ impl<'m> Cx<'m> {
     /// absent, which only an alarm of that value takes, ends the alarm's
     /// method with none if it is.
     fn hook_args(&self, inputs: &[Input], place: Place<'_>) -> String {
-        inputs
-            .iter()
-            .map(|i| match i {
-                Input::Const(x) => rflt(lit_f64(x)),
-                Input::Value(lc, path, vt) => {
-                    let mut x = place(lc);
-                    if self.local(lc).optional {
-                        x = format!("{x}?");
-                    }
-                    let name = rstr(&self.local(lc).name);
-                    math_value(vt, &reach(&x, path, &name), Lang::Rust)
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
+        // An absent input ends the alarm's method with none.
+        let present = |lc: &Shared<Local>| {
+            let x = place(lc);
+            if self.local(lc).optional {
+                format!("{x}?")
+            } else {
+                x
+            }
+        };
+        self.hook_values(inputs, &present).join(", ")
     }
 
     /// Writes the comparison of one criterion.
@@ -2426,6 +2035,133 @@ impl<'m> Cx<'m> {
     }
 }
 
+impl Exprs for Cx<'_> {
+    type Acc = String;
+
+    fn recs(&self) -> &Records {
+        self.recs
+    }
+
+    fn lang(&self) -> Lang {
+        Lang::Rust
+    }
+
+    fn member(
+        &self,
+        lc: &Shared<Local>,
+        acc: &String,
+        path: &[PathStep],
+    ) -> String {
+        reach(acc, path, &self.name(lc))
+    }
+
+    fn math_call(&self, op: &str, a: &str, b: &str) -> String {
+        format!("pk::math(pk::MathOperator::{}, {a}, {b})", math_op(op))
+    }
+
+    fn joiner(&self, any: bool) -> &'static str {
+        if any {
+            " || "
+        } else {
+            " && "
+        }
+    }
+
+    fn custom(&self, c: &Custom, place: Place<'_>) -> String {
+        format!(
+            "hooks::{}.get().is_some_and(|f| f(&[{}]))",
+            c.hook.get(self.recs).ident.to_uppercase(),
+            self.hook_args(&c.inputs, place)
+        )
+    }
+
+    fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
+        if self.local(&c.local).optional {
+            // An absent value compares as std::optional's does: less than
+            // any.
+            return format!(
+                "{}.as_ref().map_or({}, |o| {})",
+                place(&c.local),
+                tf(empty(&c.op)),
+                self.condition(c, "(*o)", None)
+            );
+        }
+        let y = c.other.map(|o| place(&o));
+        self.condition(c, &place(&c.local), y.as_deref())
+    }
+}
+
+impl ValueExprs for Cx<'_> {
+    fn name(&self, lc: &Shared<Local>) -> String {
+        rstr(&self.local(lc).name)
+    }
+
+    fn call(&self, f: &str, args: &[&str]) -> String {
+        format!("pk::{f}({})", args.join(", "))
+    }
+
+    fn fallible(&self, x: String) -> String {
+        x + "?"
+    }
+
+    fn boolean(&self, b: bool) -> &'static str {
+        tf(b)
+    }
+
+    fn list(&self, items: &[String]) -> String {
+        format!("&[{}]", items.join(", "))
+    }
+
+    fn double(&self, x: f64) -> String {
+        rflt(x)
+    }
+
+    fn int64(&self, n: i64) -> String {
+        format!("{n}i64")
+    }
+
+    fn usize(&self, n: i64) -> String {
+        format!("{n}usize")
+    }
+
+    fn to_i64(&self, x: &str) -> String {
+        format!("({x}) as i64")
+    }
+
+    fn to_f64(&self, x: &str, wide: bool) -> String {
+        if wide {
+            format!("pk::wide_f64({x})")
+        } else {
+            format!("{x} as f64")
+        }
+    }
+
+    fn bind(&self, var: &str, x: &str, body: &str) -> String {
+        format!("{{ let {var}: f64 = {x}; {body} }}")
+    }
+
+    fn not_invertible(&self, f: &str) -> String {
+        format!("return Err(PacketError::NotInvertible {{ field: {f} }})")
+    }
+
+    fn all(&self, conds: &[String]) -> String {
+        conjunction(conds)
+    }
+
+    fn chain(&self, cases: &[(String, String)], default: &str) -> String {
+        let mut out: String = cases
+            .iter()
+            .map(|(t, b)| format!("if {t} {{ {b} }} else "))
+            .collect();
+        out += &format!("{{ {default} }}");
+        out
+    }
+
+    fn operand(&self, x: String) -> String {
+        format!("({x})")
+    }
+}
+
 /// Writes the test that an integer lies in a band, exactly: with literals
 /// of the field's own type for one of more than 64 bits, else as i128.
 ///
@@ -2487,7 +2223,7 @@ fn in_band(b: &Band, x: &str) -> String {
 }
 
 /// Writes a Rust module of a mission's packet codecs, line by line.
-struct RustEmitter<'m> {
+pub(super) struct RustEmitter<'m> {
     /// What the generator reads.
     cx: Cx<'m>,
     /// The name of the XTCE documents, for the notice at the top.
@@ -3244,206 +2980,18 @@ impl<'m> RustEmitter<'m> {
     ///              assigned.
     fn read_items(
         &mut self,
-        items: &[Item],
+        items: &'m [Item],
         depth: usize,
         where_: &str,
         assign: bool,
     ) {
-        let cx = self.cx;
-        let recs = cx.recs;
-        let w = rstr(where_);
-        let v_place = |lc: &Shared<Local>| cx.v(lc);
-        let v_size = |d: &DynSize| cx.source(d, &v_place);
-        let read_ref = Ref {
-            size: &v_size,
-            place: &v_place,
+        let recs = self.cx.recs;
+        let at = At {
+            depth,
+            where_,
+            nested: assign,
         };
-        for it in items {
-            match it {
-                Item::Seek(s) => {
-                    let off = cx.offset(s, read_ref, &w);
-                    match s.from_start {
-                        None if s.ahead => self.line(
-                            &format!(
-                                "r.seek_ahead(r.position(), {off}, {w})?;"
-                            ),
-                            depth,
-                        ),
-                        None => {
-                            self.line(&format!("r.skip({off}, {w})?;"), depth)
-                        }
-                        Some(m) => {
-                            let seek =
-                                if s.ahead { "seek_ahead" } else { "seek" };
-                            self.line(
-                                &format!("r.{seek}({}, {off}, {w})?;", mark(m)),
-                                depth,
-                            );
-                        }
-                    }
-                }
-                Item::Mark(m) => {
-                    self.line(&format!("let m{} = r.position();", m.id), depth)
-                }
-                Item::Pad(p) => {
-                    self.line(&format!("r.pad({}, {w})?;", p.bits), depth)
-                }
-                Item::TailSeek(t) => {
-                    let back = cx.tail_back(t, read_ref, &w);
-                    self.line(&format!("r.seek_end({back}, {w})?;"), depth);
-                }
-                Item::LengthEnd(l) => {
-                    let lc = cx.local(&l.local);
-                    self.line(
-                        &format!(
-                            "r.check_span(e{}, {})?;",
-                            lc.id,
-                            rstr(&lc.name)
-                        ),
-                        depth,
-                    );
-                }
-                Item::Transform(t) => {
-                    // Read its items from what the transform makes of its
-                    // bytes, into the buffer the decoding function begins
-                    // with.
-                    let t = t.get(recs);
-                    let (s, f) = (t.start, rstr(&t.name));
-                    self.line(
-                        &format!(
-                            "let n{s} = r.binary_from({}, {}, &mut t{s}, \
-                             {f})?;",
-                            transform_hook(t.decode.as_ref(), recs),
-                            opt_size(t.raw)
-                        ),
-                        depth,
-                    );
-                    self.line(
-                        &format!(
-                            "let r{s} = std::mem::replace(&mut r, \
-                             BitReader::new(&t{s}[..n{s}]));"
-                        ),
-                        depth,
-                    );
-                    self.read_items(&t.items, depth, where_, assign);
-                    if let Some(l) = &t.length {
-                        self.line(
-                            &format!("r.finish({})?;", rstr(&cx.local(l).name)),
-                            depth,
-                        );
-                    }
-                    self.line(&format!("r = r{s};"), depth);
-                }
-                Item::TailPad(p) => {
-                    // The packet's last bits, which encoding fills with
-                    // zeros.
-                    self.line(&format!("r.skip({}, {w})?;", p.bits), depth);
-                }
-                Item::Require(r) => self.require(r, &v_place, depth),
-                Item::Verify(v) => {
-                    let c = v.check.get(recs);
-                    let id = cx.local(&c.local).id;
-                    let value = if assign {
-                        format!("v{id}.unwrap_or_default()")
-                    } else {
-                        format!("v{id}")
-                    };
-                    self.verify(c, &value, depth);
-                }
-                Item::Fill(f) => self.fill(f, "r", read_ref, depth),
-                Item::Segment(s) => {
-                    let s = s.get(recs);
-                    let lc = cx.local(&s.local);
-                    let part = format!(
-                        "(r.be({}, {})? << {})",
-                        s.bits,
-                        rstr(&lc.name),
-                        s.shift
-                    );
-                    let x = if s.first {
-                        part
-                    } else {
-                        format!("s{} | {part}", lc.id)
-                    };
-                    self.line(&format!("let s{} = {x};", lc.id), depth);
-                }
-                Item::Value(v) => {
-                    let lc = cx.local(&v.local);
-                    let id = lc.id;
-                    if lc.checksum {
-                        self.line(&format!("let p{id} = r.position();"), depth);
-                    }
-                    let expr =
-                        cx.read_expr(lc.vt(), &rstr(&lc.name), read_ref, 0);
-                    if v.assembled != 0 {
-                        // Decode the value from its segments' bits.
-                        self.line(&format!("let mut b{id} = [0u8; 8];"), depth);
-                        self.line(&format!("let v{id} = {{"), depth);
-                        self.line(
-                            &format!(
-                                "let mut r = pk::segment_reader(&mut b{id}, \
-                                 s{id}, {});",
-                                v.assembled
-                            ),
-                            depth + 1,
-                        );
-                        self.line(&expr, depth + 1);
-                        self.line("};", depth);
-                    } else if assign {
-                        self.line(&format!("v{id} = Some({expr});"), depth);
-                    } else {
-                        self.line(&format!("let v{id} = {expr};"), depth);
-                    }
-                    let n = cx.length_u64(&v.local, &format!("v{id}"));
-                    match lc.length {
-                        Some(len) if lc.measures => self.line(
-                            &format!(
-                                "let e{id} = r.span_end({n}, {len}, {})?;",
-                                rstr(&lc.name)
-                            ),
-                            depth,
-                        ),
-                        Some(len) => self.line(
-                            &format!(
-                                "r.limit({n}, {len}, {})?;",
-                                rstr(&lc.name)
-                            ),
-                            depth,
-                        ),
-                        None => {}
-                    }
-                }
-                Item::Cond(c) => {
-                    if !assign {
-                        for v in walk(&c.items, true, recs) {
-                            if let Item::Value(v) = v {
-                                self.line(
-                                    &format!(
-                                        "let mut {} = None;",
-                                        cx.v(&v.local)
-                                    ),
-                                    depth,
-                                );
-                            }
-                        }
-                    }
-                    let t: Vec<String> = c
-                        .criteria
-                        .iter()
-                        .map(|t| cx.term(t, &v_place))
-                        .collect();
-                    self.line(&format!("if {} {{", conjunction(&t)), depth);
-                    self.read_items(&c.items, depth + 1, where_, true);
-                    self.line("}", depth);
-                }
-                Item::Fixed(f) => {
-                    self.line(&format!("r.be({}, {w})?;", f.bits), depth)
-                }
-                Item::EndSeek(_) | Item::NextSeek(_) => {
-                    panic!("an item that only compiling has")
-                }
-            }
-        }
+        walk_read(self, recs, items, &at);
     }
 
     /// Writes the statements encoding a container's entries with BitWriter
@@ -3458,207 +3006,19 @@ impl<'m> RustEmitter<'m> {
     /// * `names`  - The field name of each of the packet's Locals.
     fn write_items(
         &mut self,
-        n: &Node,
-        items: &[Item],
+        n: &'m Node,
+        items: &'m [Item],
         depth: usize,
         where_: &str,
         names: &HashMap<Shared<Local>, String>,
     ) {
-        let cx = self.cx;
-        let recs = cx.recs;
-        let w = rstr(where_);
-        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
-        let size = |d: &DynSize| cx.source(d, &place);
-        let write_ref = Ref {
-            size: &size,
-            place: &place,
+        let recs = self.cx.recs;
+        let at = At {
+            depth,
+            where_,
+            nested: false,
         };
-        for it in items {
-            match it {
-                Item::Seek(s) => {
-                    let off = cx.offset(s, write_ref, &w);
-                    match s.from_start {
-                        None if s.ahead => self.line(
-                            &format!(
-                                "w.seek_ahead(w.position(), {off}, {w})?;"
-                            ),
-                            depth,
-                        ),
-                        None => {
-                            self.line(&format!("w.skip({off}, {w})?;"), depth)
-                        }
-                        Some(m) => {
-                            let seek =
-                                if s.ahead { "seek_ahead" } else { "seek" };
-                            self.line(
-                                &format!("w.{seek}({}, {off}, {w})?;", mark(m)),
-                                depth,
-                            );
-                        }
-                    }
-                }
-                Item::Mark(m) => {
-                    self.line(&format!("let m{} = w.position();", m.id), depth)
-                }
-                Item::Fixed(f) => self.line(
-                    &format!("w.be({}, 0x{:x})?;", f.bits, f.value),
-                    depth,
-                ),
-                Item::Pad(p) => {
-                    self.line(&format!("w.zeros({})?;", p.bits), depth)
-                }
-                Item::TailPad(p) => {
-                    self.line(&format!("w.zeros({})?;", p.bits), depth)
-                }
-                Item::TailSeek(t) => {
-                    let back = cx.tail_back(t, write_ref, &w);
-                    self.line(&format!("w.seek_tail({back});"), depth);
-                }
-                Item::LengthEnd(l) => {
-                    let lc = cx.local(&l.local);
-                    let e = int_encoding(lc.vt());
-                    self.line(
-                        &format!(
-                            "w.patch_span(l{}, {}, {}, {}, {})?;",
-                            lc.id,
-                            e.bits,
-                            tf(e.little_endian()),
-                            py_opt(lc.length),
-                            rstr(&lc.name)
-                        ),
-                        depth,
-                    );
-                }
-                Item::Transform(t) => {
-                    // Write its items, then what the transform makes of
-                    // them.
-                    let t = t.get(recs);
-                    let s = t.start;
-                    self.line(&format!("let t{s} = w.position();"), depth);
-                    self.write_items(n, &t.items, depth, where_, names);
-                    if let Some(l) = &t.length {
-                        self.patch_length(l, depth);
-                    }
-                    for c in &t.patches {
-                        self.patch(c.get(recs), depth, true);
-                    }
-                    if t.keeps {
-                        // For checks of what follows it (see late_patch).
-                        self.line(
-                            &format!("let mut p{s} = [0u8; {}];", t.cap),
-                            depth,
-                        );
-                        self.line(
-                            &format!(
-                                "let n{s} = w.copy_out(t{s}, &mut p{s}, {})?;",
-                                rstr(&t.name)
-                            ),
-                            depth,
-                        );
-                    }
-                    self.line(
-                        &format!(
-                            "w.transform(t{s}, {}, {}, {}, {})?;",
-                            transform_hook(t.encode.as_ref(), recs),
-                            opt_size(t.raw),
-                            t.out_cap,
-                            rstr(&t.name)
-                        ),
-                        depth,
-                    );
-                }
-                Item::Require(r) => self.require(r, &place, depth),
-                Item::Verify(v) => self.patch(v.check.get(recs), depth, false),
-                Item::Fill(f) => self.fill(f, "w", write_ref, depth),
-                Item::Cond(c) => {
-                    let t: Vec<String> =
-                        c.criteria.iter().map(|t| cx.term(t, &place)).collect();
-                    self.line(&format!("if {} {{", conjunction(&t)), depth);
-                    self.write_items(n, &c.items, depth + 1, where_, names);
-                    self.line("}", depth);
-                }
-                Item::Segment(s) => {
-                    let s = s.get(recs);
-                    let lc = cx.local(&s.local);
-                    let id = lc.id;
-                    if s.first {
-                        // Encode the whole value, then write each segment's
-                        // bits.
-                        self.line(
-                            &format!("let t{id} = w.stash({});", s.total),
-                            depth,
-                        );
-                        let stmt = cx.write_stmt(
-                            lc.vt(),
-                            &place(&s.local),
-                            &rstr(&lc.name),
-                            write_ref,
-                        );
-                        self.line(&stmt, depth);
-                        self.line(
-                            &format!("let s{id} = w.unstash(t{id})?;"),
-                            depth,
-                        );
-                    }
-                    let mask: BigInt = (BigInt::from(1) << s.bits as u32) - 1;
-                    self.line(
-                        &format!(
-                            "w.be({}, (s{id} >> {}) & 0x{mask:x})?;",
-                            s.bits, s.shift
-                        ),
-                        depth,
-                    );
-                }
-                Item::Value(v) if v.assembled != 0 => {}
-                Item::Value(v) => {
-                    let lc = cx.local(&v.local);
-                    let id = lc.id;
-                    if lc.computed() {
-                        self.line(&format!("let l{id} = w.position();"), depth);
-                        self.line(
-                            &format!("w.zeros({})?;", lc.vt().enc.bits()),
-                            depth,
-                        );
-                        continue;
-                    }
-                    let f = rstr(&lc.name);
-                    // A conditional copy's value its packet fixes is no
-                    // field: written as what it is fixed at.
-                    let field = !n.fixed.contains_key(&v.local);
-                    let x = if lc.optional && field {
-                        self.line(
-                            &format!(
-                                "let o{id} = self.{}.as_ref().ok_or(\
-                                 PacketError::Missing {{ field: {f} }})?;",
-                                names[&v.local]
-                            ),
-                            depth,
-                        );
-                        if matches!(
-                            lc.vt().kind.as_str(),
-                            "string" | "binary" | "array" | "aggregate"
-                        ) {
-                            format!("o{id}")
-                        } else {
-                            format!("(*o{id})")
-                        }
-                    } else if field {
-                        place(&v.local)
-                    } else {
-                        fixed_literal(
-                            lc.vt(),
-                            n.fixed.get(&v.local).expect("a fixed value"),
-                        )
-                    };
-                    let vt = written(n, &v.local, recs);
-                    let stmt = cx.write_stmt(&vt, &x, &f, write_ref);
-                    self.line(&stmt, depth);
-                }
-                Item::EndSeek(_) | Item::NextSeek(_) => {
-                    panic!("an item that only compiling has")
-                }
-            }
-        }
+        walk_write(&mut RustWrite { e: self, n, names }, n, recs, items, &at);
     }
 
     /// Writes statements padding to the end of a container with a size;
@@ -3672,7 +3032,7 @@ impl<'m> RustEmitter<'m> {
     /// * `depth` - The indentation of the statements.
     fn fill(&mut self, it: &Fill, rw: &str, r: Ref<'_>, depth: usize) {
         let f = rstr(&it.container);
-        let n = self.cx.count_expr(&it.size, r, &f);
+        let n = self.cx.amount(&Amount::count(&it.size), r, &f, false);
         self.line("{", depth);
         let d = depth + 1;
         self.line(&format!("let e = {} + {n};", mark(it.start)), d);
@@ -3771,7 +3131,6 @@ impl<'m> RustEmitter<'m> {
         let lc = self.cx.local(&c.local);
         let f = rstr(&lc.name);
         let (start, end) = self.region(c, "r");
-        let bits = lc.vt().enc.bits();
         let x = format!(
             "r.checksum(&{}, {start}, {end}, {f})?",
             checksum_spec(&c.spec, self.cx.recs)
@@ -3780,8 +3139,8 @@ impl<'m> RustEmitter<'m> {
             // A wider field holds the value with zeros above it.
             format!("Some({x}) != pk::fits_u64({value})")
         } else {
-            let mask: BigInt = (BigInt::from(1) << bits as u32) - 1;
-            format!("{x} & 0x{mask:x} != {value} as u64")
+            let mask = checksum_mask(lc.vt());
+            format!("{x} & 0x{mask} != {value} as u64")
         };
         self.line(&format!("if {test} {{"), depth);
         self.line(
@@ -3801,7 +3160,7 @@ impl<'m> RustEmitter<'m> {
     /// * `depth` - The indentation of the statement.
     /// * `early` - Whether this is before the transform of its field.
     fn patch(&mut self, c: &Check, depth: usize, early: bool) {
-        if c.late.is_some() || c.stop.is_some() != early {
+        if !patched_at(c, early) {
             return;
         }
         let lc = self.cx.local(&c.local);
@@ -3862,29 +3221,7 @@ impl<'m> RustEmitter<'m> {
     /// The start and end expressions, each in parentheses.
     fn region(&self, c: &Check, rw: &str) -> (String, String) {
         let id = self.cx.local(&c.local).id;
-        let pos = format!("{}{id}", if rw == "r" { 'p' } else { 'l' });
-        let base = mark(c.start);
-        let start = if c.skip != 0 && !c.from_end {
-            format!("{base} + {}", c.skip)
-        } else {
-            base
-        };
-        let mut end = match c.end {
-            Some(e) => format!("m{e}"),
-            None => format!("{rw}.packet_end()"),
-        };
-        if let Some(stop) = c.stop {
-            end = format!("m{stop}.saturating_sub({})", c.stop_back);
-        } else if c.late.is_some() {
-            // The field is before the bits, which run to the end.
-        } else if c.from_end {
-            end = format!("{end}.saturating_sub({})", c.skip);
-        } else if start == "0" {
-            // The field always follows the packet's start.
-            end = pos;
-        } else {
-            end = format!("if {pos} >= {start} {{ {pos} }} else {{ {end} }}");
-        }
+        let (start, end) = region(&RustRegion, c, id, rw);
         (format!("({start})"), format!("({end})"))
     }
 
@@ -4247,12 +3584,8 @@ impl<'m> RustEmitter<'m> {
             "Emptied, then given the alarms: room for at least `ALARMS`, \
              which compiling checks.",
         );
-        let summary = format!(
-            "Evaluates the alarms of this `{}` packet's values. Alarms that \
-             depend on earlier samples count only this one (see `monitor`). \
-             {ALARMS_RETURN}",
-            n.key
-        );
+        let summary =
+            format!("{} {ALARMS_RETURN}", alarms_summary(Lang::Rust, &n.key));
         self.doc(
             1,
             Doc {
@@ -4272,12 +3605,7 @@ impl<'m> RustEmitter<'m> {
         }
         self.line("}", 1);
         self.blank();
-        let summary = format!(
-            "Evaluates the alarms of this `{}` packet's values like \
-             `alarms()`, counting the earlier samples for change ranges, \
-             minViolations and minConformance.",
-            n.key
-        );
+        let summary = monitor_summary(Lang::Rust, &n.key);
         let params = [MONITOR_PARAMS[0], MONITOR_PARAMS[1], out];
         self.doc(
             1,
@@ -4335,17 +3663,7 @@ impl<'m> RustEmitter<'m> {
         let cx = self.cx;
         let l = cx.local(&a.local);
         let pat = rstr(&a.pattern);
-        let summary = format!(
-            "Adds the alarm of `{}` (`{}`) to a list{}.",
-            a.pattern,
-            l.key,
-            if live {
-                ", counting the earlier samples that `m` keeps and \
-                 recording this one there"
-            } else {
-                ""
-            }
-        );
+        let summary = site_alarm_summary(Lang::Rust, &a.pattern, &l.key, live);
         let out = ("out", "The list.");
         let params = [MONITOR_PARAMS[0], MONITOR_PARAMS[1], out];
         self.blank();
@@ -4522,16 +3840,7 @@ impl<'m> RustEmitter<'m> {
         let s = ("s", "Its state, read and updated.");
         let t = MONITOR_PARAMS[1];
         let params = [x, s, t];
-        let summary = format!(
-            "Gives the level the alarm of `{}` gives a value{}.",
-            a.pattern,
-            if live {
-                ", counting the earlier samples its state keeps and \
-                 recording this one there"
-            } else {
-                ", on this sample alone"
-            }
-        );
+        let summary = site_level_summary(Lang::Rust, &a.pattern, live);
         self.blank();
         self.doc(
             1,
@@ -4691,11 +4000,7 @@ impl<'m> RustEmitter<'m> {
         self.doc(
             1,
             Doc {
-                summary: &format!(
-                    "Evaluates the MathAlgorithms that a `{}` packet triggers, \
-                     from this one's values.",
-                    n.key
-                ),
+                summary: &algorithms_summary(Lang::Rust, &n.key),
                 returns: Some(
                     "The output of each, `None` when an input is absent or a \
                      custom algorithm's function isn't set or fails.",
@@ -5298,4 +4603,412 @@ pub fn emit(mission: &Mission, source: &str, alloc: bool) -> String {
         out: Vec::new(),
     }
     .emit()
+}
+
+impl<'m> ReadItems<'m> for RustEmitter<'m> {
+    fn read_seek(&mut self, at: &At<'_>, s: &'m Seek) {
+        let cx = self.cx;
+        let w = rstr(at.where_);
+        let off = cx.with_read(|r| cx.amount(&Amount::offset(s), r, &w, true));
+        self.line(&seek_stmt("r", s, &off, &w), at.depth);
+    }
+
+    fn read_mark(&mut self, at: &At<'_>, id: i64) {
+        self.line(&format!("let m{id} = r.position();"), at.depth);
+    }
+
+    fn read_pad(&mut self, at: &At<'_>, bits: i64) {
+        let w = rstr(at.where_);
+        self.line(&format!("r.pad({bits}, {w})?;"), at.depth);
+    }
+
+    fn read_tail_seek(&mut self, at: &At<'_>, t: &'m TailSeek) {
+        let cx = self.cx;
+        let w = rstr(at.where_);
+        let back = cx.with_read(|r| cx.amount(&Amount::tail(t), r, &w, false));
+        self.line(&format!("r.seek_end({back}, {w})?;"), at.depth);
+    }
+
+    fn read_tail_pad(&mut self, at: &At<'_>, bits: i64) {
+        // The packet's last bits, which encoding fills with zeros.
+        let w = rstr(at.where_);
+        self.line(&format!("r.skip({bits}, {w})?;"), at.depth);
+    }
+
+    fn read_length_end(&mut self, at: &At<'_>, lc: &'m Local) {
+        self.line(
+            &format!("r.check_span(e{}, {})?;", lc.id, rstr(&lc.name)),
+            at.depth,
+        );
+    }
+
+    fn read_fixed(&mut self, at: &At<'_>, bits: i64) {
+        let w = rstr(at.where_);
+        self.line(&format!("r.be({bits}, {w})?;"), at.depth);
+    }
+
+    fn read_require(&mut self, at: &At<'_>, r: &'m Require) {
+        let cx = self.cx;
+        let v_place = |lc: &Shared<Local>| cx.v(lc);
+        self.require(r, &v_place, at.depth);
+    }
+
+    fn read_verify(&mut self, at: &At<'_>, c: &'m Check) {
+        let id = self.cx.local(&c.local).id;
+        let value = if at.nested {
+            format!("v{id}.unwrap_or_default()")
+        } else {
+            format!("v{id}")
+        };
+        self.verify(c, &value, at.depth);
+    }
+
+    fn read_fill(&mut self, at: &At<'_>, f: &'m Fill) {
+        let cx = self.cx;
+        cx.with_read(|r| self.fill(f, "r", r, at.depth));
+    }
+
+    fn read_segment(&mut self, at: &At<'_>, s: &'m Segment) {
+        let lc = self.cx.local(&s.local);
+        let part =
+            format!("(r.be({}, {})? << {})", s.bits, rstr(&lc.name), s.shift);
+        let x = if s.first {
+            part
+        } else {
+            format!("s{} | {part}", lc.id)
+        };
+        self.line(&format!("let s{} = {x};", lc.id), at.depth);
+    }
+
+    fn read_value(&mut self, at: &At<'_>, p: &ReadValue<'m>) {
+        let cx = self.cx;
+        let depth = at.depth;
+        let lc = p.local;
+        let id = lc.id;
+        if p.record_pos {
+            self.line(&format!("let p{id} = r.position();"), depth);
+        }
+        let expr =
+            cx.with_read(|r| cx.read_expr(lc.vt(), &rstr(&lc.name), r, 0));
+        let (open, close) = match p.store {
+            Store::Declare => (format!("let v{id} = "), ";"),
+            Store::Assign => (format!("v{id} = Some("), ");"),
+        };
+        if let Some(bits) = p.assembled {
+            // Decode the value from its segments' bits.
+            self.line(&format!("let mut b{id} = [0u8; 8];"), depth);
+            self.line(&format!("{open}{{"), depth);
+            self.line(
+                &format!(
+                    "let mut r = pk::segment_reader(&mut b{id}, s{id}, \
+                     {bits});"
+                ),
+                depth + 1,
+            );
+            self.line(&expr, depth + 1);
+            self.line(&format!("}}{close}"), depth);
+        } else {
+            self.line(&format!("{open}{expr}{close}"), depth);
+        }
+        let n = || cx.length_u64(lc, &format!("v{id}"));
+        match p.length {
+            LengthUse::SpanEnd(len) => self.line(
+                &format!(
+                    "let e{id} = r.span_end({}, {len}, {})?;",
+                    n(),
+                    rstr(&lc.name)
+                ),
+                depth,
+            ),
+            LengthUse::Limit(len) => self.line(
+                &format!("r.limit({}, {len}, {})?;", n(), rstr(&lc.name)),
+                depth,
+            ),
+            LengthUse::None => {}
+        }
+    }
+
+    fn open_cond(&mut self, at: &At<'_>, c: &ReadCond<'m>) {
+        let cx = self.cx;
+        for lc in &c.declare {
+            self.line(&format!("let mut v{} = None;", lc.id), at.depth);
+        }
+        let v_place = |lc: &Shared<Local>| cx.v(lc);
+        let t: Vec<String> =
+            c.criteria.iter().map(|t| cx.term(t, &v_place)).collect();
+        self.line(&format!("if {} {{", conjunction(&t)), at.depth);
+    }
+
+    fn close_cond(&mut self, at: &At<'_>) {
+        self.line("}", at.depth);
+    }
+
+    fn read_transform(&mut self, at: &At<'_>, t: &'m Transform) {
+        // Read its items from what the transform makes of its bytes, into
+        // the buffer the decoding function begins with.
+        let cx = self.cx;
+        let recs = cx.recs;
+        let depth = at.depth;
+        let (s, f) = (t.start, rstr(&t.name));
+        self.line(
+            &format!(
+                "let n{s} = r.binary_from({}, {}, &mut t{s}, {f})?;",
+                transform_hook(t.decode.as_ref(), recs),
+                opt_size(t.raw)
+            ),
+            depth,
+        );
+        self.line(
+            &format!(
+                "let r{s} = std::mem::replace(&mut r, \
+                 BitReader::new(&t{s}[..n{s}]));"
+            ),
+            depth,
+        );
+        walk_read(self, recs, &t.items, at);
+        if let Some(l) = &t.length {
+            self.line(
+                &format!("r.finish({})?;", rstr(&cx.local(l).name)),
+                depth,
+            );
+        }
+        self.line(&format!("r = r{s};"), depth);
+    }
+}
+
+/// Writes a packet's items for encoding: the generator, with the packet
+/// and the names of its fields.
+pub(super) struct RustWrite<'e, 'm> {
+    /// The generator.
+    e: &'e mut RustEmitter<'m>,
+    /// The packet being encoded.
+    n: &'m Node,
+    /// The field name of each of the packet's Locals.
+    names: &'e HashMap<Shared<Local>, String>,
+}
+
+impl<'m> RustWrite<'_, 'm> {
+    /// Runs `f` with how encoding reaches values: the packet's fields, the
+    /// sizes and counts it works out, and what it fixes.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - What to run, given the generator and the Ref.
+    ///
+    /// # Returns
+    ///
+    /// What `f` gives.
+    fn with_write<T>(
+        &mut self,
+        f: impl FnOnce(&mut RustEmitter<'m>, Ref<'_>) -> T,
+    ) -> T {
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let size = |d: &DynSize| cx.source(d, &place);
+        f(
+            self.e,
+            Ref {
+                size: &size,
+                place: &place,
+            },
+        )
+    }
+
+    /// Gives the expression for a value that encoding writes, first
+    /// writing the statement that fails with Missing if it must be there
+    /// and isn't.
+    ///
+    /// # Arguments
+    ///
+    /// * `src`   - Where it comes from.
+    /// * `depth` - The indentation of the statements.
+    ///
+    /// # Returns
+    ///
+    /// The expression: the field, unwrapped if it is optional; or what a
+    /// conditional copy's value its packet fixes is fixed at, as it is no
+    /// field.
+    fn source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
+        let cx = self.e.cx;
+        let lc = cx.local(src.local);
+        let id = lc.id;
+        match src.source {
+            Source::Field { present: true } => {
+                self.e.line(
+                    &format!(
+                        "let o{id} = self.{}.as_ref().ok_or(\
+                         PacketError::Missing {{ field: {} }})?;",
+                        self.names[src.local],
+                        rstr(&lc.name)
+                    ),
+                    depth,
+                );
+                if matches!(
+                    lc.vt().kind.as_str(),
+                    "string" | "binary" | "array" | "aggregate"
+                ) {
+                    format!("o{id}")
+                } else {
+                    format!("(*o{id})")
+                }
+            }
+            Source::Fixed(v) => fixed_literal(lc.vt(), v),
+            Source::Field { .. } | Source::Derived => {
+                cx.place(self.n, src.local, self.names)
+            }
+        }
+    }
+}
+
+impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
+    fn write_seek(&mut self, at: &At<'_>, s: &'m Seek) {
+        let cx = self.e.cx;
+        let w = rstr(at.where_);
+        let off =
+            self.with_write(|_, r| cx.amount(&Amount::offset(s), r, &w, true));
+        self.e.line(&seek_stmt("w", s, &off, &w), at.depth);
+    }
+
+    fn write_mark(&mut self, at: &At<'_>, id: i64) {
+        self.e.line(&format!("let m{id} = w.position();"), at.depth);
+    }
+
+    fn write_fixed(&mut self, at: &At<'_>, bits: i64, value: &BigInt) {
+        self.e
+            .line(&format!("w.be({bits}, 0x{value:x})?;"), at.depth);
+    }
+
+    fn write_zeros(&mut self, at: &At<'_>, bits: i64) {
+        self.e.line(&format!("w.zeros({bits})?;"), at.depth);
+    }
+
+    fn write_tail_seek(&mut self, at: &At<'_>, t: &'m TailSeek) {
+        let cx = self.e.cx;
+        let w = rstr(at.where_);
+        let back =
+            self.with_write(|_, r| cx.amount(&Amount::tail(t), r, &w, false));
+        self.e.line(&format!("w.seek_tail({back});"), at.depth);
+    }
+
+    fn write_length_end(&mut self, at: &At<'_>, lc: &'m Local) {
+        let e = int_encoding(lc.vt());
+        self.e.line(
+            &format!(
+                "w.patch_span(l{}, {}, {}, {}, {})?;",
+                lc.id,
+                e.bits,
+                tf(e.little_endian()),
+                py_opt(lc.length),
+                rstr(&lc.name)
+            ),
+            at.depth,
+        );
+    }
+
+    fn write_require(&mut self, at: &At<'_>, r: &'m Require) {
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        self.e.require(r, &place, at.depth);
+    }
+
+    fn write_patch(&mut self, at: &At<'_>, c: &'m Check, early: bool) {
+        self.e.patch(c, at.depth, early);
+    }
+
+    fn write_fill(&mut self, at: &At<'_>, f: &'m Fill) {
+        self.with_write(|e, r| e.fill(f, "w", r, at.depth));
+    }
+
+    fn write_segment(&mut self, at: &At<'_>, s: &WriteSegment<'m>) {
+        let cx = self.e.cx;
+        let depth = at.depth;
+        let id = s.local.id;
+        if let Some((src, total)) = &s.first {
+            // Encode the whole value, then write each segment's bits.
+            let x = self.source(src, depth);
+            self.e
+                .line(&format!("let t{id} = w.stash({total});"), depth);
+            let f = rstr(&s.local.name);
+            let stmt =
+                self.with_write(|_, r| cx.write_stmt(&src.vt, &x, &f, r));
+            self.e.line(&stmt, depth);
+            self.e
+                .line(&format!("let s{id} = w.unstash(t{id})?;"), depth);
+        }
+        let mask = mask_hex(s.bits);
+        self.e.line(
+            &format!("w.be({}, (s{id} >> {}) & 0x{mask})?;", s.bits, s.shift),
+            depth,
+        );
+    }
+
+    fn write_value(&mut self, at: &At<'_>, v: &WriteValue<'m>) {
+        let cx = self.e.cx;
+        let depth = at.depth;
+        match v {
+            WriteValue::Computed(lc) => {
+                self.e
+                    .line(&format!("let l{} = w.position();", lc.id), depth);
+                self.e
+                    .line(&format!("w.zeros({})?;", lc.vt().enc.bits()), depth);
+            }
+            WriteValue::Whole(src) => {
+                let f = rstr(&cx.local(src.local).name);
+                let x = self.source(src, depth);
+                let stmt =
+                    self.with_write(|_, r| cx.write_stmt(&src.vt, &x, &f, r));
+                self.e.line(&stmt, depth);
+            }
+        }
+    }
+
+    fn open_write_cond(&mut self, at: &At<'_>, criteria: &'m [Term]) {
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let t: Vec<String> =
+            criteria.iter().map(|t| cx.term(t, &place)).collect();
+        self.e.line(&format!("if {} {{", conjunction(&t)), at.depth);
+    }
+
+    fn close_write_cond(&mut self, at: &At<'_>) {
+        self.e.line("}", at.depth);
+    }
+
+    fn open_transform(&mut self, at: &At<'_>, t: &'m Transform) {
+        let s = t.start;
+        self.e.line(&format!("let t{s} = w.position();"), at.depth);
+    }
+
+    fn write_patch_length(&mut self, at: &At<'_>, l: &'m Shared<Local>) {
+        self.e.patch_length(l, at.depth);
+    }
+
+    fn keep_transformed(&mut self, at: &At<'_>, t: &'m Transform) {
+        // For checks of what follows it (see late_patch).
+        let s = t.start;
+        self.e
+            .line(&format!("let mut p{s} = [0u8; {}];", t.cap), at.depth);
+        self.e.line(
+            &format!(
+                "let n{s} = w.copy_out(t{s}, &mut p{s}, {})?;",
+                rstr(&t.name)
+            ),
+            at.depth,
+        );
+    }
+
+    fn close_transform(&mut self, at: &At<'_>, t: &'m Transform) {
+        let recs = self.e.cx.recs;
+        self.e.line(
+            &format!(
+                "w.transform(t{}, {}, {}, {}, {})?;",
+                t.start,
+                transform_hook(t.encode.as_ref(), recs),
+                opt_size(t.raw),
+                t.out_cap,
+                rstr(&t.name)
+            ),
+            at.depth,
+        );
+    }
 }

@@ -48,6 +48,27 @@ class PacketTests(unittest.TestCase):
             packet.to_bytes()
         return cm.exception.kind
 
+    def test_a_value_in_segments_inside_a_condition(self):
+        # SegHalf's bytes around SegGap, there only when SegSel is 1.
+        data = bytes.fromhex("09cdc02a00030112ab34")
+        p = demo.SegChosen.decode(data)
+        self.assertEqual((p.seg_sel, p.seg_half, p.seg_gap), (1, 0x1234, 0xab))
+        self.assertEqual(p.to_bytes(), data)
+        none = dataclasses.replace(p, seg_sel=0, seg_half=None, seg_gap=None)
+        self.assertEqual(none.to_bytes(), bytes.fromhex("09cdc02a000000"))
+        self.assertEqual(self.kind(dataclasses.replace(p, seg_half=None)),
+                         "Missing")
+
+    def test_a_count_in_segments_is_worked_out_and_unchecked(self):
+        # SegN's halves around SegNMid count SegItems, at most 2.
+        data = bytes.fromhex("09cec02a00030ab20506")
+        p = demo.SegCount.decode(data)
+        self.assertEqual((p.seg_n_mid, p.seg_items), (0xab, [5, 6]))
+        self.assertEqual(p.to_bytes(), data)
+        # Too many items fail as with a count that isn't in segments.
+        longer = dataclasses.replace(p, seg_items=[5, 6, 7])
+        self.assertEqual(self.kind(longer), "BadSize")
+
     def test_alarm_names_and_indices(self):
         self.assertEqual(alarm_name("grid[][]", [2, 5]), "grid[2][5]")
         self.assertEqual(alarm_name("recs[].temp", [3]), "recs[3].temp")

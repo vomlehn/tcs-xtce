@@ -99,8 +99,8 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if its field isn't in the scope, isn't a plain
-    /// unsigned integer, has an IncludeCondition or is already computed,
-    /// or a CRC isn't 1 to 64 bits.
+    /// unsigned integer, has an IncludeCondition, is split into segments
+    /// or is already computed, or a CRC isn't 1 to 64 bits.
     #[allow(clippy::too_many_arguments)]
     pub fn check(
         &mut self,
@@ -157,6 +157,11 @@ impl<'a> Compiler<'a> {
         if local.get(&self.recs).optional {
             return unsupported(format!(
                 "{where_}: checksum field {lname} has an IncludeCondition"
+            ));
+        }
+        if self.segmented.contains(&local.get(&self.recs).id) {
+            return unsupported(format!(
+                "{where_}: checksum field {lname} is split into segments"
             ));
         }
         if local.get(&self.recs).computed() {

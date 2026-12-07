@@ -3646,9 +3646,10 @@ Containers
      integer in whole bytes, most significant bit first; more than one;
      one with an ``IncludeCondition``; and criteria or assignments on
      one.
-   * A checksum field of the same kinds, or with an
-     ``IncludeCondition``; a CRC wider than 64 bits; and criteria or
-     assignments on a checksum field (undefined 31).
+   * A checksum field of the same kinds, with an ``IncludeCondition``,
+     or split into ``ParameterSegmentRefEntry`` segments; a CRC wider
+     than 64 bits; and criteria or assignments on a checksum field
+     (undefined 31).
 
      .. These restrictions repeat the packet length field's above; the
         length ones go when tcs-xtce's extensions are dropped, so the

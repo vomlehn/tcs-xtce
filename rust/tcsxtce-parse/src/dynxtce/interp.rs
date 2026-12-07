@@ -4981,8 +4981,20 @@ impl Enc<'_, '_> {
                             return Err(at(self.plan, &l.name)(unset(&l)));
                         };
                         let t = self.w.stash(g.total as u32);
-                        write_val(self.w, &l.vt(), x, &self.ws.vals, OUTER)
-                            .map_err(at(self.plan, &l.name))?;
+                        // As a whole value is: a derived one unchecked.
+                        let vt = l.vt();
+                        let r = if self.ws.derived[i] {
+                            write_unchecked(
+                                self.w,
+                                &vt,
+                                x,
+                                &self.ws.vals,
+                                OUTER,
+                            )
+                        } else {
+                            write_val(self.w, &vt, x, &self.ws.vals, OUTER)
+                        };
+                        r.map_err(at(self.plan, &l.name))?;
                         self.ws.segs[i] =
                             self.w.unstash(t).map_err(at(self.plan, where_))?;
                     }

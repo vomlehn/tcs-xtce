@@ -593,7 +593,7 @@ static void run_mistake(void)
         r = xtce_dyn_mission_read(docs, 1, &m, &why);
         check(r.error == XTCE_DYN_ERROR_MODEL_INVALID && m == NULL,
               "a mistake is refused as one");
-        check(strstr(why.message, "document 1: 3:3: container /Sat/P")
+        check(strstr(why.message, "document 1: 3:3: unresolved parameter")
               != NULL, "the mistake says where its container is");
 }
 

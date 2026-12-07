@@ -4063,9 +4063,10 @@ after the container (undefined 32).</li>
 integer in whole bytes, most significant bit first; more than one;
 one with an <tt class="docutils literal">IncludeCondition</tt>; and criteria or assignments on
 one.</li>
-<li>A checksum field of the same kinds, or with an
-<tt class="docutils literal">IncludeCondition</tt>; a CRC wider than 64 bits; and criteria or
-assignments on a checksum field (undefined 31).<!-- These restrictions repeat the packet length field's above; the
+<li>A checksum field of the same kinds, with an <tt class="docutils literal">IncludeCondition</tt>,
+or split into <tt class="docutils literal">ParameterSegmentRefEntry</tt> segments; a CRC wider
+than 64 bits; and criteria or assignments on a checksum field
+(undefined 31).<!-- These restrictions repeat the packet length field's above; the
 length ones go when tcs-xtce's extensions are dropped, so the
 two are left apart until then. -->
 </li>

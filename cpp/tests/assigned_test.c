@@ -119,6 +119,52 @@ static void fixed_size(void) {
               != XTCE_PK_OK);
 }
 
+/** Checks a condition inside a condition: Extra is there only when Outer
+ * is 1 and Mid is 2. */
+static void nested_condition(void) {
+        static const uint8_t want[] = {1, 2, 9};
+        uint8_t buf[asg_SetNested_MAX_BYTES];
+        size_t len = 0;
+        xtce_pk_error err;
+        asg_SetNested p, back;
+        memset(&p, 0, sizeof p);
+        p.outer = 1;
+        p.has_mid = p.has_extra = true;
+        p.mid = 2;
+        p.extra = 9;
+        CHECK(asg_SetNested_encode(&p, buf, sizeof buf, &len, &err)
+              == XTCE_PK_OK);
+        CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+        CHECK(asg_SetNested_decode(&back, buf, len, &err) == XTCE_PK_OK);
+        CHECK(back.has_mid && back.mid == 2 && back.has_extra
+              && back.extra == 9);
+        buf[1] = 3;
+        CHECK(asg_SetNested_decode(&back, buf, 2, &err) == XTCE_PK_OK);
+        CHECK(back.has_mid && back.mid == 3 && !back.has_extra);
+        buf[0] = 0;
+        CHECK(asg_SetNested_decode(&back, buf, 1, &err) == XTCE_PK_OK);
+        CHECK(!back.has_mid && !back.has_extra);
+}
+
+/** Checks a gap before an entry: written as zeros, skipped when read. */
+static void gap(void) {
+        static const uint8_t want[] = {5, 0, 6};
+        static const uint8_t got[] = {5, 0xff, 6};
+        uint8_t buf[asg_SetGapped_MAX_BYTES];
+        size_t len = 0;
+        xtce_pk_error err;
+        asg_SetGapped p, back;
+        memset(&p, 0, sizeof p);
+        p.early = 5;
+        p.late = 6;
+        CHECK(asg_SetGapped_encode(&p, buf, sizeof buf, &len, &err)
+              == XTCE_PK_OK);
+        CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+        CHECK(asg_SetGapped_decode(&back, got, sizeof got, &err)
+              == XTCE_PK_OK);
+        CHECK(back.early == 5 && back.late == 6);
+}
+
 /** Runs the tests.
  *
  * @return  0 if every check held, else 1. */
@@ -126,6 +172,8 @@ int main(void) {
         conditional_copy();
         repeated_copy();
         fixed_size();
+        nested_condition();
+        gap();
         if (failures != 0)
                 return 1;
         printf("assigned_test: all checks hold\n");
