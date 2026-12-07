@@ -522,6 +522,7 @@ fn byte_order(e: &impl RawEnc) -> String {
         Order::List(v) => list(v.iter().map(i64::to_string).collect()),
         // The Python joins the characters of the order's name; the parser
         // never gives these to it.
+        Order::LeSpp => list("le-spp".chars().map(String::from).collect()),
     }
 }
 
@@ -542,8 +543,8 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
         let order = if e.little_endian() { "le" } else { "be" };
         return format!("r.{order}({bits}, {f})?");
     }
-    match e.order() {
-        _ => {}
+    if let Order::LeSpp = e.order() {
+        return format!("r.le_spp({bits}, {f})?");
     }
     let x = format!(
         "r.ordered({bits}, {}, {}, {f})?",
@@ -565,18 +566,19 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
 /// * `e`   - The encoding.
 /// * `raw` - The expression for the raw value: a u64, or a u128 for more
 ///           than 64 bits.
+/// * `f`   - The field's name, as a Rust string literal, for errors.
 ///
 /// # Returns
 ///
 /// The statement.
-fn raw_write(e: &impl RawEnc, raw: &str) -> String {
+fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
     let bits = e.bits();
     if fast_order(e) {
         let order = if e.little_endian() { "le" } else { "be" };
         return format!("w.{order}({bits}, {raw})?;");
     }
-    match e.order() {
-        _ => {}
+    if let Order::LeSpp = e.order() {
+        return format!("w.le_spp({bits}, {raw}, {f})?;");
     }
     let wide = if bits > 64 {
         raw.to_string()
@@ -1546,7 +1548,7 @@ impl<'m> Cx<'m> {
                     e.bits
                 );
             }
-            return raw_write(e, &raw);
+            return raw_write(e, &raw, f);
         }
         let mut raw = format!(
             "pk::f64_to_wide::<{}>({y}, {}, {enc}, {f}, {mode})?",
@@ -1879,7 +1881,7 @@ impl<'m> Cx<'m> {
                         tf(e.packed())
                     );
                 }
-                raw_write(e, &raw)
+                raw_write(e, &raw, f)
             }
             Encoding::Float(e) => {
                 if !invertible(vt) {
@@ -1897,7 +1899,7 @@ impl<'m> Cx<'m> {
                             e.bits
                         );
                     }
-                    return raw_write(e, &b);
+                    return raw_write(e, &b, f);
                 }
                 let fmt = format!("pk::FloatFormat::{}", float_format(&e.fmt));
                 let mut raw =
@@ -1914,7 +1916,7 @@ impl<'m> Cx<'m> {
                 } else {
                     format!("({raw} as u64)")
                 };
-                raw_write(e, &raw)
+                raw_write(e, &raw, f)
             }
             Encoding::Binary(e) => {
                 format!("pk::write_binary(w, {data}, {}, {f})?;", e.bits / 8)

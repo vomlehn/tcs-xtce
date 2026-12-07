@@ -1266,6 +1266,32 @@ int main(void) {
                 CHECK(w.len == 2 && o[0] == 0xba && o[1] == 0xbc);
         }
 
+        /* space_packet_parser's little-endian layout gives the values it
+         * gave for tests/interop's orders.xtce. */
+        {
+                static const unsigned sizes[8] = {3, 13, 12, 4, 8, 16, 5, 11};
+                static const uint64_t spp[8] = {0x0,  0x2301, 0x5604, 0x7,
+                                                0x89, 0xcdab, 0x1d,   0x107};
+                static const uint8_t data[9] = {0x01, 0x23, 0x45, 0x67, 0x89,
+                                                0xab, 0xcd, 0xef, 0x01};
+                uint8_t o[9];
+                uint64_t v;
+                int i;
+                xtce_pk_reader r = xtce_pk_reader_init(data, 9, &err);
+                xtce_pk_writer w;
+                for (i = 0; i < 8; ++i)
+                        CHECK(xtce_pk_read_le_spp(&r, sizes[i], "f", &v) == 0 &&
+                              v == spp[i]);
+                /* 13 bits read as 0x2301 (0x0123 swapped), but none as
+                 * 0x00ff, whose bytes swapped need 16 bits. */
+                w = xtce_pk_writer_init(o, sizeof o, &err);
+                CHECK(xtce_pk_write_le_spp(&w, 13, 0x2301, "f") == 0);
+                CHECK(xtce_pk_write_le_spp(&w, 13, 0x00ff, "f") ==
+                      XTCE_PK_OUT_OF_RANGE);
+                r = xtce_pk_reader_init(o, w.len, &err);
+                CHECK(xtce_pk_read_le_spp(&r, 13, "f", &v) == 0 && v == 0x2301);
+        }
+
         /* A fixed-size string with neither a terminator nor a size tag is
          * the whole field, zeros too; a shorter one is followed by zeros,
          * as Yamcs writes it. */

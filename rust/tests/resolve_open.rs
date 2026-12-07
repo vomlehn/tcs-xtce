@@ -236,7 +236,6 @@ fn removed_resolutions_are_refused() {
     for item in [
         "bit-order:ignore",
         "little-endian:yamcs",
-        "little-endian:spp",
         "byte-order-mark:yamcs",
         "byte-order-mark:none",
         "container-size:none",
@@ -273,6 +272,130 @@ fn the_generated_header_names_them() {
     }
 }
 
+/// Leaves out of a tests/interop document every type, parameter and
+/// container of least significant bit first, whose layouts
+/// space_packet_parser's departs from XTCE for.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// The document with only its most significant bit first parts.
+fn msb_only(text: &str) -> String {
+    let mut out = String::new();
+    let mut skip: Option<String> = None;
+    for line in text.lines() {
+        let t = line.trim_start();
+        if let Some(end) = &skip {
+            if t.starts_with(end.as_str()) {
+                skip = None;
+            }
+            continue;
+        }
+        if t.starts_with('<') && t.contains("Lsb") && !t.starts_with("</") {
+            if !t.ends_with("/>") {
+                let tag = t[1..].split([' ', '>']).next().unwrap_or("");
+                skip = Some(format!("</{tag}>"));
+            }
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+/// Decodes a tests/interop document's most significant bit first packets
+/// with the generated Python and the run-time codec, and compares them
+/// with the values space_packet_parser gave.
+///
+/// # Arguments
+///
+/// * `doc` - The document's name in tests/interop.
+///
+/// # Panics
+///
+/// If either codec gives other values.
+fn check_spp(doc: &str) {
+    let dir = support::top().join("tests/interop");
+    let read = |s: &str| std::fs::read_to_string(dir.join(s)).unwrap();
+    let text = msb_only(&read(&format!("{doc}.xtce")));
+    let orders = ["BeMsb", "LeMsb"];
+    let want: Vec<String> = read(&format!("{doc}.spp"))
+        .lines()
+        .filter(|l| orders.iter().any(|o| l.starts_with(&format!("{o} "))))
+        .map(String::from)
+        .collect();
+    let vectors = read(&format!("{doc}.vectors"));
+    let vectors: Vec<&str> = vectors.split_whitespace().collect();
+    let flags = "little-endian:spp";
+    // space_packet_parser can't encode, and its values of more than a
+    // byte that isn't whole bytes may not fit their bits, so they aren't
+    // encoded back.
+    let script = format!(
+        r#"for c in {orders:?}:
+    k = getattr(sat, c)
+    for h in {vectors:?}:
+        p = k.decode(bytes.fromhex(h))
+        print(f"{{c}} {{h}}: " + " ".join(f"{{v:x}}" for v in vals(p)))
+"#
+    );
+    if let Some(got) = in_python(&text, flags, &script) {
+        assert_eq!(got, want, "{doc}: generated Python");
+    }
+    let m = runtime(&text, flags);
+    let mut got = Vec::new();
+    for c in orders {
+        let mut slots = Vec::new();
+        loop {
+            let path = format!("/Orders/{c}F{}", slots.len());
+            if m.parameter(m.top(), &path).is_err() {
+                break;
+            }
+            slots.push(path);
+        }
+        for h in &vectors {
+            let hex = |d: &Datum| match d {
+                Datum::Int(v) => format!("{v:x}"),
+                other => panic!("not an integer: {other:?}"),
+            };
+            let vs =
+                unpacked(&m, &format!("/Orders/{c}"), &unhex(h), &slots, hex)
+                    .unwrap();
+            got.push(format!("{c} {h}: {}", vs.join(" ")));
+        }
+    }
+    assert_eq!(got, want, "{doc}: run-time codec");
+}
+
+#[test]
+fn space_packet_parser() {
+    // The values space_packet_parser 6.2.0 gave, for the layouts that
+    // read an open point (undefined 3) or that XTCE defines.
+    for doc in ["orders", "aligned"] {
+        check_spp(doc);
+    }
+}
+
+#[test]
+fn spp_layout_needs_most_significant_bit_first() {
+    // space_packet_parser ignores bitOrder, which XTCE defines, so its
+    // layout isn't offered for least significant bit first values.
+    let doc = container(
+        r#"<IntegerParameterType name="U12" signed="false">
+            <IntegerDataEncoding sizeInBits="12"
+            byteOrder="leastSignificantByteFirst"
+            bitOrder="leastSignificantBitFirst"/></IntegerParameterType>"#,
+        r#"<Parameter name="A" parameterTypeRef="U12"/>"#,
+        r#"<ParameterRefEntry parameterRef="A"/>"#,
+        "",
+    );
+    let got = refused(&doc, "little-endian:spp");
+    assert!(got.contains("which ignores bitOrder"), "{got}");
+}
+
 /// A container with one string of a character set, after an 8-bit size
 /// tag.
 ///
@@ -305,11 +428,21 @@ fn string_doc(cs: &str, bo: &str) -> String {
 
 #[test]
 fn byte_order_mark() {
-    // Each character set, what "A" is on the wire, and whether a string
-    // without a byte order mark is read (never: XTCE requires one).
-    for (flags, cs, wire, bare) in [
-        ("", "UTF-16", "04feff0041", false),
-        ("", "UTF-32", "080000feff00000041", false),
+    // Each resolution, character set and byteOrder, and what "A" is on
+    // the wire. Either way a string is read in the order its mark gives,
+    // and one without a mark is refused, as XTCE requires one.
+    let le = "leastSignificantByteFirst";
+    for (flags, cs, bo, wire) in [
+        ("", "UTF-16", "", "04feff0041"),
+        ("", "UTF-32", "", "080000feff00000041"),
+        ("", "UTF-16", le, "04fffe4100"),
+        ("byte-order-mark:big-endian", "UTF-16", le, "04feff0041"),
+        (
+            "byte-order-mark:big-endian",
+            "UTF-32",
+            le,
+            "080000feff00000041",
+        ),
     ] {
         // "A" big endian after its size, without a byte order mark.
         let plain = if cs == "UTF-16" {
@@ -323,9 +456,12 @@ print(sat.P.decode(bytes.fromhex("{wire}")).s)
 print(attempt(lambda: sat.P.decode(bytes.fromhex("{plain}")).s))
 "#
         );
-        let bare = if bare { "A" } else { "error InvalidString" };
-        if let Some(got) = in_python(&string_doc(cs, ""), flags, &script) {
-            assert_eq!(got, [wire, "A", bare], "{flags} {cs}");
+        if let Some(got) = in_python(&string_doc(cs, bo), flags, &script) {
+            assert_eq!(
+                got,
+                [wire, "A", "error InvalidString"],
+                "{flags} {cs} {bo}"
+            );
         }
     }
 }

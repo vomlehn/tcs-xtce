@@ -538,6 +538,27 @@ impl Reader {
         self.be_or_le(bits, true, field)
     }
 
+    /// Reads a little-endian field as space_packet_parser reads one, for
+    /// `--resolve-open little-endian:spp`.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, 1 to 64.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's value.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if the packet ends first, and
+    /// `ValueError` for more than 64 bits.
+    fn le_spp(&mut self, bits: u32, field: &Bound<'_, PyAny>) -> PyResult<u64> {
+        check_64(bits)?;
+        self.with(|r| r.le_spp(bits, F)).or_raise(field)
+    }
+
     /// Reads an unsigned field in any bit and byte order.
     ///
     /// # Arguments
@@ -1154,6 +1175,32 @@ impl Writer {
     /// `TypeError` if `v` isn't an integer.
     fn le(&mut self, bits: u32, v: &Bound<'_, PyAny>) -> PyResult<()> {
         self.be_or_le(bits, true, v)
+    }
+
+    /// Writes a little-endian field as space_packet_parser would read it.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, 1 to 64.
+    /// * `v`     - The value.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `OutOfRange` if no `bits` bits read as `v`, and
+    /// `ValueError` for more than 64 bits.
+    fn le_spp(
+        &mut self,
+        bits: u32,
+        v: &Bound<'_, PyAny>,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        check_64(bits)?;
+        let Ok(v) = v.extract::<u64>() else {
+            return Err(raise("OutOfRange", field));
+        };
+        self.with(field.py(), |w| w.le_spp(bits, v, F))?
+            .or_raise(field)
     }
 
     /// Writes the low `bits` bits of a value in any bit and byte order.

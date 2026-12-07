@@ -6,7 +6,9 @@
 use crate::model::Error;
 
 /// Each issue: its tag, then its resolutions, the default first.
-pub const ISSUES: [(&str, &[&str]); 16] = [
+pub const ISSUES: [(&str, &[&str]); 18] = [
+    ("little-endian", &["xtce", "spp"]),
+    ("byte-order-mark", &["xtce", "big-endian"]),
     ("charset-byte-order", &["charset", "byte-order", "refuse"]),
     ("fixed-value-short", &["pad", "refuse"]),
     ("unused-bits", &["ignore", "check"]),
@@ -29,18 +31,15 @@ pub const ISSUES: [(&str, &[&str]); 16] = [
 /// departure from a clear statement of XTCE or the Element Description:
 /// each `issue:resolution` and the statement it departed from. Choosing
 /// one is refused.
-pub const REMOVED: [(&str, &str); 7] = [
+pub const REMOVED: [(&str, &str); 6] = [
     (
         "bit-order:ignore",
         "every encoding's bitOrder says which bit is sent first",
     ),
     (
         "little-endian:yamcs",
-        "byteOrder orders a value's bytes, and bitOrder its bits",
-    ),
-    (
-        "little-endian:spp",
-        "a value takes its sizeInBits and bitOrder orders its bits",
+        "a value occupies the bits its location gives, and bitOrder \
+         orders them",
     ),
     (
         "byte-order-mark:yamcs",

@@ -2917,6 +2917,15 @@ impl<'m> CEmitter<'m> {
             );
             return;
         }
+        if let Order::LeSpp = e.order() {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_read_le_spp(r, {bits}, {f}, &raw));"
+                ),
+                depth,
+            );
+            return;
+        }
         let args = self.order_args(e, depth);
         let text = if float {
             format!(
@@ -2941,12 +2950,22 @@ impl<'m> CEmitter<'m> {
     /// * `depth` - The indentation level.
     /// * `hi`    - The expression for the bits above the low 64 of a
     ///             float's raw value.
-    fn write_raw(&mut self, e: &impl RawEnc, depth: usize, hi: &str) {
+    /// * `f`     - The C string literal naming the field, for errors.
+    fn write_raw(&mut self, e: &impl RawEnc, depth: usize, hi: &str, f: &str) {
         let bits = e.bits();
         if fast_order(e) {
             let order = if e.little_endian() { "le" } else { "be" };
             self.line(
                 &format!("XTCE_PK_TRY(xtce_pk_write_{order}(w, {bits}, raw));"),
+                depth,
+            );
+            return;
+        }
+        if let Order::LeSpp = e.order() {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_write_le_spp(w, {bits}, raw, {f}));"
+                ),
                 depth,
             );
             return;
@@ -3223,7 +3242,7 @@ impl<'m> CEmitter<'m> {
                     );
                     let x = format!("xtce_pk_float_from_raw(raw, {})", e.bits);
                     self.keep_float(&x, d);
-                    self.write_raw(e, d, "0");
+                    self.write_raw(e, d, "0", f);
                 } else {
                     self.line("uint64_t raw, hi;", d);
                     self.line(
@@ -3247,7 +3266,7 @@ impl<'m> CEmitter<'m> {
                             d,
                         );
                     }
-                    self.write_raw(e, d, "hi");
+                    self.write_raw(e, d, "hi", f);
                 }
                 self.line("}", depth);
             }
@@ -3307,7 +3326,7 @@ impl<'m> CEmitter<'m> {
                         d,
                     );
                 }
-                self.write_raw(e, d, "0");
+                self.write_raw(e, d, "0", f);
                 self.line("}", depth);
             }
             Encoding::Binary(e) if vt.kind == "string" => {

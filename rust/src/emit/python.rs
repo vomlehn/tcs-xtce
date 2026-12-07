@@ -227,6 +227,7 @@ fn order(e: &impl RawEnc) -> String {
         Order::List(v) => {
             tuple(&v.iter().map(i64::to_string).collect::<Vec<_>>())
         }
+        Order::LeSpp => "'le-spp'".into(),
     }
 }
 
@@ -248,6 +249,7 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
         return format!("r.{order}({bits}, {f})");
     }
     match e.order() {
+        Order::LeSpp => format!("r.le_spp({bits}, {f})"),
         _ => format!("r.ordered({bits}, {}, {}, {f})", pb(e.lsb()), order(e)),
     }
 }
@@ -259,17 +261,19 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
 ///
 /// * `e`   - The encoding.
 /// * `raw` - The expression for the raw value.
+/// * `f`   - The field's name, as a Python string literal, for errors.
 ///
 /// # Returns
 ///
 /// The statement.
-fn raw_write(e: &impl RawEnc, raw: &str) -> String {
+fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
     let bits = e.bits();
     if fast_order(e) {
         let order = if e.little_endian() { "le" } else { "be" };
         return format!("w.{order}({bits}, {raw})");
     }
     match e.order() {
+        Order::LeSpp => format!("w.le_spp({bits}, {raw}, {f})"),
         _ => {
             format!("w.ordered({bits}, {}, {}, {raw})", pb(e.lsb()), order(e))
         }
@@ -1097,7 +1101,7 @@ impl<'m> Cx<'m> {
                         pb(e.packed())
                     );
                 }
-                raw_write(e, &raw)
+                raw_write(e, &raw, f)
             }
             Encoding::Float(e) => {
                 if !invertible(vt) {
@@ -1117,7 +1121,7 @@ impl<'m> Cx<'m> {
                         |b| format!("pk.float_decode({fmt}, {n}, {b}, {f})"),
                     )
                 };
-                raw_write(e, &b)
+                raw_write(e, &b, f)
             }
             Encoding::Xform(e) => {
                 let h = transform_hook(e.encode.as_ref(), self.recs);

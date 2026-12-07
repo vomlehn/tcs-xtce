@@ -446,11 +446,12 @@ machine: its bit <tt class="docutils literal">i</tt> is bit <tt class="docutils 
 the least significant end of each byte. Yamcs's manual says the same,
 for values of at most 4 bytes (&quot;Little Endian Parameter Encoding&quot;).
 Only whole bytes starting on a byte boundary come out as the Element
-Description's byte order gives; a value that isn't whole bytes is
-moved off the bits its location gives, and <tt class="docutils literal">bitOrder</tt> is ignored.
-XTCE leaves open only values that aren't whole bytes (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>), which tcs-xtce refuses;
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">little-endian:yamcs</span></tt>, which copied this layout,
-was removed, as it departs from XTCE (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future Extensions</a>).</dd>
+Description's byte order gives, and <tt class="docutils literal">bitOrder</tt> is ignored. A value
+that isn't whole bytes, which XTCE leaves open (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>), is moved off the bits its location
+gives: a 12-bit value at bit 3 occupies bits 3 to 14, but Yamcs reads
+bits 0 to 4 and 9 to 15. So tcs-xtce offers no part of this layout;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">little-endian:yamcs</span></tt>, which copied it, was removed,
+as it departs from XTCE (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future Extensions</a>).</dd>
 <dt>Fields of both byte orders in one byte overwrite each other</dt>
 <dd>A big-endian and a little-endian field that share a byte overwrite
 each other's bits (<a class="reference external" href="xtce-issues.html#undefined-2">undefined 2</a>).
@@ -461,17 +462,21 @@ and a terminator is one byte. A string's size tag is written big
 endian but read in whatever byte order the field before it left.
 tcs-xtce places them anywhere, and doesn't copy the size tag's order.</dd>
 <dt>Character sets and byte order marks</dt>
-<dd><tt class="docutils literal">byteOrder</tt> is never read on strings, so the character set alone decides,
-through Java: <tt class="docutils literal"><span class="pre">UTF-16</span></tt> is written with the mark <tt class="docutils literal">FE FF</tt> and read with or
-without one (big endian without); <tt class="docutils literal"><span class="pre">UTF-32</span></tt> is written with no mark, where
-the Element Description says the encoded bits &quot;must be prepended with a Byte
-Order Mark&quot; (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). Any
-character set name Java knows is accepted, where the schema lists ten
-(<a class="reference external" href="xtce-issues.html#contradictory-4">contradictory 4</a>). tcs-xtce always
-writes the mark and refuses a string without one, and refuses a character set
-the schema doesn't list; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">byte-order-mark:yamcs</span></tt>, which
-copied Java's marks, was removed, as it departs from XTCE (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible
-Future Extensions</a>).</dd>
+<dd><tt class="docutils literal">byteOrder</tt> is never read on strings, so the character set alone
+decides, through Java: <tt class="docutils literal"><span class="pre">UTF-16</span></tt> is written with the mark <tt class="docutils literal">FE FF</tt>
+and read with or without one (big endian without); <tt class="docutils literal"><span class="pre">UTF-32</span></tt> is
+written with no mark, where the Element Description says the encoded
+bits &quot;must be prepended with a Byte Order Mark&quot;. Any character set
+name Java knows is accepted, where the schema lists ten
+(<a class="reference external" href="xtce-issues.html#contradictory-4">contradictory 4</a>). Writing
+<tt class="docutils literal"><span class="pre">UTF-16</span></tt> big endian whatever <tt class="docutils literal">byteOrder</tt> says reads an open point,
+which of the mark and <tt class="docutils literal">byteOrder</tt> wins (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>): tcs-xtce takes it with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">byte-order-mark:big-endian</span></tt>, which writes <tt class="docutils literal"><span class="pre">UTF-32</span></tt>
+so too, with its mark. tcs-xtce always writes the mark and refuses a
+string without one, and refuses a character set the schema doesn't
+list; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">byte-order-mark:yamcs</span></tt>, which copied Java's
+marks, was removed, as it departs from XTCE (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future
+Extensions</a>).</dd>
 <dt>A container's <tt class="docutils literal">BinaryEncoding</tt></dt>
 <dd>&quot;BinaryEncoding not supported in the container definitions&quot; (Yamcs's manual):
 a command is written into a zeroed buffer and isn't padded to its container's
@@ -606,23 +611,26 @@ as unsupported, and the message gives the XTCE form.</dd>
 read in its source and run on the test documents in <tt class="docutils literal">tests/interop</tt>
 (<tt class="docutils literal">tests/interop/tools/spp_harness.py</tt>). It decodes only; it can't
 encode packets. Where XTCE leaves a point open, tcs-xtce takes its
-reading with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">charset-byte-order:byte-order</span></tt>
-(<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). Where it departs
-from a clear statement of XTCE, below, tcs-xtce doesn't copy it: the
-resolutions that did were removed (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future Extensions</a>).</p>
+readings with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">little-endian:spp</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>) and <tt class="docutils literal"><span class="pre">charset-byte-order:byte-order</span></tt>
+(<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>); with them it
+gives the values space_packet_parser gave for every most significant
+bit first packet of <tt class="docutils literal">tests/interop</tt>. Where it departs from a clear
+statement of XTCE, below, tcs-xtce doesn't copy it: the resolutions that
+did were removed (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future Extensions</a>).</p>
 <dl class="docutils">
 <dt><tt class="docutils literal">bitOrder</tt> is ignored</dt>
 <dd>As in Yamcs, above; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bit-order:ignore</span></tt>, which copied
 this, was removed, as it departs from XTCE (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future Extensions</a>).</dd>
 <dt>Little-endian values reversed as bit strings</dt>
-<dd>A <tt class="docutils literal">leastSignificantByteFirst</tt> integer is read as a big-endian bit string
-and its bytes reversed, padded to whole bytes. For values of a byte or less,
-and whole bytes anywhere, that gives the values the Element Description's
-byte order gives; otherwise it may give values that need more bits than the
-field, whose <tt class="docutils literal">sizeInBits</tt> is the bits it occupies, and <tt class="docutils literal">bitOrder</tt> is
-ignored. XTCE leaves open only values that aren't whole bytes (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>), which tcs-xtce refuses; <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">little-endian:spp</span></tt>, which copied this, was removed, as it departs from XTCE
-(see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future Extensions</a>).</dd>
+<dd>A <tt class="docutils literal">leastSignificantByteFirst</tt> integer is read from its own bits, at
+its location, as a big-endian bit string, and its bytes, padded to
+whole bytes, reversed. For values of a byte or less, and whole bytes
+anywhere, that gives the values the Element Description's byte order
+gives. For other values, which XTCE leaves open (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>), it is one reading, though one
+whose values may need more bits than the field: 13 bits holding
+<tt class="docutils literal">0x0123</tt> read as <tt class="docutils literal">0x2301</tt>. tcs-xtce takes it with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">little-endian:spp</span></tt>, for most significant bit first
+values only, since space_packet_parser ignores <tt class="docutils literal">bitOrder</tt>.</dd>
 <dt>No byte order mark</dt>
 <dd><tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> need a byte order, from <tt class="docutils literal">byteOrder</tt> or the
 character set's name, and a byte order mark isn't detected, where the

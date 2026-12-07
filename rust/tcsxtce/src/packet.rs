@@ -1095,6 +1095,26 @@ impl<'a> BitReader<'a> {
         Ok(v)
     }
 
+    /// Reads a little-endian field as space_packet_parser reads one, for
+    /// `--resolve-open little-endian:spp`: the field as a big-endian bit
+    /// string, then its bytes, padded to whole bytes, reversed.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, 1 to 64.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's value, which may need more than `bits` bits.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first.
+    pub fn le_spp(&mut self, bits: u32, field: &'static str) -> Result<u64> {
+        Ok(swap_bytes_padded(self.be(bits, field)?, bits))
+    }
+
     /// Reads an unsigned little-endian field of whole bytes, up to 64
     /// bits.
     ///
@@ -1832,6 +1852,27 @@ pub enum ByteOrder<'a> {
     /// constant; a program that reads a mission when it runs can borrow
     /// the list from it.
     List(&'a [u8]),
+}
+
+/// Reverses the bytes of a value of `bits` bits, padded to whole bytes,
+/// as space_packet_parser does to read a little-endian value.
+///
+/// # Arguments
+///
+/// * `v`    - The value, in the low `8 * ceil(bits / 8)` bits.
+/// * `bits` - Its size in bits, 1 to 64.
+///
+/// # Returns
+///
+/// The value with those bytes in the other order.
+pub fn swap_bytes_padded(v: u64, bits: u32) -> u64 {
+    let n = bits.div_ceil(8) as usize;
+    let b = v.to_le_bytes();
+    let mut out = 0u64;
+    for &x in &b[..n] {
+        out = (out << 8) | u64::from(x);
+    }
+    out
 }
 
 /// Combines groups of bits into one value.
@@ -7142,6 +7183,31 @@ mod tests {
         w.ordered(24, true, ByteOrder::List(&[2, 1, 0]), 0x01_0203)
             .unwrap();
         assert_eq!(buf.as_bytes(), &[0x80, 0x40, 0xc0]);
+    }
+
+    /// space_packet_parser's little-endian layout, for `--resolve-open
+    /// little-endian:spp`, gives the values it gave for tests/interop's
+    /// orders.xtce (space_packet_parser 6.2.0).
+    #[test]
+    fn spp_little_endian() {
+        const SIZES: [u32; 8] = [3, 13, 12, 4, 8, 16, 5, 11];
+        let data = [0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01];
+        let spp = [0x0, 0x2301, 0x5604, 0x7, 0x89, 0xcdab, 0x1d, 0x107];
+        let mut r = BitReader::new(&data);
+        for (n, v) in SIZES.iter().zip(spp) {
+            assert_eq!(r.le_spp(*n, "f"), Ok(v), "{n}");
+        }
+        // 13 bits read as 0x2301 (0x0123 swapped), but none as 0x00ff,
+        // whose bytes swapped need 16 bits.
+        let mut buf = Buffer::with_capacity(4);
+        let mut w = BitWriter::new(&mut buf);
+        assert_eq!(w.le_spp(13, 0x2301, "f"), Ok(()));
+        assert_eq!(
+            w.le_spp(13, 0x00ff, "f"),
+            Err(PacketError::OutOfRange { field: "f" })
+        );
+        let mut r = BitReader::new(buf.as_bytes());
+        assert_eq!(r.le_spp(13, "f"), Ok(0x2301));
     }
 
     #[test]

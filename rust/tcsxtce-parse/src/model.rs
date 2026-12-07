@@ -199,6 +199,11 @@ pub enum Order {
     Le,
     /// Each whole byte's significance, from an XTCE byte order list.
     List(Vec<i64>),
+    /// Little endian, for a value of more than a byte that isn't whole
+    /// bytes, as space_packet_parser reads it, for `--resolve-open
+    /// little-endian:spp`: the field read as a big-endian bit string, then
+    /// its bytes, padded to whole bytes, reversed: `"le-spp"`.
+    LeSpp,
 }
 
 impl ToTree for Order {
@@ -207,6 +212,7 @@ impl ToTree for Order {
             Order::Be => Tree::Str("be".into()),
             Order::Le => Tree::Str("le".into()),
             Order::List(v) => v.tree(cx),
+            Order::LeSpp => Tree::Str("le-spp".into()),
         }
     }
 }

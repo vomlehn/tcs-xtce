@@ -3543,7 +3543,8 @@ Types and encodings
      numeric.
    * A value of more than a byte that isn't whole bytes, under a
      ``byteOrder`` or a ``bitOrder`` of ``leastSignificantBitFirst``; a
-     string size tag of that kind.
+     string size tag of that kind; and a little-endian value of more
+     than 64 bits under ``--resolve-open little-endian:spp``.
    * A string size tag of more than 32 bits; a string or binary
      ``SizeInBits`` of ``-1`` (see Binary and `Possible Future
      Extensions`_).
@@ -3816,20 +3817,25 @@ Other implementations' departures (``--resolve-open``)
      about whether that applies to each byte or the whole value).
    * ``little-endian:yamcs``: a ``leastSignificantByteFirst`` value laid
      out as a C bit field on a little-endian machine, as Yamcs lays it
-     out. For whole bytes off a byte boundary that orders bytes other
-     than ``byteOrder`` says, and it ignored ``bitOrder``. XTCE leaves
-     open only values that aren't whole bytes (`undefined 3`_), which
-     tcs-xtce refuses.
-   * ``little-endian:spp``: a ``leastSignificantByteFirst`` value read
-     as space_packet_parser reads it, as a big-endian bit string whose
-     bytes, padded to whole bytes, are reversed. It ignored ``bitOrder``,
-     and a value that isn't whole bytes could need more bits than its
-     ``sizeInBits``, which is the number of bits it occupies.
+     out: bit ``i`` of the value is bit ``p + i`` of the packet, counted
+     from the least significant end of each byte. That takes bits outside
+     the value's location, which numbers bits in the order they are sent
+     for every other field: a 12-bit value at bit 3 occupies bits 3 to 14,
+     but Yamcs reads bits 0 to 4 and 9 to 15, overwriting the field
+     before it. It also ignored ``bitOrder``, and laid out whole bytes off
+     a byte boundary, and values of a byte or less, otherwise than XTCE
+     defines. Even restricted to the values XTCE leaves open (more than a
+     byte but not whole bytes, `undefined 3`_), it reads outside the
+     field, so no part of it is offered; ``little-endian:spp`` reads
+     those values within their bits.
    * ``byte-order-mark:yamcs``: ``UTF-16`` and ``UTF-32`` as Java, and so
      Yamcs, have them: ``UTF-32`` written with no byte order mark, and
      either read without one. The schema and the Element Description say
-     the encoded bits "must be prepended with a Byte Order Mark"
-     (`contradictory 1`_ is only about which byte order wins).
+     the encoded bits "must be prepended with a Byte Order Mark". The
+     part that reads an open point, writing ``UTF-16`` big endian after
+     the mark whatever ``byteOrder`` says (`contradictory 1`_), is
+     ``byte-order-mark:big-endian``, which writes ``UTF-32`` so too, with
+     its mark.
    * ``byte-order-mark:none``: no byte order mark written or looked for,
      as space_packet_parser reads ``UTF-16`` and ``UTF-32``; the same
      statement.
@@ -3921,7 +3927,9 @@ Bit layout
    ``byteOrder`` **for sizes that aren't whole bytes** (`undefined 3`_).
    tcs-xtce: a value of a byte or less has no byte order; a larger one
    that isn't whole bytes must be big endian and most significant bit
-   first, and is refused otherwise, as nothing places its shorter group.
+   first, and is refused otherwise, as nothing places its shorter group
+   (``--resolve-open little-endian:spp`` reads a little-endian one as
+   space_packet_parser does).
 4. .. _reading-undefined-4:
 
    **Bit and byte order on strings and binary** (`undefined 4`_).
@@ -4348,7 +4356,8 @@ Bit layout
    (`contradictory 1`_). tcs-xtce: a contrary ``byteOrder`` draws a
    warning and the character set's order is used; ``UTF-16`` and
    ``UTF-32`` are written with their mark, in the order ``byteOrder``
-   gives, read in the order the mark gives, and refused without one.
+   gives (``--resolve-open byte-order-mark:big-endian`` writes them big
+   endian), read in the order the mark gives, and refused without one.
 2. .. _reading-contradictory-2:
 
    **A container's** ``BinaryEncoding`` (`contradictory 2`_). tcs-xtce
@@ -4942,11 +4951,12 @@ the documents contradict each other. Those named for another
 implementation (``yamcs``) are its reading of such a point. The
 resolutions that copied another implementation's departure from a clear
 statement (``bit-order:ignore``, ``little-endian:yamcs``,
-``little-endian:spp``, ``byte-order-mark:yamcs``,
-``byte-order-mark:none``, ``container-size:none`` and
-``name-path:yamcs``) were removed: choosing one is refused as
-unsupported, with a message that names it and the statement it departs
-from (see `Possible Future Extensions`_).
+``byte-order-mark:yamcs``, ``byte-order-mark:none``,
+``container-size:none`` and ``name-path:yamcs``) were removed: choosing
+one is refused as unsupported, with a message that names it and the
+statement it departs from (see `Possible Future Extensions`_). Where part
+of what one did reads an open point, that part is offered alone
+(``little-endian:spp`` and ``byte-order-mark:big-endian``).
 
 The issues, each with its resolutions, the default first:
 
@@ -4957,12 +4967,34 @@ The issues, each with its resolutions, the default first:
    * - Issue
      - Resolution
      - Meaning
+   * - ``little-endian``
+     - ``xtce``
+     - A ``leastSignificantByteFirst`` value of more than a byte that isn't
+       whole bytes is refused, as XTCE doesn't say how it is laid out
+       (`undefined 3`_).
+   * -
+     - ``spp``
+     - It is read as space_packet_parser reads it: its own bits, at its
+       location, as a big-endian bit string, then its bytes, padded to
+       whole bytes, reversed. A 13-bit field holding ``0 0001 0010 0011``
+       is ``0x2301``, so a value may need more bits than the field;
+       encoding fails with ``OutOfRange`` for a value no bits read as.
+       Values of at most 64 bits, and most significant bit first only:
+       space_packet_parser ignores ``bitOrder``, which XTCE defines, so a
+       ``leastSignificantBitFirst`` one is refused.
+   * - ``byte-order-mark``
+     - ``xtce``
+     - ``UTF-16`` and ``UTF-32`` are written in ``byteOrder``'s order,
+       after a byte order mark that says so (`contradictory 1`_).
+   * -
+     - ``big-endian``
+     - They are written big endian after the mark, whatever ``byteOrder``
+       says, as Java, and so Yamcs, writes ``UTF-16``. Either way they are
+       read in the order the mark gives.
    * - ``charset-byte-order``
      - ``charset``
      - A character set such as ``UTF-16LE`` whose byte order contradicts
        ``byteOrder`` keeps its own, with a warning (`contradictory 1`_).
-       ``UTF-16`` and ``UTF-32`` are always written with a byte order
-       mark, and refused without one, as XTCE says.
    * -
      - ``byte-order``
      - ``byteOrder`` wins, with a warning.
@@ -5115,8 +5147,9 @@ Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
    --resolve-open=fixed-value-short:refuse,base-type:yamcs
    --resolve-open=alarm-bounds:yamcs,command-base:yamcs
 
-and space_packet_parser's with ``charset-byte-order:byte-order``. Where
-either departs from a clear statement of XTCE, as both do in ignoring
+and space_packet_parser's with
+``little-endian:spp,charset-byte-order:byte-order``. Where either
+departs from a clear statement of XTCE, as both do in ignoring
 ``bitOrder``, tcs-xtce doesn't copy it, so their values differ from
 tcs-xtce's for such fields (see `Possible Future Extensions`_). Nor does
 it copy what that page lists as their errors, or refuse what they
@@ -5142,9 +5175,12 @@ the values tcs-xtce accepts:
 
 The documents, packets and the values each implementation gave are in
 ``tests/interop``, and ``tests/interop/tools`` has the programs that ran
-Yamcs and space_packet_parser on them. tcs-xtce once had resolutions
-that gave the same values as each for every packet; they were removed
-because they departed from XTCE (see `Possible Future Extensions`_).
+Yamcs and space_packet_parser on them. With ``--resolve-open
+little-endian:spp``, tcs-xtce gives the values space_packet_parser gave
+for every most significant bit first packet. tcs-xtce once had
+resolutions that gave the same values as each for every packet; those
+that departed from XTCE were removed (see `Possible Future
+Extensions`_).
 
 Integers of any size
 ====================
