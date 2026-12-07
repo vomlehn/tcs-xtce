@@ -1135,12 +1135,7 @@ print(attempt(lambda: sat.P(r_=5, e=pk.enum_value(sat.ET, 2)).to_bytes().hex()))
 fn a_fixed_size_must_be_whole() {
     // Blob's size in bits is 4 * Len, 12 for Len fixed at 3: not whole
     // bytes.
-    let text = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../tests/mission/demo-assigned.xtce"
-    ))
-    .unwrap()
-    .replace(
+    let text = assigned_with(
         r#"<LinearAdjustment slope="8"/>"#,
         r#"<LinearAdjustment slope="4"/>"#,
     );
@@ -1150,4 +1145,75 @@ fn a_fixed_size_must_be_whole() {
         "{e}"
     );
     assert!(e.contains("isn't a whole"), "{e}");
+}
+
+/// Reads tests/mission/demo-assigned.xtce, changing its text.
+///
+/// # Arguments
+///
+/// * `from` - Text in it, which must be there.
+/// * `to`   - What replaces it.
+///
+/// # Returns
+///
+/// The changed document.
+fn assigned_with(from: &str, to: &str) -> String {
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/mission/demo-assigned.xtce"
+    ))
+    .unwrap();
+    assert!(text.contains(from), "{from}");
+    text.replace(from, to)
+}
+
+#[test]
+fn a_fixed_size_must_not_be_negative() {
+    // Values' last index is Len - 5, so its count is Len - 4, -1 for Len
+    // fixed at 3.
+    let text = assigned_with(
+        r#"<LinearAdjustment intercept="-1"/>"#,
+        r#"<LinearAdjustment intercept="-5"/>"#,
+    );
+    let e = refused(&text, "included-assignment:fixed");
+    assert!(
+        e.contains("Len, fixed by Len = 3, gives the size or count of Values"),
+        "{e}"
+    );
+    assert!(e.contains("-1 isn't a whole, non-negative number"), "{e}");
+}
+
+#[test]
+fn a_fixed_size_must_not_pass_the_largest() {
+    // Blob, made a string of at most 2 bytes, takes Len bytes, 3 for Len
+    // fixed at 3.
+    let text = assigned_with(
+        r#"<BinaryArgumentType name="BlobType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ArgumentInstanceRef argumentRef="Len"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryArgumentType>"#,
+        r#"<StringArgumentType name="BlobType">
+        <StringDataEncoding>
+          <Variable maxSizeInBits="16">
+            <DynamicValue>
+              <ArgumentInstanceRef argumentRef="Len"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+            <TerminationChar>00</TerminationChar>
+          </Variable>
+        </StringDataEncoding>
+      </StringArgumentType>"#,
+    );
+    let e = refused(&text, "included-assignment:fixed");
+    assert!(
+        e.contains("Len, fixed by Len = 3, gives the size or count of Blob"),
+        "{e}"
+    );
+    assert!(e.contains("3 is more than its largest, 2"), "{e}");
 }
