@@ -1344,6 +1344,7 @@ impl Compiler<'_> {
         let mut names = Namer::default();
         let mut members: Vec<Member> = Vec::new();
         for m in &ml.member {
+            super::check_name(&m.name, where_)?;
             let mkey =
                 self.resolve_type(&m.type_ref, path, table, "member type")?;
             let mut mt = self.vtype(&mkey, table)?;
@@ -1581,9 +1582,7 @@ impl Compiler<'_> {
         where_: &str,
     ) -> Result<(Encoding, Option<Calibrator>)> {
         let (mut enc, cal) = self.encoding_inner(e, path, where_)?;
-        if e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst)
-            && self.resolve.get("bit-order") == "xtce"
-        {
+        if e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst) {
             // Each byte is a group of 8 bits read in that order.
             match &mut enc {
                 Encoding::String(s) => {
@@ -1699,10 +1698,14 @@ impl Compiler<'_> {
                     "IBM" => &[32, 64, 128],
                     _ => &[16, 32, 40],
                 };
+                // The Element Description (4.3.2.2.5.7.1) lists every size
+                // for every format, and the schema's per-size notes differ
+                // (contradictory 6), so a size without a layout here isn't
+                // a mistake, only one tcs-xtce can't encode.
                 if !sizes.contains(&bits) {
                     let has: Vec<String> =
                         sizes.iter().map(|s| s.to_string()).collect();
-                    return invalid(format!(
+                    return unsupported(format!(
                         "{where_}: {kind} has no {bits}-bit format (it has {})",
                         has.join(", ")
                     ));
@@ -1750,10 +1753,9 @@ impl Compiler<'_> {
     /// # Returns
     ///
     /// The character set: XTCE's, or for UTF-16 and UTF-32 without a byte
-    /// order of their own, `UTF-16/LE` (little endian after the byte order
-    /// mark), `UTF-16/J` (as Java reads and writes `UTF-16`) or `UTF-16BE`
-    /// and the like (with no mark), as `--resolve-open byte-order-mark`
-    /// says.
+    /// order of their own and a little-endian byteOrder, `UTF-16/LE` and
+    /// `UTF-32/LE` (little endian after the byte order mark), unless
+    /// `--resolve-open byte-order-mark:big-endian` writes them big endian.
     ///
     /// # Errors
     ///
@@ -1796,11 +1798,13 @@ impl Compiler<'_> {
         if cs != "UTF-16" && cs != "UTF-32" {
             return Ok(cs.to_string());
         }
-        Ok(match self.resolve.get("byte-order-mark") {
-            "none" => format!("{cs}{}", if le { "LE" } else { "BE" }),
-            "yamcs" => format!("{cs}/J"),
-            _ if le => format!("{cs}/LE"),
-            _ => cs.to_string(),
+        // Which of byteOrder and the mark wins is open (contradictory 1):
+        // `--resolve-open byte-order-mark:big-endian` writes big endian
+        // after the mark, as Java does UTF-16, whatever byteOrder says.
+        Ok(if le && self.resolve.get("byte-order-mark") == "xtce" {
+            format!("{cs}/LE")
+        } else {
+            cs.to_string()
         })
     }
 
@@ -2393,38 +2397,41 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 ///
 /// Unsupported, if a byte order list doesn't give each byte once, or the
 /// value is more than a byte but not whole bytes, and little endian or
-/// least significant bit first, which XTCE leaves undefined.
+/// least significant bit first, which XTCE leaves undefined, unless
+/// `--resolve-open little-endian:spp` reads it.
 pub fn byte_order(
     e: EncRef<'_>,
     bits: i64,
     resolve: &crate::resolve::Resolutions,
     where_: &str,
 ) -> Result<(bool, Order)> {
-    let lsb = e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst)
-        && resolve.get("bit-order") == "xtce";
+    let lsb = e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst);
     let bo = e.byte_order().unwrap_or("mostSignificantByteFirst").trim();
-    let mode = resolve.get("little-endian");
-    if bo == "leastSignificantByteFirst" && mode != "xtce" {
-        // Yamcs's or space_packet_parser's layout, which ignore the bit
-        // order; both read at most 64 bits.
+    let open = bits > 8 && bits % 8 != 0;
+    if open
+        && bo == "leastSignificantByteFirst"
+        && resolve.get("little-endian") == "spp"
+    {
+        // space_packet_parser's reading of undefined 3, which takes the
+        // field's own bits; it ignores bitOrder, which XTCE defines.
+        if lsb {
+            return unsupported(format!(
+                "{where_}: a {bits}-bit little-endian value with bitOrder \
+                 leastSignificantBitFirst under --resolve-open \
+                 little-endian:spp, which ignores bitOrder"
+            ));
+        }
         if bits > 64 {
             return unsupported(format!(
-                "{where_}: a {bits}-bit little-endian value with \
-                 --resolve-open little-endian:{mode}, which takes at most 64 \
+                "{where_}: a {bits}-bit little-endian value under \
+                 --resolve-open little-endian:spp, which takes at most 64 \
                  bits"
             ));
         }
-        return Ok((
-            false,
-            if mode == "yamcs" {
-                Order::LeYamcs
-            } else {
-                Order::LeSpp
-            },
-        ));
+        return Ok((false, Order::LeSpp));
     }
     // (A byte order list must be whole bytes, which is checked below.)
-    if bits > 8 && bits % 8 != 0 && (lsb || bo == "leastSignificantByteFirst") {
+    if open && (lsb || bo == "leastSignificantByteFirst") {
         // XTCE says how bit and byte order lay out whole bytes, but not
         // where the shorter group of such a value goes.
         return unsupported(format!(

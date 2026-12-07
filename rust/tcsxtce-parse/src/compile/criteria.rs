@@ -666,8 +666,13 @@ pub fn literal(vt: &VType, text: &str, raw: bool, where_: &str) -> Result<Lit> {
     }
     match vt.kind.as_str() {
         "float" => {
+            // XTCE gives a time's value as an xs:duration or an
+            // xs:dateTime, never as a number.
+            let time = vt.doc.starts_with("relative time, seconds ")
+                || vt.doc.starts_with("absolute time, seconds ");
             let v = match time_literal(vt, s, text, where_)? {
                 Some(v) => v,
+                None if time => return bad(),
                 None => match crate::pyparse::float(s) {
                     Some(v) => v,
                     None => return bad(),

@@ -28,8 +28,10 @@ Blue Book adopts XTCE 1.2; tcs-xtce follows the latest OMG version,
 currently 1.3. Where those documents leave a point undefined, ambiguous
 or contradictory, `Issues in the XTCE specifications
 <xtce-issues.html>`__ says so and where, and `Where XTCE is undefined,
-ambiguous or contradictory`_ says what tcs-xtce does. An
-XTCE document is a mission database. It describes each message's
+ambiguous or contradictory`_ says what tcs-xtce does; where other tools
+that read XTCE depart from those documents, `Issues with other XTCE
+implementations <xtce-implementation-issues.html>`__ says how. An XTCE
+document is a mission database. It describes each message's
 parameters, their types, units and encodings, and how they are laid
 out in packets. XTCE describes the messages, not the code that handles
 them, so the same specification can be used from any programming
@@ -966,7 +968,7 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
    * - ``--resolve-open ISSUE:RESOLUTION[,...]``
      - Resolve what XTCE leaves undefined, ambiguous or contradictory
        another way than the default, such as
-       ``--resolve-open=bit-order:ignore,little-endian:yamcs``; it may be
+       ``--resolve-open=overlap:refuse,unused-bits:check``; it may be
        given more than once, and a later resolution of an issue wins (see
        `Resolving open issues: --resolve-open`_)
    * - ``--size-report``
@@ -1030,12 +1032,12 @@ never a mistake, and a mistake fails the run with or without it, as a
 loop does. Mistakes are
 
 * a reference that names nothing, in an entry, a criterion, a size, a
-  trigger or anywhere else, and two items of one name where XTCE says
-  names must be unique;
+  trigger or anywhere else; two items of one name where XTCE says names
+  must be unique; and a name the schema's ``NameType`` doesn't allow;
 * a type that doesn't fit what uses it: a ``baseType`` of another kind,
   a ``DimensionList`` on a value that isn't an array or with the wrong
-  number of dimensions, an index or member that the type doesn't have,
-  or a float size its encoding has no format for;
+  number of dimensions, or an index or member that the type doesn't
+  have;
 * a contradiction: an ``EndingIndex`` before its ``StartingIndex``, a
   range with two minimums or two maximums, an encoding and a
   ``byteOrder`` that disagree, entries that take more than the
@@ -1105,8 +1107,9 @@ is one such mission):
   item specifically pointed to by the path") say. Yamcs also looks one
   that doesn't start with ``.`` or ``..``, such as ``cfs-ccsds/cfs-cmd``,
   up from each enclosing SpaceSystem, to the top of the tree, which
-  documents written for it rely on; ``--resolve-open name-path:yamcs``
-  does the same.
+  documents written for it rely on; tcs-xtce doesn't (see `Possible
+  Future Extensions`_), so such a document needs ``../cfs-ccsds/cfs-cmd``
+  or an absolute path.
 * An unqualified name is looked up in the SpaceSystem it appears in and
   then in each enclosing one, as the Element Description (3.3.1 a)
   says; ``--resolve-open name-scope:local`` looks in that SpaceSystem
@@ -2657,8 +2660,8 @@ Criteria
    without a time zone is UTC). An ``xs:dateTime`` is refused for a time
    with no ``Epoch``, an ``OffsetFrom`` or an epoch of ``TAI``,
    ``J2000`` or ``GPS``, which are time scales that leap seconds
-   separate from a date's. A time may also be a plain number of
-   seconds, as before, which XTCE doesn't give. A value outside what
+   separate from a date's. A plain number for a time, which is neither
+   form, is refused as a mistake. A value outside what
    its encoding holds, or outside its type's ``ValidRange`` (or every
    range of an argument type's ``ValidRangeSet``), is refused too: XTCE
    says the value "must be within the ValidRange specified for the
@@ -3476,9 +3479,10 @@ Initial values
 
 Name references
    Absolute (``/Root/Sub/name``), relative (``Sub/name``, ``../name``),
-   and unqualified names. An unqualified name, or a relative one that
-   doesn't start with ``.`` or ``..``, is looked up from the current
-   SpaceSystem, then from each enclosing one. References may cross
+   and unqualified names. An unqualified name is looked up from the
+   current SpaceSystem, then from each enclosing one; a relative path
+   names exactly what it points to (``--resolve-open name-scope:local``
+   changes the first; see `contradictory 29`_). References may cross
    documents (see `Missions in several documents`_).
 
    Names must be unique where XTCE 1.3's ``xs:key`` constraints say: two
@@ -3486,11 +3490,15 @@ Name references
    SpaceSystem, its ``TelemetryMetaData`` and ``CommandMetaData``
    together; two argument types, meta-commands or block meta-commands;
    two services or messages; two containers of its ``ContainerSet`` and
-   ``CommandContainerSet`` together; or two arguments in one
-   meta-command's ``ArgumentList``, are mistakes (see `Mistakes in the
-   documents`_), and the message names them. The keys leave other pairs apart, so a parameter type and
-   an argument type, or a container and a meta-command, may share a
-   name.
+   ``CommandContainerSet`` together, and, as the Element Description
+   (3.3.2) adds, any of them and a meta-command's ``CommandContainer``
+   (`ambiguous 12`_); or two arguments in one meta-command's
+   ``ArgumentList``, are mistakes (see `Mistakes in the documents`_), and
+   the message names them. The keys leave other pairs apart, so a
+   parameter type and an argument type, or a container and a
+   meta-command, may share a name. A name must also be one the schema's
+   ``NameType`` allows, with no ``.``, ``[``, ``]``, ``:``, ``/`` or white
+   space (`contradictory 32`_).
 
 Not supported
    See `Not implemented`_, which lists every construct the parser
@@ -3527,15 +3535,16 @@ Types and encodings
      21`_); BCD that isn't whole bytes; packed BCD that isn't whole
      digits; and a calibrated integer type wider than 64 bits (`undefined
      22`_).
-   * A ``FloatDataEncoding`` of a size its format doesn't have.
+   * A ``FloatDataEncoding`` of a size tcs-xtce has no layout for in its
+     format, such as the 16-bit ``MILSTD_1750A`` that the schema calls a
+     vendor's variation (`contradictory 6`_).
    * A data encoding the type's kind can't take, such as a number held
      as text (`undefined 19`_), and a calibrator on a type that isn't
      numeric.
    * A value of more than a byte that isn't whole bytes, under a
      ``byteOrder`` or a ``bitOrder`` of ``leastSignificantBitFirst``; a
      string size tag of that kind; and a little-endian value of more
-     than 64 bits under ``--resolve-open little-endian:yamcs`` or
-     ``spp``.
+     than 64 bits under ``--resolve-open little-endian:spp``.
    * A string size tag of more than 32 bits; a string or binary
      ``SizeInBits`` of ``-1`` (see Binary and `Possible Future
      Extensions`_).
@@ -3727,7 +3736,8 @@ Possible Future Extensions
 --------------------------
 
 tcs-xtce once read some constructs that standard XTCE doesn't define,
-and has dropped them, so that it reads only what XTCE states. Each could
+and once had resolutions of open points that went against what XTCE
+states, and has dropped them, so that it reads only what XTCE states. Each could
 come back as an extension that a document or the command line asks for.
 Until then each is refused as unsupported, with a message that names the
 construct and says it is "a tcs-xtce extension that was removed", so
@@ -3793,6 +3803,59 @@ Aggregate members of an array type
    ``ProbeType``) or a repeated container (the variable-array example's
    ``Line``) express the same layouts.
 
+Other implementations' departures (``--resolve-open``)
+   ``--resolve-open`` once had resolutions that copied what Yamcs or
+   space_packet_parser do where they depart from a clear statement of
+   XTCE or the Element Description, so that tcs-xtce gave the values
+   they gave. Each is now refused as unsupported, with a message that
+   names it and the statement it departs from:
+
+   * ``bit-order:ignore``: ``bitOrder`` changed nothing, every field
+     being most significant bit first, as in both tools. Every encoding
+     has a ``bitOrder``, and the Element Description says which bit
+     ``leastSignificantBitFirst`` sends first (`ambiguous 1`_ is only
+     about whether that applies to each byte or the whole value).
+   * ``little-endian:yamcs``: a ``leastSignificantByteFirst`` value laid
+     out as a C bit field on a little-endian machine, as Yamcs lays it
+     out: bit ``i`` of the value is bit ``p + i`` of the packet, counted
+     from the least significant end of each byte. That takes bits outside
+     the value's location, which numbers bits in the order they are sent
+     for every other field: a 12-bit value at bit 3 occupies bits 3 to 14,
+     but Yamcs reads bits 0 to 4 and 9 to 15, overwriting the field
+     before it. It also ignored ``bitOrder``, and laid out whole bytes off
+     a byte boundary, and values of a byte or less, otherwise than XTCE
+     defines. Even restricted to the values XTCE leaves open (more than a
+     byte but not whole bytes, `undefined 3`_), it reads outside the
+     field, so no part of it is offered; ``little-endian:spp`` reads
+     those values within their bits.
+   * ``byte-order-mark:yamcs``: ``UTF-16`` and ``UTF-32`` as Java, and so
+     Yamcs, have them: ``UTF-32`` written with no byte order mark, and
+     either read without one. The schema and the Element Description say
+     the encoded bits "must be prepended with a Byte Order Mark". The
+     part that reads an open point, writing ``UTF-16`` big endian after
+     the mark whatever ``byteOrder`` says (`contradictory 1`_), is
+     ``byte-order-mark:big-endian``, which writes ``UTF-32`` so too, with
+     its mark.
+   * ``byte-order-mark:none``: no byte order mark written or looked for,
+     as space_packet_parser reads ``UTF-16`` and ``UTF-32``; the same
+     statement.
+   * ``container-size:none``: a command container's ``BinaryEncoding``
+     ``SizeInBits`` didn't pad the command, as in Yamcs, which doesn't read
+     a container's ``BinaryEncoding``. The schema says the size is "only
+     needed to "force" the bit length of the container to be a fixed
+     value"
+     (`ambiguous 9`_ is only about which entries it counts).
+   * ``name-path:yamcs``: a relative path that doesn't start with ``.``
+     or ``..`` was also looked up from each enclosing SpaceSystem, as
+     Yamcs looks it up. The Element Description says "a qualified
+     NameReference refers to an item specifically pointed to by the
+     path", and nothing says otherwise (`contradictory 29`_ is about
+     unqualified names). Such a reference can be written as an absolute
+     path, or from the SpaceSystem it is in.
+
+   `Issues with other XTCE implementations
+   <xtce-implementation-issues.html>`__ says what each tool does.
+
 Binary data that takes the rest of the packet (``SizeInBits`` of ``-1``)
    A binary ``SizeInBits`` of ``-1`` took the rest of the packet, up to
    the maximum field size, but the bits of fixed-size entries after it,
@@ -3822,7 +3885,10 @@ these points, numbered through each kind (as in "undefined 33" or
 "contradictory 14", which this manual uses to refer to them), with what
 the documents say and every place in the OMG specifications, their
 schemas and the CCSDS documents where the point appears. This section
-says what tcs-xtce does about each.
+says what tcs-xtce does about each. Where another implementation of XTCE
+departs from these documents, `Issues with other XTCE implementations
+<xtce-implementation-issues.html>`__ says how, and how tcs-xtce reads
+documents written for it.
 
 The tools that read XTCE differ in all three. tcs-xtce follows, in order:
 
@@ -3838,8 +3904,8 @@ tcs-xtce follows them. The lists below give, for each point, a link to
 it and tcs-xtce's reading, grouped by area as the points are: how bits
 are laid out; types and encodings; containers and streams; commands; and
 alarms, algorithms and names. `Resolving open issues: --resolve-open`_
-says which readings can be changed, and the sections after it what other
-implementations do.
+says which readings can be changed, and the section after it how to
+read documents written for other implementations.
 
 Undefined
 ---------
@@ -3862,7 +3928,8 @@ Bit layout
    tcs-xtce: a value of a byte or less has no byte order; a larger one
    that isn't whole bytes must be big endian and most significant bit
    first, and is refused otherwise, as nothing places its shorter group
-   (Yamcs's layout moves it off the bits its location gives).
+   (``--resolve-open little-endian:spp`` reads a little-endian one as
+   space_packet_parser does).
 4. .. _reading-undefined-4:
 
    **Bit and byte order on strings and binary** (`undefined 4`_).
@@ -3911,17 +3978,14 @@ Types and encodings
 
     **What a string's size tag counts, and what its sizes include**
     (`undefined 12`_). tcs-xtce: a tag counts bytes, and the tag and the
-    terminator are inside the fixed size and inside ``maxSizeInBits``, as
-    for Yamcs, whose manual says ``maxSizeInBits`` "refers to the size of
-    the buffer".
+    terminator are inside the fixed size and inside ``maxSizeInBits``.
 13. .. _reading-undefined-13:
 
     **Values that a boolean or enumeration doesn't list**
     (`undefined 13`_). tcs-xtce: an integer boolean is true for any raw
-    value but 0, as in Yamcs; a string boolean must be one of its two
-    strings exactly, and decoding fails with ``OutOfRange`` otherwise,
-    where Yamcs takes anything but an empty string, ``0`` or the zero
-    string (ignoring case) as true. tcs-xtce fails on invalid data, so
+    value but 0; a string boolean must be one of its two strings exactly,
+    and decoding fails with ``OutOfRange`` otherwise. tcs-xtce fails on
+    invalid data, so
     decoding and encoding refuse a raw value that no label of an
     enumeration lists with ``InvalidValue``;
     ``--resolve-open unlisted-enum:accept`` keeps it, as tcs-xtce did
@@ -3929,12 +3993,11 @@ Types and encodings
     given twice as its first.
 14. .. _reading-undefined-14:
 
-    **Rounding to an integer** (`undefined 14`_). tcs-xtce does as
-    Yamcs's source does (see "Rounding to an integer" under `Supported
-    XTCE`_): through a calibrator, half up, with a negative value 0 for an
-    unsigned integer, as Java's ``Math.round``; without one, truncated, as
-    a Java cast to ``long`` (which Yamcs's manual describes for every
-    case). ``--resolve-open rounding:half-away`` rounds half away from
+    **Rounding to an integer** (`undefined 14`_). tcs-xtce (see
+    "Rounding to an integer" under `Supported XTCE`_): through a
+    calibrator, half up, with a negative value 0 for an unsigned integer,
+    as Java's ``Math.round``; without one, truncated, as a Java cast to
+    ``long``. ``--resolve-open rounding:half-away`` rounds half away from
     zero.
 15. .. _reading-undefined-15:
 
@@ -3950,8 +4013,13 @@ Types and encodings
 17. .. _reading-undefined-17:
 
     **What a time written in a document means** (`undefined 17`_).
-    tcs-xtce refuses both forms, ``xs:dateTime`` and ``xs:duration``, and
-    takes a number, the time's seconds from its reference.
+    tcs-xtce reads an ``xs:duration`` as its seconds, and an
+    ``xs:dateTime`` as the seconds from its type's ``Epoch`` in the
+    calendar, without leap seconds; it refuses an ``xs:dateTime`` for a
+    time with no ``Epoch``, an ``OffsetFrom`` or an epoch of ``TAI``,
+    ``J2000`` or ``GPS``, whose time scales leap seconds separate from a
+    date's, and refuses a plain number, which is neither form (see
+    Criteria under `Supported XTCE`_).
 18. .. _reading-undefined-18:
 
     **The regular expressions of string types** (`undefined 18`_).
@@ -4062,8 +4130,10 @@ Containers and streams
 37. .. _reading-undefined-37:
 
     **What an argument with no value is sent as** (`undefined 37`_).
-    tcs-xtce ignores ``initialValue``: a field is zero (or empty) until the
-    application sets it.
+    tcs-xtce: a field starts with its ``initialValue``, the argument's own
+    taking precedence over its type's, as XTCE says, and is sent so until
+    the application sets it; one with no ``initialValue`` starts zero (or
+    empty) (see Initial values under `Supported XTCE`_).
 38. .. _reading-undefined-38:
 
     **Criteria other than** ``==`` **on a command** (`undefined 38`_).
@@ -4248,9 +4318,15 @@ Commands
 
 12. .. _reading-ambiguous-12:
 
-    **Which names share a namespace** (`ambiguous 12`_). tcs-xtce looks a
-    ``BaseContainer`` up first among meta-commands' containers, and a
-    ``ContainerRefEntry`` first among the others.
+    **Which names share a namespace** (`ambiguous 12`_). tcs-xtce follows
+    the Element Description (3.3.2): the containers of a ``ContainerSet``,
+    of a ``CommandContainerSet`` and of every ``MetaCommand`` in a
+    SpaceSystem share one namespace, so two of one name are a mistake, and
+    a container reference names the nearest container of the name,
+    whichever kind it is. A telemetry container can't hold a command's
+    container, and a ``CommandContainerSet`` container can't extend a
+    meta-command's (`contradictory 23`_); both are refused as
+    unsupported.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -4280,7 +4356,8 @@ Bit layout
    (`contradictory 1`_). tcs-xtce: a contrary ``byteOrder`` draws a
    warning and the character set's order is used; ``UTF-16`` and
    ``UTF-32`` are written with their mark, in the order ``byteOrder``
-   gives, read in the order the mark gives, and refused without one.
+   gives (``--resolve-open byte-order-mark:big-endian`` writes them big
+   endian), read in the order the mark gives, and refused without one.
 2. .. _reading-contradictory-2:
 
    **A container's** ``BinaryEncoding`` (`contradictory 2`_). tcs-xtce
@@ -4298,6 +4375,11 @@ Bit layout
    **A location example** (`contradictory 5`_). tcs-xtce does the
    arithmetic: 60.
 
+50. .. _reading-contradictory-50:
+
+    **The order of an array's elements** (`contradictory 50`_). tcs-xtce follows
+    the schema: the last dimension changes fastest.
+
 Types and encodings
 ~~~~~~~~~~~~~~~~~~~
 
@@ -4306,8 +4388,11 @@ Types and encodings
    **Float formats and sizes** (`contradictory 6`_). tcs-xtce:
    ``IEEE754_1985`` and ``IEEE754`` alike of 16, 32, 64, 80 (x87's) or 128
    bits, ``MILSTD_1750A`` of 32 or 48, ``DEC`` of 32 (F_floating) or 64
-   (D_floating), ``IBM`` of 32, 64 or 128 and ``TI`` of 16, 32 or 40; the
-   Element Description's ancillary data changes nothing.
+   (D_floating), ``IBM`` of 32, 64 or 128 and ``TI`` of 16, 32 or 40, all
+   sizes the Element Description lists for every format (4.3.2.2.5.7.1);
+   a format with another of those sizes is refused as unsupported, not as
+   a mistake, since the sources disagree on which sizes each format has.
+   The Element Description's ancillary data changes nothing.
 7. .. _reading-contradictory-7:
 
    **More than one size on a string** (`contradictory 7`_). tcs-xtce
@@ -4316,7 +4401,8 @@ Types and encodings
 8. .. _reading-contradictory-8:
 
    **What** ``SizeRangeInCharacters`` **restricts** (`contradictory 8`_).
-   tcs-xtce ignores it.
+   tcs-xtce refuses it as unsupported (see `Not implemented`_), as it
+   can't tell which of the three readings is meant.
 9. .. _reading-contradictory-9:
 
    **Inheriting a type through** ``baseType`` (`contradictory 9`_).
@@ -4333,9 +4419,10 @@ Types and encodings
 11. .. _reading-contradictory-11:
 
     **A value too large for what it is compared with**
-    (`contradictory 11`_). tcs-xtce neither truncates nor refuses it: it
-    compares with the value as written, so ``300`` never equals an 8-bit
-    unsigned value.
+    (`contradictory 11`_). tcs-xtce follows the annotations of the value
+    itself: a value outside what the type's encoding holds, or outside
+    its ``ValidRange``, is a mistake, so ``300`` compared with an 8-bit
+    unsigned value is refused (see Criteria under `Supported XTCE`_).
 12. .. _reading-contradictory-12:
 
     **Whether a time type needs an encoding** (`contradictory 12`_).
@@ -4406,6 +4493,42 @@ Types and encodings
     ``EnumerationList`` gives them (see Parameter and argument types under
     `Supported XTCE`_).
 
+51. .. _reading-contradictory-51:
+
+    **Which types may have a** ``baseType`` (`contradictory 51`_). tcs-xtce
+    follows the schema: a time type may have a ``baseType`` of its own kind.
+52. .. _reading-contradictory-52:
+
+    **Calibrators as named and aliased items** (`contradictory 52`_). tcs-xtce
+    follows the schema, whose reader refuses an ``AliasSet`` on a calibrator.
+53. .. _reading-contradictory-53:
+
+    ``changeThreshold`` **called a flag** (`contradictory 53`_). tcs-xtce
+    follows the schema, whose reader takes a number, and otherwise ignores
+    ``changeThreshold``, which changes no bits.
+54. .. _reading-contradictory-54:
+
+    **What** ``signed`` **means, and its values** (`contradictory 54`_).
+    tcs-xtce follows the schema: ``signed`` is a boolean that says whether a
+    calibrated integer's value is signed, and the encoding alone says how the
+    raw value is held.
+55. .. _reading-contradictory-55:
+
+    **A** ``UTF-16`` **example without room for its mark** (`contradictory
+    55`_). tcs-xtce follows the schema: the mark is inside the size, so the
+    example's 176 bits hold 10 characters.
+56. .. _reading-contradictory-56:
+
+    **A parameter without a** ``dataSource`` (`contradictory 56`_). No reading
+    needed: tcs-xtce ignores ``dataSource`` (see `Not implemented`_), and a
+    parameter in a packet must have an encoding, whatever its data source.
+57. .. _reading-contradictory-57:
+
+    **Which way a command's calibrator runs** (`contradictory 57`_). tcs-xtce
+    follows the schema: a calibrator maps the raw value to the engineering
+    value, for arguments too, and encoding inverts it (see Calibrators under
+    `Supported XTCE`_).
+
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -4442,8 +4565,10 @@ Containers and streams
     puts the segments of lowest ``order`` in the most significant bits.
 21. .. _reading-contradictory-21:
 
-    ``idlePattern`` (`contradictory 21`_). tcs-xtce ignores it:
-    unallocated bits are zero (`undefined 6`_).
+    ``idlePattern`` (`contradictory 21`_). tcs-xtce follows the Element
+    Description, under which the pattern is that of a whole container
+    sent when there is no telemetry, which a packet codec never makes, so
+    it ignores it, and unallocated bits are zero (`undefined 6`_).
 22. .. _reading-contradictory-22:
 
     **Including an abstract container that others derive from**
@@ -4476,6 +4601,25 @@ Containers and streams
     **Slips in the Element Description** (`contradictory 48`_). No
     reading needed: editorial.
 
+58. .. _reading-contradictory-58:
+
+    **Where an array's dimensions are sized** (`contradictory 58`_). tcs-xtce
+    follows the XTCE 1.2 and 1.3 schemas: an array type gives its dimensions'
+    sizes, and an entry's ``DimensionList`` takes a subset of them.
+59. .. _reading-contradictory-59:
+
+    **The form of a CRC's polynomial** (`contradictory 59`_). tcs-xtce follows
+    the schema: the polynomial is ``hexBinary``.
+60. .. _reading-contradictory-60:
+
+    **A message's container and its** ``BaseContainer`` (`contradictory 60`_).
+    tcs-xtce follows the schema: a message is its container, with that
+    container's bases' entries.
+61. .. _reading-contradictory-61:
+
+    **The inheritance example's abstract packet** (`contradictory 61`_).
+    tcs-xtce follows the schema: an abstract container is never a packet.
+
 Commands
 ~~~~~~~~
 
@@ -4498,6 +4642,41 @@ Commands
     ``--resolve-open command-base:yamcs`` makes it extend it, as Yamcs
     reads it.
 
+62. .. _reading-contradictory-62:
+
+    ``SystemName`` **on an argument** (`contradictory 62`_). tcs-xtce follows
+    the schema, whose reader refuses a ``SystemName`` on an argument.
+63. .. _reading-contradictory-63:
+
+    **The significance levels, and what they mean** (`contradictory 63`_). No
+    reading needed: tcs-xtce ignores a meta-command's significance, with a
+    warning (see `Not implemented`_); its reader takes the schema's values.
+64. .. _reading-contradictory-64:
+
+    **Which way a transmission constraint works** (`contradictory 64`_). No
+    reading needed: tcs-xtce ignores ``TransmissionConstraintList``, with a
+    warning (see `Not implemented`_).
+65. .. _reading-contradictory-65:
+
+    **A transmission constraint's** ``timeOut`` (`contradictory 65`_). No
+    reading needed: tcs-xtce ignores ``TransmissionConstraintList``, with a
+    warning (see `Not implemented`_).
+66. .. _reading-contradictory-66:
+
+    **Inheriting constraints, verifiers and parameters to set** (`contradictory
+    66`_). No reading needed: tcs-xtce ignores these lists, with a warning (see
+    `Not implemented`_).
+67. .. _reading-contradictory-67:
+
+    ``verificationProgressPercentage`` **at other stages** (`contradictory
+    67`_). No reading needed: tcs-xtce ignores ``VerifierSet``, with a warning
+    (see `Not implemented`_).
+68. .. _reading-contradictory-68:
+
+    **What a verifier's** ``ContainerRef`` **means** (`contradictory 68`_). No
+    reading needed: tcs-xtce ignores ``VerifierSet``, with a warning (see `Not
+    implemented`_).
+
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -4514,18 +4693,15 @@ Alarms, algorithms and names
 
     **Instance 0** (`contradictory 28`_). tcs-xtce: the value decoded last
     before the reference; ``--resolve-open instance-zero:first`` takes the
-    first in the packet, as the schema says. Yamcs takes the first in a
-    ``DynamicValue`` and the last in a ``Comparison``.
+    first in the packet, as the schema says.
 29. .. _reading-contradictory-29:
 
     **Unqualified names and relative paths** (`contradictory 29`_).
     tcs-xtce searches upward for an unqualified name, as the Element
-    Description says and Yamcs does (``--resolve-open name-scope:local``
-    looks in its SpaceSystem alone, as the schema says), and takes a
-    relative path to name exactly what it points to; Yamcs also searches
-    upward for one that doesn't start with ``.`` or ``..``, as
-    ``--resolve-open name-path:yamcs`` does (see `Missions in several
-    documents`_).
+    Description says (``--resolve-open name-scope:local`` looks in its
+    SpaceSystem alone, as the schema says), and takes a relative path to
+    name exactly what it points to, as the Element Description says (see
+    `Missions in several documents`_).
 30. .. _reading-contradictory-30:
 
     **The math operators** (`contradictory 30`_). tcs-xtce: ``!`` and
@@ -4538,14 +4714,13 @@ Alarms, algorithms and names
     the schema: a whole postfix expression.
 32. .. _reading-contradictory-32:
 
-    **What a name may hold** (`contradictory 32`_). tcs-xtce checks
-    neither the specification's rule nor the schema's, and a name with
-    ``.`` or ``[`` can't be referred to.
+    **What a name may hold** (`contradictory 32`_). tcs-xtce follows the
+    XTCE 1.2 and 1.3 schemas' ``NameType``: a name with ``.``, ``[``,
+    ``]``, ``:``, ``/`` or white space, or an empty one, is a mistake.
 33. .. _reading-contradictory-33:
 
     **The default** ``rangeForm`` (`contradictory 33`_). tcs-xtce follows
-    the schema, ``outside``, as Yamcs, which never reads ``rangeForm``,
-    has all its ranges outside; ``--resolve-open range-form:inside``
+    the schema, ``outside``; ``--resolve-open range-form:inside``
     takes the Element Description's.
 34. .. _reading-contradictory-34:
 
@@ -4578,6 +4753,28 @@ Alarms, algorithms and names
     ``OctalType`` (``0o17``) or ``BinaryType`` (``0b101``), with no sign
     (``-0x1F`` is refused), as an ``initialValue`` may be too (see
     Criteria under `Supported XTCE`_).
+
+69. .. _reading-contradictory-69:
+
+    **The Header's** ``validationStatus`` (`contradictory 69`_). tcs-xtce
+    follows the schema, whose reader takes only its values, and otherwise
+    ignores the ``Header``.
+70. .. _reading-contradictory-70:
+
+    **Aliases in references** (`contradictory 70`_). tcs-xtce follows the
+    Element Description: no reference names an item through an alias, and a
+    reference with ``:`` names nothing, which is a mistake.
+71. .. _reading-contradictory-71:
+
+    ``spanOfInterestInSamples`` **for a change per second** (`contradictory
+    71`_). tcs-xtce follows the schema: a change per second also waits for
+    ``spanOfInterestInSamples``; a ``spanOfInterestInSeconds`` drops the alarm
+    (see `Not implemented`_).
+72. .. _reading-contradictory-72:
+
+    **Argument types and command parameter types of one name** (`contradictory
+    72`_). tcs-xtce follows the XTCE 1.3 schema: an argument type and a
+    parameter type may share a name.
 
 .. _undefined 1: xtce-issues.html#undefined-1
 .. _undefined 2: xtce-issues.html#undefined-2
@@ -4693,6 +4890,29 @@ Alarms, algorithms and names
 .. _contradictory 35: xtce-issues.html#contradictory-35
 .. _contradictory 38: xtce-issues.html#contradictory-38
 .. _contradictory 46: xtce-issues.html#contradictory-46
+.. _contradictory 50: xtce-issues.html#contradictory-50
+.. _contradictory 51: xtce-issues.html#contradictory-51
+.. _contradictory 52: xtce-issues.html#contradictory-52
+.. _contradictory 53: xtce-issues.html#contradictory-53
+.. _contradictory 54: xtce-issues.html#contradictory-54
+.. _contradictory 55: xtce-issues.html#contradictory-55
+.. _contradictory 56: xtce-issues.html#contradictory-56
+.. _contradictory 57: xtce-issues.html#contradictory-57
+.. _contradictory 58: xtce-issues.html#contradictory-58
+.. _contradictory 59: xtce-issues.html#contradictory-59
+.. _contradictory 60: xtce-issues.html#contradictory-60
+.. _contradictory 61: xtce-issues.html#contradictory-61
+.. _contradictory 62: xtce-issues.html#contradictory-62
+.. _contradictory 63: xtce-issues.html#contradictory-63
+.. _contradictory 64: xtce-issues.html#contradictory-64
+.. _contradictory 65: xtce-issues.html#contradictory-65
+.. _contradictory 66: xtce-issues.html#contradictory-66
+.. _contradictory 67: xtce-issues.html#contradictory-67
+.. _contradictory 68: xtce-issues.html#contradictory-68
+.. _contradictory 69: xtce-issues.html#contradictory-69
+.. _contradictory 70: xtce-issues.html#contradictory-70
+.. _contradictory 71: xtce-issues.html#contradictory-71
+.. _contradictory 72: xtce-issues.html#contradictory-72
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -4700,16 +4920,15 @@ Resolving open issues: --resolve-open
 Each point above has a default resolution, the one its entry describes,
 which follows the order at the start of this section. What tcs-xtce
 doesn't implement at all is no open point and has no resolution; it is
-listed under `Not implemented`_. For the points of
-bit layout that the table below lists, ``--resolve-open`` chooses
-another, for instance to give the same bits as another
-implementation (each implementation's section below ends with the
-resolutions that copy it):
+listed under `Not implemented`_. For the points that the table below
+lists, ``--resolve-open`` chooses another reading, for instance the one
+another implementation takes (`Documents written for other
+implementations`_ gives those):
 
 .. code-block:: sh
 
    tcs-xtce --lang c \
-       --resolve-open=bit-order:ignore,little-endian:yamcs \
+       --resolve-open=overlap:refuse,unused-bits:check \
        mission.xtce mission.h
 
 Its value is a comma-separated list of ``issue:resolution`` items. The
@@ -4725,6 +4944,20 @@ the defaults. The run-time codec takes the same values: in Rust,
 ``tcsxtce::Mission::make(docs, resolve)``; in
 Python, ``Mission(docs, resolve_open=[...])``.
 
+No resolution, default or not, goes against a clear statement of XTCE
+or of the Element Description that the other documents don't
+contradict: each reads a point that is undefined or ambiguous, or where
+the documents contradict each other. Those named for another
+implementation (``yamcs``) are its reading of such a point. The
+resolutions that copied another implementation's departure from a clear
+statement (``bit-order:ignore``, ``little-endian:yamcs``,
+``byte-order-mark:yamcs``, ``byte-order-mark:none``,
+``container-size:none`` and ``name-path:yamcs``) were removed: choosing
+one is refused as unsupported, with a message that names it and the
+statement it departs from (see `Possible Future Extensions`_). Where part
+of what one did reads an open point, that part is offered alone
+(``little-endian:spp`` and ``byte-order-mark:big-endian``).
+
 The issues, each with its resolutions, the default first:
 
 .. list-table::
@@ -4734,51 +4967,30 @@ The issues, each with its resolutions, the default first:
    * - Issue
      - Resolution
      - Meaning
-   * - ``bit-order``
-     - ``xtce``
-     - ``bitOrder`` says which bit of each group of 8 is sent first, as
-       the Element Description has it (`ambiguous 1`_ and `ambiguous 2`_).
-   * -
-     - ``ignore``
-     - ``bitOrder`` changes nothing, as in Yamcs and space_packet_parser:
-       every field is most significant bit first.
    * - ``little-endian``
      - ``xtce``
-     - A ``leastSignificantByteFirst`` value's groups of 8 bits are sent
-       in the order the byte order gives; one of more than a byte that
-       isn't whole bytes is refused (`undefined 3`_).
-   * -
-     - ``yamcs``
-     - Every ``leastSignificantByteFirst`` value is laid out as Yamcs
-       does, as a C bit field on a little-endian machine: its bit ``i``
-       is bit ``p + i`` of the packet, counted from the least significant
-       end of each byte. ``bitOrder`` doesn't apply to them, and they are
-       at most 64 bits.
+     - A ``leastSignificantByteFirst`` value of more than a byte that isn't
+       whole bytes is refused, as XTCE doesn't say how it is laid out
+       (`undefined 3`_).
    * -
      - ``spp``
-     - Every ``leastSignificantByteFirst`` value is read as
-       space_packet_parser reads it: as a big-endian bit string, then its
-       bytes, padded to whole bytes, reversed. That is ``xtce``'s layout
-       for a byte or less and for whole bytes, and otherwise gives values
-       that may need more bits than the field; space_packet_parser can't
-       encode, so encoding fails with ``OutOfRange`` for a value no bits
-       read as. ``bitOrder`` doesn't apply, and values are at most 64
-       bits.
+     - It is read as space_packet_parser reads it: its own bits, at its
+       location, as a big-endian bit string, then its bytes, padded to
+       whole bytes, reversed. A 13-bit field holding ``0 0001 0010 0011``
+       is ``0x2301``, so a value may need more bits than the field;
+       encoding fails with ``OutOfRange`` for a value no bits read as.
+       Values of at most 64 bits, and most significant bit first only:
+       space_packet_parser ignores ``bitOrder``, which XTCE defines, so a
+       ``leastSignificantBitFirst`` one is refused.
    * - ``byte-order-mark``
      - ``xtce``
-     - ``UTF-16`` and ``UTF-32`` are written with a byte order mark, and
-       refused without one (`contradictory 1`_).
+     - ``UTF-16`` and ``UTF-32`` are written in ``byteOrder``'s order,
+       after a byte order mark that says so (`contradictory 1`_).
    * -
-     - ``yamcs``
-     - As Java, and so Yamcs, has them: ``UTF-16`` is written with the
-       mark ``FE FF``, ``UTF-32`` with none, both big endian whatever
-       ``byteOrder`` says, and either is read in the order a mark gives,
-       or big endian without one.
-   * -
-     - ``none``
-     - No mark is written or looked for: ``UTF-16`` is ``UTF-16BE``, or
-       ``UTF-16LE`` with ``leastSignificantByteFirst``, and so for
-       ``UTF-32``, as space_packet_parser reads them.
+     - ``big-endian``
+     - They are written big endian after the mark, whatever ``byteOrder``
+       says, as Java, and so Yamcs, writes ``UTF-16``. Either way they are
+       read in the order the mark gives.
    * - ``charset-byte-order``
      - ``charset``
      - A character set such as ``UTF-16LE`` whose byte order contradicts
@@ -4796,14 +5008,6 @@ The issues, each with its resolutions, the default first:
    * -
      - ``refuse``
      - It is refused, as Yamcs refuses it.
-   * - ``container-size``
-     - ``pad``
-     - A command container's ``BinaryEncoding`` ``SizeInBits`` pads the
-       command to that size (`undefined 6`_).
-   * -
-     - ``none``
-     - It doesn't, as in Yamcs, which doesn't read a container's
-       ``BinaryEncoding``.
    * - ``unused-bits``
      - ``ignore``
      - Decoding doesn't look at bits that no entry occupies (`undefined
@@ -4856,14 +5060,6 @@ The issues, each with its resolutions, the default first:
    * -
      - ``yamcs``
      - It does, as Yamcs reads it.
-   * - ``name-path``
-     - ``xtce``
-     - A relative path names exactly what it points to (`contradictory
-       29`_; see `Missions in several documents`_).
-   * -
-     - ``yamcs``
-     - One that doesn't start with ``.`` or ``..`` is also looked up from
-       each enclosing SpaceSystem, as Yamcs does.
    * - ``name-scope``
      - ``upward``
      - An unqualified name is looked up in its SpaceSystem, then in each
@@ -4938,110 +5134,29 @@ The issues, each with its resolutions, the default first:
      - Placing an entry before the end of the one before it fails with
        ``BadPosition``.
 
-Yamcs
------
+Documents written for other implementations
+-------------------------------------------
 
-Yamcs's XTCE loader and packet processing, read in its source and run on
-a test document (Yamcs 5.14.1, November 2026):
+Yamcs and space_packet_parser read some of XTCE otherwise than XTCE and
+the Element Description say, and documents written for them rely on it.
+`Issues with other XTCE implementations
+<xtce-implementation-issues.html>`__ lists each departure, the XTCE
+statement or issue it bears on, and how tcs-xtce reads such a document.
+Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
 
-* ``bitOrder`` is never read; ``leastSignificantBitFirst`` changes
-  nothing.
-* ``byteOrder`` is read only on integer and float encodings, and only as
-  ``mostSignificantByteFirst`` or ``leastSignificantByteFirst``; a byte
-  order list, in either form, is refused ("Unsupported byteOrder").
-* A little-endian field is laid out as a C bit field on a little-endian
-  machine: its bit ``i`` is bit ``p + i`` of the packet counted from the
-  least significant end of each byte. Its manual says the same, for
-  values of at most 4 bytes ("Little Endian Parameter Encoding"). Only
-  whole bytes starting on a byte boundary come out as the Element
-  Description's byte order gives.
-* A big-endian and a little-endian field that share a byte overwrite
-  each other's bits.
-* Integers are at most 64 bits; ``BCD`` and ``packedBCD`` are refused.
-  Floats are IEEE 754 of 32 or 64 bits, or MIL-STD-1750A of 32 or 48;
-  decoding a 48-bit MIL-STD-1750A value reads 64 bits.
-* Strings and binary must start on a byte boundary and be whole bytes;
-  a terminator is one byte. A string's size tag is written big endian
-  but read in whatever byte order the field before it left.
-* `Contradictory 1`_: ``byteOrder`` is never read on strings, so the
-  character set alone decides, through Java: ``UTF-16`` is written with
-  the mark ``FE FF`` and read with or without one (big endian without);
-  ``UTF-32`` is written with no mark. Any character set name Java knows
-  is accepted (`contradictory 4`_).
-* `Contradictory 2`_: "BinaryEncoding not supported in the container
-  definitions" (its manual).
-* A ``FixedValueEntry`` keeps the low ``sizeInBits`` bits of its value;
-  a value with fewer bits than its size is refused. It is never checked
-  when decoding, and a telemetry container holding one fails when
-  processed.
-* A command is written into a zeroed buffer, so gaps and the bits that
-  round it up to whole octets are zero; it isn't padded to a container's
-  ``SizeInBits``.
-* ``RelativeTimeParameterType`` is skipped.
-* A calibrated value becomes an integer by ``Math.round``, a negative one
-  0 for an unsigned type, and a float without a calibrator by a cast,
-  which truncates (`undefined 14`_): tcs-xtce's default.
-* A ``ParameterInstanceRef``'s instance 0 is the first value in the
-  packet in a ``DynamicValue`` or condition, and the last in a
-  ``Comparison``, so neither ``instance-zero`` resolution copies it.
-* A relative path that doesn't start with ``.`` or ``..`` is looked
-  up from the SpaceSystem it is in, then from each enclosing one, as an
-  unqualified name is (``ReferenceFinder``).
-* A meta-command with a ``BaseMetaCommand`` always extends its base's
-  container; a ``BaseContainer`` of its ``CommandContainer`` isn't
-  encoded at all.
-* An alarm range's bounds are the normal values' (`ambiguous 13`_): with
-  ``minInclusive="-5" maxInclusive="5"``, -5 and 5 are normal. It never
-  reads ``rangeForm``, so every range is outside.
-* A type with a ``baseType`` (`contradictory 9`_) keeps what its base
-  type's attributes are only where it gives none, takes its base type's
-  enumerations, alarms and context calibrators only if it gives none of
-  its own, and fills in what its data encoding leaves out from its base
-  type's, if that is of the same kind.
+   --resolve-open=fixed-value-short:refuse,base-type:yamcs
+   --resolve-open=alarm-bounds:yamcs,command-base:yamcs
 
-To lay out and read packets as Yamcs does, give all of::
-
-   --resolve-open=bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs
-   --resolve-open=fixed-value-short:refuse,container-size:none
-   --resolve-open=base-type:yamcs,alarm-bounds:yamcs,command-base:yamcs
-   --resolve-open=name-path:yamcs
-
-With it, tcs-xtce gives the values Yamcs gave for every packet of
-``tests/interop`` (see `How the implementations compare`_). It doesn't
-copy Yamcs's errors (the 48-bit MIL-STD-1750A value, the byte order of a
-size tag, fields of both byte orders in one byte) or refuse what Yamcs
-refuses that tcs-xtce supports, such as integers of more than 64 bits,
-``BCD``, byte order lists and strings off a byte boundary.
-
-space_packet_parser
--------------------
-
-LASP's space_packet_parser (6.2.0, November 2026), a Python decoder, read
-in its source and run on the same test document:
-
-* It decodes only; it can't encode packets.
-* ``bitOrder`` is ignored.
-* A ``leastSignificantByteFirst`` integer is read as a big-endian bit
-  string and its bytes reversed, padded to whole bytes. For values of a
-  byte or less, and whole bytes anywhere, that gives the same values as
-  tcs-xtce.
-* `Contradictory 1`_: ``UTF-16`` and ``UTF-32`` need a byte order, from
-  ``byteOrder`` or the character set's name, and a byte order mark isn't
-  detected.
-
-To read packets as space_packet_parser does, give both of::
-
-   --resolve-open=bit-order:ignore,little-endian:spp,byte-order-mark:none
-   --resolve-open=charset-byte-order:byte-order
-
-With it, tcs-xtce gives the values space_packet_parser gave for every
-packet of ``tests/interop``.
-
-Other XTCE parsers
-------------------
-
-XTCE Tools (xtcetools) and OpenC3 COSMOS also read XTCE; tcs-xtce hasn't
-been compared with them.
+and space_packet_parser's with
+``little-endian:spp,charset-byte-order:byte-order``. Where either
+departs from a clear statement of XTCE, as both do in ignoring
+``bitOrder``, tcs-xtce doesn't copy it, so their values differ from
+tcs-xtce's for such fields (see `Possible Future Extensions`_). Nor does
+it copy what that page lists as their errors, or refuse what they
+refuse that tcs-xtce supports, such as integers of more than 64 bits,
+``BCD``, byte order lists and strings off a byte boundary. XTCE Tools
+(xtcetools) and OpenC3 COSMOS also read XTCE; tcs-xtce hasn't been
+compared with them.
 
 How the implementations compare
 -------------------------------
@@ -5058,12 +5173,14 @@ the values tcs-xtce accepts:
 * ``leastSignificantBitFirst``: tcs-xtce alone follows the Element
   Description, since the others ignore ``bitOrder``.
 
-With the resolutions each implementation's section lists, tcs-xtce gives
-the same values as that implementation for every packet of both
-documents. The documents, packets and values are in ``tests/interop``,
-which ``python/tests/test_resolve_open.py`` checks against the generated
-Python codecs and the run-time codec; ``tests/interop/tools`` has the
-programs that ran Yamcs and space_packet_parser on them.
+The documents, packets and the values each implementation gave are in
+``tests/interop``, and ``tests/interop/tools`` has the programs that ran
+Yamcs and space_packet_parser on them. With ``--resolve-open
+little-endian:spp``, tcs-xtce gives the values space_packet_parser gave
+for every most significant bit first packet. tcs-xtce once had
+resolutions that gave the same values as each for every packet; those
+that departed from XTCE were removed (see `Possible Future
+Extensions`_).
 
 Integers of any size
 ====================

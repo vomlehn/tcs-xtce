@@ -148,8 +148,6 @@ fn charset(cs: &str) -> &'static str {
         "UTF-32/LE" => "XTCE_PK_UTF32_BOM_LE",
         "UTF-32BE" => "XTCE_PK_UTF32BE",
         "UTF-32LE" => "XTCE_PK_UTF32LE",
-        "UTF-16/J" => "XTCE_PK_UTF16_JAVA",
-        "UTF-32/J" => "XTCE_PK_UTF32_JAVA",
         c => panic!("unknown character set {c}"),
     }
 }
@@ -2919,15 +2917,10 @@ impl<'m> CEmitter<'m> {
             );
             return;
         }
-        let special = match e.order() {
-            Order::LeYamcs => Some("le_yamcs"),
-            Order::LeSpp => Some("le_spp"),
-            _ => None,
-        };
-        if let Some(s) = special {
+        if let Order::LeSpp = e.order() {
             self.line(
                 &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_{s}(r, {bits}, {f}, &raw));"
+                    "XTCE_PK_TRY(xtce_pk_read_le_spp(r, {bits}, {f}, &raw));"
                 ),
                 depth,
             );
@@ -2968,27 +2961,14 @@ impl<'m> CEmitter<'m> {
             );
             return;
         }
-        match e.order() {
-            Order::LeYamcs => {
-                self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_le_yamcs(w, {bits}, raw));"
-                    ),
-                    depth,
-                );
-                return;
-            }
-            Order::LeSpp => {
-                self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_le_spp(w, {bits}, raw, \
-                         {f}));"
-                    ),
-                    depth,
-                );
-                return;
-            }
-            _ => {}
+        if let Order::LeSpp = e.order() {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_write_le_spp(w, {bits}, raw, {f}));"
+                ),
+                depth,
+            );
+            return;
         }
         let args = self.order_args(e, depth);
         self.line(

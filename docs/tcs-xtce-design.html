@@ -707,11 +707,8 @@ first name is a document's root SpaceSystem. References are resolved
 in the following order:</p>
 <ul class="simple">
 <li>absolute paths;</li>
-<li>relative paths, from the current SpaceSystem only, as XTCE says;
-with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-path:yamcs</span></tt>, those that don't start
-with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> also from each enclosing one, as Yamcs looks
-them up, which missions such as the cFS ones for Yamcs rely on
-(<tt class="docutils literal"><span class="pre">cfs-ccsds/cfs-cmd</span></tt> from <tt class="docutils literal">/CFE_EVS</tt>);</li>
+<li>relative paths, from the current SpaceSystem only, as XTCE says
+(not also from each enclosing one, as Yamcs looks them up);</li>
 <li>unqualified names, from the current SpaceSystem, then from each
 enclosing one, as the Element Description says (or, with
 <tt class="docutils literal"><span class="pre">name-scope:local</span></tt>, from the current one only).</li>

@@ -325,11 +325,8 @@ with the Rust binding, into the model in ``model.rs``:
    in the following order:
 
    * absolute paths;
-   * relative paths, from the current SpaceSystem only, as XTCE says;
-     with ``--resolve-open name-path:yamcs``, those that don't start
-     with ``.`` or ``..`` also from each enclosing one, as Yamcs looks
-     them up, which missions such as the cFS ones for Yamcs rely on
-     (``cfs-ccsds/cfs-cmd`` from ``/CFE_EVS``);
+   * relative paths, from the current SpaceSystem only, as XTCE says
+     (not also from each enclosing one, as Yamcs looks them up);
    * unqualified names, from the current SpaceSystem, then from each
      enclosing one, as the Element Description says (or, with
      ``name-scope:local``, from the current one only).

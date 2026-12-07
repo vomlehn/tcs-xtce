@@ -246,26 +246,6 @@ pub fn xtce_pk_write_be<'a>(
     w.run(None, |x| x.be(bits, v))
 }
 
-/// Writes a little-endian field as Yamcs lays one out.
-///
-/// # Arguments
-///
-/// * `w`    - The writer.
-/// * `bits` - The field's size in bits, 1 to 64.
-/// * `v`    - The value; only its low `bits` bits are written.
-///
-/// # Returns
-///
-/// 0, or `XTCE_PK_NO_SPACE`.
-#[ffi_export]
-pub fn xtce_pk_write_le_yamcs<'a>(
-    w: &'a mut xtce_pk_writer<'a>,
-    bits: c_uint,
-    v: u64,
-) -> c_int {
-    w.run(None, |x| x.le_yamcs(bits, v))
-}
-
 /// Writes a little-endian field as space_packet_parser would read it.
 ///
 /// # Arguments

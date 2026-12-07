@@ -475,8 +475,6 @@ fn charset(cs: &str) -> &'static str {
         "UTF-32/LE" => "Utf32BomLe",
         "UTF-32BE" => "Utf32Be",
         "UTF-32LE" => "Utf32Le",
-        "UTF-16/J" => "Utf16Java",
-        "UTF-32/J" => "Utf32Java",
         c => panic!("unknown character set {c}"),
     }
 }
@@ -524,7 +522,6 @@ fn byte_order(e: &impl RawEnc) -> String {
         Order::List(v) => list(v.iter().map(i64::to_string).collect()),
         // The Python joins the characters of the order's name; the parser
         // never gives these to it.
-        Order::LeYamcs => list("le-yamcs".chars().map(String::from).collect()),
         Order::LeSpp => list("le-spp".chars().map(String::from).collect()),
     }
 }
@@ -546,10 +543,8 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
         let order = if e.little_endian() { "le" } else { "be" };
         return format!("r.{order}({bits}, {f})?");
     }
-    match e.order() {
-        Order::LeYamcs => return format!("r.le_yamcs({bits}, {f})?"),
-        Order::LeSpp => return format!("r.le_spp({bits}, {f})?"),
-        _ => {}
+    if let Order::LeSpp = e.order() {
+        return format!("r.le_spp({bits}, {f})?");
     }
     let x = format!(
         "r.ordered({bits}, {}, {}, {f})?",
@@ -582,10 +577,8 @@ fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
         let order = if e.little_endian() { "le" } else { "be" };
         return format!("w.{order}({bits}, {raw})?;");
     }
-    match e.order() {
-        Order::LeYamcs => return format!("w.le_yamcs({bits}, {raw})?;"),
-        Order::LeSpp => return format!("w.le_spp({bits}, {raw}, {f})?;"),
-        _ => {}
+    if let Order::LeSpp = e.order() {
+        return format!("w.le_spp({bits}, {raw}, {f})?;");
     }
     let wide = if bits > 64 {
         raw.to_string()

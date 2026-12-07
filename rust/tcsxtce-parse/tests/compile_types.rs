@@ -575,7 +575,6 @@ fn values_in_xtces_forms() {
         ("R", "PT1M30.5S", false, Lit::Float(90.5)),
         ("R", "-P1D", false, Lit::Float(-86400.0)),
         ("R", "P1Y", false, Lit::Float(31556952.0)),
-        ("R", "2.5", false, Lit::Float(2.5)),
         ("Unix", "1970-01-01T00:01:00.5Z", false, Lit::Float(60.5)),
         ("Unix", "1970-01-01T01:00:00+01:00", false, Lit::Float(0.0)),
         ("Day", "2019-12-31T00:00:00", false, Lit::Float(-86400.0)),
@@ -594,6 +593,8 @@ fn values_in_xtces_forms() {
         ("U8", "0b12", false, "does not fit int type /Sat/U8"),
         ("U8", "0x1FF", false, "is outside what the encoding"),
         ("U8", "1_0", false, "does not fit int type /Sat/U8"),
+        // A time is an xs:duration or an xs:dateTime, never a number.
+        ("R", "2.5", false, "does not fit float type /Sat/R"),
         (
             "U8",
             "200",

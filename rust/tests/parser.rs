@@ -282,10 +282,23 @@ fn resolve_open() {
             "-",
             "--lang",
             lang,
-            "--resolve-open=bit-order=ignore",
+            "--resolve-open=overlap=refuse",
         ]);
         assert_eq!(status, 2);
         assert!(err.contains("is not issue:resolution"), "{err}");
+        // A removed resolution is refused, naming it.
+        let (status, _, err) = tcs_xtce(&[
+            &demo,
+            "-",
+            "--lang",
+            lang,
+            "--resolve-open=name-path:yamcs",
+        ]);
+        assert_eq!(status, 2);
+        assert!(
+            err.contains("--resolve-open name-path:yamcs is not supported"),
+            "{err}"
+        );
     }
 }
 

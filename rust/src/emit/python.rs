@@ -227,7 +227,6 @@ fn order(e: &impl RawEnc) -> String {
         Order::List(v) => {
             tuple(&v.iter().map(i64::to_string).collect::<Vec<_>>())
         }
-        Order::LeYamcs => "'le-yamcs'".into(),
         Order::LeSpp => "'le-spp'".into(),
     }
 }
@@ -250,7 +249,6 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
         return format!("r.{order}({bits}, {f})");
     }
     match e.order() {
-        Order::LeYamcs => format!("r.le_yamcs({bits}, {f})"),
         Order::LeSpp => format!("r.le_spp({bits}, {f})"),
         _ => format!("r.ordered({bits}, {}, {}, {f})", pb(e.lsb()), order(e)),
     }
@@ -275,7 +273,6 @@ fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
         return format!("w.{order}({bits}, {raw})");
     }
     match e.order() {
-        Order::LeYamcs => format!("w.le_yamcs({bits}, {raw})"),
         Order::LeSpp => format!("w.le_spp({bits}, {raw}, {f})"),
         _ => {
             format!("w.ordered({bits}, {}, {}, {raw})", pb(e.lsb()), order(e))

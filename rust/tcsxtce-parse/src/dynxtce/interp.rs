@@ -547,7 +547,7 @@ fn byte_order<'b>(o: &Order, buf: &'b mut [u8]) -> ByteOrder<'b> {
         Order::Be => ByteOrder::Big,
         // Never wider than 64 bits, so raw_read and raw_write read and
         // write these themselves.
-        Order::Le | Order::LeYamcs | Order::LeSpp => ByteOrder::Little,
+        Order::Le | Order::LeSpp => ByteOrder::Little,
         Order::List(l) => {
             for (d, x) in buf.iter_mut().zip(l) {
                 *d = *x as u8;
@@ -600,8 +600,6 @@ fn raw_read(
 ) -> pk::Result<u128> {
     if fast(bits, order, lsb) {
         Ok(r.be_or_le(bits as u32, matches!(order, Order::Le), F)? as u128)
-    } else if matches!(order, Order::LeYamcs) {
-        Ok(r.le_yamcs(bits as u32, F)? as u128)
     } else if matches!(order, Order::LeSpp) {
         Ok(r.le_spp(bits as u32, F)? as u128)
     } else {
@@ -623,7 +621,8 @@ fn raw_read(
 ///
 /// # Errors
 ///
-/// `OutOfRange`, for a space_packet_parser layout no bits read as.
+/// The runtime's, if the value doesn't fit: `OutOfRange` for a
+/// space_packet_parser layout no bits read as.
 fn raw_write(
     w: &mut BitWriter<'_>,
     bits: i64,
@@ -633,8 +632,6 @@ fn raw_write(
 ) -> pk::Result<()> {
     if fast(bits, order, lsb) {
         w.be_or_le(bits as u32, matches!(order, Order::Le), v as u64)?;
-    } else if matches!(order, Order::LeYamcs) {
-        w.le_yamcs(bits as u32, v as u64)?;
     } else if matches!(order, Order::LeSpp) {
         w.le_spp(bits as u32, v as u64, F)?;
     } else {

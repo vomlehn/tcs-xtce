@@ -552,28 +552,6 @@ pub fn xtce_pk_position(
     give(err, flat::position(base, offset, FIELD), f, out)
 }
 
-/// Reads a little-endian field as Yamcs lays one out.
-///
-/// # Arguments
-///
-/// * `r`    - The reader.
-/// * `bits` - The field's size in bits, 1 to 64.
-/// * `f`    - The field, for the error.
-/// * `out`  - Filled in with the value.
-///
-/// # Returns
-///
-/// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
-#[ffi_export]
-pub fn xtce_pk_read_le_yamcs<'a>(
-    r: &'a mut xtce_pk_reader<'a>,
-    bits: u32,
-    f: Name,
-    out: &mut u64,
-) -> c_int {
-    r.get(f, out, |b| b.le_yamcs(bits, FIELD))
-}
-
 /// Reads a little-endian field as space_packet_parser reads one.
 ///
 /// # Arguments
