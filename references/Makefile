@@ -16,6 +16,12 @@
 # editor has rules for exactly those versions and no others:
 #
 #   xtce-<version>.xsd, XTCE-<version>.pdf   for 1.1, 1.2 and 1.3
+#
+# `make ccsds`, which `make` also does, fetches once the CCSDS books on
+# XTCE that docs/xtce-issues.rst cites, by fixed address:
+#
+#   CCSDS-660x0b2.pdf   660.0-B-2, CCSDS's adoption of XTCE 1.2
+#   CCSDS-660x1g2.pdf   660.1-G-2, the XTCE Green Book
 
 XTCE_SPEC_URL ?= https://www.omg.org/spec/XTCE/
 CURL          ?= curl -fsSL --retry 3 --retry-delay 2 \
@@ -30,7 +36,7 @@ IMPORT_RE     := schemaLocation="[^"]*xml\.xsd"
 CATALOG_NS    := urn:oasis:names:tc:entity:xmlns:xml:catalog
 
 .PHONY: all
-all: fetch
+all: fetch ccsds
 
 # The versions the editor knows, and where OMG publishes each one's schema.
 # XTCE 1.0's schema was published only inside its specification.
@@ -52,6 +58,21 @@ xtce-%.xsd:
 XTCE-%.pdf:
 	@echo "  $(XTCE_SPEC_URL)$*/PDF"
 	@$(CURL) -o $@.tmp "$(XTCE_SPEC_URL)$*/PDF"
+	@head -c 5 $@.tmp | grep -q '%PDF-' || \
+		{ echo "error: $@ is not a PDF" >&2; rm -f $@.tmp; exit 1; }
+	@mv $@.tmp $@
+
+# The CCSDS books on XTCE, and where CCSDS publishes them.
+CCSDS_BOOKS   := 660x0b2 660x1g2
+CCSDS_URL     := https://public.ccsds.org/Pubs/
+CCSDS_FILES   := $(foreach b,$(CCSDS_BOOKS),CCSDS-$(b).pdf)
+
+.PHONY: ccsds
+ccsds: $(CCSDS_FILES)
+
+CCSDS-%.pdf:
+	@echo "  $(CCSDS_URL)$*.pdf"
+	@$(CURL) -o $@.tmp "$(CCSDS_URL)$*.pdf"
 	@head -c 5 $@.tmp | grep -q '%PDF-' || \
 		{ echo "error: $@ is not a PDF" >&2; rm -f $@.tmp; exit 1; }
 	@mv $@.tmp $@
@@ -107,4 +128,4 @@ clean:
 .PHONY: distclean
 distclean: clean
 	rm -f SpaceSystem.xsd XTCE.pdf VERSION xml.xsd catalog.xml \
-		$(EDITOR_FILES)
+		$(EDITOR_FILES) $(CCSDS_FILES)
