@@ -3169,14 +3169,16 @@ enum {
         XTCE_PK_UTF16LE,
         /* UTF-16 with a byte order mark, written little endian. */
         XTCE_PK_UTF16_BOM_LE,
+        /* 8: reserved (the removed Java-style UTF-16). */
         /* UTF-32 with a byte order mark, written big endian. */
-        XTCE_PK_UTF32,
+        XTCE_PK_UTF32 = 9,
         /* UTF-32BE. */
         XTCE_PK_UTF32BE,
         /* UTF-32LE. */
         XTCE_PK_UTF32LE,
         /* UTF-32 with a byte order mark, written little endian. */
         XTCE_PK_UTF32_BOM_LE,
+        /* 13: reserved (the removed Java-style UTF-32). */
 };
 
 /** Gives the bytes in one code unit of a charset.

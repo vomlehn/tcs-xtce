@@ -446,7 +446,7 @@ mod tests {
         /// UTF-16LE.
         pub const UTF16LE: i32 = 6;
         /// UTF-32, with a byte order mark, written little endian.
-        pub const UTF32_BOM_LE: i32 = 11;
+        pub const UTF32_BOM_LE: i32 = 12;
     }
 
     /// Makes a spec with nothing but a character set and a size tag.
@@ -500,6 +500,9 @@ mod tests {
         assert_eq!(code_unit(cs::UTF16LE), 2);
         assert_eq!(code_unit(cs::UTF32_BOM_LE), 4);
         assert_eq!(code_unit(99), 0);
+        // The numbers of the removed Java charsets stay reserved.
+        assert_eq!(code_unit(8), 0);
+        assert_eq!(code_unit(13), 0);
         assert_eq!(byte_of(99, 0x41), -1);
         assert!(has_bom(cs::UTF32_BOM_LE) && !has_bom(cs::UTF16LE));
         assert!(little(cs::UTF16LE) && !little(cs::UTF16));

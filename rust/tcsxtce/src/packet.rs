@@ -4440,21 +4440,27 @@ impl Charset {
     ///
     /// The character set, or `None` for a number that is not one.
     pub fn from_code(cs: i32) -> Option<Self> {
-        const SETS: [Charset; 12] = [
-            Charset::Utf8,
-            Charset::Ascii,
-            Charset::Latin1,
-            Charset::Windows1252,
-            Charset::Utf16,
-            Charset::Utf16Be,
-            Charset::Utf16Le,
-            Charset::Utf16BomLe,
-            Charset::Utf32,
-            Charset::Utf32Be,
-            Charset::Utf32Le,
-            Charset::Utf32BomLe,
+        // 8 and 13 are reserved: they were Java's UTF-16 and UTF-32, which
+        // were removed; the others keep their numbers.
+        const SETS: [Option<Charset>; 14] = [
+            Some(Charset::Utf8),
+            Some(Charset::Ascii),
+            Some(Charset::Latin1),
+            Some(Charset::Windows1252),
+            Some(Charset::Utf16),
+            Some(Charset::Utf16Be),
+            Some(Charset::Utf16Le),
+            Some(Charset::Utf16BomLe),
+            None,
+            Some(Charset::Utf32),
+            Some(Charset::Utf32Be),
+            Some(Charset::Utf32Le),
+            Some(Charset::Utf32BomLe),
+            None,
         ];
-        usize::try_from(cs).ok().and_then(|i| SETS.get(i).copied())
+        usize::try_from(cs)
+            .ok()
+            .and_then(|i| SETS.get(i).copied().flatten())
     }
 
     /// Gives the bytes in one code unit.
