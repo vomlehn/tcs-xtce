@@ -1510,16 +1510,24 @@ algorithm, whether or not anything uses it: a mistake in one that nothing
 uses fails the run too, while what tcs-xtce can't do in one matters only
 where it is used. It lists every mistake it finds, under <tt class="docutils literal">errors in the
 XTCE documents</tt>, and writes nothing.</p>
-<p>Each mistake, and each construct listed as unsupported, starts with where
-the definition it is in starts: the file, then the line and column of its
-start tag, as an error reading the XML gives them, such as
+<p>Each mistake, each construct listed as unsupported and each loop starts
+with where the definition it is in starts: the file, then the line and
+column of its start tag, as an error reading the XML gives them, such as
 <tt class="docutils literal">app.xtce: 12:5: container /app/Status: ...</tt>. The definition is the
 container, meta-command, message, stream, algorithm, parameter or type
 that holds the problem, not the element inside it; the run-time codec,
 which reads documents rather than files, names them <tt class="docutils literal">document 1</tt>,
-<tt class="docutils literal">document 2</tt> and so on. A problem in a type that a container uses is
-placed at the container. Documents built in code, rather than read, have
-no places.</p>
+<tt class="docutils literal">document 2</tt> and so on, and says where the containers and
+meta-commands it can't run are too. A problem in a type that a container
+uses, and an alarm, alarm context or validity condition a packet can't
+evaluate, is placed at the container. A name that isn't an XTCE name is
+placed at the element that has it. A name given twice where XTCE allows
+it once is placed at the second definition, and says where the other is
+after it, so that both can be found, as in
+<tt class="docutils literal">app.xtce: 40:5: SpaceSystem /app: two containers are named 'Packet'</tt>
+and then <tt class="docutils literal">(the other at app.xtce: 12:5)</tt>. Two documents whose root
+SpaceSystems have one name are placed so too. Documents built in code,
+rather than read, have no places.</p>
 <p>Mistakes are their own class of error
 everywhere: <tt class="docutils literal"><span class="pre">Error::Invalid</span></tt> in Rust, <tt class="docutils literal">XTCE_DYN_ERROR_MODEL_INVALID</tt>
 in C and <tt class="docutils literal">InvalidError</tt>, a <tt class="docutils literal">ValueError</tt>, in Python.</p>

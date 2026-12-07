@@ -620,9 +620,11 @@ impl<'a> Compiler<'a> {
     ) -> Result<Vec<Item>> {
         let ckey = self.container_key(&e.container_ref, path)?;
         if stack.contains(&ckey) {
-            return Err(Error::Cycle(format!(
-                "{where_}: container includes itself, a loop"
-            )));
+            return Err(self.cycle(
+                path,
+                e.at,
+                &format!("{where_}: container includes itself, a loop"),
+            ));
         }
         let (cpath, inc) = self.containers.get(&ckey).unwrap().clone();
         if inc.abstract_.unwrap_or(false) && self.derived_keys().contains(&ckey)
@@ -1408,12 +1410,14 @@ impl<'a> Compiler<'a> {
             Vec::new();
         let mut key = ckey.clone();
         loop {
-            if stack.contains(&key) || chain.iter().any(|c| c.2 == key) {
-                return Err(Error::Cycle(format!(
-                    "{where_}: container includes itself, a loop"
-                )));
-            }
             let (path, c) = self.containers.get(&key).unwrap().clone();
+            if stack.contains(&key) || chain.iter().any(|c| c.2 == key) {
+                return Err(self.cycle(
+                    &key,
+                    c.at,
+                    &format!("{where_}: container includes itself, a loop"),
+                ));
+            }
             chain.push((path.clone(), c, key.clone()));
             match &c.base_container {
                 None => {
@@ -2462,10 +2466,15 @@ impl<'a> Compiler<'a> {
     pub fn tm_node(&mut self, key: &Key) -> Result<Shared<Node>> {
         if let Some(n) = self.nodes.get(key) {
             if n.get(&self.recs).building {
-                return Err(Error::Cycle(format!(
-                    "container inheritance loop through {}",
-                    qname(key)
-                )));
+                let at = self.containers.get(key).unwrap().1.at;
+                return Err(self.cycle(
+                    key,
+                    at,
+                    &format!(
+                        "container inheritance loop through {}",
+                        qname(key)
+                    ),
+                ));
             }
             return Ok(n.clone());
         }
@@ -2482,10 +2491,11 @@ impl<'a> Compiler<'a> {
             },
         );
         self.nodes.insert(key.clone(), node.clone());
+        self.set_node_place(&node, key, sc.at);
         match self.tm_build(&node, key, &path, sc) {
             Ok(()) => {}
             Err(e) => {
-                let m = self.node_failed(&node, e, key, sc.at)?;
+                let m = self.node_failed(&node, e)?;
                 let n = node.get_mut(&mut self.recs);
                 n.error = Some(m);
                 n.base = None;

@@ -173,6 +173,23 @@ class DynamicTest(unittest.TestCase):
                                     "reference .Nope."):
             Mission([doc])
 
+    def test_a_name_given_twice_says_where_both_are(self):
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20180204"'
+               b' name="Sat">\n'
+               b"<TelemetryMetaData><ContainerSet>\n"
+               b'  <SequenceContainer name="P"><EntryList/>\n'
+               b"  </SequenceContainer></ContainerSet></TelemetryMetaData>\n"
+               b"<CommandMetaData><MetaCommandSet>\n"
+               b'  <MetaCommand name="Go">\n'
+               b'    <CommandContainer name="P"><EntryList/>\n'
+               b"    </CommandContainer></MetaCommand>\n"
+               b"</MetaCommandSet></CommandMetaData></SpaceSystem>\n")
+        with self.assertRaisesRegex(InvalidError,
+                                    "document 1: 7:5: SpaceSystem /Sat: two "
+                                    "containers are named 'P' \\(the other at "
+                                    "document 1: 3:3\\)"):
+            Mission([doc])
+
     def test_a_type_sized_by_another_is_refused_alone(self):
         m = Mission([(MISSION / "demo.xtce").read_bytes()])
         t = m.parameter_type(m.top, "/Demo/BatchValuesType")

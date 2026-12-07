@@ -20,8 +20,8 @@ use super::{qname, Bin, Compiler, TypeTable};
 use crate::dump::Shared;
 use crate::model::Records;
 use crate::model::{
-    invalid, unsupported, walk, Cond, Count, Criterion, Error, Fixed, Item,
-    Key, Local, Mark, Node, Require, Result, Seek, Term, VType, Value,
+    invalid, unsupported, walk, Cond, Count, Criterion, Fixed, Item, Key,
+    Local, Mark, Node, Require, Result, Seek, Term, VType, Value,
 };
 
 /// The arguments visible in a meta-command: each one's name, with the key
@@ -589,13 +589,17 @@ impl<'a> Compiler<'a> {
     /// Cycle, if the inheritance chain is a loop; Unsupported, if a base
     /// doesn't resolve.
     pub fn arg_scope(&self, key: &Key, seen: &[Key]) -> Result<ArgScope<'a>> {
-        if seen.contains(key) {
-            return Err(Error::Cycle(format!(
-                "meta-command inheritance loop through {}",
-                qname(key)
-            )));
-        }
         let (path, mc) = self.mcs.get(key).unwrap().clone();
+        if seen.contains(key) {
+            return Err(self.cycle(
+                key,
+                mc.at,
+                &format!(
+                    "meta-command inheritance loop through {}",
+                    qname(key)
+                ),
+            ));
+        }
         let mut scope = ArgScope::new();
         if let Some(b) = &mc.base_meta_command {
             let bkey = self.mc_key(&b.meta_command_ref, &path)?;
@@ -697,6 +701,7 @@ impl<'a> Compiler<'a> {
         let mut mkey = vec!["message".to_string()];
         mkey.extend(key.iter().cloned());
         self.nodes.insert(mkey, node.clone());
+        self.set_node_place(&node, key, m.at);
         let where_ = format!("message {}", node.get(&self.recs).key);
         let built: Result<()> = (|| {
             let ckey =
@@ -728,7 +733,7 @@ impl<'a> Compiler<'a> {
         match built {
             Ok(()) => {}
             Err(e) => {
-                let m = self.node_failed(&node, e, key, m.at)?;
+                let m = self.node_failed(&node, e)?;
                 let n = node.get_mut(&mut self.recs);
                 n.error = Some(m);
                 n.base = None;
@@ -758,10 +763,15 @@ impl<'a> Compiler<'a> {
         let nkey = mc_node_key(key);
         if let Some(n) = self.nodes.get(&nkey) {
             if n.get(&self.recs).building {
-                return Err(Error::Cycle(format!(
-                    "meta-command inheritance loop through {}",
-                    qname(key)
-                )));
+                let at = self.mcs.get(key).unwrap().1.at;
+                return Err(self.cycle(
+                    key,
+                    at,
+                    &format!(
+                        "meta-command inheritance loop through {}",
+                        qname(key)
+                    ),
+                ));
             }
             return Ok(n.clone());
         }
@@ -778,10 +788,11 @@ impl<'a> Compiler<'a> {
             },
         );
         self.nodes.insert(nkey, node.clone());
+        self.set_node_place(&node, key, mc.at);
         match self.tc_build(&node, key, &path, mc) {
             Ok(()) => {}
             Err(e) => {
-                let m = self.node_failed(&node, e, key, mc.at)?;
+                let m = self.node_failed(&node, e)?;
                 let n = node.get_mut(&mut self.recs);
                 n.error = Some(m);
                 n.base = None;
@@ -1391,13 +1402,17 @@ impl<'a> Compiler<'a> {
             Vec::new();
         let mut key = ckey.clone();
         loop {
-            if stack.contains(&key) || chain.iter().any(|c| c.2 == key) {
-                return Err(Error::Cycle(format!(
-                    "{where_}: container {} includes itself, a loop",
-                    qname(&key)
-                )));
-            }
             let (kpath, c) = self.tc_containers.get(&key).unwrap().clone();
+            if stack.contains(&key) || chain.iter().any(|c| c.2 == key) {
+                return Err(self.cycle(
+                    &key,
+                    c.at,
+                    &format!(
+                        "{where_}: container {} includes itself, a loop",
+                        qname(&key)
+                    ),
+                ));
+            }
             chain.push((kpath.clone(), c, key.clone()));
             match &c.base_container {
                 None => break,
@@ -1558,10 +1573,16 @@ impl<'a> Compiler<'a> {
         let mut mark = vec!["meta-command".to_string()];
         mark.extend(key.iter().cloned());
         if stack.contains(&mark) {
-            return Err(Error::Cycle(format!(
-                "{where_}: the CommandContainer of {} includes itself, a loop",
-                qname(key)
-            )));
+            let at = self.mcs.get(key).unwrap().1.at;
+            return Err(self.cycle(
+                key,
+                at,
+                &format!(
+                    "{where_}: the CommandContainer of {} includes itself, a \
+                     loop",
+                    qname(key)
+                ),
+            ));
         }
         let mut stack = stack.to_vec();
         stack.push(mark);

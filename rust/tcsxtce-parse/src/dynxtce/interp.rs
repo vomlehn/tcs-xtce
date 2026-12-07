@@ -2847,10 +2847,13 @@ impl Plan {
     ///
     /// # Arguments
     ///
-    /// * `nodes` - Every node of the mission.
-    /// * `size`  - One more than the largest number of a Local or Mark.
-    /// * `hooks` - The hooks of the mission's custom algorithms.
-    /// * `recs`  - The records of the mission's model.
+    /// * `nodes`  - Every node of the mission.
+    /// * `size`   - One more than the largest number of a Local or Mark.
+    /// * `hooks`  - The hooks of the mission's custom algorithms.
+    /// * `recs`   - The records of the mission's model.
+    /// * `places` - Where each node's definition is, as
+    ///              `document N: LINE:COLUMN: `, by the node's index, to
+    ///              put before what is said of it; none for one not known.
     ///
     /// # Returns
     ///
@@ -2860,6 +2863,7 @@ impl Plan {
         size: usize,
         hooks: &[Shared<Hook>],
         recs: &Records,
+        places: &HashMap<usize, String>,
     ) -> Plan {
         let mut index = HashMap::new();
         for h in hooks {
@@ -2927,14 +2931,19 @@ impl Plan {
                     _ => {}
                 }
             }
+            // An abstract node is refused for what the program asks of
+            // it, not for what its definition says: it isn't placed.
+            let at = places.get(&n.index()).map_or("", String::as_str);
             let info = NodeInfo {
                 crit: m
                     .criteria
                     .iter()
                     .find_map(|t| term_unsupported(t, recs))
-                    .map(|w| p.register(&format!("{}: {w}", m.key))),
-                own: node_unsupported(n, recs).map(|w| p.register(&w)),
-                all: unsupported(n, recs).map(|w| p.register(&w)),
+                    .map(|w| p.register(&format!("{at}{}: {w}", m.key))),
+                own: node_unsupported(n, recs)
+                    .map(|w| p.register(&format!("{at}{w}"))),
+                all: unsupported(n, recs)
+                    .map(|w| p.register(&format!("{at}{w}"))),
                 abstract_: m.abstract_.then(|| {
                     p.register(&format!(
                         "{}: an abstract container or meta-command",

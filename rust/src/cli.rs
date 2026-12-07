@@ -648,12 +648,11 @@ fn main(
             .map_err(|e| fail(err, &format!("{}: {e}", output.unwrap_or("-"))))
     };
     if flag("dump-types") || flag("dump-containers") || flag("dump-commands") {
-        let mut c = match Compiler::new(roots, skip) {
+        let mut c = match Compiler::with_sources(roots, skip, sources) {
             Ok(c) => c,
             Err(e) => return Err(fail(err, &format!("{where_}{e}"))),
         };
         c.resolve = resolve;
-        c.sources = sources;
         let text = if flag("dump-types") {
             stages::dump_types(&mut c)
         } else if flag("dump-containers") {
@@ -664,10 +663,9 @@ fn main(
         return put(out, err, &text);
     }
     let size_report = flag("size-report");
-    let compiled =
-        Compiler::new(roots, skip || size_report).and_then(|mut c| {
+    let compiled = Compiler::with_sources(roots, skip || size_report, sources)
+        .and_then(|mut c| {
             c.resolve = resolve;
-            c.sources = sources;
             c.compile()
         });
     let mission: Mission = match compiled {
