@@ -2509,9 +2509,8 @@ Error detection
    encoding computes it once the packet is written, and decoding
    computes it and fails with
    ``BadChecksum`` if the field differs. It must be an uncalibrated
-   unsigned binary integer, big or little endian in whole bytes, without
-   an ``IncludeCondition``, and nothing may compare it or take a size
-   from it. A value wider than its field (a 16-bit CRC in an 8-bit
+   unsigned binary integer, big or little endian in whole bytes, and
+   nothing may compare it or take a size from it. A value wider than its field (a 16-bit CRC in an 8-bit
    field, say) is unsupported, since XTCE doesn't say how it would fit;
    a wider field holds the value with zeros above it. A check digit
    (``luhn``, ``verhoeff``, ``damm``) needs 4 bits, a parity bit 1, and a
@@ -2536,6 +2535,18 @@ Error detection
    encoding, if the container is present: its bits all lie inside it. The
    demo's ``Guarded`` includes ``Block`` that way, directly and inside
    ``BlockWrap``.
+
+   A checksum field may have an ``IncludeCondition`` (its own, or that of
+   a container holding it). As for any entry, when the condition doesn't
+   hold the field isn't in the packet, so there is no value to check or
+   to write: decoding checks nothing and encoding computes nothing for
+   it, and the entries after it move up. When it holds, the check is as
+   above. The
+   demo's ``Gated`` has three: ``GatedSum`` and ``GatedCrc``, there when
+   ``GuardOn`` is true, and ``GatedCheck``, in an included container
+   that is there when ``GuardOn`` is true, and there itself only when
+   ``GatedData`` isn't 0. Such a field in transformed data is not
+   supported.
 
    The algorithms, all over the covered bits taken most significant bit
    first, with a last partial word padded with zero bits:
@@ -2671,7 +2682,11 @@ Locations
    values decoded before it give, so that its start is known before it is
    read: an array of fixed-size elements whose count or ``RepeatEntry``
    ``Offset`` another value gives, or a string or binary value whose size
-   one gives. A ``nextEntry`` location needs a fixed size.
+   one gives. A ``nextEntry`` location needs a fixed size: an included
+   container's is all its entries take, its ``SizeInBits`` padding too,
+   and one with an entry included under a condition has none. An
+   included container or an indirect entry can't be located from its
+   container's end.
 
    A ``containerEnd`` location puts the end of the entry that many bits
    before the end of its container. In a container with a fixed
@@ -3590,8 +3605,8 @@ Containers
      size varies that covers bytes after the container (undefined 32).
    * A checksum field that isn't an uncalibrated unsigned binary integer
      in whole bytes, most significant bit first; one with an
-     ``IncludeCondition``, or split into ``ParameterSegmentRefEntry``
-     segments; a CRC wider than 64 bits; and criteria or assignments on
+     ``IncludeCondition`` in transformed data, or split into
+     ``ParameterSegmentRefEntry`` segments; a CRC wider than 64 bits; and criteria or assignments on
      a checksum field (undefined 31).
    * An ``IndirectParameterRefEntry`` chosen by a value that isn't an
      integer, a string or an enumeration (a float is a mistake, as it
@@ -3675,12 +3690,17 @@ Ignored, without a warning
 The run-time codec
    It reads every mission the parser does, but doesn't yet run a packet
    that uses a context calibrator whose context isn't in the packet, an
-   integer of more than 8192 bits, or
-   an entry located from another entry (from the container's end or
-   the next entry); decoding or encoding one fails with ``Unsupported``,
-   and the mission's ``unsupported()`` lists each such packet in
-   advance. It packs no
-   abstract container, as no packet is one.
+   integer of more than 8192 bits, or a calibrated integer of more than
+   64 bits; decoding or encoding one fails with ``Unsupported``, and the
+   mission's ``unsupported()`` lists each such packet in advance. It
+   packs no abstract container, as no packet is one. It can't decode or
+   encode alone a type whose size or count another value gives, as that
+   value isn't there; generated code has no such codec either. A
+   parameter whose array's size another value gives, which no packet
+   holds as a field of its own, has no slots, as no packet gives the
+   array a largest size; one held only in a repeated container's copies,
+   as ``BatchValues`` is in ``Batches``, is reached through the copies'
+   slots (``Batch[0].BatchValues[1]``).
 
 Known limitations
 -----------------
@@ -4064,10 +4084,6 @@ Containers and streams
     ``IncludeCondition`` or a criterion may name a value that comes
     after it in the packet, but nothing says how a decoder knows it
     before reading it. tcs-xtce refuses it.
-
-Commands
-~~~~~~~~
-
 36. **How a received command is recognised.** XTCE describes building
     commands, not telling which ``MetaCommand`` a packet is; the Element
     Description (4.4.5.2.4.8) calls a command's restriction criteria

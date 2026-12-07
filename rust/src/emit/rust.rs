@@ -18,8 +18,9 @@ use tcsxtce_parse::model::{
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    kept_raws, walk_read, walk_write, At, ReadCond, ReadItems, ReadValue,
-    Source, Store, WriteItems, WriteSegment, WriteSource, WriteValue,
+    guarded, kept_raws, walk_read, walk_write, At, ReadCond, ReadItems,
+    ReadValue, Source, Store, WriteCond, WriteItems, WriteSegment, WriteSource,
+    WriteValue,
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
@@ -3158,10 +3159,32 @@ impl<'m> RustEmitter<'m> {
     fn finish(&mut self, n: &Shared<Node>, depth: usize) {
         let recs = self.cx.recs;
         for c in &n.get(recs).checks {
-            let c = c.get(recs);
-            let v = self.cx.v(&c.local);
-            self.verify(c, &v, depth);
+            self.checked(c.get(recs), depth);
         }
+    }
+
+    /// Writes the statements failing with BadChecksum unless a check holds,
+    /// checked only if its field is there when it may be absent (see
+    /// [`guarded`]): then `p<id>` and `v<id>` are options, which hold the
+    /// field's position and value when it is there.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The check.
+    /// * `depth` - The indentation of the statements.
+    fn checked(&mut self, c: &Check, depth: usize) {
+        let v = self.cx.v(&c.local);
+        if !guarded(c, self.cx.recs) {
+            self.verify(c, &v, depth);
+            return;
+        }
+        let p = format!("p{}", self.cx.local(&c.local).id);
+        self.line(
+            &format!("if let (Some({p}), Some({v})) = ({p}, {v}) {{"),
+            depth,
+        );
+        self.verify(c, &v, depth + 1);
+        self.line("}", depth);
     }
 
     /// Writes a statement failing with BadChecksum unless a check holds.
@@ -3210,6 +3233,16 @@ impl<'m> RustEmitter<'m> {
         let lc = self.cx.local(&c.local);
         let e = lc.vt().enc.bits();
         let (start, end) = self.region(c, "w");
+        // Only if the field is there, when it may be absent: `l<id>` is
+        // then an option.
+        let guard = guarded(c, self.cx.recs);
+        let depth = if guard {
+            let l = format!("l{}", lc.id);
+            self.line(&format!("if let Some({l}) = {l} {{"), depth);
+            depth + 1
+        } else {
+            depth
+        };
         self.line(
             &format!(
                 "w.patch_checksum(&{}, {start}, {end}, l{}, {e}, {}, {})?;",
@@ -3220,6 +3253,9 @@ impl<'m> RustEmitter<'m> {
             ),
             depth,
         );
+        if guard {
+            self.line("}", depth - 1);
+        }
     }
 
     /// Writes the statement writing a late check's value (see model.Check)
@@ -4705,13 +4741,7 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
     }
 
     fn read_verify(&mut self, at: &At<'_>, c: &'m Check) {
-        let id = self.cx.local(&c.local).id;
-        let value = if at.nested {
-            format!("v{id}.unwrap_or_default()")
-        } else {
-            format!("v{id}")
-        };
-        self.verify(c, &value, at.depth);
+        self.checked(c, at.depth);
     }
 
     fn read_fill(&mut self, at: &At<'_>, f: &'m Fill) {
@@ -4737,7 +4767,11 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         let lc = p.local;
         let id = lc.id;
         if p.record_pos {
-            self.line(&format!("let p{id} = r.position();"), depth);
+            let pos = match p.store {
+                Store::Declare => format!("let p{id} = r.position();"),
+                Store::Assign => format!("p{id} = Some(r.position());"),
+            };
+            self.line(&pos, depth);
         }
         if p.store == Store::Declare {
             self.declare_raw(lc, depth);
@@ -4772,6 +4806,9 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         for lc in &c.declare {
             self.line(&format!("let mut v{} = None;", lc.id), at.depth);
             self.declare_raw(lc, at.depth);
+        }
+        for lc in &c.positions {
+            self.line(&format!("let mut p{} = None;", lc.id), at.depth);
         }
         let v_place = |lc: &Shared<Local>| cx.v(lc);
         let t: Vec<String> =
@@ -4966,9 +5003,14 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
         let cx = self.e.cx;
         let depth = at.depth;
         match v {
-            WriteValue::Computed(lc) => {
-                self.e
-                    .line(&format!("let l{} = w.position();", lc.id), depth);
+            WriteValue::Computed { local: lc, store } => {
+                let pos = match store {
+                    Store::Declare => format!("let l{} = w.position();", lc.id),
+                    Store::Assign => {
+                        format!("l{} = Some(w.position());", lc.id)
+                    }
+                };
+                self.e.line(&pos, depth);
                 self.e
                     .line(&format!("w.zeros({})?;", lc.vt().enc.bits()), depth);
             }
@@ -4983,11 +5025,15 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
         }
     }
 
-    fn open_write_cond(&mut self, at: &At<'_>, criteria: &'m [Term]) {
+    fn open_write_cond(&mut self, at: &At<'_>, c: &WriteCond<'m>) {
         let (cx, n, names) = (self.e.cx, self.n, self.names);
+        for lc in &c.positions {
+            self.e
+                .line(&format!("let mut l{} = None;", lc.id), at.depth);
+        }
         let place = |lc: &Shared<Local>| cx.place(n, lc, names);
         let t: Vec<String> =
-            criteria.iter().map(|t| cx.term(t, &place)).collect();
+            c.criteria.iter().map(|t| cx.term(t, &place)).collect();
         self.e.line(&format!("if {} {{", conjunction(&t)), at.depth);
     }
 

@@ -906,17 +906,12 @@ pub fn written(n: &Node, lc: &Shared<Local>, recs: &Records) -> Arc<VType> {
 ///
 /// # Returns
 ///
-/// A sentence for each alarm, alarm context, ValidityCondition and
-/// MathAlgorithm left out.
+/// A sentence for each alarm, alarm context and ValidityCondition left
+/// out.
 pub fn notes(n: &Node) -> Vec<String> {
     n.dropped
         .iter()
         .map(|x| format!("Skipped as unsupported: {x}."))
-        .chain(
-            n.algorithm_notes
-                .iter()
-                .map(|x| format!("MathAlgorithm left out: {x}.")),
-        )
         .collect()
 }
 

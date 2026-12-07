@@ -432,12 +432,35 @@ sample neither counted nor recorded by the monitor (in C
 the outputs of the MathAlgorithms and CustomAlgorithms the packet
 triggers, as <tt class="docutils literal">algorithms()</tt> does. Each calls a function with every
 result rather than returning a list, so that none of them allocates.</li>
-<li>A field with no slots -- an array with no largest count, the copies
-of a repeated container that has none, a value read in segments, or a
-second copy of a value in its packet that isn't an included
-container's -- is kept in the store as a whole value, so that every packet unpacked
-into a store packs again from it; such values are read only through
-the packet, not as slots.</li>
+<li>A field with no slots -- the copies of a repeated container that has
+none, the raw field the parser makes of the segments of a value an
+entry list holds only part of (<tt class="docutils literal">/Demo/Segmented</tt>'s
+<tt class="docutils literal">SegPartSegment0</tt>), or a second copy of a value in its packet that
+isn't an included container's -- is kept in the store as a whole
+value, so that every packet unpacked into a store packs again from
+it; such values are read only through the packet, not as slots. A
+value whose segments its packet puts together, such as <tt class="docutils literal">SegHalf</tt>
+or <tt class="docutils literal">SegN</tt>, has its parameter's slots, as any value has.</li>
+<li>An array whose size another value gives -- a DynamicValue or
+DiscreteLookupList ending index, counted whole or in segments -- has
+no largest size in its own type. Its parameter's or argument's slots
+have the largest a packet gives it, binding the count to the value
+that gives it, as the generated codecs' storage does (the most slots,
+where packets differ; a packet whose largest differs has slots of its
+own for it, as an entry of another shape has). When the size that
+varies is a dimension inside another, as <tt class="docutils literal">TwoRows</tt>' columns are,
+the slots are those of the largest array, two rows of five, named by
+XTCE's indices, so that an element keeps its slot whatever the
+columns; unpacking puts each element in its slot and leaves the rest
+without a value. Packing takes as many columns as the furthest
+element set in any row gives, and every element of those columns
+must be set: rows set to different lengths fail with <tt class="docutils literal">BadSize</tt>, as
+a generated array of a length its other dimensions don't divide
+does. An array whose size varies in its outermost dimension ends at
+its first element without a value, as before. A parameter no packet
+holds as a field of its own has no slots, and its lookups say why;
+one held only in a repeated container's copies, as <tt class="docutils literal">BatchValues</tt>
+is, has the copies' slots (<tt class="docutils literal"><span class="pre">Batches#Batch[0].BatchValues[1]</span></tt>).</li>
 <li>An entry whose value is of another shape than its parameter's or
 argument's -- a repeated entry, which holds several copies, or an
 ArrayParameterRefEntry or ArrayArgumentRefEntry that holds only some
@@ -570,8 +593,8 @@ documents give them no maximum size. Rather than room that grows, each
 gets the room the maximum field size gives, in every store and
 scratch, so that packing and unpacking them allocates nothing either;
 a program that must stay small can refuse the mission before it
-starts. An array with no largest count has no slots, and its lookups
-say so.</li>
+starts. An array whose size another value gives has slots up to the
+largest size a packet allows it (see above).</li>
 </ul>
 <p>Dropping a <tt class="docutils literal">Mission</tt> gives back all the memory it took (see <a class="reference internal" href="#freeing-what-was-read">Freeing
 what was read</a>): <tt class="docutils literal">tests/freeing.rs</tt> reads, runs and drops the demo
@@ -1155,7 +1178,10 @@ each with a function to free it. Every call that can fail returns an
 (the <tt class="docutils literal">XTCE_DYN_STATUS_</tt> constants), which error it is (the
 <tt class="docutils literal">XTCE_DYN_ERROR_</tt> constants), and the numbers that error carries --
 the packet runtime's code, a count, the field or node it is about.
-Calls that make an object give it through an out-parameter; calls
+The Rust codec's error enums are <tt class="docutils literal">#[non_exhaustive]</tt>; an error of a
+kind newer than the C interface is <tt class="docutils literal">XTCE_DYN_STATUS_INTERNAL</tt> with
+<tt class="docutils literal">XTCE_DYN_ERROR_UNKNOWN</tt>, and a value of a kind newer than it can't
+be given at all. Calls that make an object give it through an out-parameter; calls
 that only look something up and can't fail keep plain returns.
 <tt class="docutils literal">xtce_dyn_describe</tt> writes a result's message into a buffer the
 caller gives, as snprintf does, through the same <tt class="docutils literal">Display</tt> code the

@@ -560,7 +560,8 @@ fn algorithm(kind: &str, f: Py<PyAny>) -> PyResult<Algorithm> {
 ///
 /// # Errors
 ///
-/// Fails if Python can't make the value.
+/// Fails if Python can't make the value, or the value is of a kind this
+/// interface doesn't know.
 fn to_py(
     py: Python<'_>,
     d: Datum<'_>,
@@ -581,6 +582,10 @@ fn to_py(
         Datum::Bool(b) => b.into_py_any(py),
         Datum::Str(s) => s.into_py_any(py),
         Datum::Binary(b) => Ok(PyBytes::new(py, b).into_any().unbind()),
+        // A kind of value newer than this interface.
+        _ => Err(pyo3::exceptions::PyTypeError::new_err(
+            "a kind of value this interface doesn't know",
+        )),
     }
 }
 
@@ -1581,7 +1586,8 @@ impl Mission {
         Ok(match got {
             xd::Measured::Need(k) => ("need", k),
             xd::Measured::Length(k) => ("length", k),
-            xd::Measured::Not => ("not", 0),
+            // A measure newer than this interface: none it can give.
+            xd::Measured::Not | _ => ("not", 0),
         })
     }
 

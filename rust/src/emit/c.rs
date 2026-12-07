@@ -27,8 +27,9 @@ use tcsxtce_parse::names::snake;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    kept_raws, walk_read, walk_write, At, ReadCond, ReadItems, ReadValue,
-    Source, Store, WriteItems, WriteSegment, WriteSource, WriteValue,
+    guarded, kept_raws, walk_read, walk_write, At, ReadCond, ReadItems,
+    ReadValue, Source, Store, WriteCond, WriteItems, WriteSegment, WriteSource,
+    WriteValue,
 };
 use super::common::{
     binary_cap, check_unused, checks_hooks, checksum_mask, doc_header, empty,
@@ -4286,8 +4287,13 @@ impl<'m> CEmitter<'m> {
         let id = lc.id;
         let name = cs(&lc.name);
         if p.record_pos {
-            self.line(&format!("size_t p{id} = r->pos;"), depth);
-            self.line(&format!("(void)p{id};"), depth);
+            match p.store {
+                Store::Declare => {
+                    self.line(&format!("size_t p{id} = r->pos;"), depth);
+                    self.line(&format!("(void)p{id};"), depth);
+                }
+                Store::Assign => self.line(&format!("p{id} = r->pos;"), depth),
+            }
         }
         if p.store == Store::Declare {
             self.declare_local(lc.vt(), &format!("v{id}"), depth);
@@ -4632,7 +4638,13 @@ impl<'m> CEmitter<'m> {
         let cx = self.cx;
         let lc = cx.local(&c.local);
         let f = cs(&lc.name);
-        self.line("{", depth);
+        // Only if the field is there, when it may be absent: `h<id>` says
+        // whether it is.
+        if guarded(c, cx.recs) {
+            self.line(&format!("if (h{}) {{", lc.id), depth);
+        } else {
+            self.line("{", depth);
+        }
         let d = depth + 1;
         self.line(
             &format!(
@@ -4700,7 +4712,13 @@ impl<'m> CEmitter<'m> {
         let cx = self.cx;
         let lc = cx.local(&c.local);
         let e = lc.vt().enc.bits();
-        self.line("{", depth);
+        // Only if the field is there, when it may be absent: `l<id>` is
+        // then SIZE_MAX until it is written.
+        if guarded(c, cx.recs) {
+            self.line(&format!("if (l{} != SIZE_MAX) {{", lc.id), depth);
+        } else {
+            self.line("{", depth);
+        }
         self.line(
             &format!(
                 "{} xtce_pk_checksum_spec k = {};",
@@ -7019,6 +7037,10 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
             self.declare_local(l.vt(), &format!("v{}", l.id), depth);
             self.declare_raw(l, depth);
         }
+        for l in &c.positions {
+            self.line(&format!("size_t p{} = 0;", l.id), depth);
+            self.line(&format!("(void)p{};", l.id), depth);
+        }
         let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
             c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
         self.element_guards(&refs, &read_acc, "r->err", depth);
@@ -7181,9 +7203,12 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
 
     fn write_value(&mut self, at: &At<'_>, v: &WriteValue<'m>) {
         match v {
-            WriteValue::Computed(lc) => {
-                self.e
-                    .line(&format!("size_t l{} = w->pos;", lc.id), at.depth);
+            WriteValue::Computed { local: lc, store } => {
+                let pos = match store {
+                    Store::Declare => format!("size_t l{} = w->pos;", lc.id),
+                    Store::Assign => format!("l{} = w->pos;", lc.id),
+                };
+                self.e.line(&pos, at.depth);
                 self.e.line(
                     &format!(
                         "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
@@ -7198,14 +7223,18 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
         }
     }
 
-    fn open_write_cond(&mut self, at: &At<'_>, criteria: &'m [Term]) {
+    fn open_write_cond(&mut self, at: &At<'_>, c: &WriteCond<'m>) {
         let (cx, n, names) = (self.e.cx, self.n, self.names);
         let recs = cx.recs;
+        for lc in &c.positions {
+            self.e
+                .line(&format!("size_t l{} = SIZE_MAX;", lc.id), at.depth);
+        }
         let place = |lc: &Shared<Local>| cx.place(n, lc, names);
         let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
-            criteria.iter().flat_map(|t| t.paths(recs)).collect();
+            c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
         self.e.element_guards(&refs, &place, "w->err", at.depth);
-        let cond = cx.terms(criteria, &place);
+        let cond = cx.terms(c.criteria, &place);
         self.e.line(&format!("if {} {{", wrapped(&cond)), at.depth);
     }
 

@@ -17,8 +17,8 @@ use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    walk_read, walk_write, At, ReadCond, ReadItems, ReadValue, Source,
-    WriteItems, WriteSegment, WriteSource, WriteValue,
+    guarded, walk_read, walk_write, At, ReadCond, ReadItems, ReadValue, Source,
+    WriteCond, WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     self, alarms_summary, algorithms_summary, check_unused, checks_hooks,
@@ -2279,6 +2279,14 @@ impl<'m> PythonEmitter<'m> {
     /// * `depth` - The statement's indentation level.
     fn verify(&mut self, c: &Check, depth: usize) {
         let lc = self.cx.local(&c.local);
+        // Only if the field is there, when it may be absent: `p<id>` is
+        // then None until it is read.
+        let depth = if guarded(c, self.cx.recs) {
+            self.line(&format!("if p{} is not None:", lc.id), depth);
+            depth + 1
+        } else {
+            depth
+        };
         let f = pstr(&lc.name);
         let (start, end) = self.cx.region(c, "r");
         let mask = checksum_mask(lc.vt());
@@ -2311,6 +2319,14 @@ impl<'m> PythonEmitter<'m> {
         }
         let lc = self.cx.local(&c.local);
         let (start, end) = self.cx.region(c, "w");
+        // Only if the field is there, when it may be absent: `l<id>` is
+        // then None until it is written.
+        let depth = if guarded(c, self.cx.recs) {
+            self.line(&format!("if l{} is not None:", lc.id), depth);
+            depth + 1
+        } else {
+            depth
+        };
         self.line(
             &format!(
                 "w.patch_checksum({}, {start}, {end}, l{}, {}, {}, {})",
@@ -3525,6 +3541,9 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         for lc in &c.declare {
             self.line(&format!("v{} = None", lc.id), at.depth);
         }
+        for lc in &c.positions {
+            self.line(&format!("p{} = None", lc.id), at.depth);
+        }
         let v_place = |lc: &Shared<Local>| cx.v(lc);
         let t: Vec<String> =
             c.criteria.iter().map(|t| cx.term(t, &v_place)).collect();
@@ -3699,7 +3718,7 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
     fn write_value(&mut self, at: &At<'_>, v: &WriteValue<'m>) {
         let depth = at.depth;
         match v {
-            WriteValue::Computed(lc) => {
+            WriteValue::Computed { local: lc, .. } => {
                 self.e.line(&format!("l{} = w.pos", lc.id), depth);
                 self.e
                     .line(&format!("w.be({}, 0)", lc.vt().enc.bits()), depth);
@@ -3717,11 +3736,14 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
         }
     }
 
-    fn open_write_cond(&mut self, at: &At<'_>, criteria: &'m [Term]) {
+    fn open_write_cond(&mut self, at: &At<'_>, c: &WriteCond<'m>) {
         let (cx, n, names) = (self.e.cx, self.n, self.names);
+        for lc in &c.positions {
+            self.e.line(&format!("l{} = None", lc.id), at.depth);
+        }
         let place = |lc: &Shared<Local>| cx.place(n, lc, names);
         let t: Vec<String> =
-            criteria.iter().map(|t| cx.term(t, &place)).collect();
+            c.criteria.iter().map(|t| cx.term(t, &place)).collect();
         self.e.line(&format!("if {}:", and(&t)), at.depth);
     }
 

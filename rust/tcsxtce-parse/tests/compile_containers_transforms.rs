@@ -539,6 +539,22 @@ fn outside_check_rejected() {
 }
 
 #[test]
+fn outside_check_of_a_conditional_field_rejected() {
+    // A, in Q, is there only when C is 1: its check would be computed
+    // before Q's transform whether or not it is there.
+    let gated = concat!(
+        r#"<ParameterRefEntry parameterRef="A"><IncludeCondition>"#,
+        r#"<Comparison parameterRef="C" value="1"/>"#,
+        "</IncludeCondition></ParameterRefEntry>"
+    );
+    assert_unsupported(
+        &outside_check(SUM, C, "").replace(A, gated),
+        "checksum field A is in transformed data, but its check covers \
+         bytes outside it, and it has an IncludeCondition",
+    );
+}
+
+#[test]
 fn transformed_repeated_container_needs_a_size() {
     assert_unsupported(
         &with_q_sized(&plain_mission(REPEAT), ""),

@@ -50,6 +50,7 @@ pub type BitInvertFn = dyn Fn(u8) -> u8 + Send + Sync;
 /// closure, so that it can carry what it needs, as a C function and its
 /// context or a Python callable does.
 #[derive(Clone)]
+#[non_exhaustive]
 pub enum Algorithm {
     /// A custom algorithm in a criterion.
     Criterion(Arc<CriterionFn>),

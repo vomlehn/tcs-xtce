@@ -325,6 +325,65 @@ static void test_raw_comparisons(void) {
         CHECK(strcmp(ENCODE(demo_RawChosen, &e), "Missing") == 0);
 }
 
+/** Checks checksum fields with an include condition: GatedSum, GatedCheck
+ * and GatedCrc, there only when GuardOn is true, and GatedCheck only when
+ * GatedData isn't 0 too. An absent one is neither computed nor checked; a
+ * present one that doesn't match fails. */
+static void test_gated_checksums(void) {
+        static const uint8_t all[] = {
+                0x0a, 0xa9, 0xc0, 0x2a, 0x00, 0x08, 0x01, 0x12, 0x34, 0x47,
+                0x05, 0x55, 0x77, 0x8c, 0x13};
+        static const uint8_t none[] = {
+                0x0a, 0xa9, 0xc0, 0x2a, 0x00, 0x03, 0x00, 0x12, 0x34, 0x77};
+        static const uint8_t no_check[] = {
+                0x0a, 0xa9, 0xc0, 0x2a, 0x00, 0x07, 0x01, 0x12, 0x34, 0x47,
+                0x00, 0x77, 0x72, 0x8e};
+        static const struct {
+                size_t at;
+                const char* field;
+        } bad[] = {{9, "GatedSum"}, {11, "GatedCheck"}, {14, "GatedCrc"}};
+        uint8_t flipped[sizeof all];
+        demo_Gated p, back;
+        size_t k;
+
+        demo_Gated_init(&p);
+        p.sec_hdr_flag = true;
+        p.seq_flags = demo_SeqFlagsType_UNSEGMENTED;
+        p.seq_count = 42;
+        p.packet_length = 8;
+        p.guard_on = true;
+        p.block_data = 0x1234;
+        p.has_gated_data = true;
+        p.gated_data = 5;
+        p.guard_end = 0x77;
+        CHECK(strcmp(ENCODE(demo_Gated, &p), "Ok") == 0 && len == sizeof all
+              && memcmp(buf, all, len) == 0);
+        CHECK(demo_Gated_decode(&back, all, sizeof all, &err) == 0
+              && back.has_gated_data && back.gated_data == 5);
+        p.packet_length = 7;
+        p.gated_data = 0;
+        CHECK(strcmp(ENCODE(demo_Gated, &p), "Ok") == 0
+              && len == sizeof no_check
+              && memcmp(buf, no_check, len) == 0);
+        CHECK(demo_Gated_decode(&back, no_check, sizeof no_check, &err)
+              == 0 && back.gated_data == 0);
+        p.packet_length = 3;
+        p.guard_on = false;
+        p.has_gated_data = false;
+        CHECK(strcmp(ENCODE(demo_Gated, &p), "Ok") == 0 && len == sizeof none
+              && memcmp(buf, none, len) == 0);
+        CHECK(demo_Gated_decode(&back, none, sizeof none, &err) == 0
+              && !back.guard_on && !back.has_gated_data);
+        for (k = 0; k < sizeof bad / sizeof bad[0]; k++) {
+                memcpy(flipped, all, sizeof all);
+                flipped[bad[k].at] ^= 1;
+                CHECK(strcmp(xtce_pk_error_kind(demo_Gated_decode(&back,
+                                flipped, sizeof flipped, &err)),
+                             "BadChecksum") == 0
+                      && strcmp(err.field, bad[k].field) == 0);
+        }
+}
+
 /** Runs the tests.
  *
  * @return  EXIT_SUCCESS if every check passes, else EXIT_FAILURE. */
@@ -346,6 +405,7 @@ int main(void) {
         test_rounding();
         test_member_alarms();
         test_raw_comparisons();
+        test_gated_checksums();
         demo_CCSDSPacketKind_init(&kind);
         demo_CCSDSCommandKind_init(&cmd_kind);
         demo_Housekeeping_init(&hk2);

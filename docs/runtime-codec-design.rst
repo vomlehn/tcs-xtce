@@ -70,12 +70,35 @@ these differences:
   the outputs of the MathAlgorithms and CustomAlgorithms the packet
   triggers, as ``algorithms()`` does. Each calls a function with every
   result rather than returning a list, so that none of them allocates.
-- A field with no slots -- an array with no largest count, the copies
-  of a repeated container that has none, a value read in segments, or a
-  second copy of a value in its packet that isn't an included
-  container's -- is kept in the store as a whole value, so that every packet unpacked
-  into a store packs again from it; such values are read only through
-  the packet, not as slots.
+- A field with no slots -- the copies of a repeated container that has
+  none, the raw field the parser makes of the segments of a value an
+  entry list holds only part of (``/Demo/Segmented``'s
+  ``SegPartSegment0``), or a second copy of a value in its packet that
+  isn't an included container's -- is kept in the store as a whole
+  value, so that every packet unpacked into a store packs again from
+  it; such values are read only through the packet, not as slots. A
+  value whose segments its packet puts together, such as ``SegHalf``
+  or ``SegN``, has its parameter's slots, as any value has.
+- An array whose size another value gives -- a DynamicValue or
+  DiscreteLookupList ending index, counted whole or in segments -- has
+  no largest size in its own type. Its parameter's or argument's slots
+  have the largest a packet gives it, binding the count to the value
+  that gives it, as the generated codecs' storage does (the most slots,
+  where packets differ; a packet whose largest differs has slots of its
+  own for it, as an entry of another shape has). When the size that
+  varies is a dimension inside another, as ``TwoRows``' columns are,
+  the slots are those of the largest array, two rows of five, named by
+  XTCE's indices, so that an element keeps its slot whatever the
+  columns; unpacking puts each element in its slot and leaves the rest
+  without a value. Packing takes as many columns as the furthest
+  element set in any row gives, and every element of those columns
+  must be set: rows set to different lengths fail with ``BadSize``, as
+  a generated array of a length its other dimensions don't divide
+  does. An array whose size varies in its outermost dimension ends at
+  its first element without a value, as before. A parameter no packet
+  holds as a field of its own has no slots, and its lookups say why;
+  one held only in a repeated container's copies, as ``BatchValues``
+  is, has the copies' slots (``Batches#Batch[0].BatchValues[1]``).
 - An entry whose value is of another shape than its parameter's or
   argument's -- a repeated entry, which holds several copies, or an
   ArrayParameterRefEntry or ArrayArgumentRefEntry that holds only some
@@ -208,8 +231,8 @@ these differences:
   gets the room the maximum field size gives, in every store and
   scratch, so that packing and unpacking them allocates nothing either;
   a program that must stay small can refuse the mission before it
-  starts. An array with no largest count has no slots, and its lookups
-  say so.
+  starts. An array whose size another value gives has slots up to the
+  largest size a packet allows it (see above).
 
 
 
@@ -789,7 +812,10 @@ it:
   (the ``XTCE_DYN_STATUS_`` constants), which error it is (the
   ``XTCE_DYN_ERROR_`` constants), and the numbers that error carries --
   the packet runtime's code, a count, the field or node it is about.
-  Calls that make an object give it through an out-parameter; calls
+  The Rust codec's error enums are ``#[non_exhaustive]``; an error of a
+  kind newer than the C interface is ``XTCE_DYN_STATUS_INTERNAL`` with
+  ``XTCE_DYN_ERROR_UNKNOWN``, and a value of a kind newer than it can't
+  be given at all. Calls that make an object give it through an out-parameter; calls
   that only look something up and can't fail keep plain returns.
   ``xtce_dyn_describe`` writes a result's message into a buffer the
   caller gives, as snprintf does, through the same ``Display`` code the

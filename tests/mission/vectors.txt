@@ -173,6 +173,12 @@ tm 09e0c02a00070112345a12345a77  # guarded: both blocks, each with fletcher8 90
 tm 09e0c02a00010077  # guarded: no blocks
 tm 09e0c02a00070112345b12345a77  # guarded, a bit flipped in the first block's check
 tm 09e0c02a00070112345a12355a77  # guarded, a bit flipped in the second block's data
+tm 0aa9c02a0008011234470555778c13  # gated: GuardOn true, every checksum field there: GatedSum 71, GatedCheck 85, GatedCrc 35859
+tm 0aa9c02a000300123477  # gated: GuardOn false, no checksum fields, and nothing checked
+tm 0aa9c02a0007011234470077728e  # gated: GatedData 0, and so no GatedCheck
+tm 0aa9c02a0008011234480555778c13  # gated, a GatedSum that isn't the sum, which fails
+tm 0aa9c02a0008011234470556778c13  # gated, a GatedCheck that isn't the checksum, which fails
+tm 0aa9c02a0008011234470555778c14  # gated, a GatedCrc that isn't the CRC, which fails
 tc 112ec00500071002010203040506  # pairs: (1, 0x0203) and (4, 0x0506)
 tc 112ec005000110050102030405060708090a0b0c0d0e0f  # pairs, a count beyond its range
 tm 09eac02a00070502770102030405  # history: 5 then 2, so HistPrev, and 5 bytes

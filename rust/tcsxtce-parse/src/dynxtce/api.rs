@@ -33,6 +33,7 @@ use crate::dynxtce::{
 /// A value of a slot, as a program gives and reads it: an engineering
 /// value, after calibration.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Datum<'s> {
     /// An integer of up to 128 bits.
     Int(i128),
@@ -55,6 +56,7 @@ pub enum Datum<'s> {
 
 /// What [`Mission::measure`] makes of a packet's first bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Measured {
     /// Too few bytes to tell: at least this many more are needed.
     Need(usize),
@@ -66,6 +68,7 @@ pub enum Measured {
 
 /// Why a packet couldn't be packed or unpacked.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum RunError {
     /// What decoding or encoding gave.
     Packet(CodecError),
@@ -109,6 +112,7 @@ pub enum RunError {
 
 /// Where a value a [`RunError::Requires`] is about is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Place {
     /// A slot.
     Slot(SlotId),
@@ -132,6 +136,7 @@ pub enum Place {
 /// that it is text, which [`Mission::describe_in`] reads from the store
 /// or scratch, so that failing copies nothing.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Shown {
     /// An integer or enumeration's value.
     Int(i128),
@@ -148,6 +153,7 @@ pub enum Shown {
 /// Where values an error is about are kept, for
 /// [`Mission::describe_in`].
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub enum Source<'a> {
     /// A store, which packing read.
     Store(&'a Store),
@@ -212,6 +218,7 @@ fn write_text(b: &[u8], f: &mut dyn fmt::Write) -> fmt::Result {
 /// What is wrong with the copies or elements of an entry that has slots
 /// of its own, when packing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CopyFault {
     /// `slot`, of a later copy, is set, but `other`, of an earlier copy
     /// with nothing set, isn't: the copies packed are those set from the
@@ -739,6 +746,7 @@ impl Mission {
 /// Why the codec can't run a node's packets, as
 /// [`Mission::why_unsupported`] gives it, borrowed from the mission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Unsupported<'m> {
     /// What the node or one it builds on uses that the codec doesn't run.
     Uses(&'m str),
@@ -773,6 +781,7 @@ fn kind_name(kind: &str) -> &'static str {
 
 /// Why a value can't be given to a slot.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum SetError {
     /// The value is of another kind than the slot's type.
     Kind {
@@ -1045,19 +1054,9 @@ fn write_scalar_path(
             if each == 0 {
                 return Ok(());
             }
-            let mut i = at / each;
-            // The last index fastest, as XTCE flattens arrays.
-            let dims = e.shape.len().max(1);
-            let size = |k: usize| match e.shape.get(k) {
-                Some(&n) => n.max(1) as usize,
-                None => array_len(e).max(1),
-            };
-            let mut stride: usize = (1..dims).map(size).product();
-            for k in 0..dims {
-                let start = e.starts.get(k).copied().unwrap_or(0);
-                write!(f, "[{}]", start + (i / stride) as i64)?;
-                i %= stride;
-                stride /= size(k + 1).max(1);
+            let i = at / each;
+            for k in 0..e.rank() {
+                write!(f, "[{}]", e.xtce_index(i, k))?;
             }
             write_scalar_path(&e.elem, at % each, f)
         }
@@ -1075,14 +1074,7 @@ fn write_scalar_path(
 ///
 /// The product of its dimensions' sizes, or the most its count allows.
 fn array_len(e: &crate::model::ArrayEnc) -> usize {
-    if !e.shape.is_empty() {
-        e.shape.iter().product::<i64>() as usize
-    } else {
-        match &e.count {
-            Count::Dyn(d) => d.max.max(0) as usize,
-            Count::Int(n) => *n as usize,
-        }
-    }
+    e.max_count().max(0) as usize
 }
 
 /// Gives the criteria among some that compare a value with a constant by
@@ -1328,6 +1320,19 @@ fn scatter(vt: &VType, v: Option<&Val>, slots: &mut Values, at: &mut usize) {
                 }
             }
         }
+        (Encoding::Array(e), Some(Val::Arr(xs, used))) if e.varies_inside() => {
+            // Each element in the slot it has in the largest array: all
+            // absent first, then those there.
+            let (base, each) = (*at, slot_count(&e.elem));
+            for _ in 0..array_len(e) {
+                scatter(&e.elem, None, slots, at);
+            }
+            let n = *used as i64 / others(e);
+            for (i, x) in xs[..*used].iter().enumerate() {
+                let mut k = base + e.max_place(i, n) * each;
+                scatter(&e.elem, Some(x), slots, &mut k);
+            }
+        }
         (Encoding::Array(e), Some(Val::Arr(xs, used))) => {
             for i in 0..array_len(e) {
                 scatter(&e.elem, (i < *used).then(|| &xs[i]), slots, at);
@@ -1352,6 +1357,120 @@ fn scatter(vt: &VType, v: Option<&Val>, slots: &mut Values, at: &mut usize) {
     }
 }
 
+/// Gives how many elements of an array one index of the dimension
+/// another value gives stands for: the product of the other dimensions'
+/// sizes.
+///
+/// # Arguments
+///
+/// * `e` - The array's encoding.
+///
+/// # Returns
+///
+/// The number, 1 for an array whose size is fixed.
+fn others(e: &crate::model::ArrayEnc) -> i64 {
+    match &e.count {
+        Count::Dyn(d) => d.factor.max(1),
+        Count::Int(_) => 1,
+    }
+}
+
+/// What building a value from its slots found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Gathered {
+    /// Every slot it needs has a value.
+    Whole,
+    /// A slot it needs has none.
+    Missing,
+    /// The elements set of an array whose size varies inside another
+    /// dimension are of no shape it can have: some row is longer than
+    /// another.
+    BadShape,
+}
+
+impl Gathered {
+    /// Combines what two parts of one value found: the worse.
+    ///
+    /// # Arguments
+    ///
+    /// * `o` - What the other part found.
+    ///
+    /// # Returns
+    ///
+    /// What the two found together.
+    fn and(self, o: Gathered) -> Gathered {
+        match (self, o) {
+            (Gathered::BadShape, _) | (_, Gathered::BadShape) => {
+                Gathered::BadShape
+            }
+            (Gathered::Missing, _) | (_, Gathered::Missing) => {
+                Gathered::Missing
+            }
+            _ => Gathered::Whole,
+        }
+    }
+}
+
+/// Says whether any slot of a run has a value, engineering or raw.
+///
+/// # Arguments
+///
+/// * `store` - The current values.
+/// * `first` - The first slot.
+/// * `count` - How many slots.
+///
+/// # Returns
+///
+/// Whether one has.
+fn any_set(store: &Store, first: usize, count: usize) -> bool {
+    (first..first + count)
+        .any(|i| store.raw_set[i] || store.values.val(i as i64).is_some())
+}
+
+/// Builds an array whose size varies in a dimension inside another from
+/// its slots, in its storage: the size of that dimension is the most
+/// any element set gives, and every element of the array that size
+/// makes must be set.
+///
+/// # Arguments
+///
+/// * `e`     - The array's encoding.
+/// * `es`    - Its elements' storage.
+/// * `used`  - How many elements it has; set.
+/// * `store` - The current values.
+/// * `at`    - The array's first slot; it is moved past the array's.
+///
+/// # Returns
+///
+/// Whole, or BadShape if an element of the array that size makes isn't
+/// set whole.
+fn gather_inside(
+    e: &crate::model::ArrayEnc,
+    es: &mut [Val],
+    used: &mut usize,
+    store: &Store,
+    at: &mut usize,
+) -> Gathered {
+    let (base, each, most) = (*at, slot_count(&e.elem), array_len(e));
+    *at += most * each;
+    let v = e.sizes.iter().position(Option::is_none).unwrap_or(0);
+    let n = (0..most)
+        .filter(|&p| any_set(store, base + p * each, each))
+        .map(|p| e.index_at(p, v, e.max_varying()) + 1)
+        .max()
+        .unwrap_or(0);
+    let count = (n * others(e)) as usize;
+    *used = 0;
+    for (i, x) in es.iter_mut().take(count).enumerate() {
+        let mut k = base + e.max_place(i, n) * each;
+        if gather(&e.elem, x, store, &mut k) != Gathered::Whole {
+            return Gathered::BadShape;
+        }
+        *used += 1;
+    }
+    Gathered::Whole
+}
+
 /// Builds a value of a packet from its slots, in its storage.
 ///
 /// # Arguments
@@ -1363,22 +1482,34 @@ fn scatter(vt: &VType, v: Option<&Val>, slots: &mut Values, at: &mut usize) {
 ///
 /// # Returns
 ///
-/// Whether every slot it needs has a value.
-fn gather(vt: &VType, dst: &mut Val, store: &Store, at: &mut usize) -> bool {
+/// Whole, if every slot it needs has a value; Missing, if one hasn't;
+/// BadShape, if it holds an array set in no shape its type allows.
+fn gather(
+    vt: &VType,
+    dst: &mut Val,
+    store: &Store,
+    at: &mut usize,
+) -> Gathered {
     match &vt.enc {
         Encoding::Aggregate(e) => {
             let Val::Agg(ms) = dst else {
                 unreachable!("an aggregate")
             };
-            let mut ok = true;
+            let mut ok = Gathered::Whole;
             for (m, x) in e.members.iter().zip(ms.iter_mut()) {
                 match &m.fixed {
                     // What a copy is fixed at is written whatever is set.
                     Some(f) => interp::lit_assign(x, &m.vtype, &f.value),
-                    None => ok &= gather(&m.vtype, x, store, at),
+                    None => ok = ok.and(gather(&m.vtype, x, store, at)),
                 }
             }
             ok
+        }
+        Encoding::Array(e) if e.varies_inside() => {
+            let Val::Arr(es, used) = dst else {
+                unreachable!("an array")
+            };
+            gather_inside(e, es, used, store, at)
         }
         Encoding::Array(e) => {
             let Val::Arr(es, used) = dst else {
@@ -1399,20 +1530,20 @@ fn gather(vt: &VType, dst: &mut Val, store: &Store, at: &mut usize) -> bool {
                     continue;
                 }
                 let mut k = *at;
-                if gather(&e.elem, x, store, &mut k) {
-                    got += 1;
-                } else if fixed {
-                    *at += n * (most - got);
-                    return false;
-                } else {
+                match gather(&e.elem, x, store, &mut k) {
+                    Gathered::Whole => got += 1,
                     // An array whose count varies ends at the first
                     // element without a value.
-                    ended = true;
+                    Gathered::Missing if !fixed => ended = true,
+                    bad => {
+                        *at += n * (most - got);
+                        return bad;
+                    }
                 }
                 *at += n;
             }
             *used = got;
-            true
+            Gathered::Whole
         }
         _ => {
             let i = *at;
@@ -1423,9 +1554,9 @@ fn gather(vt: &VType, dst: &mut Val, store: &Store, at: &mut usize) -> bool {
                     Some(Val::Int(x)) => *dst = Val::RawInt(*x),
                     Some(Val::Float(x)) => *dst = Val::RawFloat(*x),
                     Some(x) => assign(dst, x),
-                    None => return false,
+                    None => return Gathered::Missing,
                 }
-                return true;
+                return Gathered::Whole;
             }
             match store.values.val(i as i64) {
                 Some(x) => {
@@ -1433,9 +1564,9 @@ fn gather(vt: &VType, dst: &mut Val, store: &Store, at: &mut usize) -> bool {
                         *dst = Val::Bool(false);
                     }
                     assign(dst, x);
-                    true
+                    Gathered::Whole
                 }
-                None => false,
+                None => Gathered::Missing,
             }
         }
     }
@@ -2081,10 +2212,10 @@ impl Mission {
     }
 
     /// Finds the fields of the mission's packets that have no slots,
-    /// such as arrays with no largest count, the copies of repeated
-    /// containers and values read in segments, and makes storage for
-    /// each one's whole value, so that a packet unpacked into a store
-    /// packs again.
+    /// such as the copies of repeated containers and the raw fields of
+    /// values an entry list holds only some segments of, and makes
+    /// storage for each one's whole value, so that a packet unpacked
+    /// into a store packs again.
     pub(crate) fn find_wholes(&mut self) {
         let mut groups = std::collections::HashMap::new();
         let mut by_id = std::collections::HashMap::new();
@@ -2590,10 +2721,16 @@ impl Mission {
             };
             let mut x = ws.vals.take(l.id);
             let mut at = first;
-            if gather(&vt, &mut x, values, &mut at) {
-                ws.vals.put(l.id, x);
-            } else {
-                ws.vals.restore(l.id, x);
+            match gather(&vt, &mut x, values, &mut at) {
+                Gathered::Whole => ws.vals.put(l.id, x),
+                Gathered::Missing => ws.vals.restore(l.id, x),
+                Gathered::BadShape => {
+                    ws.vals.restore(l.id, x);
+                    return Err(RunError::Packet(CodecError {
+                        error: PacketError::BadSize { field: "field" },
+                        field: self.plan.name_id(&l.name),
+                    }));
+                }
             }
         }
         self.check_fixed(node.index, values)?;

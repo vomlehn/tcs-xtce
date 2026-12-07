@@ -14,6 +14,7 @@
 mod xtce;
 
 mod support;
+use support::unhex;
 
 use tcs_xtce::emit::{c, python, rust};
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
@@ -183,22 +184,6 @@ fn unpacked(
 /// The text.
 fn debug(d: &Datum) -> String {
     format!("{d:?}")
-}
-
-/// Turns hexadecimal text into bytes.
-///
-/// # Arguments
-///
-/// * `h` - The text, two digits a byte.
-///
-/// # Returns
-///
-/// The bytes.
-fn unhex(h: &str) -> Vec<u8> {
-    (0..h.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap())
-        .collect()
 }
 
 /// Builds a document with one telemetry container, P.
