@@ -767,6 +767,23 @@ impl ArrayEnc {
         }
     }
 
+    /// Gives one of the indices XTCE gives an element of the largest
+    /// array of the type, each dimension's from its StartingIndex.
+    ///
+    /// # Arguments
+    ///
+    /// * `place` - The element's place among the largest array's, the
+    ///             last index fastest.
+    /// * `k`     - The dimension whose index to give.
+    ///
+    /// # Returns
+    ///
+    /// The index.
+    pub fn xtce_index(&self, place: usize, k: usize) -> i64 {
+        let start = self.starts.get(k).copied().unwrap_or(0);
+        start + self.index_at(place, k, self.max_varying())
+    }
+
     /// Gives the place of an element of the array, among the elements
     /// of the largest array of its type, in which the dimension another
     /// value gives has its largest size.

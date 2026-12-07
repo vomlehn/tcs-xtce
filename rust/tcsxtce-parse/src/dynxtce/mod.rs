@@ -1241,35 +1241,19 @@ fn expand(
             if matches!(&a.count, Count::Dyn(d) if d.max <= 0) {
                 return Err(format!("{path} is an array with no largest size"));
             }
-            // Each dimension at its largest, so that an element has the
-            // same slot whatever size the dimension that varies has.
-            let shape: Vec<i64> = (0..a.rank())
-                .map(|k| a.dim_size(k, a.max_varying()))
-                .collect();
-            let mut index = vec![0i64; shape.len()];
-            loop {
+            // Each element of the largest array, so that an element has
+            // the same slot whatever size the dimension that varies has.
+            for place in 0..a.max_count().max(0) as usize {
                 let mut st = steps.to_vec();
                 let mut p = path.to_string();
-                for (k, i) in index.iter().enumerate() {
-                    let at = a.starts.get(k).copied().unwrap_or(0) + i;
+                for k in 0..a.rank() {
+                    let at = a.xtce_index(place, k);
                     st.push(Step::Index(at));
                     p.push_str(&format!("[{at}]"));
                 }
                 expand(&p, &st, &a.elem, None, all, out)?;
-                // The last index fastest, as XTCE flattens arrays.
-                let mut k = shape.len();
-                loop {
-                    if k == 0 {
-                        return Ok(());
-                    }
-                    k -= 1;
-                    index[k] += 1;
-                    if index[k] < shape[k] {
-                        break;
-                    }
-                    index[k] = 0;
-                }
             }
+            Ok(())
         }
         _ => {
             out.push(SlotEntry {

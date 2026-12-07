@@ -1018,18 +1018,9 @@ fn write_scalar_path(
             if each == 0 {
                 return Ok(());
             }
-            let mut i = at / each;
-            // The last index fastest, as XTCE flattens arrays, each
-            // dimension at its largest, as the slots are.
-            let dims = e.rank();
-            let size =
-                |k: usize| e.dim_size(k, e.max_varying()).max(1) as usize;
-            let mut stride: usize = (1..dims).map(size).product();
-            for k in 0..dims {
-                let start = e.starts.get(k).copied().unwrap_or(0);
-                write!(f, "[{}]", start + (i / stride) as i64)?;
-                i %= stride;
-                stride /= size(k + 1).max(1);
+            let i = at / each;
+            for k in 0..e.rank() {
+                write!(f, "[{}]", e.xtce_index(i, k))?;
             }
             write_scalar_path(&e.elem, at % each, f)
         }
@@ -2185,10 +2176,10 @@ impl Mission {
     }
 
     /// Finds the fields of the mission's packets that have no slots,
-    /// such as arrays with no largest count, the copies of repeated
-    /// containers and values read in segments, and makes storage for
-    /// each one's whole value, so that a packet unpacked into a store
-    /// packs again.
+    /// such as the copies of repeated containers and the raw fields of
+    /// values an entry list holds only some segments of, and makes
+    /// storage for each one's whole value, so that a packet unpacked
+    /// into a store packs again.
     pub(crate) fn find_wholes(&mut self) {
         let mut groups = std::collections::HashMap::new();
         let mut by_id = std::collections::HashMap::new();

@@ -81,24 +81,13 @@ pub(crate) fn scalars(
             Some(())
         }
         Encoding::Array(a) => {
-            let shape = fixed_shape(a)?;
-            let total: i64 = shape.iter().product();
-            let mut index = vec![0i64; shape.len()];
-            for _ in 0..total {
+            let total: i64 = fixed_shape(a)?.iter().product();
+            for place in 0..total.max(0) as usize {
                 let mut p = path.to_string();
-                for (k, i) in index.iter().enumerate() {
-                    let at = a.starts.get(k).copied().unwrap_or(0) + i;
-                    p.push_str(&format!("[{at}]"));
+                for k in 0..a.rank() {
+                    p.push_str(&format!("[{}]", a.xtce_index(place, k)));
                 }
                 scalars(&p, &a.elem, out)?;
-                // The last index fastest, as XTCE flattens arrays.
-                for k in (0..shape.len()).rev() {
-                    index[k] += 1;
-                    if index[k] < shape[k] {
-                        break;
-                    }
-                    index[k] = 0;
-                }
             }
             Some(())
         }
