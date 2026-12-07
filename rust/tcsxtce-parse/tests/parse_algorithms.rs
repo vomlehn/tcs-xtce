@@ -4,9 +4,10 @@
 
 mod xtce;
 
-use tcsxtce_parse::model::{Error, Expr};
+use tcsxtce_parse::model::Expr;
 use xtce::{
-    compile, compile_skipping, first, mission, param_refs, try_compile,
+    assert_invalid, assert_unsupported, compile, compile_skipping, first,
+    mission, param_refs,
 };
 
 /// Builds telemetry for MathAlgorithm tests: U8 A and B, float output O,
@@ -100,7 +101,7 @@ fn untriggered_algorithms_are_left_out() {
     ));
     let n = first(&m);
     assert!(n.algorithms.is_empty(), "{:?}", n.algorithms);
-    assert!(n.algorithm_notes.is_empty(), "{:?}", n.algorithm_notes);
+    assert!(n.dropped.is_empty(), "{:?}", n.dropped);
 }
 
 #[test]
@@ -120,26 +121,36 @@ fn dangling_triggers_are_refused() {
     ];
     for (trigger, why) in cases {
         let text = algorithm_mission(SUM, &format!("{ON_A}{trigger}"), "A B");
-        match try_compile(&text) {
-            Err(Error::Unsupported(e)) => {
-                assert!(e.contains(why), "{e:?} does not say {why:?}")
-            }
-            Err(e) => panic!("{trigger}: {}: {e}", e.class()),
-            Ok(_) => panic!("{trigger}: compiled"),
-        }
-        // Skipping leaves the algorithm out, and says why.
-        let m = compile_skipping(&text);
-        assert!(first(&m).algorithms.is_empty(), "{trigger}");
-        assert!(
-            m.skipped.iter().any(|s| s == why),
-            "{:?} does not hold {why:?}",
-            m.skipped
-        );
+        assert_invalid(&text, why);
     }
 }
 
 #[test]
-fn algorithms_that_cannot_be_evaluated_are_noted() {
+fn mistakes_in_algorithms_are_refused() {
+    let cases = [
+        (
+            "<ValueOperand>two</ValueOperand>",
+            "ValueOperand 'two' is not a number",
+        ),
+        (
+            "<ValueOperand>1</ValueOperand><Operator>+</Operator>",
+            "has too few operands",
+        ),
+        (
+            "<ValueOperand>1</ValueOperand><ValueOperand>2</ValueOperand>",
+            "leaves 2 values on its stack, not one",
+        ),
+    ];
+    for (operands, why) in cases {
+        assert_invalid(&algorithm_mission(operands, ON_A, "A B"), why);
+    }
+    let dangling = algorithm_mission(SUM, ON_A, "A B")
+        .replace(r#"outputParameterRef="O""#, r#"outputParameterRef="Nope""#);
+    assert_invalid(&dangling, "unresolved parameter reference 'Nope'");
+}
+
+#[test]
+fn algorithms_that_cannot_be_evaluated_are_skipped() {
     let cases = [
         (SUM, "A", "/Sat/B, which is not decoded before it"),
         (
@@ -150,14 +161,18 @@ fn algorithms_that_cannot_be_evaluated_are_noted() {
         ),
     ];
     for (operands, entries, why) in cases {
-        let m = compile(&algorithm_mission(operands, ON_A, entries));
+        // Refused, or under skip_unsupported left out, saying why.
+        let text = algorithm_mission(operands, ON_A, entries);
+        assert_unsupported(&text, why);
+        let m = compile_skipping(&text);
         let n = first(&m);
         assert!(n.algorithms.is_empty(), "{why}: {:?}", n.algorithms);
-        assert_eq!(n.algorithm_notes.len(), 1, "{why}");
+        assert_eq!(n.dropped.len(), 1, "{why}");
         assert!(
-            n.algorithm_notes[0].contains(why),
+            n.dropped[0].contains(why),
             "{:?} does not say {why:?}",
-            n.algorithm_notes[0]
+            n.dropped[0]
         );
+        assert!(m.skipped.iter().any(|s| s.contains(why)), "{why}");
     }
 }

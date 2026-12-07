@@ -11,21 +11,22 @@ use std::sync::Arc;
 use crate::generated as x;
 
 use super::criteria::{
-    computed, inputs_of, set_inputs, unevaluable, CritRef, XRef,
+    computed, inputs_of, set_inputs, CritRef, InputRef, XRef,
 };
 use super::layout::{max_bits, tree};
 use super::types::triggered_items;
-use super::{qname, Compiler};
+use super::{mistakes, qname, Compiler, TypeTable};
 use crate::dump::{Dict, Shared};
-use crate::model::MAX_FIELD_BITS;
 use crate::model::{
-    unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef, AlarmSite,
-    Algorithm, Count, CustomAlarm, DynSize, Encoding, Error, Expr, Hook, Input,
-    Item, Kind, Lit, Local, Mission, Node, Result, SiteStep, Spec, Term, VType,
-    ValueRef, Watched, MAX_ALARM_RANK,
+    invalid, unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef,
+    AlarmSite, Algorithm, Count, CustomAlarm, DynSize, Encoding, Expr, Hook,
+    Input, Item, Kind, Lit, Local, Mission, Node, Result, SiteStep, Spec, Term,
+    VType, ValueRef, Watched, MAX_ALARM_RANK,
 };
+use crate::model::{Error, MAX_FIELD_BITS};
 use crate::model::{Key, Member, PathStep, Records};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
+use crate::xml::Pos;
 
 /// How a packet uses one of its values, for `derived_sizes`.
 #[derive(Clone)]
@@ -490,6 +491,124 @@ fn add_type(v: &mut Vec<Arc<VType>>, vt: &Arc<VType>) {
 }
 
 impl<'a> Compiler<'a> {
+    /// Checks every parameter type, argument type, parameter and
+    /// algorithm once, used or not, so that a mistake in one that nothing
+    /// uses fails the run as one in a packet does; what tcs-xtce can't do
+    /// in one is left for where it is used. Everything compiling them
+    /// makes is undone, so that compiling the packets goes as without it.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, for a loop; the mistakes go on `invalid`.
+    fn check_all(&mut self) -> Result<()> {
+        let (hooks, warnings, ids) =
+            (self.hook_order.len(), self.warnings.len(), self.ids);
+        let cached: HashSet<(TypeTable, super::Key)> =
+            self.vtypes.keys().cloned().collect();
+        for key in self.ptypes.keys().to_vec() {
+            let at = self.ptypes.get(&key).unwrap().1.at();
+            let r = self.vtype(&key, TypeTable::Param);
+            self.keep_mistake(r, &key, at)?;
+        }
+        for key in self.atypes.keys().to_vec() {
+            let at = self.atypes.get(&key).unwrap().1.at();
+            let r = self.vtype(&key, TypeTable::Arg);
+            self.keep_mistake(r, &key, at)?;
+        }
+        for key in self.params.keys().to_vec() {
+            let at = self.params.get(&key).unwrap().1.at;
+            let r = self.param_parts(&key);
+            self.keep_mistake(r, &key, at)?;
+        }
+        for key in self.algorithms.keys().to_vec() {
+            let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
+            let r = self.check_algorithm(&key);
+            self.keep_mistake(r, &key, at)?;
+        }
+        for h in self.hook_order.drain(hooks..) {
+            let h = h.get(&self.recs);
+            self.hooks.remove(&(h.kind.clone(), h.name.clone()));
+        }
+        self.warnings.truncate(warnings);
+        self.ids = ids;
+        self.vtypes.retain(|k, _| cached.contains(k));
+        Ok(())
+    }
+
+    /// Keeps a mistake that checking found, for `compile` to refuse.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`   - What checking gave.
+    /// * `key` - The key of what was checked.
+    /// * `at`  - Where its element starts.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, for a loop; a mistake goes on `invalid`, and what isn't
+    /// supported is left for where it is used.
+    fn keep_mistake<T>(
+        &mut self,
+        r: Result<T>,
+        key: &super::Key,
+        at: Pos,
+    ) -> Result<()> {
+        match r {
+            Err(Error::Invalid(m)) => {
+                let m = format!("{}{m}", self.place(key, at));
+                self.invalid.push(m)
+            }
+            Err(e @ Error::Cycle(_)) => return Err(e),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Checks what an algorithm names, whether or not a packet triggers
+    /// it: its outputs, the inputs of a CustomAlgorithm, and the
+    /// operation of a MathAlgorithm.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The algorithm's key.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, for a reference that names nothing or an operation that
+    /// is wrong; Unsupported, for what isn't supported.
+    fn check_algorithm(&mut self, key: &super::Key) -> Result<()> {
+        let (path, alg) = self.algorithms.get(key).unwrap().clone();
+        let has = |k: &[String]| self.params.contains(k);
+        match alg {
+            x::AlgorithmSetChoice::MathAlgorithm(m) => {
+                let mo = &m.math_operation;
+                self.resolve(
+                    &mo.output_parameter_ref,
+                    &path,
+                    &has,
+                    "parameter",
+                )?;
+                let where_ = format!("MathAlgorithm {}", qname(key));
+                self.math_operation(&triggered_items(mo), &path, &where_)?;
+            }
+            x::AlgorithmSetChoice::CustomAlgorithm(c) => {
+                for o in c
+                    .output_set
+                    .iter()
+                    .flat_map(|s| s.output_parameter_ref.iter())
+                {
+                    self.resolve(&o.parameter_ref, &path, &has, "parameter")?;
+                }
+                for i in set_inputs(c.input_set.as_ref()) {
+                    if let InputRef::Param(p) = i {
+                        self.param_ref(&p.parameter_ref, &path)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Compiles every container, meta-command, message and stream, and
     /// names what the generated code defines.
     ///
@@ -501,9 +620,12 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if something can't be compiled and `skip_unsupported`
-    /// isn't set, the message listing the root causes; Cycle, for a loop
-    /// in the documents.
+    /// isn't set, the message listing the root causes, or whatever it is
+    /// set to if a SpaceSystem has AncillaryData of a removed tcs-xtce
+    /// extension; Cycle, for a loop in the documents.
     pub fn compile(&mut self) -> Result<Mission> {
+        self.refuse_space_systems()?;
+        self.check_all()?;
         for key in self.containers.keys().to_vec() {
             self.tm_node(&key)?;
         }
@@ -535,6 +657,7 @@ impl<'a> Compiler<'a> {
         let mut roots: Vec<String> = Vec::new();
         let mut derived: Vec<String> = Vec::new();
         for n in &self.order {
+            let n_index = n.index();
             let n = n.get(&self.recs);
             // An abstract container that nothing derives from is only ever
             // included, where it is compiled with what surrounds it.
@@ -546,7 +669,8 @@ impl<'a> Compiler<'a> {
                 continue;
             }
             if let Some(e) = &n.error {
-                let m = format!("{}: {e}", n.key);
+                let at = self.node_at.get(&n_index).map_or("", |s| s.as_str());
+                let m = format!("{at}{}: {e}", n.key);
                 if e.starts_with("base ") {
                     derived.push(m);
                 } else {
@@ -558,15 +682,25 @@ impl<'a> Compiler<'a> {
         for key in self.streams.keys().to_vec() {
             match self.stream(&key) {
                 Ok(s) => compiled.push(s),
-                Err(Error::Unsupported(m)) => roots.push(m.into()),
-                Err(e) => return Err(e),
+                Err(e) => {
+                    let at = stream_at(self.streams.get(&key).unwrap().1);
+                    let e = self.locate(e, &key, at);
+                    let m = self.caught(e)?;
+                    roots.push(m);
+                }
             }
         }
         let streams = self.link_streams(&compiled, &mut roots)?;
         for key in self.algorithms.keys().to_vec() {
+            // XTCE allows "no dangling name references": a mistake.
             if let Some(why) = self.trigger_error(&key) {
-                roots.push(why);
+                let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
+                self.invalid.push(format!("{}{why}", self.place(&key, at)));
             }
+        }
+        // Mistakes are refused before what is unsupported is listed.
+        if !self.invalid.is_empty() {
+            return Err(mistakes(&self.invalid));
         }
         let mut msgs = roots.clone();
         msgs.extend(derived.iter().cloned());
@@ -694,17 +828,7 @@ impl<'a> Compiler<'a> {
         }
         // Errors in the documents are refused whatever the options.
         if !self.invalid.is_empty() {
-            let mut seen = HashSet::new();
-            let errors: Vec<String> = self
-                .invalid
-                .iter()
-                .filter(|e| seen.insert(e.as_str()))
-                .cloned()
-                .collect();
-            return unsupported(format!(
-                "errors in the XTCE documents:\n  {}",
-                errors.join("\n  ")
-            ));
+            return Err(mistakes(&self.invalid));
         }
         // Criteria a packet can't evaluate are refused, or under
         // skip_unsupported dropped and listed with what was skipped.
@@ -1029,12 +1153,12 @@ impl<'a> Compiler<'a> {
                 let mut alarm = match bound {
                     Ok(b) => b,
                     // Conditions or CustomAlarm inputs it can't evaluate;
-                    // an error in the documents is in `invalid` too.
-                    Err(Error::Unsupported(m)) => {
-                        self.drop_criteria(n, m.into());
+                    // a mistake goes on `invalid` too.
+                    Err(e) => {
+                        let m = self.caught(e)?;
+                        self.drop_criteria(n, m);
                         continue;
                     }
-                    Err(e) => return Err(e),
                 };
                 let key = lc.get(&self.recs).key.clone();
                 alarm.key = format!("{key}{}", &f.xtce[lname.len()..]);
@@ -1312,9 +1436,9 @@ impl<'a> Compiler<'a> {
         Some((ppath, mc))
     }
 
-    /// Drops what a packet can't evaluate, criteria or an alarm: its
-    /// `dropped` says why, for `compile` to refuse it unless
-    /// `skip_unsupported` is set.
+    /// Drops what a packet can't evaluate, criteria, an alarm or an
+    /// algorithm: its `dropped` says why, for `compile` to refuse it
+    /// unless `skip_unsupported` is set.
     ///
     /// # Arguments
     ///
@@ -1322,29 +1446,6 @@ impl<'a> Compiler<'a> {
     /// * `why` - What they are and why they can't be evaluated.
     fn drop_criteria(&mut self, n: &Shared<Node>, why: String) {
         n.get_mut(&mut self.recs).dropped.push(why);
-    }
-
-    /// Marks an error in criteria an alarm or ValidityCondition uses as one
-    /// in the documents, which `compile` refuses whatever
-    /// `skip_unsupported` says, unless it says only that they read a value
-    /// the packet doesn't hold or computes.
-    ///
-    /// # Arguments
-    ///
-    /// * `r` - The result of compiling them.
-    ///
-    /// # Returns
-    ///
-    /// The result, as it is.
-    ///
-    /// # Errors
-    ///
-    /// The error `r` holds, if it holds one.
-    fn droppable<T>(&mut self, r: Result<T>) -> Result<T> {
-        match &r {
-            Err(e) if !unevaluable(e) => self.invalid_if(r),
-            _ => r,
-        }
     }
 
     /// Compiles criteria that a packet must be able to evaluate, an alarm
@@ -1378,14 +1479,14 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<Option<Vec<Term>>> {
         let terms = self.alarm_terms(mc, path, scope, known, where_);
-        match self.droppable(terms) {
+        match terms {
             Ok(terms) => Ok(Some(terms)),
-            Err(Error::Unsupported(m)) => {
-                // An error in the documents is in `invalid` too.
-                self.drop_criteria(n, m.into());
+            Err(e) => {
+                // A mistake goes on `invalid` too.
+                let m = self.caught(e)?;
+                self.drop_criteria(n, m);
                 Ok(None)
             }
-            Err(e) => Err(e),
         }
     }
 
@@ -1467,7 +1568,7 @@ impl<'a> Compiler<'a> {
                 let refs = inputs_of(&e.value);
                 for ch in &refs {
                     let found = self.input_local(ch, &a.path, scope, where_);
-                    let Some(x) = self.droppable(found)? else {
+                    let Some(x) = found? else {
                         continue;
                     };
                     if !holds(known, &x) {
@@ -1506,7 +1607,7 @@ impl<'a> Compiler<'a> {
                         known,
                         where_,
                     );
-                    self.droppable(terms)?
+                    terms?
                 }
                 AlarmCriteria::Bound(t) => t.clone(),
             };
@@ -1580,8 +1681,9 @@ impl<'a> Compiler<'a> {
     }
 
     /// Finds the MathAlgorithms and CustomAlgorithms that a packet
-    /// triggers, and adds them to its `algorithms`; one whose inputs the
-    /// packet doesn't hold is left out, and `algorithm_notes` says why.
+    /// triggers, and adds them to its `algorithms`. One the packet can't
+    /// compute is dropped, as criteria it can't evaluate are, and a
+    /// mistake in one goes on `invalid` too.
     ///
     /// # Arguments
     ///
@@ -1633,8 +1735,8 @@ impl<'a> Compiler<'a> {
                 },
                 qname(&key)
             );
-            // One with a trigger that names nothing, which compile
-            // reports, is left out.
+            // One with a trigger that names nothing, a mistake that
+            // compile refuses, is left out.
             if self.trigger_error(&key).is_some() {
                 continue;
             }
@@ -1694,18 +1796,19 @@ impl<'a> Compiler<'a> {
                         index: 0,
                     });
                 }
-                Err(Error::Unsupported(e)) => {
-                    n.get_mut(&mut self.recs).algorithm_notes.push(e.into())
+                Err(e) => {
+                    let e = self.locate(e, &key, m.at);
+                    let m = self.caught(e)?;
+                    self.drop_criteria(n, m);
                 }
-                Err(e) => return Err(e),
             }
         }
         Ok(())
     }
 
     /// Adds the outputs of a CustomAlgorithm that a packet triggers to its
-    /// `algorithms`; or, if it can't be computed, why to its
-    /// `algorithm_notes`.
+    /// `algorithms`; or, if it can't be computed, drops it, as criteria it
+    /// can't evaluate are, a mistake in it going on `invalid` too.
     ///
     /// # Arguments
     ///
@@ -1765,17 +1868,18 @@ impl<'a> Compiler<'a> {
                 )?));
             }
             if outs.is_empty() {
-                return unsupported(format!("{where_}: no outputs"));
+                return invalid(format!("{where_}: no outputs"));
             }
             Ok((inputs, outs))
         })();
         let (inputs, outs) = match got {
             Ok(g) => g,
-            Err(Error::Unsupported(e)) => {
-                n.get_mut(&mut self.recs).algorithm_notes.push(e.into());
+            Err(e) => {
+                let e = self.locate(e, key, alg.at);
+                let m = self.caught(e)?;
+                self.drop_criteria(n, m);
                 return Ok(());
             }
-            Err(e) => return Err(e),
         };
         let hook = self.hook("algorithm", &qname(key), outs.len() as i64);
         for (i, out) in outs.into_iter().enumerate() {
@@ -2031,5 +2135,38 @@ fn find_sites(vt: &Arc<VType>, at: Found, out: &mut Vec<Found>) {
                 });
             }
         }
+    }
+}
+
+/// Gives where an algorithm's element starts in its document.
+///
+/// # Arguments
+///
+/// * `a` - The algorithm.
+///
+/// # Returns
+///
+/// The position.
+fn algorithm_at(a: &x::AlgorithmSetChoice) -> Pos {
+    match a {
+        x::AlgorithmSetChoice::MathAlgorithm(m) => m.at,
+        x::AlgorithmSetChoice::CustomAlgorithm(c) => c.at,
+    }
+}
+
+/// Gives where a stream's element starts in its document.
+///
+/// # Arguments
+///
+/// * `s` - The stream.
+///
+/// # Returns
+///
+/// The position.
+fn stream_at(s: &x::StreamSetChoice) -> Pos {
+    match s {
+        x::StreamSetChoice::FixedFrameStream(f) => f.at,
+        x::StreamSetChoice::VariableFrameStream(v) => v.at,
+        x::StreamSetChoice::CustomStream(c) => c.at,
     }
 }

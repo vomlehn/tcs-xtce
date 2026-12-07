@@ -14,7 +14,7 @@ use std::path::Path;
 
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use tcsxtce_parse::compile::{compile_documents, Compiler, REMOVED};
+use tcsxtce_parse::compile::{Compiler, SourceDocument, REMOVED};
 use tcsxtce_parse::model::Mission;
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::{dump, pyfmt, stages, Document};
@@ -63,15 +63,18 @@ object on the heap, so it accepts only ``true``.
 
 Warnings go to standard error, and the code is written all the same:
 binary data whose size another value gives, with nothing in the document
-to bound it below the maximum field size, or that takes the rest of the
-packet, has no maximum size, and the generated code's buffer for it is the
-maximum field size instead.  ``--fatal-warnings`` makes any warning fail
-the run, as GNU ld's does: each is still printed, the output is not
-written, and the exit status is 1.
+to bound it below the maximum field size has no maximum size, and the
+generated code's buffer for it is the maximum field size instead.
+``--fatal-warnings`` makes any warning fail the run, as GNU ld's does:
+each is still printed, the output is not written, and the exit status
+is 1.
 
 A loop in the document -- a type, container or meta-command that inherits
 from or includes itself, or streams that feed one another -- is always an
-error, which ``--skip-unsupported`` does not skip.
+error, which ``--skip-unsupported`` does not skip.  Nor does it skip a
+mistake in the documents, such as a reference that names nothing or a type
+that doesn't fit what uses it: the run fails, listing each under ``errors in
+the XTCE documents``.
 
 ``tcs-xtce INPUT... [OUTPUT] --size-report`` instead reports, for each
 packet, the bits every field uses on the wire and the bits the document says
@@ -474,8 +477,8 @@ pub fn write(
 /// # Returns
 ///
 /// The exit status: 0 on success, 1 if a document can't be read, has a
-/// loop in it or uses something unsupported, or there was a warning and
-/// `--fatal-warnings` was given. Bad arguments give 2.
+/// loop or a mistake in it or uses something unsupported, or there was a
+/// warning and `--fatal-warnings` was given. Bad arguments give 2.
 pub fn run(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     match main(argv, out, err) {
         Ok(()) => 0,
@@ -620,12 +623,16 @@ fn main(
         Err(e) => return usage(e.to_string()),
     };
     let mut docs = Vec::with_capacity(inputs.len());
+    let mut sources = Vec::with_capacity(inputs.len());
     for name in inputs {
         let read = std::fs::read(name)
             .map_err(|e| os_error(&e, name))
             .and_then(|b| Document::from_bytes(&b).map_err(|e| xtce_error(&e)));
         match read {
-            Ok(d) => docs.push(d),
+            Ok(d) => {
+                sources.push(SourceDocument::new(name, d.input().as_ref()));
+                docs.push(d)
+            }
             Err(e) => return Err(fail(err, &format!("{name}: {e}"))),
         }
     }
@@ -646,6 +653,7 @@ fn main(
             Err(e) => return Err(fail(err, &format!("{where_}{e}"))),
         };
         c.resolve = resolve;
+        c.sources = sources;
         let text = if flag("dump-types") {
             stages::dump_types(&mut c)
         } else if flag("dump-containers") {
@@ -656,11 +664,16 @@ fn main(
         return put(out, err, &text);
     }
     let size_report = flag("size-report");
-    let mission: Mission =
-        match compile_documents(roots, skip || size_report, resolve) {
-            Ok(m) => m,
-            Err(e) => return Err(fail(err, &format!("{where_}{e}"))),
-        };
+    let compiled =
+        Compiler::new(roots, skip || size_report).and_then(|mut c| {
+            c.resolve = resolve;
+            c.sources = sources;
+            c.compile()
+        });
+    let mission: Mission = match compiled {
+        Ok(m) => m,
+        Err(e) => return Err(fail(err, &format!("{where_}{e}"))),
+    };
     let mut warnings = mission.warnings.clone();
     if !size_report {
         // The report lists them itself.

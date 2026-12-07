@@ -23,10 +23,10 @@ use super::{qname, Compiler, TypeTable, REMOVED, YAMCS_IGNORE};
 use crate::dump::{Elem, Shared};
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
-    unsupported, AggregateEnc, ArrayEnc, Band, BinaryEnc, CalCase, Calibrator,
-    ContextCal, Count, DynSize, Encoding, EnumLabel, Error, Expr, FloatEnc,
-    IntEnc, Key, LookupList, MathOp, Member, Num, Order, Polynomial, Result,
-    Spline, Step, StringEnc, VType, ValueRef, XformEnc,
+    invalid, unsupported, AggregateEnc, ArrayEnc, Band, BinaryEnc, CalCase,
+    Calibrator, ContextCal, Count, DynSize, Encoding, EnumLabel, Error, Expr,
+    FloatEnc, IntEnc, Key, LookupList, MathOp, Member, Num, Order, Polynomial,
+    Result, Spline, Step, StringEnc, VType, ValueRef, XformEnc,
 };
 use crate::names::{snake, upper, Namer};
 use crate::pyfmt::{g, repr};
@@ -146,7 +146,7 @@ pub fn member_path(ref_: &str) -> Result<(String, Vec<Step>)> {
         }
     }
     if !s.is_empty() {
-        return unsupported(format!("malformed reference {}", repr(r)));
+        return invalid(format!("malformed reference {}", repr(r)));
     }
     Ok((format!("{head}{sep}{name}"), steps))
 }
@@ -643,10 +643,7 @@ pub fn affine(cal: Option<Calibrator>, a: f64, b: f64) -> Option<Calibrator> {
 /// Unsupported, if the text isn't hexadecimal.
 pub fn hex_bytes(text: &str, where_: &str) -> Result<Vec<u8>> {
     if !text.chars().all(|c| c.is_ascii_hexdigit()) {
-        return unsupported(format!(
-            "{where_}: {} is not hexBinary",
-            repr(text)
-        ));
+        return invalid(format!("{where_}: {} is not hexBinary", repr(text)));
     }
     let padded = if text.len() % 2 == 1 {
         format!("0{text}")
@@ -749,8 +746,7 @@ impl Compiler<'_> {
         let where_ = format!("type {}", qname(key));
         let t = self.inherited(key, table, &[])?;
         super::refuse_own_ancillary(t.ancillary_data_set(), &where_)?;
-        let bounds = super::alarms::check_bounds(&t, &where_);
-        self.invalid_if(bounds)?;
+        super::alarms::check_bounds(&t, &where_)?;
         let (pattern, size_range) = t.string_constraints();
         for (has, tag) in [
             (pattern, "restrictionPattern"),
@@ -843,7 +839,12 @@ impl Compiler<'_> {
                         // the type's own size, not the encoding's.
                         let (size, signed) = t.int_size();
                         let bits = size.unwrap_or(32);
-                        if !(1..=64).contains(&bits) {
+                        if bits < 1 {
+                            return invalid(format!(
+                                "{where_}: {bits}-bit integers"
+                            ));
+                        }
+                        if bits > 64 {
                             return unsupported(format!(
                                 "{where_}: {bits}-bit integers"
                             ));
@@ -888,8 +889,7 @@ impl Compiler<'_> {
                 });
             }
             check_enum_values(&vt, &where_)?;
-            let labels = super::alarms::check_alarm_labels(&t, &vt, &where_);
-            self.invalid_if(labels)?;
+            super::alarms::check_alarm_labels(&t, &vt, &where_)?;
         }
         if vt.kind == "bool" {
             let (one, zero) = t.bool_strings();
@@ -941,7 +941,7 @@ impl Compiler<'_> {
         let bkey = self.resolve_type(bt, &path, table, "base type")?;
         let bkind = self.types(table).get(&bkey).unwrap().1.kind();
         if bkind != t.kind() {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: its baseType {} is another kind of type, {bkind}",
                 qname(&bkey)
             ));
@@ -1154,7 +1154,7 @@ impl Compiler<'_> {
         where_: &str,
     ) -> Result<ArrayEnc> {
         if dims.is_empty() {
-            return unsupported(format!("{where_}: array without dimensions"));
+            return invalid(format!("{where_}: array without dimensions"));
         }
         let mut fixed: i64 = 1;
         let mut dyn_: Option<DynSize> = None;
@@ -1174,7 +1174,7 @@ impl Compiler<'_> {
             match end {
                 IntValue::Int(end) => {
                     if end < start - 1 {
-                        return unsupported(format!(
+                        return invalid(format!(
                             "{where_}: EndingIndex {end} is before \
                              StartingIndex {start}"
                         ));
@@ -1251,7 +1251,7 @@ impl Compiler<'_> {
         }
         let ml = t.member_list().expect("an aggregate type");
         if ml.member.is_empty() {
-            return unsupported(format!("{where_}: aggregate without members"));
+            return invalid(format!("{where_}: aggregate without members"));
         }
         self.aggregating.insert(cache.clone());
         let r = self.members(ml, table, path, where_);
@@ -1269,6 +1269,53 @@ impl Compiler<'_> {
                 transform: None,
             }),
         ))
+    }
+
+    /// Binds a type whose size or count another value gives to an earlier
+    /// member of the same aggregate value, or of the same copy of a
+    /// repeated container.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`     - The type.
+    /// * `d`      - Where its size or count comes from.
+    /// * `sib`    - The earlier member that gives it.
+    /// * `role`   - What `sib` is, "member" or "entry", for error messages.
+    /// * `where_` - What the type is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// A bounded copy of `vt`.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if `sib` isn't an integer.
+    pub fn member_sized(
+        &mut self,
+        vt: &Arc<VType>,
+        d: DynSize,
+        sib: &Member,
+        role: &str,
+        where_: &str,
+    ) -> Result<Arc<VType>> {
+        if sib.vtype.kind != "int" {
+            return unsupported(format!(
+                "{where_}: size or count from {} {role} {}",
+                sib.vtype.kind, sib.name
+            ));
+        }
+        let wide = if sib.vtype.wide() {
+            Some(sib.vtype.clone())
+        } else {
+            None
+        };
+        let b = DynSize {
+            member: Some(sib.ident.clone()),
+            wide_type: wide,
+            ..d
+        };
+        let rng = int_bounds(&sib.vtype);
+        Ok(Arc::new(self.bound(vt, b, &rng, where_)))
     }
 
     /// Compiles the members of an aggregate type.
@@ -1328,18 +1375,7 @@ impl Compiler<'_> {
                         m.name, d.name
                     ));
                 };
-                if sib.vtype.kind != "int" {
-                    return unsupported(format!(
-                        "{where_}: size or count from {} member {}",
-                        sib.vtype.kind, sib.name
-                    ));
-                }
-                let b = DynSize {
-                    member: Some(sib.ident.clone()),
-                    ..d
-                };
-                let rng = int_bounds(&sib.vtype);
-                mt = Arc::new(self.bound(&mt, b, &rng, where_));
+                mt = self.member_sized(&mt, d, sib, "member", where_)?;
             }
             // The member's initialValue takes precedence over its type's,
             // as a parameter's does.
@@ -1481,7 +1517,7 @@ impl Compiler<'_> {
         let slope = adj.as_ref().and_then(|a| a.slope).unwrap_or(1.0);
         let intercept = adj.as_ref().and_then(|a| a.intercept).unwrap_or(0.0);
         if !(slope.is_finite() && intercept.is_finite()) {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: {what} with a non-finite LinearAdjustment"
             ));
         }
@@ -1494,11 +1530,8 @@ impl Compiler<'_> {
                         members = m;
                         Some(qname(&k))
                     }
-                    // An error unless it names an aggregate member.
-                    Err(Error::Unsupported(_)) => {
-                        self.refuse_slash_member(&name, path)?;
-                        None
-                    }
+                    // A mistake unless it names an aggregate member.
+                    Err(Error::Invalid(_)) => None,
                     Err(e) => return Err(e),
                 };
                 Ok(DynSize {
@@ -1609,9 +1642,7 @@ impl Compiler<'_> {
                 let kind =
                     ie.encoding.map(|k| k.as_str()).unwrap_or("unsigned");
                 if bits < 1 {
-                    return unsupported(format!(
-                        "{where_}: {bits}-bit integers"
-                    ));
+                    return invalid(format!("{where_}: {bits}-bit integers"));
                 }
                 if kind == "BCD" && bits % 8 != 0 {
                     return unsupported(format!(
@@ -1671,7 +1702,7 @@ impl Compiler<'_> {
                 if !sizes.contains(&bits) {
                     let has: Vec<String> =
                         sizes.iter().map(|s| s.to_string()).collect();
-                    return unsupported(format!(
+                    return invalid(format!(
                         "{where_}: {kind} has no {bits}-bit format (it has {})",
                         has.join(", ")
                     ));
@@ -1829,7 +1860,7 @@ impl Compiler<'_> {
         if let Some(f) = fixed {
             let bits = size(f.fixed.fixed_value, "string", where_)?;
             if bits % (8 * unit) != 0 {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: string size {bits} is not whole {cs} code units"
                 ));
             }
@@ -2136,12 +2167,12 @@ impl Compiler<'_> {
                     a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
                 });
                 if pts.len() < 2 {
-                    return unsupported(format!(
+                    return invalid(format!(
                         "{where_}: spline with fewer than two points"
                     ));
                 }
                 if let Some(w) = pts.windows(2).find(|w| w[0].0 == w[1].0) {
-                    return unsupported(format!(
+                    return invalid(format!(
                         "{where_}: spline with two points at raw value {}",
                         g(w[0].0)
                     ));
@@ -2195,7 +2226,7 @@ impl Compiler<'_> {
         let pop =
             |stack: &mut Vec<Expr>, n: usize, op: &str| -> Result<Vec<Expr>> {
                 if stack.len() < n {
-                    return unsupported(format!(
+                    return invalid(format!(
                     "{where_}: MathOperationCalibrator operator {} has too few \
                      operands",
                     repr(op)
@@ -2208,7 +2239,7 @@ impl Compiler<'_> {
                 MItem::Value(v) => match crate::pyparse::float(v) {
                     Some(f) => stack.push(Expr::Const(f)),
                     None => {
-                        return unsupported(format!(
+                        return invalid(format!(
                             "{where_}: ValueOperand {} is not a number",
                             repr(v)
                         ))
@@ -2264,7 +2295,7 @@ impl Compiler<'_> {
             }
         }
         if stack.len() != 1 {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: MathOperationCalibrator leaves {} values on its \
                  stack, not one",
                 stack.len()
@@ -2415,7 +2446,7 @@ pub fn byte_order(
         return Ok((lsb, Order::Le));
     }
     let refuse = || {
-        unsupported(format!(
+        invalid(format!(
             "{where_}: byteOrder {} does not give each of the {} bytes of the \
              value once",
             repr(bo),
@@ -2500,9 +2531,7 @@ pub fn transform_names(
 /// Unsupported, if it is negative.
 fn size(bits: i64, what: &str, where_: &str) -> Result<i64> {
     if bits < 0 {
-        return unsupported(format!(
-            "{where_}: {what} size {bits} is negative"
-        ));
+        return invalid(format!("{where_}: {what} size {bits} is negative"));
     }
     Ok(bits)
 }
@@ -2554,7 +2583,7 @@ fn term(hexchar: Option<&str>, cs: &str, where_: &str) -> Result<Vec<u8>> {
         b = vec![0; unit];
     }
     if b.is_empty() || b.len() % unit != 0 || b.len() > 16 {
-        return unsupported(format!(
+        return invalid(format!(
             "{where_}: termination character {h} is not 1 to {} {cs} code \
              units",
             16 / unit
@@ -2576,7 +2605,7 @@ fn term(hexchar: Option<&str>, cs: &str, where_: &str) -> Result<Vec<u8>> {
 ///
 /// # Errors
 ///
-/// Unsupported, if the epoch is not a date, a date and time, or TAI,
+/// Invalid, if the epoch is not a date, a date and time, or TAI,
 /// J2000, UNIX or GPS.
 fn reference_time(
     ref_: Option<&x::ReferenceTimeType>,
@@ -2594,7 +2623,7 @@ fn reference_time(
             if !matches!(epoch, "TAI" | "J2000" | "UNIX" | "GPS")
                 && !is_date(epoch)
             {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: epoch {} is not a date, a date and time, or \
                      TAI, J2000, UNIX or GPS",
                     repr(epoch)
@@ -2711,7 +2740,7 @@ fn check_enum_values(vt: &VType, where_: &str) -> Result<()> {
         let hi = lab.value.max(lab.max_value);
         if let Some((name, top_hi)) = top {
             if lab.value <= top_hi {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: labels {} and {} both have value {}, but XTCE \
                      says that values cannot be duplicated",
                     repr(name),
@@ -2729,7 +2758,7 @@ fn check_enum_values(vt: &VType, where_: &str) -> Result<()> {
     }
     for lab in &vt.labels {
         if lab.value < 0 {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: label {} has value {}, which its unsigned encoding \
                  can't hold",
                 repr(&lab.label),
@@ -2754,7 +2783,7 @@ fn check_enum_values(vt: &VType, where_: &str) -> Result<()> {
 /// contain the termination character or don't fit.
 fn check_bool_strings(vt: &VType, where_: &str) -> Result<()> {
     if vt.one_string == vt.zero_string {
-        return unsupported(format!(
+        return invalid(format!(
             "{where_}: oneStringValue and zeroStringValue are both {}",
             repr(&vt.one_string)
         ));
@@ -2764,7 +2793,7 @@ fn check_bool_strings(vt: &VType, where_: &str) -> Result<()> {
     };
     for s in [&vt.one_string, &vt.zero_string] {
         let Some(b) = encode_text(s, &e.charset) else {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: {} is not {}",
                 repr(s),
                 e.charset
@@ -2772,20 +2801,20 @@ fn check_bool_strings(vt: &VType, where_: &str) -> Result<()> {
         };
         if let Some(t) = &e.terminator {
             if find_unit(&b, t, code_unit(&e.charset)).is_some() {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: {} contains the termination character",
                     repr(s)
                 ));
             }
         }
         if e.dyn_.is_none() && b.len() as i64 > wire_cap(vt) {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: {} does not fit its encoding",
                 repr(s)
             ));
         }
         if whole_field(e) && b.len() as i64 != wire_cap(vt) {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: {} does not fill its fixed size, which has no \
                  TerminationChar",
                 repr(s)

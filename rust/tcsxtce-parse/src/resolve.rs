@@ -62,7 +62,7 @@ impl Resolutions {
     ///
     /// # Errors
     ///
-    /// Unsupported, if an item isn't `issue:resolution` or names an
+    /// Invalid, if an item isn't `issue:resolution` or names an
     /// unknown issue or resolution.
     pub fn parse<'s, I>(texts: I) -> Result<Self, Error>
     where
@@ -75,7 +75,7 @@ impl Resolutions {
                     continue;
                 }
                 let Some((issue, resolution)) = item.split_once(':') else {
-                    return Err(Error::Unsupported(
+                    return Err(Error::Invalid(
                         format!(
                             "--resolve-open: '{item}' is not issue:resolution"
                         )
@@ -97,11 +97,11 @@ impl Resolutions {
     ///
     /// # Errors
     ///
-    /// Unsupported, if either is unknown, naming the ones that are.
+    /// Invalid, if either is unknown, naming the ones that are.
     pub fn set(&mut self, issue: &str, resolution: &str) -> Result<(), Error> {
         let Some(i) = ISSUES.iter().position(|(t, _)| *t == issue) else {
             let all: Vec<&str> = ISSUES.iter().map(|(t, _)| *t).collect();
-            return Err(Error::Unsupported(
+            return Err(Error::Invalid(
                 format!(
                     "--resolve-open: no issue '{issue}'; the issues are {}",
                     all.join(", ")
@@ -111,7 +111,7 @@ impl Resolutions {
         };
         let rs = ISSUES[i].1;
         let Some(r) = rs.iter().find(|r| **r == resolution) else {
-            return Err(Error::Unsupported(
+            return Err(Error::Invalid(
                 format!(
                 "--resolve-open: {issue} has no resolution '{resolution}'; \
                  its resolutions are {}",

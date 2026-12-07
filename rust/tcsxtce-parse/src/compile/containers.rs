@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::generated as x;
+use crate::pyfmt::repr;
 
 use super::bind::{dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
@@ -20,10 +21,10 @@ use crate::model::Lit;
 use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
-    unsupported, walk, AggregateEnc, AnyOf, ArrayEnc, BinaryEnc, Cond, Count,
-    Criterion, DynSize, Encoding, EndSeek, Error, Fill, IntEnc, Item, Key,
-    Local, Mark, Member, MemberFix, Node, Pad, PathStep, Require, Result, Seek,
-    Segment, StringEnc, TailPad, TailSeek, Term, Transform, VType, Value,
+    invalid, unsupported, walk, AggregateEnc, AnyOf, ArrayEnc, BinaryEnc, Cond,
+    Count, Criterion, DynSize, Encoding, EndSeek, Error, Fill, IntEnc, Item,
+    Key, Local, Mark, Member, MemberFix, Node, Pad, PathStep, Require, Result,
+    Seek, Segment, StringEnc, TailPad, TailSeek, Term, Transform, VType, Value,
     Verify, XformEnc,
 };
 use crate::names::{snake, Namer};
@@ -590,28 +591,12 @@ impl<'a> Compiler<'a> {
                 qname(&ckey)
             ));
         }
-        if inc.base_container.is_some() && e.repeat_entry.is_some() {
-            return unsupported(format!(
-                "{where_}: repeated container {} has a BaseContainer",
-                qname(&ckey)
-            ));
-        }
         let mut out = Vec::new();
         if e.repeat_entry.is_some() {
-            let vt = self.container_type(&ckey, stack, where_, false)?;
-            let local = self.local(&inc.name, &qname(&ckey), vt);
-            let local = self.repeat(
-                local,
-                RepeatRef::of(e.repeat_entry.as_ref()),
-                path,
-                where_,
-            )?;
-            let local = self.bind(local, scope, where_, None)?;
-            out.push(Item::Value(Value {
-                local: local.clone(),
-                assembled: 0,
-            }));
-            scope.push(local);
+            let rp = RepeatRef::of(e.repeat_entry.as_ref());
+            out.push(self.repeated_container(
+                &ckey, false, rp, path, where_, stack, scope, None,
+            )?);
             return Ok(out);
         }
         let m = self.next_id();
@@ -734,21 +719,8 @@ impl<'a> Compiler<'a> {
                 e.order(),
             );
         };
-        let count =
-            self.int_value(rp.count, path, "RepeatEntry Count", where_)?;
-        let gap = match rp.offset {
-            Some(o) => {
-                Some(self.int_value(o, path, "RepeatEntry Offset", where_)?)
-            }
-            None => None,
-        };
-        let no_gap = matches!(gap, None | Some(IntValue::Int(0)));
-        if let (IntValue::Int(c), true) = (&count, no_gap) {
-            if *c < 1 {
-                return unsupported(format!(
-                    "{where_}: RepeatEntry Count {c} is not positive"
-                ));
-            }
+        let (count, gap) = self.repeat_values(rp, path, where_)?;
+        if let (IntValue::Int(c), IntValue::Int(0)) = (&count, &gap) {
             let mut out = Vec::new();
             for i in 0..*c {
                 let order = e.order().map(|o| o + i);
@@ -799,20 +771,11 @@ impl<'a> Compiler<'a> {
         let Some(rp) = e.repeat() else {
             return Ok(Some(e.size_in_bits()));
         };
-        let count =
-            self.int_value(rp.count, path, "RepeatEntry Count", where_)?;
-        let gap = match rp.offset {
-            Some(o) => self.int_value(o, path, "RepeatEntry Offset", where_)?,
-            None => IntValue::Int(0),
-        };
-        let (IntValue::Int(c), IntValue::Int(g)) = (count, gap) else {
+        let (IntValue::Int(c), IntValue::Int(g)) =
+            self.repeat_values(rp, path, where_)?
+        else {
             return Ok(None);
         };
-        if c < 1 || g < 0 {
-            return unsupported(format!(
-                "{where_}: RepeatEntry Count {c} or Offset {g} is out of range"
-            ));
-        }
         Ok(Some(c * e.size_in_bits() + (c - 1) * g))
     }
 
@@ -921,7 +884,7 @@ impl<'a> Compiler<'a> {
                 .sum();
             if let Some(total) = total.filter(|t| *t <= 64 && got >= *t) {
                 if got > total {
-                    return unsupported(format!(
+                    return invalid(format!(
                         "{where_}: the segments of {r} have {got} bits, and \
                          its encoding {total}"
                     ));
@@ -1092,7 +1055,10 @@ impl<'a> Compiler<'a> {
         let choices: Vec<(Vec<String>, Key)> = if vt.kind == "enum" {
             let mut out = Vec::new();
             for lab in &vt.labels {
-                let key = match &aliases {
+                // A label that names no parameter could never select one:
+                // a mistake, as the Element Description (4.3.4.8.8) has the
+                // value be a parameter's name or alias.
+                let found = match &aliases {
                     Some(a) => {
                         a.iter().find(|x| x.0 == lab.label).map(|x| x.1.clone())
                     }
@@ -1100,9 +1066,13 @@ impl<'a> Compiler<'a> {
                         self.resolve(&lab.label, path, &has, "parameter").ok()
                     }
                 };
-                if let Some(k) = key {
-                    out.push((vec![lab.label.clone()], k));
-                }
+                let Some(key) = found else {
+                    return invalid(format!(
+                        "{where_}: label {} of {pkey} names no parameter",
+                        repr(&lab.label)
+                    ));
+                };
+                out.push((vec![lab.label.clone()], key));
             }
             out
         } else if aliases.is_some() && (vt.kind == "int" || vt.kind == "string")
@@ -1116,6 +1086,13 @@ impl<'a> Compiler<'a> {
                 .collect()
         } else if vt.kind == "int" || vt.kind == "string" {
             self.named_by(&vt, path)
+        } else if vt.kind == "float" {
+            // The value must be a parameter's name or alias (Element
+            // Description, 4.3.4.8.8), which a float can't be.
+            return invalid(format!(
+                "{where_}: an IndirectParameterRefEntry chosen by float value \
+                 {pkey}, which can't be a parameter's name or alias"
+            ));
         } else {
             return unsupported(format!(
                 "{where_}: an IndirectParameterRefEntry chosen by {} value \
@@ -1226,14 +1203,14 @@ impl<'a> Compiler<'a> {
             if vt.kind == "int" && aliases.is_none() {
                 // Every value would name no parameter, which fails: the
                 // packet could never be read or written.
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: no parameter has a name that integer {pkey} can \
                      hold, so it can never select one; give the entry an \
                      aliasNameSpace whose aliases are numbers, or make the \
                      selector an enumeration of parameter names or a string"
                 ));
             }
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: no label of {pkey} names a parameter"
             ));
         }
@@ -1623,7 +1600,7 @@ impl<'a> Compiler<'a> {
             IntValue::Int(s) => s,
         };
         if size < 0 {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: container size {size} is negative"
             ));
         }
@@ -1642,7 +1619,7 @@ impl<'a> Compiler<'a> {
             })]);
         };
         if extent > size {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: entries take {extent} bits, more than the container \
                  size {size}"
             ));
@@ -1657,6 +1634,95 @@ impl<'a> Compiler<'a> {
         } else {
             Vec::new()
         })
+    }
+
+    /// Compiles a repeated container as one value, an array of the
+    /// aggregate of its entries.
+    ///
+    /// # Arguments
+    ///
+    /// * `ckey`    - The container's key.
+    /// * `tc`      - Whether the container is one a command may include,
+    ///               in `tc_containers`, rather than telemetry's.
+    /// * `rp`      - How it repeats.
+    /// * `path`    - The path of the SpaceSystem the entry is in.
+    /// * `where_`  - What repeats it, for error messages.
+    /// * `stack`   - The keys of the containers being compiled.
+    /// * `values`  - The values so far; it is added to them.
+    /// * `arg_key` - Finds an argument a size names, in a command.
+    ///
+    /// # Returns
+    ///
+    /// The value's item.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the container has a BaseContainer, or its entries
+    /// can't be the members of an aggregate.
+    #[allow(clippy::too_many_arguments)]
+    pub fn repeated_container(
+        &mut self,
+        ckey: &Key,
+        tc: bool,
+        rp: Option<RepeatRef<'_>>,
+        path: &Key,
+        where_: &str,
+        stack: &[Key],
+        values: &mut Vec<Shared<Local>>,
+        arg_key: ArgKey<'_>,
+    ) -> Result<Item> {
+        let table = if tc {
+            &self.tc_containers
+        } else {
+            &self.containers
+        };
+        let inc = table.get(ckey).unwrap().1.clone();
+        if inc.base_container.is_some() {
+            return unsupported(format!(
+                "{where_}: repeated container {} has a BaseContainer",
+                qname(ckey)
+            ));
+        }
+        let vt = self.container_type(ckey, stack, where_, tc)?;
+        let local = self.local(&inc.name, &qname(ckey), vt);
+        self.repeated(local, rp, path, where_, values, arg_key)
+    }
+
+    /// Repeats and binds the value a repeated container is, and adds it to
+    /// the values.
+    ///
+    /// # Arguments
+    ///
+    /// * `local`   - The value, of one copy's type.
+    /// * `rp`      - How it repeats.
+    /// * `path`    - The path of the SpaceSystem the entry is in.
+    /// * `where_`  - What repeats it, for error messages.
+    /// * `values`  - The values so far; it is added to them.
+    /// * `arg_key` - Finds an argument a size names, in a command.
+    ///
+    /// # Returns
+    ///
+    /// The value's item.
+    ///
+    /// # Errors
+    ///
+    /// Invalid or Unsupported, if its count or sizes can't be compiled.
+    pub fn repeated(
+        &mut self,
+        local: Shared<Local>,
+        rp: Option<RepeatRef<'_>>,
+        path: &Key,
+        where_: &str,
+        values: &mut Vec<Shared<Local>>,
+        arg_key: ArgKey<'_>,
+    ) -> Result<Item> {
+        let local = self.repeat(local, rp, path, where_)?;
+        let local = self.bind(local, values, where_, arg_key)?;
+        values.push(local.clone());
+        Ok(Item::Value(Value {
+            local,
+            assembled: 0,
+        }))
     }
 
     /// Compiles the aggregate holding one copy of a repeated container's
@@ -2215,24 +2281,7 @@ impl<'a> Compiler<'a> {
                 ))
             }
         };
-        if sib.vtype.kind != "int" {
-            return unsupported(format!(
-                "{what}: size or count from {} entry {}",
-                sib.vtype.kind, sib.name
-            ));
-        }
-        let wide = if sib.vtype.wide() {
-            Some(sib.vtype.clone())
-        } else {
-            None
-        };
-        let b = DynSize {
-            member: Some(sib.ident.clone()),
-            wide_type: wide,
-            ..d
-        };
-        let rng = int_bounds(&sib.vtype);
-        Ok(Arc::new(self.bound(vt, b, &rng, what)))
+        self.member_sized(vt, d, sib, "entry", what)
     }
 
     /// Puts a container's items (from Mark `start`, which must be first)
@@ -2414,12 +2463,12 @@ impl<'a> Compiler<'a> {
         self.nodes.insert(key.clone(), node.clone());
         match self.tm_build(&node, key, &path, sc) {
             Ok(()) => {}
-            Err(Error::Unsupported(m)) => {
+            Err(e) => {
+                let m = self.node_failed(&node, e, key, sc.at)?;
                 let n = node.get_mut(&mut self.recs);
-                n.error = Some(m.into());
+                n.error = Some(m);
                 n.base = None;
             }
-            Err(e) => return Err(e),
         }
         node.get_mut(&mut self.recs).building = false;
         self.order.push(node.clone());
@@ -2567,7 +2616,7 @@ fn assemble(
     } else {
         let mut seen = std::collections::HashSet::new();
         if orders.iter().any(|o| o.is_none() || !seen.insert(*o)) {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: segments of {r} whose order is missing or repeated"
             ));
         }

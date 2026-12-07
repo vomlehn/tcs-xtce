@@ -7,8 +7,8 @@ mod xtce;
 
 use tcsxtce_parse::model::{Encoding, Item, Lit, PathStep, Term};
 use xtce::{
-    assert_loop, compile, compile_skipping, fixed_values, int, local_names,
-    mission, node,
+    assert_invalid, assert_loop, compile, compile_skipping, fixed_values, int,
+    local_names, mission, node,
 };
 
 /// Builds commands with shared command containers: a CommandContainerSet
@@ -187,16 +187,10 @@ fn repeats_meta_command() {
 #[test]
 fn shared_rejected() {
     let meta = r#"<BaseMetaCommand metaCommandRef="B"/>"#;
-    for (text, why) in [
-        (
-            shared_mission("Body", "", meta),
-            "extends a container other than its BaseMetaCommand's",
-        ),
-        (
-            shared_mission("", r#"<ContainerRefEntry containerRef="ZZ"/>"#, ""),
-            "unresolved container reference 'ZZ'",
-        ),
-    ] {
+    for (text, why) in [(
+        shared_mission("Body", "", meta),
+        "extends a container other than its BaseMetaCommand's",
+    )] {
         let m = compile_skipping(&text);
         assert!(
             !m.nodes.iter().any(|n| n.get(&m.recs).name == "C"),
@@ -208,6 +202,10 @@ fn shared_rejected() {
             m.skipped
         );
     }
+    assert_invalid(
+        &shared_mission("", r#"<ContainerRefEntry containerRef="ZZ"/>"#, ""),
+        "unresolved container reference 'ZZ'",
+    );
 }
 
 #[test]

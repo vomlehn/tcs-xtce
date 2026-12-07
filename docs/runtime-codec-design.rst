@@ -861,7 +861,9 @@ it:
   Values are Python's own, the functions a mission's algorithms need are
   any callable (an exception one raises is raised from the codec's call
   that called it), and failures are raised as ``LookupError``,
-  ``PacketError``, ``UnsupportedError`` and ``SetError``. A ``Type``,
+  ``PacketError``, ``UnsupportedError``, ``InvalidError`` (a
+  ``ValueError``, for documents with a mistake in them) and
+  ``SetError``. A ``Type``,
   from ``Mission.slot_type``, is a handle as a ``Slot`` is, and
   ``kind``, ``time``, ``labels``, ``calibrated`` and ``valid_range`` take
   either. An enumeration's value is its label, a ``str``, from

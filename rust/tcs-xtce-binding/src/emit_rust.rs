@@ -214,8 +214,8 @@ impl RustEmitter<'_> {
         w!(self.out, "use crate::value::Value;");
         w!(
             self.out,
-            "use crate::xml::{{check_count, Reader, Result, Tag, Writer, \
-             XmlElement}};"
+            "use crate::xml::{{check_count, Pos, Reader, Result, Tag, \
+             Writer, XmlElement}};"
         );
         w!(self.out);
         w!(
@@ -362,6 +362,12 @@ impl RustEmitter<'_> {
         o.add(doc(&r.doc, ""));
         w!(o, "#[derive(Debug, Clone, PartialEq, Default)]");
         w!(o, "pub struct {} {{", r.name);
+        w!(
+            o,
+            "    /// Where the element starts in the document it was read"
+        );
+        w!(o, "    /// from; never compared.");
+        w!(o, "    pub at: Pos,");
         for a in &r.attrs {
             let d = if a.doc.is_empty() {
                 format!("Attribute `{}`.", a.xml)
@@ -475,6 +481,7 @@ impl RustEmitter<'_> {
              `baseType`.",
             "    pub fn inherit(&self, base: &Self) -> Self {",
             "        Self {",
+            "            at: self.at,",
         ] {
             o.w(line);
         }
@@ -639,18 +646,13 @@ impl RustEmitter<'_> {
     /// * `r` - The record.
     fn read_fn(&mut self, r: &Record) {
         let o = &mut self.out;
-        let has_fields =
-            !r.attrs.is_empty() || r.text.is_some() || !r.content.is_empty();
         w!(
             o,
             "    fn read_xml<'a>(r: &mut Reader<'a>, tag: &Tag<'a>) -> \
              Result<Self> {{"
         );
-        w!(
-            o,
-            "        let {}v = Self::default();",
-            if has_fields { "mut " } else { "" }
-        );
+        w!(o, "        let mut v = Self::default();");
+        w!(o, "        v.at = Pos::of(tag);");
         for a in r.attrs.iter().filter(|a| a.required) {
             w!(o, "        let mut seen_{} = false;", a.ident);
         }

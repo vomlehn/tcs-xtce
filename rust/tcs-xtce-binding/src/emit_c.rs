@@ -944,6 +944,8 @@ fn rust_record(o: &mut Lines, p: &Plan, r: &Record) {
         r.name
     );
     w!(o, "    Ok(tp::{} {{", r.name);
+    // Where it was in a document: nowhere, for one built in C.
+    w!(o, "        at: Default::default(),");
     for f in &fs {
         w!(o, "        {}: {},", f.rust, f.to_rust());
     }

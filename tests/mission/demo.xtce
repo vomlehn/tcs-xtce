@@ -801,7 +801,6 @@
       <EnumeratedParameterType name="DwellSelType">
         <IntegerDataEncoding sizeInBits="8"/>
         <EnumerationList>
-          <Enumeration value="0" label="NONE"/>
           <Enumeration value="1" label="DwellTemp"/>
           <Enumeration value="2" label="DwellVolt"/>
         </EnumerationList>
@@ -855,7 +854,6 @@
       <EnumeratedParameterType name="DwellAliasSelType">
         <IntegerDataEncoding sizeInBits="8"/>
         <EnumerationList>
-          <Enumeration value="0" label="OFF"/>
           <Enumeration value="1" label="T1"/>
           <Enumeration value="2" label="V1"/>
         </EnumerationList>
@@ -1682,7 +1680,6 @@
       <Parameter name="DrB" parameterTypeRef="U16"/>
       <Parameter name="DrSpeedKph" parameterTypeRef="DrDoubleType"/>
       <Parameter name="DrRatio" parameterTypeRef="DrDoubleType"/>
-      <Parameter name="DrCount" parameterTypeRef="DrDoubleType"/>
       <Parameter name="DlSync" parameterTypeRef="U32"/>
       <Parameter name="DlCount" parameterTypeRef="U8"/>
       <Parameter name="DlData" parameterTypeRef="DlDataType"/>
@@ -3641,16 +3638,6 @@
           <Operator>/</Operator>
           <TriggerSet>
             <OnContainerUpdateTrigger containerRef="Derive"/>
-          </TriggerSet>
-        </MathOperation>
-      </MathAlgorithm>
-      <MathAlgorithm name="Count">
-        <MathOperation outputParameterRef="DrCount">
-          <ThisParameterOperand/>
-          <ValueOperand>1</ValueOperand>
-          <Operator>+</Operator>
-          <TriggerSet>
-            <OnParameterUpdateTrigger parameterRef="DrSpeed"/>
           </TriggerSet>
         </MathOperation>
       </MathAlgorithm>

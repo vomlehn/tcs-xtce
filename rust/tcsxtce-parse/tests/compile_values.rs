@@ -12,9 +12,9 @@ use tcsxtce_parse::model::{
     Count, DynSize, Encoding, Int, Local, Mission, Num, MAX_FIELD_BITS,
 };
 use xtce::{
-    aggregate, aggregate_mission, array, array_mission, assert_loop, command,
-    compile, dim, dynamic_with, field_vt, first, fixed, last_vt, mission,
-    unsupported, COUNT_THEN_ARRAY,
+    aggregate, aggregate_mission, array, array_mission, assert_loop,
+    assert_refused_as, command, compile, dim, dynamic_with, field_vt, first,
+    fixed, invalid, last_vt, mission, unsupported, COUNT_THEN_ARRAY,
 };
 
 /// Gives a field of a mission's first node by its name.
@@ -279,7 +279,7 @@ fn wide_enumerations() {
             "{enc}"
         );
     }
-    let msg = unsupported(&wide_enum("unsigned", "-1"));
+    let msg = invalid(&wide_enum("unsigned", "-1"));
     assert!(msg.contains("unsigned encoding can't hold"), "{msg}");
 }
 
@@ -565,8 +565,9 @@ fn array_rejected() {
         ),
     ];
     for (dims, entries, message) in cases {
-        let msg = unsupported(&array_mission(&dims, entries, "U8", "U16"));
-        assert!(msg.contains(message), "{msg:?} does not say {message:?}");
+        let wrong = message.starts_with("EndingIndex");
+        let text = array_mission(&dims, entries, "U8", "U16");
+        assert_refused_as(&text, message, wrong);
     }
 }
 

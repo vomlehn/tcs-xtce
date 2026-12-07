@@ -12,8 +12,8 @@ use tcsxtce_parse::model::{
     Cond, Count, Encoding, Item, Local, Mission, Require, Segment, Term, Value,
 };
 use xtce::{
-    compile, dynamic, field_names, first, fixed, local_names, mission,
-    param_refs, texts, unsupported,
+    assert_refused_as, compile, dynamic, field_names, first, fixed, invalid,
+    local_names, mission, param_refs, texts, unsupported,
 };
 
 /// Gives the name of a value.
@@ -457,8 +457,8 @@ fn segments_rejected() {
         (seg("V", 70, "", "", ""), "a 70-bit segment of /Sat/V"),
     ];
     for (entries, why) in cases {
-        let got = unsupported(&segment_mission(&entries));
-        assert!(got.contains(why), "{why}: {got}");
+        let wrong = !why.contains("-bit segment");
+        assert_refused_as(&segment_mission(&entries), why, wrong);
     }
 }
 
@@ -600,7 +600,7 @@ fn indirect_mission(selector: &str, labels: &str) -> String {
 
 #[test]
 fn indirect_choices() {
-    let m = compile(&indirect_mission("E", "NONE A I"));
+    let m = compile(&indirect_mission("E", "A I"));
     let cs = conds(&first(&m).items);
     let first_texts: Vec<String> =
         cs.iter().map(|c| c.criteria[0].text(&m.recs)).collect();
@@ -616,14 +616,13 @@ fn indirect_choices() {
 
 #[test]
 fn indirect_selector_must_be_a_label() {
-    // NONE names no parameter, so it selects nothing; a value that is
-    // none of E's labels fails.
-    let m = compile(&indirect_mission("E", "NONE A I"));
+    // A value that is none of E's labels fails.
+    let m = compile(&indirect_mission("E", "A I"));
     let req = require(&first(&m).items);
     assert_eq!(req.text, "/Sat/E is none of its labels");
     assert_eq!(
         texts(&m, sub_terms(&req.criteria[0], &m)),
-        ["/Sat/E == NONE", "/Sat/E == A", "/Sat/E == I"]
+        ["/Sat/E == A", "/Sat/E == I"]
     );
 }
 
@@ -653,11 +652,25 @@ fn indirect_rejected() {
             "no parameter has a name that integer /Sat/I can hold",
         ),
         (
-            indirect_mission("E", "X Y"),
-            "no label of /Sat/E names a parameter",
+            indirect_mission("E", "NONE A I"),
+            "label 'NONE' of /Sat/E names no parameter",
+        ),
+        (
+            indirect_mission("I", "A")
+                .replace(
+                    "<ParameterTypeSet>",
+                    "<ParameterTypeSet><FloatParameterType name='F'>\
+                     <FloatDataEncoding sizeInBits='32'/>\
+                     </FloatParameterType>",
+                )
+                .replace(
+                    r#"<Parameter name="I" parameterTypeRef="U8"/>"#,
+                    r#"<Parameter name="I" parameterTypeRef="F"/>"#,
+                ),
+            "chosen by float value /Sat/I",
         ),
     ] {
-        let got = unsupported(&text);
+        let got = invalid(&text);
         assert!(got.contains(why), "{why}: {got}");
     }
 }

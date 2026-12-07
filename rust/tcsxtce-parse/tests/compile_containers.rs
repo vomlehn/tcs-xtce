@@ -17,10 +17,10 @@ use tcsxtce_parse::model::{
 };
 use tcsxtce_parse::text::wire_cap;
 use xtce::{
-    agg, aggregate, aggregate_mission, array, array_mission,
-    assert_unsupported, compile, criterion, dim, dynamic, dynamic_with,
-    field_names, field_vt, first, fixed, int, kind, mission, try_compile_with,
-    Options, COUNT_THEN_ARRAY,
+    agg, aggregate, aggregate_mission, array, array_mission, assert_invalid,
+    assert_refused_as, assert_unsupported, compile, criterion, dim, dynamic,
+    dynamic_with, field_names, field_vt, first, fixed, int, kind, mission,
+    try_compile_with, Options, COUNT_THEN_ARRAY,
 };
 
 // --- documents ----------------------------------------------------------
@@ -503,7 +503,8 @@ fn containers_rejected() {
         ),
     ];
     for (record, entry, why) in cases {
-        assert_unsupported(&container_mission(&record, &entry), why);
+        let wrong = why.starts_with("entries take");
+        assert_refused_as(&container_mission(&record, &entry), why, wrong);
     }
 }
 
@@ -662,8 +663,15 @@ fn locations_rejected() {
         ),
     ];
     for (refs, record, why) in cases {
+        // Locations that contradict each other or name nothing are
+        // mistakes; the rest, what tcs-xtce can't do.
+        let wrong =
+            why.contains("says otherwise") || why.contains("without one after");
         match located(&refs, &record) {
-            Err(Error::Unsupported(e)) => {
+            Err(Error::Invalid(e)) if wrong => {
+                assert!(e.contains(why), "{e:?} does not say {why:?}")
+            }
+            Err(Error::Unsupported(e)) if !wrong => {
                 assert!(e.contains(why), "{e:?} does not say {why:?}")
             }
             r => panic!("{why}: {r:?}"),
@@ -709,7 +717,7 @@ fn boolean_strings_rejected() {
         ),
         ("", 32, "'False' does not fit its encoding"),
     ] {
-        assert_unsupported(&bool_string(attrs, bits), why);
+        assert_invalid(&bool_string(attrs, bits), why);
     }
 }
 
@@ -796,7 +804,7 @@ fn a_fixed_string_without_a_terminator_is_its_whole_field() {
     }
     // A boolean's strings must then fill it.
     let term = "<TerminationChar>00</TerminationChar>";
-    assert_unsupported(
+    assert_invalid(
         &bool_string(r#"oneStringValue="on" zeroStringValue="of""#, 32)
             .replace(term, ""),
         "'on' does not fill its fixed size, which has no TerminationChar",
@@ -948,7 +956,7 @@ fn member_paths_rejected() {
                 + r#"<ParameterRefEntry parameterRef="Agg"/>"#
                 + &n_when_one(ref_)),
         );
-        assert_unsupported(&text, why);
+        assert_invalid(&text, why);
     }
 }
 
@@ -1120,7 +1128,7 @@ fn element_path_split() {
             vec![Step::Index(1), Step::Name("a".to_string()), Step::Index(0)]
         )
     );
-    assert!(matches!(member_path("P[x]"), Err(Error::Unsupported(_))));
+    assert!(matches!(member_path("P[x]"), Err(Error::Invalid(_))));
 }
 
 #[test]
@@ -1210,10 +1218,7 @@ fn array_subset_rejected() {
             .to_string()
             + &format!("<DimensionList>{subset}</DimensionList>")
             + "</ArrayParameterRefEntry>";
-        assert_unsupported(
-            &array_mission(&type_dims, &entries, "U8", "U16"),
-            why,
-        );
+        assert_invalid(&array_mission(&type_dims, &entries, "U8", "U16"), why);
     }
 }
 
@@ -1244,6 +1249,6 @@ fn elements_rejected() {
         (one.clone(), "N[0]", "int type /Sat/U8 is not an array"),
         (one.clone(), "Arr[0", "malformed reference 'Arr[0'"),
     ] {
-        assert_unsupported(&condition(&dims, ref_), why);
+        assert_invalid(&condition(&dims, ref_), why);
     }
 }

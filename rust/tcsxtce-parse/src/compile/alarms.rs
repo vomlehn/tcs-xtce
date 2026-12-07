@@ -8,11 +8,11 @@ use super::xtype::{AlarmView, RangesRef, XType};
 use super::{child, qname, Compiler};
 use crate::dump::Elem;
 use crate::model::{
-    unsupported, Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band, Change,
-    CustomAlarm, Error, Key, Num, Result, VType, LEVELS,
+    invalid, unsupported, Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band,
+    Change, CustomAlarm, Error, Key, Num, Result, VType, LEVELS,
 };
 use crate::pyfmt::repr;
-use crate::regex::{compile_pattern, is_syntax_error};
+use crate::regex::compile_pattern;
 use crate::resolve::Resolutions;
 
 /// Gives the index of a concern level.
@@ -99,14 +99,14 @@ fn band(
 ///
 /// # Errors
 ///
-/// Unsupported, if it has them.
+/// Invalid, if it has them.
 fn both_bounds(r: &Bounds, what: &str, where_: &str) -> Result<()> {
     for (end, inc, exc) in [
         ("min", r.min_inclusive, r.min_exclusive),
         ("max", r.max_inclusive, r.max_exclusive),
     ] {
         if inc.is_some() && exc.is_some() {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: {what} has both {end}Inclusive and {end}Exclusive, \
                  which XTCE says would not make sense"
             ));
@@ -128,7 +128,7 @@ fn both_bounds(r: &Bounds, what: &str, where_: &str) -> Result<()> {
 ///
 /// # Errors
 ///
-/// Unsupported, if one names a label it doesn't have.
+/// Invalid, if one names a label it doesn't have.
 pub fn check_alarm_labels(t: &XType, vt: &VType, where_: &str) -> Result<()> {
     let (da, cl) = t.alarms();
     let owners = da
@@ -147,7 +147,7 @@ pub fn check_alarm_labels(t: &XType, vt: &VType, where_: &str) -> Result<()> {
                 .iter()
                 .any(|lab| lab.label == ea.enumeration_label)
             {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: {owner} has an alarm on {}, which is not one \
                      of its labels",
                     repr(&ea.enumeration_label)
@@ -169,7 +169,7 @@ pub fn check_alarm_labels(t: &XType, vt: &VType, where_: &str) -> Result<()> {
 ///
 /// # Errors
 ///
-/// Unsupported, if one has them.
+/// Invalid, if one has them.
 pub fn check_bounds(t: &XType, where_: &str) -> Result<()> {
     use super::xtype::ValidRanges;
     let bounds = |lo, lox, hi, hix| Bounds {
@@ -322,27 +322,6 @@ fn range_bands(
 }
 
 impl Compiler<'_> {
-    /// Marks an error as one in the documents, which `compile` refuses
-    /// whatever `skip_unsupported` says.
-    ///
-    /// # Arguments
-    ///
-    /// * `r` - The result.
-    ///
-    /// # Returns
-    ///
-    /// The result, as it is.
-    ///
-    /// # Errors
-    ///
-    /// The error `r` holds, if it holds one.
-    pub fn invalid_if<T>(&mut self, r: Result<T>) -> Result<T> {
-        if let Err(e) = &r {
-            self.invalid.push(e.message().to_string());
-        }
-        r
-    }
-
     /// Compiles the DefaultAlarm and ContextAlarmList of a parameter type.
     /// One that can't be evaluated is kept with a note saying why, so that
     /// each packet that holds a value of the type refuses it, or drops it
@@ -393,26 +372,25 @@ impl Compiler<'_> {
                 key: String::new(),
             })
         };
-        Some(match build() {
-            Ok(a) => a,
+        let note = match build() {
+            Ok(a) => return Some(a),
             // A loop is an error in the documents, not a gap.
             Err(Error::Cycle(m)) => {
                 self.invalid.push(m.clone());
-                Alarm {
-                    path: path.clone(),
-                    default: None,
-                    contexts: Vec::new(),
-                    note: m,
-                    key: String::new(),
-                }
+                m
             }
-            Err(Error::Unsupported(m)) => Alarm {
-                path: path.clone(),
-                default: None,
-                contexts: Vec::new(),
-                note: m.into(),
-                key: String::new(),
-            },
+            Err(Error::Invalid(m)) => {
+                self.invalid.push(m.to_string());
+                m.into()
+            }
+            Err(Error::Unsupported(m)) => m.into(),
+        };
+        Some(Alarm {
+            path: path.clone(),
+            default: None,
+            contexts: Vec::new(),
+            note,
+            key: String::new(),
         })
     }
 
@@ -487,10 +465,10 @@ impl Compiler<'_> {
         }
         if let Some(cr) = a.change {
             if vt.kind != "int" && vt.kind != "float" {
-                return self.invalid_if(unsupported(format!(
+                return invalid(format!(
                     "{where_}: ChangeAlarmRanges on a {} value",
                     vt.kind
-                )));
+                ));
             }
             if cr.span_of_interest_in_seconds.is_some_and(|s| s != 0.0) {
                 return unsupported(format!(
@@ -564,10 +542,10 @@ impl Compiler<'_> {
                 .filter(|lab| lab.label == ea.enumeration_label)
                 .collect();
             if labs.is_empty() {
-                return self.invalid_if(unsupported(format!(
+                return invalid(format!(
                     "{where_}: an alarm on unknown label {}",
                     repr(&ea.enumeration_label)
-                )));
+                ));
             }
             for lab in labs {
                 d.labels.push((
@@ -578,20 +556,15 @@ impl Compiler<'_> {
             }
         }
         for sa in a.string_list.iter().flat_map(|l| l.string_alarm.iter()) {
-            let dfa = compile_pattern(&sa.match_pattern);
-            let dfa = if is_syntax_error(&sa.match_pattern) {
-                self.invalid_if(dfa)?
-            } else {
-                dfa?
-            };
+            let dfa = compile_pattern(&sa.match_pattern)?;
             d.patterns
                 .push((std::sync::Arc::new(dfa), level_of(sa.alarm_level)));
         }
         if !d.bands.is_empty() && !matches!(vt.kind.as_str(), "int" | "float") {
-            return self.invalid_if(unsupported(format!(
+            return invalid(format!(
                 "{where_}: alarm ranges on a {} value",
                 vt.kind
-            )));
+            ));
         }
         if vt.kind == "int" {
             d.bands = d.bands.iter().map(|b| int_band(b, vt)).collect();

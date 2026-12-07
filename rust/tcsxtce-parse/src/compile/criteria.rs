@@ -14,9 +14,9 @@ use super::{child, qname, Compiler};
 use crate::dump::Shared;
 use crate::model::Records;
 use crate::model::{
-    ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom, Encoding,
-    Error, Index, Input, Key, Lit, Local, Num, PathStep, Reason, Result, Step,
-    Term, VType,
+    invalid, ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom,
+    Encoding, Index, Input, Key, Lit, Local, Num, PathStep, Result, Step, Term,
+    VType,
 };
 use crate::pyfmt::repr;
 
@@ -158,11 +158,11 @@ fn input_xref(ch: &InputRef<'_>) -> Option<XRef> {
 ///
 /// # Returns
 ///
-/// The error, always, marked as one of a value that can't be read there.
+/// The error, always.
 fn not_decoded<T>(where_: &str, pkey: &str) -> Result<T> {
-    Err(Error::Unsupported(Reason::unevaluable(format!(
+    unsupported(format!(
         "{where_}: criterion on {pkey}, which is not decoded before it"
-    ))))
+    ))
 }
 
 /// Refuses criteria or an input on a value the packet computes, which
@@ -175,27 +175,9 @@ fn not_decoded<T>(where_: &str, pkey: &str) -> Result<T> {
 ///
 /// # Returns
 ///
-/// The error, always, marked as one of a value that can't be read there.
+/// The error, always.
 pub fn computed<T>(where_: &str, what: &str) -> Result<T> {
-    Err(Error::Unsupported(Reason::unevaluable(format!(
-        "{where_}: {what}, which the packet computes"
-    ))))
-}
-
-/// Tells whether an error says only that what was compiled reads a value
-/// the packet doesn't hold or computes: valid XTCE that tcs-xtce can't
-/// evaluate there, rather than an error in the documents. The two
-/// functions above make every such error.
-///
-/// # Arguments
-///
-/// * `e` - The error.
-///
-/// # Returns
-///
-/// Whether it says so.
-pub fn unevaluable(e: &Error) -> bool {
-    matches!(e, Error::Unsupported(r) if r.unevaluable)
+    unsupported(format!("{where_}: {what}, which the packet computes"))
 }
 
 /// Lists the inputs of a custom algorithm of telemetry.
@@ -438,7 +420,7 @@ pub fn walk_members(
         match step {
             Step::Index(first) => {
                 let Encoding::Array(e) = &vt.enc else {
-                    return unsupported(format!(
+                    return invalid(format!(
                         "{what}: {} type {} is not an array",
                         vt.kind, vt.key
                     ));
@@ -455,7 +437,7 @@ pub fn walk_members(
                     }
                 }
                 if (index.len() as i64) < e.dims {
-                    return unsupported(format!(
+                    return invalid(format!(
                         "{what}: {} indexes for a {}-dimensional array",
                         index.len(),
                         e.dims
@@ -470,7 +452,7 @@ pub fn walk_members(
                     match size {
                         None => {
                             if i < start {
-                                return unsupported(format!(
+                                return invalid(format!(
                                     "{what}: index {i} is before {start}"
                                 ));
                             }
@@ -480,7 +462,7 @@ pub fn walk_members(
                         }
                         Some(size) => {
                             if !(start <= i && i < start + size) {
-                                return unsupported(format!(
+                                return invalid(format!(
                                     "{what}: index {i} is outside {start}..{}",
                                     start + size - 1
                                 ));
@@ -516,7 +498,7 @@ pub fn walk_members(
             }
             Step::Name(name) => {
                 let Encoding::Aggregate(e) = &vt.enc else {
-                    return unsupported(format!(
+                    return invalid(format!(
                         "{what}: {} type {} has no member {}",
                         vt.kind,
                         vt.key,
@@ -524,7 +506,7 @@ pub fn walk_members(
                     ));
                 };
                 let Some(m) = e.members.iter().find(|m| m.name == name) else {
-                    return unsupported(format!(
+                    return invalid(format!(
                         "{what}: aggregate type {} has no member {}",
                         vt.key,
                         repr(&name)
@@ -653,7 +635,7 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
 pub fn literal(vt: &VType, text: &str, raw: bool, where_: &str) -> Result<Lit> {
     let s = text.trim();
     if vt.kind == "array" || vt.kind == "aggregate" {
-        return unsupported(format!(
+        return invalid(format!(
             "{where_}: value {} for {} type {}",
             repr(text),
             vt.kind,
@@ -661,7 +643,7 @@ pub fn literal(vt: &VType, text: &str, raw: bool, where_: &str) -> Result<Lit> {
         ));
     }
     let bad = || -> Result<Lit> {
-        unsupported(format!(
+        invalid(format!(
             "{where_}: value {} does not fit {} type {}",
             repr(text),
             vt.kind,
@@ -678,7 +660,7 @@ pub fn literal(vt: &VType, text: &str, raw: bool, where_: &str) -> Result<Lit> {
             (_, false) => value_range(vt),
         };
         if v < lo || v > hi {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: value {} is outside what the encoding of type {} \
                  holds",
                 repr(text),
@@ -717,7 +699,7 @@ pub fn literal(vt: &VType, text: &str, raw: bool, where_: &str) -> Result<Lit> {
                 BigInt::from(l.value) <= v
                     && v <= BigInt::from(l.value.max(l.max_value))
             }) {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: value {} is none of the labels or values of \
                      type {}",
                     repr(text),
@@ -849,7 +831,7 @@ pub fn initial(
         let fits = crate::text::encode_text(&s, charset)
             .is_some_and(|b| b.len() as i64 <= crate::text::wire_cap(vt));
         if !fits {
-            return unsupported(format!(
+            return invalid(format!(
                 "{here}: value {} does not fit the field of type {}",
                 repr(&text),
                 vt.key
@@ -1207,7 +1189,7 @@ fn time_literal(
         e => match date_time_seconds(e, false) {
             Some(st) => st,
             None => {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: value {} is a date and time, but epoch {} is \
                      no date",
                     repr(text),
@@ -1283,7 +1265,7 @@ fn check_valid(vt: &VType, v: &Num, text: &str, where_: &str) -> Result<()> {
         lo && hi
     };
     if !vt.valid.is_empty() && !vt.valid.iter().any(inside) {
-        return unsupported(format!(
+        return invalid(format!(
             "{where_}: value {} is outside the ValidRange of type {}",
             repr(text),
             vt.key
@@ -1725,7 +1707,7 @@ impl Compiler<'_> {
     ) -> Result<(Option<Shared<Local>>, String, Vec<Step>)> {
         let (pkey, members) = if r.arg {
             let Some(ak) = arg_key else {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: comparison of argument {} outside a command",
                     repr(&r.name)
                 ));

@@ -5,7 +5,9 @@
 
 # Yamcs's PUS example: data types, the PUS packets and its services.  The
 # lander simulation (pus-landing.xml) builds on them too, but isn't valid
-# XTCE, so it is left out.
+# XTCE, so it is left out, as is pus20.xml, which refers to
+# number_of_parameters, which no PUS document defines, and so would leave
+# the whole mission uncompiled; it is still checked alone.
 pus:
     yamcs-examples/pus-dt.xml
     yamcs-examples/pus.xml
@@ -13,7 +15,6 @@ pus:
     yamcs-examples/pus11.xml
     yamcs-examples/pus17.xml
     yamcs-examples/pus19.xml
-    yamcs-examples/pus20.xml
     yamcs-examples/pus22.xml
     yamcs-examples/pus23.xml
 
@@ -26,3 +27,9 @@ pus-verifiers:
 cfs-evs:
     yamcs-cfs/cfs-ccsds.xml
     yamcs-cfs/CFE_EVS.xml
+
+# Yamcs's reference-resolution test: each document refers to the next.
+refsolver:
+    yamcs/refsolver3.xml
+    yamcs/refsolver2.xml
+    yamcs/refsolver1.xml

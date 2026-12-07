@@ -14,8 +14,8 @@ use super::{child, qname, Bin, Compiler};
 use crate::dump::{Mut, Shared};
 use crate::model::Records;
 use crate::model::{
-    unsupported, walk, Check, Encoding, Item, Key, Local, Mark, Node, Result,
-    Spec, Transform,
+    invalid, unsupported, walk, Check, Encoding, Item, Key, Local, Mark, Node,
+    Result, Spec, Transform,
 };
 
 /// Lists the ErrorDetectCorrect items of a container's BinaryEncoding
@@ -137,7 +137,7 @@ impl<'a> Compiler<'a> {
             .find(|l| l.get(&self.recs).key == pkey)
             .cloned()
         else {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: the {name} value {pkey} is not in container \
                  {container}"
             ));
@@ -165,7 +165,7 @@ impl<'a> Compiler<'a> {
             ));
         }
         if local.get(&self.recs).computed() {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: checksum field {lname} is already a packet length \
                  or checksum field"
             ));
@@ -577,7 +577,7 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if such a container isn't last.
+    /// Invalid, if such a container isn't last.
     pub fn check_rest(&self, node: &Shared<Node>, where_: &str) -> Result<()> {
         let top = node.all_items(&self.recs);
         let items = walk(&top, false, &self.recs);
@@ -593,7 +593,7 @@ impl<'a> Compiler<'a> {
                 .iter()
                 .all(|x| matches!(x, Item::Require(_) | Item::Mark(_)));
             if !last {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: {} takes the rest of the packet but is not \
                      last",
                     t.name

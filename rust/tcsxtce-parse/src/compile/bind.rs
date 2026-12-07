@@ -16,9 +16,9 @@ use crate::dump::{Elem, Shared};
 use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
-    unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, Count, DynSize,
-    Encoding, EndSeek, Expr, IntEnc, Item, Key, Local, LookupList, MathOp,
-    NextSeek, Order, Result, Seek, VType, ValueRef,
+    invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, Count,
+    DynSize, Encoding, EndSeek, Expr, IntEnc, Item, Key, Local, LookupList,
+    MathOp, NextSeek, Order, Result, Seek, VType, ValueRef,
 };
 use crate::pyfmt::repr;
 
@@ -355,6 +355,75 @@ impl Compiler<'_> {
         Ok(Count::Dyn(off))
     }
 
+    /// Compiles a RepeatEntry's Count, as repeat-count reads it, and its
+    /// Offset, 0 when it has none.
+    ///
+    /// # Arguments
+    ///
+    /// * `rp`     - The RepeatEntry.
+    /// * `path`   - The key of the SpaceSystem it is in.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The number of copies and the bits between them.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a fixed count isn't positive or a fixed offset is
+    /// negative; Unsupported, for a count from a DiscreteLookupList with
+    /// repeat-count:green-book.
+    pub fn repeat_values(
+        &mut self,
+        rp: RepeatRef<'_>,
+        path: &Key,
+        where_: &str,
+    ) -> Result<(IntValue, IntValue)> {
+        let mut count =
+            self.int_value(rp.count, path, "RepeatEntry Count", where_)?;
+        if self.resolve.get("repeat-count") == "green-book" {
+            // "the original entry + (the original entry x repeat count)"
+            // (Element Description, 5.3.3).
+            count = match count {
+                IntValue::Int(c) if c < 0 => {
+                    return invalid(format!(
+                        "{where_}: RepeatEntry Count {c} is negative"
+                    ))
+                }
+                IntValue::Int(c) => IntValue::Int(c + 1),
+                IntValue::Dyn(d) if d.table.is_some() => {
+                    return unsupported(format!(
+                        "{where_}: a RepeatEntry Count from a \
+                         DiscreteLookupList, with repeat-count:green-book"
+                    ))
+                }
+                IntValue::Dyn(d) => IntValue::Dyn(DynSize {
+                    intercept: d.intercept + 1.0,
+                    ..d
+                }),
+            };
+        }
+        if let IntValue::Int(c) = count {
+            if c < 1 {
+                return invalid(format!(
+                    "{where_}: RepeatEntry Count {c} is not positive"
+                ));
+            }
+        }
+        let gap = match rp.offset {
+            Some(o) => self.int_value(o, path, "RepeatEntry Offset", where_)?,
+            None => IntValue::Int(0),
+        };
+        if let IntValue::Int(g) = gap {
+            if g < 0 {
+                return invalid(format!(
+                    "{where_}: RepeatEntry Offset {g} is negative"
+                ));
+            }
+        }
+        Ok((count, gap))
+    }
+
     /// Turns the value of an entry with a RepeatEntry into an array.
     ///
     /// # Arguments
@@ -389,48 +458,12 @@ impl Compiler<'_> {
             ));
         }
         let vt = local.get(&self.recs).vt().clone();
-        let mut count =
-            self.int_value(rp.count, path, "RepeatEntry Count", where_)?;
-        if self.resolve.get("repeat-count") == "green-book" {
-            // "the original entry + (the original entry x repeat count)"
-            // (Element Description, 5.3.3).
-            count = match count {
-                IntValue::Int(c) if c < 0 => {
-                    return unsupported(format!(
-                        "{where_}: RepeatEntry Count {c} is negative"
-                    ))
-                }
-                IntValue::Int(c) => IntValue::Int(c + 1),
-                IntValue::Dyn(d) if d.table.is_some() => {
-                    return unsupported(format!(
-                        "{where_}: a RepeatEntry Count from a \
-                         DiscreteLookupList, with repeat-count:green-book"
-                    ))
-                }
-                IntValue::Dyn(d) => IntValue::Dyn(DynSize {
-                    intercept: d.intercept + 1.0,
-                    ..d
-                }),
-            };
-        }
-        let mut gap = Count::Int(0);
-        if let Some(o) = rp.offset {
-            gap = match self.int_value(o, path, "RepeatEntry Offset", where_)? {
-                IntValue::Int(g) if g < 0 => {
-                    return unsupported(format!(
-                        "{where_}: RepeatEntry Offset {g} is negative"
-                    ))
-                }
-                IntValue::Int(g) => Count::Int(g),
-                IntValue::Dyn(d) => Count::Dyn(d),
-            };
-        }
+        let (count, gap) = self.repeat_values(rp, path, where_)?;
+        let gap = match gap {
+            IntValue::Int(g) => Count::Int(g),
+            IntValue::Dyn(d) => Count::Dyn(d),
+        };
         let count = match count {
-            IntValue::Int(c) if c < 1 => {
-                return unsupported(format!(
-                    "{where_}: RepeatEntry Count {c} is not positive"
-                ))
-            }
             IntValue::Int(1) => return Ok(local),
             IntValue::Int(c) => Count::Int(c),
             // XTCE: "The value must be positive".
@@ -494,21 +527,21 @@ impl Compiler<'_> {
         let vt = local.get(&self.recs).vt().clone();
         let name = local.get(&self.recs).name.clone();
         let Encoding::Array(full) = &vt.enc else {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: DimensionList on {} value {name}",
                 vt.kind
             ));
         };
         let enc = self.dimensions(full.elem.clone(), &dl, path, where_)?;
         if enc.dims != full.dims {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: {} dimensions for {}-dimensional {name}",
                 enc.dims, full.dims
             ));
         }
         for (k, start) in enc.starts.iter().enumerate() {
             if *start < full.starts[k] {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: subset of {name} starts before its index {}",
                     full.starts[k]
                 ));
@@ -517,7 +550,7 @@ impl Compiler<'_> {
                 && !enc.shape.is_empty()
                 && start + enc.shape[k] > full.starts[k] + full.shape[k]
             {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: subset of {name} ends after its index {}",
                     full.starts[k] + full.shape[k] - 1
                 ));
@@ -948,7 +981,7 @@ impl Compiler<'_> {
         }
         let (key, name) = if let Some(arg) = &d.arg {
             let Some(ak) = arg_key else {
-                return unsupported(format!(
+                return invalid(format!(
                     "{where_}: size from argument {} outside a command",
                     repr(arg)
                 ));
@@ -957,7 +990,7 @@ impl Compiler<'_> {
         } else if let Some(k) = &d.key {
             (k.clone(), k.clone())
         } else {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: unresolved parameter reference {}",
                 repr(&d.name)
             ));
@@ -1036,7 +1069,34 @@ impl Compiler<'_> {
     ) -> Result<Shared<Local>> {
         let params = |k: &[String]| self.params.contains(k);
         let pkey = self.resolve(ref_, path, &params, "parameter")?;
-        let (ppath, p) = self.params.get(&pkey).expect("a parameter").clone();
+        let name = self.params.get(&pkey).expect("a parameter").1.name.clone();
+        let (vt, initial) = self.param_parts(&pkey)?;
+        let local = self.local(&name, &qname(&pkey), vt);
+        local.get_mut(&mut self.recs).initial = initial;
+        Ok(local)
+    }
+
+    /// Compiles what a parameter is apart from where it is: its type and
+    /// its initial value.
+    ///
+    /// # Arguments
+    ///
+    /// * `pkey` - The parameter's key.
+    ///
+    /// # Returns
+    ///
+    /// The type and the initial value.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if the type reference doesn't resolve or a value is wrong;
+    /// Unsupported, if the type isn't supported.
+    #[allow(clippy::type_complexity)]
+    pub fn param_parts(
+        &mut self,
+        pkey: &Key,
+    ) -> Result<(Arc<VType>, Option<crate::model::Lit>)> {
+        let (ppath, p) = self.params.get(pkey).expect("a parameter").clone();
         let tkey = self.resolve_type(
             &p.parameter_type_ref,
             &ppath,
@@ -1046,20 +1106,18 @@ impl Compiler<'_> {
         let vt = self.vtype(&tkey, TypeTable::Param)?;
         super::refuse_own_ancillary(
             p.ancillary_data_set.as_ref(),
-            &format!("parameter {}", qname(&pkey)),
+            &format!("parameter {}", qname(pkey)),
         )?;
-        let local = self.local(&p.name, &qname(&pkey), vt.clone());
         // The parameter's initialValue takes precedence over its type's.
         let initial = match &p.initial_value {
             Some(v) => Some(super::criteria::initial(
                 &vt,
                 super::xtype::InitialValue::Text(v),
-                &format!("parameter {}", qname(&pkey)),
+                &format!("parameter {}", qname(pkey)),
             )?),
             None => vt.initial.clone(),
         };
-        local.get_mut(&mut self.recs).initial = initial;
-        Ok(local)
+        Ok((vt, initial))
     }
 
     /// Places an entry with a nextEntry location, now that the entry after
@@ -1145,7 +1203,7 @@ impl Compiler<'_> {
             })
             .sum();
         if !loc.is_empty() && (given != k || loc.len() > 1) {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: an entry located {k} bits before the next one, \
                  which says otherwise"
             ));
@@ -1177,7 +1235,7 @@ impl Compiler<'_> {
             .iter()
             .any(|i| matches!(i, Item::NextSeek(_)))
         {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: an entry located from the next entry, without one \
                  after it in its entry list and condition"
             ));

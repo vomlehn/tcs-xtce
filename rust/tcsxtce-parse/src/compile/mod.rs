@@ -26,8 +26,11 @@ use std::sync::Arc;
 use crate::generated as x;
 
 use crate::dump::Shared;
-use crate::model::{unsupported, Error, Hook, Key, Node, Result, VType};
+use crate::model::{
+    invalid, unsupported, Error, Hook, Key, Node, Result, VType,
+};
 use crate::pyfmt::repr;
+use crate::xml::{Lines, Pos};
 use xtype::XType;
 
 /// The start of the names of the AncillaryData that tcs-xtce once read
@@ -214,7 +217,7 @@ impl Names {
         name: &str,
     ) -> Result<Key> {
         if !self.seen.entry(what).or_default().insert(name.to_string()) {
-            return unsupported(format!(
+            return invalid(format!(
                 "SpaceSystem {}: two {what} are named {}",
                 qname(path),
                 repr(name)
@@ -429,6 +432,12 @@ pub struct Compiler<'a> {
     pub ids: i64,
     /// The aggregates being compiled, to find cycles.
     pub aggregating: HashSet<(TypeTable, Key)>,
+    /// Each document's name and lines, in the order of `roots`, for
+    /// saying where in it something is; none, to say nothing of where.
+    pub sources: Vec<SourceDocument>,
+    /// Where each node that failed is, as [`Compiler::place`] gives it,
+    /// by the node's index.
+    pub node_at: HashMap<usize, String>,
     /// The nodes compiled so far, by key (a message's after `message`).
     pub nodes: Table<Shared<Node>>,
     /// The nodes in the order they were finished.
@@ -494,9 +503,34 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if two documents have the same root SpaceSystem, or a
-    /// SpaceSystem has AncillaryData of a removed tcs-xtce extension.
+    /// Invalid, if two items or documents have the same name.
     pub fn new(
+        roots: Vec<&'a x::SpaceSystemType>,
+        skip_unsupported: bool,
+    ) -> Result<Self> {
+        Self::set_up(roots, skip_unsupported).map_err(|e| match e {
+            Error::Invalid(m) => mistakes(&[m.into()]),
+            e => e,
+        })
+    }
+
+    /// Makes a parser for [`Compiler::new`], whose mistakes it lists as
+    /// `compile` lists its own.
+    ///
+    /// # Arguments
+    ///
+    /// * `roots`            - The root SpaceSystem of each document.
+    /// * `skip_unsupported` - Whether `compile` leaves out what it can't
+    ///                        compile instead of failing.
+    ///
+    /// # Returns
+    ///
+    /// The parser, with nothing compiled yet.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::new`]'s, a mistake alone.
+    fn set_up(
         roots: Vec<&'a x::SpaceSystemType>,
         skip_unsupported: bool,
     ) -> Result<Self> {
@@ -522,6 +556,8 @@ impl<'a> Compiler<'a> {
             vtypes: HashMap::new(),
             ids: 0,
             aggregating: HashSet::new(),
+            sources: Vec::new(),
+            node_at: HashMap::new(),
             nodes: Table::default(),
             order: Vec::new(),
             segmented: HashSet::new(),
@@ -537,7 +573,7 @@ impl<'a> Compiler<'a> {
         let mut seen = HashSet::new();
         for root in c.roots.clone() {
             if !seen.insert(root.name.clone()) {
-                return unsupported(format!(
+                return invalid(format!(
                     "two documents have the root SpaceSystem {}",
                     repr(&root.name)
                 ));
@@ -555,6 +591,152 @@ impl<'a> Compiler<'a> {
         Ok(c)
     }
 
+    /// Refuses AncillaryData of a removed tcs-xtce extension on any
+    /// SpaceSystem, saying where the SpaceSystem is. It would change every
+    /// packet, so `skip_unsupported` doesn't skip it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if a SpaceSystem has such AncillaryData.
+    pub fn refuse_space_systems(&self) -> Result<()> {
+        let mut todo: Vec<(Key, &x::SpaceSystemType)> = self
+            .roots
+            .iter()
+            .map(|r| (vec![r.name.clone()], *r))
+            .collect();
+        while let Some((path, ss)) = todo.pop() {
+            let found = refuse_own_ancillary(
+                ss.ancillary_data_set.as_ref(),
+                &format!("SpaceSystem {}", qname(&path)),
+            );
+            if let Err(Error::Unsupported(m)) = found {
+                // Listed as compile lists what it can't compile.
+                let m: String = m.into();
+                return unsupported(format!(
+                    "unsupported XTCE constructs:\n  {}{m}",
+                    self.place(&path, ss.at)
+                ));
+            }
+            for sub in &ss.space_system {
+                todo.push((child(&path, &sub.name), sub));
+            }
+        }
+        Ok(())
+    }
+
+    /// Says where a definition is, as `file: LINE:COLUMN: `, the line and
+    /// column of its start tag, as the XML reader's errors give them.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The definition's key, whose first name is its document's
+    ///           root SpaceSystem.
+    /// * `at`  - Where its element starts.
+    ///
+    /// # Returns
+    ///
+    /// The text, or nothing when it isn't known.
+    pub fn place(&self, key: &[String], at: Pos) -> String {
+        let doc = self
+            .roots
+            .iter()
+            .position(|r| key.first().is_some_and(|k| *k == r.name));
+        let (Some(src), Some(off)) =
+            (doc.and_then(|d| self.sources.get(d)), at.offset())
+        else {
+            return String::new();
+        };
+        let (line, column) = src.lines.at(off);
+        format!("{}: {line}:{column}: ", src.name)
+    }
+
+    /// Notes why a node failed: a mistake goes on `invalid`, saying
+    /// where the definition is, and `node_at` keeps where it is for the
+    /// list of what isn't supported.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The node.
+    /// * `e`    - Why it failed.
+    /// * `key`  - The key of its definition.
+    /// * `at`   - Where the definition's element starts.
+    ///
+    /// # Returns
+    ///
+    /// What the error says, for the node's `error`.
+    ///
+    /// # Errors
+    ///
+    /// A Cycle, as it was.
+    pub fn node_failed(
+        &mut self,
+        node: &Shared<crate::model::Node>,
+        e: Error,
+        key: &[String],
+        at: Pos,
+    ) -> Result<String> {
+        let place = self.place(key, at);
+        let m = match e {
+            Error::Invalid(m) => {
+                let m: String = m.into();
+                self.invalid.push(format!("{place}{m}"));
+                m
+            }
+            e => self.caught(e)?,
+        };
+        self.node_at.insert(node.index(), place);
+        Ok(m)
+    }
+
+    /// Puts where a definition is before what an error says.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`   - The error.
+    /// * `key` - The definition's key.
+    /// * `at`  - Where its element starts.
+    ///
+    /// # Returns
+    ///
+    /// The error, saying where; a Cycle as it was.
+    pub fn locate(&self, e: Error, key: &[String], at: Pos) -> Error {
+        let place = self.place(key, at);
+        match e {
+            Error::Unsupported(m) => {
+                Error::Unsupported(format!("{place}{m}").into())
+            }
+            Error::Invalid(m) => Error::Invalid(format!("{place}{m}").into()),
+            e => e,
+        }
+    }
+
+    /// Sorts out an error caught where something the documents name is
+    /// compiled: a mistake goes on `invalid`, which `compile` refuses
+    /// whatever `skip_unsupported` says, and a loop goes on up.
+    ///
+    /// # Arguments
+    ///
+    /// * `e` - The error.
+    ///
+    /// # Returns
+    ///
+    /// What a mistake or something unsupported says, for what has it.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, for a loop.
+    pub fn caught(&mut self, e: Error) -> Result<String> {
+        match e {
+            Error::Unsupported(m) => Ok(m.into()),
+            Error::Invalid(m) => {
+                let m: String = m.into();
+                self.invalid.push(m.clone());
+                Ok(m)
+            }
+            e @ Error::Cycle(_) => Err(e),
+        }
+    }
+
     /// Records the definitions of a SpaceSystem and those within it in the
     /// parser's tables, by key.
     ///
@@ -566,19 +748,14 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if a SpaceSystem has AncillaryData of a removed
-    /// tcs-xtce extension, or two definitions that XTCE's keys say must
-    /// have different names have the same one.
+    /// Invalid, if two definitions that XTCE's keys say must have
+    /// different names have the same one.
     fn index(
         &mut self,
         ss: &'a x::SpaceSystemType,
         parent: &[String],
     ) -> Result<()> {
         let path = child(parent, &ss.name);
-        refuse_own_ancillary(
-            ss.ancillary_data_set.as_ref(),
-            &format!("SpaceSystem {}", qname(&path)),
-        )?;
         // The names each of XTCE's keys has seen in this SpaceSystem.
         let mut names = Names::default();
         if let Some(sset) = &ss.service_set {
@@ -756,7 +933,7 @@ impl<'a> Compiler<'a> {
                         mc.argument_list.iter().flat_map(|l| l.argument.iter())
                     {
                         if !seen.insert(a.name.as_str()) {
-                            return unsupported(format!(
+                            return invalid(format!(
                                 "meta-command {}: two arguments are named {}",
                                 qname(&key),
                                 repr(&a.name)
@@ -812,7 +989,7 @@ impl<'a> Compiler<'a> {
                 return Ok(key);
             }
         }
-        unsupported(format!(
+        invalid(format!(
             "unresolved {what} reference {} in {}",
             repr(r),
             qname(cur)
@@ -878,7 +1055,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it names no parameter, or names a member after `/`.
+    /// Invalid, if it names no parameter; Unsupported, if it names a
+    /// member after `/`.
     pub fn param_ref(
         &self,
         ref_: &str,
@@ -1027,16 +1205,53 @@ pub fn compile_documents(
     c.compile()
 }
 
-/// Keeps errors that are not cycles, so that the caller can tell them
-/// apart.
+/// A document the parser reads, as messages name it.
+#[derive(Debug, Clone, Default)]
+pub struct SourceDocument {
+    /// Its name, such as its file's.
+    pub name: String,
+    /// Where each of its lines starts.
+    pub lines: Lines,
+}
+
+impl SourceDocument {
+    /// Describes a document for messages.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - Its name, such as its file's.
+    /// * `text` - Its text, as it was read.
+    ///
+    /// # Returns
+    ///
+    /// The description.
+    pub fn new(name: &str, text: &[u8]) -> SourceDocument {
+        SourceDocument {
+            name: name.to_string(),
+            lines: Lines::new(&String::from_utf8_lossy(text)),
+        }
+    }
+}
+
+/// Makes the error that refuses mistakes in the documents, listing each
+/// once, in the order found.
 ///
 /// # Arguments
 ///
-/// * `e` - The error.
+/// * `errors` - What each says.
 ///
 /// # Returns
 ///
-/// Whether it is Unsupported.
-pub fn is_unsupported(e: &Error) -> bool {
-    matches!(e, Error::Unsupported(_))
+/// The error.
+pub fn mistakes(errors: &[String]) -> Error {
+    let mut seen = HashSet::new();
+    let errors: Vec<&str> = errors
+        .iter()
+        .map(String::as_str)
+        .filter(|e| seen.insert(*e))
+        .collect();
+    Error::Invalid(
+        format!("errors in the XTCE documents:\n  {}", errors.join("\n  "))
+            .into(),
+    )
 }

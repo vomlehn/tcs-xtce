@@ -4,7 +4,7 @@ yamcs/BogusSAT-2.xml: schema invalid; rejected by the binding
   digest da4c0fa02dac76749bb8f5abc316751a
 yamcs/VariableBinary.xml: schema valid; loaded by the binding
   2 packets, 1 not supported
-    unsupported: /VariableBinaryTest/Command1: type /VariableBinaryTest/BinaryType1: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: 89:4: /VariableBinaryTest/Command1: type /VariableBinaryTest/BinaryType1: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
   digest 5202e1a10e6c6019564ec93ef3453cf8
 yamcs/a1.xml: schema valid; loaded by the binding
   0 packets, 0 not supported
@@ -20,7 +20,7 @@ yamcs/array-arg.xml: schema valid; loaded by the binding
   digest db63d2ac9e4f6475456c7f956c48fa43
 yamcs/array-in-array-arg.xml: schema valid; loaded by the binding
   0 packets, 1 not supported
-    unsupported: /ArrayInArrayArgTest/cmd1: type /ArrayInArrayArgTest/aggr_type: member inner_array of array type /ArrayInArrayArgTest/inner_array, which XTCE's MemberType does not allow, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: 54:13: /ArrayInArrayArgTest/cmd1: type /ArrayInArrayArgTest/aggr_type: member inner_array of array type /ArrayInArrayArgTest/inner_array, which XTCE's MemberType does not allow, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
   digest 0e619e214ae176428e20314d56278a5c
 yamcs/array-tm.xml: schema valid; loaded by the binding
   4 packets, 0 not supported
@@ -37,9 +37,9 @@ yamcs/container-entry.xml: schema invalid (facets only); rejected by the binding
   digest b1ef9b15ff10fb93de6c899532d7378a
 yamcs/embedded-tc.xml: schema valid; loaded by the binding
   1 packet, 3 not supported
-    unsupported: /EmbeddedTcTest/single: type /EmbeddedTcTest/EmbeddedTcType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
-    unsupported: /EmbeddedTcTest/plain: type /EmbeddedTcTest/PlainBinaryType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
-    unsupported: /EmbeddedTcTest/list: type /EmbeddedTcTest/EmbeddedTcType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: 73:4: /EmbeddedTcTest/single: type /EmbeddedTcTest/EmbeddedTcType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: 89:4: /EmbeddedTcTest/plain: type /EmbeddedTcTest/PlainBinaryType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: 113:4: /EmbeddedTcTest/list: type /EmbeddedTcTest/EmbeddedTcType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
   digest 54fa721a8c5b8f84f8a1f1fba2e83703
 yamcs/empty-match-criteria.xml: schema valid; loaded by the binding
   2 packets, 0 not supported
@@ -50,9 +50,11 @@ yamcs/enum-arg.xml: schema valid; loaded by the binding
 yamcs/ref-xtce.xml: schema invalid; rejected by the binding
   digest 8520442fad4876228a50d34dcf4568fb
 yamcs/refsolver1.xml: schema valid; loaded by the binding
+  with refsolver3.xml, refsolver2.xml
   0 packets, 0 not supported
   digest 1ff30bb773b6adc83203cbc12af39814
 yamcs/refsolver2.xml: schema valid; loaded by the binding
+  with refsolver3.xml
   0 packets, 0 not supported
   digest 5108351672d0a7da326d859f827b300c
 yamcs/refsolver3.xml: schema valid; loaded by the binding
@@ -60,8 +62,8 @@ yamcs/refsolver3.xml: schema valid; loaded by the binding
   digest 93b25335dd27b35ec8b947814009786c
 yamcs/strings-cmd.xml: schema valid; loaded by the binding
   4 packets, 2 not supported
-    unsupported: /StringsCmd/command3: type /StringsCmd/string3: a string size from _yamcs_ignore, which names no parameter, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual); leave the DynamicValue out
-    unsupported: /StringsCmd/command5: type /StringsCmd/string5: a string size from _yamcs_ignore, which names no parameter, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual); leave the DynamicValue out
+    unsupported: 125:4: /StringsCmd/command3: type /StringsCmd/string3: a string size from _yamcs_ignore, which names no parameter, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual); leave the DynamicValue out
+    unsupported: 153:4: /StringsCmd/command5: type /StringsCmd/string5: a string size from _yamcs_ignore, which names no parameter, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual); leave the DynamicValue out
   digest ff23a09fefa83eff320e82e722b31b53
 yamcs/strings-tm.xml: schema invalid; rejected by the binding
   digest 268da767ca1b981a0422dc5693a5eb3d
@@ -96,137 +98,116 @@ yamcs-examples/pus-dt.xml: schema valid; loaded by the binding
 yamcs-examples/pus-landing.xml: schema invalid; rejected by the binding
   digest 692b1413f8e6464b3ae6a14805aac56c
 yamcs-examples/pus-xtce-verif.xml: schema valid; loaded by the binding
-  0 packets, 10 not supported
-    unsupported: /PUS/ccsds: unresolved parameter type reference '/dt/uint11' in /PUS
-    unsupported: /PUS/pus-tc: unresolved argument type reference '/dt/uint11' in /PUS
-    unsupported: /PUS/pus-time: base container /PUS/ccsds is not supported
-    unsupported: /PUS/pus-tm: base container /PUS/ccsds is not supported
-    unsupported: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
-    unsupported: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: /PUS/hk: base container /PUS/pus-tm is not supported
-    unsupported: /PUS/hk25: base container /PUS/hk is not supported
+  with pus-dt.xml
+  9 packets, 0 not supported
   digest 39b703e4178618851e55548f68a51fa0
 yamcs-examples/pus.xml: schema valid; loaded by the binding
-  0 packets, 10 not supported
-    unsupported: /PUS/ccsds: unresolved parameter type reference '/dt/uint11' in /PUS
-    unsupported: /PUS/pus-tc: unresolved argument type reference '/dt/uint11' in /PUS
-    unsupported: /PUS/pus-time: base container /PUS/ccsds is not supported
-    unsupported: /PUS/pus-tm: base container /PUS/ccsds is not supported
-    unsupported: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
-    unsupported: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: /PUS/hk: base container /PUS/pus-tm is not supported
-    unsupported: /PUS/hk25: base container /PUS/hk is not supported
+  with pus-dt.xml
+  2 packets, 7 not supported
+    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
   digest 8d9e89731c42b37a9b7bda42df99298b
 yamcs-examples/pus5.xml: schema valid; loaded by the binding
-  0 packets, 6 not supported
-    unsupported: /PUS5/pus5-tm: unresolved container reference '/PUS/pus-tm' in /PUS5
-    unsupported: /PUS5/pus5-tc: unresolved meta-command reference '/PUS/pus-tc' in /PUS5
-    unsupported: /PUS5/ENABLE_REPORT_GENERATION: unresolved meta-command reference '/PUS/pus-tc' in /PUS5
-    unsupported: /PUS5/DISABLE_REPORT_GENERATION: unresolved meta-command reference '/PUS/pus-tc' in /PUS5
-    unsupported: /PUS5/event1: base container /PUS5/pus5-tm is not supported
-    unsupported: /PUS5/event2: base container /PUS5/pus5-tm is not supported
+  with pus-dt.xml, pus.xml
+  4 packets, 10 not supported
+    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
+    unsupported: yamcs-examples/pus5.xml: 22:4: /PUS5/pus5-tm: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus5.xml: 32:4: /PUS5/event1: base container /PUS5/pus5-tm is not supported
+    unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: base container /PUS5/pus5-tm is not supported
   digest 120787fc48c0885faaa90cdb5027fbae
 yamcs-examples/pus11.xml: schema valid; loaded by the binding
-  0 packets, 31 not supported
-    unsupported: /PUS11/pus11-tm: unresolved container reference '/PUS/pus-tm' in /PUS11
-    unsupported: /PUS11/DETAIL_REPORT/DETAIL_REPORT_ELEMENT: unresolved parameter type reference '/PUS/PusTimeType' in /PUS11/DETAIL_REPORT
-    unsupported: /PUS11/SUMMARY_REPORT/SUMMARY_REPORT_ELEMENT: unresolved parameter type reference '/PUS/PusTimeType' in /PUS11/SUMMARY_REPORT
-    unsupported: /PUS11/pus11-tc: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/ENABLE_SCHEDULER: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/DISABLE_SCHEDULER: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/RESET_SCHEDULER: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/INSERT_ACTIVITIES: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/DELETE_ACTIVITIES_BY_ID: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/DELETE_ACTIVITIES_BY_FILTER: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/TIME_SHIFT_ACTIVITIES_BY_ID: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/TIME_SHIFT_ACTIVITIES_BY_FILTER: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/GET_DETAIL_REPORT_BY_ID: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/GET_DETAIL_REPORT_BY_FILTER: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/GET_SUMMARY_REPORT_BY_ID: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/GET_SUMMARY_REPORT_BY_FILTER: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/TIME_SHIFT_ACTIVITIES: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/GET_DETAIL_REPORT: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/GET_SUMMARY_REPORT: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/GET_SCHEDULE_STATUS: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/ENABLE_SCHEDULE: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/DISABLE_SCHEDULE: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/CREATE_GROUPS: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/DELETE_GROUPS: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/ENABLE_GROUPS: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/DISABLE_GROUPS: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/GET_GROUP_STATUS: unresolved meta-command reference '/PUS/pus-tc' in /PUS11
-    unsupported: /PUS11/SUBSCHEDULE_STATUS_REPORT: base container /PUS11/pus11-tm is not supported
-    unsupported: /PUS11/GROUP_STATUS_REPORT: base container /PUS11/pus11-tm is not supported
-    unsupported: /PUS11/DETAIL_REPORT/DETAIL_REPORT: base container /PUS11/pus11-tm is not supported
-    unsupported: /PUS11/SUMMARY_REPORT/SUMMARY_REPORT: base container /PUS11/pus11-tm is not supported
+  with pus-dt.xml, pus.xml
+  20 packets, 19 not supported
+    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus11.xml: 684:5: /PUS11/DETAIL_REPORT/DETAIL_REPORT_ELEMENT: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus11.xml: 740:5: /PUS11/SUMMARY_REPORT/SUMMARY_REPORT_ELEMENT: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus11.xml: 277:4: /PUS11/INSERT_ACTIVITIES: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus11.xml: 317:4: /PUS11/DELETE_ACTIVITIES_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus11.xml: 361:4: /PUS11/TIME_SHIFT_ACTIVITIES_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus11.xml: 405:4: /PUS11/GET_DETAIL_REPORT_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus11.xml: 447:4: /PUS11/GET_SUMMARY_REPORT_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
+    unsupported: yamcs-examples/pus11.xml: 78:4: /PUS11/pus11-tm: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus11.xml: 88:4: /PUS11/SUBSCHEDULE_STATUS_REPORT: base container /PUS11/pus11-tm is not supported
+    unsupported: yamcs-examples/pus11.xml: 100:4: /PUS11/GROUP_STATUS_REPORT: base container /PUS11/pus11-tm is not supported
+    unsupported: yamcs-examples/pus11.xml: 706:5: /PUS11/DETAIL_REPORT/DETAIL_REPORT: base container /PUS11/pus11-tm is not supported
+    unsupported: yamcs-examples/pus11.xml: 750:5: /PUS11/SUMMARY_REPORT/SUMMARY_REPORT: base container /PUS11/pus11-tm is not supported
   digest f2ebc28f0b05eeba9d791d0f1a77d8d1
 yamcs-examples/pus17.xml: schema valid; loaded by the binding
-  0 packets, 4 not supported
-    unsupported: /PUS17/pus17-tm: unresolved container reference '/PUS/pus-tm' in /PUS17
-    unsupported: /PUS17/pus17-tc: unresolved meta-command reference '/PUS/pus-tc' in /PUS17
-    unsupported: /PUS17/ARE_YOU_ALIVE: unresolved meta-command reference '/PUS/pus-tc' in /PUS17
-    unsupported: /PUS17/are-you-alive-report: base container /PUS17/pus17-tm is not supported
+  with pus-dt.xml, pus.xml
+  3 packets, 9 not supported
+    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
+    unsupported: yamcs-examples/pus17.xml: 7:4: /PUS17/pus17-tm: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus17.xml: 15:4: /PUS17/are-you-alive-report: base container /PUS17/pus17-tm is not supported
   digest 3ff642d0627b85f986f1724b4a4fb453
 yamcs-examples/pus19.xml: schema valid; loaded by the binding
-  0 packets, 11 not supported
-    unsupported: /PUS19/pus19-tm: unresolved container reference '/PUS/pus-tm' in /PUS19
-    unsupported: /PUS19/pus19-tc: unresolved meta-command reference '/PUS/pus-tc' in /PUS19
-    unsupported: /PUS19/ADD_EVENT_ACTIONS: unresolved meta-command reference '/PUS/pus-tc' in /PUS19
-    unsupported: /PUS19/DELETE_EVENT_ACTIONS: unresolved meta-command reference '/PUS/pus-tc' in /PUS19
-    unsupported: /PUS19/DELETE_ALL_EVENT_ACTIONS: unresolved meta-command reference '/PUS/pus-tc' in /PUS19
-    unsupported: /PUS19/ENABLE_EVENT_ACTIONS: unresolved meta-command reference '/PUS/pus-tc' in /PUS19
-    unsupported: /PUS19/DISABLE_EVENT_ACTIONS: unresolved meta-command reference '/PUS/pus-tc' in /PUS19
-    unsupported: /PUS19/REPORT_STATUS: unresolved meta-command reference '/PUS/pus-tc' in /PUS19
-    unsupported: /PUS19/ENABLE_FUNCTION: unresolved meta-command reference '/PUS/pus-tc' in /PUS19
-    unsupported: /PUS19/DISABLE_FUNCTION: unresolved meta-command reference '/PUS/pus-tc' in /PUS19
-    unsupported: /PUS19/EVENT_ACTION_STATUS_REPORT: base container /PUS19/pus19-tm is not supported
+  with pus-dt.xml, pus.xml, pus5.xml
+  11 packets, 13 not supported
+    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus19.xml: 115:4: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
+    unsupported: yamcs-examples/pus5.xml: 22:4: /PUS5/pus5-tm: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus5.xml: 32:4: /PUS5/event1: base container /PUS5/pus5-tm is not supported
+    unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: base container /PUS5/pus5-tm is not supported
+    unsupported: yamcs-examples/pus19.xml: 41:4: /PUS19/pus19-tm: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus19.xml: 49:4: /PUS19/EVENT_ACTION_STATUS_REPORT: base container /PUS19/pus19-tm is not supported
   digest 8719ead36d09565f8a7b3f19557c205a
 yamcs-examples/pus20.xml: schema valid; loaded by the binding
-  0 packets, 2 not supported
-    unsupported: /PUS20/TM(20,2)_parameter_value_report: unresolved container reference '/PUS/pus-tm' in /PUS20
-    unsupported: /PUS20/pus20-tc: unresolved meta-command reference '/PUS/pus-tc' in /PUS20
+  not compiled: 32:4: unresolved meta-command reference '/PUS/pus-tc' in /PUS20
   digest a07f5d808a077fd76a0c310321eb65fc
 yamcs-examples/pus22.xml: schema valid; loaded by the binding
-  0 packets, 31 not supported
-    unsupported: /PUS22/pus22-tm: unresolved container reference '/PUS/pus-tm' in /PUS22
-    unsupported: /PUS22/DETAIL_REPORT/DETAIL_REPORT_ELEMENT: unresolved parameter type reference '/dt/uint11' in /PUS22/DETAIL_REPORT
-    unsupported: /PUS22/SUMMARY_REPORT/SUMMARY_REPORT_ELEMENT: unresolved parameter type reference '/dt/uint16' in /PUS22/SUMMARY_REPORT
-    unsupported: /PUS22/pus22-tc: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/ENABLE_SCHEDULER: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/DISABLE_SCHEDULER: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/RESET_SCHEDULER: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/DELETE_ACTIVITIES_BY_ID: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/DELETE_ACTIVITIES_BY_FILTER: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/POSITION_SHIFT_ACTIVITIES_BY_ID: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/POSITION_SHIFT_ACTIVITIES_BY_FILTER: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/GET_DETAIL_REPORT_BY_ID: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/GET_DETAIL_REPORT_BY_FILTER: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/GET_SUMMARY_REPORT_BY_ID: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/GET_SUMMARY_REPORT_BY_FILTER: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/POSITION_SHIFT_ACTIVITIES: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/GET_DETAIL_REPORT: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/GET_SUMMARY_REPORT: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/GET_SCHEDULE_STATUS: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/ENABLE_SCHEDULE: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/DISABLE_SCHEDULE: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/CREATE_GROUPS: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/DELETE_GROUPS: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/ENABLE_GROUPS: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/DISABLE_GROUPS: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/GET_GROUP_STATUS: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/SET_ORBIT_NUMBER: unresolved meta-command reference '/PUS/pus-tc' in /PUS22
-    unsupported: /PUS22/SUBSCHEDULE_STATUS_REPORT: base container /PUS22/pus22-tm is not supported
-    unsupported: /PUS22/GROUP_STATUS_REPORT: base container /PUS22/pus22-tm is not supported
-    unsupported: /PUS22/DETAIL_REPORT/DETAIL_REPORT: base container /PUS22/pus22-tm is not supported
-    unsupported: /PUS22/SUMMARY_REPORT/SUMMARY_REPORT: base container /PUS22/pus22-tm is not supported
+  with pus-dt.xml, pus.xml
+  27 packets, 12 not supported
+    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
+    unsupported: yamcs-examples/pus22.xml: 94:4: /PUS22/pus22-tm: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus22.xml: 104:4: /PUS22/SUBSCHEDULE_STATUS_REPORT: base container /PUS22/pus22-tm is not supported
+    unsupported: yamcs-examples/pus22.xml: 116:4: /PUS22/GROUP_STATUS_REPORT: base container /PUS22/pus22-tm is not supported
+    unsupported: yamcs-examples/pus22.xml: 704:5: /PUS22/DETAIL_REPORT/DETAIL_REPORT: base container /PUS22/pus22-tm is not supported
+    unsupported: yamcs-examples/pus22.xml: 748:5: /PUS22/SUMMARY_REPORT/SUMMARY_REPORT: base container /PUS22/pus22-tm is not supported
   digest c9783457b8dd03d0238806505664f50e
 yamcs-examples/pus23.xml: schema valid; loaded by the binding
-  0 packets, 1 not supported
-    unsupported: /PUS23/pus23-tc: unresolved meta-command reference '/PUS/pus-tc' in /PUS23
+  with pus-dt.xml, pus.xml
+  2 packets, 7 not supported
+    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
   digest 8b7c387bf1994ea1f6629fb457b0269c
 yamcs-examples/downstream-direct.xml: schema valid; loaded by the binding
   2 packets, 0 not supported
@@ -236,8 +217,8 @@ yamcs-examples/downstream-embedded.xml: schema valid; loaded by the binding
   digest e959372fbc917d533c02e06681e372f3
 yamcs-examples/packet-viewer.xml: schema valid; loaded by the binding
   3 packets, 2 not supported
-    unsupported: /myproject/TelemetryPacket: parameter reference 'CCSDS_Packet_ID/Version' in /myproject, a member named after /, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual); name it as 'CCSDS_Packet_ID.Version'
-    unsupported: /myproject/Spacecraft: base container /myproject/TelemetryPacket is not supported
+    unsupported: 140:4: /myproject/TelemetryPacket: parameter reference 'CCSDS_Packet_ID/Version' in /myproject, a member named after /, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual); name it as 'CCSDS_Packet_ID.Version'
+    unsupported: 151:4: /myproject/Spacecraft: base container /myproject/TelemetryPacket is not supported
   digest 7b00068808f52c343d81f6d48b99dcc4
 yamcs-xtce/basetype.xml: schema invalid; rejected by the binding
   digest e7216dc80a4195a72bcc72ffb1d11903
@@ -254,17 +235,12 @@ yamcs-xtce/to-string.xml: schema valid; loaded by the binding
   digest 85a218ee79c14e3f3dce7a1926c93067
 yamcs-quickstart/xtce.xml: schema valid; loaded by the binding
   3 packets, 2 not supported
-    unsupported: /myproject/TelemetryPacket: parameter reference 'CCSDS_Packet_ID/Version' in /myproject, a member named after /, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual); name it as 'CCSDS_Packet_ID.Version'
-    unsupported: /myproject/Spacecraft: base container /myproject/TelemetryPacket is not supported
+    unsupported: 143:4: /myproject/TelemetryPacket: parameter reference 'CCSDS_Packet_ID/Version' in /myproject, a member named after /, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual); name it as 'CCSDS_Packet_ID.Version'
+    unsupported: 154:4: /myproject/Spacecraft: base container /myproject/TelemetryPacket is not supported
   digest f4e9c3a82122855c10f71a5c4fbb39c4
 yamcs-cfs/CFE_EVS.xml: schema invalid (facets only); loaded by the binding
-  0 packets, 6 not supported
-    unsupported: /CFE_EVS/CFE_EVS_TlmPkt_t: unresolved container reference 'cfs-ccsds/cfs-tlm-hdr' in /CFE_EVS
-    unsupported: /CFE_EVS/NoOp: unresolved meta-command reference 'cfs-ccsds/cfs-cmd' in /CFE_EVS
-    unsupported: /CFE_EVS/ResetCounters: unresolved meta-command reference 'cfs-ccsds/cfs-cmd' in /CFE_EVS
-    unsupported: /CFE_EVS/EnableEventType: unresolved meta-command reference 'cfs-ccsds/cfs-cmd' in /CFE_EVS
-    unsupported: /CFE_EVS/DisableEventType: unresolved meta-command reference 'cfs-ccsds/cfs-cmd' in /CFE_EVS
-    unsupported: /CFE_EVS/CFE_EVS_TlmPkt_Payload_t: base container /CFE_EVS/CFE_EVS_TlmPkt_t is not supported
+  with cfs-ccsds.xml
+  7 packets, 0 not supported
   digest e8b4c653f16d5263e9a27d5e1a0bd95a
 yamcs-cfs/cfs-ccsds.xml: schema valid; loaded by the binding
   1 packet, 0 not supported
@@ -277,48 +253,43 @@ yamcs-cfs/tutorial.xml: schema invalid; rejected by the binding
   digest 51d78ba9ef5ab2f366459606f42a5ff5
 yamcs-cfs/ocpoc.xml: schema invalid; rejected by the binding
   digest 2c8841271cb1758d2684ad621de8c618
-mission pus (9 documents): 55 packets, 33 not supported
-    unsupported: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
-    unsupported: /PUS11/DETAIL_REPORT/DETAIL_REPORT_ELEMENT: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
-    unsupported: /PUS11/SUMMARY_REPORT/SUMMARY_REPORT_ELEMENT: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
-    unsupported: /PUS11/INSERT_ACTIVITIES: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
-    unsupported: /PUS11/DELETE_ACTIVITIES_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
-    unsupported: /PUS11/TIME_SHIFT_ACTIVITIES_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
-    unsupported: /PUS11/GET_DETAIL_REPORT_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
-    unsupported: /PUS11/GET_SUMMARY_REPORT_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
-    unsupported: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
-    unsupported: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
-    unsupported: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: /PUS/hk: base container /PUS/pus-tm is not supported
-    unsupported: /PUS/hk25: base container /PUS/hk is not supported
-    unsupported: /PUS5/pus5-tm: base container /PUS/pus-tm is not supported
-    unsupported: /PUS5/event1: base container /PUS5/pus5-tm is not supported
-    unsupported: /PUS5/event2: base container /PUS5/pus5-tm is not supported
-    unsupported: /PUS11/pus11-tm: base container /PUS/pus-tm is not supported
-    unsupported: /PUS11/SUBSCHEDULE_STATUS_REPORT: base container /PUS11/pus11-tm is not supported
-    unsupported: /PUS11/GROUP_STATUS_REPORT: base container /PUS11/pus11-tm is not supported
-    unsupported: /PUS11/DETAIL_REPORT/DETAIL_REPORT: base container /PUS11/pus11-tm is not supported
-    unsupported: /PUS11/SUMMARY_REPORT/SUMMARY_REPORT: base container /PUS11/pus11-tm is not supported
-    unsupported: /PUS17/pus17-tm: base container /PUS/pus-tm is not supported
-    unsupported: /PUS17/are-you-alive-report: base container /PUS17/pus17-tm is not supported
-    unsupported: /PUS19/pus19-tm: base container /PUS/pus-tm is not supported
-    unsupported: /PUS19/EVENT_ACTION_STATUS_REPORT: base container /PUS19/pus19-tm is not supported
-    unsupported: /PUS20/TM(20,2)_parameter_value_report: base container /PUS/pus-tm is not supported
-    unsupported: /PUS22/pus22-tm: base container /PUS/pus-tm is not supported
-    unsupported: /PUS22/SUBSCHEDULE_STATUS_REPORT: base container /PUS22/pus22-tm is not supported
-    unsupported: /PUS22/GROUP_STATUS_REPORT: base container /PUS22/pus22-tm is not supported
-    unsupported: /PUS22/DETAIL_REPORT/DETAIL_REPORT: base container /PUS22/pus22-tm is not supported
-    unsupported: /PUS22/SUMMARY_REPORT/SUMMARY_REPORT: base container /PUS22/pus22-tm is not supported
-  digest 98800cd14e818edf63bdfb4168bf7632
+mission pus (8 documents): 55 packets, 32 not supported
+    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus11.xml: 684:5: /PUS11/DETAIL_REPORT/DETAIL_REPORT_ELEMENT: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus11.xml: 740:5: /PUS11/SUMMARY_REPORT/SUMMARY_REPORT_ELEMENT: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus11.xml: 277:4: /PUS11/INSERT_ACTIVITIES: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus11.xml: 317:4: /PUS11/DELETE_ACTIVITIES_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus11.xml: 361:4: /PUS11/TIME_SHIFT_ACTIVITIES_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus11.xml: 405:4: /PUS11/GET_DETAIL_REPORT_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus11.xml: 447:4: /PUS11/GET_SUMMARY_REPORT_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus19.xml: 115:4: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
+    unsupported: yamcs-examples/pus5.xml: 22:4: /PUS5/pus5-tm: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus5.xml: 32:4: /PUS5/event1: base container /PUS5/pus5-tm is not supported
+    unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: base container /PUS5/pus5-tm is not supported
+    unsupported: yamcs-examples/pus11.xml: 78:4: /PUS11/pus11-tm: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus11.xml: 88:4: /PUS11/SUBSCHEDULE_STATUS_REPORT: base container /PUS11/pus11-tm is not supported
+    unsupported: yamcs-examples/pus11.xml: 100:4: /PUS11/GROUP_STATUS_REPORT: base container /PUS11/pus11-tm is not supported
+    unsupported: yamcs-examples/pus11.xml: 706:5: /PUS11/DETAIL_REPORT/DETAIL_REPORT: base container /PUS11/pus11-tm is not supported
+    unsupported: yamcs-examples/pus11.xml: 750:5: /PUS11/SUMMARY_REPORT/SUMMARY_REPORT: base container /PUS11/pus11-tm is not supported
+    unsupported: yamcs-examples/pus17.xml: 7:4: /PUS17/pus17-tm: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus17.xml: 15:4: /PUS17/are-you-alive-report: base container /PUS17/pus17-tm is not supported
+    unsupported: yamcs-examples/pus19.xml: 41:4: /PUS19/pus19-tm: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus19.xml: 49:4: /PUS19/EVENT_ACTION_STATUS_REPORT: base container /PUS19/pus19-tm is not supported
+    unsupported: yamcs-examples/pus22.xml: 94:4: /PUS22/pus22-tm: base container /PUS/pus-tm is not supported
+    unsupported: yamcs-examples/pus22.xml: 104:4: /PUS22/SUBSCHEDULE_STATUS_REPORT: base container /PUS22/pus22-tm is not supported
+    unsupported: yamcs-examples/pus22.xml: 116:4: /PUS22/GROUP_STATUS_REPORT: base container /PUS22/pus22-tm is not supported
+    unsupported: yamcs-examples/pus22.xml: 704:5: /PUS22/DETAIL_REPORT/DETAIL_REPORT: base container /PUS22/pus22-tm is not supported
+    unsupported: yamcs-examples/pus22.xml: 748:5: /PUS22/SUMMARY_REPORT/SUMMARY_REPORT: base container /PUS22/pus22-tm is not supported
+  digest b14361bd5ad38569f5a2030542fb3e1e
 mission pus-verifiers (2 documents): 9 packets, 0 not supported
   digest 6aada7e9d6a206b424f7360fa678e71e
-mission cfs-evs (2 documents): 1 packet, 6 not supported
-    unsupported: /CFE_EVS/CFE_EVS_TlmPkt_t: unresolved container reference 'cfs-ccsds/cfs-tlm-hdr' in /CFE_EVS
-    unsupported: /CFE_EVS/NoOp: unresolved meta-command reference 'cfs-ccsds/cfs-cmd' in /CFE_EVS
-    unsupported: /CFE_EVS/ResetCounters: unresolved meta-command reference 'cfs-ccsds/cfs-cmd' in /CFE_EVS
-    unsupported: /CFE_EVS/EnableEventType: unresolved meta-command reference 'cfs-ccsds/cfs-cmd' in /CFE_EVS
-    unsupported: /CFE_EVS/DisableEventType: unresolved meta-command reference 'cfs-ccsds/cfs-cmd' in /CFE_EVS
-    unsupported: /CFE_EVS/CFE_EVS_TlmPkt_Payload_t: base container /CFE_EVS/CFE_EVS_TlmPkt_t is not supported
+mission cfs-evs (2 documents): 7 packets, 0 not supported
   digest 41d1d27c9d7d408db62e317c0b938349
+mission refsolver (3 documents): 0 packets, 0 not supported
+  digest d43fced894ac31e6a9a2037f09d0a602
