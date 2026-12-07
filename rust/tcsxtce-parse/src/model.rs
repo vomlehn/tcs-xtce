@@ -674,6 +674,131 @@ impl ArrayEnc {
         self.count.max_total()
     }
 
+    /// Gives how many dimensions the elements are laid out in: those of
+    /// an array type of more than one, else one.
+    ///
+    /// # Returns
+    ///
+    /// The number.
+    pub fn rank(&self) -> usize {
+        self.sizes.len().max(1)
+    }
+
+    /// Gives the size of a dimension when the dimension another value
+    /// gives, if any, has a size.
+    ///
+    /// # Arguments
+    ///
+    /// * `k` - The dimension, from 0, the outermost.
+    /// * `n` - The size of the dimension another value gives.
+    ///
+    /// # Returns
+    ///
+    /// The size.
+    pub fn dim_size(&self, k: usize, n: i64) -> i64 {
+        match (&self.count, self.sizes.len() > 1) {
+            (_, true) => self.sizes.get(k).copied().flatten().unwrap_or(n),
+            // A single dimension's size is the array's count.
+            (Count::Int(c), false) => *c,
+            (Count::Dyn(_), false) => n,
+        }
+    }
+
+    /// Gives the largest size the dimension another value gives can
+    /// have.
+    ///
+    /// # Returns
+    ///
+    /// The size, 0 for an array whose size is fixed.
+    pub fn max_varying(&self) -> i64 {
+        match &self.count {
+            Count::Dyn(d) => d.max.max(0),
+            Count::Int(_) => 0,
+        }
+    }
+
+    /// Says whether the dimension another value gives is inside another,
+    /// so that the place of an element among the elements of the largest
+    /// array of the type isn't its place in the array.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub fn varies_inside(&self) -> bool {
+        matches!(self.count, Count::Dyn(_))
+            && self.sizes.len() > 1
+            && self.sizes[0].is_some()
+    }
+
+    /// Gives one index of an element, from 0, from its place in the
+    /// array, the last index fastest, as XTCE flattens arrays.
+    ///
+    /// # Arguments
+    ///
+    /// * `place` - The element's place.
+    /// * `k`     - The dimension whose index to give.
+    /// * `n`     - The size of the dimension another value gives.
+    ///
+    /// # Returns
+    ///
+    /// The index.
+    pub fn index_at(&self, place: usize, k: usize, n: i64) -> i64 {
+        let after: i64 =
+            (k + 1..self.rank()).map(|d| self.dim_size(d, n)).product();
+        if after <= 0 {
+            return 0;
+        }
+        let q = place as i64 / after;
+        match self.dim_size(k, n) {
+            _ if k == 0 => q,
+            s if s > 0 => q % s,
+            _ => 0,
+        }
+    }
+
+    /// Gives one of the indices XTCE gives an element of the largest
+    /// array of the type, each dimension's from its StartingIndex.
+    ///
+    /// # Arguments
+    ///
+    /// * `place` - The element's place among the largest array's, the
+    ///             last index fastest.
+    /// * `k`     - The dimension whose index to give.
+    ///
+    /// # Returns
+    ///
+    /// The index.
+    pub fn xtce_index(&self, place: usize, k: usize) -> i64 {
+        let start = self.starts.get(k).copied().unwrap_or(0);
+        start + self.index_at(place, k, self.max_varying())
+    }
+
+    /// Gives the place of an element of the array, among the elements
+    /// of the largest array of its type, in which the dimension another
+    /// value gives has its largest size.
+    ///
+    /// # Arguments
+    ///
+    /// * `place` - The element's place in the array.
+    /// * `n`     - The size, in the array, of the dimension another value
+    ///             gives.
+    ///
+    /// # Returns
+    ///
+    /// The place.
+    pub fn max_place(&self, place: usize, n: i64) -> usize {
+        if !self.varies_inside() {
+            return place;
+        }
+        let most = self.max_varying();
+        let (mut at, mut stride) = (0i64, 1i64);
+        for k in (0..self.rank()).rev() {
+            at += self.index_at(place, k, n) * stride;
+            stride *= self.dim_size(k, most);
+        }
+        at as usize
+    }
+
     /// Gives the most bits there can be between two elements.
     ///
     /// # Returns

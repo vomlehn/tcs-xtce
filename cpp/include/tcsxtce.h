@@ -12804,6 +12804,9 @@ typedef struct xtce_dyn_result {
 /* The documents have a mistake in them: a reference that names nothing, a
  * type that doesn't fit, a contradiction or a bad value. */
 #define XTCE_DYN_ERROR_MODEL_INVALID 34
+/* An error of a kind this interface doesn't know, from a newer codec
+ * library than the interface was built for. */
+#define XTCE_DYN_ERROR_UNKNOWN 35
 
 /* A flag of xtce_dyn_mission_read_opts: values whose size has no largest
  * value may allocate while the mission runs.  Strings and binary values

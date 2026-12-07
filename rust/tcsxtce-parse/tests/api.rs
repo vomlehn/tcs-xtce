@@ -183,6 +183,55 @@ fn a_packet_is_measured_from_its_first_bytes() {
     assert_eq!(m.measure(thermal, &hk, &mut scratch), Ok(Measured::Not));
 }
 
+/// A TwoRowBlock packet: two rows of three columns, TwoRows[1][2] 9, so
+/// TwoRowNote follows.
+const TWO_ROWS: &str = "0a4ec02a00070301020304050955";
+
+#[test]
+fn an_array_whose_inner_dimension_varies_has_slots() {
+    let m = demo();
+    let top = m.top();
+    let root = m.container(top, "/Demo/CCSDSPacket").unwrap();
+    let mut scratch = m.scratch();
+    let node = m.unpack(root, &bytes(TWO_ROWS), &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    // A slot for each element of the largest array, two rows of five,
+    // named by XTCE's indices whatever the columns.
+    let slot = |p: &str| m.parameter(top, p).unwrap();
+    assert_eq!(m.parameter_slots(top, "/Demo/TwoRows").unwrap().len(), 10);
+    assert_eq!(store.get(slot("/Demo/TwoRows[0][2]")), Some(Datum::Int(3)));
+    assert_eq!(store.get(slot("/Demo/TwoRows[1][0]")), Some(Datum::Int(4)));
+    assert_eq!(store.get(slot("/Demo/TwoRows[1][2]")), Some(Datum::Int(9)));
+    assert_eq!(store.get(slot("/Demo/TwoRows[0][3]")), None);
+    assert!(m.parameter(top, "/Demo/TwoRows[2][0]").is_err());
+    let mut out = Buffer::with_capacity(256);
+    let packed = m.pack(node, &store, &mut out).unwrap();
+    assert_eq!(packed, &bytes(TWO_ROWS)[..]);
+    // A fourth column in the first row only: no shape the type allows.
+    store
+        .set(slot("/Demo/TwoRows[0][3]"), Datum::Int(7))
+        .unwrap();
+    let e = m.pack(node, &store, &mut out).unwrap_err();
+    assert!(matches!(&e, RunError::Packet(p) if p.kind() == "BadSize"));
+    // And in the second: four columns, TwoRowCols worked out, and the
+    // packet's length, which the program sets, two bytes more.
+    store
+        .set(slot("/Demo/TwoRows[1][3]"), Datum::Int(8))
+        .unwrap();
+    store
+        .set(slot("/Demo/PacketLength"), Datum::Int(9))
+        .unwrap();
+    let packed = m.pack(node, &store, &mut out).unwrap().to_vec();
+    assert_eq!(packed, bytes("0a4ec02a000904010203070405090855"));
+    // Two columns: TwoRows[1][2] is gone, and TwoRowNote with it.
+    for p in ["[0][2]", "[0][3]", "[1][2]", "[1][3]"] {
+        store.clear(slot(&format!("/Demo/TwoRows{p}")));
+    }
+    let packed = m.pack(node, &store, &mut out).unwrap_err();
+    assert!(matches!(&packed, RunError::Packet(p) if p.kind() == "BadSize"));
+}
+
 #[test]
 fn values_set_are_packed() {
     let m = demo();

@@ -1062,6 +1062,126 @@ fn wire_room(vt: &VType) -> Option<usize> {
     Some((bits / 8).max(0) as usize)
 }
 
+/// Says whether a type, as a packet binds it, is of the shape of the
+/// type as its parameter or argument has it: the same members and
+/// dimensions, and an array whose size another value gives in the one
+/// where the other's does, so that it gives the same slots but for the
+/// largest size of that array.
+///
+/// # Arguments
+///
+/// * `own`   - The type as its parameter or argument has it.
+/// * `bound` - The type as a packet binds it.
+///
+/// # Returns
+///
+/// Whether it is.
+fn same_shape(own: &VType, bound: &VType) -> bool {
+    match (&own.enc, &bound.enc) {
+        (Encoding::Aggregate(a), Encoding::Aggregate(b)) => {
+            a.members.len() == b.members.len()
+                && a.members.iter().zip(&b.members).all(|(x, y)| {
+                    x.name == y.name && same_shape(&x.vtype, &y.vtype)
+                })
+        }
+        (Encoding::Array(a), Encoding::Array(b)) => {
+            let counts = match (&a.count, &b.count) {
+                (Count::Int(x), Count::Int(y)) => x == y,
+                (Count::Dyn(_), Count::Dyn(_)) => true,
+                _ => false,
+            };
+            counts
+                && a.sizes == b.sizes
+                && a.starts == b.starts
+                && same_shape(&a.elem, &b.elem)
+        }
+        (Encoding::Aggregate(_) | Encoding::Array(_), _)
+        | (_, Encoding::Aggregate(_) | Encoding::Array(_)) => false,
+        _ => true,
+    }
+}
+
+/// Finds, for each parameter and argument that packets hold, the type
+/// that a packet binds it to with the most slots, of the shape of its
+/// own type: an array whose size another value gives has, as a packet
+/// binds it, the largest size that value allows, which its own type
+/// doesn't say.
+///
+/// # Arguments
+///
+/// * `nodes` - The containers and meta-commands.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The types, by the key of the parameter or argument.
+fn widest_bound(
+    nodes: &[Shared<Node>],
+    recs: &Records,
+) -> std::collections::HashMap<String, (Arc<VType>, usize)> {
+    let mut out = std::collections::HashMap::new();
+    for n in nodes {
+        for (_, l) in &n.get(recs).fields {
+            let l = l.get(recs);
+            let vt = l.vt();
+            let mut more = Vec::new();
+            if expand(&l.key, &[], vt, None, false, &mut more).is_err() {
+                continue;
+            }
+            let e = out.entry(l.key.clone()).or_insert((vt.clone(), 0));
+            if more.len() > e.1 {
+                *e = (vt.clone(), more.len());
+            }
+        }
+    }
+    out
+}
+
+/// Gives the type to make a parameter's or argument's slots of: its own,
+/// unless an array in it has no largest size, which the widest a packet
+/// binds it to of the same shape gives.
+///
+/// # Arguments
+///
+/// * `own`   - Its own type.
+/// * `bound` - The widest type a packet binds it to, and its slots, if
+///             one does.
+///
+/// # Returns
+///
+/// The type.
+fn sized<'a>(
+    own: &'a Arc<VType>,
+    bound: Option<&'a (Arc<VType>, usize)>,
+) -> &'a Arc<VType> {
+    match bound {
+        Some((b, _)) if no_largest(own) && same_shape(own, b) => b,
+        _ => own,
+    }
+}
+
+/// Says whether a type holds an array with no largest size.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it does.
+fn no_largest(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::Aggregate(a) => {
+            a.members.iter().any(|m| no_largest(&m.vtype))
+        }
+        Encoding::Array(a) => {
+            matches!(&a.count, Count::Dyn(d) if d.max <= 0)
+                || no_largest(&a.elem)
+        }
+        _ => false,
+    }
+}
+
 /// Makes the slots of a value: one for a scalar, one for each member of
 /// an aggregate, and one for each element of an array.
 ///
@@ -1119,42 +1239,22 @@ fn expand(
             Ok(())
         }
         Encoding::Array(a) => {
-            let shape: Vec<i64> = if !a.shape.is_empty() {
-                a.shape.clone()
-            } else {
-                match (&a.count, a.dims) {
-                    (Count::Dyn(d), 1) if d.max > 0 => vec![d.max],
-                    _ => {
-                        return Err(format!(
-                            "{path} is an array with no largest size"
-                        ))
-                    }
-                }
-            };
-            let mut index = vec![0i64; shape.len()];
-            loop {
+            if matches!(&a.count, Count::Dyn(d) if d.max <= 0) {
+                return Err(format!("{path} is an array with no largest size"));
+            }
+            // Each element of the largest array, so that an element has
+            // the same slot whatever size the dimension that varies has.
+            for place in 0..a.max_count().max(0) as usize {
                 let mut st = steps.to_vec();
                 let mut p = path.to_string();
-                for (k, i) in index.iter().enumerate() {
-                    let at = a.starts.get(k).copied().unwrap_or(0) + i;
+                for k in 0..a.rank() {
+                    let at = a.xtce_index(place, k);
                     st.push(Step::Index(at));
                     p.push_str(&format!("[{at}]"));
                 }
                 expand(&p, &st, &a.elem, None, all, out)?;
-                // The last index fastest, as XTCE flattens arrays.
-                let mut k = shape.len();
-                loop {
-                    if k == 0 {
-                        return Ok(());
-                    }
-                    k -= 1;
-                    index[k] += 1;
-                    if index[k] < shape[k] {
-                        break;
-                    }
-                    index[k] = 0;
-                }
             }
+            Ok(())
         }
         _ => {
             out.push(SlotEntry {
@@ -1386,6 +1486,7 @@ impl Mission {
         let monitored = alarms::Monitored::new(&model.monitored);
         let patterns = streams::Patterns::new(&model.streams, &c.recs);
         let mut slots = Vec::new();
+        let widest = widest_bound(&model.nodes, &c.recs);
         let mut params = Vec::new();
         for key in c.params.keys().to_vec() {
             let (ppath, p) = c.params.get(&key).unwrap().clone();
@@ -1407,8 +1508,9 @@ impl Mission {
                 })
                 .map_err(|e| e.message().to_string())
                 .and_then(|(vt, init)| {
+                    let vt = sized(&vt, widest.get(&pkey));
                     let first = slots.len();
-                    expand(&pkey, &[], &vt, init.as_ref(), false, &mut slots)?;
+                    expand(&pkey, &[], vt, init.as_ref(), false, &mut slots)?;
                     Ok((first..slots.len()).collect())
                 });
             params.push(Owner {
@@ -1500,11 +1602,12 @@ impl Mission {
                         })
                         .map_err(|e| e.message().to_string())
                         .and_then(|(vt, init)| {
+                            let vt = sized(&vt, widest.get(&akey));
                             let first = slots.len();
                             expand(
                                 &akey,
                                 &[],
-                                &vt,
+                                vt,
                                 init.as_ref(),
                                 false,
                                 &mut slots,

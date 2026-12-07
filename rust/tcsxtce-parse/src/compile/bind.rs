@@ -9,8 +9,8 @@ use crate::generated as x;
 use num_bigint::BigInt;
 
 use super::criteria::{instance_of, walk_members, ArgKey, CritRef, XRef};
-use super::layout::fixed_bits;
-use super::types::{dyn_units, int_bounds, item_bits, IntValue, IntValueRef};
+use super::layout::static_end;
+use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, Compiler, TypeTable};
 use crate::dump::{Elem, Shared};
 use crate::model::Records;
@@ -1161,20 +1161,17 @@ impl Compiler<'_> {
         if let [Item::Seek(s)] = &loc[..] {
             if let (Some(from), Count::Int(off)) = (s.from_start, &s.offset) {
                 // The next entry is placed from its container's start, so
-                // this one goes back from there.
-                let mut bits = 0;
-                for it in &items[at + 1..] {
-                    if let Item::Value(v) = it {
-                        let vt = v.local.get(recs).vt().clone();
-                        if fixed_bits(&vt).is_none() {
-                            return unsupported(format!(
-                                "{where_}: an entry located from the next \
-                                 entry whose size varies"
-                            ));
-                        }
-                        bits += item_bits(&vt);
-                    }
-                }
+                // this one goes back from there, by all the bits its
+                // items take: an included container's pads and conditional
+                // entries too. No Mark has id -1, so a Seek in them from a
+                // Mark outside them makes the size one that varies.
+                let Some((bits, _)) = static_end(&items[at + 1..], -1, recs)
+                else {
+                    return unsupported(format!(
+                        "{where_}: an entry located from the next entry \
+                         whose size varies"
+                    ));
+                };
                 let mut back =
                     Seek::new(Some(from), Count::Int(off - k - bits));
                 back.ahead = s.ahead;
