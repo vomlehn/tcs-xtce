@@ -2,15 +2,15 @@
  * TCP connection, each as a Paragraph packet described by variable_array.xtce,
  * using the code tcs-xtce generated into variable_array.h.
  *
- * A Paragraph is a two-dimensional array whose dimensions both vary: an
- * array of lines, each an array of words.  The sender first writes the digest
- * of variable_array.xtce, which the receiver checks against the digest of its
- * own copy, so that both agree on the packets.  Before each packet the sender
- * writes a Length packet, also described by variable_array.xtce, giving its
- * size in bytes, so the receiver knows how many bytes to read; it then
- * writes the whole Paragraph in a single write.  The receiver checks that every
- * line and word arrived intact and in order, then prints each line with its
- * words separated by spaces.
+ * A Paragraph is two-dimensional, and both dimensions vary: copies of a
+ * repeated Line container, each an array of words.  The sender first writes
+ * the digest of variable_array.xtce, which the receiver checks against the
+ * digest of its own copy, so that both agree on the packets.  Before each
+ * packet the sender writes a Length packet, also described by
+ * variable_array.xtce, giving its size in bytes, so the receiver knows how
+ * many bytes to read; it then writes the whole Paragraph in a single write.
+ * The receiver checks that every line and word arrived intact and in order,
+ * then prints each line with its words separated by spaces.
  *
  * The same file is built as C and as C++; both, and the Rust and Python
  * versions of this program, print identical output.  It uses POSIX threads
@@ -82,9 +82,9 @@ static void paragraph(size_t n, variable_array_Paragraph* p) {
         size_t i;
         variable_array_Paragraph_init(p);
         for (i = 0; PARAGRAPHS[n][i]; ++i) {
-                if (i == sizeof p->lines.data / sizeof p->lines.data[0])
+                if (i == sizeof p->line.data / sizeof p->line.data[0])
                         fail("too many lines");
-                variable_array_Line* line = &p->lines.data[i];
+                variable_array_Line* line = &p->line.data[i];
                 const char* s = PARAGRAPHS[n][i];
                 while (*s) {
                         variable_array_str15* word;
@@ -104,7 +104,7 @@ static void paragraph(size_t n, variable_array_Paragraph* p) {
                 /* WordCount precedes Words and gives their number. */
                 line->word_count = (uint8_t)line->words.len;
         }
-        p->lines.len = i;
+        p->line.len = i;
 }
 
 /** Exits, describing the first difference between two Paragraphs, if
@@ -116,12 +116,12 @@ static void paragraph(size_t n, variable_array_Paragraph* p) {
 static void check(size_t n, const variable_array_Paragraph* got,
                   const variable_array_Paragraph* want) {
         size_t i, j;
-        if (got->lines.len != want->lines.len)
+        if (got->line.len != want->line.len)
                 fail("array %zu: received %zu lines, expected %zu", n + 1,
-                     got->lines.len, want->lines.len);
-        for (i = 0; i < got->lines.len; ++i) {
-                const variable_array_Line* g = &got->lines.data[i];
-                const variable_array_Line* w = &want->lines.data[i];
+                     got->line.len, want->line.len);
+        for (i = 0; i < got->line.len; ++i) {
+                const variable_array_Line* g = &got->line.data[i];
+                const variable_array_Line* w = &want->line.data[i];
                 if (g->words.len != w->words.len)
                         fail("array %zu: line %zu has %zu words, expected %zu",
                              n + 1, i + 1, g->words.len, w->words.len);
@@ -303,8 +303,8 @@ static void receive_paragraphs(int listener) {
                 paragraph(n, &want);
                 check(n, &got, &want);
 
-                for (i = 0; i < got.lines.len; ++i) {
-                        const variable_array_Line* line = &got.lines.data[i];
+                for (i = 0; i < got.line.len; ++i) {
+                        const variable_array_Line* line = &got.line.data[i];
                         for (j = 0; j < line->words.len; ++j) {
                                 if (j > 0) putchar(' ');
                                 fwrite(line->words.data[j].data, 1,

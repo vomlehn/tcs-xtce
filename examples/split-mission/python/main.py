@@ -24,6 +24,13 @@ def fail(msg: str) -> None:
     sys.exit(1)
 
 
+# What the program sets each packet's ccsds-length to, an ordinary field:
+# the bytes after the 6-byte primary header, minus one, of a housekeeping
+# packet and of an event.
+HK_LENGTH = 16
+EVENT_LENGTH = 7
+
+
 def hk(count: int, battery: float, motor_temp: float, turns: tuple) -> rover.Hk:
     """Makes a housekeeping packet: PUS service 3, subservice 25.
 
@@ -37,8 +44,8 @@ def hk(count: int, battery: float, motor_temp: float, turns: tuple) -> rover.Hk:
         The packet.
     """
     return rover.Hk(ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=count,
-                    pus_version=2, pus_counter=count, battery=battery,
-                    motor_temp=motor_temp, left_turns=turns[0],
+                    ccsds_length=HK_LENGTH, pus_version=2, pus_counter=count,
+                    battery=battery, motor_temp=motor_temp, left_turns=turns[0],
                     right_turns=turns[1])
 
 
@@ -58,9 +65,9 @@ def main() -> None:
     # The stream: the digest, then the packets, one after another.
     packets = [hk(1, 28.5, 41.25, (120, 118)),
                rover.Event(ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2,
-                           pus_version=2, pus_counter=2,
-                           event=rover.EventType.OVERHEAT, event_data=85),
-               hk(3, 27.75, 38.5, (0, 3))]
+                           ccsds_length=EVENT_LENGTH, pus_version=2,
+                           pus_counter=2, event=rover.EventType.OVERHEAT,
+                           event_data=85), hk(3, 27.75, 38.5, (0, 3))]
     stream = bytearray(digest)
     for p in packets:
         b = p.to_bytes()
