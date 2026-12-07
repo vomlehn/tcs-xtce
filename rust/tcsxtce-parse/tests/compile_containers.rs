@@ -679,6 +679,65 @@ fn locations_rejected() {
     }
 }
 
+/// Gives a mission whose Status holds N, then Record included with a
+/// nextEntry location of 0, then B at bit 40 of Status.
+///
+/// # Arguments
+///
+/// * `record` - Record's contents.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn next_of_included(record: &str) -> String {
+    container_mission(
+        record,
+        r#"<LocationInContainerInBits referenceLocation="nextEntry">
+           <FixedValue>0</FixedValue></LocationInContainerInBits>"#,
+    )
+    .replacen(
+        "</ContainerRefEntry>",
+        &("</ContainerRefEntry>".to_string()
+            + &entry("B", "containerStart:40")),
+        1,
+    )
+}
+
+#[test]
+fn next_entry_back_over_an_included_container() {
+    // Record takes 16 bits, its size pad too, and ends where B starts at
+    // bit 40, so it starts at bit 24.
+    let m = compile(&next_of_included(&(size(16) + &entries(&[&plain("A")]))));
+    let seek = first_seek(&m);
+    assert_eq!(seek.from_start, Some(0));
+    assert!(matches!(seek.offset, Count::Int(24)), "{:?}", seek.offset);
+}
+
+#[test]
+fn next_entry_over_a_container_whose_size_varies_rejected() {
+    // A conditional entry in Record makes its size vary.
+    let cond = r#"<ParameterRefEntry parameterRef="A"><IncludeCondition>
+        <Comparison parameterRef="N" value="1"/></IncludeCondition>
+        </ParameterRefEntry>"#;
+    assert_unsupported(
+        &next_of_included(&entries(&[&plain("B"), cond])),
+        "an entry located from the next entry whose size varies",
+    );
+}
+
+#[test]
+fn indirect_entry_from_the_container_end_rejected() {
+    let ind = r#"<IndirectParameterRefEntry>
+        <LocationInContainerInBits referenceLocation="containerEnd">
+        <FixedValue>0</FixedValue></LocationInContainerInBits>
+        <ParameterInstance parameterRef="Text"/>
+        </IndirectParameterRefEntry>"#;
+    assert_unsupported(
+        &packet_mission(&[plain("Text"), ind.to_string()], ""),
+        "an indirect entry located from the container's end",
+    );
+}
+
 // --- EncodingTests ------------------------------------------------------
 
 #[test]

@@ -3053,7 +3053,11 @@ its end. An entry located from either end has a fixed size, or one that
 values decoded before it give, so that its start is known before it is
 read: an array of fixed-size elements whose count or <tt class="docutils literal">RepeatEntry</tt>
 <tt class="docutils literal">Offset</tt> another value gives, or a string or binary value whose size
-one gives. A <tt class="docutils literal">nextEntry</tt> location needs a fixed size.</p>
+one gives. A <tt class="docutils literal">nextEntry</tt> location needs a fixed size: an included
+container's is all its entries take, its <tt class="docutils literal">SizeInBits</tt> padding too,
+and one with an entry included under a condition has none. An
+included container or an indirect entry can't be located from its
+container's end.</p>
 <p>A <tt class="docutils literal">containerEnd</tt> location puts the end of the entry that many bits
 before the end of its container. In a container with a fixed
 <tt class="docutils literal">SizeInBits</tt> that is a place from its start. In a packet whose size
@@ -4060,12 +4064,17 @@ zero (see contradictory 21).</dd>
 <dt>The run-time codec</dt>
 <dd>It reads every mission the parser does, but doesn't yet run a packet
 that uses a context calibrator whose context isn't in the packet, an
-integer of more than 8192 bits, or
-an entry located from another entry (from the container's end or
-the next entry); decoding or encoding one fails with <tt class="docutils literal">Unsupported</tt>,
-and the mission's <tt class="docutils literal">unsupported()</tt> lists each such packet in
-advance. It packs no
-abstract container, as no packet is one.</dd>
+integer of more than 8192 bits, or a calibrated integer of more than
+64 bits; decoding or encoding one fails with <tt class="docutils literal">Unsupported</tt>, and the
+mission's <tt class="docutils literal">unsupported()</tt> lists each such packet in advance. It
+packs no abstract container, as no packet is one. It can't decode or
+encode alone a type whose size or count another value gives, as that
+value isn't there; generated code has no such codec either. A
+parameter whose array's size another value gives, which no packet
+holds as a field of its own, has no slots, as no packet gives the
+array a largest size; one held only in a repeated container's copies,
+as <tt class="docutils literal">BatchValues</tt> is in <tt class="docutils literal">Batches</tt>, is reached through the copies'
+slots (<tt class="docutils literal"><span class="pre">Batch[0].BatchValues[1]</span></tt>).</dd>
 </dl>
 </div>
 <div class="section" id="known-limitations">
