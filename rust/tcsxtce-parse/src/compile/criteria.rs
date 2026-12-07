@@ -650,31 +650,19 @@ pub fn literal(vt: &VType, text: &str, raw: bool, where_: &str) -> Result<Lit> {
             vt.key
         ))
     };
-    if raw || vt.kind == "int" {
+    if raw {
+        return raw_literal(vt, &raw_form(vt, &vt.key, where_)?, text, where_);
+    }
+    if vt.kind == "int" {
         let Some(v) = xs_integer(s) else {
             return bad();
         };
-        let (lo, hi) = match (&vt.enc, raw) {
-            (Encoding::Int(e), true) => int_range(e),
-            (_, true) => return bad(),
-            (_, false) => value_range(vt),
-        };
+        let (lo, hi) = value_range(vt);
         if v < lo || v > hi {
-            return invalid(format!(
-                "{where_}: value {} is outside what the encoding of type {} \
-                 holds",
-                repr(text),
-                vt.key
-            ));
+            return outside(vt, text, where_);
         }
-        if !raw {
-            check_valid(vt, &Num::Int(v.clone()), text, where_)?;
-        }
-        return Ok(if vt.kind == "bool" {
-            Lit::Bool(v != BigInt::from(0))
-        } else {
-            Lit::Int(v)
-        });
+        check_valid(vt, &Num::Int(v.clone()), text, where_)?;
+        return Ok(Lit::Int(v));
     }
     match vt.kind.as_str() {
         "float" => {
@@ -718,6 +706,167 @@ pub fn literal(vt: &VType, text: &str, raw: bool, where_: &str) -> Result<Lit> {
             }
         }
         "string" => Ok(Lit::Str(text.to_string())),
+        _ => from_hex(s).map_or_else(bad, |b| Ok(Lit::Bytes(b))),
+    }
+}
+
+/// Refuses a value outside what a type's encoding holds.
+///
+/// # Arguments
+///
+/// * `vt`     - The type.
+/// * `text`   - The value as written.
+/// * `where_` - Where it is written, for the message.
+///
+/// # Returns
+///
+/// The error, always.
+fn outside<T>(vt: &VType, text: &str, where_: &str) -> Result<T> {
+    invalid(format!(
+        "{where_}: value {} is outside what the encoding of type {} holds",
+        repr(text),
+        vt.key
+    ))
+}
+
+/// How a comparison with `useCalibratedValue` false reads a value: its
+/// raw value is what its encoding holds, before any calibrator.
+#[derive(Debug, Clone)]
+pub enum RawForm {
+    /// The value held is the raw value itself: an uncalibrated integer
+    /// or enumeration on an integer encoding, an uncalibrated float on a
+    /// float encoding, a string held as text and binary data.
+    Held,
+    /// A boolean held as text, whose raw value is its `oneStringValue`
+    /// when true and its `zeroStringValue` when false.
+    Text,
+    /// A string held as binary data, whose raw value is its UTF-8 bytes.
+    Bytes,
+    /// A raw value that differs from the value held, which decoding and
+    /// encoding keep beside it: of a calibrated integer or float, a float
+    /// on an integer encoding, or a boolean on one. The type is the raw
+    /// value's (see [`VType::raw_type`]).
+    Kept(Arc<VType>),
+}
+
+/// Says how a comparison with `useCalibratedValue` false reads a value.
+///
+/// # Arguments
+///
+/// * `vt`     - The value's type.
+/// * `pkey`   - The value's name, for the message.
+/// * `where_` - What compares it, for the message.
+///
+/// # Returns
+///
+/// The form of its raw value.
+///
+/// # Errors
+///
+/// Unsupported, for a raw value tcs-xtce doesn't keep: one from an
+/// integer encoding of more than 64 bits that differs from the value
+/// held, and one a transform algorithm decodes.
+pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
+    let kind = vt.kind.as_str();
+    let plain = vt.calibrator.is_none();
+    let kept = || match vt.raw_type() {
+        Some(t) => Ok(RawForm::Kept(Arc::new(t))),
+        None => unsupported(format!(
+            "{where_}: raw comparison on {kind} parameter {pkey}, whose raw \
+             value has more than 64 bits"
+        )),
+    };
+    match &vt.enc {
+        Encoding::Int(_) if plain && matches!(kind, "int" | "enum") => {
+            Ok(RawForm::Held)
+        }
+        Encoding::Float(_) if plain && kind == "float" => Ok(RawForm::Held),
+        Encoding::Int(_) | Encoding::Float(_) => kept(),
+        Encoding::String(_) if kind == "bool" => Ok(RawForm::Text),
+        Encoding::Binary(_) if kind == "string" => Ok(RawForm::Bytes),
+        Encoding::String(_) | Encoding::Binary(_) => Ok(RawForm::Held),
+        _ => unsupported(format!(
+            "{where_}: raw comparison on {kind} parameter {pkey}, which a \
+             transform algorithm decodes"
+        )),
+    }
+}
+
+/// Reads a value written in the document as a raw value, in the form the
+/// raw value's encoding gives, as the Element Description (3.4.3.2.6)
+/// says: "the value should be converted to the ParameterType's
+/// DataEncoding data type": an integer encoding's value is an
+/// xs:integer, in base 10; a float encoding's an xs:double; a string
+/// encoding's the string itself (a boolean's `oneStringValue` or
+/// `zeroStringValue`); and binary data's an xs:hexBinary.
+///
+/// # Arguments
+///
+/// * `vt`     - The value's type.
+/// * `form`   - How its raw value is read.
+/// * `text`   - The value as written.
+/// * `where_` - Where it is written, for error messages.
+///
+/// # Returns
+///
+/// The value: an int or float for a raw value of an integer or float
+/// encoding, a boolean for a boolean held as text, a string for a string
+/// and bytes for binary data.
+///
+/// # Errors
+///
+/// Invalid, if the value isn't in its encoding's form or is outside what
+/// the encoding holds; a boolean's text must be one of its two strings,
+/// and a string's bytes UTF-8, as no other decodes.
+pub fn raw_literal(
+    vt: &VType,
+    form: &RawForm,
+    text: &str,
+    where_: &str,
+) -> Result<Lit> {
+    let s = text.trim();
+    let bad = || -> Result<Lit> {
+        invalid(format!(
+            "{where_}: value {} does not fit the raw value of {} type {}",
+            repr(text),
+            vt.kind,
+            vt.key
+        ))
+    };
+    let rt = match form {
+        RawForm::Kept(t) => t.as_ref(),
+        RawForm::Held => vt,
+        RawForm::Text => {
+            return if text == vt.one_string {
+                Ok(Lit::Bool(true))
+            } else if text == vt.zero_string {
+                Ok(Lit::Bool(false))
+            } else {
+                bad()
+            };
+        }
+        RawForm::Bytes => {
+            return match from_hex(s).map(String::from_utf8) {
+                Some(Ok(t)) => Ok(Lit::Str(t)),
+                _ => bad(),
+            };
+        }
+    };
+    match &rt.enc {
+        Encoding::Int(e) => {
+            let Some(v) = xs_integer(s) else {
+                return bad();
+            };
+            let (lo, hi) = int_range(e);
+            if v < lo || v > hi {
+                return outside(vt, text, where_);
+            }
+            Ok(Lit::Int(v))
+        }
+        Encoding::Float(_) => {
+            crate::pyparse::float(s).map_or_else(bad, |v| Ok(Lit::Float(v)))
+        }
+        Encoding::String(_) => Ok(Lit::Str(text.to_string())),
         _ => from_hex(s).map_or_else(bad, |b| Ok(Lit::Bytes(b))),
     }
 }
@@ -1318,6 +1467,8 @@ fn label_term(
                 other: None,
                 other_path: Vec::new(),
                 other_target: None,
+                raw: false,
+                other_raw: false,
             },
         ))
     };
@@ -1360,6 +1511,108 @@ fn label_term(
             });
         }
         all(recs, terms)
+    }
+}
+
+/// One side of a comparison of two values: a value of the packet, and
+/// how a comparison with `useCalibratedValue` false reads it.
+#[derive(Debug, Clone)]
+struct Side {
+    /// The value's Local.
+    local: Shared<Local>,
+    /// The path to the part of it compared.
+    path: Vec<PathStep>,
+    /// The type of that part.
+    vt: Arc<VType>,
+    /// Its name, for messages.
+    name: String,
+    /// How its raw value is read, or `None` for the value held.
+    raw: Option<RawForm>,
+}
+
+impl Side {
+    /// Gives the type of what is compared: the raw value's when it is
+    /// kept beside the value held, else the value's.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    fn compared(&self) -> Arc<VType> {
+        match &self.raw {
+            Some(RawForm::Kept(t)) => t.clone(),
+            _ => self.vt.clone(),
+        }
+    }
+
+    /// Says whether what is compared is a raw value kept beside the value
+    /// held.
+    ///
+    /// # Returns
+    ///
+    /// True if it is.
+    fn kept(&self) -> bool {
+        matches!(self.raw, Some(RawForm::Kept(_)))
+    }
+
+    /// Says whether what is compared is the raw text of a boolean.
+    ///
+    /// # Returns
+    ///
+    /// True if it is.
+    fn is_text(&self) -> bool {
+        matches!(self.raw, Some(RawForm::Text))
+    }
+
+    /// Gives the kind of what is compared.
+    ///
+    /// # Returns
+    ///
+    /// The kind of the raw value's type when it is kept, `string` for a
+    /// string held as binary data, else the value's kind.
+    fn kind(&self) -> &str {
+        match &self.raw {
+            Some(RawForm::Kept(t)) => t.kind.as_str(),
+            Some(RawForm::Bytes) => "string",
+            _ => self.vt.kind.as_str(),
+        }
+    }
+
+    /// Describes what is compared, for messages.
+    ///
+    /// # Returns
+    ///
+    /// Its kind, and for a raw value that isn't the value held, that it
+    /// is raw.
+    fn described(&self) -> String {
+        match &self.raw {
+            Some(RawForm::Kept(_)) => format!("raw {}", self.kind()),
+            Some(RawForm::Text) => "raw text of bool".into(),
+            _ => self.kind().into(),
+        }
+    }
+
+    /// Says whether what is compared may be ordered, with `<` and the
+    /// like.
+    ///
+    /// # Returns
+    ///
+    /// False for booleans, strings, binary data and the raw text of a
+    /// boolean.
+    fn ordered(&self) -> bool {
+        !self.is_text() && !matches!(self.kind(), "bool" | "string" | "binary")
+    }
+
+    /// Gives the values of a boolean held as text, each with its text.
+    ///
+    /// # Returns
+    ///
+    /// True with its `oneStringValue` and false with its
+    /// `zeroStringValue`.
+    fn texts(&self) -> [(Lit, String); 2] {
+        [
+            (Lit::Bool(true), self.vt.one_string.clone()),
+            (Lit::Bool(false), self.vt.zero_string.clone()),
+        ]
     }
 }
 
@@ -1764,7 +2017,8 @@ impl Compiler<'_> {
     }
 
     /// Compiles a comparison: `ref <op> text`, or with `other`, `ref <op>
-    /// other`.
+    /// other`. A reference with `useCalibratedValue` false compares its
+    /// raw value (see [`raw_form`]).
     ///
     /// # Arguments
     ///
@@ -1781,14 +2035,16 @@ impl Compiler<'_> {
     /// # Returns
     ///
     /// The Criterion; for an enumeration label that stands for more than
-    /// one raw value, terms holding for each of them.
+    /// one raw value, terms holding for each of them, and for the raw
+    /// text of a boolean compared with another value, terms holding for
+    /// each text.
     ///
     /// # Errors
     ///
     /// Unsupported, if the operator doesn't fit the values, a value
     /// compared with another has an IncludeCondition, the comparison is
-    /// raw where it can't be, or it orders a label of more than one raw
-    /// value.
+    /// of a raw value tcs-xtce doesn't keep, or it orders a label of more
+    /// than one raw value.
     #[allow(clippy::too_many_arguments)]
     pub fn comparison(
         &mut self,
@@ -1801,83 +2057,40 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         other: Option<&XRef>,
     ) -> Result<Term> {
-        let (local, member, vt, pkey) =
-            self.value_ref(r, path, scope, where_, arg_key)?;
-        let raw = r.calibrated == Some(false);
-        if op != "=="
-            && op != "!="
-            && matches!(vt.kind.as_str(), "bool" | "string" | "binary")
-        {
+        let a = self.side(r, path, scope, where_, arg_key)?;
+        if op != "==" && op != "!=" && !a.ordered() {
             return unsupported(format!(
-                "{where_}: {op} on {} parameter {pkey}",
-                vt.kind
+                "{where_}: {op} on {} parameter {}",
+                a.kind(),
+                a.name
             ));
         }
+        if let Some(o) = other {
+            let b = self.side(o, path, scope, where_, arg_key)?;
+            return self.two_values(a, b, op, where_);
+        }
+        let Side {
+            local,
+            path: member,
+            vt,
+            name: pkey,
+            raw,
+        } = a;
         let target = if member.is_empty() {
             None
         } else {
             Some(vt.clone())
         };
-        if let Some(o) = other {
-            if local.get(&self.recs).optional {
-                return unsupported(format!(
-                    "{where_}: comparison of {pkey}, which has an \
-                     IncludeCondition, with another value"
-                ));
-            }
-            let (olocal, opath, ovt, okey) =
-                self.value_ref(o, path, scope, where_, arg_key)?;
-            if olocal.get(&self.recs).optional {
-                return unsupported(format!(
-                    "{where_}: comparison with {okey}, which has an \
-                     IncludeCondition"
-                ));
-            }
-            if raw || o.calibrated == Some(false) {
-                return unsupported(format!(
-                    "{where_}: raw comparison of {pkey} and {okey}"
-                ));
-            }
-            if vt.kind != ovt.kind
-                || !matches!(
-                    vt.kind.as_str(),
-                    "int" | "enum" | "float" | "bool" | "string"
-                )
-            {
-                return unsupported(format!(
-                    "{where_}: comparison of {} {pkey} and {} {okey}",
-                    vt.kind, ovt.kind
-                ));
-            }
-            return Ok(Term::Criterion(Shared::new(
-                &mut self.recs,
-                Criterion {
-                    local,
-                    op: op.into(),
-                    value: None,
-                    text: format!("{pkey} {op} {okey}"),
-                    path: member,
-                    target: Some(vt),
-                    other: Some(olocal),
-                    other_path: opath,
-                    other_target: Some(ovt),
-                },
-            )));
-        }
-        if raw
-            && (!matches!(vt.kind.as_str(), "int" | "enum" | "bool")
-                || vt.calibrator.is_some()
-                || matches!(vt.enc, Encoding::String(_)))
-        {
-            return unsupported(format!(
-                "{where_}: raw comparison on {} parameter {pkey}",
-                vt.kind
-            ));
-        }
         let text = text.expect("a value to compare with");
-        let value = literal(&vt, text, raw, where_)?;
         let ctext = format!("{pkey} {op} {text}");
-        let spans: Vec<(i64, i64)> = if vt.kind == "enum" && !raw {
+        let (value, kept) = match &raw {
+            Some(form) => (
+                raw_literal(&vt, form, text, where_)?,
+                matches!(form, RawForm::Kept(_)),
+            ),
+            None => (literal(&vt, text, false, where_)?, false),
+        };
+        let spans: Vec<(i64, i64)> = if vt.kind == "enum" && raw.is_none() {
             vt.labels
                 .iter()
                 .filter(|l| l.label == text.trim())
@@ -1904,6 +2117,10 @@ impl Compiler<'_> {
                 &mut self.recs,
             ));
         }
+        let target = match &raw {
+            Some(RawForm::Kept(t)) => Some(t.clone()),
+            _ => target,
+        };
         Ok(Term::Criterion(Shared::new(
             &mut self.recs,
             Criterion {
@@ -1916,8 +2133,256 @@ impl Compiler<'_> {
                 other: None,
                 other_path: Vec::new(),
                 other_target: None,
+                raw: kept,
+                other_raw: false,
             },
         )))
+    }
+
+    /// Finds one side of a comparison: the value a reference names, and
+    /// how its raw value is read if the reference reads that. A raw
+    /// value that differs from the value held is then kept beside it.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `scope`   - The values decoded before it.
+    /// * `where_`  - What it is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument from its name;
+    ///               `None` elsewhere.
+    ///
+    /// # Returns
+    ///
+    /// The side.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the value isn't decoded before, is an array or
+    /// aggregate, or is a raw value tcs-xtce doesn't keep: one of a member
+    /// or element that differs from the value held, or one [`raw_form`]
+    /// refuses.
+    fn side(
+        &mut self,
+        r: &XRef,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: ArgKey<'_>,
+    ) -> Result<Side> {
+        let (local, member, vt, name) =
+            self.value_ref(r, path, scope, where_, arg_key)?;
+        let raw = if r.calibrated == Some(false) {
+            Some(raw_form(&vt, &name, where_)?)
+        } else {
+            None
+        };
+        if let Some(RawForm::Kept(t)) = &raw {
+            if !member.is_empty() {
+                return unsupported(format!(
+                    "{where_}: raw comparison on {name}, a member or \
+                     element, whose raw value tcs-xtce doesn't keep"
+                ));
+            }
+            let l = local.get_mut(&mut self.recs);
+            if l.raw.is_none() {
+                l.raw = Some(t.clone());
+            }
+        }
+        Ok(Side {
+            local,
+            path: member,
+            vt,
+            name,
+            raw,
+        })
+    }
+
+    /// Compiles a comparison of two values of the packet.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`      - The value compared.
+    /// * `b`      - The value it is compared with.
+    /// * `op`     - The comparison operator, such as `==`.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The Criterion; for the raw text of a boolean, terms holding for
+    /// each text.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if either has an IncludeCondition, or the two are of
+    /// different kinds, or of a kind that isn't compared with another.
+    fn two_values(
+        &mut self,
+        a: Side,
+        b: Side,
+        op: &str,
+        where_: &str,
+    ) -> Result<Term> {
+        if a.local.get(&self.recs).optional {
+            return unsupported(format!(
+                "{where_}: comparison of {}, which has an IncludeCondition, \
+                 with another value",
+                a.name
+            ));
+        }
+        if b.local.get(&self.recs).optional {
+            return unsupported(format!(
+                "{where_}: comparison with {}, which has an IncludeCondition",
+                b.name
+            ));
+        }
+        let (ka, kb) = (a.kind(), b.kind());
+        let text = format!("{} {op} {}", a.name, b.name);
+        // The raw text of a boolean held as text, with that of another or
+        // with a string.
+        let texts = |x: &Side, y: &Side| {
+            x.is_text() && (y.is_text() || y.kind() == "string")
+        };
+        if texts(&a, &b) {
+            return Ok(self.text_terms(&a, &b, op, &text));
+        }
+        if texts(&b, &a) {
+            return Ok(self.text_terms(&b, &a, op, &text));
+        }
+        if ka != kb
+            || a.is_text()
+            || b.is_text()
+            || !matches!(ka, "int" | "enum" | "float" | "bool" | "string")
+        {
+            return unsupported(format!(
+                "{where_}: comparison of {} {} and {} {}",
+                a.described(),
+                a.name,
+                b.described(),
+                b.name
+            ));
+        }
+        Ok(Term::Criterion(Shared::new(
+            &mut self.recs,
+            Criterion {
+                local: a.local.clone(),
+                op: op.into(),
+                value: None,
+                text,
+                path: a.path.clone(),
+                target: Some(a.compared()),
+                other: Some(b.local.clone()),
+                other_path: b.path.clone(),
+                other_target: Some(b.compared()),
+                raw: a.kept(),
+                other_raw: b.kept(),
+            },
+        )))
+    }
+
+    /// Compiles `a == b` or `a != b` of the raw text of a boolean held as
+    /// text and another's raw text, or a string, as terms on the values
+    /// held: the texts are equal when the boolean has the value whose
+    /// string the other is.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`    - The boolean held as text.
+    /// * `b`    - The other boolean held as text, or the string.
+    /// * `op`   - `==` or `!=`.
+    /// * `text` - The comparison as written.
+    ///
+    /// # Returns
+    ///
+    /// The terms: for `==`, any of the pairs of values whose texts are the
+    /// same; for `!=`, none of them.
+    fn text_terms(&mut self, a: &Side, b: &Side, op: &str, text: &str) -> Term {
+        let eq = op == "==";
+        // ==: a is va and b is vb; !=: a isn't va or b isn't vb.
+        let o = if eq { "==" } else { "!=" };
+        let mut pairs: Vec<(Lit, Lit)> = Vec::new();
+        for (va, sa) in a.texts() {
+            if !b.is_text() {
+                pairs.push((va, Lit::Str(sa)));
+                continue;
+            }
+            for (vb, sb) in b.texts() {
+                if sa == sb {
+                    pairs.push((va.clone(), vb));
+                }
+            }
+        }
+        let mut terms = Vec::new();
+        for (va, vb) in pairs {
+            let pair = vec![
+                self.lit_term(a, o, va, text),
+                self.lit_term(b, o, vb, text),
+            ];
+            terms.push(self.join(!eq, pair, text));
+        }
+        if terms.is_empty() {
+            // No string is both's, so the texts never are equal: `a` is
+            // one of its values, so this holds for `!=` and never for
+            // `==`.
+            let both = vec![
+                self.lit_term(a, o, Lit::Bool(true), text),
+                self.lit_term(a, o, Lit::Bool(false), text),
+            ];
+            return self.join(!eq, both, text);
+        }
+        self.join(eq, terms, text)
+    }
+
+    /// Joins terms with AnyOf or AllOf.
+    ///
+    /// # Arguments
+    ///
+    /// * `any`   - Whether any must hold, not all.
+    /// * `terms` - The terms.
+    /// * `text`  - What they are, as written.
+    ///
+    /// # Returns
+    ///
+    /// The term.
+    fn join(&mut self, any: bool, terms: Vec<Term>, text: &str) -> Term {
+        let text = text.to_string();
+        if any {
+            Term::AnyOf(Shared::new(&mut self.recs, AnyOf { terms, text }))
+        } else {
+            Term::AllOf(Shared::new(&mut self.recs, AllOf { terms, text }))
+        }
+    }
+
+    /// Makes the criterion comparing the value one side holds with a
+    /// constant.
+    ///
+    /// # Arguments
+    ///
+    /// * `s`    - The side.
+    /// * `op`   - The comparison operator.
+    /// * `v`    - The constant.
+    /// * `text` - The comparison it is part of, as written.
+    ///
+    /// # Returns
+    ///
+    /// The criterion.
+    fn lit_term(&mut self, s: &Side, op: &str, v: Lit, text: &str) -> Term {
+        Term::Criterion(Shared::new(
+            &mut self.recs,
+            Criterion {
+                local: s.local.clone(),
+                op: op.into(),
+                value: Some(v),
+                text: text.into(),
+                path: s.path.clone(),
+                target: (!s.path.is_empty()).then(|| s.vt.clone()),
+                other: None,
+                other_path: Vec::new(),
+                other_target: None,
+                raw: false,
+                other_raw: false,
+            },
+        ))
     }
 
     /// Compiles the inputs of a custom algorithm.

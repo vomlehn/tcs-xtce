@@ -1896,6 +1896,7 @@ impl<'a> Compiler<'a> {
                 checksum: false,
                 initial: None,
                 copy: Vec::new(),
+                raw: None,
             },
         );
         // The member of each value so far, by its Local's address, in order.
@@ -1925,6 +1926,14 @@ impl<'a> Compiler<'a> {
                             ));
                         };
                         let cr = cr.get(&self.recs);
+                        if cr.raw {
+                            // A copy's member keeps no raw value.
+                            return unsupported(format!(
+                                "{what} has a comparison of a raw value, \
+                                 which a member doesn't keep: {}",
+                                cr.text
+                            ));
+                        }
                         let mem =
                             idents.iter().find(|i| i.0 == cr.local.index());
                         let (Some((_, mem)), None) = (mem, &cr.other) else {
@@ -1964,6 +1973,8 @@ impl<'a> Compiler<'a> {
                             other: None,
                             other_path: Vec::new(),
                             other_target: None,
+                            raw: false,
+                            other_raw: false,
                         };
                         let new = Shared::new(&mut self.recs, new);
                         crit.push(Term::Criterion(new));
@@ -2204,6 +2215,8 @@ impl<'a> Compiler<'a> {
             other: None,
             other_path: Vec::new(),
             other_target: None,
+            raw: false,
+            other_raw: false,
         };
         MemberFix {
             value,

@@ -1514,11 +1514,7 @@ fn read_plain(
         }
         Encoding::Float(e) => {
             let raw = raw_read(r, e.bits, &e.order, e.lsb)?;
-            let x = if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64) {
-                pk::float_from_raw(raw as u64, e.bits as u32)
-            } else {
-                pk::float_decode(float_format(&e.fmt), e.bits as u32, raw, F)?
-            };
+            let x = float_value(e, raw)?;
             *dst = Val::Float(calibrate(vt, x, vals)?);
             Ok(())
         }
@@ -1885,6 +1881,18 @@ pub trait Look {
     /// The value, or `None` if it is absent.
     fn val(&self, id: i64) -> Option<&Val>;
 
+    /// Gives the raw value a value keeps beside the one it holds, for a
+    /// comparison with `useCalibratedValue` false (see [`Local::raw`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    ///
+    /// # Returns
+    ///
+    /// The raw value, or `None` if it is absent or none is kept.
+    fn raw(&self, id: i64) -> Option<&Val>;
+
     /// Gives the functions the application has supplied.
     ///
     /// # Returns
@@ -1921,6 +1929,10 @@ pub struct Values {
     v: Vec<Val>,
     /// Whether each Local has a value in this packet.
     here: Vec<bool>,
+    /// The raw value each Local keeps beside its value, when a comparison
+    /// reads it, or `None`: an integer or a float, which take no storage
+    /// of their own.
+    kept: Vec<Option<Val>>,
     /// The functions the application has supplied, which criteria,
     /// checksums and transforms call.
     hooks: HookTable,
@@ -1984,9 +1996,11 @@ impl Values {
     /// The storage, every value absent.
     pub fn new(v: Vec<Val>) -> Self {
         let here = vec![false; v.len()];
+        let kept = vec![None; v.len()];
         Values {
             v,
             here,
+            kept,
             hooks: HookTable::default(),
             rules: Rules::default(),
         }
@@ -2040,6 +2054,7 @@ impl Values {
     pub fn restore(&mut self, id: i64, x: Val) {
         self.v[id as usize] = x;
         self.here[id as usize] = false;
+        self.kept[id as usize] = None;
     }
 
     /// Makes a value absent, keeping its storage.
@@ -2049,11 +2064,24 @@ impl Values {
     /// * `id` - The number of its Local.
     pub fn absent(&mut self, id: i64) {
         self.here[id as usize] = false;
+        self.kept[id as usize] = None;
     }
 
     /// Makes every value absent, keeping their storage.
     pub fn clear(&mut self) {
         self.here.fill(false);
+        self.kept.fill(None);
+    }
+
+    /// Keeps a value's raw value beside it, for a comparison with
+    /// `useCalibratedValue` false.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    /// * `x`  - The raw value: an integer or a float.
+    pub fn keep(&mut self, id: i64, x: Val) {
+        self.kept[id as usize] = Some(x);
     }
 
     /// Gives a value's storage, whether it is present or not.
@@ -2073,6 +2101,15 @@ impl Values {
 impl Look for Values {
     fn val(&self, id: i64) -> Option<&Val> {
         self.here[id as usize].then(|| &self.v[id as usize])
+    }
+
+    fn raw(&self, id: i64) -> Option<&Val> {
+        let i = id as usize;
+        if self.here[i] {
+            self.kept[i].as_ref()
+        } else {
+            None
+        }
     }
 
     fn hooks(&self) -> &HookTable {
@@ -2101,6 +2138,16 @@ impl Look for With<'_> {
             Some(self.v)
         } else {
             self.base.val(id)
+        }
+    }
+
+    fn raw(&self, id: i64) -> Option<&Val> {
+        // A copy keeps no raw value: the compiler refuses comparisons of
+        // one.
+        if id == self.id {
+            None
+        } else {
+            self.base.raw(id)
         }
     }
 
@@ -2342,17 +2389,30 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
 fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
     let fz = vals.recs();
     let l = c.local.get(fz);
-    let Some(v) = vals.val(l.id) else {
+    // The value, or the raw value it keeps, and its type.
+    let side = |l: &Local, raw: bool, target: &Option<Arc<VType>>| {
+        if raw {
+            let t = target.clone().expect("a raw value's type");
+            (vals.raw(l.id), t)
+        } else {
+            (vals.val(l.id), l.vt().clone())
+        }
+    };
+    let (v, vt) = side(&l, c.raw, &c.target);
+    let Some(v) = v else {
         // Absent: less than any value.
         return Ok(matches!(c.op.as_str(), "!=" | "<" | "<="));
     };
-    let (x, xvt) = reach(v, l.vt(), &c.path)?;
+    let path: &[PathStep] = if c.raw { &[] } else { &c.path };
+    let (x, xvt) = reach(v, &vt, path)?;
     if let Some(o) = &c.other {
         let o = o.get(fz);
-        let Some(w) = vals.val(o.id) else {
+        let (w, ovt) = side(&o, c.other_raw, &c.other_target);
+        let Some(w) = w else {
             return Ok(false);
         };
-        let (y, _) = reach(w, o.vt(), &c.other_path)?;
+        let opath: &[PathStep] = if c.other_raw { &[] } else { &c.other_path };
+        let (y, _) = reach(w, &ovt, opath)?;
         return Ok(holds(&c.op, cmp_vals(x, y)));
     }
     let lit = c.value.as_ref().expect("a literal");
@@ -2906,7 +2966,8 @@ impl Plan {
                     p.xform_cap = p.xform_cap.max(c);
                     p.templates[id] = template(&vt);
                     p.register_copy_checks(&vt);
-                    if calibrated(&vt) {
+                    // A raw value a comparison reads is read too.
+                    if calibrated(&vt) || l.raw.is_some() {
                         let rt = Arc::new(raw_type(&vt));
                         p.raw_templates[id] = template(&rt);
                         p.raw_types[id] = Some(rt);
@@ -3641,7 +3702,13 @@ impl Dec<'_, '_, '_> {
                 )
             };
             match got {
-                Ok(()) => ws.raws.put(id, raw),
+                Ok(()) => {
+                    if l.raw.is_some() {
+                        // For a comparison of the raw value.
+                        ws.vals.keep(id, raw.clone());
+                    }
+                    ws.raws.put(id, raw)
+                }
                 Err(e) => {
                     ws.raws.restore(id, raw);
                     ws.vals.restore(id, x);
@@ -4414,6 +4481,134 @@ fn write_unchecked(
     write_plain(w, vt, v, vals, inner)
 }
 
+/// Gives the bits an integer encoding of 64 bits or fewer holds for a
+/// value, before any BCD encoding: the value, through its calibrator if
+/// it has one, as the encoding holds it.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `e`    - Its encoding.
+/// * `v`    - The value.
+/// * `vals` - The values of the packet so far, which calibrators read.
+///
+/// # Returns
+///
+/// The bits.
+///
+/// # Errors
+///
+/// OutOfRange, if the encoding can't hold it or it isn't of its type;
+/// NotInvertible, if its calibrator can't be inverted.
+fn int_bits(
+    vt: &VType,
+    e: &crate::model::IntEnc,
+    v: &Val,
+    vals: &dyn Look,
+) -> pk::Result<u64> {
+    let bits = e.bits as u32;
+    let enc = int_enc(vt);
+    Ok(match (vt.kind.as_str(), v) {
+        ("int", Val::Int(x)) if vt.calibrator.is_some() => {
+            let y = uncalibrate(vt, *x as f64, vals)?;
+            pk::f64_to_int(y, bits, enc, F, round_mode(vt, vals))?
+        }
+        ("int", Val::Int(x)) if vt.signed() => {
+            pk::from_signed(*x as i64, bits, enc, F)?
+        }
+        ("int", Val::Int(x)) => pk::from_unsigned(*x as u64, bits, F)?,
+        ("enum", Val::Enum(x)) => pk::from_signed(*x, bits, enc, F)?,
+        ("bool", Val::Bool(b)) => *b as u64,
+        (_, Val::Float(x)) => {
+            let y = uncalibrate(vt, *x, vals)?;
+            pk::f64_to_int(y, bits, enc, F, round_mode(vt, vals))?
+        }
+        _ => return Err(PacketError::OutOfRange { field: F }),
+    })
+}
+
+/// Gives the bits a float encoding holds for a raw value.
+///
+/// # Arguments
+///
+/// * `e` - The encoding.
+/// * `y` - The raw value.
+///
+/// # Returns
+///
+/// The bits.
+///
+/// # Errors
+///
+/// The runtime's, if the encoding's format can't hold it.
+fn float_bits(e: &crate::model::FloatEnc, y: f64) -> pk::Result<u128> {
+    if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64) {
+        return Ok(pk::float_to_raw(y, e.bits as u32) as u128);
+    }
+    let r = pk::float_encode(float_format(&e.fmt), e.bits as u32, y, F)?;
+    Ok(if e.bits > 64 { r } else { r as u64 as u128 })
+}
+
+/// Gives the raw value a float encoding's bits hold.
+///
+/// # Arguments
+///
+/// * `e`   - The encoding.
+/// * `raw` - The bits.
+///
+/// # Returns
+///
+/// The raw value.
+///
+/// # Errors
+///
+/// The runtime's, if the bits aren't a value of the encoding's format.
+fn float_value(e: &crate::model::FloatEnc, raw: u128) -> pk::Result<f64> {
+    if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64) {
+        return Ok(pk::float_from_raw(raw as u64, e.bits as u32));
+    }
+    pk::float_decode(float_format(&e.fmt), e.bits as u32, raw, F)
+}
+
+/// Gives the raw value that encoding a value writes, which a comparison
+/// with `useCalibratedValue` false reads: what its integer or float
+/// encoding holds, before any calibrator.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type, with an integer encoding of 64 bits or
+///            fewer or a float encoding.
+/// * `v`    - The value, or the raw value the application gave.
+/// * `vals` - The values of the packet so far, which calibrators read.
+///
+/// # Returns
+///
+/// The raw value: an integer or a float.
+///
+/// # Errors
+///
+/// As writing the value fails.
+fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<Val> {
+    match (&vt.enc, v) {
+        (_, Val::RawInt(x)) => Ok(Val::Int(*x)),
+        (_, Val::RawFloat(x)) => Ok(Val::Float(*x)),
+        (Encoding::Int(e), _) => {
+            let b = int_bits(vt, e, v, vals)?;
+            let x = pk::to_signed(b, e.bits as u32, int_enc(vt));
+            Ok(Val::Int(if int_enc(vt) == IntEncoding::Unsigned {
+                b as i128
+            } else {
+                x as i128
+            }))
+        }
+        (Encoding::Float(e), Val::Float(x)) => {
+            let raw = float_bits(e, uncalibrate(vt, *x, vals)?)?;
+            Ok(Val::Float(float_value(e, raw)?))
+        }
+        _ => Err(PacketError::OutOfRange { field: F }),
+    }
+}
+
 /// Writes one value, in the writer's usual bit order.
 ///
 /// # Arguments
@@ -4536,24 +4731,7 @@ fn write_plain(
         }
         (Encoding::Int(e), _) => {
             let bits = e.bits as u32;
-            let enc = int_enc(vt);
-            let mut raw = match (vt.kind.as_str(), v) {
-                ("int", Val::Int(x)) if vt.calibrator.is_some() => {
-                    let y = uncalibrate(vt, *x as f64, vals)?;
-                    pk::f64_to_int(y, bits, enc, F, round_mode(vt, vals))?
-                }
-                ("int", Val::Int(x)) if vt.signed() => {
-                    pk::from_signed(*x as i64, bits, enc, F)?
-                }
-                ("int", Val::Int(x)) => pk::from_unsigned(*x as u64, bits, F)?,
-                ("enum", Val::Enum(x)) => pk::from_signed(*x, bits, enc, F)?,
-                ("bool", Val::Bool(b)) => *b as u64,
-                (_, Val::Float(x)) => {
-                    let y = uncalibrate(vt, *x, vals)?;
-                    pk::f64_to_int(y, bits, enc, F, round_mode(vt, vals))?
-                }
-                _ => return Err(PacketError::OutOfRange { field: F }),
-            };
+            let mut raw = int_bits(vt, e, v, vals)?;
             if let Some(packed) = bcd(&e.encoding) {
                 raw = pk::bcd_encode(raw, bits, packed, F)?;
             }
@@ -4561,22 +4739,7 @@ fn write_plain(
             Ok(())
         }
         (Encoding::Float(e), Val::Float(x)) => {
-            let y = uncalibrate(vt, *x, vals)?;
-            let raw = if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64) {
-                pk::float_to_raw(y, e.bits as u32) as u128
-            } else {
-                let r = pk::float_encode(
-                    float_format(&e.fmt),
-                    e.bits as u32,
-                    y,
-                    F,
-                )?;
-                if e.bits > 64 {
-                    r
-                } else {
-                    r as u64 as u128
-                }
-            };
+            let raw = float_bits(e, uncalibrate(vt, *x, vals)?)?;
             raw_write(w, e.bits, &e.order, e.lsb, raw)?;
             Ok(())
         }
@@ -4639,6 +4802,29 @@ impl Enc<'_, '_> {
         } else {
             self.ws.marks[m as usize]
         }
+    }
+
+    /// Keeps the raw value a value just written has, when a comparison
+    /// reads it.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The value's Local.
+    ///
+    /// # Errors
+    ///
+    /// As writing the value does.
+    fn keep(&mut self, l: &Local) -> CodecResult<()> {
+        if l.raw.is_none() {
+            return Ok(());
+        }
+        let Some(x) = self.ws.vals.val(l.id) else {
+            return Ok(());
+        };
+        let k = kept_raw(l.vt(), x, &self.ws.vals)
+            .map_err(at(self.plan, &l.name))?;
+        self.ws.vals.keep(l.id, k);
+        Ok(())
     }
 
     /// Puts the checksum of what a check covers into its field, unless it
@@ -4885,6 +5071,7 @@ impl Enc<'_, '_> {
                             write_val(self.w, &vt, x, &self.ws.vals, OUTER)
                         };
                         r.map_err(at(self.plan, &l.name))?;
+                        self.keep(&l)?;
                         self.ws.segs[i] =
                             self.w.unstash(t).map_err(at(self.plan, where_))?;
                     }
@@ -4921,6 +5108,7 @@ impl Enc<'_, '_> {
                         write_val(self.w, &vt, x, &self.ws.vals, OUTER)
                     };
                     r.map_err(at(self.plan, &l.name))?;
+                    self.keep(&l)?;
                 }
                 _ => unreachable!("a supported item"),
             }
@@ -4974,14 +5162,16 @@ fn reads_field(t: &Term, n: &Node, fz: &Records) -> bool {
 }
 
 /// Checks the criteria of a node and its bases that read the packet's
-/// fields, before anything is written.
+/// fields: before anything is written, those that read no raw value, and
+/// after, those that do.
 ///
 /// # Arguments
 ///
-/// * `plan` - The plan, which numbers the names errors are about.
-/// * `m`    - The node, or one of its bases.
-/// * `n`    - The packet.
-/// * `vals` - Its values.
+/// * `plan`  - The plan, which numbers the names errors are about.
+/// * `m`     - The node, or one of its bases.
+/// * `n`     - The packet.
+/// * `vals`  - Its values.
+/// * `after` - Whether the packet's values are written.
 ///
 /// # Errors
 ///
@@ -4991,13 +5181,16 @@ fn field_criteria(
     m: &Shared<Node>,
     n: &Node,
     vals: &Values,
+    after: bool,
 ) -> CodecResult<()> {
     let mm = m.get(plan.recs());
     if let Some(b) = &mm.base {
-        field_criteria(plan, b, n, vals)?;
+        field_criteria(plan, b, n, vals, after)?;
     }
     for (i, c) in mm.criteria.iter().enumerate() {
-        if reads_field(c, n, plan.recs()) {
+        if reads_field(c, n, plan.recs())
+            && c.checked_after(plan.recs()) == after
+        {
             require_term(plan, c, i, vals, &mm.key)?;
         }
     }
@@ -5080,7 +5273,7 @@ pub fn encode<'b>(
         ws.vals.put(l.id, Val::Int(x as i128));
         ws.derived[l.id as usize] = true;
     }
-    field_criteria(plan, n, &nb, &ws.vals)?;
+    field_criteria(plan, n, &nb, &ws.vals, false)?;
     let mut w = BitWriter::new(out);
     {
         let mut e = Enc {
@@ -5089,6 +5282,7 @@ pub fn encode<'b>(
             plan,
         };
         e.chain(n)?;
+        field_criteria(plan, n, &nb, &e.ws.vals, true)?;
         // Late checks first: transforming their data again changes what
         // the others cover.
         for c in &nb.checks {

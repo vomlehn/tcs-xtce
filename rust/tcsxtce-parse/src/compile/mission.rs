@@ -952,8 +952,11 @@ impl<'a> Compiler<'a> {
         for c in n.all_criteria(&self.recs) {
             if let Term::Criterion(c) = c {
                 let c = c.get(&self.recs);
-                let fixes =
-                    c.op == "==" && c.path.is_empty() && c.other.is_none();
+                // A raw value fixes nothing the packet holds.
+                let fixes = c.op == "=="
+                    && c.path.is_empty()
+                    && c.other.is_none()
+                    && !c.raw;
                 if fixes && !has(&fixed, &c.local) {
                     fixed.0.push((c.local.clone(), c.value.clone().unwrap()));
                 }
@@ -1517,6 +1520,14 @@ impl<'a> Compiler<'a> {
     ) -> Result<Vec<Term>> {
         let ts = self.match_(mc, path, scope, where_, None)?;
         for t in &ts {
+            if let Some(text) = t.raw_read(&self.recs) {
+                // The packet's record, which these read, holds no raw
+                // values: one the application fills in has none.
+                return unsupported(format!(
+                    "{where_}: {text} compares a raw value, which the \
+                     packet's record doesn't hold"
+                ));
+            }
             for x in t.locals(&self.recs) {
                 if !holds(known, &x) {
                     let what =

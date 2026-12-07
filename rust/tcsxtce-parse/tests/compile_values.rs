@@ -450,7 +450,7 @@ fn a_raw_valid_range_set_is_not_applied_calibrated() {
 }
 
 #[test]
-fn calibrated_raw_comparison_rejected() {
+fn calibrated_raw_comparison_reads_the_raw_value() {
     let text = mission(
         &format!(
             r#"
@@ -472,8 +472,22 @@ fn calibrated_raw_comparison_rejected() {
         ),
         "",
     );
-    let msg = unsupported(&text);
-    assert!(msg.contains("raw comparison on int parameter"), "{msg}");
+    let m = compile(&text);
+    let x = field_named(&m, "X");
+    let raw = x.raw.as_ref().expect("X keeps its raw value");
+    assert_eq!(raw.kind, "int");
+    let n = m
+        .nodes
+        .iter()
+        .map(|n| n.get(&m.recs))
+        .find(|n| n.name == "Derived")
+        .unwrap();
+    let raws: Vec<_> = n
+        .criteria
+        .iter()
+        .filter_map(|t| t.raw_read(&m.recs))
+        .collect();
+    assert_eq!(raws.len(), 1, "{raws:?}");
 }
 
 // --- arrays -------------------------------------------------------------

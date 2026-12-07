@@ -1289,6 +1289,26 @@ impl VType {
             _ => self,
         }
     }
+
+    /// Makes the type of the value's raw value, the one a comparison with
+    /// `useCalibratedValue` false reads: what its integer or float
+    /// encoding holds, before any calibrator, with nothing else of the
+    /// type (labels, ranges, alarms).
+    ///
+    /// # Returns
+    ///
+    /// An `int` type with the integer encoding, or a `float` type with the
+    /// float encoding; `None` for any other encoding, and for an integer
+    /// encoding of more than 64 bits.
+    pub fn raw_type(&self) -> Option<VType> {
+        let kind = match &self.enc {
+            Encoding::Int(e) if e.bits <= 64 => "int",
+            Encoding::Float(_) => "float",
+            _ => return None,
+        };
+        let key = format!("{} (raw)", self.key);
+        Some(VType::new(&key, &self.name, kind, self.enc.clone()))
+    }
 }
 
 // --- alarms -------------------------------------------------------------
@@ -1660,11 +1680,16 @@ pub struct Local {
     /// in the entry list holding it. Not part of the model the parsers
     /// compare: only the run-time codec's slot names use it.
     pub copy: Vec<(String, i64)>,
+    /// The type of its raw value, which decoding and encoding keep beside
+    /// the value itself because a comparison with `useCalibratedValue`
+    /// false reads it (see [`VType::raw_type`]); `None` when nothing
+    /// does.
+    pub raw: Option<Arc<VType>>,
 }
 shared_record!(
     Local,
     "Local",
-    [id, name, key, vtype, optional, checksum, initial]
+    [id, name, key, vtype, optional, checksum, initial, raw]
 );
 
 /// A literal value of the document, as the Python holds it.
@@ -1716,6 +1741,12 @@ pub struct Criterion {
     pub other_path: Vec<PathStep>,
     /// The type there.
     pub other_target: Option<Arc<VType>>,
+    /// Whether it compares the raw value `local` keeps (its `raw`), not
+    /// the value it holds; `target` is then the raw value's type.
+    pub raw: bool,
+    /// Whether it compares the raw value `other` keeps; `other_target` is
+    /// then the raw value's type.
+    pub other_raw: bool,
 }
 shared_record!(
     Criterion,
@@ -1729,7 +1760,9 @@ shared_record!(
         target,
         other,
         other_path,
-        other_target
+        other_target,
+        raw,
+        other_raw
     ]
 );
 
@@ -2483,6 +2516,60 @@ impl Criterion {
 }
 
 impl Term {
+    /// Finds a comparison in the term of a raw value that a value keeps
+    /// beside the one it holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The first such comparison as written, or `None` if there is none.
+    pub fn raw_read(&self, recs: &Records) -> Option<String> {
+        self.raw_term(recs)
+    }
+
+    /// Says whether encoding checks the term, a packet's criterion, only
+    /// once the packet's values are written, not before: one that reads
+    /// a raw value, which a value has only once encoding has written it.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// True if it is checked after.
+    pub fn checked_after(&self, recs: &Records) -> bool {
+        self.raw_read(recs).is_some()
+    }
+
+    /// Finds the first comparison of a raw value in the term.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The comparison as written, or `None` if there is none.
+    fn raw_term(&self, recs: &Records) -> Option<String> {
+        match self {
+            Term::Criterion(t) => {
+                let c = t.get(recs);
+                (c.raw || c.other_raw).then(|| c.text.clone())
+            }
+            Term::Custom(_) => None,
+            Term::AllOf(t) => {
+                t.get(recs).terms.iter().find_map(|x| x.raw_read(recs))
+            }
+            Term::AnyOf(t) => {
+                t.get(recs).terms.iter().find_map(|x| x.raw_read(recs))
+            }
+        }
+    }
+
     /// Finds every value the term reads.
     ///
     /// # Arguments
