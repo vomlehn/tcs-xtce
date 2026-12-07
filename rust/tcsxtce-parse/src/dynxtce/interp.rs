@@ -3511,7 +3511,8 @@ impl Dec<'_, '_, '_> {
         }
     }
 
-    /// Checks that a check's field holds the checksum of what it covers.
+    /// Checks that a check's field holds the checksum of what it covers,
+    /// if the field is there.
     ///
     /// # Arguments
     ///
@@ -3525,6 +3526,10 @@ impl Dec<'_, '_, '_> {
         let Encoding::Int(e) = &l.vt().enc else {
             unreachable!("an integer")
         };
+        if l.optional && self.ws.vals.val(l.id).is_none() {
+            // Its field isn't there, and so nothing is checked.
+            return Ok(());
+        }
         let pos = self.ws.sums[l.id as usize];
         let (start, end) = region(c, &self.ws.marks, pos, self.r.packet_end());
         let x = self
@@ -4605,6 +4610,10 @@ fn write_plain(
     }
 }
 
+/// The position of a computed field that encoding hasn't written, as
+/// one in an include condition that doesn't hold.
+const ABSENT: usize = usize::MAX;
+
 /// The state of an encoding.
 struct Enc<'w, 'b> {
     /// The writer.
@@ -4635,7 +4644,8 @@ impl Enc<'_, '_> {
 
     /// Puts the checksum of what a check covers into its field, unless it
     /// is computed elsewhere: before a transform when it has a `stop`,
-    /// and otherwise once the packet is encoded.
+    /// and otherwise once the packet is encoded; nothing if the field
+    /// isn't there.
     ///
     /// # Arguments
     ///
@@ -4654,6 +4664,10 @@ impl Enc<'_, '_> {
             unreachable!("an integer")
         };
         let at_ = self.ws.computed[l.id as usize];
+        if at_ == ABSENT {
+            // Its field isn't there, and so nothing is computed.
+            return Ok(());
+        }
         let (start, end) = region(c, &self.ws.marks, at_, self.w.packet_end());
         self.w
             .patch_checksum(
@@ -5033,6 +5047,8 @@ pub fn encode<'b>(
     }
     // Sizes and counts come from the lengths of what they size.
     ws.derived.fill(false);
+    // A computed field that an include condition leaves out stays absent.
+    ws.computed.fill(ABSENT);
     for (l, (c, d)) in &nb.derived.0 {
         let (l, c) = (l.get(plan.recs()), c.get(plan.recs()));
         let len = match ws.vals.val(c.id) {

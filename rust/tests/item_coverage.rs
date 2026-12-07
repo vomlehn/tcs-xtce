@@ -114,7 +114,8 @@ fn note(
     }
 }
 
-/// Notes what every packet of a mission holds.
+/// Notes what every packet of a mission holds, and what its checks are
+/// of.
 ///
 /// # Arguments
 ///
@@ -124,6 +125,11 @@ fn note_mission(m: &Mission, seen: &mut BTreeSet<&'static str>) {
     for n in &m.nodes {
         let n = n.get(&m.recs);
         note(&n.items, n, false, &m.recs, seen);
+        for c in &n.checks {
+            if c.get(&m.recs).local.get(&m.recs).optional {
+                seen.insert("check: of a field that may be absent");
+            }
+        }
     }
 }
 
@@ -142,6 +148,7 @@ const WANTED: &[&str] = &[
     "Transform",
     "Value",
     "Verify",
+    "check: of a field that may be absent",
     "condition: nested",
     "seek: ahead of a mark",
     "seek: ahead of here",

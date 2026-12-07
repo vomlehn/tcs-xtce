@@ -117,3 +117,19 @@ pub fn run_python(code: &str, script: &str) -> Option<String> {
     assert!(out.status.success(), "{err}");
     Some(String::from_utf8(out.stdout).unwrap())
 }
+
+/// Turns hexadecimal text into bytes.
+///
+/// # Arguments
+///
+/// * `h` - The text, two digits a byte.
+///
+/// # Returns
+///
+/// The bytes.
+pub fn unhex(h: &str) -> Vec<u8> {
+    (0..h.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap())
+        .collect()
+}

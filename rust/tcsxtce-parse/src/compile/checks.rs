@@ -99,8 +99,8 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if its field isn't in the scope, isn't a plain
-    /// unsigned integer, has an IncludeCondition, is split into segments
-    /// or is already computed, or a CRC isn't 1 to 64 bits.
+    /// unsigned integer, is split into segments or is already computed,
+    /// or a CRC isn't 1 to 64 bits.
     #[allow(clippy::too_many_arguments)]
     pub fn check(
         &mut self,
@@ -152,11 +152,6 @@ impl<'a> Compiler<'a> {
                 "{where_}: checksum field {lname} must be an uncalibrated \
                  unsigned binary integer, big or little endian in whole bytes, \
                  most significant bit first"
-            ));
-        }
-        if local.get(&self.recs).optional {
-            return unsupported(format!(
-                "{where_}: checksum field {lname} has an IncludeCondition"
             ));
         }
         if self.segmented.contains(&local.get(&self.recs).id) {
@@ -399,9 +394,10 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if the container is conditional or follows the
-    /// check's start, the check's bits run into it, or they hold a field
-    /// that encoding fills in after the late check.
+    /// Unsupported, if the container is conditional, the field has an
+    /// IncludeCondition, the container follows the check's start, the
+    /// check's bits run into it, or they hold a field that encoding fills
+    /// in after the late check.
     fn early_check(
         &mut self,
         node: &Shared<Node>,
@@ -440,6 +436,13 @@ impl<'a> Compiler<'a> {
         let Some(owner) = owner else {
             return unsupported(format!("{why} in a conditional container"));
         };
+        if cl.get(&self.recs).optional {
+            // Computed before the transform, or after it, at a place that
+            // is noted whether or not the field is there.
+            return unsupported(format!(
+                "{why}, and it has an IncludeCondition"
+            ));
+        }
         let flat = walk(&node.all_items(&self.recs), false, &self.recs);
         let at = flat.iter().position(is_outer).expect("the container");
         let mark_at = |mid: i64| {

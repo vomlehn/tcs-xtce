@@ -827,6 +827,24 @@ it. Its bits all lie in the container, though, so the parser puts a
 ``Verify`` item where the container ends, inside the block: decoding
 checks it there and encoding patches it there.
 
+A checksum field may itself have an ``IncludeCondition`` (its own, or
+that of a container holding it). Then the check is made, and the field
+computed, only when the field is there: with nothing to compare or to
+write, an absent field leaves the check out, as follows from what an
+``IncludeCondition`` means. Its position is what says whether it is there. The codec plan
+(``codec_plan.rs``) gives each include condition the checksum fields
+inside it, whose positions the outermost condition declares before it,
+empty until the field is read or written (``ReadCond::positions``,
+``WriteCond::positions``, and ``Store::Assign`` for the position), and
+``guarded`` says which checks to make only when the position is set:
+in Rust an ``Option``, in Python ``None``, in C ``h<id>`` when decoding
+and ``SIZE_MAX`` when encoding, and in the run-time codec an absent
+value when decoding and ``ABSENT`` when encoding. The condition is
+always known by then, as a condition on a later value is refused. Such a
+field in transformed data is refused for now: its check is computed
+before or after the transform at places noted whether or not the field
+is there.
+
 XTCE names the checksum algorithms without defining them. The names
 (``sum8``, ``unix_sum``, ``fletcher16``, ``luhn`` and the rest) are
 Jacksum's, so tcs-xtce uses Jacksum's definitions where it has them: a

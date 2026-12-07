@@ -2423,8 +2423,6 @@ pub struct Node {
     pub dropped: Vec<String>,
     /// The algorithms it triggers and can evaluate.
     pub algorithms: Vec<Algorithm>,
-    /// Why others can't be.
-    pub algorithm_notes: Vec<String>,
     /// The hooks decoding or encoding it calls.
     pub hooks: Vec<Shared<Hook>>,
     /// While compiling: whether it is being built, to find loops.
@@ -2455,7 +2453,6 @@ shared_record!(
         validity,
         dropped,
         algorithms,
-        algorithm_notes,
         hooks
     ]
 );
