@@ -1064,6 +1064,75 @@ static void run_copies(xtce_dyn_mission *m)
         xtce_dyn_scratch_free(scratch);
 }
 
+/** Checks the slots of an array whose size varies in a dimension inside
+ * another: TwoRows, two rows of TwoRowCols bytes, has a slot for each
+ * element of its largest, two rows of five, named by XTCE's indices;
+ * rows set to different lengths fail with BadSize.
+ *
+ * @param m  The mission. */
+static void run_two_rows(xtce_dyn_mission *m)
+{
+        static const char two[] = "0a4ec02a00070301020304050955";
+        xtce_dyn_space top = xtce_dyn_top(m);
+        xtce_dyn_node root, got;
+        xtce_dyn_slots rows;
+        xtce_dyn_slot s;
+        xtce_dyn_datum d;
+        xtce_dyn_scratch *scratch = NULL;
+        xtce_dyn_store *store = NULL;
+        xtce_dyn_result r;
+        xtce_bytes_ref out;
+        unsigned char data[32], want[32];
+        char path[256];
+        bool has = false;
+        size_t n = unhex(two, data, sizeof data), wn;
+
+        ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+        ok(xtce_dyn_store_new(m, &store), m, "a store");
+        ok(xtce_dyn_container(m, top, "/Demo/CCSDSPacket", &root, NULL, 0,
+                              NULL),
+           m, "root");
+        ok(xtce_dyn_unpack(m, root, data, n, scratch, &got), m, "TwoRows");
+        ok(xtce_dyn_commit(store, scratch), m, "commit");
+        check(ok(xtce_dyn_parameter_slots(m, top, "/Demo/TwoRows", &rows,
+                                          NULL, 0, NULL),
+                 m, "TwoRows")
+              && rows.count == 10, "10 slots of TwoRows");
+        xtce_dyn_path_of_slot(m, xtce_dyn_slots_get(rows, 7), path,
+                              sizeof path);
+        check(strcmp(path, "/Demo/TwoRows[1][2]") == 0, path);
+        check(ok(xtce_dyn_store_get(m, store, xtce_dyn_slots_get(rows, 7),
+                                    &d, &has), m, "get")
+              && has && d.i == 9, "TwoRows[1][2] is 9");
+        check(ok(xtce_dyn_store_get(m, store, xtce_dyn_slots_get(rows, 3),
+                                    &d, &has), m, "get")
+              && !has, "no TwoRows[0][3]");
+        check(ok(xtce_dyn_pack(m, got, store, &out), m, "pack")
+              && out.len == n && memcmp(out.ptr, data, n) == 0,
+              "TwoRows packs again");
+        ok(xtce_dyn_parameter(m, top, "/Demo/TwoRows[0][3]", &s, NULL, 0,
+                              NULL),
+           m, "TwoRows[0][3]");
+        d.kind = XTCE_DYN_KIND_INT;
+        d.i = 7;
+        ok(xtce_dyn_store_set(m, store, s, &d), m, "TwoRows[0][3] 7");
+        r = xtce_dyn_pack(m, got, store, &out);
+        check(r.status == XTCE_DYN_STATUS_PACKET
+              && r.error == XTCE_DYN_ERROR_PACKET
+              && r.packet == XTCE_PK_BAD_SIZE, "rows of two lengths");
+        ok(xtce_dyn_parameter(m, top, "/Demo/TwoRows[1][3]", &s, NULL, 0,
+                              NULL),
+           m, "TwoRows[1][3]");
+        d.i = 8;
+        ok(xtce_dyn_store_set(m, store, s, &d), m, "TwoRows[1][3] 8");
+        wn = unhex("0a4ec02a000904010203070405090855", want, sizeof want);
+        check(ok(xtce_dyn_pack(m, got, store, &out), m, "pack")
+              && out.len == wn && memcmp(out.ptr, want, wn) == 0,
+              "four columns");
+        xtce_dyn_store_free(store);
+        xtce_dyn_scratch_free(scratch);
+}
+
 /** Checks the values that slots of the demo mission's commands must
  * hold: each copy's LimitKind in SetManyLimits, SetLimits' conditional
  * copy's, SetMode's APID, and a slot that nothing fixes.
@@ -1312,6 +1381,7 @@ int main(int argc, char **argv)
         run_vectors(m, argv[1]);
         run_values(m);
         run_copies(m);
+        run_two_rows(m);
         run_required(m);
         run_interface(m);
         if (failures != 0) {

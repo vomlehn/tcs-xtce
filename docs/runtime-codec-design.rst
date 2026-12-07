@@ -70,12 +70,29 @@ these differences:
   the outputs of the MathAlgorithms and CustomAlgorithms the packet
   triggers, as ``algorithms()`` does. Each calls a function with every
   result rather than returning a list, so that none of them allocates.
-- A field with no slots -- an array with no largest count, the copies
-  of a repeated container that has none, a value read in segments, or a
-  second copy of a value in its packet that isn't an included
-  container's -- is kept in the store as a whole value, so that every packet unpacked
-  into a store packs again from it; such values are read only through
-  the packet, not as slots.
+- A field with no slots -- the copies of a repeated container that has
+  none, a value read in segments, or a second copy of a value in its
+  packet that isn't an included container's -- is kept in the store as
+  a whole value, so that every packet unpacked into a store packs again
+  from it; such values are read only through the packet, not as slots.
+- An array whose size another value gives -- a DynamicValue or
+  DiscreteLookupList ending index, counted whole or in segments -- has
+  no largest size in its own type. Its parameter's or argument's slots
+  have the largest a packet gives it, binding the count to the value
+  that gives it, as the generated codecs' storage does (the most slots,
+  where packets differ; a packet whose largest differs has slots of its
+  own for it, as an entry of another shape has). When the size that
+  varies is a dimension inside another, as ``TwoRows``' columns are,
+  the slots are those of the largest array, two rows of five, named by
+  XTCE's indices, so that an element keeps its slot whatever the
+  columns; unpacking puts each element in its slot and leaves the rest
+  without a value. Packing takes as many columns as the furthest
+  element set in any row gives, and every element of those columns
+  must be set: rows set to different lengths fail with ``BadSize``, as
+  a generated array of a length its other dimensions don't divide
+  does. An array whose size varies in its outermost dimension ends at
+  its first element without a value, as before. A parameter no packet
+  holds has no slots, and its lookups say why.
 - An entry whose value is of another shape than its parameter's or
   argument's -- a repeated entry, which holds several copies, or an
   ArrayParameterRefEntry or ArrayArgumentRefEntry that holds only some
@@ -208,8 +225,8 @@ these differences:
   gets the room the maximum field size gives, in every store and
   scratch, so that packing and unpacking them allocates nothing either;
   a program that must stay small can refuse the mission before it
-  starts. An array with no largest count has no slots, and its lookups
-  say so.
+  starts. An array whose size another value gives has slots up to the
+  largest size a packet allows it (see above).
 
 
 

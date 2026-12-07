@@ -2681,7 +2681,11 @@ Locations
    values decoded before it give, so that its start is known before it is
    read: an array of fixed-size elements whose count or ``RepeatEntry``
    ``Offset`` another value gives, or a string or binary value whose size
-   one gives. A ``nextEntry`` location needs a fixed size.
+   one gives. A ``nextEntry`` location needs a fixed size: an included
+   container's is all its entries take, its ``SizeInBits`` padding too,
+   and one with an entry included under a condition has none. An
+   included container or an indirect entry can't be located from its
+   container's end.
 
    A ``containerEnd`` location puts the end of the entry that many bits
    before the end of its container. In a container with a fixed
@@ -3735,12 +3739,14 @@ Ignored, without a warning
 The run-time codec
    It reads every mission the parser does, but doesn't yet run a packet
    that uses a context calibrator whose context isn't in the packet, an
-   integer of more than 8192 bits, or
-   an entry located from another entry (from the container's end or
-   the next entry); decoding or encoding one fails with ``Unsupported``,
-   and the mission's ``unsupported()`` lists each such packet in
-   advance. It packs no
-   abstract container, as no packet is one.
+   integer of more than 8192 bits, or a calibrated integer of more than
+   64 bits; decoding or encoding one fails with ``Unsupported``, and the
+   mission's ``unsupported()`` lists each such packet in advance. It
+   packs no abstract container, as no packet is one. It can't decode or
+   encode alone a type whose size or count another value gives, as that
+   value isn't there; generated code has no such codec either. A
+   parameter whose array's size another value gives, in no packet, has
+   no slots, as no packet gives the array a largest size.
 
 Known limitations
 -----------------

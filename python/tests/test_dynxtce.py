@@ -396,6 +396,43 @@ class DynamicTest(unittest.TestCase):
         store.clear(n)
         self.assertEqual(m.pack(node, store), counted)
 
+    def test_an_array_whose_inner_dimension_varies_has_slots(self):
+        m = self.m
+        root = m.container(m.top, "/Demo/CCSDSPacket")
+        # Two rows of three TwoRows; TwoRows[1][2] is 9, so TwoRowNote
+        # follows.
+        two = bytes.fromhex("0a4ec02a00070301020304050955")
+        scratch, store = m.scratch(), m.store()
+        node = m.unpack(root, two, scratch)
+        store.commit(scratch)
+        rows = m.parameter_slots(m.top, "/Demo/TwoRows")
+        self.assertEqual(len(rows), 10)
+        self.assertEqual(m.path_of(rows[7]), "/Demo/TwoRows[1][2]")
+        self.assertEqual([store.get(s) for s in rows],
+                         [1, 2, 3, None, None, 4, 5, 9, None, None])
+        self.assertEqual(m.pack(node, store), two)
+        store.set(m.parameter(m.top, "/Demo/TwoRows[0][3]"), 7)
+        with self.assertRaisesRegex(PacketError,
+                                    "^TwoRows: invalid size or count"):
+            m.pack(node, store)
+        store.set(m.parameter(m.top, "/Demo/TwoRows[1][3]"), 8)
+        self.assertEqual(m.pack(node, store),
+                         bytes.fromhex("0a4ec02a000904010203070405090855"))
+
+    def test_an_array_counted_in_segments_has_slots(self):
+        m = self.m
+        root = m.container(m.top, "/Demo/CCSDSPacket")
+        counted = bytes.fromhex("09cec02a00030ab20506")
+        scratch, store = m.scratch(), m.store()
+        node = m.unpack(root, counted, scratch)
+        store.commit(scratch)
+        items = m.parameter_slots(m.top, "/Demo/SegItems")
+        self.assertEqual([store.get(s) for s in items], [5, 6])
+        # One item: SegN is worked out again.
+        store.clear(items[1])
+        self.assertEqual(m.pack(node, store),
+                         bytes.fromhex("09cec02a00020ab105"))
+
     def test_lone_values_encode_and_decode(self):
         m = self.m
         probes = m.parameter_type(m.top, "/Demo/ProbesType")
