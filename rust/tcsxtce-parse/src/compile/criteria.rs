@@ -720,7 +720,11 @@ pub fn literal(vt: &VType, text: &str, raw: bool, where_: &str) -> Result<Lit> {
 ///
 /// # Returns
 ///
-/// The error, always.
+/// Never a value: it is always the error.
+///
+/// # Errors
+///
+/// Invalid, always.
 fn outside<T>(vt: &VType, text: &str, where_: &str) -> Result<T> {
     invalid(format!(
         "{where_}: value {} is outside what the encoding of type {} holds",

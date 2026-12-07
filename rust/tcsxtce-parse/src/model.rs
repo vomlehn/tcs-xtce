@@ -2527,7 +2527,7 @@ impl Term {
     ///
     /// The first such comparison as written, or `None` if there is none.
     pub fn raw_read(&self, recs: &Records) -> Option<String> {
-        self.raw_term(recs)
+        self.raw_term(recs).map(str::to_string)
     }
 
     /// Says whether encoding checks the term, a packet's criterion, only
@@ -2542,7 +2542,7 @@ impl Term {
     ///
     /// True if it is checked after.
     pub fn checked_after(&self, recs: &Records) -> bool {
-        self.raw_read(recs).is_some()
+        self.raw_term(recs).is_some()
     }
 
     /// Finds the first comparison of a raw value in the term.
@@ -2554,18 +2554,18 @@ impl Term {
     /// # Returns
     ///
     /// The comparison as written, or `None` if there is none.
-    fn raw_term(&self, recs: &Records) -> Option<String> {
+    fn raw_term<'r>(&self, recs: &'r Records) -> Option<&'r str> {
         match self {
             Term::Criterion(t) => {
                 let c = t.get(recs);
-                (c.raw || c.other_raw).then(|| c.text.clone())
+                (c.raw || c.other_raw).then_some(c.text.as_str())
             }
             Term::Custom(_) => None,
             Term::AllOf(t) => {
-                t.get(recs).terms.iter().find_map(|x| x.raw_read(recs))
+                t.get(recs).terms.iter().find_map(|x| x.raw_term(recs))
             }
             Term::AnyOf(t) => {
-                t.get(recs).terms.iter().find_map(|x| x.raw_read(recs))
+                t.get(recs).terms.iter().find_map(|x| x.raw_term(recs))
             }
         }
     }
