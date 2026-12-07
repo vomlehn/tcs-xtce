@@ -12,7 +12,8 @@
 #
 # manual.rst is the short page that says what each manual covers;
 # tcs-xtce.rst is the code generator's manual and tcs-xtcee.rst the
-# editor's; xtce-issues.rst lists the issues in XTCE's documents.
+# editor's; xtce-issues.rst lists the issues in XTCE's documents, and
+# xtce-implementation-issues.rst those of other tools that read XTCE.
 # design.rst says the same of the design documents, tcs-xtce-design.rst
 # and tcs-xtcee-design.rst.
 
@@ -24,7 +25,8 @@ all: html
 .PHONY: html
 html: index.html manual.html tcs-xtce.html tcs-xtcee.html design.html \
 	tcs-xtce-design.html tcs-xtcee-design.html runtime-codec-design.html \
-	rust-migration-design.html xtce-issues.html
+	rust-migration-design.html xtce-issues.html \
+	xtce-implementation-issues.html
 
 # The page the site gives at docs/: what each document here is, made from
 # README.rst, which GitHub shows when the directory is browsed.
@@ -42,6 +44,11 @@ tcs-xtce.html: tcs-xtce.rst
 # Where XTCE's documents are undefined, ambiguous or contradictory, which
 # the manual's open points link to.
 xtce-issues.html: xtce-issues.rst
+	$(RST2HTML) --halt=warning $< $@
+
+# Where other tools that read XTCE depart from its documents, which the
+# manual links to beside the issues in XTCE's documents.
+xtce-implementation-issues.html: xtce-implementation-issues.rst
 	$(RST2HTML) --halt=warning $< $@
 
 # The editor's manual shows screenshots, which make screenshots in the top
@@ -72,4 +79,4 @@ clean:
 	rm -f manual.html tcs-xtce.html tcs-xtcee.html design.html \
 		tcs-xtce-design.html tcs-xtcee-design.html \
 		runtime-codec-design.html rust-migration-design.html \
-		xtce-issues.html
+		xtce-issues.html xtce-implementation-issues.html

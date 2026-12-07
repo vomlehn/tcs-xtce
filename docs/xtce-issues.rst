@@ -25,7 +25,10 @@ which the `tcs-xtce manual <tcs-xtce.html>`__ describes (its section
 <tcs-xtce.html#where-xtce-is-undefined-ambiguous-or-contradictory>`__,
 and `Resolving open issues: --resolve-open
 <tcs-xtce.html#resolving-open-issues-resolve-open>`__ for the readings
-that can be chosen).
+that can be chosen). Where other tools that read XTCE depart from these
+documents, `Issues with other XTCE implementations
+<xtce-implementation-issues.html>`__ says how; that isn't an issue in
+XTCE, and isn't listed here.
 
 The documents
 =============
@@ -1459,11 +1462,13 @@ Locations:
   annotation of ``ParameterInstanceRefType``.
 * XTCE 1.1 schema: the same, ``ParameterInstanceRefType`` (lines 674 and
   676) and ``IncludeCondition`` (line 390).
-* 660.1-G-2: 3.4.4, "ParameterInstanceReferences", p. 3-18: "An instance of
-  zero means the last decommutated value of the named Parameter"; 4.3.4.9.3,
-  "RestrictionCriteria Element", p. 4-151: an example whose criteria compare
-  ``ID``, an entry of the derived container itself; 5.3.5, "In
-  Combination", p. 5-8: "IncludeCondition should be processed first".
+* 660.1-G-2: 3.4.4, "ParameterInstanceReferences", p. 3-18: "An instance
+  of zero means the last decommutated value of the named Parameter";
+  4.3.4.9.3, "RestrictionCriteria Element", p. 4-151: an example whose
+  criteria compare ``ID``, an entry of the derived container itself; 5.3.5,
+  "In Combination", p. 5-8: "IncludeCondition should be processed first".
+  Also 5.8.4, "In IncludeCondition", p. 5-29: a condition "cannot refer
+  'forward'", though its own example compares ``P2``, which comes later.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 35 in the manual
@@ -2412,8 +2417,10 @@ Locations:
   Pattern", p. 4-141: "If also specified in the BinaryEncoding/SizeInBits
   element, then the two values should match."; 4.3.4.9.5.2, "Inheritance
   Rules", Table 4-19, "Container Inheritance Rules", p. 4-153: the row
-  "BinaryEncoding/SizeInContainer", "otherwise, child gets parent's
-  content if specified".
+  "BinaryEncoding/SizeInContainer", "otherwise, child gets parent's content
+  if specified". Also 9.3.2.5, "MetaCommand", p. 9-7: the example's
+  ``PWHTMRPacket`` has a ``SizeInBits`` of 32, its own entries' alone,
+  without the header it extends.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `ambiguous 9 in the manual
@@ -2507,10 +2514,16 @@ namespace", and the schema's ``containerNameKey`` makes names unique
 across the ``ContainerSet`` and the ``CommandContainerSet``, but neither
 specification nor schema says whether a ``MetaCommand``'s own
 ``CommandContainer`` name is in that namespace, so a reference to a
-container name may find either. The Element Description lists
-"TelemetryMetaData/ContainerSet, CommandMetaData/CommandContainerSet, and
-MetaCommand/CommandContainer" as sharing one, which the schema's key
-doesn't enforce.
+container name may find either. The Element Description settles it: it
+lists "TelemetryMetaData/ContainerSet, CommandMetaData/CommandContainerSet,
+and MetaCommand/CommandContainer" as sharing one namespace per
+SpaceSystem. The schema doesn't contradict that, as its key checks only
+some of the names the namespace holds and nowhere allows two of one name;
+but its annotation of ``MetaCommandType`` calls a meta-command's
+``CommandContainer`` private, "not visible to other containers", which
+bears on what a reference may name (`contradictory 23`_), not on which
+names may be the same. Followed as the Element Description gives it, the
+issue is resolved.
 
 Locations:
 
@@ -2521,10 +2534,14 @@ Locations:
   selector (line 85) joins ``xtce:TelemetryMetaData/xtce:ContainerSet/*``
   and ``xtce:CommandMetaData/xtce:CommandContainerSet/*``;
   ``ParameterSetType`` (line 5492), its annotation (line 5494): "so that
-  each may be built independently but from a single namespace".
+  each may be built independently but from a single namespace";
+  ``MetaCommandType`` (line 2037), its annotation (line 2039): "A
+  MetaCommand's CommandContainer is private except as referred to in
+  BaseMetaCommand".
 * XTCE 1.2 specification: as XTCE 1.3, 6.1.3.2.3, p. 15.
 * XTCE 1.2 schema: the same, ``containerNameKey`` (lines 81 and 85),
-  ``ParameterSetType`` (lines 5137 and 5139).
+  ``ParameterSetType`` (lines 5137 and 5139), ``MetaCommandType`` (lines
+  1973 and 1975).
 * XTCE 1.1 specification: A.2, "Schema Text", p. 21, reprints the 1.1
   schema's ``containerNameKey``; p. 71: "each may be built independently",
   nothing on a namespace.
@@ -2820,6 +2837,41 @@ Locations:
 tcs-xtce's reading: `contradictory 5 in the manual
 <tcs-xtce.html#reading-contradictory-5>`__.
 
+.. _contradictory 50:
+
+Contradictory 50: The order of an array's elements
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Every schema fixes the order of an array's elements: "The last dimension
+is assumed to be the least significant - that is this dimension will
+cycle through its combination before the next to last dimension
+changes", which is row-major order. The Element Description quotes the
+first half of that sentence, then says "It is up to the implementations
+that exchange the data to designate whether the definitions refer to row
+major order or column major order." A column-major layout agreed under
+the Element Description puts elements where the schema doesn't. See also
+`ambiguous 4`_.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``DimensionListType`` (line 3447), its annotation
+  (line 3449), as quoted.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``DimensionListType`` (lines 3294 and 3296).
+* XTCE 1.1 specification: not addressed in its text; A.2, "Schema Text",
+  p. 30, reprints the annotation.
+* XTCE 1.1 schema: ``ArrayParameterRefEntryType``'s ``DimensionList``
+  (lines 544 and 546), the same words.
+* 660.1-G-2: 4.3.4.8.9.1, "General" (of ``ArrayParameterRefEntry``),
+  p. 4-146: "It is up to the implementations that exchange the data to
+  designate whether the definitions refer to row major order or column
+  major order."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 50 in the manual
+<tcs-xtce.html#reading-contradictory-50>`__.
+
 Types and encodings
 -------------------
 
@@ -2863,13 +2915,16 @@ Locations:
   (line 2230), 32, 64 or 128, agreeing with its text.
 * 660.1-G-2: 4.3.2.2.5.7.1, "General", pp. 4-33 and 4-34: six formats and
   "values are as follows: 16, 32, 40, 48, 64, 80, 128."; 4.3.2.2.5.7.2,
-  "encoding Attribute", p. 4-36: "Both IEEE-754 and MIL-1750A are
-  supported. If another floating-point format is needed, BinaryEncoding is
-  used"; 4.3.2.2.5.7.3, "sizeInBits Attribute", p. 4-36: "The sizeInBits
-  attribute supports sizes 32, 64, or 128 bits."; 4.3.2.5.2, "Uncalibrated
+  "encoding Attribute", p. 4-36: "Both IEEE-754 and MIL-1750A are supported.
+  If another floating-point format is needed, BinaryEncoding is used";
+  4.3.2.2.5.7.3, "sizeInBits Attribute", p. 4-36: "The sizeInBits attribute
+  supports sizes 32, 64, or 128 bits."; 4.3.2.5.2, "Uncalibrated
   ParameterTypes", Table 4-8, "Settings for Uncalibrated
-  FloatParameterType", p. 4-113: a 128-bit float in 32 bits, ancillary
-  data ``@name="IEEE754_1985_EXTENDED"``, "interpret as 80".
+  FloatParameterType", p. 4-113: a 128-bit float in 32 bits, ancillary data
+  ``@name="IEEE754_1985_EXTENDED"``, "interpret as 80". Also 4.3.2.4.6.3,
+  "sizeInBits Attribute", p. 4-95, gives a float type's ``sizeInBits`` "for
+  extended, 80", which the type's ``FloatSizeInBitsType`` (XTCE 1.3 schema
+  line 4132, XTCE 1.2 line 3896), of 32, 64 and 128, doesn't allow.
 * 660.0-B-2: as XTCE 1.2, p. 17, and through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `contradictory 6 in the manual
@@ -3093,9 +3148,11 @@ Locations:
   p. 63, reprints the truncation annotation.
 * XTCE 1.1 schema: only the truncation, ``ComparisonType`` (lines 2397
   and 2399); no annotation limits the value.
-* 660.1-G-2: not addressed; 3.4.3.2.6, "value Attribute", p. 3-8, says
-  only that "the string may need to be converted to a different data
-  type".
+* 660.1-G-2: 9.3.2.5, "MetaCommand", p. 9-7, and Annex A, p. A-3, compare
+  ``parameterRef="ID" value="256"``, where ``IDType`` (9.2.1.3, p. 9-2;
+  Annex A, p. A-1) is an 8-bit unsigned integer; 3.4.3.2.6, "value
+  Attribute", p. 3-8, says only that "the string may need to be converted to
+  a different data type".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `contradictory 11 in the manual
@@ -3131,9 +3188,10 @@ Locations:
 * 660.1-G-2: 4.3.2.4.8.4, "DataEncoding Elements" (of
   ``RelativeTimeParameterType``), p. 4-102: "IntegerDataEncoding is used.
   BinaryDataEncoding may be necessary for some cases. The other encodings
-  are not defined."; 9.2.1.3, "The ParameterTypes", p. 9-3, and Annex A,
-  p. A-1: ``AbsoluteTimeParameterType name="MissionTimeType"`` with a
-  ``ReferenceTime`` and no ``Encoding``.
+  are not defined."; 9.2.1.3, "The ParameterTypes", p. 9-3, and Annex A, p.
+  A-1: ``AbsoluteTimeParameterType name="MissionTimeType"`` with a
+  ``ReferenceTime`` and no ``Encoding``. Also 4.3.2.2.5.9, p. 4-37: "All the
+  DataEncodings are optional".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `contradictory 12 in the manual
@@ -3449,6 +3507,23 @@ listed below with what refuses it:
 * 4.3.2.4.2.8: ``SizeRangeInCharacters`` with the bounds ``0x00`` and
   ``0x7F``, which ``long`` doesn't allow (see also `contradictory 8`_).
 
+Others are invalid in every version of the schema, some not even well-formed
+XML:
+
+* 3.4.3.5: an ``algorithmLocation`` without quotation marks.
+* 4.3.2.4.2.9.4: a ``StringParameterType`` with ``name=""``, which the XTCE
+  1.2 and 1.3 ``NameType`` refuses (XTCE 1.1's allows it).
+* 4.3.2.5.2, Table 4-12: ``<xtce: RelativeTimeParameterType`` with a space,
+  a type closed by another's end tag, an end tag without its ``>``, and two
+  types and two parameters of one name, which the schema's keys refuse.
+* 4.3.2.5.3, Table 4-18: a self-closed ``IntegerDataEncoding`` followed by
+  its ``DefaultCalibrator``, ended by ``</xtce:IntegerDataEncoding/>``.
+* 4.3.2.5.4.1: ``BVArray`` closed by ``<xtce:ArrayParameterType>``.
+* 5.4.2.3.2: ``containerRef=" MyTimeStampHeader "``, with spaces, which XTCE
+  1.3's ``NameReferenceWithPathType`` refuses and no XTCE 1.2 name can
+  match.
+* 5.8.4: an ``xtce:EntryList>`` without its ``<``.
+
 Locations:
 
 * XTCE 1.3 specification: 6.3, The Schema, p. 16: "Any XML document
@@ -3534,6 +3609,9 @@ Locations:
   * 4.3.2.4.2.8, SizeRangeInCharacters, p. 4-71: "The values are given
     as integers in hex, binary, or octal representation" and
     ``minInclusive="0x00" maxInclusive="0x7F"``.
+  * 3.4.3.5, "CustomAlgorithm Element", p. 3-16; 4.3.2.4.2.9.4, p. 4-74;
+    Table 4-12, pp. 4-114 and 4-115; Table 4-18, p. 4-120; 4.3.2.5.4.1, pp.
+    4-120 and 4-121; 5.4.2.3.2, p. 5-12; 5.8.4, p. 5-29.
 
 * 660.0-B-2: as XTCE 1.2, p. 26 (6.3, The Schema), and through Annex A,
   the XTCE 1.2 schema.
@@ -3581,8 +3659,9 @@ Locations:
   (default); twosComplement; onesComplement; Binary Coded Decimal (BCD);
   packedBCD", without ``signMagnitude``; 4.3.2.5.2, Uncalibrated
   ParameterTypes, p. 4-112, Table 4-6: "twosComplement onesComplement
-  signedMagnitude"; 4.3.2.5.3, Calibrated ParameterTypes, p. 4-117,
-  Table 4-15: the same.
+  signedMagnitude"; 4.3.2.5.3, Calibrated ParameterTypes, p. 4-117, Table
+  4-15: the same. Also 4.3.2.5.3, Table 4-18, p. 4-120: ``@encoding``
+  "signed" in three rows, which no schema has.
 * 660.0-B-2: as XTCE 1.2, p. 17 (6.1.2.1, ParameterTypeSet), and through
   Annex A, the XTCE 1.2 schema.
 
@@ -3631,6 +3710,245 @@ Locations:
 
 tcs-xtce's reading: `contradictory 49 in the manual
 <tcs-xtce.html#reading-contradictory-49>`__.
+
+.. _contradictory 51:
+
+Contradictory 51: Which types may have a ``baseType``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description says "The String, Enumerated, Binary, Integer,
+Float, and Boolean ParameterTypes have a @baseType", and that types "may
+only inherit from other ParameterTypes that have a baseType attribute",
+which leaves out the time types. The XTCE 1.2 and 1.3 schemas give the
+absolute and relative time types a ``baseType`` too: "Extend another
+absolute or relative time type." Under the Element Description a time
+type can't be derived; under the schema it can.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``BaseTimeDataType`` (line 3317), its ``baseType``
+  (line 3335) and annotation (line 3337); ``ArgumentBaseTimeDataType``
+  (lines 3291 and 3309).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``BaseTimeDataType`` (line 3164), its ``baseType``
+  (lines 3182 and 3184); ``ArgumentBaseTimeDataType`` (lines 3138 and
+  3156).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: no contradiction; ``BaseTimeDataType`` (line 1949) has
+  no ``baseType``, as the Element Description's list has it.
+* 660.1-G-2: 4.3.2.2.3.1, "General" (of the ``baseType`` attribute),
+  p. 4-17, as quoted, and its rules a) and b).
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 51 in the manual
+<tcs-xtce.html#reading-contradictory-51>`__.
+
+.. _contradictory 52:
+
+Contradictory 52: Calibrators as named and aliased items
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description says the calibrators "are NameDescription types.
+They can be optionally named, have aliases, or have AncillaryData." In
+XTCE 1.2 and 1.3 each calibrator is a ``BaseCalibratorType``, which
+"Supplies an optional non-reference-able name and short description":
+it has a ``name``, a ``shortDescription`` and an ``AncillaryDataSet``,
+but no ``AliasSet`` or ``LongDescription``, so a calibrator with
+aliases is invalid. The Element Description describes XTCE 1.1, whose
+``CalibratorType`` extends ``OptionalNameDescriptionType``.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``BaseCalibratorType`` (line 2791), its annotation
+  (line 2793), its ``name`` (line 2802).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``BaseCalibratorType`` (line 2648), its annotation
+  (line 2650), its ``name`` (line 2659).
+* XTCE 1.1 specification: A.2, "Schema Text", p. 50, ``CalibratorType``.
+* XTCE 1.1 schema: no contradiction; ``CalibratorType`` (line 1574)
+  extends ``OptionalNameDescriptionType`` (line 2819), which has an
+  ``AliasSet``.
+* 660.1-G-2: 4.3.2.2.6.1, "General" (of the numeric calibrators), p.
+  4-39, its note, as quoted.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 52 in the manual
+<tcs-xtce.html#reading-contradictory-52>`__.
+
+.. _contradictory 53:
+
+Contradictory 53: ``changeThreshold`` called a flag
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description calls an encoding's ``changeThreshold`` "A flag
+to a real processing system on whether to collect or store this value if
+it does not change enough." The schema makes it a number, "the minimum
+change in value that is significant ... If the value is unspecified or
+zero, any change is significant", a ``NonNegativeLongType`` on an
+integer encoding and a ``double`` on a float one; a flag's value such as
+``true`` is invalid.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``IntegerDataEncodingType``'s ``changeThreshold``
+  (line 4167); ``FloatDataEncodingType``'s (line 4075).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 3931 and 3839.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: not addressed; there is no ``changeThreshold``.
+* 660.1-G-2: 4.3.2.2.5.6.4, "changeThreshold", p. 4-33, as quoted.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 53 in the manual
+<tcs-xtce.html#reading-contradictory-53>`__.
+
+.. _contradictory 54:
+
+Contradictory 54: What ``signed`` means, and its values
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description ties an integer type's ``signed`` to its raw
+encoding: "The signed attribute is set to 'unsigned' if encoding is
+unsigned (default is 'signed')", and its Tables 4-5, 4-7, 4-14 and 4-16
+give ``@signed`` "unsigned" for every unsigned or BCD encoding, even for
+a calibrated type whose values may be negative. The schema makes
+``signed`` a boolean about the engineering value: "Flag indicating if
+the engineering/calibrated data type used should support signed
+representation. This should not be confused with the encoding type for
+the raw value. The default is true." Under the schema an unsigned count
+calibrated to negative values needs ``signed="true"``; under the
+Element Description it is unsigned. Nor are "unsigned" and "signed"
+values of ``xs:boolean``.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.2.1, "ParameterTypeSet",
+  p. 8, says only that type attributes "provide hints on the precision
+  required to store the data".
+* XTCE 1.3 schema: ``IntegerDataType``'s ``signed`` (line 3662), its
+  annotation (line 3664); ``ArgumentIntegerDataType``'s (lines 3615 and
+  3617); ``type="boolean" default="true"``.
+* XTCE 1.2 specification: as XTCE 1.3, 6.1.2.1, p. 8.
+* XTCE 1.2 schema: the same, lines 3509 and 3511, and 3462 and 3464.
+* XTCE 1.1 specification: A.2, "Schema Text", p. 59: a boolean, default
+  true, without an annotation.
+* XTCE 1.1 schema: ``IntegerDataType``'s ``signed`` (line 2084), a
+  boolean, default true, without an annotation; only the form of the
+  value conflicts.
+* 660.1-G-2: 4.3.2.4.4.4, "signed Attribute", p. 4-86, as quoted; Table
+  4-5, p. 4-111; Table 4-7, p. 4-112; Table 4-14, p. 4-116; Table 4-16,
+  p. 4-118.
+* 660.0-B-2: as XTCE 1.2, p. 18, and through Annex A, the XTCE 1.2
+  schema.
+
+tcs-xtce's reading: `contradictory 54 in the manual
+<tcs-xtce.html#reading-contradictory-54>`__.
+
+.. _contradictory 55:
+
+Contradictory 55: A ``UTF-16`` example without room for its mark
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The schema says "With UTF-16, encoded bits must be prepended with a Byte
+Order Mark", and the Element Description agrees that the mark "should be
+accounted for in the size"; but its Table 4-4 example ``UTF16Type``
+gives an ``encoding="UTF-16"`` string a fixed size of 176 bits,
+"Length in bits is 11 characters, 16-bits per character", which leaves
+no room for the 16-bit mark: the string holds 10 characters, or
+overruns its size by 16 bits.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``StringEncodingType`` (line 4386), ``UTF-16`` (line
+  4395), its annotation (line 4397).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``StringEncodingType`` (line 4117),
+  ``UTF-16`` (lines 4126 and 4128).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: no contradiction; its ``encoding`` (line 2271) has no
+  rule on a mark.
+* 660.1-G-2: 4.3.2.5.2, Table 4-4, p. 4-111, ``UTF16Type`` with
+  ``<xtce:FixedValue>176</xtce:FixedValue>``; against 4.3.2.4.2.7.2,
+  "Encoding Attribute", p. 4-70, its note.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 55 in the manual
+<tcs-xtce.html#reading-contradictory-55>`__.
+
+.. _contradictory 56:
+
+Contradictory 56: A parameter without a ``dataSource``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description says that without ``dataSource`` "the default
+interpretation ... is that the Parameter is telemetered", and that "a
+parameter is considered telemetered unless it is a session variable".
+The XTCE 1.2 and 1.3 schemas give ``dataSource`` no default, and say
+instead that "A parameter may be local, in which case its parameter type
+would have no data encodings". The two also define "constant"
+differently: the Element Description "an unchanging telemetered value",
+the schema a value "used as a constant in the system (e.g. a vehicle
+id)", apart from one that "will have values in telemetry".
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.2.2, "ParameterSet", p. 8,
+  says nothing of data sources.
+* XTCE 1.3 schema: ``ParameterType`` (line 1086), its annotation (line
+  1088); ``dataSource`` (line 1070), without a default;
+  ``TelemetryDataSourceType`` (line 1261), its annotation (line 1263).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``ParameterType`` (lines 1049 and 1051),
+  ``dataSource`` (line 1033), ``TelemetryDataSourceType`` (lines 1224
+  and 1226).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``dataSource`` (lines 635 and 637), the same
+  "constant" and no default; nothing on local parameters, so only the
+  meaning of "constant" conflicts.
+* 660.1-G-2: 4.3.3.1, "General", p. 4-122, and 4.3.3.6, "dataSource
+  Attribute", p. 4-127, as quoted.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 56 in the manual
+<tcs-xtce.html#reading-contradictory-56>`__.
+
+.. _contradictory 57:
+
+Contradictory 57: Which way a command's calibrator runs
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The schema defines every calibrator as one that transforms "a source
+data type raw/uncalibrated value (e.g. an integer count from a
+spacecraft) to an engineering unit/calibrated value", for arguments as
+for parameters. The Element Description says command calibrators "take
+values that are already in their proper units and convert them to an
+encoding for uplink": the same polynomial or spline maps engineering
+values to raw ones. A tool must invert the curve to send a command under
+the schema, and evaluate it directly under the Element Description, and
+the two give different bits.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``CalibratorType`` (line 2813), its annotation (line
+  2815), as quoted; ``DefaultCalibrator`` (lines 4053 and 4055, and 4146
+  and 4148).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``CalibratorType`` (lines 2670 and 2672),
+  ``DefaultCalibrator`` (lines 3817 and 3819, and 3910).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: no contradiction; ``CalibratorType`` (lines 1574 and
+  1576): "convert to and from bit compacted numerical data".
+* 660.1-G-2: 4.4.2.1, "General" (of command parameter types), p. 4-160,
+  its third bullet, as quoted.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 57 in the manual
+<tcs-xtce.html#reading-contradictory-57>`__.
 
 Containers and streams
 ----------------------
@@ -3743,7 +4061,10 @@ Locations:
 * 660.1-G-2: 4.3.4.9.3, "RestrictionCriteria Element", p. 4-151: "the
   following construction is legal, and ID is visible to the
   RestrictionCriteria comparisons", for a ``DerivedContainer`` whose own
-  ``EntryList`` holds ``ID``.
+  ``EntryList`` holds ``ID``. Also 4.3.4.9.5.3, p. 4-154: "they are not
+  required by the specification to refer to parameters in the container
+  being inherited"; Table 4-19, p. 4-153: "a child's restrictions apply to
+  both its EntryList and any inherited entries".
 * 660.0-B-2: as XTCE 1.2, pp. 25 and 19.
 
 tcs-xtce's reading: `contradictory 17 in the manual
@@ -4081,8 +4402,8 @@ tcs-xtce's reading: `contradictory 45 in the manual
 Contradictory 48: Slips in the Element Description
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Four places in the Element Description contradict the rest of it in
-small ways:
+Several places in the Element Description contradict the rest of it,
+or the schema, in small ways:
 
 * 4.3.4.8.5.2 says "Subsection 5.4.4 contains full explanation" of
   dynamic container matching, and 4.3.7.3 points to 5.4.4 for an
@@ -4095,11 +4416,37 @@ small ways:
 * 4.3.2.2.5.3, on ``Parity`` with ``reference="end"``, gives "offset=length
   of item -1" as both "the first bit in the stream of the item" and the
   "parity location"; the section then breaks off at "The Checksum...".
+* Names the schema doesn't have: ``ArgumentStreamSegmentRefEntryType``
+  (``ArgumentStreamSegmentEntryType``);
+  ``FromBinaryTransformationAlgorithm`` and
+  ``ToBinaryTransformationAlgorthm`` (``FromBinaryTransformAlgorithm`` and
+  ``ToBinaryTransformAlgorithm``); ``CalibratorListType``
+  (``ContextCalibratorListType``); ``EEE754_1985`` (``IEEE754_1985``);
+  ``MultiRangeAlarm`` (``AlarmMultiRanges``); ``prevEntry``
+  (``previousEntry``); ``persistance`` (``persistence``); ``ContainRef`` and
+  ``@containRef``, XTCE 1.1's element (``ContainerRef`` and
+  ``@containerRef``); ``StreamSegmentRefEntry`` (``StreamSegmentEntry``,
+  which its own example uses); ``BinaryEncoding/SizeInContainer``
+  (``SizeInBits``); ``commandReleased`` (``commandRelease``, which its own
+  example uses); ``PercentageComplete`` (``PercentComplete``);
+  ``ContextSignifanceLevel`` (``ContextSignificanceList``); and
+  ``ParametersToSuspendAlarms`` and ``ParameterToSuspendAlarmsOnSet``
+  (``ParametersToSuspendAlarmsOnSet``).
+* 3.4.3.2.6 says "For BinaryType, '0x' and '0o' and '0b' are placed before
+  the value"; only ``0b`` is ``BinaryType``'s.
+* 4.3.2.4.1 says "XTCE has ten ParameterTypes" and names nine, String twice,
+  leaving out the two time types its 4.3.2.4.8 and 4.3.2.4.9 describe.
+* 4.3.4.8.2 says "All the items in EntryList are 'RefEntry'-named items",
+  but ``StreamSegmentEntry`` is among them.
+* p. 4-175 says of the verifiers "Two have slight additions"; in XTCE 1.2
+  and 1.3 three do, ``FailedVerifier`` having a ``ReturnParmRef``.
+* 4.3.4.5's ``DefaultRateInStream`` example has ``minimumValue="1.5"
+  maximumValue="0.5"``, a minimum rate above its maximum.
 
 Locations:
 
 * XTCE 1.3, 1.2 and 1.1 specifications: not addressed.
-* XTCE 1.3, 1.2 and 1.1 schemas: not addressed.
+* XTCE 1.3, 1.2 and 1.1 schemas: not addressed, but for the names they give.
 * 660.1-G-2:
 
   * 4.3.4.8.5.2, Dynamic Container Matching, p. 4-143: "Subsection 5.4.4
@@ -4119,11 +4466,156 @@ Locations:
     "Reference=end", "offset=length of item -1: the first bit in the
     stream of the item;" and "length of item -1: parity location."; and
     "The Checksum..." at the end of the section.
+  * 3.5, p. 3-22; Table 4-1, p. 4-18; 4.3.2.2.5.6.5 and 4.3.2.2.5.7.1, p.
+    4-33; 4.3.2.3.7.1, p. 4-56; 4.3.4.8.10.2.2, p. 4-147; 4.3.3.8, p. 4-128;
+    4.3.5, p. 4-156; 4.3.4.8.7, p. 4-144; Table 4-19, p. 4-153; 4.4.5.3.6.9,
+    p. 4-177; p. 4-175; 4.4.5.3.1, p. 4-170, and Table 4-20, p. 4-165;
+  * 3.4.3.2.6, p. 3-8; 4.3.2.4.1, p. 4-65; 4.3.4.8.2, p. 4-139; 4.3.4.5, p.
+    4-135.
 
 * 660.0-B-2: not addressed.
 
 tcs-xtce's reading: `contradictory 48 in the manual
 <tcs-xtce.html#reading-contradictory-48>`__.
+
+.. _contradictory 58:
+
+Contradictory 58: Where an array's dimensions are sized
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description says "For ArrayInstanceReferences, the size of
+the dimension of an array parameter is set in the container. The array
+parameter should be used in several containers, with each container
+having the correct size for the dimensions", and 5.9 that in XTCE 1.2
+"the size of each dimension is defined at the 'point of use'". In XTCE
+1.2 and 1.3 the sizes are in the type, whose ``DimensionList`` is
+required, and an entry's ``DimensionList`` is "Only used for subsetting
+an array. The array's maximum dimension sizes are set in the type",
+with dimensions that "must be less than the ones in the type". The
+Element Description describes XTCE 1.1, and its own 2.3.2 says XTCE 1.2
+changed this.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ArrayParameterType`` (line 883), its annotation
+  (line 885) and required ``DimensionList`` (line 890);
+  ``ArrayParameterRefEntryType`` (line 404), its annotations (lines 406
+  and 412), its ``DimensionList`` (line 414) and annotation (line 416).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``ArrayParameterType`` (lines 846 and 853),
+  ``ArrayParameterRefEntryType`` (lines 367, 369, 375, 377 and 379).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: no contradiction; ``ArrayParameterType`` (line 873)
+  has only ``numberOfDimensions``, and ``ArrayParameterRefEntryType``
+  (line 537) the ``DimensionList`` (line 544).
+* 660.1-G-2: 3.3.3.2, "ParameterInstanceReference Syntax Rules", p. 3-3,
+  as quoted; 5.9, "Array Parameters", p. 5-29, as quoted; against 2.3.2,
+  "Changes from XTCE 1.1 to XTCE 1.2", p. 2-2: "Now the array dimensions
+  and their sizes are specified directly in the ArrayParameterType."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 58 in the manual
+<tcs-xtce.html#reading-contradictory-58>`__.
+
+.. _contradictory 59:
+
+Contradictory 59: The form of a CRC's polynomial
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description says the CRC gives "the polynomial itself (see
+4.3.2.2.6.3, which reuses the same schema types)", a
+``PolynomialCalibrator``'s list of ``Term`` elements of a
+``coefficient`` and an ``exponent``. In XTCE 1.2 and 1.3 a CRC's
+``Polynomial`` is ``hexBinary``: "The polynomial coefficients for the
+CRC are defined as a truncated hex value". A CRC written with terms is
+invalid; the Element Description describes XTCE 1.1, whose CRC
+``Polynomial`` was a ``PolynomialType``.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.2.2, "Polynomial", p. 16, is
+  about the calibrator.
+* XTCE 1.3 schema: ``CRCType`` (line 3919), its annotation (line 3921),
+  ``Polynomial`` (line 3924), ``hexBinary``.
+* XTCE 1.2 specification: as XTCE 1.3, 6.2.2, p. 16.
+* XTCE 1.2 schema: ``CRCType`` (line 3730), its annotation (lines 3732
+  to 3739), ``Polynomial`` (line 3742).
+* XTCE 1.1 specification: A.2, "Schema Text", p. 66: "Legal values for
+  coefficient's are 0 or 1."
+* XTCE 1.1 schema: no contradiction; ``CRC`` (line 2525), ``Polynomial``
+  of ``xtce:PolynomialType`` (line 2531).
+* 660.1-G-2: 4.3.2.2.5.3, "ErrorDetectCorrect Element", p. 4-25, as
+  quoted.
+* 660.0-B-2: as XTCE 1.2, p. 26, and through Annex A, the XTCE 1.2
+  schema.
+
+tcs-xtce's reading: `contradictory 59 in the manual
+<tcs-xtce.html#reading-contradictory-59>`__.
+
+.. _contradictory 60:
+
+Contradictory 60: A message's container and its ``BaseContainer``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The schema says a message's ``ContainerRef`` "should point to ROOT
+container that will describe an entire packet/minor frame". The Element
+Description lets it name any container: "It does not matter if the
+container is abstract or has a BaseContainer; those items should be
+ignored for Message." A message that names a derived container has its
+base's entries under the schema's reading, as every derived container
+does, and not under the Element Description's.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.4, "MessageSet", p. 10: "Messages are
+  an alternative method of uniquely identifying containers within a
+  Service".
+* XTCE 1.3 schema: ``MessageType`` (line 766), its ``ContainerRef``
+  (line 771) and annotation (line 773).
+* XTCE 1.2 specification: as XTCE 1.3, 6.1.2.4, p. 10.
+* XTCE 1.2 schema: the same, ``MessageType`` (line 729), ``ContainerRef``
+  (lines 734 and 736).
+* XTCE 1.1 specification: 7.1.2.4, "MessageSet", p. 11, the same.
+* XTCE 1.1 schema: ``Message`` (line 236), ``ContainRef`` (lines 242 and
+  244), the same annotation.
+* 660.1-G-2: 4.3.5, "MessageSet", p. 4-155, as quoted.
+* 660.0-B-2: as XTCE 1.2, p. 20, and through Annex A, the XTCE 1.2
+  schema.
+
+tcs-xtce's reading: `contradictory 60 in the manual
+<tcs-xtce.html#reading-contradictory-60>`__.
+
+.. _contradictory 61:
+
+Contradictory 61: The inheritance example's abstract packet
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The schema says an abstract container is "not instantiated" and that "an
+instance of it cannot itself be created", and the Element Description's
+own rule is "Abstract containers do not create concrete instances"; yet
+its inheritance example marks ``MyPacket1`` ``abstract="true"`` and says
+the construction "constructs a packet with the three entries: ID,
+Length, and Volt", and its Figure 4-91 draws ``MyPacket1`` as a plain
+container. Read by the schema, the example makes no packet.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``SequenceContainerType`` (line 641), its annotation
+  (line 643); ``abstract`` (lines 659 and 661).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 604 and 606, and 622 and 624.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``SequenceContainerType``'s annotation (line 323),
+  ``abstract`` (line 351).
+* 660.1-G-2: 4.3.4.9.5.2, "Inheritance Rules", p. 4-152, rule e);
+  4.3.4.9.5.3, "Inheritance Example", pp. 4-153 and 4-154, and Figure
+  4-91.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 61 in the manual
+<tcs-xtce.html#reading-contradictory-61>`__.
 
 Commands
 --------
@@ -4159,12 +4651,13 @@ Locations:
   ``CommandContainer`` (line 1006) say only "Tells how to package this
   command" (line 1008).
 * 660.1-G-2: 4.4.5.2.4.3, "ContainerRefEntry Element", p. 4-166: "It is
-  probably bad form to refer to another MetaCommand/CommandContainer
-  here"; 4.4.6.2, "CommandContainerSet Inheritance Rules", p. 4-181: "It
-  is legal to use NameReference to extend either a
-  TelemetryMetaData/ContainerSet container or a
-  MetaCommand/CommandContainer Container"; 4.4.1, "General", p. 4-159:
-  "MetaCommands have their own local CommandContainer".
+  probably bad form to refer to another MetaCommand/CommandContainer here";
+  4.4.6.2, "CommandContainerSet Inheritance Rules", p. 4-181: "It is legal
+  to use NameReference to extend either a TelemetryMetaData/ContainerSet
+  container or a MetaCommand/CommandContainer Container"; 4.4.1, "General",
+  p. 4-159: "MetaCommands have their own local CommandContainer". Also
+  4.4.5.2.4.1, p. 4-165: a meta-command's container "is a ContainerRefEntry
+  in the EntryList".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `contradictory 23 in the manual
@@ -4239,18 +4732,254 @@ Locations:
 * XTCE 1.1 schema: not addressed; ``CommandContainerType``'s
   ``BaseContainer`` (lines 1275 and 1283) has no annotation.
 * 660.1-G-2: 4.4.5.2.3.4, "MetaCommand Inheritance", p. 4-164: "Its
-  CommandContainer is only inherited if the BaseContainer is explicitly
-  set between the child and parent"; Table 4-20, "MetaCommand Inheritance
+  CommandContainer is only inherited if the BaseContainer is explicitly set
+  between the child and parent"; Table 4-20, "MetaCommand Inheritance
   Rules", p. 4-164, row ``CommandContainer``: "Otherwise, it is not
   inherited"; 5.6.2, "MetaCommand/CommandContainer Inheritance", p. 5-20:
-  the ``BaseContainer`` "must be supplied in order for the child command
-  to inherit the EntryList of the parent"; against these, the
-  ``PowerON`` example of 4.4.5.2.3.3, "ArgumentAssignmentList Element",
-  p. 4-163, which has no ``CommandContainer``.
+  the ``BaseContainer`` "must be supplied in order for the child command to
+  inherit the EntryList of the parent"; against these, the ``PowerON``
+  example of 4.4.5.2.3.3, "ArgumentAssignmentList Element", p. 4-163, which
+  has no ``CommandContainer``. Also 4.4.5.2.4.1, p. 4-165: "it is required
+  by the XTCE syntax to specify MetaCommand/CommandContainer/BaseContainer",
+  which the schema gives ``minOccurs="0"`` (XTCE 1.3 line 1881, XTCE 1.2
+  line 1822); 4.4.5.2.4.6, p. 4-167: "It should not be included otherwise".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `contradictory 25 in the manual
 <tcs-xtce.html#reading-contradictory-25>`__.
+
+.. _contradictory 62:
+
+Contradictory 62: ``SystemName`` on an argument
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description says of ``SystemName`` "Parameters, Arguments,
+and MetaCommands all have this element". No schema gives an argument
+one: only ``ParameterProperties`` and ``MetaCommand`` have it, so an
+argument with a ``SystemName`` is invalid.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``SystemName`` only in ``ParameterPropertiesType``
+  (line 1049) and ``MetaCommandType`` (line 2049); ``ArgumentType``
+  (line 1678) has none.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 1012 and 1985; ``ArgumentType`` (line
+  1619).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: the same, lines 599 and 975; ``Argument`` (line 986).
+* 660.1-G-2: 4.3.3.9, "SystemName Element", p. 4-128.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 62 in the manual
+<tcs-xtce.html#reading-contradictory-62>`__.
+
+.. _contradictory 63:
+
+Contradictory 63: The significance levels, and what they mean
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The specification's text, and the Element Description, give a
+meta-command's ``consequenceLevel`` as "none, watch, warning, distress,
+critical and severe", and the Element Description's example uses
+``consequenceLevel="watch"``; the XTCE 1.2 and 1.3 schemas allow only
+``normal``, ``vital``, ``critical``, ``forbidden``, ``user1`` and
+``user2``, default ``normal``, and refuse the example (so XTCE 1.2 and
+1.3 also contradict their own text). The schemas' ``critical`` is a
+command that "if executed at the wrong time or in the wrong
+configuration, could cause irreversible loss or damage"; the Element
+Description offers "One interpretation is that the mission must be in a
+'critical' state in order for this command to be sent", a condition on
+the mission rather than a property of the command.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.3.2.5, "DefaultSignificance and
+  ContextSignificanceList", p. 15: "Significance levels are: none, watch,
+  warning, distress, critical and severe."
+* XTCE 1.3 schema: ``SignificanceType`` (lines 2116 and 2118),
+  ``consequenceLevel`` (line 2126), ``default="normal"``;
+  ``ConsequenceLevelType`` (line 5977), its values (lines 5982 to 6007),
+  ``critical`` (lines 5992 and 5994).
+* XTCE 1.2 specification: as XTCE 1.3, 6.1.3.2.5, p. 15.
+* XTCE 1.2 schema: the same, ``SignificanceType`` (lines 2052 and 2054),
+  ``consequenceLevel`` (line 2062), ``ConsequenceLevelType`` (line 5559,
+  values at lines 5564 to 5589).
+* XTCE 1.1 specification: "DefaultSignificance and
+  ContextSignificanceList", p. 16, the same list.
+* XTCE 1.1 schema: no contradiction on the values; ``SignificanceType``
+  (line 1398), ``consequenceLevel`` (lines 1408 and 1410), none to
+  severe: "No specific meanings have been assigned to these different
+  levels".
+* 660.1-G-2: 4.4.5.3.3.4, "consequenceLevel Attribute", p. 4-172, as
+  quoted; 9.3.2.6, "Significance", p. 9-7, as quoted.
+* 660.0-B-2: as XTCE 1.2, p. 25, and through Annex A, the XTCE 1.2
+  schema.
+
+tcs-xtce's reading: `contradictory 63 in the manual
+<tcs-xtce.html#reading-contradictory-63>`__.
+
+.. _contradictory 64:
+
+Contradictory 64: Which way a transmission constraint works
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The specification and the schema say a transmission constraint "may
+block the transmission of the command if the constraint condition is
+true". The Element Description says it "checks that a command may be
+sent", and its example, a ``Comparison`` of ``MissionPhase`` with
+``OperatingOrbit``, comes with "the command cannot be sent until
+operating orbit is achieved": a true condition allows sending. Under the
+specification the example blocks the command once operating orbit is
+reached.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.3.2.4, "TransmissionConstraintList",
+  p. 15, as quoted.
+* XTCE 1.3 schema: ``TransmissionConstraintType`` (line 2365), its
+  annotation (line 2367), the same words.
+* XTCE 1.2 specification: as XTCE 1.3, 6.1.3.2.4, p. 15.
+* XTCE 1.2 schema: the same, lines 2298 and 2300.
+* XTCE 1.1 specification: 7.1.3.2.4, p. 16, the same.
+* XTCE 1.1 schema: ``TransmissionConstraint`` (line 1017), its
+  annotation (line 1019).
+* 660.1-G-2: 4.4.5.3.2, "TransmissionConstraintList Element", p. 4-171,
+  as quoted.
+* 660.0-B-2: as XTCE 1.2, p. 25.
+
+tcs-xtce's reading: `contradictory 64 in the manual
+<tcs-xtce.html#reading-contradictory-64>`__.
+
+.. _contradictory 65:
+
+Contradictory 65: A transmission constraint's ``timeOut``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The schema says of a transmission constraint's ``timeOut`` "Pause during
+timeOut, fail when the timeout passes": wait for the constraint to
+clear, then fail the command. The Element Description says it "specifies
+the relative time the constraint is valid", after which the constraint
+lapses. When the time runs out one fails the command and the other lets
+it be sent.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``timeOut`` (line 2378), its annotation (line 2380).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 2304 and 2306.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: the same, lines 1024 and 1026.
+* 660.1-G-2: 4.4.5.3.2, "TransmissionConstraintList Element", p. 4-171,
+  as quoted.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 65 in the manual
+<tcs-xtce.html#reading-contradictory-65>`__.
+
+.. _contradictory 66:
+
+Contradictory 66: Inheriting constraints, verifiers and parameters to set
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description's Table 4-20 says a derived meta-command's
+``TransmissionConstraintList``, ``ParameterToSetList`` and
+``VerifierSet`` are "prefixed to parent's content", that "Same verifiers
+are overridden by the child" and that only "CommandCompletes are
+accrued". The schema says the child's constraints and parameters to set
+are "Appended" (and that constraints "are checked in order", so the
+order matters), and, in XTCE 1.2 and 1.3, that "the "complete" and
+"execution" verifier sets are appended". The specification's text adds
+only "complete" verifiers and lets the others override, agreeing with
+the Element Description on execution verifiers but not on order.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.3.2.8, "Verifiers", p. 15: "'Complete'
+  verifiers are added to the Base MetaCommand 'Complete' verifier list.
+  All others will override"; 6.1.3.2.9, "ParameterToSetList", p. 15:
+  "appended to the Base Command list".
+* XTCE 1.3 schema: ``TransmissionConstraintListType`` (lines 2392 and
+  2394): "Appended to the TramsmissionConstraint List of the base
+  command. Constraints are checked in order."; ``ParameterToSetListType``
+  (lines 2280 and 2282); ``VerifierSetType`` (lines 2420 and 2422).
+* XTCE 1.2 specification: as XTCE 1.3, 6.1.3.2.8 and 6.1.3.2.9, p. 15.
+* XTCE 1.2 schema: the same, lines 2318 and 2320, 2216 and 2218, and
+  2342 and 2344.
+* XTCE 1.1 specification: 7.1.3.2.7, p. 16, and 7.1.3.2.8, p. 17, the
+  same.
+* XTCE 1.1 schema: lines 1011 and 1013, 1179 and 1181, and 1087 and 1089
+  ("complete" verifiers only); its ``ExecutionVerifier`` (line 1143) is
+  single, so there only the order conflicts.
+* 660.1-G-2: 4.4.5.2.3.4, Table 4-20, "MetaCommand Inheritance Rules",
+  pp. 4-164 and 4-165.
+* 660.0-B-2: as XTCE 1.2, p. 25.
+
+tcs-xtce's reading: `contradictory 66 in the manual
+<tcs-xtce.html#reading-contradictory-66>`__.
+
+.. _contradictory 67:
+
+Contradictory 67: ``verificationProgressPercentage`` at other stages
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The schema says a verifier's ``verificationProgressPercentage`` "Only
+applies when the verificationToWaitFor attribute is 'queued' or
+'executing'". The Element Description sets no such limit ("prevents the
+next command from being sent until this percentage of verification has
+completed"), and its example pairs it with
+``verificationToWaitFor="complete"``.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``verificationProgressPercentage`` (line 2242), its
+  annotation (line 2244).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 2178 and 2180.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: the same, lines 1075 and 1077.
+* 660.1-G-2: 4.4.5.3.5.4, p. 4-174, as quoted, with
+  ``verificationToWaitFor="complete" verificationProgressPercentage=
+  "100.0"``.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 67 in the manual
+<tcs-xtce.html#reading-contradictory-67>`__.
+
+.. _contradictory 68:
+
+Contradictory 68: What a verifier's ``ContainerRef`` means
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The schema says a verifier with a ``ContainerRef`` is verified by the
+container's arrival: "Verification is a new instance of the referenced
+container ... would be verified upon receipt of the packet". The Element
+Description's Complete verifier example says "The verifier is 'kicked
+off' by the receipt of the telemetry packet HealthSafety1" and "starts
+its check for 10 minutes": receiving the packet starts a check rather
+than passing it.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.3.2.8, "Verifiers", p. 15, says only that
+  a verifier "provides positive indication on the processing state of a
+  telecommand".
+* XTCE 1.3 schema: ``CommandVerifierType`` (line 1890), its
+  ``ContainerRef`` (line 1903) and annotation (line 1905).
+* XTCE 1.2 specification: as XTCE 1.3, 6.1.3.2.8, p. 15.
+* XTCE 1.2 schema: the same, lines 1831, 1844 and 1846.
+* XTCE 1.1 specification: 7.1.3.2.7, "Verifiers", p. 16, the same.
+* XTCE 1.1 schema: ``CommandVerifierType`` (line 1308), its
+  ``ContainerRef`` (line 1326) and annotation (line 1328).
+* 660.1-G-2: 9.3.2.7, "Verifier--Command Complete Test", pp. 9-7 and
+  9-8, as quoted.
+* 660.0-B-2: as XTCE 1.2, p. 25.
+
+tcs-xtce's reading: `contradictory 68 in the manual
+<tcs-xtce.html#reading-contradictory-68>`__.
 
 Alarms, algorithms and names
 ----------------------------
@@ -4345,9 +5074,12 @@ Locations:
 * 660.1-G-2: 3.4.4, "ParameterInstanceReferences", p. 3-18: "An instance
   of zero means the last decommutated value of the named Parameter (Last
   Recorded Value)"; also 4.3.2.3.6, "AlarmConditions", p. 4-56: "parameter
-  instance zero (last recorded value)"; and 5.8.3, "In
-  RestrictionCriteria", p. 5-29: unqualified references "that ... have an
-  instance of zero first refer to the entries in that container".
+  instance zero (last recorded value)"; and 5.8.3, "In RestrictionCriteria",
+  p. 5-29: unqualified references "that ... have an instance of zero first
+  refer to the entries in that container". Also 3.4.3.2.3, "instance
+  Attribute", p. 3-7: "The instance defaults to zero or the last value";
+  4.3.4.9.5.3, p. 4-154: "The default instance is 'zero' (the most recent
+  instance)".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `contradictory 28 in the manual
@@ -4707,7 +5439,9 @@ of the schema's own ``HexadecimalType``, ``OctalType`` and
 ``BinaryType``, which XTCE 1.3 still defines. So ``0x1F`` is a valid
 constant under XTCE 1.1, 1.2 and the Element Description, and not under
 XTCE 1.3's wording. None says whether a sign may precede the prefix. The
-same change was made to integer types' ``initialValue``.
+same change was made to integer types' ``initialValue``. The Element
+Description also writes a ``ParameterToSet``'s ``NewValue``, an
+``xs:integer`` in XTCE 1.2 and 1.3 alike, in hexadecimal.
 
 Locations:
 
@@ -4739,9 +5473,141 @@ Locations:
   annotation; ``FixedIntegerValueType`` (line 2546).
 * 660.1-G-2: 3.4.3.2.6, value Attribute, p. 3-8, among its
   recommendations: "Numerical integer values use xsd:integer,
-  xtce:HexadecimalType, xtce:OctalType, and xtce:BinaryType rules."
+  xtce:HexadecimalType, xtce:OctalType, and xtce:BinaryType rules." Also
+  4.4.5.3.5, p. 4-174: ``value="0xffff"``; 9.3.2.9, "ParameterToSet", p.
+  9-8, and Annex A, pp. A-3 and A-4: ``<xtce:NewValue>0x00</xtce:NewValue>``
+  and ``0x55``, where ``ParameterToSetType``'s ``NewValue`` is
+  "integer=xs:integer" (XTCE 1.3 schema lines 2266 and 2268, XTCE 1.2 lines
+  2202 and 2204).
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `contradictory 46 in the manual
 <tcs-xtce.html#reading-contradictory-46>`__.
+
+.. _contradictory 69:
+
+Contradictory 69: The Header's ``validationStatus``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description says ``validationStatus`` "indicates the XTCE
+document validation status (successful, failed, etc.). The content of
+the validationStatus attribute is left up to the end user." Every
+schema makes it a required enumeration, ``Unknown``, ``Working``,
+``Draft``, ``Test``, ``Validated``, ``Released`` or ``Withdrawn``,
+"the state of this document in the evolution of the project using it",
+so the values the Element Description suggests are invalid, and the
+attribute means a stage of the document's life, not a result.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.1, "The Header Record",
+  p. 6.
+* XTCE 1.3 schema: ``HeaderType`` (line 4853), ``validationStatus``
+  (line 4894), ``use="required"``, its annotation (line 4896);
+  ``ValidationStatusType`` (line 5668), its values (lines 5670 to 5676).
+* XTCE 1.2 specification: not addressed; 6.1.1, p. 6.
+* XTCE 1.2 schema: the same, ``HeaderType`` (line 4557),
+  ``validationStatus`` (line 4598), ``ValidationStatusType`` (line 5308).
+* XTCE 1.1 specification: not addressed; A.2, "Schema Text", p. 67,
+  reprints the values.
+* XTCE 1.1 schema: ``HeaderType`` (line 2552), ``validationStatus`` (line
+  2583), the same seven values (lines 2586 to 2592).
+* 660.1-G-2: 4.2.7.6, "validationStatus Attribute", p. 4-6, as quoted.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 69 in the manual
+<tcs-xtce.html#reading-contradictory-69>`__.
+
+.. _contradictory 70:
+
+Contradictory 70: Aliases in references
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description says "Aliases are not visible to
+NameReferences." XTCE 1.3 reserves ``:`` "for implementations to use to
+separate names from aliases using alias namespaces", so a reference may
+name an item through an alias there. XTCE 1.1 and 1.2 reserved ``:``
+"for future use as a selector for data from other SpaceSystems", which
+doesn't conflict.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1, "The Root Object - The SpaceSystem",
+  "Note on Names", p. 5, as quoted.
+* XTCE 1.3 schema: not addressed; ``AliasType`` (line 4473), its
+  ``alias`` annotation (line 4484): "The alias does not have the
+  restrictions that apply to name attributes."
+* XTCE 1.2 specification: no contradiction; 6.1, "Note on Names", p. 5,
+  as quoted.
+* XTCE 1.2 schema: not addressed; ``AliasType`` (lines 4204 and 4215).
+* XTCE 1.1 specification: no contradiction; 7.1, "Note - on Names",
+  p. 5, as XTCE 1.2.
+* XTCE 1.1 schema: not addressed; ``Alias`` (line 2325).
+* 660.1-G-2: 3.4.2.5, "AliasSet Element", p. 3-5, its note, as quoted.
+* 660.0-B-2: as XTCE 1.2, p. 15 (no contradiction).
+
+tcs-xtce's reading: `contradictory 70 in the manual
+<tcs-xtce.html#reading-contradictory-70>`__.
+
+.. _contradictory 71:
+
+Contradictory 71: ``spanOfInterestInSamples`` for a change per second
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description says ``spanOfInterestInSamples`` "should be
+ignored if changeType is set to 'changePerSecond'", and that
+``spanOfInterestInSeconds`` "must be set to a positive value" then. The
+schema says "The alarm also requires the spanOfInterest in both samples
+and seconds to have passed before it is to trigger", and its defaults
+are ``changeType="changePerSecond"`` and
+``spanOfInterestInSeconds="0"``: a ``ChangeAlarmRanges`` that gives
+neither is valid under the schema and a mistake under the Element
+Description, and a change per second waits for both spans under the
+schema and for the seconds alone under the Element Description.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ChangeAlarmRangesType`` (line 5918), its
+  annotation (line 5920), its attributes (lines 5924 to 5927).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 5524, 5526 and 5530 to 5533.
+* XTCE 1.1 specification: A.2, "Schema Text", p. 76, the same "both
+  samples and seconds".
+* XTCE 1.1 schema: ``ChangeAlarmRanges`` (line 3113), its annotation
+  (line 3115), its attributes (lines 3136 and 3137).
+* 660.1-G-2: 4.3.2.3.7.3.4, "spanOfInterestInSamples Attribute", and
+  4.3.2.3.7.3.5, "spanOfInterestInSeconds Attribute", p. 4-61, as quoted.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 71 in the manual
+<tcs-xtce.html#reading-contradictory-71>`__.
+
+.. _contradictory 72:
+
+Contradictory 72: Argument types and command parameter types of one name
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description's Annex B gives ``argumentTypeNameKey`` with the
+selector ``xtce:CommandMetaData/xtce:ArgumentTypeSet/*|
+xtce:CommandMetaData/xtce:ParameterTypeSet/*``, keys it says "properly
+enforce" XTCE 1.2's uniqueness of names, so an argument type may not
+share a name with a command parameter type. XTCE 1.2's key is the same,
+but XTCE 1.3's selects only ``xtce:CommandMetaData/xtce:ArgumentTypeSet/*``,
+so an XTCE 1.3 document may give the two one name.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``argumentTypeNameKey`` (lines 92 and 96).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: no contradiction; ``argumentTypeNameKey`` (lines 92
+  and 96), as the Element Description gives it.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: not addressed; there is no such key.
+* 660.1-G-2: Annex B, "Keys", pp. B-1 and B-2.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema (no contradiction).
+
+tcs-xtce's reading: `contradictory 72 in the manual
+<tcs-xtce.html#reading-contradictory-72>`__.
 

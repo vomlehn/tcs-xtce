@@ -411,7 +411,9 @@ where the issue appears, and a link to what tcs-xtce does about it,
 which the <a class="reference external" href="tcs-xtce.html">tcs-xtce manual</a> describes (its section
 <a class="reference external" href="tcs-xtce.html#where-xtce-is-undefined-ambiguous-or-contradictory">Where XTCE is undefined, ambiguous or contradictory</a>,
 and <a class="reference external" href="tcs-xtce.html#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a> for the readings
-that can be chosen).</p>
+that can be chosen). Where other tools that read XTCE depart from these
+documents, <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a> says how; that isn't an issue in
+XTCE, and isn't listed here.</p>
 </div>
 <div class="section" id="the-documents">
 <h1><a class="toc-backref" href="#toc-entry-2">The documents</a></h1>
@@ -1678,11 +1680,13 @@ value in a container&quot;; <tt class="docutils literal">SequenceEntryType</tt>'
 annotation of <tt class="docutils literal">ParameterInstanceRefType</tt>.</li>
 <li>XTCE 1.1 schema: the same, <tt class="docutils literal">ParameterInstanceRefType</tt> (lines 674 and
 676) and <tt class="docutils literal">IncludeCondition</tt> (line 390).</li>
-<li>660.1-G-2: 3.4.4, &quot;ParameterInstanceReferences&quot;, p. 3-18: &quot;An instance of
-zero means the last decommutated value of the named Parameter&quot;; 4.3.4.9.3,
-&quot;RestrictionCriteria Element&quot;, p. 4-151: an example whose criteria compare
-<tt class="docutils literal">ID</tt>, an entry of the derived container itself; 5.3.5, &quot;In
-Combination&quot;, p. 5-8: &quot;IncludeCondition should be processed first&quot;.</li>
+<li>660.1-G-2: 3.4.4, &quot;ParameterInstanceReferences&quot;, p. 3-18: &quot;An instance
+of zero means the last decommutated value of the named Parameter&quot;;
+4.3.4.9.3, &quot;RestrictionCriteria Element&quot;, p. 4-151: an example whose
+criteria compare <tt class="docutils literal">ID</tt>, an entry of the derived container itself; 5.3.5,
+&quot;In Combination&quot;, p. 5-8: &quot;IncludeCondition should be processed first&quot;.
+Also 5.8.4, &quot;In IncludeCondition&quot;, p. 5-29: a condition &quot;cannot refer
+'forward'&quot;, though its own example compares <tt class="docutils literal">P2</tt>, which comes later.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-35">undefined 35 in the manual</a>.</p>
@@ -2506,8 +2510,10 @@ explicitly set the size of the container&quot;; 4.3.4.8.2, &quot;EntryList Entry
 Pattern&quot;, p. 4-141: &quot;If also specified in the BinaryEncoding/SizeInBits
 element, then the two values should match.&quot;; 4.3.4.9.5.2, &quot;Inheritance
 Rules&quot;, Table 4-19, &quot;Container Inheritance Rules&quot;, p. 4-153: the row
-&quot;BinaryEncoding/SizeInContainer&quot;, &quot;otherwise, child gets parent's
-content if specified&quot;.</li>
+&quot;BinaryEncoding/SizeInContainer&quot;, &quot;otherwise, child gets parent's content
+if specified&quot;. Also 9.3.2.5, &quot;MetaCommand&quot;, p. 9-7: the example's
+<tt class="docutils literal">PWHTMRPacket</tt> has a <tt class="docutils literal">SizeInBits</tt> of 32, its own entries' alone,
+without the header it extends.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-9">ambiguous 9 in the manual</a>.</p>
@@ -2587,10 +2593,16 @@ namespace&quot;, and the schema's <tt class="docutils literal">containerNameKey<
 across the <tt class="docutils literal">ContainerSet</tt> and the <tt class="docutils literal">CommandContainerSet</tt>, but neither
 specification nor schema says whether a <tt class="docutils literal">MetaCommand</tt>'s own
 <tt class="docutils literal">CommandContainer</tt> name is in that namespace, so a reference to a
-container name may find either. The Element Description lists
-&quot;TelemetryMetaData/ContainerSet, CommandMetaData/CommandContainerSet, and
-MetaCommand/CommandContainer&quot; as sharing one, which the schema's key
-doesn't enforce.</p>
+container name may find either. The Element Description settles it: it
+lists &quot;TelemetryMetaData/ContainerSet, CommandMetaData/CommandContainerSet,
+and MetaCommand/CommandContainer&quot; as sharing one namespace per
+SpaceSystem. The schema doesn't contradict that, as its key checks only
+some of the names the namespace holds and nowhere allows two of one name;
+but its annotation of <tt class="docutils literal">MetaCommandType</tt> calls a meta-command's
+<tt class="docutils literal">CommandContainer</tt> private, &quot;not visible to other containers&quot;, which
+bears on what a reference may name (<a class="reference internal" href="#contradictory-23">contradictory 23</a>), not on which
+names may be the same. Followed as the Element Description gives it, the
+issue is resolved.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed; 6.1.3.2.3, &quot;CommandContainer&quot;,
@@ -2600,10 +2612,14 @@ name.</li>
 selector (line 85) joins <tt class="docutils literal">xtce:TelemetryMetaData/xtce:ContainerSet/*</tt>
 and <tt class="docutils literal">xtce:CommandMetaData/xtce:CommandContainerSet/*</tt>;
 <tt class="docutils literal">ParameterSetType</tt> (line 5492), its annotation (line 5494): &quot;so that
-each may be built independently but from a single namespace&quot;.</li>
+each may be built independently but from a single namespace&quot;;
+<tt class="docutils literal">MetaCommandType</tt> (line 2037), its annotation (line 2039): &quot;A
+MetaCommand's CommandContainer is private except as referred to in
+BaseMetaCommand&quot;.</li>
 <li>XTCE 1.2 specification: as XTCE 1.3, 6.1.3.2.3, p. 15.</li>
 <li>XTCE 1.2 schema: the same, <tt class="docutils literal">containerNameKey</tt> (lines 81 and 85),
-<tt class="docutils literal">ParameterSetType</tt> (lines 5137 and 5139).</li>
+<tt class="docutils literal">ParameterSetType</tt> (lines 5137 and 5139), <tt class="docutils literal">MetaCommandType</tt> (lines
+1973 and 1975).</li>
 <li>XTCE 1.1 specification: A.2, &quot;Schema Text&quot;, p. 21, reprints the 1.1
 schema's <tt class="docutils literal">containerNameKey</tt>; p. 71: &quot;each may be built independently&quot;,
 nothing on a namespace.</li>
@@ -2863,6 +2879,36 @@ P2's address is 50&quot;; Table 5-1, &quot;PrevEntry Example&quot;: &quot;50 = 4
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-5">contradictory 5 in the manual</a>.</p>
 </div>
+<div class="section" id="contradictory-50-the-order-of-an-array-s-elements">
+<span id="contradictory-50"></span><h3>Contradictory 50: The order of an array's elements</h3>
+<p>Every schema fixes the order of an array's elements: &quot;The last dimension
+is assumed to be the least significant - that is this dimension will
+cycle through its combination before the next to last dimension
+changes&quot;, which is row-major order. The Element Description quotes the
+first half of that sentence, then says &quot;It is up to the implementations
+that exchange the data to designate whether the definitions refer to row
+major order or column major order.&quot; A column-major layout agreed under
+the Element Description puts elements where the schema doesn't. See also
+<a class="reference internal" href="#ambiguous-4">ambiguous 4</a>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">DimensionListType</tt> (line 3447), its annotation
+(line 3449), as quoted.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">DimensionListType</tt> (lines 3294 and 3296).</li>
+<li>XTCE 1.1 specification: not addressed in its text; A.2, &quot;Schema Text&quot;,
+p. 30, reprints the annotation.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ArrayParameterRefEntryType</tt>'s <tt class="docutils literal">DimensionList</tt>
+(lines 544 and 546), the same words.</li>
+<li>660.1-G-2: 4.3.4.8.9.1, &quot;General&quot; (of <tt class="docutils literal">ArrayParameterRefEntry</tt>),
+p. 4-146: &quot;It is up to the implementations that exchange the data to
+designate whether the definitions refer to row major order or column
+major order.&quot;</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-50">contradictory 50 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="types-and-encodings-2">
 <h2><a class="toc-backref" href="#toc-entry-18">Types and encodings</a></h2>
@@ -2902,13 +2948,16 @@ A.2, &quot;Schema Text&quot;, p. 61, reprints the 1.1 schema's two formats.</li>
 (line 2230), 32, 64 or 128, agreeing with its text.</li>
 <li>660.1-G-2: 4.3.2.2.5.7.1, &quot;General&quot;, pp. 4-33 and 4-34: six formats and
 &quot;values are as follows: 16, 32, 40, 48, 64, 80, 128.&quot;; 4.3.2.2.5.7.2,
-&quot;encoding Attribute&quot;, p. 4-36: &quot;Both IEEE-754 and MIL-1750A are
-supported. If another floating-point format is needed, BinaryEncoding is
-used&quot;; 4.3.2.2.5.7.3, &quot;sizeInBits Attribute&quot;, p. 4-36: &quot;The sizeInBits
-attribute supports sizes 32, 64, or 128 bits.&quot;; 4.3.2.5.2, &quot;Uncalibrated
+&quot;encoding Attribute&quot;, p. 4-36: &quot;Both IEEE-754 and MIL-1750A are supported.
+If another floating-point format is needed, BinaryEncoding is used&quot;;
+4.3.2.2.5.7.3, &quot;sizeInBits Attribute&quot;, p. 4-36: &quot;The sizeInBits attribute
+supports sizes 32, 64, or 128 bits.&quot;; 4.3.2.5.2, &quot;Uncalibrated
 ParameterTypes&quot;, Table 4-8, &quot;Settings for Uncalibrated
-FloatParameterType&quot;, p. 4-113: a 128-bit float in 32 bits, ancillary
-data <tt class="docutils literal"><span class="pre">&#64;name=&quot;IEEE754_1985_EXTENDED&quot;</span></tt>, &quot;interpret as 80&quot;.</li>
+FloatParameterType&quot;, p. 4-113: a 128-bit float in 32 bits, ancillary data
+<tt class="docutils literal"><span class="pre">&#64;name=&quot;IEEE754_1985_EXTENDED&quot;</span></tt>, &quot;interpret as 80&quot;. Also 4.3.2.4.6.3,
+&quot;sizeInBits Attribute&quot;, p. 4-95, gives a float type's <tt class="docutils literal">sizeInBits</tt> &quot;for
+extended, 80&quot;, which the type's <tt class="docutils literal">FloatSizeInBitsType</tt> (XTCE 1.3 schema
+line 4132, XTCE 1.2 line 3896), of 32, 64 and 128, doesn't allow.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 17, and through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-6">contradictory 6 in the manual</a>.</p>
@@ -3107,9 +3156,11 @@ this is a validation error&quot;.</li>
 p. 63, reprints the truncation annotation.</li>
 <li>XTCE 1.1 schema: only the truncation, <tt class="docutils literal">ComparisonType</tt> (lines 2397
 and 2399); no annotation limits the value.</li>
-<li>660.1-G-2: not addressed; 3.4.3.2.6, &quot;value Attribute&quot;, p. 3-8, says
-only that &quot;the string may need to be converted to a different data
-type&quot;.</li>
+<li>660.1-G-2: 9.3.2.5, &quot;MetaCommand&quot;, p. 9-7, and Annex A, p. A-3, compare
+<tt class="docutils literal"><span class="pre">parameterRef=&quot;ID&quot;</span> <span class="pre">value=&quot;256&quot;</span></tt>, where <tt class="docutils literal">IDType</tt> (9.2.1.3, p. 9-2;
+Annex A, p. A-1) is an 8-bit unsigned integer; 3.4.3.2.6, &quot;value
+Attribute&quot;, p. 3-8, says only that &quot;the string may need to be converted to
+a different data type&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-11">contradictory 11 in the manual</a>.</p>
@@ -3140,9 +3191,10 @@ has no such annotation, and its <tt class="docutils literal">Encoding</tt> (line
 <li>660.1-G-2: 4.3.2.4.8.4, &quot;DataEncoding Elements&quot; (of
 <tt class="docutils literal">RelativeTimeParameterType</tt>), p. 4-102: &quot;IntegerDataEncoding is used.
 BinaryDataEncoding may be necessary for some cases. The other encodings
-are not defined.&quot;; 9.2.1.3, &quot;The ParameterTypes&quot;, p. 9-3, and Annex A,
-p. A-1: <tt class="docutils literal">AbsoluteTimeParameterType <span class="pre">name=&quot;MissionTimeType&quot;</span></tt> with a
-<tt class="docutils literal">ReferenceTime</tt> and no <tt class="docutils literal">Encoding</tt>.</li>
+are not defined.&quot;; 9.2.1.3, &quot;The ParameterTypes&quot;, p. 9-3, and Annex A, p.
+A-1: <tt class="docutils literal">AbsoluteTimeParameterType <span class="pre">name=&quot;MissionTimeType&quot;</span></tt> with a
+<tt class="docutils literal">ReferenceTime</tt> and no <tt class="docutils literal">Encoding</tt>. Also 4.3.2.2.5.9, p. 4-37: &quot;All the
+DataEncodings are optional&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-12">contradictory 12 in the manual</a>.</p>
@@ -3419,6 +3471,23 @@ holds only <tt class="docutils literal">Comparison</tt> elements (<a class="refe
 <li>4.3.2.4.2.8: <tt class="docutils literal">SizeRangeInCharacters</tt> with the bounds <tt class="docutils literal">0x00</tt> and
 <tt class="docutils literal">0x7F</tt>, which <tt class="docutils literal">long</tt> doesn't allow (see also <a class="reference internal" href="#contradictory-8">contradictory 8</a>).</li>
 </ul>
+<p>Others are invalid in every version of the schema, some not even well-formed
+XML:</p>
+<ul class="simple">
+<li>3.4.3.5: an <tt class="docutils literal">algorithmLocation</tt> without quotation marks.</li>
+<li>4.3.2.4.2.9.4: a <tt class="docutils literal">StringParameterType</tt> with <tt class="docutils literal"><span class="pre">name=&quot;&quot;</span></tt>, which the XTCE
+1.2 and 1.3 <tt class="docutils literal">NameType</tt> refuses (XTCE 1.1's allows it).</li>
+<li>4.3.2.5.2, Table 4-12: <tt class="docutils literal">&lt;xtce: RelativeTimeParameterType</tt> with a space,
+a type closed by another's end tag, an end tag without its <tt class="docutils literal">&gt;</tt>, and two
+types and two parameters of one name, which the schema's keys refuse.</li>
+<li>4.3.2.5.3, Table 4-18: a self-closed <tt class="docutils literal">IntegerDataEncoding</tt> followed by
+its <tt class="docutils literal">DefaultCalibrator</tt>, ended by <tt class="docutils literal">&lt;/xtce:IntegerDataEncoding/&gt;</tt>.</li>
+<li>4.3.2.5.4.1: <tt class="docutils literal">BVArray</tt> closed by <tt class="docutils literal">&lt;xtce:ArrayParameterType&gt;</tt>.</li>
+<li>5.4.2.3.2: <tt class="docutils literal">containerRef=&quot; MyTimeStampHeader &quot;</tt>, with spaces, which XTCE
+1.3's <tt class="docutils literal">NameReferenceWithPathType</tt> refuses and no XTCE 1.2 name can
+match.</li>
+<li>5.8.4: an <tt class="docutils literal">xtce:EntryList&gt;</tt> without its <tt class="docutils literal">&lt;</tt>.</li>
+</ul>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: 6.3, The Schema, p. 16: &quot;Any XML document
@@ -3503,6 +3572,9 @@ string.&quot; and <tt class="docutils literal"><span class="pre">enumerationValu
 <li>4.3.2.4.2.8, SizeRangeInCharacters, p. 4-71: &quot;The values are given
 as integers in hex, binary, or octal representation&quot; and
 <tt class="docutils literal"><span class="pre">minInclusive=&quot;0x00&quot;</span> <span class="pre">maxInclusive=&quot;0x7F&quot;</span></tt>.</li>
+<li>3.4.3.5, &quot;CustomAlgorithm Element&quot;, p. 3-16; 4.3.2.4.2.9.4, p. 4-74;
+Table 4-12, pp. 4-114 and 4-115; Table 4-18, p. 4-120; 4.3.2.5.4.1, pp.
+4-120 and 4-121; 5.4.2.3.2, p. 5-12; 5.8.4, p. 5-29.</li>
 </ul>
 </li>
 <li>660.0-B-2: as XTCE 1.2, p. 26 (6.3, The Schema), and through Annex A,
@@ -3546,8 +3618,9 @@ is cut off before the <tt class="docutils literal">encoding</tt> attribute.</li>
 (default); twosComplement; onesComplement; Binary Coded Decimal (BCD);
 packedBCD&quot;, without <tt class="docutils literal">signMagnitude</tt>; 4.3.2.5.2, Uncalibrated
 ParameterTypes, p. 4-112, Table 4-6: &quot;twosComplement onesComplement
-signedMagnitude&quot;; 4.3.2.5.3, Calibrated ParameterTypes, p. 4-117,
-Table 4-15: the same.</li>
+signedMagnitude&quot;; 4.3.2.5.3, Calibrated ParameterTypes, p. 4-117, Table
+4-15: the same. Also 4.3.2.5.3, Table 4-18, p. 4-120: <tt class="docutils literal">&#64;encoding</tt>
+&quot;signed&quot; in three rows, which no schema has.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 17 (6.1.2.1, ParameterTypeSet), and through
 Annex A, the XTCE 1.2 schema.</li>
 </ul>
@@ -3590,6 +3663,210 @@ MaxValue Attribute, and 4.3.2.4.3.9, Label Attribute, p. 4-79.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-49">contradictory 49 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-51-which-types-may-have-a-basetype">
+<span id="contradictory-51"></span><h3>Contradictory 51: Which types may have a <tt class="docutils literal">baseType</tt></h3>
+<p>The Element Description says &quot;The String, Enumerated, Binary, Integer,
+Float, and Boolean ParameterTypes have a &#64;baseType&quot;, and that types &quot;may
+only inherit from other ParameterTypes that have a baseType attribute&quot;,
+which leaves out the time types. The XTCE 1.2 and 1.3 schemas give the
+absolute and relative time types a <tt class="docutils literal">baseType</tt> too: &quot;Extend another
+absolute or relative time type.&quot; Under the Element Description a time
+type can't be derived; under the schema it can.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">BaseTimeDataType</tt> (line 3317), its <tt class="docutils literal">baseType</tt>
+(line 3335) and annotation (line 3337); <tt class="docutils literal">ArgumentBaseTimeDataType</tt>
+(lines 3291 and 3309).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">BaseTimeDataType</tt> (line 3164), its <tt class="docutils literal">baseType</tt>
+(lines 3182 and 3184); <tt class="docutils literal">ArgumentBaseTimeDataType</tt> (lines 3138 and
+3156).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: no contradiction; <tt class="docutils literal">BaseTimeDataType</tt> (line 1949) has
+no <tt class="docutils literal">baseType</tt>, as the Element Description's list has it.</li>
+<li>660.1-G-2: 4.3.2.2.3.1, &quot;General&quot; (of the <tt class="docutils literal">baseType</tt> attribute),
+p. 4-17, as quoted, and its rules a) and b).</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-51">contradictory 51 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-52-calibrators-as-named-and-aliased-items">
+<span id="contradictory-52"></span><h3>Contradictory 52: Calibrators as named and aliased items</h3>
+<p>The Element Description says the calibrators &quot;are NameDescription types.
+They can be optionally named, have aliases, or have AncillaryData.&quot; In
+XTCE 1.2 and 1.3 each calibrator is a <tt class="docutils literal">BaseCalibratorType</tt>, which
+&quot;Supplies an optional non-reference-able name and short description&quot;:
+it has a <tt class="docutils literal">name</tt>, a <tt class="docutils literal">shortDescription</tt> and an <tt class="docutils literal">AncillaryDataSet</tt>,
+but no <tt class="docutils literal">AliasSet</tt> or <tt class="docutils literal">LongDescription</tt>, so a calibrator with
+aliases is invalid. The Element Description describes XTCE 1.1, whose
+<tt class="docutils literal">CalibratorType</tt> extends <tt class="docutils literal">OptionalNameDescriptionType</tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">BaseCalibratorType</tt> (line 2791), its annotation
+(line 2793), its <tt class="docutils literal">name</tt> (line 2802).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">BaseCalibratorType</tt> (line 2648), its annotation
+(line 2650), its <tt class="docutils literal">name</tt> (line 2659).</li>
+<li>XTCE 1.1 specification: A.2, &quot;Schema Text&quot;, p. 50, <tt class="docutils literal">CalibratorType</tt>.</li>
+<li>XTCE 1.1 schema: no contradiction; <tt class="docutils literal">CalibratorType</tt> (line 1574)
+extends <tt class="docutils literal">OptionalNameDescriptionType</tt> (line 2819), which has an
+<tt class="docutils literal">AliasSet</tt>.</li>
+<li>660.1-G-2: 4.3.2.2.6.1, &quot;General&quot; (of the numeric calibrators), p.
+4-39, its note, as quoted.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-52">contradictory 52 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-53-changethreshold-called-a-flag">
+<span id="contradictory-53"></span><h3>Contradictory 53: <tt class="docutils literal">changeThreshold</tt> called a flag</h3>
+<p>The Element Description calls an encoding's <tt class="docutils literal">changeThreshold</tt> &quot;A flag
+to a real processing system on whether to collect or store this value if
+it does not change enough.&quot; The schema makes it a number, &quot;the minimum
+change in value that is significant ... If the value is unspecified or
+zero, any change is significant&quot;, a <tt class="docutils literal">NonNegativeLongType</tt> on an
+integer encoding and a <tt class="docutils literal">double</tt> on a float one; a flag's value such as
+<tt class="docutils literal">true</tt> is invalid.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">IntegerDataEncodingType</tt>'s <tt class="docutils literal">changeThreshold</tt>
+(line 4167); <tt class="docutils literal">FloatDataEncodingType</tt>'s (line 4075).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 3931 and 3839.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: not addressed; there is no <tt class="docutils literal">changeThreshold</tt>.</li>
+<li>660.1-G-2: 4.3.2.2.5.6.4, &quot;changeThreshold&quot;, p. 4-33, as quoted.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-53">contradictory 53 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-54-what-signed-means-and-its-values">
+<span id="contradictory-54"></span><h3>Contradictory 54: What <tt class="docutils literal">signed</tt> means, and its values</h3>
+<p>The Element Description ties an integer type's <tt class="docutils literal">signed</tt> to its raw
+encoding: &quot;The signed attribute is set to 'unsigned' if encoding is
+unsigned (default is 'signed')&quot;, and its Tables 4-5, 4-7, 4-14 and 4-16
+give <tt class="docutils literal">&#64;signed</tt> &quot;unsigned&quot; for every unsigned or BCD encoding, even for
+a calibrated type whose values may be negative. The schema makes
+<tt class="docutils literal">signed</tt> a boolean about the engineering value: &quot;Flag indicating if
+the engineering/calibrated data type used should support signed
+representation. This should not be confused with the encoding type for
+the raw value. The default is true.&quot; Under the schema an unsigned count
+calibrated to negative values needs <tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt>; under the
+Element Description it is unsigned. Nor are &quot;unsigned&quot; and &quot;signed&quot;
+values of <tt class="docutils literal">xs:boolean</tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.1, &quot;ParameterTypeSet&quot;,
+p. 8, says only that type attributes &quot;provide hints on the precision
+required to store the data&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">IntegerDataType</tt>'s <tt class="docutils literal">signed</tt> (line 3662), its
+annotation (line 3664); <tt class="docutils literal">ArgumentIntegerDataType</tt>'s (lines 3615 and
+3617); <tt class="docutils literal"><span class="pre">type=&quot;boolean&quot;</span> <span class="pre">default=&quot;true&quot;</span></tt>.</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.2.1, p. 8.</li>
+<li>XTCE 1.2 schema: the same, lines 3509 and 3511, and 3462 and 3464.</li>
+<li>XTCE 1.1 specification: A.2, &quot;Schema Text&quot;, p. 59: a boolean, default
+true, without an annotation.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">IntegerDataType</tt>'s <tt class="docutils literal">signed</tt> (line 2084), a
+boolean, default true, without an annotation; only the form of the
+value conflicts.</li>
+<li>660.1-G-2: 4.3.2.4.4.4, &quot;signed Attribute&quot;, p. 4-86, as quoted; Table
+4-5, p. 4-111; Table 4-7, p. 4-112; Table 4-14, p. 4-116; Table 4-16,
+p. 4-118.</li>
+<li>660.0-B-2: as XTCE 1.2, p. 18, and through Annex A, the XTCE 1.2
+schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-54">contradictory 54 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-55-a-utf-16-example-without-room-for-its-mark">
+<span id="contradictory-55"></span><h3>Contradictory 55: A <tt class="docutils literal"><span class="pre">UTF-16</span></tt> example without room for its mark</h3>
+<p>The schema says &quot;With UTF-16, encoded bits must be prepended with a Byte
+Order Mark&quot;, and the Element Description agrees that the mark &quot;should be
+accounted for in the size&quot;; but its Table 4-4 example <tt class="docutils literal">UTF16Type</tt>
+gives an <tt class="docutils literal"><span class="pre">encoding=&quot;UTF-16&quot;</span></tt> string a fixed size of 176 bits,
+&quot;Length in bits is 11 characters, 16-bits per character&quot;, which leaves
+no room for the 16-bit mark: the string holds 10 characters, or
+overruns its size by 16 bits.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">StringEncodingType</tt> (line 4386), <tt class="docutils literal"><span class="pre">UTF-16</span></tt> (line
+4395), its annotation (line 4397).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">StringEncodingType</tt> (line 4117),
+<tt class="docutils literal"><span class="pre">UTF-16</span></tt> (lines 4126 and 4128).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: no contradiction; its <tt class="docutils literal">encoding</tt> (line 2271) has no
+rule on a mark.</li>
+<li>660.1-G-2: 4.3.2.5.2, Table 4-4, p. 4-111, <tt class="docutils literal">UTF16Type</tt> with
+<tt class="docutils literal"><span class="pre">&lt;xtce:FixedValue&gt;176&lt;/xtce:FixedValue&gt;</span></tt>; against 4.3.2.4.2.7.2,
+&quot;Encoding Attribute&quot;, p. 4-70, its note.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-55">contradictory 55 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-56-a-parameter-without-a-datasource">
+<span id="contradictory-56"></span><h3>Contradictory 56: A parameter without a <tt class="docutils literal">dataSource</tt></h3>
+<p>The Element Description says that without <tt class="docutils literal">dataSource</tt> &quot;the default
+interpretation ... is that the Parameter is telemetered&quot;, and that &quot;a
+parameter is considered telemetered unless it is a session variable&quot;.
+The XTCE 1.2 and 1.3 schemas give <tt class="docutils literal">dataSource</tt> no default, and say
+instead that &quot;A parameter may be local, in which case its parameter type
+would have no data encodings&quot;. The two also define &quot;constant&quot;
+differently: the Element Description &quot;an unchanging telemetered value&quot;,
+the schema a value &quot;used as a constant in the system (e.g. a vehicle
+id)&quot;, apart from one that &quot;will have values in telemetry&quot;.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.2, &quot;ParameterSet&quot;, p. 8,
+says nothing of data sources.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterType</tt> (line 1086), its annotation (line
+1088); <tt class="docutils literal">dataSource</tt> (line 1070), without a default;
+<tt class="docutils literal">TelemetryDataSourceType</tt> (line 1261), its annotation (line 1263).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ParameterType</tt> (lines 1049 and 1051),
+<tt class="docutils literal">dataSource</tt> (line 1033), <tt class="docutils literal">TelemetryDataSourceType</tt> (lines 1224
+and 1226).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">dataSource</tt> (lines 635 and 637), the same
+&quot;constant&quot; and no default; nothing on local parameters, so only the
+meaning of &quot;constant&quot; conflicts.</li>
+<li>660.1-G-2: 4.3.3.1, &quot;General&quot;, p. 4-122, and 4.3.3.6, &quot;dataSource
+Attribute&quot;, p. 4-127, as quoted.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-56">contradictory 56 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-57-which-way-a-command-s-calibrator-runs">
+<span id="contradictory-57"></span><h3>Contradictory 57: Which way a command's calibrator runs</h3>
+<p>The schema defines every calibrator as one that transforms &quot;a source
+data type raw/uncalibrated value (e.g. an integer count from a
+spacecraft) to an engineering unit/calibrated value&quot;, for arguments as
+for parameters. The Element Description says command calibrators &quot;take
+values that are already in their proper units and convert them to an
+encoding for uplink&quot;: the same polynomial or spline maps engineering
+values to raw ones. A tool must invert the curve to send a command under
+the schema, and evaluate it directly under the Element Description, and
+the two give different bits.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CalibratorType</tt> (line 2813), its annotation (line
+2815), as quoted; <tt class="docutils literal">DefaultCalibrator</tt> (lines 4053 and 4055, and 4146
+and 4148).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">CalibratorType</tt> (lines 2670 and 2672),
+<tt class="docutils literal">DefaultCalibrator</tt> (lines 3817 and 3819, and 3910).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: no contradiction; <tt class="docutils literal">CalibratorType</tt> (lines 1574 and
+1576): &quot;convert to and from bit compacted numerical data&quot;.</li>
+<li>660.1-G-2: 4.4.2.1, &quot;General&quot; (of command parameter types), p. 4-160,
+its third bullet, as quoted.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-57">contradictory 57 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams-2">
@@ -3688,7 +3965,10 @@ Container to be 'this' subContainer type&quot;.</li>
 <li>660.1-G-2: 4.3.4.9.3, &quot;RestrictionCriteria Element&quot;, p. 4-151: &quot;the
 following construction is legal, and ID is visible to the
 RestrictionCriteria comparisons&quot;, for a <tt class="docutils literal">DerivedContainer</tt> whose own
-<tt class="docutils literal">EntryList</tt> holds <tt class="docutils literal">ID</tt>.</li>
+<tt class="docutils literal">EntryList</tt> holds <tt class="docutils literal">ID</tt>. Also 4.3.4.9.5.3, p. 4-154: &quot;they are not
+required by the specification to refer to parameters in the container
+being inherited&quot;; Table 4-19, p. 4-153: &quot;a child's restrictions apply to
+both its EntryList and any inherited entries&quot;.</li>
 <li>660.0-B-2: as XTCE 1.2, pp. 25 and 19.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-17">contradictory 17 in the manual</a>.</p>
@@ -3982,8 +4262,8 @@ included if the parameter instance of CSFlag (instance 0) is set to
 </div>
 <div class="section" id="contradictory-48-slips-in-the-element-description">
 <span id="contradictory-48"></span><h3>Contradictory 48: Slips in the Element Description</h3>
-<p>Four places in the Element Description contradict the rest of it in
-small ways:</p>
+<p>Several places in the Element Description contradict the rest of it,
+or the schema, in small ways:</p>
 <ul class="simple">
 <li>4.3.4.8.5.2 says &quot;Subsection 5.4.4 contains full explanation&quot; of
 dynamic container matching, and 4.3.7.3 points to 5.4.4 for an
@@ -3996,11 +4276,37 @@ the default alarm.</li>
 <li>4.3.2.2.5.3, on <tt class="docutils literal">Parity</tt> with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>, gives &quot;offset=length
 of item -1&quot; as both &quot;the first bit in the stream of the item&quot; and the
 &quot;parity location&quot;; the section then breaks off at &quot;The Checksum...&quot;.</li>
+<li>Names the schema doesn't have: <tt class="docutils literal">ArgumentStreamSegmentRefEntryType</tt>
+(<tt class="docutils literal">ArgumentStreamSegmentEntryType</tt>);
+<tt class="docutils literal">FromBinaryTransformationAlgorithm</tt> and
+<tt class="docutils literal">ToBinaryTransformationAlgorthm</tt> (<tt class="docutils literal">FromBinaryTransformAlgorithm</tt> and
+<tt class="docutils literal">ToBinaryTransformAlgorithm</tt>); <tt class="docutils literal">CalibratorListType</tt>
+(<tt class="docutils literal">ContextCalibratorListType</tt>); <tt class="docutils literal">EEE754_1985</tt> (<tt class="docutils literal">IEEE754_1985</tt>);
+<tt class="docutils literal">MultiRangeAlarm</tt> (<tt class="docutils literal">AlarmMultiRanges</tt>); <tt class="docutils literal">prevEntry</tt>
+(<tt class="docutils literal">previousEntry</tt>); <tt class="docutils literal">persistance</tt> (<tt class="docutils literal">persistence</tt>); <tt class="docutils literal">ContainRef</tt> and
+<tt class="docutils literal">&#64;containRef</tt>, XTCE 1.1's element (<tt class="docutils literal">ContainerRef</tt> and
+<tt class="docutils literal">&#64;containerRef</tt>); <tt class="docutils literal">StreamSegmentRefEntry</tt> (<tt class="docutils literal">StreamSegmentEntry</tt>,
+which its own example uses); <tt class="docutils literal">BinaryEncoding/SizeInContainer</tt>
+(<tt class="docutils literal">SizeInBits</tt>); <tt class="docutils literal">commandReleased</tt> (<tt class="docutils literal">commandRelease</tt>, which its own
+example uses); <tt class="docutils literal">PercentageComplete</tt> (<tt class="docutils literal">PercentComplete</tt>);
+<tt class="docutils literal">ContextSignifanceLevel</tt> (<tt class="docutils literal">ContextSignificanceList</tt>); and
+<tt class="docutils literal">ParametersToSuspendAlarms</tt> and <tt class="docutils literal">ParameterToSuspendAlarmsOnSet</tt>
+(<tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>).</li>
+<li>3.4.3.2.6 says &quot;For BinaryType, '0x' and '0o' and '0b' are placed before
+the value&quot;; only <tt class="docutils literal">0b</tt> is <tt class="docutils literal">BinaryType</tt>'s.</li>
+<li>4.3.2.4.1 says &quot;XTCE has ten ParameterTypes&quot; and names nine, String twice,
+leaving out the two time types its 4.3.2.4.8 and 4.3.2.4.9 describe.</li>
+<li>4.3.4.8.2 says &quot;All the items in EntryList are 'RefEntry'-named items&quot;,
+but <tt class="docutils literal">StreamSegmentEntry</tt> is among them.</li>
+<li>p. 4-175 says of the verifiers &quot;Two have slight additions&quot;; in XTCE 1.2
+and 1.3 three do, <tt class="docutils literal">FailedVerifier</tt> having a <tt class="docutils literal">ReturnParmRef</tt>.</li>
+<li>4.3.4.5's <tt class="docutils literal">DefaultRateInStream</tt> example has <tt class="docutils literal"><span class="pre">minimumValue=&quot;1.5&quot;</span>
+<span class="pre">maximumValue=&quot;0.5&quot;</span></tt>, a minimum rate above its maximum.</li>
 </ul>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3, 1.2 and 1.1 specifications: not addressed.</li>
-<li>XTCE 1.3, 1.2 and 1.1 schemas: not addressed.</li>
+<li>XTCE 1.3, 1.2 and 1.1 schemas: not addressed, but for the names they give.</li>
 <li>660.1-G-2:<ul>
 <li>4.3.4.8.5.2, Dynamic Container Matching, p. 4-143: &quot;Subsection 5.4.4
 contains full explanation of this concept.&quot;;</li>
@@ -4019,11 +4325,136 @@ is the DefaultCalibrator.&quot;;</li>
 &quot;Reference=end&quot;, &quot;offset=length of item -1: the first bit in the
 stream of the item;&quot; and &quot;length of item -1: parity location.&quot;; and
 &quot;The Checksum...&quot; at the end of the section.</li>
+<li>3.5, p. 3-22; Table 4-1, p. 4-18; 4.3.2.2.5.6.5 and 4.3.2.2.5.7.1, p.
+4-33; 4.3.2.3.7.1, p. 4-56; 4.3.4.8.10.2.2, p. 4-147; 4.3.3.8, p. 4-128;
+4.3.5, p. 4-156; 4.3.4.8.7, p. 4-144; Table 4-19, p. 4-153; 4.4.5.3.6.9,
+p. 4-177; p. 4-175; 4.4.5.3.1, p. 4-170, and Table 4-20, p. 4-165;</li>
+<li>3.4.3.2.6, p. 3-8; 4.3.2.4.1, p. 4-65; 4.3.4.8.2, p. 4-139; 4.3.4.5, p.
+4-135.</li>
 </ul>
 </li>
 <li>660.0-B-2: not addressed.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-48">contradictory 48 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-58-where-an-array-s-dimensions-are-sized">
+<span id="contradictory-58"></span><h3>Contradictory 58: Where an array's dimensions are sized</h3>
+<p>The Element Description says &quot;For ArrayInstanceReferences, the size of
+the dimension of an array parameter is set in the container. The array
+parameter should be used in several containers, with each container
+having the correct size for the dimensions&quot;, and 5.9 that in XTCE 1.2
+&quot;the size of each dimension is defined at the 'point of use'&quot;. In XTCE
+1.2 and 1.3 the sizes are in the type, whose <tt class="docutils literal">DimensionList</tt> is
+required, and an entry's <tt class="docutils literal">DimensionList</tt> is &quot;Only used for subsetting
+an array. The array's maximum dimension sizes are set in the type&quot;,
+with dimensions that &quot;must be less than the ones in the type&quot;. The
+Element Description describes XTCE 1.1, and its own 2.3.2 says XTCE 1.2
+changed this.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ArrayParameterType</tt> (line 883), its annotation
+(line 885) and required <tt class="docutils literal">DimensionList</tt> (line 890);
+<tt class="docutils literal">ArrayParameterRefEntryType</tt> (line 404), its annotations (lines 406
+and 412), its <tt class="docutils literal">DimensionList</tt> (line 414) and annotation (line 416).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ArrayParameterType</tt> (lines 846 and 853),
+<tt class="docutils literal">ArrayParameterRefEntryType</tt> (lines 367, 369, 375, 377 and 379).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: no contradiction; <tt class="docutils literal">ArrayParameterType</tt> (line 873)
+has only <tt class="docutils literal">numberOfDimensions</tt>, and <tt class="docutils literal">ArrayParameterRefEntryType</tt>
+(line 537) the <tt class="docutils literal">DimensionList</tt> (line 544).</li>
+<li>660.1-G-2: 3.3.3.2, &quot;ParameterInstanceReference Syntax Rules&quot;, p. 3-3,
+as quoted; 5.9, &quot;Array Parameters&quot;, p. 5-29, as quoted; against 2.3.2,
+&quot;Changes from XTCE 1.1 to XTCE 1.2&quot;, p. 2-2: &quot;Now the array dimensions
+and their sizes are specified directly in the ArrayParameterType.&quot;</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-58">contradictory 58 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-59-the-form-of-a-crc-s-polynomial">
+<span id="contradictory-59"></span><h3>Contradictory 59: The form of a CRC's polynomial</h3>
+<p>The Element Description says the CRC gives &quot;the polynomial itself (see
+4.3.2.2.6.3, which reuses the same schema types)&quot;, a
+<tt class="docutils literal">PolynomialCalibrator</tt>'s list of <tt class="docutils literal">Term</tt> elements of a
+<tt class="docutils literal">coefficient</tt> and an <tt class="docutils literal">exponent</tt>. In XTCE 1.2 and 1.3 a CRC's
+<tt class="docutils literal">Polynomial</tt> is <tt class="docutils literal">hexBinary</tt>: &quot;The polynomial coefficients for the
+CRC are defined as a truncated hex value&quot;. A CRC written with terms is
+invalid; the Element Description describes XTCE 1.1, whose CRC
+<tt class="docutils literal">Polynomial</tt> was a <tt class="docutils literal">PolynomialType</tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.2.2, &quot;Polynomial&quot;, p. 16, is
+about the calibrator.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CRCType</tt> (line 3919), its annotation (line 3921),
+<tt class="docutils literal">Polynomial</tt> (line 3924), <tt class="docutils literal">hexBinary</tt>.</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.2.2, p. 16.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">CRCType</tt> (line 3730), its annotation (lines 3732
+to 3739), <tt class="docutils literal">Polynomial</tt> (line 3742).</li>
+<li>XTCE 1.1 specification: A.2, &quot;Schema Text&quot;, p. 66: &quot;Legal values for
+coefficient's are 0 or 1.&quot;</li>
+<li>XTCE 1.1 schema: no contradiction; <tt class="docutils literal">CRC</tt> (line 2525), <tt class="docutils literal">Polynomial</tt>
+of <tt class="docutils literal">xtce:PolynomialType</tt> (line 2531).</li>
+<li>660.1-G-2: 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;, p. 4-25, as
+quoted.</li>
+<li>660.0-B-2: as XTCE 1.2, p. 26, and through Annex A, the XTCE 1.2
+schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-59">contradictory 59 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-60-a-message-s-container-and-its-basecontainer">
+<span id="contradictory-60"></span><h3>Contradictory 60: A message's container and its <tt class="docutils literal">BaseContainer</tt></h3>
+<p>The schema says a message's <tt class="docutils literal">ContainerRef</tt> &quot;should point to ROOT
+container that will describe an entire packet/minor frame&quot;. The Element
+Description lets it name any container: &quot;It does not matter if the
+container is abstract or has a BaseContainer; those items should be
+ignored for Message.&quot; A message that names a derived container has its
+base's entries under the schema's reading, as every derived container
+does, and not under the Element Description's.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.4, &quot;MessageSet&quot;, p. 10: &quot;Messages are
+an alternative method of uniquely identifying containers within a
+Service&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">MessageType</tt> (line 766), its <tt class="docutils literal">ContainerRef</tt>
+(line 771) and annotation (line 773).</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.2.4, p. 10.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">MessageType</tt> (line 729), <tt class="docutils literal">ContainerRef</tt>
+(lines 734 and 736).</li>
+<li>XTCE 1.1 specification: 7.1.2.4, &quot;MessageSet&quot;, p. 11, the same.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">Message</tt> (line 236), <tt class="docutils literal">ContainRef</tt> (lines 242 and
+244), the same annotation.</li>
+<li>660.1-G-2: 4.3.5, &quot;MessageSet&quot;, p. 4-155, as quoted.</li>
+<li>660.0-B-2: as XTCE 1.2, p. 20, and through Annex A, the XTCE 1.2
+schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-60">contradictory 60 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-61-the-inheritance-example-s-abstract-packet">
+<span id="contradictory-61"></span><h3>Contradictory 61: The inheritance example's abstract packet</h3>
+<p>The schema says an abstract container is &quot;not instantiated&quot; and that &quot;an
+instance of it cannot itself be created&quot;, and the Element Description's
+own rule is &quot;Abstract containers do not create concrete instances&quot;; yet
+its inheritance example marks <tt class="docutils literal">MyPacket1</tt> <tt class="docutils literal"><span class="pre">abstract=&quot;true&quot;</span></tt> and says
+the construction &quot;constructs a packet with the three entries: ID,
+Length, and Volt&quot;, and its Figure 4-91 draws <tt class="docutils literal">MyPacket1</tt> as a plain
+container. Read by the schema, the example makes no packet.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SequenceContainerType</tt> (line 641), its annotation
+(line 643); <tt class="docutils literal">abstract</tt> (lines 659 and 661).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 604 and 606, and 622 and 624.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">SequenceContainerType</tt>'s annotation (line 323),
+<tt class="docutils literal">abstract</tt> (line 351).</li>
+<li>660.1-G-2: 4.3.4.9.5.2, &quot;Inheritance Rules&quot;, p. 4-152, rule e);
+4.3.4.9.5.3, &quot;Inheritance Example&quot;, pp. 4-153 and 4-154, and Figure
+4-91.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-61">contradictory 61 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="commands-1">
@@ -4055,12 +4486,13 @@ p. 16, as in 1.3.</li>
 <tt class="docutils literal">CommandContainer</tt> (line 1006) say only &quot;Tells how to package this
 command&quot; (line 1008).</li>
 <li>660.1-G-2: 4.4.5.2.4.3, &quot;ContainerRefEntry Element&quot;, p. 4-166: &quot;It is
-probably bad form to refer to another MetaCommand/CommandContainer
-here&quot;; 4.4.6.2, &quot;CommandContainerSet Inheritance Rules&quot;, p. 4-181: &quot;It
-is legal to use NameReference to extend either a
-TelemetryMetaData/ContainerSet container or a
-MetaCommand/CommandContainer Container&quot;; 4.4.1, &quot;General&quot;, p. 4-159:
-&quot;MetaCommands have their own local CommandContainer&quot;.</li>
+probably bad form to refer to another MetaCommand/CommandContainer here&quot;;
+4.4.6.2, &quot;CommandContainerSet Inheritance Rules&quot;, p. 4-181: &quot;It is legal
+to use NameReference to extend either a TelemetryMetaData/ContainerSet
+container or a MetaCommand/CommandContainer Container&quot;; 4.4.1, &quot;General&quot;,
+p. 4-159: &quot;MetaCommands have their own local CommandContainer&quot;. Also
+4.4.5.2.4.1, p. 4-165: a meta-command's container &quot;is a ContainerRefEntry
+in the EntryList&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-23">contradictory 23 in the manual</a>.</p>
@@ -4125,17 +4557,218 @@ and 16, as in 1.3.</li>
 <li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">CommandContainerType</tt>'s
 <tt class="docutils literal">BaseContainer</tt> (lines 1275 and 1283) has no annotation.</li>
 <li>660.1-G-2: 4.4.5.2.3.4, &quot;MetaCommand Inheritance&quot;, p. 4-164: &quot;Its
-CommandContainer is only inherited if the BaseContainer is explicitly
-set between the child and parent&quot;; Table 4-20, &quot;MetaCommand Inheritance
+CommandContainer is only inherited if the BaseContainer is explicitly set
+between the child and parent&quot;; Table 4-20, &quot;MetaCommand Inheritance
 Rules&quot;, p. 4-164, row <tt class="docutils literal">CommandContainer</tt>: &quot;Otherwise, it is not
 inherited&quot;; 5.6.2, &quot;MetaCommand/CommandContainer Inheritance&quot;, p. 5-20:
-the <tt class="docutils literal">BaseContainer</tt> &quot;must be supplied in order for the child command
-to inherit the EntryList of the parent&quot;; against these, the
-<tt class="docutils literal">PowerON</tt> example of 4.4.5.2.3.3, &quot;ArgumentAssignmentList Element&quot;,
-p. 4-163, which has no <tt class="docutils literal">CommandContainer</tt>.</li>
+the <tt class="docutils literal">BaseContainer</tt> &quot;must be supplied in order for the child command to
+inherit the EntryList of the parent&quot;; against these, the <tt class="docutils literal">PowerON</tt>
+example of 4.4.5.2.3.3, &quot;ArgumentAssignmentList Element&quot;, p. 4-163, which
+has no <tt class="docutils literal">CommandContainer</tt>. Also 4.4.5.2.4.1, p. 4-165: &quot;it is required
+by the XTCE syntax to specify MetaCommand/CommandContainer/BaseContainer&quot;,
+which the schema gives <tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt> (XTCE 1.3 line 1881, XTCE 1.2
+line 1822); 4.4.5.2.4.6, p. 4-167: &quot;It should not be included otherwise&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-25">contradictory 25 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-62-systemname-on-an-argument">
+<span id="contradictory-62"></span><h3>Contradictory 62: <tt class="docutils literal">SystemName</tt> on an argument</h3>
+<p>The Element Description says of <tt class="docutils literal">SystemName</tt> &quot;Parameters, Arguments,
+and MetaCommands all have this element&quot;. No schema gives an argument
+one: only <tt class="docutils literal">ParameterProperties</tt> and <tt class="docutils literal">MetaCommand</tt> have it, so an
+argument with a <tt class="docutils literal">SystemName</tt> is invalid.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SystemName</tt> only in <tt class="docutils literal">ParameterPropertiesType</tt>
+(line 1049) and <tt class="docutils literal">MetaCommandType</tt> (line 2049); <tt class="docutils literal">ArgumentType</tt>
+(line 1678) has none.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 1012 and 1985; <tt class="docutils literal">ArgumentType</tt> (line
+1619).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: the same, lines 599 and 975; <tt class="docutils literal">Argument</tt> (line 986).</li>
+<li>660.1-G-2: 4.3.3.9, &quot;SystemName Element&quot;, p. 4-128.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-62">contradictory 62 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-63-the-significance-levels-and-what-they-mean">
+<span id="contradictory-63"></span><h3>Contradictory 63: The significance levels, and what they mean</h3>
+<p>The specification's text, and the Element Description, give a
+meta-command's <tt class="docutils literal">consequenceLevel</tt> as &quot;none, watch, warning, distress,
+critical and severe&quot;, and the Element Description's example uses
+<tt class="docutils literal"><span class="pre">consequenceLevel=&quot;watch&quot;</span></tt>; the XTCE 1.2 and 1.3 schemas allow only
+<tt class="docutils literal">normal</tt>, <tt class="docutils literal">vital</tt>, <tt class="docutils literal">critical</tt>, <tt class="docutils literal">forbidden</tt>, <tt class="docutils literal">user1</tt> and
+<tt class="docutils literal">user2</tt>, default <tt class="docutils literal">normal</tt>, and refuse the example (so XTCE 1.2 and
+1.3 also contradict their own text). The schemas' <tt class="docutils literal">critical</tt> is a
+command that &quot;if executed at the wrong time or in the wrong
+configuration, could cause irreversible loss or damage&quot;; the Element
+Description offers &quot;One interpretation is that the mission must be in a
+'critical' state in order for this command to be sent&quot;, a condition on
+the mission rather than a property of the command.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.5, &quot;DefaultSignificance and
+ContextSignificanceList&quot;, p. 15: &quot;Significance levels are: none, watch,
+warning, distress, critical and severe.&quot;</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SignificanceType</tt> (lines 2116 and 2118),
+<tt class="docutils literal">consequenceLevel</tt> (line 2126), <tt class="docutils literal"><span class="pre">default=&quot;normal&quot;</span></tt>;
+<tt class="docutils literal">ConsequenceLevelType</tt> (line 5977), its values (lines 5982 to 6007),
+<tt class="docutils literal">critical</tt> (lines 5992 and 5994).</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.3.2.5, p. 15.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">SignificanceType</tt> (lines 2052 and 2054),
+<tt class="docutils literal">consequenceLevel</tt> (line 2062), <tt class="docutils literal">ConsequenceLevelType</tt> (line 5559,
+values at lines 5564 to 5589).</li>
+<li>XTCE 1.1 specification: &quot;DefaultSignificance and
+ContextSignificanceList&quot;, p. 16, the same list.</li>
+<li>XTCE 1.1 schema: no contradiction on the values; <tt class="docutils literal">SignificanceType</tt>
+(line 1398), <tt class="docutils literal">consequenceLevel</tt> (lines 1408 and 1410), none to
+severe: &quot;No specific meanings have been assigned to these different
+levels&quot;.</li>
+<li>660.1-G-2: 4.4.5.3.3.4, &quot;consequenceLevel Attribute&quot;, p. 4-172, as
+quoted; 9.3.2.6, &quot;Significance&quot;, p. 9-7, as quoted.</li>
+<li>660.0-B-2: as XTCE 1.2, p. 25, and through Annex A, the XTCE 1.2
+schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-63">contradictory 63 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-64-which-way-a-transmission-constraint-works">
+<span id="contradictory-64"></span><h3>Contradictory 64: Which way a transmission constraint works</h3>
+<p>The specification and the schema say a transmission constraint &quot;may
+block the transmission of the command if the constraint condition is
+true&quot;. The Element Description says it &quot;checks that a command may be
+sent&quot;, and its example, a <tt class="docutils literal">Comparison</tt> of <tt class="docutils literal">MissionPhase</tt> with
+<tt class="docutils literal">OperatingOrbit</tt>, comes with &quot;the command cannot be sent until
+operating orbit is achieved&quot;: a true condition allows sending. Under the
+specification the example blocks the command once operating orbit is
+reached.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.4, &quot;TransmissionConstraintList&quot;,
+p. 15, as quoted.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">TransmissionConstraintType</tt> (line 2365), its
+annotation (line 2367), the same words.</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.3.2.4, p. 15.</li>
+<li>XTCE 1.2 schema: the same, lines 2298 and 2300.</li>
+<li>XTCE 1.1 specification: 7.1.3.2.4, p. 16, the same.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">TransmissionConstraint</tt> (line 1017), its
+annotation (line 1019).</li>
+<li>660.1-G-2: 4.4.5.3.2, &quot;TransmissionConstraintList Element&quot;, p. 4-171,
+as quoted.</li>
+<li>660.0-B-2: as XTCE 1.2, p. 25.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-64">contradictory 64 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-65-a-transmission-constraint-s-timeout">
+<span id="contradictory-65"></span><h3>Contradictory 65: A transmission constraint's <tt class="docutils literal">timeOut</tt></h3>
+<p>The schema says of a transmission constraint's <tt class="docutils literal">timeOut</tt> &quot;Pause during
+timeOut, fail when the timeout passes&quot;: wait for the constraint to
+clear, then fail the command. The Element Description says it &quot;specifies
+the relative time the constraint is valid&quot;, after which the constraint
+lapses. When the time runs out one fails the command and the other lets
+it be sent.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">timeOut</tt> (line 2378), its annotation (line 2380).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 2304 and 2306.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: the same, lines 1024 and 1026.</li>
+<li>660.1-G-2: 4.4.5.3.2, &quot;TransmissionConstraintList Element&quot;, p. 4-171,
+as quoted.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-65">contradictory 65 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-66-inheriting-constraints-verifiers-and-parameters-to-set">
+<span id="contradictory-66"></span><h3>Contradictory 66: Inheriting constraints, verifiers and parameters to set</h3>
+<p>The Element Description's Table 4-20 says a derived meta-command's
+<tt class="docutils literal">TransmissionConstraintList</tt>, <tt class="docutils literal">ParameterToSetList</tt> and
+<tt class="docutils literal">VerifierSet</tt> are &quot;prefixed to parent's content&quot;, that &quot;Same verifiers
+are overridden by the child&quot; and that only &quot;CommandCompletes are
+accrued&quot;. The schema says the child's constraints and parameters to set
+are &quot;Appended&quot; (and that constraints &quot;are checked in order&quot;, so the
+order matters), and, in XTCE 1.2 and 1.3, that &quot;the &quot;complete&quot; and
+&quot;execution&quot; verifier sets are appended&quot;. The specification's text adds
+only &quot;complete&quot; verifiers and lets the others override, agreeing with
+the Element Description on execution verifiers but not on order.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.8, &quot;Verifiers&quot;, p. 15: &quot;'Complete'
+verifiers are added to the Base MetaCommand 'Complete' verifier list.
+All others will override&quot;; 6.1.3.2.9, &quot;ParameterToSetList&quot;, p. 15:
+&quot;appended to the Base Command list&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">TransmissionConstraintListType</tt> (lines 2392 and
+2394): &quot;Appended to the TramsmissionConstraint List of the base
+command. Constraints are checked in order.&quot;; <tt class="docutils literal">ParameterToSetListType</tt>
+(lines 2280 and 2282); <tt class="docutils literal">VerifierSetType</tt> (lines 2420 and 2422).</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.3.2.8 and 6.1.3.2.9, p. 15.</li>
+<li>XTCE 1.2 schema: the same, lines 2318 and 2320, 2216 and 2218, and
+2342 and 2344.</li>
+<li>XTCE 1.1 specification: 7.1.3.2.7, p. 16, and 7.1.3.2.8, p. 17, the
+same.</li>
+<li>XTCE 1.1 schema: lines 1011 and 1013, 1179 and 1181, and 1087 and 1089
+(&quot;complete&quot; verifiers only); its <tt class="docutils literal">ExecutionVerifier</tt> (line 1143) is
+single, so there only the order conflicts.</li>
+<li>660.1-G-2: 4.4.5.2.3.4, Table 4-20, &quot;MetaCommand Inheritance Rules&quot;,
+pp. 4-164 and 4-165.</li>
+<li>660.0-B-2: as XTCE 1.2, p. 25.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-66">contradictory 66 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-67-verificationprogresspercentage-at-other-stages">
+<span id="contradictory-67"></span><h3>Contradictory 67: <tt class="docutils literal">verificationProgressPercentage</tt> at other stages</h3>
+<p>The schema says a verifier's <tt class="docutils literal">verificationProgressPercentage</tt> &quot;Only
+applies when the verificationToWaitFor attribute is 'queued' or
+'executing'&quot;. The Element Description sets no such limit (&quot;prevents the
+next command from being sent until this percentage of verification has
+completed&quot;), and its example pairs it with
+<tt class="docutils literal"><span class="pre">verificationToWaitFor=&quot;complete&quot;</span></tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">verificationProgressPercentage</tt> (line 2242), its
+annotation (line 2244).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 2178 and 2180.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: the same, lines 1075 and 1077.</li>
+<li>660.1-G-2: 4.4.5.3.5.4, p. 4-174, as quoted, with
+<tt class="docutils literal"><span class="pre">verificationToWaitFor=&quot;complete&quot;</span> verificationProgressPercentage=
+&quot;100.0&quot;</tt>.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-67">contradictory 67 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-68-what-a-verifier-s-containerref-means">
+<span id="contradictory-68"></span><h3>Contradictory 68: What a verifier's <tt class="docutils literal">ContainerRef</tt> means</h3>
+<p>The schema says a verifier with a <tt class="docutils literal">ContainerRef</tt> is verified by the
+container's arrival: &quot;Verification is a new instance of the referenced
+container ... would be verified upon receipt of the packet&quot;. The Element
+Description's Complete verifier example says &quot;The verifier is 'kicked
+off' by the receipt of the telemetry packet HealthSafety1&quot; and &quot;starts
+its check for 10 minutes&quot;: receiving the packet starts a check rather
+than passing it.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.8, &quot;Verifiers&quot;, p. 15, says only that
+a verifier &quot;provides positive indication on the processing state of a
+telecommand&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CommandVerifierType</tt> (line 1890), its
+<tt class="docutils literal">ContainerRef</tt> (line 1903) and annotation (line 1905).</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.3.2.8, p. 15.</li>
+<li>XTCE 1.2 schema: the same, lines 1831, 1844 and 1846.</li>
+<li>XTCE 1.1 specification: 7.1.3.2.7, &quot;Verifiers&quot;, p. 16, the same.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">CommandVerifierType</tt> (line 1308), its
+<tt class="docutils literal">ContainerRef</tt> (line 1326) and annotation (line 1328).</li>
+<li>660.1-G-2: 9.3.2.7, &quot;Verifier--Command Complete Test&quot;, pp. 9-7 and
+9-8, as quoted.</li>
+<li>660.0-B-2: as XTCE 1.2, p. 25.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-68">contradictory 68 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-2">
@@ -4216,9 +4849,12 @@ value of the parameter or the first value in a container&quot;; <tt class="docut
 <li>660.1-G-2: 3.4.4, &quot;ParameterInstanceReferences&quot;, p. 3-18: &quot;An instance
 of zero means the last decommutated value of the named Parameter (Last
 Recorded Value)&quot;; also 4.3.2.3.6, &quot;AlarmConditions&quot;, p. 4-56: &quot;parameter
-instance zero (last recorded value)&quot;; and 5.8.3, &quot;In
-RestrictionCriteria&quot;, p. 5-29: unqualified references &quot;that ... have an
-instance of zero first refer to the entries in that container&quot;.</li>
+instance zero (last recorded value)&quot;; and 5.8.3, &quot;In RestrictionCriteria&quot;,
+p. 5-29: unqualified references &quot;that ... have an instance of zero first
+refer to the entries in that container&quot;. Also 3.4.3.2.3, &quot;instance
+Attribute&quot;, p. 3-7: &quot;The instance defaults to zero or the last value&quot;;
+4.3.4.9.5.3, p. 4-154: &quot;The default instance is 'zero' (the most recent
+instance)&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-28">contradictory 28 in the manual</a>.</p>
@@ -4534,7 +5170,9 @@ of the schema's own <tt class="docutils literal">HexadecimalType</tt>, <tt class
 <tt class="docutils literal">BinaryType</tt>, which XTCE 1.3 still defines. So <tt class="docutils literal">0x1F</tt> is a valid
 constant under XTCE 1.1, 1.2 and the Element Description, and not under
 XTCE 1.3's wording. None says whether a sign may precede the prefix. The
-same change was made to integer types' <tt class="docutils literal">initialValue</tt>.</p>
+same change was made to integer types' <tt class="docutils literal">initialValue</tt>. The Element
+Description also writes a <tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">NewValue</tt>, an
+<tt class="docutils literal">xs:integer</tt> in XTCE 1.2 and 1.3 alike, in hexadecimal.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -4565,10 +5203,122 @@ proceeded by 0x (hexadecimal), 0o (octal), or 0b (binary).&quot;</li>
 annotation; <tt class="docutils literal">FixedIntegerValueType</tt> (line 2546).</li>
 <li>660.1-G-2: 3.4.3.2.6, value Attribute, p. 3-8, among its
 recommendations: &quot;Numerical integer values use xsd:integer,
-xtce:HexadecimalType, xtce:OctalType, and xtce:BinaryType rules.&quot;</li>
+xtce:HexadecimalType, xtce:OctalType, and xtce:BinaryType rules.&quot; Also
+4.4.5.3.5, p. 4-174: <tt class="docutils literal"><span class="pre">value=&quot;0xffff&quot;</span></tt>; 9.3.2.9, &quot;ParameterToSet&quot;, p.
+9-8, and Annex A, pp. A-3 and A-4: <tt class="docutils literal"><span class="pre">&lt;xtce:NewValue&gt;0x00&lt;/xtce:NewValue&gt;</span></tt>
+and <tt class="docutils literal">0x55</tt>, where <tt class="docutils literal">ParameterToSetType</tt>'s <tt class="docutils literal">NewValue</tt> is
+&quot;integer=xs:integer&quot; (XTCE 1.3 schema lines 2266 and 2268, XTCE 1.2 lines
+2202 and 2204).</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-46">contradictory 46 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-69-the-header-s-validationstatus">
+<span id="contradictory-69"></span><h3>Contradictory 69: The Header's <tt class="docutils literal">validationStatus</tt></h3>
+<p>The Element Description says <tt class="docutils literal">validationStatus</tt> &quot;indicates the XTCE
+document validation status (successful, failed, etc.). The content of
+the validationStatus attribute is left up to the end user.&quot; Every
+schema makes it a required enumeration, <tt class="docutils literal">Unknown</tt>, <tt class="docutils literal">Working</tt>,
+<tt class="docutils literal">Draft</tt>, <tt class="docutils literal">Test</tt>, <tt class="docutils literal">Validated</tt>, <tt class="docutils literal">Released</tt> or <tt class="docutils literal">Withdrawn</tt>,
+&quot;the state of this document in the evolution of the project using it&quot;,
+so the values the Element Description suggests are invalid, and the
+attribute means a stage of the document's life, not a result.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.1, &quot;The Header Record&quot;,
+p. 6.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">HeaderType</tt> (line 4853), <tt class="docutils literal">validationStatus</tt>
+(line 4894), <tt class="docutils literal"><span class="pre">use=&quot;required&quot;</span></tt>, its annotation (line 4896);
+<tt class="docutils literal">ValidationStatusType</tt> (line 5668), its values (lines 5670 to 5676).</li>
+<li>XTCE 1.2 specification: not addressed; 6.1.1, p. 6.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">HeaderType</tt> (line 4557),
+<tt class="docutils literal">validationStatus</tt> (line 4598), <tt class="docutils literal">ValidationStatusType</tt> (line 5308).</li>
+<li>XTCE 1.1 specification: not addressed; A.2, &quot;Schema Text&quot;, p. 67,
+reprints the values.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">HeaderType</tt> (line 2552), <tt class="docutils literal">validationStatus</tt> (line
+2583), the same seven values (lines 2586 to 2592).</li>
+<li>660.1-G-2: 4.2.7.6, &quot;validationStatus Attribute&quot;, p. 4-6, as quoted.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-69">contradictory 69 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-70-aliases-in-references">
+<span id="contradictory-70"></span><h3>Contradictory 70: Aliases in references</h3>
+<p>The Element Description says &quot;Aliases are not visible to
+NameReferences.&quot; XTCE 1.3 reserves <tt class="docutils literal">:</tt> &quot;for implementations to use to
+separate names from aliases using alias namespaces&quot;, so a reference may
+name an item through an alias there. XTCE 1.1 and 1.2 reserved <tt class="docutils literal">:</tt>
+&quot;for future use as a selector for data from other SpaceSystems&quot;, which
+doesn't conflict.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1, &quot;The Root Object - The SpaceSystem&quot;,
+&quot;Note on Names&quot;, p. 5, as quoted.</li>
+<li>XTCE 1.3 schema: not addressed; <tt class="docutils literal">AliasType</tt> (line 4473), its
+<tt class="docutils literal">alias</tt> annotation (line 4484): &quot;The alias does not have the
+restrictions that apply to name attributes.&quot;</li>
+<li>XTCE 1.2 specification: no contradiction; 6.1, &quot;Note on Names&quot;, p. 5,
+as quoted.</li>
+<li>XTCE 1.2 schema: not addressed; <tt class="docutils literal">AliasType</tt> (lines 4204 and 4215).</li>
+<li>XTCE 1.1 specification: no contradiction; 7.1, &quot;Note - on Names&quot;,
+p. 5, as XTCE 1.2.</li>
+<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">Alias</tt> (line 2325).</li>
+<li>660.1-G-2: 3.4.2.5, &quot;AliasSet Element&quot;, p. 3-5, its note, as quoted.</li>
+<li>660.0-B-2: as XTCE 1.2, p. 15 (no contradiction).</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-70">contradictory 70 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-71-spanofinterestinsamples-for-a-change-per-second">
+<span id="contradictory-71"></span><h3>Contradictory 71: <tt class="docutils literal">spanOfInterestInSamples</tt> for a change per second</h3>
+<p>The Element Description says <tt class="docutils literal">spanOfInterestInSamples</tt> &quot;should be
+ignored if changeType is set to 'changePerSecond'&quot;, and that
+<tt class="docutils literal">spanOfInterestInSeconds</tt> &quot;must be set to a positive value&quot; then. The
+schema says &quot;The alarm also requires the spanOfInterest in both samples
+and seconds to have passed before it is to trigger&quot;, and its defaults
+are <tt class="docutils literal"><span class="pre">changeType=&quot;changePerSecond&quot;</span></tt> and
+<tt class="docutils literal"><span class="pre">spanOfInterestInSeconds=&quot;0&quot;</span></tt>: a <tt class="docutils literal">ChangeAlarmRanges</tt> that gives
+neither is valid under the schema and a mistake under the Element
+Description, and a change per second waits for both spans under the
+schema and for the seconds alone under the Element Description.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ChangeAlarmRangesType</tt> (line 5918), its
+annotation (line 5920), its attributes (lines 5924 to 5927).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 5524, 5526 and 5530 to 5533.</li>
+<li>XTCE 1.1 specification: A.2, &quot;Schema Text&quot;, p. 76, the same &quot;both
+samples and seconds&quot;.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ChangeAlarmRanges</tt> (line 3113), its annotation
+(line 3115), its attributes (lines 3136 and 3137).</li>
+<li>660.1-G-2: 4.3.2.3.7.3.4, &quot;spanOfInterestInSamples Attribute&quot;, and
+4.3.2.3.7.3.5, &quot;spanOfInterestInSeconds Attribute&quot;, p. 4-61, as quoted.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-71">contradictory 71 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-72-argument-types-and-command-parameter-types-of-one-name">
+<span id="contradictory-72"></span><h3>Contradictory 72: Argument types and command parameter types of one name</h3>
+<p>The Element Description's Annex B gives <tt class="docutils literal">argumentTypeNameKey</tt> with the
+selector <tt class="docutils literal"><span class="pre">xtce:CommandMetaData/xtce:ArgumentTypeSet/*|</span>
+xtce:CommandMetaData/xtce:ParameterTypeSet/*</tt>, keys it says &quot;properly
+enforce&quot; XTCE 1.2's uniqueness of names, so an argument type may not
+share a name with a command parameter type. XTCE 1.2's key is the same,
+but XTCE 1.3's selects only <tt class="docutils literal">xtce:CommandMetaData/xtce:ArgumentTypeSet/*</tt>,
+so an XTCE 1.3 document may give the two one name.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">argumentTypeNameKey</tt> (lines 92 and 96).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: no contradiction; <tt class="docutils literal">argumentTypeNameKey</tt> (lines 92
+and 96), as the Element Description gives it.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: not addressed; there is no such key.</li>
+<li>660.1-G-2: Annex B, &quot;Keys&quot;, pp. B-1 and B-2.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema (no contradiction).</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-72">contradictory 72 in the manual</a>.</p>
 </div>
 </div>
 </div>

@@ -16,6 +16,10 @@ each covers.
 - `tcs-xtcee <tcs-xtcee.html>`__: the XTCE editor.
 - `Issues in the XTCE specifications <xtce-issues.html>`__: where XTCE's
   documents are undefined, ambiguous or contradictory, and where.
+- `Issues with other XTCE implementations
+  <xtce-implementation-issues.html>`__: where other tools that read XTCE
+  depart from XTCE's documents, and how tcs-xtce reads documents written
+  for them.
 
 The designs
 ===========

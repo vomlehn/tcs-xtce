@@ -46,6 +46,11 @@ manual of its own:
     are undefined, ambiguous or contradictory, each with every place it
     appears and a link to what tcs-xtce does about it.
 
+`Issues with other XTCE implementations <xtce-implementation-issues.html>`__
+    Where other tools that read XTCE, Yamcs, space_packet_parser and the
+    documents written for them, depart from XTCE's documents, and how
+    tcs-xtce reads documents written for each.
+
 `The tcs-xtce design documents <design.html>`__
     How the code generator, its runtimes and the editor work inside, and
     why: each program has a design document of its own.

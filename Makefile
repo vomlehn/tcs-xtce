@@ -851,7 +851,8 @@ PYDIR   ?= $(PREFIX)/lib/python3/site-packages
 DOCS    := README.md CONTRIBUTING.md LICENSE-APACHE LICENSE-MIT \
            docs/manual.html docs/tcs-xtce.html docs/tcs-xtcee.html \
            docs/design.html docs/tcs-xtce-design.html \
-           docs/tcs-xtcee-design.html docs/tcs-xtcee-change.svg
+           docs/tcs-xtcee-design.html docs/tcs-xtcee-change.svg \
+           docs/xtce-issues.html docs/xtce-implementation-issues.html
 # The editor manual's screenshots, which it finds in shots/ beside it.
 SHOTS   := $(wildcard docs/shots/*.png)
 # The editor is the one command built rather than copied; `make editor`
