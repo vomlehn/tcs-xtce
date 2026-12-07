@@ -717,21 +717,8 @@ impl<'a> Compiler<'a> {
                 e.order(),
             );
         };
-        let count =
-            self.int_value(rp.count, path, "RepeatEntry Count", where_)?;
-        let gap = match rp.offset {
-            Some(o) => {
-                Some(self.int_value(o, path, "RepeatEntry Offset", where_)?)
-            }
-            None => None,
-        };
-        let no_gap = matches!(gap, None | Some(IntValue::Int(0)));
-        if let (IntValue::Int(c), true) = (&count, no_gap) {
-            if *c < 1 {
-                return invalid(format!(
-                    "{where_}: RepeatEntry Count {c} is not positive"
-                ));
-            }
+        let (count, gap) = self.repeat_values(rp, path, where_)?;
+        if let (IntValue::Int(c), IntValue::Int(0)) = (&count, &gap) {
             let mut out = Vec::new();
             for i in 0..*c {
                 let order = e.order().map(|o| o + i);
@@ -782,20 +769,11 @@ impl<'a> Compiler<'a> {
         let Some(rp) = e.repeat() else {
             return Ok(Some(e.size_in_bits()));
         };
-        let count =
-            self.int_value(rp.count, path, "RepeatEntry Count", where_)?;
-        let gap = match rp.offset {
-            Some(o) => self.int_value(o, path, "RepeatEntry Offset", where_)?,
-            None => IntValue::Int(0),
-        };
-        let (IntValue::Int(c), IntValue::Int(g)) = (count, gap) else {
+        let (IntValue::Int(c), IntValue::Int(g)) =
+            self.repeat_values(rp, path, where_)?
+        else {
             return Ok(None);
         };
-        if c < 1 || g < 0 {
-            return invalid(format!(
-                "{where_}: RepeatEntry Count {c} or Offset {g} is out of range"
-            ));
-        }
         Ok(Some(c * e.size_in_bits() + (c - 1) * g))
     }
 

@@ -471,6 +471,28 @@ fn repeat_counts() {
 }
 
 #[test]
+fn repeated_segments_count_as_other_repeats() {
+    // A repeated segment's Count is read as any other RepeatEntry's.
+    let doc = |count: i64| {
+        container(
+            U8,
+            r#"<Parameter name="X" parameterTypeRef="U8"/>"#,
+            &format!(
+                r#"<ParameterSegmentRefEntry parameterRef="X"
+                   sizeInBits="4"><RepeatEntry><Count>
+                   <FixedValue>{count}</FixedValue></Count></RepeatEntry>
+                   </ParameterSegmentRefEntry>"#
+            ),
+        )
+    };
+    assert_eq!(again(&read(&doc(2), ""), &[0xab]), [0xab]);
+    let gb = read(&doc(1), "repeat-count:green-book");
+    assert_eq!(again(&gb, &[0xab]), [0xab]);
+    // Read as XTCE 1.3, a Count of 1 is one segment, half of X.
+    assert_ne!(again(&read(&doc(1), ""), &[0xab]), [0xab]);
+}
+
+#[test]
 fn the_default_range_form() {
     // Outside, the schema's default, or inside, the Element
     // Description's.

@@ -411,6 +411,75 @@ impl Compiler<'_> {
         Ok(Count::Dyn(off))
     }
 
+    /// Compiles a RepeatEntry's Count, as repeat-count reads it, and its
+    /// Offset, 0 when it has none.
+    ///
+    /// # Arguments
+    ///
+    /// * `rp`     - The RepeatEntry.
+    /// * `path`   - The key of the SpaceSystem it is in.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The number of copies and the bits between them.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a fixed count isn't positive or a fixed offset is
+    /// negative; Unsupported, for a count from a DiscreteLookupList with
+    /// repeat-count:green-book.
+    pub fn repeat_values(
+        &mut self,
+        rp: RepeatRef<'_>,
+        path: &Key,
+        where_: &str,
+    ) -> Result<(IntValue, IntValue)> {
+        let mut count =
+            self.int_value(rp.count, path, "RepeatEntry Count", where_)?;
+        if self.resolve.get("repeat-count") == "green-book" {
+            // "the original entry + (the original entry x repeat count)"
+            // (Element Description, 5.3.3).
+            count = match count {
+                IntValue::Int(c) if c < 0 => {
+                    return invalid(format!(
+                        "{where_}: RepeatEntry Count {c} is negative"
+                    ))
+                }
+                IntValue::Int(c) => IntValue::Int(c + 1),
+                IntValue::Dyn(d) if d.table.is_some() => {
+                    return unsupported(format!(
+                        "{where_}: a RepeatEntry Count from a \
+                         DiscreteLookupList, with repeat-count:green-book"
+                    ))
+                }
+                IntValue::Dyn(d) => IntValue::Dyn(DynSize {
+                    intercept: d.intercept + 1.0,
+                    ..d
+                }),
+            };
+        }
+        if let IntValue::Int(c) = count {
+            if c < 1 {
+                return invalid(format!(
+                    "{where_}: RepeatEntry Count {c} is not positive"
+                ));
+            }
+        }
+        let gap = match rp.offset {
+            Some(o) => self.int_value(o, path, "RepeatEntry Offset", where_)?,
+            None => IntValue::Int(0),
+        };
+        if let IntValue::Int(g) = gap {
+            if g < 0 {
+                return invalid(format!(
+                    "{where_}: RepeatEntry Offset {g} is negative"
+                ));
+            }
+        }
+        Ok((count, gap))
+    }
+
     /// Turns the value of an entry with a RepeatEntry into an array.
     ///
     /// # Arguments
@@ -451,48 +520,12 @@ impl Compiler<'_> {
                  packet"
             ));
         }
-        let mut count =
-            self.int_value(rp.count, path, "RepeatEntry Count", where_)?;
-        if self.resolve.get("repeat-count") == "green-book" {
-            // "the original entry + (the original entry x repeat count)"
-            // (Element Description, 5.3.3).
-            count = match count {
-                IntValue::Int(c) if c < 0 => {
-                    return invalid(format!(
-                        "{where_}: RepeatEntry Count {c} is negative"
-                    ))
-                }
-                IntValue::Int(c) => IntValue::Int(c + 1),
-                IntValue::Dyn(d) if d.table.is_some() => {
-                    return unsupported(format!(
-                        "{where_}: a RepeatEntry Count from a \
-                         DiscreteLookupList, with repeat-count:green-book"
-                    ))
-                }
-                IntValue::Dyn(d) => IntValue::Dyn(DynSize {
-                    intercept: d.intercept + 1.0,
-                    ..d
-                }),
-            };
-        }
-        let mut gap = Count::Int(0);
-        if let Some(o) = rp.offset {
-            gap = match self.int_value(o, path, "RepeatEntry Offset", where_)? {
-                IntValue::Int(g) if g < 0 => {
-                    return invalid(format!(
-                        "{where_}: RepeatEntry Offset {g} is negative"
-                    ))
-                }
-                IntValue::Int(g) => Count::Int(g),
-                IntValue::Dyn(d) => Count::Dyn(d),
-            };
-        }
+        let (count, gap) = self.repeat_values(rp, path, where_)?;
+        let gap = match gap {
+            IntValue::Int(g) => Count::Int(g),
+            IntValue::Dyn(d) => Count::Dyn(d),
+        };
         let count = match count {
-            IntValue::Int(c) if c < 1 => {
-                return invalid(format!(
-                    "{where_}: RepeatEntry Count {c} is not positive"
-                ))
-            }
             IntValue::Int(1) => return Ok(local),
             IntValue::Int(c) => Count::Int(c),
             // XTCE: "The value must be positive".

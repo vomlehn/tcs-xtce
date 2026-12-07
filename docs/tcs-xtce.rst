@@ -2170,7 +2170,7 @@ Repeated entries
    Count of 1 indicates no repetition"); ``--resolve-open
    repeat-count:green-book`` reads it as the Element Description does,
    the number of repeats after the first, so 1 is two entries and 0 is
-   one (contradictory 14).
+   one (contradictory 14), for segment entries as for the rest.
 
 Sizes and counts from other fields
    ``DynamicValue`` with ``ParameterInstanceRef`` (instance 0) or, in
