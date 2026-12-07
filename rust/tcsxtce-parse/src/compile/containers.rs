@@ -385,15 +385,19 @@ impl<'a> Compiler<'a> {
         let where_ = format!("container {}", qname(stack.last().unwrap()));
         for ch in &sc.entry_list.items {
             let en = entry(ch);
-            if let E::ContainerRefEntry(_) = ch {
+            let what = match ch {
+                E::ContainerRefEntry(_) => Some("an included container"),
+                E::IndirectParameterRefEntry(_) => Some("an indirect entry"),
+                _ => None,
+            };
+            if let Some(what) = what {
                 if en
                     .loc
                     .and_then(|l| l.reference_location)
                     .is_some_and(|r| r.as_str() == "containerEnd")
                 {
                     return unsupported(format!(
-                        "{where_}: an included container located from the \
-                         container's end"
+                        "{where_}: {what} located from the container's end"
                     ));
                 }
             }
