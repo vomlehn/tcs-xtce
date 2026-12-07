@@ -40,6 +40,12 @@ manual of its own:
     documents between versions, and shows a packet's layout and encodes
     and decodes packets with the code generator.
 
+`Issues in the XTCE specifications <xtce-issues.html>`__
+    The points where XTCE's documents, the OMG specifications and
+    schemas of XTCE 1.1, 1.2 and 1.3 and the CCSDS Blue and Green Books,
+    are undefined, ambiguous or contradictory, each with every place it
+    appears and a link to what tcs-xtce does about it.
+
 `The tcs-xtce design documents <design.html>`__
     How the code generator, its runtimes and the editor work inside, and
     why: each program has a design document of its own.
