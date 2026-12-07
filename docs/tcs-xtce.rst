@@ -5154,10 +5154,11 @@ the values tcs-xtce accepts:
 
 With the resolutions `Documents written for other implementations`_
 lists for each, tcs-xtce gives the same values as that implementation
-for every packet of both documents. The documents, packets and values are in ``tests/interop``,
-which ``python/tests/test_resolve_open.py`` checks against the generated
-Python codecs and the run-time codec; ``tests/interop/tools`` has the
-programs that ran Yamcs and space_packet_parser on them.
+for every packet of both documents. The documents, packets and values
+are in ``tests/interop``, which ``python/tests/test_resolve_open.py``
+checks against the generated Python codecs and the run-time codec;
+``tests/interop/tools`` has the programs that ran Yamcs and
+space_packet_parser on them.
 
 Integers of any size
 ====================

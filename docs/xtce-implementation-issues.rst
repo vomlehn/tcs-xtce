@@ -285,10 +285,10 @@ What it finds in them that departs from XTCE's documents:
 
 Binary data of size ``-1``
    ``yamcs/VariableBinary.xml``, ``yamcs/embedded-tc.xml`` and
-   ``yamcs-examples/pus.xml`` have binary types with a ``SizeInBits`` of ``-1``; ``pus.xml``'s
-   ``EmbeddedTcType``, used by ``pus19.xml``, also carries
-   ``Yamcs:EmbeddedTc`` (see `The Yamcs dialect`_). The packets that
-   use them are refused as unsupported.
+   ``yamcs-examples/pus.xml`` have binary types with a ``SizeInBits``
+   of ``-1``; ``pus.xml``'s ``EmbeddedTcType``, used by ``pus19.xml``,
+   also carries ``Yamcs:EmbeddedTc`` (see `The Yamcs dialect`_). The
+   packets that use them are refused as unsupported.
 
 ``yamcs/strings-cmd.xml``
    Two string sizes from ``_yamcs_ignore``, which the document's own
