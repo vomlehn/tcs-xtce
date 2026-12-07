@@ -17,7 +17,9 @@ which for each document checks that
    module against the tcsxtce crate, and the Python module;
 5. the Rust, C, C++ and Python runtimes give it the same XTCE digest;
 
-Documents from Yamcs projects are compiled in the Yamcs dialect.
+Documents from Yamcs projects are compiled as standard XTCE, like any
+other: what they use of Yamcs's own readings (a binary size of -1,
+_yamcs_ignore, P/member references) is reported unsupported.
 It also compiles the missions in tests/external/missions.txt, each split
 across several of the documents, together as one, and checks 3 to 5 for
 each (5 for the set's one digest).
@@ -326,16 +328,8 @@ def set_digest(paths: list[Path]) -> str:
                  f"{' '.join(sorted(others))}")
 
 
-def dialect(paths: list[Path]) -> str | None:
-    """The dialect of XTCE the documents follow: Yamcs's, for those from
-    Yamcs projects."""
-    files = EXTERNAL / "files"
-    yamcs = {p.relative_to(files).parts[0].startswith("yamcs") for p in paths}
-    return "yamcs" if yamcs == {True} else None
-
-
-def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str, out: Path,
-             dialect: str | None) -> list[str]:
+def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str,
+             out: Path) -> list[str]:
     """The summary lines of compiling documents together and building the
     code generated from them.
 
@@ -344,16 +338,12 @@ def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str, out: Path,
         paths:        The documents.
         stem:         The generated files' base name.
         out:          The directory to write the generated files in.
-        dialect:      The XTCE dialect to compile in, or None for standard
-                      XTCE.
 
     Returns:
         The packet and unsupported counts, then each unsupported construct
         and each build failure; or only that it wasn't compiled.
     """
     cmd = [tcs_xtce_bin] + [str(p) for p in paths] + ["--skip-unsupported"]
-    if dialect:
-        cmd += ["--dialect", dialect]
     try:
         text = parse(cmd, ["-", "--size-report"])
     except Unsupported as e:
@@ -392,7 +382,7 @@ def check_mission(tcs_xtce_bin: str, paths: list[Path], stem: str,
             tcsxtce_parse.Document.from_file(str(p))
         except tcsxtce_parse.XtceError:
             return [f"not compiled: the binding rejects {p.name}"]
-    return compiled(tcs_xtce_bin, paths, stem, out, dialect(paths))
+    return compiled(tcs_xtce_bin, paths, stem, out)
 
 
 def check(tcs_xtce_bin: str, path: Path, out: Path) -> list[str]:
@@ -423,7 +413,7 @@ def check(tcs_xtce_bin: str, path: Path, out: Path) -> list[str]:
     if tcsxtce_parse.Document.from_bytes(doc.to_bytes()).root != doc.root:
         lines.append("ROUND TRIP DIFFERS")
     stem = re.sub(r"\W", "_", path.stem).lower()
-    return lines + compiled(tcs_xtce_bin, [path], stem, out, dialect([path]))
+    return lines + compiled(tcs_xtce_bin, [path], stem, out)
 
 
 def main() -> int:

@@ -3,7 +3,8 @@ yamcs/BogusSAT-1.xml: schema invalid; rejected by the binding
 yamcs/BogusSAT-2.xml: schema invalid; rejected by the binding
   digest da4c0fa02dac76749bb8f5abc316751a
 yamcs/VariableBinary.xml: schema valid; loaded by the binding
-  3 packets, 0 not supported
+  2 packets, 1 not supported
+    unsupported: /VariableBinaryTest/Command1: type /VariableBinaryTest/BinaryType1: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
   digest 5202e1a10e6c6019564ec93ef3453cf8
 yamcs/a1.xml: schema valid; loaded by the binding
   0 packets, 0 not supported
@@ -18,7 +19,8 @@ yamcs/array-arg.xml: schema valid; loaded by the binding
   1 packet, 0 not supported
   digest db63d2ac9e4f6475456c7f956c48fa43
 yamcs/array-in-array-arg.xml: schema valid; loaded by the binding
-  1 packet, 0 not supported
+  0 packets, 1 not supported
+    unsupported: /ArrayInArrayArgTest/cmd1: type /ArrayInArrayArgTest/aggr_type: member inner_array of array type /ArrayInArrayArgTest/inner_array, which XTCE's MemberType does not allow, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
   digest 0e619e214ae176428e20314d56278a5c
 yamcs/array-tm.xml: schema valid; loaded by the binding
   4 packets, 0 not supported
@@ -34,7 +36,10 @@ yamcs/ccsds-green-book.xml: schema invalid; rejected by the binding
 yamcs/container-entry.xml: schema invalid (facets only); rejected by the binding
   digest b1ef9b15ff10fb93de6c899532d7378a
 yamcs/embedded-tc.xml: schema valid; loaded by the binding
-  4 packets, 0 not supported
+  1 packet, 3 not supported
+    unsupported: /EmbeddedTcTest/single: type /EmbeddedTcTest/EmbeddedTcType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: /EmbeddedTcTest/plain: type /EmbeddedTcTest/PlainBinaryType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: /EmbeddedTcTest/list: type /EmbeddedTcTest/EmbeddedTcType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
   digest 54fa721a8c5b8f84f8a1f1fba2e83703
 yamcs/empty-match-criteria.xml: schema valid; loaded by the binding
   2 packets, 0 not supported
@@ -54,7 +59,9 @@ yamcs/refsolver3.xml: schema valid; loaded by the binding
   0 packets, 0 not supported
   digest 93b25335dd27b35ec8b947814009786c
 yamcs/strings-cmd.xml: schema valid; loaded by the binding
-  6 packets, 0 not supported
+  4 packets, 2 not supported
+    unsupported: /StringsCmd/command3: type /StringsCmd/string3: a string size from _yamcs_ignore, which names no parameter, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual); leave the DynamicValue out
+    unsupported: /StringsCmd/command5: type /StringsCmd/string5: a string size from _yamcs_ignore, which names no parameter, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual); leave the DynamicValue out
   digest ff23a09fefa83eff320e82e722b31b53
 yamcs/strings-tm.xml: schema invalid; rejected by the binding
   digest 268da767ca1b981a0422dc5693a5eb3d
@@ -228,7 +235,9 @@ yamcs-examples/downstream-embedded.xml: schema valid; loaded by the binding
   2 packets, 0 not supported
   digest e959372fbc917d533c02e06681e372f3
 yamcs-examples/packet-viewer.xml: schema valid; loaded by the binding
-  5 packets, 0 not supported
+  3 packets, 2 not supported
+    unsupported: /myproject/TelemetryPacket: parameter reference 'CCSDS_Packet_ID/Version' in /myproject, a member named after /, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual); name it as 'CCSDS_Packet_ID.Version'
+    unsupported: /myproject/Spacecraft: base container /myproject/TelemetryPacket is not supported
   digest 7b00068808f52c343d81f6d48b99dcc4
 yamcs-xtce/basetype.xml: schema invalid; rejected by the binding
   digest e7216dc80a4195a72bcc72ffb1d11903
@@ -244,7 +253,9 @@ yamcs-xtce/to-string.xml: schema valid; loaded by the binding
   0 packets, 0 not supported
   digest 85a218ee79c14e3f3dce7a1926c93067
 yamcs-quickstart/xtce.xml: schema valid; loaded by the binding
-  5 packets, 0 not supported
+  3 packets, 2 not supported
+    unsupported: /myproject/TelemetryPacket: parameter reference 'CCSDS_Packet_ID/Version' in /myproject, a member named after /, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual); name it as 'CCSDS_Packet_ID.Version'
+    unsupported: /myproject/Spacecraft: base container /myproject/TelemetryPacket is not supported
   digest f4e9c3a82122855c10f71a5c4fbb39c4
 yamcs-cfs/CFE_EVS.xml: schema invalid (facets only); loaded by the binding
   0 packets, 6 not supported
@@ -266,8 +277,40 @@ yamcs-cfs/tutorial.xml: schema invalid; rejected by the binding
   digest 51d78ba9ef5ab2f366459606f42a5ff5
 yamcs-cfs/ocpoc.xml: schema invalid; rejected by the binding
   digest 2c8841271cb1758d2684ad621de8c618
-mission pus (9 documents): 87 packets, 1 not supported
-    unsupported: /PUS20/TM(20,2)_parameter_value_report: unresolved parameter reference 'number_of_parameters' in /PUS20
+mission pus (9 documents): 55 packets, 33 not supported
+    unsupported: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: /PUS11/DETAIL_REPORT/DETAIL_REPORT_ELEMENT: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: /PUS11/SUMMARY_REPORT/SUMMARY_REPORT_ELEMENT: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: /PUS11/INSERT_ACTIVITIES: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: /PUS11/DELETE_ACTIVITIES_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: /PUS11/TIME_SHIFT_ACTIVITIES_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: /PUS11/GET_DETAIL_REPORT_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: /PUS11/GET_SUMMARY_REPORT_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: a binary SizeInBits of -1, the rest of the packet, is not supported (a tcs-xtce extension that was removed; see Possible Future Extensions in the manual)
+    unsupported: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
+    unsupported: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
+    unsupported: /PUS/hk: base container /PUS/pus-tm is not supported
+    unsupported: /PUS/hk25: base container /PUS/hk is not supported
+    unsupported: /PUS5/pus5-tm: base container /PUS/pus-tm is not supported
+    unsupported: /PUS5/event1: base container /PUS5/pus5-tm is not supported
+    unsupported: /PUS5/event2: base container /PUS5/pus5-tm is not supported
+    unsupported: /PUS11/pus11-tm: base container /PUS/pus-tm is not supported
+    unsupported: /PUS11/SUBSCHEDULE_STATUS_REPORT: base container /PUS11/pus11-tm is not supported
+    unsupported: /PUS11/GROUP_STATUS_REPORT: base container /PUS11/pus11-tm is not supported
+    unsupported: /PUS11/DETAIL_REPORT/DETAIL_REPORT: base container /PUS11/pus11-tm is not supported
+    unsupported: /PUS11/SUMMARY_REPORT/SUMMARY_REPORT: base container /PUS11/pus11-tm is not supported
+    unsupported: /PUS17/pus17-tm: base container /PUS/pus-tm is not supported
+    unsupported: /PUS17/are-you-alive-report: base container /PUS17/pus17-tm is not supported
+    unsupported: /PUS19/pus19-tm: base container /PUS/pus-tm is not supported
+    unsupported: /PUS19/EVENT_ACTION_STATUS_REPORT: base container /PUS19/pus19-tm is not supported
+    unsupported: /PUS20/TM(20,2)_parameter_value_report: base container /PUS/pus-tm is not supported
+    unsupported: /PUS22/pus22-tm: base container /PUS/pus-tm is not supported
+    unsupported: /PUS22/SUBSCHEDULE_STATUS_REPORT: base container /PUS22/pus22-tm is not supported
+    unsupported: /PUS22/GROUP_STATUS_REPORT: base container /PUS22/pus22-tm is not supported
+    unsupported: /PUS22/DETAIL_REPORT/DETAIL_REPORT: base container /PUS22/pus22-tm is not supported
+    unsupported: /PUS22/SUMMARY_REPORT/SUMMARY_REPORT: base container /PUS22/pus22-tm is not supported
   digest 98800cd14e818edf63bdfb4168bf7632
 mission pus-verifiers (2 documents): 9 packets, 0 not supported
   digest 6aada7e9d6a206b424f7360fa678e71e
