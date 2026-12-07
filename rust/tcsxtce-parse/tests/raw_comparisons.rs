@@ -1,0 +1,203 @@
+//! Tests of comparisons with `useCalibratedValue="false"`, which read a
+//! value's raw value: what compiles, what is refused, and what the
+//! run-time codec makes of the demo's `RawCompared` packet.
+
+mod xtce;
+
+use std::fs::File;
+use std::path::PathBuf;
+
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce;
+use xtce::{compile, invalid, mission, unsupported};
+
+/// The types the tests use: `Cal`, an integer with a calibrator; `Txt`, a
+/// boolean held as the text `up` or `dn`; `Flag`, a boolean held as an
+/// integer; `Pair`, an aggregate whose member `M` is a `Cal`; and `U8`.
+const TYPES: &str = r#"
+  <ParameterTypeSet>
+    <IntegerParameterType name="Cal" sizeInBits="16">
+      <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
+        <PolynomialCalibrator><Term coefficient="1" exponent="0"/>
+          <Term coefficient="2" exponent="1"/></PolynomialCalibrator>
+      </DefaultCalibrator></IntegerDataEncoding>
+    </IntegerParameterType>
+    <BooleanParameterType name="Txt" oneStringValue="up"
+        zeroStringValue="dn">
+      <StringDataEncoding><SizeInBits><Fixed><FixedValue>16</FixedValue>
+      </Fixed></SizeInBits></StringDataEncoding>
+    </BooleanParameterType>
+    <BooleanParameterType name="Flag">
+      <IntegerDataEncoding sizeInBits="8"/>
+    </BooleanParameterType>
+    <AggregateParameterType name="Pair"><MemberList>
+      <Member name="M" typeRef="Cal"/>
+    </MemberList></AggregateParameterType>
+    <IntegerParameterType name="U8">
+      <IntegerDataEncoding sizeInBits="8"/>
+    </IntegerParameterType>
+  </ParameterTypeSet>"#;
+
+/// Builds a mission whose container `P` holds `X` (a `Cal`), `T` (a
+/// `Txt`), `F` (a `Flag`), `A` (a `Pair`), then `Y`, a `U8` included when
+/// `cond` holds.
+///
+/// # Arguments
+///
+/// * `cond` - The XML inside `Y`'s IncludeCondition.
+/// * `x`    - XML put inside `X`'s type, such as an alarm; usually nothing.
+///
+/// # Returns
+///
+/// The document.
+fn doc(cond: &str, x: &str) -> String {
+    let types = TYPES.replace(
+        "</IntegerDataEncoding>\n    </IntegerParameterType>\n    \
+         <BooleanParameterType name=\"Txt\"",
+        &format!(
+            "</IntegerDataEncoding>{x}\n    </IntegerParameterType>\n    \
+             <BooleanParameterType name=\"Txt\""
+        ),
+    );
+    mission(
+        &format!(
+            r#"{types}
+            <ParameterSet>
+              <Parameter name="X" parameterTypeRef="Cal"/>
+              <Parameter name="T" parameterTypeRef="Txt"/>
+              <Parameter name="F" parameterTypeRef="Flag"/>
+              <Parameter name="A" parameterTypeRef="Pair"/>
+              <Parameter name="Y" parameterTypeRef="U8"/>
+            </ParameterSet>
+            <ContainerSet>
+              <SequenceContainer name="P"><EntryList>
+                <ParameterRefEntry parameterRef="X"/>
+                <ParameterRefEntry parameterRef="T"/>
+                <ParameterRefEntry parameterRef="F"/>
+                <ParameterRefEntry parameterRef="A"/>
+                <ParameterRefEntry parameterRef="Y">
+                  <IncludeCondition>{cond}</IncludeCondition>
+                </ParameterRefEntry>
+              </EntryList></SequenceContainer>
+            </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// Builds a raw Comparison.
+///
+/// # Arguments
+///
+/// * `param` - The parameter compared.
+/// * `op`    - The operator, as XML gives it.
+/// * `value` - The constant.
+///
+/// # Returns
+///
+/// The Comparison's XML.
+fn raw(param: &str, op: &str, value: &str) -> String {
+    format!(
+        r#"<Comparison parameterRef="{param}" value="{value}"
+             comparisonOperator="{op}" useCalibratedValue="false"/>"#
+    )
+}
+
+#[test]
+fn raw_values_of_every_kind_compile() {
+    for cond in [
+        raw("X", "&gt;=", "100"),
+        raw("T", "==", "up"),
+        raw("T", "!=", "dn"),
+        raw("F", "==", "2"),
+    ] {
+        compile(&doc(&cond, ""));
+    }
+}
+
+#[test]
+fn a_raw_constant_must_fit_the_encoding() {
+    let msg = invalid(&doc(&raw("X", "==", "256"), ""));
+    assert!(msg.contains("encoding"), "{msg}");
+    let msg = invalid(&doc(&raw("X", "==", "2.5"), ""));
+    assert!(msg.contains("raw value"), "{msg}");
+}
+
+#[test]
+fn a_text_boolean_compares_its_strings_exactly() {
+    let msg = invalid(&doc(&raw("T", "==", "true"), ""));
+    assert!(msg.contains("raw value"), "{msg}");
+    let msg = unsupported(&doc(&raw("T", "&lt;", "up"), ""));
+    assert!(msg.contains("<"), "{msg}");
+}
+
+#[test]
+fn a_kept_raw_value_of_a_member_is_refused() {
+    let msg = unsupported(&doc(&raw("A.M", "==", "3"), ""));
+    assert!(msg.contains("raw value"), "{msg}");
+}
+
+#[test]
+fn an_alarm_on_a_kept_raw_value_is_refused() {
+    let alarm = r#"<ContextAlarmList><ContextAlarm>
+        <StaticAlarmRanges><WarningRange minInclusive="5"/>
+        </StaticAlarmRanges>
+        <ContextMatch><Comparison parameterRef="F" value="2"
+          useCalibratedValue="false"/></ContextMatch>
+      </ContextAlarm></ContextAlarmList>"#;
+    let msg = unsupported(&doc(&raw("X", "==", "3"), alarm));
+    assert!(msg.contains("raw value"), "{msg}");
+}
+
+/// Reads the demo mission into the run-time codec.
+///
+/// # Returns
+///
+/// The mission.
+fn demo() -> dynxtce::Mission {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/mission/demo.xtce");
+    dynxtce::Mission::read_from([File::open(path).unwrap()]).unwrap()
+}
+
+/// Reads hexadecimal.
+///
+/// # Arguments
+///
+/// * `h` - The digits.
+///
+/// # Returns
+///
+/// The bytes.
+fn bytes(h: &str) -> Vec<u8> {
+    (0..h.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn the_run_time_codec_compares_raw_values() {
+    let m = demo();
+    let top = m.top();
+    let root = m.container(top, "/Demo/CCSDSPacket").unwrap();
+    for (hex, want) in [
+        (
+            "0ab2c02a0014074040000000757075700105140102030405060708",
+            "/Demo/RawChosen",
+        ),
+        (
+            "0ab2c02a000d960a3f800000646e757000090101",
+            "/Demo/RawCompared",
+        ),
+    ] {
+        let mut scratch = m.scratch();
+        let n = m.unpack(root, &bytes(hex), &mut scratch).unwrap();
+        assert_eq!(m.path_of_node(n), want);
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let mut out = Buffer::with_capacity(64);
+        let packed = m.pack(n, &store, &mut out).unwrap();
+        assert_eq!(packed, &bytes(hex)[..], "{want}");
+    }
+}

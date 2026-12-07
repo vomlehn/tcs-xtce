@@ -179,6 +179,7 @@ impl Compiler<'_> {
                 checksum: false,
                 initial: None,
                 copy: Vec::new(),
+                raw: None,
             },
         )
     }

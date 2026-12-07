@@ -2802,8 +2802,8 @@ value outside its range with <tt class="docutils literal">OutOfRange</tt> too, a
 them; with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">valid-range:accept</span></tt> it takes any value the
 encoding holds, but a size or count above its range still fails, with
 <tt class="docutils literal">BadSize</tt> (contradictory 34).
-Comparisons with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> are not supported on
-it, as the generated code keeps only the calibrated value.</p>
+A comparison with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> reads its raw value
+(see Criteria).</p>
 </dd>
 <dt>Strings</dt>
 <dd><p class="first">Every character set of XTCE: <tt class="docutils literal"><span class="pre">UTF-8</span></tt>, <tt class="docutils literal"><span class="pre">US-ASCII</span></tt>, <tt class="docutils literal"><span class="pre">ISO-8859-1</span></tt>,
@@ -2863,8 +2863,9 @@ default). Encoding writes the string for the value. Decoding fails
 with <tt class="docutils literal">OutOfRange</tt> for any other string; a fixed field's content ends
 at its terminator, so bytes after it don't matter. The two strings
 must differ and fit the encoding. In the demo, <tt class="docutils literal">Reply</tt> has
-<tt class="docutils literal">Answer</tt>, which is <tt class="docutils literal">yes</tt> or <tt class="docutils literal">no</tt> in 4 bytes. Comparisons with
-<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> are not supported on these booleans.</dd>
+<tt class="docutils literal">Answer</tt>, which is <tt class="docutils literal">yes</tt> or <tt class="docutils literal">no</tt> in 4 bytes. A comparison with
+<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> compares such a boolean's string (see
+Criteria).</dd>
 <dt>Binary</dt>
 <dd><p class="first">A fixed size in whole bytes, or a size another field gives. Values
 must have exactly that length. A size of a packet length field's, as
@@ -3023,10 +3024,54 @@ integer may be compared with an unsigned one, by value. In the demo,
 are zero, <tt class="docutils literal">Open</tt>'s <tt class="docutils literal">Data</tt> is 2 bytes when its <tt class="docutils literal">Lo &lt; Hi</tt>, and
 <tt class="docutils literal">Compared</tt>'s <tt class="docutils literal">CmpBelow</tt> is included when the signed <tt class="docutils literal">CmpNeg</tt> is
 below the unsigned <tt class="docutils literal">CmpPos</tt>.</p>
+<p>With <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, a comparison reads the raw value,
+as the Element Description says (3.4.3.2.6): &quot;the value should be
+converted to the ParameterType's DataEncoding data type&quot;. The raw
+value of an integer encoding is its integer, after any BCD decoding;
+of a float encoding, its float; of a string encoding, its string; of
+a binary encoding, its bytes. Where the raw value differs from the
+value, as for a calibrated integer or float, an enumeration's label
+or a boolean, the generated code and the run-time codec keep it
+beside the value while they decode or encode, in a local that
+allocates nothing, and the comparison reads that. A constant is in
+the raw value's form: an integer encoding takes an integer, in the
+forms given below, that its bits hold (so an integer-encoded boolean
+compares its raw integer, and <tt class="docutils literal">2</tt> is not <tt class="docutils literal">1</tt>), a float encoding an
+<tt class="docutils literal">xs:double</tt>, a string encoding a string, and a binary encoding an
+<tt class="docutils literal">xs:hexBinary</tt>.
+A boolean held as text compares its string, <tt class="docutils literal">oneStringValue</tt> or
+<tt class="docutils literal">zeroStringValue</tt> exactly, and only with <tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt>; any
+other string is refused as invalid. Two values compared raw must
+have raw values of the same kind; a boolean held as text may be
+compared with another one, or with a string. The demo's
+<tt class="docutils literal">RawCompared</tt> includes <tt class="docutils literal">RawCountBig</tt> when <tt class="docutils literal">RawCount</tt>'s raw value
+is at least 100, <tt class="docutils literal">RawLess</tt> when the raw <tt class="docutils literal">RawCount</tt> is below the
+raw <tt class="docutils literal">RawLevel</tt>, <tt class="docutils literal">RawSame</tt> when <tt class="docutils literal">RawOn</tt> and <tt class="docutils literal">RawAlt</tt> hold the
+same string, and so on; <tt class="docutils literal">RawChosen</tt> extends it when the raw
+<tt class="docutils literal">RawCount</tt> is 7.</p>
+<p>A raw value exists only while a packet is decoded or encoded: the
+packet's record holds the values alone. So a raw comparison never
+fixes a field's value, and encoding checks one in a
+<tt class="docutils literal">RestrictionCriteria</tt> after it writes the packet's values. Alarms and
+validity conditions, which read the record, refuse a raw comparison
+of a value whose raw value differs from it, as do comparisons of an
+aggregate's member or an array's element whose raw value differs, a
+value that a transform algorithm decodes, and an integer encoding of
+more than 64 bits whose raw value differs (see Not implemented).</p>
+<p>A label whose <tt class="docutils literal">Enumeration</tt> has a <tt class="docutils literal">maxValue</tt> stands for every
+raw value from <tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt>: <tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt> against it
+compare by membership of the range, as the demo's <tt class="docutils literal">RawModeError</tt>
+shows (<tt class="docutils literal">RawMode</tt> is <tt class="docutils literal">Error</tt> for any raw value from 16 to 31).
+Encoding such a label writes <tt class="docutils literal">value</tt>.</p>
 <p>A comparison's <tt class="docutils literal">value</tt>, like an <tt class="docutils literal">ArgumentAssignment</tt>'s
 <tt class="docutils literal">argumentValue</tt>, is in the form XTCE gives its kind: an integer is
-an <tt class="docutils literal">xs:integer</tt>, in base 10 (<tt class="docutils literal">0x07</tt> is refused); an enumeration
-one of its labels, or, as the Green Book's examples have it, one of
+an <tt class="docutils literal">xs:integer</tt> in base 10, or, as the Element Description
+recommends (3.4.3.2.6), one of the forms of the schema's
+<tt class="docutils literal">FixedIntegerValueType</tt>: <tt class="docutils literal">HexadecimalType</tt> (<tt class="docutils literal">0x1F</tt>),
+<tt class="docutils literal">OctalType</tt> (<tt class="docutils literal">0o17</tt>) or <tt class="docutils literal">BinaryType</tt> (<tt class="docutils literal">0b101</tt>), with no sign
+(<tt class="docutils literal"><span class="pre">-0x1F</span></tt> is refused), as an <tt class="docutils literal">initialValue</tt> may be too; an
+enumeration one of its labels, or, as the Green Book's examples have
+it, one of
 its values (any other number is refused); a boolean <tt class="docutils literal">true</tt>,
 <tt class="docutils literal">false</tt>, <tt class="docutils literal">1</tt> or <tt class="docutils literal">0</tt>, or the type's <tt class="docutils literal">oneStringValue</tt> or
 <tt class="docutils literal">zeroStringValue</tt>, the form XTCE's initial values take; a relative
@@ -3992,10 +4037,11 @@ field.</li>
 <li>A criterion or <tt class="docutils literal">IncludeCondition</tt> on a value decoded after it
 (undefined 35), on a checksum field, or on
 a value the packet computes.</li>
-<li><tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> on a comparison of a calibrated
-value, as the generated code keeps only the calibrated one, or of a
-boolean held as text; a raw comparison of two values; and a
-comparison with a label that stands for more than one raw value.</li>
+<li><tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> where the raw value differs from the
+value and is not kept: in an alarm or validity condition, which
+reads the packet's record; on an aggregate's member or an array's
+element; on a value that a transform algorithm decodes; and on an
+integer encoding of more than 64 bits.</li>
 <li>A comparison of a value that may be absent with another value
 (undefined 34).</li>
 </ul>

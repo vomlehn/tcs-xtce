@@ -2361,8 +2361,8 @@ Rounding to an integer
    them; with ``--resolve-open valid-range:accept`` it takes any value the
    encoding holds, but a size or count above its range still fails, with
    ``BadSize`` (contradictory 34).
-   Comparisons with ``useCalibratedValue="false"`` are not supported on
-   it, as the generated code keeps only the calibrated value.
+   A comparison with ``useCalibratedValue="false"`` reads its raw value
+   (see Criteria).
 
 Strings
    Every character set of XTCE: ``UTF-8``, ``US-ASCII``, ``ISO-8859-1``,
@@ -2423,8 +2423,9 @@ Booleans
    with ``OutOfRange`` for any other string; a fixed field's content ends
    at its terminator, so bytes after it don't matter. The two strings
    must differ and fit the encoding. In the demo, ``Reply`` has
-   ``Answer``, which is ``yes`` or ``no`` in 4 bytes. Comparisons with
-   ``useCalibratedValue="false"`` are not supported on these booleans.
+   ``Answer``, which is ``yes`` or ``no`` in 4 bytes. A comparison with
+   ``useCalibratedValue="false"`` compares such a boolean's string (see
+   Criteria).
 
 Binary
    A fixed size in whole bytes, or a size another field gives. Values
@@ -2593,10 +2594,57 @@ Criteria
    ``Compared``'s ``CmpBelow`` is included when the signed ``CmpNeg`` is
    below the unsigned ``CmpPos``.
 
+   With ``useCalibratedValue="false"``, a comparison reads the raw value,
+   as the Element Description says (3.4.3.2.6): "the value should be
+   converted to the ParameterType's DataEncoding data type". The raw
+   value of an integer encoding is its integer, after any BCD decoding;
+   of a float encoding, its float; of a string encoding, its string; of
+   a binary encoding, its bytes. Where the raw value differs from the
+   value, as for a calibrated integer or float, an enumeration's label
+   or a boolean, the generated code and the run-time codec keep it
+   beside the value while they decode or encode, in a local that
+   allocates nothing, and the comparison reads that. A constant is in
+   the raw value's form: an integer encoding takes an integer, in the
+   forms given below, that its bits hold (so an integer-encoded boolean
+   compares its raw integer, and ``2`` is not ``1``), a float encoding an
+   ``xs:double``, a string encoding a string, and a binary encoding an
+   ``xs:hexBinary``.
+   A boolean held as text compares its string, ``oneStringValue`` or
+   ``zeroStringValue`` exactly, and only with ``==`` and ``!=``; any
+   other string is refused as invalid. Two values compared raw must
+   have raw values of the same kind; a boolean held as text may be
+   compared with another one, or with a string. The demo's
+   ``RawCompared`` includes ``RawCountBig`` when ``RawCount``'s raw value
+   is at least 100, ``RawLess`` when the raw ``RawCount`` is below the
+   raw ``RawLevel``, ``RawSame`` when ``RawOn`` and ``RawAlt`` hold the
+   same string, and so on; ``RawChosen`` extends it when the raw
+   ``RawCount`` is 7.
+
+   A raw value exists only while a packet is decoded or encoded: the
+   packet's record holds the values alone. So a raw comparison never
+   fixes a field's value, and encoding checks one in a
+   ``RestrictionCriteria`` after it writes the packet's values. Alarms and
+   validity conditions, which read the record, refuse a raw comparison
+   of a value whose raw value differs from it, as do comparisons of an
+   aggregate's member or an array's element whose raw value differs, a
+   value that a transform algorithm decodes, and an integer encoding of
+   more than 64 bits whose raw value differs (see Not implemented).
+
+   A label whose ``Enumeration`` has a ``maxValue`` stands for every
+   raw value from ``value`` to ``maxValue``: ``==`` and ``!=`` against it
+   compare by membership of the range, as the demo's ``RawModeError``
+   shows (``RawMode`` is ``Error`` for any raw value from 16 to 31).
+   Encoding such a label writes ``value``.
+
    A comparison's ``value``, like an ``ArgumentAssignment``'s
    ``argumentValue``, is in the form XTCE gives its kind: an integer is
-   an ``xs:integer``, in base 10 (``0x07`` is refused); an enumeration
-   one of its labels, or, as the Green Book's examples have it, one of
+   an ``xs:integer`` in base 10, or, as the Element Description
+   recommends (3.4.3.2.6), one of the forms of the schema's
+   ``FixedIntegerValueType``: ``HexadecimalType`` (``0x1F``),
+   ``OctalType`` (``0o17``) or ``BinaryType`` (``0b101``), with no sign
+   (``-0x1F`` is refused), as an ``initialValue`` may be too; an
+   enumeration one of its labels, or, as the Green Book's examples have
+   it, one of
    its values (any other number is refused); a boolean ``true``,
    ``false``, ``1`` or ``0``, or the type's ``oneStringValue`` or
    ``zeroStringValue``, the form XTCE's initial values take; a relative
@@ -3569,10 +3617,11 @@ Criteria and comparisons
    * A criterion or ``IncludeCondition`` on a value decoded after it
      (undefined 35), on a checksum field, or on
      a value the packet computes.
-   * ``useCalibratedValue="false"`` on a comparison of a calibrated
-     value, as the generated code keeps only the calibrated one, or of a
-     boolean held as text; a raw comparison of two values; and a
-     comparison with a label that stands for more than one raw value.
+   * ``useCalibratedValue="false"`` where the raw value differs from the
+     value and is not kept: in an alarm or validity condition, which
+     reads the packet's record; on an aggregate's member or an array's
+     element; on a value that a transform algorithm decodes; and on an
+     integer encoding of more than 64 bits.
    * A comparison of a value that may be absent with another value
      (undefined 34).
 

@@ -18,8 +18,9 @@ use tcsxtce_parse::model::{
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    guarded, walk_read, walk_write, At, ReadCond, ReadItems, ReadValue, Source,
-    Store, WriteCond, WriteItems, WriteSegment, WriteSource, WriteValue,
+    guarded, kept_raws, walk_read, walk_write, At, ReadCond, ReadItems,
+    ReadValue, Source, Store, WriteCond, WriteItems, WriteSegment, WriteSource,
+    WriteValue,
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
@@ -912,9 +913,87 @@ struct Cx<'m> {
     recs: &'m Records,
     /// Whether the code may allocate.
     alloc: bool,
+    /// The value whose raw value the expressions being written also put
+    /// in `raw<id>`, for a comparison with `useCalibratedValue` false.
+    keep: Option<&'m Local>,
 }
 
 impl<'m> Cx<'m> {
+    /// Gives a Cx whose expressions keep a value's raw value, when the
+    /// value keeps one.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The value's Local.
+    ///
+    /// # Returns
+    ///
+    /// The Cx.
+    fn keeping(self, l: &'m Local) -> Self {
+        Cx {
+            keep: l.raw.is_some().then_some(l),
+            ..self
+        }
+    }
+
+    /// Gives `raw<id>`, where the value being read or written keeps its
+    /// raw value, and the raw value's Rust type.
+    ///
+    /// # Returns
+    ///
+    /// The name and the type, or `None` when it keeps none.
+    fn kept(&self) -> Option<(String, String)> {
+        let l = self.keep?;
+        let rt = l.raw.as_ref()?;
+        Some((format!("raw{}", l.id), field_type(rt, self.alloc, false)))
+    }
+
+    /// Wraps the expression for the bits an integer encoding of 64 bits or
+    /// fewer holds, before any BCD encoding, so that it also puts the raw
+    /// value they hold where the value being read or written keeps it.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`   - The value's type.
+    /// * `e`    - Its encoding.
+    /// * `bits` - The expression for the bits, a u64.
+    ///
+    /// # Returns
+    ///
+    /// The expression, the bits.
+    fn keep_int(&self, vt: &VType, e: &IntEnc, bits: String) -> String {
+        let Some((k, ty)) = self.kept() else {
+            return bits;
+        };
+        let x = if e.signed() {
+            format!(
+                "pk::to_signed(b, {}, IntEncoding::{})",
+                e.bits,
+                int_enc(vt)
+            )
+        } else {
+            "b".into()
+        };
+        format!("{{ let b = {bits}; {k} = {x} as {ty}; b }}")
+    }
+
+    /// Wraps the expression for the raw value of a float encoding so that
+    /// it also puts it where the value being read keeps it.
+    ///
+    /// # Arguments
+    ///
+    /// * `x` - The expression for the raw value, an f64.
+    ///
+    /// # Returns
+    ///
+    /// The expression, the raw value.
+    fn keep_float(&self, x: String) -> String {
+        match self.kept() {
+            Some((k, _)) => format!("{{ let x = {x}; {k} = x; x }}"),
+            None => x,
+        }
+    }
+
     /// Runs `f` with how decoding reaches values: the locals it read.
     ///
     /// # Arguments
@@ -1117,27 +1196,24 @@ impl<'m> Cx<'m> {
             Encoding::Int(e) => self.read_int(vt, e, f, r),
             Encoding::Float(e) => {
                 let raw = raw_read(e, f);
-                if e.native() {
-                    return self.apply_cal(
-                        vt.calibrator.as_ref(),
-                        &format!("pk::float_from_raw({raw}, {})", e.bits),
-                        f,
-                        r.place,
-                    );
-                }
-                let wide = if e.bits > 64 {
-                    raw
+                let x = if e.native() {
+                    format!("pk::float_from_raw({raw}, {})", e.bits)
                 } else {
-                    format!("{raw} as u128")
-                };
-                self.apply_cal(
-                    vt.calibrator.as_ref(),
-                    &format!(
+                    let wide = if e.bits > 64 {
+                        raw
+                    } else {
+                        format!("{raw} as u128")
+                    };
+                    format!(
                         "pk::float_decode(pk::FloatFormat::{}, {}, {wide}, \
                          {f})?",
                         float_format(&e.fmt),
                         e.bits
-                    ),
+                    )
+                };
+                self.apply_cal(
+                    vt.calibrator.as_ref(),
+                    &self.keep_float(x),
                     f,
                     r.place,
                 )
@@ -1329,14 +1405,7 @@ impl<'m> Cx<'m> {
             IntWidth::WideFlag => return read_wide_flag(vt, f),
             IntWidth::Narrow | IntWidth::WideRaw => {}
         }
-        let mut raw = raw_read(e, f);
-        if e.bcd() {
-            raw = format!(
-                "pk::bcd_decode({raw}, {}, {}, {f})?",
-                e.bits,
-                tf(e.packed())
-            );
-        }
+        let raw = self.bits_read(vt, e, f);
         let enc = format!("IntEncoding::{}", int_enc(vt));
         match role {
             IntRole::Rounded => {
@@ -1377,6 +1446,31 @@ impl<'m> Cx<'m> {
         }
     }
 
+    /// Writes the expression reading the bits of an integer encoding of 64
+    /// bits or fewer, BCD decoded, keeping the raw value they hold when
+    /// the value being read keeps it.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The value's type.
+    /// * `e`  - Its encoding.
+    /// * `f`  - The field's name, as a Rust string literal, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The expression, a u64.
+    fn bits_read(&self, vt: &VType, e: &IntEnc, f: &str) -> String {
+        let mut raw = raw_read(e, f);
+        if e.bcd() {
+            raw = format!(
+                "pk::bcd_decode({raw}, {}, {}, {f})?",
+                e.bits,
+                tf(e.packed())
+            );
+        }
+        self.keep_int(vt, e, raw)
+    }
+
     /// Writes the expression reading the raw integer encoding of a float or
     /// calibrated integer as an f64, as its calibrator takes it.
     ///
@@ -1394,13 +1488,7 @@ impl<'m> Cx<'m> {
         let enc = format!("IntEncoding::{}", int_enc(vt));
         let packed = tf(e.packed());
         if e.bits <= 64 {
-            let mut raw = raw_read(e, f);
-            if e.bcd() {
-                raw = format!(
-                    "pk::bcd_decode({raw}, {}, {packed}, {f})?",
-                    e.bits
-                );
-            }
+            let raw = self.bits_read(vt, e, f);
             return format!("pk::int_to_f64({raw}, {}, {enc})", e.bits);
         }
         let mut raw = format!(
@@ -1456,8 +1544,11 @@ impl<'m> Cx<'m> {
         let packed = tf(e.packed());
         let mode = self.round_mode(vt);
         if e.bits <= 64 {
-            let mut raw =
-                format!("pk::f64_to_int({y}, {}, {enc}, {f}, {mode})?", e.bits);
+            let mut raw = self.keep_int(
+                vt,
+                e,
+                format!("pk::f64_to_int({y}, {}, {enc}, {f}, {mode})?", e.bits),
+            );
             if e.bcd() {
                 raw = format!(
                     "pk::bcd_encode({raw}, {}, {packed}, {f})?",
@@ -1775,7 +1866,9 @@ impl<'m> Cx<'m> {
                     IntRole::Enum => {
                         format!("pk::from_signed({x}.0, {bits}, {enc}, {f})?")
                     }
-                    IntRole::Flag => format!("{x} as u64"),
+                    IntRole::Flag => {
+                        self.keep_int(vt, e, format!("{x} as u64"))
+                    }
                     IntRole::Real => {
                         if !invertible(vt) {
                             return not_inv();
@@ -1802,18 +1895,29 @@ impl<'m> Cx<'m> {
                     return not_inv();
                 }
                 let y = self.invert_cal(vt.calibrator.as_ref(), x, f, r.place);
+                let kept = self.kept();
                 if e.native() {
-                    return raw_write(
-                        e,
-                        &format!("pk::float_to_raw({y}, {})", e.bits),
-                        f,
+                    let mut b = format!("pk::float_to_raw({y}, {})", e.bits);
+                    if let Some((k, _)) = &kept {
+                        // The raw value as the bits written hold it.
+                        b = format!(
+                            "{{ let b = {b}; {k} = pk::float_from_raw(b, {}); \
+                             b }}",
+                            e.bits
+                        );
+                    }
+                    return raw_write(e, &b, f);
+                }
+                let fmt = format!("pk::FloatFormat::{}", float_format(&e.fmt));
+                let mut raw =
+                    format!("pk::float_encode({fmt}, {}, {y}, {f})?", e.bits);
+                if let Some((k, _)) = &kept {
+                    raw = format!(
+                        "{{ let b = {raw}; {k} = pk::float_decode({fmt}, {}, \
+                         b, {f})?; b }}",
+                        e.bits
                     );
                 }
-                let raw = format!(
-                    "pk::float_encode(pk::FloatFormat::{}, {}, {y}, {f})?",
-                    float_format(&e.fmt),
-                    e.bits
-                );
                 let raw = if e.bits > 64 {
                     raw
                 } else {
@@ -2034,18 +2138,31 @@ impl Exprs for Cx<'_> {
     }
 
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
+        // A raw value is in `raw<id>`, there when its value is.
+        let at = |lc: &Shared<Local>, raw: bool| {
+            if raw {
+                format!("raw{}", self.local(lc).id)
+            } else {
+                place(lc)
+            }
+        };
         if self.local(&c.local).optional {
             // An absent value compares as std::optional's does: less than
             // any.
+            let (o, x) = if c.raw {
+                ("_", at(&c.local, true))
+            } else {
+                ("o", "(*o)".to_string())
+            };
             return format!(
-                "{}.as_ref().map_or({}, |o| {})",
+                "{}.as_ref().map_or({}, |{o}| {})",
                 place(&c.local),
                 tf(empty(&c.op)),
-                self.condition(c, "(*o)", None)
+                self.condition(c, &x, None)
             );
         }
-        let y = c.other.map(|o| place(&o));
-        self.condition(c, &place(&c.local), y.as_deref())
+        let y = c.other.map(|o| at(&o, c.other_raw));
+        self.condition(c, &at(&c.local, c.raw), y.as_deref())
     }
 }
 
@@ -3207,6 +3324,23 @@ impl<'m> RustEmitter<'m> {
         format!("{} {{ {} }}", n.ident, fields.join(", "))
     }
 
+    /// Declares `raw<id>`, the local holding the raw value of a value that
+    /// keeps one, for a comparison with `useCalibratedValue` false.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`     - The value's Local.
+    /// * `depth` - The indentation level.
+    fn declare_raw(&mut self, l: &Local, depth: usize) {
+        if let Some(rt) = &l.raw {
+            let ty = field_type(rt, self.cx.alloc, false);
+            self.line(
+                &format!("let mut raw{}: {ty} = 0 as {ty};", l.id),
+                depth,
+            );
+        }
+    }
+
     /// Writes the statements failing with Mismatch unless each of some
     /// criteria holds.
     ///
@@ -3426,7 +3560,12 @@ impl<'m> RustEmitter<'m> {
             );
             self.line("}", 2);
         }
+        for l in kept_raws(ns, recs) {
+            self.declare_raw(l, 2);
+        }
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
+        // Criteria on raw values once the values are written.
+        let mut after = Vec::new();
         for node in &chain {
             let node = node.get(recs);
             let mine: Vec<Term> = node
@@ -3437,11 +3576,17 @@ impl<'m> RustEmitter<'m> {
                 })
                 .cloned()
                 .collect();
-            self.mismatch(&mine, &node.key, &place, 2);
+            let (late, now): (Vec<Term>, Vec<Term>) =
+                mine.into_iter().partition(|c| c.checked_after(recs));
+            self.mismatch(&now, &node.key, &place, 2);
+            after.push((late, &node.key));
         }
         for node in &chain {
             let node = node.get(recs);
             self.write_items(n, &node.items, 2, &node.key, &names);
+        }
+        for (late, key) in after {
+            self.mismatch(&late, key, &place, 2);
         }
         // Late checks first: transforming their data again changes what the
         // others cover.
@@ -4545,6 +4690,7 @@ pub fn emit(mission: &Mission, source: &str, alloc: bool) -> String {
             m: mission,
             recs: &mission.recs,
             alloc,
+            keep: None,
         },
         source,
         dfas: Vec::new(),
@@ -4627,8 +4773,12 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
             };
             self.line(&pos, depth);
         }
+        if p.store == Store::Declare {
+            self.declare_raw(lc, depth);
+        }
+        let kcx = cx.keeping(lc);
         let expr =
-            cx.with_read(|r| cx.read_expr(lc.vt(), &rstr(&lc.name), r, 0));
+            kcx.with_read(|r| kcx.read_expr(lc.vt(), &rstr(&lc.name), r, 0));
         let (open, close) = match p.store {
             Store::Declare => (format!("let v{id} = "), ";"),
             Store::Assign => (format!("v{id} = Some("), ");"),
@@ -4655,6 +4805,7 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         let cx = self.cx;
         for lc in &c.declare {
             self.line(&format!("let mut v{} = None;", lc.id), at.depth);
+            self.declare_raw(lc, at.depth);
         }
         for lc in &c.positions {
             self.line(&format!("let mut p{} = None;", lc.id), at.depth);
@@ -4834,8 +4985,9 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
             self.e
                 .line(&format!("let t{id} = w.stash({total});"), depth);
             let f = rstr(&s.local.name);
+            let kcx = cx.keeping(s.local);
             let stmt =
-                self.with_write(|_, r| cx.write_stmt(&src.vt, &x, &f, r));
+                self.with_write(|_, r| kcx.write_stmt(&src.vt, &x, &f, r));
             self.e.line(&stmt, depth);
             self.e
                 .line(&format!("let s{id} = w.unstash(t{id})?;"), depth);
@@ -4865,8 +5017,9 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
             WriteValue::Whole(src) => {
                 let f = rstr(&cx.local(src.local).name);
                 let x = self.source(src, depth);
+                let kcx = cx.keeping(cx.local(src.local));
                 let stmt =
-                    self.with_write(|_, r| cx.write_stmt(&src.vt, &x, &f, r));
+                    self.with_write(|_, r| kcx.write_stmt(&src.vt, &x, &f, r));
                 self.e.line(&stmt, depth);
             }
         }

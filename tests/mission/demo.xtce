@@ -1460,6 +1460,85 @@
           </Dimension>
         </DimensionList>
       </ArrayParameterType>
+      <!-- Raw comparisons (useCalibratedValue="false"): an integer as
+           10 + 2 raw, a float as raw / 2 - 20 from an integer encoding
+           and as 2 raw from a float one, booleans as text and as an
+           integer, and an integer whose calibrator a raw value
+           chooses. -->
+      <IntegerParameterType name="RawCountType" sizeInBits="16">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="10" exponent="0"/>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </IntegerParameterType>
+      <FloatParameterType name="RawLevelType" sizeInBits="64">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="-20" exponent="0"/>
+              <Term coefficient="0.5" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
+      <FloatParameterType name="RawGainType" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="32">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </FloatDataEncoding>
+      </FloatParameterType>
+      <BooleanParameterType name="RawOnType" oneStringValue="up"
+        zeroStringValue="dn">
+        <StringDataEncoding>
+          <SizeInBits>
+            <Fixed>
+              <FixedValue>16</FixedValue>
+            </Fixed>
+          </SizeInBits>
+        </StringDataEncoding>
+      </BooleanParameterType>
+      <BooleanParameterType name="RawAltType" oneStringValue="dn"
+        zeroStringValue="up">
+        <StringDataEncoding>
+          <SizeInBits>
+            <Fixed>
+              <FixedValue>16</FixedValue>
+            </Fixed>
+          </SizeInBits>
+        </StringDataEncoding>
+      </BooleanParameterType>
+      <BooleanParameterType name="RawFlagType">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </BooleanParameterType>
+      <IntegerParameterType name="RawScaledType" sizeInBits="16">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="1" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+          <ContextCalibratorList>
+            <ContextCalibrator>
+              <ContextMatch>
+                <Comparison parameterRef="RawFlag" value="1"
+                  useCalibratedValue="false"/>
+              </ContextMatch>
+              <Calibrator>
+                <PolynomialCalibrator>
+                  <Term coefficient="3" exponent="1"/>
+                </PolynomialCalibrator>
+              </Calibrator>
+            </ContextCalibrator>
+          </ContextCalibratorList>
+        </IntegerDataEncoding>
+      </IntegerParameterType>
     </ParameterTypeSet>
     <ParameterSet>
       <Parameter name="Version" parameterTypeRef="U3"/>
@@ -1788,6 +1867,23 @@
       <Parameter name="WideBig" parameterTypeRef="U8"/>
       <Parameter name="WideLess" parameterTypeRef="U8"/>
       <Parameter name="WideAbove" parameterTypeRef="U8"/>
+      <Parameter name="RawCount" parameterTypeRef="RawCountType"/>
+      <Parameter name="RawLevel" parameterTypeRef="RawLevelType"/>
+      <Parameter name="RawGain" parameterTypeRef="RawGainType"/>
+      <Parameter name="RawOn" parameterTypeRef="RawOnType"/>
+      <Parameter name="RawAlt" parameterTypeRef="RawAltType"/>
+      <Parameter name="RawFlag" parameterTypeRef="RawFlagType"/>
+      <Parameter name="RawScaled" parameterTypeRef="RawScaledType"/>
+      <Parameter name="RawMode" parameterTypeRef="ModeType"/>
+      <Parameter name="RawCountBig" parameterTypeRef="U8"/>
+      <Parameter name="RawLevelMid" parameterTypeRef="U8"/>
+      <Parameter name="RawGainUp" parameterTypeRef="U8"/>
+      <Parameter name="RawOnUp" parameterTypeRef="U8"/>
+      <Parameter name="RawFlagOne" parameterTypeRef="U8"/>
+      <Parameter name="RawLess" parameterTypeRef="U8"/>
+      <Parameter name="RawSame" parameterTypeRef="U8"/>
+      <Parameter name="RawModeError" parameterTypeRef="U8"/>
+      <Parameter name="RawSeven" parameterTypeRef="U8"/>
     </ParameterSet>
     <ContainerSet>
       <SequenceContainer name="CCSDSPacket" abstract="true">
@@ -3581,6 +3677,100 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="550"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Raw comparisons: each U8 is included when the comparison of
+           a raw value it is named for holds, RawModeError when RawMode
+           is any of the raw values 16 to 31 that the label Error stands
+           for, and RawChosen is chosen when RawCount's raw value is 7,
+           a calibrated 24, which the packet keeps as a field. -->
+      <SequenceContainer name="RawCompared">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RawCount"/>
+          <ParameterRefEntry parameterRef="RawLevel"/>
+          <ParameterRefEntry parameterRef="RawGain"/>
+          <ParameterRefEntry parameterRef="RawOn"/>
+          <ParameterRefEntry parameterRef="RawAlt"/>
+          <ParameterRefEntry parameterRef="RawFlag"/>
+          <ParameterRefEntry parameterRef="RawScaled"/>
+          <ParameterRefEntry parameterRef="RawMode"/>
+          <ParameterRefEntry parameterRef="RawCountBig">
+            <IncludeCondition>
+              <Comparison parameterRef="RawCount" value="100" comparisonOperator="&gt;="
+                useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawLevelMid">
+            <IncludeCondition>
+              <Comparison parameterRef="RawLevel" value="64"
+                useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawGainUp">
+            <IncludeCondition>
+              <Comparison parameterRef="RawGain" value="1.5" comparisonOperator="&gt;"
+                useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawOnUp">
+            <IncludeCondition>
+              <Comparison parameterRef="RawOn" value="up"
+                useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawFlagOne">
+            <IncludeCondition>
+              <Comparison parameterRef="RawFlag" value="1"
+                useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawLess">
+            <IncludeCondition>
+              <BooleanExpression>
+                <Condition>
+                  <ParameterInstanceRef parameterRef="RawCount"
+                    useCalibratedValue="false"/>
+                  <ComparisonOperator>&lt;</ComparisonOperator>
+                  <ParameterInstanceRef parameterRef="RawLevel"
+                    useCalibratedValue="false"/>
+                </Condition>
+              </BooleanExpression>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawSame">
+            <IncludeCondition>
+              <BooleanExpression>
+                <Condition>
+                  <ParameterInstanceRef parameterRef="RawOn"
+                    useCalibratedValue="false"/>
+                  <ComparisonOperator>==</ComparisonOperator>
+                  <ParameterInstanceRef parameterRef="RawAlt"
+                    useCalibratedValue="false"/>
+                </Condition>
+              </BooleanExpression>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawModeError">
+            <IncludeCondition>
+              <Comparison parameterRef="RawMode" value="Error"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="690"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="RawChosen">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RawSeven"/>
+        </EntryList>
+        <BaseContainer containerRef="RawCompared">
+          <RestrictionCriteria>
+            <Comparison parameterRef="RawCount" value="7"
+              useCalibratedValue="false"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

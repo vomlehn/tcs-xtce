@@ -1099,7 +1099,7 @@ fn constants<'r>(
             crate::model::Term::Criterion(c) => {
                 let c = c.get(recs);
                 match (&c.value, &c.other) {
-                    (Some(v), None) if c.op == "==" => {
+                    (Some(v), None) if c.op == "==" && !c.raw => {
                         Some((&c.local, c.path.as_slice(), v))
                     }
                     _ => None,

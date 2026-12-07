@@ -441,6 +441,8 @@ fn assignment(
             other: None,
             other_path: Vec::new(),
             other_target: None,
+            raw: false,
+            other_raw: false,
         },
     )))
 }
