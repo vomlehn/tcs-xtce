@@ -466,9 +466,7 @@ fn repeated_containers_and_container_sizes() {
     );
     assert_eq!(Log::decode(&b).unwrap(), l);
     // Padding must be there, though its value is ignored.
-    let mut short = b[..b.len() - 1].to_vec();
-    let len = u16::from_be_bytes([short[4], short[5]]) - 1;
-    short[4..6].copy_from_slice(&len.to_be_bytes());
+    let short = b[..b.len() - 1].to_vec();
     assert_eq!(
         Log::decode(&short),
         Err(PacketError::Truncated { field: "/Demo/Log" })

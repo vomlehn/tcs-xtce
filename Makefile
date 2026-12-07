@@ -2,7 +2,8 @@
 #
 #   make                 fetch references (if missing), generate, build, test,
 #                        and set up the pre-commit hook (see make hooks)
-#   make references      pull the latest XTCE documents into references/
+#   make references      pull the latest XTCE documents, and the CCSDS
+#                        books on XTCE, into references/
 #   make generate        regenerate the Rust, C/C++ and Python bindings
 #   make samples         regenerate the schema-covering test documents
 #   make packets         regenerate the demo mission's packet codecs

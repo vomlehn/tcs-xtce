@@ -5,17 +5,22 @@
 use core::fmt::{self, Write};
 
 use crate::fixed::FixedString;
-use crate::packet::describe_bytes;
+use crate::packet::{describe_bytes, write_joined};
 
 /// Text accumulated in a buffer of `buf.len()` bytes, NUL-terminated
-/// whenever the buffer has room for anything; what doesn't fit is dropped
-/// but counted in `len`.
+/// whenever the buffer has room for anything (unless made with
+/// [`Text::unterminated`]); what doesn't fit is dropped but counted in
+/// `len`, and once something is dropped nothing after it is kept.
 #[derive(Debug)]
 pub struct Text<'a> {
     /// The buffer.
     pub buf: &'a mut [u8],
     /// The whole text's length so far, which may be more than fits.
     pub len: usize,
+    /// The bytes of it kept in `buf`, before the NUL if there is one.
+    kept: usize,
+    /// Whether a NUL follows the bytes kept, as C's text has.
+    nul: bool,
 }
 
 impl<'a> Text<'a> {
@@ -30,25 +35,104 @@ impl<'a> Text<'a> {
     ///
     /// The text.
     pub fn new(buf: &'a mut [u8]) -> Self {
-        if let Some(b) = buf.first_mut() {
-            *b = 0;
-        }
-        Self { buf, len: 0 }
+        Self::resume(buf, 0)
     }
 
-    /// Appends bytes, keeping what fits before the NUL and counting all.
+    /// Takes up a NUL-terminated text that a `Text` wrote earlier into a
+    /// buffer, as C's `xtce_pk_text` keeps it between calls.
+    ///
+    /// # Arguments
+    ///
+    /// * `buf` - The buffer.
+    /// * `len` - The whole text's length so far, as `len` was left.
+    ///
+    /// # Returns
+    ///
+    /// The text, which appends where it left off.
+    pub fn resume(buf: &'a mut [u8], len: usize) -> Self {
+        let kept = len.min(buf.len().saturating_sub(1));
+        if let Some(b) = buf.get_mut(kept) {
+            *b = 0;
+        }
+        Self {
+            buf,
+            len,
+            kept,
+            nul: true,
+        }
+    }
+
+    /// Makes an empty text in a buffer with no NUL after it, which keeps
+    /// only whole characters of what is written to it with
+    /// [`fmt::Write`], so that what it keeps is a `str`.
+    ///
+    /// # Arguments
+    ///
+    /// * `buf` - The buffer.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn unterminated(buf: &'a mut [u8]) -> Self {
+        Self {
+            buf,
+            len: 0,
+            kept: 0,
+            nul: false,
+        }
+    }
+
+    /// Gives up the buffer, with what was kept in it.
+    ///
+    /// # Returns
+    ///
+    /// The bytes kept, and the whole text's length, which is more than
+    /// their number if some were dropped.
+    pub fn finish(self) -> (&'a [u8], usize) {
+        let buf: &'a [u8] = self.buf;
+        (&buf[..self.kept], self.len)
+    }
+
+    /// Gives how many bytes of the next text appended may be kept.
+    ///
+    /// # Returns
+    ///
+    /// The room left before the end, or the NUL, of the buffer; none
+    /// once something has been dropped.
+    fn room(&self) -> usize {
+        if self.kept != self.len {
+            return 0;
+        }
+        self.buf
+            .len()
+            .saturating_sub(self.kept + usize::from(self.nul))
+    }
+
+    /// Appends bytes, keeping the first `k` and counting all.
+    ///
+    /// # Arguments
+    ///
+    /// * `s` - The bytes.
+    /// * `k` - How many to keep, at most [`Text::room`].
+    fn append(&mut self, s: &[u8], k: usize) {
+        self.buf[self.kept..self.kept + k].copy_from_slice(&s[..k]);
+        self.kept += k;
+        if self.nul {
+            if let Some(b) = self.buf.get_mut(self.kept) {
+                *b = 0;
+            }
+        }
+        self.len += s.len();
+    }
+
+    /// Appends bytes, keeping what fits and counting all.
     ///
     /// # Arguments
     ///
     /// * `s` - The bytes.
     pub fn put(&mut self, s: &[u8]) {
-        let cap = self.buf.len();
-        if self.len + 1 < cap {
-            let k = s.len().min(cap - 1 - self.len);
-            self.buf[self.len..self.len + k].copy_from_slice(&s[..k]);
-            self.buf[self.len + k] = 0;
-        }
-        self.len += s.len();
+        let k = s.len().min(self.room());
+        self.append(s, k);
     }
 
     /// Appends a signed integer in decimal.
@@ -207,14 +291,13 @@ pub fn describe_alarms<'x>(
     t: &mut Text,
     alarms: impl IntoIterator<Item = (&'x [u8], &'x [u32], i32)>,
 ) {
-    for (i, (pattern, index, level)) in alarms.into_iter().enumerate() {
-        if i > 0 {
-            t.put(b", ");
-        }
+    // Writing to a Text never fails.
+    let _ = write_joined(alarms, t, |t, (pattern, index, level)| {
         alarm_name(t, pattern, index);
         t.put(b"=");
         t.put(super::algorithm::alarm_name(level).to_bytes());
-    }
+        Ok(())
+    });
 }
 
 /// Writes `field=valid`, `field=invalid` or `field=none` for each field
@@ -230,14 +313,12 @@ pub fn describe_validity<'x>(
     t: &mut Text,
     items: impl IntoIterator<Item = (&'x [u8], Option<bool>)>,
 ) {
-    for (i, (field, valid)) in items.into_iter().enumerate() {
-        if i > 0 {
-            t.put(b", ");
-        }
+    let _ = write_joined(items, t, |t, (field, valid)| {
         t.put(field);
         t.put(b"=");
         t.put(crate::packet::validity_name(valid).as_bytes());
-    }
+        Ok(())
+    });
 }
 
 /// Writes `name=value` for each output of the MathAlgorithms, `none` for
@@ -251,22 +332,25 @@ pub fn describe_outputs<'x>(
     t: &mut Text,
     outputs: impl IntoIterator<Item = (&'x [u8], Option<f64>)>,
 ) {
-    for (i, (name, value)) in outputs.into_iter().enumerate() {
-        if i > 0 {
-            t.put(b", ");
-        }
+    let _ = write_joined(outputs, t, |t, (name, value)| {
         t.put(name);
         t.put(b"=");
         match value {
             Some(v) => t.double(v),
-            None => t.put(b"none"),
+            None => t.put(crate::packet::DESCRIBE_NONE.as_bytes()),
         }
-    }
+        Ok(())
+    });
 }
 
+/// Keeps only whole characters of what doesn't all fit.
 impl fmt::Write for Text<'_> {
     fn write_str(&mut self, s: &str) -> fmt::Result {
-        self.put(s.as_bytes());
+        let mut k = s.len().min(self.room());
+        while !s.is_char_boundary(k) {
+            k -= 1;
+        }
+        self.append(s.as_bytes(), k);
         Ok(())
     }
 }
@@ -365,5 +449,30 @@ mod tests {
         let mut t = Text::new(&mut []);
         t.double(1.5);
         assert_eq!(t.len, 3);
+    }
+
+    #[test]
+    fn whole_characters_unterminated() {
+        let mut buf = [0xffu8; 4];
+        let mut t = Text::unterminated(&mut buf);
+        write!(t, "ab\u{e9}c").unwrap();
+        write!(t, "d").unwrap();
+        assert_eq!(t.finish(), (&"ab\u{e9}"[..].as_bytes()[..4], 6));
+        let mut buf = [0xffu8; 4];
+        let mut t = Text::unterminated(&mut buf);
+        write!(t, "a\u{e9}\u{e9}").unwrap();
+        assert_eq!(t.finish(), ("a\u{e9}".as_bytes(), 5));
+    }
+
+    #[test]
+    fn resumed() {
+        let mut buf = [0xffu8; 6];
+        let mut t = Text::new(&mut buf);
+        t.put(b"ab");
+        let len = t.len;
+        let mut t = Text::resume(&mut buf, len);
+        t.put(b"cdef");
+        assert_eq!(t.len, 6);
+        assert_eq!(&buf, b"abcde\0");
     }
 }

@@ -24,6 +24,7 @@ use crate::dump::Shared;
 use crate::model::{Count, Encoding, Lit, Local, Node, VType};
 use crate::packet::PacketError;
 use num_traits::ToPrimitive;
+use tcsxtce::flat::text::Text;
 
 use crate::dynxtce::interp::{self, CodecError, Look, Val, Values, Workspace};
 use crate::dynxtce::{
@@ -387,17 +388,12 @@ impl Mission {
         from: Option<Source<'_>>,
         buf: &'b mut [u8],
     ) -> (&'b str, usize) {
-        let mut c = Cut {
-            buf,
-            len: 0,
-            whole: 0,
-        };
-        // Writing to a Cut never fails.
-        let _ = self.write_error_in(e, from, &mut c);
-        let (len, whole) = (c.len, c.whole);
-        let buf: &'b [u8] = c.buf;
-        // Only whole characters were written.
-        let text = std::str::from_utf8(&buf[..len]).unwrap_or("");
+        let mut t = Text::unterminated(buf);
+        // Writing to a Text never fails.
+        let _ = self.write_error_in(e, from, &mut t);
+        let (kept, whole) = t.finish();
+        // Only whole characters were kept.
+        let text = std::str::from_utf8(kept).unwrap_or("");
         (text, whole)
     }
 
@@ -977,36 +973,6 @@ fn scalar_count(vt: &VType, all: bool) -> usize {
             .sum(),
         Encoding::Array(e) => array_len(e) * scalar_count(&e.elem, all),
         _ => 1,
-    }
-}
-
-/// Text written into a caller's buffer, keeping the whole characters that
-/// fit and counting all.
-struct Cut<'b> {
-    /// The buffer.
-    buf: &'b mut [u8],
-    /// The bytes written into it.
-    len: usize,
-    /// The bytes of the whole text, those left out too.
-    whole: usize,
-}
-
-impl fmt::Write for Cut<'_> {
-    fn write_str(&mut self, s: &str) -> fmt::Result {
-        let room = self.buf.len() - self.len;
-        // Once something is left out, nothing after it is kept.
-        let mut n = if self.len == self.whole {
-            s.len().min(room)
-        } else {
-            0
-        };
-        while !s.is_char_boundary(n) {
-            n -= 1;
-        }
-        self.buf[self.len..self.len + n].copy_from_slice(&s.as_bytes()[..n]);
-        self.len += n;
-        self.whole += s.len();
-        Ok(())
     }
 }
 
