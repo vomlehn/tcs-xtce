@@ -18,6 +18,12 @@ use tcsxtce_parse::digest::{digest_files_bytes, hex as digest_hex};
 /// The mission's documents: those the others build on first.
 const DOCUMENTS: [&str; 3] = ["dt.xtce", "pus.xtce", "rover.xtce"];
 
+/// What the program sets each packet's `ccsds-length` to, an ordinary
+/// field: the bytes after the 6-byte primary header, minus one, of a
+/// housekeeping packet and of an event.
+const HK_LENGTH: u16 = 16;
+const EVENT_LENGTH: u16 = 7;
+
 fn fail(msg: String) -> ! {
     eprintln!("split-mission: {msg}");
     exit(1);
@@ -58,6 +64,7 @@ fn hk(count: u16, battery: f64, motor_temp: f64, turns: (u16, u16)) -> Hk {
         ccsds_apid: 100,
         ccsds_seq_flags: 3,
         ccsds_seq_count: count,
+        ccsds_length: HK_LENGTH,
         pus_version: 2,
         pus_counter: count,
         battery,
@@ -91,6 +98,7 @@ fn main() {
             ccsds_apid: 100,
             ccsds_seq_flags: 3,
             ccsds_seq_count: 2,
+            ccsds_length: EVENT_LENGTH,
             pus_version: 2,
             pus_counter: 2,
             event: EventType::OVERHEAT,

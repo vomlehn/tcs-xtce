@@ -61,8 +61,8 @@ fn parameters_members_and_elements_are_slots() {
     assert_eq!(m.path_of_slot(v), "/Demo/Power/BatteryVoltage");
     // An unqualified name is looked for in the base, then in each
     // SpaceSystem that encloses it.
-    let g = m.parameter(power, "Probes[1].Gains[0]").unwrap();
-    assert_eq!(m.path_of_slot(g), "/Demo/Probes[1].Gains[0]");
+    let g = m.parameter(power, "Probes[1].Gain0").unwrap();
+    assert_eq!(m.path_of_slot(g), "/Demo/Probes[1].Gain0");
     assert_eq!(m.slot_type(g).kind(), "int");
     let e = m.parameter(demo, "Probes[1]").unwrap_err();
     assert!(e.to_string().contains("aggregate or array"), "{e}");
@@ -128,18 +128,16 @@ fn whole_values_are_runs_of_slots() {
         paths,
         [
             "/Demo/Probes[0].Id",
-            "/Demo/Probes[0].Gains[0]",
-            "/Demo/Probes[0].Gains[1]",
+            "/Demo/Probes[0].Gain0",
+            "/Demo/Probes[0].Gain1",
             "/Demo/Probes[1].Id",
-            "/Demo/Probes[1].Gains[0]",
-            "/Demo/Probes[1].Gains[1]",
+            "/Demo/Probes[1].Gain0",
+            "/Demo/Probes[1].Gain1",
         ]
     );
     let one = m.parameter_slots(demo, "Probes[1]").unwrap();
     assert_eq!(one.len(), 3);
     assert_eq!(one.get(0), Some(m.parameter(demo, "Probes[1].Id").unwrap()));
-    let gains = m.parameter_slots(demo, "Probes[1].Gains").unwrap();
-    assert_eq!(gains.len(), 2);
     // A scalar is a run of one.
     let id = m.parameter_slots(demo, "Probes[1].Id").unwrap();
     assert_eq!(id.len(), 1);
@@ -154,8 +152,8 @@ fn slots_of_no_maximum_size_are_listed() {
     let m = demo();
     let left: Vec<&str> =
         m.unbounded().iter().map(|&s| m.path_of_slot(s)).collect();
-    // Binary data that takes the rest of the packet.
-    assert!(left.contains(&"/Demo/Rest"), "{left:?}");
+    // Binary data sized by a value with no ValidRange.
+    assert!(left.contains(&"/Demo/WideBlob"), "{left:?}");
     // A string or binary value, each with the room the maximum field
     // size gives.
     for &s in m.unbounded() {
@@ -172,9 +170,9 @@ fn types_have_handles_that_slots_of_one_type_share() {
     let b = m.slot_type(probes.get(5).unwrap());
     assert_eq!(
         m.path_of_slot(probes.get(5).unwrap()),
-        "/Demo/Probes[1].Gains[1]"
+        "/Demo/Probes[1].Gain1"
     );
-    // Elements of one array have one type, and one handle.
+    // Members of one type have one handle.
     assert_eq!(a.id(), b.id());
     assert_eq!(m.type_of(a.id()).kind(), a.kind());
     let seq = m.slot_type(m.parameter(m.top(), "/Demo/SeqCount").unwrap());

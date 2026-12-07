@@ -5,13 +5,12 @@ Housekeeping ``Status`` packets, described in XTCE, encoded into one stream
 and decoded again from Rust, C, C++ and Python.
 
 A ``Status`` packet reports a temperature, a bus voltage and, when its
-heater is on, the heater's power. It shows three things the generated code
-does for you:
+heater is on, the heater's power. It shows three things:
 
 * **A packet length field.** ``PacketLength`` holds the number of bytes
-  after it. Encoding computes it from the packet's size, and decoding checks
-  it, so packets stored one after another can be split apart again. It isn't
-  a field of the generated structure.
+  after it, so packets stored one after another can be split apart again.
+  It is an ordinary field of the generated structure: the program sets it
+  before encoding and checks it after decoding.
 * **Calibrated values.** The structure holds degrees Celsius, volts and
   watts. The packet holds raw counts, which the calibrators in the XTCE
   file convert to and from those units.
@@ -32,10 +31,10 @@ Each program does the same thing:
    long, and decodes those bytes. It checks that each packet decodes to the
    reading it encoded, rounded to what the calibrators can represent, and
    that encoding it again gives the same bytes.
-3. It shows four packets the generated code rejects: a ``Status`` with the
-   heater on but no heater power, a temperature too high for its encoding,
-   a packet cut short, and a packet whose ``PacketLength`` is one byte too
-   long.
+3. It shows four packets that are rejected: by the generated code, a
+   ``Status`` with the heater on but no heater power, a temperature too
+   high for its encoding and a packet cut short; and by the program's own
+   check, a packet whose ``PacketLength`` is one byte too long.
 
 If a check fails, the program prints the problem to standard error and
 exits with status 1.
@@ -86,7 +85,7 @@ The XTCE description
 
 ::
 
-   PacketLength    16 bits   bytes after this field; computed when encoding
+   PacketLength    16 bits   bytes after this field; set by the program
    HeaterOn         4 bits   0 for false, anything else for true
    Temperature     12 bits   raw / 16 - 50 degrees C
    BusVoltage       8 bits   raw / 8 volts
@@ -98,20 +97,18 @@ The XTCE description
 byte boundaries and are easy to pick out in a hex dump. Encoding writes 1
 for true; decoding reads any value other than 0 as true.
 
-**The length field.** XTCE has no way to say that a field holds the length
-of its packet, so tcs-xtce reads it from an ``AncillaryData`` named
-``tcs-xtce.length`` on the parameter. Its value, here 0, is added to the
-number of bytes after the field. (A CCSDS packet length, the bytes after
-the primary header minus one, would use -1.) Other tools ignore the
-``AncillaryData``, so the file stays valid XTCE:
+**The length field.** ``PacketLength`` is an ordinary
+``IntegerParameterType``. Standard XTCE has no way to say that a field
+holds the size of its packet: it can use a field's value to size a later
+entry, but not compute the field from the entries that follow it. So the
+generated code encodes and decodes ``PacketLength`` like any other
+field, and the program does the rest:
 
-.. code-block:: xml
-
-   <Parameter name="PacketLength" parameterTypeRef="LengthType">
-     <AncillaryDataSet>
-       <AncillaryData name="tcs-xtce.length">0</AncillaryData>
-     </AncillaryDataSet>
-   </Parameter>
+* Before encoding, it sets ``PacketLength`` to the bytes after the field:
+  3, or 5 with the heater on.
+* After decoding, it checks that ``PacketLength`` says the same; decoding
+  itself does not use the field, and ignores any bytes after the last
+  entry.
 
 **The calibrators.** ``Temperature``, ``BusVoltage`` and ``HeaterPower``
 are ``FloatParameterType``\ s with an ``IntegerDataEncoding`` and a
@@ -201,9 +198,9 @@ first. ``--lang c++`` writes the same header as ``--lang c``. The example
 generates both, so that the C program uses ``c/housekeeping.h`` and the C++
 program uses ``cxx/housekeeping.h``.
 
-Each language gets a ``Status`` structure. ``PacketLength`` is not a field: the generated code computes
-and checks it. In C/C++ every name starts with ``housekeeping_``, the
-mission's prefix.
+Each language gets a ``Status`` structure, ``PacketLength`` one of its
+fields. In C/C++ every name starts with ``housekeeping_``, the mission's
+prefix.
 
 .. list-table::
    :header-rows: 1
@@ -214,13 +211,15 @@ mission's prefix.
      - C/C++
      - Python
    * - Status
-     - ``struct Status`` with ``heater_on: bool``,
+     - ``struct Status`` with ``packet_length: u16``, ``heater_on: bool``,
        ``temperature: f64``, ``bus_voltage: f64`` and
        ``heater_power: Option<f64>``
-     - ``housekeeping_Status`` with ``bool heater_on``, ``double
+     - ``housekeeping_Status`` with ``uint16_t packet_length``, ``bool
+       heater_on``, ``double
        temperature``, ``double bus_voltage``, ``bool has_heater_power``
        and ``double heater_power``
-     - ``@dataclass class Status`` with ``heater_on: bool``,
+     - ``@dataclass class Status`` with ``packet_length: int``,
+       ``heater_on: bool``,
        ``temperature: float``, ``bus_voltage: float`` and
        ``heater_power: Optional[float]``
    * - Serialize
@@ -241,9 +240,8 @@ on: if ``heater_on`` is true and it is absent, encoding fails with
 ``Missing``. When the heater is off it isn't encoded, and decoding leaves it
 absent (``None``, or ``has_heater_power`` false).
 
-Decoding stops where ``PacketLength`` says the packet ends and ignores any
-bytes after it. It fails with ``Truncated`` if the data is shorter than
-that, and with ``BadLength`` if the packet's entries end before it.
+Decoding stops after the packet's last entry and ignores any bytes after
+it. It fails with ``Truncated`` if the data ends before that entry does.
 
 Running the programs
 --------------------
@@ -255,20 +253,20 @@ that they print the same thing:
 
    $ make
    ...
-   encode Status{heater_on=false, temperature=21.53, bus_voltage=28.3, heater_power=none} -> 00030478e2
-   encode Status{heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5} -> 0005125cdc0120
-   encode Status{heater_on=true, temperature=-20.01, bus_voltage=26.9, heater_power=12.74} -> 000511e0d7032f
-   encode Status{heater_on=false, temperature=5.0, bus_voltage=28.0, heater_power=none} -> 00030370e0
+   encode Status{packet_length=3, heater_on=false, temperature=21.53, bus_voltage=28.3, heater_power=none} -> 00030478e2
+   encode Status{packet_length=5, heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5} -> 0005125cdc0120
+   encode Status{packet_length=5, heater_on=true, temperature=-20.01, bus_voltage=26.9, heater_power=12.74} -> 000511e0d7032f
+   encode Status{packet_length=3, heater_on=false, temperature=5.0, bus_voltage=28.0, heater_power=none} -> 00030370e0
    stream: the XTCE digest, then 4 packets, 40 bytes
-   XTCE digest: 27a384a7bcaa921a001f482d2d82e282, the same on both sides
-   decode at 16: 5 bytes -> Status{heater_on=false, temperature=21.5, bus_voltage=28.25, heater_power=none}
-   decode at 21: 7 bytes -> Status{heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
-   decode at 28: 7 bytes -> Status{heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
-   decode at 35: 5 bytes -> Status{heater_on=false, temperature=5.0, bus_voltage=28.0, heater_power=none}
-   encode Status{heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -> error:Missing (HeaterPower has no value, but its include condition requires one)
-   encode Status{heater_on=false, temperature=300.0, bus_voltage=28.0, heater_power=none} -> error:OutOfRange (value of Temperature is outside its valid range or encoding)
-   decode 0005125c (cut short) -> error:Truncated (packet too short for PacketLength)
-   decode 00040478e200 (PacketLength one too many) -> error:BadLength (PacketLength does not match the length of the packet)
+   XTCE digest: c02787921936b4d47d53aff7271812ff, the same on both sides
+   decode at 16: 5 bytes -> Status{packet_length=3, heater_on=false, temperature=21.5, bus_voltage=28.25, heater_power=none}
+   decode at 21: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
+   decode at 28: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
+   decode at 35: 5 bytes -> Status{packet_length=3, heater_on=false, temperature=5.0, bus_voltage=28.0, heater_power=none}
+   encode Status{packet_length=5, heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -> error:Missing (HeaterPower has no value, but its include condition requires one)
+   encode Status{packet_length=3, heater_on=false, temperature=300.0, bus_voltage=28.0, heater_power=none} -> error:OutOfRange (value of Temperature is outside its valid range or encoding)
+   decode 0005125c (cut short) -> error:Truncated (packet too short for BusVoltage)
+   decode 00040478e200 (PacketLength one too many) -> PacketLength is 4, but the fields after it take 3 bytes
    housekeeping: Rust, C, C++ and Python output identical
 
 The ``encode`` lines show the values as given, and the ``decode`` lines the

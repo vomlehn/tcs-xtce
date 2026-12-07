@@ -75,7 +75,8 @@ fn bytes(h: &str) -> Vec<u8> {
 
 /// A housekeeping packet, which packs to the same bytes again.
 const HK: &str = "0864c02a001201a04e2805dc040302013fc00000fffe8050fc";
-/// A packet with a length field and a CRC, which packing computes.
+/// A packet with a length field and a CRC, which packing computes (the
+/// CRC; the length is kept from the packet).
 const CHECKED: &str = "0990c02a000a0712345a00a7a57b5586b8";
 
 /// How many threads use the mission at once.

@@ -197,22 +197,6 @@ pub fn need(vt: &VType, recs: &Records) -> (Option<i64>, String) {
     }
     let e = &vt.enc;
     match e {
-        Encoding::Binary(b) if b.rest => {
-            return (
-                None,
-                format!("rest of the packet, at most {}", nbytes(b.bits / 8)),
-            )
-        }
-        Encoding::Binary(b) if b.embedded => {
-            return (
-                None,
-                format!(
-                    "a CCSDS packet, whose length field gives its size, at \
-                     most {}",
-                    nbytes(b.bits / 8)
-                ),
-            )
-        }
         Encoding::Xform(_) => {
             return (None, "made by transform algorithms".into());
         }

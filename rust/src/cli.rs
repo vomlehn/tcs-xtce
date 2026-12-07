@@ -14,7 +14,7 @@ use std::path::Path;
 
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use tcsxtce_parse::compile::{Compiler, SourceDocument, DIALECTS};
+use tcsxtce_parse::compile::{Compiler, SourceDocument, REMOVED};
 use tcsxtce_parse::model::Mission;
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::{dump, pyfmt, stages, Document};
@@ -25,7 +25,7 @@ use crate::report::report;
 /// The usage line of every usage error, in argparse's form at 80 columns.
 pub const USAGE: &str = "\
 usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
-                [--skip-unsupported] [--dialect {yamcs}]
+                [--skip-unsupported]
                 [--resolve-open ISSUE:RESOLUTION[,...]] [--size-report]
                 [--dump-model] [--dump-types] [--dump-containers]
                 [--dump-commands] [--dynamic-allocations {true,false}]
@@ -36,7 +36,7 @@ usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
 /// What `--help` prints, in argparse's form at 80 columns.
 pub const HELP: &str = "\
 usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
-                [--skip-unsupported] [--dialect {yamcs}]
+                [--skip-unsupported]
                 [--resolve-open ISSUE:RESOLUTION[,...]] [--size-report]
                 [--dump-model] [--dump-types] [--dump-containers]
                 [--dump-commands] [--dynamic-allocations {true,false}]
@@ -63,11 +63,11 @@ object on the heap, so it accepts only ``true``.
 
 Warnings go to standard error, and the code is written all the same:
 binary data whose size another value gives, with nothing in the document
-to bound it below the maximum field size, or that takes the rest of the
-packet, has no maximum size, and the generated code's buffer for it is the
-maximum field size instead.  ``--fatal-warnings`` makes any warning fail
-the run, as GNU ld's does: each is still printed, the output is not
-written, and the exit status is 1.
+to bound it below the maximum field size has no maximum size, and the
+generated code's buffer for it is the maximum field size instead.
+``--fatal-warnings`` makes any warning fail the run, as GNU ld's does:
+each is still printed, the output is not written, and the exit status
+is 1.
 
 A loop in the document -- a type, container or meta-command that inherits
 from or includes itself, or streams that feed one another -- is always an
@@ -103,9 +103,6 @@ options:
                         SpaceSystem name in snake_case, then _)
   --skip-unsupported    leave out containers and meta-commands that use
                         unsupported XTCE features instead of failing
-  --dialect {yamcs}     the dialect of XTCE the documents follow where the
-                        standard leaves something open, unless their tcs-
-                        xtce.dialect AncillaryData says
   --resolve-open ISSUE:RESOLUTION[,...]
                         how to resolve what XTCE leaves undefined, ambiguous
                         or contradictory, such as bit-order:ignore; may be
@@ -134,11 +131,12 @@ options:
 ";
 
 /// The options that take a value, with the choices of those that have
-/// them.
+/// them. `--dialect`, which only the removed Yamcs dialect had, is still
+/// read, to be refused with a message saying so; help doesn't list it.
 const VALUED: [(&str, Option<&[&str]>); 6] = [
     ("lang", Some(&LANGS)),
     ("prefix", None),
-    ("dialect", Some(DIALECTS)),
+    ("dialect", None),
     ("resolve-open", None),
     ("dynamic-allocations", Some(&["true", "false"])),
     ("source-name", None),
@@ -552,6 +550,9 @@ fn main(
     }
     let flag = |n: &str| m.get_flag(n);
     let text = |n: &str| m.get_one::<String>(n).map(String::as_str);
+    if text("dialect").is_some() {
+        return usage(format!("argument --dialect: --dialect {REMOVED}"));
+    }
     let chosen: Vec<String> = NO_CODE
         .iter()
         .filter(|o| flag(o))
@@ -636,7 +637,6 @@ fn main(
         }
     }
     let roots = docs.iter().map(|d| &d.root).collect();
-    let dialect = text("dialect");
     let skip = flag("skip-unsupported");
     let where_ = if inputs.len() == 1 {
         format!("{}: ", inputs[0])
@@ -648,7 +648,7 @@ fn main(
             .map_err(|e| fail(err, &format!("{}: {e}", output.unwrap_or("-"))))
     };
     if flag("dump-types") || flag("dump-containers") || flag("dump-commands") {
-        let mut c = match Compiler::new(roots, skip, dialect) {
+        let mut c = match Compiler::new(roots, skip) {
             Ok(c) => c,
             Err(e) => return Err(fail(err, &format!("{where_}{e}"))),
         };
@@ -665,7 +665,7 @@ fn main(
     }
     let size_report = flag("size-report");
     let compiled =
-        Compiler::new(roots, skip || size_report, dialect).and_then(|mut c| {
+        Compiler::new(roots, skip || size_report).and_then(|mut c| {
             c.resolve = resolve;
             c.sources = sources;
             c.compile()

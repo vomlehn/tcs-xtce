@@ -7,9 +7,9 @@ Rust, C, C++ and Python.
 
 The data is the standard lorem ipsum paragraph ("Lorem ipsum dolor sit amet,
 consectetur adipiscing elit, …") in five lines, as two arrays: the first
-three lines, then the last two. In each array, the outer array holds the
-lines. Each element of it holds an inner array with one word of that line
-per element. The arrays have different numbers of lines, the lines have 12
+three lines, then the last two. In each, a repeated ``Line`` container
+holds the lines, one copy per line, and each copy holds an array with one
+word of that line per element. The arrays have different numbers of lines, the lines have 12
 to 15 words, and the words differ in length. Words are split at spaces, so
 punctuation stays with its word.
 
@@ -28,8 +28,8 @@ Each program has two threads:
   and deserializes the ``Length`` packet, then reads that many bytes and
   deserializes the ``Paragraph`` packet. It compares
   the packet with the array it expects: the number of lines, the number of
-  words in each line, and every word. If they match, it prints each inner
-  array as a line, with its words separated by spaces. When the connection
+  words in each line, and every word. If they match, it prints each
+  line, with its words separated by spaces. When the connection
   closes, it checks that both arrays arrived. If anything is wrong, it
   prints the first problem to standard error and exits with status 1.
 
@@ -127,7 +127,7 @@ The XTCE description
 ::
 
    LineCount               8 bits, 0 to 8
-   Lines[LineCount]
+   Line, LineCount times
      WordCount             8 bits, 0 to 20
      Words[WordCount]
        size tag            32 bits: the word's length in bytes
@@ -138,20 +138,20 @@ It is built from:
 * ``WordType``, a string of varying length with a 32-bit size tag before it
   (``Variable`` with ``LeadingSize``). The tag and the string together
   occupy at most 152 bits, so a word holds up to 15 bytes.
-* ``WordsType``, the inner dimension: an array of ``WordType`` whose
+* ``WordsType``, the words of one line: an array of ``WordType`` whose
   ``EndingIndex`` is a ``DynamicValue``, ``WordCount`` − 1.
-* ``Line``, an aggregate of ``WordCount`` and ``Words``. ``WordCount`` comes
-  first, so it is known by the time ``Words`` is decoded.
-* ``LinesType``, the outer dimension: an array of ``Line`` whose
-  ``EndingIndex`` is ``LineCount`` − 1.
-* ``LineCount`` and ``Lines``, the ``Paragraph`` container's two
-  parameters.
+* ``Line``, an abstract container of the parameters ``WordCount`` and
+  ``Words``. ``WordCount`` comes first, so it is known by the time
+  ``Words`` is decoded.
+* ``Paragraph``, a container of ``LineCount`` and a ``ContainerRefEntry``
+  to ``Line`` whose ``RepeatEntry`` repeats it ``LineCount`` times.
 
 tcs-xtce supports at most one varying dimension in a single
 ``ArrayParameterType``, and the two dimensions here need to vary
-independently, since each line has its own number of words. So the inner
-array is a member of an aggregate, and the outer array is an array of that
-aggregate. Each line carries its own count.
+independently, since each line has its own number of words. An array of
+aggregates, each holding a line's words, can't express it either: XTCE's
+``MemberType`` doesn't allow an aggregate member to be an array. So each
+line is a copy of a repeated container, and carries its own count.
 
 ``LineCountType`` and ``WordCountType`` each have a ``ValidRange``
 (0 to 8 lines, 0 to 20 words). Without them an 8-bit count would allow 255
@@ -218,10 +218,10 @@ mission's prefix.
      - C/C++
      - Python
    * - Paragraph
-     - ``struct Paragraph { pub lines: Vec<Line> }``
-     - ``variable_array_Paragraph``, with ``variable_array_Line_list8 lines``
+     - ``struct Paragraph { pub line: Vec<Line> }``
+     - ``variable_array_Paragraph``, with ``variable_array_Line_list8 line``
        (``size_t len; variable_array_Line data[8];``)
-     - ``@dataclass class Paragraph: lines: list[Line]``
+     - ``@dataclass class Paragraph: line: list[Line]``
    * - Line
      - ``struct Line { pub word_count: u8, pub words: Vec<String> }``
      - ``variable_array_Line``, with ``uint8_t word_count`` and
@@ -244,8 +244,8 @@ mission's prefix.
      - ``variable_array_Paragraph_MAX_BYTES`` = 3049
      - ``Paragraph.MAX_BYTES`` = 3049
 
-The generated code fills in ``LineCount`` from the length of ``lines`` when
-encoding. ``WordCount`` is a member of ``Line``, so the programs set
+The generated code fills in ``LineCount`` from the length of ``line`` when
+encoding. ``WordCount`` is a field of ``Line``, so the programs set
 ``word_count`` to the number of words themselves. Encoding fails with
 ``BadSize`` if the two disagree.
 
@@ -259,7 +259,7 @@ that they print the same thing:
 
    $ make
    ...
-   XTCE digest: 904beed3fc463cd7addc91dfca67c304, the same on both sides
+   XTCE digest: 7513fa55955144c86c11851957c1cfeb, the same on both sides
    Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut
    labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco
    laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in

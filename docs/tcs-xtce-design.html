@@ -976,35 +976,15 @@ the Transform's items.</p>
 whose encoding is an <tt class="docutils literal">XformEnc</tt>, so it can be optional, repeated or
 inside an array or aggregate like any value. The runtimes' readers
 <em>offer</em> the transform the bytes on the wire (a fixed number, or the
-rest of the packet) without reading them, and then move past as many as
-it says it took. That one step serves both readings of a size of -1:
-the standard one, where the value is last and takes what is left, and
-Yamcs's, selected by the <tt class="docutils literal"><span class="pre">tcs-xtce.dialect</span></tt> AncillaryData or
-<tt class="docutils literal"><span class="pre">--dialect</span></tt>, where the algorithm finds its own size and later entries
-follow it. <tt class="docutils literal">XformEnc.sized</tt> records the choice only so that
-<tt class="docutils literal">check_rest</tt> knows whether entries may follow.</p>
-<p>The Yamcs dialect changes only how the parser reads a document, never
-the runtimes' meaning of a model: <tt class="docutils literal">_yamcs_ignore</tt> drops a string's
-DynSize, leaving its leading size; <tt class="docutils literal">Yamcs:EmbeddedTc</tt> turns a binary
-value that would take the rest of the packet into <tt class="docutils literal">BinaryEnc</tt> with
-<tt class="docutils literal">embedded</tt>, a variable size the runtimes read from the value's own
-CCSDS header (<tt class="docutils literal">embedded_bytes</tt>) and write back when encoding
-(<tt class="docutils literal">write_embedded</tt>); <tt class="docutils literal">param_ref</tt> reads a reference such as
-<tt class="docutils literal">P/m</tt> that names no parameter as member <tt class="docutils literal">m</tt> of <tt class="docutils literal">P</tt>. A repeated container's copy is an aggregate, so
-a size from an earlier entry of the copy binds to that member, as one
-inside an aggregate type does (<tt class="docutils literal">member_bound</tt>).</p>
-<p>Binary data of size -1 may have entries after it when they always take
-the same bits: <tt class="docutils literal">check_rest</tt> sums them (<tt class="docutils literal">tail_bits</tt>) into
-<tt class="docutils literal">BinaryEnc.tail</tt>, and decoding gives the data the rest of the packet
-but those bits (<tt class="docutils literal">rest_bytes</tt>). The value's Local is shared by a base
-container and the packets built on it, so <tt class="docutils literal">check_rest</tt> refuses one
-whose tail differs from packet to packet.</p>
-<p>A length field inside an included container can't mean the packet's
-length, so <tt class="docutils literal">measure</tt> makes it measure the container: it marks the
-field and puts a <tt class="docutils literal">LengthEnd</tt> where the container ends, where decoding
-checks the field and encoding patches it, as the packet's own length
-field is patched at the packet's end. Innermost includes are measured
-first, so each field measures the container nearest it.</p>
+rest of a packet's own transformed container) without reading them,
+and then move past as many as it says it took. A transformed value's
+<tt class="docutils literal">SizeInBits</tt> of -1, which tcs-xtce once read as Yamcs does when a
+<tt class="docutils literal"><span class="pre">tcs-xtce.dialect</span></tt> asked, is refused, as is <tt class="docutils literal">_yamcs_ignore</tt> that
+names no parameter, a reference such as <tt class="docutils literal">P/m</tt>, and binary data of
+size -1, with or without <tt class="docutils literal">Yamcs:EmbeddedTc</tt>. A repeated container's
+copy is an aggregate, so a size from an earlier entry of the copy binds
+to that member, as one inside an aggregate type does
+(<tt class="docutils literal">member_bound</tt>).</p>
 <p>Segments are kept in step with their parameter by counting them per
 entry list. A <tt class="docutils literal">RepeatEntry</tt> with a fixed count and no <tt class="docutils literal">Offset</tt> is
 expanded into that many segments, which can still assemble the value;
@@ -1176,15 +1156,13 @@ bits are left out at the end (where the value sits). Fields are computed
 in the order they appear, which lets later values cover earlier ones;
 the opposite (a value covering one computed after it) would need the
 computation order to be given, which XTCE has no way to say.</p>
-<p>A checksum field is computed, not set, like the packet length field: it
-is not in the generated struct, and the same rules keep anything else
-from depending on it. The encoder writes a zero placeholder and patches
-it at the end, after the length field (which the covered bits usually
-include). For a check declared on a base container, the field is looked
-up per concrete packet, so that each derived container may have its own,
-but it must be in the declaring container or below: marking a field of a
-base container computed would take it out of sibling packets that don't
-have the check.</p>
+<p>A checksum field is computed, not set: it is not in the generated
+struct, and nothing else may depend on it. The encoder writes a zero
+placeholder and patches it at the end. For a check declared on a base
+container, the field is looked up per concrete packet, so that each
+derived container may have its own, but it must be in the declaring
+container or below: marking a field of a base container computed would
+take it out of sibling packets that don't have the check.</p>
 <p>A check in a container that is included only when an <tt class="docutils literal">IncludeCondition</tt>
 holds can't wait for the end of the packet: the marks that bound it are
 set inside the conditional block, and in Rust and C they don't outlive
@@ -1278,13 +1256,12 @@ earlier in the packet, and given a bound:</p>
 its calibrator, for a calibrated integer);</li>
 <li>capped at the parser's <tt class="docutils literal">max_field_bits</tt>.</li>
 </ul>
-<p><tt class="docutils literal">max_field_bits</tt> comes from the <tt class="docutils literal"><span class="pre">tcs-xtce.max-field-bytes</span></tt>
-<tt class="docutils literal">AncillaryData</tt> of the documents' root <tt class="docutils literal">SpaceSystem</tt>s, or is
-<tt class="docutils literal">MAX_FIELD_BITS</tt> (64 KiB) without one. It is one value for the whole
-mission, read before anything is compiled, because a type's bound is
-cached with the type and a type can be used from any document; that is
-why roots must agree and other <tt class="docutils literal">SpaceSystem</tt>s may not give one. A
-size in bytes is limited to 32 bits. The runtimes count positions in
+<p><tt class="docutils literal">max_field_bits</tt> is <tt class="docutils literal">MAX_FIELD_BITS</tt> (64 KiB), one value for the
+whole mission, because a type's bound is cached with the type and a type
+can be used from any document. (tcs-xtce once let a
+<tt class="docutils literal"><span class="pre">tcs-xtce.max-field-bytes</span></tt> <tt class="docutils literal">AncillaryData</tt> change it; the manual's
+Possible Future Extensions says why it no longer does.) A size in bytes
+is limited to 32 bits. The runtimes count positions in
 bits in a <tt class="docutils literal">size_t</tt> or <tt class="docutils literal">usize</tt>, so for a packet whose <tt class="docutils literal">MAX_BYTES</tt>
 is over <tt class="docutils literal">NARROW_MAX_BYTES</tt> (512 MiB) the C emitter adds a
 <tt class="docutils literal">SIZE_MAX</tt> check with <tt class="docutils literal">#error</tt>, and the Rust emitter a <tt class="docutils literal">const</tt>
@@ -1473,25 +1450,14 @@ not repeated.</p>
 that a value is the size of its packet. Its algorithms could compute
 one, but have no operand for the packet's size, and tools such as Yamcs
 fill in the CCSDS length with code written for that header. tcs-xtce
-reads an <tt class="docutils literal">AncillaryData</tt> named <tt class="docutils literal"><span class="pre">tcs-xtce.length</span></tt> instead, the
-standard place for tool-specific notes, so the document stays valid
-XTCE. The CCSDS Electronic Data Sheets that cFS can use take the same
-approach with a <tt class="docutils literal">LengthEntry</tt>.</p>
-<p>The parser sets <tt class="docutils literal">Local.length</tt> to the adjustment, and
-<tt class="docutils literal">Node.length_field()</tt> finds the packet's length field. Its value
-depends on everything written after it, so encoding writes zeros in
-its place, remembers the position, and <tt class="docutils literal">patch_length</tt> fills it in once
-the packet is written, from the size of the buffer. Decoding reads it
-like any field, then <tt class="docutils literal">limit</tt> shortens the data to the packet, so a
-value that takes the rest of the packet gets the right size and bytes
-after the packet are never read. <tt class="docutils literal">finish</tt> checks, just before the
-struct is built, that the furthest bit read reaches the end. The reader
-counts bits skipped by seeks as read, because the writer fills them.</p>
-<p>The length is left out of <tt class="docutils literal">Node.fields</tt>, like a value fixed by its
-inheritance, so it can't be set wrong. The checks in
-<tt class="docutils literal">check_length</tt> keep the code simple: it must be written once, from a
-known position, and nothing may depend on its value while the packet is
-being encoded.</p>
+once read an <tt class="docutils literal">AncillaryData</tt> named <tt class="docutils literal"><span class="pre">tcs-xtce.length</span></tt> for it; it now
+reads only what XTCE states, so a length field is an ordinary field
+that the application sets, and decoding stops after the packet's last
+entry without reading it. <tt class="docutils literal">refuse_own_ancillary</tt> refuses any
+<tt class="docutils literal">AncillaryData</tt> whose name starts <tt class="docutils literal"><span class="pre">tcs-xtce.</span></tt>, so a document written
+for the extension fails instead of meaning something else. Where a
+<tt class="docutils literal">DynamicValue</tt> sizes an entry from the length field, it is a size
+field like any other, computed from that entry when encoding.</p>
 </div>
 <div class="section" id="runtime">
 <h2><a class="toc-backref" href="#toc-entry-26">Runtime</a></h2>
@@ -1806,8 +1772,7 @@ read it through <tt class="docutils literal">element()</tt>, which fails with <t
 has no way to leave an expression early, checks with
 <tt class="docutils literal">xtce_pk_element()</tt> before each statement that reads it.</p>
 </li>
-<li><p class="first"><strong>Computed fields:</strong> packet length fields are computed when the
-document marks them, and sizes and counts when what they size is a
+<li><p class="first"><strong>Computed fields:</strong> sizes and counts are computed when what they size is a
 whole value that is always present; criteria, locations and lookups
 that read them see the computed value. A size or count that also sizes
 a string, a member or an element, or a value that may be absent, is

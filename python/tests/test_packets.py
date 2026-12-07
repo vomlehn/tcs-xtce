@@ -20,11 +20,6 @@ from tcsxtce.packet import (  # noqa: E402
     spline_orders, write_string)
 
 
-def with_length(data, length: int) -> bytes:
-    """``data`` with the CCSDS packet length set to ``length``."""
-    return bytes(data[:4]) + length.to_bytes(2, "big") + bytes(data[6:])
-
-
 def housekeeping(**kw) -> demo.Housekeeping:
     """Makes a valid Housekeeping packet.
 
@@ -54,7 +49,8 @@ class PacketTests(unittest.TestCase):
         p = demo.SegChosen.decode(data)
         self.assertEqual((p.seg_sel, p.seg_half, p.seg_gap), (1, 0x1234, 0xab))
         self.assertEqual(p.to_bytes(), data)
-        none = dataclasses.replace(p, seg_sel=0, seg_half=None, seg_gap=None)
+        none = dataclasses.replace(p, packet_length=0, seg_sel=0, seg_half=None,
+                                   seg_gap=None)
         self.assertEqual(none.to_bytes(), bytes.fromhex("09cdc02a000000"))
         self.assertEqual(self.kind(dataclasses.replace(p, seg_half=None)),
                          "Missing")
@@ -84,12 +80,12 @@ class PacketTests(unittest.TestCase):
             seq_count=42, ma_mode=0, ma_att=demo.MaAttType(roll=2.0, rate=10),
             ma_grid=[1, 2, 3, 4, 150, 6],
             ma_recs=[demo.MaRecType(id_=1, temp=60)],
-            ma_probes=[demo.MaProbeType(gains=[1, 101]),
-                       demo.MaProbeType(gains=[0, 0])])
+            ma_probes=[demo.MaProbeType(gain0=1, gain1=101),
+                       demo.MaProbeType(gain0=0, gain1=0)])
         levels = dict(p.alarms())
         self.assertEqual(levels["ma_grid[2][1]"], AlarmLevel.WARNING)
         self.assertEqual(levels["ma_grid[1][0]"], AlarmLevel.NORMAL)
-        self.assertEqual(levels["ma_probes[0].gains[1]"], AlarmLevel.WARNING)
+        self.assertEqual(levels["ma_probes[0].gain1"], AlarmLevel.WARNING)
         self.assertEqual(levels["ma_recs[0].temp"], AlarmLevel.WARNING)
         self.assertNotIn("ma_recs[1].temp", levels)
         m = demo.AlarmMonitor()
@@ -121,11 +117,9 @@ class PacketTests(unittest.TestCase):
         p = demo.CCSDSPacketKind.decode(data)
         self.assertIsInstance(p, demo.ScienceHousekeeping)
         self.assertEqual(p.science_count, 2**64 - 1)
-        # Its base container's entries end before the packet length does.
-        with self.assertRaises(PacketError) as cm:
-            demo.Housekeeping.decode(data)
-        self.assertEqual((cm.exception.kind, cm.exception.what),
-                         ("BadLength", ("PacketLength",)))
+        # Its base container's entries end before the packet does: decoding
+        # ignores the bytes after them, and PacketLength, an ordinary field.
+        self.assertEqual(demo.Housekeeping.decode(data).seq_count, p.seq_count)
 
     def test_encode_errors(self):
         self.assertEqual(self.kind(demo.ScienceHousekeeping(temperature=45.0)),
@@ -149,7 +143,8 @@ class PacketTests(unittest.TestCase):
                              change)
 
     def test_commands(self):
-        cmd = demo.Reboot(seq_count=6, delay=30.0, force=True, reason="maint")
+        cmd = demo.Reboot(seq_count=6, packet_length=10, delay=30.0, force=True,
+                          reason="maint")
         data = cmd.to_bytes()
         self.assertEqual(data.hex(), "112cc006000a02012c0100056d61696e74")
         self.assertEqual(demo.CCSDSCommandKind.decode(data), cmd)
@@ -177,29 +172,20 @@ class PacketTests(unittest.TestCase):
                          "050640200000010004616209630100beef0905")
 
     def test_packet_length_field(self):
-        # The CCSDS length is the number of bytes after the 6-byte primary
-        # header, minus 1, so it follows the length of the reason string.
-        for reason, length in [("", 5), ("maint", 10)]:
-            cmd = demo.Reboot(reason=reason)
-            data = cmd.to_bytes()
-            self.assertEqual(len(data), 7 + length)
-            self.assertEqual(int.from_bytes(data[4:6], "big"), length)
-            # Bytes after the packet are ignored.
-            self.assertEqual(demo.Reboot.decode(data + b"\xee\xee"), cmd)
-        data = demo.Reboot(reason="maint").to_bytes()
-        for bad, kind in [
-                (with_length(data, 11),
-                 "Truncated"),  # beyond the data received
-                # ends inside the reason string
-                (with_length(data, 9), "Truncated"),
-                # bytes the entries don't use
-                (with_length(data, 11) + b"\0", "BadLength")]:
-            with self.assertRaises(PacketError) as cm:
-                demo.Reboot.decode(bad)
-            self.assertEqual(cm.exception.kind, kind)
+        # The CCSDS length is an ordinary field: encoding writes what the
+        # program sets, and decoding gives what the packet holds without
+        # checking it against the packet's size.
+        cmd = demo.Reboot(packet_length=1234, reason="maint")
+        data = bytes(cmd.to_bytes())
+        self.assertEqual(len(data), 17)
+        self.assertEqual(int.from_bytes(data[4:6], "big"), 1234)
+        self.assertEqual(demo.Reboot.decode(data), cmd)
+        # Bytes after the packet's entries are ignored.
+        self.assertEqual(demo.Reboot.decode(data + b"\xee\xee"), cmd)
+        # Data that ends inside the entries is too short.
         with self.assertRaises(PacketError) as cm:
-            demo.Reboot.decode(with_length(data, 11))
-        self.assertEqual(cm.exception.what, ("PacketLength",))
+            demo.Reboot.decode(data[:15])
+        self.assertEqual(cm.exception.kind, "Truncated")
 
     def test_codec_reuses_buffers(self):
         codec = Codec.for_packet(demo.CCSDSPacketKind)
@@ -266,7 +252,8 @@ class PacketTests(unittest.TestCase):
 
     def test_aggregates(self):
         target = demo.TargetType(id_=3, mode=demo.ModeType.SAFE, name_="a",
-                                 where_=demo.PositionType(2, 3), weights=[1, 2])
+                                 where_=demo.PositionType(2, 3), weight0=1,
+                                 weight1=2)
         t = demo.Targets(sec_hdr_flag=True, start=demo.PositionType(1, -1),
                          targets=[target], home=demo.PositionType(4, 5))
         self.assertEqual(demo.Targets.decode(t.to_bytes()), t)
@@ -274,9 +261,9 @@ class PacketTests(unittest.TestCase):
         bad = dataclasses.replace(target, id_=16)
         self.assertEqual(self.kind(dataclasses.replace(t, targets=[bad])),
                          "OutOfRange")
-        bad = dataclasses.replace(target, weights=[1])
+        bad = dataclasses.replace(target, weight1=16)
         self.assertEqual(self.kind(dataclasses.replace(t, targets=[bad])),
-                         "BadSize")
+                         "OutOfRange")
         self.assertEqual(self.kind(dataclasses.replace(t, home=None)),
                          "Missing")
         # Aggregates are not shared between instances.
@@ -286,25 +273,23 @@ class PacketTests(unittest.TestCase):
                                                  hold=True))
         self.assertEqual(demo.Goto.decode(g.to_bytes()), g)
 
-    def test_calibrated_integers_and_the_rest_of_the_packet(self):
-        d = demo.Dump(sec_hdr_flag=True, board_temp=25, record_count=2,
-                      records=[7, 8], rest=b"\xde\xad")
+    def test_calibrated_integers_and_sizes_from_the_packet_length(self):
+        d = demo.Dump(sec_hdr_flag=True, packet_length=3, board_temp=25,
+                      record_count=2, records=[7, 8])
         b = d.to_bytes()
         # Raw values: 25 = -100 + 125 and 2 = -4 + 12 / 2.
-        self.assertEqual(bytes(b[6:]), bytes([0x7D, 0x0C, 7, 8, 0xDE, 0xAD]))
+        self.assertEqual(bytes(b[6:]), bytes([0x7D, 0x0C, 7, 8]))
         self.assertEqual(demo.Dump.decode(b), d)
-        # The rest of the packet is whatever follows the records, up to the
-        # end that the packet length gives.
-        self.assertEqual(demo.Dump.decode(with_length(b[:11], 4)).rest, b"\xde")
         self.assertEqual(self.kind(dataclasses.replace(d, record_count=200)),
                          "OutOfRange")
         self.assertEqual(self.kind(dataclasses.replace(d, record_count=3)),
                          "BadSize")
-        self.assertEqual(self.kind(dataclasses.replace(d, rest=bytes(65537))),
-                         "TooLong")
 
-        # 21 needs raw 5.5, which rounds to 6 and decodes as 22.
-        q = demo.Poke.decode(demo.Poke(level=21, data_=b"\xbe\xef").to_bytes())
+        # 21 needs raw 5.5, which rounds to 6 and decodes as 22. Data's size
+        # is PacketLength's, which encoding works out from it.
+        b = demo.Poke(level=21, data_=b"\xbe\xef").to_bytes()
+        self.assertEqual(int.from_bytes(b[4:6], "big"), 3)
+        q = demo.Poke.decode(b)
         self.assertEqual((q.level, q.data_), (22, b"\xbe\xef"))
 
     def test_repeated_containers_and_container_sizes(self):
@@ -319,7 +304,7 @@ class PacketTests(unittest.TestCase):
         self.assertEqual(demo.Log.decode(b), log)
         # Padding must be there, though its value is ignored.
         with self.assertRaises(PacketError) as cm:
-            demo.Log.decode(with_length(b[:-1], len(b) - 1 - 7))
+            demo.Log.decode(b[:-1])
         self.assertEqual((cm.exception.kind, cm.exception.what),
                          ("Truncated", ("/Demo/Log",)))
         # LogCount's ValidRange allows 6 records.
@@ -336,21 +321,22 @@ class PacketTests(unittest.TestCase):
         self.assertEqual(b[6], 1)
         empty = b[:6] + b"\x00" + b[-2:]
         with self.assertRaises(PacketError) as cm:
-            demo.Log.decode(with_length(empty, len(empty) - 7))
+            demo.Log.decode(empty)
         self.assertEqual(cm.exception.kind, "BadSize")
         self.assertEqual(self.kind(dataclasses.replace(log, log_record=[])),
                          "BadSize")
 
-    def test_sizes_from_aggregate_members(self):
+    def test_sizes_from_each_copy(self):
         b = demo.Batches(sec_hdr_flag=True,
-                         batches=[demo.BatchType(size=2, values=[0xAA, 0xBB]),
-                                  demo.BatchType(size=0, values=[])])
+                         batch=[demo.Batch(batch_size=2,
+                                           batch_values=[0xAA, 0xBB]),
+                                demo.Batch(batch_size=0, batch_values=[])])
         data = b.to_bytes()
         self.assertEqual(bytes(data[6:]).hex(), "022aabb0")
         self.assertEqual(demo.Batches.decode(data), b)
         # Each copy's size must match its own values.
         bad = dataclasses.replace(
-            b, batches=[b.batches[0], demo.BatchType(size=1, values=[])])
+            b, batch=[b.batch[0], demo.Batch(batch_size=1, batch_values=[])])
         self.assertEqual(self.kind(bad), "BadSize")
 
     def test_booleans_and_strings_with_other_encodings(self):
@@ -425,15 +411,15 @@ class PacketTests(unittest.TestCase):
         self.assertEqual(self.kind(dataclasses.replace(o, lo=2)), "BadSize")
 
     def test_references_to_array_elements(self):
-        probes = [demo.ProbeType(id_=1, gains=[2, 3]),
-                  demo.ProbeType(id_=5, gains=[2, 0])]
+        probes = [demo.ProbeType(id_=1, gain0=2, gain1=3),
+                  demo.ProbeType(id_=5, gain0=2, gain1=0)]
         p = demo.ProbeOne(sec_hdr_flag=True, probes=probes,
                           probe_data=b"\xab\xcd", probe_note=0x77)
         b = p.to_bytes()
         self.assertEqual(bytes(b[6:]).hex(), "123520abcd77")
-        # Probes[0].Id == 1 picks ProbeOne; Probes[1].Gains[0] sizes the data.
+        # Probes[0].Id == 1 picks ProbeOne; Probes[1].Gain0 sizes the data.
         self.assertEqual(demo.CCSDSPacketKind.decode(b), p)
-        other = [demo.ProbeType(id_=4, gains=[2, 3]), probes[1]]
+        other = [demo.ProbeType(id_=4, gain0=2, gain1=3), probes[1]]
         self.assertEqual(self.kind(dataclasses.replace(p, probes=other)),
                          "Mismatch")
         # The criterion indexes Probes, so its length is checked first.
@@ -803,7 +789,8 @@ class ChecksumTests(unittest.TestCase):
     def test_checked_packet(self):
         p = demo.Checked(sec_hdr_flag=True,
                          seq_flags=demo.SeqFlagsType.UNSEGMENTED, seq_count=42,
-                         counter=7, block_data=0x1234, spare=0)
+                         packet_length=10, counter=7, block_data=0x1234,
+                         spare=0)
         data = p.to_bytes()
         self.assertEqual(data.hex(), "0990c02a000a0712345a00a7a57b5586b8")
         self.assertEqual(demo.Checked.decode(data), p)

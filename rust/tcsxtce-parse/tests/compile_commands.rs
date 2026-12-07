@@ -5,7 +5,7 @@
 
 mod xtce;
 
-use tcsxtce_parse::model::{walk, Encoding, Item, Lit, PathStep, Term};
+use tcsxtce_parse::model::{Encoding, Item, Lit, PathStep, Term};
 use xtce::{
     assert_invalid, assert_loop, compile, compile_skipping, fixed_values, int,
     local_names, mission, node,
@@ -182,44 +182,6 @@ fn repeats_meta_command() {
     let t = t.get(&m.recs);
     assert_eq!(t.path, [PathStep::Field("kind".into())]);
     assert_eq!(t.value, Some(int(7)));
-}
-
-#[test]
-fn included_length_field() {
-    // Frag's Kind measures the container it is in.
-    let text = fragment_mission(r#"<ContainerRefEntry containerRef="FragC"/>"#)
-        .replace(
-            r#"<Argument name="Kind" argumentTypeRef="U8A"/>"#,
-            r#"<Argument name="Kind" argumentTypeRef="U8A"><AncillaryDataSet>
-            <AncillaryData name="tcs-xtce.length">0</AncillaryData>
-            </AncillaryDataSet></Argument>"#,
-        );
-    let assignment = r#"<ArgumentAssignmentList>
-        <ArgumentAssignment argumentName="Kind" argumentValue="7"/>
-        </ArgumentAssignmentList>"#;
-    assert!(text.contains(assignment));
-    let m = compile(&text.replace(assignment, ""));
-    let i = m
-        .nodes
-        .iter()
-        .position(|n| n.get(&m.recs).name == "C")
-        .expect("C");
-    let n = m.nodes[i];
-    let items = &n.get(&m.recs).items;
-    let kind = walk(items, true, &m.recs)
-        .into_iter()
-        .find_map(|it| match it {
-            Item::Value(v) if v.local.get(&m.recs).name == "Kind" => {
-                Some(v.local)
-            }
-            _ => None,
-        })
-        .expect("Kind");
-    assert!(kind.get(&m.recs).measures);
-    assert_eq!(n.length_field(&m.recs), None);
-    assert!(items
-        .iter()
-        .any(|it| matches!(it, Item::LengthEnd(e) if e.local == kind)));
 }
 
 #[test]

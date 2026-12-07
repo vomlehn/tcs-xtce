@@ -17,11 +17,13 @@ which for each document checks that
    module against the tcsxtce crate, and the Python module;
 5. the Rust, C, C++ and Python runtimes give it the same XTCE digest;
 
-Documents from Yamcs projects are compiled in the Yamcs dialect, with
-their references resolved as Yamcs resolves them (``--resolve-open
-name-path:yamcs``).  A document that a mission in
-tests/external/missions.txt builds on others is compiled with the
-documents listed before it there, which it refers to, rather than alone.
+Documents from Yamcs projects are compiled as standard XTCE, with their
+references resolved as Yamcs resolves them (``--resolve-open
+name-path:yamcs``): what they use of the Yamcs dialect tcs-xtce no longer
+has (a binary size of -1, _yamcs_ignore, P/member references) is reported
+unsupported.  A document that a mission in tests/external/missions.txt
+builds on others is compiled with the documents listed before it there,
+which it refers to, rather than alone.
 It also compiles the missions in tests/external/missions.txt, each split
 across several of the documents, together as one, and checks 3 to 5 for
 each (5 for the set's one digest).
@@ -376,16 +378,41 @@ def bases(name: str) -> list[str]:
     return []
 
 
-def dialect(paths: list[Path]) -> str | None:
-    """The dialect of XTCE the documents follow: Yamcs's, for those from
-    Yamcs projects."""
+def from_yamcs(paths: list[Path]) -> bool:
+    """Says whether documents all come from Yamcs projects.
+
+    Args:
+        paths: The documents.
+
+    Returns:
+        True if every one does.
+    """
     files = EXTERNAL / "files"
     yamcs = {p.relative_to(files).parts[0].startswith("yamcs") for p in paths}
-    return "yamcs" if yamcs == {True} else None
+    return yamcs == {True}
+
+
+def local(msg: str, paths: list[Path]) -> str:
+    """Names documents in a message by their local names, as the summary
+    does, leaving out the one document's name when there is one.
+
+    Args:
+        msg:   The message, whose places name documents by their paths.
+        paths: The documents compiled.
+
+    Returns:
+        The message, the same wherever the documents were downloaded.
+    """
+    files = EXTERNAL / "files"
+    msg = msg.replace(f"{files}/", "")
+    if len(paths) == 1:
+        # The summary is already the document's.
+        msg = msg.removeprefix(f"{paths[0].relative_to(files)}: ")
+    return msg
 
 
 def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str, out: Path,
-             dialect: str | None) -> list[str]:
+             yamcs: bool) -> list[str]:
     """The summary lines of compiling documents together and building the
     code generated from them.
 
@@ -394,30 +421,21 @@ def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str, out: Path,
         paths:        The documents.
         stem:         The generated files' base name.
         out:          The directory to write the generated files in.
-        dialect:      The XTCE dialect to compile in, or None for standard
-                      XTCE.
+        yamcs:        Whether to resolve references as Yamcs does.
 
     Returns:
         The packet and unsupported counts, then each unsupported construct
         and each build failure; or only that it wasn't compiled.
     """
     cmd = [tcs_xtce_bin] + [str(p) for p in paths] + ["--skip-unsupported"]
-    if dialect:
-        cmd += ["--dialect", dialect]
-    if dialect == "yamcs":
+    if yamcs:
         cmd += ["--resolve-open", "name-path:yamcs"]
     try:
         text = parse(cmd, ["-", "--size-report"])
     except Unsupported as e:
-        # The parser names the one document it read; the summary is
-        # already the document's.
-        msg = str(e).replace(f"{EXTERNAL / 'files'}/", "")
-        if len(paths) == 1:
-            msg = msg.removeprefix(f"{paths[0].relative_to(EXTERNAL / 'files')}"
-                                   ": ")
-        return [f"not compiled: {msg}"]
+        return [f"not compiled: {local(str(e), paths)}"]
     n = int(PACKETS.findall(text)[-1])
-    skipped = [x.removeprefix(SKIPPED) for x in text.splitlines()
+    skipped = [local(x.removeprefix(SKIPPED), paths) for x in text.splitlines()
                if x.startswith(SKIPPED)]
     lines = [f"{n} {'packet' if n == 1 else 'packets'}, {len(skipped)} not "
              "supported"]
@@ -445,7 +463,7 @@ def check_mission(tcs_xtce_bin: str, paths: list[Path], stem: str,
             tcsxtce_parse.Document.from_file(str(p))
         except tcsxtce_parse.XtceError:
             return [f"not compiled: the binding rejects {p.name}"]
-    return compiled(tcs_xtce_bin, paths, stem, out, dialect(paths))
+    return compiled(tcs_xtce_bin, paths, stem, out, from_yamcs(paths))
 
 
 def check(tcs_xtce_bin: str, path: Path, name: str, out: Path) -> list[str]:
@@ -481,7 +499,7 @@ def check(tcs_xtce_bin: str, path: Path, name: str, out: Path) -> list[str]:
     if under:
         lines.append(f"with {', '.join(p.name for p in under)}")
     paths = under + [path]
-    return lines + compiled(tcs_xtce_bin, paths, stem, out, dialect(paths))
+    return lines + compiled(tcs_xtce_bin, paths, stem, out, from_yamcs(paths))
 
 
 def main() -> int:

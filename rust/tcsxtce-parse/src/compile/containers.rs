@@ -10,21 +10,22 @@ use crate::generated as x;
 use crate::pyfmt::repr;
 
 use super::bind::{dims_p, LocRef, RepeatRef};
-use super::checks::{check_length, edc_items};
+use super::checks::edc_items;
 use super::commands::and_text;
 use super::criteria::{ArgKey, CritRef, XRef};
 use super::layout::{check_aligned, fixed_bits, max_bits, span_of, static_end};
-use super::types::{dyn_units, int_bounds, is_rest, IntValue, IntValueRef};
+use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, Bin, Compiler, Included};
 use crate::dump::{Mut, Shared};
 use crate::model::Lit;
 use crate::model::Records;
+use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, walk, AggregateEnc, AnyOf, ArrayEnc, BinaryEnc, Cond,
     Count, Criterion, DynSize, Encoding, EndSeek, Error, Fill, IntEnc, Item,
-    Key, LengthEnd, Local, Mark, Member, MemberFix, Node, Pad, PathStep,
-    Require, Result, Seek, Segment, StringEnc, TailPad, TailSeek, Term,
-    Transform, VType, Value, Verify, XformEnc,
+    Key, Local, Mark, Member, MemberFix, Node, Pad, PathStep, Require, Result,
+    Seek, Segment, StringEnc, TailPad, TailSeek, Term, Transform, VType, Value,
+    Verify, XformEnc,
 };
 use crate::names::{snake, Namer};
 
@@ -383,6 +384,7 @@ impl<'a> Compiler<'a> {
         let mut items: Vec<Item> = Vec::new();
         let mut segs = Segs::default();
         let where_ = format!("container {}", qname(stack.last().unwrap()));
+        super::refuse_own_ancillary(sc.ancillary_data_set.as_ref(), &where_)?;
         for ch in &sc.entry_list.items {
             let en = entry(ch);
             if let E::ContainerRefEntry(_) = ch {
@@ -639,7 +641,7 @@ impl<'a> Compiler<'a> {
             &qname(&ckey),
             false,
         )?;
-        out.extend(measure(wrapped, where_, &mut self.recs)?);
+        out.extend(wrapped);
         if !edc_items(be).is_empty() && !has_transform(be) {
             let end = self.next_id();
             out.push(Item::Mark(Mark { id: end }));
@@ -857,7 +859,6 @@ impl<'a> Compiler<'a> {
                 Some(i) => i,
                 None => {
                     let local = self.param_local(pref, path)?;
-                    local.get_mut(&mut self.recs).length = None;
                     self.segmented.insert(local.get(&self.recs).id);
                     let total = fixed_bits(&local.get(&self.recs).vt().clone());
                     segs.groups.push((r.clone(), local, total, Vec::new()));
@@ -948,7 +949,7 @@ impl<'a> Compiler<'a> {
                     lsb: false,
                 }),
             )
-        } else if bits % 8 == 0 && bits <= self.max_field_bits {
+        } else if bits % 8 == 0 && bits <= MAX_FIELD_BITS {
             VType::new(
                 &key,
                 &name,
@@ -1139,14 +1140,8 @@ impl<'a> Compiler<'a> {
                 let lc = self.bind(lc, &before, where_, arg_key)?;
                 if lc.get(&self.recs).computed() {
                     return unsupported(format!(
-                        "{where_}: an IndirectParameterRefEntry selects length \
-                         field {}",
-                        lc.get(&self.recs).name
-                    ));
-                }
-                if is_rest(&lc.get(&self.recs).vt().clone()) {
-                    return unsupported(format!(
-                        "{} takes the rest of the packet",
+                        "{where_}: an IndirectParameterRefEntry selects \
+                         checksum field {}",
                         lc.get(&self.recs).name
                     ));
                 }
@@ -1426,12 +1421,11 @@ impl<'a> Compiler<'a> {
         let mut span = None;
         if let Some(l) = &local {
             let vt = l.get(&self.recs).vt().clone();
-            let rest = is_rest(&vt);
-            let fb = if rest { Some(0) } else { fixed_bits(&vt) };
+            let fb = fixed_bits(&vt);
             if fb.is_none() {
                 span = span_of(&vt);
             }
-            if (fb.is_none() && span.is_none()) || rest {
+            if fb.is_none() && span.is_none() {
                 return unsupported(format!(
                     "{where_}: a location from the container's end for {}, \
                      whose size varies",
@@ -1474,7 +1468,7 @@ impl<'a> Compiler<'a> {
             Some(IntValue::Dyn(d)) if scope.is_some() => {
                 let (mut off, rng) =
                     self.bind_dyn(&d, scope.unwrap(), where_, arg_key)?;
-                off.max = dyn_units(&off, &rng, self.max_field_bits);
+                off.max = dyn_units(&off, &rng, MAX_FIELD_BITS);
                 Ok((
                     Item::Seek(Seek {
                         from_start: Some(es.start),
@@ -1596,7 +1590,7 @@ impl<'a> Compiler<'a> {
                     ));
                 };
                 let (mut off, rng) = self.bind_dyn(&d, scope, where_, None)?;
-                off.max = dyn_units(&off, &rng, self.max_field_bits);
+                off.max = dyn_units(&off, &rng, MAX_FIELD_BITS);
                 return Ok(vec![Item::Fill(Fill {
                     start,
                     size: Count::Dyn(off),
@@ -1851,12 +1845,11 @@ impl<'a> Compiler<'a> {
         let decode = fa.map(|n| self.hook("binary_from", &n, 0));
         let encode = ta.map(|n| self.hook("binary_to", &n, 0));
         Ok(Some(XformEnc {
-            raw: Some(size / 8),
+            raw: size / 8,
             decode,
             encode,
             cap: (max_bits(items, &self.recs) + 7).div_euclid(8),
             time: false,
-            sized: false,
         }))
     }
 
@@ -1900,8 +1893,6 @@ impl<'a> Compiler<'a> {
                 key: key.into(),
                 vtype: None,
                 optional: false,
-                length: None,
-                measures: false,
                 checksum: false,
                 initial: None,
                 copy: Vec::new(),
@@ -2023,12 +2014,11 @@ impl<'a> Compiler<'a> {
                         &t.name,
                         &short,
                         Some(XformEnc {
-                            raw: Some(raw),
+                            raw,
                             decode: t.decode.clone(),
                             encode: t.encode.clone(),
                             cap: t.cap,
                             time: false,
-                            sized: false,
                         }),
                         "an included container, transformed on the wire",
                     )?;
@@ -2092,8 +2082,7 @@ impl<'a> Compiler<'a> {
                         "{what} has a value in segments"
                     ))
                 }
-                Item::Value(Value { local, .. })
-                | Item::LengthEnd(LengthEnd { local }) => {
+                Item::Value(Value { local, .. }) => {
                     let mut vt = local.get(&self.recs).vt().clone();
                     if vt.dyn_size().is_some() {
                         let name = local.get(&self.recs).name.clone();
@@ -2102,7 +2091,7 @@ impl<'a> Compiler<'a> {
                     }
                     if local.get(&self.recs).computed() {
                         return unsupported(format!(
-                            "{what}: {} is a packet length or checksum field",
+                            "{what}: {} is a checksum field",
                             local.get(&self.recs).name
                         ));
                     }
@@ -2316,9 +2305,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it holds more than one packet length field, or its
-    /// SizeInBits isn't a number of whole bytes, or an included container
-    /// has none.
+    /// Unsupported, if its SizeInBits isn't a number of whole bytes, or an
+    /// included container has none.
     #[allow(clippy::too_many_arguments)]
     pub fn wrap_transform(
         &mut self,
@@ -2336,29 +2324,7 @@ impl<'a> Compiler<'a> {
         let Some((fa, ta)) = container_transform(be) else {
             return Ok(items);
         };
-        let mut items = if packet {
-            items
-        } else {
-            measure(items, where_, &mut self.recs)?
-        };
-        let lengths: Vec<Shared<Local>> = walk(&items, false, &self.recs)
-            .into_iter()
-            .filter_map(|i| match i {
-                Item::Value(v)
-                    if v.local.get(&self.recs).length.is_some()
-                        && !v.local.get(&self.recs).measures =>
-                {
-                    Some(v.local)
-                }
-                _ => None,
-            })
-            .collect();
-        if lengths.len() > 1 {
-            return unsupported(format!(
-                "{where_}: more than one packet length field in a container \
-                 with transform algorithms"
-            ));
-        }
+        let mut items = items;
         let marks: Vec<i64> = walk(&items, true, &self.recs)
             .iter()
             .filter_map(|i| match i {
@@ -2438,7 +2404,7 @@ impl<'a> Compiler<'a> {
             ));
         }
         let cap = (max_bits(&items, &self.recs) + 7).div_euclid(8);
-        let out_cap = raw.unwrap_or(self.max_field_bits / 8);
+        let out_cap = raw.unwrap_or(MAX_FIELD_BITS / 8);
         let decode = fa.map(|n| self.hook("binary_from", &n, 0));
         let encode = ta.map(|n| self.hook("binary_to", &n, 0));
         Ok(vec![Item::Transform(Mut::new(
@@ -2452,7 +2418,6 @@ impl<'a> Compiler<'a> {
                 out_cap,
                 name: name.into(),
                 start,
-                length: lengths.into_iter().next(),
                 patches: Vec::new(),
                 keeps: false,
             },
@@ -2595,7 +2560,6 @@ impl<'a> Compiler<'a> {
         self.check_rest(node, &where_)?;
         check_tail(node, &where_, &self.recs)?;
         check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
-        check_length(node, &where_, &self.recs)?;
         if !node.get(&self.recs).abstract_ {
             let checks = self.node_checks(node, &where_)?;
             node.get_mut(&mut self.recs).checks = checks;
@@ -2668,48 +2632,6 @@ fn assemble(
     }
     parts[0].0.get_mut(recs).first = true;
     Ok(())
-}
-
-/// Makes an included container's length fields (those not already
-/// measuring a container inside it) measure it.
-///
-/// # Arguments
-///
-/// * `items`  - The container's items; their Locals are marked.
-/// * `where_` - What includes it, for error messages.
-/// * `recs`   - The records of the model.
-///
-/// # Returns
-///
-/// The items, with a LengthEnd after them for each length field.
-///
-/// # Errors
-///
-/// Unsupported, if a length field has an IncludeCondition.
-pub fn measure(
-    mut items: Vec<Item>,
-    where_: &str,
-    recs: &mut Records,
-) -> Result<Vec<Item>> {
-    let mut ends = Vec::new();
-    for it in walk(&items, true, recs) {
-        if let Item::Value(v) = it {
-            let l = &v.local;
-            if l.get(recs).length.is_some() && !l.get(recs).measures {
-                if l.get(recs).optional {
-                    return unsupported(format!(
-                        "{where_}: length field {} of an included container \
-                         has an IncludeCondition",
-                        l.get(recs).name
-                    ));
-                }
-                l.get_mut(recs).measures = true;
-                ends.push(Item::LengthEnd(LengthEnd { local: l.clone() }));
-            }
-        }
-    }
-    items.extend(ends);
-    Ok(items)
 }
 
 /// Checks that an entry located from the end of a packet whose size

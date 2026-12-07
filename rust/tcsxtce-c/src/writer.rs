@@ -471,29 +471,6 @@ pub fn xtce_pk_write_transform<'a>(
     })
 }
 
-/// Writes an embedded CCSDS packet, with its packet length field set to
-/// its size.
-///
-/// # Arguments
-///
-/// * `w`    - The writer.
-/// * `data` - The embedded packet's bytes; its length field is ignored.
-/// * `max`  - The most bytes the embedded packet may have.
-/// * `f`    - The field holding the packet, for the error.
-///
-/// # Returns
-///
-/// 0, `XTCE_PK_TOO_LONG`, `XTCE_PK_BAD_SIZE` or `XTCE_PK_NO_SPACE`.
-#[ffi_export]
-pub fn xtce_pk_write_embedded<'a>(
-    w: &'a mut xtce_pk_writer<'a>,
-    data: c_slice::Ref<'_, u8>,
-    max: usize,
-    f: Name,
-) -> c_int {
-    w.run(f, |x| x.embedded(data.as_slice(), max, FIELD))
-}
-
 /// Writes what a transform makes of some bytes, on a byte boundary.
 ///
 /// # Arguments
@@ -562,60 +539,6 @@ pub fn xtce_pk_write_time_to<'a>(
     w.run(f, |x| {
         x.time_to_with(t, s, has_raw.then_some(raw), cap, FIELD)
     })
-}
-
-/// Fills in a length field that measures an included container that ends
-/// here.  The position is kept.
-///
-/// # Arguments
-///
-/// * `w`      - The writer, at the end of the container.
-/// * `at`     - The bit the length field starts at.
-/// * `bits`   - The length field's size in bits.
-/// * `le`     - Whether the length field is little endian.
-/// * `adjust` - What to add to the bytes after the field.
-/// * `f`      - The length field, for the error.
-///
-/// # Returns
-///
-/// 0, `XTCE_PK_OUT_OF_RANGE` or `XTCE_PK_NO_SPACE`.
-#[ffi_export]
-pub fn xtce_pk_patch_span<'a>(
-    w: &'a mut xtce_pk_writer<'a>,
-    at: usize,
-    bits: c_uint,
-    le: bool,
-    adjust: i64,
-    f: Name,
-) -> c_int {
-    w.run(f, |x| x.patch_span(at, bits, le, adjust, FIELD))
-}
-
-/// Fills in a packet length field once the whole packet is written.  The
-/// position is kept.
-///
-/// # Arguments
-///
-/// * `w`      - The writer, the whole packet written.
-/// * `at`     - The bit the length field starts at.
-/// * `bits`   - The length field's size in bits.
-/// * `le`     - Whether the length field is little endian.
-/// * `adjust` - What to add to the bytes after the field; may be negative.
-/// * `f`      - The length field, for the error.
-///
-/// # Returns
-///
-/// 0, `XTCE_PK_OUT_OF_RANGE` or `XTCE_PK_NO_SPACE`.
-#[ffi_export]
-pub fn xtce_pk_patch_length<'a>(
-    w: &'a mut xtce_pk_writer<'a>,
-    at: usize,
-    bits: c_uint,
-    le: bool,
-    adjust: i64,
-    f: Name,
-) -> c_int {
-    w.run(f, |x| x.patch_length(at, bits, le, adjust, FIELD))
 }
 
 /// Writes zero bits, overwriting whatever a seek left there.

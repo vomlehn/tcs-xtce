@@ -27,32 +27,54 @@ use crate::generated as x;
 
 use crate::dump::Shared;
 use crate::model::{
-    invalid, Error, Hook, Key, Node, Result, VType, MAX_FIELD_BITS,
-    MAX_FIELD_BYTES_LIMIT,
+    invalid, unsupported, Error, Hook, Key, Node, Result, VType,
 };
 use crate::pyfmt::repr;
 use crate::xml::{Lines, Pos};
 use xtype::XType;
 
-/// The AncillaryData that marks a parameter or argument as a packet length
-/// field.
-pub const LENGTH_TAG: &str = "tcs-xtce.length";
-/// The AncillaryData of a root SpaceSystem that gives the most bytes a
-/// field whose size another value gives may take.
-pub const MAX_FIELD_TAG: &str = "tcs-xtce.max-field-bytes";
-/// The AncillaryData of a root SpaceSystem that names the dialect of XTCE
-/// the documents follow.
-pub const DIALECT_TAG: &str = "tcs-xtce.dialect";
-/// The dialects the parser knows.
-pub const DIALECTS: &[&str] = &["yamcs"];
-/// The AncillaryData that, in the Yamcs dialect, makes binary data of
-/// size -1 a complete CCSDS packet.
-pub const EMBEDDED_TC_TAG: &str = "Yamcs:EmbeddedTc";
-/// The most bytes a CCSDS space packet takes.
-pub const CCSDS_MAX_BYTES: i64 = 65542;
-/// The parameter that, in the Yamcs dialect, a string's Variable size
-/// names when its LeadingSize or TerminationChar alone gives the size.
+/// The start of the names of the AncillaryData that tcs-xtce once read
+/// as extensions of XTCE (`tcs-xtce.length`, `tcs-xtce.max-field-bytes`
+/// and `tcs-xtce.dialect`), which it now refuses.
+pub const OWN_ANCILLARY: &str = "tcs-xtce.";
+/// What the refusal of a construct that only a removed tcs-xtce extension
+/// gave a meaning says after naming it.
+pub const REMOVED: &str = "is not supported (a tcs-xtce extension that \
+                           was removed; see Possible Future Extensions in \
+                           the manual)";
+/// The parameter that, in the Yamcs dialect tcs-xtce once had, a string's
+/// Variable size named when its LeadingSize or TerminationChar alone gave
+/// the size.
 pub const YAMCS_IGNORE: &str = "_yamcs_ignore";
+
+/// Refuses the AncillaryData that tcs-xtce once read as extensions of
+/// XTCE: any whose name starts with `tcs-xtce.`. Other AncillaryData is
+/// ignored, as XTCE says.
+///
+/// # Arguments
+///
+/// * `ads`    - The item's AncillaryDataSet, if it has one.
+/// * `where_` - What the item is, for error messages.
+///
+/// # Errors
+///
+/// Unsupported, naming the first such AncillaryData.
+pub fn refuse_own_ancillary(
+    ads: Option<&x::AncillaryDataSetType>,
+    where_: &str,
+) -> Result<()> {
+    let own = ads.and_then(|a| {
+        a.ancillary_data
+            .iter()
+            .find(|d| d.name.starts_with(OWN_ANCILLARY))
+    });
+    match own {
+        Some(d) => {
+            unsupported(format!("{where_}: AncillaryData {} {REMOVED}", d.name))
+        }
+        None => Ok(()),
+    }
+}
 
 /// Lists the keys a reference may name, in the order they are tried:
 /// an absolute path names one; an unqualified name is looked for in the
@@ -357,68 +379,6 @@ pub enum TypeTable {
     Arg,
 }
 
-/// Reads one of an item's AncillaryData values.
-///
-/// # Arguments
-///
-/// * `ads`    - The item's AncillaryDataSet, if it has one.
-/// * `tag`    - The AncillaryData name.
-/// * `where_` - What the item is, for error messages.
-///
-/// # Returns
-///
-/// The value, without surrounding space, or `None` if it has none.
-///
-/// # Errors
-///
-/// Unsupported, if the item has more than one `tag`.
-pub fn ancillary_str(
-    ads: Option<&x::AncillaryDataSetType>,
-    tag: &str,
-    where_: &str,
-) -> Result<Option<String>> {
-    let tags: Vec<&x::AncillaryDataType> = ads
-        .map(|a| a.ancillary_data.iter().filter(|d| d.name == tag).collect())
-        .unwrap_or_default();
-    match tags.len() {
-        0 => Ok(None),
-        1 => Ok(Some(tags[0].value.trim().to_string())),
-        _ => invalid(format!("{where_}: more than one {tag}")),
-    }
-}
-
-/// Reads one of an item's AncillaryData values as an integer.
-///
-/// # Arguments
-///
-/// * `ads`    - The item's AncillaryDataSet, if it has one.
-/// * `tag`    - The AncillaryData name.
-/// * `where_` - What the item is, for error messages.
-///
-/// # Returns
-///
-/// The value, or `None` if it has none.
-///
-/// # Errors
-///
-/// Unsupported, if there is more than one `tag` or it isn't an integer.
-pub fn ancillary_int(
-    ads: Option<&x::AncillaryDataSetType>,
-    tag: &str,
-    where_: &str,
-) -> Result<Option<i64>> {
-    match ancillary_str(ads, tag, where_)? {
-        None => Ok(None),
-        Some(v) => match crate::pyparse::int(&v) {
-            Some(n) => Ok(Some(n)),
-            None => invalid(format!(
-                "{where_}: {tag} {} is not an integer",
-                repr(&v)
-            )),
-        },
-    }
-}
-
 /// A container's BinaryEncoding, if it has one: all that the checks,
 /// sizes and transforms of a container, of telemetry or a command, need.
 pub type Bin<'b> = Option<&'b x::ContainerBinaryDataEncodingType>;
@@ -431,8 +391,6 @@ pub struct Compiler<'a> {
     pub roots: Vec<&'a x::SpaceSystemType>,
     /// Whether `compile` leaves out what it can't compile.
     pub skip_unsupported: bool,
-    /// The dialect of XTCE the documents follow, or `None`.
-    pub dialect: Option<String>,
     /// How what XTCE leaves open is resolved.
     pub resolve: crate::resolve::Resolutions,
     /// The parameter types: each one's SpaceSystem and definition.
@@ -480,14 +438,10 @@ pub struct Compiler<'a> {
     /// Where each node that failed is, as [`Compiler::place`] gives it,
     /// by the node's index.
     pub node_at: HashMap<usize, String>,
-    /// The most bits a field whose size another value gives may take.
-    pub max_field_bits: i64,
     /// The nodes compiled so far, by key (a message's after `message`).
     pub nodes: Table<Shared<Node>>,
     /// The nodes in the order they were finished.
     pub order: Vec<Shared<Node>>,
-    /// The ids of the Locals `check_rest` has seen.
-    pub tailed: HashSet<i64>,
     /// The ids of the Locals of parameters split into segments, which may
     /// not hold a checksum.
     pub segmented: HashSet<i64>,
@@ -542,8 +496,6 @@ impl<'a> Compiler<'a> {
     /// * `roots`            - The root SpaceSystem of each document.
     /// * `skip_unsupported` - Whether `compile` leaves out what it can't
     ///                        compile instead of failing.
-    /// * `dialect`          - The dialect the documents follow when they don't
-    ///                        say, or `None`.
     ///
     /// # Returns
     ///
@@ -551,14 +503,12 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if the dialect is unknown, two items or documents have the
-    /// same name, or the roots' AncillaryData is invalid or disagrees.
+    /// Invalid, if two items or documents have the same name.
     pub fn new(
         roots: Vec<&'a x::SpaceSystemType>,
         skip_unsupported: bool,
-        dialect: Option<&str>,
     ) -> Result<Self> {
-        Self::set_up(roots, skip_unsupported, dialect).map_err(|e| match e {
+        Self::set_up(roots, skip_unsupported).map_err(|e| match e {
             Error::Invalid(m) => mistakes(&[m.into()]),
             e => e,
         })
@@ -572,8 +522,6 @@ impl<'a> Compiler<'a> {
     /// * `roots`            - The root SpaceSystem of each document.
     /// * `skip_unsupported` - Whether `compile` leaves out what it can't
     ///                        compile instead of failing.
-    /// * `dialect`          - The dialect the documents follow when they don't
-    ///                        say, or `None`.
     ///
     /// # Returns
     ///
@@ -585,21 +533,10 @@ impl<'a> Compiler<'a> {
     fn set_up(
         roots: Vec<&'a x::SpaceSystemType>,
         skip_unsupported: bool,
-        dialect: Option<&str>,
     ) -> Result<Self> {
-        if let Some(d) = dialect {
-            if !DIALECTS.contains(&d) {
-                return invalid(format!(
-                    "dialect {} is not one of {}",
-                    repr(d),
-                    DIALECTS.join(", ")
-                ));
-            }
-        }
         let mut c = Compiler {
             roots,
             skip_unsupported,
-            dialect: dialect.map(String::from),
             resolve: crate::resolve::Resolutions::default(),
             ptypes: Table::default(),
             params: Table::default(),
@@ -621,10 +558,8 @@ impl<'a> Compiler<'a> {
             aggregating: HashSet::new(),
             sources: Vec::new(),
             node_at: HashMap::new(),
-            max_field_bits: 0,
             nodes: Table::default(),
             order: Vec::new(),
-            tailed: HashSet::new(),
             segmented: HashSet::new(),
             ctypes: HashMap::new(),
             included_checks: Vec::new(),
@@ -645,8 +580,6 @@ impl<'a> Compiler<'a> {
             }
             c.index(root, &[])?;
         }
-        c.max_field_bits = 8 * c.max_field_bytes()?;
-        c.dialect = c.root_dialect(c.dialect.clone())?;
         let tm: Vec<(Key, (Key, &'a x::SequenceContainerType))> = c
             .containers
             .iter()
@@ -656,6 +589,39 @@ impl<'a> Compiler<'a> {
             c.tc_containers.set_default(k, (p, sc));
         }
         Ok(c)
+    }
+
+    /// Refuses AncillaryData of a removed tcs-xtce extension on any
+    /// SpaceSystem, saying where the SpaceSystem is. It would change every
+    /// packet, so `skip_unsupported` doesn't skip it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if a SpaceSystem has such AncillaryData.
+    pub fn refuse_space_systems(&self) -> Result<()> {
+        let mut todo: Vec<(Key, &x::SpaceSystemType)> = self
+            .roots
+            .iter()
+            .map(|r| (vec![r.name.clone()], *r))
+            .collect();
+        while let Some((path, ss)) = todo.pop() {
+            let found = refuse_own_ancillary(
+                ss.ancillary_data_set.as_ref(),
+                &format!("SpaceSystem {}", qname(&path)),
+            );
+            if let Err(Error::Unsupported(m)) = found {
+                // Listed as compile lists what it can't compile.
+                let m: String = m.into();
+                return unsupported(format!(
+                    "unsupported XTCE constructs:\n  {}{m}",
+                    self.place(&path, ss.at)
+                ));
+            }
+            for sub in &ss.space_system {
+                todo.push((child(&path, &sub.name), sub));
+            }
+        }
+        Ok(())
     }
 
     /// Says where a definition is, as `file: LINE:COLUMN: `, the line and
@@ -771,105 +737,6 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// Finds the most bytes a field whose size another value gives may
-    /// take on the wire.
-    ///
-    /// # Returns
-    ///
-    /// The roots' tcs-xtce.max-field-bytes, which all that give one must
-    /// agree on, or the default.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, if a value is out of range or the roots disagree.
-    fn max_field_bytes(&self) -> Result<i64> {
-        let mut given: Vec<(String, i64)> = Vec::new();
-        for root in &self.roots {
-            let where_ = format!("SpaceSystem {}", root.name);
-            let Some(n) = ancillary_int(
-                root.ancillary_data_set.as_ref(),
-                MAX_FIELD_TAG,
-                &where_,
-            )?
-            else {
-                continue;
-            };
-            if !(1..=MAX_FIELD_BYTES_LIMIT).contains(&n) {
-                return invalid(format!(
-                    "SpaceSystem {}: {MAX_FIELD_TAG} {n} is not from 1 to \
-                     {MAX_FIELD_BYTES_LIMIT}",
-                    root.name
-                ));
-            }
-            given.push((root.name.clone(), n));
-        }
-        let distinct: HashSet<i64> = given.iter().map(|g| g.1).collect();
-        if distinct.len() > 1 {
-            let names: Vec<String> =
-                given.iter().map(|(k, v)| format!("{k} ({v})")).collect();
-            return invalid(format!(
-                "the documents' {MAX_FIELD_TAG} differ: {}",
-                names.join(", ")
-            ));
-        }
-        Ok(given.first().map(|g| g.1).unwrap_or(MAX_FIELD_BITS / 8))
-    }
-
-    /// Finds the dialect of XTCE the documents follow.
-    ///
-    /// # Arguments
-    ///
-    /// * `default` - The dialect given to the parser, or `None`.
-    ///
-    /// # Returns
-    ///
-    /// The roots' tcs-xtce.dialect, which all that give one must agree on,
-    /// and `default` too if given; or `default`.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, if a dialect is unknown or they disagree.
-    fn root_dialect(&self, default: Option<String>) -> Result<Option<String>> {
-        let mut given: Vec<(String, String)> = Vec::new();
-        if let Some(d) = default {
-            given.push(("(the dialect given)".into(), d));
-        }
-        for root in &self.roots {
-            let where_ = format!("SpaceSystem {}", root.name);
-            let Some(d) = ancillary_str(
-                root.ancillary_data_set.as_ref(),
-                DIALECT_TAG,
-                &where_,
-            )?
-            else {
-                continue;
-            };
-            if !DIALECTS.contains(&d.as_str()) {
-                return invalid(format!(
-                    "SpaceSystem {}: {DIALECT_TAG} {} is not one of {}",
-                    root.name,
-                    repr(&d),
-                    DIALECTS.join(", ")
-                ));
-            }
-            // A Python dictionary keeps one entry for each root name.
-            match given.iter_mut().find(|g| g.0 == root.name) {
-                Some(g) => g.1 = d,
-                None => given.push((root.name.clone(), d)),
-            }
-        }
-        let distinct: HashSet<&String> = given.iter().map(|g| &g.1).collect();
-        if distinct.len() > 1 {
-            let names: Vec<String> =
-                given.iter().map(|(k, v)| format!("{k} ({v})")).collect();
-            return invalid(format!(
-                "the documents' {DIALECT_TAG} differ: {}",
-                names.join(", ")
-            ));
-        }
-        Ok(given.into_iter().next().map(|g| g.1))
-    }
-
     /// Records the definitions of a SpaceSystem and those within it in the
     /// parser's tables, by key.
     ///
@@ -881,34 +748,14 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if a SpaceSystem other than a root has tcs-xtce
-    /// AncillaryData that only roots may have, or two definitions that
-    /// XTCE's keys say must have different names have the same one.
+    /// Invalid, if two definitions that XTCE's keys say must have
+    /// different names have the same one.
     fn index(
         &mut self,
         ss: &'a x::SpaceSystemType,
         parent: &[String],
     ) -> Result<()> {
         let path = child(parent, &ss.name);
-        let ads = ss.ancillary_data_set.as_ref();
-        if !parent.is_empty()
-            && ancillary_int(ads, MAX_FIELD_TAG, &qname(&path))?.is_some()
-        {
-            return invalid(format!(
-                "SpaceSystem {}: {MAX_FIELD_TAG} is only read on a \
-                 document's root SpaceSystem",
-                qname(&path)
-            ));
-        }
-        if !parent.is_empty()
-            && ancillary_str(ads, DIALECT_TAG, &qname(&path))?.is_some()
-        {
-            return invalid(format!(
-                "SpaceSystem {}: {DIALECT_TAG} is only read on a \
-                 document's root SpaceSystem",
-                qname(&path)
-            ));
-        }
         // The names each of XTCE's keys has seen in this SpaceSystem.
         let mut names = Names::default();
         if let Some(sset) = &ss.service_set {
@@ -1193,8 +1040,9 @@ impl<'a> Compiler<'a> {
     }
 
     /// Resolves a reference to a parameter, or to a member or element of
-    /// one. In the Yamcs dialect a path that names no parameter may end in
-    /// member names after `/`, as Yamcs allows.
+    /// one. A path that names no parameter but would name a member of one
+    /// with `/` before its name, as Yamcs allows, is refused as a removed
+    /// tcs-xtce extension.
     ///
     /// # Arguments
     ///
@@ -1207,7 +1055,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it names no parameter.
+    /// Invalid, if it names no parameter; Unsupported, if it names a
+    /// member after `/`.
     pub fn param_ref(
         &self,
         ref_: &str,
@@ -1218,37 +1067,56 @@ impl<'a> Compiler<'a> {
         match self.resolve(&base, cur, &params, "parameter") {
             Ok(k) => Ok((k, members)),
             Err(e) => {
-                if self.dialect.as_deref() != Some("yamcs")
-                    || !members.is_empty()
-                {
-                    return Err(e);
-                }
-                let parts: Vec<&str> = base.split('/').collect();
-                for i in (1..parts.len()).rev() {
-                    let head = parts[..i].join("/");
-                    let steps = &parts[i..];
-                    if head.trim_matches('/').is_empty()
-                        || !steps.iter().all(|p| types::is_member_name(p))
-                    {
-                        continue;
-                    }
-                    if let Ok(key) =
-                        self.resolve(&head, cur, &params, "parameter")
-                    {
-                        return Ok((
-                            key,
-                            steps
-                                .iter()
-                                .map(|s| {
-                                    crate::model::Step::Name(s.to_string())
-                                })
-                                .collect(),
-                        ));
-                    }
-                }
+                self.refuse_slash_member(ref_, cur)?;
                 Err(e)
             }
         }
+    }
+
+    /// Refuses a parameter reference that names no parameter but would
+    /// name a member of one with `/` before the member's name, such as
+    /// `CCSDS_Packet_ID/Version`, as the Yamcs dialect tcs-xtce once had
+    /// read it.
+    ///
+    /// # Arguments
+    ///
+    /// * `ref_` - The reference, which names no parameter.
+    /// * `cur`  - The key of the SpaceSystem it is written in.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if it is such a reference, naming the member as XTCE
+    /// does.
+    pub fn refuse_slash_member(
+        &self,
+        ref_: &str,
+        cur: &[String],
+    ) -> Result<()> {
+        let (base, members) = types::member_path(ref_)?;
+        if !members.is_empty() {
+            return Ok(());
+        }
+        let params = |k: &[String]| self.params.contains(k);
+        let parts: Vec<&str> = base.split('/').collect();
+        for i in (1..parts.len()).rev() {
+            let head = parts[..i].join("/");
+            let steps = &parts[i..];
+            if head.trim_matches('/').is_empty()
+                || !steps.iter().all(|p| types::is_member_name(p))
+            {
+                continue;
+            }
+            if self.resolve(&head, cur, &params, "parameter").is_ok() {
+                return unsupported(format!(
+                    "parameter reference {} in {}, a member named after /, \
+                     {REMOVED}; name it as {}",
+                    repr(ref_.trim()),
+                    qname(cur),
+                    repr(&format!("{head}.{}", steps.join(".")))
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Gives the next number for a Local.
@@ -1317,8 +1185,6 @@ impl<'a> Compiler<'a> {
 ///                        given.
 /// * `skip_unsupported` - Whether to leave out what can't be compiled instead
 ///                        of failing.
-/// * `dialect`          - The dialect of XTCE they follow when they don't say,
-///                        or `None`.
 /// * `resolve`          - How to resolve what XTCE leaves open.
 ///
 /// # Returns
@@ -1332,10 +1198,9 @@ impl<'a> Compiler<'a> {
 pub fn compile_documents(
     roots: Vec<&x::SpaceSystemType>,
     skip_unsupported: bool,
-    dialect: Option<&str>,
     resolve: crate::resolve::Resolutions,
 ) -> Result<crate::model::Mission> {
-    let mut c = Compiler::new(roots, skip_unsupported, dialect)?;
+    let mut c = Compiler::new(roots, skip_unsupported)?;
     c.resolve = resolve;
     c.compile()
 }

@@ -383,9 +383,10 @@ def records(rng) -> bytes:
 def stuffed(rng) -> bytes:
     """A StuffBlock body.
 
-    It is a length byte and that many bytes, a byte, four bytes of
-    milliseconds, a varint of milliseconds and a byte; now and then a
-    length or varint that runs past the packet.
+    It is Stuffed's four bytes, mostly a length byte of 3 and three
+    bytes, a byte, four bytes of milliseconds, a varint of milliseconds
+    in two bytes and a byte; now and then a length Unstuff can't take or
+    a varint of another size.
 
     Args:
         rng: The random number generator.
@@ -393,11 +394,10 @@ def stuffed(rng) -> bytes:
     Returns:
         The body's bytes.
     """
-    n = rng.randrange(6)
-    out = bytes([n if rng.random() < 0.9 else rng.randrange(256)])
-    out += rng.randbytes(n) + rng.randbytes(5)
-    v = rng.choice([0, rng.randrange(1 << 7), rng.randrange(1 << 14),
-                    rng.randrange(1 << 32)])
+    out = bytes([3 if rng.random() < 0.8 else rng.randrange(256)])
+    out += rng.randbytes(3) + rng.randbytes(5)
+    v = rng.choice([rng.randrange(1 << 7, 1 << 14)] * 4
+                   + [0, rng.randrange(1 << 7), rng.randrange(1 << 32)])
     var = bytearray()
     while v >= 0x80:
         var.append(v & 0x7F | 0x80)
@@ -921,13 +921,6 @@ def main() -> None:
                 data += rng.randbytes(rng.choice([0, 1, 3, 4, 9]))
                 data += rng.choice([bytes.fromhex("3fc00000"),
                                     rng.randbytes(4)])
-            elif opcode == 21 and rng.random() < 0.9:
-                # Embed: a command packet, its length mostly right, and a
-                # byte.
-                body = rng.randbytes(rng.randrange(1, 7))
-                n = rng.choice([len(body) - 1] * 3 + [0, rng.randrange(9)])
-                data += (bytes.fromhex("112cc000") + n.to_bytes(2, "big") + body
-                         + rng.randbytes(1))
             elif opcode == 20 and rng.random() < 0.9:
                 # Forward: a SetMode command, its length mostly right.
                 data += (bytes.fromhex("112cc000")

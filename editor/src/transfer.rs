@@ -1462,7 +1462,11 @@ mod tests {
         );
         assert!(s.problems(1).is_empty(), "{:?}", s.problems(1));
         let written = s.docs[1].doc.write();
-        assert!(written.contains("<xtce:AncillaryData name"), "{written}");
+        // The end tag takes the prefix too, around the comment.
+        assert!(
+            written.contains("decoding. --></xtce:Parameter>"),
+            "{written}"
+        );
         // Text from a file, with no declaration, is in the document's
         // namespace.
         let plain = "<Parameter name=\"y\" parameterTypeRef=\"LengthType\"/>";

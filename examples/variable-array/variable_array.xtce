@@ -2,17 +2,21 @@
 <!-- A paragraph of text: a two-dimensional array whose dimensions both vary,
      and the length that is sent before it.
 
-     The paragraph is an array of lines, and each line is an array of words.
-     A count before each array gives its number of elements, so the number of
-     lines and the number of words in each line can both change from one
-     paragraph to the next:
+     The paragraph is a repeated Line container, and each line is an array
+     of words.  A count before each gives its number of elements, so the
+     number of lines and the number of words in each line can both change
+     from one paragraph to the next:
 
        LineCount               8 bits, 0 to 8
-       Lines[LineCount]
+       Line, LineCount times
          WordCount             8 bits, 0 to 20
          Words[WordCount]
            size tag            32 bits: the word's length in bytes
            text                the word's UTF-8 bytes, at most 15
+
+     The lines are copies of a container, not elements of an array of
+     aggregates: XTCE's MemberType allows no array types, so an aggregate
+     can't hold the words.
 
      The ValidRanges bound the counts, and so the size of the structures the
      generated C code declares.
@@ -56,31 +60,12 @@
           </Dimension>
         </DimensionList>
       </ArrayParameterType>
-      <AggregateParameterType name="Line">
-        <MemberList>
-          <Member name="WordCount" typeRef="WordCountType"/>
-          <Member name="Words" typeRef="WordsType"/>
-        </MemberList>
-      </AggregateParameterType>
-      <!-- The outer dimension: the lines of the paragraph. -->
-      <ArrayParameterType name="LinesType" arrayTypeRef="Line">
-        <DimensionList>
-          <Dimension>
-            <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
-            <EndingIndex>
-              <DynamicValue>
-                <ParameterInstanceRef parameterRef="LineCount"/>
-                <LinearAdjustment intercept="-1"/>
-              </DynamicValue>
-            </EndingIndex>
-          </Dimension>
-        </DimensionList>
-      </ArrayParameterType>
     </ParameterTypeSet>
     <ParameterSet>
       <Parameter name="ByteCount" parameterTypeRef="ByteCountType"/>
       <Parameter name="LineCount" parameterTypeRef="LineCountType"/>
-      <Parameter name="Lines" parameterTypeRef="LinesType"/>
+      <Parameter name="WordCount" parameterTypeRef="WordCountType"/>
+      <Parameter name="Words" parameterTypeRef="WordsType"/>
     </ParameterSet>
     <ContainerSet>
       <!-- Sent before each Paragraph, so that the receiver knows how many
@@ -90,10 +75,25 @@
           <ParameterRefEntry parameterRef="ByteCount"/>
         </EntryList>
       </SequenceContainer>
+      <!-- One line: its word count, then its words. -->
+      <SequenceContainer name="Line" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="WordCount"/>
+          <ArrayParameterRefEntry parameterRef="Words"/>
+        </EntryList>
+      </SequenceContainer>
       <SequenceContainer name="Paragraph">
         <EntryList>
           <ParameterRefEntry parameterRef="LineCount"/>
-          <ParameterRefEntry parameterRef="Lines"/>
+          <ContainerRefEntry containerRef="Line">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="LineCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
         </EntryList>
       </SequenceContainer>
     </ContainerSet>

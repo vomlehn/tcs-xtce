@@ -27,7 +27,9 @@ Each program does the same thing:
 1. It computes the digest of the three documents, and again with them in
    another order, and checks that the two are the same.
 2. It starts a stream with the digest, then encodes three packets, two
-   housekeeping packets and an event, and appends each to the stream.
+   housekeeping packets and an event, and appends each to the stream. It
+   sets each packet's CCSDS length itself: 16 for a housekeeping packet
+   and 7 for an event.
 3. It walks the stream. It checks the digest against that of its own
    documents, then reads each packet's CCSDS length from bytes 4 and 5,
    so it knows the packet is the length plus 7 bytes long, decodes those
@@ -114,11 +116,12 @@ left and right wheels' turns (16 bits each). The first one is:
    42250000    motor temperature: 41.25
    0078 0076   turns: 120 left, 118 right
 
-The CCSDS length is computed: ``pus.xtce`` marks it with the
-``AncillaryData`` ``tcs-xtce.length`` of -1, since it counts the bytes
-after the header minus one, so it isn't a field of the generated
-structures. Nor are the packet type, secondary header flag, service and
-subservice, which the restriction criteria fix.
+The CCSDS length, ``ccsds-length``, is an ordinary field of the
+generated structures: standard XTCE has no way to say that a field holds
+the size of its packet, so the program sets it before encoding, and
+decoding does not use it. The packet type, secondary header flag, service
+and subservice aren't fields of the generated structures, since the
+restriction criteria fix them.
 
 The documents validate against the XTCE 1.3 schema:
 
@@ -212,17 +215,17 @@ that they print the same thing:
 
    $ make
    ...
-   set digest: 65a49b2e175af6ee41498f1a0b8dd37b (dt.xtce, pus.xtce, rover.xtce)
+   set digest: 3cf31503833fc9e9d64145187c5c0354 (dt.xtce, pus.xtce, rover.xtce)
    set digest: the same for rover.xtce, dt.xtce, pus.xtce
-   encode Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=1, pus_version=2, pus_time_ref=0, pus_counter=1, battery=28.5, motor_temp=41.25, left_turns=120, right_turns=118} -> 0864c0010010200319000141e400004225000000780076
-   encode Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85} -> 0864c00200072005010002020055
-   encode Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=3, pus_version=2, pus_time_ref=0, pus_counter=3, battery=27.75, motor_temp=38.5, left_turns=0, right_turns=3} -> 0864c0030010200319000341de0000421a000000000003
+   encode Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=1, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=1, battery=28.5, motor_temp=41.25, left_turns=120, right_turns=118} -> 0864c0010010200319000141e400004225000000780076
+   encode Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, ccsds_length=7, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85} -> 0864c00200072005010002020055
+   encode Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=3, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=3, battery=27.75, motor_temp=38.5, left_turns=0, right_turns=3} -> 0864c0030010200319000341de0000421a000000000003
    stream: the set digest, then 3 packets, 76 bytes
    set digest: the stream's matches
-   decode at 16: 23 bytes -> Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=1, pus_version=2, pus_time_ref=0, pus_counter=1, battery=28.5, motor_temp=41.25, left_turns=120, right_turns=118}
-   decode at 39: 14 bytes -> Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
-   decode at 53: 23 bytes -> Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=3, pus_version=2, pus_time_ref=0, pus_counter=3, battery=27.75, motor_temp=38.5, left_turns=0, right_turns=3}
-   encode Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=4, pus_version=2, pus_time_ref=0, pus_counter=4, battery=27.5, motor_temp=30.0, left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range or encoding)
+   decode at 16: 23 bytes -> Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=1, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=1, battery=28.5, motor_temp=41.25, left_turns=120, right_turns=118}
+   decode at 39: 14 bytes -> Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, ccsds_length=7, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
+   decode at 53: 23 bytes -> Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=3, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=3, battery=27.75, motor_temp=38.5, left_turns=0, right_turns=3}
+   encode Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=4, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=4, battery=27.5, motor_temp=30.0, left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range or encoding)
    split-mission: Rust, C, C++ and Python output identical
 
 `Makefile targets`_ lists the other targets.

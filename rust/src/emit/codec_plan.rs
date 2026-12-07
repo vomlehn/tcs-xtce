@@ -33,19 +33,6 @@ pub enum Store {
     Assign,
 }
 
-/// What a value that gives a length does once it is read.
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LengthUse {
-    /// Nothing: it gives no length.
-    None,
-    /// Limits the reader to the bytes it gives, less the number.
-    Limit(i64),
-    /// Notes where the span it gives ends, less the number, for a
-    /// LengthEnd to check.
-    SpanEnd(i64),
-}
-
 /// How a decoder reads one value.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy)]
@@ -60,8 +47,6 @@ pub struct ReadValue<'m> {
     /// The bits of its encoding if it is assembled from the segments
     /// read before it, which it is then read from.
     pub assembled: Option<i64>,
-    /// What it does if it gives a length.
-    pub length: LengthUse,
     /// Where it is put.
     pub store: Store,
 }
@@ -87,11 +72,6 @@ pub fn read_value<'m>(
         local,
         record_pos: local.checksum,
         assembled: (v.assembled != 0).then_some(v.assembled),
-        length: match local.length {
-            Some(len) if local.measures => LengthUse::SpanEnd(len),
-            Some(len) => LengthUse::Limit(len),
-            None => LengthUse::None,
-        },
         store: if nested {
             Store::Assign
         } else {
@@ -239,14 +219,6 @@ pub trait ReadItems<'m>: sealed::Sealed {
     /// * `bits` - The bits.
     fn read_tail_pad(&mut self, at: &At<'_>, bits: i64);
 
-    /// Checks that a span a length gives ends where the reader is.
-    ///
-    /// # Arguments
-    ///
-    /// * `at` - Where the walk stands.
-    /// * `l`  - The value whose length gives the span.
-    fn read_length_end(&mut self, at: &At<'_>, l: &'m Local);
-
     /// Reads past bits whose value is fixed.
     ///
     /// # Arguments
@@ -346,7 +318,6 @@ pub fn walk_read<'m, R: ReadItems<'m>>(
             Item::Mark(m) => r.read_mark(at, m.id),
             Item::Pad(p) => r.read_pad(at, p.bits),
             Item::TailSeek(t) => r.read_tail_seek(at, t),
-            Item::LengthEnd(l) => r.read_length_end(at, l.local.get(recs)),
             Item::Transform(t) => r.read_transform(at, t.get(recs)),
             Item::TailPad(p) => r.read_tail_pad(at, p.bits),
             Item::Require(q) => r.read_require(at, q),
@@ -433,8 +404,8 @@ pub fn write_source<'m>(
 #[non_exhaustive]
 #[derive(Debug, Clone)]
 pub enum WriteValue<'m> {
-    /// A packet length or checksum, which is worked out once the bits it
-    /// covers are written: its place is noted and zeros written there.
+    /// A checksum, which is worked out once the bits it covers are
+    /// written: its place is noted and zeros written there.
     Computed(&'m Local),
     /// A value written from where it comes from.
     Whole(WriteSource<'m>),
@@ -498,15 +469,6 @@ pub trait WriteItems<'m>: sealed::Sealed {
     /// * `at` - Where the walk stands.
     /// * `t`  - The tail seek.
     fn write_tail_seek(&mut self, at: &At<'_>, t: &'m TailSeek);
-
-    /// Writes the length of a span into its length field, now that the
-    /// span is written.
-    ///
-    /// # Arguments
-    ///
-    /// * `at` - Where the walk stands.
-    /// * `l`  - The value whose length gives the span.
-    fn write_length_end(&mut self, at: &At<'_>, l: &'m Local);
 
     /// Checks criteria that must hold.
     ///
@@ -573,14 +535,6 @@ pub trait WriteItems<'m>: sealed::Sealed {
     /// * `t`  - The transform.
     fn open_transform(&mut self, at: &At<'_>, t: &'m Transform);
 
-    /// Writes a packet length field, once the bits it counts are written.
-    ///
-    /// # Arguments
-    ///
-    /// * `at` - Where the walk stands.
-    /// * `l`  - The length field.
-    fn write_patch_length(&mut self, at: &At<'_>, l: &'m Shared<Local>);
-
     /// Copies out the bytes a transform is given, for the checks of what
     /// follows it.
     ///
@@ -628,15 +582,11 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
             Item::Pad(p) => w.write_zeros(at, p.bits),
             Item::TailPad(p) => w.write_zeros(at, p.bits),
             Item::TailSeek(t) => w.write_tail_seek(at, t),
-            Item::LengthEnd(l) => w.write_length_end(at, l.local.get(recs)),
             Item::Transform(t) => {
                 // Its items, then what the transform makes of them.
                 let t = t.get(recs);
                 w.open_transform(at, t);
                 walk_write(w, n, recs, &t.items, at);
-                if let Some(l) = &t.length {
-                    w.write_patch_length(at, l);
-                }
                 for c in &t.patches {
                     w.write_patch(at, c.get(recs), true);
                 }

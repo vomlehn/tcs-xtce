@@ -9,11 +9,9 @@ use std::sync::Arc;
 use crate::generated as x;
 use num_bigint::BigInt;
 
-use super::bind::{dims_a, dims_p, length_adjust, LocRef, RepeatRef};
-use super::checks::{check_length, edc_items};
-use super::containers::{
-    check_tail, has_transform, measure, Indirect, SegRef, Segs,
-};
+use super::bind::{dims_a, dims_p, LocRef, RepeatRef};
+use super::checks::edc_items;
+use super::containers::{check_tail, has_transform, Indirect, SegRef, Segs};
 use super::criteria::{literal, ArgKey, CritRef};
 use super::layout::check_aligned;
 use super::types::{hex_bytes, IntValue, IntValueRef};
@@ -605,13 +603,12 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// The Local, with the argument's type, and its length adjustment if
-    /// it is a packet length field.
+    /// The Local, with the argument's type.
     ///
     /// # Errors
     ///
-    /// Unsupported, if the argument isn't visible, or its type isn't
-    /// supported.
+    /// Unsupported, if the argument isn't visible, its type isn't
+    /// supported, or it has AncillaryData of a removed tcs-xtce extension.
     pub fn arg_local(
         &mut self,
         scope: &ArgScope<'a>,
@@ -636,12 +633,10 @@ impl<'a> Compiler<'a> {
             self.local(&a.name, &format!("{}#{}", qname(&owner), a.name), vt);
         let lvt = local.get(&self.recs).vt().clone();
         let key = local.get(&self.recs).key.clone();
-        let len = length_adjust(
+        super::refuse_own_ancillary(
             a.ancillary_data_set.as_ref(),
-            &lvt,
             &format!("argument {key}"),
         )?;
-        local.get_mut(&mut self.recs).length = len;
         // The argument's initialValue takes precedence over its type's.
         let initial = match &a.initial_value {
             Some(v) => Some(super::criteria::initial(
@@ -802,6 +797,7 @@ impl<'a> Compiler<'a> {
     ) -> Result<()> {
         let nkey = node.get(&self.recs).key.clone();
         let where_ = format!("meta-command {nkey}");
+        super::refuse_own_ancillary(mc.ancillary_data_set.as_ref(), &where_)?;
         let mut base: Option<Shared<Node>> = None;
         let mut assigned = Vec::new();
         let scope = self.arg_scope(key, &[])?;
@@ -901,6 +897,10 @@ impl<'a> Compiler<'a> {
             // With command-base:yamcs, a CommandContainer without a
             // BaseContainer still extends the container of its
             // BaseMetaCommand, as Yamcs reads it.
+            super::refuse_own_ancillary(
+                cc.ancillary_data_set.as_ref(),
+                &format!("command container {}", cc.name),
+            )?;
             let entries = tc_entries(cc);
             let from = values.len();
             if has_transform(be) {
@@ -956,7 +956,6 @@ impl<'a> Compiler<'a> {
         self.check_rest(node, &where_)?;
         check_tail(node, &where_, &self.recs)?;
         check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
-        check_length(node, &where_, &self.recs)?;
         if !node.get(&self.recs).abstract_ {
             let checks = self.node_checks(node, &where_)?;
             node.get_mut(&mut self.recs).checks = checks;
@@ -1262,7 +1261,7 @@ impl<'a> Compiler<'a> {
                                     .insert(0, (cname.clone(), *k));
                             }
                             *k += 1;
-                            out.extend(measure(got, where_, &mut self.recs)?);
+                            out.extend(got);
                         } else {
                             let vt =
                                 self.mc_container_type(&owner, where_, stack)?;
@@ -1277,7 +1276,7 @@ impl<'a> Compiler<'a> {
                             let got = self.tc_include(
                                 &ckey, scope, where_, values, stack,
                             )?;
-                            out.extend(measure(got, where_, &mut self.recs)?);
+                            out.extend(got);
                         } else {
                             out.push(self.repeated_container(
                                 &ckey, true, rp, path, where_, stack, values,
@@ -1628,6 +1627,10 @@ impl<'a> Compiler<'a> {
             )?;
             inner.extend(asserted(terms, qname(key), &self.recs));
         }
+        super::refuse_own_ancillary(
+            cc.ancillary_data_set.as_ref(),
+            &format!("{where_}: command container {}", cc.name),
+        )?;
         let entries = tc_entries(cc);
         let mid = values.len();
         inner.extend(self.tc_items(

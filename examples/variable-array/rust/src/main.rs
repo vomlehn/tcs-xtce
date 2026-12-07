@@ -3,17 +3,17 @@
 //! `variable_array.xtce`, using the code `tcs-xtce` generated into
 //! `variable_array.rs`.
 //!
-//! A `Paragraph` is a two-dimensional array whose dimensions both vary: an
-//! array of lines, each an array of words. The sender first writes the
-//! digest of `variable_array.xtce`, which the receiver checks against the
+//! A `Paragraph` is two-dimensional, and both dimensions vary: copies of a
+//! repeated `Line` container, each an array of words. The sender first writes
+//! the digest of `variable_array.xtce`, which the receiver checks against the
 //! digest of its own copy, so that both agree on the packets. Before each
 //! packet the sender writes a `Length` packet, also described by
 //! `variable_array.xtce`, giving its size in bytes, so the receiver knows how
 //! many bytes to read; it then writes the whole `Paragraph` in a single
 //! write. The receiver checks that every line and word arrived intact and in
-//! order, then prints each line with its words separated by spaces. The
-//! C/C++ and Python versions of this program print identical output. Run it
-//! in the directory that holds `variable_array.xtce`.
+//! order, then prints each line with its words separated by spaces. The C/C++
+//! and Python versions of this program print identical output. Run it in the
+//! directory that holds `variable_array.xtce`.
 
 mod variable_array;
 
@@ -76,7 +76,7 @@ fn paragraph(p: usize) -> Paragraph {
             Line { word_count, words }
         })
         .collect();
-    Paragraph { lines }
+    Paragraph { line: lines }
 }
 
 /// Describes the first difference between two paragraphs.
@@ -91,14 +91,14 @@ fn paragraph(p: usize) -> Paragraph {
 /// The first difference in their lines or words, or `None` if they are
 /// the same.
 fn difference(got: &Paragraph, want: &Paragraph) -> Option<String> {
-    if got.lines.len() != want.lines.len() {
+    if got.line.len() != want.line.len() {
         return Some(format!(
             "received {} lines, expected {}",
-            got.lines.len(),
-            want.lines.len()
+            got.line.len(),
+            want.line.len()
         ));
     }
-    for (i, (g, w)) in got.lines.iter().zip(&want.lines).enumerate() {
+    for (i, (g, w)) in got.line.iter().zip(&want.line).enumerate() {
         if g.words.len() != w.words.len() {
             return Some(format!(
                 "line {} has {} words, expected {}",
@@ -258,7 +258,7 @@ fn receive(listener: TcpListener) {
             fail(&format!("array {}: {diff}", p + 1));
         }
 
-        for line in &got.lines {
+        for line in &got.line {
             println!("{}", line.words.join(" "));
         }
         p += 1;

@@ -739,7 +739,7 @@ own path, as <tt class="docutils literal">parameter</tt> looks a parameter up, w
 parameter has it. A value of it is its scalars: one for a scalar type,
 an aggregate's members depth-first and an array's elements, the last
 index fastest, as <tt class="docutils literal">value_types</tt> lists them with their paths within the
-value, such as <tt class="docutils literal">Att.x</tt> or <tt class="docutils literal"><span class="pre">[1].Gains[0]</span></tt>. <tt class="docutils literal">encode</tt> checks them as
+value, such as <tt class="docutils literal">Att.x</tt> or <tt class="docutils literal"><span class="pre">[1].Gain0</span></tt>. <tt class="docutils literal">encode</tt> checks them as
 <tt class="docutils literal"><span class="pre">Store::set</span></tt> does and writes them bit after bit, as a container packs
 a field of the type, padded with zero bits at the end to whole bytes;
 <tt class="docutils literal">decode</tt> reads them back, as <tt class="docutils literal">unpack</tt> decodes a field. Neither
@@ -761,7 +761,7 @@ code. The interpreter runs the same list:</p>
 generated <tt class="docutils literal">decode_prefix</tt> does, calling the same helpers with the
 same arguments, and writes each value into its slot of the storage.</li>
 <li><strong>Packing</strong> walks them with a <tt class="docutils literal">BitWriter</tt>, as <tt class="docutils literal">encode_into</tt>
-does, including patching length fields and checksums at the end.</li>
+does, including patching checksums at the end.</li>
 <li><strong>Classifying</strong> a packet against an inheritance tree decodes the
 root's items once, then tests each child's criteria in document
 order, the first match winning, as the generated <tt class="docutils literal">Kind</tt> does.</li>
@@ -803,8 +803,7 @@ maximums (<tt class="docutils literal">wire_cap</tt>, <tt class="docutils litera
 largest count: binding its count to the value that gives it bounds it
 by that value's range, and at most by what the maximum field size holds.
 A string or binary value whose document gives it no maximum size is
-bounded by the maximum field size, 65,536 bytes unless a
-<tt class="docutils literal"><span class="pre">tcs-xtce.max-field-bytes</span></tt> setting in the document says otherwise;
+bounded by the maximum field size, 65,536 bytes;
 <tt class="docutils literal"><span class="pre">Mission::unbounded</span></tt> lists those
 slots, so that a program that must stay small can refuse the mission
 before it starts. Without dynamic allocations each gets all that room
@@ -828,7 +827,7 @@ gives <tt class="docutils literal">XTCE_DYN_ERROR_FLAGS</tt>.</li>
 <li>Python: <tt class="docutils literal">Mission(docs, dynamic_allocations=True)</tt>, keyword-only.</li>
 </ul>
 <p>The older readers -- <tt class="docutils literal"><span class="pre">Mission::read_from</span></tt>, <tt class="docutils literal">read_from_with</tt>,
-<tt class="docutils literal">from_documents</tt>, <tt class="docutils literal">from_documents_in</tt>, <tt class="docutils literal">from_documents_with</tt>,
+<tt class="docutils literal">from_documents</tt>, <tt class="docutils literal">from_documents_with</tt>,
 <tt class="docutils literal">xtce_dyn_mission_read</tt> and <tt class="docutils literal">xtce_dyn_mission_read_resolved</tt> -- read
 without it, by calling the new ones with the defaults.</p>
 <p>It governs only string and binary values with no largest size of their
@@ -893,8 +892,7 @@ impl Mission {
         -&gt; Result&lt;Mission, Error&gt;
     where I: IntoIterator&lt;Item = R&gt;, R: std::io::Read;
     pub fn from_documents_with(docs: &amp;[Document],
-        dialect: Option&lt;&amp;str&gt;, resolve: &amp;Resolutions)
-        -&gt; Result&lt;Mission, Error&gt;;
+        resolve: &amp;Resolutions) -&gt; Result&lt;Mission, Error&gt;;
 
     // Look up, by XTCE path from a base SpaceSystem
     pub fn top(&amp;self) -&gt; SpaceSystemId;
@@ -1084,7 +1082,7 @@ repeats; aggregates, and arrays of a fixed size; meta-commands with
 argument assignments and fixed values; missions split across
 documents.</li>
 <li><strong>Packets that size themselves.</strong> Sizes and counts taken from other
-values, packet length fields, error detection (CRCs, checksums, XOR,
+values, error detection (CRCs, checksums, XOR,
 parity), entries included under a condition, arrays whose size comes
 from another value, segments, and time types.</li>
 <li><strong>The rest of what the generated codecs support.</strong> Indirect entries,

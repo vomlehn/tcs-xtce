@@ -308,60 +308,6 @@ fn write_binary(
         .or_raise(field)
 }
 
-/// Writes a binary field that takes the rest of the packet.
-///
-/// # Arguments
-///
-/// * `w`     - The writer.
-/// * `b`     - The data.
-/// * `max_`  - The most bytes it may have.
-/// * `field` - The field's name, for errors.
-///
-/// # Errors
-///
-/// `PacketError` `TooLong` if it has more.
-#[pyfunction]
-fn write_rest(
-    w: &Bound<'_, Writer>,
-    b: &Bound<'_, PyAny>,
-    max_: usize,
-    field: &Bound<'_, PyAny>,
-) -> PyResult<()> {
-    let b = bytes_of(b)?;
-    let py = w.py();
-    w.try_borrow_mut()?
-        .with(py, |w| pk::write_rest(w, &b, max_, F))?
-        .or_raise(field)
-}
-
-/// Writes an embedded CCSDS packet (Yamcs:EmbeddedTc), with its packet
-/// length field set to its size.
-///
-/// # Arguments
-///
-/// * `w`     - The writer.
-/// * `b`     - The packet.
-/// * `max_`  - The most bytes it may have.
-/// * `field` - The field's name, for errors.
-///
-/// # Errors
-///
-/// `PacketError` `TooLong` if it has more than `max_` bytes, and
-/// `BadSize` if fewer than 7 or too many for its length field.
-#[pyfunction]
-fn write_embedded(
-    w: &Bound<'_, Writer>,
-    b: &Bound<'_, PyAny>,
-    max_: usize,
-    field: &Bound<'_, PyAny>,
-) -> PyResult<()> {
-    let b = bytes_of(b)?;
-    let py = w.py();
-    w.try_borrow_mut()?
-        .with(py, |w| pk::write_embedded(w, &b, max_, F))?
-        .or_raise(field)
-}
-
 /// Decodes the string a string field encoded as binary holds.
 ///
 /// # Arguments
@@ -484,8 +430,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(read_string, m)?)?;
     m.add_function(wrap_pyfunction!(write_string, m)?)?;
     m.add_function(wrap_pyfunction!(write_binary, m)?)?;
-    m.add_function(wrap_pyfunction!(write_rest, m)?)?;
-    m.add_function(wrap_pyfunction!(write_embedded, m)?)?;
     m.add_function(wrap_pyfunction!(string_from_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(bool_from_string, m)?)?;
     m.add_function(wrap_pyfunction!(f_double, m)?)?;

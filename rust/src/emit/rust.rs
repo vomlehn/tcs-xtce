@@ -18,8 +18,8 @@ use tcsxtce_parse::model::{
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    walk_read, walk_write, At, LengthUse, ReadCond, ReadItems, ReadValue,
-    Source, Store, WriteItems, WriteSegment, WriteSource, WriteValue,
+    walk_read, walk_write, At, ReadCond, ReadItems, ReadValue, Source, Store,
+    WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
@@ -1098,7 +1098,7 @@ impl<'m> Cx<'m> {
             }
             Encoding::Xform(e) => {
                 let h = transform_hook(e.decode.as_ref(), self.recs);
-                let raw = opt_size(e.raw);
+                let raw = opt_size(Some(e.raw));
                 if e.time {
                     return format!("r.time_from({h}, {raw}, {f})?");
                 }
@@ -1148,21 +1148,6 @@ impl<'m> Cx<'m> {
                 } else {
                     format!("fixed_bytes::<{}>", e.bits / 8)
                 };
-                if e.rest {
-                    return format!(
-                        "{{ let n = r.rest_bytes({}, {}, {f})?; r.{read}(n, \
-                         {f})? }}",
-                        e.bits / 8,
-                        e.tail
-                    );
-                }
-                if e.embedded {
-                    return format!(
-                        "{{ let n = r.embedded_bytes({}, {f})?; r.{read}(n, \
-                         {f})? }}",
-                        e.bits / 8
-                    );
-                }
                 let n = match &e.dyn_ {
                     Some(d) => self.size(d, &r.call(d), f),
                     None => (e.bits / 8).to_string(),
@@ -1301,7 +1286,7 @@ impl<'m> Cx<'m> {
         if let Some(x) = &e.transform {
             // Read the members from what the transform makes of its bytes.
             let h = transform_hook(x.decode.as_ref(), self.recs);
-            let raw = opt_size(x.raw);
+            let raw = opt_size(Some(x.raw));
             let t = if self.alloc {
                 format!(
                     "pk::read_binary_from(&mut r, {h}, {raw}, {}, {f})?",
@@ -1497,27 +1482,6 @@ impl<'m> Cx<'m> {
             e.bits,
             tf(e.lsb),
             byte_order(e)
-        )
-    }
-
-    /// Writes the expression for a packet length field's value as a u64.
-    ///
-    /// # Arguments
-    ///
-    /// * `lc` - The field.
-    /// * `x`  - The expression for its value.
-    ///
-    /// # Returns
-    ///
-    /// The expression; for a field of more than 64 bits, one that fails with
-    /// BadLength when a u64 can't hold the value.
-    fn length_u64(&self, lc: &Local, x: &str) -> String {
-        if !lc.vt().wide() {
-            return format!("{x} as u64");
-        }
-        format!(
-            "pk::fits_u64({x}).ok_or(PacketError::BadLength {{ field: {} }})?",
-            rstr(&lc.name)
         )
     }
 
@@ -1734,8 +1698,8 @@ impl<'m> Cx<'m> {
                     parts.push(format!(
                         "w.transform(t, {}, {}, {}, {f})?;",
                         transform_hook(t.encode.as_ref(), self.recs),
-                        opt_size(t.raw),
-                        py_opt(t.raw)
+                        opt_size(Some(t.raw)),
+                        t.raw
                     ));
                 }
                 format!("{{ {} }}", parts.join(" "))
@@ -1760,7 +1724,7 @@ impl<'m> Cx<'m> {
             }
             Encoding::Xform(e) => {
                 let h = transform_hook(e.encode.as_ref(), self.recs);
-                let raw = opt_size(e.raw);
+                let raw = opt_size(Some(e.raw));
                 let cap = e.bits() / 8;
                 if e.time {
                     return format!("w.time_to({h}, {x}, {raw}, {cap}, {f})?;");
@@ -1856,12 +1820,6 @@ impl<'m> Cx<'m> {
                     format!("({raw} as u64)")
                 };
                 raw_write(e, &raw, f)
-            }
-            Encoding::Binary(e) if e.rest => {
-                format!("pk::write_rest(w, &{x}, {}, {f})?;", e.bits / 8)
-            }
-            Encoding::Binary(e) if e.embedded => {
-                format!("pk::write_embedded(w, &{x}, {}, {f})?;", e.bits / 8)
             }
             Encoding::Binary(e) => {
                 format!("pk::write_binary(w, {data}, {}, {f})?;", e.bits / 8)
@@ -3075,31 +3033,7 @@ impl<'m> RustEmitter<'m> {
         self.line("}", depth);
     }
 
-    /// Writes the statement filling in a packet length field from what has
-    /// been written.
-    ///
-    /// # Arguments
-    ///
-    /// * `l`     - The field.
-    /// * `depth` - The statement's indentation level.
-    fn patch_length(&mut self, l: &Shared<Local>, depth: usize) {
-        let lc = self.cx.local(l);
-        let e = int_encoding(lc.vt());
-        self.line(
-            &format!(
-                "w.patch_length(l{}, {}, {}, {}, {})?;",
-                lc.id,
-                e.bits,
-                tf(e.little_endian()),
-                py_opt(lc.length),
-                rstr(&lc.name)
-            ),
-            depth,
-        );
-    }
-
-    /// Writes the checks of the packet length field and the checksums when
-    /// decoding ends.
+    /// Writes the checks of the checksums when decoding ends.
     ///
     /// # Arguments
     ///
@@ -3107,12 +3041,6 @@ impl<'m> RustEmitter<'m> {
     /// * `depth` - The indentation of the statements.
     fn finish(&mut self, n: &Shared<Node>, depth: usize) {
         let recs = self.cx.recs;
-        if let Some(l) = n.length_field(recs) {
-            self.line(
-                &format!("r.finish({})?;", rstr(&self.cx.local(&l).name)),
-                depth,
-            );
-        }
         for c in &n.get(recs).checks {
             let c = c.get(recs);
             let v = self.cx.v(&c.local);
@@ -3303,18 +3231,6 @@ impl<'m> RustEmitter<'m> {
             self.line("///", 0);
             self.line(&format!("/// {text}"), 0);
         }
-        let length = ns.length_field(recs);
-        if let Some(l) = &length {
-            self.line("///", 0);
-            self.line(
-                &format!(
-                    "/// `{}` is the packet length: computed when encoding, \
-                     checked when decoding.",
-                    cx.local(l).name
-                ),
-                0,
-            );
-        }
         for (lc, (c, _)) in &n.derived.0 {
             self.line("///", 0);
             self.line(
@@ -3491,9 +3407,6 @@ impl<'m> RustEmitter<'m> {
         for node in &chain {
             let node = node.get(recs);
             self.write_items(n, &node.items, 2, &node.key, &names);
-        }
-        if let Some(l) = &length {
-            self.patch_length(l, 2);
         }
         // Late checks first: transforming their data again changes what the
         // others cover.
@@ -4635,13 +4548,6 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         self.line(&format!("r.skip({bits}, {w})?;"), at.depth);
     }
 
-    fn read_length_end(&mut self, at: &At<'_>, lc: &'m Local) {
-        self.line(
-            &format!("r.check_span(e{}, {})?;", lc.id, rstr(&lc.name)),
-            at.depth,
-        );
-    }
-
     fn read_fixed(&mut self, at: &At<'_>, bits: i64) {
         let w = rstr(at.where_);
         self.line(&format!("r.be({bits}, {w})?;"), at.depth);
@@ -4710,22 +4616,6 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         } else {
             self.line(&format!("{open}{expr}{close}"), depth);
         }
-        let n = || cx.length_u64(lc, &format!("v{id}"));
-        match p.length {
-            LengthUse::SpanEnd(len) => self.line(
-                &format!(
-                    "let e{id} = r.span_end({}, {len}, {})?;",
-                    n(),
-                    rstr(&lc.name)
-                ),
-                depth,
-            ),
-            LengthUse::Limit(len) => self.line(
-                &format!("r.limit({}, {len}, {})?;", n(), rstr(&lc.name)),
-                depth,
-            ),
-            LengthUse::None => {}
-        }
     }
 
     fn open_cond(&mut self, at: &At<'_>, c: &ReadCond<'m>) {
@@ -4766,12 +4656,6 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
             depth,
         );
         walk_read(self, recs, &t.items, at);
-        if let Some(l) = &t.length {
-            self.line(
-                &format!("r.finish({})?;", rstr(&cx.local(l).name)),
-                depth,
-            );
-        }
         self.line(&format!("r = r{s};"), depth);
     }
 }
@@ -4890,21 +4774,6 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
         self.e.line(&format!("w.seek_tail({back});"), at.depth);
     }
 
-    fn write_length_end(&mut self, at: &At<'_>, lc: &'m Local) {
-        let e = int_encoding(lc.vt());
-        self.e.line(
-            &format!(
-                "w.patch_span(l{}, {}, {}, {}, {})?;",
-                lc.id,
-                e.bits,
-                tf(e.little_endian()),
-                py_opt(lc.length),
-                rstr(&lc.name)
-            ),
-            at.depth,
-        );
-    }
-
     fn write_require(&mut self, at: &At<'_>, r: &'m Require) {
         let (cx, n, names) = (self.e.cx, self.n, self.names);
         let place = |lc: &Shared<Local>| cx.place(n, lc, names);
@@ -4977,10 +4846,6 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
     fn open_transform(&mut self, at: &At<'_>, t: &'m Transform) {
         let s = t.start;
         self.e.line(&format!("let t{s} = w.position();"), at.depth);
-    }
-
-    fn write_patch_length(&mut self, at: &At<'_>, l: &'m Shared<Local>) {
-        self.e.patch_length(l, at.depth);
     }
 
     fn keep_transformed(&mut self, at: &At<'_>, t: &'m Transform) {

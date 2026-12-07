@@ -4,9 +4,9 @@
 //!
 //! A `Status` packet shows three things the generated code does:
 //!
-//! * `PacketLength` holds the number of bytes after it. Encoding computes
-//!   it, and decoding checks it, so packets stored one after another can be
-//!   split apart.
+//! * `PacketLength` holds the number of bytes after it, so packets stored
+//!   one after another can be split apart. It is an ordinary field: this
+//!   program sets it before encoding and checks it after decoding.
 //! * `Temperature`, `BusVoltage` and `HeaterPower` are calibrated: the
 //!   structure holds degrees, volts and watts, and the packet holds raw
 //!   counts.
@@ -38,6 +38,49 @@ struct Reading {
     heater_power: Option<f64>,
 }
 
+/// Gives the bytes after `PacketLength` in a `Status`: what the program
+/// sets `PacketLength` to.
+///
+/// # Arguments
+///
+/// * `heater_on` - Whether the heater is on, which brings `HeaterPower`.
+///
+/// # Returns
+///
+/// The number of bytes.
+fn body_bytes(heater_on: bool) -> u16 {
+    if heater_on {
+        5
+    } else {
+        3
+    }
+}
+
+/// Checks that a decoded `Status`'s `PacketLength` gives the bytes its
+/// fields take.
+///
+/// # Arguments
+///
+/// * `status` - The status.
+///
+/// # Returns
+///
+/// Nothing, if it does.
+///
+/// # Errors
+///
+/// Why it doesn't, if it doesn't.
+fn check_length(status: &Status) -> Result<(), String> {
+    let want = body_bytes(status.heater_on);
+    if status.packet_length == want {
+        return Ok(());
+    }
+    Err(format!(
+        "PacketLength is {}, but the fields after it take {want} bytes",
+        status.packet_length
+    ))
+}
+
 /// Builds the statuses the example encodes.
 ///
 /// # Returns
@@ -45,6 +88,7 @@ struct Reading {
 /// Each status, with the values decoding it must give.
 fn readings() -> [Reading; 4] {
     let status = |heater_on, temperature, bus_voltage, heater_power| Status {
+        packet_length: body_bytes(heater_on),
         heater_on,
         temperature,
         bus_voltage,
@@ -101,8 +145,9 @@ fn try_encode(codec: &mut Codec, status: &Status) {
     }
 }
 
-/// Decodes bytes that must fail, and prints why they did; exits with
-/// status 1 if they decode.
+/// Decodes bytes that must fail, the codec's or this program's check of
+/// `PacketLength`, and prints why they did; exits with status 1 if they
+/// pass both.
 ///
 /// # Arguments
 ///
@@ -112,7 +157,10 @@ fn try_encode(codec: &mut Codec, status: &Status) {
 fn try_decode(codec: &mut Codec, data: &[u8], why: &str) {
     codec.load(data);
     match codec.decode::<Status>() {
-        Ok(status) => fail(&format!("decoding {} gave {status}", hex(data))),
+        Ok(status) => match check_length(&status) {
+            Ok(()) => fail(&format!("decoding {} gave {status}", hex(data))),
+            Err(e) => println!("decode {} ({why}) -> {e}", hex(data)),
+        },
         Err(e) => {
             println!("decode {} ({why}) -> error:{} ({e})", hex(data), e.kind())
         }
@@ -175,7 +223,11 @@ fn main() {
             .decode()
             .unwrap_or_else(|e| fail(&format!("decoding at {at}: {e}")));
         println!("decode at {at}: {size} bytes -> {status}");
+        if let Err(e) = check_length(&status) {
+            fail(&format!("decoding at {at}: {e}"));
+        }
         let want = Status {
+            packet_length: r.status.packet_length,
             heater_on: r.status.heater_on,
             temperature: r.temperature,
             bus_voltage: r.bus_voltage,
@@ -206,6 +258,7 @@ fn main() {
     try_encode(
         &mut codec,
         &Status {
+            packet_length: body_bytes(true),
             heater_on: true,
             temperature: 20.0,
             bus_voltage: 28.0,
@@ -215,6 +268,7 @@ fn main() {
     try_encode(
         &mut codec,
         &Status {
+            packet_length: body_bytes(false),
             heater_on: false,
             temperature: 300.0,
             bus_voltage: 28.0,

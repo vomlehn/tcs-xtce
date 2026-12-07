@@ -359,14 +359,6 @@ fn unbounded_binary_is_warned_of() {
     // Sized by a 32-bit value with no ValidRange.
     assert!(err.contains("WideBlobType is binary data with no maximum size"));
     assert!(err.contains("give the size a ValidRange"));
-    // The rest of the packet, transformed or not.
-    assert!(err.contains(
-        "type /Demo/RestType: binary data that takes the rest of the packet"
-    ));
-    assert!(err.contains(
-        "type /Demo/StuffedType: binary data that takes the rest of the \
-         packet"
-    ));
     // Each once, however many packets use the type.
     let lines: Vec<&str> = err.lines().collect();
     let unique: std::collections::HashSet<&&str> = lines.iter().collect();
@@ -572,30 +564,26 @@ fn report_text() {
     assert!(text.contains("1 integer types have no ValidRange"));
 }
 
-/// A packet whose binary Data, sized in bits by a 32-bit Len, may take 512
-/// MiB: too much to count in bits in a 32-bit usize.
+/// A packet whose Data, 8193 blocks of the largest field, 64 KiB, takes
+/// more than 512 MiB: too much to count in bits in a 32-bit usize.
 fn huge() -> String {
     format!(
         r#"<SpaceSystem xmlns="{NS}" name="Sat">
-<AncillaryDataSet>
-  <AncillaryData name="tcs-xtce.max-field-bytes">2147483648</AncillaryData>
-</AncillaryDataSet>
 <TelemetryMetaData>
   <ParameterTypeSet>
-    <IntegerParameterType name="U32" signed="false">
-      <IntegerDataEncoding sizeInBits="32"/>
-    </IntegerParameterType>
-    <BinaryParameterType name="Bin"><BinaryDataEncoding><SizeInBits>
-      <DynamicValue><ParameterInstanceRef parameterRef="Len"/></DynamicValue>
+    <BinaryParameterType name="Block"><BinaryDataEncoding><SizeInBits>
+      <FixedValue>524288</FixedValue>
     </SizeInBits></BinaryDataEncoding></BinaryParameterType>
+    <ArrayParameterType name="Blocks" arrayTypeRef="Block"><DimensionList>
+      <Dimension><StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+      <EndingIndex><FixedValue>8192</FixedValue></EndingIndex></Dimension>
+    </DimensionList></ArrayParameterType>
   </ParameterTypeSet>
   <ParameterSet>
-    <Parameter name="Len" parameterTypeRef="U32"/>
-    <Parameter name="Data" parameterTypeRef="Bin"/>
+    <Parameter name="Data" parameterTypeRef="Blocks"/>
   </ParameterSet>
   <ContainerSet>
     <SequenceContainer name="Big"><EntryList>
-      <ParameterRefEntry parameterRef="Len"/>
       <ParameterRefEntry parameterRef="Data"/>
     </EntryList></SequenceContainer>
   </ContainerSet>
@@ -636,7 +624,7 @@ fn no_entries() -> String {
 fn rust_refuses_a_narrow_usize() {
     let code = emit(&compile(&huge()), "test.xtce", true);
     assert!(code.contains(
-        "const _: () = assert!(536870915u64 <= usize::MAX as u64 / 8, \
+        "const _: () = assert!(536936448u64 <= usize::MAX as u64 / 8, \
          \"/Sat/Big is too large for this usize\");"
     ));
 }
