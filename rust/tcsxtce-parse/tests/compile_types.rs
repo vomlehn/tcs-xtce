@@ -557,6 +557,14 @@ fn values_in_xtces_forms() {
     let int = |i: i64| Lit::Int(Int::from(i));
     let fine = [
         ("U8", "+07", false, int(7)),
+        // The FixedIntegerValueType forms the Element Description
+        // recommends (3.4.3.2.6).
+        ("U8", "0x07", false, int(7)),
+        ("U8", "0XaB", true, int(0xab)),
+        ("U8", "0o17", false, int(0o17)),
+        ("U8", "0B101", false, int(5)),
+        ("U8", "0xff", true, int(255)),
+        ("E", "0x1", false, int(1)),
         ("U8", "200", true, int(200)),
         ("E", "ON", false, int(1)),
         ("E", "1", false, int(1)),
@@ -579,7 +587,12 @@ fn values_in_xtces_forms() {
         }
     }
     let bad = [
-        ("U8", "0x07", false, "does not fit int type /Sat/U8"),
+        // Those forms have no sign, and only their own digits.
+        ("U8", "-0x07", false, "does not fit int type /Sat/U8"),
+        ("U8", "0x", false, "does not fit int type /Sat/U8"),
+        ("U8", "0o8", false, "does not fit int type /Sat/U8"),
+        ("U8", "0b12", false, "does not fit int type /Sat/U8"),
+        ("U8", "0x1FF", false, "is outside what the encoding"),
         ("U8", "1_0", false, "does not fit int type /Sat/U8"),
         (
             "U8",
@@ -600,7 +613,7 @@ fn values_in_xtces_forms() {
             false,
             "is none of the labels or values of type /Sat/E",
         ),
-        ("E", "0x1", false, "does not fit enum type /Sat/E"),
+        ("E", "0xG", false, "does not fit enum type /Sat/E"),
         ("R", "PT", false, "does not fit float type /Sat/R"),
         (
             "R",
@@ -785,8 +798,8 @@ fn initial_values() {
         ),
         (
             with(U8_T, ""),
-            r#" initialValue="0x5""#,
-            "argument /Sat/Go#A's initialValue: value '0x5' does not fit",
+            r#" initialValue="-0x5""#,
+            "argument /Sat/Go#A's initialValue: value '-0x5' does not fit",
         ),
         (
             with(STRING_T, r#" initialValue="abcde""#),

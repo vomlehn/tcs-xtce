@@ -612,8 +612,8 @@ fn values_in_xtces_forms() {
     read(&compared(r#"parameterRef="R" value="5""#));
     for (cmp, why) in [
         (
-            r#"parameterRef="X" value="0x07""#,
-            "value '0x07' does not fit int type /Sat/U8",
+            r#"parameterRef="X" value="0x7G""#,
+            "value '0x7G' does not fit int type /Sat/U8",
         ),
         (
             r#"parameterRef="X" value="200""#,

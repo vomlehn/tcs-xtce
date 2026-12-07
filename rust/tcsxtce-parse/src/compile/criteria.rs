@@ -1016,7 +1016,12 @@ pub fn initial(
     literal(vt, &text, false, &here)
 }
 
-/// Reads an xs:integer: base 10 digits, with an optional sign.
+/// Reads an integer as a document writes one: an xs:integer, base 10
+/// digits with an optional sign, or one of the forms of XTCE's
+/// `FixedIntegerValueType` that the Element Description recommends for
+/// a comparison's value (3.4.3.2.6): `HexadecimalType`
+/// (`0[xX][0-9a-fA-F]+`), `OctalType` (`0[oO][0-7]+`) and `BinaryType`
+/// (`0[bB][0-1]+`), which have no sign.
 ///
 /// # Arguments
 ///
@@ -1026,6 +1031,22 @@ pub fn initial(
 ///
 /// Its value, or `None` if it isn't one.
 fn xs_integer(s: &str) -> Option<BigInt> {
+    let b = s.as_bytes();
+    if b.len() > 2 && b[0] == b'0' {
+        let radix = match b[1] {
+            b'x' | b'X' => 16,
+            b'o' | b'O' => 8,
+            b'b' | b'B' => 2,
+            _ => 0,
+        };
+        if radix != 0 {
+            let digits = &b[2..];
+            if !digits.iter().all(|c| (*c as char).is_digit(radix)) {
+                return None;
+            }
+            return BigInt::parse_bytes(digits, radix);
+        }
+    }
     let body = s.strip_prefix(['+', '-']).unwrap_or(s);
     if body.is_empty() || !body.bytes().all(|c| c.is_ascii_digit()) {
         return None;

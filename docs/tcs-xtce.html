@@ -3024,10 +3024,11 @@ value, as for a calibrated integer or float, an enumeration's label
 or a boolean, the generated code and the run-time codec keep it
 beside the value while they decode or encode, in a local that
 allocates nothing, and the comparison reads that. A constant is in
-the raw value's form: an integer encoding takes an <tt class="docutils literal">xs:integer</tt>
-that its bits hold (so an integer-encoded boolean compares its raw
-integer, and <tt class="docutils literal">2</tt> is not <tt class="docutils literal">1</tt>), a float encoding an <tt class="docutils literal">xs:double</tt>, a
-string encoding a string, and a binary encoding an <tt class="docutils literal">xs:hexBinary</tt>.
+the raw value's form: an integer encoding takes an integer, in the
+forms given below, that its bits hold (so an integer-encoded boolean
+compares its raw integer, and <tt class="docutils literal">2</tt> is not <tt class="docutils literal">1</tt>), a float encoding an
+<tt class="docutils literal">xs:double</tt>, a string encoding a string, and a binary encoding an
+<tt class="docutils literal">xs:hexBinary</tt>.
 A boolean held as text compares its string, <tt class="docutils literal">oneStringValue</tt> or
 <tt class="docutils literal">zeroStringValue</tt> exactly, and only with <tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt>; any
 other string is refused as invalid. Two values compared raw must
@@ -3054,8 +3055,13 @@ shows (<tt class="docutils literal">RawMode</tt> is <tt class="docutils literal"
 Encoding such a label writes <tt class="docutils literal">value</tt>.</p>
 <p>A comparison's <tt class="docutils literal">value</tt>, like an <tt class="docutils literal">ArgumentAssignment</tt>'s
 <tt class="docutils literal">argumentValue</tt>, is in the form XTCE gives its kind: an integer is
-an <tt class="docutils literal">xs:integer</tt>, in base 10 (<tt class="docutils literal">0x07</tt> is refused); an enumeration
-one of its labels, or, as the Green Book's examples have it, one of
+an <tt class="docutils literal">xs:integer</tt> in base 10, or, as the Element Description
+recommends (3.4.3.2.6), one of the forms of the schema's
+<tt class="docutils literal">FixedIntegerValueType</tt>: <tt class="docutils literal">HexadecimalType</tt> (<tt class="docutils literal">0x1F</tt>),
+<tt class="docutils literal">OctalType</tt> (<tt class="docutils literal">0o17</tt>) or <tt class="docutils literal">BinaryType</tt> (<tt class="docutils literal">0b101</tt>), with no sign
+(<tt class="docutils literal"><span class="pre">-0x1F</span></tt> is refused), as an <tt class="docutils literal">initialValue</tt> may be too; an
+enumeration one of its labels, or, as the Green Book's examples have
+it, one of
 its values (any other number is refused); a boolean <tt class="docutils literal">true</tt>,
 <tt class="docutils literal">false</tt>, <tt class="docutils literal">1</tt> or <tt class="docutils literal">0</tt>, or the type's <tt class="docutils literal">oneStringValue</tt> or
 <tt class="docutils literal">zeroStringValue</tt>, the form XTCE's initial values take; a relative

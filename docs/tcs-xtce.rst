@@ -2593,10 +2593,11 @@ Criteria
    or a boolean, the generated code and the run-time codec keep it
    beside the value while they decode or encode, in a local that
    allocates nothing, and the comparison reads that. A constant is in
-   the raw value's form: an integer encoding takes an ``xs:integer``
-   that its bits hold (so an integer-encoded boolean compares its raw
-   integer, and ``2`` is not ``1``), a float encoding an ``xs:double``, a
-   string encoding a string, and a binary encoding an ``xs:hexBinary``.
+   the raw value's form: an integer encoding takes an integer, in the
+   forms given below, that its bits hold (so an integer-encoded boolean
+   compares its raw integer, and ``2`` is not ``1``), a float encoding an
+   ``xs:double``, a string encoding a string, and a binary encoding an
+   ``xs:hexBinary``.
    A boolean held as text compares its string, ``oneStringValue`` or
    ``zeroStringValue`` exactly, and only with ``==`` and ``!=``; any
    other string is refused as invalid. Two values compared raw must
@@ -2626,8 +2627,13 @@ Criteria
 
    A comparison's ``value``, like an ``ArgumentAssignment``'s
    ``argumentValue``, is in the form XTCE gives its kind: an integer is
-   an ``xs:integer``, in base 10 (``0x07`` is refused); an enumeration
-   one of its labels, or, as the Green Book's examples have it, one of
+   an ``xs:integer`` in base 10, or, as the Element Description
+   recommends (3.4.3.2.6), one of the forms of the schema's
+   ``FixedIntegerValueType``: ``HexadecimalType`` (``0x1F``),
+   ``OctalType`` (``0o17``) or ``BinaryType`` (``0b101``), with no sign
+   (``-0x1F`` is refused), as an ``initialValue`` may be too; an
+   enumeration one of its labels, or, as the Green Book's examples have
+   it, one of
    its values (any other number is refused); a boolean ``true``,
    ``false``, ``1`` or ``0``, or the type's ``oneStringValue`` or
    ``zeroStringValue``, the form XTCE's initial values take; a relative
