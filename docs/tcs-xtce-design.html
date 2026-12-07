@@ -1169,6 +1169,23 @@ set inside the conditional block, and in Rust and C they don't outlive
 it. Its bits all lie in the container, though, so the parser puts a
 <tt class="docutils literal">Verify</tt> item where the container ends, inside the block: decoding
 checks it there and encoding patches it there.</p>
+<p>A checksum field may itself have an <tt class="docutils literal">IncludeCondition</tt> (its own, or
+that of a container holding it). Then the check is made, and the field
+computed, only when the field is there: with nothing to compare or to
+write, an absent field leaves the check out (undefined 36 in the
+manual). Its position is what says whether it is there. The codec plan
+(<tt class="docutils literal">codec_plan.rs</tt>) gives each include condition the checksum fields
+inside it, whose positions the outermost condition declares before it,
+empty until the field is read or written (<tt class="docutils literal"><span class="pre">ReadCond::positions</span></tt>,
+<tt class="docutils literal"><span class="pre">WriteCond::positions</span></tt>, and <tt class="docutils literal"><span class="pre">Store::Assign</span></tt> for the position), and
+<tt class="docutils literal">guarded</tt> says which checks to make only when the position is set:
+in Rust an <tt class="docutils literal">Option</tt>, in Python <tt class="docutils literal">None</tt>, in C <tt class="docutils literal">h&lt;id&gt;</tt> when decoding
+and <tt class="docutils literal">SIZE_MAX</tt> when encoding, and in the run-time codec an absent
+value when decoding and <tt class="docutils literal">ABSENT</tt> when encoding. The condition is
+always known by then, as a condition on a later value is refused. Such a
+field in transformed data is refused for now: its check is computed
+before or after the transform at places noted whether or not the field
+is there.</p>
 <p>XTCE names the checksum algorithms without defining them. The names
 (<tt class="docutils literal">sum8</tt>, <tt class="docutils literal">unix_sum</tt>, <tt class="docutils literal">fletcher16</tt>, <tt class="docutils literal">luhn</tt> and the rest) are
 Jacksum's, so tcs-xtce uses Jacksum's definitions where it has them: a

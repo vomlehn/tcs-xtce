@@ -2508,9 +2508,8 @@ Error detection
    encoding computes it once the packet is written, and decoding
    computes it and fails with
    ``BadChecksum`` if the field differs. It must be an uncalibrated
-   unsigned binary integer, big or little endian in whole bytes, without
-   an ``IncludeCondition``, and nothing may compare it or take a size
-   from it. A value wider than its field (a 16-bit CRC in an 8-bit
+   unsigned binary integer, big or little endian in whole bytes, and
+   nothing may compare it or take a size from it. A value wider than its field (a 16-bit CRC in an 8-bit
    field, say) is unsupported, since XTCE doesn't say how it would fit;
    a wider field holds the value with zeros above it. A check digit
    (``luhn``, ``verhoeff``, ``damm``) needs 4 bits, a parity bit 1, and a
@@ -2535,6 +2534,16 @@ Error detection
    encoding, if the container is present: its bits all lie inside it. The
    demo's ``Guarded`` includes ``Block`` that way, directly and inside
    ``BlockWrap``.
+
+   A checksum field may have an ``IncludeCondition``. When it doesn't
+   hold, the field is absent: decoding checks nothing and encoding
+   computes nothing for it, and the entries after it move up as after any
+   absent entry. When it holds, the check is as above (undefined 36). The
+   demo's ``Gated`` has three: ``GatedSum`` and ``GatedCrc``, there when
+   ``GuardOn`` is true, and ``GatedCheck``, in an included container
+   that is there when ``GuardOn`` is true, and there itself only when
+   ``GatedData`` isn't 0. Such a field in transformed data is not
+   supported.
 
    The algorithms, all over the covered bits taken most significant bit
    first, with a last partial word padded with zero bits:
@@ -3542,8 +3551,8 @@ Containers
      size varies that covers bytes after the container (undefined 32).
    * A checksum field that isn't an uncalibrated unsigned binary integer
      in whole bytes, most significant bit first; one with an
-     ``IncludeCondition``, or split into ``ParameterSegmentRefEntry``
-     segments; a CRC wider than 64 bits; and criteria or assignments on
+     ``IncludeCondition`` in transformed data, or split into
+     ``ParameterSegmentRefEntry`` segments; a CRC wider than 64 bits; and criteria or assignments on
      a checksum field (undefined 31).
    * An ``IndirectParameterRefEntry`` chosen by a value that isn't an
      integer, a string or an enumeration (a float is a mistake, as it
@@ -4015,11 +4024,22 @@ Containers and streams
     ``IncludeCondition`` or a criterion may name a value that comes
     after it in the packet, but nothing says how a decoder knows it
     before reading it. tcs-xtce refuses it.
+36. **A checksum field that an IncludeCondition leaves out.** A
+    container's ``ErrorDetectCorrect`` names the field that holds its
+    value, and nothing stops that field having an ``IncludeCondition``,
+    but nothing says what the check is in a packet without the field.
+    tcs-xtce, with nothing to compare or to write, checks nothing when
+    decoding and computes nothing when encoding; the entries after the
+    field move up, as after any absent entry. When the field is there,
+    the check is as for any other, its bits ending at the field or the
+    container's end as usual: no reading of the bits depends on the
+    field's absence. The condition is known before the check, as a
+    condition on a later value is refused (undefined 35).
 
 Commands
 ~~~~~~~~
 
-36. **How a received command is recognised.** XTCE describes building
+37. **How a received command is recognised.** XTCE describes building
     commands, not telling which ``MetaCommand`` a packet is; the Element
     Description (4.4.5.2.4.8) calls a command's restriction criteria
     "assertions". The commands are "an unordered collection of command
@@ -4027,13 +4047,13 @@ Commands
     and ``==`` criteria choose a command, among those derived from one in
     document order, the first whose criteria hold; one with neither
     matches any packet its base matches.
-37. **What an argument with no value is sent as.** XTCE gives an
+38. **What an argument with no value is sent as.** XTCE gives an
     argument's ``initialValue`` precedence over its type's ("Takes
     precedence over an initial value given in the data type"), but never
     says that it is sent when the operator gives none, or that a command
     can't be sent without one. tcs-xtce ignores ``initialValue``: a field
     is zero (or empty) until the application sets it.
-38. **Criteria other than** ``==`` **on a command.** The Element
+39. **Criteria other than** ``==`` **on a command.** The Element
     Description (4.4.5.2.4.8): "The system processes the expressions to
     determine which values will make the expressions true." For ``<``,
     ``!=`` or ``ORedConditions`` no one value does. tcs-xtce: an ``==``
@@ -4042,7 +4062,7 @@ Commands
     base meta-command's container or a ``CommandContainerSet`` or
     telemetry container that a command extends or includes; other
     criteria leave the value a field, which decoding and encoding check.
-39. **Assignments in an included container.** A meta-command may
+40. **Assignments in an included container.** A meta-command may
     include, with a ``ContainerRefEntry``, the ``CommandContainer`` of
     another whose ``BaseMetaCommand`` assigns some of its arguments, or
     whose container's restriction criteria compare one ``==`` with a
@@ -4082,54 +4102,54 @@ Commands
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-40. **The regular expressions of string alarms.** "The specific
+41. **The regular expressions of string alarms.** "The specific
     implementation of the regular expression syntax is not specified in
     the schema at this time" (``StringAlarmType``), nor whether a pattern
     must match the whole string or a part of it. tcs-xtce: Python's
     syntax, without backreferences or lookarounds, matching the whole
     string.
-41. **How kinds of alarm combine.** An alarm may have ranges, labels or
+42. **How kinds of alarm combine.** An alarm may have ranges, labels or
     patterns and ``AlarmConditions``, but nothing says how they combine.
     tcs-xtce takes the most severe level any of them gives.
-42. **Which level a** ``CustomAlarm`` **raises.** "The algorithm is assumed
+43. **Which level a** ``CustomAlarm`` **raises.** "The algorithm is assumed
     to return a boolean value: true or false" (``CustomAlarmType``), which
     has no level attribute, so the level ``true`` raises is unstated.
     tcs-xtce's hook returns a level, 0 (normal) to 5 (severe).
-43. **The level of a value outside every range of**
+44. **The level of a value outside every range of**
     ``AlarmMultiRanges``. "Ranges within the value spectrum non-specified
     are non-normal" (``AlarmMultiRangesType``), but not which level they
     are; and a ``Range``'s ``level`` has no default and isn't required.
     tcs-xtce: such a value, and a range without a level, are normal.
-44. ``minViolations`` **and** ``minConformance`` **with several levels.**
+45. ``minViolations`` **and** ``minConformance`` **with several levels.**
     The Element Description (4.3.2.3.3.1 and 4.3.2.3.3.2) defines them
     for "the alarm state", not for a change from one alarm level to
     another, nor for contexts. tcs-xtce: once an alarm is raised, every sample in alarm
     sets its level at once, higher or lower; each parameter has one
     state, which all its contexts share, each with its own counts.
-45. **Static alarm ranges that don't nest.** Less severe ranges "are a
+46. **Static alarm ranges that don't nest.** Less severe ranges "are a
     subset of more severe ranges" (``AlarmRangesType``), but nothing says
     what ranges that aren't mean. tcs-xtce doesn't check, and takes the
     most severe range the value violates.
-46. **Raw values no label lists, in an alarm.** "Implementations should
+47. **Raw values no label lists, in an alarm.** "Implementations should
     implicitly define this as an alarm case, of which the manifestation
     of that is program/implementation specific" (``EnumerationAlarmType``).
     tcs-xtce gives them the ``defaultAlarmLevel``, normal unless the
     document says otherwise.
-47. **Undefined operations.** The math operators' annotations say, for
+48. **Undefined operations.** The math operators' annotations say, for
     instance, "An undefined condition exists if x2 is 0", and "Use
     bitwise operators only on unsigned operands", without saying what
     follows when that happens. tcs-xtce gives IEEE 754's results (an
     infinity for ``/`` by 0, NaN for the rest) rather than failing, and
     takes bitwise operands as 64-bit two's complement integers.
-48. **A computed value for an integer or enumeration.** The example
+49. **A computed value for an integer or enumeration.** The example
     "4 8 /, would result as 0.5" (``MathOperationType``) makes the
     arithmetic floating point, but nothing says how a result reaches an
     output parameter of an integer or enumerated type. tcs-xtce gives
     every algorithm's output as a double.
-49. **Comparing floats.** Nothing says at what precision ``==`` compares a
+50. **Comparing floats.** Nothing says at what precision ``==`` compares a
     float. tcs-xtce compares the decoded value, as a double, with the
     value written, as a double, so a 32-bit float never equals ``0.1``.
-50. **Ordering enumerations.** Comparisons are on calibrated values,
+51. **Ordering enumerations.** Comparisons are on calibrated values,
     which for an enumeration are labels, but nothing says how labels
     order for ``<`` and the like. tcs-xtce orders a label of one raw
     value by that value, and refuses ``<``, ``<=``, ``>`` and ``>=`` with
@@ -4805,7 +4825,7 @@ The issues, each with its resolutions, the default first:
        criterion fixes in a container another meta-command includes is
        written by the codec in a plain copy, and is a field, which
        decoding and encoding check, in a conditional or repeated one
-       (undefined 39).
+       (undefined 40).
    * -
      - ``fixed``
      - It is written by the codec, and checked when decoding, in every
@@ -4908,7 +4928,7 @@ things:
   overrides the parent's ArgumentAssignment" (Table 4-20), which tcs-xtce
   follows; and "In CommandMetaData, RestrictionCriteria are assertions.
   The system processes the expressions to determine which values will
-  make the expressions true." (4.4.5.2.4.8; undefined 36 and 38).
+  make the expressions true." (4.4.5.2.4.8; undefined 37 and 39).
 
 Its own text contradicts itself, or the schema, in other places, and
 some of its examples are invalid against the XTCE 1.3 schema:

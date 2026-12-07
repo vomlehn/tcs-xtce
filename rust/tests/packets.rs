@@ -5,8 +5,10 @@
 
 #[path = "mission/demo.rs"]
 mod demo;
+mod support;
 
 use demo::*;
+use support::unhex;
 use tcsxtce::packet::{Batch, Codec, Packet, PacketError};
 
 /// Builds the Housekeeping packet the tests encode.
@@ -843,4 +845,51 @@ fn a_count_in_segments_is_worked_out_and_unchecked() {
         p.to_bytes(),
         Err(PacketError::BadSize { field: "SegItems" })
     );
+}
+
+#[test]
+fn checksum_fields_with_an_include_condition() {
+    // GatedSum, GatedCheck and GatedCrc are there only when GuardOn is
+    // true, and GatedCheck only when GatedData isn't 0 too.
+    let on = Gated {
+        sec_hdr_flag: true,
+        seq_flags: SeqFlagsType::UNSEGMENTED,
+        seq_count: 42,
+        packet_length: 8,
+        guard_on: true,
+        block_data: 0x1234,
+        gated_data: Some(5),
+        guard_end: 0x77,
+        ..Default::default()
+    };
+    let all = unhex("0aa9c02a0008011234470555778c13");
+    assert_eq!(on.to_bytes().unwrap(), all);
+    assert_eq!(Gated::decode(&all).unwrap(), on);
+    let off = Gated {
+        packet_length: 3,
+        guard_on: false,
+        gated_data: None,
+        ..on.clone()
+    };
+    let none = unhex("0aa9c02a000300123477");
+    assert_eq!(off.to_bytes().unwrap(), none);
+    assert_eq!(Gated::decode(&none).unwrap(), off);
+    let unchecked = Gated {
+        packet_length: 7,
+        gated_data: Some(0),
+        ..on.clone()
+    };
+    let no_check = unhex("0aa9c02a0007011234470077728e");
+    assert_eq!(unchecked.to_bytes().unwrap(), no_check);
+    assert_eq!(Gated::decode(&no_check).unwrap(), unchecked);
+    // When it is there, a checksum field that doesn't match fails.
+    for (at, field) in [(9, "GatedSum"), (11, "GatedCheck"), (14, "GatedCrc")] {
+        let mut bad = all.clone();
+        bad[at] ^= 1;
+        assert_eq!(
+            Gated::decode(&bad),
+            Err(PacketError::BadChecksum { field }),
+            "{field}"
+        );
+    }
 }

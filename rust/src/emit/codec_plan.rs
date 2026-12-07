@@ -22,15 +22,96 @@ mod sealed {
     pub trait Sealed {}
 }
 
-/// Where a decoder puts a value it reads.
+/// Where a decoder puts a value it reads, or a decoder or encoder the
+/// position of a checksum field.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Store {
-    /// In a local declared where it is read.
+    /// In a local declared where it is read or written.
     Declare,
     /// In a local declared before the include condition it is inside,
     /// which then says the value is present.
     Assign,
+}
+
+/// Gives where a value, or a checksum field's position, is put.
+///
+/// # Arguments
+///
+/// * `nested` - Whether it is inside an include condition.
+///
+/// # Returns
+///
+/// [`Store::Assign`] inside one, [`Store::Declare`] outside.
+fn store(nested: bool) -> Store {
+    if nested {
+        Store::Assign
+    } else {
+        Store::Declare
+    }
+}
+
+/// Lists the values an include condition holds, through the conditions
+/// and transforms inside it, which are declared before it: none for a
+/// condition inside another, whose outermost declares them.
+///
+/// # Arguments
+///
+/// * `recs`   - The records of the model.
+/// * `c`      - The condition.
+/// * `nested` - Whether it is inside another.
+///
+/// # Returns
+///
+/// The values.
+fn cond_values<'m>(
+    recs: &'m Records,
+    c: &'m Cond,
+    nested: bool,
+) -> Vec<&'m Local> {
+    if nested {
+        return Vec::new();
+    }
+    walk(&c.items, true, recs)
+        .into_iter()
+        .filter_map(|it| match it {
+            Item::Value(v) => Some(v.local.get(recs)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Lists the checksum fields among some values.
+///
+/// # Arguments
+///
+/// * `values` - The values.
+///
+/// # Returns
+///
+/// The fields.
+fn checksums<'m>(values: &[&'m Local]) -> Vec<&'m Local> {
+    values.iter().copied().filter(|l| l.checksum).collect()
+}
+
+/// Says whether a check is verified when decoding, or computed when
+/// encoding, only if its field is there: a field with an include
+/// condition (its own, or that of a container holding it), which is
+/// absent when the condition doesn't hold, and then nothing is checked
+/// or computed. Its position, which the condition's outermost declares
+/// (see [`ReadCond::positions`] and [`WriteCond::positions`]), says
+/// whether it is there.
+///
+/// # Arguments
+///
+/// * `c`    - The check.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// True if it is checked or computed only when its field is there.
+pub fn guarded(c: &Check, recs: &Records) -> bool {
+    c.local.get(recs).optional
 }
 
 /// How a decoder reads one value.
@@ -72,11 +153,7 @@ pub fn read_value<'m>(
         local,
         record_pos: local.checksum,
         assembled: (v.assembled != 0).then_some(v.assembled),
-        store: if nested {
-            Store::Assign
-        } else {
-            Store::Declare
-        },
+        store: store(nested),
     }
 }
 
@@ -88,6 +165,9 @@ pub struct ReadCond<'m> {
     /// holds, through the conditions and transforms inside it; none for a
     /// condition inside another, whose values the outermost declares.
     pub declare: Vec<&'m Local>,
+    /// The checksum fields among `declare`, whose positions are declared
+    /// before it too, absent until it holds (see [`guarded`]).
+    pub positions: Vec<&'m Local>,
     /// The criteria, all of which must hold.
     pub criteria: &'m [Term],
     /// The items it holds.
@@ -110,18 +190,9 @@ pub fn read_cond<'m>(
     c: &'m Cond,
     nested: bool,
 ) -> ReadCond<'m> {
-    let declare = if nested {
-        Vec::new()
-    } else {
-        walk(&c.items, true, recs)
-            .into_iter()
-            .filter_map(|it| match it {
-                Item::Value(v) => Some(v.local.get(recs)),
-                _ => None,
-            })
-            .collect()
-    };
+    let declare = cond_values(recs, c, nested);
     ReadCond {
+        positions: checksums(&declare),
         declare,
         criteria: &c.criteria,
         items: &c.items,
@@ -406,7 +477,12 @@ pub fn write_source<'m>(
 pub enum WriteValue<'m> {
     /// A checksum, which is worked out once the bits it covers are
     /// written: its place is noted and zeros written there.
-    Computed(&'m Local),
+    Computed {
+        /// The checksum's field.
+        local: &'m Local,
+        /// Where its position is put.
+        store: Store,
+    },
     /// A value written from where it comes from.
     Whole(WriteSource<'m>),
 }
@@ -424,6 +500,19 @@ pub struct WriteSegment<'m> {
     pub bits: i64,
     /// How far right of the value's encoding the segment's bits are.
     pub shift: i64,
+}
+
+/// How an encoder writes the items an include condition holds.
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct WriteCond<'m> {
+    /// The checksum fields it holds, through the conditions and
+    /// transforms inside it, whose positions are declared before it,
+    /// absent until it holds (see [`guarded`]); none for a condition
+    /// inside another, whose outermost declares them.
+    pub positions: Vec<&'m Local>,
+    /// The criteria, all of which must hold.
+    pub criteria: &'m [Term],
 }
 
 /// What a generator writes for each item it encodes, in its language: the
@@ -516,9 +605,9 @@ pub trait WriteItems<'m>: sealed::Sealed {
     ///
     /// # Arguments
     ///
-    /// * `at`       - Where the walk stands, outside the condition.
-    /// * `criteria` - Its criteria, all of which must hold.
-    fn open_write_cond(&mut self, at: &At<'_>, criteria: &'m [Term]);
+    /// * `at` - Where the walk stands, outside the condition.
+    /// * `c`  - How.
+    fn open_write_cond(&mut self, at: &At<'_>, c: &WriteCond<'m>);
 
     /// Ends the items an include condition holds.
     ///
@@ -599,7 +688,11 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
             Item::Verify(v) => w.write_patch(at, v.check.get(recs), false),
             Item::Fill(f) => w.write_fill(at, f),
             Item::Cond(c) => {
-                w.open_write_cond(at, &c.criteria);
+                let wc = WriteCond {
+                    positions: checksums(&cond_values(recs, c, at.nested)),
+                    criteria: &c.criteria,
+                };
+                w.open_write_cond(at, &wc);
                 walk_write(w, n, recs, &c.items, &at.inside());
                 w.close_write_cond(at);
             }
@@ -622,7 +715,10 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
             Item::Value(v) => {
                 let lc = v.local.get(recs);
                 let plan = if lc.computed() {
-                    WriteValue::Computed(lc)
+                    WriteValue::Computed {
+                        local: lc,
+                        store: store(at.nested),
+                    }
                 } else {
                     WriteValue::Whole(write_source(n, &v.local, recs))
                 };

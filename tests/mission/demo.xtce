@@ -1632,6 +1632,10 @@
       <Parameter name="DwellName" parameterTypeRef="DwellNameType"/>
       <Parameter name="GuardOn" parameterTypeRef="Flag8Type"/>
       <Parameter name="GuardEnd" parameterTypeRef="U8"/>
+      <Parameter name="GatedSum" parameterTypeRef="U8"/>
+      <Parameter name="GatedData" parameterTypeRef="U8"/>
+      <Parameter name="GatedCheck" parameterTypeRef="U8"/>
+      <Parameter name="GatedCrc" parameterTypeRef="U16"/>
       <Parameter name="HistVal" parameterTypeRef="U8"/>
       <Parameter name="HistPrev" parameterTypeRef="U8"/>
       <Parameter name="HistData" parameterTypeRef="HistDataType"/>
@@ -2593,6 +2597,66 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="480"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Checksum fields with an IncludeCondition, there only when
+           GuardOn is true: GatedSum, the sum of the bytes from GuardOn to
+           it; GatedCrc, the CRC of all but the packet's last 16 bits,
+           which it takes; and in GatedBlock, GatedCheck, there only when
+           GatedData isn't 0 too. An absent one is neither checked nor
+           computed, and the entries after it move up. -->
+      <SequenceContainer name="GatedBlock">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="fletcher8" parameterRef="GatedCheck"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="GatedData"/>
+          <ParameterRefEntry parameterRef="GatedCheck">
+            <IncludeCondition>
+              <Comparison parameterRef="GatedData" value="0"
+                comparisonOperator="!="/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Gated">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="GatedSum"
+              bitsFromReference="48"/>
+            <CRC width="16" parameterRef="GatedCrc" reference="end"
+              bitsFromReference="16">
+              <Polynomial>1021</Polynomial>
+              <InitRemainder>FFFF</InitRemainder>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="GuardOn"/>
+          <ParameterRefEntry parameterRef="BlockData"/>
+          <ParameterRefEntry parameterRef="GatedSum">
+            <IncludeCondition>
+              <Comparison parameterRef="GuardOn" value="true"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ContainerRefEntry containerRef="GatedBlock">
+            <IncludeCondition>
+              <Comparison parameterRef="GuardOn" value="true"/>
+            </IncludeCondition>
+          </ContainerRefEntry>
+          <ParameterRefEntry parameterRef="GuardEnd"/>
+          <ParameterRefEntry parameterRef="GatedCrc">
+            <IncludeCondition>
+              <Comparison parameterRef="GuardOn" value="true"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="681"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

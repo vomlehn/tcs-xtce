@@ -800,6 +800,32 @@ class ChecksumTests(unittest.TestCase):
             with self.assertRaises(PacketError, msg=i):
                 demo.Checked.decode(bytes(bad))
 
+    def test_checksum_fields_with_an_include_condition(self):
+        # GatedSum, GatedCheck and GatedCrc are there only when GuardOn is
+        # true, and GatedCheck only when GatedData isn't 0 too.
+        on = demo.Gated(sec_hdr_flag=True,
+                        seq_flags=demo.SeqFlagsType.UNSEGMENTED, seq_count=42,
+                        packet_length=8, guard_on=True, block_data=0x1234,
+                        gated_data=5, guard_end=0x77)
+        cases = [(on, "0aa9c02a0008011234470555778c13"),
+                 (dataclasses.replace(on, packet_length=3, guard_on=False,
+                                      gated_data=None), "0aa9c02a000300123477"),
+                 (dataclasses.replace(on, packet_length=7, gated_data=0),
+                  "0aa9c02a0007011234470077728e")]
+        for p, h in cases:
+            self.assertEqual(p.to_bytes().hex(), h)
+            self.assertEqual(demo.Gated.decode(bytes.fromhex(h)), p)
+        # When it is there, a checksum field that doesn't match fails.
+        all_ = bytes.fromhex(cases[0][1])
+        for at, field in ((9, "GatedSum"), (11, "GatedCheck"),
+                          (14, "GatedCrc")):
+            bad = bytearray(all_)
+            bad[at] ^= 1
+            with self.assertRaises(PacketError) as cm:
+                demo.Gated.decode(bytes(bad))
+            self.assertEqual((cm.exception.kind, cm.exception.what),
+                             ("BadChecksum", (field,)))
+
 
 class HookTests(unittest.TestCase):
     """The Hooked packet's custom algorithms, which the application

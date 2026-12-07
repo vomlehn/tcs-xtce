@@ -125,6 +125,34 @@ fn a_failure_names_its_field() {
 }
 
 #[test]
+fn checksum_fields_with_an_include_condition() {
+    // GatedSum, GatedCheck and GatedCrc are there only when GuardOn is
+    // true, and GatedCheck only when GatedData isn't 0 too: an absent one
+    // is neither checked nor computed.
+    let m = demo();
+    let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
+    let mut scratch = m.scratch();
+    let mut store = m.store();
+    let all = "0aa9c02a0008011234470555778c13";
+    for h in [all, "0aa9c02a000300123477", "0aa9c02a0007011234470077728e"] {
+        let node = m.unpack(root, &bytes(h), &mut scratch).unwrap();
+        assert_eq!(m.path_of_node(node), "/Demo/Gated");
+        store.commit(&scratch).unwrap();
+        assert_eq!(pack(&m, node, &store).unwrap(), bytes(h), "{h}");
+    }
+    // When it is there, a checksum field that doesn't match fails.
+    for (at, field) in [(9, "GatedSum"), (11, "GatedCheck"), (14, "GatedCrc")] {
+        let mut bad = bytes(all);
+        bad[at] ^= 1;
+        let e = m.unpack(root, &bad, &mut scratch).unwrap_err();
+        let RunError::Packet(c) = &e else {
+            panic!("{e}");
+        };
+        assert_eq!((c.kind(), m.field_name(c)), ("BadChecksum", field));
+    }
+}
+
+#[test]
 fn a_packet_is_measured_from_its_first_bytes() {
     use tcsxtce_parse::dynxtce::Measured;
     let m = demo();
