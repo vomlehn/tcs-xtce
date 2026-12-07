@@ -1229,7 +1229,9 @@ tcs-xtce's Python. It calls the Rust directly, not through the C API.
 Values are Python's own, the functions a mission's algorithms need are
 any callable (an exception one raises is raised from the codec's call
 that called it), and failures are raised as <tt class="docutils literal">LookupError</tt>,
-<tt class="docutils literal">PacketError</tt>, <tt class="docutils literal">UnsupportedError</tt> and <tt class="docutils literal">SetError</tt>. A <tt class="docutils literal">Type</tt>,
+<tt class="docutils literal">PacketError</tt>, <tt class="docutils literal">UnsupportedError</tt>, <tt class="docutils literal">InvalidError</tt> (a
+<tt class="docutils literal">ValueError</tt>, for documents with a mistake in them) and
+<tt class="docutils literal">SetError</tt>. A <tt class="docutils literal">Type</tt>,
 from <tt class="docutils literal">Mission.slot_type</tt>, is a handle as a <tt class="docutils literal">Slot</tt> is, and
 <tt class="docutils literal">kind</tt>, <tt class="docutils literal">time</tt>, <tt class="docutils literal">labels</tt>, <tt class="docutils literal">calibrated</tt> and <tt class="docutils literal">valid_range</tt> take
 either. An enumeration's value is its label, a <tt class="docutils literal">str</tt>, from

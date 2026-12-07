@@ -228,9 +228,37 @@ pub fn compile_with(texts: &[&str], opts: &Options) -> Mission {
 pub fn unsupported(text: &str) -> String {
     match try_compile(text) {
         Ok(_) => panic!("compiled, but should be unsupported"),
-        Err(Error::Cycle(m)) => panic!("Cycle, not Unsupported: {m}"),
         Err(Error::Unsupported(m)) => m.into(),
+        Err(e) => panic!("{}, not Unsupported: {e}", e.class()),
     }
+}
+
+/// Checks that a document is refused as a mistake in it, with and without
+/// `--skip-unsupported`, and gives why.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// What the error says.
+///
+/// # Panics
+///
+/// If it compiles either way, or fails otherwise.
+pub fn invalid(text: &str) -> String {
+    let mut said = String::new();
+    for opts in [Options::default(), Options::skipping()] {
+        match try_compile_with(&[text], &opts) {
+            Err(Error::Invalid(m)) => said = m.into(),
+            Err(e) => {
+                panic!("skip {}: {}, not Invalid: {e}", opts.skip, e.class())
+            }
+            Ok(_) => panic!("skip {}: compiled, but is invalid", opts.skip),
+        }
+    }
+    said
 }
 
 /// Checks that a document is refused as unsupported, saying something.
@@ -246,6 +274,26 @@ pub fn unsupported(text: &str) -> String {
 pub fn assert_unsupported(text: &str, want: &str) {
     let got = unsupported(text);
     assert!(got.contains(want), "{got:?} does not say {want:?}");
+}
+
+/// Checks that a document is refused as a mistake in it or as
+/// unsupported, saying something.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `want`  - What the error must say, in part.
+/// * `wrong` - Whether it is a mistake, rather than unsupported.
+///
+/// # Panics
+///
+/// If it compiles, fails otherwise, or says something else.
+pub fn assert_refused_as(text: &str, want: &str, wrong: bool) {
+    if wrong {
+        assert_invalid(text, want);
+    } else {
+        assert_unsupported(text, want);
+    }
 }
 
 /// Checks that a document with a loop in it fails to compile, with
@@ -276,7 +324,7 @@ pub fn assert_loop(text: &str, message: &str) {
     }
 }
 
-/// Checks that a document is refused as an error in it, with and without
+/// Checks that a document is refused as a mistake in it, with and without
 /// `--skip-unsupported`.
 ///
 /// # Arguments
@@ -286,15 +334,35 @@ pub fn assert_loop(text: &str, message: &str) {
 ///
 /// # Panics
 ///
-/// If it compiles either way, or the error says something else.
+/// If it compiles either way, fails otherwise, or the error says
+/// something else.
 pub fn assert_invalid(text: &str, want: &str) {
+    assert_invalid_all(&[text], want);
+}
+
+/// Checks that documents are refused as a mistake in them, with and
+/// without `--skip-unsupported`.
+///
+/// # Arguments
+///
+/// * `texts` - The documents, those others build on first.
+/// * `want`  - What the error must say, in part.
+///
+/// # Panics
+///
+/// If they compile either way, fail otherwise, or the error says
+/// something else.
+pub fn assert_invalid_all(texts: &[&str], want: &str) {
     for opts in [Options::default(), Options::skipping()] {
-        match try_compile_with(&[text], &opts) {
-            Err(e) => assert!(
-                e.message().contains(want),
-                "skip {}: {e} does not say {want:?}",
+        match try_compile_with(texts, &opts) {
+            Err(Error::Invalid(m)) => assert!(
+                m.contains(want),
+                "skip {}: {m:?} does not say {want:?}",
                 opts.skip
             ),
+            Err(e) => {
+                panic!("skip {}: {}, not Invalid: {e}", opts.skip, e.class())
+            }
             Ok(_) => panic!("skip {}: compiled, but is invalid", opts.skip),
         }
     }

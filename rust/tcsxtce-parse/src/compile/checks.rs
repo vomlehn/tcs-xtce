@@ -14,8 +14,8 @@ use super::{child, qname, Bin, Compiler};
 use crate::dump::{Mut, Shared};
 use crate::model::Records;
 use crate::model::{
-    unsupported, walk, Check, Encoding, Item, Key, Local, Mark, Node, Result,
-    Spec, Transform, VType,
+    invalid, unsupported, walk, Check, Encoding, Item, Key, Local, Mark, Node,
+    Result, Spec, Transform, VType,
 };
 
 /// Lists the ErrorDetectCorrect items of a container's BinaryEncoding
@@ -137,7 +137,7 @@ impl<'a> Compiler<'a> {
             .find(|l| l.get(&self.recs).key == pkey)
             .cloned()
         else {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: the {name} value {pkey} is not in container \
                  {container}"
             ));
@@ -165,7 +165,7 @@ impl<'a> Compiler<'a> {
             ));
         }
         if local.get(&self.recs).computed() {
-            return unsupported(format!(
+            return invalid(format!(
                 "{where_}: checksum field {lname} is already a packet length \
                  or checksum field"
             ));
@@ -628,7 +628,7 @@ impl<'a> Compiler<'a> {
                     _ => None,
                 };
                 if tail.is_none() {
-                    return unsupported(format!(
+                    return invalid(format!(
                         "{where_}: {what} takes the rest of the packet but is \
                          not last"
                     ));

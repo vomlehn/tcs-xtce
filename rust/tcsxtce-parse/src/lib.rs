@@ -75,7 +75,7 @@ pub use stages::{
     Commands, Containers, Failed, Resolved, Types,
 };
 pub use value::Value;
-pub use xml::{Error, Reader, Result, Writer, XmlElement};
+pub use xml::{Error, Pos, Reader, Result, Writer, XmlElement};
 
 /// Refuses to build unless a type is Send and Sync: the runtime's check,
 /// for code built on this crate to use too.

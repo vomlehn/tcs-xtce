@@ -32,6 +32,12 @@ create_exception!(
 );
 create_exception!(
     dynxtce,
+    InvalidError,
+    PyValueError,
+    "Documents with a mistake in them, which no option skips."
+);
+create_exception!(
+    dynxtce,
     SetError,
     PyValueError,
     "A value that can't be given to a slot."
@@ -702,7 +708,9 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// `ValueError`, if a document can't be read or resolved.
+    /// `InvalidError`, a `ValueError`, if the documents have a mistake in
+    /// them; `ValueError`, if a document can't be read or resolved
+    /// otherwise.
     #[new]
     #[pyo3(signature = (docs, resolve_open = None, *,
                         dynamic_allocations = false))]
@@ -729,7 +737,12 @@ impl Mission {
         };
         let m =
             xd::Mission::read_from_opts(texts.iter().map(|t| &t[..]), &opts)
-                .map_err(|e| PyValueError::new_err(e.to_string()))?;
+                .map_err(|e| match e {
+                    xd::Error::Invalid(_) => {
+                        InvalidError::new_err(e.to_string())
+                    }
+                    e => PyValueError::new_err(e.to_string()),
+                })?;
         Ok(Mission { m: Arc::new(m) })
     }
 
@@ -2033,6 +2046,7 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     m.add_class::<Type>()?;
     m.add("PacketError", py.get_type::<PacketError>())?;
     m.add("UnsupportedError", py.get_type::<UnsupportedError>())?;
+    m.add("InvalidError", py.get_type::<InvalidError>())?;
     m.add("SetError", py.get_type::<SetError>())?;
     Ok(m)
 }

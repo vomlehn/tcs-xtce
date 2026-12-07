@@ -17,7 +17,11 @@ which for each document checks that
    module against the tcsxtce crate, and the Python module;
 5. the Rust, C, C++ and Python runtimes give it the same XTCE digest;
 
-Documents from Yamcs projects are compiled in the Yamcs dialect.
+Documents from Yamcs projects are compiled in the Yamcs dialect, with
+their references resolved as Yamcs resolves them (``--resolve-open
+name-path:yamcs``).  A document that a mission in
+tests/external/missions.txt builds on others is compiled with the
+documents listed before it there, which it refers to, rather than alone.
 It also compiles the missions in tests/external/missions.txt, each split
 across several of the documents, together as one, and checks 3 to 5 for
 each (5 for the set's one digest).
@@ -213,8 +217,8 @@ def parse(tcs_xtce_cmd: list[str], args: list[str]) -> str:
     if r.returncode != 0:
         lines = [x for x in r.stderr.splitlines()
                  if not x.startswith("tcs-xtce: warning: ")]
-        raise Unsupported(lines[-1].removeprefix("tcs-xtce: ") if lines
-                          else f"exit {r.returncode}")
+        last = lines[-1].removeprefix("tcs-xtce: ").strip() if lines else ""
+        raise Unsupported(last or f"exit {r.returncode}")
     return r.stdout
 
 
@@ -326,6 +330,52 @@ def set_digest(paths: list[Path]) -> str:
                  f"{' '.join(sorted(others))}")
 
 
+def refers_to(text: str, root: str) -> bool:
+    """Says whether a document's references name a root SpaceSystem.
+
+    Args:
+        text: The document's text.
+        root: The root SpaceSystem's name.
+
+    Returns:
+        True if an attribute's value, such as a reference, is a path
+        through it.
+    """
+    return re.search(rf'="(?:[^"]*/)?{re.escape(root)}/', text) is not None
+
+
+def bases(name: str) -> list[str]:
+    """The documents a document builds on: of those listed before it in
+    the first mission that has it, the ones its references name, and the
+    ones those name in turn.
+
+    Args:
+        name: The document's local name.
+
+    Returns:
+        Their local names, in the mission's order; none for a document in
+        no mission.
+    """
+    files = EXTERNAL / "files"
+    for _, docs in missions():
+        if name not in docs:
+            continue
+        before = docs[:docs.index(name)]
+        roots = {b: tcsxtce_parse.Document.from_file(str(files / b)).root.name
+                 for b in before}
+        need = [name]
+        grew = True
+        while grew:
+            grew = False
+            for b in before:
+                if b not in need and any(refers_to((files / n).read_text(),
+                                                   roots[b]) for n in need):
+                    need.append(b)
+                    grew = True
+        return [b for b in before if b in need]
+    return []
+
+
 def dialect(paths: list[Path]) -> str | None:
     """The dialect of XTCE the documents follow: Yamcs's, for those from
     Yamcs projects."""
@@ -354,14 +404,17 @@ def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str, out: Path,
     cmd = [tcs_xtce_bin] + [str(p) for p in paths] + ["--skip-unsupported"]
     if dialect:
         cmd += ["--dialect", dialect]
+    if dialect == "yamcs":
+        cmd += ["--resolve-open", "name-path:yamcs"]
     try:
         text = parse(cmd, ["-", "--size-report"])
     except Unsupported as e:
         # The parser names the one document it read; the summary is
         # already the document's.
-        msg = str(e)
+        msg = str(e).replace(f"{EXTERNAL / 'files'}/", "")
         if len(paths) == 1:
-            msg = msg.removeprefix(f"{paths[0]}: ")
+            msg = msg.removeprefix(f"{paths[0].relative_to(EXTERNAL / 'files')}"
+                                   ": ")
         return [f"not compiled: {msg}"]
     n = int(PACKETS.findall(text)[-1])
     skipped = [x.removeprefix(SKIPPED) for x in text.splitlines()
@@ -395,7 +448,7 @@ def check_mission(tcs_xtce_bin: str, paths: list[Path], stem: str,
     return compiled(tcs_xtce_bin, paths, stem, out, dialect(paths))
 
 
-def check(tcs_xtce_bin: str, path: Path, out: Path) -> list[str]:
+def check(tcs_xtce_bin: str, path: Path, name: str, out: Path) -> list[str]:
     """The summary lines of one document: its schema verdict, whether the
     binding loads it and agrees, whether it writes back to an equal
     document, and the lines compiled() gives.
@@ -403,6 +456,7 @@ def check(tcs_xtce_bin: str, path: Path, out: Path) -> list[str]:
     Args:
         tcs_xtce_bin: The parser.
         path:         The document.
+        name:         Its local name.
         out:          The directory to write the generated files in.
 
     Returns:
@@ -423,7 +477,11 @@ def check(tcs_xtce_bin: str, path: Path, out: Path) -> list[str]:
     if tcsxtce_parse.Document.from_bytes(doc.to_bytes()).root != doc.root:
         lines.append("ROUND TRIP DIFFERS")
     stem = re.sub(r"\W", "_", path.stem).lower()
-    return lines + compiled(tcs_xtce_bin, [path], stem, out, dialect([path]))
+    under = [EXTERNAL / "files" / b for b in bases(name)]
+    if under:
+        lines.append(f"with {', '.join(p.name for p in under)}")
+    paths = under + [path]
+    return lines + compiled(tcs_xtce_bin, paths, stem, out, dialect(paths))
 
 
 def main() -> int:
@@ -456,7 +514,7 @@ def main() -> int:
                       "sources.txt", file=sys.stderr)
                 return 1
             try:
-                lines = check(tcs_xtce_bin, path, Path(tmp))
+                lines = check(tcs_xtce_bin, path, name, Path(tmp))
             except Exception as e:  # a crash is a finding, so keep going
                 lines = [f"CRASH {type(e).__name__}: {e}"]
             out_lines.append(f"{name}: {lines[0]}")

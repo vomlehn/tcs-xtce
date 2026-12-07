@@ -309,6 +309,98 @@ fn escape_into(buf: &mut Buffer, s: &str, attr: bool) {
 }
 
 // ---------------------------------------------------------------------------
+// Positions
+// ---------------------------------------------------------------------------
+
+/// Where an element starts in the document it was read from: the byte
+/// offset of its `<`, or nothing for one that wasn't read.
+///
+/// It is never compared: two elements that differ only in where they are
+/// are equal, so a document read again, or built in code, compares equal
+/// to the one it came from.
+#[derive(Debug, Clone, Copy, Default, Hash)]
+pub struct Pos(
+    /// The offset plus one, or 0 for nothing.
+    u32,
+);
+
+impl Pos {
+    /// Gives where a start tag is.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag` - The start tag.
+    ///
+    /// # Returns
+    ///
+    /// Its position; nothing past 4 GiB, which no document reaches.
+    pub fn of(tag: &Tag<'_>) -> Pos {
+        Pos(u32::try_from(tag.offset + 1).unwrap_or(0))
+    }
+
+    /// Gives the byte offset, if the element was read.
+    ///
+    /// # Returns
+    ///
+    /// The offset of its `<`, or `None`.
+    pub fn offset(self) -> Option<usize> {
+        self.0.checked_sub(1).map(|o| o as usize)
+    }
+}
+
+impl PartialEq for Pos {
+    fn eq(&self, _: &Pos) -> bool {
+        true
+    }
+}
+
+impl Eq for Pos {}
+
+/// Turns byte offsets in a document into lines and columns.
+#[derive(Debug, Clone, Default)]
+pub struct Lines {
+    /// The offset at which each line starts, the first 0.
+    starts: Vec<usize>,
+}
+
+impl Lines {
+    /// Finds where each line of a document starts.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - The document.
+    ///
+    /// # Returns
+    ///
+    /// The table.
+    pub fn new(text: &str) -> Lines {
+        let mut starts = vec![0];
+        starts.extend(
+            text.bytes()
+                .enumerate()
+                .filter(|(_, b)| *b == b'\n')
+                .map(|(i, _)| i + 1),
+        );
+        Lines { starts }
+    }
+
+    /// Gives the line and column of a byte offset, as the reader's errors
+    /// give them.
+    ///
+    /// # Arguments
+    ///
+    /// * `offset` - The offset.
+    ///
+    /// # Returns
+    ///
+    /// The 1-based line and column; the column counts bytes.
+    pub fn at(&self, offset: usize) -> (usize, usize) {
+        let i = self.starts.partition_point(|&s| s <= offset) - 1;
+        (i + 1, offset - self.starts[i] + 1)
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Reader
 // ---------------------------------------------------------------------------
 

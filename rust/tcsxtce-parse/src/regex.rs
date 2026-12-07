@@ -16,7 +16,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use regex_syntax::ast::{self, Ast};
 
-use crate::model::{unsupported, Dfa, Result};
+use crate::model::{invalid, unsupported, Dfa, Result};
 use crate::pyfmt::repr;
 
 /// The last code point.
@@ -605,29 +605,6 @@ fn parse(pattern: &str) -> (std::result::Result<Ast, ast::Error>, bool) {
     (ast::parse::Parser::new().parse(body), ignore)
 }
 
-/// Tells whether a pattern is not a regular expression at all: one whose
-/// syntax is wrong, an error in the documents, rather than one that
-/// uses what isn't supported (a backreference or look-around) or is too
-/// large to compile.
-///
-/// # Arguments
-///
-/// * `pattern` - The pattern.
-///
-/// # Returns
-///
-/// Whether its syntax is wrong.
-pub fn is_syntax_error(pattern: &str) -> bool {
-    match parse(pattern).0 {
-        Ok(_) => false,
-        Err(e) => !matches!(
-            e.kind(),
-            ast::ErrorKind::UnsupportedBackreference
-                | ast::ErrorKind::UnsupportedLookAround
-        ),
-    }
-}
-
 /// Compiles a `matchPattern` into a minimal DFA over UTF-8 bytes.
 ///
 /// # Arguments
@@ -640,18 +617,21 @@ pub fn is_syntax_error(pattern: &str) -> bool {
 ///
 /// # Errors
 ///
-/// Unsupported, if the pattern doesn't parse, uses something not
-/// supported or is too large to compile.
+/// Invalid, if the pattern's syntax is wrong; Unsupported, if it uses
+/// something not supported or is too large to compile.
 pub fn compile_pattern(pattern: &str) -> Result<Dfa> {
     let (parsed, mut ignore) = parse(pattern);
     let tree = match parsed {
         Ok(t) => t,
+        // A backreference or look-around is valid but not supported;
+        // anything else wrong is wrong syntax, a mistake.
         Err(e) => {
-            return unsupported(format!(
-                "matchPattern {}: {}",
-                repr(pattern),
-                e.kind()
-            ))
+            let msg = format!("matchPattern {}: {}", repr(pattern), e.kind());
+            return match e.kind() {
+                ast::ErrorKind::UnsupportedBackreference
+                | ast::ErrorKind::UnsupportedLookAround => unsupported(msg),
+                _ => invalid(msg),
+            };
         }
     };
     let mut items: Vec<Ast> = match &tree {

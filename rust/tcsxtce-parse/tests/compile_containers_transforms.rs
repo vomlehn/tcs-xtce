@@ -10,8 +10,8 @@ use tcsxtce_parse::model::{
     Encoding, Hook, Item, Mission, PathStep, Transform, XformEnc,
 };
 use xtce::{
-    agg, assert_unsupported, compile, criterion, field, first, int, kind,
-    local_names, mission, node,
+    agg, assert_invalid, assert_unsupported, compile, criterion, field, first,
+    int, kind, local_names, mission, node,
 };
 
 // --- documents ----------------------------------------------------------
@@ -351,7 +351,7 @@ fn binary_value() {
 fn rest_of_packet() {
     // A size of -1 offers the decoding transform the rest of the packet:
     // in the standard reading, nothing may follow.
-    assert_unsupported(
+    assert_invalid(
         &transform_mission("", B_A, -1),
         "B takes the rest of the packet but is not last",
     );
@@ -377,12 +377,12 @@ fn yamcs_sized() {
 
 #[test]
 fn dialects() {
-    assert_unsupported(
+    assert_invalid(
         &dialect(&plain_mission(B_A), "xtce"),
         "tcs-xtce.dialect 'xtce' is not one of yamcs",
     );
     let sub = dialect(r#"<SpaceSystem name="Sub"></SpaceSystem>"#, "yamcs");
-    assert_unsupported(
+    assert_invalid(
         &mission("", "").replace("</SpaceSystem>", &(sub + "</SpaceSystem>")),
         "is only read on a document's root SpaceSystem",
     );
@@ -731,7 +731,7 @@ const LABEL: &str = r#"
 #[test]
 fn yamcs_ignore() {
     let text = mission(LABEL, "");
-    assert_unsupported(&text, "unresolved parameter reference '_yamcs_ignore'");
+    assert_invalid(&text, "unresolved parameter reference '_yamcs_ignore'");
     let m = compile(&dialect(&text, "yamcs"));
     match &field(&m, 0).vt().enc {
         Encoding::String(e) => {
@@ -770,7 +770,7 @@ const SLASH: &str = r#"
 #[test]
 fn member_after_slash() {
     let text = mission(SLASH, "");
-    assert_unsupported(&text, "unresolved parameter reference 'Hdr/A'");
+    assert_invalid(&text, "unresolved parameter reference 'Hdr/A'");
     let m = compile(&dialect(&text, "yamcs"));
     let c = criterion(&node(&m, "P").criteria[0], &m);
     assert_eq!(c.text, "/Sat/Hdr.A == 5");

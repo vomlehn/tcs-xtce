@@ -13,10 +13,11 @@ use tcsxtce_parse::model::{
     MAX_FIELD_BITS,
 };
 use xtce::{
-    aggregate, aggregate_mission, app_doc, array, array_mission, assert_loop,
-    assert_refused, command, compile, dim, dynamic_with, field_vt, first,
-    fixed, header_doc, last_vt, mission, try_compile_with, types_doc,
-    unsupported, Options, COUNT_THEN_ARRAY,
+    aggregate, aggregate_mission, app_doc, array, array_mission,
+    assert_invalid_all, assert_loop, assert_refused_as, command, compile, dim,
+    dynamic_with, field_vt, first, fixed, header_doc, invalid, last_vt,
+    mission, try_compile_with, types_doc, unsupported, Options,
+    COUNT_THEN_ARRAY,
 };
 
 /// Gives a field of a mission's first node by its name.
@@ -318,7 +319,7 @@ fn wide_enumerations() {
             "{enc}"
         );
     }
-    let msg = unsupported(&wide_enum("unsigned", "-1"));
+    let msg = invalid(&wide_enum("unsigned", "-1"));
     assert!(msg.contains("unsigned encoding can't hold"), "{msg}");
 }
 
@@ -612,7 +613,7 @@ fn max_field_bytes_rejected() {
     ];
     for (message, texts) in &cases {
         let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
-        assert_refused(&texts, message);
+        assert_invalid_all(&texts, message);
     }
 }
 
@@ -642,7 +643,7 @@ fn rest_must_be_last_before_a_varying_size() {
         &calibrated("", TERMS),
         &(REST_ONLY.to_string() + REST_ONLY),
     );
-    let msg = unsupported(&text);
+    let msg = invalid(&text);
     assert!(
         msg.contains("Rest takes the rest of the packet but is not last"),
         "{msg}"
@@ -779,8 +780,9 @@ fn array_rejected() {
         ),
     ];
     for (dims, entries, message) in cases {
-        let msg = unsupported(&array_mission(&dims, entries, "U8", "U16"));
-        assert!(msg.contains(message), "{msg:?} does not say {message:?}");
+        let wrong = message.starts_with("EndingIndex");
+        let text = array_mission(&dims, entries, "U8", "U16");
+        assert_refused_as(&text, message, wrong);
     }
 }
 

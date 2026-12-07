@@ -131,10 +131,12 @@ fn record(o: &mut Lines, r: &Record) {
     );
     if fields.is_empty() {
         w!(o, "        let _ = o;");
-        w!(o, "        Ok(Self {{}})");
+        w!(o, "        Ok(Self::default())");
     } else {
         w!(o, "        let py = o.py();");
         w!(o, "        Ok(Self {{");
+        // Where it was in a document: nowhere, for one built in Python.
+        w!(o, "            at: Default::default(),");
         for (pf, rf) in &fields {
             w!(
                 o,
