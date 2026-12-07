@@ -26,3 +26,9 @@ pus-verifiers:
 cfs-evs:
     yamcs-cfs/cfs-ccsds.xml
     yamcs-cfs/CFE_EVS.xml
+
+# Yamcs's reference-resolution test: each document refers to the next.
+refsolver:
+    yamcs/refsolver3.xml
+    yamcs/refsolver2.xml
+    yamcs/refsolver1.xml
