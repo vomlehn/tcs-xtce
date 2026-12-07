@@ -15,6 +15,7 @@ It needs the generated Python codec, which ``make packets`` writes.
 
 import math
 import random
+import struct
 import sys
 from pathlib import Path
 
@@ -707,6 +708,34 @@ def vary_end(rng) -> bytes:
             + rng.randbytes(box) + bytes([tlen]) + text + rng.randbytes(1))
 
 
+def raw_compared(rng) -> bytes:
+    """Makes a random RawCompared body: values mostly near the raw values
+    its include conditions compare, then the fields those conditions
+    include, and RawSeven when the raw RawCount is 7.
+
+    Args:
+        rng: The random number generator.
+
+    Returns:
+        The body's bytes.
+    """
+    count = rng.choice([7, 7, 99, 100, 101, rng.randrange(256)])
+    level = rng.choice([63, 64, 64, 65, rng.randrange(256)])
+    gain = rng.choice([1.0, 1.5, 2.0, -3.0, rng.uniform(-4, 4)])
+    gain = struct.unpack(">f", struct.pack(">f", gain))[0]
+    on, alt = rng.choice([b"up", b"dn"]), rng.choice([b"up", b"dn"])
+    flag = rng.choice([0, 1, 1, rng.randrange(256)])
+    mode = rng.choice([0, 1, 2, 16, 20, 31, rng.randrange(256)])
+    data = (bytes([count, level]) + struct.pack(">f", gain) + on + alt
+            + bytes([flag, rng.randrange(256), mode]))
+    held = [count >= 100, level == 64, gain > 1.5, on == b"up", flag == 1,
+            count < level, on == alt, 16 <= mode <= 31, count == 7]
+    for h in held:
+        if h or rng.random() < 0.05:
+            data += rng.randbytes(1)
+    return data
+
+
 def main() -> None:
     """Prints COUNT random packets, seeded with SEED, each as a line of
     ``tm`` or ``tc`` and its bytes in hex.
@@ -721,19 +750,21 @@ def main() -> None:
     for _ in range(int(sys.argv[2])):
         keep = False  # whether the packet length is right as it is
         if rng.random() < 0.6:
-            apid = rng.choice([100, 100, 150, 200, 200, 250, 250, 260, 260, 270,
-                               280, 290, 310, 320, 330, 340, 350, 360, 370, 380,
-                               380, 390, 395, 395, 400, 400, 410, 420, 420, 430,
-                               430, 440, 450, 460, 470, 475, 475, 480, 490, 500,
-                               510, 520, 530, 550, 550, 560, 560, 565, 567, 567,
-                               568, 569, 570, 570, 573, 574, 575, 580, 590, 600,
-                               600, 610, 610, 620, 620, 630, 630, 640, 640, 650,
-                               650, 655, 655, 661, 661, 663, 662, 662, 664, 664,
-                               665, 665, 666, 666, 667, 667, 668, 668, 669, 669,
-                               670, 670, 671, 671, rng.randrange(1 << 11)])
+            apid = rng.choice(
+                [100, 100, 150, 200, 200, 250, 250, 260, 260, 270, 280, 290,
+                 310, 320, 330, 340, 350, 360, 370, 380, 380, 390, 395, 395,
+                 400, 400, 410, 420, 420, 430, 430, 440, 450, 460, 470, 475,
+                 475, 480, 490, 500, 510, 520, 530, 550, 550, 560, 560, 565,
+                 567, 567, 568, 569, 570, 570, 573, 574, 575, 580, 590, 600,
+                 600, 610, 610, 620, 620, 630, 630, 640, 640, 650, 650, 655,
+                 655, 661, 661, 663, 662, 662, 664, 664, 665, 665, 666, 666,
+                 667, 667, 668, 668, 669, 669, 670, 670, 671, 671, 690, 690,
+                 rng.randrange(1 << 11)])
             data = header(rng, 0, apid)
             if apid == 100 and rng.random() < 0.5:
                 data += bytes([2, rng.randrange(128)])  # science mode, cool
+            elif apid == 690 and rng.random() < 0.9:
+                data += raw_compared(rng)
             elif apid == 664 and rng.random() < 0.8:
                 # The text is placed from the packet's end: a length that
                 # ends with the body puts it where it was written.

@@ -298,6 +298,33 @@ static void test_member_alarms(void) {
               && strcmp(name, "ma_") == 0);
 }
 
+/** Checks comparisons with useCalibratedValue false, which read raw
+ * values: RawChosen's raw RawCount 7, and RawFlagOne, included when
+ * RawFlag's raw value is 1. */
+static void test_raw_comparisons(void) {
+        static const uint8_t packet[] = {
+                0x0a, 0xb2, 0xc0, 0x2a, 0x00, 0x14, 0x07, 0x40, 0x40,
+                0x00, 0x00, 0x00, 0x75, 0x70, 0x75, 0x70, 0x01, 0x05,
+                0x14, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08};
+        static demo_RawChosen p, e;
+
+        CHECK(demo_RawChosen_decode(&p, packet, sizeof packet, &err) == 0);
+        /* Raw RawCount 7 is 24 calibrated; raw RawLevel 64 is 12. */
+        CHECK(p.raw_count == 24 && p.raw_level == 12.0);
+        CHECK(p.raw_seven == 8);
+        CHECK(strcmp(ENCODE(demo_RawChosen, &p), "Ok") == 0);
+        CHECK(len == sizeof packet && memcmp(buf, packet, len) == 0);
+        /* Calibrated 26 is raw 8, which the criterion refuses once the
+         * values are written. */
+        e = p;
+        e.raw_count = 26;
+        CHECK(strcmp(ENCODE(demo_RawChosen, &e), "Mismatch") == 0);
+        /* RawFlag true is written as raw 1, which includes RawFlagOne. */
+        e = p;
+        e.has_raw_flag_one = false;
+        CHECK(strcmp(ENCODE(demo_RawChosen, &e), "Missing") == 0);
+}
+
 /** Runs the tests.
  *
  * @return  EXIT_SUCCESS if every check passes, else EXIT_FAILURE. */
@@ -318,6 +345,7 @@ int main(void) {
         /* Decoding fills these; zero them so the compiler sees them set. */
         test_rounding();
         test_member_alarms();
+        test_raw_comparisons();
         demo_CCSDSPacketKind_init(&kind);
         demo_CCSDSCommandKind_init(&cmd_kind);
         demo_Housekeeping_init(&hk2);

@@ -584,9 +584,103 @@ struct Cx<'m> {
     m: &'m Mission,
     /// Its records, which its handles are indices into.
     recs: &'m Records,
+    /// The value whose raw value the expressions being written also put
+    /// in `raw<id>`, for a comparison with `useCalibratedValue` false.
+    keep: Option<&'m Local>,
 }
 
 impl<'m> Cx<'m> {
+    /// Gives a Cx whose expressions keep a value's raw value, when the
+    /// value keeps one.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The value's Local.
+    ///
+    /// # Returns
+    ///
+    /// The Cx.
+    fn keeping(self, l: &'m Local) -> Self {
+        Cx {
+            keep: l.raw.is_some().then_some(l),
+            ..self
+        }
+    }
+
+    /// Wraps the expression for the bits an integer encoding of 64 bits or
+    /// fewer holds, before any BCD encoding, so that it also puts the raw
+    /// value they hold in `raw<id>`, where the value being read or written
+    /// keeps it.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`    - The encoding.
+    /// * `bits` - The expression for the bits.
+    ///
+    /// # Returns
+    ///
+    /// The expression, the bits.
+    fn keep_int(&self, e: &IntEnc, bits: String) -> String {
+        let Some(l) = self.keep.filter(|l| l.raw.is_some()) else {
+            return bits;
+        };
+        let id = l.id;
+        if !e.signed() {
+            return format!("(raw{id} := {bits})");
+        }
+        format!(
+            "((b{id} := {bits}), (raw{id} := pk.to_signed(b{id}, {}, {})))[0]",
+            e.bits,
+            int_encoding(e)
+        )
+    }
+
+    /// Wraps the expression for the raw value of a float encoding so that
+    /// it also puts it in `raw<id>`, where the value being read keeps it.
+    ///
+    /// # Arguments
+    ///
+    /// * `x` - The expression for the raw value, a float.
+    ///
+    /// # Returns
+    ///
+    /// The expression, the raw value.
+    fn keep_float(&self, x: String) -> String {
+        match self.keep.filter(|l| l.raw.is_some()) {
+            Some(l) => format!("(raw{} := {x})", l.id),
+            None => x,
+        }
+    }
+
+    /// Wraps the expression for the bits written for a float encoding so
+    /// that it also puts the raw value they hold in `raw<id>`, where the
+    /// value being written keeps it.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`   - The expression for the bits.
+    /// * `decode` - Gives the expression decoding bits `b<id>` again.
+    ///
+    /// # Returns
+    ///
+    /// The expression, the bits.
+    fn keep_float_bits(
+        &self,
+        bits: String,
+        decode: impl Fn(&str) -> String,
+    ) -> String {
+        match self.keep.filter(|l| l.raw.is_some()) {
+            Some(l) => {
+                let id = l.id;
+                format!(
+                    "((b{id} := {bits}), (raw{id} := {}))[0]",
+                    decode(&format!("b{id}"))
+                )
+            }
+            None => bits,
+        }
+    }
+
     /// Runs `f` with how decoding reaches values: the locals it read.
     ///
     /// # Arguments
@@ -710,6 +804,7 @@ impl<'m> Cx<'m> {
                         e.bits
                     )
                 };
+                let x = self.keep_float(x);
                 self.apply_cal(vt.calibrator.as_ref(), &x, f, r.place)
             }
             Encoding::Xform(e) => {
@@ -872,6 +967,7 @@ impl<'m> Cx<'m> {
                 pb(e.packed())
             );
         }
+        let raw = self.keep_int(e, raw);
         let enc = int_encoding(e);
         let as_float = format!("pk.int_to_float({raw}, {}, {enc})", e.bits);
         let signed = |raw: String| {
@@ -968,7 +1064,12 @@ impl<'m> Cx<'m> {
                             f,
                             r.place,
                         );
-                        format!("pk.{to_int}({y}, {bits}, {enc}, {f}, {mode})")
+                        self.keep_int(
+                            e,
+                            format!(
+                                "pk.{to_int}({y}, {bits}, {enc}, {f}, {mode})"
+                            ),
+                        )
                     }
                     IntRole::Signed | IntRole::Unsigned => {
                         format!("pk.from_signed({x}, {bits}, {enc}, {f})")
@@ -976,19 +1077,24 @@ impl<'m> Cx<'m> {
                     IntRole::Enum => {
                         format!("pk.from_signed(int({x}), {bits}, {enc}, {f})")
                     }
-                    IntRole::Flag => format!("1 if {x} else 0"),
+                    IntRole::Flag => {
+                        self.keep_int(e, format!("(1 if {x} else 0)"))
+                    }
                     IntRole::Real => {
                         if !invertible(vt) {
                             return not_inv();
                         }
-                        format!(
-                            "pk.{to_int}({}, {bits}, {enc}, {f}, {mode})",
-                            self.invert_cal(
-                                vt.calibrator.as_ref(),
-                                x,
-                                f,
-                                r.place
-                            )
+                        let y = self.invert_cal(
+                            vt.calibrator.as_ref(),
+                            x,
+                            f,
+                            r.place,
+                        );
+                        self.keep_int(
+                            e,
+                            format!(
+                                "pk.{to_int}({y}, {bits}, {enc}, {f}, {mode})"
+                            ),
                         )
                     }
                 };
@@ -1005,22 +1111,20 @@ impl<'m> Cx<'m> {
                     return not_inv();
                 }
                 let y = self.invert_cal(vt.calibrator.as_ref(), x, f, r.place);
-                if e.native() {
-                    return raw_write(
-                        e,
-                        &format!("pk.float_to_raw({y}, {})", e.bits),
-                        f,
-                    );
-                }
-                raw_write(
-                    e,
-                    &format!(
-                        "pk.float_encode({}, {}, {y}, {f})",
-                        pyfmt::repr(&e.fmt),
-                        e.bits
-                    ),
-                    f,
-                )
+                let fmt = pyfmt::repr(&e.fmt);
+                let n = e.bits;
+                let b = if e.native() {
+                    self.keep_float_bits(
+                        format!("pk.float_to_raw({y}, {n})"),
+                        |b| format!("pk.float_from_raw({b}, {n})"),
+                    )
+                } else {
+                    self.keep_float_bits(
+                        format!("pk.float_encode({fmt}, {n}, {y}, {f})"),
+                        |b| format!("pk.float_decode({fmt}, {n}, {b}, {f})"),
+                    )
+                };
+                raw_write(e, &b, f)
             }
             Encoding::Xform(e) => {
                 let h = transform_hook(e.encode.as_ref(), self.recs);
@@ -1045,56 +1149,6 @@ impl<'m> Cx<'m> {
             }
             _ => {
                 format!("pk.write_string(w, {}, {x}, {f})", self.spec(vt, r, f))
-            }
-        }
-    }
-
-    /// Gives the expression for a criterion or a tree of them.
-    ///
-    /// # Arguments
-    ///
-    /// * `t`     - A criterion, an AllOf or AnyOf, or a Custom criterion.
-    /// * `place` - Gives the expression for a Local.
-    ///
-    /// # Returns
-    ///
-    /// The expression, a bool. An absent optional value compares as
-    /// `std::optional` does in C++: less than any value.
-    fn term(&self, t: &Term, place: Place<'_>) -> String {
-        let recs = self.recs;
-        let join = |terms: &[Term], sep: &str| {
-            terms
-                .iter()
-                .map(|x| format!("({})", self.term(x, place)))
-                .collect::<Vec<_>>()
-                .join(sep)
-        };
-        match t {
-            Term::AllOf(a) => join(&a.get(recs).terms, " and "),
-            Term::AnyOf(a) => join(&a.get(recs).terms, " or "),
-            Term::Custom(c) => {
-                let c = c.get(recs);
-                format!(
-                    "pk.criterion_hook(HOOKS, {}, ({}))",
-                    pstr(&c.hook.get(recs).ident),
-                    self.hook_args(&c.inputs, place)
-                )
-            }
-            Term::Criterion(c) => {
-                let c = c.get(recs);
-                let x = place(&c.local);
-                // A value a copy is fixed at is its literal, never absent.
-                if self.local(&c.local).optional && !is_literal(&x) {
-                    // An absent value compares as std::optional's does:
-                    // less than any.
-                    return format!(
-                        "({} if {x} is None else {})",
-                        empty(&c.op),
-                        self.condition(c, &x, None)
-                    );
-                }
-                let y = c.other.map(|o| place(&o));
-                self.condition(c, &place(&c.local), y.as_deref())
             }
         }
     }
@@ -1270,18 +1324,27 @@ impl Exprs for Cx<'_> {
     }
 
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
-        if self.local(&c.local).optional {
+        // A raw value is in `raw<id>`, there when its value is.
+        let at = |lc: &Shared<Local>, raw: bool| {
+            if raw {
+                format!("raw{}", self.local(lc).id)
+            } else {
+                place(lc)
+            }
+        };
+        let x = place(&c.local);
+        // A value a copy is fixed at is its literal, never absent.
+        if self.local(&c.local).optional && !is_literal(&x) {
             // An absent value compares as std::optional's does: less than
             // any.
-            let x = place(&c.local);
             return format!(
                 "({} if {x} is None else {})",
                 empty(&c.op),
-                self.condition(c, &x, None)
+                self.condition(c, &at(&c.local, c.raw), None)
             );
         }
-        let y = c.other.map(|o| place(&o));
-        self.condition(c, &place(&c.local), y.as_deref())
+        let y = c.other.map(|o| at(&o, c.other_raw));
+        self.condition(c, &at(&c.local, c.raw), y.as_deref())
     }
 }
 
@@ -2523,6 +2586,8 @@ impl<'m> PythonEmitter<'m> {
             );
         }
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
+        // Criteria on raw values once the values are written.
+        let mut after = Vec::new();
         for node in &chain {
             let node = node.get(recs);
             let mine: Vec<Term> = node
@@ -2533,11 +2598,17 @@ impl<'m> PythonEmitter<'m> {
                 })
                 .cloned()
                 .collect();
-            self.mismatch(&mine, &node.key, &place, 2);
+            let (late, now): (Vec<Term>, Vec<Term>) =
+                mine.into_iter().partition(|c| c.checked_after(recs));
+            self.mismatch(&now, &node.key, &place, 2);
+            after.push((late, &node.key));
         }
         for node in &chain {
             let node = node.get(recs);
             self.write_items(n, &node.items, 2, &node.key, &names);
+        }
+        for (late, key) in after {
+            self.mismatch(&late, key, &place, 2);
         }
         // Late checks first: transforming their data again changes what the
         // others cover.
@@ -3311,6 +3382,7 @@ pub fn emit(mission: &Mission, source: &str) -> Result<String, Error> {
         cx: Cx {
             m: mission,
             recs: &mission.recs,
+            keep: None,
         },
         source,
         dfas: Vec::new(),
@@ -3440,7 +3512,8 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
                 depth,
             );
         }
-        let expr = cx.with_read(|r| cx.read_expr(lc.vt(), &f, r, 0));
+        let kcx = cx.keeping(lc);
+        let expr = kcx.with_read(|r| kcx.read_expr(lc.vt(), &f, r, 0));
         self.line(&format!("v{id} = {expr}"), depth);
         if p.assembled.is_some() {
             self.line(&format!("r = r{id}"), depth);
@@ -3607,7 +3680,10 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
             self.e
                 .line(&format!("w, w{id} = pk.segment_writer(), w"), depth);
             let f = pstr(&s.local.name);
+            let cx = self.e.cx;
+            self.e.cx = cx.keeping(s.local);
             self.with_write(|e, r| e.write_value(&src.vt, &x, &f, r, depth));
+            self.e.cx = cx;
             self.e.line(
                 &format!("s{id}, w = pk.segment_bits(w, {total}), w{id}"),
                 depth,
@@ -3630,10 +3706,13 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
             }
             WriteValue::Whole(src) => {
                 let x = self.source(src, depth);
-                let f = pstr(&self.e.cx.local(src.local).name);
+                let cx = self.e.cx;
+                let f = pstr(&cx.local(src.local).name);
+                self.e.cx = cx.keeping(cx.local(src.local));
                 self.with_write(|e, r| {
                     e.write_value(&src.vt, &x, &f, r, depth)
                 });
+                self.e.cx = cx;
             }
         }
     }

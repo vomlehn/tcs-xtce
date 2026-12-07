@@ -203,6 +203,21 @@ class PacketTests(unittest.TestCase):
                     self.assertEqual(bytes(v), data)
         self.assertEqual((codec.input_capacity, codec.output_capacity), caps)
 
+    def test_raw_comparisons_read_the_raw_values(self):
+        data = bytes.fromhex(
+            "0ab2c02a0014074040000000757075700105140102030405060708")
+        p = demo.RawChosen.decode(data)
+        # Raw RawCount 7 is 24 calibrated; raw RawLevel 64 is 12.
+        self.assertEqual((p.raw_count, p.raw_level, p.raw_seven), (24, 12.0, 8))
+        self.assertEqual(p.to_bytes(), data)
+        # Calibrated 26 is raw 8, which RawChosen's criterion refuses once
+        # the values are written.
+        self.assertEqual(self.kind(dataclasses.replace(p, raw_count=26)),
+                         "Mismatch")
+        # RawFlag true is written as raw 1, which includes RawFlagOne.
+        self.assertEqual(self.kind(dataclasses.replace(p, raw_flag_one=None)),
+                         "Missing")
+
     def test_include_condition(self):
         ev = demo.Event(sec_hdr_flag=True, data_=bytes(4), coarse_time=1.6e9,
                         fine_time=0.5)

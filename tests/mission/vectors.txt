@@ -307,3 +307,7 @@ tm 0aa8c02a001400400000000a01020304960602013c023c01650000  # member alarms: MaGr
 tm 0aa8c02a00120140e000001400000000000001013c00000000  # member alarms: roll 7 in mode 1, rate up 10, record 0 over 50 twice, record 1 absent
 tm 0aa8c02a001400c1a000001400000000000002010a023c00000000  # member alarms: roll -20, record 0 back in range, record 1 over 50 twice
 tm 0aa8c02a001200400000006300000000000001013c00000000  # member alarms: roll 2 with MaAtt.Rate 99, a sibling's context, so roll is a warning
+tm 0ab2c02a0014074040000000757075700105140102030405060708  # raw compared: RawChosen, every raw include condition holds
+tm 0ab2c02a000d960a3f800000646e757000090101  # raw compared: raw RawCount 150 >= 100, the others don't hold
+tm 0ab2c02a001008403fc00000646e646e01040202030405  # raw compared: raw RawGain 1.5 not > 1.5, raw RawOn and RawAlt both dn
+tm 0ab2c02a000e08093f0000007570646e0204000102  # raw compared: raw RawFlag 2, true but not raw 1, which re-encodes as raw 1

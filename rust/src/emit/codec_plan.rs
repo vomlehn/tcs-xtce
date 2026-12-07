@@ -150,6 +150,29 @@ pub fn must_be_present(
     local.get(recs).optional && !n.fixed.contains_key(local)
 }
 
+/// Lists the values of a packet that keep their raw value beside the one
+/// they hold, for a comparison with `useCalibratedValue` false: each has
+/// a Local whose `raw` gives the raw value's type.
+///
+/// # Arguments
+///
+/// * `n`    - The packet.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The values, in the packet's order.
+pub fn kept_raws<'m>(n: &Shared<Node>, recs: &'m Records) -> Vec<&'m Local> {
+    walk(&n.all_items(recs), true, recs)
+        .into_iter()
+        .filter_map(|it| match it {
+            Item::Value(v) => Some(v.local.get(recs)),
+            _ => None,
+        })
+        .filter(|l| l.raw.is_some())
+        .collect()
+}
+
 /// Where a walk over a container's items stands.
 #[derive(Debug, Clone, Copy)]
 pub struct At<'a> {

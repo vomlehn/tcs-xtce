@@ -844,3 +844,58 @@ fn a_count_in_segments_is_worked_out_and_unchecked() {
         Err(PacketError::BadSize { field: "SegItems" })
     );
 }
+
+/// The demo's RawChosen packet with every raw include condition holding:
+/// RawChosen's first vector in `tests/mission/vectors.txt`.
+const RAW_CHOSEN: &str =
+    "0ab2c02a0014074040000000757075700105140102030405060708";
+
+/// Reads hexadecimal.
+///
+/// # Arguments
+///
+/// * `h` - The digits.
+///
+/// # Returns
+///
+/// The bytes.
+fn unhex(h: &str) -> Vec<u8> {
+    (0..h.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn raw_comparisons_read_the_raw_values() {
+    let bytes = unhex(RAW_CHOSEN);
+    let p = RawChosen::decode(&bytes).unwrap();
+    // Raw RawCount 7 is 24 calibrated; raw RawLevel 64 is 12.
+    assert_eq!((p.raw_count, p.raw_level), (24, 12.0));
+    assert_eq!(p.raw_seven, 8);
+    assert_eq!(p.to_bytes().unwrap(), bytes);
+    // Calibrated 26 is raw 8, which RawChosen's criterion refuses once
+    // the values are written.
+    let e = RawChosen {
+        raw_count: 26,
+        ..p.clone()
+    };
+    assert_eq!(
+        e.to_bytes(),
+        Err(PacketError::Mismatch {
+            container: "/Demo/RawChosen",
+            criterion: "/Demo/RawCount == 7"
+        })
+    );
+    // RawFlag true is written as raw 1, which includes RawFlagOne.
+    let e = RawChosen {
+        raw_flag_one: None,
+        ..p
+    };
+    assert_eq!(
+        e.to_bytes(),
+        Err(PacketError::Missing {
+            field: "RawFlagOne"
+        })
+    );
+}
