@@ -196,6 +196,18 @@ macro_rules! sized {
     };
 }
 
+/// The stack a thread making a synchronizer gets, per byte of it, on top
+/// of [`STACK_MARGIN`]. It is the larger of what debug and release builds
+/// need: making the largest the tests make, 590,076 bytes, needed about
+/// 3,560,000 bytes of stack in a debug build, which copies the value as
+/// it moves, and about 31,000 in a release build, which makes it in
+/// place.
+const STACK_PER_BYTE: usize = 6;
+
+/// The stack a thread making a synchronizer gets beyond what
+/// [`STACK_PER_BYTE`] gives.
+const STACK_MARGIN: usize = 1 << 20;
+
 /// Makes a value on a thread of its own with a stack that holds it, so
 /// that a large synchronizer never overflows the caller's stack on its
 /// way to the heap.
@@ -217,7 +229,7 @@ fn on_big_stack<'m>(
     }
     std::thread::scope(|sc| {
         std::thread::Builder::new()
-            .stack_size(4 * bytes + (1 << 20))
+            .stack_size(STACK_PER_BYTE * bytes + STACK_MARGIN)
             .spawn_scoped(sc, f)
             .expect("a thread to make a stream's synchronizer")
             .join()
