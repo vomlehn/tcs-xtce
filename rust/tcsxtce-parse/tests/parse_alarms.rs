@@ -877,9 +877,10 @@ fn valid_ranges_are_bands() {
 }
 
 /// Builds a mission whose packet P holds B, then S, an aggregate whose
-/// member X has an alarm, and Recs, an array numbered from 1 of two
-/// aggregates, each holding Id and Gains, a grid of two by three values
-/// of the same type.
+/// member X has an alarm, and Recs, an array of aggregates, each holding
+/// Id and Gain, of the same type as X, in three dimensions: two rows
+/// numbered from 1, each a grid of two by three. (An aggregate can't hold
+/// the grid: XTCE's MemberType allows no array types.)
 ///
 /// # Arguments
 ///
@@ -889,9 +890,12 @@ fn valid_ranges_are_bands() {
 ///
 /// The document.
 fn member_alarm_mission(alarm: &str) -> String {
-    let rows = dim(&fixed(1), &fixed(2));
-    let grid =
-        format!("{}{}", dim(&fixed(0), &fixed(1)), dim(&fixed(0), &fixed(2)));
+    let rows = format!(
+        "{}{}{}",
+        dim(&fixed(1), &fixed(2)),
+        dim(&fixed(0), &fixed(1)),
+        dim(&fixed(0), &fixed(2))
+    );
     mission(
         &format!(
             r#"
@@ -903,11 +907,9 @@ fn member_alarm_mission(alarm: &str) -> String {
           <AggregateParameterType name="ST"><MemberList>
             <Member name="X" typeRef="AT"/><Member name="Y" typeRef="U8"/>
           </MemberList></AggregateParameterType>
-          <ArrayParameterType name="GainsT" arrayTypeRef="AT">
-            <DimensionList>{grid}</DimensionList></ArrayParameterType>
           <AggregateParameterType name="RecT"><MemberList>
             <Member name="Id" typeRef="U8"/>
-            <Member name="Gains" typeRef="GainsT"/>
+            <Member name="Gain" typeRef="AT"/>
           </MemberList></AggregateParameterType>
           <ArrayParameterType name="RecsT" arrayTypeRef="RecT">
             <DimensionList>{rows}</DimensionList></ArrayParameterType>
@@ -942,7 +944,7 @@ fn members_and_elements_have_alarms_of_their_own() {
         sites,
         [
             ("s.x", "S.X", 0, 1),
-            ("recs[].gains[][]", "Recs[].Gains[][]", 3, 12),
+            ("recs[][][].gain", "Recs[][][].Gain", 3, 12),
         ]
     );
     // A context on another parameter stays.
@@ -952,7 +954,7 @@ fn members_and_elements_have_alarms_of_their_own() {
 #[test]
 fn change_alarms_on_members_are_monitored_but_not_on_elements() {
     let text = member_alarm_mission(CHANGE);
-    let why = "alarm of Recs[].Gains[][]: change ranges on an array";
+    let why = "alarm of Recs[][][].Gain: change ranges on an array";
     let e = unsupported(&text);
     assert!(e.contains(why), "{e}");
     let m = compile_skipping(&text);
@@ -1014,14 +1016,14 @@ fn alarms_may_read_one_member_of_their_own_parameter() {
 
 #[test]
 fn alarms_reading_their_own_array_by_index_are_refused() {
-    // For a gain, Recs[1].Id means nothing relative to the gain's own
-    // record; for S.X it is one value.
+    // For a gain, Recs[1][0][0].Id means nothing relative to the gain's
+    // own record; for S.X it is one value.
     let why = "reads an element of Recs's array that the value is in";
-    for alarm in alarms_reading("Recs[1].Id") {
+    for alarm in alarms_reading("Recs[1][0][0].Id") {
         let text = member_alarm_mission(&alarm);
         let e = unsupported(&text);
         assert!(e.contains(why), "{e}");
-        assert!(e.contains("alarm of Recs[].Gains[][]"), "{e}");
+        assert!(e.contains("alarm of Recs[][][].Gain"), "{e}");
         let m = compile_skipping(&text);
         let n = m.nodes[0].get(&m.recs);
         assert!(n.alarms.iter().any(|s| s.xtce == "S.X"), "{alarm}");

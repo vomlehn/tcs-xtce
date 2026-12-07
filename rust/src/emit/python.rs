@@ -17,8 +17,8 @@ use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    walk_read, walk_write, At, LengthUse, ReadCond, ReadItems, ReadValue,
-    Source, WriteItems, WriteSegment, WriteSource, WriteValue,
+    walk_read, walk_write, At, ReadCond, ReadItems, ReadValue, Source,
+    WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     self, alarms_summary, algorithms_summary, check_unused, checks_hooks,
@@ -715,24 +715,11 @@ impl<'m> Cx<'m> {
             Encoding::Xform(e) => {
                 let h = transform_hook(e.decode.as_ref(), recs);
                 if e.time {
-                    return format!("r.time_from({h}, {}, {f})", py_opt(e.raw));
+                    return format!("r.time_from({h}, {}, {f})", e.raw);
                 }
-                format!("r.binary_from({h}, {}, {}, {f})", py_opt(e.raw), e.cap)
+                format!("r.binary_from({h}, {}, {}, {f})", e.raw, e.cap)
             }
             Encoding::Binary(e) => {
-                if e.rest {
-                    return format!(
-                        "r.bytes(r.rest_bytes({}, {}, {f}), {f})",
-                        e.bits / 8,
-                        e.tail
-                    );
-                }
-                if e.embedded {
-                    return format!(
-                        "r.bytes(r.embedded_bytes({}, {f}), {f})",
-                        e.bits / 8
-                    );
-                }
                 let n = match &e.dyn_ {
                     Some(d) => self.size(d, &r.call(d), f),
                     None => (e.bits / 8).to_string(),
@@ -857,7 +844,7 @@ impl<'m> Cx<'m> {
             agg = format!(
                 "pk.within(r.binary_from({}, {}, {}, {f}), lambda r: {agg})",
                 transform_hook(x.decode.as_ref(), self.recs),
-                py_opt(x.raw),
+                x.raw,
                 x.cap
             );
         }
@@ -1038,17 +1025,7 @@ impl<'m> Cx<'m> {
             Encoding::Xform(e) => {
                 let h = transform_hook(e.encode.as_ref(), self.recs);
                 let way = if e.time { "time_to" } else { "binary_to" };
-                format!(
-                    "w.{way}({h}, {x}, {}, {}, {f})",
-                    py_opt(e.raw),
-                    e.bits() / 8
-                )
-            }
-            Encoding::Binary(e) if e.rest => {
-                format!("pk.write_rest(w, {x}, {}, {f})", e.bits / 8)
-            }
-            Encoding::Binary(e) if e.embedded => {
-                format!("pk.write_embedded(w, {x}, {}, {f})", e.bits / 8)
+                format!("w.{way}({h}, {x}, {}, {}, {f})", e.raw, e.bits() / 8)
             }
             Encoding::Binary(e) => {
                 let data = if vt.kind == "string" {
@@ -2076,7 +2053,7 @@ impl<'m> PythonEmitter<'m> {
                     self.line(&format!("w.zeros({})", e.pad), depth);
                 }
                 if let Some(t) = &e.transform {
-                    let raw = py_opt(t.raw);
+                    let raw = t.raw;
                     self.line(
                         &format!(
                             "w.transform({start}, {}, {raw}, {raw}, {f})",
@@ -2218,30 +2195,7 @@ impl<'m> PythonEmitter<'m> {
         }
     }
 
-    /// Writes the statement filling in a packet length field from what has
-    /// been written.
-    ///
-    /// # Arguments
-    ///
-    /// * `l`     - The field.
-    /// * `depth` - The statement's indentation level.
-    fn patch_length(&mut self, l: &Shared<Local>, depth: usize) {
-        let lc = self.cx.local(l);
-        self.line(
-            &format!(
-                "w.patch_length(l{}, {}, {}, {}, {})",
-                lc.id,
-                lc.vt().enc.bits(),
-                pb(le(lc.vt())),
-                py_opt(lc.length),
-                pstr(&lc.name)
-            ),
-            depth,
-        );
-    }
-
-    /// Writes the statements checking the packet length field and the
-    /// checksums when decoding ends.
+    /// Writes the statements checking the checksums when decoding ends.
     ///
     /// # Arguments
     ///
@@ -2249,9 +2203,6 @@ impl<'m> PythonEmitter<'m> {
     /// * `depth` - The statements' indentation level.
     fn finish(&mut self, n: &Shared<Node>, depth: usize) {
         let recs = self.cx.recs;
-        if let Some(l) = n.length_field(recs) {
-            self.line(&format!("r.finish({})", self.cx.name(&l)), depth);
-        }
         for c in &n.get(recs).checks {
             self.verify(c.get(recs), depth);
         }
@@ -2386,18 +2337,6 @@ impl<'m> PythonEmitter<'m> {
         if let Some(text) = super::common::fixed_by_inheritance(fixed, "``") {
             self.blank();
             self.line(&text, 1);
-        }
-        let length = ns.length_field(recs);
-        if let Some(l) = &length {
-            self.blank();
-            self.line(
-                &format!(
-                    "``{}`` is the packet length: computed when encoding, \
-                     checked when decoding.",
-                    cx.local(l).name
-                ),
-                1,
-            );
         }
         for (lc, (c, _)) in &n.derived.0 {
             self.blank();
@@ -2599,9 +2538,6 @@ impl<'m> PythonEmitter<'m> {
         for node in &chain {
             let node = node.get(recs);
             self.write_items(n, &node.items, 2, &node.key, &names);
-        }
-        if let Some(l) = &length {
-            self.patch_length(l, 2);
         }
         // Late checks first: transforming their data again changes what the
         // others cover.
@@ -3453,13 +3389,6 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         self.line(&format!("r.skip({bits}, {w})"), at.depth);
     }
 
-    fn read_length_end(&mut self, at: &At<'_>, lc: &'m Local) {
-        self.line(
-            &format!("r.check_span(e{}, {})", lc.id, pstr(&lc.name)),
-            at.depth,
-        );
-    }
-
     fn read_fixed(&mut self, at: &At<'_>, bits: i64) {
         let w = pstr(at.where_);
         self.line(&format!("r.be({bits}, {w})"), at.depth);
@@ -3513,19 +3442,6 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         }
         let expr = cx.with_read(|r| cx.read_expr(lc.vt(), &f, r, 0));
         self.line(&format!("v{id} = {expr}"), depth);
-        let mut n = format!("v{id}");
-        if p.length != LengthUse::None && lc.vt().wide() {
-            // A 64-bit value, as in the other runtimes.
-            n = format!("pk.length_u64(v{id}, {f})");
-        }
-        match p.length {
-            LengthUse::SpanEnd(len) => self
-                .line(&format!("e{id} = r.span_end({n}, {len}, {f})"), depth),
-            LengthUse::Limit(len) => {
-                self.line(&format!("r.limit({n}, {len}, {f})"), depth)
-            }
-            LengthUse::None => {}
-        }
         if p.assembled.is_some() {
             self.line(&format!("r = r{id}"), depth);
         }
@@ -3562,9 +3478,6 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         );
         self.line(&format!("r, _r{s} = pk.BitReader(_t{s}), r"), depth);
         walk_read(self, recs, &t.items, at);
-        if let Some(l) = &t.length {
-            self.line(&format!("r.finish({})", cx.name(l)), depth);
-        }
         self.line(&format!("r = _r{s}"), depth);
     }
 }
@@ -3671,20 +3584,6 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
         self.e.line(&format!("w.seek_tail({back})"), at.depth);
     }
 
-    fn write_length_end(&mut self, at: &At<'_>, lc: &'m Local) {
-        self.e.line(
-            &format!(
-                "w.patch_span(l{}, {}, {}, {}, {})",
-                lc.id,
-                lc.vt().enc.bits(),
-                pb(le(lc.vt())),
-                py_opt(lc.length),
-                pstr(&lc.name)
-            ),
-            at.depth,
-        );
-    }
-
     fn write_require(&mut self, at: &At<'_>, r: &'m Require) {
         let (cx, n, names) = (self.e.cx, self.n, self.names);
         let place = |lc: &Shared<Local>| cx.place(n, lc, names);
@@ -3751,10 +3650,6 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
 
     fn open_transform(&mut self, at: &At<'_>, t: &'m Transform) {
         self.e.line(&format!("_t{} = w.pos", t.start), at.depth);
-    }
-
-    fn write_patch_length(&mut self, at: &At<'_>, l: &'m Shared<Local>) {
-        self.e.patch_length(l, at.depth);
     }
 
     fn keep_transformed(&mut self, at: &At<'_>, t: &'m Transform) {

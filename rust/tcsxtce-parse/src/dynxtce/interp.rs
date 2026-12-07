@@ -459,7 +459,6 @@ fn items_unsupported(items: &[Item], recs: &Records) -> Option<String> {
                 type_unsupported(&l.vt(), recs)
             }
             Item::TailSeek(_) | Item::TailPad(_) => None,
-            Item::LengthEnd(_) => None,
             Item::Transform(t) => items_unsupported(&t.get(recs).items, recs),
             Item::Verify(_) => None,
             Item::Segment(_) => None,
@@ -1418,7 +1417,7 @@ fn read_plain(
             buf.resize(x.cap.max(0) as usize, 0);
             let got = (|| {
                 let f = binary_from(&x.decode, vals)?;
-                let raw = x.raw.map(|r| r as usize);
+                let raw = Some(x.raw as usize);
                 let n = r.binary_from(f.f, raw, &mut buf[..], F)?;
                 let mut t = BitReader::new(&buf[..n]);
                 read_members(&mut t, e, dst, vals, bufs)
@@ -1524,16 +1523,9 @@ fn read_plain(
             Ok(())
         }
         Encoding::Binary(e) => {
-            let most = (e.bits / 8) as usize;
-            let n = if e.rest {
-                r.rest_bytes(most, e.tail as usize, F)?
-            } else if e.embedded {
-                r.embedded_bytes(most, F)?
-            } else {
-                match &e.dyn_ {
-                    Some(d) => size_of(d, vals, inner)?,
-                    None => most,
-                }
+            let n = match &e.dyn_ {
+                Some(d) => size_of(d, vals, inner)?,
+                None => (e.bits / 8) as usize,
             };
             if vt.kind == "string" {
                 r.bytes_reuse(n, &mut bufs.wire, F)?;
@@ -1589,7 +1581,7 @@ fn read_plain(
             pk::read_string_into(r, &sp, &mut bufs.wire, s, F)
         }
         Encoding::Xform(e) => {
-            let raw = e.raw.map(|r| r as usize);
+            let raw = Some(e.raw as usize);
             if e.time {
                 let f = time_from(&e.decode, vals)?;
                 *dst = Val::Float(r.time_from(f.f, raw, F)?);
@@ -2747,8 +2739,6 @@ struct NodeInfo {
     /// For an abstract node, the number of the text saying no packet is
     /// one, which packing it gives.
     abstract_: Option<u32>,
-    /// Its packet length field, for a concrete node.
-    length: Option<Shared<Local>>,
 }
 
 /// Calls a function on each Value item among some items, those inside
@@ -2902,11 +2892,6 @@ impl Plan {
                         m.key
                     ))
                 }),
-                length: if m.abstract_ {
-                    None
-                } else {
-                    n.length_field(recs)
-                },
             };
             p.nodes.insert(n.index(), info);
             each_value(
@@ -3318,9 +3303,6 @@ pub struct Workspace {
     /// The bits read so far of each value read in segments, or its
     /// encoding when encoding.
     segs: Vec<u64>,
-    /// Where the container each length field of an included container
-    /// measures must end.
-    spans: Vec<i128>,
     /// The position of each computed field, when encoding.
     computed: Vec<usize>,
     /// Whether each value is a size or count the packet computes from
@@ -3486,7 +3468,6 @@ impl Workspace {
             marks: vec![0; p.size],
             sums: vec![0; p.size],
             segs: vec![0; p.size],
-            spans: vec![0; p.size],
             computed: vec![0; p.size],
             derived: vec![false; p.size],
             fault: None,
@@ -3668,33 +3649,7 @@ impl Dec<'_, '_, '_> {
                 }
             }
         }
-        let n = match &x {
-            Val::Int(n) => Some(*n as u64),
-            // A wider field must hold a length a u64 holds.
-            Val::Big(n) => match crate::dynxtce::wide::to_u64(n) {
-                Some(n) => Some(n),
-                None if l.length.is_some() => {
-                    ws.vals.restore(id, x);
-                    return Err(at(self.plan, &l.name)(
-                        PacketError::BadLength { field: F },
-                    ));
-                }
-                None => None,
-            },
-            _ => None,
-        };
         ws.vals.put(id, x);
-        if let (Some(adj), Some(n)) = (l.length, n) {
-            if l.measures {
-                let e = self
-                    .r
-                    .span_end(n, adj, F)
-                    .map_err(at(self.plan, &l.name))?;
-                self.ws.spans[id as usize] = e;
-            } else {
-                self.r.limit(n, adj, F).map_err(at(self.plan, &l.name))?;
-            }
-        }
         Ok(())
     }
 
@@ -3780,13 +3735,6 @@ impl Dec<'_, '_, '_> {
                 // The packet's last bits, which encoding fills with zeros.
                 Item::TailPad(t) => {
                     self.r.skip(t.bits, F).map_err(at(self.plan, where_))?
-                }
-                Item::LengthEnd(e) => {
-                    let l = e.local.get(self.plan.recs());
-                    let end = self.ws.spans[l.id as usize];
-                    self.r
-                        .check_span(end, F)
-                        .map_err(at(self.plan, &l.name))?;
                 }
                 Item::Segment(g) => {
                     let g = g.get(self.plan.recs());
@@ -3880,16 +3828,10 @@ impl Dec<'_, '_, '_> {
             ws: &mut *self.ws,
             plan: self.plan,
         };
-        d.items(&t.items, where_)?;
-        if let Some(l) = &t.length {
-            d.r.finish(F)
-                .map_err(at(self.plan, &l.get(self.plan.recs()).name))?;
-        }
-        Ok(())
+        d.items(&t.items, where_)
     }
 
-    /// Ends the decoding of a concrete packet: its length field's check,
-    /// then its checks.
+    /// Ends the decoding of a concrete packet: its checks.
     ///
     /// # Arguments
     ///
@@ -3897,14 +3839,8 @@ impl Dec<'_, '_, '_> {
     ///
     /// # Errors
     ///
-    /// BadLength, if the packet length field disagrees with the packet;
     /// BadChecksum, if a check fails.
     fn finish(&self, n: &Shared<Node>) -> CodecResult<()> {
-        if let Some(l) = &self.plan.info(n).length {
-            self.r
-                .finish(F)
-                .map_err(at(self.plan, &l.get(self.plan.recs()).name))?;
-        }
         for c in &n.get(self.plan.recs()).checks {
             self.verify(&c.get(self.plan.recs()))?;
         }
@@ -4516,14 +4452,14 @@ fn write_plain(
             }
             if let Some(x) = &e.transform {
                 let f = binary_to(&x.encode, vals)?;
-                let raw = x.raw.map(|r| r as usize);
-                w.transform(t, f.f, raw, raw.unwrap_or(x.cap as usize), F)?;
+                let raw = x.raw as usize;
+                w.transform(t, f.f, Some(raw), raw, F)?;
             }
             Ok(())
         }
         (Encoding::Xform(e), _) => {
-            let raw = e.raw.map(|r| r as usize);
-            let cap = raw.unwrap_or(e.cap.max(0) as usize);
+            let cap = e.raw as usize;
+            let raw = Some(cap);
             match v {
                 Val::Float(x) if e.time => {
                     let f = time_to(&e.encode, vals)?;
@@ -4650,13 +4586,6 @@ fn write_plain(
                 Val::Str(s) => s.as_bytes(),
                 _ => unreachable!("bytes or a string"),
             };
-            let most = (e.bits / 8) as usize;
-            if e.rest {
-                return pk::write_rest(w, data, most, F);
-            }
-            if e.embedded {
-                return pk::write_embedded(w, data, most, F);
-            }
             match &e.dyn_ {
                 Some(d) => {
                     if data.len() != size_of(d, vals, inner)? {
@@ -4793,27 +4722,6 @@ impl Enc<'_, '_> {
             .map_err(at(self.plan, &l.name))
     }
 
-    /// Writes a packet length field's value, once what it measures is
-    /// written.
-    ///
-    /// # Arguments
-    ///
-    /// * `l` - The field.
-    ///
-    /// # Errors
-    ///
-    /// The runtime's, if the length doesn't fit.
-    fn patch_length(&mut self, l: &Local) -> CodecResult<()> {
-        let Encoding::Int(enc) = &l.vt().enc else {
-            unreachable!("an integer")
-        };
-        let le = matches!(enc.order, Order::Le);
-        let at_ = self.ws.computed[l.id as usize];
-        self.w
-            .patch_length(at_, enc.bits as u32, le, l.length.unwrap(), F)
-            .map_err(at(self.plan, &l.name))
-    }
-
     /// Writes a transformed container: its items, then what its encoding
     /// algorithm makes of them.
     ///
@@ -4830,9 +4738,6 @@ impl Enc<'_, '_> {
         let i = t.start as usize;
         self.ws.tstart[i] = start;
         self.items(&t.items, where_)?;
-        if let Some(l) = &t.length {
-            self.patch_length(&l.get(self.plan.recs()))?;
-        }
         for c in &t.patches {
             self.patch(&c.get(self.plan.recs()), true)?;
         }
@@ -4955,21 +4860,6 @@ impl Enc<'_, '_> {
                     .w
                     .zeros(t.bits as usize)
                     .map_err(at(self.plan, where_))?,
-                Item::LengthEnd(e) => {
-                    let l = e.local.get(self.plan.recs());
-                    let Encoding::Int(enc) = &l.vt().enc else {
-                        unreachable!("an integer")
-                    };
-                    self.w
-                        .patch_span(
-                            self.ws.computed[l.id as usize],
-                            enc.bits as u32,
-                            matches!(enc.order, Order::Le),
-                            l.length.unwrap(),
-                            F,
-                        )
-                        .map_err(at(self.plan, &l.name))?;
-                }
                 Item::Segment(g) => {
                     let g = g.get(self.plan.recs());
                     let l = g.local.get(self.plan.recs());
@@ -5199,9 +5089,6 @@ pub fn encode<'b>(
             plan,
         };
         e.chain(n)?;
-        if let Some(l) = &plan.info(n).length {
-            e.patch_length(&l.get(plan.recs()))?;
-        }
         // Late checks first: transforming their data again changes what
         // the others cover.
         for c in &nb.checks {

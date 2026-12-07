@@ -9,14 +9,12 @@ mod xtce;
 
 use tcsxtce_parse::compile::types::{eng_limits, item_bits, value_range};
 use tcsxtce_parse::model::{
-    BinaryEnc, Count, DynSize, Encoding, Int, Local, Mission, Num, VType,
-    MAX_FIELD_BITS,
+    Count, DynSize, Encoding, Int, Local, Mission, Num, MAX_FIELD_BITS,
 };
 use xtce::{
-    aggregate, aggregate_mission, app_doc, array, array_mission, assert_loop,
-    assert_refused, command, compile, dim, dynamic_with, field_vt, first,
-    fixed, header_doc, last_vt, mission, try_compile_with, types_doc,
-    unsupported, Options, COUNT_THEN_ARRAY,
+    aggregate, aggregate_mission, array, array_mission, assert_loop, command,
+    compile, dim, dynamic_with, field_vt, first, fixed, last_vt, mission,
+    unsupported, COUNT_THEN_ARRAY,
 };
 
 /// Gives a field of a mission's first node by its name.
@@ -40,26 +38,6 @@ fn field_named<'m>(m: &'m Mission, name: &str) -> &'m Local {
         .map(|(_, l)| l.get(&m.recs))
         .find(|l| l.name == name)
         .unwrap_or_else(|| panic!("no field {name}"))
-}
-
-/// Gives a binary type's encoding.
-///
-/// # Arguments
-///
-/// * `vt` - The type.
-///
-/// # Returns
-///
-/// Its encoding.
-///
-/// # Panics
-///
-/// If it is not binary.
-fn binary_enc(vt: &VType) -> &BinaryEnc {
-    match &vt.enc {
-        Encoding::Binary(b) => b,
-        e => panic!("not binary: {e:?}"),
-    }
 }
 
 /// Gives the size that another value gives a count.
@@ -195,23 +173,6 @@ fn wide_compared() {
 }
 
 #[test]
-fn wide_length_field() {
-    // A packet length field may have more than 64 bits: it holds the
-    // length with zeros above it.
-    let params = r#"<Parameter name="L" parameterTypeRef="W72">
-        <AncillaryDataSet><AncillaryData name="tcs-xtce.length">0
-        </AncillaryData></AncillaryDataSet></Parameter>"#;
-    let m = compile(&wide_mission(
-        "",
-        r#"<ParameterRefEntry parameterRef="L"/>"#,
-        params,
-    ));
-    let l = m.nodes[0].length_field(&m.recs).expect("a length field");
-    let vt = l.get(&m.recs).vt();
-    assert_eq!((vt.enc.bits(), vt.wide()), (72, true));
-}
-
-#[test]
 fn wide_computed_through_doubles() {
     // A float, a calibrated integer and a time may have an integer
     // encoding of more than 64 bits: their fields are doubles, or the
@@ -342,11 +303,7 @@ fn wide_alarm() {
 /// default: X alone.
 const X_ONLY: &str = r#"<ParameterRefEntry parameterRef="X"/>"#;
 
-/// The entry of container Status that is Rest alone.
-const REST_ONLY: &str = r#"<ParameterRefEntry parameterRef="Rest"/>"#;
-
-/// Builds telemetry with parameter X of type T and a binary Rest that
-/// takes the rest of the packet.
+/// Builds telemetry with parameter X of type T.
 ///
 /// # Arguments
 ///
@@ -362,13 +319,9 @@ fn calibrated_mission(itype: &str, entries: &str) -> String {
             r#"
         <ParameterTypeSet>
           {itype}
-          <BinaryParameterType name="R"><BinaryDataEncoding><SizeInBits>
-            <FixedValue>-1</FixedValue></SizeInBits></BinaryDataEncoding>
-            </BinaryParameterType>
         </ParameterTypeSet>
         <ParameterSet>
           <Parameter name="X" parameterTypeRef="T"/>
-          <Parameter name="Rest" parameterTypeRef="R"/>
         </ParameterSet>
         <ContainerSet>
           <SequenceContainer name="Status"><EntryList>{entries}</EntryList>
@@ -521,173 +474,6 @@ fn calibrated_raw_comparison_rejected() {
     );
     let msg = unsupported(&text);
     assert!(msg.contains("raw comparison on int parameter"), "{msg}");
-}
-
-// --- tcs-xtce.max-field-bytes -------------------------------------------
-
-/// Puts tcs-xtce.max-field-bytes on a document's first SpaceSystem.
-///
-/// # Arguments
-///
-/// * `text`  - The XTCE document.
-/// * `value` - The ancillary data's value.
-///
-/// # Returns
-///
-/// `text` with the ancillary data added.
-fn max_field(text: &str, value: &str) -> String {
-    let at = text.find('>').expect("an element") + 1;
-    let data = r#"<AncillaryData name="tcs-xtce.max-field-bytes">"#;
-    format!("{}<AncillaryDataSet>{data}{value}", &text[..at])
-        + &format!("</AncillaryData></AncillaryDataSet>{}", &text[at..])
-}
-
-#[test]
-fn max_field_bytes_caps_a_count_without_range() {
-    let text = array_mission(
-        &dim(&fixed(0), &dynamic_with("N", "1", "0")),
-        COUNT_THEN_ARRAY,
-        "U32",
-        "U16",
-    );
-    let m = compile(&max_field(&text, "1024"));
-    let vt = field_named(&m, "Arr").vt();
-    assert_eq!(array(vt).max_count(), 512);
-    assert_eq!(item_bits(vt), 1024 * 8);
-}
-
-#[test]
-fn max_field_bytes_caps_the_rest_of_the_packet() {
-    let text = calibrated_mission(&calibrated("", TERMS), REST_ONLY);
-    let m = compile(&max_field(&text, " 4294967295 "));
-    assert_eq!(field_vt(&m, 0).enc.bits(), 4294967295 * 8);
-}
-
-#[test]
-fn max_field_bytes_documents_that_agree() {
-    let (t, h, a) = (types_doc(), header_doc(), app_doc());
-    let m = try_compile_with(
-        &[&max_field(&t, "100"), &h, &max_field(&a, "100")],
-        &Options::default(),
-    )
-    .unwrap_or_else(|e| panic!("{}: {e}", e.class()));
-    assert!(!m.nodes.is_empty());
-}
-
-#[test]
-fn max_field_bytes_rejected() {
-    let nested = mission("", "").replace(
-        "</SpaceSystem>",
-        &(max_field(r#"<SpaceSystem name="Sub">"#, "100")
-            + "</SpaceSystem></SpaceSystem>"),
-    );
-    let (t, h, a) = (types_doc(), header_doc(), app_doc());
-    let plain = mission("", "");
-    let cases: [(&str, Vec<String>); 6] = [
-        (
-            "max-field-bytes 0 is not from 1 to 4294967295",
-            vec![max_field(&plain, "0")],
-        ),
-        (
-            "max-field-bytes 4294967296 is not from 1",
-            vec![max_field(&plain, "4294967296")],
-        ),
-        (
-            "max-field-bytes '1K' is not an integer",
-            vec![max_field(&plain, "1K")],
-        ),
-        (
-            "more than one tcs-xtce.max-field-bytes",
-            vec![max_field(
-                &plain,
-                r#"1</AncillaryData><AncillaryData
-                     name="tcs-xtce.max-field-bytes">2"#,
-            )],
-        ),
-        (
-            "max-field-bytes differ: dt (100), app (200)",
-            vec![max_field(&t, "100"), h, max_field(&a, "200")],
-        ),
-        ("only read on a document's root SpaceSystem", vec![nested]),
-    ];
-    for (message, texts) in &cases {
-        let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
-        assert_refused(&texts, message);
-    }
-}
-
-// --- values that take the rest of the packet ----------------------------
-
-#[test]
-fn rest_last_value_takes_the_rest() {
-    let m = compile(&calibrated_mission(&calibrated("", TERMS), REST_ONLY));
-    let e = binary_enc(field_vt(&m, 0));
-    assert!(e.rest);
-    assert_eq!(e.bits, MAX_FIELD_BITS);
-}
-
-#[test]
-fn rest_fixed_entries_may_follow() {
-    let m = compile(&calibrated_mission(
-        &calibrated("", TERMS),
-        &(REST_ONLY.to_string() + X_ONLY + X_ONLY),
-    ));
-    let e = binary_enc(field_vt(&m, 0));
-    assert_eq!((e.rest, e.tail), (true, 16));
-}
-
-#[test]
-fn rest_must_be_last_before_a_varying_size() {
-    let text = calibrated_mission(
-        &calibrated("", TERMS),
-        &(REST_ONLY.to_string() + REST_ONLY),
-    );
-    let msg = unsupported(&text);
-    assert!(
-        msg.contains("Rest takes the rest of the packet but is not last"),
-        "{msg}"
-    );
-}
-
-#[test]
-fn rest_same_entries_after_in_every_packet() {
-    // Base is a packet itself, with nothing after Rest; Child adds X.
-    let text = calibrated_mission(&calibrated("", TERMS), X_ONLY).replace(
-        &(format!(r#"<SequenceContainer name="Status"><EntryList>{X_ONLY}"#)
-            + "</EntryList>"),
-        r#"<SequenceContainer name="Base"><EntryList><ParameterRefEntry
-             parameterRef="X"/><ParameterRefEntry parameterRef="Rest"/>
-           </EntryList></SequenceContainer><SequenceContainer name="Child">
-           <EntryList><ParameterRefEntry parameterRef="X"/></EntryList>
-           <BaseContainer containerRef="Base"><RestrictionCriteria>
-           <Comparison parameterRef="X" value="1"/></RestrictionCriteria>
-           </BaseContainer>"#,
-    );
-    let msg = unsupported(&text);
-    assert!(
-        msg.contains(
-            "Rest takes the rest of the packet, with a different size of \
-             entries after it in another packet"
-        ),
-        "{msg}"
-    );
-}
-
-#[test]
-fn rest_not_repeated() {
-    let text = calibrated_mission(
-        &calibrated("", TERMS),
-        r#"<ParameterRefEntry parameterRef="Rest"><RepeatEntry><Count>
-             <FixedValue>2</FixedValue></Count></RepeatEntry>
-           </ParameterRefEntry>"#,
-    );
-    let msg = unsupported(&text);
-    assert!(
-        msg.contains(
-            "RepeatEntry on a value that takes the rest of the packet"
-        ),
-        "{msg}"
-    );
 }
 
 // --- arrays -------------------------------------------------------------

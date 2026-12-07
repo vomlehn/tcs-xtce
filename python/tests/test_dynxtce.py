@@ -240,8 +240,9 @@ class DynamicTest(unittest.TestCase):
         root = m.container(m.top, "/Demo/CCSDSPacket")
         hk = bytes.fromhex("0864c02a001201a04e2805dc040302013fc00000fffe8050fc")
         scratch, store = m.scratch(), m.store()
-        # Its packet length field says how long it is.
-        self.assertEqual(m.measure(root, hk[:6], scratch), ("need", 19))
+        # Decoding runs out of bytes; PacketLength is an ordinary field, so
+        # it doesn't say how many more there are.
+        self.assertEqual(m.measure(root, hk[:6], scratch)[0], "need")
         self.assertEqual(m.measure(root, hk, scratch), ("length", 25))
         thermal = m.container(m.top, "/Demo/Thermal")
         self.assertEqual(m.measure(thermal, hk, scratch), ("not", 0))
@@ -268,7 +269,7 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(m.path_of(again), "/Demo/Housekeeping")
         self.assertEqual(other.get(seq), 7)
         probes = m.parameter_slots(m.top, "/Demo/Probes")
-        self.assertEqual(m.path_of(probes[4]), "/Demo/Probes[1].Gains[0]")
+        self.assertEqual(m.path_of(probes[4]), "/Demo/Probes[1].Gain0")
         self.assertEqual(m.slot_type(probes[4]), m.slot_type(probes[5]))
         mode_type = m.slot_type(mode)
         self.assertNotEqual(mode_type, m.slot_type(seq))
@@ -389,7 +390,7 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(m.value_count(probes), 6)
         self.assertEqual(m.max_encoded_bytes(probes), 3)
         paths = [p for p, _ in m.value_types(probes)]
-        self.assertEqual(paths[4], "[1].Gains[0]")
+        self.assertEqual(paths[4], "[1].Gain0")
         data = m.encode(probes, [1, 2, 3, 4, 5, 6])
         self.assertEqual(data, bytes([0x12, 0x34, 0x56]))
         self.assertEqual(m.decode(probes, data), ([1, 2, 3, 4, 5, 6], 3))
@@ -539,6 +540,98 @@ class DynamicTest(unittest.TestCase):
         for t in threads:
             t.join()
         self.assertEqual(failures, [])
+
+
+#: What every refusal of a removed tcs-xtce extension says.
+REMOVED = ("is not supported (a tcs-xtce extension that was removed; see "
+           "Possible Future Extensions in the manual)")
+
+#: A U8 parameter type.
+U8 = ('<IntegerParameterType name="U8" signed="false"><IntegerDataEncoding '
+      'sizeInBits="8"/></IntegerParameterType>')
+
+
+def removed_doc(root_ads: str = "", types: str = "", l_ads: str = "",
+                l_type: str = "U8") -> bytes:
+    """Builds a document of one packet, P, holding parameter L.
+
+    Args:
+        root_ads: The XML of the SpaceSystem's AncillaryDataSet, if any.
+        types:    The XML of parameter types besides U8.
+        l_ads:    The XML inside parameter L.
+        l_type:   The name of L's type.
+
+    Returns:
+        The document's bytes.
+    """
+    return ('<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20180204" '
+            f'name="Sat">{root_ads}<TelemetryMetaData>'
+            f'<ParameterTypeSet>{U8}{types}</ParameterTypeSet><ParameterSet>'
+            f'<Parameter name="L" parameterTypeRef="{l_type}">{l_ads}'
+            '</Parameter></ParameterSet><ContainerSet><SequenceContainer '
+            'name="P"><EntryList><ParameterRefEntry parameterRef="L"/>'
+            '</EntryList></SequenceContainer></ContainerSet>'
+            '</TelemetryMetaData></SpaceSystem>').encode()
+
+
+def ancillary(name: str) -> str:
+    """Builds an AncillaryDataSet of one AncillaryData.
+
+    Args:
+        name: The AncillaryData's name.
+
+    Returns:
+        The AncillaryDataSet's XML.
+    """
+    return (f'<AncillaryDataSet><AncillaryData name="{name}">1</AncillaryData>'
+            '</AncillaryDataSet>')
+
+
+class RemovedExtensionsTest(unittest.TestCase):
+    """The tcs-xtce extensions that were removed are refused through
+    Python too, each naming the construct."""
+
+    def refused(self, doc: bytes, what: str):
+        """Checks that reading a document is refused for a removed extension.
+
+        Args:
+            doc:  The document.
+            what: Text the refusal must contain, before REMOVED.
+        """
+        with self.assertRaises(ValueError) as cm:
+            Mission([doc])
+        self.assertIn(what, str(cm.exception))
+        self.assertIn(REMOVED, str(cm.exception))
+
+    def test_length(self):
+        self.refused(removed_doc(l_ads=ancillary("tcs-xtce.length")),
+                     "AncillaryData tcs-xtce.length")
+
+    def test_max_field_bytes_and_dialect(self):
+        for name in ["tcs-xtce.max-field-bytes", "tcs-xtce.dialect"]:
+            self.refused(removed_doc(root_ads=ancillary(name)),
+                         f"AncillaryData {name}")
+
+    def test_other_ancillary_data_is_ignored(self):
+        self.assertIsNotNone(
+            Mission([removed_doc(l_ads=ancillary("Yamcs:Anything"))]).top)
+
+    def test_binary_size_of_minus_one(self):
+        blob = ('<BinaryParameterType name="Blob"><BinaryDataEncoding>'
+                '<SizeInBits><FixedValue>-1</FixedValue></SizeInBits>'
+                '</BinaryDataEncoding></BinaryParameterType>')
+        self.refused(removed_doc(types=blob, l_type="Blob"), "SizeInBits of -1")
+
+    def test_array_member(self):
+        types = ('<ArrayParameterType name="Pair" arrayTypeRef="U8">'
+                 '<DimensionList><Dimension><StartingIndex><FixedValue>0'
+                 '</FixedValue></StartingIndex><EndingIndex><FixedValue>1'
+                 '</FixedValue></EndingIndex></Dimension></DimensionList>'
+                 '</ArrayParameterType><AggregateParameterType name="H">'
+                 '<MemberList><Member name="V" typeRef="Pair"/></MemberList>'
+                 '</AggregateParameterType>')
+        self.refused(removed_doc(types=types, l_type="H"),
+                     "member V of array type")
 
 
 if __name__ == "__main__":

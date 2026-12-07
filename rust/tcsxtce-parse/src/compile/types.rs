@@ -19,11 +19,9 @@ use x::VariableStringChoice2 as V2;
 
 use super::xtype::InitialValue;
 use super::xtype::{EncRef, XType};
-use super::{
-    ancillary_str, qname, Compiler, TypeTable, CCSDS_MAX_BYTES,
-    EMBEDDED_TC_TAG, YAMCS_IGNORE,
-};
+use super::{qname, Compiler, TypeTable, REMOVED, YAMCS_IGNORE};
 use crate::dump::{Elem, Shared};
+use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     unsupported, AggregateEnc, ArrayEnc, Band, BinaryEnc, CalCase, Calibrator,
     ContextCal, Count, DynSize, Encoding, EnumLabel, Error, Expr, FloatEnc,
@@ -516,23 +514,6 @@ pub fn item_bits(vt: &VType) -> i64 {
     }
 }
 
-/// Says whether a value takes the rest of the packet.
-///
-/// # Arguments
-///
-/// * `vt` - The value's type.
-///
-/// # Returns
-///
-/// Whether it does.
-pub fn is_rest(vt: &VType) -> bool {
-    match &vt.enc {
-        Encoding::Binary(e) => e.rest,
-        Encoding::Xform(e) => e.raw.is_none() && !e.sized,
-        _ => false,
-    }
-}
-
 /// Makes a type's size or count a bound DynSize, and sets the most it may
 /// be.
 ///
@@ -758,8 +739,8 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if the type uses something not supported; Cycle, for a
-    /// loop.
+    /// Unsupported, if the type uses something not supported, such as
+    /// AncillaryData of a removed tcs-xtce extension; Cycle, for a loop.
     fn vtype_inner(&mut self, key: &Key, table: TypeTable) -> Result<VType> {
         let (path, kind) = {
             let (p, t) = self.types(table).get(key).expect("a type's key");
@@ -767,6 +748,7 @@ impl Compiler<'_> {
         };
         let where_ = format!("type {}", qname(key));
         let t = self.inherited(key, table, &[])?;
+        super::refuse_own_ancillary(t.ancillary_data_set(), &where_)?;
         let bounds = super::alarms::check_bounds(&t, &where_);
         self.invalid_if(bounds)?;
         let (pattern, size_range) = t.string_constraints();
@@ -813,20 +795,6 @@ impl Compiler<'_> {
                     ));
                 }
                 enc = Encoding::Xform(self.xform(b, false, &where_)?);
-            } else if b.rest
-                && base == "Binary"
-                && self.dialect.as_deref() == Some("yamcs")
-                && ancillary_str(
-                    t.ancillary_data_set(),
-                    EMBEDDED_TC_TAG,
-                    &where_,
-                )?
-                .is_some()
-            {
-                // Its own packet length field gives its size.
-                let mut emb = BinaryEnc::new(b.bits.min(8 * CCSDS_MAX_BYTES));
-                emb.embedded = true;
-                enc = Encoding::Binary(emb);
             }
         }
         let mut vt = VType::new(&qname(key), t.name(), "", enc);
@@ -889,13 +857,7 @@ impl Compiler<'_> {
             "String" => {
                 // A string encoded as binary is its UTF-8 bytes.
                 match &vt.enc {
-                    Encoding::String(_) => {}
-                    Encoding::Binary(b) if b.rest => {
-                        return unsupported(format!(
-                            "{where_}: string with binary size -1"
-                        ))
-                    }
-                    Encoding::Binary(_) => {}
+                    Encoding::String(_) | Encoding::Binary(_) => {}
                     _ => {
                         return unsupported(format!(
                             "{where_}: string with {enc_name}"
@@ -905,26 +867,12 @@ impl Compiler<'_> {
                 vt.kind = "string".into();
             }
             _ => {
-                let rest = match &vt.enc {
-                    Encoding::Binary(b) => b.rest,
-                    Encoding::Xform(x) => x.raw.is_none() && !x.time,
-                    _ => {
-                        return unsupported(format!(
-                            "{where_}: binary with {enc_name}"
-                        ))
-                    }
-                };
-                vt.kind = "binary".into();
-                // Nothing but the end of the packet bounds it; an
-                // EmbeddedTc's own packet length does.
-                if rest {
-                    self.warn(format!(
-                        "{where_}: binary data that takes the rest of the \
-                         packet, of no maximum size: the generated code's \
-                         buffer is the maximum field size, {} bytes, instead",
-                        self.max_field_bits / 8
+                if !matches!(vt.enc, Encoding::Binary(_) | Encoding::Xform(_)) {
+                    return unsupported(format!(
+                        "{where_}: binary with {enc_name}"
                     ));
                 }
+                vt.kind = "binary".into();
             }
         }
         if vt.kind == "enum" {
@@ -1127,8 +1075,7 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if its elements take the rest of the packet or its
-    /// dimensions are invalid.
+    /// Unsupported, if its dimensions are invalid.
     fn array_type(
         &mut self,
         key: &Key,
@@ -1147,11 +1094,6 @@ impl Compiler<'_> {
         // An element may itself be an array, and its size may come from
         // another value: each packet entry binds it.
         let elem = self.vtype(&ekey, table)?;
-        if is_rest(&elem) {
-            return unsupported(format!(
-                "{where_}: elements that take the rest of the packet"
-            ));
-        }
         let dims: Vec<(IntValueRef<'_>, IntValueRef<'_>)> = match a {
             super::xtype::ArrayRef::P(p) => p
                 .dimension_list
@@ -1290,9 +1232,9 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it has no members, or a member takes the rest of
-    /// the packet or has a size that isn't from an earlier integer member;
-    /// Cycle, if it contains itself.
+    /// Unsupported, if it has no members, or a member is an array or has a
+    /// size that isn't from an earlier integer member; Cycle, if it contains
+    /// itself.
     fn aggregate_type(
         &mut self,
         key: &Key,
@@ -1358,6 +1300,16 @@ impl Compiler<'_> {
             let mkey =
                 self.resolve_type(&m.type_ref, path, table, "member type")?;
             let mut mt = self.vtype(&mkey, table)?;
+            if matches!(mt.enc, Encoding::Array(_)) {
+                // XTCE's MemberType: "References to an array data type is
+                // currently not supported."
+                return unsupported(format!(
+                    "{where_}: member {} of array type {}, which XTCE's \
+                     MemberType does not allow, {REMOVED}",
+                    m.name,
+                    qname(&mkey)
+                ));
+            }
             if let Some(d) = mt.dyn_size().cloned() {
                 if d.table.is_some() {
                     return unsupported(format!(
@@ -1388,12 +1340,6 @@ impl Compiler<'_> {
                 };
                 let rng = int_bounds(&sib.vtype);
                 mt = Arc::new(self.bound(&mt, b, &rng, where_));
-            }
-            if is_rest(&mt) {
-                return unsupported(format!(
-                    "{where_}: member {} takes the rest of the packet",
-                    m.name
-                ));
             }
             // The member's initialValue takes precedence over its type's,
             // as a parameter's does.
@@ -1549,7 +1495,10 @@ impl Compiler<'_> {
                         Some(qname(&k))
                     }
                     // An error unless it names an aggregate member.
-                    Err(Error::Unsupported(_)) => None,
+                    Err(Error::Unsupported(_)) => {
+                        self.refuse_slash_member(&name, path)?;
+                        None
+                    }
                     Err(e) => return Err(e),
                 };
                 Ok(DynSize {
@@ -1966,15 +1915,18 @@ impl Compiler<'_> {
             None => None,
             Some(StrSize::Dyn(d)) => {
                 let d = self.dyn_size(d, path, "string size", where_)?;
-                if self.dialect.as_deref() == Some("yamcs")
-                    && d.name == YAMCS_IGNORE
+                if d.name == YAMCS_IGNORE
+                    && d.key.is_none()
                     && d.table.is_none()
                 {
-                    // The schema needs a size; Yamcs ignores this one.
-                    None
-                } else {
-                    Some(d)
+                    // The Yamcs dialect read it as no size at all.
+                    return unsupported(format!(
+                        "{where_}: a string size from {YAMCS_IGNORE}, which \
+                         names no parameter, {REMOVED}; leave the \
+                         DynamicValue out"
+                    ));
                 }
+                Some(d)
             }
             Some(StrSize::Lookup(l)) => Some(lookup_size(path, l)),
         };
@@ -2033,12 +1985,11 @@ impl Compiler<'_> {
         let decode = fa.map(|n| self.hook(&format!("{k}_from"), &n, 0));
         let encode = ta.map(|n| self.hook(&format!("{k}_to"), &n, 0));
         Ok(XformEnc {
-            raw: if e.rest { None } else { Some(e.bits / 8) },
+            raw: e.bits / 8,
             decode,
             encode,
-            cap: self.max_field_bits / 8,
+            cap: MAX_FIELD_BITS / 8,
             time,
-            sized: e.rest && self.dialect.as_deref() == Some("yamcs"),
         })
     }
 
@@ -2052,12 +2003,12 @@ impl Compiler<'_> {
     ///
     /// # Returns
     ///
-    /// Its BinaryEnc: of a fixed size, of a size another value gives, or,
-    /// for size -1, taking the rest of the packet.
+    /// Its BinaryEnc: of a fixed size, or of a size another value gives.
     ///
     /// # Errors
     ///
-    /// Unsupported, if its size is negative or not whole bytes.
+    /// Unsupported, if its size is -1 (the rest of the packet, a removed
+    /// tcs-xtce extension), negative or not whole bytes.
     fn binary_encoding(
         &mut self,
         e: EncRef<'_>,
@@ -2072,17 +2023,14 @@ impl Compiler<'_> {
         match self.int_value(iv, path, "binary size", where_)? {
             IntValue::Dyn(mut d) => {
                 d.unit = 8;
-                let mut b = BinaryEnc::new(self.max_field_bits);
+                let mut b = BinaryEnc::new(MAX_FIELD_BITS);
                 b.dyn_ = Some(d);
                 Ok(b)
             }
-            IntValue::Int(-1) => {
-                // A Yamcs convention: only the end of the packet can bound
-                // it when decoding.
-                let mut b = BinaryEnc::new(self.max_field_bits);
-                b.rest = true;
-                Ok(b)
-            }
+            IntValue::Int(-1) => unsupported(format!(
+                "{where_}: a binary SizeInBits of -1, the rest of the packet, \
+                 {REMOVED}"
+            )),
             IntValue::Int(n) => {
                 let bits = size(n, "binary", where_)?;
                 if bits % 8 != 0 {
@@ -2348,7 +2296,7 @@ impl Compiler<'_> {
         rng: &(BigInt, BigInt),
         where_: &str,
     ) -> VType {
-        let cap = self.max_field_bits;
+        let cap = MAX_FIELD_BITS;
         if matches!(vt.enc, Encoding::Binary(_))
             && dyn_units(&b, rng, cap) >= cap / 8
         {

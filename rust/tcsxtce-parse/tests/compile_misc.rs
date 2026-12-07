@@ -1068,12 +1068,11 @@ fn demo() -> Mission {
 ///
 /// # Returns
 ///
-/// The value's name, for a Value, Segment or LengthEnd.
+/// The value's name, for a Value or Segment.
 fn item_name(it: &Item, m: &Mission) -> Option<String> {
     let lc = match it {
         Item::Value(v) => v.local,
         Item::Segment(s) => s.get(&m.recs).local,
-        Item::LengthEnd(e) => e.local,
         _ => return None,
     };
     Some(lc.get(&m.recs).name.clone())

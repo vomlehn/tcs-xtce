@@ -670,28 +670,6 @@ impl Reader {
         self.with(|r| r.pad(bits, F)).or_raise(field)
     }
 
-    /// Ends the packet where its packet length field says.
-    ///
-    /// # Arguments
-    ///
-    /// * `v`      - The packet length field's value, just read.
-    /// * `adjust` - What the field's value is more than the bytes after
-    ///              it.
-    /// * `field`  - The packet length field's name, for errors.
-    ///
-    /// # Errors
-    ///
-    /// `PacketError` `BadLength` if `v` is less than `adjust`, and
-    /// `Truncated` if the data is shorter.
-    fn limit(
-        &mut self,
-        v: u64,
-        adjust: i64,
-        field: &Bound<'_, PyAny>,
-    ) -> PyResult<()> {
-        self.with(|r| r.limit(v, adjust, F)).or_raise(field)
-    }
-
     /// Reads data that a transform decodes.
     ///
     /// # Arguments
@@ -788,111 +766,6 @@ impl Reader {
         let got = self.with(|r| r.time_from_with(call, raw, F));
         kept.raise()?;
         got.or_raise(field)
-    }
-
-    /// Finds where the container a length field just read measures ends.
-    ///
-    /// # Arguments
-    ///
-    /// * `v`      - The length field's value.
-    /// * `adjust` - What the field's value is more than the bytes after
-    ///              it.
-    /// * `field`  - The length field's name, for errors.
-    ///
-    /// # Returns
-    ///
-    /// The container's end, in bytes from the packet's start.
-    ///
-    /// # Errors
-    ///
-    /// `PacketError` `BadLength` if `v` is less than `adjust`.
-    fn span_end(
-        &mut self,
-        v: u64,
-        adjust: i64,
-        field: &Bound<'_, PyAny>,
-    ) -> PyResult<i128> {
-        self.with(|r| r.span_end(v, adjust, F)).or_raise(field)
-    }
-
-    /// Checks that the container a length field measures ends here.
-    ///
-    /// # Arguments
-    ///
-    /// * `end`   - Where it must end, as `span_end` gave it.
-    /// * `field` - The length field's name, for errors.
-    ///
-    /// # Errors
-    ///
-    /// `PacketError` `BadLength` unless it does.
-    fn check_span(
-        &mut self,
-        end: i128,
-        field: &Bound<'_, PyAny>,
-    ) -> PyResult<()> {
-        self.with(|r| r.check_span(end, F)).or_raise(field)
-    }
-
-    /// Checks that the packet's entries reach the end that its packet
-    /// length field gave.
-    ///
-    /// # Arguments
-    ///
-    /// * `field` - The packet length field's name, for errors.
-    ///
-    /// # Errors
-    ///
-    /// `PacketError` `BadLength` unless they do.
-    fn finish(&mut self, field: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.with(|r| r.finish(F)).or_raise(field)
-    }
-
-    /// Measures a field that takes the rest of the packet but a tail.
-    ///
-    /// # Arguments
-    ///
-    /// * `max_`  - The most bytes the field holds.
-    /// * `tail`  - The bits of the entries after the field.
-    /// * `field` - The field's name, for errors.
-    ///
-    /// # Returns
-    ///
-    /// The field's size in bytes.
-    ///
-    /// # Errors
-    ///
-    /// `PacketError` `BadSize` unless it is whole bytes, at most `max_`.
-    fn rest_bytes(
-        &mut self,
-        max_: usize,
-        tail: usize,
-        field: &Bound<'_, PyAny>,
-    ) -> PyResult<usize> {
-        self.with(|r| r.rest_bytes(max_, tail, F)).or_raise(field)
-    }
-
-    /// Measures the CCSDS packet that starts here, for an embedded
-    /// packet, without moving.
-    ///
-    /// # Arguments
-    ///
-    /// * `max_`  - The most bytes the embedded packet may have.
-    /// * `field` - The field's name, for errors.
-    ///
-    /// # Returns
-    ///
-    /// The embedded packet's size in bytes.
-    ///
-    /// # Errors
-    ///
-    /// `PacketError` `Truncated` if its header isn't all here, and
-    /// `TooLong` if it is more than `max_` bytes.
-    fn embedded_bytes(
-        &mut self,
-        max_: usize,
-        field: &Bound<'_, PyAny>,
-    ) -> PyResult<usize> {
-        self.with(|r| r.embedded_bytes(max_, F)).or_raise(field)
     }
 
     /// Reads whole bytes, in the reader's bit order, off a byte boundary
@@ -1403,31 +1276,6 @@ impl Writer {
         self.put(py, |w| w.wide(bits, lsb, order.get(), &b))
     }
 
-    /// Fills in a packet length field once the whole packet is written.
-    ///
-    /// # Arguments
-    ///
-    /// * `at`     - The field's position in bits.
-    /// * `bits`   - Its size in bits.
-    /// * `le`     - Whether it is little endian.
-    /// * `adjust` - What its value is more than the bytes after it.
-    /// * `field`  - Its name, for errors.
-    ///
-    /// # Errors
-    ///
-    /// `PacketError` `OutOfRange` if the field can't hold the value.
-    fn patch_length(
-        &mut self,
-        at: usize,
-        bits: u32,
-        le: bool,
-        adjust: i64,
-        field: &Bound<'_, PyAny>,
-    ) -> PyResult<()> {
-        self.with(field.py(), |w| w.patch_length(at, bits, le, adjust, F))?
-            .or_raise(field)
-    }
-
     /// Replaces the bytes written from a bit with what a transform makes
     /// of them.
     ///
@@ -1527,32 +1375,6 @@ impl Writer {
         let got = self.with(py, |w| w.time_to_with(call, t, raw, cap, F))?;
         kept.raise()?;
         got.or_raise(field)
-    }
-
-    /// Fills in a length field that measures an included container that
-    /// ends here.
-    ///
-    /// # Arguments
-    ///
-    /// * `at`     - The field's position in bits.
-    /// * `bits`   - Its size in bits.
-    /// * `le`     - Whether it is little endian.
-    /// * `adjust` - What its value is more than the bytes after it.
-    /// * `field`  - Its name, for errors.
-    ///
-    /// # Errors
-    ///
-    /// `PacketError` `OutOfRange` if the field can't hold the value.
-    fn patch_span(
-        &mut self,
-        at: usize,
-        bits: u32,
-        le: bool,
-        adjust: i64,
-        field: &Bound<'_, PyAny>,
-    ) -> PyResult<()> {
-        self.with(field.py(), |w| w.patch_span(at, bits, le, adjust, F))?
-            .or_raise(field)
     }
 
     /// Writes zero bits.

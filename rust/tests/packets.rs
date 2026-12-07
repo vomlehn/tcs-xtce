@@ -66,12 +66,11 @@ fn dispatches_to_derived_containers() {
         CCSDSPacketKind::ScienceHousekeeping(ref s)
             if s.science_count == u64::MAX
     ));
-    // Its base container's entries end before the packet length does.
+    // Its base container's entries end before the packet does: decoding
+    // ignores the bytes after them, and PacketLength, an ordinary field.
     assert_eq!(
-        Housekeeping::decode(&bytes),
-        Err(PacketError::BadLength {
-            field: "PacketLength"
-        })
+        Housekeeping::decode(&bytes).unwrap().seq_count,
+        science.seq_count
     );
 }
 
@@ -156,6 +155,7 @@ fn initial_values_are_the_defaults() {
 fn commands() {
     let cmd = Reboot {
         seq_count: 6,
+        packet_length: 10,
         delay: 30.0,
         force: true,
         reason: "maint".into(),
@@ -187,54 +187,25 @@ fn commands() {
 
 #[test]
 fn packet_length_field() {
-    // The CCSDS length is the number of bytes after the 6-byte primary
-    // header, minus 1, so it follows the length of the reason string.
-    for (reason, len) in [("", 5u16), ("maint", 10)] {
-        let cmd = Reboot {
-            reason: reason.into(),
-            ..Default::default()
-        };
-        let bytes = cmd.to_bytes().unwrap();
-        assert_eq!(bytes.len(), 7 + len as usize);
-        assert_eq!(u16::from_be_bytes([bytes[4], bytes[5]]), len);
-        // Bytes after the packet are ignored.
-        let mut longer = bytes.clone();
-        longer.extend_from_slice(&[0xee, 0xee]);
-        assert_eq!(Reboot::decode(&longer).unwrap(), cmd);
-    }
-    let bytes = Reboot {
+    // The CCSDS length is an ordinary field: encoding writes what the
+    // program sets, and decoding gives what the packet holds without
+    // checking it against the packet's size.
+    let cmd = Reboot {
+        packet_length: 1234,
         reason: "maint".into(),
         ..Default::default()
-    }
-    .to_bytes()
-    .unwrap();
-    let with_length = |len: u16| {
-        let mut b = bytes.clone();
-        b[4..6].copy_from_slice(&len.to_be_bytes());
-        b
     };
-    // A length beyond the data received.
-    let err = Reboot::decode(&with_length(11)).unwrap_err();
-    assert_eq!(
-        err,
-        PacketError::Truncated {
-            field: "PacketLength"
-        }
-    );
-    // A length that ends the packet inside the reason string.
-    let err = Reboot::decode(&with_length(9)).unwrap_err();
+    let bytes = cmd.to_bytes().unwrap();
+    assert_eq!(bytes.len(), 17);
+    assert_eq!(u16::from_be_bytes([bytes[4], bytes[5]]), 1234);
+    assert_eq!(Reboot::decode(&bytes).unwrap(), cmd);
+    // Bytes after the packet's entries are ignored.
+    let mut longer = bytes.clone();
+    longer.extend_from_slice(&[0xee, 0xee]);
+    assert_eq!(Reboot::decode(&longer).unwrap(), cmd);
+    // Data that ends inside the entries is too short.
+    let err = Reboot::decode(&bytes[..15]).unwrap_err();
     assert_eq!(err.kind(), "Truncated");
-    // A length that leaves bytes the entries don't use.
-    let mut padded = with_length(11);
-    padded.push(0);
-    let err = Reboot::decode(&padded).unwrap_err();
-    assert_eq!(
-        err,
-        PacketError::BadLength {
-            field: "PacketLength"
-        }
-    );
-    assert_eq!(err.kind(), "BadLength");
 }
 
 #[test]
@@ -394,7 +365,8 @@ fn aggregates() {
             mode: ModeType::SAFE,
             name_: "a".into(),
             where_: PositionType { x: 2, y: 3 },
-            weights: vec![1, 2],
+            weight0: 1,
+            weight1: 2,
         }],
         home: Some(PositionType { x: 4, y: 5 }),
         ..Default::default()
@@ -408,9 +380,12 @@ fn aggregates() {
         Err(PacketError::OutOfRange { field: "Targets" })
     );
     t.targets[0].id_ = 3;
-    t.targets[0].weights.pop();
-    assert_eq!(t.to_bytes(), Err(PacketError::BadSize { field: "Targets" }));
-    t.targets[0].weights.push(2);
+    t.targets[0].weight1 = 16;
+    assert_eq!(
+        t.to_bytes(),
+        Err(PacketError::OutOfRange { field: "Targets" })
+    );
+    t.targets[0].weight1 = 2;
     t.home = None;
     assert_eq!(t.to_bytes(), Err(PacketError::Missing { field: "Home" }));
 
@@ -426,24 +401,19 @@ fn aggregates() {
 }
 
 #[test]
-fn calibrated_integers_and_the_rest_of_the_packet() {
+fn calibrated_integers_and_sizes_from_the_packet_length() {
     let d = Dump {
         sec_hdr_flag: true,
+        packet_length: 3,
         board_temp: 25,
         record_count: 2,
         records: vec![7, 8],
-        rest: vec![0xde, 0xad],
         ..Default::default()
     };
     let b = d.to_bytes().unwrap();
     // Raw values: 25 = -100 + 125 and 2 = -4 + 12 / 2.
-    assert_eq!(&b[6..], &[0x7d, 0x0c, 7, 8, 0xde, 0xad]);
+    assert_eq!(&b[6..], &[0x7d, 0x0c, 7, 8]);
     assert_eq!(Dump::decode(&b).unwrap(), d);
-    // The rest of the packet is whatever follows the records, up to the
-    // end that the packet length gives.
-    let mut short = b[..11].to_vec();
-    short[4..6].copy_from_slice(&4u16.to_be_bytes()); // 11 bytes
-    assert_eq!(Dump::decode(&short).unwrap().rest, vec![0xde]);
 
     let mut e = d.clone();
     e.record_count = 200; // raw 408 does not fit 8 bits
@@ -455,17 +425,17 @@ fn calibrated_integers_and_the_rest_of_the_packet() {
     );
     e.record_count = 3;
     assert_eq!(e.to_bytes(), Err(PacketError::BadSize { field: "Records" }));
-    e.record_count = 2;
-    e.rest = vec![0; 65537];
-    assert_eq!(e.to_bytes(), Err(PacketError::TooLong { field: "Rest" }));
 
-    // 21 needs raw 5.5, which rounds to 6 and decodes as 22.
+    // 21 needs raw 5.5, which rounds to 6 and decodes as 22. Data's size
+    // is PacketLength's, which encoding works out from it.
     let p = Poke {
         level: 21,
         data_: vec![0xbe, 0xef],
         ..Default::default()
     };
-    let q = Poke::decode(&p.to_bytes().unwrap()).unwrap();
+    let b = p.to_bytes().unwrap();
+    assert_eq!(u16::from_be_bytes([b[4], b[5]]), 3);
+    let q = Poke::decode(&b).unwrap();
     assert_eq!((q.level, q.data_), (22, vec![0xbe, 0xef]));
 }
 
@@ -523,17 +493,17 @@ fn repeated_containers_and_container_sizes() {
 }
 
 #[test]
-fn sizes_from_aggregate_members() {
+fn sizes_from_each_copy() {
     let b = Batches {
         sec_hdr_flag: true,
-        batches: vec![
-            BatchType {
-                size: 2,
-                values: vec![0xaa, 0xbb],
+        batch: vec![
+            demo::Batch {
+                batch_size: 2,
+                batch_values: vec![0xaa, 0xbb],
             },
-            BatchType {
-                size: 0,
-                values: vec![],
+            demo::Batch {
+                batch_size: 0,
+                batch_values: vec![],
             },
         ],
         ..Default::default()
@@ -543,8 +513,8 @@ fn sizes_from_aggregate_members() {
     assert_eq!(Batches::decode(&bytes).unwrap(), b);
     // Each copy's size must match its own values.
     let mut e = b.clone();
-    e.batches[1].size = 1;
-    assert_eq!(e.to_bytes(), Err(PacketError::BadSize { field: "Batches" }));
+    e.batch[1].batch_size = 1;
+    assert_eq!(e.to_bytes(), Err(PacketError::BadSize { field: "Batch" }));
 }
 
 #[test]
@@ -677,11 +647,13 @@ fn references_to_array_elements() {
     let probes = vec![
         ProbeType {
             id_: 1,
-            gains: vec![2, 3],
+            gain0: 2,
+            gain1: 3,
         },
         ProbeType {
             id_: 5,
-            gains: vec![2, 0],
+            gain0: 2,
+            gain1: 0,
         },
     ];
     let p = ProbeOne {
@@ -693,7 +665,7 @@ fn references_to_array_elements() {
     };
     let b = p.to_bytes().unwrap();
     assert_eq!(&b[6..], &[0x12, 0x35, 0x20, 0xab, 0xcd, 0x77]);
-    // Probes[0].Id == 1 picks ProbeOne; Probes[1].Gains[0] sizes the data.
+    // Probes[0].Id == 1 picks ProbeOne; Probes[1].Gain0 sizes the data.
     assert_eq!(
         CCSDSPacketKind::decode(&b).unwrap(),
         CCSDSPacketKind::ProbeOne(p.clone())
@@ -711,7 +683,7 @@ fn references_to_array_elements() {
     e.probes.clear();
     assert_eq!(e.to_bytes(), Err(PacketError::BadSize { field: "Probes" }));
     let mut e = p.clone();
-    e.probes[1].gains[0] = 1;
+    e.probes[1].gain0 = 1;
     assert_eq!(
         e.to_bytes(),
         Err(PacketError::BadSize { field: "ProbeData" })
@@ -841,6 +813,7 @@ fn a_value_in_segments_inside_a_condition() {
     );
     assert_eq!(p.to_bytes().unwrap(), bytes);
     let none = SegChosen {
+        packet_length: 0,
         seg_sel: 0,
         seg_half: None,
         seg_gap: None,

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use super::types::item_bits;
 use crate::model::Records;
 use crate::model::{
-    unsupported, Count, Encoding, Item, Result, Span, Term, VType, Value,
+    unsupported, Count, Encoding, Item, Result, Span, Term, VType,
 };
 
 /// Finds the bits a value of a type always occupies.
@@ -48,13 +48,12 @@ pub fn fixed_bits(vt: &VType) -> Option<i64> {
             }
         }
         Encoding::Binary(e) => {
-            if e.dyn_.is_some() || e.rest || e.embedded {
+            if e.dyn_.is_some() {
                 None
             } else {
                 Some(e.bits)
             }
         }
-        Encoding::Xform(e) => e.raw.map(|_| e.bits()),
         e => Some(e.bits()),
     }
 }
@@ -79,10 +78,7 @@ pub fn own_bits(it: &Item, recs: &Records) -> i64 {
         Item::TailPad(t) => t.bits,
         Item::TailSeek(_) => 7,
         Item::Transform(t) => t.get(recs).bits(),
-        Item::Require(_)
-        | Item::Verify(_)
-        | Item::LengthEnd(_)
-        | Item::Fill(_) => 0,
+        Item::Require(_) | Item::Verify(_) | Item::Fill(_) => 0,
         _ => panic!("own_bits of an item with no bits of its own"),
     }
 }
@@ -167,45 +163,6 @@ pub fn conds(it: &Item) -> Vec<Term> {
     out
 }
 
-/// Measures the entries after a value.
-///
-/// # Arguments
-///
-/// * `items` - The items, as `walk(inner=false)` gives them.
-/// * `it`    - The value.
-/// * `recs`  - The records of the model.
-///
-/// # Returns
-///
-/// The bits of the entries after it, or `None` when it isn't among the
-/// items or they vary.
-pub fn tail_bits(items: &[Item], it: &Value, recs: &Records) -> Option<i64> {
-    let i = items
-        .iter()
-        .position(|x| matches!(x, Item::Value(v) if v.local.same(&it.local)))?;
-    let mut bits = 0;
-    for x in &items[i + 1..] {
-        match x {
-            Item::Require(_)
-            | Item::Mark(_)
-            | Item::Verify(_)
-            | Item::LengthEnd(_) => {}
-            Item::Segment(_) | Item::Pad(_) | Item::Fixed(_) => {
-                bits += own_bits(x, recs)
-            }
-            Item::Value(v) if !v.local.get(recs).optional => {
-                bits += if v.assembled != 0 {
-                    0
-                } else {
-                    fixed_bits(&v.local.get(recs).vt().clone())?
-                };
-            }
-            _ => return None,
-        }
-    }
-    Some(bits)
-}
-
 /// Gives the bytes after a value that encoding it may use for a while.
 ///
 /// # Arguments
@@ -252,13 +209,11 @@ pub fn span_of(vt: &VType) -> Option<Span> {
             each,
             gap: e.gap.clone(),
         }),
-        Encoding::Binary(e) if !e.rest && !e.embedded => {
-            e.dyn_.as_ref().map(|d| Span {
-                count: Count::Dyn(d.clone()),
-                each: 8,
-                gap: Count::Int(0),
-            })
-        }
+        Encoding::Binary(e) => e.dyn_.as_ref().map(|d| Span {
+            count: Count::Dyn(d.clone()),
+            each: 8,
+            gap: Count::Int(0),
+        }),
         Encoding::String(e) => e.dyn_.as_ref().map(|d| Span {
             count: Count::Dyn(d.clone()),
             each: 8,

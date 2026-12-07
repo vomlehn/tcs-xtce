@@ -14,9 +14,10 @@ use super::criteria::{
     computed, inputs_of, set_inputs, unevaluable, CritRef, XRef,
 };
 use super::layout::{max_bits, tree};
-use super::types::{is_rest, triggered_items};
+use super::types::triggered_items;
 use super::{qname, Compiler};
 use crate::dump::{Dict, Shared};
+use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef, AlarmSite,
     Algorithm, Count, CustomAlarm, DynSize, Encoding, Error, Expr, Hook, Input,
@@ -396,8 +397,7 @@ fn derived_sizes(
                 for t in tree(&vt) {
                     let Some(d) = t.dyn_size() else { continue };
                     let top = Arc::ptr_eq(&t, &vt)
-                        && (t.kind == "array" || t.kind == "binary")
-                        && !is_rest(&t);
+                        && (t.kind == "array" || t.kind == "binary");
                     let consumer =
                         (top && !lc.get(recs).optional && !holds(&fixed, lc))
                             .then(|| lc.clone());
@@ -767,8 +767,7 @@ impl<'a> Compiler<'a> {
                     .filter(|n| keys.contains(&n.get(&self.recs).key))
                     .map(|n| n.get(&self.recs).max_bytes),
             );
-            let most =
-                sizes.into_iter().max().unwrap_or(self.max_field_bits / 8);
+            let most = sizes.into_iter().max().unwrap_or(MAX_FIELD_BITS / 8);
             st.get_mut(&mut self.recs).max_bits = 8 * most;
         }
         let mut mnames = Namer::default();

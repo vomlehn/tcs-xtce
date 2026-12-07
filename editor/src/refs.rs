@@ -166,10 +166,6 @@ pub struct Index {
     members: std::collections::HashSet<String>,
 }
 
-/// The name the parser takes, in the Yamcs dialect, for a size the
-/// schema asks for and a leading size replaces.  It names nothing.
-pub use tcsxtce_parse::compile::YAMCS_IGNORE;
-
 impl Index {
     /// Indexes a mission's documents.
     ///
@@ -389,8 +385,7 @@ impl Index {
         for r in self.refs.iter().filter(|r| r.loc.doc == doc) {
             let member = r.kind == Kind::Parameter
                 && self.members.contains(base_of(&r.text, r.kind));
-            let ignored = r.text == YAMCS_IGNORE;
-            if r.target.is_none() && !r.text.is_empty() && !member && !ignored {
+            if r.target.is_none() && !r.text.is_empty() && !member {
                 out.push(Problem {
                     id: r.loc.id,
                     attr: r.attr.clone(),

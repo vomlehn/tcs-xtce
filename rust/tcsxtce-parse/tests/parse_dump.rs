@@ -385,7 +385,7 @@ fn documents(names: &[&str]) -> Vec<Document> {
 fn model_text(names: &[&str]) -> String {
     let docs = documents(names);
     let roots = docs.iter().map(|d| &d.root).collect();
-    let m = compile_documents(roots, false, None, Resolutions::default())
+    let m = compile_documents(roots, false, Resolutions::default())
         .unwrap_or_else(|e| panic!("{names:?}: {}: {e}", e.class()));
     dump(&m, &m.recs)
 }
@@ -421,7 +421,7 @@ fn every_mission_dumps_its_stages() {
         let docs = documents(names);
         for (stage, f, starts) in stages {
             let roots = docs.iter().map(|d| &d.root).collect();
-            let mut c = Compiler::new(roots, false, None)
+            let mut c = Compiler::new(roots, false)
                 .unwrap_or_else(|e| panic!("{names:?}: {e}"));
             let out = f(&mut c);
             assert!(

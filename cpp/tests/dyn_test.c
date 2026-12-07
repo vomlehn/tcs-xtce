@@ -829,12 +829,12 @@ static void run_interface(xtce_dyn_mission *m)
               && probes.count == 6, "6 probes");
         xtce_dyn_path_of_slot(m, xtce_dyn_slots_get(probes, 4), path,
                               sizeof path);
-        check(strcmp(path, "/Demo/Probes[1].Gains[0]") == 0, path);
+        check(strcmp(path, "/Demo/Probes[1].Gain0") == 0, path);
         check(ok(xtce_dyn_slot_type(m, xtce_dyn_slots_get(probes, 4), &ta),
                  m, "an element's type")
               && ok(xtce_dyn_slot_type(m, xtce_dyn_slots_get(probes, 5),
                                        &tb), m, "an element's type")
-              && ta.index == tb.index, "elements of one array, one type");
+              && ta.index == tb.index, "two members of one type");
         ok(xtce_dyn_slot_type(m, mode, &ta), m, "Mode's type");
         xtce_dyn_type_kind(m, ta, path, sizeof path);
         check(strcmp(path, "enum") == 0, path);
@@ -853,14 +853,15 @@ static void run_interface(xtce_dyn_mission *m)
         check(ok(xtce_dyn_store_get(m, store, seq, &d, &has), m, "get")
               && !has, "nothing yet");
         {
-                /* Measured from its first 6 bytes, the packet length field
-                 * says how many more there are. */
+                /* Its first 6 bytes are too few; PacketLength is an
+                 * ordinary field, so it doesn't say how many more there
+                 * are. */
                 xtce_dyn_measured what;
                 size_t count;
 
                 check(ok(xtce_dyn_measure(m, root, data, 6, scratch, &what,
                                           &count), m, "measure")
-                      && what == XTCE_DYN_MEASURED_NEED && count == n - 6,
+                      && what == XTCE_DYN_MEASURED_NEED && count > 0,
                       "measure a header");
                 check(ok(xtce_dyn_measure(m, root, data, n, scratch, &what,
                                           &count), m, "measure")
@@ -1112,7 +1113,7 @@ static void run_values(xtce_dyn_mission *m)
               "3 bytes");
         check(ok(xtce_dyn_value_type(m, probes, 4, &elem, path, sizeof path,
                                      &plen), m, "a scalar")
-              && strcmp(path, "[1].Gains[0]") == 0 && plen == 12
+              && strcmp(path, "[1].Gain0") == 0 && plen == 9
               && elem.index == u4.index, path);
         check(xtce_dyn_value_type(m, probes, 6, &elem, path, sizeof path,
                                   &plen).status == XTCE_DYN_STATUS_ARGUMENT,

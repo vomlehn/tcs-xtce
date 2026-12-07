@@ -57,11 +57,11 @@ fn a_value_is_its_scalars_in_order() {
         paths,
         [
             "[0].Id",
-            "[0].Gains[0]",
-            "[0].Gains[1]",
+            "[0].Gain0",
+            "[0].Gain1",
             "[1].Id",
-            "[1].Gains[0]",
-            "[1].Gains[1]",
+            "[1].Gain0",
+            "[1].Gain1",
         ]
     );
     assert!(scalars.iter().all(|(_, t)| t.kind() == "int"));
@@ -207,15 +207,4 @@ fn a_value_sized_by_another_is_refused_alone() {
          doesn't have"
     );
     assert!(m.reason(w).starts_with("/Demo/BatchValuesType: "));
-    // Within an aggregate that holds its size, it is decoded alone.
-    let batch = m.parameter_type(m.top(), "/Demo/BatchType").unwrap();
-    let mut space = m.value_space(&batch);
-    let mut got = Vec::new();
-    m.decode_each(&batch, &[0x20, 0x10, 0x20], &mut space, &mut |_, d, _| {
-        if let Datum::Int(i) = d {
-            got.push(i)
-        }
-    })
-    .unwrap();
-    assert_eq!(got, [2, 1, 2]);
 }

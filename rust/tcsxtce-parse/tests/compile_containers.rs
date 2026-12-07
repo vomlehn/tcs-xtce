@@ -741,7 +741,7 @@ fn string_as_binary() {
     let vt = field_vt(&m, 0);
     assert_eq!((vt.kind.as_str(), vt.enc.bits()), ("string", 24));
     assert!(
-        m.skipped[0].contains("string with binary size -1"),
+        m.skipped[0].contains("a binary SizeInBits of -1"),
         "{:?}",
         m.skipped
     );

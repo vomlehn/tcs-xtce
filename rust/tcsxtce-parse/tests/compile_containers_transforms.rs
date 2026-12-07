@@ -1,17 +1,16 @@
 //! Tests of how the parser compiles transform algorithms on binary values
-//! and containers, and what its Yamcs dialect changes. Ported from the
-//! TransformTests and YamcsDialectTests of the Python parser's
+//! and containers. Ported from the TransformTests of the Python parser's
 //! `python/tests/compiler/test_compile.py`.
 
 mod xtce;
 
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    Encoding, Hook, Item, Mission, PathStep, Transform, XformEnc,
+    Encoding, Hook, Item, Mission, Transform, XformEnc,
 };
 use xtce::{
-    agg, assert_unsupported, compile, criterion, field, first, int, kind,
-    local_names, mission, node,
+    agg, assert_unsupported, compile, field, first, kind, local_names, mission,
+    node,
 };
 
 // --- documents ----------------------------------------------------------
@@ -91,25 +90,6 @@ const B_A: &str = concat!(
 /// A.
 const A: &str = r#"<ParameterRefEntry parameterRef="A"/>"#;
 
-/// Puts tcs-xtce.dialect on a document's first SpaceSystem.
-///
-/// # Arguments
-///
-/// * `text`  - The XTCE document.
-/// * `value` - The dialect.
-///
-/// # Returns
-///
-/// `text` with the ancillary data added.
-fn dialect(text: &str, value: &str) -> String {
-    let at = text.find('>').unwrap() + 1;
-    text[..at].to_string()
-        + "<AncillaryDataSet><AncillaryData "
-        + &format!(r#"name="tcs-xtce.dialect">{value}</AncillaryData>"#)
-        + "</AncillaryDataSet>"
-        + &text[at..]
-}
-
 /// Adds a container Q of A, transformed, before container P.
 ///
 /// # Arguments
@@ -151,7 +131,7 @@ const SUM: &str = concat!(
     "</ErrorDetectCorrect>"
 );
 
-/// Adds parameter L, a length field of the bytes after it.
+/// Adds parameter L, an ordinary U8.
 ///
 /// # Arguments
 ///
@@ -160,23 +140,13 @@ const SUM: &str = concat!(
 /// # Returns
 ///
 /// `text` with L added.
-fn with_length(text: &str) -> String {
+fn with_l(text: &str) -> String {
     let a = r#"<Parameter name="A" parameterTypeRef="U8"/>"#;
     text.replace(
         a,
-        &(a.to_string()
-            + r#"<Parameter name="L" parameterTypeRef="U8">"#
-            + "<AncillaryDataSet><AncillaryData "
-            + r#"name="tcs-xtce.length">0</AncillaryData>"#
-            + "</AncillaryDataSet></Parameter>"),
+        &(a.to_string() + r#"<Parameter name="L" parameterTypeRef="U8"/>"#),
     )
 }
-
-/// L, then A.
-const L_A: &str = concat!(
-    r#"<ParameterRefEntry parameterRef="L"/>"#,
-    r#"<ParameterRefEntry parameterRef="A"/>"#
-);
 
 /// C.
 const C: &str = r#"<ParameterRefEntry parameterRef="C"/>"#;
@@ -192,7 +162,7 @@ const C: &str = r#"<ParameterRefEntry parameterRef="C"/>"#;
 ///
 /// # Returns
 ///
-/// The XTCE document, with U8 parameter C and length field L.
+/// The XTCE document, with U8 parameters C and L.
 fn outside_check(edc: &str, entries: &str, after: &str) -> String {
     let p = transform_mission(
         &format!("<BinaryEncoding>{edc}</BinaryEncoding>"),
@@ -201,7 +171,7 @@ fn outside_check(edc: &str, entries: &str, after: &str) -> String {
             + after),
         32,
     );
-    with_length(&with_q(&p)).replace(
+    with_l(&with_q(&p)).replace(
         r#"<Parameter name="L""#,
         r#"<Parameter name="C" parameterTypeRef="U8"/><Parameter name="L""#,
     )
@@ -294,7 +264,7 @@ fn hook_kind<'r>(m: &'r Mission, h: &Option<Shared<Hook>>) -> &'r str {
 fn summary<'r>(
     m: &'r Mission,
     x: &XformEnc,
-) -> (Option<i64>, i64, Option<&'r str>, Option<&'r str>) {
+) -> (i64, i64, Option<&'r str>, Option<&'r str>) {
     (
         x.raw,
         x.cap,
@@ -338,7 +308,7 @@ fn binary_value() {
             hook_name(&m, &e.encode),
             e.time
         ),
-        (Some(4), Some("F"), Some("T"), false)
+        (4, Some("F"), Some("T"), false)
     );
     assert_eq!(
         (hook_kind(&m, &e.decode), hook_kind(&m, &e.encode)),
@@ -349,42 +319,11 @@ fn binary_value() {
 
 #[test]
 fn rest_of_packet() {
-    // A size of -1 offers the decoding transform the rest of the packet:
-    // in the standard reading, nothing may follow.
+    // A size of -1, the rest of the packet, was a tcs-xtce extension.
     assert_unsupported(
-        &transform_mission("", B_A, -1),
-        "B takes the rest of the packet but is not last",
-    );
-    let m = compile(&transform_mission(
-        "",
-        r#"<ParameterRefEntry parameterRef="B"/>"#,
-        -1,
-    ));
-    let e = xform(&m, &first(&m).items[0]);
-    assert_eq!((e.raw, e.sized), (None, false));
-}
-
-#[test]
-fn yamcs_sized() {
-    // In the Yamcs dialect the decoding transform says how much of the
-    // rest it takes, so entries may follow.
-    let m = compile(&dialect(&transform_mission("", B_A, -1), "yamcs"));
-    let n = first(&m);
-    let e = xform(&m, &n.items[0]);
-    assert_eq!((e.raw, e.sized), (None, true));
-    assert_eq!(local_names(&m, n), ["B", "A"]);
-}
-
-#[test]
-fn dialects() {
-    assert_unsupported(
-        &dialect(&plain_mission(B_A), "xtce"),
-        "tcs-xtce.dialect 'xtce' is not one of yamcs",
-    );
-    let sub = dialect(r#"<SpaceSystem name="Sub"></SpaceSystem>"#, "yamcs");
-    assert_unsupported(
-        &mission("", "").replace("</SpaceSystem>", &(sub + "</SpaceSystem>")),
-        "is only read on a document's root SpaceSystem",
+        &transform_mission("", r#"<ParameterRefEntry parameterRef="B"/>"#, -1),
+        "a binary SizeInBits of -1, the rest of the packet, is not supported \
+         (a tcs-xtce extension that was removed",
     );
 }
 
@@ -417,7 +356,7 @@ fn transformed_time() {
     let e = xform(&m, it);
     let Item::Value(v) = it else { unreachable!() };
     assert_eq!(v.local.get(&m.recs).vt().kind, "float");
-    assert_eq!((e.raw, e.time), (Some(4), true));
+    assert_eq!((e.raw, e.time), (4, true));
     assert_eq!(
         (hook_kind(&m, &e.decode), hook_kind(&m, &e.encode)),
         ("time_from", "time_to")
@@ -491,7 +430,7 @@ fn transformed_repeated_container() {
     let m = compile(&with_q(&plain_mission(REPEAT)));
     let copy = last_copy(&m);
     let x = agg(copy).transform.as_ref().expect("a transform");
-    assert_eq!(summary(&m, x), (Some(2), 1, Some("Unzip"), Some("Zip")));
+    assert_eq!(summary(&m, x), (2, 1, Some("Unzip"), Some("Zip")));
     let names: Vec<_> = agg(copy).members.iter().map(|x| &x.name).collect();
     assert_eq!(names, ["A"]);
 }
@@ -515,7 +454,7 @@ fn included_in_a_repeated_container() {
     assert_eq!(names, ["B", "Q"]);
     let q = &agg(copy).members[1].vtype;
     let x = agg(q).transform.as_ref().expect("a transform");
-    assert_eq!(summary(&m, x), (Some(2), 1, Some("Unzip"), Some("Zip")));
+    assert_eq!(summary(&m, x), (2, 1, Some("Unzip"), Some("Zip")));
     let names: Vec<_> = agg(q).members.iter().map(|x| &x.name).collect();
     assert_eq!(names, ["A"]);
 }
@@ -541,60 +480,6 @@ fn entry_from_the_end_of_its_bytes() {
     let t = transform(&m, &first(&m).items[0]);
     let kinds: Vec<_> = t.items.iter().map(kind).collect();
     assert_eq!(kinds, ["Mark", "TailSeek", "Value", "TailPad"]);
-}
-
-#[test]
-fn length_field_counts_the_bytes_before_the_transform() {
-    // L, in a transformed packet, is its Transform's, not the packet's.
-    let m = compile(&with_length(&zipped_mission("", L_A)));
-    let n = first(&m);
-    assert_eq!(n.items.len(), 1);
-    let t = transform(&m, &n.items[0]);
-    assert_eq!(t.length.expect("a length").get(&m.recs).name, "L");
-    assert!(m.nodes[0].length_field(&m.recs).is_none());
-}
-
-#[test]
-fn included_length_field_measures_the_bytes_before() {
-    // L, in included container Q, measures Q inside its Transform.
-    let text = with_length(&with_q(&plain_mission(
-        r#"<ContainerRefEntry containerRef="Q"/>"#,
-    )))
-    .replacen(
-        &format!("<EntryList>{A}"),
-        &format!("<EntryList>{L_A}"),
-        1,
-    );
-    let m = compile(&text);
-    let p = node(&m, "P");
-    let t = p
-        .items
-        .iter()
-        .find(|it| matches!(it, Item::Transform(_)))
-        .map(|it| transform(&m, it))
-        .expect("a Transform");
-    assert!(t.length.is_none());
-    match t.items.last() {
-        Some(Item::LengthEnd(e)) => {
-            assert_eq!(e.local.get(&m.recs).name, "L")
-        }
-        it => panic!("{it:?} is not a LengthEnd"),
-    }
-    let p = m.nodes.iter().find(|n| n.get(&m.recs).name == "P").unwrap();
-    assert!(p.length_field(&m.recs).is_none());
-}
-
-#[test]
-fn two_length_fields_in_transformed_data() {
-    let text = with_length(&zipped_mission(
-        "",
-        &(L_A.to_string() + r#"<ParameterRefEntry parameterRef="L"/>"#),
-    ));
-    assert_unsupported(
-        &text,
-        "more than one packet length field in a container with transform \
-         algorithms",
-    );
 }
 
 #[test]
@@ -638,14 +523,8 @@ fn check_of_bits_after_transformed_data() {
 
 #[test]
 fn outside_check_rejected() {
-    let l = r#"<ParameterRefEntry parameterRef="L"/>"#;
     for (edc, entries, why) in [
         (sum_end(8), C, "which run into it"),
-        (
-            SUM.to_string(),
-            l,
-            "among them L, which encoding fills in after the transform",
-        ),
         // Past C and into Q.
         (sum_from(16), C, "which run into it"),
     ] {
@@ -668,7 +547,7 @@ fn transformed_repeated_container_needs_a_size() {
     );
 }
 
-// --- YamcsDialectTests --------------------------------------------------
+// --- sizes from an entry of each copy -----------------------------------
 
 /// P, of N copies of E, each a length L and that many bytes of data D.
 const REPEATED: &str = r#"
@@ -708,125 +587,4 @@ fn size_from_an_entry_of_each_copy() {
         .dyn_size()
         .expect("a dynamic size");
     assert_eq!((d.member.as_deref(), d.max), (Some("l"), 255));
-}
-
-/// P, of a string S whose size Yamcs is told to ignore.
-const LABEL: &str = r#"
-        <ParameterTypeSet>
-          <StringParameterType name="Label"><StringDataEncoding>
-            <Variable maxSizeInBits="64"><DynamicValue>
-              <ParameterInstanceRef parameterRef="_yamcs_ignore"/>
-            </DynamicValue><LeadingSize sizeInBitsOfSizeTag="8"/>
-            </Variable></StringDataEncoding></StringParameterType>
-        </ParameterTypeSet>
-        <ParameterSet>
-          <Parameter name="S" parameterTypeRef="Label"/>
-        </ParameterSet>
-        <ContainerSet>
-          <SequenceContainer name="P"><EntryList>
-            <ParameterRefEntry parameterRef="S"/>
-          </EntryList></SequenceContainer>
-        </ContainerSet>"#;
-
-#[test]
-fn yamcs_ignore() {
-    let text = mission(LABEL, "");
-    assert_unsupported(&text, "unresolved parameter reference '_yamcs_ignore'");
-    let m = compile(&dialect(&text, "yamcs"));
-    match &field(&m, 0).vt().enc {
-        Encoding::String(e) => {
-            assert!(e.dyn_.is_none());
-            assert_eq!(e.size_tag_bits, Some(8));
-        }
-        e => panic!("{e:?} is not a string"),
-    }
-}
-
-/// P, derived from Base, chosen by a member of Base's aggregate Hdr
-/// written after a slash.
-const SLASH: &str = r#"
-        <ParameterTypeSet>
-          <IntegerParameterType name="U8" signed="false">
-          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
-          <AggregateParameterType name="H"><MemberList>
-            <Member name="V" typeRef="U8"/><Member name="A" typeRef="U8"/>
-          </MemberList></AggregateParameterType>
-        </ParameterTypeSet>
-        <ParameterSet>
-          <Parameter name="Hdr" parameterTypeRef="H"/>
-          <Parameter name="X" parameterTypeRef="U8"/>
-        </ParameterSet>
-        <ContainerSet>
-          <SequenceContainer name="Base" abstract="true"><EntryList>
-            <ParameterRefEntry parameterRef="Hdr"/>
-          </EntryList></SequenceContainer>
-          <SequenceContainer name="P"><EntryList>
-            <ParameterRefEntry parameterRef="X"/></EntryList>
-            <BaseContainer containerRef="Base"><RestrictionCriteria>
-              <Comparison parameterRef="Hdr/A" value="5"/>
-            </RestrictionCriteria></BaseContainer></SequenceContainer>
-        </ContainerSet>"#;
-
-#[test]
-fn member_after_slash() {
-    let text = mission(SLASH, "");
-    assert_unsupported(&text, "unresolved parameter reference 'Hdr/A'");
-    let m = compile(&dialect(&text, "yamcs"));
-    let c = criterion(&node(&m, "P").criteria[0], &m);
-    assert_eq!(c.text, "/Sat/Hdr.A == 5");
-    assert_eq!(c.path, [PathStep::Field("a".to_string())]);
-    assert_eq!(c.value, Some(int(5)));
-}
-
-/// Builds commanding with command C of an embedded command T, then Y.
-///
-/// # Returns
-///
-/// The XTCE document.
-fn embedded() -> String {
-    mission(
-        "",
-        &(r#"
-        <ArgumentTypeSet>
-          <BinaryArgumentType name="Tc"><AncillaryDataSet>
-            <AncillaryData name="Yamcs:EmbeddedTc"/></AncillaryDataSet>
-            <BinaryDataEncoding><SizeInBits><FixedValue>-1</FixedValue>
-            </SizeInBits></BinaryDataEncoding></BinaryArgumentType>
-          <IntegerArgumentType name="U8" signed="false">
-          <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
-        </ArgumentTypeSet>
-        <MetaCommandSet>"#
-            .to_string()
-            + &xtce::command(
-                "C",
-                concat!(
-                    r#"<Argument name="T" argumentTypeRef="Tc"/>"#,
-                    r#"<Argument name="Y" argumentTypeRef="U8"/>"#
-                ),
-                concat!(
-                    r#"<ArgumentRefEntry argumentRef="T"/>"#,
-                    r#"<ArgumentRefEntry argumentRef="Y"/>"#
-                ),
-            )
-            + "</MetaCommandSet>"),
-    )
-}
-
-#[test]
-fn embedded_tc() {
-    // Standard XTCE: T takes the rest of the packet but Y.
-    let m = compile(&embedded());
-    match &field(&m, 0).vt().enc {
-        Encoding::Binary(e) => {
-            assert_eq!((e.embedded, e.rest, e.tail), (false, true, 8))
-        }
-        e => panic!("{e:?} is not binary"),
-    }
-    let m = compile(&dialect(&embedded(), "yamcs"));
-    match &field(&m, 0).vt().enc {
-        Encoding::Binary(e) => {
-            assert_eq!((e.embedded, e.rest, e.bits), (true, false, 8 * 65536))
-        }
-        e => panic!("{e:?} is not binary"),
-    }
 }

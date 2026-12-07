@@ -65,7 +65,8 @@ pub enum PacketError {
     /// The size or count that another field gives `field` is not a whole
     /// number in range, or `field` does not have that size or count.
     BadSize { field: &'static str },
-    /// The packet length field `field` does not match the packet's length.
+    /// The length `field` gives does not match the bytes: a batch's
+    /// packets don't fill it.
     BadLength { field: &'static str },
     /// The bits of `field` are not a value of its encoding (a BCD digit
     /// above 9, or a DEC reserved operand).
@@ -756,7 +757,7 @@ pub fn position(
 /// or looked at from several at once.
 #[derive(Debug, Clone)]
 pub struct BitReader<'a> {
-    /// The packet's bytes, cut short by [`BitReader::limit`].
+    /// The packet's bytes.
     data: &'a [u8],
     /// The position of the next read, in bits from the packet's start.
     pos: usize,
@@ -826,8 +827,7 @@ impl<'a> BitReader<'a> {
         }
     }
 
-    /// Gives the packet's bytes: all those the reader was given, until a
-    /// packet length field ends the packet sooner ([`BitReader::limit`]).
+    /// Gives the packet's bytes: all those the reader was given.
     ///
     /// # Returns
     ///
@@ -1355,39 +1355,6 @@ impl<'a> BitReader<'a> {
         Ok(())
     }
 
-    /// Ends the packet where a packet length field just read says:
-    /// `v - adjust` bytes after the field.
-    ///
-    /// # Arguments
-    ///
-    /// * `v`      - The length field's value.
-    /// * `adjust` - What to subtract from `v` to get the bytes after the
-    ///              field.
-    /// * `field`  - The length field's name, for errors.
-    ///
-    /// # Errors
-    ///
-    /// `BadLength` if `v - adjust` is negative, and `Truncated` if the data
-    /// is shorter than the length says.
-    pub fn limit(
-        &mut self,
-        v: u64,
-        adjust: i64,
-        field: &'static str,
-    ) -> Result<()> {
-        let after = v as i128 - adjust as i128;
-        if after < 0 {
-            return Err(PacketError::BadLength { field });
-        }
-        let total = self.pos.div_ceil(8) as i128 + after;
-        if total > self.data.len() as i128 {
-            self.want(usize::try_from(total * 8).unwrap_or(usize::MAX));
-            return Err(PacketError::Truncated { field });
-        }
-        self.data = &self.data[..total as usize];
-        Ok(())
-    }
-
     /// Gives the next whole bytes without reading them.  They must start
     /// on a byte boundary.
     ///
@@ -1594,134 +1561,6 @@ impl<'a> BitReader<'a> {
         let (k, s) = f(data).ok_or(PacketError::InvalidValue { field })?;
         self.took(k, data.len(), raw, field)?;
         Ok(s)
-    }
-
-    /// Finds where the container that a length field just read measures
-    /// ends: `v - adjust` bytes after the field.
-    ///
-    /// # Arguments
-    ///
-    /// * `v`      - The length field's value.
-    /// * `adjust` - What to subtract from `v` to get the bytes after the
-    ///              field.
-    /// * `field`  - The length field's name, for errors.
-    ///
-    /// # Returns
-    ///
-    /// The container's end, in bytes from the packet's start.
-    ///
-    /// # Errors
-    ///
-    /// `BadLength` if `v - adjust` is negative.
-    pub fn span_end(
-        &self,
-        v: u64,
-        adjust: i64,
-        field: &'static str,
-    ) -> Result<i128> {
-        let after = v as i128 - adjust as i128;
-        if after < 0 {
-            return Err(PacketError::BadLength { field });
-        }
-        Ok(self.pos.div_ceil(8) as i128 + after)
-    }
-
-    /// Checks that the container a length field measures ends here.
-    ///
-    /// # Arguments
-    ///
-    /// * `end`   - Where the container must end, in bytes from the
-    ///             packet's start, as `span_end` gave it.
-    /// * `field` - The length field's name, for errors.
-    ///
-    /// # Errors
-    ///
-    /// `BadLength` unless the current position, rounded up to a byte, is
-    /// `end`.
-    pub fn check_span(&self, end: i128, field: &'static str) -> Result<()> {
-        if self.pos.div_ceil(8) as i128 != end {
-            return Err(PacketError::BadLength { field });
-        }
-        Ok(())
-    }
-
-    /// Checks that the packet's entries reach the end that the packet
-    /// length field gave.
-    ///
-    /// # Arguments
-    ///
-    /// * `field` - The packet length field's name, for errors.
-    ///
-    /// # Errors
-    ///
-    /// `BadLength` unless the furthest bit read ends in the packet's last
-    /// byte.
-    pub fn finish(&self, field: &'static str) -> Result<()> {
-        if self.end.div_ceil(8) != self.data.len() {
-            return Err(PacketError::BadLength { field });
-        }
-        Ok(())
-    }
-
-    /// Counts the bytes from the current position to `tail` bits before
-    /// the end of the packet, for a field that takes the rest of it but the
-    /// `tail` bits of the entries after it.
-    ///
-    /// # Arguments
-    ///
-    /// * `max`   - The most bytes the field holds.
-    /// * `tail`  - The bits of the entries after the field.
-    /// * `field` - The field's name, for errors.
-    ///
-    /// # Returns
-    ///
-    /// The field's size in bytes.
-    ///
-    /// # Errors
-    ///
-    /// `BadSize` unless the bits are whole bytes, at most `max` of them.
-    pub fn rest_bytes(
-        &self,
-        max: usize,
-        tail: usize,
-        field: &'static str,
-    ) -> Result<usize> {
-        let bits = (self.data.len() * 8).saturating_sub(self.pos + tail);
-        if bits % 8 != 0 || bits / 8 > max {
-            return Err(PacketError::BadSize { field });
-        }
-        Ok(bits / 8)
-    }
-
-    /// Gives the size of the CCSDS packet that starts here, from its
-    /// packet length field, for an embedded packet (Yamcs:EmbeddedTc),
-    /// without moving.
-    ///
-    /// # Arguments
-    ///
-    /// * `max`   - The most bytes the embedded packet may take.
-    /// * `field` - The field's name, for errors.
-    ///
-    /// # Returns
-    ///
-    /// The embedded packet's size in bytes.
-    ///
-    /// # Errors
-    ///
-    /// `Truncated` if the packet ends before the length field, and
-    /// `TooLong` if the size is more than `max` bytes.
-    pub fn embedded_bytes(
-        &self,
-        max: usize,
-        field: &'static str,
-    ) -> Result<usize> {
-        let mut p = self.clone();
-        p.pad(32, field)?;
-        let n = p.be(16, field)? as usize + 7;
-        if n > max {
-            return Err(PacketError::TooLong { field });
-        }
-        Ok(n)
     }
 
     /// Reads whole bytes, which need not be byte aligned, into a slice,
@@ -5795,53 +5634,6 @@ pub fn write_binary<S: Sink>(
         });
     }
     w.bytes(b)
-}
-
-/// Writes a binary field that takes the rest of the packet.
-///
-/// # Arguments
-///
-/// * `w`     - The writer, at the field.
-/// * `b`     - The field's value, all of which is written.
-/// * `max`   - The most bytes the field may take.
-/// * `field` - The field's name, for errors.
-///
-/// # Errors
-///
-/// `TooLong` if `b` is more than `max` bytes.
-pub fn write_rest<S: Sink>(
-    w: &mut Writer<S>,
-    b: &[u8],
-    max: usize,
-    field: &'static str,
-) -> Result<()> {
-    if b.len() > max {
-        return Err(PacketError::TooLong { field });
-    }
-    w.bytes(b)
-}
-
-/// Writes an embedded CCSDS packet (Yamcs:EmbeddedTc) with its packet
-/// length field set to its size.
-///
-/// # Arguments
-///
-/// * `w`     - The writer, at the field.
-/// * `b`     - The packet, header first.
-/// * `max`   - The most bytes it may take.
-/// * `field` - The field's name, for errors.
-///
-/// # Errors
-///
-/// `TooLong` if `b` is more than `max` bytes, and `BadSize` unless it
-/// is 7 to 65542 bytes, as a packet length field can give.
-pub fn write_embedded<S: Sink>(
-    w: &mut Writer<S>,
-    b: &[u8],
-    max: usize,
-    field: &'static str,
-) -> Result<()> {
-    w.embedded(b, max, field)
 }
 
 // --- canonical text ----------------------------------------------------------

@@ -43,6 +43,7 @@ use crate::compile::types::member_path;
 use crate::compile::{candidates, qname, Compiler, TypeTable};
 use crate::dump::Shared;
 use crate::model::Records;
+use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     Count, Encoding, Error as ModelError, Key, Lit, Node, Step, Stream, VType,
 };
@@ -1049,7 +1050,7 @@ fn wire_room(vt: &VType) -> Option<usize> {
     let bits = match &vt.enc {
         Encoding::String(e) => e.fixed_bits.unwrap_or(e.max_bits),
         Encoding::Binary(e) => e.bits,
-        Encoding::Xform(e) if !e.time => 8 * e.raw.unwrap_or(e.cap),
+        Encoding::Xform(e) if !e.time => 8 * e.raw,
         _ => return None,
     };
     Some((bits / 8).max(0) as usize)
@@ -1283,7 +1284,7 @@ impl Mission {
             })?;
             docs.push(d);
         }
-        Self::from_documents_opts(&docs, None, opts)
+        Self::from_documents_opts(&docs, opts)
     }
 
     /// Resolves a mission from documents already read. The mission keeps
@@ -1302,40 +1303,15 @@ impl Mission {
     /// Unsupported, if the mission uses something that isn't supported;
     /// Cycle, if it defines something in terms of itself.
     pub fn from_documents(docs: &[Document]) -> Result<Mission, Error> {
-        Self::from_documents_in(docs, None)
+        Self::from_documents_with(docs, &Resolutions::default())
     }
 
-    /// Resolves a mission from documents already read, in a dialect of
-    /// XTCE.
+    /// Resolves a mission from documents already read, resolving what
+    /// XTCE leaves open as `--resolve-open` does.
     ///
     /// # Arguments
     ///
     /// * `docs`    - The documents, in the order they build on one another.
-    /// * `dialect` - The dialect they follow, such as `yamcs`, when they don't
-    ///               say; `None` for none.
-    ///
-    /// # Returns
-    ///
-    /// The mission.
-    ///
-    /// # Errors
-    ///
-    /// As [`Mission::from_documents`]'s.
-    pub fn from_documents_in(
-        docs: &[Document],
-        dialect: Option<&str>,
-    ) -> Result<Mission, Error> {
-        Self::from_documents_with(docs, dialect, &Resolutions::default())
-    }
-
-    /// Resolves a mission from documents already read, in a dialect of
-    /// XTCE, resolving what XTCE leaves open as `--resolve-open` does.
-    ///
-    /// # Arguments
-    ///
-    /// * `docs`    - The documents, in the order they build on one another.
-    /// * `dialect` - The dialect they follow, such as `yamcs`, when they don't
-    ///               say; `None` for none.
     /// * `resolve` - How to resolve what XTCE leaves undefined, ambiguous or
     ///               contradictory; [`Resolutions::parse`] reads it from
     ///               `--resolve-open` values.
@@ -1349,25 +1325,22 @@ impl Mission {
     /// As [`Mission::from_documents`]'s.
     pub fn from_documents_with(
         docs: &[Document],
-        dialect: Option<&str>,
         resolve: &Resolutions,
     ) -> Result<Mission, Error> {
         let opts = Options {
             resolve: resolve.clone(),
             ..Options::default()
         };
-        Self::from_documents_opts(docs, dialect, &opts)
+        Self::from_documents_opts(docs, &opts)
     }
 
-    /// Resolves a mission from documents already read, in a dialect of
-    /// XTCE, with the designations its setup makes.
+    /// Resolves a mission from documents already read, with the
+    /// designations its setup makes.
     ///
     /// # Arguments
     ///
-    /// * `docs`    - The documents, in the order they build on one another.
-    /// * `dialect` - The dialect they follow, such as `yamcs`, when they don't
-    ///               say; `None` for none.
-    /// * `opts`    - How to read it.
+    /// * `docs` - The documents, in the order they build on one another.
+    /// * `opts` - How to read it.
     ///
     /// # Returns
     ///
@@ -1378,7 +1351,6 @@ impl Mission {
     /// As [`Mission::read_from_opts`]'s.
     pub fn from_documents_opts(
         docs: &[Document],
-        dialect: Option<&str>,
         opts: &Options,
     ) -> Result<Mission, Error> {
         let resolve = &opts.resolve;
@@ -1389,7 +1361,7 @@ impl Mission {
             add_spaces(r, &[], &mut spaces);
         }
         let digest = Self::digest_of(docs)?;
-        let mut c = Compiler::new(roots, false, dialect)?;
+        let mut c = Compiler::new(roots, false)?;
         c.resolve = resolve.clone();
         let mut model = c.compile()?;
         // The parser keeps the model's records while the mission is
@@ -1573,7 +1545,7 @@ impl Mission {
         // With dynamic allocations, values with no largest size of their
         // own, which the maximum field size bounds instead, start with no
         // room and grow as they need; without, they have all of it.
-        let field = (c.max_field_bits / 8).max(0) as usize;
+        let field = (MAX_FIELD_BITS / 8).max(0) as usize;
         if opts.dynamic_allocations {
             plan.set_lean(field);
         }

@@ -659,39 +659,6 @@ impl<S: Sink> Writer<S> {
         Ok(())
     }
 
-    /// Writes an embedded CCSDS packet (Yamcs:EmbeddedTc), with its packet
-    /// length field set to its size.
-    ///
-    /// # Arguments
-    ///
-    /// * `data`  - The embedded packet's bytes; its length field is
-    ///             ignored.
-    /// * `max`   - The most bytes the embedded packet may have.
-    /// * `field` - The field holding it, for errors.
-    ///
-    /// # Errors
-    ///
-    /// `TooLong` if it has more than `max` bytes, `BadSize` if it has
-    /// fewer than 7 or too many for the length field, and `NoSpace` if the
-    /// buffer can't hold it.
-    pub fn embedded(
-        &mut self,
-        data: &[u8],
-        max: usize,
-        field: &'static str,
-    ) -> Result<()> {
-        let n = data.len();
-        if n > max {
-            return Err(PacketError::TooLong { field });
-        }
-        if n < 7 || n - 7 > 0xFFFF {
-            return Err(PacketError::BadSize { field });
-        }
-        self.bytes(&data[..4])?;
-        self.bytes(&[((n - 7) >> 8) as u8, (n - 7) as u8])?;
-        self.bytes(&data[6..])
-    }
-
     /// Writes what a transform makes of some bytes, as
     /// [`Writer::transform`] does, on a byte boundary.
     ///
@@ -810,79 +777,6 @@ impl<S: Sink> Writer<S> {
             self.pos = end;
         }
         done
-    }
-
-    /// Fills in a length field that measures an included container that
-    /// ends here: the bytes after the field plus `adjust`.  The position
-    /// is kept.
-    ///
-    /// # Arguments
-    ///
-    /// * `at`     - The bit the length field starts at.
-    /// * `bits`   - The length field's size in bits.
-    /// * `le`     - Whether the length field is little endian.
-    /// * `adjust` - What to add to the bytes after the field.
-    /// * `field`  - The length field's name, for errors.
-    ///
-    /// # Errors
-    ///
-    /// `OutOfRange` if the value is negative or doesn't fit in `bits`
-    /// bits, and `NoSpace` if the buffer can't hold the field.
-    pub fn patch_span(
-        &mut self,
-        at: usize,
-        bits: u32,
-        le: bool,
-        adjust: i64,
-        field: &'static str,
-    ) -> Result<()> {
-        let v = (self.pos.div_ceil(8) as i64)
-            .wrapping_sub((at + bits as usize).div_ceil(8) as i64)
-            .wrapping_add(adjust);
-        if v < 0 || v as u64 > mask(bits) {
-            return Err(PacketError::OutOfRange { field });
-        }
-        self.patch(at, bits, le, v as u64)
-    }
-
-    /// Fills in a packet length field once the whole packet is written:
-    /// the bytes after the field plus `adjust`.  The position is kept.
-    ///
-    /// # Arguments
-    ///
-    /// * `at`     - The bit the length field starts at.
-    /// * `bits`   - The length field's size in bits.
-    /// * `le`     - Whether the length field is little endian.
-    /// * `adjust` - What to add to the bytes after the field; may be
-    ///              negative.
-    /// * `field`  - The length field's name, for errors.
-    ///
-    /// # Errors
-    ///
-    /// `OutOfRange` if the value is negative or doesn't fit in `bits`
-    /// bits, and `NoSpace` if the buffer can't hold the field.
-    pub fn patch_length(
-        &mut self,
-        at: usize,
-        bits: u32,
-        le: bool,
-        adjust: i64,
-        field: &'static str,
-    ) -> Result<()> {
-        let after = self.len.wrapping_sub((at + bits as usize).div_ceil(8));
-        let v = if adjust >= 0 {
-            (after as u64)
-                .checked_add(adjust as u64)
-                .ok_or(PacketError::OutOfRange { field })?
-        } else {
-            (after as u64)
-                .checked_sub(adjust.unsigned_abs())
-                .ok_or(PacketError::OutOfRange { field })?
-        };
-        if v > mask(bits) {
-            return Err(PacketError::OutOfRange { field });
-        }
-        self.patch(at, bits, le, v)
     }
 
     /// Copies the bytes written from bit `start`, on a byte boundary, to

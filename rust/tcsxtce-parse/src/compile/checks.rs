@@ -1,21 +1,21 @@
 //! A packet's ErrorDetectCorrect checks, and the checks of what a packet
 //! may hold, as the Python parser's `check`, `node_checks`,
-//! `check_rest`, `check_length` and their kin make them.
+//! `check_rest` and their kin make them.
 
 use crate::generated as x;
 use num_bigint::BigInt;
 use num_traits::ToPrimitive;
 
 use super::bind::plain_order;
-use super::layout::{conds, fixed_bits, max_bits, tail_bits};
-use super::types::{hex_bytes, is_rest};
+use super::layout::{conds, fixed_bits, max_bits};
+use super::types::hex_bytes;
 use super::{child, qname, Bin, Compiler};
 
 use crate::dump::{Mut, Shared};
 use crate::model::Records;
 use crate::model::{
     unsupported, walk, Check, Encoding, Item, Key, Local, Mark, Node, Result,
-    Spec, Transform, VType,
+    Spec, Transform,
 };
 
 /// Lists the ErrorDetectCorrect items of a container's BinaryEncoding
@@ -401,8 +401,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if the container is conditional or follows the
     /// check's start, the check's bits run into it, or they hold a field
-    /// that encoding fills in after the transform, or after the late
-    /// check.
+    /// that encoding fills in after the late check.
     fn early_check(
         &mut self,
         node: &Shared<Node>,
@@ -485,10 +484,9 @@ impl<'a> Compiler<'a> {
             let mut bits = 0;
             for it in &flat[first..at] {
                 let b = match it {
-                    Item::Mark(_)
-                    | Item::Require(_)
-                    | Item::Verify(_)
-                    | Item::LengthEnd(_) => Some(0),
+                    Item::Mark(_) | Item::Require(_) | Item::Verify(_) => {
+                        Some(0)
+                    }
                     Item::Pad(p) => Some(p.bits),
                     Item::Fixed(f) => Some(f.bits),
                     Item::Segment(s) => Some(s.get(&self.recs).bits),
@@ -537,19 +535,10 @@ impl<'a> Compiler<'a> {
                 return Ok(());
             }
         }
-        let ended: Vec<Shared<Local>> = flat[..at]
-            .iter()
-            .filter_map(|i| match i {
-                Item::LengthEnd(l) => Some(l.local.clone()),
-                _ => None,
-            })
-            .collect();
         for it in &flat[first..at] {
             if let Item::Value(v) = it {
                 let l = &v.local;
-                let unended = l.get(&self.recs).length.is_some()
-                    && !ended.iter().any(|e| e.same(l));
-                if in_later(l) || unended {
+                if in_later(l) {
                     return unsupported(format!(
                         "{why}, among them {}, which encoding fills in after \
                          the transform",
@@ -578,10 +567,8 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// Checks that a value that takes the rest of the packet comes last,
-    /// as must a transformed one that does, unless it is binary data with
-    /// only entries of a fixed size after it: then it takes the rest but
-    /// them, which its `tail` records.
+    /// Checks that a transformed container that takes the rest of the
+    /// packet comes last.
     ///
     /// # Arguments
     ///
@@ -590,78 +577,28 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if such a value isn't last, or has entries of another
-    /// size after it in another packet.
-    pub fn check_rest(
-        &mut self,
-        node: &Shared<Node>,
-        where_: &str,
-    ) -> Result<()> {
+    /// Unsupported, if such a container isn't last.
+    pub fn check_rest(&self, node: &Shared<Node>, where_: &str) -> Result<()> {
         let top = node.all_items(&self.recs);
         let items = walk(&top, false, &self.recs);
         for (i, it) in items.iter().enumerate() {
-            let (what, value) = match it {
-                Item::Value(v)
-                    if is_rest(&v.local.get(&self.recs).vt().clone()) =>
-                {
-                    (v.local.get(&self.recs).name.clone(), Some(v))
-                }
-                Item::Transform(t) if t.get(&self.recs).raw.is_none() => {
-                    (t.get(&self.recs).name.clone(), None)
-                }
-                _ => continue,
-            };
-            let mut tail = Some(0);
-            let rest_only = items[i + 1..]
-                .iter()
-                .all(|x| matches!(x, Item::Require(_) | Item::Mark(_)));
-            if !rest_only {
-                tail = match value {
-                    Some(v)
-                        if matches!(
-                            v.local.get(&self.recs).vt().clone().enc,
-                            Encoding::Binary(_)
-                        ) =>
-                    {
-                        tail_bits(&top, v, &self.recs)
-                    }
-                    _ => None,
-                };
-                if tail.is_none() {
-                    return unsupported(format!(
-                        "{where_}: {what} takes the rest of the packet but is \
-                         not last"
-                    ));
-                }
-            }
-            let Some(v) = value else {
+            let Item::Transform(t) = it else {
                 continue;
             };
-            let tail = tail.unwrap();
-            let local = v.local.clone();
-            let vt = local.get(&self.recs).vt().clone();
-            let id = local.get(&self.recs).id;
-            if let Encoding::Binary(b) = &vt.enc {
-                if b.tail != tail {
-                    if self.tailed.contains(&id) {
-                        return unsupported(format!(
-                            "{where_}: {what} takes the rest of the packet, \
-                             with a different size of entries after it in \
-                             another packet"
-                        ));
-                    }
-                    let enc = Encoding::Binary(crate::model::BinaryEnc {
-                        tail,
-                        ..b.clone()
-                    });
-                    local.get_mut(&mut self.recs).vtype =
-                        Some(std::sync::Arc::new(VType {
-                            enc,
-                            ..(*vt).clone()
-                        }));
-                }
+            let t = t.get(&self.recs);
+            if t.raw.is_some() {
+                continue;
             }
-            self.tailed.insert(id);
+            let last = items[i + 1..]
+                .iter()
+                .all(|x| matches!(x, Item::Require(_) | Item::Mark(_)));
+            if !last {
+                return unsupported(format!(
+                    "{where_}: {} takes the rest of the packet but is not \
+                     last",
+                    t.name
+                ));
+            }
         }
         Ok(())
     }
@@ -726,70 +663,6 @@ fn stale_checks(
                     kk.local.get(recs).name
                 ));
             }
-        }
-    }
-    Ok(())
-}
-
-/// Checks that a packet has at most one length field outside transformed
-/// data, and that each is always present and nothing compares or takes a
-/// size from it.
-///
-/// # Arguments
-///
-/// * `node`   - The packet.
-/// * `where_` - What it is, for error messages.
-/// * `recs`   - The records of the model.
-///
-/// # Errors
-///
-/// Unsupported, if it doesn't.
-pub fn check_length(
-    node: &Shared<Node>,
-    where_: &str,
-    recs: &Records,
-) -> Result<()> {
-    let items = node.all_items(recs);
-    let is_length = |it: &Item| {
-        matches!(it, Item::Value(v) if {
-            let l = v.local.get(recs);
-            l.length.is_some() && !l.measures
-        })
-    };
-    if walk(&items, false, recs)
-        .iter()
-        .filter(|i| is_length(i))
-        .count()
-        > 1
-    {
-        return unsupported(format!(
-            "{where_}: more than one packet length field"
-        ));
-    }
-    let mut criteria = node.all_criteria(recs);
-    for it in &items {
-        criteria.extend(conds(it));
-    }
-    for it in walk(&items, true, recs).iter().filter(|i| is_length(i)) {
-        let Item::Value(v) = it else {
-            unreachable!("a value")
-        };
-        let lc = &v.local;
-        if lc.get(recs).optional {
-            return unsupported(format!(
-                "{where_}: packet length field {} has an IncludeCondition",
-                lc.get(recs).name
-            ));
-        }
-        if criteria
-            .iter()
-            .flat_map(|c| c.locals(recs))
-            .any(|x| x.same(lc))
-        {
-            return unsupported(format!(
-                "{where_}: a criterion or assignment on packet length field {}",
-                lc.get(recs).name
-            ));
         }
     }
     Ok(())

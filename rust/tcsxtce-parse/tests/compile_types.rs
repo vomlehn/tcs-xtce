@@ -530,7 +530,7 @@ fn values_in_xtces_forms() {
     // type."
     let text = mission(FORMS, "");
     let doc = Document::from_bytes(text.as_bytes()).unwrap();
-    let mut c = Compiler::new(vec![&doc.root], false, None).unwrap();
+    let mut c = Compiler::new(vec![&doc.root], false).unwrap();
     // Reads a value of a type as a comparison would.
     let mut value = |t: &str, v: &str, raw: bool| {
         let key = vec!["Sat".to_string(), t.to_string()];

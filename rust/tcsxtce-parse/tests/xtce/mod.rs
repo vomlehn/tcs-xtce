@@ -25,8 +25,6 @@ pub const NS: &str = "http://www.omg.org/spec/XTCE/20250214";
 pub struct Options {
     /// Whether to leave out what can't be compiled instead of failing.
     pub skip: bool,
-    /// The dialect the documents follow when they don't say, if any.
-    pub dialect: Option<&'static str>,
     /// How to resolve what XTCE leaves open, as `--resolve-open` gives it.
     pub resolve: Vec<&'static str>,
 }
@@ -156,7 +154,7 @@ pub fn try_compile_with(
     let roots = docs.iter().map(|d| &d.root).collect();
     let resolve = Resolutions::parse(opts.resolve.iter().copied())
         .expect("valid --resolve-open");
-    compile_documents(roots, opts.skip, opts.dialect, resolve)
+    compile_documents(roots, opts.skip, resolve)
 }
 
 /// Compiles a mission from one document, with the default options.
@@ -878,7 +876,6 @@ pub fn kind(it: &Item) -> &'static str {
         Item::Fill(_) => "Fill",
         Item::Verify(_) => "Verify",
         Item::Transform(_) => "Transform",
-        Item::LengthEnd(_) => "LengthEnd",
         Item::EndSeek(_) => "EndSeek",
         Item::NextSeek(_) => "NextSeek",
         Item::TailSeek(_) => "TailSeek",

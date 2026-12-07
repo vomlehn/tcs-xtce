@@ -8,12 +8,6 @@
      calibrators, math operations and splines of any order, every kind of
      error detection, and times in every unit and encoding. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Demo">
-  <!-- A binary size of -1 with transform algorithms is Yamcs's: the
-       decoding algorithm says how much of the rest of the packet it takes,
-       and entries may follow. -->
-  <AncillaryDataSet>
-    <AncillaryData name="tcs-xtce.dialect">yamcs</AncillaryData>
-  </AncillaryDataSet>
   <TelemetryMetaData>
     <ParameterTypeSet>
       <IntegerParameterType name="U3" signed="false">
@@ -173,28 +167,7 @@
             </StartingIndex>
             <EndingIndex>
               <DynamicValue>
-                <ParameterInstanceRef parameterRef="Size"/>
-                <LinearAdjustment intercept="-1"/>
-              </DynamicValue>
-            </EndingIndex>
-          </Dimension>
-        </DimensionList>
-      </ArrayParameterType>
-      <AggregateParameterType name="BatchType">
-        <MemberList>
-          <Member name="Size" typeRef="BatchSizeType"/>
-          <Member name="Values" typeRef="BatchValuesType"/>
-        </MemberList>
-      </AggregateParameterType>
-      <ArrayParameterType name="BatchesType" arrayTypeRef="BatchType">
-        <DimensionList>
-          <Dimension>
-            <StartingIndex>
-              <FixedValue>0</FixedValue>
-            </StartingIndex>
-            <EndingIndex>
-              <DynamicValue>
-                <ParameterInstanceRef parameterRef="BatchCount"/>
+                <ParameterInstanceRef parameterRef="BatchSize"/>
                 <LinearAdjustment intercept="-1"/>
               </DynamicValue>
             </EndingIndex>
@@ -248,22 +221,11 @@
           <Member name="Count" typeRef="BatchSizeType"/>
         </MemberList>
       </AggregateParameterType>
-      <ArrayParameterType name="ProbeGainsType" arrayTypeRef="U4">
-        <DimensionList>
-          <Dimension>
-            <StartingIndex>
-              <FixedValue>0</FixedValue>
-            </StartingIndex>
-            <EndingIndex>
-              <FixedValue>1</FixedValue>
-            </EndingIndex>
-          </Dimension>
-        </DimensionList>
-      </ArrayParameterType>
       <AggregateParameterType name="ProbeType">
         <MemberList>
           <Member name="Id" typeRef="U4"/>
-          <Member name="Gains" typeRef="ProbeGainsType"/>
+          <Member name="Gain0" typeRef="U4"/>
+          <Member name="Gain1" typeRef="U4"/>
         </MemberList>
       </AggregateParameterType>
       <ArrayParameterType name="ProbesType" arrayTypeRef="ProbeType">
@@ -282,7 +244,7 @@
         <BinaryDataEncoding>
           <SizeInBits>
             <DynamicValue>
-              <ParameterInstanceRef parameterRef="Probes[1].Gains[0]"/>
+              <ParameterInstanceRef parameterRef="Probes[1].Gain0"/>
               <LinearAdjustment slope="8"/>
             </DynamicValue>
           </SizeInBits>
@@ -359,13 +321,6 @@
           </DefaultCalibrator>
         </IntegerDataEncoding>
       </IntegerParameterType>
-      <BinaryParameterType name="RestType">
-        <BinaryDataEncoding>
-          <SizeInBits>
-            <FixedValue>-1</FixedValue>
-          </SizeInBits>
-        </BinaryDataEncoding>
-      </BinaryParameterType>
       <IntegerParameterType name="LabelSizeType" signed="false">
         <IntegerDataEncoding sizeInBits="8"/>
         <ValidRange minInclusive="0" maxInclusive="10"/>
@@ -440,25 +395,16 @@
           <Member name="Y" typeRef="S16"/>
         </MemberList>
       </AggregateParameterType>
-      <ArrayParameterType name="WeightsType" arrayTypeRef="U4">
-        <DimensionList>
-          <Dimension>
-            <StartingIndex>
-              <FixedValue>0</FixedValue>
-            </StartingIndex>
-            <EndingIndex>
-              <FixedValue>1</FixedValue>
-            </EndingIndex>
-          </Dimension>
-        </DimensionList>
-      </ArrayParameterType>
       <AggregateParameterType name="TargetType">
         <MemberList>
           <Member name="Id" typeRef="U4"/>
           <Member name="Mode" typeRef="ModeType"/>
           <Member name="Name" typeRef="CStringType"/>
           <Member name="Where" typeRef="PositionType"/>
-          <Member name="Weights" typeRef="WeightsType"/>
+          <!-- Two members, not an array: XTCE's MemberType allows no
+               array types. -->
+          <Member name="Weight0" typeRef="U4"/>
+          <Member name="Weight1" typeRef="U4"/>
         </MemberList>
       </AggregateParameterType>
       <ArrayParameterType name="TargetsType" arrayTypeRef="TargetType">
@@ -1115,19 +1061,10 @@
           </Dimension>
         </DimensionList>
       </ArrayParameterType>
-      <!-- An aggregate's member that is an array, which XTCE's MemberType
-           doesn't support but tcs-xtce does. -->
-      <ArrayParameterType name="MaGainsType" arrayTypeRef="AlSampleType">
-        <DimensionList>
-          <Dimension>
-            <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
-            <EndingIndex><FixedValue>1</FixedValue></EndingIndex>
-          </Dimension>
-        </DimensionList>
-      </ArrayParameterType>
       <AggregateParameterType name="MaProbeType">
         <MemberList>
-          <Member name="Gains" typeRef="MaGainsType"/>
+          <Member name="Gain0" typeRef="AlSampleType"/>
+          <Member name="Gain1" typeRef="AlSampleType"/>
         </MemberList>
       </AggregateParameterType>
       <ArrayParameterType name="MaProbesType" arrayTypeRef="MaProbeType">
@@ -1252,12 +1189,14 @@
           <ToBinaryTransformAlgorithm name="Mask"/>
         </BinaryDataEncoding>
       </BinaryParameterType>
-      <!-- A length byte, then that many bytes, which the application's
-           Unstuff gives and its Stuff makes. -->
+      <!-- Four bytes on the wire: a length byte, then that many bytes,
+           which the application's Unstuff gives and its Stuff makes; a
+           length other than 3 fails, as the transform must take all four.
+           -->
       <BinaryParameterType name="StuffedType">
         <BinaryDataEncoding>
           <SizeInBits>
-            <FixedValue>-1</FixedValue>
+            <FixedValue>32</FixedValue>
           </SizeInBits>
           <FromBinaryTransformAlgorithm name="Unstuff"/>
           <ToBinaryTransformAlgorithm name="Stuff"/>
@@ -1279,13 +1218,14 @@
           <Epoch>TAI</Epoch>
         </ReferenceTime>
       </AbsoluteTimeParameterType>
-      <!-- Milliseconds as a LEB128 varint of one to five bytes, which the
-           application's VarFrom and VarTo turn into seconds and back. -->
+      <!-- Milliseconds as a LEB128 varint of two bytes on the wire, which
+           the application's VarFrom and VarTo turn into seconds and back;
+           a varint of another size fails. -->
       <RelativeTimeParameterType name="VarDelayType">
         <Encoding>
           <BinaryDataEncoding>
             <SizeInBits>
-              <FixedValue>-1</FixedValue>
+              <FixedValue>16</FixedValue>
             </SizeInBits>
             <FromBinaryTransformAlgorithm name="VarFrom"/>
             <ToBinaryTransformAlgorithm name="VarTo"/>
@@ -1308,14 +1248,10 @@
         <IntegerDataEncoding sizeInBits="8"/>
         <ValidRange minInclusive="0" maxInclusive="3"/>
       </IntegerParameterType>
-      <!-- In the Yamcs dialect, _yamcs_ignore is a size the schema asks
-           for and the leading size replaces. -->
-      <StringParameterType name="YamcsLabelType">
+      <!-- A string its leading size alone sizes. -->
+      <StringParameterType name="RecLabelType">
         <StringDataEncoding encoding="UTF-8">
           <Variable maxSizeInBits="128">
-            <DynamicValue>
-              <ParameterInstanceRef parameterRef="_yamcs_ignore"/>
-            </DynamicValue>
             <LeadingSize sizeInBitsOfSizeTag="8"/>
           </Variable>
         </StringDataEncoding>
@@ -1534,12 +1470,10 @@
       <Parameter name="APID" parameterTypeRef="U11"/>
       <Parameter name="SeqFlags" parameterTypeRef="SeqFlagsType"/>
       <Parameter name="SeqCount" parameterTypeRef="U14"/>
-      <Parameter name="PacketLength" parameterTypeRef="U16">
-        <!-- CCSDS: bytes in the packet data field, minus 1 -->
-        <AncillaryDataSet>
-          <AncillaryData name="tcs-xtce.length">-1</AncillaryData>
-        </AncillaryDataSet>
-      </Parameter>
+      <!-- CCSDS: bytes in the packet data field, minus 1.  XTCE can't say
+           that a field is its packet's length, so this is an ordinary field
+           that the application sets. -->
+      <Parameter name="PacketLength" parameterTypeRef="U16"/>
       <Parameter name="Mode" parameterTypeRef="ModeType"/>
       <Parameter name="Temperature" parameterTypeRef="TemperatureType"/>
       <Parameter name="Uptime" parameterTypeRef="U32LE"/>
@@ -1571,7 +1505,6 @@
       <Parameter name="BoardTemp" parameterTypeRef="BoardTempType"/>
       <Parameter name="RecordCount" parameterTypeRef="RecordCountType"/>
       <Parameter name="Records" parameterTypeRef="U8"/>
-      <Parameter name="Rest" parameterTypeRef="RestType"/>
       <Parameter name="LogCount" parameterTypeRef="SampleCountType"/>
       <Parameter name="BatchCount" parameterTypeRef="SampleCountType"/>
       <Parameter name="FrameKind" parameterTypeRef="U8"/>
@@ -1598,7 +1531,8 @@
       <Parameter name="Code" parameterTypeRef="CodeType"/>
       <Parameter name="NoteSize" parameterTypeRef="PayloadSizeType"/>
       <Parameter name="Note" parameterTypeRef="NoteType"/>
-      <Parameter name="Batches" parameterTypeRef="BatchesType"/>
+      <Parameter name="BatchSize" parameterTypeRef="BatchSizeType"/>
+      <Parameter name="BatchValues" parameterTypeRef="BatchValuesType"/>
       <Parameter name="Channel" parameterTypeRef="U4"/>
       <Parameter name="Reading" parameterTypeRef="S16"/>
       <Parameter name="Closed" parameterTypeRef="FlagType"/>
@@ -1768,7 +1702,7 @@
       <Parameter name="RecCount" parameterTypeRef="RecCountType"/>
       <Parameter name="RecLen" parameterTypeRef="U8"/>
       <Parameter name="RecData" parameterTypeRef="RecDataType"/>
-      <Parameter name="RecLabel" parameterTypeRef="YamcsLabelType"/>
+      <Parameter name="RecLabel" parameterTypeRef="RecLabelType"/>
       <Parameter name="ZipA" parameterTypeRef="U16"/>
       <Parameter name="ZipB" parameterTypeRef="U8"/>
       <Parameter name="OptFlag" parameterTypeRef="U8"/>
@@ -1782,21 +1716,9 @@
       <Parameter name="BoxLast" parameterTypeRef="U8"/>
       <Parameter name="BoxAfter" parameterTypeRef="U8"/>
       <Parameter name="ZipLast" parameterTypeRef="U8"/>
-      <Parameter name="ZipLen" parameterTypeRef="U8">
-        <!-- The bytes after it to the end of ZipLengthed's, before the
-             transform. -->
-        <AncillaryDataSet>
-          <AncillaryData name="tcs-xtce.length">0</AncillaryData>
-        </AncillaryDataSet>
-      </Parameter>
+      <Parameter name="ZipLen" parameterTypeRef="U8"/>
       <Parameter name="ZipGuardSum" parameterTypeRef="U8"/>
-      <Parameter name="ZipBoxLen" parameterTypeRef="U8">
-        <!-- The bytes after it to the end of ZipLenBox's, before the
-             transform. -->
-        <AncillaryDataSet>
-          <AncillaryData name="tcs-xtce.length">0</AncillaryData>
-        </AncillaryDataSet>
-      </Parameter>
+      <Parameter name="ZipBoxLen" parameterTypeRef="U8"/>
       <Parameter name="TwoRowCols" parameterTypeRef="RepCountType"/>
       <Parameter name="TwoRows" parameterTypeRef="TwoRowType"/>
       <Parameter name="TwoRowNote" parameterTypeRef="U8"/>
@@ -1840,12 +1762,7 @@
       <Parameter name="WideBlob" parameterTypeRef="WideBlobType"/>
       <Parameter name="WideAfter" parameterTypeRef="U8"/>
       <Parameter name="WideEnum" parameterTypeRef="WideEnumType"/>
-      <Parameter name="WideBoxLen" parameterTypeRef="WideLenType">
-        <!-- The bytes after it to the end of WideBox. -->
-        <AncillaryDataSet>
-          <AncillaryData name="tcs-xtce.length">0</AncillaryData>
-        </AncillaryDataSet>
-      </Parameter>
+      <Parameter name="WideBoxLen" parameterTypeRef="WideLenType"/>
       <Parameter name="WideBoxData" parameterTypeRef="U16"/>
       <Parameter name="WideBoxSum" parameterTypeRef="WideLenType"/>
       <Parameter name="WideTail" parameterTypeRef="U8"/>
@@ -2021,7 +1938,17 @@
       <SequenceContainer name="Batches">
         <EntryList>
           <ParameterRefEntry parameterRef="BatchCount"/>
-          <ArrayParameterRefEntry parameterRef="Batches"/>
+          <!-- Each batch is a repeated container, not an aggregate:
+               XTCE's MemberType allows no array types. -->
+          <ContainerRefEntry containerRef="Batch">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="BatchCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
         </EntryList>
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
@@ -2208,6 +2135,12 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
+      <SequenceContainer name="Batch" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="BatchSize"/>
+          <ArrayParameterRefEntry parameterRef="BatchValues"/>
+        </EntryList>
+      </SequenceContainer>
       <SequenceContainer name="LogRecord" abstract="true">
         <BinaryEncoding>
           <SizeInBits>
@@ -2246,7 +2179,6 @@
               </Count>
             </RepeatEntry>
           </ParameterRefEntry>
-          <ParameterRefEntry parameterRef="Rest"/>
         </EntryList>
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
@@ -3075,9 +3007,8 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
-      <!-- A transformed packet with a length field of its own, which
-           counts its bytes before the transform, where PacketLength counts
-           them on the wire. -->
+      <!-- A transformed packet whose first byte, ZipLen, is an ordinary
+           field: once a length field that tcs-xtce filled in. -->
       <SequenceContainer name="ZipLengthed">
         <BinaryEncoding>
           <FromBinaryTransformAlgorithm name="Shrink"/>
@@ -3094,8 +3025,8 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
-      <!-- An included transformed container whose length field measures
-           it before the transform: 4 bytes, doubled on the wire. -->
+      <!-- An included transformed container, 4 bytes doubled on the wire,
+           whose ZipBoxLen is an ordinary field. -->
       <SequenceContainer name="ZipLenBox">
         <BinaryEncoding>
           <SizeInBits>
@@ -3486,7 +3417,7 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
-      <!-- A 72-bit length field and a 72-bit checksum field, each holding
+      <!-- A 72-bit field and a 72-bit checksum field, the checksum holding
            its value with zeros above it. -->
       <SequenceContainer name="WideBox" abstract="true">
         <BinaryEncoding>
@@ -3766,18 +3697,6 @@
       <IntegerArgumentType name="U16Arg" signed="false">
         <IntegerDataEncoding sizeInBits="16"/>
       </IntegerArgumentType>
-      <!-- A complete command packet: in the Yamcs dialect its own packet
-           length field gives its size, and encoding sets that field. -->
-      <BinaryArgumentType name="EmbeddedTcArgType">
-        <AncillaryDataSet>
-          <AncillaryData name="Yamcs:EmbeddedTc"/>
-        </AncillaryDataSet>
-        <BinaryDataEncoding>
-          <SizeInBits>
-            <FixedValue>-1</FixedValue>
-          </SizeInBits>
-        </BinaryDataEncoding>
-      </BinaryArgumentType>
       <IntegerArgumentType name="OpcodeType" signed="false">
         <IntegerDataEncoding sizeInBits="8"/>
       </IntegerArgumentType>
@@ -3826,10 +3745,27 @@
           </SizeInBits>
         </BinaryDataEncoding>
       </BinaryArgumentType>
-      <BinaryArgumentType name="RestArgType">
+      <!-- The rest of Poke's data field, which PacketLength sizes: it
+           counts the opcode, the level and these bytes, less 1. -->
+      <BinaryArgumentType name="PokeDataType">
         <BinaryDataEncoding>
           <SizeInBits>
-            <FixedValue>-1</FixedValue>
+            <DynamicValue>
+              <ArgumentInstanceRef argumentRef="PacketLength"/>
+              <LinearAdjustment slope="8" intercept="-8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryArgumentType>
+      <!-- Tailed's data, which PacketLength sizes: it counts the opcode,
+           these bytes and the 4-byte float after them, less 1. -->
+      <BinaryArgumentType name="TailDataType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ArgumentInstanceRef argumentRef="PacketLength"/>
+              <LinearAdjustment slope="8" intercept="-32"/>
+            </DynamicValue>
           </SizeInBits>
         </BinaryDataEncoding>
       </BinaryArgumentType>
@@ -4018,12 +3954,9 @@
         <ArgumentList>
           <Argument name="APID" argumentTypeRef="U11Arg"/>
           <Argument name="SeqCount" argumentTypeRef="U14Arg"/>
-          <Argument name="PacketLength" argumentTypeRef="U16Arg">
-            <!-- CCSDS: bytes in the packet data field, minus 1 -->
-            <AncillaryDataSet>
-              <AncillaryData name="tcs-xtce.length">-1</AncillaryData>
-            </AncillaryDataSet>
-          </Argument>
+          <!-- CCSDS: bytes in the packet data field, minus 1: an ordinary
+               argument, but for commands whose data it sizes. -->
+          <Argument name="PacketLength" argumentTypeRef="U16Arg"/>
           <Argument name="Opcode" argumentTypeRef="OpcodeType"/>
         </ArgumentList>
         <CommandContainer name="CCSDSCommandContainer">
@@ -4256,7 +4189,7 @@
         </BaseMetaCommand>
         <ArgumentList>
           <Argument name="Level" argumentTypeRef="LevelType"/>
-          <Argument name="Data" argumentTypeRef="RestArgType"/>
+          <Argument name="Data" argumentTypeRef="PokeDataType"/>
         </ArgumentList>
         <CommandContainer name="PokeContainer">
           <EntryList>
@@ -4528,8 +4461,7 @@
           <BaseContainer containerRef="CCSDSCommandContainer"/>
         </CommandContainer>
       </MetaCommand>
-      <!-- A whole SetMode command, with its own CCSDS header and packet
-           length, which measures it alone. -->
+      <!-- A whole SetMode command, with its own CCSDS header. -->
       <MetaCommand name="Forward">
         <BaseMetaCommand metaCommandRef="CCSDSCommand">
           <ArgumentAssignmentList>
@@ -4544,26 +4476,8 @@
           <BaseContainer containerRef="CCSDSCommandContainer"/>
         </CommandContainer>
       </MetaCommand>
-      <MetaCommand name="Embed">
-        <BaseMetaCommand metaCommandRef="CCSDSCommand">
-          <ArgumentAssignmentList>
-            <ArgumentAssignment argumentName="APID" argumentValue="302"/>
-            <ArgumentAssignment argumentName="Opcode" argumentValue="21"/>
-          </ArgumentAssignmentList>
-        </BaseMetaCommand>
-        <ArgumentList>
-          <Argument name="EmbedTc" argumentTypeRef="EmbeddedTcArgType"/>
-          <Argument name="EmbedTail" argumentTypeRef="OpcodeType"/>
-        </ArgumentList>
-        <CommandContainer name="EmbedContainer">
-          <EntryList>
-            <ArgumentRefEntry argumentRef="EmbedTc"/>
-            <ArgumentRefEntry argumentRef="EmbedTail"/>
-          </EntryList>
-          <BaseContainer containerRef="CCSDSCommandContainer"/>
-        </CommandContainer>
-      </MetaCommand>
-      <!-- Data that takes the rest of the packet but the float after it. -->
+      <!-- Data that takes the rest of the packet but the float after it,
+           which PacketLength gives the size of. -->
       <MetaCommand name="Tailed">
         <BaseMetaCommand metaCommandRef="CCSDSCommand">
           <ArgumentAssignmentList>
@@ -4572,7 +4486,7 @@
           </ArgumentAssignmentList>
         </BaseMetaCommand>
         <ArgumentList>
-          <Argument name="TailData" argumentTypeRef="RestArgType"/>
+          <Argument name="TailData" argumentTypeRef="TailDataType"/>
           <Argument name="TailValue" argumentTypeRef="TailValueType"/>
         </ArgumentList>
         <CommandContainer name="TailedContainer">
