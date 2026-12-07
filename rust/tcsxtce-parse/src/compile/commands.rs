@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::generated as x;
+use crate::pyfmt::repr;
 use num_bigint::BigInt;
 
 use super::bind::{dims_a, dims_p, LocRef, RepeatRef};
@@ -519,7 +520,8 @@ impl<'a> Compiler<'a> {
         self.resolve(ref_, path, &has, "meta-command")
     }
 
-    /// Resolves a reference to a container a command may include.
+    /// Resolves a reference to a container a command may include: one of
+    /// a CommandContainerSet or of telemetry.
     ///
     /// # Arguments
     ///
@@ -532,10 +534,20 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it names none.
+    /// Invalid, if it names none; Unsupported, if the nearest container of
+    /// the name is a meta-command's CommandContainer.
     fn tc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
-        let has = |k: &[String]| self.tc_containers.contains(k);
-        self.resolve(ref_, path, &has, "container")
+        let key = self.any_container_key(ref_, path)?;
+        if !self.tc_containers.contains(&key) {
+            return unsupported(format!(
+                "container reference {} in {} names the CommandContainer {} \
+                 of a meta-command, which can't be used here",
+                repr(ref_.trim()),
+                qname(path),
+                qname(&key)
+            ));
+        }
+        Ok(key)
     }
 
     /// Resolves a reference to a meta-command's CommandContainer.
@@ -547,14 +559,16 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// The CommandContainer's key in `mc_containers`.
+    /// The CommandContainer's key in `mc_containers`, or `None` if the
+    /// nearest container of the name is of a CommandContainerSet or of
+    /// telemetry.
     ///
     /// # Errors
     ///
-    /// Unsupported, if it names none.
-    fn mcc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
-        let has = |k: &[String]| self.mc_containers.contains_key(k);
-        self.resolve(ref_, path, &has, "command container")
+    /// Invalid, if it names no container.
+    fn mcc_key(&self, ref_: &str, path: &[String]) -> Result<Option<Key>> {
+        let key = self.any_container_key(ref_, path)?;
+        Ok(self.mc_containers.contains_key(&key).then_some(key))
     }
 
     /// Collects the arguments visible in a MetaCommand: its own and its
@@ -1462,12 +1476,8 @@ impl<'a> Compiler<'a> {
     /// The meta-command's key, or `None` if `ref_` names a container of a
     /// CommandContainerSet or of telemetry, or nothing.
     fn mc_owner(&self, ref_: &str, path: &Key) -> Option<Key> {
-        if self.tc_key(ref_, path).is_ok() {
-            return None;
-        }
-        self.mcc_key(ref_, path)
-            .ok()
-            .map(|k| self.mc_containers.get(&k).unwrap().clone())
+        let k = self.mcc_key(ref_, path).ok().flatten()?;
+        self.mc_containers.get(&k).cloned()
     }
 
     /// Finds what a meta-command's CommandContainer extends, and checks
@@ -1502,20 +1512,17 @@ impl<'a> Compiler<'a> {
         let Some(b) = &cc.base_container else {
             return Ok(CcBase::None);
         };
-        match self.mcc_key(&b.container_ref, path) {
-            Ok(k) => Ok(CcBase::Command(k)),
-            Err(Error::Invalid(_)) => {
-                let k = self.tc_key(&b.container_ref, path)?;
-                if has_base {
-                    return unsupported(format!(
-                        "{what}: it extends a container other than its \
-                         BaseMetaCommand's"
-                    ));
-                }
-                Ok(CcBase::Shared(k))
-            }
-            Err(e) => Err(e),
+        if let Some(k) = self.mcc_key(&b.container_ref, path)? {
+            return Ok(CcBase::Command(k));
         }
+        let k = self.tc_key(&b.container_ref, path)?;
+        if has_base {
+            return unsupported(format!(
+                "{what}: it extends a container other than its \
+                 BaseMetaCommand's"
+            ));
+        }
+        Ok(CcBase::Shared(k))
     }
 
     /// Gives the items for the CommandContainer of a meta-command, which a

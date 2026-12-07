@@ -406,7 +406,7 @@ fn float_formats() {
         let vt = typed_vt(&float(kind, size));
         assert_eq!(vt.enc.bits(), size, "{kind}");
     }
-    let got = invalid(&typed(&float("TI", 64), "T"));
+    let got = unsupported(&typed(&float("TI", 64), "T"));
     assert!(got.contains("TI has no 64-bit format"), "{got}");
 }
 

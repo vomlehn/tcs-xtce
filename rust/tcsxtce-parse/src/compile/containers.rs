@@ -234,7 +234,36 @@ fn entry(ch: &x::EntryListChoice) -> Entry<'_> {
 }
 
 impl<'a> Compiler<'a> {
-    /// Resolves a reference to a container.
+    /// Resolves a reference to a container in the one namespace that the
+    /// Element Description (3.3.2) gives the containers of a ContainerSet,
+    /// of a CommandContainerSet and of each MetaCommand: the nearest of
+    /// them with the name, whichever kind it is.
+    ///
+    /// # Arguments
+    ///
+    /// * `ref_` - The reference.
+    /// * `path` - The key of the SpaceSystem it is written in.
+    ///
+    /// # Returns
+    ///
+    /// The container's key, in `containers`, `tc_containers` or
+    /// `mc_containers`.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if it names none.
+    pub fn any_container_key(
+        &self,
+        ref_: &str,
+        path: &[String],
+    ) -> Result<Key> {
+        let has = |k: &[String]| {
+            self.tc_containers.contains(k) || self.mc_containers.contains_key(k)
+        };
+        self.resolve(ref_, path, &has, "container")
+    }
+
+    /// Resolves a reference to a telemetry container.
     ///
     /// # Arguments
     ///
@@ -247,10 +276,20 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it names none.
+    /// Invalid, if it names none; Unsupported, if it names a container of
+    /// a CommandContainerSet or a MetaCommand, which telemetry can't hold.
     pub fn container_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
-        let has = |k: &[String]| self.containers.contains(k);
-        self.resolve(ref_, path, &has, "container")
+        let key = self.any_container_key(ref_, path)?;
+        if !self.containers.contains(&key) {
+            return unsupported(format!(
+                "container reference {} in {} names the command container \
+                 {}, which telemetry can't hold",
+                repr(ref_.trim()),
+                qname(path),
+                qname(&key)
+            ));
+        }
+        Ok(key)
     }
 
     /// Gives the BinaryEncoding that sizes a container: its own if it has

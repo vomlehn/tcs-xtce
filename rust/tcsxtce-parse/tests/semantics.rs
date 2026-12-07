@@ -609,8 +609,12 @@ fn values_in_xtces_forms() {
     store.commit(&scratch).unwrap();
     let y = m.parameter(m.top(), "/Sat/Y").unwrap();
     assert_eq!(store.get(y), Some(Datum::Int(2)));
-    read(&compared(r#"parameterRef="R" value="5""#));
     for (cmp, why) in [
+        // A time is an xs:duration or an xs:dateTime, never a number.
+        (
+            r#"parameterRef="R" value="5""#,
+            "value '5' does not fit float type /Sat/T",
+        ),
         (
             r#"parameterRef="X" value="0x7G""#,
             "value '0x7G' does not fit int type /Sat/U8",
@@ -808,6 +812,55 @@ fn duplicate_names_are_refused() {
     ));
     assert!(
         msg.contains("SpaceSystem /Sat: two meta-commands are named 'Go'"),
+        "{msg}"
+    );
+}
+
+#[test]
+fn names_follow_the_schemas_name_type() {
+    // The schema's NameType: no '.', '[', ']', ':', '/' or white space.
+    for name in ["a.b", "a b", "a:b", "a[0]", ""] {
+        let msg = refusal(&mission(
+            &format!(
+                r#"<ParameterTypeSet><IntegerParameterType name="T">
+                     <IntegerDataEncoding sizeInBits="8"/>
+                   </IntegerParameterType></ParameterTypeSet>
+                   <ParameterSet><Parameter name="{name}"
+                     parameterTypeRef="T"/></ParameterSet>"#
+            ),
+            "",
+        ));
+        assert!(msg.contains("is not an XTCE name"), "{name}: {msg}");
+    }
+}
+
+#[test]
+fn containers_share_one_namespace() {
+    // The Element Description (3.3.2) puts a ContainerSet's, a
+    // CommandContainerSet's and each MetaCommand's containers in one
+    // namespace, so a name given twice among them is a mistake.
+    let tm = r#"<ContainerSet><SequenceContainer name="C">
+        <EntryList/></SequenceContainer></ContainerSet>"#;
+    let msg = refusal(&mission(
+        tm,
+        r#"<MetaCommandSet><MetaCommand name="Go">
+             <CommandContainer name="C"><EntryList/></CommandContainer>
+           </MetaCommand></MetaCommandSet>"#,
+    ));
+    assert!(
+        msg.contains("SpaceSystem /Sat: two containers are named 'C'"),
+        "{msg}"
+    );
+    let msg = refusal(&mission(
+        "",
+        r#"<MetaCommandSet><MetaCommand name="Go">
+             <CommandContainer name="C"><EntryList/></CommandContainer>
+           </MetaCommand></MetaCommandSet>
+           <CommandContainerSet><CommandContainer name="C"><EntryList/>
+           </CommandContainer></CommandContainerSet>"#,
+    ));
+    assert!(
+        msg.contains("SpaceSystem /Sat: two containers are named 'C'"),
         "{msg}"
     );
 }

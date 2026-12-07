@@ -1662,22 +1662,10 @@ impl<'a> Compiler<'a> {
                     "OnParameterUpdateTrigger",
                     self.param_ref(&t.parameter_ref, &path).map(|_| ()),
                 ),
-                x::TriggerSetChoice::OnContainerUpdateTrigger(t) => {
-                    let has = |k: &[String]| {
-                        self.tc_containers.contains(k)
-                            || self.mc_containers.contains_key(k)
-                    };
-                    (
-                        "OnContainerUpdateTrigger",
-                        self.resolve(
-                            &t.container_ref,
-                            &path,
-                            &has,
-                            "container",
-                        )
-                        .map(|_| ()),
-                    )
-                }
+                x::TriggerSetChoice::OnContainerUpdateTrigger(t) => (
+                    "OnContainerUpdateTrigger",
+                    self.any_container_key(&t.container_ref, &path).map(|_| ()),
+                ),
                 x::TriggerSetChoice::OnPeriodicRateTrigger(_) => continue,
             };
             if let Err(e) = got {

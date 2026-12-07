@@ -1344,6 +1344,7 @@ impl Compiler<'_> {
         let mut names = Namer::default();
         let mut members: Vec<Member> = Vec::new();
         for m in &ml.member {
+            super::check_name(&m.name, where_)?;
             let mkey =
                 self.resolve_type(&m.type_ref, path, table, "member type")?;
             let mut mt = self.vtype(&mkey, table)?;
@@ -1699,10 +1700,14 @@ impl Compiler<'_> {
                     "IBM" => &[32, 64, 128],
                     _ => &[16, 32, 40],
                 };
+                // The Element Description (4.3.2.2.5.7.1) lists every size
+                // for every format, and the schema's per-size notes differ
+                // (contradictory 6), so a size without a layout here isn't
+                // a mistake, only one tcs-xtce can't encode.
                 if !sizes.contains(&bits) {
                     let has: Vec<String> =
                         sizes.iter().map(|s| s.to_string()).collect();
-                    return invalid(format!(
+                    return unsupported(format!(
                         "{where_}: {kind} has no {bits}-bit format (it has {})",
                         has.join(", ")
                     ));

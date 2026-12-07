@@ -185,6 +185,30 @@ pub fn child(path: &[String], name: &str) -> Key {
     k
 }
 
+/// Checks a name against the schema's `NameType`, whose pattern
+/// `[^.\[\]:/ \t]+`, on a `normalizedString`, allows every character
+/// but `.`, `[`, `]`, `:`, `/` and white space, and at least one.
+///
+/// # Arguments
+///
+/// * `name`   - The name.
+/// * `where_` - What has it, for the message.
+///
+/// # Errors
+///
+/// Invalid, if the schema doesn't allow the name.
+pub fn check_name(name: &str, where_: &str) -> Result<()> {
+    let bad = |c: char| ".[]:/".contains(c) || c.is_whitespace();
+    if name.is_empty() || name.chars().any(bad) {
+        return invalid(format!(
+            "{where_}: name {} is not an XTCE name, which has no '.', '[', \
+             ']', ':', '/' or white space",
+            repr(name)
+        ));
+    }
+    Ok(())
+}
+
 /// The names each of XTCE's keys (the `xs:key` constraints on a
 /// SpaceSystem) has seen in one SpaceSystem.
 #[derive(Default)]
@@ -209,13 +233,14 @@ impl Names {
     ///
     /// # Errors
     ///
-    /// Unsupported, if another has the name.
+    /// Invalid, if another has the name, or it is no XTCE name.
     fn unique(
         &mut self,
         path: &[String],
         what: &'static str,
         name: &str,
     ) -> Result<Key> {
+        check_name(name, &format!("SpaceSystem {}", qname(path)))?;
         if !self.seen.entry(what).or_default().insert(name.to_string()) {
             return invalid(format!(
                 "SpaceSystem {}: two {what} are named {}",
@@ -756,6 +781,7 @@ impl<'a> Compiler<'a> {
         parent: &[String],
     ) -> Result<()> {
         let path = child(parent, &ss.name);
+        check_name(&ss.name, &format!("SpaceSystem {}", qname(&path)))?;
         // The names each of XTCE's keys has seen in this SpaceSystem.
         let mut names = Names::default();
         if let Some(sset) = &ss.service_set {
@@ -932,6 +958,10 @@ impl<'a> Compiler<'a> {
                     for a in
                         mc.argument_list.iter().flat_map(|l| l.argument.iter())
                     {
+                        check_name(
+                            &a.name,
+                            &format!("meta-command {}", qname(&key)),
+                        )?;
                         if !seen.insert(a.name.as_str()) {
                             return invalid(format!(
                                 "meta-command {}: two arguments are named {}",
@@ -941,8 +971,13 @@ impl<'a> Compiler<'a> {
                         }
                     }
                     self.mcs.insert(key.clone(), (path.clone(), mc));
+                    // The Element Description (3.3.2) puts it in the
+                    // namespace of the ContainerSet and the
+                    // CommandContainerSet.
                     if let Some(cc) = &mc.command_container {
-                        self.mc_containers.insert(child(&path, &cc.name), key);
+                        let ckey =
+                            names.unique(&path, "containers", &cc.name)?;
+                        self.mc_containers.insert(ckey, key);
                     }
                 }
             }
