@@ -71,10 +71,14 @@ these differences:
   triggers, as ``algorithms()`` does. Each calls a function with every
   result rather than returning a list, so that none of them allocates.
 - A field with no slots -- the copies of a repeated container that has
-  none, a value read in segments, or a second copy of a value in its
-  packet that isn't an included container's -- is kept in the store as
-  a whole value, so that every packet unpacked into a store packs again
-  from it; such values are read only through the packet, not as slots.
+  none, the raw field the parser makes of the segments of a value an
+  entry list holds only part of (``/Demo/Segmented``'s
+  ``SegPartSegment0``), or a second copy of a value in its packet that
+  isn't an included container's -- is kept in the store as a whole
+  value, so that every packet unpacked into a store packs again from
+  it; such values are read only through the packet, not as slots. A
+  value whose segments its packet puts together, such as ``SegHalf``
+  or ``SegN``, has its parameter's slots, as any value has.
 - An array whose size another value gives -- a DynamicValue or
   DiscreteLookupList ending index, counted whole or in segments -- has
   no largest size in its own type. Its parameter's or argument's slots

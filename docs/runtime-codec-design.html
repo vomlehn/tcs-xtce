@@ -433,10 +433,14 @@ the outputs of the MathAlgorithms and CustomAlgorithms the packet
 triggers, as <tt class="docutils literal">algorithms()</tt> does. Each calls a function with every
 result rather than returning a list, so that none of them allocates.</li>
 <li>A field with no slots -- the copies of a repeated container that has
-none, a value read in segments, or a second copy of a value in its
-packet that isn't an included container's -- is kept in the store as
-a whole value, so that every packet unpacked into a store packs again
-from it; such values are read only through the packet, not as slots.</li>
+none, the raw field the parser makes of the segments of a value an
+entry list holds only part of (<tt class="docutils literal">/Demo/Segmented</tt>'s
+<tt class="docutils literal">SegPartSegment0</tt>), or a second copy of a value in its packet that
+isn't an included container's -- is kept in the store as a whole
+value, so that every packet unpacked into a store packs again from
+it; such values are read only through the packet, not as slots. A
+value whose segments its packet puts together, such as <tt class="docutils literal">SegHalf</tt>
+or <tt class="docutils literal">SegN</tt>, has its parameter's slots, as any value has.</li>
 <li>An array whose size another value gives -- a DynamicValue or
 DiscreteLookupList ending index, counted whole or in segments -- has
 no largest size in its own type. Its parameter's or argument's slots
