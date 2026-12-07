@@ -609,7 +609,10 @@ The interface
   and the calibrator, if any. expectb uses it to check a script's
   literals when it parses the script.
 - Values are engineering values, after calibration. ``Store::get_raw``
-  and ``Store::set_raw`` give and take raw values.
+  and ``Store::set_raw`` give and take raw values. A comparison with
+  ``useCalibratedValue="false"`` reads the raw value that unpacking
+  read or packing wrote, kept beside the slot (``Values::kept``, sized
+  with the plan).
 - ``digest`` is the digest ``xtce-digest`` computes for the same
   documents.
 

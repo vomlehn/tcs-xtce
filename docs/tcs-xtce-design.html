@@ -1294,6 +1294,23 @@ instead of reading it. Two-value comparisons keep both values' types
 be compared with one of the other: Rust widens both to <tt class="docutils literal">i128</tt>, Python
 integers are exact, and C calls <tt class="docutils literal">xtce_pk_cmp_iu</tt> or
 <tt class="docutils literal">xtce_pk_cmp_ui</tt>, which order a negative value first.</p>
+<p>A comparison with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> reads the raw value.
+Where that is the value itself (an uncalibrated integer, float or
+string), the criterion is an ordinary one. Otherwise the compiler marks
+the <tt class="docutils literal">Criterion</tt> <tt class="docutils literal">raw</tt> (or <tt class="docutils literal">other_raw</tt> for the second value), gives
+it the raw value's type (<tt class="docutils literal"><span class="pre">VType::raw_type</span></tt>) as <tt class="docutils literal">target</tt>, and sets
+the compared <tt class="docutils literal">Local</tt>'s <tt class="docutils literal">raw</tt> to that type. Every emitter then
+declares a local <tt class="docutils literal">raw&lt;id&gt;</tt> for each such value, fills it in the
+expression that reads or writes the value's bits (after BCD decoding,
+signed by the encoding, or the float before its calibrator), and
+renders the criterion on <tt class="docutils literal">raw&lt;id&gt;</tt>; <tt class="docutils literal"><span class="pre">codec_plan::kept_raws</span></tt> lists
+the locals for encoding. The run-time codec keeps the raw value in
+<tt class="docutils literal"><span class="pre">Values::kept</span></tt> beside the slot, a vector sized when the plan is made.
+As a raw value exists only while a packet is coded, a raw criterion
+fixes nothing, encoding checks one that reads a packet's field after
+writing the values (<tt class="docutils literal"><span class="pre">Term::checked_after</span></tt>), and alarms and validity,
+which read the record, refuse one. A boolean held as text is compared
+raw by lowering the comparison to terms on the boolean.</p>
 <p>A reference to an aggregate member (XTCE's <tt class="docutils literal">P.a.b</tt>) is split into the
 parameter or argument and the member names; names can't contain dots,
 so that is unambiguous. Binding a <tt class="docutils literal">DynSize</tt>, or compiling a

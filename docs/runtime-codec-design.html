@@ -980,7 +980,10 @@ the kind, the valid range, the enumeration labels, the maximum size
 and the calibrator, if any. expectb uses it to check a script's
 literals when it parses the script.</li>
 <li>Values are engineering values, after calibration. <tt class="docutils literal"><span class="pre">Store::get_raw</span></tt>
-and <tt class="docutils literal"><span class="pre">Store::set_raw</span></tt> give and take raw values.</li>
+and <tt class="docutils literal"><span class="pre">Store::set_raw</span></tt> give and take raw values. A comparison with
+<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> reads the raw value that unpacking
+read or packing wrote, kept beside the slot (<tt class="docutils literal"><span class="pre">Values::kept</span></tt>, sized
+with the plan).</li>
 <li><tt class="docutils literal">digest</tt> is the digest <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> computes for the same
 documents.</li>
 </ul>

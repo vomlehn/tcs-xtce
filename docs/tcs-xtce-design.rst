@@ -960,6 +960,24 @@ be compared with one of the other: Rust widens both to ``i128``, Python
 integers are exact, and C calls ``xtce_pk_cmp_iu`` or
 ``xtce_pk_cmp_ui``, which order a negative value first.
 
+A comparison with ``useCalibratedValue="false"`` reads the raw value.
+Where that is the value itself (an uncalibrated integer, float or
+string), the criterion is an ordinary one. Otherwise the compiler marks
+the ``Criterion`` ``raw`` (or ``other_raw`` for the second value), gives
+it the raw value's type (``VType::raw_type``) as ``target``, and sets
+the compared ``Local``'s ``raw`` to that type. Every emitter then
+declares a local ``raw<id>`` for each such value, fills it in the
+expression that reads or writes the value's bits (after BCD decoding,
+signed by the encoding, or the float before its calibrator), and
+renders the criterion on ``raw<id>``; ``codec_plan::kept_raws`` lists
+the locals for encoding. The run-time codec keeps the raw value in
+``Values::kept`` beside the slot, a vector sized when the plan is made.
+As a raw value exists only while a packet is coded, a raw criterion
+fixes nothing, encoding checks one that reads a packet's field after
+writing the values (``Term::checked_after``), and alarms and validity,
+which read the record, refuse one. A boolean held as text is compared
+raw by lowering the comparison to terms on the boolean.
+
 A reference to an aggregate member (XTCE's ``P.a.b``) is split into the
 parameter or argument and the member names; names can't contain dots,
 so that is unambiguous. Binding a ``DynSize``, or compiling a
