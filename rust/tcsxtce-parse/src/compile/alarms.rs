@@ -380,7 +380,8 @@ impl Compiler<'_> {
                 m
             }
             Err(Error::Invalid(m)) => {
-                self.invalid.push(m.to_string());
+                let place = self.place(path, t.at());
+                self.invalid.push(format!("{place}{m}"));
                 m.into()
             }
             Err(Error::Unsupported(m)) => m.into(),

@@ -1158,8 +1158,7 @@ impl<'a> Compiler<'a> {
                     // Conditions or CustomAlarm inputs it can't evaluate;
                     // a mistake goes on `invalid` too.
                     Err(e) => {
-                        let m = self.caught(e)?;
-                        self.drop_criteria(n, m);
+                        self.drop_failed(n, e)?;
                         continue;
                     }
                 };
@@ -1425,11 +1424,7 @@ impl<'a> Compiler<'a> {
         if lkey.is_empty() {
             return None;
         }
-        let key: Key = lkey
-            .trim_start_matches('/')
-            .split('/')
-            .map(String::from)
-            .collect();
+        let key = super::unqname(lkey);
         let (ppath, p) = self.params.get(&key)?.clone();
         let mc = p
             .parameter_properties
@@ -1446,9 +1441,45 @@ impl<'a> Compiler<'a> {
     /// # Arguments
     ///
     /// * `n`   - The packet.
-    /// * `why` - What they are and why they can't be evaluated.
+    /// * `why` - What they are and why they can't be evaluated, which is
+    ///           said after where the packet is.
     fn drop_criteria(&mut self, n: &Shared<Node>, why: String) {
+        let why = format!("{}{why}", self.node_place(n));
         n.get_mut(&mut self.recs).dropped.push(why);
+    }
+
+    /// Drops what a packet can't evaluate, as [`Compiler::drop_criteria`]
+    /// does, for an error that says where it is; a mistake goes on
+    /// `invalid` too.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    /// * `e` - Why it can't be evaluated.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, for a loop.
+    fn drop_error(&mut self, n: &Shared<Node>, e: Error) -> Result<()> {
+        let m = self.caught(e)?;
+        n.get_mut(&mut self.recs).dropped.push(m);
+        Ok(())
+    }
+
+    /// Drops what a packet can't evaluate, as [`Compiler::drop_error`]
+    /// does, for an error that says where the packet is.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    /// * `e` - Why it can't be evaluated, which doesn't say where.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, for a loop.
+    fn drop_failed(&mut self, n: &Shared<Node>, e: Error) -> Result<()> {
+        let e = super::prefixed(e, self.node_place(n));
+        self.drop_error(n, e)
     }
 
     /// Compiles criteria that a packet must be able to evaluate, an alarm
@@ -1486,8 +1517,7 @@ impl<'a> Compiler<'a> {
             Ok(terms) => Ok(Some(terms)),
             Err(e) => {
                 // A mistake goes on `invalid` too.
-                let m = self.caught(e)?;
-                self.drop_criteria(n, m);
+                self.drop_failed(n, e)?;
                 Ok(None)
             }
         }
@@ -1797,8 +1827,7 @@ impl<'a> Compiler<'a> {
                 }
                 Err(e) => {
                     let e = self.locate(e, &key, m.at);
-                    let m = self.caught(e)?;
-                    self.drop_criteria(n, m);
+                    self.drop_error(n, e)?;
                 }
             }
         }
@@ -1875,8 +1904,7 @@ impl<'a> Compiler<'a> {
             Ok(g) => g,
             Err(e) => {
                 let e = self.locate(e, key, alg.at);
-                let m = self.caught(e)?;
-                self.drop_criteria(n, m);
+                self.drop_error(n, e)?;
                 return Ok(());
             }
         };
@@ -2146,7 +2174,7 @@ fn find_sites(vt: &Arc<VType>, at: Found, out: &mut Vec<Found>) {
 /// # Returns
 ///
 /// The position.
-fn algorithm_at(a: &x::AlgorithmSetChoice) -> Pos {
+pub(super) fn algorithm_at(a: &x::AlgorithmSetChoice) -> Pos {
     match a {
         x::AlgorithmSetChoice::MathAlgorithm(m) => m.at,
         x::AlgorithmSetChoice::CustomAlgorithm(c) => c.at,
@@ -2162,7 +2190,7 @@ fn algorithm_at(a: &x::AlgorithmSetChoice) -> Pos {
 /// # Returns
 ///
 /// The position.
-fn stream_at(s: &x::StreamSetChoice) -> Pos {
+pub(super) fn stream_at(s: &x::StreamSetChoice) -> Pos {
     match s {
         x::StreamSetChoice::FixedFrameStream(f) => f.at,
         x::StreamSetChoice::VariableFrameStream(v) => v.at,

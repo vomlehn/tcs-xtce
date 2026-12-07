@@ -783,3 +783,138 @@ fn python_round_trips_the_demo_mission() {
         assert!(!out.is_empty(), "no packet round-tripped");
     }
 }
+
+/// The start tag of a test document's root SpaceSystem, named Sat.
+const SAT: &str =
+    r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20180204" name="Sat">"#;
+
+/// Runs the command line on documents it can't compile.
+///
+/// # Arguments
+///
+/// * `dir`  - Where to write the documents.
+/// * `docs` - Each document's file name and text.
+///
+/// # Returns
+///
+/// Each document's path, and what the command wrote to standard error.
+///
+/// # Panics
+///
+/// If the command doesn't fail as for a mistake or something unsupported.
+fn refused(dir: &Path, docs: &[(&str, &str)]) -> (Vec<String>, String) {
+    let mut paths = Vec::new();
+    for (name, text) in docs {
+        let p = dir.join(name);
+        std::fs::write(&p, text).unwrap();
+        paths.push(p.to_string_lossy().into_owned());
+    }
+    let mut args: Vec<&str> = paths.iter().map(String::as_str).collect();
+    args.extend(["-", "--lang", "rust"]);
+    let (status, _, err) = tcs_xtce(&args);
+    assert_eq!(status, 1, "{err}");
+    (paths, err)
+}
+
+#[test]
+fn a_name_given_twice_says_where_both_are() {
+    // A MetaCommand's CommandContainer is in the namespace of the
+    // ContainerSet: the second definition is placed, and the first named.
+    let doc = [
+        SAT,
+        "<TelemetryMetaData><ContainerSet>",
+        r#"  <SequenceContainer name="CCSDSPacket"><EntryList/>"#,
+        "  </SequenceContainer></ContainerSet></TelemetryMetaData>",
+        "<CommandMetaData><MetaCommandSet>",
+        r#"  <MetaCommand name="Go"><ArgumentList>"#,
+        r#"    <Argument name="A" argumentTypeRef="T"/>"#,
+        r#"    <Argument name="B" argumentTypeRef="T"/></ArgumentList>"#,
+        r#"    <CommandContainer name="CCSDSPacket"><EntryList/>"#,
+        "    </CommandContainer></MetaCommand>",
+        "</MetaCommandSet></CommandMetaData></SpaceSystem>",
+    ]
+    .join("\n");
+    let d = tempfile::tempdir().unwrap();
+    let (p, err) = refused(d.path(), &[("sat.xtce", &doc)]);
+    let want = format!(
+        "{0}: 9:5: SpaceSystem /Sat: two containers are named \
+         'CCSDSPacket' (the other at {0}: 3:3)",
+        p[0]
+    );
+    assert!(err.contains(&want), "{err}");
+    // Two arguments of a meta-command, likewise.
+    let doc = doc.replace(r#""B""#, r#""A""#).replace("CCSDSPacket", "C");
+    let (p, err) = refused(d.path(), &[("go.xtce", &doc)]);
+    let want = format!(
+        "{0}: 8:5: meta-command /Sat/Go: two arguments are named 'A' \
+         (the other at {0}: 7:5)",
+        p[0]
+    );
+    assert!(err.contains(&want), "{err}");
+}
+
+#[test]
+fn two_roots_of_one_name_say_where_both_are() {
+    let doc = format!("{SAT}</SpaceSystem>");
+    let d = tempfile::tempdir().unwrap();
+    let (p, err) = refused(d.path(), &[("a.xtce", &doc), ("b.xtce", &doc)]);
+    let want = format!(
+        "{}: 1:1: two documents have the root SpaceSystem 'Sat' (the other \
+         at {}: 1:1)",
+        p[1], p[0]
+    );
+    assert!(err.contains(&want), "{err}");
+}
+
+#[test]
+fn mistakes_and_refusals_say_where_they_are() {
+    // Each document, and where in it its message must say it is.
+    let cases = [
+        (
+            vec![
+                SAT,
+                "<TelemetryMetaData><ParameterTypeSet>",
+                r#"  <IntegerParameterType name="a.b"/>"#,
+                "</ParameterTypeSet></TelemetryMetaData></SpaceSystem>",
+            ],
+            "3:3: SpaceSystem /Sat: name 'a.b' is not an XTCE name",
+        ),
+        (
+            vec![
+                SAT,
+                "<TelemetryMetaData><ContainerSet>",
+                r#"  <SequenceContainer name="P"><EntryList/>"#,
+                r#"  <BaseContainer containerRef="Q"/></SequenceContainer>"#,
+                r#"  <SequenceContainer name="Q"><EntryList/>"#,
+                r#"  <BaseContainer containerRef="P"/></SequenceContainer>"#,
+                "</ContainerSet></TelemetryMetaData></SpaceSystem>",
+            ],
+            "3:3: container inheritance loop through /Sat/P",
+        ),
+        (
+            vec![
+                SAT,
+                "<TelemetryMetaData><ParameterTypeSet>",
+                r#"<IntegerParameterType name="AT" signed="false">"#,
+                r#"<IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>"#,
+                r#"<ChangeAlarmRanges spanOfInterestInSeconds="10">"#,
+                r#"<WarningRange maxInclusive="3"/></ChangeAlarmRanges>"#,
+                "</DefaultAlarm></IntegerParameterType></ParameterTypeSet>",
+                "<ParameterSet>",
+                r#"<Parameter name="A" parameterTypeRef="AT"/>"#,
+                "</ParameterSet><ContainerSet>",
+                r#"  <SequenceContainer name="P"><EntryList>"#,
+                r#"<ParameterRefEntry parameterRef="A"/></EntryList>"#,
+                "</SequenceContainer></ContainerSet></TelemetryMetaData>",
+                "</SpaceSystem>",
+            ],
+            "11:3: /Sat/P: alarm of A: type /Sat/AT: ChangeAlarmRanges \
+             with a spanOfInterestInSeconds",
+        ),
+    ];
+    let d = tempfile::tempdir().unwrap();
+    for (lines, want) in cases {
+        let (p, err) = refused(d.path(), &[("sat.xtce", &lines.join("\n"))]);
+        assert!(err.contains(&format!("{}: {want}", p[0])), "{err}");
+    }
+}

@@ -157,6 +157,22 @@ pub fn qname(key: &[String]) -> String {
     format!("/{}", key.join("/"))
 }
 
+/// Makes a key from a qualified name, as [`qname`] gives it.
+///
+/// # Arguments
+///
+/// * `name` - The qualified name.
+///
+/// # Returns
+///
+/// The key.
+pub fn unqname(name: &str) -> Key {
+    name.trim_start_matches('/')
+        .split('/')
+        .map(String::from)
+        .collect()
+}
+
 /// Appends a name to a key.
 ///
 /// # Arguments
@@ -201,8 +217,9 @@ pub fn check_name(name: &str, where_: &str) -> Result<()> {
 /// SpaceSystem) has seen in one SpaceSystem.
 #[derive(Default)]
 struct Names {
-    /// What a key names, plural, -> the names seen.
-    seen: HashMap<&'static str, HashSet<String>>,
+    /// What a key names, plural, -> each name seen and where the element
+    /// that has it starts.
+    seen: HashMap<&'static str, HashMap<String, Pos>>,
 }
 
 impl Names {
@@ -211,9 +228,11 @@ impl Names {
     ///
     /// # Arguments
     ///
+    /// * `c`    - The parser, which says where definitions are.
     /// * `path` - The SpaceSystem's key.
     /// * `what` - What the key names, plural, for the message.
     /// * `name` - The definition's name.
+    /// * `at`   - Where the definition's element starts.
     ///
     /// # Returns
     ///
@@ -221,21 +240,27 @@ impl Names {
     ///
     /// # Errors
     ///
-    /// Invalid, if another has the name, or it is no XTCE name.
+    /// Invalid, if another has the name, saying where both are, or it is
+    /// no XTCE name.
     fn unique(
         &mut self,
+        c: &Compiler<'_>,
         path: &[String],
         what: &'static str,
         name: &str,
+        at: Pos,
     ) -> Result<Key> {
-        check_name(name, &format!("SpaceSystem {}", qname(path)))?;
-        if !self.seen.entry(what).or_default().insert(name.to_string()) {
-            return invalid(format!(
-                "SpaceSystem {}: two {what} are named {}",
-                qname(path),
-                repr(name)
+        let where_ = format!("SpaceSystem {}", qname(path));
+        check_name(name, &where_).map_err(|e| c.locate(e, path, at))?;
+        let seen = self.seen.entry(what).or_default();
+        if let Some(&first) = seen.get(name) {
+            return Err(c.duplicate(
+                (c.doc_of(path), first),
+                (c.doc_of(path), at),
+                &format!("{where_}: two {what} are named {}", repr(name)),
             ));
         }
+        seen.insert(name.to_string(), at);
         Ok(child(path, name))
     }
 }
@@ -448,7 +473,7 @@ pub struct Compiler<'a> {
     /// Each document's name and lines, in the order of `roots`, for
     /// saying where in it something is; none, to say nothing of where.
     pub sources: Vec<SourceDocument>,
-    /// Where each node that failed is, as [`Compiler::place`] gives it,
+    /// Where each node's definition is, as [`Compiler::place`] gives it,
     /// by the node's index.
     pub node_at: HashMap<usize, String>,
     /// The nodes compiled so far, by key (a message's after `message`).
@@ -521,20 +546,47 @@ impl<'a> Compiler<'a> {
         roots: Vec<&'a x::SpaceSystemType>,
         skip_unsupported: bool,
     ) -> Result<Self> {
-        Self::set_up(roots, skip_unsupported).map_err(|e| match e {
-            Error::Invalid(m) => mistakes(&[m.into()]),
-            e => e,
-        })
+        Self::with_sources(roots, skip_unsupported, Vec::new())
     }
 
-    /// Makes a parser for [`Compiler::new`], whose mistakes it lists as
-    /// `compile` lists its own.
+    /// Indexes the definitions of a mission's documents, saying where in
+    /// them any mistake is, as `compile` does.
     ///
     /// # Arguments
     ///
     /// * `roots`            - The root SpaceSystem of each document.
     /// * `skip_unsupported` - Whether `compile` leaves out what it can't
     ///                        compile instead of failing.
+    /// * `sources`          - Each document's name and lines, in the order
+    ///                        of `roots`, as `sources` holds them.
+    ///
+    /// # Returns
+    ///
+    /// The parser, with nothing compiled yet.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if two items or documents have the same name.
+    pub fn with_sources(
+        roots: Vec<&'a x::SpaceSystemType>,
+        skip_unsupported: bool,
+        sources: Vec<SourceDocument>,
+    ) -> Result<Self> {
+        Self::set_up(roots, skip_unsupported, sources).map_err(|e| match e {
+            Error::Invalid(m) => mistakes(&[m.into()]),
+            e => e,
+        })
+    }
+
+    /// Makes a parser for [`Compiler::with_sources`], whose mistakes it
+    /// lists as `compile` lists its own.
+    ///
+    /// # Arguments
+    ///
+    /// * `roots`            - The root SpaceSystem of each document.
+    /// * `skip_unsupported` - Whether `compile` leaves out what it can't
+    ///                        compile instead of failing.
+    /// * `sources`          - Each document's name and lines.
     ///
     /// # Returns
     ///
@@ -546,6 +598,7 @@ impl<'a> Compiler<'a> {
     fn set_up(
         roots: Vec<&'a x::SpaceSystemType>,
         skip_unsupported: bool,
+        sources: Vec<SourceDocument>,
     ) -> Result<Self> {
         let mut c = Compiler {
             roots,
@@ -569,7 +622,7 @@ impl<'a> Compiler<'a> {
             vtypes: HashMap::new(),
             ids: 0,
             aggregating: HashSet::new(),
-            sources: Vec::new(),
+            sources,
             node_at: HashMap::new(),
             nodes: Table::default(),
             order: Vec::new(),
@@ -583,14 +636,21 @@ impl<'a> Compiler<'a> {
             node_assign: HashMap::new(),
             node_pos: HashMap::new(),
         };
-        let mut seen = HashSet::new();
-        for root in c.roots.clone() {
-            if !seen.insert(root.name.clone()) {
-                return invalid(format!(
-                    "two documents have the root SpaceSystem {}",
-                    repr(&root.name)
+        // Each root's name -> the place of its document.
+        let mut seen: HashMap<&str, usize> = HashMap::new();
+        for (i, root) in c.roots.clone().into_iter().enumerate() {
+            if let Some(&first) = seen.get(root.name.as_str()) {
+                let at = |d: usize| (Some(d), c.roots[d].at);
+                return Err(c.duplicate(
+                    at(first),
+                    at(i),
+                    &format!(
+                        "two documents have the root SpaceSystem {}",
+                        repr(&root.name)
+                    ),
                 ));
             }
+            seen.insert(&root.name, i);
             c.index(root, &[])?;
         }
         let tm: Vec<(Key, (Key, &'a x::SequenceContainerType))> = c
@@ -637,8 +697,41 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// Says where a definition is, as `file: LINE:COLUMN: `, the line and
+    /// Finds the document a definition is in.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The definition's key, whose first name is its document's
+    ///           root SpaceSystem.
+    ///
+    /// # Returns
+    ///
+    /// The document's place in `roots`, if the key names one.
+    pub fn doc_of(&self, key: &[String]) -> Option<usize> {
+        self.roots
+            .iter()
+            .position(|r| key.first().is_some_and(|k| *k == r.name))
+    }
+
+    /// Says where an element is, as `file: LINE:COLUMN`, the line and
     /// column of its start tag, as the XML reader's errors give them.
+    ///
+    /// # Arguments
+    ///
+    /// * `doc` - The document's place in `roots`.
+    /// * `at`  - Where the element starts.
+    ///
+    /// # Returns
+    ///
+    /// The text, or nothing when it isn't known.
+    pub fn spot(&self, doc: Option<usize>, at: Pos) -> Option<String> {
+        let src = self.sources.get(doc?)?;
+        let (line, column) = src.lines.at(at.offset()?);
+        Some(format!("{}: {line}:{column}", src.name))
+    }
+
+    /// Says where a definition is, as `file: LINE:COLUMN: `, to put
+    /// before a message.
     ///
     /// # Arguments
     ///
@@ -650,29 +743,46 @@ impl<'a> Compiler<'a> {
     ///
     /// The text, or nothing when it isn't known.
     pub fn place(&self, key: &[String], at: Pos) -> String {
-        let doc = self
-            .roots
-            .iter()
-            .position(|r| key.first().is_some_and(|k| *k == r.name));
-        let (Some(src), Some(off)) =
-            (doc.and_then(|d| self.sources.get(d)), at.offset())
-        else {
-            return String::new();
-        };
-        let (line, column) = src.lines.at(off);
-        format!("{}: {line}:{column}: ", src.name)
+        self.spot(self.doc_of(key), at)
+            .map_or_else(String::new, |s| s + ": ")
+    }
+
+    /// Makes the mistake of a name given twice where XTCE allows it once,
+    /// saying where the second is and, after the message, where the
+    /// first is, so that both can be found.
+    ///
+    /// # Arguments
+    ///
+    /// * `first`   - The document and position of the first element.
+    /// * `second`  - The document and position of the second.
+    /// * `message` - What the mistake is.
+    ///
+    /// # Returns
+    ///
+    /// The error.
+    pub fn duplicate(
+        &self,
+        first: (Option<usize>, Pos),
+        second: (Option<usize>, Pos),
+        message: &str,
+    ) -> Error {
+        let place = self
+            .spot(second.0, second.1)
+            .map_or_else(String::new, |s| s + ": ");
+        let other = self
+            .spot(first.0, first.1)
+            .map_or_else(String::new, |s| format!(" (the other at {s})"));
+        Error::Invalid(format!("{place}{message}{other}").into())
     }
 
     /// Notes why a node failed: a mistake goes on `invalid`, saying
-    /// where the definition is, and `node_at` keeps where it is for the
-    /// list of what isn't supported.
+    /// where the definition is, which [`Compiler::set_node_place`]
+    /// recorded.
     ///
     /// # Arguments
     ///
     /// * `node` - The node.
     /// * `e`    - Why it failed.
-    /// * `key`  - The key of its definition.
-    /// * `at`   - Where the definition's element starts.
     ///
     /// # Returns
     ///
@@ -685,20 +795,16 @@ impl<'a> Compiler<'a> {
         &mut self,
         node: &Shared<crate::model::Node>,
         e: Error,
-        key: &[String],
-        at: Pos,
     ) -> Result<String> {
-        let place = self.place(key, at);
-        let m = match e {
+        match e {
             Error::Invalid(m) => {
                 let m: String = m.into();
+                let place = self.node_place(node);
                 self.invalid.push(format!("{place}{m}"));
-                m
+                Ok(m)
             }
-            e => self.caught(e)?,
-        };
-        self.node_at.insert(node.index(), place);
-        Ok(m)
+            e => self.caught(e),
+        }
     }
 
     /// Puts where a definition is before what an error says.
@@ -713,14 +819,54 @@ impl<'a> Compiler<'a> {
     ///
     /// The error, saying where; a Cycle as it was.
     pub fn locate(&self, e: Error, key: &[String], at: Pos) -> Error {
+        prefixed(e, &self.place(key, at))
+    }
+
+    /// Makes the error of a loop in the documents, saying where the
+    /// definition it was found at is.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`     - The definition's key.
+    /// * `at`      - Where its element starts.
+    /// * `message` - What the loop is.
+    ///
+    /// # Returns
+    ///
+    /// The Cycle.
+    pub fn cycle(&self, key: &[String], at: Pos, message: &str) -> Error {
+        Error::Cycle(format!("{}{message}", self.place(key, at)))
+    }
+
+    /// Records where the definition of a node is, for what is said of it.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The node.
+    /// * `key`  - The key of its definition.
+    /// * `at`   - Where the definition's element starts.
+    pub fn set_node_place(
+        &mut self,
+        node: &Shared<crate::model::Node>,
+        key: &[String],
+        at: Pos,
+    ) {
         let place = self.place(key, at);
-        match e {
-            Error::Unsupported(m) => {
-                Error::Unsupported(format!("{place}{m}").into())
-            }
-            Error::Invalid(m) => Error::Invalid(format!("{place}{m}").into()),
-            e => e,
-        }
+        self.node_at.insert(node.index(), place);
+    }
+
+    /// Says where the definition of a node is, as [`Compiler::place`]
+    /// does.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The node.
+    ///
+    /// # Returns
+    ///
+    /// The text, or nothing when it isn't known.
+    pub fn node_place(&self, node: &Shared<crate::model::Node>) -> &str {
+        self.node_at.get(&node.index()).map_or("", String::as_str)
     }
 
     /// Sorts out an error caught where something the documents name is
@@ -769,12 +915,14 @@ impl<'a> Compiler<'a> {
         parent: &[String],
     ) -> Result<()> {
         let path = child(parent, &ss.name);
-        check_name(&ss.name, &format!("SpaceSystem {}", qname(&path)))?;
+        check_name(&ss.name, &format!("SpaceSystem {}", qname(&path)))
+            .map_err(|e| self.locate(e, &path, ss.at))?;
         // The names each of XTCE's keys has seen in this SpaceSystem.
         let mut names = Names::default();
         if let Some(sset) = &ss.service_set {
             for sv in &sset.service {
-                let key = names.unique(&path, "services", &sv.name)?;
+                let key =
+                    names.unique(self, &path, "services", &sv.name, sv.at)?;
                 self.services.insert(key, (path.clone(), sv));
             }
         }
@@ -819,22 +967,35 @@ impl<'a> Compiler<'a> {
                         x::AlgorithmSetChoice::CustomAlgorithm(a) => &a.name,
                         x::AlgorithmSetChoice::MathAlgorithm(a) => &a.name,
                     };
-                    let key = names.unique(&path, "algorithms", name)?;
+                    let at = mission::algorithm_at(ch);
+                    let key =
+                        names.unique(self, &path, "algorithms", name, at)?;
                     self.algorithms.insert(key, (path.clone(), ch));
                 }
             }
             if let Some(pts) = pts {
                 for ch in &pts.items {
                     let t = XType::P(ch.clone());
-                    let key =
-                        names.unique(&path, "parameter types", t.name())?;
+                    let key = names.unique(
+                        self,
+                        &path,
+                        "parameter types",
+                        t.name(),
+                        t.at(),
+                    )?;
                     self.ptypes.insert(key, (path.clone(), t));
                 }
             }
             if let Some(ps) = ps {
                 for ch in &ps.items {
                     if let x::ParameterSetChoice::Parameter(p) = ch {
-                        let key = names.unique(&path, "parameters", &p.name)?;
+                        let key = names.unique(
+                            self,
+                            &path,
+                            "parameters",
+                            &p.name,
+                            p.at,
+                        )?;
                         self.params.insert(key, (path.clone(), p));
                     }
                 }
@@ -846,7 +1007,8 @@ impl<'a> Compiler<'a> {
                         x::StreamSetChoice::VariableFrameStream(s) => &s.name,
                         x::StreamSetChoice::CustomStream(s) => &s.name,
                     };
-                    let key = names.unique(&path, "streams", name)?;
+                    let at = mission::stream_at(ch);
+                    let key = names.unique(self, &path, "streams", name, at)?;
                     if is_tm {
                         self.streams.insert(key, (path.clone(), ch));
                     }
@@ -856,13 +1018,20 @@ impl<'a> Compiler<'a> {
         if let Some(tm) = tm {
             if let Some(ms) = &tm.message_set {
                 for m in &ms.message {
-                    let key = names.unique(&path, "messages", &m.name)?;
+                    let key =
+                        names.unique(self, &path, "messages", &m.name, m.at)?;
                     self.messages.insert(key, (path.clone(), m));
                 }
             }
             if let Some(cs) = &tm.container_set {
                 for sc in &cs.sequence_container {
-                    let key = names.unique(&path, "containers", &sc.name)?;
+                    let key = names.unique(
+                        self,
+                        &path,
+                        "containers",
+                        &sc.name,
+                        sc.at,
+                    )?;
                     self.containers.insert(key, (path.clone(), sc));
                 }
             }
@@ -871,14 +1040,25 @@ impl<'a> Compiler<'a> {
             if let Some(ats) = &tc.argument_type_set {
                 for ch in &ats.items {
                     let t = XType::A(ch.clone());
-                    let key =
-                        names.unique(&path, "argument types", t.name())?;
+                    let key = names.unique(
+                        self,
+                        &path,
+                        "argument types",
+                        t.name(),
+                        t.at(),
+                    )?;
                     self.atypes.insert(key, (path.clone(), t));
                 }
             }
             if let Some(ccs) = &tc.command_container_set {
                 for c in &ccs.command_container {
-                    let key = names.unique(&path, "containers", &c.name)?;
+                    let key = names.unique(
+                        self,
+                        &path,
+                        "containers",
+                        &c.name,
+                        c.at,
+                    )?;
                     self.tc_containers.insert(key, (path.clone(), c));
                 }
             }
@@ -888,9 +1068,11 @@ impl<'a> Compiler<'a> {
                         x::MetaCommandSetChoice::MetaCommand(mc) => mc,
                         x::MetaCommandSetChoice::BlockMetaCommand(b) => {
                             names.unique(
+                                self,
                                 &path,
                                 "block meta-commands",
                                 &b.name,
+                                b.at,
                             )?;
                             self.warn(format!(
                                 "SpaceSystem {}: BlockMetaCommand {} is \
@@ -908,7 +1090,13 @@ impl<'a> Compiler<'a> {
                             continue;
                         }
                     };
-                    let key = names.unique(&path, "meta-commands", &mc.name)?;
+                    let key = names.unique(
+                        self,
+                        &path,
+                        "meta-commands",
+                        &mc.name,
+                        mc.at,
+                    )?;
                     // What changes none of its bits, in the schema's order.
                     let ignored = [
                         (
@@ -942,29 +1130,39 @@ impl<'a> Compiler<'a> {
                             ));
                         }
                     }
-                    let mut seen = HashSet::new();
+                    // Each argument's name -> where its element starts.
+                    let mut seen: HashMap<&str, Pos> = HashMap::new();
+                    let where_ = format!("meta-command {}", qname(&key));
                     for a in
                         mc.argument_list.iter().flat_map(|l| l.argument.iter())
                     {
-                        check_name(
-                            &a.name,
-                            &format!("meta-command {}", qname(&key)),
-                        )?;
-                        if !seen.insert(a.name.as_str()) {
-                            return invalid(format!(
-                                "meta-command {}: two arguments are named {}",
-                                qname(&key),
-                                repr(&a.name)
+                        check_name(&a.name, &where_)
+                            .map_err(|e| self.locate(e, &key, a.at))?;
+                        if let Some(&first) = seen.get(a.name.as_str()) {
+                            let doc = self.doc_of(&key);
+                            return Err(self.duplicate(
+                                (doc, first),
+                                (doc, a.at),
+                                &format!(
+                                    "{where_}: two arguments are named {}",
+                                    repr(&a.name)
+                                ),
                             ));
                         }
+                        seen.insert(&a.name, a.at);
                     }
                     self.mcs.insert(key.clone(), (path.clone(), mc));
                     // The Element Description (3.3.2) puts it in the
                     // namespace of the ContainerSet and the
                     // CommandContainerSet.
                     if let Some(cc) = &mc.command_container {
-                        let ckey =
-                            names.unique(&path, "containers", &cc.name)?;
+                        let ckey = names.unique(
+                            self,
+                            &path,
+                            "containers",
+                            &cc.name,
+                            cc.at,
+                        )?;
                         self.mc_containers.insert(ckey, key);
                     }
                 }
@@ -1276,4 +1474,24 @@ pub fn mistakes(errors: &[String]) -> Error {
         format!("errors in the XTCE documents:\n  {}", errors.join("\n  "))
             .into(),
     )
+}
+
+/// Puts a place before what a mistake or a refusal says.
+///
+/// # Arguments
+///
+/// * `e`     - The error.
+/// * `place` - Where it is, as [`Compiler::place`] gives it.
+///
+/// # Returns
+///
+/// The error, saying where; a Cycle as it was.
+pub fn prefixed(e: Error, place: &str) -> Error {
+    match e {
+        Error::Unsupported(m) => {
+            Error::Unsupported(format!("{place}{m}").into())
+        }
+        Error::Invalid(m) => Error::Invalid(format!("{place}{m}").into()),
+        e => e,
+    }
 }

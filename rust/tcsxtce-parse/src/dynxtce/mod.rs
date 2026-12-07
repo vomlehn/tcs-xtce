@@ -1467,9 +1467,7 @@ impl Mission {
             add_spaces(r, &[], &mut spaces);
         }
         let digest = Self::digest_of(docs)?;
-        let mut c = Compiler::new(roots, false)?;
-        c.resolve = resolve.clone();
-        c.sources = docs
+        let sources = docs
             .iter()
             .enumerate()
             .map(|(i, d)| {
@@ -1479,6 +1477,8 @@ impl Mission {
                 )
             })
             .collect();
+        let mut c = Compiler::with_sources(roots, false, sources)?;
+        c.resolve = resolve.clone();
         let mut model = c.compile()?;
         // The parser keeps the model's records while the mission is
         // made, as finding the parameters' types may add to them.
@@ -1506,7 +1506,7 @@ impl Mission {
                         })?;
                     Ok((vt, init))
                 })
-                .map_err(|e| e.message().to_string())
+                .map_err(|e| c.locate(e, &key, p.at).message().to_string())
                 .and_then(|(vt, init)| {
                     let vt = sized(&vt, widest.get(&pkey));
                     let first = slots.len();
@@ -1523,9 +1523,10 @@ impl Mission {
         // can name for values of its own.
         let mut ptype_vts = Vec::new();
         for key in c.types(TypeTable::Param).keys().to_vec() {
+            let at = c.types(TypeTable::Param).get(&key).unwrap().1.at();
             let got = c
                 .vtype(&key, TypeTable::Param)
-                .map_err(|e| e.message().to_string());
+                .map_err(|e| c.locate(e, &key, at).message().to_string());
             ptype_vts.push((qname(&key), got));
         }
         let mut nodes = Vec::new();
@@ -1654,6 +1655,7 @@ impl Mission {
             (c.ids + 1) as usize,
             &c.hook_order,
             &c.recs,
+            &c.node_at,
         );
         plan.check_unused = c.resolve.get("unused-bits") == "check";
         plan.rules = interp::Rules {

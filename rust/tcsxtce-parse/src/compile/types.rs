@@ -934,9 +934,11 @@ impl Compiler<'_> {
         };
         let where_ = format!("type {}", qname(key));
         if seen.contains(key) {
-            return Err(Error::Cycle(format!(
-                "{where_}: its baseType chain is a loop"
-            )));
+            return Err(self.cycle(
+                key,
+                t.at(),
+                &format!("{where_}: its baseType chain is a loop"),
+            ));
         }
         let bkey = self.resolve_type(bt, &path, table, "base type")?;
         let bkind = self.types(table).get(&bkey).unwrap().1.kind();
@@ -1245,9 +1247,11 @@ impl Compiler<'_> {
     ) -> Result<VType> {
         let cache = (table, key.clone());
         if self.aggregating.contains(&cache) {
-            return Err(Error::Cycle(format!(
-                "{where_}: aggregate contains itself, a loop"
-            )));
+            return Err(self.cycle(
+                key,
+                t.at(),
+                &format!("{where_}: aggregate contains itself, a loop"),
+            ));
         }
         let ml = t.member_list().expect("an aggregate type");
         if ml.member.is_empty() {

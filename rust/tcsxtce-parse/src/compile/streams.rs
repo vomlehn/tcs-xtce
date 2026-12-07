@@ -5,7 +5,7 @@
 use crate::generated as x;
 use num_bigint::BigInt;
 
-use super::{qname, Compiler};
+use super::{qname, unqname, Compiler};
 use crate::dump::Mut;
 use crate::model::{
     invalid, stream_chain, stream_loop, unsupported, Error, Key, Result, Stream,
@@ -348,6 +348,7 @@ impl Compiler<'_> {
         for (st, refs) in streams {
             let key = st.get(&self.recs).key.clone();
             let where_ = format!("stream {key}");
+            let place = self.stream_place(&key);
             let linked: Result<()> = (|| {
                 if let Some(r) = &refs.stream_ref {
                     let f =
@@ -368,7 +369,7 @@ impl Compiler<'_> {
                     }
                     if target.same(st) {
                         return Err(Error::Cycle(format!(
-                            "{where_}: decodes into itself, a loop"
+                            "{place}{where_}: decodes into itself, a loop"
                         )));
                     }
                     target.get_mut(&mut self.recs).feeder = Some(st.clone());
@@ -384,7 +385,7 @@ impl Compiler<'_> {
             match linked {
                 Ok(()) => {}
                 Err(e) => {
-                    let m = self.caught(e)?;
+                    let m = self.caught(super::prefixed(e, &place))?;
                     bad.push((key, m));
                 }
             }
@@ -396,20 +397,20 @@ impl Compiler<'_> {
             let mut s = Some(st.clone());
             while let Some(x) = s {
                 if let Some(i) = seen.iter().position(|o| o.same(&x)) {
-                    return Err(Error::Cycle(stream_loop(
-                        &seen[i..],
-                        &self.recs,
-                    )));
+                    let place = self.stream_place(&x.get(&self.recs).key);
+                    let m = stream_loop(&seen[i..], &self.recs);
+                    return Err(Error::Cycle(format!("{place}{m}")));
                 }
                 let xk = x.get(&self.recs).key.clone();
                 if is_bad(&bad, &xk) && !x.same(st) {
                     let sk = st.get(&self.recs).key.clone();
                     if !is_bad(&bad, &sk) {
+                        let place = self.stream_place(&sk);
                         bad.push((
                             sk.clone(),
                             format!(
-                                "stream {sk}: fed by {xk}, which is not \
-                                 supported"
+                                "{place}stream {sk}: fed by {xk}, which is \
+                                 not supported"
                             ),
                         ));
                     }
@@ -433,6 +434,22 @@ impl Compiler<'_> {
             }
         }
         Ok(out)
+    }
+
+    /// Says where a stream's element is, as [`Compiler::place`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `qkey` - The stream's qualified name.
+    ///
+    /// # Returns
+    ///
+    /// The text, or nothing when it isn't known.
+    fn stream_place(&self, qkey: &str) -> String {
+        let key = unqname(qkey);
+        self.streams.get(&key).map_or_else(String::new, |(_, s)| {
+            self.place(&key, super::mission::stream_at(s))
+        })
     }
 }
 
