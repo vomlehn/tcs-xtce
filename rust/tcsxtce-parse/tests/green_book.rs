@@ -403,13 +403,10 @@ fn names_and_paths() {
     assert!(refusal(&nested("X"), "name-scope:local")
         .contains("unresolved parameter reference 'X' in /Sat/Sub"));
     // A path names exactly what it points to (3.3.1 b): from /Sat/Sub,
-    // ../X is /Sat/X, and Sat/X would be /Sat/Sub/Sat/X; as Yamcs reads
-    // it, Sat/X is also looked for from /Sat and from the top, which
-    // finds /Sat/X.
+    // ../X is /Sat/X, and Sat/X would be /Sat/Sub/Sat/X.
     assert_eq!(refusal(&nested("../X"), ""), "");
     assert!(refusal(&nested("Sat/X"), "")
         .contains("unresolved parameter reference 'Sat/X'"));
-    assert_eq!(refusal(&nested("Sat/X"), "name-path:yamcs"), "");
 }
 
 /// An 8-bit unsigned parameter type, U8.

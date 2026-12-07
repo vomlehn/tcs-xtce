@@ -23,9 +23,7 @@ pub use crate::writer::FlatWriter;
 pub use text::Text;
 
 use crate::packet::ByteOrder;
-pub use crate::packet::{
-    mask, position, reflect, segment_bits, segment_bytes, swap_bytes_padded,
-};
+pub use crate::packet::{mask, position, reflect, segment_bits, segment_bytes};
 
 /// Gives the bit and byte order of a field, as the C interface states it:
 /// a number, `BIG`, `LITTLE` or `LIST`, and the list.

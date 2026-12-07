@@ -1415,7 +1415,7 @@ which always fails the run (see <a class="reference internal" href="#mistakes-in
 <tr><td><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">ISSUE:RESOLUTION[,...]</span></tt></td>
 <td>Resolve what XTCE leaves undefined, ambiguous or contradictory
 another way than the default, such as
-<tt class="docutils literal"><span class="pre">--resolve-open=bit-order:ignore,little-endian:yamcs</span></tt>; it may be
+<tt class="docutils literal"><span class="pre">--resolve-open=overlap:refuse,unused-bits:check</span></tt>; it may be
 given more than once, and a later resolution of an issue wins (see
 <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>)</td>
 </tr>
@@ -1555,8 +1555,9 @@ Element Description (3.3.1 b: &quot;a qualified NameReference refers to an
 item specifically pointed to by the path&quot;) say. Yamcs also looks one
 that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>, such as <tt class="docutils literal"><span class="pre">cfs-ccsds/cfs-cmd</span></tt>,
 up from each enclosing SpaceSystem, to the top of the tree, which
-documents written for it rely on; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-path:yamcs</span></tt>
-does the same.</li>
+documents written for it rely on; tcs-xtce doesn't (see <a class="reference internal" href="#possible-future-extensions">Possible
+Future Extensions</a>), so such a document needs <tt class="docutils literal"><span class="pre">../cfs-ccsds/cfs-cmd</span></tt>
+or an absolute path.</li>
 <li>An unqualified name is looked up in the SpaceSystem it appears in and
 then in each enclosing one, as the Element Description (3.3.1 a)
 says; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope:local</span></tt> looks in that SpaceSystem
@@ -3893,9 +3894,9 @@ whose size varies, is unsupported. A field that an
 <dd><p class="first">Absolute (<tt class="docutils literal">/Root/Sub/name</tt>), relative (<tt class="docutils literal">Sub/name</tt>, <tt class="docutils literal"><span class="pre">../name</span></tt>),
 and unqualified names. An unqualified name is looked up from the
 current SpaceSystem, then from each enclosing one; a relative path
-names exactly what it points to (<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> changes both; see
-<a class="reference external" href="xtce-issues.html#contradictory-29">contradictory 29</a>). References may cross documents (see <a class="reference internal" href="#missions-in-several-documents">Missions in
-several documents</a>).</p>
+names exactly what it points to (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope:local</span></tt>
+changes the first; see <a class="reference external" href="xtce-issues.html#contradictory-29">contradictory 29</a>). References may cross
+documents (see <a class="reference internal" href="#missions-in-several-documents">Missions in several documents</a>).</p>
 <p class="last">Names must be unique where XTCE 1.3's <tt class="docutils literal">xs:key</tt> constraints say: two
 parameter types, parameters, algorithms or streams of one name in a
 SpaceSystem, its <tt class="docutils literal">TelemetryMetaData</tt> and <tt class="docutils literal">CommandMetaData</tt>
@@ -3954,9 +3955,7 @@ as text (<a class="reference external" href="xtce-issues.html#undefined-19">unde
 numeric.</li>
 <li>A value of more than a byte that isn't whole bytes, under a
 <tt class="docutils literal">byteOrder</tt> or a <tt class="docutils literal">bitOrder</tt> of <tt class="docutils literal">leastSignificantBitFirst</tt>; a
-string size tag of that kind; and a little-endian value of more
-than 64 bits under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">little-endian:yamcs</span></tt> or
-<tt class="docutils literal">spp</tt>.</li>
+string size tag of that kind.</li>
 <li>A string size tag of more than 32 bits; a string or binary
 <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> (see Binary and <a class="reference internal" href="#possible-future-extensions">Possible Future
 Extensions</a>).</li>
@@ -4162,7 +4161,8 @@ field and the data to agree.</li>
 <div class="section" id="possible-future-extensions">
 <h2><a class="toc-backref" href="#toc-entry-32">Possible Future Extensions</a></h2>
 <p>tcs-xtce once read some constructs that standard XTCE doesn't define,
-and has dropped them, so that it reads only what XTCE states. Each could
+and once had resolutions of open points that went against what XTCE
+states, and has dropped them, so that it reads only what XTCE states. Each could
 come back as an extension that a document or the command line asks for.
 Until then each is refused as unsupported, with a message that names the
 construct and says it is &quot;a tcs-xtce extension that was removed&quot;, so
@@ -4225,6 +4225,53 @@ tools may refuse it or read it otherwise. Such a member is now
 refused; members of their own (<tt class="docutils literal">Gain0</tt> and <tt class="docutils literal">Gain1</tt> in the demo's
 <tt class="docutils literal">ProbeType</tt>) or a repeated container (the variable-array example's
 <tt class="docutils literal">Line</tt>) express the same layouts.</dd>
+<dt>Other implementations' departures (<tt class="docutils literal"><span class="pre">--resolve-open</span></tt>)</dt>
+<dd><p class="first"><tt class="docutils literal"><span class="pre">--resolve-open</span></tt> once had resolutions that copied what Yamcs or
+space_packet_parser do where they depart from a clear statement of
+XTCE or the Element Description, so that tcs-xtce gave the values
+they gave. Each is now refused as unsupported, with a message that
+names it and the statement it departs from:</p>
+<ul class="simple">
+<li><tt class="docutils literal"><span class="pre">bit-order:ignore</span></tt>: <tt class="docutils literal">bitOrder</tt> changed nothing, every field
+being most significant bit first, as in both tools. Every encoding
+has a <tt class="docutils literal">bitOrder</tt>, and the Element Description says which bit
+<tt class="docutils literal">leastSignificantBitFirst</tt> sends first (<a class="reference external" href="xtce-issues.html#ambiguous-1">ambiguous 1</a> is only
+about whether that applies to each byte or the whole value).</li>
+<li><tt class="docutils literal"><span class="pre">little-endian:yamcs</span></tt>: a <tt class="docutils literal">leastSignificantByteFirst</tt> value laid
+out as a C bit field on a little-endian machine, as Yamcs lays it
+out. For whole bytes off a byte boundary that orders bytes other
+than <tt class="docutils literal">byteOrder</tt> says, and it ignored <tt class="docutils literal">bitOrder</tt>. XTCE leaves
+open only values that aren't whole bytes (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>), which
+tcs-xtce refuses.</li>
+<li><tt class="docutils literal"><span class="pre">little-endian:spp</span></tt>: a <tt class="docutils literal">leastSignificantByteFirst</tt> value read
+as space_packet_parser reads it, as a big-endian bit string whose
+bytes, padded to whole bytes, are reversed. It ignored <tt class="docutils literal">bitOrder</tt>,
+and a value that isn't whole bytes could need more bits than its
+<tt class="docutils literal">sizeInBits</tt>, which is the number of bits it occupies.</li>
+<li><tt class="docutils literal"><span class="pre">byte-order-mark:yamcs</span></tt>: <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> as Java, and so
+Yamcs, have them: <tt class="docutils literal"><span class="pre">UTF-32</span></tt> written with no byte order mark, and
+either read without one. The schema and the Element Description say
+the encoded bits &quot;must be prepended with a Byte Order Mark&quot;
+(<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a> is only about which byte order wins).</li>
+<li><tt class="docutils literal"><span class="pre">byte-order-mark:none</span></tt>: no byte order mark written or looked for,
+as space_packet_parser reads <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt>; the same
+statement.</li>
+<li><tt class="docutils literal"><span class="pre">container-size:none</span></tt>: a command container's <tt class="docutils literal">BinaryEncoding</tt>
+<tt class="docutils literal">SizeInBits</tt> didn't pad the command, as in Yamcs, which doesn't read
+a container's <tt class="docutils literal">BinaryEncoding</tt>. The schema says the size is &quot;only
+needed to &quot;force&quot; the bit length of the container to be a fixed
+value&quot;
+(<a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a> is only about which entries it counts).</li>
+<li><tt class="docutils literal"><span class="pre">name-path:yamcs</span></tt>: a relative path that doesn't start with <tt class="docutils literal">.</tt>
+or <tt class="docutils literal">..</tt> was also looked up from each enclosing SpaceSystem, as
+Yamcs looks it up. The Element Description says &quot;a qualified
+NameReference refers to an item specifically pointed to by the
+path&quot;, and nothing says otherwise (<a class="reference external" href="xtce-issues.html#contradictory-29">contradictory 29</a> is about
+unqualified names). Such a reference can be written as an absolute
+path, or from the SpaceSystem it is in.</li>
+</ul>
+<p class="last"><a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a> says what each tool does.</p>
+</dd>
 <dt>Binary data that takes the rest of the packet (<tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt>)</dt>
 <dd>A binary <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> took the rest of the packet, up to
 the maximum field size, but the bits of fixed-size entries after it,
@@ -5032,14 +5079,13 @@ parameter type may share a name.</p>
 <p>Each point above has a default resolution, the one its entry describes,
 which follows the order at the start of this section. What tcs-xtce
 doesn't implement at all is no open point and has no resolution; it is
-listed under <a class="reference internal" href="#not-implemented">Not implemented</a>. For the points of
-bit layout that the table below lists, <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> chooses
-another, for instance to give the same bits as another
-implementation (<a class="reference internal" href="#documents-written-for-other-implementations">Documents written for other implementations</a> gives
-the resolutions that copy each):</p>
+listed under <a class="reference internal" href="#not-implemented">Not implemented</a>. For the points that the table below
+lists, <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> chooses another reading, for instance the one
+another implementation takes (<a class="reference internal" href="#documents-written-for-other-implementations">Documents written for other
+implementations</a> gives those):</p>
 <pre class="code sh literal-block">
 tcs-xtce<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c<span class="whitespace"> </span><span class="literal string escape">\
-</span><span class="whitespace">    </span>--resolve-open<span class="operator">=</span>bit-order:ignore,little-endian:yamcs<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>--resolve-open<span class="operator">=</span>overlap:refuse,unused-bits:check<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>mission.xtce<span class="whitespace"> </span>mission.h
 </pre>
 <p>Its value is a comma-separated list of <tt class="docutils literal">issue:resolution</tt> items. The
@@ -5054,13 +5100,18 @@ the defaults. The run-time codec takes the same values: in Rust,
 <tt class="docutils literal">xtce_dyn_mission_read_opts</tt>; in C++,
 <tt class="docutils literal"><span class="pre">tcsxtce::Mission::make(docs,</span> resolve)</tt>; in
 Python, <tt class="docutils literal">Mission(docs, <span class="pre">resolve_open=[...])</span></tt>.</p>
-<p>The defaults never go against a statement of XTCE or of the Element
-Description that the other documents don't contradict. The resolutions
-named for another implementation (<tt class="docutils literal">yamcs</tt> and <tt class="docutils literal">spp</tt>, and
-<tt class="docutils literal"><span class="pre">bit-order:ignore</span></tt> and <tt class="docutils literal"><span class="pre">byte-order-mark:none</span></tt>, which copy them) are
-for reading documents written for that implementation, and reproduce
-what it does even where that departs from XTCE or the Element
-Description; <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a> says what each departs from.</p>
+<p>No resolution, default or not, goes against a clear statement of XTCE
+or of the Element Description that the other documents don't
+contradict: each reads a point that is undefined or ambiguous, or where
+the documents contradict each other. Those named for another
+implementation (<tt class="docutils literal">yamcs</tt>) are its reading of such a point. The
+resolutions that copied another implementation's departure from a clear
+statement (<tt class="docutils literal"><span class="pre">bit-order:ignore</span></tt>, <tt class="docutils literal"><span class="pre">little-endian:yamcs</span></tt>,
+<tt class="docutils literal"><span class="pre">little-endian:spp</span></tt>, <tt class="docutils literal"><span class="pre">byte-order-mark:yamcs</span></tt>,
+<tt class="docutils literal"><span class="pre">byte-order-mark:none</span></tt>, <tt class="docutils literal"><span class="pre">container-size:none</span></tt> and
+<tt class="docutils literal"><span class="pre">name-path:yamcs</span></tt>) were removed: choosing one is refused as
+unsupported, with a message that names it and the statement it departs
+from (see <a class="reference internal" href="#possible-future-extensions">Possible Future Extensions</a>).</p>
 <p>The issues, each with its resolutions, the default first:</p>
 <table border="1" class="docutils">
 <colgroup>
@@ -5075,63 +5126,12 @@ Description; <a class="reference external" href="xtce-implementation-issues.html
 </tr>
 </thead>
 <tbody valign="top">
-<tr><td><tt class="docutils literal"><span class="pre">bit-order</span></tt></td>
-<td><tt class="docutils literal">xtce</tt></td>
-<td><tt class="docutils literal">bitOrder</tt> says which bit of each group of 8 is sent first, as
-the Element Description has it (<a class="reference external" href="xtce-issues.html#ambiguous-1">ambiguous 1</a> and <a class="reference external" href="xtce-issues.html#ambiguous-2">ambiguous 2</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">ignore</tt></td>
-<td><tt class="docutils literal">bitOrder</tt> changes nothing, as in Yamcs and space_packet_parser:
-every field is most significant bit first.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">little-endian</span></tt></td>
-<td><tt class="docutils literal">xtce</tt></td>
-<td>A <tt class="docutils literal">leastSignificantByteFirst</tt> value's groups of 8 bits are sent
-in the order the byte order gives; one of more than a byte that
-isn't whole bytes is refused (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">yamcs</tt></td>
-<td>Every <tt class="docutils literal">leastSignificantByteFirst</tt> value is laid out as Yamcs
-does, as a C bit field on a little-endian machine: its bit <tt class="docutils literal">i</tt>
-is bit <tt class="docutils literal">p + i</tt> of the packet, counted from the least significant
-end of each byte. <tt class="docutils literal">bitOrder</tt> doesn't apply to them, and they are
-at most 64 bits.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">spp</tt></td>
-<td>Every <tt class="docutils literal">leastSignificantByteFirst</tt> value is read as
-space_packet_parser reads it: as a big-endian bit string, then its
-bytes, padded to whole bytes, reversed. That is <tt class="docutils literal">xtce</tt>'s layout
-for a byte or less and for whole bytes, and otherwise gives values
-that may need more bits than the field; space_packet_parser can't
-encode, so encoding fails with <tt class="docutils literal">OutOfRange</tt> for a value no bits
-read as. <tt class="docutils literal">bitOrder</tt> doesn't apply, and values are at most 64
-bits.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">byte-order-mark</span></tt></td>
-<td><tt class="docutils literal">xtce</tt></td>
-<td><tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> are written with a byte order mark, and
-refused without one (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">yamcs</tt></td>
-<td>As Java, and so Yamcs, has them: <tt class="docutils literal"><span class="pre">UTF-16</span></tt> is written with the
-mark <tt class="docutils literal">FE FF</tt>, <tt class="docutils literal"><span class="pre">UTF-32</span></tt> with none, both big endian whatever
-<tt class="docutils literal">byteOrder</tt> says, and either is read in the order a mark gives,
-or big endian without one.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">none</tt></td>
-<td>No mark is written or looked for: <tt class="docutils literal"><span class="pre">UTF-16</span></tt> is <tt class="docutils literal"><span class="pre">UTF-16BE</span></tt>, or
-<tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> with <tt class="docutils literal">leastSignificantByteFirst</tt>, and so for
-<tt class="docutils literal"><span class="pre">UTF-32</span></tt>, as space_packet_parser reads them.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">charset-byte-order</span></tt></td>
 <td><tt class="docutils literal">charset</tt></td>
 <td>A character set such as <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> whose byte order contradicts
-<tt class="docutils literal">byteOrder</tt> keeps its own, with a warning (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>).</td>
+<tt class="docutils literal">byteOrder</tt> keeps its own, with a warning (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>).
+<tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> are always written with a byte order
+mark, and refused without one, as XTCE says.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">byte-order</span></tt></td>
@@ -5149,16 +5149,6 @@ or big endian without one.</td>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">refuse</tt></td>
 <td>It is refused, as Yamcs refuses it.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">container-size</span></tt></td>
-<td><tt class="docutils literal">pad</tt></td>
-<td>A command container's <tt class="docutils literal">BinaryEncoding</tt> <tt class="docutils literal">SizeInBits</tt> pads the
-command to that size (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">none</tt></td>
-<td>It doesn't, as in Yamcs, which doesn't read a container's
-<tt class="docutils literal">BinaryEncoding</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">unused-bits</span></tt></td>
 <td><tt class="docutils literal">ignore</tt></td>
@@ -5221,16 +5211,6 @@ says (<a class="reference external" href="xtce-issues.html#contradictory-25">con
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">yamcs</tt></td>
 <td>It does, as Yamcs reads it.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">name-path</span></tt></td>
-<td><tt class="docutils literal">xtce</tt></td>
-<td>A relative path names exactly what it points to (<a class="reference external" href="xtce-issues.html#contradictory-29">contradictory
-29</a>; see <a class="reference internal" href="#missions-in-several-documents">Missions in several documents</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">yamcs</tt></td>
-<td>One that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> is also looked up from
-each enclosing SpaceSystem, as Yamcs does.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">name-scope</span></tt></td>
 <td><tt class="docutils literal">upward</tt></td>
@@ -5332,24 +5312,20 @@ encoding, and reads them again when decoding (<a class="reference external" href
 the Element Description say, and documents written for them rely on it.
 <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a> lists each departure, the XTCE
 statement or issue it bears on, and how tcs-xtce reads such a document.
-To lay out and read packets as Yamcs does, give all of:</p>
+Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it:</p>
 <pre class="literal-block">
---resolve-open=bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs
---resolve-open=fixed-value-short:refuse,container-size:none
---resolve-open=base-type:yamcs,alarm-bounds:yamcs,command-base:yamcs
---resolve-open=name-path:yamcs
+--resolve-open=fixed-value-short:refuse,base-type:yamcs
+--resolve-open=alarm-bounds:yamcs,command-base:yamcs
 </pre>
-<p>and to read them as space_packet_parser does, both of:</p>
-<pre class="literal-block">
---resolve-open=bit-order:ignore,little-endian:spp,byte-order-mark:none
---resolve-open=charset-byte-order:byte-order
-</pre>
-<p>With them, tcs-xtce gives the values each gave for every packet of
-<tt class="docutils literal">tests/interop</tt>. It doesn't copy what that page lists as their errors,
-or refuse what they refuse that tcs-xtce supports, such as integers of
-more than 64 bits, <tt class="docutils literal">BCD</tt>, byte order lists and strings off a byte
-boundary. XTCE Tools (xtcetools) and OpenC3 COSMOS also read XTCE;
-tcs-xtce hasn't been compared with them.</p>
+<p>and space_packet_parser's with <tt class="docutils literal"><span class="pre">charset-byte-order:byte-order</span></tt>. Where
+either departs from a clear statement of XTCE, as both do in ignoring
+<tt class="docutils literal">bitOrder</tt>, tcs-xtce doesn't copy it, so their values differ from
+tcs-xtce's for such fields (see <a class="reference internal" href="#possible-future-extensions">Possible Future Extensions</a>). Nor does
+it copy what that page lists as their errors, or refuse what they
+refuse that tcs-xtce supports, such as integers of more than 64 bits,
+<tt class="docutils literal">BCD</tt>, byte order lists and strings off a byte boundary. XTCE Tools
+(xtcetools) and OpenC3 COSMOS also read XTCE; tcs-xtce hasn't been
+compared with them.</p>
 </div>
 <div class="section" id="how-the-implementations-compare">
 <h2><a class="toc-backref" href="#toc-entry-39">How the implementations compare</a></h2>
@@ -5365,13 +5341,11 @@ a byte boundary;</li>
 <li><tt class="docutils literal">leastSignificantBitFirst</tt>: tcs-xtce alone follows the Element
 Description, since the others ignore <tt class="docutils literal">bitOrder</tt>.</li>
 </ul>
-<p>With the resolutions <a class="reference internal" href="#documents-written-for-other-implementations">Documents written for other implementations</a>
-lists for each, tcs-xtce gives the same values as that implementation
-for every packet of both documents. The documents, packets and values
-are in <tt class="docutils literal">tests/interop</tt>, which <tt class="docutils literal">python/tests/test_resolve_open.py</tt>
-checks against the generated Python codecs and the run-time codec;
-<tt class="docutils literal">tests/interop/tools</tt> has the programs that ran Yamcs and
-space_packet_parser on them.</p>
+<p>The documents, packets and the values each implementation gave are in
+<tt class="docutils literal">tests/interop</tt>, and <tt class="docutils literal">tests/interop/tools</tt> has the programs that ran
+Yamcs and space_packet_parser on them. tcs-xtce once had resolutions
+that gave the same values as each for every packet; they were removed
+because they departed from XTCE (see <a class="reference internal" href="#possible-future-extensions">Possible Future Extensions</a>).</p>
 </div>
 </div>
 <div class="section" id="integers-of-any-size">

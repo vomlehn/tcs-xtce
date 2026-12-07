@@ -600,17 +600,17 @@ pub fn codec(charset: &str) -> &'static str {
         "US-ASCII" => "ascii",
         "ISO-8859-1" => "latin-1",
         "Windows-1252" => "cp1252",
-        "UTF-16" | "UTF-16BE" | "UTF-16/J" => "utf-16-be",
+        "UTF-16" | "UTF-16BE" => "utf-16-be",
         "UTF-16/LE" | "UTF-16LE" => "utf-16-le",
-        "UTF-32" | "UTF-32BE" | "UTF-32/J" => "utf-32-be",
+        "UTF-32" | "UTF-32BE" => "utf-32-be",
         "UTF-32/LE" | "UTF-32LE" => "utf-32-le",
         c => panic!("unknown character set {c}"),
     }
 }
 
 /// The encodings that start with a byte order mark.
-pub const BOM_CHARSETS: [&str; 5] =
-    ["UTF-16", "UTF-16/LE", "UTF-16/J", "UTF-32", "UTF-32/LE"];
+pub const BOM_CHARSETS: [&str; 4] =
+    ["UTF-16", "UTF-16/LE", "UTF-32", "UTF-32/LE"];
 
 /// The parts of a string encoding that the runtimes' string specs hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

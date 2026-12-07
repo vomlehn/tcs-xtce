@@ -41,27 +41,32 @@ Yamcs
 Yamcs's XTCE loader and packet processing, read in its source and run on
 the test documents in ``tests/interop`` (Yamcs 5.14.1, November 2026);
 ``tests/interop/tools/YamcsHarness.java`` is the program that ran it.
-To lay out and read packets as Yamcs does, tcs-xtce takes all of::
+Where XTCE leaves a point open, tcs-xtce takes Yamcs's reading of it
+with::
 
-   --resolve-open=bit-order:ignore,little-endian:yamcs,byte-order-mark:yamcs
-   --resolve-open=fixed-value-short:refuse,container-size:none
-   --resolve-open=base-type:yamcs,alarm-bounds:yamcs,command-base:yamcs
-   --resolve-open=name-path:yamcs
+   --resolve-open=fixed-value-short:refuse,base-type:yamcs
+   --resolve-open=alarm-bounds:yamcs,command-base:yamcs
 
-With them it gives the values Yamcs gave for every packet of
-``tests/interop`` (see `How the implementations compare
-<tcs-xtce.html#how-the-implementations-compare>`__). It doesn't copy the
-errors listed below as such, or refuse what Yamcs refuses that tcs-xtce
-supports.
+Where Yamcs departs from a clear statement of XTCE, tcs-xtce doesn't copy
+it: the resolutions that did were removed (see `Possible Future
+Extensions <tcs-xtce.html#possible-future-extensions>`__), so tcs-xtce's
+values differ from Yamcs's for ``leastSignificantBitFirst`` fields and
+for little-endian ones off a byte boundary (see `How the implementations
+compare <tcs-xtce.html#how-the-implementations-compare>`__). Nor does it
+copy the errors listed below as such, or refuse what Yamcs refuses that
+tcs-xtce supports.
 
 Bit and byte layout
 -------------------
 
 ``bitOrder`` is never read
-   ``leastSignificantBitFirst`` changes nothing, though the schema gives
-   every encoding a ``bitOrder`` and the Element Description says which
-   bit it sends first (`ambiguous 1 <xtce-issues.html#ambiguous-1>`__).
-   tcs-xtce: ``--resolve-open bit-order:ignore``.
+   ``leastSignificantBitFirst`` changes nothing, though the schema gives every
+   encoding a ``bitOrder`` and the Element Description says which bit it sends
+   first (`ambiguous 1 <xtce-issues.html#ambiguous-1>`__ is only about whether
+   that is each byte's or the whole value's). tcs-xtce follows the Element
+   Description; ``--resolve-open bit-order:ignore``, which copied this, was
+   removed, as it departs from XTCE (see `Possible Future Extensions
+   <tcs-xtce.html#possible-future-extensions>`__).
 
 ``byteOrder`` only on integers and floats, and no byte order list
    ``byteOrder`` is read only on integer and float encodings, and only as
@@ -78,9 +83,12 @@ Little-endian fields laid out as C bit fields
    for values of at most 4 bytes ("Little Endian Parameter Encoding").
    Only whole bytes starting on a byte boundary come out as the Element
    Description's byte order gives; a value that isn't whole bytes is
-   moved off the bits its location gives (`undefined 3
-   <xtce-issues.html#undefined-3>`__). tcs-xtce: ``--resolve-open
-   little-endian:yamcs``.
+   moved off the bits its location gives, and ``bitOrder`` is ignored.
+   XTCE leaves open only values that aren't whole bytes (`undefined 3
+   <xtce-issues.html#undefined-3>`__), which tcs-xtce refuses;
+   ``--resolve-open little-endian:yamcs``, which copied this layout,
+   was removed, as it departs from XTCE (see `Possible Future Extensions
+   <tcs-xtce.html#possible-future-extensions>`__).
 
 Fields of both byte orders in one byte overwrite each other
    A big-endian and a little-endian field that share a byte overwrite
@@ -94,31 +102,35 @@ Strings and binary on byte boundaries; a size tag's byte order
    tcs-xtce places them anywhere, and doesn't copy the size tag's order.
 
 Character sets and byte order marks
-   ``byteOrder`` is never read on strings, so the character set alone
-   decides, through Java: ``UTF-16`` is written with the mark ``FE FF``
-   and read with or without one (big endian without); ``UTF-32`` is
-   written with no mark, where the Element Description says the
-   encoded bits "must be prepended with a Byte Order Mark"
-   (`contradictory 1 <xtce-issues.html#contradictory-1>`__). Any
+   ``byteOrder`` is never read on strings, so the character set alone decides,
+   through Java: ``UTF-16`` is written with the mark ``FE FF`` and read with or
+   without one (big endian without); ``UTF-32`` is written with no mark, where
+   the Element Description says the encoded bits "must be prepended with a Byte
+   Order Mark" (`contradictory 1 <xtce-issues.html#contradictory-1>`__). Any
    character set name Java knows is accepted, where the schema lists ten
-   (`contradictory 4 <xtce-issues.html#contradictory-4>`__). tcs-xtce:
-   ``--resolve-open byte-order-mark:yamcs``; it refuses a character set
-   the schema doesn't list.
+   (`contradictory 4 <xtce-issues.html#contradictory-4>`__). tcs-xtce always
+   writes the mark and refuses a string without one, and refuses a character set
+   the schema doesn't list; ``--resolve-open byte-order-mark:yamcs``, which
+   copied Java's marks, was removed, as it departs from XTCE (see `Possible
+   Future Extensions <tcs-xtce.html#possible-future-extensions>`__).
 
 A container's ``BinaryEncoding``
-   "BinaryEncoding not supported in the container definitions" (Yamcs's
-   manual): a command is written into a zeroed buffer and isn't padded
-   to its container's ``SizeInBits``, which the schema gives as the
-   container's size (`contradictory 2
-   <xtce-issues.html#contradictory-2>`__, `ambiguous 9
-   <xtce-issues.html#ambiguous-9>`__). tcs-xtce: ``--resolve-open
-   container-size:none``.
+   "BinaryEncoding not supported in the container definitions" (Yamcs's manual):
+   a command is written into a zeroed buffer and isn't padded to its container's
+   ``SizeInBits``, which the schema gives as the container's size
+   (`contradictory 2 <xtce-issues.html#contradictory-2>`__, `ambiguous 9
+   <xtce-issues.html#ambiguous-9>`__, which are only about what else it may hold
+   and which entries it counts). tcs-xtce pads the command; ``--resolve-open
+   container-size:none``, which didn't, was removed, as it departs from XTCE
+   (see `Possible Future Extensions
+   <tcs-xtce.html#possible-future-extensions>`__).
 
 ``FixedValueEntry``
    It keeps the low ``sizeInBits`` bits of its value, and refuses a
    value with fewer bits than its size (`ambiguous 3
    <xtce-issues.html#ambiguous-3>`__). It is never checked when decoding,
-   and a telemetry container holding one fails when processed. tcs-xtce:
+   and a telemetry container holding one fails when processed. tcs-xtce
+   takes Yamcs's refusal, a reading of ambiguous 3, with
    ``--resolve-open fixed-value-short:refuse``.
 
 Types and encodings
@@ -160,7 +172,8 @@ Inheriting through ``baseType``
    leaves out from its base type's, if that is of the same kind. That
    follows the schema's "any of which may be redefined" for attributes,
    but not the Element Description's Tables 4-1 and 4-2 for elements
-   (`contradictory 9 <xtce-issues.html#contradictory-9>`__). tcs-xtce:
+   (`contradictory 9 <xtce-issues.html#contradictory-9>`__). tcs-xtce
+   takes Yamcs's reading, the schema's side of contradictory 9, with
    ``--resolve-open base-type:yamcs``.
 
 Containers, commands and names
@@ -179,15 +192,21 @@ Relative paths searched upward
    unqualified name is (``ReferenceFinder``), where the Element
    Description (3.3.1 b) says "a qualified NameReference refers to an
    item specifically pointed to by the path" (`contradictory 29
-   <xtce-issues.html#contradictory-29>`__). tcs-xtce: ``--resolve-open
-   name-path:yamcs``.
+   <xtce-issues.html#contradictory-29>`__ is only about unqualified
+   names). tcs-xtce follows the Element Description, so a document
+   written for Yamcs needs an absolute path or one from the SpaceSystem
+   the reference is in; ``--resolve-open name-path:yamcs``, which copied
+   Yamcs, was removed, as it departs from XTCE (see `Possible Future Extensions
+   <tcs-xtce.html#possible-future-extensions>`__).
 
 A meta-command always extends its base's container
    A meta-command with a ``BaseMetaCommand`` always extends its base's
    container, and a ``BaseContainer`` of its ``CommandContainer`` isn't
    encoded at all, where the Element Description says the container is
    inherited only through that ``BaseContainer`` (`contradictory 25
-   <xtce-issues.html#contradictory-25>`__). tcs-xtce: ``--resolve-open
+   <xtce-issues.html#contradictory-25>`__). tcs-xtce takes Yamcs's
+   reading of the first of those points, a ``CommandContainer`` without
+   a ``BaseContainer`` extending its base's, with ``--resolve-open
    command-base:yamcs``.
 
 Alarms
@@ -200,7 +219,8 @@ Alarm range bounds and ``rangeForm``
    (`ambiguous 13 <xtce-issues.html#ambiguous-13>`__). It never reads
    ``rangeForm``, so every range is of the outside form, the schema's
    default (`contradictory 33 <xtce-issues.html#contradictory-33>`__).
-   tcs-xtce: ``--resolve-open alarm-bounds:yamcs``.
+   tcs-xtce takes Yamcs's reading of the bounds with ``--resolve-open
+   alarm-bounds:yamcs``.
 
 The Yamcs dialect
 -----------------
@@ -243,43 +263,46 @@ space_packet_parser
 LASP's space_packet_parser (6.2.0, November 2026), a Python decoder,
 read in its source and run on the test documents in ``tests/interop``
 (``tests/interop/tools/spp_harness.py``). It decodes only; it can't
-encode packets. To read packets as it does, tcs-xtce takes both of::
-
-   --resolve-open=bit-order:ignore,little-endian:spp,byte-order-mark:none
-   --resolve-open=charset-byte-order:byte-order
-
-With them, tcs-xtce gives the values space_packet_parser gave for every
-packet of ``tests/interop``.
+encode packets. Where XTCE leaves a point open, tcs-xtce takes its
+reading with ``--resolve-open charset-byte-order:byte-order``
+(`contradictory 1 <xtce-issues.html#contradictory-1>`__). Where it departs
+from a clear statement of XTCE, below, tcs-xtce doesn't copy it: the
+resolutions that did were removed (see `Possible Future Extensions
+<tcs-xtce.html#possible-future-extensions>`__).
 
 ``bitOrder`` is ignored
-   As in Yamcs, above (`ambiguous 1 <xtce-issues.html#ambiguous-1>`__).
-   tcs-xtce: ``--resolve-open bit-order:ignore``.
+   As in Yamcs, above; ``--resolve-open bit-order:ignore``, which copied
+   this, was removed, as it departs from XTCE (see `Possible Future Extensions
+   <tcs-xtce.html#possible-future-extensions>`__).
 
 Little-endian values reversed as bit strings
-   A ``leastSignificantByteFirst`` integer is read as a big-endian bit
-   string and its bytes reversed, padded to whole bytes. For values of a
-   byte or less, and whole bytes anywhere, that gives the values the
-   Element Description's byte order gives; otherwise it may give values
-   that need more bits than the field (`undefined 3
-   <xtce-issues.html#undefined-3>`__). tcs-xtce: ``--resolve-open
-   little-endian:spp``.
+   A ``leastSignificantByteFirst`` integer is read as a big-endian bit string
+   and its bytes reversed, padded to whole bytes. For values of a byte or less,
+   and whole bytes anywhere, that gives the values the Element Description's
+   byte order gives; otherwise it may give values that need more bits than the
+   field, whose ``sizeInBits`` is the bits it occupies, and ``bitOrder`` is
+   ignored. XTCE leaves open only values that aren't whole bytes (`undefined 3
+   <xtce-issues.html#undefined-3>`__), which tcs-xtce refuses; ``--resolve-open
+   little-endian:spp``, which copied this, was removed, as it departs from XTCE
+   (see `Possible Future Extensions
+   <tcs-xtce.html#possible-future-extensions>`__).
 
 No byte order mark
    ``UTF-16`` and ``UTF-32`` need a byte order, from ``byteOrder`` or the
    character set's name, and a byte order mark isn't detected, where the
    Element Description says the encoded bits "must be prepended with a
    Byte Order Mark" (`contradictory 1
-   <xtce-issues.html#contradictory-1>`__). tcs-xtce: ``--resolve-open
-   byte-order-mark:none``, with ``charset-byte-order:byte-order``.
+   <xtce-issues.html#contradictory-1>`__ is only about which byte order
+   wins). ``--resolve-open byte-order-mark:none``, which copied this,
+   was removed, as it departs from XTCE (see `Possible Future Extensions
+   <tcs-xtce.html#possible-future-extensions>`__).
 
 Public documents
 ================
 
 ``make samples-check`` reads the public XTCE documents that
 ``tests/external/sources.txt`` lists, and ``tests/external/expected.txt``
-records what tcs-xtce makes of each. Documents from Yamcs projects are
-read with ``--resolve-open name-path:yamcs``, as Yamcs resolves their
-references.
+records what tcs-xtce makes of each, with the default resolutions.
 
 What it finds in them that departs from XTCE's documents:
 
@@ -317,8 +340,11 @@ Binary data of size ``-1``
    (`contradictory 32 <xtce-issues.html#contradictory-32>`__); xmllint
    finds the same. Neither the document nor the ``cfs-evs`` mission
    of ``missions.txt`` is compiled. Its references to the CCSDS
-   headers, as ``cfs-ccsds/cfs-cmd``, are relative paths to a
-   SpaceSystem in ``cfs-ccsds.xml``.
+   headers, as ``cfs-ccsds/cfs-cmd``, are relative paths from
+   ``/CFE_EVS`` to a SpaceSystem that ``cfs-ccsds.xml`` makes a root,
+   ``/cfs-ccsds``: they name ``/CFE_EVS/cfs-ccsds/cfs-cmd``, which
+   doesn't exist, and only Yamcs's upward search finds them (see
+   Relative paths searched upward, above).
 
 Every document ``tests/external/expected.txt`` marks "schema invalid"
 breaks the XTCE schema, as xmllint reports; those marked "facets only"

@@ -6,20 +6,15 @@
 use crate::model::Error;
 
 /// Each issue: its tag, then its resolutions, the default first.
-pub const ISSUES: [(&str, &[&str]); 21] = [
-    ("bit-order", &["xtce", "ignore"]),
-    ("little-endian", &["xtce", "yamcs", "spp"]),
-    ("byte-order-mark", &["xtce", "yamcs", "none"]),
+pub const ISSUES: [(&str, &[&str]); 16] = [
     ("charset-byte-order", &["charset", "byte-order", "refuse"]),
     ("fixed-value-short", &["pad", "refuse"]),
-    ("container-size", &["pad", "none"]),
     ("unused-bits", &["ignore", "check"]),
     ("overlap", &["overwrite", "refuse"]),
     ("fixed-string", &["field", "zero"]),
     ("base-type", &["green-book", "yamcs"]),
     ("alarm-bounds", &["green-book", "yamcs"]),
     ("command-base", &["xtce", "yamcs"]),
-    ("name-path", &["xtce", "yamcs"]),
     ("name-scope", &["upward", "local"]),
     ("repeat-count", &["xtce", "green-book"]),
     ("range-form", &["outside", "inside"]),
@@ -28,6 +23,41 @@ pub const ISSUES: [(&str, &[&str]); 21] = [
     ("valid-range", &["refuse", "accept"]),
     ("unlisted-enum", &["refuse", "accept"]),
     ("included-assignment", &["checked", "fixed"]),
+];
+
+/// The resolutions that were removed because they copied another tool's
+/// departure from a clear statement of XTCE or the Element Description:
+/// each `issue:resolution` and the statement it departed from. Choosing
+/// one is refused.
+pub const REMOVED: [(&str, &str); 7] = [
+    (
+        "bit-order:ignore",
+        "every encoding's bitOrder says which bit is sent first",
+    ),
+    (
+        "little-endian:yamcs",
+        "byteOrder orders a value's bytes, and bitOrder its bits",
+    ),
+    (
+        "little-endian:spp",
+        "a value takes its sizeInBits and bitOrder orders its bits",
+    ),
+    (
+        "byte-order-mark:yamcs",
+        "UTF-16 and UTF-32 are prepended with a byte order mark",
+    ),
+    (
+        "byte-order-mark:none",
+        "UTF-16 and UTF-32 are prepended with a byte order mark",
+    ),
+    (
+        "container-size:none",
+        "a container's SizeInBits forces its size",
+    ),
+    (
+        "name-path:yamcs",
+        "a relative path names exactly what it points to",
+    ),
 ];
 
 /// How each issue XTCE leaves open is resolved.
@@ -63,7 +93,8 @@ impl Resolutions {
     /// # Errors
     ///
     /// Invalid, if an item isn't `issue:resolution` or names an
-    /// unknown issue or resolution.
+    /// unknown issue or resolution; unsupported, if it names a removed
+    /// one.
     pub fn parse<'s, I>(texts: I) -> Result<Self, Error>
     where
         I: IntoIterator<Item = &'s str>,
@@ -97,8 +128,21 @@ impl Resolutions {
     ///
     /// # Errors
     ///
-    /// Invalid, if either is unknown, naming the ones that are.
+    /// Unsupported, if it is one of [`REMOVED`], saying which statement
+    /// it departs from; invalid, if either is unknown, naming the ones
+    /// that are.
     pub fn set(&mut self, issue: &str, resolution: &str) -> Result<(), Error> {
+        let item = format!("{issue}:{resolution}");
+        if let Some((_, why)) = REMOVED.iter().find(|(r, _)| *r == item) {
+            return Err(Error::Unsupported(
+                format!(
+                    "--resolve-open {item} is not supported: it departs \
+                     from XTCE ({why}); see Possible Future Extensions in \
+                     the manual"
+                )
+                .into(),
+            ));
+        }
         let Some(i) = ISSUES.iter().position(|(t, _)| *t == issue) else {
             let all: Vec<&str> = ISSUES.iter().map(|(t, _)| *t).collect();
             return Err(Error::Invalid(
@@ -167,14 +211,29 @@ mod tests {
     #[test]
     fn parses_and_refuses() {
         let r = Resolutions::parse([
-            "bit-order:ignore, little-endian:yamcs",
-            "little-endian:spp",
+            "overlap:refuse, base-type:yamcs",
+            "base-type:green-book",
         ])
         .unwrap();
-        assert_eq!(r.changed(), ["bit-order:ignore", "little-endian:spp"]);
-        assert_eq!(r.get("overlap"), "overwrite");
-        for bad in ["bit-order=ignore", "nope:x", "bit-order:maybe"] {
-            assert!(Resolutions::parse([bad]).is_err(), "{bad}");
+        assert_eq!(r.changed(), ["overlap:refuse"]);
+        assert_eq!(r.get("rounding"), "yamcs");
+        for bad in ["overlap=refuse", "nope:x", "overlap:maybe"] {
+            assert!(
+                matches!(Resolutions::parse([bad]), Err(Error::Invalid(_))),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_removed_resolutions() {
+        for (item, why) in REMOVED {
+            let Err(Error::Unsupported(m)) = Resolutions::parse([item]) else {
+                panic!("{item} was not refused as unsupported");
+            };
+            let m = m.as_str();
+            assert!(m.contains(item) && m.contains(why), "{m}");
+            assert!(m.contains("Possible Future Extensions"), "{m}");
         }
     }
 }

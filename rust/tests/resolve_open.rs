@@ -1,10 +1,7 @@
-//! Tests of `--resolve-open`: its errors, the generated header naming the
-//! resolutions, the values Yamcs and space_packet_parser gave for
-//! tests/interop's documents (which tcs-xtce must give with the
-//! resolutions that copy them), and each resolution's effect on what the
-//! parser accepts, on the generated Python, Rust and C, and on the
-//! run-time codec. Ported from the Python's
-//! `python/tests/test_resolve_open.py`.
+//! Tests of `--resolve-open`: its errors, the refusal of the resolutions
+//! that were removed, the generated header naming the resolutions, and
+//! each resolution's effect on what the parser accepts, on the generated
+//! Python, Rust and C, and on the run-time codec.
 //!
 //! Where tcsxtce-parse's `tests/green_book.rs` already checks a
 //! resolution in the run-time codec, only the generated code is checked
@@ -20,18 +17,6 @@ use tcs_xtce::emit::{c, python, rust};
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use tcsxtce_parse::model::{Error, Mission};
 use xtce::{compile_with, mission, try_compile_with, Options};
-
-/// The resolutions that make tcs-xtce read as Yamcs does, as the manual
-/// lists them.
-const YAMCS: &str = "bit-order:ignore,little-endian:yamcs,\
-                     byte-order-mark:yamcs,fixed-value-short:refuse,\
-                     container-size:none,base-type:yamcs,alarm-bounds:yamcs,\
-                     command-base:yamcs,name-path:yamcs";
-
-/// The resolutions that make tcs-xtce read as space_packet_parser does, as
-/// the manual lists them.
-const SPP: &str = "bit-order:ignore,little-endian:spp,byte-order-mark:none,\
-                   charset-byte-order:byte-order";
 
 /// What every Python script run on a generated module starts with: the
 /// module, imported as `sat`, and two helpers. `vals` gives a decoded
@@ -231,15 +216,41 @@ fn u(bits: u32) -> String {
 fn parse_errors_say_what_is_wrong() {
     // That items parse, and a later one wins, is resolve.rs's own test.
     for (bad, says) in [
-        ("bit-order=ignore", "is not issue:resolution"),
+        ("overlap=refuse", "is not issue:resolution"),
         ("nope:x", "no issue 'nope'"),
-        ("bit-order:maybe", "has no resolution 'maybe'"),
+        ("overlap:maybe", "has no resolution 'maybe'"),
     ] {
         match Resolutions::parse([bad]) {
             Err(Error::Invalid(m)) => {
                 assert!(m.contains(says), "{bad}: {m}")
             }
             other => panic!("{bad}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn removed_resolutions_are_refused() {
+    // Each copied another tool's departure from a clear statement of XTCE
+    // or the Element Description.
+    for item in [
+        "bit-order:ignore",
+        "little-endian:yamcs",
+        "little-endian:spp",
+        "byte-order-mark:yamcs",
+        "byte-order-mark:none",
+        "container-size:none",
+        "name-path:yamcs",
+    ] {
+        match Resolutions::parse([item]) {
+            Err(Error::Unsupported(m)) => assert!(
+                m.contains(&format!(
+                    "--resolve-open {item} is not supported: it departs \
+                     from XTCE"
+                )) && m.contains("Possible Future Extensions"),
+                "{item}: {m}"
+            ),
+            other => panic!("{item}: {other:?}"),
         }
     }
 }
@@ -259,89 +270,6 @@ fn the_generated_header_names_them() {
             head.contains("--resolve-open=overlap:refuse"),
             "{lang}: {head}"
         );
-    }
-}
-
-/// Decodes a tests/interop document's vectors with the generated Python
-/// and the run-time codec, and compares them with the values another
-/// implementation gave.
-///
-/// # Arguments
-///
-/// * `doc`      - The document's name in tests/interop.
-/// * `flags`    - The `--resolve-open` value.
-/// * `expected` - The suffix of the file of values to compare with.
-///
-/// # Panics
-///
-/// If either codec gives other values, or, but for space_packet_parser's
-/// values, the generated Python doesn't encode a packet back to what
-/// decodes to the same values.
-fn check_interop(doc: &str, flags: &'static str, expected: &str) {
-    let dir = support::top().join("tests/interop");
-    let read = |s: &str| std::fs::read_to_string(dir.join(s)).unwrap();
-    let text = read(&format!("{doc}.xtce"));
-    let want: Vec<String> = read(&format!("{doc}.{expected}"))
-        .lines()
-        .map(String::from)
-        .collect();
-    let vectors = read(&format!("{doc}.vectors"));
-    let vectors: Vec<&str> = vectors.split_whitespace().collect();
-    let orders = ["BeMsb", "BeLsb", "LeMsb", "LeLsb"];
-    // space_packet_parser can't encode, and its values of more than a
-    // byte that isn't whole bytes may not fit their bits.
-    let check = if expected == "spp" { "False" } else { "True" };
-    let script = format!(
-        r#"for c in {orders:?}:
-    k = getattr(sat, c)
-    for h in {vectors:?}:
-        p = k.decode(bytes.fromhex(h))
-        print(f"{{c}} {{h}}: " + " ".join(f"{{v:x}}" for v in vals(p)))
-        if {check}:
-            assert vals(k.decode(p.to_bytes())) == vals(p), (c, h)
-"#
-    );
-    if let Some(got) = in_python(&text, flags, &script) {
-        assert_eq!(got, want, "{doc} {expected}: generated Python");
-    }
-    let m = runtime(&text, flags);
-    let mut got = Vec::new();
-    for c in orders {
-        let mut slots = Vec::new();
-        loop {
-            let path = format!("/Orders/{c}F{}", slots.len());
-            if m.parameter(m.top(), &path).is_err() {
-                break;
-            }
-            slots.push(path);
-        }
-        for h in &vectors {
-            let hex = |d: &Datum| match d {
-                Datum::Int(v) => format!("{v:x}"),
-                other => panic!("not an integer: {other:?}"),
-            };
-            let vs =
-                unpacked(&m, &format!("/Orders/{c}"), &unhex(h), &slots, hex)
-                    .unwrap();
-            got.push(format!("{c} {h}: {}", vs.join(" ")));
-        }
-    }
-    assert_eq!(got, want, "{doc} {expected}: run-time codec");
-}
-
-#[test]
-fn yamcs() {
-    // The values Yamcs 5.14.1 gave, which tools/ in tests/interop made.
-    for doc in ["orders", "aligned"] {
-        check_interop(doc, YAMCS, "yamcs");
-    }
-}
-
-#[test]
-fn space_packet_parser() {
-    // The values space_packet_parser 6.2.0 gave.
-    for doc in ["orders", "aligned"] {
-        check_interop(doc, SPP, "spp");
     }
 }
 
@@ -377,13 +305,10 @@ fn string_doc(cs: &str, bo: &str) -> String {
 
 #[test]
 fn byte_order_mark() {
-    // Each resolution, character set, what "A" is on the wire, and
-    // whether a string without a byte order mark is read.
+    // Each character set, what "A" is on the wire, and whether a string
+    // without a byte order mark is read (never: XTCE requires one).
     for (flags, cs, wire, bare) in [
         ("", "UTF-16", "04feff0041", false),
-        ("byte-order-mark:yamcs", "UTF-16", "04feff0041", true),
-        ("byte-order-mark:yamcs", "UTF-32", "0400000041", true),
-        ("byte-order-mark:none", "UTF-16", "020041", true),
         ("", "UTF-32", "080000feff00000041", false),
     ] {
         // "A" big endian after its size, without a byte order mark.
@@ -505,10 +430,8 @@ fn container_size() {
          </SizeInBits></BinaryEncoding>",
     );
     let script = "print(sat.C(a=7).to_bytes().hex())\n";
-    for (flags, want) in [("", "07000000"), ("container-size:none", "07")] {
-        if let Some(got) = in_python(&doc, flags, script) {
-            assert_eq!(got, [want], "{flags}");
-        }
+    if let Some(got) = in_python(&doc, "", script) {
+        assert_eq!(got, ["07000000"]);
     }
 }
 

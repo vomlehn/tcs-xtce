@@ -13,8 +13,8 @@ use core::ops::DerefMut;
 use crate::buffer::Buffer;
 use crate::flat::swap_bytes;
 use crate::packet::{
-    checksum, group_shift, mask, position, segment_bits, swap_bytes_padded,
-    BinaryToFn, ByteOrder, Checksum, PacketError, Result, TimeToFn,
+    checksum, group_shift, mask, position, segment_bits, BinaryToFn, ByteOrder,
+    Checksum, PacketError, Result, TimeToFn,
 };
 
 /// The field a writer names when its buffer can't hold what it writes.
@@ -330,57 +330,6 @@ impl<S: Sink> Writer<S> {
             left -= take;
         }
         Ok(())
-    }
-
-    /// Writes a little-endian field as Yamcs lays one out: bit `i` of the
-    /// value is bit `p + i` of the packet, counted from the least
-    /// significant end of each byte.
-    ///
-    /// # Arguments
-    ///
-    /// * `bits` - The field's size in bits, 1 to 64.
-    /// * `v`    - The value; only its low `bits` bits are written.
-    ///
-    /// # Errors
-    ///
-    /// `NoSpace` if the buffer can't hold it.
-    pub fn le_yamcs(&mut self, bits: u32, v: u64) -> Result<()> {
-        self.extend((self.pos + bits as usize).div_ceil(8))?;
-        for i in 0..bits as usize {
-            let k = self.pos + i;
-            let bit = ((v >> i) & 1) as u8;
-            let b = &mut self.buf[k / 8];
-            *b = (*b & !(1 << (k % 8))) | (bit << (k % 8));
-        }
-        self.pos += bits as usize;
-        Ok(())
-    }
-
-    /// Writes a little-endian field as space_packet_parser would read it:
-    /// the inverse of its reading, where there is one.
-    ///
-    /// # Arguments
-    ///
-    /// * `bits`  - The field's size in bits, 1 to 64.
-    /// * `v`     - The value.
-    /// * `field` - The field's name, for errors.
-    ///
-    /// # Errors
-    ///
-    /// `OutOfRange` if no `bits` bits read as `v`, and `NoSpace` if the
-    /// buffer can't hold it.
-    pub fn le_spp(
-        &mut self,
-        bits: u32,
-        v: u64,
-        field: &'static str,
-    ) -> Result<()> {
-        let n = bits.div_ceil(8);
-        let s = swap_bytes_padded(v, bits);
-        if bits < 64 && ((n < 8 && v >> (8 * n) != 0) || s >> bits != 0) {
-            return Err(PacketError::OutOfRange { field });
-        }
-        self.put(bits, s)
     }
 
     /// Writes the low `bits` bits of `v`, big endian, or little endian

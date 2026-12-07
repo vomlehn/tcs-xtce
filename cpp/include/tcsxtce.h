@@ -1630,39 +1630,6 @@ int xtce_pk_read_ordered64(xtce_pk_reader* r, unsigned bits, bool lsb,
                                XTCE_REF0((list), ((bits) + 7) / 8), (f), \
                                (out))
 
-/** Reverses the bytes of a value of `bits` bits, padded to whole bytes,
- * as space_packet_parser does to read a little-endian value.
- *
- * @param v     The value, in the low 8 * ceil(bits / 8) bits.
- * @param bits  Its size in bits, 1 to 64.
- * @return      The value with those bytes in the other order. */
-uint64_t xtce_pk_swap_padded(uint64_t v, unsigned bits);
-
-/** Reads a little-endian field as Yamcs lays one out, for --resolve-open
- * little-endian:yamcs: bit i of the value is bit p + i of the packet,
- * counted from the least significant end of each byte.
- *
- * @param r     The reader.
- * @param bits  The field's size in bits, 1 to 64.
- * @param f     The field, for the error.
- * @param out   Filled in with the value.
- * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
-int xtce_pk_read_le_yamcs(xtce_pk_reader* r, unsigned bits, const char* f,
-                       uint64_t* out);
-
-/** Reads a little-endian field as space_packet_parser reads one, for
- * --resolve-open little-endian:spp: the field as a big-endian bit string,
- * then its bytes, padded to whole bytes, reversed.
- *
- * @param r     The reader.
- * @param bits  The field's size in bits, 1 to 64.
- * @param f     The field, for the error.
- * @param out   Filled in with the value, which may need more than `bits`
- *              bits.
- * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
-int xtce_pk_read_le_spp(xtce_pk_reader* r, unsigned bits, const char* f,
-                     uint64_t* out);
-
 /** Gives the end of the packet in bits: the end of the last byte read.
  *
  * @param r  The reader.
@@ -1934,28 +1901,6 @@ int xtce_pk_write_be(xtce_pk_writer* w, unsigned bits, uint64_t v);
  * @param v     The value, in its low `bits` bits; higher bits are ignored.
  * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
 int xtce_pk_write_le(xtce_pk_writer* w, unsigned bits, uint64_t v);
-
-/** Writes a little-endian field as Yamcs lays one out, as
- * xtce_pk_read_le_yamcs reads it.
- *
- * @param w     The writer.
- * @param bits  The field's size in bits, 1 to 64.
- * @param v     The value; only its low `bits` bits are written.
- * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
-int xtce_pk_write_le_yamcs(xtce_pk_writer* w, unsigned bits, uint64_t v);
-
-/** Writes a little-endian field as space_packet_parser would read it, as
- * xtce_pk_read_le_spp reads it: the inverse of its reading, where there is
- * one.
- *
- * @param w     The writer.
- * @param bits  The field's size in bits, 1 to 64.
- * @param v     The value.
- * @param f     The field, for the error.
- * @return      0; XTCE_PK_OUT_OF_RANGE if no `bits` bits read as `v`; or
- *              XTCE_PK_NO_SPACE when the buffer can't hold it. */
-int xtce_pk_write_le_spp(xtce_pk_writer* w, unsigned bits, uint64_t v,
-                         const char* f);
 
 /** Writes the low `bits` bits of `v` as xtce_pk_write_be does, or as
  * xtce_pk_write_le does when `le`.
@@ -3224,10 +3169,6 @@ enum {
         XTCE_PK_UTF16LE,
         /* UTF-16 with a byte order mark, written little endian. */
         XTCE_PK_UTF16_BOM_LE,
-        /* UTF-16 as Java has it, for --resolve-open byte-order-mark:yamcs:
-         * written big endian after a byte order mark, read in the order a
-         * mark gives, or big endian without one. */
-        XTCE_PK_UTF16_JAVA,
         /* UTF-32 with a byte order mark, written big endian. */
         XTCE_PK_UTF32,
         /* UTF-32BE. */
@@ -3236,9 +3177,6 @@ enum {
         XTCE_PK_UTF32LE,
         /* UTF-32 with a byte order mark, written little endian. */
         XTCE_PK_UTF32_BOM_LE,
-        /* UTF-32 as Java has it: written big endian with no byte order
-         * mark, read as XTCE_PK_UTF16_JAVA is. */
-        XTCE_PK_UTF32_JAVA,
 };
 
 /** Gives the bytes in one code unit of a charset.
@@ -3246,13 +3184,6 @@ enum {
  * @param cs  The charset, XTCE_PK_UTF8 and so on.
  * @return    1, 2 or 4, or 0 for a number that is no charset. */
 size_t xtce_pk_code_unit(int cs);
-
-/** Tells whether a charset may start with a byte order mark, which then
- * gives its byte order, though it need not.
- *
- * @param cs  The charset.
- * @return    Whether it may. */
-bool xtce_pk_optional_bom(int cs);
 
 /** Tells whether a charset must start with a byte order mark.
  *

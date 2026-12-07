@@ -236,7 +236,7 @@ yamcs-quickstart/xtce.xml: schema valid; loaded by the binding
   digest f4e9c3a82122855c10f71a5c4fbb39c4
 yamcs-cfs/CFE_EVS.xml: schema invalid (facets only); loaded by the binding
   with cfs-ccsds.xml
-  not compiled: yamcs-cfs/CFE_EVS.xml: 83:4: type /CFE_EVS/Payload_t: name 'AppData[0]' is not an XTCE name, which has no '.', '[', ']', ':', '/' or white space
+  not compiled: yamcs-cfs/CFE_EVS.xml: 139:4: unresolved meta-command reference 'cfs-ccsds/cfs-cmd' in /CFE_EVS
   digest e8b4c653f16d5263e9a27d5e1a0bd95a
 yamcs-cfs/cfs-ccsds.xml: schema valid; loaded by the binding
   1 packet, 0 not supported
@@ -285,7 +285,7 @@ mission pus (8 documents): 55 packets, 32 not supported
   digest b14361bd5ad38569f5a2030542fb3e1e
 mission pus-verifiers (2 documents): 9 packets, 0 not supported
   digest 6aada7e9d6a206b424f7360fa678e71e
-mission cfs-evs (2 documents): not compiled: yamcs-cfs/CFE_EVS.xml: 83:4: type /CFE_EVS/Payload_t: name 'AppData[0]' is not an XTCE name, which has no '.', '[', ']', ':', '/' or white space
+mission cfs-evs (2 documents): not compiled: yamcs-cfs/CFE_EVS.xml: 139:4: unresolved meta-command reference 'cfs-ccsds/cfs-cmd' in /CFE_EVS
   digest 41d1d27c9d7d408db62e317c0b938349
 mission refsolver (3 documents): 0 packets, 0 not supported
   digest d43fced894ac31e6a9a2037f09d0a602

@@ -1582,9 +1582,7 @@ impl Compiler<'_> {
         where_: &str,
     ) -> Result<(Encoding, Option<Calibrator>)> {
         let (mut enc, cal) = self.encoding_inner(e, path, where_)?;
-        if e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst)
-            && self.resolve.get("bit-order") == "xtce"
-        {
+        if e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst) {
             // Each byte is a group of 8 bits read in that order.
             match &mut enc {
                 Encoding::String(s) => {
@@ -1664,7 +1662,7 @@ impl Compiler<'_> {
                         "{where_}: 1-bit signed integer"
                     ));
                 }
-                let (lsb, order) = byte_order(e, bits, &self.resolve, where_)?;
+                let (lsb, order) = byte_order(e, bits, where_)?;
                 let cal = self.calibrator(
                     ie.default_calibrator.as_ref(),
                     ie.context_calibrator_list.as_ref(),
@@ -1712,7 +1710,7 @@ impl Compiler<'_> {
                         has.join(", ")
                     ));
                 }
-                let (lsb, order) = byte_order(e, bits, &self.resolve, where_)?;
+                let (lsb, order) = byte_order(e, bits, where_)?;
                 let cal = self.calibrator(
                     fe.default_calibrator.as_ref(),
                     fe.context_calibrator_list.as_ref(),
@@ -1755,10 +1753,8 @@ impl Compiler<'_> {
     /// # Returns
     ///
     /// The character set: XTCE's, or for UTF-16 and UTF-32 without a byte
-    /// order of their own, `UTF-16/LE` (little endian after the byte order
-    /// mark), `UTF-16/J` (as Java reads and writes `UTF-16`) or `UTF-16BE`
-    /// and the like (with no mark), as `--resolve-open byte-order-mark`
-    /// says.
+    /// order of their own and a little-endian byteOrder, `UTF-16/LE` and
+    /// `UTF-32/LE` (little endian after the byte order mark).
     ///
     /// # Errors
     ///
@@ -1801,11 +1797,10 @@ impl Compiler<'_> {
         if cs != "UTF-16" && cs != "UTF-32" {
             return Ok(cs.to_string());
         }
-        Ok(match self.resolve.get("byte-order-mark") {
-            "none" => format!("{cs}{}", if le { "LE" } else { "BE" }),
-            "yamcs" => format!("{cs}/J"),
-            _ if le => format!("{cs}/LE"),
-            _ => cs.to_string(),
+        Ok(if le {
+            format!("{cs}/LE")
+        } else {
+            cs.to_string()
         })
     }
 
@@ -2385,10 +2380,9 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 ///
 /// # Arguments
 ///
-/// * `e`       - The XTCE data encoding.
-/// * `bits`    - The size of the value in bits.
-/// * `resolve` - How what XTCE leaves open is resolved.
-/// * `where_`  - What it belongs to, for error messages.
+/// * `e`      - The XTCE data encoding.
+/// * `bits`   - The size of the value in bits.
+/// * `where_` - What it belongs to, for error messages.
 ///
 /// # Returns
 ///
@@ -2402,32 +2396,10 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 pub fn byte_order(
     e: EncRef<'_>,
     bits: i64,
-    resolve: &crate::resolve::Resolutions,
     where_: &str,
 ) -> Result<(bool, Order)> {
-    let lsb = e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst)
-        && resolve.get("bit-order") == "xtce";
+    let lsb = e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst);
     let bo = e.byte_order().unwrap_or("mostSignificantByteFirst").trim();
-    let mode = resolve.get("little-endian");
-    if bo == "leastSignificantByteFirst" && mode != "xtce" {
-        // Yamcs's or space_packet_parser's layout, which ignore the bit
-        // order; both read at most 64 bits.
-        if bits > 64 {
-            return unsupported(format!(
-                "{where_}: a {bits}-bit little-endian value with \
-                 --resolve-open little-endian:{mode}, which takes at most 64 \
-                 bits"
-            ));
-        }
-        return Ok((
-            false,
-            if mode == "yamcs" {
-                Order::LeYamcs
-            } else {
-                Order::LeSpp
-            },
-        ));
-    }
     // (A byte order list must be whole bytes, which is checked below.)
     if bits > 8 && bits % 8 != 0 && (lsb || bo == "leastSignificantByteFirst") {
         // XTCE says how bit and byte order lay out whole bytes, but not

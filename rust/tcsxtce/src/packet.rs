@@ -1095,55 +1095,6 @@ impl<'a> BitReader<'a> {
         Ok(v)
     }
 
-    /// Reads a little-endian field as Yamcs lays one out, for
-    /// `--resolve-open little-endian:yamcs`: bit `i` of the value is bit
-    /// `p + i` of the packet counted from the least significant end of
-    /// each byte, as C bit fields are on a little-endian machine.
-    ///
-    /// # Arguments
-    ///
-    /// * `bits`  - The field's size in bits, 1 to 64.
-    /// * `field` - The field's name, for errors.
-    ///
-    /// # Returns
-    ///
-    /// The field's value.
-    ///
-    /// # Errors
-    ///
-    /// `Truncated` if the packet ends first.
-    pub fn le_yamcs(&mut self, bits: u32, field: &'static str) -> Result<u64> {
-        self.need(bits as usize, field)?;
-        let mut v = 0u64;
-        for i in 0..bits as usize {
-            let k = self.pos + i;
-            v |= u64::from((self.data[k / 8] >> (k % 8)) & 1) << i;
-        }
-        self.pos += bits as usize;
-        self.end = self.end.max(self.pos);
-        Ok(v)
-    }
-
-    /// Reads a little-endian field as space_packet_parser reads one, for
-    /// `--resolve-open little-endian:spp`: the field as a big-endian bit
-    /// string, then its bytes, padded to whole bytes, reversed.
-    ///
-    /// # Arguments
-    ///
-    /// * `bits`  - The field's size in bits, 1 to 64.
-    /// * `field` - The field's name, for errors.
-    ///
-    /// # Returns
-    ///
-    /// The field's value, which may need more than `bits` bits.
-    ///
-    /// # Errors
-    ///
-    /// `Truncated` if the packet ends first.
-    pub fn le_spp(&mut self, bits: u32, field: &'static str) -> Result<u64> {
-        Ok(swap_bytes_padded(self.be(bits, field)?, bits))
-    }
-
     /// Reads an unsigned little-endian field of whole bytes, up to 64
     /// bits.
     ///
@@ -1881,27 +1832,6 @@ pub enum ByteOrder<'a> {
     /// constant; a program that reads a mission when it runs can borrow
     /// the list from it.
     List(&'a [u8]),
-}
-
-/// Reverses the bytes of a value of `bits` bits, padded to whole bytes,
-/// as space_packet_parser does to read a little-endian value.
-///
-/// # Arguments
-///
-/// * `v`    - The value, in the low `8 * ceil(bits / 8)` bits.
-/// * `bits` - Its size in bits, 1 to 64.
-///
-/// # Returns
-///
-/// The value with those bytes in the other order.
-pub fn swap_bytes_padded(v: u64, bits: u32) -> u64 {
-    let n = bits.div_ceil(8) as usize;
-    let b = v.to_le_bytes();
-    let mut out = 0u64;
-    for &x in &b[..n] {
-        out = (out << 8) | u64::from(x);
-    }
-    out
 }
 
 /// Combines groups of bits into one value.
@@ -4463,14 +4393,6 @@ pub enum Charset {
     Utf32,
     /// UTF-32, with a byte order mark, written little endian.
     Utf32BomLe,
-    /// UTF-16 as Java reads and writes it, for `--resolve-open
-    /// byte-order-mark:yamcs`: written big endian after a byte order mark,
-    /// read in the order a mark gives, or big endian without one.
-    Utf16Java,
-    /// UTF-32 as Java reads and writes it: written big endian with no
-    /// byte order mark, read in the order a mark gives, or big endian
-    /// without one.
-    Utf32Java,
     /// UTF-32BE.
     Utf32Be,
     /// UTF-32LE.
@@ -4480,8 +4402,7 @@ pub enum Charset {
 impl Charset {
     /// Looks up a string encoding by the name the runtimes give it: XTCE's,
     /// or for the byte order mark's variants `UTF-16/LE` and `UTF-32/LE`
-    /// (little endian after the mark) and `UTF-16/J` and `UTF-32/J`
-    /// (Java's, whose mark is optional).
+    /// (little endian after the mark).
     ///
     /// # Arguments
     ///
@@ -4502,8 +4423,6 @@ impl Charset {
             "UTF-16LE" => Self::Utf16Le,
             "UTF-32" => Self::Utf32,
             "UTF-32/LE" => Self::Utf32BomLe,
-            "UTF-16/J" => Self::Utf16Java,
-            "UTF-32/J" => Self::Utf32Java,
             "UTF-32BE" => Self::Utf32Be,
             "UTF-32LE" => Self::Utf32Le,
             _ => return None,
@@ -4521,7 +4440,7 @@ impl Charset {
     ///
     /// The character set, or `None` for a number that is not one.
     pub fn from_code(cs: i32) -> Option<Self> {
-        const SETS: [Charset; 14] = [
+        const SETS: [Charset; 12] = [
             Charset::Utf8,
             Charset::Ascii,
             Charset::Latin1,
@@ -4530,12 +4449,10 @@ impl Charset {
             Charset::Utf16Be,
             Charset::Utf16Le,
             Charset::Utf16BomLe,
-            Charset::Utf16Java,
             Charset::Utf32,
             Charset::Utf32Be,
             Charset::Utf32Le,
             Charset::Utf32BomLe,
-            Charset::Utf32Java,
         ];
         usize::try_from(cs).ok().and_then(|i| SETS.get(i).copied())
     }
@@ -4549,12 +4466,10 @@ impl Charset {
         match self {
             Charset::Utf16
             | Charset::Utf16BomLe
-            | Charset::Utf16Java
             | Charset::Utf16Be
             | Charset::Utf16Le => 2,
             Charset::Utf32
             | Charset::Utf32BomLe
-            | Charset::Utf32Java
             | Charset::Utf32Be
             | Charset::Utf32Le => 4,
             _ => 1,
@@ -4574,25 +4489,6 @@ impl Charset {
                 | Charset::Utf32
                 | Charset::Utf32BomLe
         )
-    }
-
-    /// Tells whether text in the set may start with a byte order mark,
-    /// which then gives its byte order, as Java's UTF-16 and UTF-32 may.
-    ///
-    /// # Returns
-    ///
-    /// Whether it may, though it need not.
-    pub fn optional_bom(self) -> bool {
-        matches!(self, Charset::Utf16Java | Charset::Utf32Java)
-    }
-
-    /// Tells whether text in the set is written with a byte order mark.
-    ///
-    /// # Returns
-    ///
-    /// Whether it is.
-    pub fn writes_bom(self) -> bool {
-        self.has_bom() || self == Charset::Utf16Java
     }
 
     /// Tells whether text in the set is written little endian.
@@ -5089,7 +4985,7 @@ impl Decoded for InPlace<'_> {
 ///
 /// `InvalidString` if `cs` requires a mark and there is none.
 fn bom(cs: Charset, b: &[u8], field: &'static str) -> Result<(usize, bool)> {
-    if !cs.has_bom() && !cs.optional_bom() {
+    if !cs.has_bom() {
         return Ok((0, cs.little()));
     }
     let (be, le): (&[u8], &[u8]) = if cs.unit() == 2 {
@@ -5101,10 +4997,8 @@ fn bom(cs: Charset, b: &[u8], field: &'static str) -> Result<(usize, bool)> {
         Ok((be.len(), false))
     } else if b.starts_with(le) {
         Ok((le.len(), true))
-    } else if cs.has_bom() {
-        Err(PacketError::InvalidString { field })
     } else {
-        Ok((0, cs.little()))
+        Err(PacketError::InvalidString { field })
     }
 }
 
@@ -5367,7 +5261,7 @@ pub fn wire_bytes(
     let unit = cs.unit();
     let mut window = [0u8; MAX_TERMINATOR];
     let (mut len, mut found) = (0usize, false);
-    let bom = cs.writes_bom().then_some('\u{feff}');
+    let bom = cs.has_bom().then_some('\u{feff}');
     for c in bom.into_iter().chain(s.chars()) {
         let (bytes, n) =
             char_bytes(cs, c).ok_or(PacketError::InvalidString { field })?;
@@ -7242,43 +7136,6 @@ mod tests {
         w.ordered(24, true, ByteOrder::List(&[2, 1, 0]), 0x01_0203)
             .unwrap();
         assert_eq!(buf.as_bytes(), &[0x80, 0x40, 0xc0]);
-    }
-
-    /// Yamcs's and space_packet_parser's little-endian layouts, for
-    /// `--resolve-open little-endian`, give the values those tools gave
-    /// for tests/interop's orders.xtce (Yamcs 5.14.1 and
-    /// space_packet_parser 6.2.0).
-    #[test]
-    fn yamcs_and_spp_little_endian() {
-        const SIZES: [u32; 8] = [3, 13, 12, 4, 8, 16, 5, 11];
-        let data = [0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01];
-        let yamcs = [0x1, 0x460, 0x745, 0x6, 0x89, 0xcdab, 0xf, 0xf];
-        let spp = [0x0, 0x2301, 0x5604, 0x7, 0x89, 0xcdab, 0x1d, 0x107];
-        let mut r = BitReader::new(&data);
-        for (n, v) in SIZES.iter().zip(yamcs) {
-            assert_eq!(r.le_yamcs(*n, "f"), Ok(v), "{n}");
-        }
-        let mut buf = Buffer::with_capacity(9);
-        let mut w = BitWriter::new(&mut buf);
-        for (n, v) in SIZES.iter().zip(yamcs) {
-            w.le_yamcs(*n, v).unwrap();
-        }
-        assert_eq!(buf.as_bytes(), &data);
-        let mut r = BitReader::new(&data);
-        for (n, v) in SIZES.iter().zip(spp) {
-            assert_eq!(r.le_spp(*n, "f"), Ok(v), "{n}");
-        }
-        // 13 bits read as 0x2301 (0x0123 swapped), but none as 0x00ff,
-        // whose bytes swapped need 16 bits.
-        let mut buf = Buffer::with_capacity(4);
-        let mut w = BitWriter::new(&mut buf);
-        assert_eq!(w.le_spp(13, 0x2301, "f"), Ok(()));
-        assert_eq!(
-            w.le_spp(13, 0x00ff, "f"),
-            Err(PacketError::OutOfRange { field: "f" })
-        );
-        let mut r = BitReader::new(buf.as_bytes());
-        assert_eq!(r.le_spp(13, "f"), Ok(0x2301));
     }
 
     #[test]

@@ -148,8 +148,6 @@ fn charset(cs: &str) -> &'static str {
         "UTF-32/LE" => "XTCE_PK_UTF32_BOM_LE",
         "UTF-32BE" => "XTCE_PK_UTF32BE",
         "UTF-32LE" => "XTCE_PK_UTF32LE",
-        "UTF-16/J" => "XTCE_PK_UTF16_JAVA",
-        "UTF-32/J" => "XTCE_PK_UTF32_JAVA",
         c => panic!("unknown character set {c}"),
     }
 }
@@ -2919,20 +2917,6 @@ impl<'m> CEmitter<'m> {
             );
             return;
         }
-        let special = match e.order() {
-            Order::LeYamcs => Some("le_yamcs"),
-            Order::LeSpp => Some("le_spp"),
-            _ => None,
-        };
-        if let Some(s) = special {
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_{s}(r, {bits}, {f}, &raw));"
-                ),
-                depth,
-            );
-            return;
-        }
         let args = self.order_args(e, depth);
         let text = if float {
             format!(
@@ -2957,8 +2941,7 @@ impl<'m> CEmitter<'m> {
     /// * `depth` - The indentation level.
     /// * `hi`    - The expression for the bits above the low 64 of a
     ///             float's raw value.
-    /// * `f`     - The C string literal naming the field, for errors.
-    fn write_raw(&mut self, e: &impl RawEnc, depth: usize, hi: &str, f: &str) {
+    fn write_raw(&mut self, e: &impl RawEnc, depth: usize, hi: &str) {
         let bits = e.bits();
         if fast_order(e) {
             let order = if e.little_endian() { "le" } else { "be" };
@@ -2967,28 +2950,6 @@ impl<'m> CEmitter<'m> {
                 depth,
             );
             return;
-        }
-        match e.order() {
-            Order::LeYamcs => {
-                self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_le_yamcs(w, {bits}, raw));"
-                    ),
-                    depth,
-                );
-                return;
-            }
-            Order::LeSpp => {
-                self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_le_spp(w, {bits}, raw, \
-                         {f}));"
-                    ),
-                    depth,
-                );
-                return;
-            }
-            _ => {}
         }
         let args = self.order_args(e, depth);
         self.line(
@@ -3262,7 +3223,7 @@ impl<'m> CEmitter<'m> {
                     );
                     let x = format!("xtce_pk_float_from_raw(raw, {})", e.bits);
                     self.keep_float(&x, d);
-                    self.write_raw(e, d, "0", f);
+                    self.write_raw(e, d, "0");
                 } else {
                     self.line("uint64_t raw, hi;", d);
                     self.line(
@@ -3286,7 +3247,7 @@ impl<'m> CEmitter<'m> {
                             d,
                         );
                     }
-                    self.write_raw(e, d, "hi", f);
+                    self.write_raw(e, d, "hi");
                 }
                 self.line("}", depth);
             }
@@ -3346,7 +3307,7 @@ impl<'m> CEmitter<'m> {
                         d,
                     );
                 }
-                self.write_raw(e, d, "0", f);
+                self.write_raw(e, d, "0");
                 self.line("}", depth);
             }
             Encoding::Binary(e) if vt.kind == "string" => {

@@ -227,8 +227,6 @@ fn order(e: &impl RawEnc) -> String {
         Order::List(v) => {
             tuple(&v.iter().map(i64::to_string).collect::<Vec<_>>())
         }
-        Order::LeYamcs => "'le-yamcs'".into(),
-        Order::LeSpp => "'le-spp'".into(),
     }
 }
 
@@ -250,8 +248,6 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
         return format!("r.{order}({bits}, {f})");
     }
     match e.order() {
-        Order::LeYamcs => format!("r.le_yamcs({bits}, {f})"),
-        Order::LeSpp => format!("r.le_spp({bits}, {f})"),
         _ => format!("r.ordered({bits}, {}, {}, {f})", pb(e.lsb()), order(e)),
     }
 }
@@ -263,20 +259,17 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
 ///
 /// * `e`   - The encoding.
 /// * `raw` - The expression for the raw value.
-/// * `f`   - The field's name, as a Python string literal, for errors.
 ///
 /// # Returns
 ///
 /// The statement.
-fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
+fn raw_write(e: &impl RawEnc, raw: &str) -> String {
     let bits = e.bits();
     if fast_order(e) {
         let order = if e.little_endian() { "le" } else { "be" };
         return format!("w.{order}({bits}, {raw})");
     }
     match e.order() {
-        Order::LeYamcs => format!("w.le_yamcs({bits}, {raw})"),
-        Order::LeSpp => format!("w.le_spp({bits}, {raw}, {f})"),
         _ => {
             format!("w.ordered({bits}, {}, {}, {raw})", pb(e.lsb()), order(e))
         }
@@ -1104,7 +1097,7 @@ impl<'m> Cx<'m> {
                         pb(e.packed())
                     );
                 }
-                raw_write(e, &raw, f)
+                raw_write(e, &raw)
             }
             Encoding::Float(e) => {
                 if !invertible(vt) {
@@ -1124,7 +1117,7 @@ impl<'m> Cx<'m> {
                         |b| format!("pk.float_decode({fmt}, {n}, {b}, {f})"),
                     )
                 };
-                raw_write(e, &b, f)
+                raw_write(e, &b)
             }
             Encoding::Xform(e) => {
                 let h = transform_hook(e.encode.as_ref(), self.recs);

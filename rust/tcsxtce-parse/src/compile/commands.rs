@@ -956,14 +956,8 @@ impl<'a> Compiler<'a> {
                 // A size covers the whole command, base containers'
                 // entries too.
                 let all = node.all_items(&self.recs);
-                let pad = self.tc_size_pad(
-                    be,
-                    &all,
-                    0,
-                    &where_,
-                    Some(&values),
-                    path,
-                )?;
+                let pad =
+                    self.size_pad(be, &all, 0, &where_, Some(&values), path)?;
                 node.get_mut(&mut self.recs).items.extend(pad);
             }
         }
@@ -1457,8 +1451,7 @@ impl<'a> Compiler<'a> {
             }
         }
         let be = inc.binary_encoding.as_ref();
-        let pad =
-            self.tc_size_pad(be, &inner, m, where_, Some(values), &cpath)?;
+        let pad = self.size_pad(be, &inner, m, where_, Some(values), &cpath)?;
         items.extend(inner);
         items.extend(pad);
         self.wrap_transform(be, items, m, where_, &cpath, &qname(ckey), false)
@@ -1652,8 +1645,7 @@ impl<'a> Compiler<'a> {
             where_,
             &mut self.recs,
         )?);
-        let pad =
-            self.tc_size_pad(be, &inner, m, where_, Some(values), &path)?;
+        let pad = self.size_pad(be, &inner, m, where_, Some(values), &path)?;
         let mut items = vec![Item::Mark(Mark { id: m })];
         items.extend(inner);
         items.extend(pad);

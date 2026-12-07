@@ -20,7 +20,7 @@ give it; ``Store.set`` and ``Mission.encode`` take its label or its
 number, and ``Store.get_raw`` gives its number.  A value with no label
 raises ``PacketError``.
 
-``Mission(docs, resolve_open=["bit-order:ignore"])`` resolves what XTCE
+``Mission(docs, resolve_open=["overlap:refuse"])`` resolves what XTCE
 leaves undefined, ambiguous or contradictory as the parser's
 ``--resolve-open`` does.
 

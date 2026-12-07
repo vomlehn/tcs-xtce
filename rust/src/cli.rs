@@ -105,7 +105,7 @@ options:
                         unsupported XTCE features instead of failing
   --resolve-open ISSUE:RESOLUTION[,...]
                         how to resolve what XTCE leaves undefined, ambiguous
-                        or contradictory, such as bit-order:ignore; may be
+                        or contradictory, such as overlap:refuse; may be 
                         given more than once, a later one winning (see 'Where
                         XTCE is undefined, ambiguous or contradictory' in the
                         manual)
