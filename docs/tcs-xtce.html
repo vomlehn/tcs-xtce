@@ -2967,10 +2967,12 @@ it) is checked where the container ends, and computed there when
 encoding, if the container is present: its bits all lie inside it. The
 demo's <tt class="docutils literal">Guarded</tt> includes <tt class="docutils literal">Block</tt> that way, directly and inside
 <tt class="docutils literal">BlockWrap</tt>.</p>
-<p>A checksum field may have an <tt class="docutils literal">IncludeCondition</tt>. When it doesn't
-hold, the field is absent: decoding checks nothing and encoding
-computes nothing for it, and the entries after it move up as after any
-absent entry. When it holds, the check is as above (undefined 36). The
+<p>A checksum field may have an <tt class="docutils literal">IncludeCondition</tt> (its own, or that of
+a container holding it). As for any entry, when the condition doesn't
+hold the field isn't in the packet, so there is no value to check or
+to write: decoding checks nothing and encoding computes nothing for
+it, and the entries after it move up. When it holds, the check is as
+above. The
 demo's <tt class="docutils literal">Gated</tt> has three: <tt class="docutils literal">GatedSum</tt> and <tt class="docutils literal">GatedCrc</tt>, there when
 <tt class="docutils literal">GuardOn</tt> is true, and <tt class="docutils literal">GatedCheck</tt>, in an included container
 that is there when <tt class="docutils literal">GuardOn</tt> is true, and there itself only when
@@ -4366,8 +4368,8 @@ universal-character escapes (<tt class="docutils literal">\ooo</tt>, <tt class="
 </div>
 <div class="section" id="containers-and-streams">
 <h3>Containers and streams</h3>
-<ol class="arabic simple" start="24">
-<li><strong>Which derived container a packet is.</strong> The containers are an
+<ol class="arabic" start="24">
+<li><p class="first"><strong>Which derived container a packet is.</strong> The containers are an
 &quot;Unordered Set of Containers&quot; (<tt class="docutils literal">ContainerSetType</tt>), and nothing says
 which derived container a packet is when the criteria of several
 hold. The Element Description (5.5) leaves it open: &quot;The order of
@@ -4377,26 +4379,30 @@ document order (with several documents, in the order they are given)
 and takes the first whose criteria hold. If that one is abstract and
 none derived from it matches, decoding fails with <tt class="docutils literal">NoMatch</tt> rather
 than trying the next. The <tt class="docutils literal">Message</tt>s on a container are tried
-after the containers derived from it.</li>
-<li><strong>What an error check covers.</strong> &quot;The bits involved in the calculation
+after the containers derived from it.</p>
+</li>
+<li><p class="first"><strong>What an error check covers.</strong> &quot;The bits involved in the calculation
 may start at the beginning or the end of the container&quot;
 (<tt class="docutils literal">ErrorDetectCorrectType</tt>), but not where they stop, nor whether
 the field that holds the value is left out. tcs-xtce: with
 <tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt>, from <tt class="docutils literal">bitsFromReference</tt> bits after the
 container's start to the field; with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>, from the
 container's start to <tt class="docutils literal">bitsFromReference</tt> bits before its end (see
-Error detection under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</li>
-<li><strong>A check value of another size than its field.</strong> A CRC's width &quot;is
+Error detection under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+</li>
+<li><p class="first"><strong>A check value of another size than its field.</strong> A CRC's width &quot;is
 not necessarily the number of bits of the parameter holding the
 value&quot;, but nothing says how a value goes into a smaller or larger
 field. tcs-xtce: the field holds the value's low bits, with zeros
-above them.</li>
-<li><strong>Checks on a transformed container.</strong> A container's
+above them.</p>
+</li>
+<li><p class="first"><strong>Checks on a transformed container.</strong> A container's
 <tt class="docutils literal">ErrorDetectCorrect</tt> covers &quot;all or part of this container&quot;, and
 its transforms &quot;convert binary data&quot;, but nothing says which side of
 the transform a check covers. tcs-xtce: the bytes before the
-transform, its entries.</li>
-<li><tt class="docutils literal">containerEnd</tt> <strong>in a container whose size varies.</strong> It is an offset
+transform, its entries.</p>
+</li>
+<li><p class="first"><tt class="docutils literal">containerEnd</tt> <strong>in a container whose size varies.</strong> It is an offset
 from the end of the container, and the Element Description
 (4.3.4.8.10.2.2) says &quot;The use of both containerEnd and nextEntry
 depends on a known fixed size or range&quot;, but nothing says where the
@@ -4407,8 +4413,9 @@ for deprecation and should be avoided&quot;
 (<tt class="docutils literal">LocationInContainerInBitsType</tt>); tcs-xtce still reads one where
 the size of the entry and the place of the next are fixed, and
 refuses it where they vary, or with no entry after it, which is a
-mistake.</li>
-<li><strong>What a stream's settings mean.</strong> <tt class="docutils literal">inverted</tt> has no annotation, so
+mistake.</p>
+</li>
+<li><p class="first"><strong>What a stream's settings mean.</strong> <tt class="docutils literal">inverted</tt> has no annotation, so
 whether the line levels or the decoded bits are inverted is open
 (they differ for NRZ-M, NRZ-S, Bi-phase-M and Bi-phase-S), as is the
 starting level of an NRZ-M or NRZ-S stream. A variable stream's flag
@@ -4420,23 +4427,27 @@ half bits. tcs-xtce inverts the levels before decoding, starts NRZ at
 level 0, takes a flag as <tt class="docutils literal">flagSizeInBits</tt> ones with a zero on each
 side (HDLC's, for 6) and removes the bit stuffed after
 <tt class="docutils literal">flagSizeInBits - 1</tt> ones, takes a 1 in the mask as &quot;compare&quot;, and
-counts a frame in bits.</li>
-<li><strong>Transforms on data that isn't whole bytes.</strong> Nothing
+counts a frame in bits.</p>
+</li>
+<li><p class="first"><strong>Transforms on data that isn't whole bytes.</strong> Nothing
 says how a transform algorithm takes data that doesn't fill whole
 bytes, or doesn't start on a byte boundary. tcs-xtce refuses a
 transform in a container whose <tt class="docutils literal">SizeInBits</tt> isn't whole bytes, or
-on data that may not start on a byte boundary.</li>
-<li><strong>Checksums repeated, compared or assigned.</strong> A checksum
+on data that may not start on a byte boundary.</p>
+</li>
+<li><p class="first"><strong>Checksums repeated, compared or assigned.</strong> A checksum
 field's value is computed from the container, but nothing says what
 a repeated one covers, nor what a criterion or an assignment means
 on a value the packet computes. tcs-xtce refuses a <tt class="docutils literal">RepeatEntry</tt>
 on a checksum field, a checksum in a repeated container, and
-criteria and assignments on a checksum field.</li>
-<li><strong>A check in a transformed container that covers bytes
+criteria and assignments on a checksum field.</p>
+</li>
+<li><p class="first"><strong>A check in a transformed container that covers bytes
 after it.</strong> Nothing says where such a check stops when the
 container's size varies, as the transform's output is all that
-follows it. tcs-xtce refuses it.</li>
-<li><strong>An enumeration or integer that chooses an indirect
+follows it. tcs-xtce refuses it.</p>
+</li>
+<li><p class="first"><strong>An enumeration or integer that chooses an indirect
 entry.</strong> The Element Description (4.3.4.8.8) has an
 <tt class="docutils literal">IndirectParameterRefEntry</tt>'s value be a parameter's name or, with
 <tt class="docutils literal">aliasNameSpace</tt>, its alias, but doesn't say which of an
@@ -4444,33 +4455,20 @@ enumeration's raw value or label that is, nor how an integer is
 one. tcs-xtce takes an enumeration's label as the name or alias, a
 label that names no parameter being a mistake, and matches an
 integer's decimal text against the names, or aliases, that are
-integer texts.</li>
-<li><strong>Comparing a value that may be absent.</strong> A criterion may
+integer texts.</p>
+</li>
+<li><p class="first"><strong>Comparing a value that may be absent.</strong> A criterion may
 compare a value that an <tt class="docutils literal">IncludeCondition</tt> leaves out of some
 packets, but nothing says what the comparison gives then. tcs-xtce:
 as with C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>, an absent value is below every
 constant (see Comparisons under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>); comparing one
-with another value of the packet is refused.</li>
-<li><strong>A condition on a value that comes later.</strong> An
+with another value of the packet is refused.</p>
+</li>
+<li><p class="first"><strong>A condition on a value that comes later.</strong> An
 <tt class="docutils literal">IncludeCondition</tt> or a criterion may name a value that comes
 after it in the packet, but nothing says how a decoder knows it
-before reading it. tcs-xtce refuses it.</li>
-<li><strong>A checksum field that an IncludeCondition leaves out.</strong> A
-container's <tt class="docutils literal">ErrorDetectCorrect</tt> names the field that holds its
-value, and nothing stops that field having an <tt class="docutils literal">IncludeCondition</tt>,
-but nothing says what the check is in a packet without the field.
-tcs-xtce, with nothing to compare or to write, checks nothing when
-decoding and computes nothing when encoding; the entries after the
-field move up, as after any absent entry. When the field is there,
-the check is as for any other, its bits ending at the field or the
-container's end as usual: no reading of the bits depends on the
-field's absence. The condition is known before the check, as a
-condition on a later value is refused (undefined 35).</li>
-</ol>
-</div>
-<div class="section" id="commands">
-<h3>Commands</h3>
-<ol class="arabic" start="37">
+before reading it. tcs-xtce refuses it.</p>
+</li>
 <li><p class="first"><strong>How a received command is recognised.</strong> XTCE describes building
 commands, not telling which <tt class="docutils literal">MetaCommand</tt> a packet is; the Element
 Description (4.4.5.2.4.8) calls a command's restriction criteria
@@ -4538,7 +4536,7 @@ a whole, non-negative number of its units, or more than its largest
 </div>
 <div class="section" id="alarms-algorithms-and-names">
 <h3>Alarms, algorithms and names</h3>
-<ol class="arabic simple" start="41">
+<ol class="arabic simple" start="40">
 <li><strong>The regular expressions of string alarms.</strong> &quot;The specific
 implementation of the regular expression syntax is not specified in
 the schema at this time&quot; (<tt class="docutils literal">StringAlarmType</tt>), nor whether a pattern
@@ -4694,7 +4692,7 @@ takes it as the usual model of CRCs does, reflecting the bits of each
 byte.</li>
 </ol>
 </div>
-<div class="section" id="commands-1">
+<div class="section" id="commands">
 <h3>Commands</h3>
 <ol class="arabic simple" start="12">
 <li><strong>Which names share a namespace.</strong> The two <tt class="docutils literal">ParameterSet</tt>s are
@@ -4923,7 +4921,7 @@ matching, and refuses a container that includes an abstract
 container others derive from (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</li>
 </ol>
 </div>
-<div class="section" id="commands-2">
+<div class="section" id="commands-1">
 <h3>Commands</h3>
 <ol class="arabic simple" start="23">
 <li><strong>Referring to a meta-command's</strong> <tt class="docutils literal">CommandContainer</tt>. &quot;A
@@ -5316,7 +5314,7 @@ value, and the run-time codec's Python <tt class="docutils literal">decode</tt> 
 criterion fixes in a container another meta-command includes is
 written by the codec in a plain copy, and is a field, which
 decoding and encoding check, in a conditional or repeated one
-(undefined 40).</td>
+(undefined 39).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">fixed</tt></td>
@@ -5421,7 +5419,7 @@ Table 4-20; contradictory 25); &quot;If argument is the same name, it
 overrides the parent's ArgumentAssignment&quot; (Table 4-20), which tcs-xtce
 follows; and &quot;In CommandMetaData, RestrictionCriteria are assertions.
 The system processes the expressions to determine which values will
-make the expressions true.&quot; (4.4.5.2.4.8; undefined 37 and 39).</li>
+make the expressions true.&quot; (4.4.5.2.4.8; undefined 36 and 38).</li>
 </ul>
 <p>Its own text contradicts itself, or the schema, in other places, and
 some of its examples are invalid against the XTCE 1.3 schema:</p>

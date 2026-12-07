@@ -830,8 +830,8 @@ checks it there and encoding patches it there.
 A checksum field may itself have an ``IncludeCondition`` (its own, or
 that of a container holding it). Then the check is made, and the field
 computed, only when the field is there: with nothing to compare or to
-write, an absent field leaves the check out (undefined 36 in the
-manual). Its position is what says whether it is there. The codec plan
+write, an absent field leaves the check out, as follows from what an
+``IncludeCondition`` means. Its position is what says whether it is there. The codec plan
 (``codec_plan.rs``) gives each include condition the checksum fields
 inside it, whose positions the outermost condition declares before it,
 empty until the field is read or written (``ReadCond::positions``,

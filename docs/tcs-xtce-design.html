@@ -1172,8 +1172,8 @@ checks it there and encoding patches it there.</p>
 <p>A checksum field may itself have an <tt class="docutils literal">IncludeCondition</tt> (its own, or
 that of a container holding it). Then the check is made, and the field
 computed, only when the field is there: with nothing to compare or to
-write, an absent field leaves the check out (undefined 36 in the
-manual). Its position is what says whether it is there. The codec plan
+write, an absent field leaves the check out, as follows from what an
+<tt class="docutils literal">IncludeCondition</tt> means. Its position is what says whether it is there. The codec plan
 (<tt class="docutils literal">codec_plan.rs</tt>) gives each include condition the checksum fields
 inside it, whose positions the outermost condition declares before it,
 empty until the field is read or written (<tt class="docutils literal"><span class="pre">ReadCond::positions</span></tt>,
