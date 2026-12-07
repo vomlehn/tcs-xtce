@@ -537,22 +537,15 @@ pub struct BinaryEnc {
     pub bits: i64,
     /// The bits another value gives it, at most `bits`.
     pub dyn_: Option<DynSize>,
-    /// Whether it is the rest of the packet but its last `tail` bits.
-    pub rest: bool,
-    /// The bits of the entries of a fixed size that follow it.
-    pub tail: i64,
     /// Whether each byte's least significant bit is first.
     pub lsb: bool,
-    /// Whether it is a complete CCSDS packet, whose packet length field
-    /// gives its size (Yamcs:EmbeddedTc).
-    pub embedded: bool,
     /// The names of its from-binary and to-binary transform algorithms.
     pub transform: Option<(Option<String>, Option<String>)>,
 }
 value_record!(
     BinaryEnc,
     "BinaryEnc",
-    [bits, dyn_ as "dyn", rest, tail, lsb, embedded, transform]
+    [bits, dyn_ as "dyn", lsb, transform]
 );
 
 impl BinaryEnc {
@@ -569,10 +562,7 @@ impl BinaryEnc {
         BinaryEnc {
             bits,
             dyn_: None,
-            rest: false,
-            tail: 0,
             lsb: false,
-            embedded: false,
             transform: None,
         }
     }
@@ -581,10 +571,9 @@ impl BinaryEnc {
     ///
     /// # Returns
     ///
-    /// True when another value gives the size, or it is the rest of the
-    /// packet or an embedded packet.
+    /// True when another value gives the size.
     pub fn variable(&self) -> bool {
-        self.dyn_.is_some() || self.rest || self.embedded
+        self.dyn_.is_some()
     }
 }
 
@@ -891,9 +880,8 @@ value_record!(
 /// the wire and back.
 #[derive(Debug, Clone)]
 pub struct XformEnc {
-    /// The bytes on the wire, or `None` for what the decoding algorithm
-    /// takes of the rest of the packet.
-    pub raw: Option<i64>,
+    /// The bytes on the wire.
+    pub raw: i64,
     /// The decoding algorithm.
     pub decode: Option<Shared<Hook>>,
     /// The encoding algorithm.
@@ -902,24 +890,17 @@ pub struct XformEnc {
     pub cap: i64,
     /// Whether the value is a time in seconds rather than bytes.
     pub time: bool,
-    /// Whether entries may follow a value whose size the decoding
-    /// algorithm says (the Yamcs reading of a size of -1).
-    pub sized: bool,
 }
-value_record!(
-    XformEnc,
-    "XformEnc",
-    [raw, decode, encode, cap, time, sized]
-);
+value_record!(XformEnc, "XformEnc", [raw, decode, encode, cap, time]);
 
 impl XformEnc {
     /// Gives the most bits it takes on the wire.
     ///
     /// # Returns
     ///
-    /// 8 times `raw`, or `cap` when `raw` is not given.
+    /// 8 times `raw`.
     pub fn bits(&self) -> i64 {
-        8 * self.raw.unwrap_or(self.cap)
+        8 * self.raw
     }
 
     /// Says whether the number of bytes varies from packet to packet,
@@ -1002,14 +983,12 @@ impl Encoding {
 }
 
 /// The most bits a field whose size or count another value gives may
-/// take on the wire, unless the mission sets its own.
+/// take on the wire.
 pub const MAX_FIELD_BITS: i64 = 65536 * 8;
 
 /// The documentation of the aggregate type that holds one copy of a
 /// repeated container, which marks a field as the copies of one.
 pub const CONTAINER_COPY_DOC: &str = "one copy of a repeated container";
-/// The largest `tcs-xtce.max-field-bytes`.
-pub const MAX_FIELD_BYTES_LIMIT: i64 = (1 << 32) - 1;
 /// The most bytes a packet can take and still count its bits in a 32-bit
 /// `size_t` or `usize`: the generated C and Rust refuse to build on such
 /// targets for larger packets.
@@ -1795,10 +1774,6 @@ pub struct Local {
     pub vtype: Option<Arc<VType>>,
     /// Whether it is inside an IncludeCondition.
     pub optional: bool,
-    /// For a packet length field, what to add to the bytes after it.
-    pub length: Option<i64>,
-    /// Whether a length field measures an included container.
-    pub measures: bool,
     /// Whether it holds a checksum.
     pub checksum: bool,
     /// The value it starts with (the parameter's or argument's
@@ -1814,7 +1789,7 @@ pub struct Local {
 shared_record!(
     Local,
     "Local",
-    [id, name, key, vtype, optional, length, measures, checksum, initial]
+    [id, name, key, vtype, optional, checksum, initial]
 );
 
 /// A literal value of the document, as the Python holds it.
@@ -2102,8 +2077,6 @@ pub struct Transform {
     pub name: String,
     /// The Mark it starts at.
     pub start: i64,
-    /// A packet length field among its items.
-    pub length: Option<Shared<Local>>,
     /// Checks of bits outside it whose fields are in it.
     pub patches: Vec<Shared<Check>>,
     /// Whether encoding keeps its bytes before the transform.
@@ -2112,10 +2085,7 @@ pub struct Transform {
 value_record!(
     Transform,
     "Transform",
-    [
-        items, decode, encode, raw, cap, out_cap, name, start, length, patches,
-        keeps
-    ]
+    [items, decode, encode, raw, cap, out_cap, name, start, patches, keeps]
 );
 
 impl Transform {
@@ -2128,14 +2098,6 @@ impl Transform {
         8 * self.raw.unwrap_or(self.out_cap)
     }
 }
-
-/// Where the included container that a length field measures ends.
-#[derive(Debug, Clone)]
-pub struct LengthEnd {
-    /// The length field.
-    pub local: Shared<Local>,
-}
-value_record!(LengthEnd, "LengthEnd", [local]);
 
 /// While compiling: an entry whose end is `offset` bits before the start
 /// of the entry after it.
@@ -2355,8 +2317,6 @@ pub enum Item {
     Verify(Verify),
     /// Transformed items, which checks may point at.
     Transform(Mut<Transform>),
-    /// The end of a measured container.
-    LengthEnd(LengthEnd),
     /// While compiling: a place from the container's end.
     EndSeek(EndSeek),
     /// While compiling: a place from the next entry.
@@ -2381,7 +2341,6 @@ impl ToTree for Item {
             Item::Fill(i) => i.tree(cx),
             Item::Verify(i) => i.tree(cx),
             Item::Transform(i) => i.tree(cx),
-            Item::LengthEnd(i) => i.tree(cx),
             Item::EndSeek(i) => i.tree(cx),
             Item::NextSeek(i) => i.tree(cx),
             Item::TailSeek(i) => i.tree(cx),
@@ -2737,9 +2696,9 @@ impl Local {
     ///
     /// # Returns
     ///
-    /// True for a packet length or checksum field.
+    /// True for a checksum field.
     pub fn computed(&self) -> bool {
-        self.length.is_some() || self.checksum
+        self.checksum
     }
 
     /// Gives the value's type.
@@ -2832,28 +2791,6 @@ impl Shared<Node> {
                 _ => None,
             })
             .collect()
-    }
-
-    /// Finds the packet length field, if the packet has one: not one in
-    /// transformed data, which counts what the transform is given.
-    ///
-    /// # Arguments
-    ///
-    /// * `recs` - The records of the model.
-    ///
-    /// # Returns
-    ///
-    /// The field's Local.
-    pub fn length_field(&self, recs: &Records) -> Option<Shared<Local>> {
-        walk(&self.all_items(recs), false, recs)
-            .into_iter()
-            .find_map(|it| match it {
-                Item::Value(v) => {
-                    let l = v.local.get(recs);
-                    (l.length.is_some() && !l.measures).then_some(v.local)
-                }
-                _ => None,
-            })
     }
 
     /// Lists every node that inherits from this one.

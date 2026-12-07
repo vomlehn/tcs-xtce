@@ -14,9 +14,9 @@ hk 08c8c02a002d02014f524249540000000c68656c6c6f2c20776f726c6473726300deadbeef000
 tc 112cc00500010102  # set mode
 tc 112cc006000a02012c0100056d61696e74  # reboot
 tc 112cc006000a02012c0100056d61696e74eeee  # reboot, bytes after the packet are ignored
-tc 112cc006000b02012c0100056d61696e74  # reboot, a packet length beyond the data received
-tc 112cc006000902012c0100056d61696e74  # reboot, a packet length that ends inside the reason
-tc 112cc006000b02012c0100056d61696e7400  # reboot, a packet length that leaves a byte unused
+tc 112cc006000b02012c0100056d61696e74  # reboot, a packet length too large: an ordinary field, which decoding does not check
+tc 112cc006000902012c0100056d61696e74  # reboot, a packet length too small, which decoding does not check
+tc 112cc006000b02012c0100056d61696e7400  # reboot, a byte after the packet, which decoding ignores
 tc 112cc00600  # truncated in the packet length
 tc 112dc007000d03001000200fdeadbeef0001beef  # patch
 tc 112cc00100010900  # unknown opcode
@@ -43,21 +43,21 @@ tm 0904c02a00200064ff9c01101787878787878787878787878787878780000000000110007fff9
 tm 0904c02a00090064ff9c02102616c706  # targets truncated in a name
 tc 112ec006000505007dffff01  # goto
 tc 112ec006000505007dffff02  # goto, hold not 0 or 1
-tm 090ec02a00087d0e010203deadbeef  # dump
-tm 010ec02a00017d08  # dump, nothing left over
+tm 090ec02a00087d0e010203deadbeef  # dump, bytes after the records ignored
+tm 010ec02a00017d08  # dump, no records
 tm 090ec02a00027d09aa  # dump, a calibrated count rounds away from zero
 tm 090ec02a00017d01  # dump, a calibrated count below zero
 tm 090ec02a0001ff08  # dump, a calibrated value beyond its type
 tm 090ec02a00037d140102  # dump truncated in the records
-tc 112ec00600030605beef  # poke
-tc 112ec006000106ff  # poke, nothing left over
+tc 112ec00600030605beef  # poke, PacketLength sizes the data
+tc 112ec006000106ff  # poke, no data: PacketLength sizes it
 tm 0918c02a000a023048d000f3fffc008000  # log
 tm 0118c02a0002000000  # log, no records
 tm 0918c02a0006013fffffffffff  # log, padding not zero
 tm 0918c02a0003013048d0  # log truncated in a record's padding
 tm 0918c02a0004013048d000  # log without its trailer
-tm 0922c02a0003022aabb0  # batches, sizes from a member of each
-tm 0122c02a000000  # batches, none
+tm 0922c02a0003022aabb0  # batches, sizes from a field of each copy
+tm 0122c02a000000  # batches, none: a RepeatEntry count of 0, which XTCE says must be positive
 tm 0922c02a00010140  # batches, a size beyond its ValidRange
 tm 0922c02a0002013aab  # batches truncated in the values
 tm 0936c02a00097965730041424302c3a9  # reply, a boolean and strings encoded as binary
@@ -85,7 +85,7 @@ tm 0154c02a00010201  # gate, neither: no span
 tm 0954c02a00020102ab  # gate truncated in the span
 tc 112ec00600040901021234  # open, Lo < Hi: 2 bytes of data
 tc 112ec0060002090201  # open, Lo > Hi: no data
-tm 095ec02a0005123520abcd77  # probe, chosen by Probes[0].Id == 1, data sized by Probes[1].Gains[0]
+tm 095ec02a0005123520abcd77  # probe, chosen by Probes[0].Id == 1, data sized by Probes[1].Gain0
 tm 095ec02a0004423520abcd  # probe, any other Probes[0].Id
 tm 015ec02a000312350077  # probe, no data
 tm 095ec02a0003123520ab  # probe truncated in the data
@@ -212,7 +212,7 @@ tm 0a3ec02a0011004000000000000000400000000000000000  # wide choice: WideEnum HIG
 tm 0a3ec02a0011ffffffffffffffffff000000000000000000  # wide choice: WideEnum BELOW, -1 in 72 bits, and WideFlag false
 tm 0a3ec02a0011010000000000000000000000000000000001  # wide choice: a WideEnum of 2^64, which no label lists, refused
 tm 0a3fc02a001400000000000000000b123400000000000000005177  # wide framed: a 72-bit WideBoxLen of 11, and a 72-bit WideBoxSum of 51, the sum of the box before it
-tm 0a3fc02a001401000000000000000b123400000000000000005277  # wide framed: a WideBoxLen past 2^64, which fails
+tm 0a3fc02a001401000000000000000b123400000000000000005277  # wide framed: a WideBoxLen past 2^64, an ordinary field
 tm 0a3fc02a001400000000000000000b123401000000000000005177  # wide framed: a WideBoxSum with a bit above the sum, which fails
 tc 112ec001001d11fffffffffffffffffffffffb0700000000000000000000000000000080  # set wide: a 96-bit offset and a 136-bit key
 tc 112ec002001d11000000000de0b6b3a76400010100000000000000000000000000000000  # set wide: an offset past its valid range
@@ -235,8 +235,8 @@ tm 0a3ac02a0009010103333fffffcafe55  # tail: bytes before TailSum, which re-enco
 tm 0a3ac02a0008030000001000200030  # tail: no room for TailSum after TailData
 tc 112ec003000b130207ffff000107006400c8  # set many limits: two copies of Limits' container
 tc 112ec003000b130207ffff000108006400c8  # set many limits: the second copy's LimitKind isn't 7
-tc 112ec005000814112cc00900010102  # forward: a whole SetMode command, its length its own
-tc 112ec005000814112cc00900020102  # forward: the SetMode command's length one too many
+tc 112ec005000814112cc00900010102  # forward: a whole SetMode command
+tc 112ec005000814112cc00900020102  # forward: the SetMode command's length, an ordinary field, one too many
 tm 0a44c02a0002011005  # scaled: mode 1 doubles the value
 tm 0a44c02a0002001005  # scaled: otherwise it is halved
 tm 0a4ec02a00070301020304050955  # two rows: three columns; TwoRows[1][2], element 1*3+2, is 9, so TwoRowNote
@@ -270,11 +270,9 @@ tm 0a98c02a000f02ab000000000001020100cd03686900  # vary end: a 3-byte VaryText i
 tm 0a99c02a0004123402abcd  # ordered: OrdWord's parts 3 and 4, then part 1, its high byte; two raw OrdRaw segments
 tm 0a99c02a0002567800  # ordered: no OrdRaw segments
 tm 0a99c02a0008567806000000000000  # ordered: an OrdRaw segment count beyond its ValidRange
-tm 0a9ac02a00070303121234345656  # zip lengthed: ZipLen counts the 3 bytes after it before the transform, where PacketLength counts 8 on the wire
-tm 0a9ac02a00070202121234345656  # zip lengthed: a ZipLen of 2 ends the bytes before the transform inside ZipB, which fails
-tm 0a9ac02a00070404121234345656  # zip lengthed: a ZipLen of 4 is beyond the bytes before the transform, which fails
-tm 0a9bc02a0008030312123434565677  # zip measured: ZipBoxLen measures ZipLenBox before the transform
-tm 0a9bc02a0008020212123434565677  # zip measured: a ZipBoxLen that ends ZipLenBox early, which fails
+tm 0a9ac02a00070303121234345656  # zip lengthed: ZipLen, an ordinary field, before ZipA and ZipB
+tm 0a9ac02a00070202121234345656  # zip lengthed: a ZipLen of 2, which decoding does not check
+tm 0a9bc02a0008030312123434565677  # zip measured: ZipLenBox, transformed, with ZipBoxLen an ordinary field
 tm 0a9cc02a00041234464677  # zip guard: ZipGuardSum, transformed, sums ZipA's bytes before it
 tm 0a9cc02a00041234474777  # zip guard: a ZipGuardSum that isn't the sum, which fails
 tm 0a9dc02a00041234464677  # zip trailer: ZipGuardSum sums all but ZipTrailed's last 16 bits, which ZipSumBox takes
@@ -284,19 +282,17 @@ tm 0a9ec02a000347471234  # zip after: a ZipGuardSum that isn't the sum, which fa
 tm 0a62c02a0004f0e1968777  # xor: XorBlob aabbccdd, masked on the wire
 tm 0a62c02a0002010203  # xor: three bytes, not XorBlob's four
 tm 0a6cc02a000b03aabbcc11000004d2ac0222  # stuffed: aabbcc framed by its length, then 1.234 s and a 300 ms varint
-tm 0a6cc02a00070011000000000022  # stuffed: nothing framed, times of zero
-tm 0a6cc02a000209aabb  # stuffed: a length past the packet, which Unstuff can't take
-tm 0a6cc02a0008001100000001800022  # stuffed: a varint of two bytes for zero, re-encoded in one
-tm 0a6cc02a000a001100000000ffffffffff  # stuffed: a varint that never ends
+tm 0a6cc02a000b02aabbcc11000004d2ac0222  # stuffed: a length of 2 leaves a byte Unstuff does not take, which fails
+tm 0a6cc02a000209aabb  # stuffed: truncated in Stuffed
+tm 0a6cc02a000b03aabbcc1100000001800022  # stuffed: a varint of two bytes for zero, re-encoded in one, which fails
+tm 0a6cc02a000b03aabbcc1100000000ffff22  # stuffed: a varint that never ends
 tm 0a76c02a00090201aa03bbccdd026869  # records: two, each its own length, and the label "hi"
 tm 0a76c02a00010000  # records: none, and an empty label
 tm 0a76c02a00030105aabb  # records: a length past the packet
 tm 0a76c02a00120011616161616161616161616161616161616161  # records: a label of 17 bytes, one too many
-tc 112ec005000915112cc0000001010233  # embed: a SetMode command, then a byte
-tc 112ec005000615112cc0000009  # embed: a command whose length runs past the packet
-tc 112ec005000716abcdef3fc00000  # tailed: three bytes of data, then 1.5
+tc 112ec005000716abcdef3fc00000  # tailed: three bytes of data, which PacketLength sizes, then 1.5
 tc 112ec00500041640490fdb  # tailed: no data, then pi
-tc 112ec0050002160102  # tailed: too short for the float
+tc 112ec0050002160102  # tailed: a PacketLength too small for the float, which fails
 tm 0a9fc02a0019ff80000000000000000000000000000000000000000000000000  # wide labels: WideLabel FLOOR, -2^63, and WideHuge NONE
 tm 0a9fc02a001aff7fffffffffffffff000000000000000000400000000000000077  # wide labels: a WideLabel of -2^63 - 1, listed by none, refused
 tm 0a9fc02a001a000000000000000000000000000000000000400000000000000077  # wide labels: WideLabel ZERO, and WideHuge HUGE, which brings WideHugeNote and warns
@@ -307,7 +303,7 @@ tm 0a08c02a000641200000006496  # trend, validity: TrSticky over 100, one sample 
 tm 0a08c02a000641200000000032  # trend, validity: TrPct 0, so TrSticky isn't valid and its sample isn't counted
 tm 0a08c02a000641200000006496  # trend, validity: TrSticky over 100 again, the second sample in a row, raised
 tm 09dbc02a000503486b416455  # dwell by name: HkA 100, whose alarm Bands reads HkA itself: warning
-tm 0aa8c02a001400400000000a01020304960602013c023c01650000  # member alarms: MaGrid[2][1] and MaProbes[0].Gains[1] over 100, both records over 50 once
+tm 0aa8c02a001400400000000a01020304960602013c023c01650000  # member alarms: MaGrid[2][1] and MaProbes[0].Gain1 over 100, both records over 50 once
 tm 0aa8c02a00120140e000001400000000000001013c00000000  # member alarms: roll 7 in mode 1, rate up 10, record 0 over 50 twice, record 1 absent
 tm 0aa8c02a001400c1a000001400000000000002010a023c00000000  # member alarms: roll -20, record 0 back in range, record 1 over 50 twice
 tm 0aa8c02a001200400000006300000000000001013c00000000  # member alarms: roll 2 with MaAtt.Rate 99, a sibling's context, so roll is a warning

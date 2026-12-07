@@ -14,16 +14,16 @@ use super::criteria::{
     computed, inputs_of, set_inputs, CritRef, InputRef, XRef,
 };
 use super::layout::{max_bits, tree};
-use super::types::{is_rest, triggered_items};
+use super::types::triggered_items;
 use super::{mistakes, qname, Compiler, TypeTable};
 use crate::dump::{Dict, Shared};
-use crate::model::Error;
 use crate::model::{
     invalid, unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef,
     AlarmSite, Algorithm, Count, CustomAlarm, DynSize, Encoding, Expr, Hook,
     Input, Item, Kind, Lit, Local, Mission, Node, Result, SiteStep, Spec, Term,
     VType, ValueRef, Watched, MAX_ALARM_RANK,
 };
+use crate::model::{Error, MAX_FIELD_BITS};
 use crate::model::{Key, Member, PathStep, Records};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
 use crate::xml::Pos;
@@ -398,8 +398,7 @@ fn derived_sizes(
                 for t in tree(&vt) {
                     let Some(d) = t.dyn_size() else { continue };
                     let top = Arc::ptr_eq(&t, &vt)
-                        && (t.kind == "array" || t.kind == "binary")
-                        && !is_rest(&t);
+                        && (t.kind == "array" || t.kind == "binary");
                     let consumer =
                         (top && !lc.get(recs).optional && !holds(&fixed, lc))
                             .then(|| lc.clone());
@@ -621,9 +620,11 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if something can't be compiled and `skip_unsupported`
-    /// isn't set, the message listing the root causes; Cycle, for a loop
-    /// in the documents.
+    /// isn't set, the message listing the root causes, or whatever it is
+    /// set to if a SpaceSystem has AncillaryData of a removed tcs-xtce
+    /// extension; Cycle, for a loop in the documents.
     pub fn compile(&mut self) -> Result<Mission> {
+        self.refuse_space_systems()?;
         self.check_all()?;
         for key in self.containers.keys().to_vec() {
             self.tm_node(&key)?;
@@ -890,8 +891,7 @@ impl<'a> Compiler<'a> {
                     .filter(|n| keys.contains(&n.get(&self.recs).key))
                     .map(|n| n.get(&self.recs).max_bytes),
             );
-            let most =
-                sizes.into_iter().max().unwrap_or(self.max_field_bits / 8);
+            let most = sizes.into_iter().max().unwrap_or(MAX_FIELD_BITS / 8);
             st.get_mut(&mut self.recs).max_bits = 8 * most;
         }
         let mut mnames = Namer::default();

@@ -4,9 +4,9 @@
  *
  * A Status packet shows three things the generated code does:
  *
- * - PacketLength holds the number of bytes after it. Encoding computes it,
- *   and decoding checks it, so packets stored one after another can be split
- *   apart.
+ * - PacketLength holds the number of bytes after it, so packets stored one
+ *   after another can be split apart.  It is an ordinary field: this program
+ *   sets it before encoding and checks it after decoding.
  * - Temperature, BusVoltage and HeaterPower are calibrated: the structure
  *   holds degrees, volts and watts, and the packet holds raw counts.
  * - HeaterPower is in the packet only when the heater is on.
@@ -75,7 +75,33 @@ static const char* text(const housekeeping_Status* s, char* buf, size_t cap) {
         return buf;
 }
 
-/** Makes a Status; it has a heater power only when the heater is on.
+/** Gives the bytes after PacketLength in a Status: what the program sets
+ * PacketLength to.
+ *
+ * @param heater_on  Whether the heater is on, which brings HeaterPower.
+ * @return           The number of bytes. */
+static uint16_t body_bytes(bool heater_on) {
+        return heater_on ? 5 : 3;
+}
+
+/** Checks that a decoded Status's PacketLength gives the bytes its fields
+ * take.
+ *
+ * @param s    The Status.
+ * @param buf  Filled in with why it doesn't, if it doesn't.
+ * @param cap  The size of `buf`.
+ * @return     Nonzero if it does. */
+static int check_length(const housekeeping_Status* s, char* buf, size_t cap) {
+        unsigned want = body_bytes(s->heater_on);
+        if (s->packet_length == want) return 1;
+        snprintf(buf, cap,
+                 "PacketLength is %u, but the fields after it take %u bytes",
+                 (unsigned)s->packet_length, want);
+        return 0;
+}
+
+/** Makes a Status; it has a heater power only when the heater is on, and
+ * its PacketLength is set from that.
  *
  * @param s             Filled in with the Status.
  * @param heater_on     Whether the heater is on.
@@ -86,6 +112,7 @@ static const char* text(const housekeeping_Status* s, char* buf, size_t cap) {
 static void status(housekeeping_Status* s, bool heater_on, double temperature,
                    double bus_voltage, double heater_power) {
         housekeeping_Status_init(s);
+        s->packet_length = body_bytes(heater_on);
         s->heater_on = heater_on;
         s->temperature = temperature;
         s->bus_voltage = bus_voltage;
@@ -99,7 +126,8 @@ static void status(housekeeping_Status* s, bool heater_on, double temperature,
  * @param b  The other.
  * @return   Nonzero if they are the same. */
 static int same(const housekeeping_Status* a, const housekeeping_Status* b) {
-        return a->heater_on == b->heater_on &&
+        return a->packet_length == b->packet_length &&
+               a->heater_on == b->heater_on &&
                a->temperature == b->temperature &&
                a->bus_voltage == b->bus_voltage &&
                a->has_heater_power == b->has_heater_power &&
@@ -123,8 +151,8 @@ static void try_encode(const housekeeping_Status* s) {
                xtce_pk_error_kind(err.code), msg);
 }
 
-/** Decodes bytes that must fail, and prints why they did; exits if they
- * don't fail.
+/** Decodes bytes that must fail, the codec's or this program's check of
+ * PacketLength, and prints why they did; exits if they pass both.
  *
  * @param data  The bytes.
  * @param len   How many there are.
@@ -133,9 +161,14 @@ static void try_decode(const uint8_t* data, size_t len, const char* why) {
         housekeeping_Status s;
         char t[256], h[64], msg[128];
         xtce_pk_error err;
-        if (housekeeping_Status_decode(&s, data, len, &err) == 0)
-                fail("decoding %s gave %s", hex(data, len, h, sizeof h),
-                     text(&s, t, sizeof t));
+        if (housekeeping_Status_decode(&s, data, len, &err) == 0) {
+                if (check_length(&s, msg, sizeof msg))
+                        fail("decoding %s gave %s", hex(data, len, h, sizeof h),
+                             text(&s, t, sizeof t));
+                printf("decode %s (%s) -> %s\n", hex(data, len, h, sizeof h),
+                       why, msg);
+                return;
+        }
         xtce_pk_error_message(&err, msg, sizeof msg);
         printf("decode %s (%s) -> error:%s (%s)\n", hex(data, len, h, sizeof h),
                why, xtce_pk_error_kind(err.code), msg);
@@ -154,7 +187,7 @@ int main(void) {
                        N_READINGS * housekeeping_Status_MAX_BYTES];
         uint8_t out[housekeeping_Status_MAX_BYTES];
         uint8_t bad[housekeeping_Status_MAX_BYTES + 1];
-        char t[256], h[64], h2[64];
+        char t[256], h[128], h2[64];
         size_t i, len, n = DIGEST_BYTES, at = DIGEST_BYTES;
         xtce_pk_error err;
         housekeeping_Status s;
@@ -205,6 +238,8 @@ int main(void) {
                         fail("decoding at %zu failed", at);
                 printf("decode at %zu: %zu bytes -> %s\n", at, size,
                        text(&s, t, sizeof t));
+                if (!check_length(&s, h, sizeof h))
+                        fail("decoding at %zu: %s", at, h);
                 status(&want, r->heater_on, r->want_temperature,
                        r->want_bus_voltage, r->want_heater_power);
                 if (!same(&s, &want)) {

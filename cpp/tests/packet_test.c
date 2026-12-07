@@ -37,14 +37,6 @@ static xtce_pk_error err;
 #define ENCODE(T, p) \
         xtce_pk_error_kind(T##_encode((p), buf, sizeof buf, &len, &err))
 
-/* A copy of the first `n` bytes of `buf` in `out`, with the CCSDS packet
- * length set to `length`. */
-static void with_length(uint8_t* out, size_t n, unsigned length) {
-        memcpy(out, buf, n);
-        out[4] = (uint8_t)(length >> 8);
-        out[5] = (uint8_t)length;
-}
-
 static void set_str(char* data, size_t* n, const char* s, size_t sn) {
         memcpy(data, s, sn);
         data[sn] = 0;
@@ -265,7 +257,7 @@ static void test_rounding(void) {
 static void test_member_alarms(void) {
         static const unsigned sizes[] = {2, 3}, starts[] = {1, 0};
         static const unsigned varying[] = {0}, from5[] = {5};
-        /* MaGrid[2][1] and MaProbes[0].Gains[1] over 100; one record. */
+        /* MaGrid[2][1] and MaProbes[0].Gain1 over 100; one record. */
         static const uint8_t packet[] = {
                 0x0a, 0xa8, 0xc0, 0x2a, 0x00, 0x12, 0x00, 0x40, 0x00,
                 0x00, 0x00, 0x0a, 0x01, 0x02, 0x03, 0x04, 0x96, 0x06,
@@ -348,9 +340,11 @@ int main(void) {
         CHECK(strcmp(ENCODE(demo_ScienceHousekeeping, &sci), "Ok") == 0);
         CHECK(demo_CCSDSPacketKind_decode(&kind, buf, len, &err) == 0);
         CHECK(kind.tag == demo_CCSDSPacketKind_ScienceHousekeeping_tag);
-        /* Its base container's entries end before the packet length does. */
-        CHECK(demo_Housekeeping_decode(&hk2, buf, len, &err) ==
-              XTCE_PK_BAD_LENGTH);
+        /* Its base container's entries end before the packet does:
+         * decoding ignores the bytes after them, and PacketLength, an
+         * ordinary field. */
+        CHECK(demo_Housekeeping_decode(&hk2, buf, len, &err) == 0 &&
+              hk2.seq_count == sci.seq_count);
 
         /* Encoding errors. */
         sci.temperature = 45.0;
@@ -418,6 +412,7 @@ int main(void) {
         /* Commands. */
         demo_Reboot_init(&cmd);
         cmd.seq_count = 6;
+        cmd.packet_length = 10;
         cmd.delay = 30.0;
         cmd.force = true;
         SET_STR(cmd.reason, "maint");
@@ -429,37 +424,25 @@ int main(void) {
         CHECK(cmd_kind.tag == demo_CCSDSCommandKind_Reboot_tag);
         CHECK(cmd_kind.u.Reboot.force && cmd_kind.u.Reboot.reason.len == 5);
 
-        /* The packet length is the number of bytes after the 6-byte primary
-         * header, minus 1, so it follows the length of the reason string. */
+        /* The packet length is an ordinary field: encoding writes what the
+         * program sets, and decoding gives what the packet holds without
+         * checking it against the packet's size. */
         {
                 uint8_t pk[sizeof buf + 2];
                 demo_Reboot r2;
                 demo_Reboot_init(&r2);
-                CHECK(strcmp(ENCODE(demo_Reboot, &r2), "Ok") == 0);
-                CHECK(len == 12 && buf[4] == 0 && buf[5] == 5);
+                r2.packet_length = 1234;
                 SET_STR(r2.reason, "maint");
                 CHECK(strcmp(ENCODE(demo_Reboot, &r2), "Ok") == 0);
-                CHECK(len == 17 && buf[4] == 0 && buf[5] == 10);
-                /* Bytes after the packet are ignored. */
-                with_length(pk, len, 10);
+                CHECK(len == 17 && buf[4] == 0x04 && buf[5] == 0xd2);
+                /* Bytes after the packet's entries are ignored. */
+                memcpy(pk, buf, len);
                 pk[len] = pk[len + 1] = 0xee;
                 CHECK(demo_Reboot_decode(&r2, pk, len + 2, &err) == 0 &&
-                      r2.reason.len == 5);
-                /* A length beyond the data received. */
-                with_length(pk, len, 11);
-                CHECK(demo_Reboot_decode(&r2, pk, len, &err) ==
-                              XTCE_PK_TRUNCATED &&
-                      strcmp(err.field, "PacketLength") == 0);
-                /* A length that ends the packet inside the reason string. */
-                with_length(pk, len, 9);
-                CHECK(demo_Reboot_decode(&r2, pk, len, &err) ==
+                      r2.reason.len == 5 && r2.packet_length == 1234);
+                /* Data that ends inside the entries is too short. */
+                CHECK(demo_Reboot_decode(&r2, pk, len - 2, &err) ==
                       XTCE_PK_TRUNCATED);
-                /* A length that leaves bytes the entries don't use. */
-                with_length(pk, len, 11);
-                pk[len] = 0;
-                CHECK(demo_Reboot_decode(&r2, pk, len + 1, &err) ==
-                      XTCE_PK_BAD_LENGTH);
-                CHECK(strcmp(xtce_pk_error_kind(err.code), "BadLength") == 0);
         }
 
         /* A mode no label lists is refused, as --resolve-open
@@ -587,9 +570,8 @@ int main(void) {
                 SET_STR(t.targets.data[0].name_, "a");
                 t.targets.data[0].where_.x = 2;
                 t.targets.data[0].where_.y = 3;
-                t.targets.data[0].weights.len = 2;
-                t.targets.data[0].weights.data[0] = 1;
-                t.targets.data[0].weights.data[1] = 2;
+                t.targets.data[0].weight0 = 1;
+                t.targets.data[0].weight1 = 2;
                 t.has_home = true;
                 t.home.x = 4;
                 t.home.y = 5;
@@ -598,15 +580,15 @@ int main(void) {
                 CHECK(t2.start.y == -1 && t2.targets.len == 1 &&
                       t2.targets.data[0].where_.y == 3);
                 CHECK(strcmp(t2.targets.data[0].name_.data, "a") == 0 &&
-                      t2.targets.data[0].weights.data[1] == 2);
+                      t2.targets.data[0].weight1 == 2);
                 CHECK(t2.has_home && t2.home.x == 4);
                 /* Members are checked like fields. */
                 t.targets.data[0].id_ = 16;
                 CHECK(strcmp(ENCODE(demo_Targets, &t), "OutOfRange") == 0);
                 t.targets.data[0].id_ = 3;
-                t.targets.data[0].weights.len = 1;
-                CHECK(strcmp(ENCODE(demo_Targets, &t), "BadSize") == 0);
-                t.targets.data[0].weights.len = 2;
+                t.targets.data[0].weight1 = 16;
+                CHECK(strcmp(ENCODE(demo_Targets, &t), "OutOfRange") == 0);
+                t.targets.data[0].weight1 = 2;
                 t.has_home = false;
                 CHECK(strcmp(ENCODE(demo_Targets, &t), "Missing") == 0);
 
@@ -619,50 +601,40 @@ int main(void) {
                       g2.waypoint.north == 1.5 && g2.waypoint.hold);
         }
 
-        /* Calibrated integers and the rest of the packet. */
+        /* Calibrated integers and sizes from the packet length. */
         {
                 static demo_Dump d, d2;
                 static demo_Poke p, p2;
-                static const uint8_t body[] = {0x7d, 0x0c, 7, 8, 0xde, 0xad};
+                static const uint8_t body[] = {0x7d, 0x0c, 7, 8};
                 demo_Dump_init(&d);
                 d.sec_hdr_flag = true;
+                d.packet_length = 3;
                 d.board_temp = 25;
                 d.record_count = 2;
                 d.records.len = 2;
                 d.records.data[0] = 7;
                 d.records.data[1] = 8;
-                d.rest.len = 2;
-                d.rest.data[0] = 0xde;
-                d.rest.data[1] = 0xad;
                 CHECK(strcmp(ENCODE(demo_Dump, &d), "Ok") == 0);
                 /* Raw values: 25 = -100 + 125 and 2 = -4 + 12 / 2. */
-                CHECK(len == 12 && memcmp(buf + 6, body, sizeof body) == 0);
+                CHECK(len == 10 && memcmp(buf + 6, body, sizeof body) == 0);
                 CHECK(demo_Dump_decode(&d2, buf, len, &err) == 0);
                 CHECK(d2.board_temp == 25 && d2.record_count == 2 &&
-                      d2.records.data[1] == 8 && d2.rest.len == 2);
-                /* The rest of the packet is whatever follows the records, up to
-                 * the end that the packet length gives. */
-                {
-                        uint8_t pk[11];
-                        with_length(pk, sizeof pk, 4);
-                        CHECK(demo_Dump_decode(&d2, pk, sizeof pk, &err) == 0 &&
-                              d2.rest.len == 1 && d2.rest.data[0] == 0xde);
-                }
+                      d2.records.data[1] == 8 && d2.packet_length == 3);
                 d.record_count = 200; /* raw 408 does not fit 8 bits */
                 CHECK(strcmp(ENCODE(demo_Dump, &d), "OutOfRange") == 0);
                 d.record_count = 3;
                 CHECK(strcmp(ENCODE(demo_Dump, &d), "BadSize") == 0);
-                d.record_count = 2;
-                d.rest.len = sizeof d.rest.data + 1;
-                CHECK(strcmp(ENCODE(demo_Dump, &d), "TooLong") == 0);
 
-                /* 21 needs raw 5.5, which rounds to 6 and decodes as 22. */
+                /* 21 needs raw 5.5, which rounds to 6 and decodes as 22.
+                 * Data's size is PacketLength's, which encoding works out
+                 * from it. */
                 demo_Poke_init(&p);
                 p.level = 21;
                 p.data_.len = 2;
                 p.data_.data[0] = 0xbe;
                 p.data_.data[1] = 0xef;
                 CHECK(strcmp(ENCODE(demo_Poke, &p), "Ok") == 0);
+                CHECK(buf[4] == 0 && buf[5] == 3);
                 CHECK(demo_Poke_decode(&p2, buf, len, &err) == 0 &&
                       p2.level == 22 && p2.data_.len == 2 &&
                       p2.data_.data[1] == 0xef);
@@ -691,9 +663,7 @@ int main(void) {
                       l2.log_record.data[1].reading == -1 && l2.closed);
                 /* Padding must be there, though its value is ignored. */
                 {
-                        uint8_t pk[sizeof buf];
-                        with_length(pk, len - 1, (unsigned)(len - 1 - 7));
-                        CHECK(demo_Log_decode(&l2, pk, len - 1, &err) ==
+                        CHECK(demo_Log_decode(&l2, buf, len - 1, &err) ==
                               XTCE_PK_TRUNCATED);
                 }
                 l.log_record.len = 7; /* LogCount's ValidRange allows 6 */
@@ -714,25 +684,25 @@ int main(void) {
                 }
         }
 
-        /* Sizes from aggregate members. */
+        /* Sizes from each copy of a repeated container. */
         {
                 static demo_Batches b, b2;
                 static const uint8_t body[] = {0x02, 0x2a, 0xab, 0xb0};
                 demo_Batches_init(&b);
                 b.sec_hdr_flag = true;
-                b.batches.len = 2;
-                b.batches.data[0].size = 2;
-                b.batches.data[0].values.len = 2;
-                b.batches.data[0].values.data[0] = 0xaa;
-                b.batches.data[0].values.data[1] = 0xbb;
+                b.batch.len = 2;
+                b.batch.data[0].batch_size = 2;
+                b.batch.data[0].batch_values.len = 2;
+                b.batch.data[0].batch_values.data[0] = 0xaa;
+                b.batch.data[0].batch_values.data[1] = 0xbb;
                 CHECK(strcmp(ENCODE(demo_Batches, &b), "Ok") == 0);
                 CHECK(len == 10 && memcmp(buf + 6, body, sizeof body) == 0);
                 CHECK(demo_Batches_decode(&b2, buf, len, &err) == 0);
-                CHECK(b2.batches.len == 2 &&
-                      b2.batches.data[0].values.data[1] == 0xbb &&
-                      b2.batches.data[1].values.len == 0);
+                CHECK(b2.batch.len == 2 &&
+                      b2.batch.data[0].batch_values.data[1] == 0xbb &&
+                      b2.batch.data[1].batch_values.len == 0);
                 /* Each copy's size must match its own values. */
-                b.batches.data[1].size = 1;
+                b.batch.data[1].batch_size = 1;
                 CHECK(strcmp(ENCODE(demo_Batches, &b), "BadSize") == 0);
         }
 
@@ -881,19 +851,17 @@ int main(void) {
                 pr.sec_hdr_flag = true;
                 pr.probes.len = 2;
                 pr.probes.data[0].id_ = 1;
-                pr.probes.data[0].gains.len = 2;
-                pr.probes.data[0].gains.data[0] = 2;
-                pr.probes.data[0].gains.data[1] = 3;
+                pr.probes.data[0].gain0 = 2;
+                pr.probes.data[0].gain1 = 3;
                 pr.probes.data[1].id_ = 5;
-                pr.probes.data[1].gains.len = 2;
-                pr.probes.data[1].gains.data[0] = 2;
+                pr.probes.data[1].gain0 = 2;
                 pr.probe_data.len = 2;
                 pr.probe_data.data[0] = 0xab;
                 pr.probe_data.data[1] = 0xcd;
                 pr.probe_note = 0x77;
                 CHECK(strcmp(ENCODE(demo_ProbeOne, &pr), "Ok") == 0);
                 CHECK(len == 12 && memcmp(buf + 6, body, sizeof body) == 0);
-                /* Probes[0].Id == 1 picks ProbeOne; Probes[1].Gains[0] sizes
+                /* Probes[0].Id == 1 picks ProbeOne; Probes[1].Gain0 sizes
                  * the data. */
                 CHECK(demo_CCSDSPacketKind_decode(&pk, buf, len, &err) == 0 &&
                       pk.tag == demo_CCSDSPacketKind_ProbeOne_tag);

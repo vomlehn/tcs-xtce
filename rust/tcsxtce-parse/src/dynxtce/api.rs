@@ -919,6 +919,42 @@ fn slot_count(vt: &VType) -> usize {
     scalar_count(vt, false)
 }
 
+/// Tells whether a value of a type must have one of its slots set to be
+/// whole: not an element of an array whose count another value gives,
+/// which may have fewer elements than it has slots.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+/// * `i`  - The slot's index among the value's, as [`slot_count`] counts
+///          them.
+///
+/// # Returns
+///
+/// Whether the slot must be set.
+fn slot_required(vt: &VType, i: usize) -> bool {
+    match &vt.enc {
+        Encoding::Aggregate(e) => {
+            let mut i = i;
+            for m in e.members.iter().filter(|m| m.fixed.is_none()) {
+                let n = slot_count(&m.vtype);
+                if i < n {
+                    return slot_required(&m.vtype, i);
+                }
+                i -= n;
+            }
+            true
+        }
+        Encoding::Array(e) => {
+            if e.shape.is_empty() && matches!(e.count, Count::Dyn(_)) {
+                return false;
+            }
+            slot_required(&e.elem, i % slot_count(&e.elem).max(1))
+        }
+        _ => true,
+    }
+}
+
 /// Gives the number of scalars a value of a type has.
 ///
 /// # Arguments
@@ -3031,7 +3067,8 @@ impl Mission {
     /// # Errors
     ///
     /// Copies, with Gap for a copy set after one that isn't, or Partial
-    /// for a copy only some of whose slots are set.
+    /// for a copy only some of whose slots are set, other than elements
+    /// of an array whose count another value gives.
     fn check_copies(
         &self,
         e: &crate::model::ArrayEnc,
@@ -3061,7 +3098,9 @@ impl Mission {
             if let Some(e) = empty {
                 return Err(fault(CopyFault::Gap, some, e));
             }
-            if let Some(miss) = (at..at + per).find(|&i| !set(i)) {
+            if let Some(miss) = (at..at + per)
+                .find(|&i| !set(i) && slot_required(&e.elem, i - at))
+            {
                 return Err(fault(CopyFault::Partial, miss, some));
             }
         }

@@ -583,33 +583,6 @@ pub(crate) fn int_float(v: &Bound<'_, PyAny>) -> PyResult<f64> {
     })
 }
 
-/// Gives a packet length field's value, from a field of more than 64
-/// bits.
-///
-/// # Arguments
-///
-/// * `v`     - The field's value.
-/// * `field` - The field's name, for errors.
-///
-/// # Returns
-///
-/// `v`.
-///
-/// # Errors
-///
-/// `PacketError` `BadLength` unless an unsigned 64-bit integer holds
-/// it, as the other runtimes need.
-#[pyfunction]
-fn length_u64<'py>(
-    v: &Bound<'py, PyAny>,
-    field: &Bound<'py, PyAny>,
-) -> PyResult<Bound<'py, PyAny>> {
-    match v.extract::<u64>() {
-        Ok(_) => Ok(v.clone()),
-        Err(_) => Err(raise("BadLength", field)),
-    }
-}
-
 /// Gives a raw field's value as a double.
 ///
 /// # Arguments
@@ -978,7 +951,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(from_signed, m)?)?;
     m.add_function(wrap_pyfunction!(from_unsigned, m)?)?;
     m.add_function(wrap_pyfunction!(int_float, m)?)?;
-    m.add_function(wrap_pyfunction!(length_u64, m)?)?;
     m.add_function(wrap_pyfunction!(int_to_float, m)?)?;
     m.add_function(wrap_pyfunction!(bcd_decode, m)?)?;
     m.add_function(wrap_pyfunction!(bcd_encode, m)?)?;

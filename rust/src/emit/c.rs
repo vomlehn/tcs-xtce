@@ -27,8 +27,8 @@ use tcsxtce_parse::names::snake;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    walk_read, walk_write, At, LengthUse, ReadCond, ReadItems, ReadValue,
-    Source, Store, WriteItems, WriteSegment, WriteSource, WriteValue,
+    walk_read, walk_write, At, ReadCond, ReadItems, ReadValue, Source, Store,
+    WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     binary_cap, check_unused, checks_hooks, checksum_mask, doc_header, empty,
@@ -2231,7 +2231,7 @@ impl<'m> CEmitter<'m> {
                         "XTCE_PK_TRY(xtce_pk_read_binary_from(r, {}, true, {}, \
                          t{d}, {}, {f}, &k{d}));",
                         cx.transform_hook(x.decode.as_ref()),
-                        py_opt(x.raw),
+                        x.raw,
                         x.cap
                     ),
                     d,
@@ -2255,8 +2255,7 @@ impl<'m> CEmitter<'m> {
             Encoding::Array(e) => self.read_array(e, dst, f, depth, r),
             Encoding::Xform(e) => {
                 let h = cx.transform_hook(e.decode.as_ref());
-                let has = tf(e.raw.is_some());
-                let raw = e.raw.unwrap_or(0);
+                let (has, raw) = ("true", e.raw);
                 let text = if e.time {
                     format!(
                         "XTCE_PK_TRY(xtce_pk_read_time_from(r, {h}, {has}, \
@@ -2274,31 +2273,8 @@ impl<'m> CEmitter<'m> {
             Encoding::Binary(e) if e.variable() => {
                 self.line("{", depth);
                 let d = depth + 1;
-                if e.rest {
-                    self.line("size_t n;", d);
-                    self.line(
-                        &format!(
-                            "XTCE_PK_TRY(xtce_pk_read_rest(r, {}, {}, {f}, \
-                             &n));",
-                            e.bits / 8,
-                            e.tail
-                        ),
-                        d,
-                    );
-                } else if e.embedded {
-                    self.line("size_t n;", d);
-                    self.line(
-                        &format!(
-                            "XTCE_PK_TRY(xtce_pk_read_embedded(r, {}, {f}, \
-                             &n));",
-                            e.bits / 8
-                        ),
-                        d,
-                    );
-                } else {
-                    let dy = e.dyn_.as_ref().expect("a binary size");
-                    self.size_dyn(dy, "r->err", f, r, d, "n");
-                }
+                let dy = e.dyn_.as_ref().expect("a binary size");
+                self.size_dyn(dy, "r->err", f, r, d, "n");
                 if vt.kind == "string" {
                     self.line(
                         &format!(
@@ -3090,8 +3066,8 @@ impl<'m> CEmitter<'m> {
                         "XTCE_PK_TRY(xtce_pk_write_transform(w, t{d}, {}, \
                          true, {}, {}, {f}));",
                         cx.transform_hook(t.encode.as_ref()),
-                        py_opt(t.raw),
-                        py_opt(t.raw)
+                        t.raw,
+                        t.raw
                     ),
                     d,
                 );
@@ -3186,8 +3162,7 @@ impl<'m> CEmitter<'m> {
             }
             Encoding::Xform(e) => {
                 let h = cx.transform_hook(e.encode.as_ref());
-                let has = tf(e.raw.is_some());
-                let raw = e.raw.unwrap_or(0);
+                let (has, raw) = ("true", e.raw);
                 if e.time {
                     self.line(
                         &format!(
@@ -3206,29 +3181,6 @@ impl<'m> CEmitter<'m> {
                         "XTCE_PK_TRY(xtce_pk_write_binary_to(w, {h}, {data}, \
                          {n}, {has}, {raw}, {}, {f}));",
                         e.bits() / 8
-                    ),
-                    depth,
-                );
-                return;
-            }
-            Encoding::Binary(e) if e.embedded => {
-                let (data, n) = bin();
-                self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_embedded(w, {data}, {n}, \
-                         {}, {f}));",
-                        e.bits / 8
-                    ),
-                    depth,
-                );
-                return;
-            }
-            Encoding::Binary(e) if e.rest => {
-                let (data, n) = bin();
-                self.line(&too_long(&n, e.bits / 8), depth);
-                self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_bytes(w, {data}, {n}));"
                     ),
                     depth,
                 );
@@ -3684,16 +3636,6 @@ impl<'m> CEmitter<'m> {
             .map(|(lc, v)| (cx.local(lc).name.clone(), lit_repr(v)));
         if let Some(text) = super::common::fixed_by_inheritance(fixed, "") {
             self.line(&format!(" * {text}"), 0);
-        }
-        if let Some(l) = ns.length_field(recs) {
-            self.line(
-                &format!(
-                    " * {} is the packet length: computed when encoding, \
-                     checked when decoding.",
-                    cx.local(&l).name
-                ),
-                0,
-            );
         }
         for (lc, (c, _)) in &n.derived.0 {
             self.line(
@@ -4332,46 +4274,6 @@ impl<'m> CEmitter<'m> {
         } else {
             self.read_value(lc.vt(), &format!("v{id}"), &name, depth, read_ref);
         }
-        let mut n = format!("v{id}");
-        if p.length != LengthUse::None && lc.vt().wide() {
-            // Its value, which a uint64_t must hold.
-            n = format!("n{id}");
-            self.line(&format!("uint64_t {n} = 0;"), depth);
-            self.line(
-                &format!(
-                    "if (!xtce_bn_to_u64(v{id}.bytes, {}, false, &{n}))",
-                    lc.vt().width() / 8
-                ),
-                depth,
-            );
-            self.line(
-                &format!(
-                    "return xtce_pk_fail(r->err, XTCE_PK_BAD_LENGTH, {name}, \
-                     NULL);"
-                ),
-                depth + 1,
-            );
-        }
-        match p.length {
-            LengthUse::SpanEnd(len) => {
-                self.line(&format!("int64_t e{id};"), depth);
-                self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_read_span_end(r, {n}, \
-                         INT64_C({len}), {name}, &e{id}));"
-                    ),
-                    depth,
-                );
-            }
-            LengthUse::Limit(len) => self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_limit(r, {n}, INT64_C({len}), \
-                     {name}));"
-                ),
-                depth,
-            ),
-            LengthUse::None => {}
-        }
         if p.store == Store::Assign {
             self.line(&format!("h{id} = true;"), depth);
         }
@@ -4602,32 +4504,7 @@ impl<'m> CEmitter<'m> {
         );
     }
 
-    /// Writes the statement filling in a packet length field from what has
-    /// been written.
-    ///
-    /// # Arguments
-    ///
-    /// * `l`     - The field.
-    /// * `depth` - The statement's indentation level.
-    fn patch_length(&mut self, l: &Shared<Local>, depth: usize) {
-        let lc = self.cx.local(l);
-        let e = int_encoding(lc.vt());
-        self.line(
-            &format!(
-                "XTCE_PK_TRY(xtce_pk_patch_length(w, l{}, {}, {}, INT64_C({}), \
-                 {}));",
-                lc.id,
-                e.bits,
-                tf(e.little_endian()),
-                py_opt(lc.length),
-                cs(&lc.name)
-            ),
-            depth,
-        );
-    }
-
-    /// Writes the statements checking the packet length field and the
-    /// checksums when decoding ends.
+    /// Writes the statements checking the checksums when decoding ends.
     ///
     /// # Arguments
     ///
@@ -4635,15 +4512,6 @@ impl<'m> CEmitter<'m> {
     /// * `depth` - The indentation level.
     fn finish(&mut self, ns: &Shared<Node>, depth: usize) {
         let recs = self.cx.recs;
-        if let Some(l) = ns.length_field(recs) {
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_finish(r, {}));",
-                    cs(&self.cx.local(&l).name)
-                ),
-                depth,
-            );
-        }
         for c in &ns.get(recs).checks {
             self.verify(c.get(recs), depth);
         }
@@ -5004,9 +4872,6 @@ impl<'m> CEmitter<'m> {
         for node in &chain {
             let node = node.get(recs);
             self.write_items(n, &node.items, 1, &node.key, &names);
-        }
-        if let Some(l) = ns.length_field(recs) {
-            self.patch_length(&l, 1);
         }
         // Late checks first: transforming their data again changes what
         // the others cover.
@@ -6974,17 +6839,6 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
         );
     }
 
-    fn read_length_end(&mut self, at: &At<'_>, lc: &'m Local) {
-        self.line(
-            &format!(
-                "XTCE_PK_TRY(xtce_pk_read_check_span(r, e{}, {}));",
-                lc.id,
-                cs(&lc.name)
-            ),
-            at.depth,
-        );
-    }
-
     fn read_fixed(&mut self, at: &At<'_>, bits: i64) {
         let w = cs(at.where_);
         self.line("{", at.depth);
@@ -7086,15 +6940,6 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
         self.line(&format!("xtce_pk_reader* rr{s} = r;"), depth);
         self.line(&format!("r = &s{s};"), depth);
         walk_read(self, recs, &t.items, at);
-        if let Some(l) = &t.length {
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_finish(r, {}));",
-                    cs(&cx.local(l).name)
-                ),
-                depth,
-            );
-        }
         self.line(&format!("r = rr{s};"), depth);
     }
 }
@@ -7167,22 +7012,6 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
 
     fn write_tail_seek(&mut self, at: &At<'_>, t: &'m TailSeek) {
         self.with_write(|e, r| e.tail_seek(t, "write", r, at.where_, at.depth));
-    }
-
-    fn write_length_end(&mut self, at: &At<'_>, lc: &'m Local) {
-        let e = int_encoding(lc.vt());
-        self.e.line(
-            &format!(
-                "XTCE_PK_TRY(xtce_pk_patch_span(w, l{}, {}, {}, \
-                 INT64_C({}), {}));",
-                lc.id,
-                e.bits,
-                tf(e.little_endian()),
-                py_opt(lc.length),
-                cs(&lc.name)
-            ),
-            at.depth,
-        );
     }
 
     fn write_require(&mut self, at: &At<'_>, q: &'m Require) {
@@ -7268,10 +7097,6 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
     fn open_transform(&mut self, at: &At<'_>, t: &'m Transform) {
         self.e
             .line(&format!("size_t t{} = w->pos;", t.start), at.depth);
-    }
-
-    fn write_patch_length(&mut self, at: &At<'_>, l: &'m Shared<Local>) {
-        self.e.patch_length(l, at.depth);
     }
 
     fn keep_transformed(&mut self, at: &At<'_>, t: &'m Transform) {

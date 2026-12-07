@@ -53,6 +53,12 @@ static void digest(const char* const* paths, uint8_t* out) {
                 fail("%s", err.message);
 }
 
+/* What the program sets each packet's ccsds-length to, an ordinary field: the
+ * bytes after the 6-byte primary header, minus one, of a housekeeping packet
+ * and of an event. */
+#define HK_LENGTH 16
+#define EVENT_LENGTH 7
+
 /** Makes a housekeeping packet: PUS service 3, subservice 25.
  *
  * @param k           Filled in with the packet.
@@ -69,6 +75,7 @@ static void hk(rover_CcsdsKind* k, uint16_t count, double battery,
         p->ccsds_apid = 100;
         p->ccsds_seq_flags = 3;
         p->ccsds_seq_count = count;
+        p->ccsds_length = HK_LENGTH;
         p->pus_version = 2;
         p->pus_counter = count;
         p->battery = battery;
@@ -124,6 +131,7 @@ int main(void) {
         e->ccsds_apid = 100;
         e->ccsds_seq_flags = 3;
         e->ccsds_seq_count = 2;
+        e->ccsds_length = EVENT_LENGTH;
         e->pus_version = 2;
         e->pus_counter = 2;
         e->event = rover_EventType_OVERHEAT;

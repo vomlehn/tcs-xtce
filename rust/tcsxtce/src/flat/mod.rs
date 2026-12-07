@@ -22,10 +22,10 @@ pub mod wide;
 pub use crate::writer::FlatWriter;
 pub use text::Text;
 
+use crate::packet::ByteOrder;
 pub use crate::packet::{
     mask, position, reflect, segment_bits, segment_bytes, swap_bytes_padded,
 };
-use crate::packet::{BitReader, ByteOrder, PacketError, Result};
 
 /// Gives the bit and byte order of a field, as the C interface states it:
 /// a number, `BIG`, `LITTLE` or `LIST`, and the list.
@@ -119,39 +119,6 @@ pub fn word_at(data: &[u8], q: usize, end: usize, width: u32) -> (u64, u32) {
         (w << 1) | u64::from((data[(q + i) / 8] >> (7 - (q + i) % 8)) & 1)
     });
     (w << (width - n), n)
-}
-
-/// Finds where the container that a length field just read measures ends,
-/// `v - adjust` bytes after the field, as a 64-bit number: a length of
-/// more than half of what one holds is refused.
-///
-/// # Arguments
-///
-/// * `r`      - The reader, just past the length field.
-/// * `v`      - The length field's value.
-/// * `adjust` - What to subtract from `v` to get the bytes after the
-///              field.
-/// * `field`  - The length field's name, for errors.
-///
-/// # Returns
-///
-/// The end, in bytes from the packet's start.
-///
-/// # Errors
-///
-/// `BadLength` if `v` is too large or `v - adjust` is negative.
-pub fn span_end(
-    r: &BitReader,
-    v: u64,
-    adjust: i64,
-    field: &'static str,
-) -> Result<i64> {
-    if v > i64::MAX as u64 / 2 || (v as i64).wrapping_sub(adjust) < 0 {
-        return Err(PacketError::BadLength { field });
-    }
-    Ok((r.position().div_ceil(8) as i64)
-        .wrapping_add(v as i64)
-        .wrapping_sub(adjust))
 }
 
 /// Computes a checksum with a function the application gives, over the

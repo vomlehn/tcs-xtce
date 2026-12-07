@@ -1778,42 +1778,6 @@ int xtce_pk_read_time_from(xtce_pk_reader* r, xtce_pk_time_from_fn fn,
                            bool has_raw, size_t raw, const char* f,
                            double* s);
 
-/** Finds where the container that a length field measures ends:
- * `v` - `adjust` bytes after the field, which was just read.
- *
- * @param r       The reader, just past the length field.
- * @param v       The length field's value.
- * @param adjust  What to subtract from `v` to get the bytes after the
- *                field.
- * @param f       The length field, for the error.
- * @param end     Filled in with the end, in bytes from the packet's start.
- * @return        0, or XTCE_PK_BAD_LENGTH if `v` is too large or
- *                `v` - `adjust` is negative. */
-int xtce_pk_read_span_end(xtce_pk_reader* r, uint64_t v, int64_t adjust,
-                          const char* f, int64_t* end);
-
-/** Fails unless the container that `f` measures ends at byte `end`, here.
- *
- * @param r    The reader.
- * @param end  Where the container ends, in bytes from the packet's start.
- * @param f    The length field, for the error.
- * @return     0, or XTCE_PK_BAD_LENGTH. */
-int xtce_pk_read_check_span(xtce_pk_reader* r, int64_t end, const char* f);
-
-/** Ends the packet where the packet length field `f`, whose value `v` was
- * just read, says: `v` - `adjust` bytes after the field.
- *
- * @param r       The reader, just past the length field; its length is
- *                set to the packet's end.
- * @param v       The length field's value.
- * @param adjust  What to subtract from `v` to get the bytes after the
- *                field; may be negative.
- * @param f       The length field, for the error.
- * @return        0; XTCE_PK_BAD_LENGTH if `v` is less than `adjust`; or
- *                XTCE_PK_TRUNCATED if the data is shorter. */
-int xtce_pk_read_limit(xtce_pk_reader* r, uint64_t v, int64_t adjust,
-                       const char* f);
-
 /** Gives the bytes of the packet read so far, up to the furthest bit read.
  *
  * @param r  The reader.
@@ -1830,42 +1794,6 @@ size_t xtce_pk_read_used(const xtce_pk_reader* r);
  * @return      0, or XTCE_PK_UNUSED if one of those bits is not zero. */
 int xtce_pk_read_used_checked(xtce_pk_reader* r, const char* f,
                               size_t* used);
-
-/** Checks that the packet's entries reach the end that the packet length
- * field `f` gave.
- *
- * @param r  The reader.
- * @param f  The length field, for the error.
- * @return   0, or XTCE_PK_BAD_LENGTH. */
-int xtce_pk_read_finish(xtce_pk_reader* r, const char* f);
-
-/** Finds the bytes from the current position to `tail` bits before the
- * end of the packet, for a field that takes the rest of it but the `tail`
- * bits of the entries after it.
- *
- * @param r     The reader.
- * @param max   The most bytes the field may have.
- * @param tail  The size in bits of the entries after the field.
- * @param f     The field, for the error.
- * @param out   Filled in with the field's size in bytes.
- * @return      0, or XTCE_PK_BAD_SIZE unless the bits are whole bytes, at
- *              most `max` of them. */
-int xtce_pk_read_rest(xtce_pk_reader* r, size_t max, size_t tail,
-                      const char* f, size_t* out);
-
-/** Finds the size of the CCSDS packet that starts here, from its packet
- * length field, for an embedded packet (Yamcs:EmbeddedTc).  The reader
- * does not move.
- *
- * @param r     The reader, at the embedded packet's first bit.
- * @param max   The most bytes the embedded packet may have.
- * @param f     The field holding the packet, for the error.
- * @param out   Filled in with the embedded packet's size in bytes.
- * @return      0; XTCE_PK_TRUNCATED if the packet ends before the length
- *              field does; or XTCE_PK_TOO_LONG if the embedded packet is
- *              more than `max` bytes. */
-int xtce_pk_read_embedded(xtce_pk_reader* r, size_t max, const char* f,
-                          size_t* out);
 
 /** Reads the bytes of strings and binary data, and their size tags, least
  * significant bit first when `lsb`: each byte is a group of 8 bits read as
@@ -2121,22 +2049,6 @@ int xtce_pk_write_transform(xtce_pk_writer* w, size_t start,
                             xtce_pk_binary_to_fn fn, bool has_raw, size_t raw,
                             size_t cap, const char* f);
 
-/** Writes an embedded CCSDS packet (Yamcs:EmbeddedTc), with its packet
- * length field set to its size; called as (w, data, n, max, f).
- *
- * @param w     The writer.
- * @param data  The embedded packet's bytes; its length field is ignored.
- * @param max   The most bytes the embedded packet may have.
- * @param f     The field holding the packet, for the error.
- * @return      0; XTCE_PK_TOO_LONG if it has more than `max` bytes;
- *              XTCE_PK_BAD_SIZE if it has fewer than 7 or too many for the
- *              length field; or XTCE_PK_NO_SPACE when the buffer can't
- *              hold it. */
-int xtce_pk_write_embedded(xtce_pk_writer* w, xtce_bytes_ref data,
-                           size_t max, const char* f);
-#define xtce_pk_write_embedded(w, data, n, max, f) \
-        xtce_pk_write_embedded((w), XTCE_REF0((data), (n)), (max), (f))
-
 /** Writes what a transform makes of some bytes, as xtce_pk_write_transform
  * does, on a byte boundary; called as (w, fn, data, n, has_raw, raw, cap,
  * f).
@@ -2179,35 +2091,6 @@ int xtce_pk_write_binary_to(xtce_pk_writer* w, xtce_pk_binary_to_fn fn,
 int xtce_pk_write_time_to(xtce_pk_writer* w, xtce_pk_time_to_fn fn, double s,
                           bool has_raw, size_t raw, size_t cap,
                           const char* f);
-
-/** Fills in a length field that measures an included container that ends
- * here: the bytes after the field plus `adjust`.  The position is kept.
- *
- * @param w       The writer, at the end of the container.
- * @param at      The bit the length field starts at.
- * @param bits    The length field's size in bits.
- * @param le      Whether the length field is little endian.
- * @param adjust  What to add to the bytes after the field.
- * @param f       The length field, for the error.
- * @return        0, XTCE_PK_OUT_OF_RANGE if the value is negative or
- *                doesn't fit in `bits` bits, or XTCE_PK_NO_SPACE. */
-int xtce_pk_patch_span(xtce_pk_writer* w, size_t at, unsigned bits, bool le,
-                       int64_t adjust, const char* f);
-
-/** Fills in a packet length field once the whole packet is written: the
- * number of bytes after the field plus `adjust`.  The position is kept.
- *
- * @param w       The writer, the whole packet written.
- * @param at      The bit the length field starts at.
- * @param bits    The length field's size in bits.
- * @param le      Whether the length field is little endian.
- * @param adjust  What to add to the bytes after the field; may be
- *                negative.
- * @param f       The length field, for the error.
- * @return        0, XTCE_PK_OUT_OF_RANGE if the value is negative or
- *                doesn't fit in `bits` bits, or XTCE_PK_NO_SPACE. */
-int xtce_pk_patch_length(xtce_pk_writer* w, size_t at, unsigned bits,
-                         bool le, int64_t adjust, const char* f);
 
 /** Writes zero bits, overwriting whatever a seek left there.
  *

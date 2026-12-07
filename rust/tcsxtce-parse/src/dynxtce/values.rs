@@ -128,9 +128,7 @@ pub(crate) fn most_bits(vt: &VType) -> Option<i64> {
             }
         },
         Encoding::String(e) => (e.max_bits > 0).then_some(e.max_bits),
-        Encoding::Binary(e) => {
-            (!e.rest && !e.embedded && e.bits > 0).then_some(e.bits)
-        }
+        Encoding::Binary(e) => (e.bits > 0).then_some(e.bits),
         e => Some(e.bits()),
     }
 }

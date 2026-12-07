@@ -10,10 +10,11 @@ use num_bigint::BigInt;
 
 use super::criteria::{instance_of, walk_members, ArgKey, CritRef, XRef};
 use super::layout::static_end;
-use super::types::{dyn_units, int_bounds, is_rest, IntValue, IntValueRef};
-use super::{ancillary_int, qname, Compiler, TypeTable, LENGTH_TAG};
+use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
+use super::{qname, Compiler, TypeTable};
 use crate::dump::{Elem, Shared};
 use crate::model::Records;
+use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, Count,
     DynSize, Encoding, EndSeek, Expr, IntEnc, Item, Key, Local, LookupList,
@@ -22,8 +23,8 @@ use crate::model::{
 use crate::pyfmt::repr;
 
 /// Says whether an integer encoding is most significant bit first, and
-/// big endian, or little endian in whole bytes: what a packet length or
-/// checksum field may be.
+/// big endian, or little endian in whole bytes: what a checksum field may
+/// be.
 ///
 /// # Arguments
 ///
@@ -35,59 +36,6 @@ use crate::pyfmt::repr;
 pub fn plain_order(e: &IntEnc) -> bool {
     !e.lsb
         && (e.order == Order::Be || (e.order == Order::Le && e.bits % 8 == 0))
-}
-
-/// Reads the adjustment of a packet length field.
-///
-/// # Arguments
-///
-/// * `ads`    - The Parameter's or Argument's AncillaryDataSet.
-/// * `vt`     - Its compiled type.
-/// * `where_` - What it is, for error messages.
-///
-/// # Returns
-///
-/// The number to add to the bytes after the field, or `None` if it isn't
-/// a packet length field.
-///
-/// # Errors
-///
-/// Unsupported, if it is one but its type isn't an uncalibrated unsigned
-/// binary integer, big or little endian in whole bytes, most significant
-/// bit first.
-pub fn length_adjust(
-    ads: Option<&x::AncillaryDataSetType>,
-    vt: &VType,
-    where_: &str,
-) -> Result<Option<i64>> {
-    let Some(adjust) = ancillary_int(ads, LENGTH_TAG, where_)? else {
-        return Ok(None);
-    };
-    let plain = match &vt.enc {
-        Encoding::Int(e) => {
-            vt.kind == "int"
-                && !e.signed()
-                && !e.bcd()
-                && vt.calibrator.is_none()
-        }
-        _ => false,
-    };
-    if !plain {
-        return unsupported(format!(
-            "{where_}: a packet length field must be an uncalibrated \
-             unsigned binary integer"
-        ));
-    }
-    let Encoding::Int(e) = &vt.enc else {
-        unreachable!("an integer");
-    };
-    if !plain_order(e) {
-        return unsupported(format!(
-            "{where_}: a packet length field must be big or little endian in \
-             whole bytes, most significant bit first"
-        ));
-    }
-    Ok(Some(adjust))
 }
 
 /// Says whether a size is still to be bound to the value that gives it.
@@ -228,8 +176,6 @@ impl Compiler<'_> {
                 key: key.into(),
                 vtype: Some(vt),
                 optional: false,
-                length: None,
-                measures: false,
                 checksum: false,
                 initial: None,
                 copy: Vec::new(),
@@ -405,7 +351,7 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
     ) -> Result<Count> {
         let (mut off, rng) = self.bind_dyn(&d, scope, where_, arg_key)?;
-        off.max = dyn_units(&off, &rng, self.max_field_bits);
+        off.max = dyn_units(&off, &rng, MAX_FIELD_BITS);
         Ok(Count::Dyn(off))
     }
 
@@ -493,8 +439,8 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it is a length or checksum field or takes the rest
-    /// of the packet, or its Count isn't positive or its Offset negative.
+    /// Unsupported, if it is a checksum field, or its Count isn't positive
+    /// or its Offset negative.
     pub fn repeat(
         &mut self,
         local: Shared<Local>,
@@ -507,17 +453,11 @@ impl Compiler<'_> {
         };
         if local.get(&self.recs).computed() {
             return unsupported(format!(
-                "{where_}: RepeatEntry on packet length or checksum field {}",
+                "{where_}: RepeatEntry on checksum field {}",
                 local.get(&self.recs).name
             ));
         }
         let vt = local.get(&self.recs).vt().clone();
-        if is_rest(&vt) {
-            return unsupported(format!(
-                "{where_}: RepeatEntry on a value that takes the rest of the \
-                 packet"
-            ));
-        }
         let (count, gap) = self.repeat_values(rp, path, where_)?;
         let gap = match gap {
             IntValue::Int(g) => Count::Int(g),
@@ -696,7 +636,7 @@ impl Compiler<'_> {
                 if unbound(g) {
                     let (mut b, rng) =
                         self.bind_dyn(g, scope, where_, arg_key)?;
-                    b.max = dyn_units(&b, &rng, self.max_field_bits);
+                    b.max = dyn_units(&b, &rng, MAX_FIELD_BITS);
                     gap = Count::Dyn(b);
                     gap_bound = true;
                 }
@@ -819,8 +759,8 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if a context depends on a packet length or checksum
-    /// field, or a value a math operation uses can't be.
+    /// Unsupported, if a context depends on a checksum field, or a value a
+    /// math operation uses can't be.
     pub fn bind_cal(
         &mut self,
         cal: &Calibrator,
@@ -846,8 +786,8 @@ impl Compiler<'_> {
                     for lc in terms.iter().flat_map(|t| t.locals(&self.recs)) {
                         if lc.get(&self.recs).computed() {
                             return unsupported(format!(
-                                "{where_}: a context calibrator on packet \
-                                 length or checksum field {}",
+                                "{where_}: a context calibrator on checksum \
+                                 field {}",
                                 lc.get(&self.recs).name
                             ));
                         }
@@ -890,7 +830,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if a value used is optional, isn't a number, is a
-    /// length or checksum field, or is raw but calibrated.
+    /// checksum field, or is raw but calibrated.
     pub fn bind_expr(
         &mut self,
         e: &Expr,
@@ -937,8 +877,8 @@ impl Compiler<'_> {
                 }
                 if local.get(&self.recs).computed() {
                     return unsupported(format!(
-                        "{where_}: MathOperationCalibrator uses packet length \
-                         or checksum field {name}"
+                        "{where_}: MathOperationCalibrator uses checksum \
+                         field {name}"
                     ));
                 }
                 if rf.value.use_calibrated_value == Some(false)
@@ -1015,8 +955,7 @@ impl Compiler<'_> {
                 for lc in crit.iter().flat_map(|c| c.locals(&self.recs)) {
                     if lc.get(&self.recs).computed() {
                         return unsupported(format!(
-                            "{where_}: size or count from packet length or \
-                             checksum field {}",
+                            "{where_}: size or count from checksum field {}",
                             lc.get(&self.recs).name
                         ));
                     }
@@ -1078,8 +1017,7 @@ impl Compiler<'_> {
         }
         if r.get(&self.recs).computed() {
             return unsupported(format!(
-                "{where_}: size or count from packet length or checksum field \
-                 {name}"
+                "{where_}: size or count from checksum field {name}"
             ));
         }
         let rvt = r.get(&self.recs).vt().clone();
@@ -1117,13 +1055,13 @@ impl Compiler<'_> {
     ///
     /// # Returns
     ///
-    /// The Local, with the parameter's type, and its length adjustment if
-    /// it is a packet length field.
+    /// The Local, with the parameter's type.
     ///
     /// # Errors
     ///
     /// Unsupported, if the reference or the parameter's type doesn't
-    /// resolve, or the type isn't supported.
+    /// resolve, the type isn't supported, or the parameter has
+    /// AncillaryData of a removed tcs-xtce extension.
     pub fn param_local(
         &mut self,
         ref_: &str,
@@ -1132,17 +1070,14 @@ impl Compiler<'_> {
         let params = |k: &[String]| self.params.contains(k);
         let pkey = self.resolve(ref_, path, &params, "parameter")?;
         let name = self.params.get(&pkey).expect("a parameter").1.name.clone();
-        let (vt, len, initial) = self.param_parts(&pkey)?;
+        let (vt, initial) = self.param_parts(&pkey)?;
         let local = self.local(&name, &qname(&pkey), vt);
-        let l = local.get_mut(&mut self.recs);
-        l.length = len;
-        l.initial = initial;
+        local.get_mut(&mut self.recs).initial = initial;
         Ok(local)
     }
 
-    /// Compiles what a parameter is apart from where it is: its type, its
-    /// length adjustment if it is a packet length field, and its initial
-    /// value.
+    /// Compiles what a parameter is apart from where it is: its type and
+    /// its initial value.
     ///
     /// # Arguments
     ///
@@ -1150,7 +1085,7 @@ impl Compiler<'_> {
     ///
     /// # Returns
     ///
-    /// The type, the length adjustment and the initial value.
+    /// The type and the initial value.
     ///
     /// # Errors
     ///
@@ -1160,7 +1095,7 @@ impl Compiler<'_> {
     pub fn param_parts(
         &mut self,
         pkey: &Key,
-    ) -> Result<(Arc<VType>, Option<i64>, Option<crate::model::Lit>)> {
+    ) -> Result<(Arc<VType>, Option<crate::model::Lit>)> {
         let (ppath, p) = self.params.get(pkey).expect("a parameter").clone();
         let tkey = self.resolve_type(
             &p.parameter_type_ref,
@@ -1169,9 +1104,8 @@ impl Compiler<'_> {
             "parameter type",
         )?;
         let vt = self.vtype(&tkey, TypeTable::Param)?;
-        let len = length_adjust(
+        super::refuse_own_ancillary(
             p.ancillary_data_set.as_ref(),
-            &vt,
             &format!("parameter {}", qname(pkey)),
         )?;
         // The parameter's initialValue takes precedence over its type's.
@@ -1183,7 +1117,7 @@ impl Compiler<'_> {
             )?),
             None => vt.initial.clone(),
         };
-        Ok((vt, len, initial))
+        Ok((vt, initial))
     }
 
     /// Places an entry with a nextEntry location, now that the entry after

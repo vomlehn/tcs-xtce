@@ -11,7 +11,7 @@ fn readme_example() -> Result<(), Box<dyn std::error::Error>> {
         env!("CARGO_MANIFEST_DIR"),
         "/../../tests/mission/demo.xtce"
     ))?)?;
-    let mut c = Compiler::new(vec![&doc.root], false, None)?;
+    let mut c = Compiler::new(vec![&doc.root], false)?;
     let mission = c.compile()?;
     println!("{} packets", mission.nodes.len());
     Ok(())

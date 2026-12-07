@@ -56,11 +56,6 @@ fn note(
                 if lc.checksum {
                     seen.insert("value: a checksum");
                 }
-                match (lc.length, lc.measures) {
-                    (Some(_), true) => seen.insert("value: a span's length"),
-                    (Some(_), false) => seen.insert("value: a limit's length"),
-                    _ => false,
-                };
                 if n.fixed.contains_key(&v.local) {
                     seen.insert("value: fixed by its packet");
                 }
@@ -100,9 +95,6 @@ fn note(
             Item::Verify(_) => "Verify",
             Item::Transform(t) => {
                 let t = t.get(recs);
-                if t.length.is_some() {
-                    seen.insert("transform: with a length");
-                }
                 if !t.patches.is_empty() {
                     seen.insert("transform: with checks");
                 }
@@ -112,7 +104,6 @@ fn note(
                 note(&t.items, n, nested, recs, seen);
                 "Transform"
             }
-            Item::LengthEnd(_) => "LengthEnd",
             Item::TailSeek(_) => "TailSeek",
             Item::TailPad(_) => "TailPad",
             Item::EndSeek(_) | Item::NextSeek(_) => {
@@ -141,7 +132,6 @@ const WANTED: &[&str] = &[
     "Cond",
     "Fill",
     "Fixed",
-    "LengthEnd",
     "Mark",
     "Pad",
     "Require",
@@ -161,11 +151,8 @@ const WANTED: &[&str] = &[
     "segment: later",
     "segment: of a derived value",
     "transform: kept for later checks",
-    "transform: with a length",
     "transform: with checks",
     "value: a checksum",
-    "value: a limit's length",
-    "value: a span's length",
     "value: assembled from segments",
     "value: assembled in a condition",
     "value: fixed by its packet",

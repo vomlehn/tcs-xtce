@@ -96,7 +96,9 @@ these differences:
   a generated array of a length its other dimensions don't divide
   does. An array whose size varies in its outermost dimension ends at
   its first element without a value, as before. A parameter no packet
-  holds has no slots, and its lookups say why.
+  holds as a field of its own has no slots, and its lookups say why;
+  one held only in a repeated container's copies, as ``BatchValues``
+  is, has the copies' slots (``Batches#Batch[0].BatchValues[1]``).
 - An entry whose value is of another shape than its parameter's or
   argument's -- a repeated entry, which holds several copies, or an
   ArrayParameterRefEntry or ArrayArgumentRefEntry that holds only some
@@ -382,7 +384,7 @@ own path, as ``parameter`` looks a parameter up, whether or not a
 parameter has it. A value of it is its scalars: one for a scalar type,
 an aggregate's members depth-first and an array's elements, the last
 index fastest, as ``value_types`` lists them with their paths within the
-value, such as ``Att.x`` or ``[1].Gains[0]``. ``encode`` checks them as
+value, such as ``Att.x`` or ``[1].Gain0``. ``encode`` checks them as
 ``Store::set`` does and writes them bit after bit, as a container packs
 a field of the type, padded with zero bits at the end to whole bytes;
 ``decode`` reads them back, as ``unpack`` decodes a field. Neither
@@ -404,7 +406,7 @@ code. The interpreter runs the same list:
   generated ``decode_prefix`` does, calling the same helpers with the
   same arguments, and writes each value into its slot of the storage.
 - **Packing** walks them with a ``BitWriter``, as ``encode_into``
-  does, including patching length fields and checksums at the end.
+  does, including patching checksums at the end.
 - **Classifying** a packet against an inheritance tree decodes the
   root's items once, then tests each child's criteria in document
   order, the first match winning, as the generated ``Kind`` does.
@@ -449,8 +451,7 @@ system's table of current values does:
 largest count: binding its count to the value that gives it bounds it
 by that value's range, and at most by what the maximum field size holds.
 A string or binary value whose document gives it no maximum size is
-bounded by the maximum field size, 65,536 bytes unless a
-``tcs-xtce.max-field-bytes`` setting in the document says otherwise;
+bounded by the maximum field size, 65,536 bytes;
 ``Mission::unbounded`` lists those
 slots, so that a program that must stay small can refuse the mission
 before it starts. Without dynamic allocations each gets all that room
@@ -475,7 +476,7 @@ allocations, a designation made when it is set up and off by default:
 - Python: ``Mission(docs, dynamic_allocations=True)``, keyword-only.
 
 The older readers -- ``Mission::read_from``, ``read_from_with``,
-``from_documents``, ``from_documents_in``, ``from_documents_with``,
+``from_documents``, ``from_documents_with``,
 ``xtce_dyn_mission_read`` and ``xtce_dyn_mission_read_resolved`` -- read
 without it, by calling the new ones with the defaults.
 
@@ -544,8 +545,7 @@ The interface
             -> Result<Mission, Error>
         where I: IntoIterator<Item = R>, R: std::io::Read;
         pub fn from_documents_with(docs: &[Document],
-            dialect: Option<&str>, resolve: &Resolutions)
-            -> Result<Mission, Error>;
+            resolve: &Resolutions) -> Result<Mission, Error>;
 
         // Look up, by XTCE path from a base SpaceSystem
         pub fn top(&self) -> SpaceSystemId;
@@ -736,7 +736,7 @@ run-time codec, naming the construct and its line.
    argument assignments and fixed values; missions split across
    documents.
 2. **Packets that size themselves.** Sizes and counts taken from other
-   values, packet length fields, error detection (CRCs, checksums, XOR,
+   values, error detection (CRCs, checksums, XOR,
    parity), entries included under a condition, arrays whose size comes
    from another value, segments, and time types.
 3. **The rest of what the generated codecs support.** Indirect entries,

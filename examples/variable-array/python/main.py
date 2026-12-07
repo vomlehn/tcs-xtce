@@ -2,16 +2,16 @@
 TCP connection, each as a Paragraph packet described by variable_array.xtce,
 using the code tcs-xtce generated into variable_array.py.
 
-A Paragraph is a two-dimensional array whose dimensions both vary: an array
-of lines, each an array of words. The sender first writes the digest of
+A Paragraph is two-dimensional, and both dimensions vary: copies of a repeated
+Line container, each an array of words. The sender first writes the digest of
 variable_array.xtce, which the receiver checks against the digest of its own
-copy, so that both agree on the packets. Before each packet the sender writes a
-Length packet, also described by variable_array.xtce, giving its size in
-bytes, so the receiver knows how many bytes to read; it then writes the
-whole Paragraph in a single write. The receiver checks that every line and
-word arrived intact and in order, then prints each line with its words
-separated by spaces. The Rust and C/C++ versions of this program print
-identical output. Run it in the directory that holds variable_array.xtce.
+copy, so that both agree on the packets. Before each packet the sender writes
+a Length packet, also described by variable_array.xtce, giving its size in
+bytes, so the receiver knows how many bytes to read; it then writes the whole
+Paragraph in a single write. The receiver checks that every line and word
+arrived intact and in order, then prints each line with its words separated by
+spaces. The Rust and C/C++ versions of this program print identical output.
+Run it in the directory that holds variable_array.xtce.
 """
 
 import socket
@@ -61,7 +61,7 @@ def paragraph(p: int) -> Paragraph:
         words = line.split(" ")
         # WordCount precedes Words and gives their number.
         lines.append(Line(word_count=len(words), words=words))
-    return Paragraph(lines=lines)
+    return Paragraph(line=lines)
 
 
 def difference(got: Paragraph, want: Paragraph):
@@ -74,9 +74,9 @@ def difference(got: Paragraph, want: Paragraph):
     Returns:
         The difference, or None if they are the same.
     """
-    if len(got.lines) != len(want.lines):
-        return f"received {len(got.lines)} lines, expected {len(want.lines)}"
-    for i, (g, w) in enumerate(zip(got.lines, want.lines), 1):
+    if len(got.line) != len(want.line):
+        return f"received {len(got.line)} lines, expected {len(want.line)}"
+    for i, (g, w) in enumerate(zip(got.line, want.line), 1):
         if len(g.words) != len(w.words):
             return f"line {i} has {len(g.words)} words, expected {len(w.words)}"
         for j, (gw, ww) in enumerate(zip(g.words, w.words), 1):
@@ -175,7 +175,7 @@ def receive(listener: socket.socket) -> None:
             if diff:
                 raise Failed(f"array {p + 1}: {diff}")
 
-            for line in got.lines:
+            for line in got.line:
                 print(" ".join(line.words))
             p += 1
 

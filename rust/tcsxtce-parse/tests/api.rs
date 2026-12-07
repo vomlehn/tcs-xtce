@@ -132,19 +132,17 @@ fn a_packet_is_measured_from_its_first_bytes() {
     let mut scratch = m.scratch();
     let hk = bytes(HK);
     assert_eq!(hk.len(), 25);
-    // Too short for the header; then the length field says 19 more.
-    assert!(matches!(
-        m.measure(root, &hk[..4], &mut scratch),
-        Ok(Measured::Need(_))
-    ));
-    assert_eq!(
-        m.measure(root, &hk[..6], &mut scratch),
-        Ok(Measured::Need(19))
-    );
-    assert_eq!(
-        m.measure(root, &hk[..20], &mut scratch),
-        Ok(Measured::Need(5))
-    );
+    // Too short: decoding runs out of bytes. PacketLength is an ordinary
+    // field, so it doesn't say how many more there are.
+    for n in [4, 6, 20] {
+        assert!(
+            matches!(
+                m.measure(root, &hk[..n], &mut scratch),
+                Ok(Measured::Need(_))
+            ),
+            "{n}"
+        );
+    }
     assert_eq!(m.measure(root, &hk, &mut scratch), Ok(Measured::Length(25)));
     let mut more = hk.clone();
     more.extend_from_slice(&[1, 2, 3]);
@@ -188,9 +186,13 @@ fn an_array_whose_inner_dimension_varies_has_slots() {
         .unwrap();
     let e = m.pack(node, &store, &mut out).unwrap_err();
     assert!(matches!(&e, RunError::Packet(p) if p.kind() == "BadSize"));
-    // And in the second: four columns, TwoRowCols worked out.
+    // And in the second: four columns, TwoRowCols worked out, and the
+    // packet's length, which the program sets, two bytes more.
     store
         .set(slot("/Demo/TwoRows[1][3]"), Datum::Int(8))
+        .unwrap();
+    store
+        .set(slot("/Demo/PacketLength"), Datum::Int(9))
         .unwrap();
     let packed = m.pack(node, &store, &mut out).unwrap().to_vec();
     assert_eq!(packed, bytes("0a4ec02a000904010203070405090855"));
@@ -493,6 +495,7 @@ fn a_repeated_containers_count_comes_from_its_copies() {
     let pairs = m.meta_command(m.top(), "/Demo/Pairs").unwrap();
     let copies = [
         ("SeqCount", 5),
+        ("PacketLength", 7),
         ("Pair[0].PairA", 1),
         ("Pair[0].PairB", 0x0203),
         ("Pair[1].PairA", 4),
@@ -528,6 +531,10 @@ fn only_a_count_the_program_set_is_checked() {
             .unwrap();
     }
     let three = bytes("112ec005000a1003010203040506070809");
+    // PacketLength is an ordinary field: the program sets it.
+    store
+        .set(m.entry(pairs, "PacketLength").unwrap(), Datum::Int(10))
+        .unwrap();
     assert_eq!(pack(&m, pairs, &store).unwrap(), three);
     // Set by the program, it must agree.
     let count = m.entry(pairs, "PairCount").unwrap();
@@ -646,7 +653,12 @@ fn copies_are_set_from_the_first_with_none_left_out() {
 fn a_subsets_ending_index_comes_from_its_elements() {
     let m = demo();
     let fill = m.meta_command(m.top(), "/Demo/Fill").unwrap();
-    let elements = [("SeqCount", 6), ("Slots[2]", 0xaa), ("Slots[3]", 0xbb)];
+    let elements = [
+        ("SeqCount", 6),
+        ("PacketLength", 3),
+        ("Slots[2]", 0xaa),
+        ("Slots[3]", 0xbb),
+    ];
     let store = set_values(&m, fill, &elements);
     assert_eq!(
         pack(&m, fill, &store).unwrap(),
@@ -1198,11 +1210,11 @@ fn a_whole_value_is_read_slot_by_slot() {
     });
     let want = [
         ("/Demo/Probes[0].Id", "Int(1)"),
-        ("/Demo/Probes[0].Gains[0]", "Int(2)"),
-        ("/Demo/Probes[0].Gains[1]", "Int(3)"),
+        ("/Demo/Probes[0].Gain0", "Int(2)"),
+        ("/Demo/Probes[0].Gain1", "Int(3)"),
         ("/Demo/Probes[1].Id", "Int(5)"),
-        ("/Demo/Probes[1].Gains[0]", "Int(2)"),
-        ("/Demo/Probes[1].Gains[1]", "Int(0)"),
+        ("/Demo/Probes[1].Gain0", "Int(2)"),
+        ("/Demo/Probes[1].Gain1", "Int(0)"),
     ];
     let want: Vec<_> = want
         .iter()
@@ -1391,6 +1403,7 @@ fn each_copy_of_an_included_container_has_slots_of_its_own() {
     let mut store = m.store();
     for (n, v) in [
         ("SeqCount", 2),
+        ("PacketLength", 11),
         ("Lo", -1),
         ("Hi", 1),
         ("LimitKind", 7),
@@ -1590,23 +1603,18 @@ fn a_value_set_against_what_its_node_fixes_is_refused() {
 }
 
 #[test]
-fn a_length_set_must_agree_with_the_packet() {
+fn a_length_field_is_ordinary() {
+    // PacketLength is packed as it is set, and must be set.
     let m = demo();
     let mode = "112cc00500010102";
     let (cmd, mut store) = command(&m, mode);
     let length = m.entry(cmd, "PacketLength").unwrap();
-    // Unpacked, it is worked out again; set, it must agree.
-    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
-    store.set(length, Datum::Int(1)).unwrap();
     assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
     store.set(length, Datum::Int(9)).unwrap();
-    let e = pack(&m, cmd, &store).unwrap_err();
-    assert!(
-        matches!(e, RunError::Computed { slot } if slot == length),
-        "{e:?}"
-    );
+    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes("112cc00500090102"));
     store.clear(length);
-    assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(mode));
+    let e = pack(&m, cmd, &store).unwrap_err().to_string();
+    assert!(e.contains("has no value"), "{e}");
 }
 
 #[test]
@@ -1686,6 +1694,7 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
     let mut store = m.store();
     for (n, v) in [
         ("SeqCount", 3),
+        ("PacketLength", 11),
         ("LimitsContainer[0].Lo", 1),
         ("LimitsContainer[0].Hi", 2),
         ("LimitsContainer[1].Lo", 3),
@@ -1726,6 +1735,7 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
     let mut store = m.store();
     for (n, v) in [
         ("SeqCount", 3),
+        ("PacketLength", 11),
         ("Lo", 1),
         ("Hi", 2),
         ("LimitsContainer[1].Lo", 3),
@@ -1740,6 +1750,9 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
         bytes("112ec003000b120107000100020700030004")
     );
     store.set(both, Datum::Bool(false)).unwrap();
+    store
+        .set(m.entry(sl, "PacketLength").unwrap(), Datum::Int(6))
+        .unwrap();
     assert_eq!(
         pack(&m, sl, &store).unwrap(),
         bytes("112ec003000612000700010002")

@@ -13,12 +13,9 @@
       <Parameter name="ccsds-apid" parameterTypeRef="/dt/uint11"/>
       <Parameter name="ccsds-seq-flags" parameterTypeRef="/dt/uint2"/>
       <Parameter name="ccsds-seq-count" parameterTypeRef="/dt/uint14"/>
-      <!-- The bytes after the primary header, minus one. -->
-      <Parameter name="ccsds-length" parameterTypeRef="/dt/uint16">
-        <AncillaryDataSet>
-          <AncillaryData name="tcs-xtce.length">-1</AncillaryData>
-        </AncillaryDataSet>
-      </Parameter>
+      <!-- The bytes after the primary header, minus one: an ordinary
+           field, which the application sets when encoding. -->
+      <Parameter name="ccsds-length" parameterTypeRef="/dt/uint16"/>
       <Parameter name="pus-version" parameterTypeRef="/dt/uint4"/>
       <Parameter name="pus-time-ref" parameterTypeRef="/dt/uint4"/>
       <Parameter name="pus-service" parameterTypeRef="/dt/uint8"/>

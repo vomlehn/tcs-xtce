@@ -205,7 +205,7 @@ fn unbounded_values_grow_only_with_dynamic_allocations(m: &Mission) {
     )
     .unwrap();
     for (m, grows) in [(m, false), (&dynamic, true)] {
-        let rest = m.parameter_slots(m.top(), "/Demo/Rest").unwrap();
+        let rest = m.parameter_slots(m.top(), "/Demo/WideBlob").unwrap();
         let slot = rest.get(0).unwrap();
         assert!(m.unbounded().contains(&slot));
         let mut store = m.store();
@@ -276,6 +276,11 @@ fn copies_a_program_sets_pack_without_allocating(m: &Mission) {
     for (path, values) in cases {
         let cmd = m.meta_command(top, path).unwrap();
         let mut store = m.store();
+        // PacketLength is an ordinary field, which unpacking doesn't
+        // check: any value packs and unpacks again.
+        store
+            .set(m.entry(cmd, "PacketLength").unwrap(), Datum::Int(0))
+            .unwrap();
         for (name, v) in values {
             let slot = m.entry(cmd, name).unwrap();
             let d = match m.slot_type(slot).kind() {

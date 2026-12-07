@@ -841,9 +841,7 @@ pub fn initial(
     }
     if vt.kind == "binary" {
         let n = match &vt.enc {
-            Encoding::Binary(e) if e.dyn_.is_none() && !e.rest => {
-                (e.bits / 8) as usize
-            }
+            Encoding::Binary(e) if e.dyn_.is_none() => (e.bits / 8) as usize,
             _ => {
                 return unsupported(format!(
                     "{where_}: an initialValue of binary data whose size \

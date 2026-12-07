@@ -369,9 +369,9 @@ one after the other over one TCP connection from one thread to another in
 Rust, C, C++ and Python.</p>
 <p>The data is the standard lorem ipsum paragraph (&quot;Lorem ipsum dolor sit amet,
 consectetur adipiscing elit, …&quot;) in five lines, as two arrays: the first
-three lines, then the last two. In each array, the outer array holds the
-lines. Each element of it holds an inner array with one word of that line
-per element. The arrays have different numbers of lines, the lines have 12
+three lines, then the last two. In each, a repeated <tt class="docutils literal">Line</tt> container
+holds the lines, one copy per line, and each copy holds an array with one
+word of that line per element. The arrays have different numbers of lines, the lines have 12
 to 15 words, and the words differ in length. Words are split at spaces, so
 punctuation stays with its word.</p>
 <p>Each program has two threads:</p>
@@ -389,8 +389,8 @@ XTCE definition</a>). For each array in turn, it then reads
 and deserializes the <tt class="docutils literal">Length</tt> packet, then reads that many bytes and
 deserializes the <tt class="docutils literal">Paragraph</tt> packet. It compares
 the packet with the array it expects: the number of lines, the number of
-words in each line, and every word. If they match, it prints each inner
-array as a line, with its words separated by spaces. When the connection
+words in each line, and every word. If they match, it prints each
+line, with its words separated by spaces. When the connection
 closes, it checks that both arrays arrived. If anything is wrong, it
 prints the first problem to standard error and exits with status 1.</li>
 </ul>
@@ -478,7 +478,7 @@ runtime computes it the same way:</p>
 <tt class="docutils literal">Length</tt>, described above, and <tt class="docutils literal">Paragraph</tt>, laid out like this:</p>
 <pre class="literal-block">
 LineCount               8 bits, 0 to 8
-Lines[LineCount]
+Line, LineCount times
   WordCount             8 bits, 0 to 20
   Words[WordCount]
     size tag            32 bits: the word's length in bytes
@@ -489,20 +489,20 @@ Lines[LineCount]
 <li><tt class="docutils literal">WordType</tt>, a string of varying length with a 32-bit size tag before it
 (<tt class="docutils literal">Variable</tt> with <tt class="docutils literal">LeadingSize</tt>). The tag and the string together
 occupy at most 152 bits, so a word holds up to 15 bytes.</li>
-<li><tt class="docutils literal">WordsType</tt>, the inner dimension: an array of <tt class="docutils literal">WordType</tt> whose
+<li><tt class="docutils literal">WordsType</tt>, the words of one line: an array of <tt class="docutils literal">WordType</tt> whose
 <tt class="docutils literal">EndingIndex</tt> is a <tt class="docutils literal">DynamicValue</tt>, <tt class="docutils literal">WordCount</tt> − 1.</li>
-<li><tt class="docutils literal">Line</tt>, an aggregate of <tt class="docutils literal">WordCount</tt> and <tt class="docutils literal">Words</tt>. <tt class="docutils literal">WordCount</tt> comes
-first, so it is known by the time <tt class="docutils literal">Words</tt> is decoded.</li>
-<li><tt class="docutils literal">LinesType</tt>, the outer dimension: an array of <tt class="docutils literal">Line</tt> whose
-<tt class="docutils literal">EndingIndex</tt> is <tt class="docutils literal">LineCount</tt> − 1.</li>
-<li><tt class="docutils literal">LineCount</tt> and <tt class="docutils literal">Lines</tt>, the <tt class="docutils literal">Paragraph</tt> container's two
-parameters.</li>
+<li><tt class="docutils literal">Line</tt>, an abstract container of the parameters <tt class="docutils literal">WordCount</tt> and
+<tt class="docutils literal">Words</tt>. <tt class="docutils literal">WordCount</tt> comes first, so it is known by the time
+<tt class="docutils literal">Words</tt> is decoded.</li>
+<li><tt class="docutils literal">Paragraph</tt>, a container of <tt class="docutils literal">LineCount</tt> and a <tt class="docutils literal">ContainerRefEntry</tt>
+to <tt class="docutils literal">Line</tt> whose <tt class="docutils literal">RepeatEntry</tt> repeats it <tt class="docutils literal">LineCount</tt> times.</li>
 </ul>
 <p>tcs-xtce supports at most one varying dimension in a single
 <tt class="docutils literal">ArrayParameterType</tt>, and the two dimensions here need to vary
-independently, since each line has its own number of words. So the inner
-array is a member of an aggregate, and the outer array is an array of that
-aggregate. Each line carries its own count.</p>
+independently, since each line has its own number of words. An array of
+aggregates, each holding a line's words, can't express it either: XTCE's
+<tt class="docutils literal">MemberType</tt> doesn't allow an aggregate member to be an array. So each
+line is a copy of a repeated container, and carries its own count.</p>
 <p><tt class="docutils literal">LineCountType</tt> and <tt class="docutils literal">WordCountType</tt> each have a <tt class="docutils literal">ValidRange</tt>
 (0 to 8 lines, 0 to 20 words). Without them an 8-bit count would allow 255
 elements. The ranges bound the arrays, and so the most a packet can hold
@@ -560,10 +560,10 @@ mission's prefix.</p>
 </thead>
 <tbody valign="top">
 <tr><td>Paragraph</td>
-<td><tt class="docutils literal">struct Paragraph { pub lines: Vec&lt;Line&gt; }</tt></td>
-<td><tt class="docutils literal">variable_array_Paragraph</tt>, with <tt class="docutils literal">variable_array_Line_list8 lines</tt>
+<td><tt class="docutils literal">struct Paragraph { pub line: Vec&lt;Line&gt; }</tt></td>
+<td><tt class="docutils literal">variable_array_Paragraph</tt>, with <tt class="docutils literal">variable_array_Line_list8 line</tt>
 (<tt class="docutils literal">size_t len; variable_array_Line data[8];</tt>)</td>
-<td><tt class="docutils literal">&#64;dataclass class Paragraph: lines: list[Line]</tt></td>
+<td><tt class="docutils literal">&#64;dataclass class Paragraph: line: list[Line]</tt></td>
 </tr>
 <tr><td>Line</td>
 <td><tt class="docutils literal">struct Line { pub word_count: u8, pub words: Vec&lt;String&gt; }</tt></td>
@@ -593,8 +593,8 @@ mission's prefix.</p>
 </tr>
 </tbody>
 </table>
-<p>The generated code fills in <tt class="docutils literal">LineCount</tt> from the length of <tt class="docutils literal">lines</tt> when
-encoding. <tt class="docutils literal">WordCount</tt> is a member of <tt class="docutils literal">Line</tt>, so the programs set
+<p>The generated code fills in <tt class="docutils literal">LineCount</tt> from the length of <tt class="docutils literal">line</tt> when
+encoding. <tt class="docutils literal">WordCount</tt> is a field of <tt class="docutils literal">Line</tt>, so the programs set
 <tt class="docutils literal">word_count</tt> to the number of words themselves. Encoding fails with
 <tt class="docutils literal">BadSize</tt> if the two disagree.</p>
 </div>
@@ -605,7 +605,7 @@ that they print the same thing:</p>
 <pre class="literal-block">
 $ make
 ...
-XTCE digest: 904beed3fc463cd7addc91dfca67c304, the same on both sides
+XTCE digest: 7513fa55955144c86c11851957c1cfeb, the same on both sides
 Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut
 labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco
 laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in
