@@ -2660,7 +2660,7 @@ fn term(hexchar: Option<&str>, cs: &str, where_: &str) -> Result<Vec<u8>> {
 ///
 /// # Errors
 ///
-/// Unsupported, if the epoch is not a date, a date and time, or TAI,
+/// Invalid, if the epoch is not a date, a date and time, or TAI,
 /// J2000, UNIX or GPS.
 fn reference_time(
     ref_: Option<&x::ReferenceTimeType>,
