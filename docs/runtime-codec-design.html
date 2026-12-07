@@ -1175,7 +1175,10 @@ each with a function to free it. Every call that can fail returns an
 (the <tt class="docutils literal">XTCE_DYN_STATUS_</tt> constants), which error it is (the
 <tt class="docutils literal">XTCE_DYN_ERROR_</tt> constants), and the numbers that error carries --
 the packet runtime's code, a count, the field or node it is about.
-Calls that make an object give it through an out-parameter; calls
+The Rust codec's error enums are <tt class="docutils literal">#[non_exhaustive]</tt>; an error of a
+kind newer than the C interface is <tt class="docutils literal">XTCE_DYN_STATUS_INTERNAL</tt> with
+<tt class="docutils literal">XTCE_DYN_ERROR_UNKNOWN</tt>, and a value of a kind newer than it can't
+be given at all. Calls that make an object give it through an out-parameter; calls
 that only look something up and can't fail keep plain returns.
 <tt class="docutils literal">xtce_dyn_describe</tt> writes a result's message into a buffer the
 caller gives, as snprintf does, through the same <tt class="docutils literal">Display</tt> code the

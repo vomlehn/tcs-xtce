@@ -809,7 +809,10 @@ it:
   (the ``XTCE_DYN_STATUS_`` constants), which error it is (the
   ``XTCE_DYN_ERROR_`` constants), and the numbers that error carries --
   the packet runtime's code, a count, the field or node it is about.
-  Calls that make an object give it through an out-parameter; calls
+  The Rust codec's error enums are ``#[non_exhaustive]``; an error of a
+  kind newer than the C interface is ``XTCE_DYN_STATUS_INTERNAL`` with
+  ``XTCE_DYN_ERROR_UNKNOWN``, and a value of a kind newer than it can't
+  be given at all. Calls that make an object give it through an out-parameter; calls
   that only look something up and can't fail keep plain returns.
   ``xtce_dyn_describe`` writes a result's message into a buffer the
   caller gives, as snprintf does, through the same ``Display`` code the
