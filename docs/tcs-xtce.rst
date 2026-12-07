@@ -1061,7 +1061,20 @@ The parser checks every parameter type, argument type, parameter and
 algorithm, whether or not anything uses it: a mistake in one that nothing
 uses fails the run too, while what tcs-xtce can't do in one matters only
 where it is used. It lists every mistake it finds, under ``errors in the
-XTCE documents``, and writes nothing. Mistakes are their own class of error
+XTCE documents``, and writes nothing.
+
+Each mistake, and each construct listed as unsupported, starts with where
+the definition it is in starts: the file, then the line and column of its
+start tag, as an error reading the XML gives them, such as
+``app.xtce: 12:5: container /app/Status: ...``. The definition is the
+container, meta-command, message, stream, algorithm, parameter or type
+that holds the problem, not the element inside it; the run-time codec,
+which reads documents rather than files, names them ``document 1``,
+``document 2`` and so on. A problem in a type that a container uses is
+placed at the container. Documents built in code, rather than read, have
+no places.
+
+Mistakes are their own class of error
 everywhere: ``Error::Invalid`` in Rust, ``XTCE_DYN_ERROR_MODEL_INVALID``
 in C and ``InvalidError``, a ``ValueError``, in Python.
 

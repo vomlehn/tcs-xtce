@@ -253,6 +253,9 @@ fn several_documents() {
     let (status, _, err) = tcs_xtce(&args);
     assert_eq!(status, 1);
     assert!(err.starts_with("tcs-xtce: errors in the XTCE"), "{err}");
+    // Each mistake says where in which file its definition is.
+    let hdr = format!("{}: 2:14: unresolved parameter type", names[1]);
+    assert!(err.contains(&hdr), "{err}");
 }
 
 #[test]

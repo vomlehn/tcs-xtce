@@ -2498,7 +2498,7 @@ impl<'a> Compiler<'a> {
         match self.tm_build(&node, key, &path, sc) {
             Ok(()) => {}
             Err(e) => {
-                let m = self.caught(e)?;
+                let m = self.node_failed(&node, e, key, sc.at)?;
                 let n = node.get_mut(&mut self.recs);
                 n.error = Some(m);
                 n.base = None;

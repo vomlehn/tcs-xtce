@@ -31,6 +31,7 @@ use crate::model::{
     MAX_FIELD_BYTES_LIMIT,
 };
 use crate::pyfmt::repr;
+use crate::xml::{Lines, Pos};
 use xtype::XType;
 
 /// The AncillaryData that marks a parameter or argument as a packet length
@@ -473,6 +474,12 @@ pub struct Compiler<'a> {
     pub ids: i64,
     /// The aggregates being compiled, to find cycles.
     pub aggregating: HashSet<(TypeTable, Key)>,
+    /// Each document's name and lines, in the order of `roots`, for
+    /// saying where in it something is; none, to say nothing of where.
+    pub sources: Vec<SourceDocument>,
+    /// Where each node that failed is, as [`Compiler::place`] gives it,
+    /// by the node's index.
+    pub node_at: HashMap<usize, String>,
     /// The most bits a field whose size another value gives may take.
     pub max_field_bits: i64,
     /// The nodes compiled so far, by key (a message's after `message`).
@@ -609,6 +616,8 @@ impl<'a> Compiler<'a> {
             vtypes: HashMap::new(),
             ids: 0,
             aggregating: HashSet::new(),
+            sources: Vec::new(),
+            node_at: HashMap::new(),
             max_field_bits: 0,
             nodes: Table::default(),
             order: Vec::new(),
@@ -643,6 +652,92 @@ impl<'a> Compiler<'a> {
             c.tc_containers.set_default(k, (p, sc));
         }
         Ok(c)
+    }
+
+    /// Says where a definition is, as `file: LINE:COLUMN: `, the line and
+    /// column of its start tag, as the XML reader's errors give them.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The definition's key, whose first name is its document's
+    ///           root SpaceSystem.
+    /// * `at`  - Where its element starts.
+    ///
+    /// # Returns
+    ///
+    /// The text, or nothing when it isn't known.
+    pub fn place(&self, key: &[String], at: Pos) -> String {
+        let doc = self
+            .roots
+            .iter()
+            .position(|r| key.first().is_some_and(|k| *k == r.name));
+        let (Some(src), Some(off)) =
+            (doc.and_then(|d| self.sources.get(d)), at.offset())
+        else {
+            return String::new();
+        };
+        let (line, column) = src.lines.at(off);
+        format!("{}: {line}:{column}: ", src.name)
+    }
+
+    /// Notes why a node failed: a mistake goes on `invalid`, saying
+    /// where the definition is, and `node_at` keeps where it is for the
+    /// list of what isn't supported.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The node.
+    /// * `e`    - Why it failed.
+    /// * `key`  - The key of its definition.
+    /// * `at`   - Where the definition's element starts.
+    ///
+    /// # Returns
+    ///
+    /// What the error says, for the node's `error`.
+    ///
+    /// # Errors
+    ///
+    /// A Cycle, as it was.
+    pub fn node_failed(
+        &mut self,
+        node: &Shared<crate::model::Node>,
+        e: Error,
+        key: &[String],
+        at: Pos,
+    ) -> Result<String> {
+        let place = self.place(key, at);
+        let m = match e {
+            Error::Invalid(m) => {
+                let m: String = m.into();
+                self.invalid.push(format!("{place}{m}"));
+                m
+            }
+            e => self.caught(e)?,
+        };
+        self.node_at.insert(node.index(), place);
+        Ok(m)
+    }
+
+    /// Puts where a definition is before what an error says.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`   - The error.
+    /// * `key` - The definition's key.
+    /// * `at`  - Where its element starts.
+    ///
+    /// # Returns
+    ///
+    /// The error, saying where; a Cycle as it was.
+    pub fn locate(&self, e: Error, key: &[String], at: Pos) -> Error {
+        let place = self.place(key, at);
+        match e {
+            Error::Unsupported(m) => {
+                Error::Unsupported(format!("{place}{m}").into())
+            }
+            Error::Invalid(m) => Error::Invalid(format!("{place}{m}").into()),
+            e => e,
+        }
     }
 
     /// Sorts out an error caught where something the documents name is
@@ -1239,6 +1334,34 @@ pub fn compile_documents(
     let mut c = Compiler::new(roots, skip_unsupported, dialect)?;
     c.resolve = resolve;
     c.compile()
+}
+
+/// A document the parser reads, as messages name it.
+#[derive(Debug, Clone, Default)]
+pub struct SourceDocument {
+    /// Its name, such as its file's.
+    pub name: String,
+    /// Where each of its lines starts.
+    pub lines: Lines,
+}
+
+impl SourceDocument {
+    /// Describes a document for messages.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - Its name, such as its file's.
+    /// * `text` - Its text, as it was read.
+    ///
+    /// # Returns
+    ///
+    /// The description.
+    pub fn new(name: &str, text: &[u8]) -> SourceDocument {
+        SourceDocument {
+            name: name.to_string(),
+            lines: Lines::new(&String::from_utf8_lossy(text)),
+        }
+    }
 }
 
 /// Makes the error that refuses mistakes in the documents, listing each

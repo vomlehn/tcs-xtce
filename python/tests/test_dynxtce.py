@@ -8,8 +8,8 @@ import threading
 import unittest
 from pathlib import Path
 
-from tcsxtce_parse.dynxtce import (Mission, PacketError, SetError,
-                                   UnsupportedError, ValueSpace)
+from tcsxtce_parse.dynxtce import (InvalidError, Mission, PacketError,
+                                   SetError, UnsupportedError, ValueSpace)
 
 MISSION = Path(__file__).resolve().parents[2] / "tests" / "mission"
 
@@ -159,6 +159,18 @@ class DynamicTest(unittest.TestCase):
         self.assertIsNotNone(m.top)
         with self.assertRaises(TypeError):
             Mission([doc], None, True)
+
+    def test_a_mistake_says_where_it_is(self):
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20180204"'
+               b' name="Sat">\n'
+               b'<TelemetryMetaData><ContainerSet>\n'
+               b'  <SequenceContainer name="P"><EntryList>\n'
+               b'  <ParameterRefEntry parameterRef="Nope"/></EntryList>\n'
+               b'  </SequenceContainer>\n'
+               b'</ContainerSet></TelemetryMetaData></SpaceSystem>\n')
+        with self.assertRaisesRegex(InvalidError,
+                                    "document 1: 3:3: container /Sat/P"):
+            Mission([doc])
 
     def test_a_type_sized_by_another_is_refused_alone(self):
         m = Mission([(MISSION / "demo.xtce").read_bytes()])

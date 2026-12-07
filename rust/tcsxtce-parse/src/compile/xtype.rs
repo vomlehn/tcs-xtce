@@ -455,6 +455,15 @@ pub enum InitialValue<'a> {
 }
 
 impl XType {
+    /// Gives where the type's element starts in its document.
+    ///
+    /// # Returns
+    ///
+    /// The position.
+    pub fn at(&self) -> crate::xml::Pos {
+        each!(self, t => t.at)
+    }
+
     /// Gives the type's initialValue.
     ///
     /// # Returns

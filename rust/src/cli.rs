@@ -14,7 +14,7 @@ use std::path::Path;
 
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use tcsxtce_parse::compile::{compile_documents, Compiler, DIALECTS};
+use tcsxtce_parse::compile::{Compiler, SourceDocument, DIALECTS};
 use tcsxtce_parse::model::Mission;
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::{dump, pyfmt, stages, Document};
@@ -622,12 +622,16 @@ fn main(
         Err(e) => return usage(e.to_string()),
     };
     let mut docs = Vec::with_capacity(inputs.len());
+    let mut sources = Vec::with_capacity(inputs.len());
     for name in inputs {
         let read = std::fs::read(name)
             .map_err(|e| os_error(&e, name))
             .and_then(|b| Document::from_bytes(&b).map_err(|e| xtce_error(&e)));
         match read {
-            Ok(d) => docs.push(d),
+            Ok(d) => {
+                sources.push(SourceDocument::new(name, d.input().as_ref()));
+                docs.push(d)
+            }
             Err(e) => return Err(fail(err, &format!("{name}: {e}"))),
         }
     }
@@ -649,6 +653,7 @@ fn main(
             Err(e) => return Err(fail(err, &format!("{where_}{e}"))),
         };
         c.resolve = resolve;
+        c.sources = sources;
         let text = if flag("dump-types") {
             stages::dump_types(&mut c)
         } else if flag("dump-containers") {
@@ -659,11 +664,16 @@ fn main(
         return put(out, err, &text);
     }
     let size_report = flag("size-report");
-    let mission: Mission =
-        match compile_documents(roots, skip || size_report, dialect, resolve) {
-            Ok(m) => m,
-            Err(e) => return Err(fail(err, &format!("{where_}{e}"))),
-        };
+    let compiled =
+        Compiler::new(roots, skip || size_report, dialect).and_then(|mut c| {
+            c.resolve = resolve;
+            c.sources = sources;
+            c.compile()
+        });
+    let mission: Mission = match compiled {
+        Ok(m) => m,
+        Err(e) => return Err(fail(err, &format!("{where_}{e}"))),
+    };
     let mut warnings = mission.warnings.clone();
     if !size_report {
         // The report lists them itself.

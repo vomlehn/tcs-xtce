@@ -26,6 +26,7 @@ use crate::model::{
 };
 use crate::model::{Key, Member, PathStep, Records};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
+use crate::xml::Pos;
 
 /// How a packet uses one of its values, for `derived_sizes`.
 #[derive(Clone)]
@@ -506,20 +507,24 @@ impl<'a> Compiler<'a> {
         let cached: HashSet<(TypeTable, super::Key)> =
             self.vtypes.keys().cloned().collect();
         for key in self.ptypes.keys().to_vec() {
+            let at = self.ptypes.get(&key).unwrap().1.at();
             let r = self.vtype(&key, TypeTable::Param);
-            self.keep_mistake(r)?;
+            self.keep_mistake(r, &key, at)?;
         }
         for key in self.atypes.keys().to_vec() {
+            let at = self.atypes.get(&key).unwrap().1.at();
             let r = self.vtype(&key, TypeTable::Arg);
-            self.keep_mistake(r)?;
+            self.keep_mistake(r, &key, at)?;
         }
         for key in self.params.keys().to_vec() {
+            let at = self.params.get(&key).unwrap().1.at;
             let r = self.param_parts(&key);
-            self.keep_mistake(r)?;
+            self.keep_mistake(r, &key, at)?;
         }
         for key in self.algorithms.keys().to_vec() {
+            let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
             let r = self.check_algorithm(&key);
-            self.keep_mistake(r)?;
+            self.keep_mistake(r, &key, at)?;
         }
         for h in self.hook_order.drain(hooks..) {
             let h = h.get(&self.recs);
@@ -535,15 +540,25 @@ impl<'a> Compiler<'a> {
     ///
     /// # Arguments
     ///
-    /// * `r` - What checking gave.
+    /// * `r`   - What checking gave.
+    /// * `key` - The key of what was checked.
+    /// * `at`  - Where its element starts.
     ///
     /// # Errors
     ///
     /// Cycle, for a loop; a mistake goes on `invalid`, and what isn't
     /// supported is left for where it is used.
-    fn keep_mistake<T>(&mut self, r: Result<T>) -> Result<()> {
+    fn keep_mistake<T>(
+        &mut self,
+        r: Result<T>,
+        key: &super::Key,
+        at: Pos,
+    ) -> Result<()> {
         match r {
-            Err(Error::Invalid(m)) => self.invalid.push(m.into()),
+            Err(Error::Invalid(m)) => {
+                let m = format!("{}{m}", self.place(key, at));
+                self.invalid.push(m)
+            }
             Err(e @ Error::Cycle(_)) => return Err(e),
             _ => {}
         }
@@ -641,6 +656,7 @@ impl<'a> Compiler<'a> {
         let mut roots: Vec<String> = Vec::new();
         let mut derived: Vec<String> = Vec::new();
         for n in &self.order {
+            let n_index = n.index();
             let n = n.get(&self.recs);
             // An abstract container that nothing derives from is only ever
             // included, where it is compiled with what surrounds it.
@@ -652,7 +668,8 @@ impl<'a> Compiler<'a> {
                 continue;
             }
             if let Some(e) = &n.error {
-                let m = format!("{}: {e}", n.key);
+                let at = self.node_at.get(&n_index).map_or("", |s| s.as_str());
+                let m = format!("{at}{}: {e}", n.key);
                 if e.starts_with("base ") {
                     derived.push(m);
                 } else {
@@ -665,6 +682,8 @@ impl<'a> Compiler<'a> {
             match self.stream(&key) {
                 Ok(s) => compiled.push(s),
                 Err(e) => {
+                    let at = stream_at(self.streams.get(&key).unwrap().1);
+                    let e = self.locate(e, &key, at);
                     let m = self.caught(e)?;
                     roots.push(m);
                 }
@@ -674,7 +693,8 @@ impl<'a> Compiler<'a> {
         for key in self.algorithms.keys().to_vec() {
             // XTCE allows "no dangling name references": a mistake.
             if let Some(why) = self.trigger_error(&key) {
-                self.invalid.push(why);
+                let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
+                self.invalid.push(format!("{}{why}", self.place(&key, at)));
             }
         }
         // Mistakes are refused before what is unsupported is listed.
@@ -1777,6 +1797,7 @@ impl<'a> Compiler<'a> {
                     });
                 }
                 Err(e) => {
+                    let e = self.locate(e, &key, m.at);
                     let m = self.caught(e)?;
                     self.drop_criteria(n, m);
                 }
@@ -1854,6 +1875,7 @@ impl<'a> Compiler<'a> {
         let (inputs, outs) = match got {
             Ok(g) => g,
             Err(e) => {
+                let e = self.locate(e, key, alg.at);
                 let m = self.caught(e)?;
                 self.drop_criteria(n, m);
                 return Ok(());
@@ -2113,5 +2135,38 @@ fn find_sites(vt: &Arc<VType>, at: Found, out: &mut Vec<Found>) {
                 });
             }
         }
+    }
+}
+
+/// Gives where an algorithm's element starts in its document.
+///
+/// # Arguments
+///
+/// * `a` - The algorithm.
+///
+/// # Returns
+///
+/// The position.
+fn algorithm_at(a: &x::AlgorithmSetChoice) -> Pos {
+    match a {
+        x::AlgorithmSetChoice::MathAlgorithm(m) => m.at,
+        x::AlgorithmSetChoice::CustomAlgorithm(c) => c.at,
+    }
+}
+
+/// Gives where a stream's element starts in its document.
+///
+/// # Arguments
+///
+/// * `s` - The stream.
+///
+/// # Returns
+///
+/// The position.
+fn stream_at(s: &x::StreamSetChoice) -> Pos {
+    match s {
+        x::StreamSetChoice::FixedFrameStream(f) => f.at,
+        x::StreamSetChoice::VariableFrameStream(v) => v.at,
+        x::StreamSetChoice::CustomStream(c) => c.at,
     }
 }

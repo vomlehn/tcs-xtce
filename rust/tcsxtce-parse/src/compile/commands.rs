@@ -717,7 +717,7 @@ impl<'a> Compiler<'a> {
         match built {
             Ok(()) => {}
             Err(e) => {
-                let m = self.caught(e)?;
+                let m = self.node_failed(&node, e, key, m.at)?;
                 let n = node.get_mut(&mut self.recs);
                 n.error = Some(m);
                 n.base = None;
@@ -770,7 +770,7 @@ impl<'a> Compiler<'a> {
         match self.tc_build(&node, key, &path, mc) {
             Ok(()) => {}
             Err(e) => {
-                let m = self.caught(e)?;
+                let m = self.node_failed(&node, e, key, mc.at)?;
                 let n = node.get_mut(&mut self.recs);
                 n.error = Some(m);
                 n.base = None;

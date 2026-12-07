@@ -40,7 +40,7 @@ use std::sync::Arc;
 
 use crate::compile::commands::mc_node_key;
 use crate::compile::types::member_path;
-use crate::compile::{candidates, qname, Compiler, TypeTable};
+use crate::compile::{candidates, qname, Compiler, SourceDocument, TypeTable};
 use crate::dump::Shared;
 use crate::model::Records;
 use crate::model::{
@@ -1397,6 +1397,16 @@ impl Mission {
         let digest = Self::digest_of(docs)?;
         let mut c = Compiler::new(roots, false, dialect)?;
         c.resolve = resolve.clone();
+        c.sources = docs
+            .iter()
+            .enumerate()
+            .map(|(i, d)| {
+                SourceDocument::new(
+                    &format!("document {}", i + 1),
+                    d.input().as_ref(),
+                )
+            })
+            .collect();
         let mut model = c.compile()?;
         // The parser keeps the model's records while the mission is
         // made, as finding the parameters' types may add to them.
