@@ -5,7 +5,7 @@
 use core::fmt::{self, Write};
 
 use crate::fixed::FixedString;
-use crate::packet::describe_bytes;
+use crate::packet::{describe_bytes, write_joined};
 
 /// Text accumulated in a buffer of `buf.len()` bytes, NUL-terminated
 /// whenever the buffer has room for anything (unless made with
@@ -291,14 +291,13 @@ pub fn describe_alarms<'x>(
     t: &mut Text,
     alarms: impl IntoIterator<Item = (&'x [u8], &'x [u32], i32)>,
 ) {
-    for (i, (pattern, index, level)) in alarms.into_iter().enumerate() {
-        if i > 0 {
-            t.put(b", ");
-        }
+    // Writing to a Text never fails.
+    let _ = write_joined(alarms, t, |t, (pattern, index, level)| {
         alarm_name(t, pattern, index);
         t.put(b"=");
         t.put(super::algorithm::alarm_name(level).to_bytes());
-    }
+        Ok(())
+    });
 }
 
 /// Writes `field=valid`, `field=invalid` or `field=none` for each field
@@ -314,14 +313,12 @@ pub fn describe_validity<'x>(
     t: &mut Text,
     items: impl IntoIterator<Item = (&'x [u8], Option<bool>)>,
 ) {
-    for (i, (field, valid)) in items.into_iter().enumerate() {
-        if i > 0 {
-            t.put(b", ");
-        }
+    let _ = write_joined(items, t, |t, (field, valid)| {
         t.put(field);
         t.put(b"=");
         t.put(crate::packet::validity_name(valid).as_bytes());
-    }
+        Ok(())
+    });
 }
 
 /// Writes `name=value` for each output of the MathAlgorithms, `none` for
@@ -335,17 +332,15 @@ pub fn describe_outputs<'x>(
     t: &mut Text,
     outputs: impl IntoIterator<Item = (&'x [u8], Option<f64>)>,
 ) {
-    for (i, (name, value)) in outputs.into_iter().enumerate() {
-        if i > 0 {
-            t.put(b", ");
-        }
+    let _ = write_joined(outputs, t, |t, (name, value)| {
         t.put(name);
         t.put(b"=");
         match value {
             Some(v) => t.double(v),
-            None => t.put(b"none"),
+            None => t.put(crate::packet::DESCRIBE_NONE.as_bytes()),
         }
-    }
+        Ok(())
+    });
 }
 
 /// Keeps only whole characters of what doesn't all fit.

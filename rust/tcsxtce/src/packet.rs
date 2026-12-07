@@ -5840,15 +5840,110 @@ impl<const N: usize, const M: usize> Room<N, M> {
     pub const CHECK: () = assert!(N >= M, "the list has too little room");
 }
 
+/// A list of at most `N` items held in place, made once at setup, as
+/// [`Alarms`], [`Validities`] and [`Outputs`] hold theirs.
+#[derive(Debug, Clone, Copy)]
+struct Bounded<T: Copy, const N: usize> {
+    /// The items, the first `len` of them given.
+    items: [T; N],
+    /// How many there are.
+    len: usize,
+}
+
+impl<T: Copy, const N: usize> Bounded<T, N> {
+    /// Creates an empty list.
+    ///
+    /// # Arguments
+    ///
+    /// * `blank` - What fills the room not yet used.
+    ///
+    /// # Returns
+    ///
+    /// The list, with room for `N` items.
+    const fn new(blank: T) -> Self {
+        Self {
+            items: [blank; N],
+            len: 0,
+        }
+    }
+
+    /// Empties the list.
+    fn clear(&mut self) {
+        self.len = 0;
+    }
+
+    /// Gives the room for the next item, if there is any.
+    ///
+    /// # Returns
+    ///
+    /// The item's place, now counted in the list, or `None` when the list
+    /// holds `N`.
+    fn next(&mut self) -> Option<&mut T> {
+        let item = self.items.get_mut(self.len)?;
+        self.len += 1;
+        Some(item)
+    }
+
+    /// Adds an item.
+    ///
+    /// # Arguments
+    ///
+    /// * `item` - The item.
+    ///
+    /// # Panics
+    ///
+    /// If the list already holds `N`.
+    fn push(&mut self, item: T) {
+        *self.next().expect("room in the list") = item;
+    }
+
+    /// Gives the items.
+    ///
+    /// # Returns
+    ///
+    /// Those added since the list was made or last emptied.
+    fn as_slice(&self) -> &[T] {
+        &self.items[..self.len]
+    }
+}
+
+/// Writes a list's items separated by `, `, as every runtime writes its
+/// alarms, validity and outputs.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `f`     - Where they are written.
+/// * `each`  - Writes one item.
+///
+/// # Returns
+///
+/// `Ok(())` once they are written.
+///
+/// # Errors
+///
+/// Fails if `f` or `each` does.
+pub fn write_joined<W: fmt::Write + ?Sized, T>(
+    items: impl IntoIterator<Item = T>,
+    f: &mut W,
+    mut each: impl FnMut(&mut W, T) -> fmt::Result,
+) -> fmt::Result {
+    for (i, item) in items.into_iter().enumerate() {
+        if i > 0 {
+            f.write_str(", ")?;
+        }
+        each(f, item)?;
+    }
+    Ok(())
+}
+
 /// The alarms of a packet's values with alarms, at most `N` of them: one
 /// for each such value in no array, and one for each element decoded of
 /// an array. The caller owns it, so that it is made once, at setup.
 #[derive(Debug, Clone, Copy)]
 pub struct Alarms<const N: usize> {
-    /// The alarms, the first `len` of them given.
-    items: [Alarm; N],
-    /// How many there are.
-    len: usize,
+    /// The alarms.
+    list: Bounded<Alarm, N>,
 }
 
 impl<const N: usize> Default for Alarms<N> {
@@ -5865,19 +5960,18 @@ impl<const N: usize> Alarms<N> {
     /// The list, with room for `N` alarms.
     pub fn new() -> Self {
         Self {
-            items: [Alarm {
+            list: Bounded::new(Alarm {
                 pattern: "",
                 index: [0; MAX_RANK],
                 rank: 0,
                 level: None,
-            }; N],
-            len: 0,
+            }),
         }
     }
 
     /// Empties the list.
     pub fn clear(&mut self) {
-        self.len = 0;
+        self.list.clear();
     }
 
     /// Adds an alarm; one past the room for `N` is dropped, which the
@@ -5894,7 +5988,7 @@ impl<const N: usize> Alarms<N> {
         index: &[u32],
         level: Option<AlarmLevel>,
     ) {
-        let Some(a) = self.items.get_mut(self.len) else {
+        let Some(a) = self.list.next() else {
             return;
         };
         let rank = index.len().min(MAX_RANK);
@@ -5902,7 +5996,6 @@ impl<const N: usize> Alarms<N> {
         a.index[..rank].copy_from_slice(&index[..rank]);
         a.rank = rank as u8;
         a.level = level;
-        self.len += 1;
     }
 
     /// Gives the alarms.
@@ -5911,7 +6004,7 @@ impl<const N: usize> Alarms<N> {
     ///
     /// Those added since the list was made or last emptied.
     pub fn as_slice(&self) -> &[Alarm] {
-        &self.items[..self.len]
+        self.list.as_slice()
     }
 
     /// The most severe level among the values present, if any is.
@@ -5952,16 +6045,10 @@ pub fn write_alarms<W: fmt::Write + ?Sized, D: fmt::Display>(
     alarms: impl IntoIterator<Item = (D, Option<AlarmLevel>)>,
     f: &mut W,
 ) -> fmt::Result {
-    for (i, (name, level)) in alarms.into_iter().enumerate() {
-        if i > 0 {
-            f.write_str(", ")?;
-        }
-        match level {
-            Some(l) => write!(f, "{name}={l}")?,
-            None => write!(f, "{name}={DESCRIBE_NONE}")?,
-        }
-    }
-    Ok(())
+    write_joined(alarms, f, |f, (name, level)| match level {
+        Some(l) => write!(f, "{name}={l}"),
+        None => write!(f, "{name}={DESCRIBE_NONE}"),
+    })
 }
 
 /// What an alarm monitor keeps for one parameter: whether it is in alarm,
@@ -6562,10 +6649,8 @@ pub struct Validity {
 /// most `N` of them.
 #[derive(Debug, Clone, Copy)]
 pub struct Validities<const N: usize> {
-    /// The fields' validity, the first `len` of them set.
-    items: [Validity; N],
-    /// How many are set.
-    len: usize,
+    /// The fields' validity.
+    list: Bounded<Validity, N>,
 }
 
 impl<const N: usize> Default for Validities<N> {
@@ -6582,11 +6667,10 @@ impl<const N: usize> Validities<N> {
     /// The list, with room for `N` fields.
     pub fn new() -> Self {
         Self {
-            items: [Validity {
+            list: Bounded::new(Validity {
                 field: "",
                 valid: None,
-            }; N],
-            len: 0,
+            }),
         }
     }
 
@@ -6602,8 +6686,7 @@ impl<const N: usize> Validities<N> {
     ///
     /// If the list already holds `N`.
     pub fn push(&mut self, field: &'static str, valid: Option<bool>) {
-        self.items[self.len] = Validity { field, valid };
-        self.len += 1;
+        self.list.push(Validity { field, valid });
     }
 
     /// Gives the fields' validity.
@@ -6612,7 +6695,7 @@ impl<const N: usize> Validities<N> {
     ///
     /// Each field's, in the packet's order.
     pub fn as_slice(&self) -> &[Validity] {
-        &self.items[..self.len]
+        self.list.as_slice()
     }
 }
 
@@ -6644,13 +6727,9 @@ pub fn write_validity<'a, W: fmt::Write + ?Sized>(
     items: impl IntoIterator<Item = (&'a str, Option<bool>)>,
     f: &mut W,
 ) -> fmt::Result {
-    for (i, (field, valid)) in items.into_iter().enumerate() {
-        if i > 0 {
-            f.write_str(", ")?;
-        }
-        write!(f, "{field}={}", validity_name(valid))?;
-    }
-    Ok(())
+    write_joined(items, f, |f, (field, valid)| {
+        write!(f, "{field}={}", validity_name(valid))
+    })
 }
 
 /// Names a field's validity as every runtime writes it.
@@ -6675,15 +6754,17 @@ pub fn validity_name(valid: Option<bool>) -> &'static str {
 /// absent.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Output {
+    /// The output's name.
     pub name: &'static str,
+    /// Its value, `None` when an input is absent.
     pub value: Option<f64>,
 }
 
 /// The outputs of the MathAlgorithms a packet evaluates, at most `N`.
 #[derive(Debug, Clone, Copy)]
 pub struct Outputs<const N: usize> {
-    items: [Output; N],
-    len: usize,
+    /// The outputs.
+    list: Bounded<Output, N>,
 }
 
 impl<const N: usize> Default for Outputs<N> {
@@ -6700,21 +6781,34 @@ impl<const N: usize> Outputs<N> {
     /// The list, with room for `N` outputs.
     pub fn new() -> Self {
         Self {
-            items: [Output {
+            list: Bounded::new(Output {
                 name: "",
                 value: None,
-            }; N],
-            len: 0,
+            }),
         }
     }
 
+    /// Adds an output.
+    ///
+    /// # Arguments
+    ///
+    /// * `name`  - The output's name.
+    /// * `value` - Its value, `None` when an input is absent.
+    ///
+    /// # Panics
+    ///
+    /// If the list already holds `N`.
     pub fn push(&mut self, name: &'static str, value: Option<f64>) {
-        self.items[self.len] = Output { name, value };
-        self.len += 1;
+        self.list.push(Output { name, value });
     }
 
+    /// Gives the outputs.
+    ///
+    /// # Returns
+    ///
+    /// Each output's, in the order the packet evaluates them.
     pub fn as_slice(&self) -> &[Output] {
-        &self.items[..self.len]
+        self.list.as_slice()
     }
 }
 
@@ -6746,17 +6840,13 @@ pub fn write_outputs<'a, W: fmt::Write + ?Sized>(
     outputs: impl IntoIterator<Item = (&'a str, Option<f64>)>,
     f: &mut W,
 ) -> fmt::Result {
-    for (i, (name, value)) in outputs.into_iter().enumerate() {
-        if i > 0 {
-            f.write_str(", ")?;
-        }
+    write_joined(outputs, f, |f, (name, value)| {
         write!(f, "{name}=")?;
         match value {
-            Some(v) => write_double(v, f)?,
-            None => f.write_str(DESCRIBE_NONE)?,
+            Some(v) => write_double(v, f),
+            None => f.write_str(DESCRIBE_NONE),
         }
-    }
-    Ok(())
+    })
 }
 
 /// Whether `x` lies in an alarm range; a bound of `None` is infinite.
