@@ -33,6 +33,7 @@ use crate::dynxtce::{
 /// A value of a slot, as a program gives and reads it: an engineering
 /// value, after calibration.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Datum<'s> {
     /// An integer of up to 128 bits.
     Int(i128),
@@ -55,6 +56,7 @@ pub enum Datum<'s> {
 
 /// What [`Mission::measure`] makes of a packet's first bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Measured {
     /// Too few bytes to tell: at least this many more are needed.
     Need(usize),
@@ -66,6 +68,7 @@ pub enum Measured {
 
 /// Why a packet couldn't be packed or unpacked.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum RunError {
     /// What decoding or encoding gave.
     Packet(CodecError),
@@ -109,6 +112,7 @@ pub enum RunError {
 
 /// Where a value a [`RunError::Requires`] is about is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Place {
     /// A slot.
     Slot(SlotId),
@@ -132,6 +136,7 @@ pub enum Place {
 /// that it is text, which [`Mission::describe_in`] reads from the store
 /// or scratch, so that failing copies nothing.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Shown {
     /// An integer or enumeration's value.
     Int(i128),
@@ -148,6 +153,7 @@ pub enum Shown {
 /// Where values an error is about are kept, for
 /// [`Mission::describe_in`].
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub enum Source<'a> {
     /// A store, which packing read.
     Store(&'a Store),
@@ -212,6 +218,7 @@ fn write_text(b: &[u8], f: &mut dyn fmt::Write) -> fmt::Result {
 /// What is wrong with the copies or elements of an entry that has slots
 /// of its own, when packing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CopyFault {
     /// `slot`, of a later copy, is set, but `other`, of an earlier copy
     /// with nothing set, isn't: the copies packed are those set from the
@@ -739,6 +746,7 @@ impl Mission {
 /// Why the codec can't run a node's packets, as
 /// [`Mission::why_unsupported`] gives it, borrowed from the mission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Unsupported<'m> {
     /// What the node or one it builds on uses that the codec doesn't run.
     Uses(&'m str),
@@ -773,6 +781,7 @@ fn kind_name(kind: &str) -> &'static str {
 
 /// Why a value can't be given to a slot.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum SetError {
     /// The value is of another kind than the slot's type.
     Kind {

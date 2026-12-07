@@ -119,6 +119,7 @@ impl HookTable {
 
 /// A decoded value, as the interpreter holds it.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Val {
     /// An integer.
     Int(i128),

@@ -683,6 +683,8 @@ fn set_error(status: c_int, e: &SetError) -> xtce_dyn_result {
         SetError::Count { want } => (XTCE_DYN_ERROR_SET_COUNT, *want, 0),
         SetError::Short { need } => (XTCE_DYN_ERROR_SET_SHORT, *need, 0),
         SetError::Encode(p) => (XTCE_DYN_ERROR_SET_ENCODE, 0, packet_code(p)),
+        // A kind of error newer than this interface: an internal one.
+        _ => return fail(XTCE_DYN_STATUS_INTERNAL, XTCE_DYN_ERROR_PANIC),
     };
     xtce_dyn_result {
         n,
@@ -779,7 +781,7 @@ fn run_error(
                 Shown::Float(x) => (XTCE_DYN_GOT_FLOAT, 0, x),
                 Shown::Bool(b) => (XTCE_DYN_GOT_BOOL, i64::from(b), 0.0),
                 Shown::Text => (XTCE_DYN_GOT_TEXT, 0, 0.0),
-                Shown::Absent => (XTCE_DYN_GOT_NONE, 0, 0.0),
+                Shown::Absent | _ => (XTCE_DYN_GOT_NONE, 0, 0.0),
             };
             let r = xtce_dyn_result {
                 n: *criterion as usize,
@@ -806,8 +808,12 @@ fn run_error(
                     member: at,
                     ..r
                 },
+                // A place newer than this interface: none is named.
+                _ => r,
             }
         }
+        // A kind of error newer than this interface: an internal one.
+        _ => fail(XTCE_DYN_STATUS_INTERNAL, XTCE_DYN_ERROR_PANIC),
     }
 }
 
@@ -3106,7 +3112,7 @@ pub fn xtce_dyn_measure(
                 (*what, *count) = match got {
                     Measured::Need(k) => (XTCE_DYN_MEASURED_NEED, k),
                     Measured::Length(k) => (XTCE_DYN_MEASURED_LENGTH, k),
-                    Measured::Not => (XTCE_DYN_MEASURED_NOT, 0),
+                    Measured::Not | _ => (XTCE_DYN_MEASURED_NOT, 0),
                 };
                 OK
             }
@@ -3214,7 +3220,8 @@ fn datum(kind: xtce_dyn_kind) -> xtce_dyn_datum<'static> {
 /// # Returns
 ///
 /// The datum, which borrows from `d` and `wide`, or `None` for a wide
-/// integer with too little room for its bytes.
+/// integer with too little room for its bytes, or a kind of value newer
+/// than this interface.
 fn c_datum<'a>(d: Datum<'a>, wide: &'a mut [u8]) -> Option<xtce_dyn_datum<'a>> {
     let big = |w: &'a mut [u8], b: &[u8]| {
         let w = w.get_mut(..b.len())?;
@@ -3257,6 +3264,8 @@ fn c_datum<'a>(d: Datum<'a>, wide: &'a mut [u8]) -> Option<xtce_dyn_datum<'a>> {
             bytes: c_slice::Ref::from(b),
             ..datum(XTCE_DYN_KIND_BINARY)
         },
+        // A kind of datum newer than this interface, which C can't hold.
+        _ => return None,
     })
 }
 
