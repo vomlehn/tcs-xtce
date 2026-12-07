@@ -12,10 +12,15 @@ use tcsxtce_parse::model::{
     stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, Band, Check,
     Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Hook, Input,
     IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
-    Records, Require, Spec, Stream, Term, VType, Watched, NARROW_MAX_BYTES,
+    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
+    VType, Watched, NARROW_MAX_BYTES,
 };
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
+use super::codec_plan::{
+    walk_read, walk_write, At, LengthUse, ReadCond, ReadItems, ReadValue,
+    Source, Store, WriteItems, WriteSegment, WriteSource, WriteValue,
+};
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
     checksum_mask, doc_header, empty, eng_bounds, fast_order, field_range, flt,
@@ -26,10 +31,27 @@ use super::common::{
     refusal, region, rounding, seek_call, site_alarm_summary,
     site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
     string_spec, terms_hooks, tf, validity_inputs, validity_of, wire_region,
-    written, Doc, IntRole, IntWidth, Lang, Place, RawEnc, Ref, Refusal,
-    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    Doc, IntRole, IntWidth, Lang, Place, RawEnc, Ref, Refusal, RegionSyntax,
+    Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
+
+/// Writes the statement that seeks a reader or writer.
+///
+/// # Arguments
+///
+/// * `rw`  - `r` for the reader, `w` for the writer.
+/// * `s`   - The seek.
+/// * `off` - The expression for its offset.
+/// * `w`   - The container's name, as a string literal, for errors.
+///
+/// # Returns
+///
+/// The statement.
+fn seek_stmt(rw: &str, s: &Seek, off: &str, w: &str) -> String {
+    let (op, from) = seek_call(s, &format!("{rw}.position()"));
+    format!("{rw}.{op}({from}{off}, {w})?;")
+}
 
 /// Quotes text as a Rust string literal.
 ///
@@ -893,6 +915,24 @@ struct Cx<'m> {
 }
 
 impl<'m> Cx<'m> {
+    /// Runs `f` with how decoding reaches values: the locals it read.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - What to run.
+    ///
+    /// # Returns
+    ///
+    /// What `f` gives.
+    fn with_read<T>(self, f: impl FnOnce(Ref<'_>) -> T) -> T {
+        let place = |lc: &Shared<Local>| self.v(lc);
+        let size = |d: &DynSize| self.source(d, &place);
+        f(Ref {
+            size: &size,
+            place: &place,
+        })
+    }
+
     /// Gives a value's Local.
     ///
     /// # Arguments
@@ -1471,13 +1511,13 @@ impl<'m> Cx<'m> {
     ///
     /// The expression; for a field of more than 64 bits, one that fails with
     /// BadLength when a u64 can't hold the value.
-    fn length_u64(&self, lc: &Shared<Local>, x: &str) -> String {
-        if !self.vt(lc).wide() {
+    fn length_u64(&self, lc: &Local, x: &str) -> String {
+        if !lc.vt().wide() {
             return format!("{x} as u64");
         }
         format!(
             "pk::fits_u64({x}).ok_or(PacketError::BadLength {{ field: {} }})?",
-            rstr(&self.local(lc).name)
+            rstr(&lc.name)
         )
     }
 
@@ -2183,7 +2223,7 @@ fn in_band(b: &Band, x: &str) -> String {
 }
 
 /// Writes a Rust module of a mission's packet codecs, line by line.
-struct RustEmitter<'m> {
+pub(super) struct RustEmitter<'m> {
     /// What the generator reads.
     cx: Cx<'m>,
     /// The name of the XTCE documents, for the notice at the top.
@@ -2940,190 +2980,18 @@ impl<'m> RustEmitter<'m> {
     ///              assigned.
     fn read_items(
         &mut self,
-        items: &[Item],
+        items: &'m [Item],
         depth: usize,
         where_: &str,
         assign: bool,
     ) {
-        let cx = self.cx;
-        let recs = cx.recs;
-        let w = rstr(where_);
-        let v_place = |lc: &Shared<Local>| cx.v(lc);
-        let v_size = |d: &DynSize| cx.source(d, &v_place);
-        let read_ref = Ref {
-            size: &v_size,
-            place: &v_place,
+        let recs = self.cx.recs;
+        let at = At {
+            depth,
+            where_,
+            nested: assign,
         };
-        for it in items {
-            match it {
-                Item::Seek(s) => {
-                    let off = cx.amount(&Amount::offset(s), read_ref, &w, true);
-                    let (op, from) = seek_call(s, "r.position()");
-                    let from = from.map_or(String::new(), |m| m + ", ");
-                    self.line(&format!("r.{op}({from}{off}, {w})?;"), depth);
-                }
-                Item::Mark(m) => {
-                    self.line(&format!("let m{} = r.position();", m.id), depth)
-                }
-                Item::Pad(p) => {
-                    self.line(&format!("r.pad({}, {w})?;", p.bits), depth)
-                }
-                Item::TailSeek(t) => {
-                    let back = cx.amount(&Amount::tail(t), read_ref, &w, false);
-                    self.line(&format!("r.seek_end({back}, {w})?;"), depth);
-                }
-                Item::LengthEnd(l) => {
-                    let lc = cx.local(&l.local);
-                    self.line(
-                        &format!(
-                            "r.check_span(e{}, {})?;",
-                            lc.id,
-                            rstr(&lc.name)
-                        ),
-                        depth,
-                    );
-                }
-                Item::Transform(t) => {
-                    // Read its items from what the transform makes of its
-                    // bytes, into the buffer the decoding function begins
-                    // with.
-                    let t = t.get(recs);
-                    let (s, f) = (t.start, rstr(&t.name));
-                    self.line(
-                        &format!(
-                            "let n{s} = r.binary_from({}, {}, &mut t{s}, \
-                             {f})?;",
-                            transform_hook(t.decode.as_ref(), recs),
-                            opt_size(t.raw)
-                        ),
-                        depth,
-                    );
-                    self.line(
-                        &format!(
-                            "let r{s} = std::mem::replace(&mut r, \
-                             BitReader::new(&t{s}[..n{s}]));"
-                        ),
-                        depth,
-                    );
-                    self.read_items(&t.items, depth, where_, assign);
-                    if let Some(l) = &t.length {
-                        self.line(
-                            &format!("r.finish({})?;", rstr(&cx.local(l).name)),
-                            depth,
-                        );
-                    }
-                    self.line(&format!("r = r{s};"), depth);
-                }
-                Item::TailPad(p) => {
-                    // The packet's last bits, which encoding fills with
-                    // zeros.
-                    self.line(&format!("r.skip({}, {w})?;", p.bits), depth);
-                }
-                Item::Require(r) => self.require(r, &v_place, depth),
-                Item::Verify(v) => {
-                    let c = v.check.get(recs);
-                    let id = cx.local(&c.local).id;
-                    let value = if assign {
-                        format!("v{id}.unwrap_or_default()")
-                    } else {
-                        format!("v{id}")
-                    };
-                    self.verify(c, &value, depth);
-                }
-                Item::Fill(f) => self.fill(f, "r", read_ref, depth),
-                Item::Segment(s) => {
-                    let s = s.get(recs);
-                    let lc = cx.local(&s.local);
-                    let part = format!(
-                        "(r.be({}, {})? << {})",
-                        s.bits,
-                        rstr(&lc.name),
-                        s.shift
-                    );
-                    let x = if s.first {
-                        part
-                    } else {
-                        format!("s{} | {part}", lc.id)
-                    };
-                    self.line(&format!("let s{} = {x};", lc.id), depth);
-                }
-                Item::Value(v) => {
-                    let lc = cx.local(&v.local);
-                    let id = lc.id;
-                    if lc.checksum {
-                        self.line(&format!("let p{id} = r.position();"), depth);
-                    }
-                    let expr =
-                        cx.read_expr(lc.vt(), &rstr(&lc.name), read_ref, 0);
-                    if v.assembled != 0 {
-                        // Decode the value from its segments' bits.
-                        self.line(&format!("let mut b{id} = [0u8; 8];"), depth);
-                        self.line(&format!("let v{id} = {{"), depth);
-                        self.line(
-                            &format!(
-                                "let mut r = pk::segment_reader(&mut b{id}, \
-                                 s{id}, {});",
-                                v.assembled
-                            ),
-                            depth + 1,
-                        );
-                        self.line(&expr, depth + 1);
-                        self.line("};", depth);
-                    } else if assign {
-                        self.line(&format!("v{id} = Some({expr});"), depth);
-                    } else {
-                        self.line(&format!("let v{id} = {expr};"), depth);
-                    }
-                    let n = cx.length_u64(&v.local, &format!("v{id}"));
-                    match lc.length {
-                        Some(len) if lc.measures => self.line(
-                            &format!(
-                                "let e{id} = r.span_end({n}, {len}, {})?;",
-                                rstr(&lc.name)
-                            ),
-                            depth,
-                        ),
-                        Some(len) => self.line(
-                            &format!(
-                                "r.limit({n}, {len}, {})?;",
-                                rstr(&lc.name)
-                            ),
-                            depth,
-                        ),
-                        None => {}
-                    }
-                }
-                Item::Cond(c) => {
-                    if !assign {
-                        for v in walk(&c.items, true, recs) {
-                            if let Item::Value(v) = v {
-                                self.line(
-                                    &format!(
-                                        "let mut {} = None;",
-                                        cx.v(&v.local)
-                                    ),
-                                    depth,
-                                );
-                            }
-                        }
-                    }
-                    let t: Vec<String> = c
-                        .criteria
-                        .iter()
-                        .map(|t| cx.term(t, &v_place))
-                        .collect();
-                    self.line(&format!("if {} {{", conjunction(&t)), depth);
-                    self.read_items(&c.items, depth + 1, where_, true);
-                    self.line("}", depth);
-                }
-                Item::Fixed(f) => {
-                    self.line(&format!("r.be({}, {w})?;", f.bits), depth)
-                }
-                Item::EndSeek(_) | Item::NextSeek(_) => {
-                    panic!("an item that only compiling has")
-                }
-            }
-        }
+        walk_read(self, recs, items, &at);
     }
 
     /// Writes the statements encoding a container's entries with BitWriter
@@ -3138,193 +3006,19 @@ impl<'m> RustEmitter<'m> {
     /// * `names`  - The field name of each of the packet's Locals.
     fn write_items(
         &mut self,
-        n: &Node,
-        items: &[Item],
+        n: &'m Node,
+        items: &'m [Item],
         depth: usize,
         where_: &str,
         names: &HashMap<Shared<Local>, String>,
     ) {
-        let cx = self.cx;
-        let recs = cx.recs;
-        let w = rstr(where_);
-        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
-        let size = |d: &DynSize| cx.source(d, &place);
-        let write_ref = Ref {
-            size: &size,
-            place: &place,
+        let recs = self.cx.recs;
+        let at = At {
+            depth,
+            where_,
+            nested: false,
         };
-        for it in items {
-            match it {
-                Item::Seek(s) => {
-                    let off =
-                        cx.amount(&Amount::offset(s), write_ref, &w, true);
-                    let (op, from) = seek_call(s, "w.position()");
-                    let from = from.map_or(String::new(), |m| m + ", ");
-                    self.line(&format!("w.{op}({from}{off}, {w})?;"), depth);
-                }
-                Item::Mark(m) => {
-                    self.line(&format!("let m{} = w.position();", m.id), depth)
-                }
-                Item::Fixed(f) => self.line(
-                    &format!("w.be({}, 0x{:x})?;", f.bits, f.value),
-                    depth,
-                ),
-                Item::Pad(p) => {
-                    self.line(&format!("w.zeros({})?;", p.bits), depth)
-                }
-                Item::TailPad(p) => {
-                    self.line(&format!("w.zeros({})?;", p.bits), depth)
-                }
-                Item::TailSeek(t) => {
-                    let back =
-                        cx.amount(&Amount::tail(t), write_ref, &w, false);
-                    self.line(&format!("w.seek_tail({back});"), depth);
-                }
-                Item::LengthEnd(l) => {
-                    let lc = cx.local(&l.local);
-                    let e = int_encoding(lc.vt());
-                    self.line(
-                        &format!(
-                            "w.patch_span(l{}, {}, {}, {}, {})?;",
-                            lc.id,
-                            e.bits,
-                            tf(e.little_endian()),
-                            py_opt(lc.length),
-                            rstr(&lc.name)
-                        ),
-                        depth,
-                    );
-                }
-                Item::Transform(t) => {
-                    // Write its items, then what the transform makes of
-                    // them.
-                    let t = t.get(recs);
-                    let s = t.start;
-                    self.line(&format!("let t{s} = w.position();"), depth);
-                    self.write_items(n, &t.items, depth, where_, names);
-                    if let Some(l) = &t.length {
-                        self.patch_length(l, depth);
-                    }
-                    for c in &t.patches {
-                        self.patch(c.get(recs), depth, true);
-                    }
-                    if t.keeps {
-                        // For checks of what follows it (see late_patch).
-                        self.line(
-                            &format!("let mut p{s} = [0u8; {}];", t.cap),
-                            depth,
-                        );
-                        self.line(
-                            &format!(
-                                "let n{s} = w.copy_out(t{s}, &mut p{s}, {})?;",
-                                rstr(&t.name)
-                            ),
-                            depth,
-                        );
-                    }
-                    self.line(
-                        &format!(
-                            "w.transform(t{s}, {}, {}, {}, {})?;",
-                            transform_hook(t.encode.as_ref(), recs),
-                            opt_size(t.raw),
-                            t.out_cap,
-                            rstr(&t.name)
-                        ),
-                        depth,
-                    );
-                }
-                Item::Require(r) => self.require(r, &place, depth),
-                Item::Verify(v) => self.patch(v.check.get(recs), depth, false),
-                Item::Fill(f) => self.fill(f, "w", write_ref, depth),
-                Item::Cond(c) => {
-                    let t: Vec<String> =
-                        c.criteria.iter().map(|t| cx.term(t, &place)).collect();
-                    self.line(&format!("if {} {{", conjunction(&t)), depth);
-                    self.write_items(n, &c.items, depth + 1, where_, names);
-                    self.line("}", depth);
-                }
-                Item::Segment(s) => {
-                    let s = s.get(recs);
-                    let lc = cx.local(&s.local);
-                    let id = lc.id;
-                    if s.first {
-                        // Encode the whole value, then write each segment's
-                        // bits.
-                        self.line(
-                            &format!("let t{id} = w.stash({});", s.total),
-                            depth,
-                        );
-                        let stmt = cx.write_stmt(
-                            lc.vt(),
-                            &place(&s.local),
-                            &rstr(&lc.name),
-                            write_ref,
-                        );
-                        self.line(&stmt, depth);
-                        self.line(
-                            &format!("let s{id} = w.unstash(t{id})?;"),
-                            depth,
-                        );
-                    }
-                    let mask = mask_hex(s.bits);
-                    self.line(
-                        &format!(
-                            "w.be({}, (s{id} >> {}) & 0x{mask})?;",
-                            s.bits, s.shift
-                        ),
-                        depth,
-                    );
-                }
-                Item::Value(v) if v.assembled != 0 => {}
-                Item::Value(v) => {
-                    let lc = cx.local(&v.local);
-                    let id = lc.id;
-                    if lc.computed() {
-                        self.line(&format!("let l{id} = w.position();"), depth);
-                        self.line(
-                            &format!("w.zeros({})?;", lc.vt().enc.bits()),
-                            depth,
-                        );
-                        continue;
-                    }
-                    let f = rstr(&lc.name);
-                    // A conditional copy's value its packet fixes is no
-                    // field: written as what it is fixed at.
-                    let field = !n.fixed.contains_key(&v.local);
-                    let x = if lc.optional && field {
-                        self.line(
-                            &format!(
-                                "let o{id} = self.{}.as_ref().ok_or(\
-                                 PacketError::Missing {{ field: {f} }})?;",
-                                names[&v.local]
-                            ),
-                            depth,
-                        );
-                        if matches!(
-                            lc.vt().kind.as_str(),
-                            "string" | "binary" | "array" | "aggregate"
-                        ) {
-                            format!("o{id}")
-                        } else {
-                            format!("(*o{id})")
-                        }
-                    } else if field {
-                        place(&v.local)
-                    } else {
-                        fixed_literal(
-                            lc.vt(),
-                            n.fixed.get(&v.local).expect("a fixed value"),
-                        )
-                    };
-                    let vt = written(n, &v.local, recs);
-                    let stmt = cx.write_stmt(&vt, &x, &f, write_ref);
-                    self.line(&stmt, depth);
-                }
-                Item::EndSeek(_) | Item::NextSeek(_) => {
-                    panic!("an item that only compiling has")
-                }
-            }
-        }
+        walk_write(&mut RustWrite { e: self, n, names }, n, recs, items, &at);
     }
 
     /// Writes statements padding to the end of a container with a size;
@@ -4909,4 +4603,412 @@ pub fn emit(mission: &Mission, source: &str, alloc: bool) -> String {
         out: Vec::new(),
     }
     .emit()
+}
+
+impl<'m> ReadItems<'m> for RustEmitter<'m> {
+    fn read_seek(&mut self, at: &At<'_>, s: &'m Seek) {
+        let cx = self.cx;
+        let w = rstr(at.where_);
+        let off = cx.with_read(|r| cx.amount(&Amount::offset(s), r, &w, true));
+        self.line(&seek_stmt("r", s, &off, &w), at.depth);
+    }
+
+    fn read_mark(&mut self, at: &At<'_>, id: i64) {
+        self.line(&format!("let m{id} = r.position();"), at.depth);
+    }
+
+    fn read_pad(&mut self, at: &At<'_>, bits: i64) {
+        let w = rstr(at.where_);
+        self.line(&format!("r.pad({bits}, {w})?;"), at.depth);
+    }
+
+    fn read_tail_seek(&mut self, at: &At<'_>, t: &'m TailSeek) {
+        let cx = self.cx;
+        let w = rstr(at.where_);
+        let back = cx.with_read(|r| cx.amount(&Amount::tail(t), r, &w, false));
+        self.line(&format!("r.seek_end({back}, {w})?;"), at.depth);
+    }
+
+    fn read_tail_pad(&mut self, at: &At<'_>, bits: i64) {
+        // The packet's last bits, which encoding fills with zeros.
+        let w = rstr(at.where_);
+        self.line(&format!("r.skip({bits}, {w})?;"), at.depth);
+    }
+
+    fn read_length_end(&mut self, at: &At<'_>, lc: &'m Local) {
+        self.line(
+            &format!("r.check_span(e{}, {})?;", lc.id, rstr(&lc.name)),
+            at.depth,
+        );
+    }
+
+    fn read_fixed(&mut self, at: &At<'_>, bits: i64) {
+        let w = rstr(at.where_);
+        self.line(&format!("r.be({bits}, {w})?;"), at.depth);
+    }
+
+    fn read_require(&mut self, at: &At<'_>, r: &'m Require) {
+        let cx = self.cx;
+        let v_place = |lc: &Shared<Local>| cx.v(lc);
+        self.require(r, &v_place, at.depth);
+    }
+
+    fn read_verify(&mut self, at: &At<'_>, c: &'m Check) {
+        let id = self.cx.local(&c.local).id;
+        let value = if at.nested {
+            format!("v{id}.unwrap_or_default()")
+        } else {
+            format!("v{id}")
+        };
+        self.verify(c, &value, at.depth);
+    }
+
+    fn read_fill(&mut self, at: &At<'_>, f: &'m Fill) {
+        let cx = self.cx;
+        cx.with_read(|r| self.fill(f, "r", r, at.depth));
+    }
+
+    fn read_segment(&mut self, at: &At<'_>, s: &'m Segment) {
+        let lc = self.cx.local(&s.local);
+        let part =
+            format!("(r.be({}, {})? << {})", s.bits, rstr(&lc.name), s.shift);
+        let x = if s.first {
+            part
+        } else {
+            format!("s{} | {part}", lc.id)
+        };
+        self.line(&format!("let s{} = {x};", lc.id), at.depth);
+    }
+
+    fn read_value(&mut self, at: &At<'_>, p: &ReadValue<'m>) {
+        let cx = self.cx;
+        let depth = at.depth;
+        let lc = p.local;
+        let id = lc.id;
+        if p.record_pos {
+            self.line(&format!("let p{id} = r.position();"), depth);
+        }
+        let expr =
+            cx.with_read(|r| cx.read_expr(lc.vt(), &rstr(&lc.name), r, 0));
+        let (open, close) = match p.store {
+            Store::Declare => (format!("let v{id} = "), ";"),
+            Store::Assign => (format!("v{id} = Some("), ");"),
+        };
+        if let Some(bits) = p.assembled {
+            // Decode the value from its segments' bits.
+            self.line(&format!("let mut b{id} = [0u8; 8];"), depth);
+            self.line(&format!("{open}{{"), depth);
+            self.line(
+                &format!(
+                    "let mut r = pk::segment_reader(&mut b{id}, s{id}, \
+                     {bits});"
+                ),
+                depth + 1,
+            );
+            self.line(&expr, depth + 1);
+            self.line(&format!("}}{close}"), depth);
+        } else {
+            self.line(&format!("{open}{expr}{close}"), depth);
+        }
+        let n = || cx.length_u64(lc, &format!("v{id}"));
+        match p.length {
+            LengthUse::SpanEnd(len) => self.line(
+                &format!(
+                    "let e{id} = r.span_end({}, {len}, {})?;",
+                    n(),
+                    rstr(&lc.name)
+                ),
+                depth,
+            ),
+            LengthUse::Limit(len) => self.line(
+                &format!("r.limit({}, {len}, {})?;", n(), rstr(&lc.name)),
+                depth,
+            ),
+            LengthUse::None => {}
+        }
+    }
+
+    fn open_cond(&mut self, at: &At<'_>, c: &ReadCond<'m>) {
+        let cx = self.cx;
+        for lc in &c.declare {
+            self.line(&format!("let mut v{} = None;", lc.id), at.depth);
+        }
+        let v_place = |lc: &Shared<Local>| cx.v(lc);
+        let t: Vec<String> =
+            c.criteria.iter().map(|t| cx.term(t, &v_place)).collect();
+        self.line(&format!("if {} {{", conjunction(&t)), at.depth);
+    }
+
+    fn close_cond(&mut self, at: &At<'_>) {
+        self.line("}", at.depth);
+    }
+
+    fn read_transform(&mut self, at: &At<'_>, t: &'m Transform) {
+        // Read its items from what the transform makes of its bytes, into
+        // the buffer the decoding function begins with.
+        let cx = self.cx;
+        let recs = cx.recs;
+        let depth = at.depth;
+        let (s, f) = (t.start, rstr(&t.name));
+        self.line(
+            &format!(
+                "let n{s} = r.binary_from({}, {}, &mut t{s}, {f})?;",
+                transform_hook(t.decode.as_ref(), recs),
+                opt_size(t.raw)
+            ),
+            depth,
+        );
+        self.line(
+            &format!(
+                "let r{s} = std::mem::replace(&mut r, \
+                 BitReader::new(&t{s}[..n{s}]));"
+            ),
+            depth,
+        );
+        walk_read(self, recs, &t.items, at);
+        if let Some(l) = &t.length {
+            self.line(
+                &format!("r.finish({})?;", rstr(&cx.local(l).name)),
+                depth,
+            );
+        }
+        self.line(&format!("r = r{s};"), depth);
+    }
+}
+
+/// Writes a packet's items for encoding: the generator, with the packet
+/// and the names of its fields.
+pub(super) struct RustWrite<'e, 'm> {
+    /// The generator.
+    e: &'e mut RustEmitter<'m>,
+    /// The packet being encoded.
+    n: &'m Node,
+    /// The field name of each of the packet's Locals.
+    names: &'e HashMap<Shared<Local>, String>,
+}
+
+impl<'m> RustWrite<'_, 'm> {
+    /// Runs `f` with how encoding reaches values: the packet's fields, the
+    /// sizes and counts it works out, and what it fixes.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - What to run, given the generator and the Ref.
+    ///
+    /// # Returns
+    ///
+    /// What `f` gives.
+    fn with_write<T>(
+        &mut self,
+        f: impl FnOnce(&mut RustEmitter<'m>, Ref<'_>) -> T,
+    ) -> T {
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let size = |d: &DynSize| cx.source(d, &place);
+        f(
+            self.e,
+            Ref {
+                size: &size,
+                place: &place,
+            },
+        )
+    }
+
+    /// Gives the expression for a value that encoding writes, first
+    /// writing the statement that fails with Missing if it must be there
+    /// and isn't.
+    ///
+    /// # Arguments
+    ///
+    /// * `src`   - Where it comes from.
+    /// * `depth` - The indentation of the statements.
+    ///
+    /// # Returns
+    ///
+    /// The expression: the field, unwrapped if it is optional; or what a
+    /// conditional copy's value its packet fixes is fixed at, as it is no
+    /// field.
+    fn source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
+        let cx = self.e.cx;
+        let lc = cx.local(src.local);
+        let id = lc.id;
+        match src.source {
+            Source::Field { present: true } => {
+                self.e.line(
+                    &format!(
+                        "let o{id} = self.{}.as_ref().ok_or(\
+                         PacketError::Missing {{ field: {} }})?;",
+                        self.names[src.local],
+                        rstr(&lc.name)
+                    ),
+                    depth,
+                );
+                if matches!(
+                    lc.vt().kind.as_str(),
+                    "string" | "binary" | "array" | "aggregate"
+                ) {
+                    format!("o{id}")
+                } else {
+                    format!("(*o{id})")
+                }
+            }
+            Source::Fixed(v) => fixed_literal(lc.vt(), v),
+            Source::Field { .. } | Source::Derived => {
+                cx.place(self.n, src.local, self.names)
+            }
+        }
+    }
+}
+
+impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
+    fn write_seek(&mut self, at: &At<'_>, s: &'m Seek) {
+        let cx = self.e.cx;
+        let w = rstr(at.where_);
+        let off =
+            self.with_write(|_, r| cx.amount(&Amount::offset(s), r, &w, true));
+        self.e.line(&seek_stmt("w", s, &off, &w), at.depth);
+    }
+
+    fn write_mark(&mut self, at: &At<'_>, id: i64) {
+        self.e.line(&format!("let m{id} = w.position();"), at.depth);
+    }
+
+    fn write_fixed(&mut self, at: &At<'_>, bits: i64, value: &BigInt) {
+        self.e
+            .line(&format!("w.be({bits}, 0x{value:x})?;"), at.depth);
+    }
+
+    fn write_zeros(&mut self, at: &At<'_>, bits: i64) {
+        self.e.line(&format!("w.zeros({bits})?;"), at.depth);
+    }
+
+    fn write_tail_seek(&mut self, at: &At<'_>, t: &'m TailSeek) {
+        let cx = self.e.cx;
+        let w = rstr(at.where_);
+        let back =
+            self.with_write(|_, r| cx.amount(&Amount::tail(t), r, &w, false));
+        self.e.line(&format!("w.seek_tail({back});"), at.depth);
+    }
+
+    fn write_length_end(&mut self, at: &At<'_>, lc: &'m Local) {
+        let e = int_encoding(lc.vt());
+        self.e.line(
+            &format!(
+                "w.patch_span(l{}, {}, {}, {}, {})?;",
+                lc.id,
+                e.bits,
+                tf(e.little_endian()),
+                py_opt(lc.length),
+                rstr(&lc.name)
+            ),
+            at.depth,
+        );
+    }
+
+    fn write_require(&mut self, at: &At<'_>, r: &'m Require) {
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        self.e.require(r, &place, at.depth);
+    }
+
+    fn write_patch(&mut self, at: &At<'_>, c: &'m Check, early: bool) {
+        self.e.patch(c, at.depth, early);
+    }
+
+    fn write_fill(&mut self, at: &At<'_>, f: &'m Fill) {
+        self.with_write(|e, r| e.fill(f, "w", r, at.depth));
+    }
+
+    fn write_segment(&mut self, at: &At<'_>, s: &WriteSegment<'m>) {
+        let cx = self.e.cx;
+        let depth = at.depth;
+        let id = s.local.id;
+        if let Some((src, total)) = &s.first {
+            // Encode the whole value, then write each segment's bits.
+            let x = self.source(src, depth);
+            self.e
+                .line(&format!("let t{id} = w.stash({total});"), depth);
+            let f = rstr(&s.local.name);
+            let stmt =
+                self.with_write(|_, r| cx.write_stmt(&src.vt, &x, &f, r));
+            self.e.line(&stmt, depth);
+            self.e
+                .line(&format!("let s{id} = w.unstash(t{id})?;"), depth);
+        }
+        let mask = mask_hex(s.bits);
+        self.e.line(
+            &format!("w.be({}, (s{id} >> {}) & 0x{mask})?;", s.bits, s.shift),
+            depth,
+        );
+    }
+
+    fn write_value(&mut self, at: &At<'_>, v: &WriteValue<'m>) {
+        let cx = self.e.cx;
+        let depth = at.depth;
+        match v {
+            WriteValue::Computed(lc) => {
+                self.e
+                    .line(&format!("let l{} = w.position();", lc.id), depth);
+                self.e
+                    .line(&format!("w.zeros({})?;", lc.vt().enc.bits()), depth);
+            }
+            WriteValue::Whole(src) => {
+                let f = rstr(&cx.local(src.local).name);
+                let x = self.source(src, depth);
+                let stmt =
+                    self.with_write(|_, r| cx.write_stmt(&src.vt, &x, &f, r));
+                self.e.line(&stmt, depth);
+            }
+        }
+    }
+
+    fn open_write_cond(&mut self, at: &At<'_>, criteria: &'m [Term]) {
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let t: Vec<String> =
+            criteria.iter().map(|t| cx.term(t, &place)).collect();
+        self.e.line(&format!("if {} {{", conjunction(&t)), at.depth);
+    }
+
+    fn close_write_cond(&mut self, at: &At<'_>) {
+        self.e.line("}", at.depth);
+    }
+
+    fn open_transform(&mut self, at: &At<'_>, t: &'m Transform) {
+        let s = t.start;
+        self.e.line(&format!("let t{s} = w.position();"), at.depth);
+    }
+
+    fn write_patch_length(&mut self, at: &At<'_>, l: &'m Shared<Local>) {
+        self.e.patch_length(l, at.depth);
+    }
+
+    fn keep_transformed(&mut self, at: &At<'_>, t: &'m Transform) {
+        // For checks of what follows it (see late_patch).
+        let s = t.start;
+        self.e
+            .line(&format!("let mut p{s} = [0u8; {}];", t.cap), at.depth);
+        self.e.line(
+            &format!(
+                "let n{s} = w.copy_out(t{s}, &mut p{s}, {})?;",
+                rstr(&t.name)
+            ),
+            at.depth,
+        );
+    }
+
+    fn close_transform(&mut self, at: &At<'_>, t: &'m Transform) {
+        let recs = self.e.cx.recs;
+        self.e.line(
+            &format!(
+                "w.transform(t{}, {}, {}, {}, {})?;",
+                t.start,
+                transform_hook(t.encode.as_ref(), recs),
+                opt_size(t.raw),
+                t.out_cap,
+                rstr(&t.name)
+            ),
+            at.depth,
+        );
+    }
 }

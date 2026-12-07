@@ -65,5 +65,22 @@ class AssignedTest(unittest.TestCase):
                                                     blob=b"abc")]).to_bytes()
 
 
+    def test_a_condition_inside_a_condition_holds_only_when_both_do(self):
+        everything = asg.SetNested(outer=1, mid=2, extra=9)
+        data = everything.to_bytes()
+        self.assertEqual(data, bytes([1, 2, 9]))
+        self.assertEqual(asg.SetNested.decode(data), everything)
+        inner = asg.SetNested(outer=1, mid=3)
+        self.assertEqual(inner.to_bytes(), bytes([1, 3]))
+        self.assertEqual(asg.SetNested.decode(bytes([1, 3])), inner)
+        self.assertEqual(asg.SetNested.decode(bytes([0])),
+                         asg.SetNested(outer=0))
+
+    def test_a_gap_before_an_entry_is_skipped_ahead(self):
+        p = asg.SetGapped(early=5, late=6)
+        self.assertEqual(p.to_bytes(), bytes([5, 0, 6]))
+        self.assertEqual(asg.SetGapped.decode(bytes([5, 0xff, 6])), p)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -348,6 +348,41 @@ class DynamicTest(unittest.TestCase):
         store.clear(size)
         self.assertEqual(m.pack(node, store), samples)
 
+    def test_a_value_in_segments_inside_a_condition(self):
+        m = self.m
+        root = m.container(m.top, "/Demo/CCSDSPacket")
+        # SegHalf's bytes around SegGap, there only when SegSel is 1.
+        chosen = bytes.fromhex("09cdc02a00030112ab34")
+        scratch, store = m.scratch(), m.store()
+        node = m.unpack(root, chosen, scratch)
+        store.commit(scratch)
+        half = m.entry(node, "SegHalf")
+        self.assertEqual(store.get(half), 0x1234)
+        self.assertEqual(store.get(m.entry(node, "SegGap")), 0xab)
+        self.assertEqual(m.pack(node, store), chosen)
+        store.clear(half)
+        with self.assertRaisesRegex(PacketError, "^SegHalf: field has no"):
+            m.pack(node, store)
+
+    def test_a_count_in_segments_is_worked_out(self):
+        m = self.m
+        root = m.container(m.top, "/Demo/CCSDSPacket")
+        # SegN's halves around SegNMid count SegItems, at most 2.
+        counted = bytes.fromhex("09cec02a00030ab20506")
+        scratch, store = m.scratch(), m.store()
+        node = m.unpack(root, counted, scratch)
+        store.commit(scratch)
+        self.assertEqual(m.pack(node, store), counted)
+        n = m.entry(node, "SegN")
+        self.assertEqual(store.get(n), 2)
+        with self.assertRaisesRegex(SetError, "out of range"):
+            store.set(n, 3)
+        store.set(n, 1)
+        with self.assertRaisesRegex(PacketError, "^/Demo/SegN is set, but not"):
+            m.pack(node, store)
+        store.clear(n)
+        self.assertEqual(m.pack(node, store), counted)
+
     def test_lone_values_encode_and_decode(self):
         m = self.m
         probes = m.parameter_type(m.top, "/Demo/ProbesType")

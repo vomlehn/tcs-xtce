@@ -1791,14 +1791,15 @@ pub fn mask_hex(bits: i64) -> String {
 /// # Returns
 ///
 /// The name of the reader's or writer's method, `skip`, `seek` or
-/// `seek_ahead`, and the position it counts from, `None` for `skip`,
-/// which counts from the current one.
-pub fn seek_call(s: &Seek, here: &str) -> (&'static str, Option<String>) {
+/// `seek_ahead`, and its arguments before the offset: the position it
+/// counts from and a comma, or nothing for `skip`, which counts from the
+/// current one.
+pub fn seek_call(s: &Seek, here: &str) -> (&'static str, String) {
     match s.from_start {
-        None if s.ahead => ("seek_ahead", Some(here.into())),
-        None => ("skip", None),
-        Some(m) if s.ahead => ("seek_ahead", Some(mark(m))),
-        Some(m) => ("seek", Some(mark(m))),
+        None if s.ahead => ("seek_ahead", format!("{here}, ")),
+        None => ("skip", String::new()),
+        Some(m) if s.ahead => ("seek_ahead", format!("{}, ", mark(m))),
+        Some(m) => ("seek", format!("{}, ", mark(m))),
     }
 }
 

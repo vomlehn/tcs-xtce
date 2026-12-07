@@ -141,6 +141,26 @@
       <IntegerParameterType name="U8" signed="false">
         <IntegerDataEncoding sizeInBits="8"/>
       </IntegerParameterType>
+      <!-- SegCount's count, which its segments carry, at most 2. -->
+      <IntegerParameterType name="SegCountType" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <ValidRange minInclusive="0" maxInclusive="2"/>
+      </IntegerParameterType>
+      <ArrayParameterType name="SegItemsType" arrayTypeRef="U8">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <DynamicValue>
+                <ParameterInstanceRef parameterRef="SegN"/>
+                <LinearAdjustment intercept="-1"/>
+              </DynamicValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
       <IntegerParameterType name="BatchSizeType" signed="false">
         <IntegerDataEncoding sizeInBits="4"/>
         <ValidRange minInclusive="0" maxInclusive="3"/>
@@ -1662,6 +1682,12 @@
       <Parameter name="SegFloat" parameterTypeRef="F32"/>
       <Parameter name="SegPart" parameterTypeRef="U16"/>
       <Parameter name="SegFlag" parameterTypeRef="U8"/>
+      <Parameter name="SegSel" parameterTypeRef="U8"/>
+      <Parameter name="SegHalf" parameterTypeRef="U16"/>
+      <Parameter name="SegGap" parameterTypeRef="U8"/>
+      <Parameter name="SegN" parameterTypeRef="SegCountType"/>
+      <Parameter name="SegNMid" parameterTypeRef="U8"/>
+      <Parameter name="SegItems" parameterTypeRef="SegItemsType"/>
       <Parameter name="DwellSel" parameterTypeRef="DwellSelType"/>
       <Parameter name="DwellAliasSel" parameterTypeRef="DwellAliasSelType"/>
       <Parameter name="DwellTemp" parameterTypeRef="S16">
@@ -2535,6 +2561,45 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="460"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- A value in segments inside a condition: SegHalf's bytes around
+           SegGap, in SegChosen only when SegSel is 1. -->
+      <SequenceContainer name="SegChosenPart" abstract="true">
+        <EntryList>
+          <ParameterSegmentRefEntry parameterRef="SegHalf" sizeInBits="8"/>
+          <ParameterRefEntry parameterRef="SegGap"/>
+          <ParameterSegmentRefEntry parameterRef="SegHalf" sizeInBits="8"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SegChosen">
+        <EntryList>
+          <ParameterRefEntry parameterRef="SegSel"/>
+          <ContainerRefEntry containerRef="SegChosenPart">
+            <IncludeCondition>
+              <Comparison parameterRef="SegSel" value="1"/>
+            </IncludeCondition>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="461"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- A count in segments: SegN's halves around SegNMid give the
+           number of SegItems, so that encoding works SegN out. -->
+      <SequenceContainer name="SegCount">
+        <EntryList>
+          <ParameterSegmentRefEntry parameterRef="SegN" sizeInBits="4"/>
+          <ParameterRefEntry parameterRef="SegNMid"/>
+          <ParameterSegmentRefEntry parameterRef="SegN" sizeInBits="4"/>
+          <ParameterRefEntry parameterRef="SegItems"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="462"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

@@ -20,12 +20,16 @@ use tcsxtce_parse::model::{
     stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc, Band,
     CalCase, Calibrator, Check, ContextCal, Count, Criterion, Custom, Dfa,
     DynSize, Encoding, Fill, Hook, Index, Input, Item, Kind, Lit, Local,
-    Mission, Node, Num, Order, PathStep, Records, Require, Seek, Spec, Stream,
-    TailSeek, Term, VType, NARROW_MAX_BYTES,
+    Mission, Node, Num, Order, PathStep, Records, Require, Seek, Segment, Spec,
+    Stream, TailSeek, Term, Transform, VType, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
+use super::codec_plan::{
+    walk_read, walk_write, At, LengthUse, ReadCond, ReadItems, ReadValue,
+    Source, Store, WriteItems, WriteSegment, WriteSource, WriteValue,
+};
 use super::common::{
     binary_cap, check_unused, checks_hooks, checksum_mask, doc_header, empty,
     eng_bounds, fast_order, field_range, flt, header_lines, hex_items,
@@ -34,8 +38,8 @@ use super::common::{
     lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
     patched_at, py_opt, refusal, region, rounding, seek_call,
     site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
-    string_spec, terms_hooks, tf, validity_inputs, validity_of, written, Doc,
-    IntRole, IntWidth, Lang, RawEnc, Ref, Refusal, RegionSyntax, Rounding,
+    string_spec, terms_hooks, tf, validity_inputs, validity_of, Doc, IntRole,
+    IntWidth, Lang, RawEnc, Ref, Refusal, RegionSyntax, Rounding,
     ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
@@ -606,6 +610,24 @@ struct Cx<'m> {
 }
 
 impl<'m> Cx<'m> {
+    /// Runs `f` with how decoding reaches values: the locals it read.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - What to run.
+    ///
+    /// # Returns
+    ///
+    /// What `f` gives.
+    fn with_read<T>(self, f: impl FnOnce(CRef<'_>) -> T) -> T {
+        let place = |lc: &Shared<Local>| self.read_acc(lc);
+        let size = |d: &DynSize| self.size_source(d, &place);
+        f(Ref {
+            size: &size,
+            place: &place,
+        })
+    }
+
     /// Gives a value's Local.
     ///
     /// # Arguments
@@ -1242,7 +1264,7 @@ struct Table {
 }
 
 /// Writes the C header of a mission's packet codecs, line by line.
-struct CEmitter<'m> {
+pub(super) struct CEmitter<'m> {
     /// What the generator reads.
     cx: Cx<'m>,
     /// The name of the XTCE documents, for the notice at the top.
@@ -4205,7 +4227,6 @@ impl<'m> CEmitter<'m> {
     ) {
         let obj = if side == "read" { "r" } else { "w" };
         let (op, from) = seek_call(it, &format!("{obj}->pos"));
-        let from = from.map_or(String::new(), |m| m + ", ");
         let call = |off: &str, f: &str| {
             format!(
                 "XTCE_PK_TRY(xtce_pk_{side}_{op}({obj}, {from}{off}, {f}));"
@@ -4256,169 +4277,18 @@ impl<'m> CEmitter<'m> {
     ///              were declared before it.
     fn read_items(
         &mut self,
-        items: &[Item],
+        items: &'m [Item],
         depth: usize,
         where_: &str,
         nested: bool,
     ) {
-        let cx = self.cx;
-        let recs = cx.recs;
-        let read_acc = |lc: &Shared<Local>| cx.read_acc(lc);
-        let read_size = |d: &DynSize| cx.size_source(d, &read_acc);
-        let read_ref = Ref {
-            size: &read_size,
-            place: &read_acc,
+        let recs = self.cx.recs;
+        let at = At {
+            depth,
+            where_,
+            nested,
         };
-        let w = cs(where_);
-        for it in items {
-            match it {
-                Item::Seek(s) => self.seek(s, "read", read_ref, where_, depth),
-                Item::Mark(m) => {
-                    self.line(&format!("size_t m{} = r->pos;", m.id), depth);
-                    self.line(&format!("(void)m{};", m.id), depth);
-                }
-                Item::Require(q) => self.require(q, &read_acc, "r->err", depth),
-                Item::Verify(v) => self.verify(v.check.get(recs), depth),
-                Item::Fill(fl) => self.fill(fl, "r", read_ref, depth),
-                Item::Pad(p) => self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_read_pad(r, {}, {w}));",
-                        p.bits
-                    ),
-                    depth,
-                ),
-                Item::TailSeek(t) => {
-                    self.tail_seek(t, "read", read_ref, where_, depth)
-                }
-                Item::LengthEnd(l) => {
-                    let lc = cx.local(&l.local);
-                    self.line(
-                        &format!(
-                            "XTCE_PK_TRY(xtce_pk_read_check_span(r, e{}, {}));",
-                            lc.id,
-                            cs(&lc.name)
-                        ),
-                        depth,
-                    );
-                }
-                Item::Transform(t) => {
-                    // Read its items from what the transform makes of its
-                    // bytes.
-                    let t = t.get(recs);
-                    let (s, f) = (t.start, cs(&t.name));
-                    self.line(&format!("size_t k{s};"), depth);
-                    self.line(&format!("uint8_t t{s}[{}];", t.cap), depth);
-                    self.line(
-                        &format!(
-                            "XTCE_PK_TRY(xtce_pk_read_binary_from(r, {}, {}, \
-                             {}, t{s}, {}, {f}, &k{s}));",
-                            cx.transform_hook(t.decode.as_ref()),
-                            tf(t.raw.is_some()),
-                            t.raw.unwrap_or(0),
-                            t.cap
-                        ),
-                        depth,
-                    );
-                    self.line(
-                        &format!(
-                            "xtce_pk_reader s{s} = xtce_pk_reader_init(t{s}, \
-                             k{s}, r->err);"
-                        ),
-                        depth,
-                    );
-                    self.line(&format!("xtce_pk_reader* rr{s} = r;"), depth);
-                    self.line(&format!("r = &s{s};"), depth);
-                    self.read_items(&t.items, depth, where_, nested);
-                    if let Some(l) = &t.length {
-                        self.line(
-                            &format!(
-                                "XTCE_PK_TRY(xtce_pk_read_finish(r, {}));",
-                                cs(&cx.local(l).name)
-                            ),
-                            depth,
-                        );
-                    }
-                    self.line(&format!("r = rr{s};"), depth);
-                }
-                Item::TailPad(p) => {
-                    // The packet's last bits, which encoding fills with
-                    // zeros.
-                    self.line(
-                        &format!(
-                            "XTCE_PK_TRY(xtce_pk_read_skip(r, {}, {w}));",
-                            p.bits
-                        ),
-                        depth,
-                    );
-                }
-                Item::Segment(s) => {
-                    let s = s.get(recs);
-                    let lc = cx.local(&s.local);
-                    if s.first {
-                        self.line(&format!("uint64_t s{} = 0;", lc.id), depth);
-                    }
-                    self.line("{", depth);
-                    self.line("uint64_t b;", depth + 1);
-                    self.line(
-                        &format!(
-                            "XTCE_PK_TRY(xtce_pk_read_be(r, {}, {}, &b));",
-                            s.bits,
-                            cs(&lc.name)
-                        ),
-                        depth + 1,
-                    );
-                    self.line(
-                        &format!("s{} |= b << {};", lc.id, s.shift),
-                        depth + 1,
-                    );
-                    self.line("}", depth);
-                }
-                Item::Value(v) => {
-                    self.read_item_value(v, depth, nested, read_ref)
-                }
-                Item::Cond(c) => {
-                    if !nested {
-                        for v in walk(&c.items, true, recs) {
-                            if let Item::Value(v) = v {
-                                let l = cx.local(&v.local);
-                                self.line(
-                                    &format!("bool h{} = false;", l.id),
-                                    depth,
-                                );
-                                self.line(&format!("(void)h{};", l.id), depth);
-                                self.declare_local(
-                                    l.vt(),
-                                    &format!("v{}", l.id),
-                                    depth,
-                                );
-                            }
-                        }
-                    }
-                    let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
-                        c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
-                    self.element_guards(&refs, &read_acc, "r->err", depth);
-                    let cond = cx.terms(&c.criteria, &read_acc);
-                    self.line(&format!("if {} {{", wrapped(&cond)), depth);
-                    self.read_items(&c.items, depth + 1, where_, true);
-                    self.line("}", depth);
-                }
-                Item::Fixed(fx) => {
-                    self.line("{", depth);
-                    self.line("uint64_t pad;", depth + 1);
-                    self.line(
-                        &format!(
-                            "XTCE_PK_TRY(xtce_pk_read_be(r, {}, {w}, &pad));",
-                            fx.bits
-                        ),
-                        depth + 1,
-                    );
-                    self.line("}", depth);
-                }
-                Item::EndSeek(_) | Item::NextSeek(_) => {
-                    panic!("an item that only compiling has")
-                }
-            }
-        }
+        walk_read(self, recs, items, &at);
     }
 
     /// Writes the statements that decode one value of a container's
@@ -4426,50 +4296,44 @@ impl<'m> CEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `v`        - The Value.
+    /// * `p`        - How: in a condition, `v<id>` was declared before it
+    ///                and `h<id>` is set.
     /// * `depth`    - The indentation level.
-    /// * `nested`   - Whether it is inside a condition, so that `v<id>` was
-    ///                declared before it and `h<id>` is set.
     /// * `read_ref` - Gives the value that gives a size or count.
     fn read_item_value(
         &mut self,
-        v: &tcsxtce_parse::model::Value,
+        p: &ReadValue<'_>,
         depth: usize,
-        nested: bool,
         read_ref: CRef<'_>,
     ) {
-        let cx = self.cx;
-        let lc = cx.local(&v.local);
+        let lc = p.local;
         let id = lc.id;
         let name = cs(&lc.name);
-        if lc.checksum {
+        if p.record_pos {
             self.line(&format!("size_t p{id} = r->pos;"), depth);
             self.line(&format!("(void)p{id};"), depth);
         }
-        if !nested {
+        if p.store == Store::Declare {
             self.declare_local(lc.vt(), &format!("v{id}"), depth);
         }
-        if v.assembled != 0 {
+        if let Some(bits) = p.assembled {
             // Decode the value from its segments' bits.
             self.line("{", depth);
             let d = depth + 1;
             self.line("uint8_t b[8];", d);
             self.line("xtce_pk_reader sub;", d);
-            self.line(
-                &format!("xtce_pk_segment_bytes(b, s{id}, {});", v.assembled),
-                d,
-            );
+            self.line(&format!("xtce_pk_segment_bytes(b, s{id}, {bits});"), d);
             self.line("sub = xtce_pk_reader_init(b, 8, r->err);", d);
             self.line("{", d);
             self.line("xtce_pk_reader* r = &sub;", d + 1);
             self.read_value(lc.vt(), &format!("v{id}"), &name, d + 1, read_ref);
             self.line("}", d);
             self.line("}", depth);
-            return;
+        } else {
+            self.read_value(lc.vt(), &format!("v{id}"), &name, depth, read_ref);
         }
-        self.read_value(lc.vt(), &format!("v{id}"), &name, depth, read_ref);
         let mut n = format!("v{id}");
-        if lc.length.is_some() && lc.vt().wide() {
+        if p.length != LengthUse::None && lc.vt().wide() {
             // Its value, which a uint64_t must hold.
             n = format!("n{id}");
             self.line(&format!("uint64_t {n} = 0;"), depth);
@@ -4488,8 +4352,8 @@ impl<'m> CEmitter<'m> {
                 depth + 1,
             );
         }
-        match lc.length {
-            Some(len) if lc.measures => {
+        match p.length {
+            LengthUse::SpanEnd(len) => {
                 self.line(&format!("int64_t e{id};"), depth);
                 self.line(
                     &format!(
@@ -4499,16 +4363,16 @@ impl<'m> CEmitter<'m> {
                     depth,
                 );
             }
-            Some(len) => self.line(
+            LengthUse::Limit(len) => self.line(
                 &format!(
                     "XTCE_PK_TRY(xtce_pk_read_limit(r, {n}, INT64_C({len}), \
                      {name}));"
                 ),
                 depth,
             ),
-            None => {}
+            LengthUse::None => {}
         }
-        if nested {
+        if p.store == Store::Assign {
             self.line(&format!("h{id} = true;"), depth);
         }
     }
@@ -4541,207 +4405,40 @@ impl<'m> CEmitter<'m> {
     /// * `names`  - The Acc of each of the packet's fields, by Local.
     fn write_items(
         &mut self,
-        n: &Node,
-        items: &[Item],
+        n: &'m Node,
+        items: &'m [Item],
         depth: usize,
         where_: &str,
         names: &HashMap<Shared<Local>, Acc>,
     ) {
-        let cx = self.cx;
-        let recs = cx.recs;
-        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
-        let size = |d: &DynSize| cx.size_source(d, &place);
-        let write_ref = Ref {
-            size: &size,
-            place: &place,
+        let recs = self.cx.recs;
+        let at = At {
+            depth,
+            where_,
+            nested: false,
         };
-        for it in items {
-            match it {
-                Item::Seek(s) => {
-                    self.seek(s, "write", write_ref, where_, depth)
-                }
-                Item::Mark(m) => {
-                    self.line(&format!("size_t m{} = w->pos;", m.id), depth);
-                    self.line(&format!("(void)m{};", m.id), depth);
-                }
-                Item::Fixed(fx) => self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_be(w, {}, \
-                         UINT64_C(0x{:x})));",
-                        fx.bits, fx.value
-                    ),
-                    depth,
-                ),
-                Item::Require(q) => self.require(q, &place, "w->err", depth),
-                Item::Verify(v) => self.patch(v.check.get(recs), depth, false),
-                Item::Fill(fl) => self.fill(fl, "w", write_ref, depth),
-                Item::Pad(p) => self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
-                        p.bits
-                    ),
-                    depth,
-                ),
-                Item::TailPad(p) => self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
-                        p.bits
-                    ),
-                    depth,
-                ),
-                Item::TailSeek(t) => {
-                    self.tail_seek(t, "write", write_ref, where_, depth)
-                }
-                Item::LengthEnd(l) => {
-                    let lc = cx.local(&l.local);
-                    let e = int_encoding(lc.vt());
-                    self.line(
-                        &format!(
-                            "XTCE_PK_TRY(xtce_pk_patch_span(w, l{}, {}, {}, \
-                             INT64_C({}), {}));",
-                            lc.id,
-                            e.bits,
-                            tf(e.little_endian()),
-                            py_opt(lc.length),
-                            cs(&lc.name)
-                        ),
-                        depth,
-                    );
-                }
-                Item::Transform(t) => {
-                    // Write its items, then what the transform makes of
-                    // them.
-                    let t = t.get(recs);
-                    let s = t.start;
-                    self.line(&format!("size_t t{s} = w->pos;"), depth);
-                    self.write_items(n, &t.items, depth, where_, names);
-                    if let Some(l) = &t.length {
-                        self.patch_length(l, depth);
-                    }
-                    for c in &t.patches {
-                        self.patch(c.get(recs), depth, true);
-                    }
-                    if t.keeps {
-                        // For checks of what follows it (see late_patch).
-                        self.line(&format!("uint8_t p{s}[{}];", t.cap), depth);
-                        self.line(&format!("size_t n{s};"), depth);
-                        self.line(
-                            &format!(
-                                "XTCE_PK_TRY(xtce_pk_write_copy_out(w, t{s}, \
-                                 p{s}, {}, &n{s}, {}));",
-                                t.cap,
-                                cs(&t.name)
-                            ),
-                            depth,
-                        );
-                    }
-                    self.line(
-                        &format!(
-                            "XTCE_PK_TRY(xtce_pk_write_transform(w, t{s}, {}, \
-                             {}, {}, {}, {}));",
-                            cx.transform_hook(t.encode.as_ref()),
-                            tf(t.raw.is_some()),
-                            t.raw.unwrap_or(0),
-                            t.out_cap,
-                            cs(&t.name)
-                        ),
-                        depth,
-                    );
-                }
-                Item::Cond(c) => {
-                    let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
-                        c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
-                    self.element_guards(&refs, &place, "w->err", depth);
-                    let cond = cx.terms(&c.criteria, &place);
-                    self.line(&format!("if {} {{", wrapped(&cond)), depth);
-                    self.write_items(n, &c.items, depth + 1, where_, names);
-                    self.line("}", depth);
-                }
-                Item::Segment(s) => {
-                    let s = s.get(recs);
-                    let lc = cx.local(&s.local);
-                    let id = lc.id;
-                    if s.first {
-                        // Encode the whole value, then write each segment's
-                        // bits.
-                        self.line(&format!("uint64_t s{id};"), depth);
-                        self.line("{", depth);
-                        let d = depth + 1;
-                        self.line("uint8_t b[8] = {0};", d);
-                        self.line(
-                            "xtce_pk_writer sub = xtce_pk_writer_init(b, 8, \
-                             w->err);",
-                            d,
-                        );
-                        self.line("{", d);
-                        self.line("xtce_pk_writer* w = &sub;", d + 1);
-                        self.write_place(n, &s.local, names, d + 1);
-                        self.line("}", d);
-                        self.line(
-                            &format!(
-                                "s{id} = xtce_pk_segment_bits(b, {});",
-                                s.total
-                            ),
-                            d,
-                        );
-                        self.line("}", depth);
-                    }
-                    let mask = mask_hex(s.bits);
-                    self.line(
-                        &format!(
-                            "XTCE_PK_TRY(xtce_pk_write_be(w, {}, (s{id} >> \
-                             {}) & UINT64_C(0x{mask})));",
-                            s.bits, s.shift
-                        ),
-                        depth,
-                    );
-                }
-                Item::Value(v) if v.assembled != 0 => {}
-                Item::Value(v) => {
-                    let lc = cx.local(&v.local);
-                    if lc.computed() {
-                        self.line(
-                            &format!("size_t l{} = w->pos;", lc.id),
-                            depth,
-                        );
-                        self.line(
-                            &format!(
-                                "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
-                                lc.vt().enc.bits()
-                            ),
-                            depth,
-                        );
-                    } else {
-                        self.write_place(n, &v.local, names, depth);
-                    }
-                }
-                Item::EndSeek(_) | Item::NextSeek(_) => {
-                    panic!("an item that only compiling has")
-                }
-            }
-        }
+        walk_write(&mut CWrite { e: self, n, names }, n, recs, items, &at);
     }
 
     /// Writes the statements writing a value: a field, a computed size or
-    /// count, or a fixed constant. An absent optional field fails with
-    /// XTCE_PK_MISSING.
+    /// count, or a fixed constant. An absent optional field that must be
+    /// there fails with XTCE_PK_MISSING.
     ///
     /// # Arguments
     ///
     /// * `n`     - The packet being encoded.
-    /// * `lc`    - The value's Local.
+    /// * `src`   - Where the value comes from.
     /// * `names` - The Acc of each of the packet's fields, by Local.
     /// * `depth` - The indentation level.
     fn write_place(
         &mut self,
         n: &Node,
-        lc: &Shared<Local>,
+        src: &WriteSource<'_>,
         names: &HashMap<Shared<Local>, Acc>,
         depth: usize,
     ) {
         let cx = self.cx;
-        let recs = cx.recs;
-        let l = cx.local(lc);
+        let l = cx.local(src.local);
         let f = cs(&l.name);
         let place = |lc: &Shared<Local>| cx.place(n, lc, names);
         let size = |d: &DynSize| cx.size_source(d, &place);
@@ -4749,8 +4446,10 @@ impl<'m> CEmitter<'m> {
             size: &size,
             place: &place,
         };
-        if let Some(acc) = names.get(lc) {
-            if let Some(p) = &acc.present {
+        if let Source::Field { present } = src.source {
+            let acc = &names[src.local];
+            if present {
+                let p = acc.present.as_ref().expect("an optional field's flag");
                 self.line(
                     &format!(
                         "if (!{p}) return xtce_pk_fail(w->err, \
@@ -4759,9 +4458,9 @@ impl<'m> CEmitter<'m> {
                     depth,
                 );
             }
-            self.write_value(l.vt(), &acc.expr, &f, depth, r, None);
-        } else if n.derived.contains_key(lc) {
-            let vt = written(n, lc, recs);
+            self.write_value(&src.vt, &acc.expr, &f, depth, r, None);
+        } else if let Source::Derived = src.source {
+            let vt = &src.vt;
             // A copy of the type shares its calibrators' tables.
             let keep = self.tables.len();
             let pairs: Vec<(usize, usize)> =
@@ -4782,12 +4481,11 @@ impl<'m> CEmitter<'m> {
                     self.tables.push(t);
                 }
             }
-            self.write_value(&vt, &format!("d{}", l.id), &f, depth, r, None);
+            self.write_value(vt, &format!("d{}", l.id), &f, depth, r, None);
             self.tables.truncate(keep);
-        } else {
-            let v = n.fixed.get(lc).expect("a fixed value");
-            let x = cx.literal(l.vt(), v);
-            self.write_value(l.vt(), &x, &f, depth, r, Some(v));
+        } else if let Source::Fixed(v) = src.source {
+            let x = cx.literal(&src.vt, v);
+            self.write_value(&src.vt, &x, &f, depth, r, Some(v));
         }
     }
 
@@ -5221,9 +4919,10 @@ impl<'m> CEmitter<'m> {
         self.need_hooks(&n.hooks, "w->err", 1);
         let names = field_accs(cx, n);
         for (lc, (c, d)) in &n.derived.0 {
-            // Sizes and counts come from the lengths of what they size.
+            // Sizes and counts come from the lengths of what they size,
+            // in z<id>: s<id> holds a value's segments' bits.
             let l = cx.local(lc);
-            let s = format!("s{}", l.id);
+            let s = format!("z{}", l.id);
             let f = cs(&l.name);
             let cname = cs(&cx.local(c).name);
             let sized = &names[c].expr;
@@ -7239,5 +6938,372 @@ mod wrapped_tests {
         assert_eq!(wrapped("(a == \"(\") && (b)"), "((a == \"(\") && (b))");
         assert_eq!(wrapped("(a == ')')"), "(a == ')')");
         assert_eq!(wrapped("f(x)"), "(f(x))");
+    }
+}
+
+impl<'m> ReadItems<'m> for CEmitter<'m> {
+    fn read_seek(&mut self, at: &At<'_>, s: &'m Seek) {
+        let cx = self.cx;
+        cx.with_read(|r| self.seek(s, "read", r, at.where_, at.depth));
+    }
+
+    fn read_mark(&mut self, at: &At<'_>, id: i64) {
+        self.line(&format!("size_t m{id} = r->pos;"), at.depth);
+        self.line(&format!("(void)m{id};"), at.depth);
+    }
+
+    fn read_pad(&mut self, at: &At<'_>, bits: i64) {
+        let w = cs(at.where_);
+        self.line(
+            &format!("XTCE_PK_TRY(xtce_pk_read_pad(r, {bits}, {w}));"),
+            at.depth,
+        );
+    }
+
+    fn read_tail_seek(&mut self, at: &At<'_>, t: &'m TailSeek) {
+        let cx = self.cx;
+        cx.with_read(|r| self.tail_seek(t, "read", r, at.where_, at.depth));
+    }
+
+    fn read_tail_pad(&mut self, at: &At<'_>, bits: i64) {
+        // The packet's last bits, which encoding fills with zeros.
+        let w = cs(at.where_);
+        self.line(
+            &format!("XTCE_PK_TRY(xtce_pk_read_skip(r, {bits}, {w}));"),
+            at.depth,
+        );
+    }
+
+    fn read_length_end(&mut self, at: &At<'_>, lc: &'m Local) {
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_read_check_span(r, e{}, {}));",
+                lc.id,
+                cs(&lc.name)
+            ),
+            at.depth,
+        );
+    }
+
+    fn read_fixed(&mut self, at: &At<'_>, bits: i64) {
+        let w = cs(at.where_);
+        self.line("{", at.depth);
+        self.line("uint64_t pad;", at.depth + 1);
+        self.line(
+            &format!("XTCE_PK_TRY(xtce_pk_read_be(r, {bits}, {w}, &pad));"),
+            at.depth + 1,
+        );
+        self.line("}", at.depth);
+    }
+
+    fn read_require(&mut self, at: &At<'_>, r: &'m Require) {
+        let cx = self.cx;
+        let read_acc = |lc: &Shared<Local>| cx.read_acc(lc);
+        self.require(r, &read_acc, "r->err", at.depth);
+    }
+
+    fn read_verify(&mut self, at: &At<'_>, c: &'m Check) {
+        self.verify(c, at.depth);
+    }
+
+    fn read_fill(&mut self, at: &At<'_>, f: &'m Fill) {
+        let cx = self.cx;
+        cx.with_read(|r| self.fill(f, "r", r, at.depth));
+    }
+
+    fn read_segment(&mut self, at: &At<'_>, s: &'m Segment) {
+        let lc = self.cx.local(&s.local);
+        let depth = at.depth;
+        if s.first {
+            self.line(&format!("uint64_t s{} = 0;", lc.id), depth);
+        }
+        self.line("{", depth);
+        self.line("uint64_t b;", depth + 1);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_read_be(r, {}, {}, &b));",
+                s.bits,
+                cs(&lc.name)
+            ),
+            depth + 1,
+        );
+        self.line(&format!("s{} |= b << {};", lc.id, s.shift), depth + 1);
+        self.line("}", depth);
+    }
+
+    fn read_value(&mut self, at: &At<'_>, p: &ReadValue<'m>) {
+        let cx = self.cx;
+        cx.with_read(|r| self.read_item_value(p, at.depth, r));
+    }
+
+    fn open_cond(&mut self, at: &At<'_>, c: &ReadCond<'m>) {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let depth = at.depth;
+        let read_acc = |lc: &Shared<Local>| cx.read_acc(lc);
+        for l in &c.declare {
+            self.line(&format!("bool h{} = false;", l.id), depth);
+            self.line(&format!("(void)h{};", l.id), depth);
+            self.declare_local(l.vt(), &format!("v{}", l.id), depth);
+        }
+        let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
+            c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
+        self.element_guards(&refs, &read_acc, "r->err", depth);
+        let cond = cx.terms(c.criteria, &read_acc);
+        self.line(&format!("if {} {{", wrapped(&cond)), depth);
+    }
+
+    fn close_cond(&mut self, at: &At<'_>) {
+        self.line("}", at.depth);
+    }
+
+    fn read_transform(&mut self, at: &At<'_>, t: &'m Transform) {
+        // Read its items from what the transform makes of its bytes.
+        let cx = self.cx;
+        let recs = cx.recs;
+        let depth = at.depth;
+        let (s, f) = (t.start, cs(&t.name));
+        self.line(&format!("size_t k{s};"), depth);
+        self.line(&format!("uint8_t t{s}[{}];", t.cap), depth);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_read_binary_from(r, {}, {}, \
+                 {}, t{s}, {}, {f}, &k{s}));",
+                cx.transform_hook(t.decode.as_ref()),
+                tf(t.raw.is_some()),
+                t.raw.unwrap_or(0),
+                t.cap
+            ),
+            depth,
+        );
+        self.line(
+            &format!(
+                "xtce_pk_reader s{s} = xtce_pk_reader_init(t{s}, \
+                 k{s}, r->err);"
+            ),
+            depth,
+        );
+        self.line(&format!("xtce_pk_reader* rr{s} = r;"), depth);
+        self.line(&format!("r = &s{s};"), depth);
+        walk_read(self, recs, &t.items, at);
+        if let Some(l) = &t.length {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_read_finish(r, {}));",
+                    cs(&cx.local(l).name)
+                ),
+                depth,
+            );
+        }
+        self.line(&format!("r = rr{s};"), depth);
+    }
+}
+
+/// Writes a packet's items for encoding: the generator, with the packet
+/// and the accesses of its fields.
+pub(super) struct CWrite<'e, 'm> {
+    /// The generator.
+    e: &'e mut CEmitter<'m>,
+    /// The packet being encoded.
+    n: &'m Node,
+    /// The Acc of each of the packet's fields, by Local.
+    names: &'e HashMap<Shared<Local>, Acc>,
+}
+
+impl<'m> CWrite<'_, 'm> {
+    /// Runs `f` with how encoding reaches values: the packet's fields, the
+    /// sizes and counts it works out, and what it fixes.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - What to run, given the generator and the Ref.
+    ///
+    /// # Returns
+    ///
+    /// What `f` gives.
+    fn with_write<T>(
+        &mut self,
+        f: impl FnOnce(&mut CEmitter<'m>, CRef<'_>) -> T,
+    ) -> T {
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let size = |d: &DynSize| cx.size_source(d, &place);
+        f(
+            self.e,
+            Ref {
+                size: &size,
+                place: &place,
+            },
+        )
+    }
+}
+
+impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
+    fn write_seek(&mut self, at: &At<'_>, s: &'m Seek) {
+        self.with_write(|e, r| e.seek(s, "write", r, at.where_, at.depth));
+    }
+
+    fn write_mark(&mut self, at: &At<'_>, id: i64) {
+        self.e.line(&format!("size_t m{id} = w->pos;"), at.depth);
+        self.e.line(&format!("(void)m{id};"), at.depth);
+    }
+
+    fn write_fixed(&mut self, at: &At<'_>, bits: i64, value: &BigInt) {
+        self.e.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_write_be(w, {bits}, \
+                 UINT64_C(0x{value:x})));"
+            ),
+            at.depth,
+        );
+    }
+
+    fn write_zeros(&mut self, at: &At<'_>, bits: i64) {
+        self.e.line(
+            &format!("XTCE_PK_TRY(xtce_pk_write_zeros(w, {bits}));"),
+            at.depth,
+        );
+    }
+
+    fn write_tail_seek(&mut self, at: &At<'_>, t: &'m TailSeek) {
+        self.with_write(|e, r| e.tail_seek(t, "write", r, at.where_, at.depth));
+    }
+
+    fn write_length_end(&mut self, at: &At<'_>, lc: &'m Local) {
+        let e = int_encoding(lc.vt());
+        self.e.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_patch_span(w, l{}, {}, {}, \
+                 INT64_C({}), {}));",
+                lc.id,
+                e.bits,
+                tf(e.little_endian()),
+                py_opt(lc.length),
+                cs(&lc.name)
+            ),
+            at.depth,
+        );
+    }
+
+    fn write_require(&mut self, at: &At<'_>, q: &'m Require) {
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        self.e.require(q, &place, "w->err", at.depth);
+    }
+
+    fn write_patch(&mut self, at: &At<'_>, c: &'m Check, early: bool) {
+        self.e.patch(c, at.depth, early);
+    }
+
+    fn write_fill(&mut self, at: &At<'_>, f: &'m Fill) {
+        self.with_write(|e, r| e.fill(f, "w", r, at.depth));
+    }
+
+    fn write_segment(&mut self, at: &At<'_>, s: &WriteSegment<'m>) {
+        let depth = at.depth;
+        let id = s.local.id;
+        if let Some((src, total)) = &s.first {
+            // Encode the whole value, then write each segment's bits.
+            self.e.line(&format!("uint64_t s{id};"), depth);
+            self.e.line("{", depth);
+            let d = depth + 1;
+            self.e.line("uint8_t b[8] = {0};", d);
+            self.e.line(
+                "xtce_pk_writer sub = xtce_pk_writer_init(b, 8, w->err);",
+                d,
+            );
+            self.e.line("{", d);
+            self.e.line("xtce_pk_writer* w = &sub;", d + 1);
+            self.e.write_place(self.n, src, self.names, d + 1);
+            self.e.line("}", d);
+            self.e
+                .line(&format!("s{id} = xtce_pk_segment_bits(b, {total});"), d);
+            self.e.line("}", depth);
+        }
+        let mask = mask_hex(s.bits);
+        self.e.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_write_be(w, {}, (s{id} >> \
+                 {}) & UINT64_C(0x{mask})));",
+                s.bits, s.shift
+            ),
+            depth,
+        );
+    }
+
+    fn write_value(&mut self, at: &At<'_>, v: &WriteValue<'m>) {
+        match v {
+            WriteValue::Computed(lc) => {
+                self.e
+                    .line(&format!("size_t l{} = w->pos;", lc.id), at.depth);
+                self.e.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
+                        lc.vt().enc.bits()
+                    ),
+                    at.depth,
+                );
+            }
+            WriteValue::Whole(src) => {
+                self.e.write_place(self.n, src, self.names, at.depth)
+            }
+        }
+    }
+
+    fn open_write_cond(&mut self, at: &At<'_>, criteria: &'m [Term]) {
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let recs = cx.recs;
+        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
+            criteria.iter().flat_map(|t| t.paths(recs)).collect();
+        self.e.element_guards(&refs, &place, "w->err", at.depth);
+        let cond = cx.terms(criteria, &place);
+        self.e.line(&format!("if {} {{", wrapped(&cond)), at.depth);
+    }
+
+    fn close_write_cond(&mut self, at: &At<'_>) {
+        self.e.line("}", at.depth);
+    }
+
+    fn open_transform(&mut self, at: &At<'_>, t: &'m Transform) {
+        self.e
+            .line(&format!("size_t t{} = w->pos;", t.start), at.depth);
+    }
+
+    fn write_patch_length(&mut self, at: &At<'_>, l: &'m Shared<Local>) {
+        self.e.patch_length(l, at.depth);
+    }
+
+    fn keep_transformed(&mut self, at: &At<'_>, t: &'m Transform) {
+        // For checks of what follows it (see late_patch).
+        let s = t.start;
+        self.e.line(&format!("uint8_t p{s}[{}];", t.cap), at.depth);
+        self.e.line(&format!("size_t n{s};"), at.depth);
+        self.e.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_write_copy_out(w, t{s}, p{s}, {}, \
+                 &n{s}, {}));",
+                t.cap,
+                cs(&t.name)
+            ),
+            at.depth,
+        );
+    }
+
+    fn close_transform(&mut self, at: &At<'_>, t: &'m Transform) {
+        let cx = self.e.cx;
+        self.e.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_write_transform(w, t{}, {}, {}, {}, \
+                 {}, {}));",
+                t.start,
+                cx.transform_hook(t.encode.as_ref()),
+                tf(t.raw.is_some()),
+                t.raw.unwrap_or(0),
+                t.out_cap,
+                cs(&t.name)
+            ),
+            at.depth,
+        );
     }
 }

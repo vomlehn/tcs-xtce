@@ -8,14 +8,18 @@ use std::collections::HashMap;
 
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, Band, Check,
-    Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Hook, Input,
-    IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
-    Records, Require, Spec, Stream, Term, VType,
+    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check, Count,
+    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Hook, Input, IntEnc, Item,
+    Kind, Lit, Local, Mission, Node, Num, Order, PathStep, Records, Require,
+    Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType,
 };
 use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
+use super::codec_plan::{
+    walk_read, walk_write, At, LengthUse, ReadCond, ReadItems, ReadValue,
+    Source, WriteItems, WriteSegment, WriteSource, WriteValue,
+};
 use super::common::{
     self, alarms_summary, algorithms_summary, check_unused, checks_hooks,
     checksum_mask, doc_header, eng_bounds, fast_order, field_range, flt,
@@ -24,8 +28,8 @@ use super::common::{
     monitor_summary, notes, num_str, patched_at, py_opt, region, rounding,
     seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
     stream_doc, stream_fn, string_spec, terms_hooks, validity_inputs,
-    validity_of, written, Doc, IntRole, Lang, Place, RawEnc, Ref, Refusal,
-    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    validity_of, Doc, IntRole, Lang, Place, RawEnc, Ref, Refusal, RegionSyntax,
+    Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -583,6 +587,24 @@ struct Cx<'m> {
 }
 
 impl<'m> Cx<'m> {
+    /// Runs `f` with how decoding reaches values: the locals it read.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - What to run.
+    ///
+    /// # Returns
+    ///
+    /// What `f` gives.
+    fn with_read<T>(self, f: impl FnOnce(Ref<'_>) -> T) -> T {
+        let place = |lc: &Shared<Local>| self.v(lc);
+        let size = |d: &DynSize| self.source(d, &place);
+        f(Ref {
+            size: &size,
+            place: &place,
+        })
+    }
+
     /// Gives a value's Local.
     ///
     /// # Arguments
@@ -1356,7 +1378,7 @@ impl ValueExprs for Cx<'_> {
 }
 
 /// Writes a Python module of a mission's packet codecs, line by line.
-struct PythonEmitter<'m> {
+pub(super) struct PythonEmitter<'m> {
     /// What the generator reads.
     cx: Cx<'m>,
     /// The name of the XTCE documents, for the notice at the top.
@@ -1928,163 +1950,18 @@ impl<'m> PythonEmitter<'m> {
     ///              whose values were already set to None.
     fn read_items(
         &mut self,
-        items: &[Item],
+        items: &'m [Item],
         depth: usize,
         where_: &str,
         nested: bool,
     ) {
-        let cx = self.cx;
-        let recs = cx.recs;
-        let w = pstr(where_);
-        let v_place = |lc: &Shared<Local>| cx.v(lc);
-        let v_size = |d: &DynSize| cx.source(d, &v_place);
-        let read_ref = Ref {
-            size: &v_size,
-            place: &v_place,
+        let recs = self.cx.recs;
+        let at = At {
+            depth,
+            where_,
+            nested,
         };
-        for it in items {
-            match it {
-                Item::Seek(s) => {
-                    let off =
-                        self.cx.amount(&Amount::offset(s), read_ref, &w, true);
-                    let (op, from) = seek_call(s, "r.position()");
-                    let from = from.map_or(String::new(), |m| m + ", ");
-                    self.line(&format!("r.{op}({from}{off}, {w})"), depth);
-                }
-                Item::Mark(m) => {
-                    self.line(&format!("m{} = r.pos", m.id), depth)
-                }
-                Item::Pad(p) => {
-                    self.line(&format!("r.pad({}, {w})", p.bits), depth)
-                }
-                Item::TailSeek(t) => {
-                    let back =
-                        self.cx.amount(&Amount::tail(t), read_ref, &w, false);
-                    self.line(&format!("r.seek_end({back}, {w})"), depth);
-                }
-                Item::LengthEnd(l) => {
-                    let lc = cx.local(&l.local);
-                    self.line(
-                        &format!(
-                            "r.check_span(e{}, {})",
-                            lc.id,
-                            pstr(&lc.name)
-                        ),
-                        depth,
-                    );
-                }
-                Item::Transform(t) => {
-                    // Read its items from what the transform makes of its
-                    // bytes.
-                    let t = t.get(recs);
-                    let s = t.start;
-                    self.line(
-                        &format!(
-                            "_t{s} = r.binary_from({}, {}, {}, {})",
-                            transform_hook(t.decode.as_ref(), recs),
-                            py_opt(t.raw),
-                            t.cap,
-                            pstr(&t.name)
-                        ),
-                        depth,
-                    );
-                    self.line(
-                        &format!("r, _r{s} = pk.BitReader(_t{s}), r"),
-                        depth,
-                    );
-                    self.read_items(&t.items, depth, where_, nested);
-                    if let Some(l) = &t.length {
-                        self.line(&format!("r.finish({})", cx.name(l)), depth);
-                    }
-                    self.line(&format!("r = _r{s}"), depth);
-                }
-                Item::TailPad(p) => {
-                    // The packet's last bits, which encoding fills with
-                    // zeros.
-                    self.line(&format!("r.skip({}, {w})", p.bits), depth);
-                }
-                Item::Require(r) => self.require(r, &v_place, depth),
-                Item::Verify(v) => self.verify(v.check.get(recs), depth),
-                Item::Fill(f) => self.fill(f, "r", read_ref, depth),
-                Item::Segment(s) => {
-                    let s = s.get(recs);
-                    let lc = cx.local(&s.local);
-                    self.line(
-                        &format!(
-                            "s{} {} r.be({}, {}) << {}",
-                            lc.id,
-                            if s.first { "=" } else { "|=" },
-                            s.bits,
-                            pstr(&lc.name),
-                            s.shift
-                        ),
-                        depth,
-                    );
-                }
-                Item::Value(v) => {
-                    let lc = cx.local(&v.local);
-                    let id = lc.id;
-                    let f = pstr(&lc.name);
-                    if v.assembled != 0 {
-                        // Decode the value from its segments' bits.
-                        self.line(
-                            &format!(
-                                "r, r{id} = (pk.segment_reader(s{id}, {}), r)",
-                                v.assembled
-                            ),
-                            depth,
-                        );
-                    }
-                    if lc.checksum {
-                        self.line(&format!("p{id} = r.pos"), depth);
-                    }
-                    let expr = cx.read_expr(lc.vt(), &f, read_ref, 0);
-                    self.line(&format!("v{id} = {expr}"), depth);
-                    let mut n = format!("v{id}");
-                    if lc.length.is_some() && lc.vt().wide() {
-                        // A 64-bit value, as in the other runtimes.
-                        n = format!("pk.length_u64(v{id}, {f})");
-                    }
-                    match lc.length {
-                        Some(len) if lc.measures => self.line(
-                            &format!("e{id} = r.span_end({n}, {len}, {f})"),
-                            depth,
-                        ),
-                        Some(len) => self
-                            .line(&format!("r.limit({n}, {len}, {f})"), depth),
-                        None => {}
-                    }
-                    if v.assembled != 0 {
-                        self.line(&format!("r = r{id}"), depth);
-                    }
-                }
-                Item::Cond(c) => {
-                    if !nested {
-                        for v in walk(&c.items, true, recs) {
-                            if let Item::Value(v) = v {
-                                self.line(
-                                    &format!("{} = None", cx.v(&v.local)),
-                                    depth,
-                                );
-                            }
-                        }
-                    }
-                    let t: Vec<String> = c
-                        .criteria
-                        .iter()
-                        .map(|t| cx.term(t, &v_place))
-                        .collect();
-                    self.line(&format!("if {}:", and(&t)), depth);
-                    self.read_items(&c.items, depth + 1, where_, true);
-                }
-                Item::Fixed(f) => {
-                    self.line(&format!("r.be({}, {w})", f.bits), depth)
-                }
-                Item::EndSeek(_) | Item::NextSeek(_) => {
-                    panic!("an item that only compiling has")
-                }
-            }
-        }
+        walk_read(self, recs, items, &at);
     }
 
     /// Writes the statements encoding entries with BitWriter `w`.
@@ -2098,162 +1975,20 @@ impl<'m> PythonEmitter<'m> {
     /// * `names`  - The name of each Local's field in the packet.
     fn write_items(
         &mut self,
-        n: &Node,
-        items: &[Item],
+        n: &'m Node,
+        items: &'m [Item],
         depth: usize,
         where_: &str,
         names: &HashMap<Shared<Local>, String>,
     ) {
-        let cx = self.cx;
-        let recs = cx.recs;
-        let w = pstr(where_);
-        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
-        let size = |d: &DynSize| cx.source(d, &place);
-        let write_ref = Ref {
-            size: &size,
-            place: &place,
+        let recs = self.cx.recs;
+        let at = At {
+            depth,
+            where_,
+            nested: false,
         };
-        for it in items {
-            match it {
-                Item::Seek(s) => {
-                    let off =
-                        self.cx.amount(&Amount::offset(s), write_ref, &w, true);
-                    let (op, from) = seek_call(s, "w.position()");
-                    let from = from.map_or(String::new(), |m| m + ", ");
-                    self.line(&format!("w.{op}({from}{off}, {w})"), depth);
-                }
-                Item::Mark(m) => {
-                    self.line(&format!("m{} = w.pos", m.id), depth)
-                }
-                Item::Fixed(f) => self
-                    .line(&format!("w.be({}, 0x{:x})", f.bits, f.value), depth),
-                Item::Pad(p) => {
-                    self.line(&format!("w.zeros({})", p.bits), depth)
-                }
-                Item::TailPad(p) => {
-                    self.line(&format!("w.zeros({})", p.bits), depth)
-                }
-                Item::TailSeek(t) => {
-                    let back =
-                        self.cx.amount(&Amount::tail(t), write_ref, &w, false);
-                    self.line(&format!("w.seek_tail({back})"), depth);
-                }
-                Item::LengthEnd(l) => {
-                    let lc = cx.local(&l.local);
-                    self.line(
-                        &format!(
-                            "w.patch_span(l{}, {}, {}, {}, {})",
-                            lc.id,
-                            lc.vt().enc.bits(),
-                            pb(le(lc.vt())),
-                            py_opt(lc.length),
-                            pstr(&lc.name)
-                        ),
-                        depth,
-                    );
-                }
-                Item::Transform(t) => {
-                    // Write its items, then what the transform makes of
-                    // them.
-                    let t = t.get(recs);
-                    let s = t.start;
-                    self.line(&format!("_t{s} = w.pos"), depth);
-                    self.write_items(n, &t.items, depth, where_, names);
-                    if let Some(l) = &t.length {
-                        self.patch_length(l, depth);
-                    }
-                    for c in &t.patches {
-                        self.patch(c.get(recs), depth, true);
-                    }
-                    if t.keeps {
-                        // For checks of what follows it (see late_patch).
-                        self.line(&format!("_p{s} = w.copy_out(_t{s})"), depth);
-                    }
-                    self.line(
-                        &format!(
-                            "w.transform(_t{s}, {}, {}, {}, {})",
-                            transform_hook(t.encode.as_ref(), recs),
-                            py_opt(t.raw),
-                            t.out_cap,
-                            pstr(&t.name)
-                        ),
-                        depth,
-                    );
-                }
-                Item::Require(r) => self.require(r, &place, depth),
-                Item::Verify(v) => self.patch(v.check.get(recs), depth, false),
-                Item::Fill(f) => self.fill(f, "w", write_ref, depth),
-                Item::Cond(c) => {
-                    let t: Vec<String> =
-                        c.criteria.iter().map(|t| cx.term(t, &place)).collect();
-                    self.line(&format!("if {}:", and(&t)), depth);
-                    self.write_items(n, &c.items, depth + 1, where_, names);
-                }
-                Item::Segment(s) => {
-                    let s = s.get(recs);
-                    let lc = cx.local(&s.local);
-                    let id = lc.id;
-                    if s.first {
-                        // Encode the whole value, then write each segment's
-                        // bits.
-                        self.line(
-                            &format!("w, w{id} = pk.segment_writer(), w"),
-                            depth,
-                        );
-                        self.write_value(
-                            lc.vt(),
-                            &place(&s.local),
-                            &pstr(&lc.name),
-                            write_ref,
-                            depth,
-                        );
-                        self.line(
-                            &format!(
-                                "s{id}, w = pk.segment_bits(w, {}), w{id}",
-                                s.total
-                            ),
-                            depth,
-                        );
-                    }
-                    let mask = mask_hex(s.bits);
-                    self.line(
-                        &format!(
-                            "w.be({}, (s{id} >> {}) & 0x{mask})",
-                            s.bits, s.shift
-                        ),
-                        depth,
-                    );
-                }
-                Item::Value(v) if v.assembled != 0 => {}
-                Item::Value(v) => {
-                    let lc = cx.local(&v.local);
-                    let id = lc.id;
-                    if lc.computed() {
-                        self.line(&format!("l{id} = w.pos"), depth);
-                        self.line(
-                            &format!("w.be({}, 0)", lc.vt().enc.bits()),
-                            depth,
-                        );
-                        continue;
-                    }
-                    let x = place(&v.local);
-                    let f = pstr(&lc.name);
-                    // A value a copy is fixed at is written as its literal.
-                    if lc.optional && !n.fixed.contains_key(&v.local) {
-                        self.line(&format!("if {x} is None:"), depth);
-                        self.line(
-                            &format!("raise pk.PacketError(\"Missing\", {f})"),
-                            depth + 1,
-                        );
-                    }
-                    let vt = written(n, &v.local, recs);
-                    self.write_value(&vt, &x, &f, write_ref, depth);
-                }
-                Item::EndSeek(_) | Item::NextSeek(_) => {
-                    panic!("an item that only compiling has")
-                }
-            }
-        }
+        let mut w = PythonWrite { e: self, n, names };
+        walk_write(&mut w, n, recs, items, &at);
     }
 
     /// Writes the statements encoding one value.
@@ -3669,4 +3404,377 @@ fn is_literal(x: &str) -> bool {
         || x.starts_with("float(")
         || x == "True"
         || x == "False"
+}
+
+/// Writes the statement that seeks a reader or writer.
+///
+/// # Arguments
+///
+/// * `rw`  - `r` for the reader, `w` for the writer.
+/// * `s`   - The seek.
+/// * `off` - The expression for its offset.
+/// * `w`   - The container's name, as a string literal, for errors.
+///
+/// # Returns
+///
+/// The statement.
+fn seek_stmt(rw: &str, s: &Seek, off: &str, w: &str) -> String {
+    let (op, from) = seek_call(s, &format!("{rw}.position()"));
+    format!("{rw}.{op}({from}{off}, {w})")
+}
+
+impl<'m> ReadItems<'m> for PythonEmitter<'m> {
+    fn read_seek(&mut self, at: &At<'_>, s: &'m Seek) {
+        let cx = self.cx;
+        let w = pstr(at.where_);
+        let off = cx.with_read(|r| cx.amount(&Amount::offset(s), r, &w, true));
+        self.line(&seek_stmt("r", s, &off, &w), at.depth);
+    }
+
+    fn read_mark(&mut self, at: &At<'_>, id: i64) {
+        self.line(&format!("m{id} = r.pos"), at.depth);
+    }
+
+    fn read_pad(&mut self, at: &At<'_>, bits: i64) {
+        let w = pstr(at.where_);
+        self.line(&format!("r.pad({bits}, {w})"), at.depth);
+    }
+
+    fn read_tail_seek(&mut self, at: &At<'_>, t: &'m TailSeek) {
+        let cx = self.cx;
+        let w = pstr(at.where_);
+        let back = cx.with_read(|r| cx.amount(&Amount::tail(t), r, &w, false));
+        self.line(&format!("r.seek_end({back}, {w})"), at.depth);
+    }
+
+    fn read_tail_pad(&mut self, at: &At<'_>, bits: i64) {
+        // The packet's last bits, which encoding fills with zeros.
+        let w = pstr(at.where_);
+        self.line(&format!("r.skip({bits}, {w})"), at.depth);
+    }
+
+    fn read_length_end(&mut self, at: &At<'_>, lc: &'m Local) {
+        self.line(
+            &format!("r.check_span(e{}, {})", lc.id, pstr(&lc.name)),
+            at.depth,
+        );
+    }
+
+    fn read_fixed(&mut self, at: &At<'_>, bits: i64) {
+        let w = pstr(at.where_);
+        self.line(&format!("r.be({bits}, {w})"), at.depth);
+    }
+
+    fn read_require(&mut self, at: &At<'_>, r: &'m Require) {
+        let cx = self.cx;
+        let v_place = |lc: &Shared<Local>| cx.v(lc);
+        self.require(r, &v_place, at.depth);
+    }
+
+    fn read_verify(&mut self, at: &At<'_>, c: &'m Check) {
+        self.verify(c, at.depth);
+    }
+
+    fn read_fill(&mut self, at: &At<'_>, f: &'m Fill) {
+        let cx = self.cx;
+        cx.with_read(|r| self.fill(f, "r", r, at.depth));
+    }
+
+    fn read_segment(&mut self, at: &At<'_>, s: &'m Segment) {
+        let lc = self.cx.local(&s.local);
+        self.line(
+            &format!(
+                "s{} {} r.be({}, {}) << {}",
+                lc.id,
+                if s.first { "=" } else { "|=" },
+                s.bits,
+                pstr(&lc.name),
+                s.shift
+            ),
+            at.depth,
+        );
+    }
+
+    fn read_value(&mut self, at: &At<'_>, p: &ReadValue<'m>) {
+        let cx = self.cx;
+        let depth = at.depth;
+        let lc = p.local;
+        let id = lc.id;
+        let f = pstr(&lc.name);
+        if p.record_pos {
+            self.line(&format!("p{id} = r.pos"), depth);
+        }
+        if let Some(bits) = p.assembled {
+            // Decode the value from its segments' bits.
+            self.line(
+                &format!("r, r{id} = (pk.segment_reader(s{id}, {bits}), r)"),
+                depth,
+            );
+        }
+        let expr = cx.with_read(|r| cx.read_expr(lc.vt(), &f, r, 0));
+        self.line(&format!("v{id} = {expr}"), depth);
+        let mut n = format!("v{id}");
+        if p.length != LengthUse::None && lc.vt().wide() {
+            // A 64-bit value, as in the other runtimes.
+            n = format!("pk.length_u64(v{id}, {f})");
+        }
+        match p.length {
+            LengthUse::SpanEnd(len) => self
+                .line(&format!("e{id} = r.span_end({n}, {len}, {f})"), depth),
+            LengthUse::Limit(len) => {
+                self.line(&format!("r.limit({n}, {len}, {f})"), depth)
+            }
+            LengthUse::None => {}
+        }
+        if p.assembled.is_some() {
+            self.line(&format!("r = r{id}"), depth);
+        }
+    }
+
+    fn open_cond(&mut self, at: &At<'_>, c: &ReadCond<'m>) {
+        let cx = self.cx;
+        for lc in &c.declare {
+            self.line(&format!("v{} = None", lc.id), at.depth);
+        }
+        let v_place = |lc: &Shared<Local>| cx.v(lc);
+        let t: Vec<String> =
+            c.criteria.iter().map(|t| cx.term(t, &v_place)).collect();
+        self.line(&format!("if {}:", and(&t)), at.depth);
+    }
+
+    fn close_cond(&mut self, _at: &At<'_>) {}
+
+    fn read_transform(&mut self, at: &At<'_>, t: &'m Transform) {
+        // Read its items from what the transform makes of its bytes.
+        let cx = self.cx;
+        let recs = cx.recs;
+        let depth = at.depth;
+        let s = t.start;
+        self.line(
+            &format!(
+                "_t{s} = r.binary_from({}, {}, {}, {})",
+                transform_hook(t.decode.as_ref(), recs),
+                py_opt(t.raw),
+                t.cap,
+                pstr(&t.name)
+            ),
+            depth,
+        );
+        self.line(&format!("r, _r{s} = pk.BitReader(_t{s}), r"), depth);
+        walk_read(self, recs, &t.items, at);
+        if let Some(l) = &t.length {
+            self.line(&format!("r.finish({})", cx.name(l)), depth);
+        }
+        self.line(&format!("r = _r{s}"), depth);
+    }
+}
+
+/// Writes a packet's items for encoding: the generator, with the packet
+/// and the names of its fields.
+pub(super) struct PythonWrite<'e, 'm> {
+    /// The generator.
+    e: &'e mut PythonEmitter<'m>,
+    /// The packet being encoded.
+    n: &'m Node,
+    /// The name of each Local's field in the packet.
+    names: &'e HashMap<Shared<Local>, String>,
+}
+
+impl<'m> PythonWrite<'_, 'm> {
+    /// Runs `f` with how encoding reaches values: the packet's fields, the
+    /// sizes and counts it works out, and what it fixes.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - What to run, given the generator and the Ref.
+    ///
+    /// # Returns
+    ///
+    /// What `f` gives.
+    fn with_write<T>(
+        &mut self,
+        f: impl FnOnce(&mut PythonEmitter<'m>, Ref<'_>) -> T,
+    ) -> T {
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let size = |d: &DynSize| cx.source(d, &place);
+        f(
+            self.e,
+            Ref {
+                size: &size,
+                place: &place,
+            },
+        )
+    }
+
+    /// Gives the expression for a value that encoding writes, first
+    /// writing the statement that fails with Missing if it must be there
+    /// and isn't.
+    ///
+    /// # Arguments
+    ///
+    /// * `src`   - Where it comes from.
+    /// * `depth` - The statements' indentation level.
+    ///
+    /// # Returns
+    ///
+    /// The expression: the field, the size or count worked out, or the
+    /// literal a copy is fixed at.
+    fn source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
+        let cx = self.e.cx;
+        let x = cx.place(self.n, src.local, self.names);
+        if let Source::Field { present: true } = src.source {
+            self.e.line(&format!("if {x} is None:"), depth);
+            self.e.line(
+                &format!(
+                    "raise pk.PacketError(\"Missing\", {})",
+                    pstr(&cx.local(src.local).name)
+                ),
+                depth + 1,
+            );
+        }
+        x
+    }
+}
+
+impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
+    fn write_seek(&mut self, at: &At<'_>, s: &'m Seek) {
+        let w = pstr(at.where_);
+        let cx = self.e.cx;
+        let off =
+            self.with_write(|_, r| cx.amount(&Amount::offset(s), r, &w, true));
+        self.e.line(&seek_stmt("w", s, &off, &w), at.depth);
+    }
+
+    fn write_mark(&mut self, at: &At<'_>, id: i64) {
+        self.e.line(&format!("m{id} = w.pos"), at.depth);
+    }
+
+    fn write_fixed(
+        &mut self,
+        at: &At<'_>,
+        bits: i64,
+        value: &num_bigint::BigInt,
+    ) {
+        self.e.line(&format!("w.be({bits}, 0x{value:x})"), at.depth);
+    }
+
+    fn write_zeros(&mut self, at: &At<'_>, bits: i64) {
+        self.e.line(&format!("w.zeros({bits})"), at.depth);
+    }
+
+    fn write_tail_seek(&mut self, at: &At<'_>, t: &'m TailSeek) {
+        let w = pstr(at.where_);
+        let cx = self.e.cx;
+        let back =
+            self.with_write(|_, r| cx.amount(&Amount::tail(t), r, &w, false));
+        self.e.line(&format!("w.seek_tail({back})"), at.depth);
+    }
+
+    fn write_length_end(&mut self, at: &At<'_>, lc: &'m Local) {
+        self.e.line(
+            &format!(
+                "w.patch_span(l{}, {}, {}, {}, {})",
+                lc.id,
+                lc.vt().enc.bits(),
+                pb(le(lc.vt())),
+                py_opt(lc.length),
+                pstr(&lc.name)
+            ),
+            at.depth,
+        );
+    }
+
+    fn write_require(&mut self, at: &At<'_>, r: &'m Require) {
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        self.e.require(r, &place, at.depth);
+    }
+
+    fn write_patch(&mut self, at: &At<'_>, c: &'m Check, early: bool) {
+        self.e.patch(c, at.depth, early);
+    }
+
+    fn write_fill(&mut self, at: &At<'_>, f: &'m Fill) {
+        self.with_write(|e, r| e.fill(f, "w", r, at.depth));
+    }
+
+    fn write_segment(&mut self, at: &At<'_>, s: &WriteSegment<'m>) {
+        let depth = at.depth;
+        let id = s.local.id;
+        if let Some((src, total)) = &s.first {
+            // Encode the whole value, then write each segment's bits.
+            let x = self.source(src, depth);
+            self.e
+                .line(&format!("w, w{id} = pk.segment_writer(), w"), depth);
+            let f = pstr(&s.local.name);
+            self.with_write(|e, r| e.write_value(&src.vt, &x, &f, r, depth));
+            self.e.line(
+                &format!("s{id}, w = pk.segment_bits(w, {total}), w{id}"),
+                depth,
+            );
+        }
+        let mask = mask_hex(s.bits);
+        self.e.line(
+            &format!("w.be({}, (s{id} >> {}) & 0x{mask})", s.bits, s.shift),
+            depth,
+        );
+    }
+
+    fn write_value(&mut self, at: &At<'_>, v: &WriteValue<'m>) {
+        let depth = at.depth;
+        match v {
+            WriteValue::Computed(lc) => {
+                self.e.line(&format!("l{} = w.pos", lc.id), depth);
+                self.e
+                    .line(&format!("w.be({}, 0)", lc.vt().enc.bits()), depth);
+            }
+            WriteValue::Whole(src) => {
+                let x = self.source(src, depth);
+                let f = pstr(&self.e.cx.local(src.local).name);
+                self.with_write(|e, r| {
+                    e.write_value(&src.vt, &x, &f, r, depth)
+                });
+            }
+        }
+    }
+
+    fn open_write_cond(&mut self, at: &At<'_>, criteria: &'m [Term]) {
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let t: Vec<String> =
+            criteria.iter().map(|t| cx.term(t, &place)).collect();
+        self.e.line(&format!("if {}:", and(&t)), at.depth);
+    }
+
+    fn close_write_cond(&mut self, _at: &At<'_>) {}
+
+    fn open_transform(&mut self, at: &At<'_>, t: &'m Transform) {
+        self.e.line(&format!("_t{} = w.pos", t.start), at.depth);
+    }
+
+    fn write_patch_length(&mut self, at: &At<'_>, l: &'m Shared<Local>) {
+        self.e.patch_length(l, at.depth);
+    }
+
+    fn keep_transformed(&mut self, at: &At<'_>, t: &'m Transform) {
+        // For checks of what follows it (see late_patch).
+        let s = t.start;
+        self.e.line(&format!("_p{s} = w.copy_out(_t{s})"), at.depth);
+    }
+
+    fn close_transform(&mut self, at: &At<'_>, t: &'m Transform) {
+        let recs = self.e.cx.recs;
+        self.e.line(
+            &format!(
+                "w.transform(_t{}, {}, {}, {}, {})",
+                t.start,
+                transform_hook(t.encode.as_ref(), recs),
+                py_opt(t.raw),
+                t.out_cap,
+                pstr(&t.name)
+            ),
+            at.depth,
+        );
+    }
 }
