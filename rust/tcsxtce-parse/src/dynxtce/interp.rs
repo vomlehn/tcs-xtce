@@ -1802,16 +1802,7 @@ pub fn template(vt: &VType) -> Val {
                 .collect(),
         ),
         Encoding::Array(e) => {
-            let most = if !e.shape.is_empty() {
-                e.shape.iter().product::<i64>() as usize
-            } else {
-                match &e.count {
-                    // Its other dimensions' sizes multiply the one that
-                    // varies.
-                    Count::Dyn(d) => (d.max.max(0) * d.factor.max(1)) as usize,
-                    Count::Int(n) => *n as usize,
-                }
-            };
+            let most = e.max_count().max(0) as usize;
             Val::Arr((0..most).map(|_| template(&e.elem)).collect(), 0)
         }
         _ => match vt.kind.as_str() {
