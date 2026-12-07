@@ -32,10 +32,7 @@ impl xtce_pk_text<'_> {
     ///
     /// * `op` - What to do with the Rust text.
     fn with(&mut self, op: impl FnOnce(&mut Text)) {
-        let mut t = Text {
-            buf: &mut self.buf[..],
-            len: self.len,
-        };
+        let mut t = Text::resume(&mut self.buf[..], self.len);
         op(&mut t);
         self.len = t.len;
     }
