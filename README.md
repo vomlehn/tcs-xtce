@@ -630,6 +630,11 @@ that names one of them gives it a lifetime, `'static` for a constant;
 code that `tcs-xtce` generated has to be generated again. C, C++ and
 Python are unchanged.
 
+**tcsccsds 0.3.1: tcsccsds holds no unsafe code.** The crate forbids
+`unsafe`, and it refuses to build unless each of its public types is
+`Send` and `Sync`, so that values can be handed to other threads and
+shared between them. Its interface is unchanged.
+
 **tcsccsds 0.3.0: tcs-ccsds is renamed tcsccsds.** Its time codes run
 aboard and in the operations center, so it takes an operational name, as
 tcsxtce did: the crate `tcs-ccsds` is now `tcsccsds`, the Python package

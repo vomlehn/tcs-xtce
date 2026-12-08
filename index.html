@@ -1077,6 +1077,11 @@ tcs-dynxtce, can free a mission’s memory. Code that names one of them
 gives it a lifetime, <code>'static</code> for a constant; code that
 <code>tcs-xtce</code> generated has to be generated again. C, C++ and
 Python are unchanged.</p>
+<p><strong>tcsccsds 0.3.1: tcsccsds holds no unsafe code.</strong> The
+crate forbids <code>unsafe</code>, and it refuses to build unless each
+of its public types is <code>Send</code> and <code>Sync</code>, so that
+values can be handed to other threads and shared between them. Its
+interface is unchanged.</p>
 <p><strong>tcsccsds 0.3.0: tcs-ccsds is renamed tcsccsds.</strong> Its
 time codes run aboard and in the operations center, so it takes an
 operational name, as tcsxtce did: the crate <code>tcs-ccsds</code> is

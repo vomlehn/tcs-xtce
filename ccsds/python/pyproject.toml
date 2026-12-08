@@ -14,7 +14,7 @@ build-backend = "setuptools.build_meta"
 name = "tcsccsds"
 # The same as the tcsccsds crate's, in ccsds/rust/Cargo.toml, which make
 # python-dist checks; the Makefile reads it for the .deb and the RPM too.
-version = "0.3.0"
+version = "0.3.1"
 description = """\
     CCSDS standards for flight software, such as the CCSDS time codes, the \
     same in Python as in Rust, C and C++\
