@@ -25,6 +25,9 @@
 #   make operational-names  fail where operational code is built from
 #                        code with a non-operational name, or a directory
 #                        is in no category of categories.toml
+#   make release-set     fail where a TCS deliverable this is built from
+#                        is at another version than the release set's, or
+#                        comes from a checkout of another project
 #   make hooks           have git run tcs-helpers' pre-commit hook, which
 #                        remakes the page of each document a commit changes
 #                        and adds it to the commit
@@ -256,7 +259,7 @@ test: test-rust test-cpp tcsxtce-h-check test-python \
       cross-check packet-check \
       stream-check digest-check float-check bnum-check ccsds-check examples \
       test-editor line-width doc-headers html-check \
-      operational-names rust-current
+      operational-names release-set rust-current
 
 # Every non-trivial function, hand-written or generated, has a header that
 # describes it, its parameters and what it returns.  Last, with line-width,
@@ -769,6 +772,15 @@ operational-names: tcs-helpers
 		--pyproject pyproject.toml \
 		--pyproject ccsds/python/pyproject.toml
 
+# Fail where a TCS deliverable this is built from -- a crate on crates.io
+# or a Python distribution -- is at another version than the release
+# set's, or taken from a checkout of another project rather than from
+# crates.io. The set, and the check, are tcs-helpers' release-set: see
+# "The release set" in its README.
+.PHONY: release-set
+release-set: tcs-helpers
+	"$(TCS_HELPERS)/bin/release-set"
+
 # Have git run tcs-helpers' pre-commit hook in this checkout, which remakes
 # the page of each document a commit changes and adds it to the commit.
 .PHONY: hooks
@@ -831,7 +843,7 @@ STRIP   ?= 1
 # TCS_HELPERS names another, used where it is rather than installed.
 # Installing and packaging check it first: see the tcs-helpers target.
 TCS_HELPERS ?= $(abspath $(CURDIR)/../tcs-helpers)
-TCS_HELPERS_REQUIRED := 0.14.0
+TCS_HELPERS_REQUIRED := 0.15.0
 BINDIR  := $(DESTDIR)$(PREFIX)/bin
 SBINDIR := $(DESTDIR)$(PREFIX)/sbin
 INCDIR  := $(DESTDIR)$(PREFIX)/include
