@@ -13,7 +13,7 @@ abstract: >-
   runtime the generated code runs on aboard and in the operations center.
 authors:
   - name: "TCSpecial Team"
-version: 0.8.0
+version: 0.8.1
 date-released: 2026-12-08
 license:
   - MIT
