@@ -53,6 +53,14 @@ packet = mission.CCSDSPacketKind.decode(data)
 
 * [The tcs-xtce manual](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html),
   which describes the generated code and the runtime in each language.
+* [Not implemented](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#not-implemented): every part of
+  XTCE that tcs-xtce doesn't implement.
+* [Issues in the XTCE specifications](https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html): where the
+  documents that define XTCE say nothing, can be read more than one way or
+  contradict each other, and how tcs-xtce reads each.
+* [Issues with other XTCE implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html):
+  where other tools that read XTCE depart from those documents, and how
+  tcs-xtce reads a document written for one of them.
 * [The repository](https://github.com/vomlehn/tcs-xtce).
 * The same runtime in Rust is the
   [tcsxtce crate](https://crates.io/crates/tcsxtce).

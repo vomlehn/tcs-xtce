@@ -158,6 +158,14 @@ println!("{}", tcsxtce_parse::digest::digest_file("demo.xtce")?);
 * [The tcs-xtce manual](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html):
   the XTCE tcs-xtce supports, and where XTCE is undefined, ambiguous or
   contradictory.
+* [Not implemented](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#not-implemented): every part of
+  XTCE that tcs-xtce doesn't implement.
+* [Issues in the XTCE specifications](https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html): where the
+  documents that define XTCE say nothing, can be read more than one way or
+  contradict each other, and how tcs-xtce reads each.
+* [Issues with other XTCE implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html):
+  where other tools that read XTCE depart from those documents, and how
+  tcs-xtce reads a document written for one of them.
 * [The migration to Rust](https://vomlehn.github.io/tcs-xtce/docs/rust-migration-design.html):
   how the parser was ported, and how each stage is checked.
 
