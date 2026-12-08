@@ -2101,6 +2101,10 @@ impl Exprs for Cx<'_> {
         Lang::Rust
     }
 
+    fn mission(&self) -> &Mission {
+        self.m
+    }
+
     fn member(
         &self,
         lc: &Shared<Local>,
@@ -2111,7 +2115,15 @@ impl Exprs for Cx<'_> {
     }
 
     fn math_call(&self, op: &str, a: &str, b: &str) -> String {
-        format!("pk::math(pk::MathOperator::{}, {a}, {b})", math_op(op))
+        // pk::correctly_rounded is there only with the runtime's
+        // coremath-c feature, so that the code fails to build without it
+        // rather than calibrate with libm.
+        let f = if super::common::op_rounds_correctly(self.m, op) {
+            "correctly_rounded"
+        } else {
+            "math"
+        };
+        format!("pk::{f}(pk::MathOperator::{}, {a}, {b})", math_op(op))
     }
 
     fn joiner(&self, any: bool) -> &'static str {

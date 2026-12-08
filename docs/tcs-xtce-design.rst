@@ -889,11 +889,14 @@ to give bit-identical results:
   open (the sign of a modulo, NaN in ``min`` and ``max``, out-of-range
   shifts) and what languages do differently (Python raises where C
   returns NaN or infinity, and loses the sign of zero when rounding to an
-  integer). The transcendental functions come from the C library in all
-  three: Python's ``math`` and C call it, and Rust's standard library
-  does too, except for ``asinh``, ``acosh`` and ``atanh``, which it
-  computes itself and which the Rust runtime therefore calls from the C
-  library directly. ``tests/float_check.sh`` checks every operator on
+  integer). The elementary functions -- powers, logarithms, the
+  trigonometric and hyperbolic functions -- are the one runtime's in
+  every language, since C, C++ and Python bridge to it: by default the
+  ``libm`` crate's, in Rust; with ``--resolve-open
+  calibration-precision:correctly-rounded``, CORE-MATH's, correctly
+  rounded, which are C and are built only with the runtime's
+  ``coremath-c`` feature, and which generated code calls by names that
+  exist only then. ``tests/float_check.sh`` checks every operator on
   special and random operands in all four builds.
 * **Character sets** are converted by each runtime's own code (Python's
   codecs, Rust's ``char`` conversions and C's tables), with the same

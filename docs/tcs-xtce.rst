@@ -4079,7 +4079,23 @@ Types and encodings
 
     **The precision of calibration** (`undefined 22`_). tcs-xtce
     calibrates in 64-bit floating point, and refuses a calibrated integer
-    type wider than 64 bits.
+    type wider than 64 bits. Nothing says how exact an elementary function
+    must be -- a power (``^``, ``y^x``, and a ``PolynomialCalibrator`` term
+    of any exponent but 0 and 1), a logarithm (``ln``, ``log``, ``e^x``),
+    a trigonometric or a hyperbolic function -- and libraries differ in
+    the last bit. Every language computes them in the one runtime,
+    ``tcsxtce``, so a value is calibrated alike in Rust, C, C++ and
+    Python, and on every target; ``--resolve-open calibration-precision``
+    chooses with which library. ``libm``, the default, uses the ``libm``
+    crate, a port of musl's functions to Rust, which builds for any
+    target. ``correctly-rounded`` uses CORE-MATH's, which are correctly
+    rounded, as glibc's are from 2.43, and differ from libm's in the last
+    bit of a value now and then. CORE-MATH is C, compiled when the runtime
+    is built, so it is the runtime's ``coremath-c`` feature, off by
+    default, and code that needs it fails to build (Rust), to link (C and
+    C++, against a ``libtcsxtce`` built without it) or to import (Python)
+    without it, rather than calibrating with libm. ``reject`` rejects a
+    document that uses an elementary function, naming the element.
 23. .. _reading-undefined-23:
 
     **Escapes in a string value** (`undefined 23`_). tcs-xtce reads C's
@@ -5151,6 +5167,22 @@ The issues, each with its resolutions, the default first:
      - ``accept``
      - Both take it, as before 0.8.0: the generated code keeps the raw
        value, and the run-time codec's Python ``decode`` gives its number.
+   * - ``calibration-precision``
+     - ``libm``
+     - An elementary function -- a power, a logarithm, a trigonometric
+       or hyperbolic function -- is computed by the ``libm`` crate, alike
+       on every target and in every language (`undefined 22`_).
+   * -
+     - ``correctly-rounded``
+     - It is computed correctly rounded, by CORE-MATH, whose C the
+       runtime builds only with its ``coremath-c`` feature: Rust's
+       ``tcsxtce``, C's ``libtcsxtce`` and Python's ``tcsxtce`` (built
+       with maturin's ``--features coremath-c``), and ``tcsxtce-parse``
+       for the run-time codec. Code that needs it fails to build, link or
+       import without it.
+   * -
+     - ``reject``
+     - A document that uses one is rejected, naming the element.
    * - ``included-assignment``
      - ``checked``
      - A value that an argument assignment or an ``==`` restriction

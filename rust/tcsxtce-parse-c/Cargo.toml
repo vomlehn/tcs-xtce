@@ -1,6 +1,6 @@
 [package]
 name = "tcsxtce-parse-c"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2021"
 description = """\
     Operational code: the C and C++ interface to tcsxtce-parse, which \
@@ -23,12 +23,12 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [dependencies]
 # Reads XTCE, and is the run-time codec and the digest this crate's
 # functions give C.
-tcsxtce-parse = { path = "../tcsxtce-parse", version = "=0.8.0" }
+tcsxtce-parse = { path = "../tcsxtce-parse", version = "=0.8.1" }
 # The packet runtime's text, which copies text into C's buffers.
-tcsxtce = { path = "../tcsxtce", version = "=0.8.0" }
+tcsxtce = { path = "../tcsxtce", version = "=0.8.1" }
 # libtcsxtce, whose functions libtcsxtce-parse carries too, so that a
 # program that reads XTCE and runs generated codecs links one library.
-tcsxtce-c = { path = "../tcsxtce-c", version = "=0.8.0", features = [
+tcsxtce-c = { path = "../tcsxtce-c", version = "=0.8.1", features = [
     "bundled",
 ] }
 # Functions with C linkage, and the C types they take, without unsafe
@@ -40,6 +40,10 @@ safer-ffi = { version = "0.1.13" }
 # Has safer_ffi write the C declarations it would give, which `make
 # tcsxtce-h-check` compares with cpp/include/tcsxtce.h.
 headers = ["safer-ffi/headers", "tcsxtce-c/headers"]
+# CORE-MATH's elementary functions, correctly rounded, for a mission read
+# with --resolve-open calibration-precision:correctly-rounded, in the
+# run-time codec and in the libtcsxtce this library carries.
+coremath-c = ["tcsxtce-parse/coremath-c", "tcsxtce-c/coremath-c"]
 
 [[example]]
 name = "ffi_header"

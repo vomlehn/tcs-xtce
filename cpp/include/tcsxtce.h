@@ -2921,6 +2921,20 @@ double xtce_pk_polynomial(double x, xtce_pk_terms_ref terms);
         xtce_pk_polynomial(                 \
                 (x), XTCE_LIT_(xtce_pk_terms_ref, (terms), (size_t)(n)))
 
+/** Evaluates a polynomial calibrator, as xtce_pk_polynomial does, but with
+ * CORE-MATH's powers, correctly rounded; called as (x, terms, n). Only in a
+ * libtcsxtce built with its coremath-c feature: C generated with
+ * --resolve-open calibration-precision:correctly-rounded calls it, and so
+ * fails to link without it.
+ *
+ * @param x      The raw value.
+ * @param terms  The polynomial's terms.
+ * @return       The calibrated value. */
+double xtce_pk_correctly_rounded_polynomial(double x, xtce_pk_terms_ref terms);
+#define xtce_pk_correctly_rounded_polynomial(x, terms, n) \
+        xtce_pk_correctly_rounded_polynomial(                 \
+                (x), XTCE_LIT_(xtce_pk_terms_ref, (terms), (size_t)(n)))
+
 /** Inverts a linear polynomial calibrator.
  *
  * @param y          The calibrated value.
@@ -3087,6 +3101,18 @@ bool xtce_pk_to_i64(double x, int64_t* out);
  * @param b   Its second operand, if it takes two.
  * @return    The result; NaN where the operator has none. */
 double xtce_pk_math(int op, double a, double b);
+
+/** Applies a MathOperationCalibrator operator, as xtce_pk_math does, but
+ * computing an elementary function with CORE-MATH, correctly rounded. Only
+ * in a libtcsxtce built with its coremath-c feature: C generated with
+ * --resolve-open calibration-precision:correctly-rounded calls it, and so
+ * fails to link without it.
+ *
+ * @param op  The operator, XTCE_PK_OP_DIV and so on.
+ * @param a   Its first operand, the top of the stack.
+ * @param b   Its second operand, if it takes two.
+ * @return    The result; NaN where the operator has none. */
+double xtce_pk_correctly_rounded(int op, double a, double b);
 
 /** Inverts a linear spline calibrator; called as (y, p, n, extrapolate, f,
  * err, out).

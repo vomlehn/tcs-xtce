@@ -74,6 +74,27 @@ pub fn xtce_pk_polynomial(
     packet::polynomial_of(x, terms.as_slice(), term)
 }
 
+/// Evaluates a polynomial calibrator, as [`xtce_pk_polynomial`] does, but
+/// with CORE-MATH's powers, correctly rounded: only with the coremath-c
+/// feature.
+///
+/// # Arguments
+///
+/// * `x`     - The raw value.
+/// * `terms` - The terms.
+///
+/// # Returns
+///
+/// The calibrated value.
+#[cfg(feature = "coremath-c")]
+#[ffi_export]
+pub fn xtce_pk_correctly_rounded_polynomial(
+    x: f64,
+    terms: c_slice::Ref<'_, xtce_pk_term>,
+) -> f64 {
+    packet::correctly_rounded_polynomial_of(x, terms.as_slice(), term)
+}
+
 /// Inverts a linear polynomial calibrator.
 ///
 /// # Arguments
@@ -233,6 +254,25 @@ pub fn xtce_pk_to_i64(x: f64, out: &mut i64) -> bool {
 #[ffi_export]
 pub fn xtce_pk_math(op: c_int, a: f64, b: f64) -> f64 {
     packet::math(operator(op), a, b)
+}
+
+/// Applies a MathOperationCalibrator operator, as [`xtce_pk_math`] does,
+/// but computing an elementary function with CORE-MATH, correctly rounded:
+/// only with the coremath-c feature.
+///
+/// # Arguments
+///
+/// * `op` - An `XTCE_PK_OP_*` operator.
+/// * `a`  - Its first operand, the top of the stack.
+/// * `b`  - Its second operand, if it takes two.
+///
+/// # Returns
+///
+/// The result; NaN where the operator has none.
+#[cfg(feature = "coremath-c")]
+#[ffi_export]
+pub fn xtce_pk_correctly_rounded(op: c_int, a: f64, b: f64) -> f64 {
+    packet::correctly_rounded(operator(op), a, b)
 }
 
 /// Inverts a linear spline calibrator.

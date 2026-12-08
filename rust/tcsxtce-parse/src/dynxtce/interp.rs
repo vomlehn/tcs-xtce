@@ -649,23 +649,68 @@ const ON_STACK: usize = 32;
 ///
 /// # Arguments
 ///
-/// * `c` - The polynomial.
-/// * `x` - The raw value.
+/// * `c`  - The polynomial.
+/// * `x`  - The raw value.
+/// * `cr` - Whether its powers are correctly rounded (see
+///          [`Rules::correctly_rounded`]).
 ///
 /// # Returns
 ///
 /// The engineering value.
-fn polynomial(c: &crate::model::Polynomial, x: f64) -> f64 {
+fn polynomial(c: &crate::model::Polynomial, x: f64, cr: bool) -> f64 {
     if c.terms.len() <= ON_STACK {
         let mut t = [(0.0, 0i32); ON_STACK];
         for (d, (a, e)) in t.iter_mut().zip(&c.terms) {
             *d = (*a, *e as i32);
         }
-        return pk::polynomial(x, &t[..c.terms.len()]);
+        return terms(x, &t[..c.terms.len()], cr);
     }
     let t: Vec<(f64, i32)> =
         c.terms.iter().map(|(a, e)| (*a, *e as i32)).collect();
-    pk::polynomial(x, &t)
+    terms(x, &t, cr)
+}
+
+/// Evaluates a polynomial's terms with the library the rules choose.
+///
+/// # Arguments
+///
+/// * `x`     - The raw value.
+/// * `terms` - The (coefficient, exponent) terms.
+/// * `cr`    - Whether its powers are correctly rounded.
+///
+/// # Returns
+///
+/// The engineering value.
+fn terms(x: f64, terms: &[(f64, i32)], cr: bool) -> f64 {
+    #[cfg(feature = "coremath-c")]
+    if cr {
+        return pk::correctly_rounded_polynomial(x, terms);
+    }
+    // Without the feature, a mission that asks for it is refused when it
+    // is read, so cr is never true here.
+    let _ = cr;
+    pk::polynomial(x, terms)
+}
+
+/// Applies a MathOperation operator with the library the rules choose.
+///
+/// # Arguments
+///
+/// * `op` - The operator.
+/// * `a`  - The first operand.
+/// * `b`  - The second operand.
+/// * `cr` - Whether an elementary function is correctly rounded.
+///
+/// # Returns
+///
+/// The result.
+fn operate(op: pk::MathOperator, a: f64, b: f64, cr: bool) -> f64 {
+    #[cfg(feature = "coremath-c")]
+    if cr {
+        return pk::correctly_rounded(op, a, b);
+    }
+    let _ = cr;
+    pk::math(op, a, b)
 }
 
 /// Calibrates a raw value with a spline whose segments have orders of
@@ -784,7 +829,12 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
                 "+" => a + b,
                 "-" => a - b,
                 "*" => a * b,
-                _ => pk::math(math_operator(op), a, b),
+                _ => operate(
+                    math_operator(op),
+                    a,
+                    b,
+                    vals.rules().correctly_rounded,
+                ),
             }
         }
     })
@@ -847,7 +897,9 @@ fn choose<'c>(
 fn apply(cal: Option<&Calibrator>, x: f64, vals: &dyn Look) -> pk::Result<f64> {
     Ok(match cal {
         None => x,
-        Some(Calibrator::Poly(p)) => polynomial(p, x),
+        Some(Calibrator::Poly(p)) => {
+            polynomial(p, x, vals.rules().correctly_rounded)
+        }
         Some(Calibrator::Spline(s)) => {
             if s.orders.is_empty() {
                 pk::spline(x, &s.points, s.order as u32, s.extrapolate, F)?
@@ -1268,6 +1320,10 @@ pub struct Rules {
     /// Whether decoding and encoding take an enumerated value that no
     /// label lists, as `unlisted-enum:accept` asks.
     pub accept_unlisted: bool,
+    /// Whether the elementary functions are computed correctly rounded,
+    /// by CORE-MATH, as `calibration-precision:correctly-rounded` asks,
+    /// rather than by libm; only with the coremath-c feature.
+    pub correctly_rounded: bool,
 }
 
 /// Storage a decoding reuses: a string's bytes as they are on the wire,

@@ -2156,6 +2156,20 @@ impl Compiler<'_> {
     ) -> Result<Calibrator> {
         match &c.choice {
             x::CalibratorChoice::PolynomialCalibrator(p) => {
+                if let Some(t) = p
+                    .term
+                    .iter()
+                    .find(|t| tcsxtce::packet::term_is_elementary(t.exponent))
+                {
+                    self.reject_elementary(
+                        where_,
+                        &format!(
+                            "PolynomialCalibrator term of exponent {}, \
+                             which needs a power,",
+                            t.exponent
+                        ),
+                    )?;
+                }
                 Ok(Calibrator::Poly(Polynomial {
                     terms: p
                         .term
@@ -2204,6 +2218,32 @@ impl Compiler<'_> {
                 )?))
             }
         }
+    }
+
+    /// Rejects an elementary function -- a power, a logarithm, a
+    /// trigonometric or hyperbolic function -- under `--resolve-open
+    /// calibration-precision:reject`, whose generated code builds without
+    /// CORE-MATH's C and so cannot compute one; see "Undefined 22" in the
+    /// manual.
+    ///
+    /// # Arguments
+    ///
+    /// * `where_` - What it belongs to, for the message.
+    /// * `what`   - What needs the function.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under calibration-precision:reject.
+    fn reject_elementary(&self, where_: &str, what: &str) -> Result<()> {
+        if self.resolve.get("calibration-precision") == "reject" {
+            return unsupported(format!(
+                "{where_}: {what} is an elementary function, which \
+                 --resolve-open calibration-precision:reject rejects; use \
+                 calibration-precision:correctly-rounded, the default, and \
+                 build the runtime with its coremath-c feature"
+            ));
+        }
+        Ok(())
     }
 
     /// Compiles a MathOperationCalibrator's postfix expression into a
@@ -2267,39 +2307,49 @@ impl Compiler<'_> {
                         vtype: None,
                     },
                 ))),
-                MItem::Op(op) => match op {
-                    "swap" => {
-                        let mut ab = pop(&mut stack, 2, op)?;
-                        let b = ab.pop().unwrap();
-                        let a = ab.pop().unwrap();
-                        stack.push(b);
-                        stack.push(a);
+                MItem::Op(op) => {
+                    if tcsxtce::packet::MathOperator::from_name(op)
+                        .is_some_and(|o| o.is_elementary())
+                    {
+                        self.reject_elementary(
+                            where_,
+                            &format!("MathOperation operator {}", repr(op)),
+                        )?;
                     }
-                    "drop" => {
-                        pop(&mut stack, 1, op)?;
+                    match op {
+                        "swap" => {
+                            let mut ab = pop(&mut stack, 2, op)?;
+                            let b = ab.pop().unwrap();
+                            let a = ab.pop().unwrap();
+                            stack.push(b);
+                            stack.push(a);
+                        }
+                        "drop" => {
+                            pop(&mut stack, 1, op)?;
+                        }
+                        "dup" => {
+                            let a = pop(&mut stack, 1, op)?.pop().unwrap();
+                            stack.push(a.clone());
+                            stack.push(a);
+                        }
+                        "over" => {
+                            let mut ab = pop(&mut stack, 2, op)?;
+                            let b = ab.pop().unwrap();
+                            let a = ab.pop().unwrap();
+                            stack.push(a.clone());
+                            stack.push(b);
+                            stack.push(a);
+                        }
+                        _ if MATH_UNARY.contains(&op) => {
+                            let args = pop(&mut stack, 1, op)?;
+                            stack.push(Expr::Op(op.into(), args));
+                        }
+                        _ => {
+                            let args = pop(&mut stack, 2, op)?;
+                            stack.push(Expr::Op(op.into(), args));
+                        }
                     }
-                    "dup" => {
-                        let a = pop(&mut stack, 1, op)?.pop().unwrap();
-                        stack.push(a.clone());
-                        stack.push(a);
-                    }
-                    "over" => {
-                        let mut ab = pop(&mut stack, 2, op)?;
-                        let b = ab.pop().unwrap();
-                        let a = ab.pop().unwrap();
-                        stack.push(a.clone());
-                        stack.push(b);
-                        stack.push(a);
-                    }
-                    _ if MATH_UNARY.contains(&op) => {
-                        let args = pop(&mut stack, 1, op)?;
-                        stack.push(Expr::Op(op.into(), args));
-                    }
-                    _ => {
-                        let args = pop(&mut stack, 2, op)?;
-                        stack.push(Expr::Op(op.into(), args));
-                    }
-                },
+                }
             }
         }
         if stack.len() != 1 {

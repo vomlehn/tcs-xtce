@@ -207,7 +207,7 @@ checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
 
 [[package]]
 name = "tcsxtce"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "bnum",
  "core-math",
@@ -216,7 +216,7 @@ dependencies = [
 
 [[package]]
 name = "tcsxtce-python"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "pyo3",
  "tcsxtce",

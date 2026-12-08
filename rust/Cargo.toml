@@ -1,6 +1,6 @@
 [package]
 name = "tcs-xtce"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2021"
 description = """\
     A software tool: the tcs-xtce parser, which reads a mission's OMG XTCE \
@@ -23,11 +23,11 @@ include = ["src/**/*.rs", "LICENSE-APACHE", "LICENSE-MIT"]
 
 [dependencies]
 # The packet runtime, which the definitions generated run on.
-tcsxtce = { path = "tcsxtce", version = "=0.8.0" }
+tcsxtce = { path = "tcsxtce", version = "=0.8.1" }
 # Reads the documents, and computes their digests.
-tcsxtce-parse = { path = "tcsxtce-parse", version = "=0.8.0" }
+tcsxtce-parse = { path = "tcsxtce-parse", version = "=0.8.1" }
 # Lays out the C and Python it writes.
-tcs-xtce-format = { path = "tcs-xtce-format", version = "=0.8.0" }
+tcs-xtce-format = { path = "tcs-xtce-format", version = "=0.8.1" }
 # The model's integers of any size, as tcsxtce-parse holds them.
 num-bigint = "0.4"
 num-traits = "0.2"

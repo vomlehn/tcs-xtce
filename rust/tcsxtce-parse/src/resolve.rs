@@ -6,7 +6,7 @@
 use crate::model::Error;
 
 /// Each issue: its tag, then its resolutions, the default first.
-pub const ISSUES: [(&str, &[&str]); 18] = [
+pub const ISSUES: [(&str, &[&str]); 19] = [
     ("little-endian", &["xtce", "spp"]),
     ("byte-order-mark", &["xtce", "big-endian"]),
     ("charset-byte-order", &["charset", "byte-order", "refuse"]),
@@ -25,6 +25,10 @@ pub const ISSUES: [(&str, &[&str]); 18] = [
     ("valid-range", &["refuse", "accept"]),
     ("unlisted-enum", &["refuse", "accept"]),
     ("included-assignment", &["checked", "fixed"]),
+    (
+        "calibration-precision",
+        &["libm", "correctly-rounded", "reject"],
+    ),
 ];
 
 /// The resolutions that were removed because they copied another tool's

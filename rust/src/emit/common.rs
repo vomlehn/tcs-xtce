@@ -522,6 +522,57 @@ pub fn resolved(mission: &Mission, choice: &str) -> bool {
     mission.resolve_open.iter().any(|r| r == choice)
 }
 
+/// Says whether the code computes the elementary functions correctly
+/// rounded, with CORE-MATH, as `--resolve-open
+/// calibration-precision:correctly-rounded` asks, rather than with libm,
+/// the default.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether it does.
+pub fn correctly_rounded(mission: &Mission) -> bool {
+    resolved(mission, "calibration-precision:correctly-rounded")
+}
+
+/// Says whether a MathOperation operator is computed correctly rounded:
+/// an elementary function, under [`correctly_rounded`].
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+/// * `op`      - The operator's XTCE symbol.
+///
+/// # Returns
+///
+/// Whether it is.
+pub fn op_rounds_correctly(mission: &Mission, op: &str) -> bool {
+    correctly_rounded(mission)
+        && tcsxtce::packet::MathOperator::from_name(op)
+            .is_some_and(|o| o.is_elementary())
+}
+
+/// Says whether a polynomial calibrator is computed correctly rounded: one
+/// with a term that needs a power, under [`correctly_rounded`].
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+/// * `terms`   - Its (coefficient, exponent) terms.
+///
+/// # Returns
+///
+/// Whether it is.
+pub fn poly_rounds_correctly(mission: &Mission, terms: &[(f64, i64)]) -> bool {
+    correctly_rounded(mission)
+        && terms
+            .iter()
+            .any(|(_, e)| tcsxtce::packet::term_is_elementary(*e))
+}
+
 /// Says whether the generated decoders refuse a value outside its type's
 /// valid ranges, as `--resolve-open valid-range:refuse`, the default,
 /// asks; encoders always refuse one.

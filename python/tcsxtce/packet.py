@@ -40,6 +40,31 @@ from ._native import FlagSync as _FlagSync
 from ._native import FrameSync as _FrameSync
 from ._native import f_double as describe_float
 from ._native import packet_messages as _packet_messages
+from . import _native
+
+# CORE-MATH's elementary functions, correctly rounded, which an extension
+# module built with its coremath-c feature has; None without it.
+correctly_rounded_op = getattr(_native, "correctly_rounded_op", None)
+correctly_rounded_polynomial = getattr(_native, "correctly_rounded_polynomial",
+                                       None)
+
+
+def require_correctly_rounded() -> None:
+    """Checks that the runtime has CORE-MATH's elementary functions.
+
+    A module generated with ``--resolve-open
+    calibration-precision:correctly-rounded`` calls this when it is
+    imported, so that it fails then, rather than calibrating otherwise.
+
+    Raises:
+        ImportError: If the extension module was built without its
+            coremath-c feature.
+    """
+    if correctly_rounded_op is None:
+        raise ImportError("this module was generated with --resolve-open "
+                          "calibration-precision:correctly-rounded, and "
+                          "tcsxtce was built without CORE-MATH: build it with "
+                          "maturin's --features coremath-c")
 
 __all__ = ["BATCH_LENGTH_BYTES", "Batch", "BitReader", "BitWriter", "Codec",
            "Packet", "PacketError", "PacketKind"]

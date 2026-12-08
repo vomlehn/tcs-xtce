@@ -4475,7 +4475,23 @@ refuses ranges that overlap.</p>
 </li>
 <li><p id="reading-undefined-22"><strong>The precision of calibration</strong> (<a class="reference external" href="xtce-issues.html#undefined-22">undefined 22</a>). tcs-xtce
 calibrates in 64-bit floating point, and refuses a calibrated integer
-type wider than 64 bits.</p>
+type wider than 64 bits. Nothing says how exact an elementary function
+must be -- a power (<tt class="docutils literal">^</tt>, <tt class="docutils literal">y^x</tt>, and a <tt class="docutils literal">PolynomialCalibrator</tt> term
+of any exponent but 0 and 1), a logarithm (<tt class="docutils literal">ln</tt>, <tt class="docutils literal">log</tt>, <tt class="docutils literal">e^x</tt>),
+a trigonometric or a hyperbolic function -- and libraries differ in
+the last bit. Every language computes them in the one runtime,
+<tt class="docutils literal">tcsxtce</tt>, so a value is calibrated alike in Rust, C, C++ and
+Python, and on every target; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibration-precision</span></tt>
+chooses with which library. <tt class="docutils literal">libm</tt>, the default, uses the <tt class="docutils literal">libm</tt>
+crate, a port of musl's functions to Rust, which builds for any
+target. <tt class="docutils literal"><span class="pre">correctly-rounded</span></tt> uses CORE-MATH's, which are correctly
+rounded, as glibc's are from 2.43, and differ from libm's in the last
+bit of a value now and then. CORE-MATH is C, compiled when the runtime
+is built, so it is the runtime's <tt class="docutils literal"><span class="pre">coremath-c</span></tt> feature, off by
+default, and code that needs it fails to build (Rust), to link (C and
+C++, against a <tt class="docutils literal">libtcsxtce</tt> built without it) or to import (Python)
+without it, rather than calibrating with libm. <tt class="docutils literal">reject</tt> rejects a
+document that uses an elementary function, naming the element.</p>
 </li>
 <li><p id="reading-undefined-23"><strong>Escapes in a string value</strong> (<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>). tcs-xtce reads C's
 simple escapes and <tt class="docutils literal">\0</tt>, and refuses octal, hexadecimal and
@@ -5352,6 +5368,25 @@ lists with <tt class="docutils literal">InvalidValue</tt> (<a class="reference e
 <td><tt class="docutils literal">accept</tt></td>
 <td>Both take it, as before 0.8.0: the generated code keeps the raw
 value, and the run-time codec's Python <tt class="docutils literal">decode</tt> gives its number.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">calibration-precision</span></tt></td>
+<td><tt class="docutils literal">libm</tt></td>
+<td>An elementary function -- a power, a logarithm, a trigonometric
+or hyperbolic function -- is computed by the <tt class="docutils literal">libm</tt> crate, alike
+on every target and in every language (<a class="reference external" href="xtce-issues.html#undefined-22">undefined 22</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">correctly-rounded</span></tt></td>
+<td>It is computed correctly rounded, by CORE-MATH, whose C the
+runtime builds only with its <tt class="docutils literal"><span class="pre">coremath-c</span></tt> feature: Rust's
+<tt class="docutils literal">tcsxtce</tt>, C's <tt class="docutils literal">libtcsxtce</tt> and Python's <tt class="docutils literal">tcsxtce</tt> (built
+with maturin's <tt class="docutils literal"><span class="pre">--features</span> <span class="pre">coremath-c</span></tt>), and <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt>
+for the run-time codec. Code that needs it fails to build, link or
+import without it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A document that uses one is rejected, naming the element.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">included-assignment</span></tt></td>
 <td><tt class="docutils literal">checked</tt></td>

@@ -1291,6 +1291,10 @@ impl Exprs for Cx<'_> {
         Lang::Python
     }
 
+    fn mission(&self) -> &Mission {
+        self.m
+    }
+
     fn member(
         &self,
         lc: &Shared<Local>,
@@ -1301,7 +1305,12 @@ impl Exprs for Cx<'_> {
     }
 
     fn math_call(&self, op: &str, a: &str, b: &str) -> String {
-        format!("pk.math_op({}, {a}, {b})", pyfmt::repr(op))
+        let f = if super::common::op_rounds_correctly(self.m, op) {
+            "correctly_rounded_op"
+        } else {
+            "math_op"
+        };
+        format!("pk.{f}({}, {a}, {b})", pyfmt::repr(op))
     }
 
     fn joiner(&self, any: bool) -> &'static str {
@@ -1492,6 +1501,12 @@ impl<'m> PythonEmitter<'m> {
         }
         self.blank();
         self.line("from tcsxtce import packet as pk", 0);
+        // Fail when imported, not when first calibrating, if the runtime
+        // lacks CORE-MATH.
+        if super::common::correctly_rounded(self.cx.m) {
+            self.blank();
+            self.line("pk.require_correctly_rounded()", 0);
+        }
         self.blank();
         self.blank();
         self.line("def _describe_bool(v: bool) -> str:", 0);

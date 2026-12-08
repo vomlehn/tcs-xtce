@@ -975,6 +975,20 @@ written in their shortest round-trip form.</li>
 <li><code>xs:integer</code> is stored as a 64-bit integer.</li>
 </ul>
 <h1 id="incompatible-changes">Incompatible changes</h1>
+<p><strong>0.8.1: the elementary functions are libm’s unless asked
+otherwise.</strong> 0.8.0 computed powers, logarithms and the
+trigonometric and hyperbolic functions with CORE-MATH, correctly
+rounded, which is C, and so could not be built for a target with no C
+library, such as <code>wasm32-unknown-unknown</code>. 0.8.1 computes
+them with the <code>libm</code> crate, in Rust, by default, so a value
+calibrated with one may differ from 0.8.0’s in its last bit.
+<code>--resolve-open calibration-precision:correctly-rounded</code> asks
+for CORE-MATH’s again; its code needs the runtime built with the
+<code>coremath-c</code> feature (<code>tcsxtce</code>,
+<code>libtcsxtce</code>, the Python <code>tcsxtce</code> and
+<code>tcsxtce-parse</code>), and fails to build, link or import without
+it. <code>calibration-precision:reject</code> rejects a document that
+uses one. See “Undefined 22” in the manual.</p>
 <p><strong>0.8.0: the Python distribution tcs-xtce is
 tcsxtce-parse.</strong> It reads XTCE for programs that run aboard and
 in the operations center, and is only a bridge to the Rust crate
@@ -1272,12 +1286,14 @@ that the C, C++ and Python runtimes bridge to. Needs:
 <ul>
 <li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
 system; not supplied.</li>
-<li><code>bnum</code> and <code>core-math</code>: crates.io; Cargo
-fetches them.</li>
+<li><code>bnum</code> and <code>libm</code>: crates.io; Cargo fetches
+them. With the <code>coremath-c</code> feature, <code>core-math</code>
+too, which compiles C, and so needs a C compiler and a C library.</li>
 </ul></li>
-<li><code>tcsxtce-parse</code>, which reads XTCE into a tree or by typed
-callbacks, and is the run-time codec and the digest (not yet published).
-Needs:
+<li><a
+href="https://crates.io/crates/tcsxtce-parse"><code>tcsxtce-parse</code></a>,
+which reads XTCE into a tree or by typed callbacks, and is the run-time
+codec and the digest. Needs:
 <ul>
 <li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
 system; not supplied.</li>
@@ -1287,9 +1303,11 @@ it.</li>
 <code>regex-syntax</code> and <code>self_cell</code>: crates.io; Cargo
 fetches them.</li>
 </ul></li>
-<li><code>tcs-xtce-format</code>, which lays out the C and Python that
-<code>tcs-xtce</code> generates, and <code>pyalign</code>, which checks
-hand-written Python against the same layout (not yet published). Needs:
+<li><a
+href="https://crates.io/crates/tcs-xtce-format"><code>tcs-xtce-format</code></a>,
+which lays out the C and Python that <code>tcs-xtce</code> generates,
+and <code>pyalign</code>, which checks hand-written Python against the
+same layout. Needs:
 <ul>
 <li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
 system; not supplied.</li>
@@ -1303,8 +1321,7 @@ supplied.</li>
 <li><a
 href="https://crates.io/crates/tcs-xtce"><code>tcs-xtce</code></a>, the
 parser: the <code>tcs-xtce</code> command, which generates Rust, C/C++
-and Python packet definitions, and <code>xtce-digest</code> (0.8 not yet
-published). Needs:
+and Python packet definitions, and <code>xtce-digest</code>. Needs:
 <ul>
 <li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
 system; not supplied.</li>

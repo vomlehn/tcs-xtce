@@ -7,11 +7,13 @@
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
     ArrayEnc, CalCase, Calibrator, ContextCal, Count, Criterion, Custom,
-    DynSize, Expr, Input, Local, PathStep, Records, Seek, Span, Spline,
-    TailSeek, Term,
+    DynSize, Expr, Input, Local, Mission, PathStep, Records, Seek, Span,
+    Spline, TailSeek, Term,
 };
 
-use super::common::{flt, lit_f64, math_value, Lang, Ref};
+use super::common::{
+    flt, lit_f64, math_value, poly_rounds_correctly, Lang, Ref,
+};
 
 /// Gives how generated code reaches a Local, as a language's `A`.
 pub type PlaceOf<'a, A> = &'a (dyn Fn(&Shared<Local>) -> A + Sync + 'a);
@@ -129,6 +131,13 @@ pub trait Exprs {
     ///
     /// The language.
     fn lang(&self) -> Lang;
+
+    /// Gives the compiled mission.
+    ///
+    /// # Returns
+    ///
+    /// The mission.
+    fn mission(&self) -> &Mission;
 
     /// Gives the expression for a member or element of a Local's value.
     ///
@@ -523,7 +532,12 @@ pub trait ValueExprs: Exprs<Acc = String> {
                     .iter()
                     .map(|(c, e)| format!("({}, {e})", flt(*c)))
                     .collect();
-                self.call("polynomial", &[x, &self.list(&terms)])
+                let f = if poly_rounds_correctly(self.mission(), &p.terms) {
+                    "correctly_rounded_polynomial"
+                } else {
+                    "polynomial"
+                };
+                self.call(f, &[x, &self.list(&terms)])
             }
             Some(Calibrator::Spline(s)) => {
                 let ext = self.boolean(s.extrapolate);

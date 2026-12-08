@@ -1,6 +1,6 @@
 [package]
 name = "tcs-xtce-format"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2021"
 description = """\
     A software tool: lays out the C and Python the tcs-xtce parser and \

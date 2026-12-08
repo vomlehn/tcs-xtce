@@ -3650,15 +3650,92 @@ pub fn polynomial_of<T>(
     terms: &[T],
     term: impl Fn(&T) -> (f64, i32),
 ) -> f64 {
+    polynomial_in(&math::LIBM, x, terms, term)
+}
+
+/// Evaluates a polynomial calibrator with one library's powers.
+///
+/// # Arguments
+///
+/// * `lib`   - The library.
+/// * `x`     - The raw value.
+/// * `terms` - The terms.
+/// * `term`  - Gives a term's coefficient and exponent.
+///
+/// # Returns
+///
+/// The calibrated value.
+fn polynomial_in<T>(
+    lib: &math::Library,
+    x: f64,
+    terms: &[T],
+    term: impl Fn(&T) -> (f64, i32),
+) -> f64 {
     let mut y = 0.0;
     for (c, e) in terms.iter().map(term) {
         y += match e {
             0 => c,
             1 => c * x,
-            _ => c * math::pow(x, e as f64),
+            _ => c * (lib.pow)(x, e as f64),
         };
     }
     y
+}
+
+/// Evaluates a polynomial calibrator, as [`polynomial`] does, but with
+/// CORE-MATH's powers, correctly rounded. It is there only with the
+/// coremath-c feature, so that Rust code generated with `--resolve-open
+/// calibration-precision:correctly-rounded`, which calls it, fails to
+/// build without the feature rather than calibrating with libm's.
+///
+/// # Arguments
+///
+/// * `x`     - The value to calibrate.
+/// * `terms` - The polynomial as (coefficient, exponent) terms.
+///
+/// # Returns
+///
+/// The sum of the terms at `x`.
+#[cfg(feature = "coremath-c")]
+pub fn correctly_rounded_polynomial(x: f64, terms: &[(f64, i32)]) -> f64 {
+    correctly_rounded_polynomial_of(x, terms, |&t| t)
+}
+
+/// Evaluates a polynomial calibrator, as [`correctly_rounded_polynomial`]
+/// does, on terms of any type: the C interface's are C structs.
+///
+/// # Arguments
+///
+/// * `x`     - The raw value.
+/// * `terms` - The terms.
+/// * `term`  - Gives a term's coefficient and exponent.
+///
+/// # Returns
+///
+/// The calibrated value.
+#[cfg(feature = "coremath-c")]
+pub fn correctly_rounded_polynomial_of<T>(
+    x: f64,
+    terms: &[T],
+    term: impl Fn(&T) -> (f64, i32),
+) -> f64 {
+    polynomial_in(&math::CORE_MATH, x, terms, term)
+}
+
+/// Tells whether a polynomial term needs an elementary function, a power,
+/// to be calibrated, as a term of any exponent but 0 and 1 does: which
+/// library computes it is `--resolve-open calibration-precision`'s
+/// choice.
+///
+/// # Arguments
+///
+/// * `exponent` - The term's exponent.
+///
+/// # Returns
+///
+/// Whether it does.
+pub fn term_is_elementary(exponent: i64) -> bool {
+    !(0..=1).contains(&exponent)
 }
 
 /// Inverts a polynomial calibrator of degree one.
@@ -3899,6 +3976,37 @@ pub enum MathOperator {
 }
 
 impl MathOperator {
+    /// Tells whether the operator is an elementary function, which
+    /// [`math`] computes with libm and [`correctly_rounded`] with
+    /// CORE-MATH.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub fn is_elementary(self) -> bool {
+        use MathOperator::*;
+        matches!(
+            self,
+            Pow | RevPow
+                | Ln
+                | Log10
+                | Exp
+                | Tan
+                | Cos
+                | Sin
+                | Atan
+                | Atan2
+                | Acos
+                | Asin
+                | Tanh
+                | Cosh
+                | Sinh
+                | Atanh
+                | Acosh
+                | Asinh
+        )
+    }
+
     /// Looks up a MathOperationCalibrator operator by its XTCE symbol.
     ///
     /// # Arguments
@@ -3958,12 +4066,7 @@ impl MathOperator {
     }
 }
 
-// Rust's standard library computes these three with its own formulas,
-// which differ from the C library's in the last bit.  CORE-MATH's are
-// correctly rounded, as the C library's are where it uses CORE-MATH (glibc
-// from 2.43), so the result is the same on every platform.  Every other
-// function of `math` calls the C library already.
-use crate::math::{self, acosh, asinh, atanh};
+use crate::math;
 
 /// Truncates a double to a 64-bit integer.
 ///
@@ -4039,11 +4142,6 @@ pub fn math(op: MathOperator, a: f64, b: f64) -> f64 {
             }
             math::round((a - r) / b)
         }
-        Pow => math::pow(a, b),
-        RevPow => math::pow(b, a),
-        Ln => math::log(a),
-        Log10 => math::log10(a),
-        Exp => math::exp(a),
         Inv => 1.0 / a,
         Factorial => {
             if !(a >= 0.0) || a != math::floor(a) {
@@ -4058,19 +4156,6 @@ pub fn math(op: MathOperator, a: f64, b: f64) -> f64 {
             }
             r
         }
-        Tan => math::tan(a),
-        Cos => math::cos(a),
-        Sin => math::sin(a),
-        Atan => math::atan(a),
-        Atan2 => math::atan2(b, a),
-        Acos => math::acos(a),
-        Asin => math::asin(a),
-        Tanh => math::tanh(a),
-        Cosh => math::cosh(a),
-        Sinh => math::sinh(a),
-        Atanh => atanh(a),
-        Acosh => acosh(a),
-        Asinh => asinh(a),
         Abs => a.abs(),
         Trunc => math::trunc(a),
         Not => truth(a == 0.0),
@@ -4097,6 +4182,7 @@ pub fn math(op: MathOperator, a: f64, b: f64) -> f64 {
             }
         }
         BitNot => to_i64(a).map_or(f64::NAN, |i| !i as f64),
+        _ if op.is_elementary() => elementary_in(&math::LIBM, op, a, b),
         _ => match (to_i64(a), to_i64(b)) {
             (Some(i), Some(j)) => match op {
                 Shl | Shr if !(0..64).contains(&j) => f64::NAN,
@@ -4108,6 +4194,69 @@ pub fn math(op: MathOperator, a: f64, b: f64) -> f64 {
             },
             _ => f64::NAN,
         },
+    }
+}
+
+/// Applies an elementary function -- a power, a logarithm, a
+/// trigonometric or hyperbolic function -- with one library's functions.
+///
+/// # Arguments
+///
+/// * `lib` - The library.
+/// * `op`  - The operator, one [`MathOperator::is_elementary`] accepts.
+/// * `a`   - The first operand.
+/// * `b`   - The second operand, ignored by unary operators.
+///
+/// # Returns
+///
+/// The result; NaN for any other operator.
+fn elementary_in(lib: &math::Library, op: MathOperator, a: f64, b: f64) -> f64 {
+    use MathOperator::*;
+    match op {
+        Pow => (lib.pow)(a, b),
+        RevPow => (lib.pow)(b, a),
+        Ln => (lib.log)(a),
+        Log10 => (lib.log10)(a),
+        Exp => (lib.exp)(a),
+        Tan => (lib.tan)(a),
+        Cos => (lib.cos)(a),
+        Sin => (lib.sin)(a),
+        Atan => (lib.atan)(a),
+        Atan2 => (lib.atan2)(b, a),
+        Acos => (lib.acos)(a),
+        Asin => (lib.asin)(a),
+        Tanh => (lib.tanh)(a),
+        Cosh => (lib.cosh)(a),
+        Sinh => (lib.sinh)(a),
+        Atanh => (lib.atanh)(a),
+        Acosh => (lib.acosh)(a),
+        Asinh => (lib.asinh)(a),
+        _ => f64::NAN,
+    }
+}
+
+/// Applies a MathOperationCalibrator operator, as [`math`] does, but
+/// computing an elementary function with CORE-MATH, correctly rounded. It
+/// is there only with the coremath-c feature, so that Rust code generated
+/// with `--resolve-open calibration-precision:correctly-rounded`, which
+/// calls it, fails to build without the feature rather than calibrating
+/// with libm's.
+///
+/// # Arguments
+///
+/// * `op` - The operator.
+/// * `a`  - The first operand.
+/// * `b`  - The second operand, ignored by unary operators.
+///
+/// # Returns
+///
+/// The result; NaN where the operation has no value.
+#[cfg(feature = "coremath-c")]
+pub fn correctly_rounded(op: MathOperator, a: f64, b: f64) -> f64 {
+    if op.is_elementary() {
+        elementary_in(&math::CORE_MATH, op, a, b)
+    } else {
+        math(op, a, b)
     }
 }
 
@@ -7524,5 +7673,64 @@ mod tests {
         sized.push(&data, |f| b.push(f.to_vec()));
         assert_eq!(a, [vec![0xa5, 0x01], vec![0xa5, 0x02]]);
         assert_eq!(a, b);
+    }
+
+    /// Inputs at which libm's and CORE-MATH's asinh differ in the last
+    /// bit, about one in four of them.
+    fn sweep() -> impl Iterator<Item = f64> {
+        (0..1000).map(|i| 0.01 + f64::from(i) * 9.7e-4)
+    }
+
+    #[test]
+    fn the_elementary_functions_are_libms_by_default() {
+        for x in sweep() {
+            let m = |op| math(op, x, 2.5).to_bits();
+            assert_eq!(m(MathOperator::Asinh), libm::asinh(x).to_bits());
+            assert_eq!(m(MathOperator::Sin), libm::sin(x).to_bits());
+            assert_eq!(m(MathOperator::Pow), libm::pow(x, 2.5).to_bits());
+            assert_eq!(m(MathOperator::RevPow), libm::pow(2.5, x).to_bits());
+            assert_eq!(m(MathOperator::Atan2), libm::atan2(2.5, x).to_bits());
+            let p = polynomial(x, &[(1.5, 0), (2.0, 1), (3.0, 3)]);
+            let want = 1.5 + 2.0 * x + 3.0 * libm::pow(x, 3.0);
+            assert_eq!(p.to_bits(), want.to_bits());
+        }
+    }
+
+    #[test]
+    fn only_the_elementary_functions_need_a_library() {
+        use MathOperator::*;
+        for op in [Pow, Ln, Exp, Sin, Atan2, Asinh] {
+            assert!(op.is_elementary(), "{op:?}");
+        }
+        for op in [Div, Mod, Abs, Trunc, Factorial, Min, Max, BitAnd, Not] {
+            assert!(!op.is_elementary(), "{op:?}");
+        }
+        assert!(!term_is_elementary(0) && !term_is_elementary(1));
+        assert!(term_is_elementary(2) && term_is_elementary(-1));
+    }
+
+    #[cfg(feature = "coremath-c")]
+    #[test]
+    fn correctly_rounded_is_core_maths() {
+        let mut differ = 0;
+        for x in sweep() {
+            let cr = |op| correctly_rounded(op, x, 2.5).to_bits();
+            assert_eq!(cr(MathOperator::Asinh), core_math::asinh(x).to_bits());
+            assert_eq!(cr(MathOperator::Pow), core_math::pow(x, 2.5).to_bits());
+            assert_eq!(
+                cr(MathOperator::Div),
+                math(MathOperator::Div, x, 2.5).to_bits()
+            );
+            let p = correctly_rounded_polynomial(x, &[(3.0, 3)]);
+            assert_eq!(p.to_bits(), (3.0 * core_math::pow(x, 3.0)).to_bits());
+            if cr(MathOperator::Asinh)
+                != math(MathOperator::Asinh, x, 0.0).to_bits()
+            {
+                differ += 1;
+            }
+        }
+        // The two libraries are told apart, so a test of either is a test
+        // of which one was called.
+        assert!(differ > 100, "{differ}");
     }
 }

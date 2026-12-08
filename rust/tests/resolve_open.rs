@@ -1276,3 +1276,86 @@ fn a_fixed_size_must_not_pass_the_largest() {
     );
     assert!(e.contains("3 is more than its largest, 2"), "{e}");
 }
+
+/// Builds a document whose one parameter, X, is calibrated as given.
+///
+/// # Arguments
+///
+/// * `calibrator` - The DefaultCalibrator's content.
+///
+/// # Returns
+///
+/// The document.
+fn calibrated_doc(calibrator: &str) -> String {
+    container(
+        &format!(
+            r#"<FloatParameterType name="XT"><IntegerDataEncoding
+            sizeInBits="8"><DefaultCalibrator>{calibrator}</DefaultCalibrator>
+            </IntegerDataEncoding></FloatParameterType>"#
+        ),
+        r#"<Parameter name="X" parameterTypeRef="XT"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn calibration_precision() {
+    // Under calibration-precision:reject an elementary function, or a
+    // polynomial term that needs a power, is rejected; a straight line is
+    // not. By default every language calls the runtime's libm functions;
+    // under correctly-rounded, the ones that are there only with its
+    // coremath-c feature.
+    let sin = r#"<MathOperationCalibrator><ThisParameterOperand/>
+        <Operator>sin</Operator></MathOperationCalibrator>"#;
+    let square = r#"<PolynomialCalibrator><Term coefficient="2"
+        exponent="2"/></PolynomialCalibrator>"#;
+    let line = r#"<PolynomialCalibrator><Term coefficient="3" exponent="0"/>
+        <Term coefficient="2" exponent="1"/></PolynomialCalibrator>"#;
+    let abs = r#"<MathOperationCalibrator><ThisParameterOperand/>
+        <Operator>abs</Operator></MathOperationCalibrator>"#;
+    let cr = "calibration-precision:correctly-rounded";
+    for (cal, what, rust, c, py) in [
+        (
+            sin,
+            "operator 'sin'",
+            "pk::correctly_rounded(",
+            "xtce_pk_correctly_rounded(",
+            "pk.correctly_rounded_op(",
+        ),
+        (
+            square,
+            "exponent 2",
+            "pk::correctly_rounded_polynomial(",
+            "xtce_pk_correctly_rounded_polynomial(",
+            "pk.correctly_rounded_polynomial(",
+        ),
+    ] {
+        let doc = calibrated_doc(cal);
+        let why = refused(&doc, "calibration-precision:reject");
+        assert!(why.contains(what), "{why}");
+        assert!(why.contains("calibration-precision:reject"), "{why}");
+        for (flags, chosen) in [("", false), (cr, true)] {
+            let g = generated(&doc, flags);
+            let rs = rust::emit(&g, "test.xtce", true);
+            let cs = c::emit(&g, "test.xtce", None).unwrap();
+            let ps = python::emit(&g, "test.xtce").unwrap();
+            assert_eq!(rs.contains(rust), chosen, "{flags} {rust}");
+            assert_eq!(cs.contains(c), chosen, "{flags} {c}");
+            assert_eq!(ps.contains(py), chosen, "{flags} {py}");
+            let req = "pk.require_correctly_rounded()";
+            assert_eq!(ps.contains(req), chosen, "{flags}");
+            if support::have_cc() {
+                support::assert_compiles(&cs, &["c", "c++"]);
+            }
+        }
+    }
+    for cal in [line, abs] {
+        let doc = calibrated_doc(cal);
+        for flags in ["calibration-precision:reject", cr] {
+            let g = generated(&doc, flags);
+            let rs = rust::emit(&g, "test.xtce", true);
+            assert!(!rs.contains("correctly_rounded"), "{flags} {cal}");
+        }
+    }
+}

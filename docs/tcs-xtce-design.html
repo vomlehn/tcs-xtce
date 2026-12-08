@@ -1229,11 +1229,14 @@ runtime's <tt class="docutils literal">math</tt> function, which pins down what 
 open (the sign of a modulo, NaN in <tt class="docutils literal">min</tt> and <tt class="docutils literal">max</tt>, out-of-range
 shifts) and what languages do differently (Python raises where C
 returns NaN or infinity, and loses the sign of zero when rounding to an
-integer). The transcendental functions come from the C library in all
-three: Python's <tt class="docutils literal">math</tt> and C call it, and Rust's standard library
-does too, except for <tt class="docutils literal">asinh</tt>, <tt class="docutils literal">acosh</tt> and <tt class="docutils literal">atanh</tt>, which it
-computes itself and which the Rust runtime therefore calls from the C
-library directly. <tt class="docutils literal">tests/float_check.sh</tt> checks every operator on
+integer). The elementary functions -- powers, logarithms, the
+trigonometric and hyperbolic functions -- are the one runtime's in
+every language, since C, C++ and Python bridge to it: by default the
+<tt class="docutils literal">libm</tt> crate's, in Rust; with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">calibration-precision:correctly-rounded</span></tt>, CORE-MATH's, correctly
+rounded, which are C and are built only with the runtime's
+<tt class="docutils literal"><span class="pre">coremath-c</span></tt> feature, and which generated code calls by names that
+exist only then. <tt class="docutils literal">tests/float_check.sh</tt> checks every operator on
 special and random operands in all four builds.</li>
 <li><strong>Character sets</strong> are converted by each runtime's own code (Python's
 codecs, Rust's <tt class="docutils literal">char</tt> conversions and C's tables), with the same

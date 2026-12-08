@@ -50,6 +50,30 @@ fn polynomial(x: &Bound<'_, PyAny>, terms: Vec<(f64, i32)>) -> PyResult<f64> {
     Ok(pk::polynomial(number(x)?, &terms))
 }
 
+/// Evaluates a PolynomialCalibrator, as `polynomial` does, but with
+/// CORE-MATH's powers, correctly rounded: only with the coremath-c feature.
+///
+/// # Arguments
+///
+/// * `x`     - The raw value, a number.
+/// * `terms` - The (coefficient, exponent) terms.
+///
+/// # Returns
+///
+/// The calibrated value.
+///
+/// # Errors
+///
+/// `TypeError` if the terms aren't pairs of numbers.
+#[cfg(feature = "coremath-c")]
+#[pyfunction]
+fn correctly_rounded_polynomial(
+    x: &Bound<'_, PyAny>,
+    terms: Vec<(f64, i32)>,
+) -> PyResult<f64> {
+    Ok(pk::correctly_rounded_polynomial(number(x)?, &terms))
+}
+
 /// Inverts a linear PolynomialCalibrator, for encoding.
 ///
 /// # Arguments
@@ -187,6 +211,33 @@ fn math_op(op: &str, a: f64, b: f64) -> PyResult<f64> {
         PyValueError::new_err(format!("{op:?} is not an operator"))
     })?;
     Ok(pk::math(op, a, b))
+}
+
+/// Applies a MathOperationCalibrator operator, as `math_op` does, but
+/// computing an elementary function with CORE-MATH, correctly rounded:
+/// only with the coremath-c feature.
+///
+/// # Arguments
+///
+/// * `op` - The operator's XTCE symbol.
+/// * `a`  - The first operand.
+/// * `b`  - The second operand, ignored by unary operators.
+///
+/// # Returns
+///
+/// The result.
+///
+/// # Errors
+///
+/// `ValueError` if `op` is not an operator.
+#[cfg(feature = "coremath-c")]
+#[pyfunction]
+#[pyo3(signature = (op, a, b = 0.0))]
+fn correctly_rounded_op(op: &str, a: f64, b: f64) -> PyResult<f64> {
+    let op = pk::MathOperator::from_name(op).ok_or_else(|| {
+        PyValueError::new_err(format!("{op:?} is not an operator"))
+    })?;
+    Ok(pk::correctly_rounded(op, a, b))
 }
 
 /// Measures an entry of a number of pieces, for a location from an end.
@@ -426,6 +477,11 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(spline_orders, m)?)?;
     m.add_function(wrap_pyfunction!(spline_inverse, m)?)?;
     m.add_function(wrap_pyfunction!(math_op, m)?)?;
+    #[cfg(feature = "coremath-c")]
+    {
+        m.add_function(wrap_pyfunction!(correctly_rounded_op, m)?)?;
+        m.add_function(wrap_pyfunction!(correctly_rounded_polynomial, m)?)?;
+    }
     m.add_function(wrap_pyfunction!(span_bits, m)?)?;
     m.add_function(wrap_pyfunction!(dynamic_size, m)?)?;
     m.add_function(wrap_pyfunction!(size_source, m)?)?;

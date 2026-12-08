@@ -1,6 +1,6 @@
 [package]
 name = "tcs-xtce-binding"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2021"
 description = """\
     A software tool: generates tcsxtce-parse's Rust types, reader and \

@@ -315,8 +315,9 @@ that the C, C++ and Python runtimes bridge to. Needs:
 <ul>
 <li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
 system; not supplied.</li>
-<li><code>bnum</code> and <code>core-math</code>: crates.io; Cargo
-fetches them.</li>
+<li><code>bnum</code> and <code>libm</code>: crates.io; Cargo fetches
+them. With the <code>coremath-c</code> feature, <code>core-math</code>
+too, which compiles C, and so needs a C compiler and a C library.</li>
 </ul></li>
 </ul></li>
 <li><strong>rpm:</strong>

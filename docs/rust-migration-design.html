@@ -885,10 +885,11 @@ values, and codecs generated with dynamic allocations) and <tt class="docutils l
 without <tt class="docutils literal">alloc</tt> and needs only the C library's <tt class="docutils literal">abort</tt>, <tt class="docutils literal">memcpy</tt>
 and the like and <tt class="docutils literal"><span class="pre">-lm</span></tt>. A panic calls C's <tt class="docutils literal">abort()</tt>: the C
 libraries are built with cargo's <tt class="docutils literal">c</tt> profile, <tt class="docutils literal">panic = &quot;abort&quot;</tt>.
-The floating-point functions core lacks come from CORE-MATH
-(correctly rounded) and libm (<tt class="docutils literal">floor</tt>, <tt class="docutils literal">trunc</tt>, <tt class="docutils literal">round</tt>), with
-the standard library too, so a value calibrates alike in every
-build. <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>, which reads files, keeps the standard
+The floating-point functions core lacks come from libm, with the
+standard library too, so a value calibrates alike in every build;
+from 0.8.1, CORE-MATH's correctly rounded ones only with the
+<tt class="docutils literal"><span class="pre">coremath-c</span></tt> feature, which <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">calibration-precision:correctly-rounded</span></tt> needs. <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>, which reads files, keeps the standard
 library and turns on <tt class="docutils literal"><span class="pre">tcsxtce-c</span></tt>'s <tt class="docutils literal">std</tt>.</p>
 </li>
 <li><p class="first"><strong>Inlining.</strong> The runtime's small helpers are no longer inlined into

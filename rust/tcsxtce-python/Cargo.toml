@@ -2,7 +2,7 @@
 name = "tcsxtce-python"
 # The tcsxtce Python distribution's version, in python/pyproject.toml,
 # which is the tcsxtce crate's too.
-version = "0.8.0"
+version = "0.8.1"
 edition = "2021"
 description = """\
     The Python interface to the tcsxtce crate: the extension module \
@@ -24,7 +24,15 @@ crate-type = ["cdylib"]
 # abi3 from Python 3.10, so one wheel serves every Python from 3.10 on.
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
 # The packet runtime, which this gives Python.
-tcsxtce = { path = "../tcsxtce", version = "=0.8.0" }
+tcsxtce = { path = "../tcsxtce", version = "=0.8.1" }
+
+[features]
+# correctly_rounded_op and correctly_rounded_polynomial, CORE-MATH's
+# elementary functions, correctly rounded, which Python generated with
+# --resolve-open calibration-precision:correctly-rounded calls; without
+# them, such a module fails to import (pk.require_correctly_rounded).
+# Built with maturin's --features coremath-c.
+coremath-c = ["tcsxtce/coremath-c"]
 
 # A workspace of its own: maturin builds it for Python, apart from the
 # crates in rust/, and its tests are the Python ones.

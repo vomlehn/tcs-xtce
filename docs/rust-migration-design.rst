@@ -437,10 +437,11 @@ The C packet runtime
   without ``alloc`` and needs only the C library's ``abort``, ``memcpy``
   and the like and ``-lm``. A panic calls C's ``abort()``: the C
   libraries are built with cargo's ``c`` profile, ``panic = "abort"``.
-  The floating-point functions core lacks come from CORE-MATH
-  (correctly rounded) and libm (``floor``, ``trunc``, ``round``), with
-  the standard library too, so a value calibrates alike in every
-  build. ``libtcsxtce-parse``, which reads files, keeps the standard
+  The floating-point functions core lacks come from libm, with the
+  standard library too, so a value calibrates alike in every build;
+  from 0.8.1, CORE-MATH's correctly rounded ones only with the
+  ``coremath-c`` feature, which ``--resolve-open
+  calibration-precision:correctly-rounded`` needs. ``libtcsxtce-parse``, which reads files, keeps the standard
   library and turns on ``tcsxtce-c``'s ``std``.
 - **Inlining.** The runtime's small helpers are no longer inlined into
   generated code by the C compiler alone. With clang, cross-language

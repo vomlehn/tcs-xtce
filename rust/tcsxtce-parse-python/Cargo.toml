@@ -2,7 +2,7 @@
 name = "tcsxtce-parse-python"
 # The tcsxtce-parse Python distribution's version, in pyproject.toml, which
 # is the tcsxtce-parse crate's too.
-version = "0.8.0"
+version = "0.8.1"
 edition = "2021"
 description = """\
     The Python interface to the tcsxtce-parse crate: the extension module \
@@ -26,7 +26,13 @@ crate-type = ["cdylib"]
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
 # Reads and writes XTCE, the run-time codec and the digest, which
 # tcsxtce_parse gives Python.
-tcsxtce-parse = { path = "../tcsxtce-parse", version = "=0.8.0" }
+tcsxtce-parse = { path = "../tcsxtce-parse", version = "=0.8.1" }
+
+[features]
+# CORE-MATH's elementary functions, correctly rounded, for a mission read
+# with --resolve-open calibration-precision:correctly-rounded; built with
+# maturin's --features coremath-c.
+coremath-c = ["tcsxtce-parse/coremath-c"]
 
 # A workspace of its own: maturin builds it for Python, apart from the
 # crates in rust/, and its tests are the Python ones.

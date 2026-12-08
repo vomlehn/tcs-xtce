@@ -1,6 +1,6 @@
 [package]
 name = "tcsxtce"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2021"
 description = """\
     Operational code: the runtime for the packet codecs tcs-xtce generates \
@@ -20,11 +20,13 @@ include = ["src/**/*.rs", "LICENSE-APACHE", "LICENSE-MIT"]
 # nothing, which the packet codecs promise; its formatting needs alloc, so
 # tcsxtce::packet formats them itself.
 bnum = { version = "0.14", default-features = false }
-# asinh, acosh and atanh, correctly rounded: CORE-MATH's, as glibc's are,
-# with the unsafe calls to its C inside that crate; it allocates nothing.
-core-math = "1.4"
-# floor, trunc and round, which core lacks without the standard library;
-# the standard library's are these same functions' results.
+# The elementary functions, correctly rounded: CORE-MATH's, as glibc's
+# are, with the unsafe calls to its C inside that crate; it allocates
+# nothing.  Only with the coremath-c feature.
+core-math = { version = "1.4", optional = true }
+# The elementary functions by default, a port of musl's to Rust, the same
+# on every target; and floor, trunc and round, which core lacks without
+# the standard library, and whose results are exact.
 libm = "0.2"
 
 [features]
@@ -38,6 +40,14 @@ alloc = []
 # Reading packets from std::io readers; with it the crate is built with
 # the standard library, and without it with core alone (#![no_std]).
 std = ["alloc"]
+# CORE-MATH's elementary functions -- powers, logarithms, the
+# trigonometric and hyperbolic functions -- correctly rounded, compiled
+# from C: packet::correctly_rounded and correctly_rounded_polynomial, which
+# code generated with --resolve-open calibration-precision:correctly-rounded
+# calls, and so fails to build without it, rather than calibrating with
+# libm's, the default.  It needs a C compiler and a C library, which
+# wasm32-unknown-unknown lacks.
+coremath-c = ["dep:core-math"]
 
 [lib]
 path = "src/lib.rs"

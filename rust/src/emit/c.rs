@@ -1216,6 +1216,10 @@ impl Exprs for Cx<'_> {
         Lang::C
     }
 
+    fn mission(&self) -> &Mission {
+        self.m
+    }
+
     fn member(
         &self,
         _lc: &Shared<Local>,
@@ -1226,7 +1230,15 @@ impl Exprs for Cx<'_> {
     }
 
     fn math_call(&self, op: &str, a: &str, b: &str) -> String {
-        format!("xtce_pk_math({}, {a}, {b})", super::common::c_op(op))
+        // xtce_pk_correctly_rounded is in libtcsxtce only with its
+        // coremath-c feature, so that the code fails to link without it
+        // rather than calibrate with libm.
+        let f = if super::common::op_rounds_correctly(self.m, op) {
+            "correctly_rounded"
+        } else {
+            "math"
+        };
+        format!("xtce_pk_{f}({}, {a}, {b})", super::common::c_op(op))
     }
 
     fn joiner(&self, any: bool) -> &'static str {
@@ -1816,12 +1828,16 @@ impl<'m> CEmitter<'m> {
     ) {
         match cal {
             None => self.line(&format!("{dst} = {x};"), depth),
-            Some(c @ Calibrator::Poly(_)) => {
+            Some(c @ Calibrator::Poly(p)) => {
                 let t = self.table(c);
-                self.line(
-                    &format!("{dst} = xtce_pk_polynomial({x}, {t});"),
-                    depth,
-                );
+                let f = if super::common::poly_rounds_correctly(
+                    self.cx.m, &p.terms,
+                ) {
+                    "correctly_rounded_polynomial"
+                } else {
+                    "polynomial"
+                };
+                self.line(&format!("{dst} = xtce_pk_{f}({x}, {t});"), depth);
             }
             Some(c @ Calibrator::Spline(s)) => {
                 let ext = tf(s.extrapolate);

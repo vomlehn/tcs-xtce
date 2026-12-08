@@ -35,7 +35,7 @@ name = "tcsxtce-parse"
 # RPM too, and the same as the tcsxtce-parse crate's, in
 # rust/tcsxtce-parse/Cargo.toml, and the tcs-xtce crate's, in
 # rust/Cargo.toml.
-version = "0.8.0"
+version = "0.8.1"
 description = """\
     Reads OMG XTCE documents into a tree or through typed callbacks, \
     writes them, packs and unpacks their packets at run time, and computes \
@@ -47,7 +47,7 @@ license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-APACHE", "LICENSE-MIT"]
 # The packet runtime, whose buffers and error the package uses, of the
 # same minor version.
-dependencies = ["tcsxtce ~= 0.8.0"]
+dependencies = ["tcsxtce ~= 0.8.1"]
 authors = [{ name = "David VomLehn" }]
 keywords = ["xtce", "ccsds", "telemetry", "omg", "spacecraft"]
 classifiers = [

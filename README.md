@@ -560,6 +560,19 @@ random packets.
 
 ## Incompatible changes
 
+**0.8.1: the elementary functions are libm's unless asked otherwise.**
+0.8.0 computed powers, logarithms and the trigonometric and hyperbolic
+functions with CORE-MATH, correctly rounded, which is C, and so could not
+be built for a target with no C library, such as
+`wasm32-unknown-unknown`. 0.8.1 computes them with the `libm` crate, in
+Rust, by default, so a value calibrated with one may differ from 0.8.0's
+in its last bit. `--resolve-open calibration-precision:correctly-rounded`
+asks for CORE-MATH's again; its code needs the runtime built with the
+`coremath-c` feature (`tcsxtce`, `libtcsxtce`, the Python `tcsxtce` and
+`tcsxtce-parse`), and fails to build, link or import without it.
+`calibration-precision:reject` rejects a document that uses one. See
+"Undefined 22" in the manual.
+
 **0.8.0: the Python distribution tcs-xtce is tcsxtce-parse.** It reads
 XTCE for programs that run aboard and in the operations center, and is
 only a bridge to the Rust crate `tcsxtce-parse`, so it takes that crate's
@@ -745,17 +758,20 @@ dual licensed as above, without any additional terms or conditions.
     Python runtimes bridge to. Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
-    - `bnum` and `core-math`: crates.io; Cargo fetches them.
-  - `tcsxtce-parse`, which reads XTCE into a tree or by typed callbacks,
-    and is the run-time codec and the digest (not yet published). Needs:
+    - `bnum` and `libm`: crates.io; Cargo fetches them. With the
+      `coremath-c` feature, `core-math` too, which compiles C, and so
+      needs a C compiler and a C library.
+  - [`tcsxtce-parse`](https://crates.io/crates/tcsxtce-parse), which reads
+    XTCE into a tree or by typed callbacks, and is the run-time codec and
+    the digest. Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
     - `tcsxtce`, the same version: crates.io; Cargo fetches it.
     - `num-bigint`, `num-traits`, `regex-syntax` and `self_cell`:
       crates.io; Cargo fetches them.
-  - `tcs-xtce-format`, which lays out the C and Python that `tcs-xtce`
-    generates, and `pyalign`, which checks hand-written Python against
-    the same layout (not yet published). Needs:
+  - [`tcs-xtce-format`](https://crates.io/crates/tcs-xtce-format), which
+    lays out the C and Python that `tcs-xtce` generates, and `pyalign`,
+    which checks hand-written Python against the same layout. Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
     - `fancy-regex`, `rustpython-ruff_python_ast`,
@@ -764,7 +780,7 @@ dual licensed as above, without any additional terms or conditions.
     - rustfmt: [rustup](https://rustup.rs) or the system; not supplied.
   - [`tcs-xtce`](https://crates.io/crates/tcs-xtce), the parser: the
     `tcs-xtce` command, which generates Rust, C/C++ and Python packet
-    definitions, and `xtce-digest` (0.8 not yet published). Needs:
+    definitions, and `xtce-digest`. Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
     - `tcsxtce`, `tcsxtce-parse` and `tcs-xtce-format`, the same

@@ -1662,7 +1662,18 @@ impl Mission {
             half_away: c.resolve.get("rounding") == "half-away",
             accept_out_of_range: c.resolve.get("valid-range") == "accept",
             accept_unlisted: c.resolve.get("unlisted-enum") == "accept",
+            correctly_rounded: c.resolve.get("calibration-precision")
+                == "correctly-rounded",
         };
+        if plan.rules.correctly_rounded && !cfg!(feature = "coremath-c") {
+            return Err(Error::Unsupported(
+                "--resolve-open calibration-precision:correctly-rounded \
+                 needs CORE-MATH, and tcsxtce-parse was built without its \
+                 coremath-c feature: build it with the feature, or use \
+                 calibration-precision:libm, the default"
+                    .into(),
+            ));
+        }
         // With dynamic allocations, values with no largest size of their
         // own, which the maximum field size bounds instead, start with no
         // room and grow as they need; without, they have all of it.
