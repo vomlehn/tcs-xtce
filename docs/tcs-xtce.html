@@ -1489,16 +1489,23 @@ trigger or anywhere else; two items of one name where XTCE says names
 must be unique; and a name the schema's <tt class="docutils literal">NameType</tt> doesn't allow;</li>
 <li>a type that doesn't fit what uses it: a <tt class="docutils literal">baseType</tt> of another kind,
 a <tt class="docutils literal">DimensionList</tt> on a value that isn't an array or with the wrong
-number of dimensions, or an index or member that the type doesn't
-have;</li>
+number of dimensions, an index or member that the type doesn't
+have, <tt class="docutils literal">ChangeAlarmRanges</tt> or alarm ranges on a value that isn't an
+integer or a float, or a size or comparison from an argument outside
+a command, where there are no arguments;</li>
 <li>a contradiction: an <tt class="docutils literal">EndingIndex</tt> before its <tt class="docutils literal">StartingIndex</tt>, a
 range with two minimums or two maximums, an encoding and a
 <tt class="docutils literal">byteOrder</tt> that disagree, entries that take more than the
-container's <tt class="docutils literal">SizeInBits</tt>, or a transformed container that takes the
-rest of the packet with entries after it;</li>
+container's <tt class="docutils literal">SizeInBits</tt>, a transformed container that takes the
+rest of the packet with entries after it, an <tt class="docutils literal">InvertAlgorithm</tt> on a
+<tt class="docutils literal">VariableFrameStream</tt>, which can't be inverted, or a sync pattern
+that lies outside its frame;</li>
 <li>a value that is wrong in itself: text that isn't hexBinary, a size,
-count or offset that is negative or zero where it must be positive,
-two enumeration labels of one value, a value a type or its encoding
+count or offset that is negative or zero where it must be positive
+(a string <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> among them), two enumeration labels
+of one value or whose <tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt> ranges overlap
+(<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>), a <tt class="docutils literal">LinearAdjustment</tt> that isn't finite, a value a
+type or its encoding
 can't hold, a malformed spline or <tt class="docutils literal">MathOperation</tt>, or a
 <tt class="docutils literal">matchPattern</tt> whose syntax is wrong (one that uses what isn't
 supported, a backreference or look-around, is unsupported instead).</li>
@@ -3963,19 +3970,22 @@ as text (<a class="reference external" href="xtce-issues.html#undefined-19">unde
 numeric.</li>
 <li>A value of more than a byte that isn't whole bytes, under a
 <tt class="docutils literal">byteOrder</tt> or a <tt class="docutils literal">bitOrder</tt> of <tt class="docutils literal">leastSignificantBitFirst</tt>; a
-string size tag of that kind; and a little-endian value of more
-than 64 bits under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">little-endian:spp</span></tt>.</li>
-<li>A string size tag of more than 32 bits; a string or binary
-<tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> (see Binary and <a class="reference internal" href="#possible-future-extensions">Possible Future
-Extensions</a>).</li>
+string size tag of that kind; and under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">little-endian:spp</span></tt>, which ignores <tt class="docutils literal">bitOrder</tt>, a little-endian
+value of more than 64 bits or one whose <tt class="docutils literal">bitOrder</tt> is
+<tt class="docutils literal">leastSignificantBitFirst</tt>.</li>
+<li>A string size tag of more than 32 bits; a binary <tt class="docutils literal">SizeInBits</tt> of
+<tt class="docutils literal"><span class="pre">-1</span></tt> (see Binary and <a class="reference internal" href="#possible-future-extensions">Possible Future Extensions</a>), and a fixed
+binary size that isn't whole bytes.</li>
 <li>Transformed binary data whose size another value gives, or whose
 <tt class="docutils literal">bitOrder</tt> is <tt class="docutils literal">leastSignificantBitFirst</tt>.</li>
+<li>A type of any other kind without a data encoding, and a data
+encoding on a type whose base type has none, which the Element
+Description doesn't allow (Table 4-1).</li>
 <li>A time type without an <tt class="docutils literal">Encoding</tt>; a time held as text or bytes
-with units, a scale or an offset; and an <tt class="docutils literal">xs:dateTime</tt> value for a time counted from <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">J2000</tt> or
-<tt class="docutils literal">GPS</tt>, or from an <tt class="docutils literal">OffsetFrom</tt>, as tcs-xtce applies no leap
-seconds.</li>
-<li>Enumeration labels whose <tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt> ranges overlap
-(<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>).</li>
+with units, a scale or an offset; and an <tt class="docutils literal">xs:dateTime</tt> value for
+a time counted from <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">J2000</tt> or <tt class="docutils literal">GPS</tt>, or from an
+<tt class="docutils literal">OffsetFrom</tt>, as tcs-xtce applies no leap seconds.</li>
 <li>An array's <tt class="docutils literal">StartingIndex</tt> from a <tt class="docutils literal">DynamicValue</tt>, and more than
 one dimension from one.</li>
 <li>An aggregate member that is an array (see Aggregates and <a class="reference internal" href="#possible-future-extensions">Possible
@@ -3983,11 +3993,17 @@ Future Extensions</a>), or whose size comes from a
 <tt class="docutils literal">DiscreteLookupList</tt> or from a value other than an earlier
 member; and a reference from inside an aggregate to anything else.</li>
 <li><tt class="docutils literal">AncillaryData</tt> whose name starts <tt class="docutils literal"><span class="pre">tcs-xtce.</span></tt> (see Ancillary
-data and <a class="reference internal" href="#possible-future-extensions">Possible Future Extensions</a>).</li>
+data), a string size from <tt class="docutils literal">_yamcs_ignore</tt> where no parameter has
+that name, and a parameter reference such as <tt class="docutils literal">Hdr/Version</tt> that
+names an aggregate's member after a <tt class="docutils literal">/</tt>: the Yamcs dialect read
+them, and tcs-xtce no longer does (see <a class="reference internal" href="#possible-future-extensions">Possible Future
+Extensions</a>).</li>
+<li>A size or count from a value that isn't an integer, from a value
+with an <tt class="docutils literal">IncludeCondition</tt>, or from a checksum field; the same
+for an aggregate member's size or count.</li>
 <li>A size, count or calibrator from a <tt class="docutils literal">ParameterInstanceRef</tt> to a
 value yet to come (a positive <tt class="docutils literal">instance</tt>), or to an instance the
-packet doesn't hold before it; a <tt class="docutils literal">LinearAdjustment</tt> that isn't
-finite.</li>
+packet doesn't hold before it.</li>
 <li>An <tt class="docutils literal">initialValue</tt> of an array or an aggregate, which XTCE gives
 in JSON; one of binary data whose size varies; and octal,
 hexadecimal and universal-character escapes in a string value
@@ -4005,19 +4021,24 @@ tree; matching as Yamcs does may be added later, as a
 <li>Instances of values in other packets.</li>
 <li>A <tt class="docutils literal">SizeInBits</tt> on a concrete container that others derive from,
 which would size their packets too; a container <tt class="docutils literal">SizeInBits</tt>
-with entries whose size or position varies.</li>
+with entries whose size or position varies, or after entries that
+overlap.</li>
+<li>A <tt class="docutils literal">ContainerRefEntry</tt> or <tt class="docutils literal">BaseContainer</tt> that names a command's
+<tt class="docutils literal">CommandContainer</tt>, which telemetry can't hold, and a command
+that names another meta-command's <tt class="docutils literal">CommandContainer</tt>.</li>
+<li>A value in <tt class="docutils literal">ParameterSegmentRefEntry</tt> segments of which one is
+more than 64 bits and not whole bytes, or larger than tcs-xtce's
+largest field.</li>
 <li>Locations (<tt class="docutils literal">LocationInContainerInBits</tt>): from the container's
 end or the next entry, where other values give the distance; from
 the next entry, for an entry whose size varies, or that is located
 from another, or with no entry after it; from the end, for an
 included container, for an entry whose size varies or only decoding
 it tells (a terminated string, say), for an entry with an
-<tt class="docutils literal">IncludeCondition</tt>, or for one that isn't the last; and from the
-end of an included container without a <tt class="docutils literal">SizeInBits</tt> whose
-entries' sizes vary.</li>
-<li>A packet's own transformed container without a <tt class="docutils literal">SizeInBits</tt>,
-which takes the rest of the packet, that isn't the packet's last
-entry.</li>
+<tt class="docutils literal">IncludeCondition</tt>, or for one that isn't the last; from the end,
+for a <tt class="docutils literal">FixedValueEntry</tt>, <tt class="docutils literal">ArgumentRefEntry</tt> or
+<tt class="docutils literal">IndirectParameterRefEntry</tt>; and from the end of an included
+container without a <tt class="docutils literal">SizeInBits</tt> whose entries' sizes vary.</li>
 <li><tt class="docutils literal">RepeatEntry</tt> on a checksum field; a <tt class="docutils literal">Count</tt> from a
 <tt class="docutils literal">DiscreteLookupList</tt> under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">repeat-count:green-book</span></tt>; a repeated <tt class="docutils literal">FixedValueEntry</tt> or
@@ -4028,8 +4049,11 @@ entries: an <tt class="docutils literal">IncludeCondition</tt>, criteria on valu
 included container whose size varies, a checksum or checksum field
 (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>), transformed data whose size varies, a location that
 other values give or that is relative to another container's start
-or after a value whose size varies, entries that overlap, and a
-value in segments.</li>
+or after a value whose size varies, entries that overlap, a value
+in segments, an entry an aggregate can't hold, and no entries at
+all; and a size or count that an assignment in it fixes, where the
+value assigned isn't a whole, non-negative integer within the
+largest the size or count may be.</li>
 <li>Transform algorithms: in a container that also has
 <tt class="docutils literal">ErrorDetectCorrect</tt>; in one whose <tt class="docutils literal">SizeInBits</tt> isn't whole
 bytes, or, when included, isn't fixed; on data that may not start
@@ -4040,8 +4064,9 @@ size varies that covers bytes after the container (<a class="reference external"
 <li>A checksum field that isn't an uncalibrated unsigned binary integer
 in whole bytes, most significant bit first; one with an
 <tt class="docutils literal">IncludeCondition</tt> in transformed data, or split into
-<tt class="docutils literal">ParameterSegmentRefEntry</tt> segments; a CRC wider than 64 bits; and criteria or assignments on
-a checksum field (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>).</li>
+<tt class="docutils literal">ParameterSegmentRefEntry</tt> segments; a CRC wider than 64 bits; a
+check value wider than its field; and criteria or assignments on a
+checksum field (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>).</li>
 <li>An <tt class="docutils literal">IndirectParameterRefEntry</tt> chosen by a value that isn't an
 integer, a string or an enumeration (a float is a mistake, as it
 can't be a name; see <a class="reference external" href="xtce-issues.html#undefined-33">undefined 33</a>), or that selects a checksum
@@ -4060,6 +4085,11 @@ element; on a value that a transform algorithm decodes; and on an
 integer encoding of more than 64 bits.</li>
 <li>A comparison of a value that may be absent with another value
 (<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>).</li>
+<li>A criterion on a whole array or aggregate; <tt class="docutils literal">&lt;</tt>, <tt class="docutils literal">&lt;=</tt>, <tt class="docutils literal">&gt;</tt> and
+<tt class="docutils literal">&gt;=</tt> on a boolean, a string or binary data; a comparison of two
+values of different kinds, or of two held as text; and an ordering
+by an enumeration label that stands for more than one raw value
+(see <a class="reference external" href="xtce-issues.html#undefined-50">undefined 50</a>).</li>
 </ul>
 </dd>
 <dt>Commands</dt>
@@ -4068,7 +4098,6 @@ integer encoding of more than 64 bits.</li>
 <tt class="docutils literal">BaseMetaCommand</tt>'s, and <tt class="docutils literal">NextContainer</tt> on one.</li>
 <li>Transform algorithms in a base container of a command, and
 <tt class="docutils literal">ErrorDetectCorrect</tt> in a container a command includes.</li>
-<li>A size or comparison from an argument outside a command.</li>
 <li>Ignored, with a warning that names each and where it is, as they
 change none of a command's bits and are a commanding system's
 work: a <tt class="docutils literal">MetaCommand</tt>'s <tt class="docutils literal">TransmissionConstraintList</tt>,
@@ -4081,10 +4110,10 @@ resolve only through a <tt class="docutils literal">MetaCommandRef</tt> is unres
 </dd>
 <dt>Alarms</dt>
 <dd><ul class="first last simple">
-<li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt>, or on a
-value that isn't an integer or a float; alarm ranges on such a
-value; and <tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text or
-bytes.</li>
+<li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt>, and
+<tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text or bytes.</li>
+<li>In an array, an alarm that reads an element of the array its value
+is in, which XTCE gives no meaning relative to the value.</li>
 </ul>
 </dd>
 <dt>Algorithms</dt>
@@ -4099,17 +4128,19 @@ packet's algorithm is left out.</li>
 <li>A <tt class="docutils literal">CustomAlgorithm</tt> with more inputs than its hook takes, an
 input with an <tt class="docutils literal">IncludeCondition</tt> or that is a string, binary
 data, a time, an array or an aggregate, and an input that is the
-raw value of a calibrated one; the same for a
-<tt class="docutils literal">MathOperationCalibrator</tt>'s operands. An algorithm's
+raw value of a calibrated one, and a constant that isn't a number;
+the same for a <tt class="docutils literal">MathOperationCalibrator</tt>'s operands, which may
+not be a checksum field either. An algorithm's
 <tt class="docutils literal">AlgorithmText</tt> is never run: the application supplies the
 function (see Custom algorithms).</li>
 </ul>
 </dd>
 <dt>Streams</dt>
 <dd><ul class="first last simple">
-<li>An <tt class="docutils literal">InvertAlgorithm</tt> on a <tt class="docutils literal">VariableFrameStream</tt>; a flag of
-fewer than 2 bits; a sync pattern that is empty or lies outside the
-frame; and a stream that decodes into one that feeds it.</li>
+<li>A flag of fewer than 2 bits; a sync pattern that is empty; a
+<tt class="docutils literal">pcmType</tt> other than <tt class="docutils literal">NRZL</tt>, <tt class="docutils literal">NRZM</tt>, <tt class="docutils literal">NRZS</tt>, <tt class="docutils literal">BiPhaseL</tt>,
+<tt class="docutils literal">BiPhaseM</tt> and <tt class="docutils literal">BiPhaseS</tt>; and a stream that decodes into one
+that feeds it.</li>
 <li>A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">EncodingAlgorithm</tt> is not used: streams
 only find frames.</li>
 </ul>

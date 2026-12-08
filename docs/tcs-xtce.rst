@@ -1036,16 +1036,23 @@ loop does. Mistakes are
   must be unique; and a name the schema's ``NameType`` doesn't allow;
 * a type that doesn't fit what uses it: a ``baseType`` of another kind,
   a ``DimensionList`` on a value that isn't an array or with the wrong
-  number of dimensions, or an index or member that the type doesn't
-  have;
+  number of dimensions, an index or member that the type doesn't
+  have, ``ChangeAlarmRanges`` or alarm ranges on a value that isn't an
+  integer or a float, or a size or comparison from an argument outside
+  a command, where there are no arguments;
 * a contradiction: an ``EndingIndex`` before its ``StartingIndex``, a
   range with two minimums or two maximums, an encoding and a
   ``byteOrder`` that disagree, entries that take more than the
-  container's ``SizeInBits``, or a transformed container that takes the
-  rest of the packet with entries after it;
+  container's ``SizeInBits``, a transformed container that takes the
+  rest of the packet with entries after it, an ``InvertAlgorithm`` on a
+  ``VariableFrameStream``, which can't be inverted, or a sync pattern
+  that lies outside its frame;
 * a value that is wrong in itself: text that isn't hexBinary, a size,
-  count or offset that is negative or zero where it must be positive,
-  two enumeration labels of one value, a value a type or its encoding
+  count or offset that is negative or zero where it must be positive
+  (a string ``SizeInBits`` of ``-1`` among them), two enumeration labels
+  of one value or whose ``value`` to ``maxValue`` ranges overlap
+  (`undefined 20`_), a ``LinearAdjustment`` that isn't finite, a value a
+  type or its encoding
   can't hold, a malformed spline or ``MathOperation``, or a
   ``matchPattern`` whose syntax is wrong (one that uses what isn't
   supported, a backreference or look-around, is unsupported instead).
@@ -3551,19 +3558,22 @@ Types and encodings
      numeric.
    * A value of more than a byte that isn't whole bytes, under a
      ``byteOrder`` or a ``bitOrder`` of ``leastSignificantBitFirst``; a
-     string size tag of that kind; and a little-endian value of more
-     than 64 bits under ``--resolve-open little-endian:spp``.
-   * A string size tag of more than 32 bits; a string or binary
-     ``SizeInBits`` of ``-1`` (see Binary and `Possible Future
-     Extensions`_).
+     string size tag of that kind; and under ``--resolve-open
+     little-endian:spp``, which ignores ``bitOrder``, a little-endian
+     value of more than 64 bits or one whose ``bitOrder`` is
+     ``leastSignificantBitFirst``.
+   * A string size tag of more than 32 bits; a binary ``SizeInBits`` of
+     ``-1`` (see Binary and `Possible Future Extensions`_), and a fixed
+     binary size that isn't whole bytes.
    * Transformed binary data whose size another value gives, or whose
      ``bitOrder`` is ``leastSignificantBitFirst``.
+   * A type of any other kind without a data encoding, and a data
+     encoding on a type whose base type has none, which the Element
+     Description doesn't allow (Table 4-1).
    * A time type without an ``Encoding``; a time held as text or bytes
-     with units, a scale or an offset; and an ``xs:dateTime`` value for a time counted from ``TAI``, ``J2000`` or
-     ``GPS``, or from an ``OffsetFrom``, as tcs-xtce applies no leap
-     seconds.
-   * Enumeration labels whose ``value`` to ``maxValue`` ranges overlap
-     (`undefined 20`_).
+     with units, a scale or an offset; and an ``xs:dateTime`` value for
+     a time counted from ``TAI``, ``J2000`` or ``GPS``, or from an
+     ``OffsetFrom``, as tcs-xtce applies no leap seconds.
    * An array's ``StartingIndex`` from a ``DynamicValue``, and more than
      one dimension from one.
    * An aggregate member that is an array (see Aggregates and `Possible
@@ -3571,11 +3581,17 @@ Types and encodings
      ``DiscreteLookupList`` or from a value other than an earlier
      member; and a reference from inside an aggregate to anything else.
    * ``AncillaryData`` whose name starts ``tcs-xtce.`` (see Ancillary
-     data and `Possible Future Extensions`_).
+     data), a string size from ``_yamcs_ignore`` where no parameter has
+     that name, and a parameter reference such as ``Hdr/Version`` that
+     names an aggregate's member after a ``/``: the Yamcs dialect read
+     them, and tcs-xtce no longer does (see `Possible Future
+     Extensions`_).
+   * A size or count from a value that isn't an integer, from a value
+     with an ``IncludeCondition``, or from a checksum field; the same
+     for an aggregate member's size or count.
    * A size, count or calibrator from a ``ParameterInstanceRef`` to a
      value yet to come (a positive ``instance``), or to an instance the
-     packet doesn't hold before it; a ``LinearAdjustment`` that isn't
-     finite.
+     packet doesn't hold before it.
    * An ``initialValue`` of an array or an aggregate, which XTCE gives
      in JSON; one of binary data whose size varies; and octal,
      hexadecimal and universal-character escapes in a string value
@@ -3591,19 +3607,24 @@ Containers
    * Instances of values in other packets.
    * A ``SizeInBits`` on a concrete container that others derive from,
      which would size their packets too; a container ``SizeInBits``
-     with entries whose size or position varies.
+     with entries whose size or position varies, or after entries that
+     overlap.
+   * A ``ContainerRefEntry`` or ``BaseContainer`` that names a command's
+     ``CommandContainer``, which telemetry can't hold, and a command
+     that names another meta-command's ``CommandContainer``.
+   * A value in ``ParameterSegmentRefEntry`` segments of which one is
+     more than 64 bits and not whole bytes, or larger than tcs-xtce's
+     largest field.
    * Locations (``LocationInContainerInBits``): from the container's
      end or the next entry, where other values give the distance; from
      the next entry, for an entry whose size varies, or that is located
      from another, or with no entry after it; from the end, for an
      included container, for an entry whose size varies or only decoding
      it tells (a terminated string, say), for an entry with an
-     ``IncludeCondition``, or for one that isn't the last; and from the
-     end of an included container without a ``SizeInBits`` whose
-     entries' sizes vary.
-   * A packet's own transformed container without a ``SizeInBits``,
-     which takes the rest of the packet, that isn't the packet's last
-     entry.
+     ``IncludeCondition``, or for one that isn't the last; from the end,
+     for a ``FixedValueEntry``, ``ArgumentRefEntry`` or
+     ``IndirectParameterRefEntry``; and from the end of an included
+     container without a ``SizeInBits`` whose entries' sizes vary.
    * ``RepeatEntry`` on a checksum field; a ``Count`` from a
      ``DiscreteLookupList`` under ``--resolve-open
      repeat-count:green-book``; a repeated ``FixedValueEntry`` or
@@ -3614,8 +3635,11 @@ Containers
      included container whose size varies, a checksum or checksum field
      (`undefined 31`_), transformed data whose size varies, a location that
      other values give or that is relative to another container's start
-     or after a value whose size varies, entries that overlap, and a
-     value in segments.
+     or after a value whose size varies, entries that overlap, a value
+     in segments, an entry an aggregate can't hold, and no entries at
+     all; and a size or count that an assignment in it fixes, where the
+     value assigned isn't a whole, non-negative integer within the
+     largest the size or count may be.
    * Transform algorithms: in a container that also has
      ``ErrorDetectCorrect``; in one whose ``SizeInBits`` isn't whole
      bytes, or, when included, isn't fixed; on data that may not start
@@ -3626,8 +3650,9 @@ Containers
    * A checksum field that isn't an uncalibrated unsigned binary integer
      in whole bytes, most significant bit first; one with an
      ``IncludeCondition`` in transformed data, or split into
-     ``ParameterSegmentRefEntry`` segments; a CRC wider than 64 bits; and criteria or assignments on
-     a checksum field (`undefined 31`_).
+     ``ParameterSegmentRefEntry`` segments; a CRC wider than 64 bits; a
+     check value wider than its field; and criteria or assignments on a
+     checksum field (`undefined 31`_).
    * An ``IndirectParameterRefEntry`` chosen by a value that isn't an
      integer, a string or an enumeration (a float is a mistake, as it
      can't be a name; see `undefined 33`_), or that selects a checksum
@@ -3644,13 +3669,17 @@ Criteria and comparisons
      integer encoding of more than 64 bits.
    * A comparison of a value that may be absent with another value
      (`undefined 34`_).
+   * A criterion on a whole array or aggregate; ``<``, ``<=``, ``>`` and
+     ``>=`` on a boolean, a string or binary data; a comparison of two
+     values of different kinds, or of two held as text; and an ordering
+     by an enumeration label that stands for more than one raw value
+     (see `undefined 50`_).
 
 Commands
    * A ``CommandContainer`` that extends a container other than its
      ``BaseMetaCommand``'s, and ``NextContainer`` on one.
    * Transform algorithms in a base container of a command, and
      ``ErrorDetectCorrect`` in a container a command includes.
-   * A size or comparison from an argument outside a command.
    * Ignored, with a warning that names each and where it is, as they
      change none of a command's bits and are a commanding system's
      work: a ``MetaCommand``'s ``TransmissionConstraintList``,
@@ -3661,10 +3690,10 @@ Commands
      resolve only through a ``MetaCommandRef`` is unresolved.
 
 Alarms
-   * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``, or on a
-     value that isn't an integer or a float; alarm ranges on such a
-     value; and ``ChangePerSecondAlarmRanges`` on a time held as text or
-     bytes.
+   * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``, and
+     ``ChangePerSecondAlarmRanges`` on a time held as text or bytes.
+   * In an array, an alarm that reads an element of the array its value
+     is in, which XTCE gives no meaning relative to the value.
 
 Algorithms
    * Algorithms are evaluated within one packet, when it triggers them.
@@ -3677,15 +3706,17 @@ Algorithms
    * A ``CustomAlgorithm`` with more inputs than its hook takes, an
      input with an ``IncludeCondition`` or that is a string, binary
      data, a time, an array or an aggregate, and an input that is the
-     raw value of a calibrated one; the same for a
-     ``MathOperationCalibrator``'s operands. An algorithm's
+     raw value of a calibrated one, and a constant that isn't a number;
+     the same for a ``MathOperationCalibrator``'s operands, which may
+     not be a checksum field either. An algorithm's
      ``AlgorithmText`` is never run: the application supplies the
      function (see Custom algorithms).
 
 Streams
-   * An ``InvertAlgorithm`` on a ``VariableFrameStream``; a flag of
-     fewer than 2 bits; a sync pattern that is empty or lies outside the
-     frame; and a stream that decodes into one that feeds it.
+   * A flag of fewer than 2 bits; a sync pattern that is empty; a
+     ``pcmType`` other than ``NRZL``, ``NRZM``, ``NRZS``, ``BiPhaseL``,
+     ``BiPhaseM`` and ``BiPhaseS``; and a stream that decodes into one
+     that feeds it.
    * A ``CustomStream``'s ``EncodingAlgorithm`` is not used: streams
      only find frames.
 
