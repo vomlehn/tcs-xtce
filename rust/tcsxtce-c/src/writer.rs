@@ -384,7 +384,8 @@ pub fn xtce_pk_write_set_lsb<'a>(w: &'a mut xtce_pk_writer<'a>, lsb: bool) {
 /// # Arguments
 ///
 /// * `w`    - The writer.
-/// * `bits` - The tag's size in bits, 1 to 64.
+/// * `bits` - The tag's size in bits, at least 1; bits above 64 are
+///            written as zeros.
 /// * `v`    - The tag's value.
 ///
 /// # Returns

@@ -1652,9 +1652,12 @@ impl Compiler<'_> {
                         "{where_}: BCD in {bits} bits, not whole bytes"
                     ));
                 }
-                if kind == "packedBCD" && bits % 4 != 0 {
+                if kind == "packedBCD" && bits % 8 != 0 {
+                    // A digit in each nibble, two to a byte (tcs-xtce's
+                    // reading of undefined 11).
                     return unsupported(format!(
-                        "{where_}: packedBCD in {bits} bits, not whole digits"
+                        "{where_}: packedBCD in {bits} bits, not whole bytes \
+                         (two 4-bit digits to a byte)"
                     ));
                 }
                 if matches!(
@@ -1881,7 +1884,7 @@ impl Compiler<'_> {
                     Some(bits),
                     bits,
                     None,
-                    Some(size_tag(tag, where_)?),
+                    Some(size_tag(tag, bits, where_)?),
                     None,
                 ));
             }
@@ -1978,7 +1981,8 @@ impl Compiler<'_> {
                 .size_in_bits_of_size_tag
                 .filter(|t| *t != 0)
                 .unwrap_or(16);
-            return Ok(new(None, mx, None, Some(size_tag(tag, where_)?), dyn_));
+            let tag = size_tag(tag, mx, where_)?;
+            return Ok(new(None, mx, None, Some(tag), dyn_));
         }
         let t = term(term_char, &cs, where_)?;
         Ok(new(None, mx, Some(t), None, dyn_))
@@ -2597,23 +2601,34 @@ fn size(bits: i64, what: &str, where_: &str) -> Result<i64> {
     Ok(bits)
 }
 
-/// Checks the size of a string's size tag.
+/// Checks the size of a string's size tag, which is inside the
+/// string's size (tcs-xtce's reading of undefined 12).
 ///
 /// # Arguments
 ///
-/// * `bits`   - The size.
+/// * `bits`   - The tag's size.
+/// * `room`   - The string's size, or its largest size, in bits.
 /// * `where_` - What it belongs to, for error messages.
 ///
 /// # Returns
 ///
-/// The size.
+/// The tag's size.
 ///
 /// # Errors
 ///
-/// Unsupported, unless it is 1 to 32 bits.
-fn size_tag(bits: i64, where_: &str) -> Result<i64> {
-    if !(1..=32).contains(&bits) {
-        return unsupported(format!("{where_}: {bits}-bit string size tag"));
+/// Invalid, unless it is at least 1 bit and no more than `room`.
+fn size_tag(bits: i64, room: i64, where_: &str) -> Result<i64> {
+    if bits < 1 {
+        return invalid(format!(
+            "{where_}: a {bits}-bit string size tag; sizeInBitsOfSizeTag \
+             must be at least 1"
+        ));
+    }
+    if bits > room {
+        return invalid(format!(
+            "{where_}: a {bits}-bit string size tag doesn't fit in the \
+             string's {room} bits, which hold the tag as well as the text"
+        ));
     }
     Ok(bits)
 }

@@ -1631,11 +1631,13 @@ impl<'a> BitReader<'a> {
         })
     }
 
-    /// Reads a string's size tag, in its bit order.
+    /// Reads a string's size tag, in its bit order.  A tag of more than
+    /// 64 bits starts with the bits above the 64 that hold its value,
+    /// which must be zero: no string is that long.
     ///
     /// # Arguments
     ///
-    /// * `bits`  - The tag's size in bits, 1 to 64.
+    /// * `bits`  - The tag's size in bits, at least 1.
     /// * `field` - The string's name, for errors.
     ///
     /// # Returns
@@ -1644,13 +1646,27 @@ impl<'a> BitReader<'a> {
     ///
     /// # Errors
     ///
-    /// `Truncated` if the packet ends first.
+    /// `Truncated` if the packet ends first, and `TooLong` if a tag of
+    /// more than 64 bits has a value that 64 bits can't hold.
     pub fn tag(&mut self, bits: u32, field: &'static str) -> Result<u64> {
-        if self.lsb {
-            Ok(self.ordered(bits, true, ByteOrder::Big, field)? as u64)
-        } else {
-            self.be(bits, field)
+        // The high bits come first in either bit order: a tag of more
+        // than a byte under leastSignificantBitFirst is whole bytes.
+        let mut high = bits.saturating_sub(64);
+        let mut over = 0u64;
+        while high > 0 {
+            let n = high.min(64);
+            over |= self.be(n, field)?;
+            high -= n;
         }
+        let v = if self.lsb {
+            self.ordered(bits.min(64), true, ByteOrder::Big, field)? as u64
+        } else {
+            self.be(bits.min(64), field)?
+        };
+        if over != 0 {
+            return Err(PacketError::TooLong { field });
+        }
+        Ok(v)
     }
 
     #[cfg(feature = "alloc")]
@@ -7254,6 +7270,27 @@ mod tests {
             r.bytes(usize::MAX, "x"),
             Err(PacketError::Truncated { field: "x" })
         );
+        // A 72-bit size tag: zero high bits, then the 64 that hold 2.
+        let data = [0, 0, 0, 0, 0, 0, 0, 0, 2, b'h', b'i'];
+        let spec = StringSpec {
+            fixed_bits: None,
+            max_bits: 88,
+            terminator: None,
+            size_tag_bits: 72,
+            charset: Charset::Utf8,
+        };
+        let mut r = BitReader::new(&data);
+        assert_eq!(read_string(&mut r, &spec, "s").as_deref(), Ok("hi"));
+        // Bits above the 64 that are not zero: too long for any field.
+        let data = [1, 0, 0, 0, 0, 0, 0, 0, 2, b'h', b'i'];
+        assert_eq!(
+            read_string(&mut BitReader::new(&data), &spec, "s"),
+            Err(PacketError::TooLong { field: "s" })
+        );
+        let mut buf = Buffer::with_capacity(11);
+        let mut w = BitWriter::new(&mut buf);
+        write_string(&mut w, &spec, "hi", "s").unwrap();
+        assert_eq!(buf.as_bytes(), &[0, 0, 0, 0, 0, 0, 0, 0, 2, b'h', b'i']);
         // A 32-bit size tag claiming 4 GiB is too long for a 64-bit field.
         let data = [0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0];
         let spec = StringSpec {

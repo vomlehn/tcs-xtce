@@ -360,16 +360,17 @@ fn orders() {
 #[test]
 fn bcd() {
     let u = r#" signed="false""#;
-    let vt = typed_vt(&int_type(r#"sizeInBits="12" encoding="packedBCD""#, u));
+    let vt = typed_vt(&int_type(r#"sizeInBits="16" encoding="packedBCD""#, u));
     assert!(matches!(&vt.enc, Encoding::Int(e) if e.bcd()));
     assert!(!vt.signed());
-    // Three digits, so 0 to 999, and not what 12 signed bits hold.
-    assert_eq!(value_range(&vt), (Int::from(0), Int::from(999)));
+    // Four digits, so 0 to 9999, and not what 16 bits hold.
+    assert_eq!(value_range(&vt), (Int::from(0), Int::from(9999)));
     let vt = typed_vt(&int_type(r#"sizeInBits="16" encoding="BCD""#, u));
     assert_eq!(value_range(&vt), (Int::from(0), Int::from(99)));
     for (size, kind, why) in [
         ("12", "BCD", "not whole bytes"),
-        ("10", "packedBCD", "not whole digits"),
+        ("10", "packedBCD", "not whole bytes"),
+        ("12", "packedBCD", "not whole bytes"),
     ] {
         let attrs = format!(r#"sizeInBits="{size}" encoding="{kind}""#);
         let got = unsupported(&typed(&int_type(&attrs, ""), "T"));
@@ -476,6 +477,40 @@ fn charsets() {
         "T",
     ));
     assert!(got.contains("is not 1 to 8 UTF-16 code units"), "{got}");
+}
+
+/// Builds a fixed-size string type with a leading size tag.
+///
+/// # Arguments
+///
+/// * `size` - The string's size in bits.
+/// * `tag`  - The size tag's size in bits.
+///
+/// # Returns
+///
+/// The type's XML.
+fn tagged_type(size: &str, tag: &str) -> String {
+    format!(
+        r#"<StringParameterType name="T"><StringDataEncoding><SizeInBits>
+        <Fixed><FixedValue>{size}</FixedValue></Fixed>
+        <LeadingSize sizeInBitsOfSizeTag="{tag}"/></SizeInBits>
+        </StringDataEncoding></StringParameterType>"#
+    )
+}
+
+#[test]
+fn size_tags_of_any_size_that_fits() {
+    for tag in ["33", "64", "72"] {
+        match &typed_vt(&tagged_type("128", tag)).enc {
+            Encoding::String(s) => {
+                assert_eq!(s.size_tag_bits, Some(tag.parse().unwrap()));
+            }
+            e => panic!("not a string encoding: {e:?}"),
+        }
+    }
+    // The tag is inside the string's size (undefined 12).
+    let got = invalid(&typed(&tagged_type("64", "72"), "T"));
+    assert!(got.contains("doesn't fit in the string's 64 bits"), "{got}");
 }
 
 #[test]

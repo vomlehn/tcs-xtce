@@ -633,8 +633,10 @@ precision than a double (the 80-bit and 128-bit IEEE formats, IBM's
 nearest double, and encoding rounds to the nearest value of the
 format.</dd>
 <dt>Strings and binary</dt>
-<dd>A string's size tag is 1 to 32 bits. The size of binary data is a
-whole number of bytes.</dd>
+<dd>A string's size tag may be any size that fits in the string, but its
+value is at most 64 bits: in a larger tag, the bits above those 64
+are zero, and decoding fails with <tt class="docutils literal">TooLong</tt> otherwise, as no string
+is that long. The size of binary data is a whole number of bytes.</dd>
 <dt>Batches</dt>
 <dd>A <tt class="docutils literal">Batch</tt> holds at most 4294967295 bytes, as its length prefix is
 32 bits. A larger capacity is refused: Rust's <tt class="docutils literal"><span class="pre">Batch::with_capacity</span></tt>
@@ -1654,8 +1656,8 @@ or as unsigned when the range has no negative values;</li>
 <li>an enumeration needs the bits for its smallest and largest listed
 values;</li>
 <li>a boolean needs one bit;</li>
-<li>a BCD field needs 8 bits (4 if packed) per decimal digit of its
-largest value;</li>
+<li>a BCD field needs 8 bits per decimal digit of its largest value, and
+a packed BCD field 4, rounded up to whole bytes;</li>
 <li>a field with a byte order list is rounded up to whole bytes, which its
 encoding requires.</li>
 </ul>
@@ -2620,7 +2622,7 @@ bounds.</dd>
 bit and byte order (see &quot;Bit and byte order&quot; below). Packed BCD has a
 decimal digit in every 4 bits; BCD has one in the low 4 bits of every
 byte, whose high 4 bits are zero. Both are unsigned, their size must be
-whole digits, and decoding fails with <tt class="docutils literal">InvalidValue</tt> for any other
+whole bytes, and decoding fails with <tt class="docutils literal">InvalidValue</tt> for any other
 bits.</p>
 <p>An integer of more than 64 bits is a field of the type the field types
 table gives: a <tt class="docutils literal">u128</tt> or <tt class="docutils literal">i128</tt> in Rust up to 128 bits, and past
@@ -3976,10 +3978,7 @@ codec's work is listed last, not ranked.</p>
 <h3>Features XTCE defines</h3>
 <dl class="docutils">
 <dt>High priority</dt>
-<dd><ul class="first last simple">
-<li>A string size tag of more than 32 bits.</li>
-</ul>
-</dd>
+<dd>None left.</dd>
 <dt>Medium priority</dt>
 <dd><ul class="first last simple">
 <li>A fixed binary size that isn't whole bytes.</li>
@@ -4088,8 +4087,7 @@ start; XTCE doesn't say which regular expressions these are.</li>
 <li><tt class="docutils literal">ErrorDetectCorrect</tt> in a data encoding, which XTCE deprecates
 (<a class="reference external" href="xtce-issues.html#contradictory-14">contradictory 14</a>); give it in the container's
 <tt class="docutils literal">BinaryEncoding</tt>.</li>
-<li>BCD that isn't whole bytes, and packed BCD that isn't whole digits
-(<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>).</li>
+<li>BCD and packed BCD that aren't whole bytes (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>).</li>
 <li>An <tt class="docutils literal">IntegerDataEncoding</tt> of a 1-bit signed integer (<a class="reference external" href="xtce-issues.html#undefined-21">undefined
 21</a>), and a calibrated integer type wider than 64 bits, which the
 run-time codec doesn't run either (<a class="reference external" href="xtce-issues.html#undefined-22">undefined 22</a>).</li>
@@ -4479,9 +4477,10 @@ check it when decoding.</p>
 <h3>Types and encodings</h3>
 <ol class="arabic simple" start="11">
 <li><p id="reading-undefined-11"><strong>BCD</strong> (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>). tcs-xtce: <tt class="docutils literal">packedBCD</tt> has a digit in
-every 4 bits, <tt class="docutils literal">BCD</tt> one in the low 4 bits of every byte, whose high
-4 bits are zero, and so a size in whole bytes; both are unsigned, and
-decoding fails with <tt class="docutils literal">InvalidValue</tt> for any other bits.</p>
+every 4 bits, two to a byte, and <tt class="docutils literal">BCD</tt> one in the low 4 bits of
+every byte, whose high 4 bits are zero. Both have a size in whole
+bytes and are unsigned, and decoding fails with <tt class="docutils literal">InvalidValue</tt> for
+any other bits.</p>
 </li>
 <li><p id="reading-undefined-12"><strong>What a string's size tag counts, and what its sizes include</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-12">undefined 12</a>). tcs-xtce: a tag counts bytes, and the tag and the
