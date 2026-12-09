@@ -3978,7 +3978,6 @@ codec's work is listed last, not ranked.</p>
 <dt>High priority</dt>
 <dd><ul class="first last simple">
 <li>A string size tag of more than 32 bits.</li>
-<li>BCD that isn't whole bytes, and packed BCD that isn't whole digits.</li>
 </ul>
 </dd>
 <dt>Medium priority</dt>
@@ -4089,6 +4088,8 @@ start; XTCE doesn't say which regular expressions these are.</li>
 <li><tt class="docutils literal">ErrorDetectCorrect</tt> in a data encoding, which XTCE deprecates
 (<a class="reference external" href="xtce-issues.html#contradictory-14">contradictory 14</a>); give it in the container's
 <tt class="docutils literal">BinaryEncoding</tt>.</li>
+<li>BCD that isn't whole bytes, and packed BCD that isn't whole digits
+(<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>).</li>
 <li>An <tt class="docutils literal">IntegerDataEncoding</tt> of a 1-bit signed integer (<a class="reference external" href="xtce-issues.html#undefined-21">undefined
 21</a>), and a calibrated integer type wider than 64 bits, which the
 run-time codec doesn't run either (<a class="reference external" href="xtce-issues.html#undefined-22">undefined 22</a>).</li>

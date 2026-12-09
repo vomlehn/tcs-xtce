@@ -3568,7 +3568,6 @@ Features XTCE defines
 
 High priority
    * A string size tag of more than 32 bits.
-   * BCD that isn't whole bytes, and packed BCD that isn't whole digits.
 
 Medium priority
    * A fixed binary size that isn't whole bytes.
@@ -3670,6 +3669,8 @@ Low priority
    * ``ErrorDetectCorrect`` in a data encoding, which XTCE deprecates
      (`contradictory 14`_); give it in the container's
      ``BinaryEncoding``.
+   * BCD that isn't whole bytes, and packed BCD that isn't whole digits
+     (`undefined 11`_).
    * An ``IntegerDataEncoding`` of a 1-bit signed integer (`undefined
      21`_), and a calibrated integer type wider than 64 bits, which the
      run-time codec doesn't run either (`undefined 22`_).
