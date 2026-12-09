@@ -12,7 +12,10 @@
 # before the include is kept, and if there was none, make takes the next
 # rule's target, as though this file weren't there.
 
-TCS_XTCE     := $(TOP)/rust/target/release/tcs-xtce
+# cargo puts it under rust/target, or under CARGO_TARGET_DIR where that
+# is set, as portable-packages sets it: what is run is then what the
+# build at hand made, never an older one left by a build elsewhere.
+TCS_XTCE     := $(or $(CARGO_TARGET_DIR),$(TOP)/rust/target)/release/tcs-xtce
 TCS_XTCE_SRC := $(wildcard $(TOP)/rust/Cargo.toml \
                            $(TOP)/rust/src/*.rs $(TOP)/rust/src/*/*.rs \
                            $(TOP)/rust/tcsxtce-parse/src/*.rs \

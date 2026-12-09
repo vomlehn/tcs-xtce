@@ -95,7 +95,7 @@ build: rust c python
 .PHONY: run
 run: build
 	@mkdir -p $(BUILD)
-	rust/target/release/to-from write >$(BUILD)/rust.bin
+	$(or $(CARGO_TARGET_DIR),rust/target)/release/to-from write >$(BUILD)/rust.bin
 	$(BUILD)/to_from_c write >$(BUILD)/c.bin
 	$(BUILD)/to_from_cxx write >$(BUILD)/c++.bin
 	PYTHONPATH=$(TOP)/python:python $(PYTHON) python/main.py write \

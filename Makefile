@@ -109,7 +109,15 @@ NATIVE_LIB := lib_native.$(if $(filter Darwin,$(shell uname -s)),dylib,so)
 RT_NATIVE := python/tcsxtce/_native.abi3.so
 SAMPLES  := tests/samples/COVERAGE.txt
 
-RUST_TOOL := rust/target/release/examples/xtce_roundtrip
+# Where cargo puts a workspace's release build: the workspace's own
+# target, or CARGO_TARGET_DIR, which every workspace then shares, where
+# that is set, as portable-packages sets it for its container's build. A
+# path into a build is always made with this, so that what is run,
+# copied or installed is what the build at hand made, never an older one
+# left in target by a build on another system.
+release_dir = $(or $(CARGO_TARGET_DIR),$(1)/target)/release
+
+RUST_TOOL := $(call release_dir,rust)/examples/xtce_roundtrip
 CPP_TOOL  := cpp/build/xtce_roundtrip
 
 # The parser, tcs-xtce, built by cargo: TCS_XTCE, as rust/tcs-xtce.mk
@@ -134,8 +142,8 @@ ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) \
 ASG_GEN  := rust/tests/mission/demo_assigned.rs \
             cpp/tests/mission/demo_assigned.h \
             python/tests/mission/demo_assigned.py
-RUST_PKT_TOOL := rust/target/release/examples/packet_tool
-RUST_FIXED_PKT_TOOL := rust/target/release/examples/packet_tool_fixed
+RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
+RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
 CXX_PKT_TOOL  := cpp/build/packet_tool_cxx
 
@@ -163,7 +171,7 @@ generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
-BINDING     := rust/target/release/tcs-xtce-binding
+BINDING     := $(call release_dir,rust)/tcs-xtce-binding
 BINDING_SRC := $(wildcard rust/tcs-xtce-binding/src/*.rs \
                           rust/tcs-xtce-binding/Cargo.toml \
                           rust/tcs-xtce-format/src/*.rs \
@@ -198,7 +206,7 @@ $(NATIVE): $(PYO3_GEN) $(RUST_GEN) \
                       rust/tcsxtce/src/*.rs rust/tcsxtce-parse/src/*.rs \
                       rust/tcsxtce-parse/src/*/*.rs)
 	cd rust/tcsxtce-parse-python && $(CARGO) build --release
-	cp rust/tcsxtce-parse-python/target/release/$(NATIVE_LIB) $@
+	cp $(call release_dir,rust/tcsxtce-parse-python)/$(NATIVE_LIB) $@
 	@touch $@
 
 # Built by cargo, as maturin builds it for the wheels, and copied where
@@ -207,7 +215,7 @@ $(RT_NATIVE): $(wildcard rust/tcsxtce-python/src/*.rs \
               rust/tcsxtce-python/Cargo.toml rust/tcsxtce/src/*.rs \
               rust/tcsxtce/src/flat/*.rs)
 	cd rust/tcsxtce-python && $(CARGO) build --release
-	cp rust/tcsxtce-python/target/release/$(NATIVE_LIB) $@
+	cp $(call release_dir,rust/tcsxtce-python)/$(NATIVE_LIB) $@
 	@touch $@
 
 $(SAMPLES): $(XSD) $(BINDING)
@@ -353,7 +361,7 @@ endif
 # The Rust commands, built by cargo: the parser, tcs-xtce, and
 # xtce-digest. Installing as root takes them as they were built, as it
 # does the editor.
-DIGEST_BIN := rust/target/release/xtce-digest
+DIGEST_BIN := $(call release_dir,rust)/xtce-digest
 RUST_BINS  := $(TCS_XTCE) $(DIGEST_BIN)
 
 .PHONY: commands
@@ -456,22 +464,22 @@ packet-check: rust cpp python
 
 .PHONY: stream-check
 stream-check: rust cpp python
-	sh tests/stream_check.sh rust/target/release/examples/stream_tool \
+	sh tests/stream_check.sh $(call release_dir,rust)/examples/stream_tool \
 		cpp/build/stream_tool cpp/build/stream_tool_cxx
 
 .PHONY: digest-check
 digest-check: rust cpp $(RT_NATIVE) $(NATIVE)
-	sh tests/digest_check.sh rust/target/release/examples/digest_tool \
+	sh tests/digest_check.sh $(call release_dir,rust)/examples/digest_tool \
 		cpp/build/digest_tool cpp/build/digest_tool_cxx
 
 .PHONY: float-check
 float-check: rust cpp $(RT_NATIVE)
-	sh tests/float_check.sh rust/target/release/examples/float_tool \
+	sh tests/float_check.sh $(call release_dir,rust)/examples/float_tool \
 		cpp/build/float_tool cpp/build/float_tool_cxx
 
 .PHONY: bnum-check
 bnum-check: rust cpp
-	sh tests/bnum_check.sh rust/target/release/examples/bnum_tool \
+	sh tests/bnum_check.sh $(call release_dir,rust)/examples/bnum_tool \
 		cpp/build/bnum_tool cpp/build/bnum_tool_cxx
 
 # The Python distributions, each as a wheel and an sdist in dist/, all
@@ -623,7 +631,7 @@ size-report: cpp python
 
 # Hand-written Python in git, laid out by tcs-xtce-format's pyalign, as the
 # generated Python is.
-PYALIGN := rust/target/release/pyalign
+PYALIGN := $(call release_dir,rust)/pyalign
 PY_FILES = $$(git -C .. ls-files '*.py' | sed 's|^|../|') \
            ../examples/to-from/to-from
 
@@ -637,7 +645,7 @@ ccsds:
 .PHONY: ccsds-check
 ccsds-check: ccsds
 	$(MAKE) -C ccsds test
-	sh tests/ccsds_check.sh ccsds/rust/target/release/examples/time_tool \
+	sh tests/ccsds_check.sh $(call release_dir,ccsds/rust)/examples/time_tool \
 		ccsds/build/time_tool ccsds/build/time_tool_cxx
 
 .PHONY: pyalign
@@ -877,7 +885,7 @@ DOCS    := README.md CONTRIBUTING.md LICENSE-APACHE LICENSE-MIT \
 SHOTS   := $(wildcard docs/shots/*.png)
 # The editor is the one command built rather than copied; `make editor`
 # builds it.
-EDITOR_BIN := editor/target/release/tcs-xtcee
+EDITOR_BIN := $(call release_dir,editor)/tcs-xtcee
 COMMANDS := $(RUST_BINS) $(EDITOR_BIN)
 # The headers go straight into include, each named with its library's
 # prefix, tcsxtce or tcsccsds, so that none can be mistaken for another

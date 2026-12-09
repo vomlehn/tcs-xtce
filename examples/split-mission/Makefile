@@ -83,7 +83,7 @@ python: $(GEN)
 
 .PHONY: run
 run: rust c python | $(BUILD)
-	rust/target/release/split-mission >$(BUILD)/rust.txt
+	$(or $(CARGO_TARGET_DIR),rust/target)/release/split-mission >$(BUILD)/rust.txt
 	$(BUILD)/split_mission_c >$(BUILD)/c.txt
 	$(BUILD)/split_mission_cxx >$(BUILD)/cxx.txt
 	PYTHONPATH=$(TOP)/python:python $(PYTHON) python/main.py \
