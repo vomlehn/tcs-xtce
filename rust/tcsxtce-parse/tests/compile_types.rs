@@ -7,11 +7,11 @@ mod xtce;
 
 use tcsxtce_parse::compile::criteria::literal;
 use tcsxtce_parse::compile::{Compiler, TypeTable};
-use tcsxtce_parse::model::{Int, Item, Lit};
+use tcsxtce_parse::model::{Count, Fixed, Int, Item, Lit};
 use tcsxtce_parse::Document;
 use xtce::{
-    assert_invalid, assert_loop, command, compile, compile_skipping, invalid,
-    mission, node, unsupported, U8_ARG,
+    assert_invalid, assert_loop, command, compile, compile_skipping,
+    compile_with, invalid, mission, node, unsupported, Options, U8_ARG,
 };
 
 /// Checks that a document is refused as unsupported, saying something.
@@ -269,6 +269,80 @@ fn fixed_values() {
             "{value}"
         );
     }
+}
+
+/// Builds a mission with a command Beat of a 4-bit argument N and an
+/// 8-bit FixedValueEntry A5 with a RepeatEntry.
+///
+/// # Arguments
+///
+/// * `count` - The XML inside its RepeatEntry's Count.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn beat(count: &str) -> String {
+    mission(
+        "",
+        &(r#"<ArgumentTypeSet><IntegerArgumentType name="U4A"
+            signed="false"><IntegerDataEncoding sizeInBits="4"/>
+            </IntegerArgumentType></ArgumentTypeSet><MetaCommandSet>"#
+            .to_string()
+            + &command(
+                "Beat",
+                r#"<Argument name="N" argumentTypeRef="U4A"/>"#,
+                &format!(
+                    r#"<ArgumentRefEntry argumentRef="N"/>
+                    <FixedValueEntry binaryValue="A5" sizeInBits="8">
+                    <RepeatEntry><Count>{count}</Count></RepeatEntry>
+                    </FixedValueEntry>"#
+                ),
+            )
+            + "</MetaCommandSet>"),
+    )
+}
+
+#[test]
+fn fixed_value_repeated_as_an_argument_says() {
+    // One Fixed, as many times as N says, which must be positive.
+    let text = beat(
+        "<DynamicValue><ArgumentInstanceRef argumentRef=\"N\"/>\
+         </DynamicValue>",
+    );
+    let m = compile(&text);
+    let fixed: Vec<&Fixed> = m.nodes[0]
+        .get(&m.recs)
+        .items
+        .iter()
+        .filter_map(|it| match it {
+            Item::Fixed(f) => Some(f),
+            _ => None,
+        })
+        .collect();
+    let [f] = &fixed[..] else {
+        panic!("not one Fixed: {fixed:?}");
+    };
+    let Count::Dyn(d) = &f.count else {
+        panic!("a fixed count: {:?}", f.count);
+    };
+    assert!(d.positive);
+    assert_eq!((f.bits, d.max, f.max_bits()), (8, 15, 120));
+}
+
+#[test]
+fn fixed_value_repeated_with_green_book_counts() {
+    // repeat-count:green-book counts the repeats after the first, for a
+    // FixedValueEntry as for any entry.
+    let count = |opts: &Options| {
+        let m = compile_with(&[&beat("<FixedValue>2</FixedValue>")], opts);
+        let n = m.nodes[0].get(&m.recs);
+        n.items
+            .iter()
+            .filter(|it| matches!(it, Item::Fixed(_)))
+            .count()
+    };
+    assert_eq!(count(&Options::default()), 2);
+    assert_eq!(count(&Options::resolving("repeat-count:green-book")), 3);
 }
 
 #[test]

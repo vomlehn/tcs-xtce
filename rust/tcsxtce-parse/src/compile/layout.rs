@@ -68,12 +68,13 @@ pub fn fixed_bits(vt: &VType) -> Option<i64> {
 ///
 /// # Returns
 ///
-/// Its bits: a Pad's, a Fixed's, a Segment's, a TailPad's, a
+/// Its bits: a Pad's, a Fixed's (the most it may take), a Segment's, a
+/// TailPad's, a
 /// Transform's, a TailSeek's 7, and 0 for those that take none.
 pub fn own_bits(it: &Item, recs: &Records) -> i64 {
     match it {
         Item::Pad(p) => p.bits,
-        Item::Fixed(f) => f.bits,
+        Item::Fixed(f) => f.max_bits(),
         Item::Segment(s) => s.get(recs).bits,
         Item::TailPad(t) => t.bits,
         Item::TailSeek(_) => 7,
@@ -106,6 +107,7 @@ pub fn static_end(
     for it in items {
         match it {
             Item::Cond(_) | Item::TailSeek(_) => return None,
+            Item::Fixed(f) if f.varies() => return None,
             Item::Transform(t) if t.get(recs).raw.is_none() => return None,
             Item::Fill(f) => {
                 let Count::Int(size) = f.size else {
@@ -450,6 +452,7 @@ fn walk_aligned(
                 }
             }
             Item::EndSeek(_) | Item::TailSeek(_) => pos = None,
+            Item::Fixed(f) if f.varies() => pos = None,
             Item::Transform(t) => {
                 let t = t.get(recs);
                 if pos != Some(0) {

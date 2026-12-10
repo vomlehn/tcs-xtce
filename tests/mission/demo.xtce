@@ -4063,6 +4063,9 @@
       <IntegerArgumentType name="U16Arg" signed="false">
         <IntegerDataEncoding sizeInBits="16"/>
       </IntegerArgumentType>
+      <IntegerArgumentType name="BeatsArgType" signed="false">
+        <IntegerDataEncoding sizeInBits="4"/>
+      </IntegerArgumentType>
       <IntegerArgumentType name="OpcodeType" signed="false">
         <IntegerDataEncoding sizeInBits="8"/>
       </IntegerArgumentType>
@@ -4647,6 +4650,37 @@
                 <Offset><FixedValue>4</FixedValue></Offset>
               </RepeatEntry>
             </FixedValueEntry>
+          </EntryList>
+          <BaseContainer containerRef="CCSDSCommandContainer"/>
+        </CommandContainer>
+      </MetaCommand>
+      <!-- A 76-bit FixedValueEntry repeated Beats times, 4 bits apart. -->
+      <MetaCommand name="Beacon">
+        <BaseMetaCommand metaCommandRef="CCSDSCommand">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="APID" argumentValue="302"/>
+            <ArgumentAssignment argumentName="Opcode" argumentValue="24"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <ArgumentList>
+          <Argument name="Beats" argumentTypeRef="BeatsArgType"/>
+          <Argument name="BeaconTail" argumentTypeRef="OpcodeType"/>
+        </ArgumentList>
+        <CommandContainer name="BeaconContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Beats"/>
+            <FixedValueEntry name="Beat" binaryValue="0123456789ABCDEF0123"
+              sizeInBits="76">
+              <RepeatEntry>
+                <Count>
+                  <DynamicValue>
+                    <ArgumentInstanceRef argumentRef="Beats"/>
+                  </DynamicValue>
+                </Count>
+                <Offset><FixedValue>4</FixedValue></Offset>
+              </RepeatEntry>
+            </FixedValueEntry>
+            <ArgumentRefEntry argumentRef="BeaconTail"/>
           </EntryList>
           <BaseContainer containerRef="CCSDSCommandContainer"/>
         </CommandContainer>

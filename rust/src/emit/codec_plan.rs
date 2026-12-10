@@ -5,11 +5,10 @@
 
 use std::sync::Arc;
 
-use num_bigint::BigInt;
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    walk, Check, Cond, Fill, Item, Lit, Local, Node, Records, Require, Seek,
-    Segment, TailSeek, Term, Transform, VType, Value,
+    walk, Check, Cond, Fill, Fixed, Item, Lit, Local, Node, Records, Require,
+    Seek, Segment, TailSeek, Term, Transform, VType, Value,
 };
 
 use super::common::written;
@@ -313,13 +312,14 @@ pub trait ReadItems<'m>: sealed::Sealed {
     /// * `bits` - The bits.
     fn read_tail_pad(&mut self, at: &At<'_>, bits: i64);
 
-    /// Reads past bits whose value is fixed.
+    /// Reads past bits whose value is fixed, as many times as they are
+    /// there.
     ///
     /// # Arguments
     ///
-    /// * `at`   - Where the walk stands.
-    /// * `bits` - The bits.
-    fn read_fixed(&mut self, at: &At<'_>, bits: i64);
+    /// * `at` - Where the walk stands.
+    /// * `f`  - The fixed value.
+    fn read_fixed(&mut self, at: &At<'_>, f: &'m Fixed);
 
     /// Checks criteria that must hold.
     ///
@@ -425,7 +425,7 @@ pub fn walk_read<'m, R: ReadItems<'m>>(
                 walk_read(r, recs, c.items, &at.inside());
                 r.close_cond(at);
             }
-            Item::Fixed(f) => r.read_fixed(at, f.bits),
+            Item::Fixed(f) => r.read_fixed(at, f),
             Item::EndSeek(_) | Item::NextSeek(_) => {
                 panic!("an item that only compiling has")
             }
@@ -557,14 +557,13 @@ pub trait WriteItems<'m>: sealed::Sealed {
     /// * `id` - The mark's number.
     fn write_mark(&mut self, at: &At<'_>, id: i64);
 
-    /// Writes bits whose value is fixed.
+    /// Writes bits whose value is fixed, as many times as they are there.
     ///
     /// # Arguments
     ///
-    /// * `at`    - Where the walk stands.
-    /// * `bits`  - The bits.
-    /// * `value` - Their value.
-    fn write_fixed(&mut self, at: &At<'_>, bits: i64, value: &BigInt);
+    /// * `at` - Where the walk stands.
+    /// * `f`  - The fixed value.
+    fn write_fixed(&mut self, at: &At<'_>, f: &'m Fixed);
 
     /// Writes zeros: padding, or the packet's last bits.
     ///
@@ -690,7 +689,7 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
         match it {
             Item::Seek(s) => w.write_seek(at, s),
             Item::Mark(m) => w.write_mark(at, m.id),
-            Item::Fixed(f) => w.write_fixed(at, f.bits, &f.value),
+            Item::Fixed(f) => w.write_fixed(at, f),
             Item::Pad(p) => w.write_zeros(at, p.bits),
             Item::TailPad(p) => w.write_zeros(at, p.bits),
             Item::TailSeek(t) => w.write_tail_seek(at, t),

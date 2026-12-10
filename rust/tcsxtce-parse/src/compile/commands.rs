@@ -15,13 +15,14 @@ use super::checks::edc_items;
 use super::containers::{check_tail, has_transform, Indirect, SegRef, Segs};
 use super::criteria::{literal, ArgKey, CritRef};
 use super::layout::check_aligned;
-use super::types::{hex_bytes, IntValue, IntValueRef};
+use super::types::{dyn_units, hex_bytes, IntValue, IntValueRef};
 use super::{qname, Bin, Compiler, TypeTable};
 use crate::dump::Shared;
 use crate::model::Records;
 use crate::model::{
-    invalid, unsupported, walk, Cond, Count, Criterion, Fixed, Item, Key,
-    Local, Mark, Node, Require, Result, Seek, Term, VType, Value,
+    invalid, unsupported, walk, Cond, Count, Criterion, DynSize, Fixed, Item,
+    Key, Local, Mark, Node, Require, Result, Seek, Term, VType, Value,
+    MAX_FIELD_BITS,
 };
 
 /// The arguments visible in a meta-command: each one's name, with the key
@@ -1340,7 +1341,8 @@ impl<'a> Compiler<'a> {
                     values.push(local);
                 }
                 Kind::Fixed(e) => {
-                    let got = self.fixed_entry(e, path, where_)?;
+                    let got =
+                        self.fixed_entry(e, path, where_, values, arg_key)?;
                     out.extend(got);
                 }
             }
@@ -1787,24 +1789,31 @@ impl<'a> Compiler<'a> {
     ///
     /// # Arguments
     ///
-    /// * `e`      - The XTCE entry.
-    /// * `path`   - The key of the SpaceSystem it is in.
-    /// * `where_` - What it is in, for error messages.
+    /// * `e`       - The XTCE entry.
+    /// * `path`    - The key of the SpaceSystem it is in.
+    /// * `where_`  - What it is in, for error messages.
+    /// * `values`  - The values before it, which a RepeatEntry may name.
+    /// * `arg_key` - Finds an argument a RepeatEntry names.
     ///
     /// # Returns
     ///
     /// Fixed items of at most 64 bits each, most significant first, with a
-    /// Seek between repeats that have an Offset.
+    /// Seek between repeats that have an Offset; or, repeated as other
+    /// values say, one Fixed of all its bits whose count and gap are
+    /// theirs.
     ///
     /// # Errors
     ///
-    /// Unsupported, if its size is less than a bit, or it is repeated as
-    /// other values say, or its Count or Offset is out of range.
+    /// Invalid, if its size is less than a bit, or its Count or Offset is
+    /// out of range; Unsupported, if a value its RepeatEntry names can't
+    /// give a count.
     fn fixed_entry(
         &mut self,
         e: &x::ArgumentFixedValueEntryType,
         path: &Key,
         where_: &str,
+        values: &[Shared<Local>],
+        arg_key: ArgKey<'_>,
     ) -> Result<Vec<Item>> {
         let bits = e.size_in_bits;
         let text = e.binary_value.trim();
@@ -1831,46 +1840,43 @@ impl<'a> Compiler<'a> {
             BigInt::from_bytes_be(num_bigint::Sign::Plus, &bytes)
                 & ((BigInt::from(1) << (bits as usize)) - 1);
         // Most significant first: a short first part, then 64 bits each.
-        let mut one = Vec::new();
-        let mut left = bits;
-        while left > 0 {
-            let n = if left % 64 == 0 { 64 } else { left % 64 };
-            left -= n;
-            let mask = (BigInt::from(1) << (n as usize)) - 1;
-            let part = (value.clone() >> (left as usize)) & mask;
-            one.push(Item::Fixed(Fixed {
-                bits: n,
-                value: part,
-            }));
-        }
-        let Some(rp) = &e.repeat_entry else {
+        let one: Vec<Item> = Fixed::once(bits, value.clone())
+            .parts()
+            .map(|(n, part)| Item::Fixed(Fixed::once(n, part.into())))
+            .collect();
+        let Some(rp) = RepeatRef::arg(e.repeat_entry.as_ref()) else {
             return Ok(one);
         };
-        let count = self.int_value(
-            IntValueRef::A(&rp.count),
-            path,
-            "RepeatEntry Count",
-            where_,
-        )?;
-        let gap = match &rp.offset {
-            Some(o) => self.int_value(
-                IntValueRef::A(o),
-                path,
-                "RepeatEntry Offset",
-                where_,
-            )?,
-            None => IntValue::Int(0),
+        let (count, gap) = self.repeat_values(rp, path, where_)?;
+        let (IntValue::Int(count), IntValue::Int(gap)) = (&count, &gap) else {
+            // As many times as other values say: one Fixed of all its bits,
+            // whose count and gap are bound to them.
+            let mut bound = |v: IntValue, step: i64| match v {
+                IntValue::Int(n) => Ok(Count::Int(n)),
+                IntValue::Dyn(d) => {
+                    let (mut d, rng) =
+                        self.bind_dyn(&d, values, where_, arg_key)?;
+                    d.max = dyn_units(&d, &rng, MAX_FIELD_BITS / step.max(1));
+                    Ok(Count::Dyn(d))
+                }
+            };
+            let count = match bound(count, bits)? {
+                // XTCE: "The value must be positive".
+                Count::Dyn(d) => Count::Dyn(DynSize {
+                    positive: true,
+                    ..d
+                }),
+                c => c,
+            };
+            let gap = bound(gap, 1)?;
+            return Ok(vec![Item::Fixed(Fixed {
+                bits,
+                value: value.into(),
+                count,
+                gap,
+            })]);
         };
-        let (IntValue::Int(count), IntValue::Int(gap)) = (count, gap) else {
-            return unsupported(format!(
-                "{where_}: a FixedValueEntry repeated as other values say"
-            ));
-        };
-        if count < 1 || gap < 0 {
-            return invalid(format!(
-                "{where_}: RepeatEntry Count {count} or Offset {gap}"
-            ));
-        }
+        let (count, gap) = (*count, *gap);
         let mut out = Vec::new();
         for i in 0..count {
             if i != 0 && gap != 0 {

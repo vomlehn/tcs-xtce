@@ -923,9 +923,23 @@ def main() -> None:
             data = header(rng, 1, rng.choice([300, 301, 302]))
             opcode = rng.choice([1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 11, 12,
                                  12, 13, 13, 14, 15, 16, 17, 17, 18, 18, 19, 19,
-                                 20, 20, 21, 21, 22, 22, rng.randrange(256)])
+                                 20, 20, 21, 21, 22, 22, 24, 24,
+                                 rng.randrange(256)])
             data += bytes([opcode])
-            if opcode == 2 and rng.random() < 0.7:
+            if opcode == 24 and rng.random() < 0.8:
+                # Beacon: Beats, then a 76-bit pattern Beats times, 4 bits
+                # apart, mostly the right one, then a byte.
+                n = rng.choice([0, 1, 2, 3, rng.randrange(16)])
+                val, nbits = n, 4
+                for i in range(n):
+                    if i:
+                        val, nbits = val << 4, nbits + 4
+                    beat = rng.choice([0x123456789ABCDEF0123,
+                                       rng.getrandbits(76)])
+                    val, nbits = (val << 76) | beat, nbits + 76
+                val, nbits = (val << 8) | rng.randrange(256), nbits + 8
+                data += val.to_bytes((nbits + 7) // 8, "big")
+            elif opcode == 2 and rng.random() < 0.7:
                 n = rng.randrange(16)
                 data += (rng.randbytes(3) + n.to_bytes(2, "big")
                          + bytes(rng.choice(b"ab\xc3\xa9") for _ in range(n)))

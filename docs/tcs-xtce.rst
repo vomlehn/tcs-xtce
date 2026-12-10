@@ -2163,8 +2163,11 @@ Repeated entries
    optional ``Offset`` of zero or more bits, a ``FixedValue`` or a
    ``DynamicValue``. A repeated array is an array of arrays, as the
    demo's ``Nested`` shows; so is a repeated value whose size another
-   field gives. On a command's ``FixedValueEntry`` the ``Count`` and
-   ``Offset`` must be fixed. XTCE says the count "must be positive", so a
+   field gives. A command's ``FixedValueEntry`` may be repeated as an
+   argument says: decoding reads past its repeats, and encoding writes
+   its value that many times with zeros between, as the demo's
+   ``Beacon`` sends its 76-bit ``Beat`` ``Beats`` times, 4 bits apart.
+   The argument stays one the application sets. XTCE says the count "must be positive", so a
    count of 0 that another value gives fails decoding and encoding with
    ``BadSize``, as does encoding an empty list for a count computed from
    it. A ``Count`` is the number of entries, as XTCE 1.3 has it ("A
@@ -3612,8 +3615,7 @@ Medium priority
      ``IndirectParameterRefEntry``, and for an included container
      without a ``SizeInBits`` whose entries' sizes vary. Weak evidence:
      the BogusSAT documents locate entries from the container's end.
-   * A repeated ``FixedValueEntry``, and a repeated container whose size
-     another value gives.
+   * A repeated container whose size another value gives.
    * Repeated containers decoded as copies of the container rather than
      as an aggregate of its entries, which would allow in them an
      ``IncludeCondition``, criteria on values outside them, an included

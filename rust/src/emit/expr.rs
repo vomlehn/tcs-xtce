@@ -7,7 +7,7 @@
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
     ArrayEnc, CalCase, Calibrator, ContextCal, Count, Criterion, Custom,
-    DynSize, Expr, Input, Local, Mission, PathStep, Records, Seek, Span,
+    DynSize, Expr, Fixed, Input, Local, Mission, PathStep, Records, Seek, Span,
     Spline, TailSeek, Term,
 };
 
@@ -53,6 +53,24 @@ impl<'a> Amount<'a> {
             Count::Int(n) => Amount::Const(*n),
             Count::Dyn(d) => Amount::Dyn(d),
         }
+    }
+
+    /// Gives the bits a fixed value takes, all its repeats and the gaps
+    /// between them.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - The fixed value.
+    ///
+    /// # Returns
+    ///
+    /// The amount.
+    pub fn fixed(f: &'a Fixed) -> Self {
+        Amount::Span(
+            Box::new(Amount::count(&f.count)),
+            f.bits,
+            Box::new(Amount::count(&f.gap)),
+        )
     }
 
     /// Gives the bits of a Span.

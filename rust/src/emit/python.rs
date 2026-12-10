@@ -9,9 +9,10 @@ use std::collections::HashMap;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check, Count,
-    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Hook, Input, IntEnc, Item,
-    Kind, Lit, Local, Mission, Node, Num, Order, PathStep, Records, Require,
-    Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType,
+    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Input,
+    IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
+    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
+    VType,
 };
 use tcsxtce_parse::pyfmt;
 
@@ -3498,9 +3499,15 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         self.line(&format!("r.skip({bits}, {w})"), at.depth);
     }
 
-    fn read_fixed(&mut self, at: &At<'_>, bits: i64) {
+    fn read_fixed(&mut self, at: &At<'_>, f: &'m Fixed) {
         let w = pstr(at.where_);
-        self.line(&format!("r.be({bits}, {w})"), at.depth);
+        if !f.varies() {
+            self.line(&format!("r.be({}, {w})", f.bits), at.depth);
+            return;
+        }
+        let cx = self.cx;
+        let n = cx.with_read(|r| cx.amount(&Amount::fixed(f), r, &w, false));
+        self.line(&format!("r.pad({n}, {w})"), at.depth);
     }
 
     fn read_require(&mut self, at: &At<'_>, r: &'m Require) {
@@ -3676,13 +3683,30 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
         self.e.line(&format!("m{id} = w.pos"), at.depth);
     }
 
-    fn write_fixed(
-        &mut self,
-        at: &At<'_>,
-        bits: i64,
-        value: &num_bigint::BigInt,
-    ) {
-        self.e.line(&format!("w.be({bits}, 0x{value:x})"), at.depth);
+    fn write_fixed(&mut self, at: &At<'_>, f: &'m Fixed) {
+        let parts: Vec<(i64, u64)> = f.parts().collect();
+        if !f.varies() {
+            for (b, v) in parts {
+                self.e.line(&format!("w.be({b}, 0x{v:x})"), at.depth);
+            }
+            return;
+        }
+        let w = pstr(at.where_);
+        let cx = self.e.cx;
+        let (n, g) = self.with_write(|_, r| {
+            (
+                cx.amount(&Amount::count(&f.count), r, &w, false),
+                cx.amount(&Amount::count(&f.gap), r, &w, false),
+            )
+        });
+        let d = at.depth;
+        self.e.line(&format!("fixed_gap = {g}"), d);
+        self.e.line(&format!("for fixed_i in range({n}):"), d);
+        self.e.line("if fixed_i:", d + 1);
+        self.e.line("w.zeros(fixed_gap)", d + 2);
+        for (b, v) in parts {
+            self.e.line(&format!("w.be({b}, 0x{v:x})"), d + 1);
+        }
     }
 
     fn write_zeros(&mut self, at: &At<'_>, bits: i64) {

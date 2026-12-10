@@ -2615,8 +2615,11 @@ that is a positive <tt class="docutils literal">FixedValue</tt> or a <tt class="
 optional <tt class="docutils literal">Offset</tt> of zero or more bits, a <tt class="docutils literal">FixedValue</tt> or a
 <tt class="docutils literal">DynamicValue</tt>. A repeated array is an array of arrays, as the
 demo's <tt class="docutils literal">Nested</tt> shows; so is a repeated value whose size another
-field gives. On a command's <tt class="docutils literal">FixedValueEntry</tt> the <tt class="docutils literal">Count</tt> and
-<tt class="docutils literal">Offset</tt> must be fixed. XTCE says the count &quot;must be positive&quot;, so a
+field gives. A command's <tt class="docutils literal">FixedValueEntry</tt> may be repeated as an
+argument says: decoding reads past its repeats, and encoding writes
+its value that many times with zeros between, as the demo's
+<tt class="docutils literal">Beacon</tt> sends its 76-bit <tt class="docutils literal">Beat</tt> <tt class="docutils literal">Beats</tt> times, 4 bits apart.
+The argument stays one the application sets. XTCE says the count &quot;must be positive&quot;, so a
 count of 0 that another value gives fails decoding and encoding with
 <tt class="docutils literal">BadSize</tt>, as does encoding an empty list for a count computed from
 it. A <tt class="docutils literal">Count</tt> is the number of entries, as XTCE 1.3 has it (&quot;A
@@ -4021,8 +4024,7 @@ it tells (a terminated string, say), for an entry with an
 <tt class="docutils literal">IndirectParameterRefEntry</tt>, and for an included container
 without a <tt class="docutils literal">SizeInBits</tt> whose entries' sizes vary. Weak evidence:
 the BogusSAT documents locate entries from the container's end.</li>
-<li>A repeated <tt class="docutils literal">FixedValueEntry</tt>, and a repeated container whose size
-another value gives.</li>
+<li>A repeated container whose size another value gives.</li>
 <li>Repeated containers decoded as copies of the container rather than
 as an aggregate of its entries, which would allow in them an
 <tt class="docutils literal">IncludeCondition</tt>, criteria on values outside them, an included
