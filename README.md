@@ -64,14 +64,16 @@ The full documentation is in `docs/`:
 and [`docs/tcs-xtcee-design.rst`](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtcee-design.html),
 which [`docs/design.rst`](https://vomlehn.github.io/tcs-xtce/docs/design.html)
 lists; each is rendered to HTML beside it: see [See also](#see-also).
-Two records go with them:
+Three records go with them:
 [`docs/xtce-issues.rst`](https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html), where the documents that
 define XTCE say nothing, can be read more than one way or contradict each
 other, and how tcs-xtce reads each; and
 [`docs/xtce-implementation-issues.rst`](https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html),
 where other tools that read XTCE, such as Yamcs and space_packet_parser,
 depart from those documents, and how tcs-xtce reads a document written for
-one of them.
+one of them; and
+[`docs/xtce-extensions.rst`](https://vomlehn.github.io/tcs-xtce/docs/xtce-extensions.html),
+the extensions those tools make to XTCE, and what tcs-xtce does with each.
 
 Work is under way on integrating tcs-xtce with NASA's core Flight System (cFS)
 and JPL's F´ (F Prime): generating cFS messages and F´ FPP from XTCE, or
@@ -865,6 +867,9 @@ dual licensed as above, without any additional terms or conditions.
 * [Issues with other XTCE implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html):
   where other tools that read XTCE depart from those documents, and how
   tcs-xtce reads a document written for one of them.
+* [Extensions to XTCE in other implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-extensions.html):
+  what other tools that read XTCE add to it, and what tcs-xtce does with
+  each.
 * [The tcs-xtce design](https://vomlehn.github.io/tcs-xtce/docs/design.html):
   the design and its rationale.
 * [The examples](https://vomlehn.github.io/tcs-xtce/examples/index.html):

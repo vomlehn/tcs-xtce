@@ -228,40 +228,15 @@ Alarm range bounds and ``rangeForm``
    tcs-xtce takes Yamcs's reading of the bounds with ``--resolve-open
    alarm-bounds:yamcs``.
 
-The Yamcs dialect
------------------
+Extensions
+----------
 
-Documents written for Yamcs use four constructs that XTCE doesn't
-define, which tcs-xtce once read and now refuses as unsupported, naming
-each as "a tcs-xtce extension that was removed" (see `Possible Future
-Extensions <tcs-xtce.html#possible-future-extensions>`__):
-
-Binary data of size ``-1``
-   A binary ``SizeInBits`` of ``-1``, whose size Yamcs's decoding finds.
-   The schema allows it, as a ``FixedValue`` is any ``xs:long``, but XTCE
-   gives it no meaning.
-
-``_yamcs_ignore``
-   A string's ``Variable`` size from a ``ParameterInstanceRef`` to
-   ``_yamcs_ignore``, a name for no parameter, so that the
-   ``LeadingSize`` or ``TerminationChar`` alone gives the size; in XTCE
-   1.3 the ``DynamicValue`` is simply left out. A reference to a name no
-   parameter has is a mistake in XTCE; tcs-xtce refuses
-   ``_yamcs_ignore`` as unsupported, naming it, when no parameter has
-   that name.
-
-``Yamcs:EmbeddedTc``
-   Binary data of size ``-1`` whose type has an ``AncillaryData`` named
-   ``Yamcs:EmbeddedTc``: a complete CCSDS packet, sized by its own packet
-   length field. tcs-xtce ignores the ancillary data, as it does all
-   ancillary data not its own, and refuses the size of ``-1``.
-
-Members named with ``/``
-   A parameter reference such as ``Hdr/Version`` that names no
-   parameter, meaning the member ``Version`` of the aggregate parameter
-   ``Hdr``. XTCE names a member as ``Hdr.Version`` (660.1-G-2, 3.3.3.2),
-   and a ``/`` in a reference separates SpaceSystems. tcs-xtce refuses it
-   as unsupported, and the message gives the XTCE form.
+Documents written for Yamcs may also use constructs XTCE doesn't define,
+which Yamcs adds on purpose: ``Yamcs:EmbeddedTc``, binary data of size
+``-1``, ``_yamcs_ignore``, members named with ``/`` and others.
+`Extensions to XTCE in other implementations
+<xtce-extensions.html#yamcs>`__ lists them, and what tcs-xtce does with
+each.
 
 space_packet_parser
 ===================
@@ -319,13 +294,15 @@ Binary data of size ``-1``
    ``yamcs/VariableBinary.xml``, ``yamcs/embedded-tc.xml`` and
    ``yamcs-examples/pus.xml`` have binary types with a ``SizeInBits``
    of ``-1``; ``pus.xml``'s ``EmbeddedTcType``, used by ``pus19.xml``,
-   also carries ``Yamcs:EmbeddedTc`` (see `The Yamcs dialect`_). The
-   packets that use them are refused as unsupported.
+   also carries ``Yamcs:EmbeddedTc`` (see
+   `Yamcs's extensions <xtce-extensions.html#yamcs>`__). The packets
+   that use them are refused as unsupported.
 
 ``yamcs/strings-cmd.xml``
    Two string sizes from ``_yamcs_ignore``, which the document's own
    comment calls a workaround for XTCE's mandating a dynamic value (see
-   `The Yamcs dialect`_). Both commands are refused as unsupported.
+   `Yamcs's extensions <xtce-extensions.html#yamcs>`__). Both commands
+   are refused as unsupported.
 
 ``yamcs-examples/pus20.xml``
    A reference to ``number_of_parameters``, which no document of the
@@ -340,8 +317,8 @@ Binary data of size ``-1``
    name, which the Element Description's one namespace for containers
    forbids (`ambiguous 12 <xtce-issues.html#ambiguous-12>`__). Neither
    document is compiled. Both also refer to members of aggregate
-   parameters with ``/``, as ``CCSDS_Packet_ID/Version`` (see `The Yamcs
-   dialect`_).
+   parameters with ``/``, as ``CCSDS_Packet_ID/Version`` (see
+   `Yamcs's extensions <xtce-extensions.html#yamcs>`__).
 
 ``yamcs-cfs/CFE_EVS.xml``
    Thirty-two aggregate members named with brackets, from

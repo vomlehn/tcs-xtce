@@ -51,6 +51,11 @@ manual of its own:
     documents written for them, depart from XTCE's documents, and how
     tcs-xtce reads documents written for each.
 
+`Extensions to XTCE in other implementations <xtce-extensions.html>`__
+    The constructs other tools that read XTCE add to it, through
+    ``AncillaryData``, outside the schema, or as a meaning given to valid
+    XTCE, what each means to its tool, and what tcs-xtce does with it.
+
 `The tcs-xtce design documents <design.html>`__
     How the code generator, its runtimes and the editor work inside, and
     why: each program has a design document of its own.

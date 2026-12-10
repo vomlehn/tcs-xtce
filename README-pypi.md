@@ -132,6 +132,9 @@ What the generated code needs:
 * [Issues with other XTCE implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html):
   where other tools that read XTCE depart from those documents, and how
   tcs-xtce reads a document written for one of them.
+* [Extensions to XTCE in other implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-extensions.html):
+  what other tools that read XTCE add to it, and what tcs-xtce does with
+  each.
 * [The design](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce-design.html).
 * [The repository](https://github.com/vomlehn/tcs-xtce), which also has
   tcs-xtcee, an XTCE editor, and tcsccsds, the CCSDS time codes.
