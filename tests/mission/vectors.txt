@@ -308,6 +308,11 @@ tm 0a4ac02a00050402025a5a77  # zip vary: ZipWire 4 gives ZipN 2, but one byte
 tm 0a4ac02a00040301010577  # zip vary: ZipWire 3, an odd number of bytes to halve
 tm 0a4bc02a000841d5a01ee480000007  # gps: 2026-01-01T00:00:00Z exactly, so GpsLate
 tm 0a4bc02a000741d5a01ee4400000  # gps: a second before 2026, so no GpsLate
+tm 0a4cc02a00070211220000330000  # end gap: GapLen 2, GapMid 2 bytes before GapTray's end, GapLast 2 before the packet's
+tm 0a4cc02a0005001100002233  # end gap: GapLen 0, GapMid and GapLast end their containers
+tm 0a4cc02a0005031122334455  # end gap: GapLen 3 puts GapMid before GapFirst's end
+tm 0a4cc02a0006011100220033aa  # end gap: GapLen 1 leaves a byte after GapLast
+tm 0a4cc02a000402ff220000  # end gap: GapFirst 255, so no GapLast
 tm 0a6cc02a000b03aabbcc11000004d2ac0222  # stuffed: aabbcc framed by its length, then 1.234 s and a 300 ms varint
 tm 0a6cc02a000b02aabbcc11000004d2ac0222  # stuffed: a length of 2 leaves a byte Unstuff does not take, which fails
 tm 0a6cc02a000209aabb  # stuffed: truncated in Stuffed

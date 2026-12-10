@@ -70,15 +70,15 @@ pub fn fixed_bits(vt: &VType) -> Option<i64> {
 ///
 /// # Returns
 ///
-/// Its bits: a Pad's, a Fixed's (the most it may take), a Segment's, a
-/// TailPad's, a
-/// Transform's, a TailSeek's 7, and 0 for those that take none.
+/// Its bits: a Pad's, a Fixed's or a TailPad's (the most it may take), a
+/// Segment's, a Transform's, a TailSeek's 7, and 0 for those that take
+/// none.
 pub fn own_bits(it: &Item, recs: &Records) -> i64 {
     match it {
         Item::Pad(p) => p.bits,
         Item::Fixed(f) => f.max_bits(),
         Item::Segment(s) => s.get(recs).bits,
-        Item::TailPad(t) => t.bits,
+        Item::TailPad(t) => t.bits.max_total(),
         Item::TailSeek(_) => 7,
         Item::Transform(t) => t.get(recs).bits(),
         Item::Require(_) | Item::Verify(_) | Item::Fill(_) => 0,

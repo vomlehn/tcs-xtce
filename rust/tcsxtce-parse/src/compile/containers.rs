@@ -24,8 +24,8 @@ use crate::model::{
     invalid, unsupported, walk, AggregateEnc, AnyOf, ArrayEnc, BinaryEnc, Cond,
     Count, Criterion, DynSize, Encoding, EndSeek, Error, Fill, IntEnc, Item,
     Key, Local, Mark, Member, MemberFix, Node, Pad, PathStep, Require, Result,
-    Seek, Segment, StringEnc, TailPad, TailSeek, Term, Transform, VType, Value,
-    Verify, XformEnc,
+    Seek, Segment, Span, StringEnc, TailPad, TailSeek, Term, Transform, VType,
+    Value, Verify, XformEnc,
 };
 use crate::names::{snake, Namer};
 
@@ -85,8 +85,53 @@ pub fn has_transform(be: Bin<'_>) -> bool {
     be.is_some_and(|b| container_transform(b).is_some())
 }
 
-/// Finds the value of a repeated segment entry whose size varies, for a
-/// location from an end.
+/// What an entry located from its container's end takes.
+pub enum EndSized {
+    /// A value's bits: its type's fixed size, or the span its count
+    /// gives.
+    Value(Shared<Local>),
+    /// A number of bits.
+    Bits(i64),
+    /// The bits a span that values give takes.
+    Span(Span),
+}
+
+/// Gives what an included container located from its container's end
+/// takes.
+///
+/// # Arguments
+///
+/// * `got`    - Its items: a Value when it is repeated.
+/// * `name`   - Its name, for error messages.
+/// * `where_` - What includes it, for error messages.
+/// * `recs`   - The records of the model.
+///
+/// # Returns
+///
+/// Its value, or its bits.
+///
+/// # Errors
+///
+/// Unsupported, if its size varies.
+pub fn included_sized(
+    got: &[Item],
+    name: &str,
+    where_: &str,
+    recs: &Records,
+) -> Result<EndSized> {
+    if let [Item::Value(v)] = got {
+        return Ok(EndSized::Value(v.local.clone()));
+    }
+    match static_end(got, -1, recs) {
+        Some((bits, _)) => Ok(EndSized::Bits(bits)),
+        None => unsupported(format!(
+            "{where_}: included container {name}, located from the \
+             container's end, whose size varies"
+        )),
+    }
+}
+
+/// Gives what a segment entry located from an end takes.
 ///
 /// # Arguments
 ///
@@ -95,18 +140,18 @@ pub fn has_transform(be: Bin<'_>) -> bool {
 ///
 /// # Returns
 ///
-/// The repeated segments' Local, or `None` when the size is `bits`.
-pub fn varying_segment(
-    items: &[Item],
-    bits: Option<i64>,
-) -> Option<Shared<Local>> {
-    if bits.is_some() {
-        return None;
+/// `bits`, or else the value of its repeated segments, whose size varies.
+pub fn segment_sized(items: &[Item], bits: Option<i64>) -> EndSized {
+    if let Some(b) = bits {
+        return EndSized::Bits(b);
     }
-    items.iter().find_map(|i| match i {
-        Item::Value(v) => Some(v.local.clone()),
-        _ => None,
-    })
+    items
+        .iter()
+        .find_map(|i| match i {
+            Item::Value(v) => Some(EndSized::Value(v.local.clone())),
+            _ => None,
+        })
+        .unwrap_or(EndSized::Bits(0))
 }
 
 /// A segment entry, of any of the three kinds.
@@ -424,24 +469,9 @@ impl<'a> Compiler<'a> {
         let mut segs = Segs::default();
         let where_ = format!("container {}", qname(stack.last().unwrap()));
         super::refuse_own_ancillary(sc.ancillary_data_set.as_ref(), &where_)?;
+        let be = sc.binary_encoding.as_ref();
         for ch in &sc.entry_list.items {
             let en = entry(ch);
-            let what = match ch {
-                E::ContainerRefEntry(_) => Some("an included container"),
-                E::IndirectParameterRefEntry(_) => Some("an indirect entry"),
-                _ => None,
-            };
-            if let Some(what) = what {
-                if en
-                    .loc
-                    .and_then(|l| l.reference_location)
-                    .is_some_and(|r| r.as_str() == "containerEnd")
-                {
-                    return unsupported(format!(
-                        "{where_}: {what} located from the container's end"
-                    ));
-                }
-            }
             let cond = match en.cond {
                 Some(c) => Some(self.match_(
                     CritRef::match_criteria(c),
@@ -493,9 +523,8 @@ impl<'a> Compiler<'a> {
                         let (s, a) = self.end_seek(
                             &es,
                             sc.binary_encoding.as_ref(),
-                            varying_segment(&got, bits),
+                            segment_sized(&got, bits),
                             &where_,
-                            bits.unwrap_or(0),
                             Some(&before),
                             path,
                             None,
@@ -512,8 +541,11 @@ impl<'a> Compiler<'a> {
                         e.repeat_entry.is_some(),
                         &e.parameter_instance,
                     );
+                    let before = scope.clone();
                     let got = self.indirect(ind, path, scope, &where_, None)?;
-                    out.extend(got);
+                    self.end_indirect(
+                        &mut out, got, be, &where_, &before, path, None,
+                    )?;
                 }
                 E::ParameterRefEntry(_) | E::ArrayParameterRefEntry(_) => {
                     let (pref, rp, dl) = match ch {
@@ -539,9 +571,8 @@ impl<'a> Compiler<'a> {
                         let (s, a) = self.end_seek(
                             &es,
                             sc.binary_encoding.as_ref(),
-                            Some(local.clone()),
+                            EndSized::Value(local.clone()),
                             &where_,
-                            0,
                             Some(scope),
                             path,
                             None,
@@ -557,6 +588,7 @@ impl<'a> Compiler<'a> {
                     scope.push(local);
                 }
                 E::ContainerRefEntry(e) => {
+                    let before = scope.clone();
                     let got = self.container_ref(
                         e,
                         path,
@@ -565,7 +597,17 @@ impl<'a> Compiler<'a> {
                         &where_,
                         conditional || cond.is_some(),
                     )?;
-                    out.extend(got);
+                    let name = e.container_ref.to_string();
+                    self.end_place(
+                        &mut out,
+                        got,
+                        |c, got| included_sized(got, &name, &where_, &c.recs),
+                        be,
+                        &where_,
+                        &before,
+                        path,
+                        None,
+                    )?;
                 }
             }
             match cond {
@@ -1449,9 +1491,8 @@ impl<'a> Compiler<'a> {
     ///
     /// * `es`      - The entry's EndSeek.
     /// * `be`      - The XTCE container's BinaryEncoding.
-    /// * `local`   - The entry's value, or `None` for a segment.
+    /// * `sized`   - What the entry's size is.
     /// * `where_`  - What the container is, for error messages.
-    /// * `bits`    - A segment's size in bits.
     /// * `scope`   - The values decoded before the entry, or `None` if a size
     ///               another value gives can't be used.
     /// * `path`    - The key of the SpaceSystem the container is in.
@@ -1471,38 +1512,51 @@ impl<'a> Compiler<'a> {
         &mut self,
         es: &EndSeek,
         be: Bin<'_>,
-        local: Option<Shared<Local>>,
+        sized: EndSized,
         where_: &str,
-        mut bits: i64,
         scope: Option<&[Shared<Local>]>,
         path: &Key,
         arg_key: ArgKey<'_>,
     ) -> Result<(Item, Vec<Item>)> {
-        let mut span = None;
-        if let Some(l) = &local {
-            let vt = l.get(&self.recs).vt().clone();
-            let fb = fixed_bits(&vt);
-            if fb.is_none() {
-                span = span_of(&vt);
+        let (bits, span) = match sized {
+            EndSized::Bits(n) => (n, None),
+            EndSized::Span(sp) => (0, Some(sp)),
+            EndSized::Value(l) => {
+                let vt = l.get(&self.recs).vt().clone();
+                match (fixed_bits(&vt), span_of(&vt)) {
+                    (Some(n), _) => (n, None),
+                    (None, Some(sp)) => (0, Some(sp)),
+                    (None, None) => {
+                        return unsupported(format!(
+                            "{where_}: a location from the container's end \
+                             for {}, whose size varies",
+                            l.get(&self.recs).name
+                        ))
+                    }
+                }
             }
-            if fb.is_none() && span.is_none() {
-                return unsupported(format!(
-                    "{where_}: a location from the container's end for {}, \
-                     whose size varies",
-                    l.get(&self.recs).name
-                ));
-            }
-            bits = fb.unwrap_or(0);
-        }
+        };
+        // The distance from the end: bits known now, and what a value
+        // gives.
+        let (fixed, dist) = match &es.offset {
+            Count::Int(o) => (*o, None),
+            Count::Dyn(d) => (0, Some(d.clone())),
+        };
+        let tail = |span| {
+            Ok((
+                Item::TailSeek(TailSeek {
+                    back: fixed + bits,
+                    span,
+                    dist: dist.clone(),
+                }),
+                vec![Item::TailPad(TailPad {
+                    bits: es.offset.clone(),
+                })],
+            ))
+        };
         if has_transform(be) {
             // Its end is that of its bytes before the transform.
-            return Ok((
-                Item::TailSeek(TailSeek {
-                    back: es.offset + bits,
-                    span,
-                }),
-                vec![Item::TailPad(TailPad { bits: es.offset })],
-            ));
+            return tail(span);
         }
         let size = match be.and_then(|b| b.size_in_bits.as_ref()) {
             Some(s) => Some(self.int_value(
@@ -1513,15 +1567,18 @@ impl<'a> Compiler<'a> {
             )?),
             None => None,
         };
+        let ahead = span.is_some()
+            || dist.is_some()
+            || self.resolve.get("overlap") == "refuse";
         match size {
             Some(IntValue::Int(size)) => Ok((
                 Item::Seek(Seek {
                     from_start: Some(es.start),
-                    offset: Count::Int(size - es.offset - bits),
+                    offset: Count::Int(size - fixed - bits),
                     back: 0,
-                    ahead: span.is_some()
-                        || self.resolve.get("overlap") == "refuse",
+                    ahead,
                     span,
+                    dist,
                 }),
                 Vec::new(),
             )),
@@ -1533,9 +1590,10 @@ impl<'a> Compiler<'a> {
                     Item::Seek(Seek {
                         from_start: Some(es.start),
                         offset: Count::Dyn(off),
-                        back: es.offset + bits,
+                        back: fixed + bits,
                         ahead: true,
                         span,
+                        dist,
                     }),
                     Vec::new(),
                 ))
@@ -1547,15 +1605,114 @@ impl<'a> Compiler<'a> {
                          container whose size varies"
                     ));
                 }
-                Ok((
-                    Item::TailSeek(TailSeek {
-                        back: es.offset + bits,
-                        span,
-                    }),
-                    vec![Item::TailPad(TailPad { bits: es.offset })],
-                ))
+                tail(span)
             }
         }
+    }
+
+    /// Adds an entry's items to a container's, placing them from the
+    /// container's end when the location before them, the last of `out`,
+    /// says so.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`     - The items of the entry's location; the entry's are
+    ///               added.
+    /// * `got`     - The entry's items.
+    /// * `sized`   - Gives what the entry's size is, when it is needed.
+    /// * `be`      - The XTCE container's BinaryEncoding.
+    /// * `where_`  - What the container is, for error messages.
+    /// * `scope`   - The values decoded before the entry.
+    /// * `path`    - The key of the SpaceSystem the container is in.
+    /// * `arg_key` - In a command, gives the key of an argument.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::end_seek`]'s, or `sized`'s.
+    #[allow(clippy::too_many_arguments)]
+    pub fn end_place(
+        &mut self,
+        out: &mut Vec<Item>,
+        got: Vec<Item>,
+        sized: impl FnOnce(&Self, &[Item]) -> Result<EndSized>,
+        be: Bin<'_>,
+        where_: &str,
+        scope: &[Shared<Local>],
+        path: &Key,
+        arg_key: ArgKey<'_>,
+    ) -> Result<()> {
+        let Some(Item::EndSeek(es)) = out.last() else {
+            out.extend(got);
+            return Ok(());
+        };
+        let es = es.clone();
+        let sized = sized(self, &got)?;
+        let (s, after) =
+            self.end_seek(&es, be, sized, where_, Some(scope), path, arg_key)?;
+        *out.last_mut().unwrap() = s;
+        out.extend(got);
+        out.extend(after);
+        Ok(())
+    }
+
+    /// Places each parameter an indirect entry can select from the end of
+    /// its container, when the location before it, the last of `out`,
+    /// says so: each has its own size.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`     - The items of the entry's location; the entry's are
+    ///               added.
+    /// * `got`     - The entry's items, as [`Compiler::indirect`] gives
+    ///               them.
+    /// * `be`      - The XTCE container's BinaryEncoding.
+    /// * `where_`  - What the container is, for error messages.
+    /// * `scope`   - The values decoded before the entry.
+    /// * `path`    - The key of the SpaceSystem the container is in.
+    /// * `arg_key` - In a command, gives the key of an argument.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::end_seek`]'s.
+    #[allow(clippy::too_many_arguments)]
+    pub fn end_indirect(
+        &mut self,
+        out: &mut Vec<Item>,
+        got: Vec<Item>,
+        be: Bin<'_>,
+        where_: &str,
+        scope: &[Shared<Local>],
+        path: &Key,
+        arg_key: ArgKey<'_>,
+    ) -> Result<()> {
+        let Some(Item::EndSeek(es)) = out.last() else {
+            out.extend(got);
+            return Ok(());
+        };
+        let es = es.clone();
+        out.pop();
+        for it in got {
+            let Item::Cond(mut c) = it else {
+                out.push(it);
+                continue;
+            };
+            if let [Item::Value(v)] = &c.items[..] {
+                let local = v.local.clone();
+                let (s, after) = self.end_seek(
+                    &es,
+                    be,
+                    EndSized::Value(local),
+                    where_,
+                    Some(scope),
+                    path,
+                    arg_key,
+                )?;
+                c.items.insert(0, s);
+                c.items.extend(after);
+            }
+            out.push(Item::Cond(c));
+        }
+        Ok(())
     }
 
     /// Makes the padding that makes a container with a BinaryEncoding
@@ -2794,8 +2951,9 @@ fn assemble(
 }
 
 /// Checks that an entry located from the end of a packet whose size
-/// varies, or of a transformed container's bytes, is its last, and is
-/// always there.
+/// varies, or of a transformed container's bytes, is its last: only
+/// others located from the end under IncludeConditions, and checks, may
+/// follow it.
 ///
 /// # Arguments
 ///
@@ -2805,7 +2963,7 @@ fn assemble(
 ///
 /// # Errors
 ///
-/// Unsupported, if such an entry has an IncludeCondition or isn't last.
+/// Unsupported, if such an entry isn't last.
 pub fn check_tail(
     node: &Shared<Node>,
     where_: &str,
@@ -2823,53 +2981,82 @@ pub fn check_tail(
     ///
     /// # Errors
     ///
-    /// Unsupported, if such an entry has an IncludeCondition or isn't
-    /// last.
+    /// Unsupported, if such an entry isn't last, or another such entry
+    /// follows one without an IncludeCondition.
     fn last(
         items: &[Item],
         what: &str,
         where_: &str,
         recs: &Records,
     ) -> Result<()> {
-        for it in items {
-            if let Item::Cond(c) = it {
-                if walk(&c.items, false, recs)
-                    .iter()
-                    .any(|x| matches!(x, Item::TailSeek(_)))
-                {
-                    return unsupported(format!(
-                        "{where_}: an entry located from the {what}'s end has \
-                         an IncludeCondition"
-                    ));
+        let tailed = |it: &Item| match it {
+            Item::TailSeek(_) => true,
+            Item::Cond(c) => walk(&c.items, false, recs)
+                .iter()
+                .any(|x| matches!(x, Item::TailSeek(_))),
+            _ => false,
+        };
+        let checks = |its: &[Item]| {
+            its.iter().all(|i| {
+                matches!(i, Item::Require(_) | Item::Mark(_) | Item::Verify(_))
+            })
+        };
+        let not_last = || {
+            unsupported(format!(
+                "{where_}: an entry located from the end of a {what} is not \
+                 its last"
+            ))
+        };
+        // From the first entry located from the end on there may be only
+        // that entry, checks, and the other choices of an indirect entry,
+        // of which only one is there to end the packet.
+        let Some(mut i) = items.iter().position(tailed) else {
+            return transformed(items, where_, recs);
+        };
+        // The group of the choices, once an entry is placed.
+        let mut placed: Option<i64> = None;
+        while i < items.len() {
+            match &items[i] {
+                Item::TailSeek(_) => {
+                    if placed.is_some() {
+                        return not_last();
+                    }
+                    placed = Some(0);
+                    // The entry is everything up to its TailPad.
+                    i = (i..items.len())
+                        .find(|&k| matches!(items[k], Item::TailPad(_)))
+                        .expect("a TailPad after a TailSeek")
+                        + 1;
                 }
+                Item::Cond(c) if tailed(&items[i]) => {
+                    if placed.is_some_and(|g| g == 0 || g != c.group) {
+                        return not_last();
+                    }
+                    placed = Some(c.group);
+                    last(&c.items, what, where_, recs)?;
+                    i += 1;
+                }
+                Item::Cond(c) if checks(&c.items) => i += 1,
+                it if checks(std::slice::from_ref(it)) => i += 1,
+                _ => return not_last(),
             }
         }
-        let at: Vec<usize> = items
-            .iter()
-            .enumerate()
-            .filter(|(_, i)| matches!(i, Item::TailSeek(_)))
-            .map(|(i, _)| i)
-            .collect();
-        if let Some(&first) = at.first() {
-            // The entry is everything up to its TailPad.
-            let pad = (first..items.len())
-                .find(|&i| matches!(items[i], Item::TailPad(_)))
-                .expect("a TailPad after a TailSeek");
-            let rest = &items[pad + 1..];
-            if at.len() > 1
-                || rest.iter().any(|i| {
-                    !matches!(
-                        i,
-                        Item::Require(_) | Item::Mark(_) | Item::Verify(_)
-                    )
-                })
-            {
-                return unsupported(format!(
-                    "{where_}: an entry located from the end of a {what} is \
-                     not its last"
-                ));
-            }
-        }
+        transformed(items, where_, recs)
+    }
+
+    /// Checks the entries located from the end of the Transforms in a
+    /// list of items.
+    ///
+    /// # Arguments
+    ///
+    /// * `items`  - The items.
+    /// * `where_` - What the packet is, for error messages.
+    /// * `recs`   - The records of the model.
+    ///
+    /// # Errors
+    ///
+    /// As `last`'s.
+    fn transformed(items: &[Item], where_: &str, recs: &Records) -> Result<()> {
         for it in walk(items, false, recs) {
             if let Item::Transform(t) = it {
                 last(

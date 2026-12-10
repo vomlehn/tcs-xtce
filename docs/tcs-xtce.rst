@@ -2746,21 +2746,30 @@ Locations
    ``Offset`` another value gives, or a string or binary value whose size
    one gives. A ``nextEntry`` location needs a fixed size: an included
    container's is all its entries take, its ``SizeInBits`` padding too,
-   and one with an entry included under a condition has none. An
-   included container or an indirect entry can't be located from its
-   container's end.
+   and one with an entry included under a condition has none.
 
    A ``containerEnd`` location puts the end of the entry that many bits
-   before the end of its container. In a container with a fixed
+   before the end of its container: a ``FixedValue``, or a
+   ``DynamicValue`` or ``DiscreteLookupList`` that values decoded before
+   it give. The entry may be a parameter or argument, a segment, a
+   ``FixedValueEntry``, an included container of a fixed size (one whose
+   entries take a fixed number of bits, or a repeated one whose copies
+   do), or an ``IndirectParameterRefEntry``, each parameter it can
+   select placed by its own size. In a container with a fixed
    ``SizeInBits`` that is a place from its start. In a packet whose size
    varies, it is the packet's end, which decoding knows as the end of the
-   data; there it must be the packet's
-   last entry, always present. Decoding moves there (failing with
+   data; there it must be the packet's last entry: only checks may follow
+   it, or the other choices of the same indirect entry. It may have an
+   ``IncludeCondition``; when it is absent, the packet ends after the
+   entries before it. Decoding moves there (failing with
    ``BadPosition`` if that is before the previous entry's end) and treats
    the bits after it as the packet's; encoding writes it after the
    previous entry, moved on by the fewest zero bits that end the packet
    on a byte boundary, then the offset's bits as zeros. Bits that the
-   decoded packet had before it are left out, as gaps are.
+   decoded packet had before it are left out, as gaps are. The demo's
+   ``EndGap`` places ``GapMid`` and ``GapLast`` ``GapLen`` bytes before
+   the ends of the 32-bit ``GapTray`` and of the packet, ``GapLast`` only
+   when ``GapFirst`` isn't 255.
 
    In an included container whose ``SizeInBits`` another value gives, that
    value, decoded before the container, says where it ends, and an entry
@@ -2771,7 +2780,7 @@ Locations
    ``BoxLast`` in the last byte of ``SizedBox``, which is ``BoxLen``
    bytes. The end of an included container without a ``SizeInBits``,
    whose entries' sizes vary, would depend on where those entries are,
-   so an entry there can't be located from it.
+   so an entry there can't be located from it (`undefined 28`_).
 
    An entry whose size other values give, located from an end, ends
    there all the same: decoding and encoding work out its size from those
@@ -3625,15 +3634,6 @@ High priority
    None left.
 
 Medium priority
-   * Locations (``LocationInContainerInBits``): from the container's
-     end where other values give the distance; and from the end, for an
-     included container, for an entry whose size varies or only decoding
-     it tells (a terminated string, say), for an entry with an
-     ``IncludeCondition``, for one that isn't the last, for a
-     ``FixedValueEntry``, ``ArgumentRefEntry`` or
-     ``IndirectParameterRefEntry``, and for an included container
-     without a ``SizeInBits`` whose entries' sizes vary. Weak evidence:
-     the BogusSAT documents locate entries from the container's end.
    * Repeated containers decoded as copies of the container rather than
      as an aggregate of its entries, which would allow in them an
      ``IncludeCondition``, criteria on values outside them, an included
@@ -3699,7 +3699,15 @@ High priority
      Yamcs gives it a reading of its own.
 
 Medium priority
-   None yet.
+   * Locations from the container's end that XTCE leaves undefined
+     (`undefined 28`_): for an entry whose size only decoding it tells,
+     such as a terminated string, whose start can't be found from its
+     end; in an included container without a ``SizeInBits`` whose
+     entries' sizes vary, which has no end but its entries'; and in a
+     packet whose size varies, for an entry that ordinary entries
+     follow, as XTCE doesn't say where such a packet ends when it is
+     encoded. Weak evidence: the BogusSAT documents locate entries from
+     the container's end.
 
 Low priority
    * An ``xs:dateTime`` value for a time whose ``ReferenceTime`` is an
@@ -3916,6 +3924,16 @@ Leap seconds (``--leap-seconds FILE``)
    table's expiry is refused; and converting one with a table past its
    expiry gives a warning, as a leap second announced since may be
    missing.
+
+Where a packet whose size varies ends, with an entry located from its end
+   XTCE puts a ``containerEnd`` entry's end a distance before its
+   container's end, but doesn't say where a packet whose size varies ends
+   (`undefined 28`_). tcs-xtce takes it as the end of the data when
+   decoding; when encoding, it writes the entry after the one before it,
+   moved on by the fewest zero bits that end the packet on a byte
+   boundary, then the distance's bits as zeros. Such an entry must be the
+   packet's last; when it is absent under its ``IncludeCondition``, the
+   packet ends after the entries before it.
 
 
 Possible Future Extensions
@@ -4283,7 +4301,7 @@ Containers and streams
     Error detection under `Supported XTCE`_).
 26. .. _reading-undefined-26:
 
-    **A check value of another size than its field** (`undefined 26`_).
+    **A check value of another size than its field** (`undefined 28`_).
     tcs-xtce: the field holds the value's low bits, with zeros above them.
 27. .. _reading-undefined-27:
 
@@ -4293,7 +4311,13 @@ Containers and streams
 
     ``containerEnd`` **in a container whose size varies**
     (`undefined 28`_). tcs-xtce: where the data ends; the entry must be the
-    packet's last (see Locations under `Supported XTCE`_). Though
+    packet's last (see Locations under `Supported XTCE`_), as where the
+    packet ends when it is encoded isn't said for one that other entries
+    follow. An entry whose size only decoding it tells, such as a
+    terminated string, is refused from either kind of end, as the Green
+    Book makes ``containerEnd`` depend on "a known fixed size or range"
+    and nothing gives its start; so is an entry located from the end of an
+    included container whose size only its entries give. Though
     ``nextEntry`` is proposed for deprecation, tcs-xtce still reads one
     where the size of the entry and the place of the next are fixed, and
     refuses it where they vary, or with no entry after it, which is a

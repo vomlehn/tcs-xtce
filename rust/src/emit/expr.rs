@@ -36,6 +36,8 @@ pub enum Amount<'a> {
     Plus(i64, Box<Amount<'a>>),
     /// One amount less another.
     Minus(Box<Amount<'a>>, Box<Amount<'a>>),
+    /// One amount plus another.
+    Sum(Box<Amount<'a>>, Box<Amount<'a>>),
 }
 
 impl<'a> Amount<'a> {
@@ -90,8 +92,8 @@ impl<'a> Amount<'a> {
         )
     }
 
-    /// Gives the offset of a Seek: its offset, less the bits it backs up
-    /// and the bits of its span.
+    /// Gives the offset of a Seek: its offset, less the bits it backs up,
+    /// the bits of its span and the distance a value gives.
     ///
     /// # Arguments
     ///
@@ -108,8 +110,12 @@ impl<'a> Amount<'a> {
             }
             Count::Dyn(d) => Amount::Dyn(d),
         };
-        match &s.span {
+        let x = match &s.span {
             Some(sp) => Amount::Minus(Box::new(x), Box::new(Amount::span(sp))),
+            None => x,
+        };
+        match &s.dist {
+            Some(d) => Amount::Minus(Box::new(x), Box::new(Amount::Dyn(d))),
             None => x,
         }
     }
@@ -124,9 +130,13 @@ impl<'a> Amount<'a> {
     ///
     /// The amount.
     pub fn tail(t: &'a TailSeek) -> Self {
-        match &t.span {
+        let x = match &t.span {
             Some(sp) => Amount::Plus(t.back, Box::new(Amount::span(sp))),
             None => Amount::Const(t.back),
+        };
+        match &t.dist {
+            Some(d) => Amount::Sum(Box::new(x), Box::new(Amount::Dyn(d))),
+            None => x,
         }
     }
 }
@@ -776,6 +786,11 @@ pub trait ValueExprs: Exprs<Acc = String> {
             }
             Amount::Minus(x, y) => format!(
                 "{} - {}",
+                self.amount(x, r, f, signed),
+                self.amount(y, r, f, signed)
+            ),
+            Amount::Sum(x, y) => format!(
+                "{} + {}",
                 self.amount(x, r, f, signed),
                 self.amount(y, r, f, signed)
             ),

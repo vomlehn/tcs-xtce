@@ -13,7 +13,9 @@ use num_bigint::BigInt;
 
 use super::bind::{dims_a, dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
-use super::containers::{check_tail, has_transform, Indirect, SegRef, Segs};
+use super::containers::{
+    check_tail, has_transform, included_sized, EndSized, Indirect, SegRef, Segs,
+};
 use super::criteria::{literal, ArgKey, CritRef};
 use super::layout::check_aligned;
 use super::types::{dyn_units, hex_bytes, IntValue, IntValueRef};
@@ -1233,17 +1235,17 @@ impl<'a> Compiler<'a> {
             let mut out =
                 Self::next_seek(&mut items, loc, where_, refuse, &self.recs)?;
             let at_end = matches!(out.last(), Some(Item::EndSeek(_)));
-            if at_end
-                && !matches!(
-                    en.kind,
-                    Kind::Param { .. } | Kind::Arg { .. } | Kind::Seg(_)
-                )
-            {
-                return unsupported(format!(
-                    "{where_}: a {} located from the container's end",
-                    en.name
-                ));
+            if at_end && matches!(en.kind, Kind::Container { .. }) {
+                if let Kind::Container { name, rp } = en.kind {
+                    if self.mc_owner(name, path).is_some() && rp.is_none() {
+                        return unsupported(format!(
+                            "{where_}: a {} located from the container's end",
+                            en.name
+                        ));
+                    }
+                }
             }
+            let before = values.clone();
             match en.kind {
                 Kind::Seg(seg) => {
                     let es = match out.last() {
@@ -1266,9 +1268,8 @@ impl<'a> Compiler<'a> {
                         let (s, a) = self.end_seek(
                             &es,
                             be,
-                            super::containers::varying_segment(&got, bits),
+                            super::containers::segment_sized(&got, bits),
                             where_,
-                            bits.unwrap_or(0),
                             Some(&before),
                             path,
                             arg_key,
@@ -1282,7 +1283,9 @@ impl<'a> Compiler<'a> {
                 Kind::Indirect(ind) => {
                     let got =
                         self.indirect(ind, path, values, where_, arg_key)?;
-                    out.extend(got);
+                    self.end_indirect(
+                        &mut out, got, be, where_, &before, path, arg_key,
+                    )?;
                 }
                 Kind::Container { name, rp } => {
                     if let Some(owner) = self.mc_owner(name, path) {
@@ -1305,23 +1308,44 @@ impl<'a> Compiler<'a> {
                             let vt =
                                 self.mc_container_type(&owner, where_, stack)?;
                             let local = self.local(&cname, &qname(&owner), vt);
-                            out.push(self.repeated(
+                            let got = vec![self.repeated(
                                 local, rp, path, where_, values, arg_key,
-                            )?);
+                            )?];
+                            self.end_place(
+                                &mut out,
+                                got,
+                                |c, got| {
+                                    included_sized(got, name, where_, &c.recs)
+                                },
+                                be,
+                                where_,
+                                &before,
+                                path,
+                                arg_key,
+                            )?;
                         }
                     } else {
                         let ckey = self.tc_key(name, path)?;
-                        if rp.is_none() {
-                            let got = self.tc_include(
+                        let got = if rp.is_none() {
+                            self.tc_include(
                                 &ckey, scope, where_, values, stack,
-                            )?;
-                            out.extend(got);
+                            )?
                         } else {
-                            out.push(self.repeated_container(
+                            vec![self.repeated_container(
                                 &ckey, true, rp, path, where_, stack, values,
                                 arg_key,
-                            )?);
-                        }
+                            )?]
+                        };
+                        self.end_place(
+                            &mut out,
+                            got,
+                            |c, got| included_sized(got, name, where_, &c.recs),
+                            be,
+                            where_,
+                            &before,
+                            path,
+                            arg_key,
+                        )?;
                     }
                 }
                 Kind::Param { name, rp, dl } | Kind::Arg { name, rp, dl } => {
@@ -1340,9 +1364,8 @@ impl<'a> Compiler<'a> {
                         let (s, a) = self.end_seek(
                             &es,
                             be,
-                            Some(local.clone()),
+                            EndSized::Value(local.clone()),
                             where_,
-                            0,
                             Some(values),
                             path,
                             arg_key,
@@ -1360,7 +1383,16 @@ impl<'a> Compiler<'a> {
                 Kind::Fixed(e) => {
                     let got =
                         self.fixed_entry(e, path, where_, values, arg_key)?;
-                    out.extend(got);
+                    self.end_place(
+                        &mut out,
+                        got,
+                        |c, got| Ok(fixed_sized(got, &c.recs)),
+                        be,
+                        where_,
+                        &before,
+                        path,
+                        arg_key,
+                    )?;
                 }
             }
             match cond {
@@ -1909,6 +1941,33 @@ impl<'a> Compiler<'a> {
         }
         Ok(out)
     }
+}
+
+/// Gives what a FixedValueEntry located from its container's end takes.
+///
+/// # Arguments
+///
+/// * `got`  - Its items, as `fixed_entry` gives them.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The span of its repeats, when values give their count or the bits
+/// between them, or else its bits.
+fn fixed_sized(got: &[Item], recs: &Records) -> EndSized {
+    if let [Item::Fixed(f)] = got {
+        if f.varies() {
+            return EndSized::Span(crate::model::Span {
+                count: f.count.clone(),
+                each: f.bits,
+                gap: f.gap.clone(),
+            });
+        }
+    }
+    let bits = super::layout::static_end(got, -1, recs)
+        .expect("a fixed value's repeats, with fixed counts and gaps")
+        .0;
+    EndSized::Bits(bits)
 }
 
 /// Makes the Requires of a RestrictionCriteria in commanding, where, as

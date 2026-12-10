@@ -4247,6 +4247,11 @@ impl<'m> CEmitter<'m> {
                 let y = self.amount(y, err, f, r, depth, signed, k);
                 format!("{x} - {y}")
             }
+            Amount::Sum(x, y) => {
+                let x = self.amount(x, err, f, r, depth, signed, k);
+                let y = self.amount(y, err, f, r, depth, signed, k);
+                format!("{x} + {y}")
+            }
         }
     }
 
@@ -7066,13 +7071,15 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
         cx.with_read(|r| self.tail_seek(t, "read", r, at.where_, at.depth));
     }
 
-    fn read_tail_pad(&mut self, at: &At<'_>, bits: i64) {
+    fn read_tail_pad(&mut self, at: &At<'_>, bits: &'m Count) {
         // The packet's last bits, which encoding fills with zeros.
-        let w = cs(at.where_);
-        self.line(
-            &format!("XTCE_PK_TRY(xtce_pk_read_skip(r, {bits}, {w}));"),
-            at.depth,
-        );
+        let cx = self.cx;
+        let call = |n: &str, f: &str| {
+            format!("XTCE_PK_TRY(xtce_pk_read_skip(r, {n}, {f}));")
+        };
+        cx.with_read(|r| {
+            self.moves(&Amount::count(bits), &call, "r", r, at.where_, at.depth)
+        });
     }
 
     fn read_fixed(&mut self, at: &At<'_>, f: &'m Fixed) {
@@ -7332,6 +7339,15 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
 
     fn write_tail_seek(&mut self, at: &At<'_>, t: &'m TailSeek) {
         self.with_write(|e, r| e.tail_seek(t, "write", r, at.where_, at.depth));
+    }
+
+    fn write_tail_pad(&mut self, at: &At<'_>, bits: &'m Count) {
+        let call = |n: &str, _: &str| {
+            format!("XTCE_PK_TRY(xtce_pk_write_zeros(w, {n}));")
+        };
+        self.with_write(|e, r| {
+            e.moves(&Amount::count(bits), &call, "w", r, at.where_, at.depth)
+        });
     }
 
     fn write_require(&mut self, at: &At<'_>, q: &'m Require) {
