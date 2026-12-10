@@ -499,6 +499,9 @@ pub fn item_bits(vt: &VType) -> i64 {
             let n = e.count.max_total();
             n * item_bits(&e.elem) + (n - 1).max(0) * e.gap.max_total()
         }
+        Encoding::Aggregate(e) if e.body.is_some() => {
+            e.body.as_ref().map_or(0, |b| b.most)
+        }
         Encoding::Aggregate(e) => match (&e.transform, &e.size) {
             (Some(t), _) => t.bits(),
             // Padded up to it, or failing: never more.

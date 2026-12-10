@@ -910,8 +910,22 @@ pub struct CopyBody {
     /// The id of the Mark at the start of each copy, which its entries'
     /// locations and size may be relative to.
     pub start: i64,
+    /// The bits of each copy, or `None` if they depend on the data.
+    pub bits: Option<i64>,
+    /// The most bits a copy may occupy.
+    pub most: i64,
+    /// Whether a copy must start on a byte boundary, as transformed data
+    /// in it then does.
+    pub aligned: bool,
+    /// Where a copy that starts on a byte boundary ends, in bits after
+    /// one, or `None` if that depends on the data.
+    pub end8: Option<i64>,
 }
-value_record!(CopyBody, "CopyBody", [items, fields, start]);
+value_record!(
+    CopyBody,
+    "CopyBody",
+    [items, fields, start, bits, most, aligned, end8]
+);
 
 /// Gives the parts of a list of copies of a repeated container that
 /// codecs decode and encode by the copy's entries.

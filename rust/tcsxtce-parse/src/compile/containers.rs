@@ -13,7 +13,10 @@ use super::bind::{dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
 use super::commands::{and_text, asserted};
 use super::criteria::{ArgKey, CritRef, XRef};
-use super::layout::{check_aligned, fixed_bits, max_bits, span_of, static_end};
+use super::layout::{
+    check_aligned, copy_alignment, fixed_bits, max_bits, measure, span_of,
+    static_end,
+};
 use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, Bin, Compiler, Included};
 use crate::dump::{Mut, Shared};
@@ -2497,6 +2500,7 @@ impl<'a> Compiler<'a> {
                 },
             ))];
         }
+        let (aligned, end8) = copy_alignment(&body, m, what, &self.recs)?;
         let mut vt = VType::new(
             key,
             name,
@@ -2509,6 +2513,10 @@ impl<'a> Compiler<'a> {
                 this: Some(this.clone()),
                 transform,
                 body: Some(Arc::new(CopyBody {
+                    bits: static_end(&body, m, &self.recs).map(|e| e.0),
+                    most: measure(&body, m, &self.recs).0,
+                    aligned,
+                    end8,
                     items: body,
                     fields,
                     start: m,
