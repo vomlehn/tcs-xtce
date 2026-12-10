@@ -915,9 +915,17 @@ fn describe(vt: &VType, x: &str) -> String {
                     "f.write_str({})?;",
                     rstr(&format!("{sep}{}=", m.ident))
                 ));
-                parts.push(
-                    describe(&m.vtype, &format!("({x}).{}", m.ident)) + ";",
-                );
+                let at = format!("({x}).{}", m.ident);
+                if m.optional {
+                    let o = format!("o_{}", m.ident);
+                    parts.push(format!(
+                        "match &{at} {{ Some({o}) => {}, None => \
+                         f.write_str(\"none\")? }};",
+                        describe(&m.vtype, &o)
+                    ));
+                } else {
+                    parts.push(describe(&m.vtype, &at) + ";");
+                }
             }
             format!(
                 "{{ f.write_char('{{')?; {} f.write_char('}}')? }}",
@@ -3279,7 +3287,9 @@ impl<'m> RustEmitter<'m> {
             .members
             .iter()
             .filter(|m| m.fixed.is_none())
-            .map(|m| (m.ident.clone(), &*m.vtype, m.initial.as_ref(), false))
+            .map(|m| {
+                (m.ident.clone(), &*m.vtype, m.initial.as_ref(), m.optional)
+            })
             .collect();
         let init: Vec<InitField<'_>> =
             fields.iter().map(|f| (f.1, f.2, f.3)).collect();
@@ -3288,14 +3298,14 @@ impl<'m> RustEmitter<'m> {
         self.line(&format!("pub struct {} {{", ident(vt)), 0);
         for m in e.members.iter().filter(|m| m.fixed.is_none()) {
             self.line(&format!("/// `{}` ({})", m.name, m.vtype.key), 1);
-            self.line(
-                &format!(
-                    "pub {}: {},",
-                    m.ident,
-                    field_type(&m.vtype, alloc, false)
-                ),
-                1,
-            );
+            let ty = field_type(&m.vtype, alloc, false);
+            // One a copy may lack, which an IncludeCondition holds.
+            let ty = if m.optional {
+                format!("Option<{ty}>")
+            } else {
+                ty
+            };
+            self.line(&format!("pub {}: {ty},", m.ident), 1);
         }
         self.line("}", 0);
         self.default_impl(ident(vt), &fields, &[]);
@@ -5426,16 +5436,18 @@ impl<'m> RustWrite<'_, 'm> {
         let lc = cx.local(src.local);
         let id = lc.id;
         match src.source {
-            // An entry of a copy, which is never absent.
-            _ if self.copied.contains_key(src.local) => {
-                self.copied[src.local].clone()
-            }
             Source::Field { present: true } => {
+                let place = written_place(
+                    cx,
+                    self.n,
+                    src.local,
+                    self.names,
+                    &self.copied,
+                );
                 self.e.line(
                     &format!(
-                        "let o{id} = self.{}.as_ref().ok_or(\
+                        "let o{id} = {place}.as_ref().ok_or(\
                          PacketError::Missing {{ field: {} }})?;",
-                        self.names[src.local],
                         rstr(&lc.name)
                     ),
                     depth,

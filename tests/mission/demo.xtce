@@ -2158,6 +2158,12 @@
       <Parameter name="OutPad" parameterTypeRef="U8"/>
       <Parameter name="OutTag" parameterTypeRef="U8"/>
       <Parameter name="OutVal" parameterTypeRef="OutValType"/>
+      <Parameter name="CcMode" parameterTypeRef="U8"/>
+      <Parameter name="CcCount" parameterTypeRef="SampleCountType"/>
+      <Parameter name="CcFlag" parameterTypeRef="U8"/>
+      <Parameter name="CcExtra" parameterTypeRef="U8"/>
+      <Parameter name="CcBonus" parameterTypeRef="U8"/>
+      <Parameter name="CcTail" parameterTypeRef="U8"/>
       <Parameter name="RawBlob" parameterTypeRef="XorBlobType"/>
       <Parameter name="RawStamp" parameterTypeRef="MsStampType"/>
       <Parameter name="RawBlobHit" parameterTypeRef="U8"/>
@@ -4453,6 +4459,45 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="597"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- A repeated container whose entries have IncludeConditions: each
+           CcEntry has CcExtra when its own CcFlag is 1, and CcBonus when
+           the packet's CcMode, decoded before the copies, is 2. -->
+      <SequenceContainer name="CcEntry" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="CcFlag"/>
+          <ParameterRefEntry parameterRef="CcExtra">
+            <IncludeCondition>
+              <Comparison parameterRef="CcFlag" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="CcBonus">
+            <IncludeCondition>
+              <Comparison parameterRef="CcMode" value="2"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="CcTail"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="CondCopies">
+        <EntryList>
+          <ParameterRefEntry parameterRef="CcMode"/>
+          <ParameterRefEntry parameterRef="CcCount"/>
+          <ContainerRefEntry containerRef="CcEntry">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="CcCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="598"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

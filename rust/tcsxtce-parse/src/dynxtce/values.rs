@@ -193,7 +193,11 @@ fn fill_counts(vt: &VType, v: &mut Val) {
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             for (m, x) in e.members.iter().zip(ms) {
-                fill_counts(&m.vtype, x);
+                if let Val::Maybe(b, _) = x {
+                    fill_counts(&m.vtype, b);
+                } else {
+                    fill_counts(&m.vtype, x);
+                }
             }
         }
         (Encoding::Array(e), Val::Arr(all, used)) => {
@@ -228,7 +232,8 @@ fn each_scalar<E>(
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             for (m, x) in e.members.iter().zip(ms) {
-                if m.fixed.is_none() {
+                // A member a copy lacks has no scalars.
+                if let (None, Some(x)) = (&m.fixed, x.held_mut()) {
                     each_scalar(&m.vtype, x, f)?;
                 }
             }
@@ -405,7 +410,7 @@ fn walk<'v>(vt: &VType, v: &'v Val, f: &mut dyn FnMut(&VType, &'v Val)) {
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             for (m, x) in e.members.iter().zip(ms) {
-                if m.fixed.is_none() {
+                if let (None, Some(x)) = (&m.fixed, x.held()) {
                     walk(&m.vtype, x, f);
                 }
             }

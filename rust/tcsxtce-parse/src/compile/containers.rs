@@ -2267,13 +2267,15 @@ impl<'a> Compiler<'a> {
             HashMap::from([(m, Some(0))]);
         let mut skip = 0;
         let mut size: Option<Count> = None;
-        for it in items {
+        for (it, optional) in with_conds(items) {
+            if optional {
+                // Where the entries an IncludeCondition holds are, and
+                // those after them, depends on whether it holds.
+                pos = None;
+            }
             match it {
-                Item::Cond(_) => {
-                    return unsupported(format!(
-                        "{what} has an IncludeCondition"
-                    ))
-                }
+                // Checked by the copy's entries when the condition holds.
+                Item::Require(_) if optional => {}
                 Item::Fill(f) if f.start == m => {
                     // The copy's own size, which it is padded up to.
                     // One that other values give is the entries' alone.
@@ -2318,7 +2320,7 @@ impl<'a> Compiler<'a> {
                         let (Some((_, mem)), true) = (mem, simple) else {
                             continue;
                         };
-                        if fixing && cr.path.is_empty() {
+                        if fixing && cr.path.is_empty() && !mem.optional {
                             // With included-assignment:fixed, a value an
                             // assignment fixes is no field of the copy:
                             // encoding writes it and decoding checks it.
@@ -2381,6 +2383,12 @@ impl<'a> Compiler<'a> {
                     // An included container whose entries are transformed:
                     // a member holding them, transformed as a repeated one
                     // is. A copy, as making the member changes the model.
+                    if optional {
+                        return unsupported(format!(
+                            "{what} has transformed data that an \
+                             IncludeCondition holds"
+                        ));
+                    }
                     let t = t.get(&self.recs).clone();
                     let raw = t.raw.unwrap_or(0);
                     let short = t
@@ -2419,6 +2427,7 @@ impl<'a> Compiler<'a> {
                         copy: Vec::new(),
                         fixed: None,
                         key: String::new(),
+                        optional,
                     });
                     skip = 0;
                     pos = match t.raw {
@@ -2492,6 +2501,7 @@ impl<'a> Compiler<'a> {
                         copy: local.get(&self.recs).copy.clone(),
                         fixed: None,
                         key: local.get(&self.recs).key.clone(),
+                        optional,
                     };
                     members.push(mem.clone());
                     fields.push(CopyField::Value(local.clone()));
@@ -3358,4 +3368,26 @@ fn sized_by_fixed(
         _ => return Err("its type has no size".into()),
     };
     Ok(VType { enc, ..vt.clone() })
+}
+
+/// Lists items with those the IncludeConditions among them hold spliced
+/// in, recursively, each with whether a condition holds it.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+///
+/// # Returns
+///
+/// Each item that is no condition, and whether it is inside one.
+fn with_conds(items: &[Item]) -> Vec<(&Item, bool)> {
+    let mut out = Vec::new();
+    for it in items {
+        match it {
+            Item::Cond(c) => out
+                .extend(with_conds(&c.items).into_iter().map(|x| (x.0, true))),
+            _ => out.push((it, false)),
+        }
+    }
+    out
 }

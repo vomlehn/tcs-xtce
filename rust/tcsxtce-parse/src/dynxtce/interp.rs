@@ -146,6 +146,39 @@ pub enum Val {
     /// An array's elements, and how many of them it holds: the storage
     /// past them is kept for a later array with more.
     Arr(Vec<Val>, usize),
+    /// A member that a copy of a repeated container may lack, which an
+    /// IncludeCondition holds: its storage, made with the copy's, and
+    /// whether it holds a value.
+    Maybe(Box<Val>, bool),
+}
+
+impl Val {
+    /// Gives the value a member holds.
+    ///
+    /// # Returns
+    ///
+    /// The value itself, or for one a copy may lack, what it holds; `None`
+    /// if it holds nothing.
+    pub fn held(&self) -> Option<&Val> {
+        match self {
+            Val::Maybe(v, true) => Some(v),
+            Val::Maybe(_, false) => None,
+            v => Some(v),
+        }
+    }
+
+    /// Gives the value a member holds, to change.
+    ///
+    /// # Returns
+    ///
+    /// As [`Val::held`] gives it.
+    pub fn held_mut(&mut self) -> Option<&mut Val> {
+        match self {
+            Val::Maybe(v, true) => Some(v),
+            Val::Maybe(_, false) => None,
+            v => Some(v),
+        }
+    }
 }
 
 /// Why a packet couldn't be decoded or encoded: the runtime's error,
@@ -1777,6 +1810,7 @@ fn lean(v: &mut Val, room: usize) {
                 lean(e, room);
             }
         }
+        Val::Maybe(b, _) => lean(b, room),
         _ => {}
     }
 }
@@ -1881,6 +1915,9 @@ pub fn template(vt: &VType) -> Val {
                     // What a copy is fixed at, which it always holds.
                     if let Some(f) = &m.fixed {
                         lit_assign(&mut v, &m.vtype, &f.value);
+                    }
+                    if m.optional {
+                        v = Val::Maybe(Box::new(v), false);
                     }
                     v
                 })
@@ -2057,6 +2094,7 @@ pub fn fresh(v: &Val) -> Val {
         }
         Val::Agg(ms) => Val::Agg(ms.iter().map(fresh).collect()),
         Val::Arr(es, n) => Val::Arr(es.iter().map(fresh).collect(), *n),
+        Val::Maybe(b, p) => Val::Maybe(Box::new(fresh(b)), *p),
         x => x.clone(),
     }
 }
@@ -2075,6 +2113,21 @@ fn gather(dst: &mut Val, fields: &[CopyField], vals: &Values, recs: &Records) {
         unreachable!("a copy is an aggregate")
     };
     for (m, f) in ms.iter_mut().zip(fields) {
+        // A member a copy may lack holds a value if its entries gave one.
+        let there = match f {
+            CopyField::Value(lc) => vals.val(lc.get(recs).id).is_some(),
+            CopyField::Members(fs) => fields_there(fs, vals, recs),
+        };
+        let m = match m {
+            Val::Maybe(b, p) => {
+                *p = there;
+                if !there {
+                    continue;
+                }
+                &mut **b
+            }
+            m => m,
+        };
         match f {
             CopyField::Value(lc) => {
                 if let Some(v) = vals.val(lc.get(recs).id) {
@@ -2082,6 +2135,43 @@ fn gather(dst: &mut Val, fields: &[CopyField], vals: &Values, recs: &Records) {
                 }
             }
             CopyField::Members(fs) => gather(m, fs, vals, recs),
+        }
+    }
+}
+
+/// Says whether the entries of a copy of a repeated container gave any of
+/// the values of some of its members.
+///
+/// # Arguments
+///
+/// * `fields` - Where each of the members is among the values.
+/// * `vals`   - The values.
+/// * `recs`   - The records of the model.
+///
+/// # Returns
+///
+/// Whether they gave one.
+fn fields_there(fields: &[CopyField], vals: &Values, recs: &Records) -> bool {
+    fields.iter().any(|f| match f {
+        CopyField::Value(lc) => vals.val(lc.get(recs).id).is_some(),
+        CopyField::Members(fs) => fields_there(fs, vals, recs),
+    })
+}
+
+/// Makes the values of a copy of a repeated container's entries absent,
+/// before its entries are decoded, so that none is left from the copy
+/// before.
+///
+/// # Arguments
+///
+/// * `fields` - Where each of the copy's members is among the values.
+/// * `vals`   - The values.
+/// * `recs`   - The records of the model.
+fn clear_fields(fields: &[CopyField], vals: &mut Values, recs: &Records) {
+    for f in fields {
+        match f {
+            CopyField::Value(lc) => vals.absent(lc.get(recs).id),
+            CopyField::Members(fs) => clear_fields(fs, vals, recs),
         }
     }
 }
@@ -2100,6 +2190,11 @@ fn scatter(src: &Val, fields: &[CopyField], vals: &mut Values, recs: &Records) {
         unreachable!("a copy is an aggregate")
     };
     for (m, f) in ms.iter().zip(fields) {
+        // A member the copy lacks: its entries' values are absent.
+        let Some(m) = m.held() else {
+            clear_fields(std::slice::from_ref(f), vals, recs);
+            continue;
+        };
         match f {
             CopyField::Value(lc) => {
                 let id = lc.get(recs).id;
@@ -2132,6 +2227,12 @@ pub fn assign(dst: &mut Val, src: &Val) {
         }
         (Val::Agg(d), Val::Agg(s)) if d.len() == s.len() => {
             for (d, s) in d.iter_mut().zip(s) {
+                assign(d, s);
+            }
+        }
+        (Val::Maybe(d, dp), Val::Maybe(s, sp)) => {
+            *dp = *sp;
+            if *sp {
                 assign(d, s);
             }
         }
@@ -2462,7 +2563,8 @@ fn reach<'v, 't>(
                 let Val::Agg(ms) = v else {
                     unreachable!("an aggregate value")
                 };
-                v = &ms[i];
+                // A member a copy lacks has nothing to reach.
+                v = ms[i].held().ok_or(PacketError::Missing { field: F })?;
                 vt = &e.members[i].vtype;
             }
             PathStep::Index(ix) => {
@@ -4138,6 +4240,7 @@ impl Dec<'_, '_, '_> {
                     .map_err(at(self.plan, where_))?;
                 self.r.skip(gap, F).map_err(at(self.plan, where_))?;
             }
+            clear_fields(&body.fields, &mut self.ws.vals, self.plan.recs());
             let got = self.items(&body.items, where_);
             gather(c, &body.fields, &self.ws.vals, self.plan.recs());
             if got.is_err() {
@@ -5998,7 +6101,10 @@ pub fn describe(vt: &VType, v: &Val, out: &mut String) {
                 }
                 out.push_str(&m.ident);
                 out.push('=');
-                describe(&m.vtype, x, out);
+                match x.held() {
+                    Some(x) => describe(&m.vtype, x, out),
+                    None => out.push_str("none"),
+                }
             }
             out.push('}');
         }

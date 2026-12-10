@@ -1567,6 +1567,16 @@ impl<'m> CEmitter<'m> {
                     self.line(&format!("typedef struct {name} {{"), 0);
                     // A member a copy is fixed at is no member of it.
                     for m in e.members.iter().filter(|m| m.fixed.is_none()) {
+                        if m.optional {
+                            self.line(
+                                &format!(
+                                    "bool has_{}; /* whether the copy has \
+                                     it (its include condition holds) */",
+                                    m.ident
+                                ),
+                                1,
+                            );
+                        }
                         self.line(
                             &format!(
                                 "{} {}; /* {} ({}) */",
@@ -4556,6 +4566,12 @@ impl<'m> CEmitter<'m> {
                 CopyField::Value(lc) => {
                     let id = self.cx.local(lc).id;
                     self.line(&format!("{at} = v{id};"), depth);
+                    if m.optional {
+                        self.line(
+                            &format!("{dst}.has_{} = h{id};", m.ident),
+                            depth,
+                        );
+                    }
                 }
                 CopyField::Members(fs) => {
                     self.copy_members(&m.vtype, fs, &at, depth)
@@ -6917,11 +6933,25 @@ impl<'m> CEmitter<'m> {
                         ),
                         depth,
                     );
+                    if m.optional {
+                        self.line(
+                            &format!(
+                                "if (!{x}.has_{}) xtce_pk_text_puts(t, \
+                                 \"none\"); else {{",
+                                m.ident
+                            ),
+                            depth,
+                        );
+                    }
+                    let d = depth + m.optional as usize;
                     self.describe_value(
                         &m.vtype,
                         &format!("{x}.{}", m.ident),
-                        depth,
+                        d,
                     );
+                    if m.optional {
+                        self.line("}", depth);
+                    }
                 }
                 self.line("xtce_pk_text_putc(t, '}');", depth);
             }
@@ -7963,17 +7993,24 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
         let names = self.names.to_mut();
         for en in &c.entries {
             let last = en.path.last().expect("a member");
-            let x = match &last.fixed {
-                Some(fx) => cx.literal(&last.vtype, &fx.value),
+            let acc = match &last.fixed {
+                Some(fx) => Acc::new(cx.literal(&last.vtype, &fx.value)),
                 None => {
                     let mut x = format!("{x}.data[{i}]");
-                    for m in &en.path {
+                    for m in &en.path[..en.path.len() - 1] {
                         x = format!("{x}.{}", m.ident);
                     }
-                    x
+                    Acc {
+                        expr: format!("{x}.{}", last.ident),
+                        // One a copy may lack, which an IncludeCondition
+                        // holds.
+                        present: last
+                            .optional
+                            .then(|| format!("{x}.has_{}", last.ident)),
+                    }
                 }
             };
-            names.insert(en.local, Acc::new(x));
+            names.insert(en.local, acc);
         }
     }
 

@@ -810,6 +810,31 @@ def outer(rng, b: bool) -> bytes:
     return out
 
 
+def cond_copies(rng) -> bytes:
+    """Makes the body of a CondCopies packet: CcMode, mostly 2 or 0, and
+    CcCount, then that many copies of CcEntry, each CcFlag, mostly 1 or
+    0, CcExtra when CcFlag is 1, CcBonus when CcMode is 2, and CcTail.
+
+    Args:
+        rng: The random number generator.
+
+    Returns:
+        The bytes.
+    """
+    mode = rng.choice([0, 2, 2, rng.randrange(256)])
+    count = rng.choice([1, 2, 3, rng.randrange(8)])
+    out = bytes([mode, count])
+    for _ in range(count):
+        flag = rng.choice([0, 1, 1, rng.randrange(256)])
+        out += bytes([flag])
+        if flag == 1:
+            out += bytes([rng.randrange(256)])
+        if mode == 2:
+            out += bytes([rng.randrange(256)])
+        out += bytes([rng.randrange(256)])
+    return out
+
+
 def main() -> None:
     """Prints COUNT random packets, seeded with SEED, each as a line of
     ``tm`` or ``tc`` and its bytes in hex.
@@ -831,10 +856,10 @@ def main() -> None:
                  475, 480, 490, 500, 510, 520, 530, 550, 550, 560, 560, 565,
                  567, 567, 568, 569, 570, 570, 573, 574, 575, 580, 581, 581,
                  582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592, 593,
-                 594, 594, 595, 595, 596, 596, 597, 597, 600, 600, 610, 610,
-                 620, 620, 630, 630, 640, 640, 650, 650, 655, 655, 661, 661,
-                 663, 662, 662, 664, 664, 665, 665, 666, 666, 667, 667, 668,
-                 668, 669, 669, 670, 670, 671, 671, 690, 690,
+                 594, 594, 595, 595, 596, 596, 597, 597, 598, 598, 600, 600,
+                 610, 610, 620, 620, 630, 630, 640, 640, 650, 650, 655, 655,
+                 661, 661, 663, 662, 662, 664, 664, 665, 665, 666, 666, 667,
+                 667, 668, 668, 669, 669, 670, 670, 671, 671, 690, 690,
                  rng.randrange(1 << 11)])
             data = header(rng, 0, apid)
             if apid == 100 and rng.random() < 0.5:
@@ -972,6 +997,8 @@ def main() -> None:
             elif apid == 580 and rng.random() < 0.9:
                 data += bytes([rng.choice([0, 1, 1, rng.randrange(256)])])
                 data += rng.randbytes(2)
+            elif apid == 598 and rng.random() < 0.9:
+                data += cond_copies(rng)
             elif apid in (596, 597) and rng.random() < 0.9:
                 data += outer(rng, apid == 597)
             elif apid == 595 and rng.random() < 0.9:

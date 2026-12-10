@@ -850,11 +850,14 @@ pub struct Member {
     /// The key of the parameter it holds, for a member made from an
     /// included container's entry; empty for others.
     pub key: String,
+    /// Whether a copy of a repeated container may lack it: an entry an
+    /// IncludeCondition leaves out when it doesn't hold.
+    pub optional: bool,
 }
 value_record!(
     Member,
     "Member",
-    [name, ident, vtype, skip, initial, key, fixed]
+    [name, ident, vtype, skip, initial, key, fixed, optional]
 );
 
 /// The value a member of a repeated container's copy is fixed at, and

@@ -601,7 +601,12 @@ what the copy is fixed at. The run-time codec does the same with the
 values of the plan's Locals (``Dec::copies``, ``Enc::copies``). So a
 copy's entries can be placed as a container's are: by locations that
 vary or overlap, in containers whose size varies, in segments, and in
-transformed data of any size. ``walk_copies`` flattens items as ``walk``
+transformed data of any size. An entry an ``IncludeCondition`` holds
+makes an ``optional`` member (``with_conds``), which the run-time codec
+stores as a ``Val::Maybe`` made with the copy's storage, so that
+decoding allocates nothing; ``gather`` marks it present when the copy's
+entries gave a value, and ``scatter`` leaves its Locals absent when it
+holds none, so the condition decides alone. ``walk_copies`` flattens items as ``walk``
 does and goes on into copies' items, for what must see every value.
 ``container_type`` compiles a repeated container once, with nothing in
 scope, unless its entries read a value outside it; then it compiles it

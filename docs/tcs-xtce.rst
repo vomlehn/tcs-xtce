@@ -1404,8 +1404,14 @@ whose size varies, and hold values in segments. In the demo, each
 bytes, so a copy may start in the middle of a byte; each
 ``PlacedMoreEntry`` in ``PlacedMore`` holds ``PmBox``, ``PmSize``
 bytes, ``PmWord`` in halves around ``PmMid``, and ``PmZip``,
-transformed, ``PmZipLen`` bytes. The entries can't have an
-``IncludeCondition``. An entry can take its size or count from an
+transformed, ``PmZipLen`` bytes. Entries can have an
+``IncludeCondition``, which may read the copy's own values or the
+including container's; a member a copy may lack is an ``Option`` in
+Rust, ``None`` in Python when absent, and in C has a ``has_<member>``
+flag beside it, and is described as ``none`` when absent. In the demo,
+each ``CcEntry`` in ``CondCopies`` has ``CcExtra`` when its ``CcFlag``
+is 1 and ``CcBonus`` when the packet's ``CcMode`` is 2. Transformed
+data an ``IncludeCondition`` holds is refused in a copy. An entry can take its size or count from an
 earlier entry of the same copy, as the demo's ``RecordElement`` takes
 ``RecData``'s from ``RecLen``, or from a value the including container
 decodes before the copies; and the criteria of the container's bases can
@@ -3682,13 +3688,13 @@ High priority
    None left.
 
 Medium priority
-   * In a repeated container: an ``IncludeCondition`` and a location
-     from the end of the packet (``--resolve-open
-     end-unsized-container:packet-end``); and a size
-     or count that an assignment in one fixes, where the value assigned
-     isn't a whole, non-negative integer within the largest the size or
-     count may be. Medium: each copy is decoded by its entries already,
-     but the copy's struct holds only values every copy has.
+   * In a repeated container: a location from the end of the packet
+     (``--resolve-open end-unsized-container:packet-end``); transformed
+     data that an ``IncludeCondition`` holds; and a size or count that
+     an assignment in one fixes, where the value assigned isn't a whole,
+     non-negative integer within the largest the size or count may be.
+     Medium: each copy is decoded by its entries already; these need
+     only how the entries are placed and checked to change.
    * A ``CustomAlgorithm`` with more inputs than its hook takes, an
      input with an ``IncludeCondition`` or that is a string, binary
      data, a time, an array or an aggregate, an input that is the raw

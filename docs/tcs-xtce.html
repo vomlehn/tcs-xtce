@@ -1855,8 +1855,14 @@ whose size varies, and hold values in segments. In the demo, each
 bytes, so a copy may start in the middle of a byte; each
 <tt class="docutils literal">PlacedMoreEntry</tt> in <tt class="docutils literal">PlacedMore</tt> holds <tt class="docutils literal">PmBox</tt>, <tt class="docutils literal">PmSize</tt>
 bytes, <tt class="docutils literal">PmWord</tt> in halves around <tt class="docutils literal">PmMid</tt>, and <tt class="docutils literal">PmZip</tt>,
-transformed, <tt class="docutils literal">PmZipLen</tt> bytes. The entries can't have an
-<tt class="docutils literal">IncludeCondition</tt>. An entry can take its size or count from an
+transformed, <tt class="docutils literal">PmZipLen</tt> bytes. Entries can have an
+<tt class="docutils literal">IncludeCondition</tt>, which may read the copy's own values or the
+including container's; a member a copy may lack is an <tt class="docutils literal">Option</tt> in
+Rust, <tt class="docutils literal">None</tt> in Python when absent, and in C has a <tt class="docutils literal">has_&lt;member&gt;</tt>
+flag beside it, and is described as <tt class="docutils literal">none</tt> when absent. In the demo,
+each <tt class="docutils literal">CcEntry</tt> in <tt class="docutils literal">CondCopies</tt> has <tt class="docutils literal">CcExtra</tt> when its <tt class="docutils literal">CcFlag</tt>
+is 1 and <tt class="docutils literal">CcBonus</tt> when the packet's <tt class="docutils literal">CcMode</tt> is 2. Transformed
+data an <tt class="docutils literal">IncludeCondition</tt> holds is refused in a copy. An entry can take its size or count from an
 earlier entry of the same copy, as the demo's <tt class="docutils literal">RecordElement</tt> takes
 <tt class="docutils literal">RecData</tt>'s from <tt class="docutils literal">RecLen</tt>, or from a value the including container
 decodes before the copies; and the criteria of the container's bases can
@@ -4092,13 +4098,13 @@ codec's work is listed last, not ranked.</p>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
 <dd><ul class="first last simple">
-<li>In a repeated container: an <tt class="docutils literal">IncludeCondition</tt> and a location
-from the end of the packet (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">end-unsized-container:packet-end</span></tt>); and a size
-or count that an assignment in one fixes, where the value assigned
-isn't a whole, non-negative integer within the largest the size or
-count may be. Medium: each copy is decoded by its entries already,
-but the copy's struct holds only values every copy has.</li>
+<li>In a repeated container: a location from the end of the packet
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">end-unsized-container:packet-end</span></tt>); transformed
+data that an <tt class="docutils literal">IncludeCondition</tt> holds; and a size or count that
+an assignment in one fixes, where the value assigned isn't a whole,
+non-negative integer within the largest the size or count may be.
+Medium: each copy is decoded by its entries already; these need
+only how the entries are placed and checked to change.</li>
 <li>A <tt class="docutils literal">CustomAlgorithm</tt> with more inputs than its hook takes, an
 input with an <tt class="docutils literal">IncludeCondition</tt> or that is a string, binary
 data, a time, an array or an aggregate, an input that is the raw

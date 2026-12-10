@@ -584,12 +584,13 @@ fn describer(vt: &VType) -> String {
                 .iter()
                 .filter(|m| m.fixed.is_none())
                 .map(|m| {
-                    format!(
-                        "{} + ({})(v.{})",
-                        pstr(&format!("{}=", m.ident)),
-                        describer(&m.vtype),
-                        m.ident
-                    )
+                    let f = describer(&m.vtype);
+                    let x = if m.optional {
+                        format!("pk.describe_optional(v.{}, {f})", m.ident)
+                    } else {
+                        format!("({f})(v.{})", m.ident)
+                    };
+                    format!("{} + {x}", pstr(&format!("{}=", m.ident)))
                 })
                 .collect();
             format!(
@@ -2211,15 +2212,13 @@ impl<'m> PythonEmitter<'m> {
         self.blank();
         // A member a copy is fixed at is no field of it.
         for m in e.members.iter().filter(|m| m.fixed.is_none()) {
-            self.line(
-                &format!(
-                    "{}: {} = {}",
-                    m.ident,
-                    field_type(&m.vtype),
-                    default(&m.vtype, m.initial.as_ref())
-                ),
-                1,
-            );
+            // One a copy may lack, which an IncludeCondition holds.
+            let (ty, init) = if m.optional {
+                (format!("Optional[{}]", field_type(&m.vtype)), "None".into())
+            } else {
+                (field_type(&m.vtype), default(&m.vtype, m.initial.as_ref()))
+            };
+            self.line(&format!("{}: {ty} = {init}", m.ident), 1);
             self.line(
                 &format!("\"\"\"``{}`` ({})\"\"\"", m.name, m.vtype.key),
                 1,
@@ -4114,11 +4113,10 @@ impl<'m> PythonWrite<'_, 'm> {
     /// literal a copy is fixed at.
     fn source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
         let cx = self.e.cx;
-        if let Some(x) = self.copied.get(src.local) {
-            // An entry of a copy, which is never absent.
-            return x.clone();
-        }
-        let x = cx.place(self.n, src.local, self.names);
+        let x = match self.copied.get(src.local) {
+            Some(x) => x.clone(),
+            None => cx.place(self.n, src.local, self.names),
+        };
         if let Source::Field { present: true } = src.source {
             self.e.line(&format!("if {x} is None:"), depth);
             self.e.line(

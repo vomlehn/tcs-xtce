@@ -917,7 +917,8 @@ fn slot_count(vt: &VType) -> usize {
 
 /// Tells whether a value of a type must have one of its slots set to be
 /// whole: not an element of an array whose count another value gives,
-/// which may have fewer elements than it has slots.
+/// which may have fewer elements than it has slots, nor of a member a
+/// repeated container's copy may lack.
 ///
 /// # Arguments
 ///
@@ -935,7 +936,7 @@ fn slot_required(vt: &VType, i: usize) -> bool {
             for m in e.members.iter().filter(|m| m.fixed.is_none()) {
                 let n = slot_count(&m.vtype);
                 if i < n {
-                    return slot_required(&m.vtype, i);
+                    return !m.optional && slot_required(&m.vtype, i);
                 }
                 i -= n;
             }
@@ -1105,7 +1106,7 @@ fn nth_scalar<'v>(
                 }
                 let n = scalar_count(&m.vtype, all);
                 if at < n {
-                    return nth_scalar(x, &m.vtype, at, all);
+                    return nth_scalar(x.held()?, &m.vtype, at, all);
                 }
                 at -= n;
             }
@@ -1229,6 +1230,7 @@ fn shape(v: &Val) -> String {
         Val::Str(s) => format!("s{}", s.capacity()),
         Val::Bytes(b) => format!("b{}", b.capacity()),
         Val::Big(_) => "w".into(),
+        Val::Maybe(b, _) => format!("?{}", shape(b)),
         x => format!("{:?}", std::mem::discriminant(x)),
     }
 }
@@ -1254,6 +1256,12 @@ fn assign(dst: &mut Val, src: &Val) {
         (Val::Agg(a), Val::Agg(b)) => {
             for (x, y) in a.iter_mut().zip(b) {
                 assign(x, y);
+            }
+        }
+        (Val::Maybe(a, ap), Val::Maybe(b, bp)) => {
+            *ap = *bp;
+            if *bp {
+                assign(a, b);
             }
         }
         (Val::Arr(a, n), Val::Arr(b, m)) => {
@@ -1282,7 +1290,8 @@ fn scatter(vt: &VType, v: Option<&Val>, slots: &mut Values, at: &mut usize) {
         (Encoding::Aggregate(e), Some(Val::Agg(ms))) => {
             for (m, x) in e.members.iter().zip(ms) {
                 if m.fixed.is_none() {
-                    scatter(&m.vtype, Some(x), slots, at);
+                    // A member a copy lacks leaves its slots absent.
+                    scatter(&m.vtype, x.held(), slots, at);
                 }
             }
         }
@@ -1463,10 +1472,20 @@ fn gather(
             };
             let mut ok = Gathered::Whole;
             for (m, x) in e.members.iter().zip(ms.iter_mut()) {
-                match &m.fixed {
+                match (&m.fixed, x) {
                     // What a copy is fixed at is written whatever is set.
-                    Some(f) => interp::lit_assign(x, &m.vtype, &f.value),
-                    None => ok = ok.and(gather(&m.vtype, x, store, at)),
+                    (Some(f), x) => interp::lit_assign(x, &m.vtype, &f.value),
+                    // A member a copy may lack, which it lacks when its
+                    // slots aren't all set.
+                    (None, Val::Maybe(b, p)) => {
+                        let got = gather(&m.vtype, b, store, at);
+                        *p = matches!(got, Gathered::Whole);
+                        if let Gathered::Missing = got {
+                            continue;
+                        }
+                        ok = ok.and(got);
+                    }
+                    (None, x) => ok = ok.and(gather(&m.vtype, x, store, at)),
                 }
             }
             ok
@@ -1559,7 +1578,9 @@ pub(crate) fn to_datum(v: &Val) -> Datum<'_> {
         Val::Bool(b) => Datum::Bool(*b),
         Val::Str(s) => Datum::Str(s),
         Val::Bytes(b) => Datum::Binary(b),
-        Val::Agg(_) | Val::Arr(..) => unreachable!("a scalar slot"),
+        Val::Agg(_) | Val::Arr(..) | Val::Maybe(..) => {
+            unreachable!("a scalar slot")
+        }
     }
 }
 

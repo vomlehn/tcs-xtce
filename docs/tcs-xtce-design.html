@@ -966,7 +966,12 @@ what the copy is fixed at. The run-time codec does the same with the
 values of the plan's Locals (<tt class="docutils literal"><span class="pre">Dec::copies</span></tt>, <tt class="docutils literal"><span class="pre">Enc::copies</span></tt>). So a
 copy's entries can be placed as a container's are: by locations that
 vary or overlap, in containers whose size varies, in segments, and in
-transformed data of any size. <tt class="docutils literal">walk_copies</tt> flattens items as <tt class="docutils literal">walk</tt>
+transformed data of any size. An entry an <tt class="docutils literal">IncludeCondition</tt> holds
+makes an <tt class="docutils literal">optional</tt> member (<tt class="docutils literal">with_conds</tt>), which the run-time codec
+stores as a <tt class="docutils literal"><span class="pre">Val::Maybe</span></tt> made with the copy's storage, so that
+decoding allocates nothing; <tt class="docutils literal">gather</tt> marks it present when the copy's
+entries gave a value, and <tt class="docutils literal">scatter</tt> leaves its Locals absent when it
+holds none, so the condition decides alone. <tt class="docutils literal">walk_copies</tt> flattens items as <tt class="docutils literal">walk</tt>
 does and goes on into copies' items, for what must see every value.
 <tt class="docutils literal">container_type</tt> compiles a repeated container once, with nothing in
 scope, unless its entries read a value outside it; then it compiles it
