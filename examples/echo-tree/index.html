@@ -364,29 +364,32 @@ ul.auto-toc {
 <div class="document" id="echo-tree">
 <h1 class="title">echo-tree</h1>
 
-<p>Reads an XTCE document into the tree of the Rust library's structs, then
-echoes it, writing it back as XML, by walking the tree, and checks that
-the echo matches the document. It is a test of the tree, as well as an
+<p>Reads an XTCE document into a tree, then echoes it, writing it back as
+XML, by walking the tree, and checks that the echo matches the document,
+in Rust, C, C++ and Python. It is a test of the tree, as well as an
 example of reading one; <a class="reference external" href="../echo-callbacks/index.html">echo-callbacks</a>
 echoes the same document from the reader's callbacks instead.</p>
-<p><tt class="docutils literal"><span class="pre">Document::from_bytes</span></tt> reads the whole document and gives its root,
-the <tt class="docutils literal">SpaceSystemType</tt> that holds every other element. Nothing is
-echoed while it reads. Then the walk starts at the root: for each
-element it writes the start tag, with the attributes from the element's
-struct, then the element's text or each of its children, walked in turn,
-then the end tag.</p>
-<p>The program writes the echo to standard output, then compares it with
+<p>The library reads the whole document and gives its root, the
+<tt class="docutils literal">SpaceSystem</tt> that holds every other element: <tt class="docutils literal"><span class="pre">Document::from_bytes</span></tt>
+in Rust, <tt class="docutils literal">xtce_read</tt> in C and C++, and <tt class="docutils literal">Document.from_bytes</tt> in
+Python. Nothing is echoed while it reads. Then the walk starts at the
+root: for each element it writes the start tag, with the attributes from
+the element's struct or object, then the element's text or each of its
+children, walked in turn, then the end tag.</p>
+<p>Each program writes the echo to standard output, then compares it with
 the document it read. If they differ, it prints the first line that
-differs in each, on standard error, and exits with status 1.</p>
+differs in each, on standard error, and exits with status 1. The four
+programs write the same echo, byte for byte.</p>
 <div class="section" id="what-is-echoed-and-what-isn-t">
 <h1>What is echoed, and what isn't</h1>
 <p>The sample, <tt class="docutils literal"><span class="pre">../echo-common/echo-sample.xtce</span></tt>, is about 40 lines of
 XTCE 1.3: a header, three parameter types (integer, float and
 enumerated) with units and encodings, three parameters, one with
 properties, and a container, with text that needs escaping and a
-comment. Both examples read it, and share the code that echoes each kind
-of element in it, <tt class="docutils literal"><span class="pre">../echo-common/echo.rs</span></tt>. An element of a kind it
-doesn't hold isn't echoed, and the comparison finds it missing.</p>
+comment. Both examples read it, and in each language share the code
+that echoes each kind of element in it, in <tt class="docutils literal"><span class="pre">../echo-common</span></tt>. An
+element of a kind it doesn't hold isn't echoed, and the comparison finds
+it missing.</p>
 <p>The library keeps each element, its attributes' values and its text, and
 the echo reproduces those exactly. It doesn't keep the rest, so the echo
 writes the rest in one fixed way, and the sample is written that way too:</p>
@@ -411,11 +414,15 @@ thing it leaves out.</p>
 <h1>Running it</h1>
 <dl class="docutils">
 <dt><tt class="docutils literal">make</tt></dt>
-<dd>Build the program, run it on the sample, writing the echo to
-<tt class="docutils literal">build/echo.xtce</tt>, and fail if the echo doesn't match.
-<tt class="docutils literal">make examples</tt> at the top level runs this.</dd>
-<dt><tt class="docutils literal"><span class="pre">rust/target/release/echo-tree</span> FILE.xtce</tt></dt>
-<dd>Echo another document.</dd>
+<dd>Build the programs, run each on the sample, writing its echo to
+<tt class="docutils literal">build/</tt>, fail if an echo doesn't match the sample, and check that
+the four echoes are the same. Where clang is installed, the C program
+is built with clang and with link-time optimization too (see
+<tt class="docutils literal"><span class="pre">../lto.mk</span></tt>). <tt class="docutils literal">make examples</tt> at the top level runs this.</dd>
+<dt><tt class="docutils literal"><span class="pre">rust/target/release/echo-tree</span> FILE.xtce</tt>, <tt class="docutils literal"><span class="pre">build/echo-tree_c</span> FILE.xtce</tt>, <tt class="docutils literal"><span class="pre">build/echo-tree_cxx</span> FILE.xtce</tt></dt>
+<dd>Echo another document, with the Rust, C or C++ program.</dd>
+<dt><tt class="docutils literal"><span class="pre">PYTHONPATH=../../python:../echo-common/python</span> python3 python/main.py FILE.xtce</tt></dt>
+<dd>The same, with the Python program.</dd>
 <dt><tt class="docutils literal">make html</tt></dt>
 <dd>Turn this file into <tt class="docutils literal">index.html</tt>.</dd>
 <dt><tt class="docutils literal">make clean</tt></dt>
@@ -427,11 +434,18 @@ thing it leaves out.</p>
 <table border="1" class="docutils">
 <tbody valign="top">
 <tr><td><tt class="docutils literal">rust/Cargo.toml</tt>, <tt class="docutils literal">rust/src/main.rs</tt></td>
-<td>The program</td>
+<td>The Rust program</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">../echo-common/echo.rs</span></tt></td>
-<td>The echo of each element type, the comparison and the program's
-main function, shared with echo-callbacks</td>
+<tr><td><tt class="docutils literal">c/main.c</tt></td>
+<td>The C and C++ program</td>
+</tr>
+<tr><td><tt class="docutils literal">python/main.py</tt></td>
+<td>The Python program</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">../echo-common/echo.rs</span></tt>, <tt class="docutils literal"><span class="pre">../echo-common/c/echo.h</span></tt>,
+<tt class="docutils literal"><span class="pre">../echo-common/c/echo.c</span></tt>, <tt class="docutils literal"><span class="pre">../echo-common/python/echo.py</span></tt></td>
+<td>In each language, the echo of each element type, the comparison
+and the program's main function, shared with echo-callbacks</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">../echo-common/echo-sample.xtce</span></tt></td>
 <td>The sample both examples echo</td>
@@ -443,19 +457,17 @@ main function, shared with echo-callbacks</td>
 <td>This document</td>
 </tr>
 <tr><td><tt class="docutils literal">build/</tt></td>
-<td>The echo</td>
+<td>The C and C++ programs and the echoes</td>
 </tr>
 </tbody>
 </table>
 </div>
 <div class="section" id="requirements">
 <h1>Requirements</h1>
-<p>Rust with <tt class="docutils literal">rustfmt</tt>, and the generated Rust binding of the top-level
-build (<tt class="docutils literal">make <span class="pre">rust/tcsxtce-parse/src/generated.rs</span></tt> at the top). <tt class="docutils literal">make
-html</tt> needs <tt class="docutils literal">rst2html</tt>, from Docutils.</p>
-<p>The example is in Rust only. The C, C++ and Python libraries read into a
-tree and by callbacks too (see the top-level README), each in its own
-form, but there is no version of this example in those languages.</p>
+<p>Building needs what the top-level build needs: Rust with <tt class="docutils literal">rustfmt</tt>, a
+C11 compiler, a C++20 compiler, and Python 3.10 or later, with the
+library built for each (<tt class="docutils literal">make cpp python</tt> at the top). <tt class="docutils literal">make html</tt>
+needs <tt class="docutils literal">rst2html</tt>, from Docutils.</p>
 </div>
 </div>
 </body>

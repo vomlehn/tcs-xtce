@@ -590,31 +590,19 @@ samples-check: rust cpp $(TCS_XTCE)
 # C, C++ and Python, and checks that the outputs match. With clang, the
 # link-time optimized libraries are brought up to date first, as cpp does
 # the others, since the examples build them only when they are missing.
-# Every example of generated code must exist in all supported languages:
-# C/C++, Rust and Python 3, and have a README.rst. The echo examples,
-# which show the Rust library reading XTCE, are Rust only.
+# Every example must exist in all supported languages: C/C++, Rust and
+# Python 3, and have a README.rst.
 EXAMPLE_FILES := rust/Cargo.toml rust/src/main.rs c/main.c python/main.py \
                  README.rst
-RUST_EXAMPLES := examples/echo-callbacks examples/echo-tree
-RUST_EXAMPLE_FILES := rust/Cargo.toml rust/src/main.rs README.rst
-# The examples with a C program, which size-report measures.
-C_EXAMPLES := $(filter-out $(RUST_EXAMPLES),$(EXAMPLES))
 
 .PHONY: examples
 examples: cpp python
-	@for d in $(C_EXAMPLES); do \
+	@for d in $(EXAMPLES); do \
 	    for f in $(EXAMPLE_FILES); do \
 	        [ -f $$d/$$f ] || { \
 	            echo "$$d: missing $$f (examples need C/C++, Rust" \
 	                "and Python versions and a README.rst)" >&2; \
 	            exit 1; \
-	        }; \
-	    done; \
-	done
-	@for d in $(RUST_EXAMPLES); do \
-	    for f in $(RUST_EXAMPLE_FILES); do \
-	        [ -f $$d/$$f ] || { \
-	            echo "$$d: missing $$f" >&2; exit 1; \
 	        }; \
 	    done; \
 	done
@@ -631,10 +619,10 @@ size-report: cpp python
 	@command -v clang >/dev/null || { \
 	    echo "size-report needs clang: make install-tools" >&2; exit 1; }
 	$(MAKE) -C cpp lto-libs
-	for d in $(C_EXAMPLES); do $(MAKE) -C $$d lto || exit 1; done
+	for d in $(EXAMPLES); do $(MAKE) -C $$d lto || exit 1; done
 	@printf '%-16s %10s %10s %10s %7s\n' example $(CC) clang \
 	    'clang LTO' 'LTO %'
-	@for d in $(C_EXAMPLES); do \
+	@for d in $(EXAMPLES); do \
 	    awk -v e=$$(basename $$d) 'NR > 1 { t[NR - 1] = $$1 } \
 	        END { printf "%-16s %10d %10d %10d %+6.1f%%\n", e, \
 	              t[1], t[2], t[3], 100 * (t[3] - t[2]) / t[2] }' \

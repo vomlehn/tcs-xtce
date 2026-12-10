@@ -2,24 +2,31 @@ echo-callbacks
 ==============
 
 Echoes an XTCE document, writing it back as XML, from the callbacks the
-Rust library's reader calls for each element, and checks that the echo
-matches the document. It is a test of the callbacks, as well as an
-example of reading with them; `echo-tree <../echo-tree/index.html>`__
-echoes the same document by walking the tree the reader makes instead.
+library's reader calls for each element, and checks that the echo
+matches the document, in Rust, C, C++ and Python. It is a test of the
+callbacks, as well as an example of reading with them; `echo-tree
+<../echo-tree/index.html>`__ echoes the same document by walking the
+tree the reader makes instead.
 
-``tcsxtce_parse::handler::parse`` reads the document bottom-up: it calls
-the observer's callback for an element once it has called those of the
-element's children. Each callback echoes its element: it writes the
-start tag, with the attributes of the element it is given, then the
-element's text or the echo of each of its children, then the end tag.
-A child's echo, written by the child's callback, waits until its
-parent's callback takes it, keyed by where the child starts in the
-document. When the root's callback has run, its echo is the whole
-document's.
+The library reads the document bottom-up, calling a callback for an
+element once it has called those of the element's children:
+``tcsxtce_parse::handler::parse`` with an ``Observer`` in Rust,
+``xtce_observe`` with an ``xtce_observer`` in C and C++, and
+``tcsxtce_parse.handler.parse`` with a handler object in Python. Each
+callback echoes its element: it writes the start tag, with the
+attributes of the element it is given, then the element's text or the
+echo of each of its children, then the end tag. A child's echo, made by
+the child's callback, waits until its parent's callback takes it. In
+Rust it is kept by where the child starts in the document. The C and
+Python callbacks aren't told where an element starts, so a callback
+first walks its element once only to count its children, then takes
+that many echoes, the last ones made, in the order they were made. When
+the root's callback has run, its echo is the whole document's.
 
-The program writes the echo to standard output, then compares it with
+Each program writes the echo to standard output, then compares it with
 the document it read. If they differ, it prints the first line that
-differs in each, on standard error, and exits with status 1.
+differs in each, on standard error, and exits with status 1. The four
+programs write the same echo, byte for byte.
 
 What is echoed, and what isn't
 ------------------------------
@@ -35,12 +42,17 @@ Running it
 ----------
 
 ``make``
-   Build the program, run it on the sample, writing the echo to
-   ``build/echo.xtce``, and fail if the echo doesn't match.
-   ``make examples`` at the top level runs this.
+   Build the programs, run each on the sample, writing its echo to
+   ``build/``, fail if an echo doesn't match the sample, and check that
+   the four echoes are the same. Where clang is installed, the C program
+   is built with clang and with link-time optimization too (see
+   ``../lto.mk``). ``make examples`` at the top level runs this.
 
-``rust/target/release/echo-callbacks FILE.xtce``
-   Echo another document.
+``rust/target/release/echo-callbacks FILE.xtce``, ``build/echo-callbacks_c FILE.xtce``, ``build/echo-callbacks_cxx FILE.xtce``
+   Echo another document, with the Rust, C or C++ program.
+
+``PYTHONPATH=../../python:../echo-common/python python3 python/main.py FILE.xtce``
+   The same, with the Python program.
 
 ``make html``
    Turn this file into ``index.html``.
@@ -55,10 +67,15 @@ Files
    :widths: auto
 
    * - ``rust/Cargo.toml``, ``rust/src/main.rs``
-     - The program
-   * - ``../echo-common/echo.rs``
-     - The echo of each element type, the comparison and the program's
-       main function, shared with echo-tree
+     - The Rust program
+   * - ``c/main.c``
+     - The C and C++ program
+   * - ``python/main.py``
+     - The Python program
+   * - ``../echo-common/echo.rs``, ``../echo-common/c/echo.h``,
+       ``../echo-common/c/echo.c``, ``../echo-common/python/echo.py``
+     - In each language, the echo of each element type, the comparison
+       and the program's main function, shared with echo-tree
    * - ``../echo-common/echo-sample.xtce``
      - The sample both examples echo
    * - ``Makefile``, ``../echo-common/echo.mk``
@@ -66,15 +83,12 @@ Files
    * - ``README.rst``, ``index.html``
      - This document
    * - ``build/``
-     - The echo
+     - The C and C++ programs and the echoes
 
 Requirements
 ------------
 
-Rust with ``rustfmt``, and the generated Rust binding of the top-level
-build (``make rust/tcsxtce-parse/src/generated.rs`` at the top). ``make
-html`` needs ``rst2html``, from Docutils.
-
-The example is in Rust only. The C, C++ and Python libraries read into a
-tree and by callbacks too (see the top-level README), each in its own
-form, but there is no version of this example in those languages.
+Building needs what the top-level build needs: Rust with ``rustfmt``, a
+C11 compiler, a C++20 compiler, and Python 3.10 or later, with the
+library built for each (``make cpp python`` at the top). ``make html``
+needs ``rst2html``, from Docutils.

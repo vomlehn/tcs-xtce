@@ -365,22 +365,28 @@ ul.auto-toc {
 <h1 class="title">echo-callbacks</h1>
 
 <p>Echoes an XTCE document, writing it back as XML, from the callbacks the
-Rust library's reader calls for each element, and checks that the echo
-matches the document. It is a test of the callbacks, as well as an
-example of reading with them; <a class="reference external" href="../echo-tree/index.html">echo-tree</a>
-echoes the same document by walking the tree the reader makes instead.</p>
-<p><tt class="docutils literal"><span class="pre">tcsxtce_parse::handler::parse</span></tt> reads the document bottom-up: it calls
-the observer's callback for an element once it has called those of the
-element's children. Each callback echoes its element: it writes the
-start tag, with the attributes of the element it is given, then the
-element's text or the echo of each of its children, then the end tag.
-A child's echo, written by the child's callback, waits until its
-parent's callback takes it, keyed by where the child starts in the
-document. When the root's callback has run, its echo is the whole
-document's.</p>
-<p>The program writes the echo to standard output, then compares it with
+library's reader calls for each element, and checks that the echo
+matches the document, in Rust, C, C++ and Python. It is a test of the
+callbacks, as well as an example of reading with them; <a class="reference external" href="../echo-tree/index.html">echo-tree</a> echoes the same document by walking the
+tree the reader makes instead.</p>
+<p>The library reads the document bottom-up, calling a callback for an
+element once it has called those of the element's children:
+<tt class="docutils literal"><span class="pre">tcsxtce_parse::handler::parse</span></tt> with an <tt class="docutils literal">Observer</tt> in Rust,
+<tt class="docutils literal">xtce_observe</tt> with an <tt class="docutils literal">xtce_observer</tt> in C and C++, and
+<tt class="docutils literal">tcsxtce_parse.handler.parse</tt> with a handler object in Python. Each
+callback echoes its element: it writes the start tag, with the
+attributes of the element it is given, then the element's text or the
+echo of each of its children, then the end tag. A child's echo, made by
+the child's callback, waits until its parent's callback takes it. In
+Rust it is kept by where the child starts in the document. The C and
+Python callbacks aren't told where an element starts, so a callback
+first walks its element once only to count its children, then takes
+that many echoes, the last ones made, in the order they were made. When
+the root's callback has run, its echo is the whole document's.</p>
+<p>Each program writes the echo to standard output, then compares it with
 the document it read. If they differ, it prints the first line that
-differs in each, on standard error, and exits with status 1.</p>
+differs in each, on standard error, and exits with status 1. The four
+programs write the same echo, byte for byte.</p>
 <div class="section" id="what-is-echoed-and-what-isn-t">
 <h1>What is echoed, and what isn't</h1>
 <p>The sample, <tt class="docutils literal"><span class="pre">../echo-common/echo-sample.xtce</span></tt>, and what the echo
@@ -393,11 +399,15 @@ comments, so they are taken out of the document before it is compared.</p>
 <h1>Running it</h1>
 <dl class="docutils">
 <dt><tt class="docutils literal">make</tt></dt>
-<dd>Build the program, run it on the sample, writing the echo to
-<tt class="docutils literal">build/echo.xtce</tt>, and fail if the echo doesn't match.
-<tt class="docutils literal">make examples</tt> at the top level runs this.</dd>
-<dt><tt class="docutils literal"><span class="pre">rust/target/release/echo-callbacks</span> FILE.xtce</tt></dt>
-<dd>Echo another document.</dd>
+<dd>Build the programs, run each on the sample, writing its echo to
+<tt class="docutils literal">build/</tt>, fail if an echo doesn't match the sample, and check that
+the four echoes are the same. Where clang is installed, the C program
+is built with clang and with link-time optimization too (see
+<tt class="docutils literal"><span class="pre">../lto.mk</span></tt>). <tt class="docutils literal">make examples</tt> at the top level runs this.</dd>
+<dt><tt class="docutils literal"><span class="pre">rust/target/release/echo-callbacks</span> FILE.xtce</tt>, <tt class="docutils literal"><span class="pre">build/echo-callbacks_c</span> FILE.xtce</tt>, <tt class="docutils literal"><span class="pre">build/echo-callbacks_cxx</span> FILE.xtce</tt></dt>
+<dd>Echo another document, with the Rust, C or C++ program.</dd>
+<dt><tt class="docutils literal"><span class="pre">PYTHONPATH=../../python:../echo-common/python</span> python3 python/main.py FILE.xtce</tt></dt>
+<dd>The same, with the Python program.</dd>
 <dt><tt class="docutils literal">make html</tt></dt>
 <dd>Turn this file into <tt class="docutils literal">index.html</tt>.</dd>
 <dt><tt class="docutils literal">make clean</tt></dt>
@@ -409,11 +419,18 @@ comments, so they are taken out of the document before it is compared.</p>
 <table border="1" class="docutils">
 <tbody valign="top">
 <tr><td><tt class="docutils literal">rust/Cargo.toml</tt>, <tt class="docutils literal">rust/src/main.rs</tt></td>
-<td>The program</td>
+<td>The Rust program</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">../echo-common/echo.rs</span></tt></td>
-<td>The echo of each element type, the comparison and the program's
-main function, shared with echo-tree</td>
+<tr><td><tt class="docutils literal">c/main.c</tt></td>
+<td>The C and C++ program</td>
+</tr>
+<tr><td><tt class="docutils literal">python/main.py</tt></td>
+<td>The Python program</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">../echo-common/echo.rs</span></tt>, <tt class="docutils literal"><span class="pre">../echo-common/c/echo.h</span></tt>,
+<tt class="docutils literal"><span class="pre">../echo-common/c/echo.c</span></tt>, <tt class="docutils literal"><span class="pre">../echo-common/python/echo.py</span></tt></td>
+<td>In each language, the echo of each element type, the comparison
+and the program's main function, shared with echo-tree</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">../echo-common/echo-sample.xtce</span></tt></td>
 <td>The sample both examples echo</td>
@@ -425,19 +442,17 @@ main function, shared with echo-tree</td>
 <td>This document</td>
 </tr>
 <tr><td><tt class="docutils literal">build/</tt></td>
-<td>The echo</td>
+<td>The C and C++ programs and the echoes</td>
 </tr>
 </tbody>
 </table>
 </div>
 <div class="section" id="requirements">
 <h1>Requirements</h1>
-<p>Rust with <tt class="docutils literal">rustfmt</tt>, and the generated Rust binding of the top-level
-build (<tt class="docutils literal">make <span class="pre">rust/tcsxtce-parse/src/generated.rs</span></tt> at the top). <tt class="docutils literal">make
-html</tt> needs <tt class="docutils literal">rst2html</tt>, from Docutils.</p>
-<p>The example is in Rust only. The C, C++ and Python libraries read into a
-tree and by callbacks too (see the top-level README), each in its own
-form, but there is no version of this example in those languages.</p>
+<p>Building needs what the top-level build needs: Rust with <tt class="docutils literal">rustfmt</tt>, a
+C11 compiler, a C++20 compiler, and Python 3.10 or later, with the
+library built for each (<tt class="docutils literal">make cpp python</tt> at the top). <tt class="docutils literal">make html</tt>
+needs <tt class="docutils literal">rst2html</tt>, from Docutils.</p>
 </div>
 </div>
 </body>

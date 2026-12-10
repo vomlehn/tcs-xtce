@@ -1,8 +1,10 @@
 //! What the two echo examples, echo-callbacks and echo-tree, share: the
 //! XML text an echoed element is written as, the walk over each element
 //! type the sample holds, and the check that the echo matches the input.
-//! Each example includes this file as its module `echo`, with `#[path]`,
-//! so that there is one copy of it.
+//! Each example's Rust program includes this file as its module `echo`,
+//! with `#[path]`, so that there is one copy of it. `c/echo.c` and
+//! `python/echo.py` are its C and Python forms, and every language's
+//! echo of a document is the same, byte for byte.
 //!
 //! The walk for an element type writes the element's attributes and
 //! text, and asks a [`Children`] for each child element's text: echo-tree

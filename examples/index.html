@@ -364,11 +364,10 @@ ul.auto-toc {
 <div class="document" id="examples">
 <h1 class="title">Examples</h1>
 
-<p>Every example of the code <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> generates supports all four
-languages it generates: C, C++, Rust and Python 3. The C and C++ versions
-share one source file. <tt class="docutils literal">make examples</tt> fails if an example is missing a
-version, or its <tt class="docutils literal">README.rst</tt>. The two echo examples, which show the
-Rust library reading XTCE rather than generated code, are in Rust only.</p>
+<p>Every example supports all four languages <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> generates: C, C++,
+Rust and Python 3. The C and C++ versions share one source file.
+<tt class="docutils literal">make examples</tt> fails if an example is missing a version, or its
+<tt class="docutils literal">README.rst</tt>.</p>
 <p>Each example is a self-contained directory holding:</p>
 <ul class="simple">
 <li>an XTCE file describing some data;</li>
@@ -379,7 +378,10 @@ program, and the <tt class="docutils literal">index.html</tt> made from it;</li>
 <li>a <tt class="docutils literal">Makefile</tt> that builds and runs the programs and makes
 <tt class="docutils literal">index.html</tt>.</li>
 </ul>
-<p>The generated code isn't kept in git; building an example generates it.</p>
+<p>The generated code isn't kept in git; building an example generates it.
+The two echo examples generate no code: they read XTCE with the library
+itself, and share their sample and the code that echoes it in
+<tt class="docutils literal"><span class="pre">echo-common</span></tt>.</p>
 <p>Run <tt class="docutils literal">make</tt> in an example's directory, or <tt class="docutils literal">make examples</tt> at the top
 level. This generates the code, or regenerates it if the XTCE file or
 the generator changed, builds and runs the programs (the C one both as C,

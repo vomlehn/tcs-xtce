@@ -2,11 +2,10 @@
 Examples
 ========
 
-Every example of the code ``tcs-xtce`` generates supports all four
-languages it generates: C, C++, Rust and Python 3. The C and C++ versions
-share one source file. ``make examples`` fails if an example is missing a
-version, or its ``README.rst``. The two echo examples, which show the
-Rust library reading XTCE rather than generated code, are in Rust only.
+Every example supports all four languages ``tcs-xtce`` generates: C, C++,
+Rust and Python 3. The C and C++ versions share one source file.
+``make examples`` fails if an example is missing a version, or its
+``README.rst``.
 
 Each example is a self-contained directory holding:
 
@@ -19,6 +18,9 @@ Each example is a self-contained directory holding:
   ``index.html``.
 
 The generated code isn't kept in git; building an example generates it.
+The two echo examples generate no code: they read XTCE with the library
+itself, and share their sample and the code that echoes it in
+``echo-common``.
 
 Run ``make`` in an example's directory, or ``make examples`` at the top
 level. This generates the code, or regenerates it if the XTCE file or
