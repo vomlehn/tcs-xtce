@@ -1393,9 +1393,20 @@ copy: decoding and encoding fail with ``Mismatch`` otherwise. Its bases
 can't have transform algorithms or ``ErrorDetectCorrect``. In the demo,
 ``Tagged`` repeats ``TaggedTemp``, whose base ``TaggedRecord`` gives each
 copy a ``RecKind`` that must be 3.
-The included container's entries can have locations, but can't have an
-``IncludeCondition`` or overlap. An entry can take its size or count
-from an earlier integer entry of the same copy, as the demo's
+Each copy is decoded and encoded by the included container's entries,
+as the container itself would be, so they can have locations, including
+ones that other values give or that follow a value whose size varies,
+and entries that overlap where ``--resolve-open overlap`` allows them;
+they can include containers whose size varies and transformed data
+whose size varies, and hold values in segments. In the demo, each
+``PlacedEntry`` in ``Placed`` has ``PlBoth`` overlapping ``PlLen`` and
+``PlGap`` and ``PlTail`` ``PlGap`` bits after a text of ``PlLen``
+bytes, so a copy may start in the middle of a byte; each
+``PlacedMoreEntry`` in ``PlacedMore`` holds ``PmBox``, ``PmSize``
+bytes, ``PmWord`` in halves around ``PmMid``, and ``PmZip``,
+transformed, ``PmZipLen`` bytes. The entries can't have an
+``IncludeCondition``. An entry can take its size or count from an
+earlier integer entry of the same copy, as the demo's
 ``RecordElement`` takes ``RecData``'s from ``RecLen``, but not from a
 value outside the copy. Gaps that locations leave are written as zeros. A
 ``containerStart`` location is relative to the start of each copy.
@@ -3664,16 +3675,14 @@ High priority
    None left.
 
 Medium priority
-   * Repeated containers decoded as copies of the container rather than
-     as an aggregate of its entries, which would allow in them an
-     ``IncludeCondition``, criteria on values outside them, an included
-     container or transformed data whose size varies, a location that
-     other values give or that is relative to another container's start
-     or after a value whose size varies, entries that overlap, a value
-     in segments, and an entry an aggregate can't hold; and a size or
-     count that an assignment in one fixes, where the value assigned
+   * In a repeated container: an ``IncludeCondition``, criteria and
+     sizes from values outside it, a location relative to another
+     container's start, and an entry an aggregate can't hold; and a size
+     or count that an assignment in one fixes, where the value assigned
      isn't a whole, non-negative integer within the largest the size or
-     count may be. Large.
+     count may be. Medium: each copy is decoded by its entries already,
+     but the copy's struct holds only values every copy has, and the
+     copy is compiled once for every container that includes it.
    * A ``CustomAlgorithm`` with more inputs than its hook takes, an
      input with an ``IncludeCondition`` or that is a string, binary
      data, a time, an array or an aggregate, an input that is the raw

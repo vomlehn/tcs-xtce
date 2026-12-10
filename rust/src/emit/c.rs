@@ -18,11 +18,11 @@ use num_bigint::BigInt;
 use tcsxtce_parse::compile::layout::tree;
 use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc, Band,
-    CalCase, Calibrator, Check, ContextCal, CopyField, Count, Criterion,
-    Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Index, Input, Item,
-    Kind, Lit, Local, Mission, Node, Num, Order, PathStep, Records, Require,
-    Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType,
+    stream_functions, walk, walk_copies, AggregateEnc, AlarmDef, AlarmSite,
+    ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal, CopyField, Count,
+    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Index, Input,
+    Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep, Records,
+    Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType,
     NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
@@ -1411,7 +1411,7 @@ impl<'m> CEmitter<'m> {
         let mut seen: HashSet<usize> = HashSet::new();
         let mut out = Vec::new();
         for n in &self.cx.m.nodes {
-            for it in walk(&n.all_items(recs), true, recs) {
+            for it in walk_copies(&n.all_items(recs), recs) {
                 if let Item::Value(v) = it {
                     for vt in tree(v.local.get(recs).vt()) {
                         if seen.insert(addr::<VType>(&vt)) {

@@ -2835,6 +2835,35 @@ pub fn walk(items: &[Item], inner: bool, recs: &Records) -> Vec<Item> {
     out
 }
 
+/// Flattens items as [`walk`] does with `inner`, and goes on into the
+/// entries of the copies of repeated containers among them, which codecs
+/// decode and encode by those entries.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The items, each list of copies followed by its copy's entries.
+pub fn walk_copies(items: &[Item], recs: &Records) -> Vec<Item> {
+    let mut out = Vec::new();
+    for it in walk(items, true, recs) {
+        let body = match &it {
+            Item::Value(v) => {
+                let l = v.local.get(recs);
+                l.vtype.as_deref().and_then(copy_parts).map(|p| p.2)
+            }
+            _ => None,
+        };
+        let inner = body.map(|b| walk_copies(&b.items, recs));
+        out.push(it);
+        out.extend(inner.into_iter().flatten());
+    }
+    out
+}
+
 impl Term {
     /// Gives the term as written, for messages.
     ///

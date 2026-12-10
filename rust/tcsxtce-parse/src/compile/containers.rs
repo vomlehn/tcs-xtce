@@ -2299,11 +2299,9 @@ impl<'a> Compiler<'a> {
                         fixes: false,
                     });
                 }
-                Item::Fill(_) => {
-                    return unsupported(format!(
-                        "{what} includes a container whose size varies"
-                    ))
-                }
+                // An included container's size, which its entries are
+                // decoded and encoded with.
+                Item::Fill(_) => pos = None,
                 Item::Verify(_) => {
                     return unsupported(format!("{what} has a checksum"))
                 }
@@ -2312,11 +2310,7 @@ impl<'a> Compiler<'a> {
                     // a member holding them, transformed as a repeated one
                     // is. A copy, as making the member changes the model.
                     let t = t.get(&self.recs).clone();
-                    let Some(raw) = t.raw else {
-                        return unsupported(format!(
-                            "{what} has transformed data whose size varies"
-                        ));
-                    };
+                    let raw = t.raw.unwrap_or(0);
                     let short = t
                         .name
                         .rsplit('/')
@@ -2331,7 +2325,7 @@ impl<'a> Compiler<'a> {
                         &short,
                         Some(XformEnc {
                             raw,
-                            dyn_: None,
+                            dyn_: t.dyn_.clone(),
                             decode: t.decode.clone(),
                             encode: t.encode.clone(),
                             cap: t.cap,
@@ -2355,17 +2349,22 @@ impl<'a> Compiler<'a> {
                         key: String::new(),
                     });
                     skip = 0;
-                    pos = pos.map(|p| p + 8 * raw);
+                    pos = match t.raw {
+                        Some(raw) => pos.map(|p| p + 8 * raw),
+                        None => None,
+                    };
                 }
                 Item::Seek(s) => {
-                    if s.varies() {
-                        return unsupported(format!(
-                            "{what} has a location that other values give"
-                        ));
-                    }
+                    // A location that other values give, which its
+                    // entries are decoded and encoded with.
                     let Count::Int(off) = s.offset else {
-                        unreachable!("a fixed offset");
+                        pos = None;
+                        continue;
                     };
+                    if s.varies() {
+                        pos = None;
+                        continue;
+                    }
                     let delta = match s.from_start {
                         Some(f) => {
                             let Some(mk) = marks.get(&f) else {
@@ -2375,21 +2374,16 @@ impl<'a> Compiler<'a> {
                                 ));
                             };
                             let (Some(mk), Some(p)) = (mk, pos) else {
-                                return unsupported(format!(
-                                    "{what} has a location after a value whose \
-                                     size varies"
-                                ));
+                                pos = None;
+                                continue;
                             };
                             mk + off - p
                         }
                         None => off,
                     };
-                    if delta < 0 {
-                        return unsupported(format!(
-                            "{what} has entries that overlap"
-                        ));
-                    }
-                    skip += delta;
+                    // Entries that overlap, which the overlap rule
+                    // allowed when compiling them, have no skip.
+                    skip += delta.max(0);
                     pos = pos.map(|p| p + delta);
                 }
                 Item::Mark(mk) => {
@@ -2399,11 +2393,9 @@ impl<'a> Compiler<'a> {
                     skip += p.bits;
                     pos = pos.map(|x| x + p.bits);
                 }
-                Item::Segment(_) => {
-                    return unsupported(format!(
-                        "{what} has a value in segments"
-                    ))
-                }
+                // A segment of a value, which the value's own entry
+                // assembles.
+                Item::Segment(_) => pos = None,
                 Item::Value(Value { local, .. }) => {
                     let mut vt = local.get(&self.recs).vt().clone();
                     if vt.dyn_size().is_some() {
@@ -2489,7 +2481,7 @@ impl<'a> Compiler<'a> {
                     items: body,
                     decode: x.decode.clone(),
                     encode: x.encode.clone(),
-                    raw: Some(x.raw),
+                    raw: x.dyn_.is_none().then_some(x.raw),
                     dyn_: x.dyn_.clone(),
                     cap: x.cap,
                     out_cap: x.raw,

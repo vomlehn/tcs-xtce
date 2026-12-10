@@ -736,6 +736,58 @@ def raw_compared(rng) -> bytes:
     return data
 
 
+def placed(rng) -> bytes:
+    """Makes the body of a Placed packet: PlCount, then that many copies of
+    PlacedEntry, each PlLen and PlGap, PlLen bytes of PlText ending at a
+    zero byte, PlGap bits and PlTail, each copy starting where the last
+    ends, which may be mid-byte.
+
+    Args:
+        rng: The random number generator.
+
+    Returns:
+        The bytes, the last padded with zero bits.
+    """
+    count = rng.choice([1, 2, 3, rng.randrange(8)])
+    fields = [(8, count)]
+    for _ in range(count):
+        n, gap = rng.choice([0, 1, 3, 5]), rng.choice([0, 4, 8, 15])
+        text = bytes(rng.choice(b"abc") for _ in range(max(n - 1, 0)))
+        fields += [(4, n), (4, gap)]
+        fields += [(8, b) for b in text + b"\0"[:n]]
+        if gap:
+            fields.append((gap, 0))
+        fields.append((8, rng.randrange(256)))
+    return bits(fields)
+
+
+def placed_more(rng) -> bytes:
+    """Makes the body of a PlacedMore packet: PmCount, then that many
+    copies of PlacedMoreEntry, each PmSize and PmZipLen, PmBox of PmSize
+    bytes, PmWord's halves around PmMid, PmLow, and PmZip, PmZipLen bytes
+    each doubled on the wire, now and then not.
+
+    Args:
+        rng: The random number generator.
+
+    Returns:
+        The bytes.
+    """
+    count = rng.choice([1, 2, 3, rng.randrange(8)])
+    out = bytes([count])
+    for _ in range(count):
+        size = rng.choice([1, 2, 4, rng.randrange(16)])
+        zips = rng.choice([1, 1, 1, 1, 2])
+        out += bytes([size << 4 | zips])
+        out += bytes([rng.randrange(256)]) + bytes(max(size - 1, 0))
+        out += rng.randbytes(2)
+        zipped = bytes(b for b in rng.randbytes(zips) for _ in range(2))
+        if rng.random() < 0.1:
+            zipped = rng.randbytes(2 * zips)
+        out += zipped
+    return out
+
+
 def main() -> None:
     """Prints COUNT random packets, seeded with SEED, each as a line of
     ``tm`` or ``tc`` and its bytes in hex.
@@ -757,10 +809,10 @@ def main() -> None:
                  475, 480, 490, 500, 510, 520, 530, 550, 550, 560, 560, 565,
                  567, 567, 568, 569, 570, 570, 573, 574, 575, 580, 581, 581,
                  582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592, 593,
-                 600, 600, 610, 610, 620, 620, 630, 630, 640, 640, 650, 650,
-                 655, 655, 661, 661, 663, 662, 662, 664, 664, 665, 665, 666,
-                 666, 667, 667, 668, 668, 669, 669, 670, 670, 671, 671, 690,
-                 690, rng.randrange(1 << 11)])
+                 594, 594, 595, 595, 600, 600, 610, 610, 620, 620, 630, 630,
+                 640, 640, 650, 650, 655, 655, 661, 661, 663, 662, 662, 664,
+                 664, 665, 665, 666, 666, 667, 667, 668, 668, 669, 669, 670,
+                 670, 671, 671, 690, 690, rng.randrange(1 << 11)])
             data = header(rng, 0, apid)
             if apid == 100 and rng.random() < 0.5:
                 data += bytes([2, rng.randrange(128)])  # science mode, cool
@@ -897,6 +949,10 @@ def main() -> None:
             elif apid == 580 and rng.random() < 0.9:
                 data += bytes([rng.choice([0, 1, 1, rng.randrange(256)])])
                 data += rng.randbytes(2)
+            elif apid == 595 and rng.random() < 0.9:
+                data += placed_more(rng)
+            elif apid == 594 and rng.random() < 0.9:
+                data += placed(rng)
             elif apid == 593 and rng.random() < 0.9:
                 # RawAlCount, RawAlBlob, RawAlPair, RawAlLevel and
                 # RawAlValid, near the raw values the alarms compare.

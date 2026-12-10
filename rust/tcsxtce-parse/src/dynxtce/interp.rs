@@ -4119,8 +4119,9 @@ impl Dec<'_, '_, '_> {
         &mut self,
         x: &mut Val,
         n: usize,
-        (e, _, body): (&ArrayEnc, &AggregateEnc, &CopyBody),
+        parts: (&ArrayEnc, &AggregateEnc, &CopyBody),
     ) -> CodecResult<()> {
+        let (e, _, body) = parts;
         let Val::Arr(es, used) = x else {
             unreachable!("a list")
         };
@@ -5727,8 +5728,9 @@ impl Enc<'_, '_> {
     fn copies(
         &mut self,
         l: &Local,
-        (e, _, body): (&ArrayEnc, &AggregateEnc, &CopyBody),
+        parts: (&ArrayEnc, &AggregateEnc, &CopyBody),
     ) -> CodecResult<()> {
+        let (e, _, body) = parts;
         let fail = at(self.plan, &l.name);
         // The list, out of the values while its copies' values are set.
         let list = self.ws.vals.take(l.id);

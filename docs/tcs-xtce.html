@@ -1844,9 +1844,20 @@ copy: decoding and encoding fail with <tt class="docutils literal">Mismatch</tt>
 can't have transform algorithms or <tt class="docutils literal">ErrorDetectCorrect</tt>. In the demo,
 <tt class="docutils literal">Tagged</tt> repeats <tt class="docutils literal">TaggedTemp</tt>, whose base <tt class="docutils literal">TaggedRecord</tt> gives each
 copy a <tt class="docutils literal">RecKind</tt> that must be 3.
-The included container's entries can have locations, but can't have an
-<tt class="docutils literal">IncludeCondition</tt> or overlap. An entry can take its size or count
-from an earlier integer entry of the same copy, as the demo's
+Each copy is decoded and encoded by the included container's entries,
+as the container itself would be, so they can have locations, including
+ones that other values give or that follow a value whose size varies,
+and entries that overlap where <tt class="docutils literal"><span class="pre">--resolve-open</span> overlap</tt> allows them;
+they can include containers whose size varies and transformed data
+whose size varies, and hold values in segments. In the demo, each
+<tt class="docutils literal">PlacedEntry</tt> in <tt class="docutils literal">Placed</tt> has <tt class="docutils literal">PlBoth</tt> overlapping <tt class="docutils literal">PlLen</tt> and
+<tt class="docutils literal">PlGap</tt> and <tt class="docutils literal">PlTail</tt> <tt class="docutils literal">PlGap</tt> bits after a text of <tt class="docutils literal">PlLen</tt>
+bytes, so a copy may start in the middle of a byte; each
+<tt class="docutils literal">PlacedMoreEntry</tt> in <tt class="docutils literal">PlacedMore</tt> holds <tt class="docutils literal">PmBox</tt>, <tt class="docutils literal">PmSize</tt>
+bytes, <tt class="docutils literal">PmWord</tt> in halves around <tt class="docutils literal">PmMid</tt>, and <tt class="docutils literal">PmZip</tt>,
+transformed, <tt class="docutils literal">PmZipLen</tt> bytes. The entries can't have an
+<tt class="docutils literal">IncludeCondition</tt>. An entry can take its size or count from an
+earlier integer entry of the same copy, as the demo's
 <tt class="docutils literal">RecordElement</tt> takes <tt class="docutils literal">RecData</tt>'s from <tt class="docutils literal">RecLen</tt>, but not from a
 value outside the copy. Gaps that locations leave are written as zeros. A
 <tt class="docutils literal">containerStart</tt> location is relative to the start of each copy.</p>
@@ -4074,16 +4085,14 @@ codec's work is listed last, not ranked.</p>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
 <dd><ul class="first last simple">
-<li>Repeated containers decoded as copies of the container rather than
-as an aggregate of its entries, which would allow in them an
-<tt class="docutils literal">IncludeCondition</tt>, criteria on values outside them, an included
-container or transformed data whose size varies, a location that
-other values give or that is relative to another container's start
-or after a value whose size varies, entries that overlap, a value
-in segments, and an entry an aggregate can't hold; and a size or
-count that an assignment in one fixes, where the value assigned
+<li>In a repeated container: an <tt class="docutils literal">IncludeCondition</tt>, criteria and
+sizes from values outside it, a location relative to another
+container's start, and an entry an aggregate can't hold; and a size
+or count that an assignment in one fixes, where the value assigned
 isn't a whole, non-negative integer within the largest the size or
-count may be. Large.</li>
+count may be. Medium: each copy is decoded by its entries already,
+but the copy's struct holds only values every copy has, and the
+copy is compiled once for every container that includes it.</li>
 <li>A <tt class="docutils literal">CustomAlgorithm</tt> with more inputs than its hook takes, an
 input with an <tt class="docutils literal">IncludeCondition</tt> or that is a string, binary
 data, a time, an array or an aggregate, an input that is the raw

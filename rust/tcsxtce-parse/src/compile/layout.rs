@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use super::types::item_bits;
 use crate::model::Records;
 use crate::model::{
-    unsupported, Count, Encoding, Item, Result, Span, Term, VType,
+    unsupported, Count, DynSize, Encoding, Item, Result, Span, Term, VType,
 };
 
 /// Finds the bits a value of a type always occupies.
@@ -495,6 +495,8 @@ fn walk_aligned(
                 let base = marks.get(&f.start).copied().flatten();
                 pos = match (base, &f.size) {
                     (Some(b), Count::Int(size)) => Some(m8(b + size)),
+                    // A size in whole bytes keeps the alignment.
+                    (Some(b), Count::Dyn(d)) if whole_bytes(d) => Some(m8(b)),
                     _ => None,
                 };
             }
@@ -522,6 +524,25 @@ fn walk_aligned(
         }
     }
     Ok(pos)
+}
+
+/// Says whether a size that a value gives is always a whole number of
+/// bytes.
+///
+/// # Arguments
+///
+/// * `d` - The size.
+///
+/// # Returns
+///
+/// Whether it is: a LinearAdjustment whose slope and intercept are whole
+/// bytes, and no lookup table.
+fn whole_bytes(d: &DynSize) -> bool {
+    let bytes = |x: f64| x.fract() == 0.0 && (x as i64) % 8 == 0;
+    d.table.is_none()
+        && d.lookup.is_none()
+        && bytes(d.slope)
+        && bytes(d.intercept)
 }
 
 /// Checks a value that may hold transformed data, for `check_aligned`.

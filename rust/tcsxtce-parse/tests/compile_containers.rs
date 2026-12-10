@@ -477,16 +477,6 @@ fn containers_rejected() {
             String::new(),
             "entries take 12 bits, more than the container size 8",
         ),
-        (
-            entries(&[&a, &entry("B", "previousEntry:-2")]),
-            repeat(),
-            "has entries that overlap",
-        ),
-        (
-            entries(&[&text, &entry("A", "containerStart:80")]),
-            repeat(),
-            "location after a value whose size varies",
-        ),
         // Sizes inside a copy can't come from values outside it.
         (
             entries(&[&(format!(
@@ -501,6 +491,32 @@ fn containers_rejected() {
         let wrong = why.starts_with("entries take");
         assert_refused_as(&container_mission(&record, &entry), why, wrong);
     }
+}
+
+#[test]
+fn repeated_container_entries_placed_by_location() {
+    // Copies are decoded and encoded by their entries, so entries that
+    // overlap, or that follow a value whose size varies, are measured by
+    // them: the first a fixed size, the second none.
+    let a = plain("A");
+    let m = compile(&container_mission(
+        &entries(&[&a, &entry("B", "previousEntry:-2")]),
+        &repeat(),
+    ));
+    let b = agg(field_vt(&m, 0).elem())
+        .body
+        .as_deref()
+        .expect("entries");
+    assert_eq!(b.bits, Some(10));
+    let m = compile(&container_mission(
+        &entries(&[&plain("Text"), &entry("A", "containerStart:80")]),
+        &repeat(),
+    ));
+    let b = agg(field_vt(&m, 0).elem())
+        .body
+        .as_deref()
+        .expect("entries");
+    assert_eq!(b.bits, None);
 }
 
 #[test]
