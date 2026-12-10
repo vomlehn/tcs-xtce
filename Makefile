@@ -994,7 +994,8 @@ rust-current: tcs-helpers
 # packages and make lint-packages need.
 .PHONY: install-tools
 install-tools:
-	bin/install-tools $(if $(filter 1,$(DRY_RUN)),--dry-run) \
+	TCS_HELPERS=$(TCS_HELPERS) bin/install-tools \
+		$(if $(filter 1,$(DRY_RUN)),--dry-run) \
 		$(if $(filter 0,$(PACKAGING)),--no-packaging)
 
 # Copy everything into place under $(DESTDIR)$(PREFIX): what `make

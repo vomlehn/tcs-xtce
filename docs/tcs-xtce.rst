@@ -5808,7 +5808,9 @@ Requirements
 ``make install-tools`` installs all but the checkout, podman and gh with
 apt-get or dnf, and says what it cannot install; ``DRY_RUN=1`` shows the
 commands and runs none, and ``PACKAGING=0`` leaves out the packaging
-tools. It is ``bin/install-tools``, which a container can run as root too.
+tools. It is ``bin/install-tools``, which a container can run as root too,
+and which says only what tcs-xtce needs: how that is installed is the same
+for every TCS project, and is tcs-helpers', so clone tcs-helpers first.
 tcs-xtce needs nothing of TCSpecial's, and is used with it or on its own.
 
 tcs-helpers holds the packaging scripts and make rules the TCS projects

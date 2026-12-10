@@ -5970,7 +5970,9 @@ and gh, only for <tt class="docutils literal">make <span class="pre">publish-rel
 <p><tt class="docutils literal">make <span class="pre">install-tools</span></tt> installs all but the checkout, podman and gh with
 apt-get or dnf, and says what it cannot install; <tt class="docutils literal">DRY_RUN=1</tt> shows the
 commands and runs none, and <tt class="docutils literal">PACKAGING=0</tt> leaves out the packaging
-tools. It is <tt class="docutils literal"><span class="pre">bin/install-tools</span></tt>, which a container can run as root too.
+tools. It is <tt class="docutils literal"><span class="pre">bin/install-tools</span></tt>, which a container can run as root too,
+and which says only what tcs-xtce needs: how that is installed is the same
+for every TCS project, and is tcs-helpers', so clone tcs-helpers first.
 tcs-xtce needs nothing of TCSpecial's, and is used with it or on its own.</p>
 <p>tcs-helpers holds the packaging scripts and make rules the TCS projects
 share. It is used where it is, never installed; <tt class="docutils literal"><span class="pre">TCS_HELPERS=&lt;path&gt;</span></tt>
