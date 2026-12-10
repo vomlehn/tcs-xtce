@@ -115,9 +115,8 @@ Each issue is of one of three kinds:
   Description), say different things. An example that the schema
   refuses, or whose text and figures disagree, is counted here too.
 
-Together they are the **UAC** issues, for undefined, ambiguous and
-contradictory. UAC is pronounced "yuck", which is what each of them
-makes of an implementation.
+Together they are the **UAC issues**, for undefined, ambiguous and
+contradictory.
 
 The issues are numbered through each kind, and grouped by area within
 it: how bits are laid out; types and encodings; containers and streams;
