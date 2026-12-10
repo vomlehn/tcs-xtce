@@ -4046,6 +4046,10 @@ XTCE's documents fall short in places in three ways:
 * **contradictory**: two statements, or the schema and the text, say
   different things.
 
+Together these are the **UAC** issues, for undefined, ambiguous and
+contradictory, pronounced "yuck", which is what each of them makes of an
+implementation.
+
 `Issues in the XTCE specifications <xtce-issues.html>`__ lists each of
 these points, numbered through each kind (as in "undefined 33" or
 "contradictory 14", which this manual uses to refer to them), with what
