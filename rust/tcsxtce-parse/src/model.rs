@@ -833,8 +833,6 @@ pub struct Member {
     pub ident: String,
     /// Its type.
     pub vtype: Arc<VType>,
-    /// The bits to skip before it.
-    pub skip: i64,
     /// The value it starts with (its initialValue, else its type's).
     pub initial: Option<Lit>,
     /// For a value of a container that a repeated container includes,
@@ -857,7 +855,7 @@ pub struct Member {
 value_record!(
     Member,
     "Member",
-    [name, ident, vtype, skip, initial, key, fixed, optional]
+    [name, ident, vtype, initial, key, fixed, optional]
 );
 
 /// The value a member of a repeated container's copy is fixed at, and
@@ -873,33 +871,21 @@ pub struct MemberFix {
 }
 value_record!(MemberFix, "MemberFix", [value, check]);
 
-/// The members of an aggregate, encoded one after another in order, then
-/// `pad` bits, or else padding up to `size`.
+/// The members of an aggregate, encoded one after another in order; for
+/// a copy of a repeated container, by the copy's entries in `body`.
 #[derive(Debug, Clone)]
 pub struct AggregateEnc {
     /// The members.
     pub members: Vec<Member>,
-    /// The bits after them.
-    pub pad: i64,
-    /// The bits of each value of a repeated container whose size a member
-    /// gives, or whose entries vary in size: the members are padded up to
-    /// them.
-    pub size: Option<Count>,
     /// Requires on the aggregate's own members, on `this`.
     pub checks: Vec<Require>,
     /// The aggregate value itself, which the checks are on.
     pub this: Option<Shared<Local>>,
-    /// A repeated container's transform algorithms.
-    pub transform: Option<XformEnc>,
     /// For one copy of a repeated container: its entries, which codecs
     /// decode and encode the copy by.
     pub body: Option<Arc<CopyBody>>,
 }
-value_record!(
-    AggregateEnc,
-    "AggregateEnc",
-    [members, pad, size, checks, this, transform, body]
-);
+value_record!(AggregateEnc, "AggregateEnc", [members, checks, this, body]);
 
 /// The entries of one copy of a repeated container, which codecs decode
 /// and encode each copy by, as they do a container's, and where each of
@@ -917,6 +903,9 @@ pub struct CopyBody {
     pub bits: Option<i64>,
     /// The most bits a copy may occupy.
     pub most: i64,
+    /// The most bytes after a copy that encoding it may use while
+    /// transforming data in it.
+    pub work: i64,
     /// Whether a copy must start on a byte boundary, as transformed data
     /// in it then does.
     pub aligned: bool,
@@ -927,7 +916,7 @@ pub struct CopyBody {
 value_record!(
     CopyBody,
     "CopyBody",
-    [items, fields, start, bits, most, aligned, end8]
+    [items, fields, start, bits, most, work, aligned, end8]
 );
 
 /// Gives the parts of a list of copies of a repeated container that

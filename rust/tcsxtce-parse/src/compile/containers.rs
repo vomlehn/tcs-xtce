@@ -2262,25 +2262,12 @@ impl<'a> Compiler<'a> {
         // Where each member is among the items' values.
         let mut fields: Vec<CopyField> = Vec::new();
         let mut names = Namer::default();
-        let mut pos: Option<i64> = Some(0);
-        let mut marks: HashMap<i64, Option<i64>> =
-            HashMap::from([(m, Some(0))]);
-        let mut skip = 0;
-        let mut size: Option<Count> = None;
+        // Where each entry is, and the copy's size, are the entries'
+        // business: the codecs decode and encode a copy by them.
         for (it, optional) in with_conds(items) {
-            if optional {
-                // Where the entries an IncludeCondition holds are, and
-                // those after them, depends on whether it holds.
-                pos = None;
-            }
             match it {
                 // Checked by the copy's entries when the condition holds.
                 Item::Require(_) if optional => {}
-                Item::Fill(f) if f.start == m => {
-                    // The copy's own size, which it is padded up to.
-                    // One that other values give is the entries' alone.
-                    size = self.copy_size(&f.size, &idents, what).ok();
-                }
                 Item::Require(r) => {
                     let mut crit = Vec::new();
                     let fixing = r.fixes
@@ -2373,9 +2360,14 @@ impl<'a> Compiler<'a> {
                         fixes: false,
                     });
                 }
-                // An included container's size, which its entries are
-                // decoded and encoded with.
-                Item::Fill(_) => pos = None,
+                // Placed by the entries: sizes of the copy or of included
+                // containers, locations, marks, padding, and segments of
+                // a value, which the value's own entry assembles.
+                Item::Fill(_)
+                | Item::Seek(_)
+                | Item::Mark(_)
+                | Item::Pad(_)
+                | Item::Segment(_) => {}
                 Item::Verify(_) => {
                     return unsupported(format!("{what} has a checksum"))
                 }
@@ -2422,59 +2414,13 @@ impl<'a> Compiler<'a> {
                         name: inner.name.clone(),
                         ident: names.take(&[&snake(&inner.name)]),
                         vtype: inner,
-                        skip,
                         initial: None,
                         copy: Vec::new(),
                         fixed: None,
                         key: String::new(),
                         optional,
                     });
-                    skip = 0;
-                    pos = match t.raw {
-                        Some(raw) => pos.map(|p| p + 8 * raw),
-                        None => None,
-                    };
                 }
-                Item::Seek(s) => {
-                    // A location that other values give, which its
-                    // entries are decoded and encoded with.
-                    let Count::Int(off) = s.offset else {
-                        pos = None;
-                        continue;
-                    };
-                    if s.varies() {
-                        pos = None;
-                        continue;
-                    }
-                    let delta = match s.from_start {
-                        Some(f) => {
-                            let Some(mk) = marks.get(&f) else {
-                                pos = None;
-                                continue;
-                            };
-                            let (Some(mk), Some(p)) = (mk, pos) else {
-                                pos = None;
-                                continue;
-                            };
-                            mk + off - p
-                        }
-                        None => off,
-                    };
-                    // Entries that overlap, which the overlap rule
-                    // allowed when compiling them, have no skip.
-                    skip += delta.max(0);
-                    pos = pos.map(|p| p + delta);
-                }
-                Item::Mark(mk) => {
-                    marks.insert(mk.id, pos);
-                }
-                Item::Pad(p) => {
-                    skip += p.bits;
-                    pos = pos.map(|x| x + p.bits);
-                }
-                // A segment of a value, which the value's own entry
-                // assembles.
-                Item::Segment(_) => pos = None,
                 Item::Value(Value { local, .. }) => {
                     let mut vt = local.get(&self.recs).vt().clone();
                     if vt.dyn_size().is_some() {
@@ -2496,7 +2442,6 @@ impl<'a> Compiler<'a> {
                         ident: names
                             .take(&[&snake(&local.get(&self.recs).name)]),
                         vtype: vt.clone(),
-                        skip,
                         initial: None,
                         copy: local.get(&self.recs).copy.clone(),
                         fixed: None,
@@ -2509,11 +2454,6 @@ impl<'a> Compiler<'a> {
                         Some(i) => i.1 = mem,
                         None => idents.push((local.index(), mem)),
                     }
-                    skip = 0;
-                    pos = match (pos, fixed_bits(&vt)) {
-                        (Some(p), Some(b)) => Some(p + b),
-                        _ => None,
-                    };
                 }
                 // What --resolve-open end-unsized-container:packet-end
                 // places from the end of the packet, which each copy
@@ -2585,20 +2525,19 @@ impl<'a> Compiler<'a> {
             ))];
         }
         let (aligned, end8) = copy_alignment(&body, m, what, &self.recs)?;
+        let (most, extent) = measure(&body, m, &self.recs);
         let mut vt = VType::new(
             key,
             name,
             "aggregate",
             Encoding::Aggregate(AggregateEnc {
                 members,
-                pad: skip,
-                size,
                 checks,
                 this: Some(this.clone()),
-                transform,
                 body: Some(Arc::new(CopyBody {
                     bits: static_end(&body, m, &self.recs).map(|e| e.0),
-                    most: measure(&body, m, &self.recs).0,
+                    most,
+                    work: (extent - most + 7).max(0) / 8,
                     aligned,
                     end8,
                     items: body,
@@ -2662,58 +2601,6 @@ impl<'a> Compiler<'a> {
                 fixes: true,
             },
         }
-    }
-
-    /// Makes the size of a repeated container's copy, which the copy is
-    /// padded up to, one its members give.
-    ///
-    /// # Arguments
-    ///
-    /// * `size`   - The size, bound to the copy's values.
-    /// * `idents` - The member for each value so far, by its Local's address.
-    /// * `what`   - What the container is, for error messages.
-    ///
-    /// # Returns
-    ///
-    /// The size, a number or one a member gives.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, if a value outside the copy, or one that isn't an
-    /// integer member, gives it.
-    fn copy_size(
-        &self,
-        size: &Count,
-        idents: &[(usize, Member)],
-        what: &str,
-    ) -> Result<Count> {
-        let Count::Dyn(d) = size else {
-            return Ok(size.clone());
-        };
-        let mem = d
-            .local
-            .as_ref()
-            .and_then(|l| idents.iter().find(|i| i.0 == l.index()))
-            .map(|i| &i.1);
-        let (Some(mem), None) = (mem, &d.lookup) else {
-            return unsupported(format!(
-                "{what}: a size from {}, other than an earlier entry of the \
-                 container",
-                d.source(&self.recs)
-            ));
-        };
-        if mem.vtype.kind != "int" || !d.path.is_empty() {
-            return unsupported(format!(
-                "{what}: a size from {} entry {}",
-                mem.vtype.kind, mem.name
-            ));
-        }
-        Ok(Count::Dyn(DynSize {
-            member: Some(mem.ident.clone()),
-            local: None,
-            wide_type: mem.vtype.wide().then(|| mem.vtype.clone()),
-            ..d.clone()
-        }))
     }
 
     /// Binds a type whose size or count another value gives to the latest

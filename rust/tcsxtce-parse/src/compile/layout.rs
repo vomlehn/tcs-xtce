@@ -33,18 +33,13 @@ pub fn fixed_bits(vt: &VType) -> Option<i64> {
         Encoding::Aggregate(e) if e.body.is_some() => {
             e.body.as_ref().and_then(|b| b.bits)
         }
-        Encoding::Aggregate(e) => match (&e.transform, &e.size) {
-            (Some(t), _) => Some(t.bits()),
-            (None, Some(Count::Int(n))) => Some(*n),
-            (None, Some(Count::Dyn(_))) => None,
-            (None, None) => {
-                let mut sum = 0;
-                for m in &e.members {
-                    sum += fixed_bits(&m.vtype)? + m.skip;
-                }
-                Some(sum + e.pad)
+        Encoding::Aggregate(e) => {
+            let mut sum = 0;
+            for m in &e.members {
+                sum += fixed_bits(&m.vtype)?;
             }
-        },
+            Some(sum)
+        }
         Encoding::String(e) => {
             if e.dyn_.is_none() {
                 e.fixed_bits
@@ -180,6 +175,11 @@ pub fn conds(it: &Item) -> Vec<Term> {
 ///
 /// The bytes, for the value and those inside it.
 pub fn work_bytes(vt: &VType) -> i64 {
+    if let Encoding::Aggregate(e) = &vt.enc {
+        if let Some(b) = &e.body {
+            return b.work;
+        }
+    }
     let inner = match &vt.enc {
         Encoding::Array(e) => work_bytes(&e.elem),
         Encoding::Aggregate(e) => e
@@ -192,9 +192,6 @@ pub fn work_bytes(vt: &VType) -> i64 {
     };
     match &vt.enc {
         Encoding::Xform(e) if !e.time => e.cap,
-        Encoding::Aggregate(e) if e.transform.is_some() => {
-            e.transform.as_ref().unwrap().cap + inner
-        }
         _ => inner,
     }
 }
@@ -589,25 +586,10 @@ fn advance(
             })
         }
         Encoding::Aggregate(e) => {
-            let start = pos;
-            if e.transform.is_some() {
-                if pos != Some(0) {
-                    return refuse();
-                }
-                pos = Some(0);
-            }
             for m in &e.members {
-                pos = pos.map(|p| m8(p + m.skip));
                 pos = advance(&m.vtype, pos, name, where_)?;
             }
-            if e.transform.is_some() {
-                return Ok(Some(0));
-            }
-            match &e.size {
-                Some(Count::Int(n)) => Ok(start.map(|p| m8(p + n))),
-                Some(Count::Dyn(_)) => Ok(None),
-                None => Ok(pos.map(|p| m8(p + e.pad))),
-            }
+            Ok(pos)
         }
         Encoding::Array(e) => {
             let gap = match e.gap {
@@ -637,7 +619,7 @@ fn advance(
             for t in tree(&e.elem) {
                 let xf = matches!(t.enc, Encoding::Xform(_))
                     || matches!(&t.enc, Encoding::Aggregate(a)
-                        if a.transform.is_some());
+                        if a.body.as_ref().is_some_and(|b| b.aligned));
                 if xf {
                     advance(&t, None, name, where_)?;
                 }

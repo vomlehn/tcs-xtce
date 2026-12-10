@@ -1029,16 +1029,11 @@ impl<'m> Cx<'m> {
         depth: usize,
     ) -> String {
         let a = format!("_a{depth}_");
-        let own = match &e.size {
-            Some(Count::Dyn(d)) => d.member.as_deref(),
-            _ => None,
-        };
         let sizes: Vec<&str> = e
             .members
             .iter()
             .filter_map(|m| m.vtype.dyn_size())
             .filter_map(|d| d.member.as_deref())
-            .chain(own)
             .collect();
         let size = |d: &DynSize| match &d.member {
             Some(m) if !m.is_empty() => format!("{a}{m}"),
@@ -1053,7 +1048,7 @@ impl<'m> Cx<'m> {
         // last's.
         let mut pending: Vec<String> = Vec::new();
         let mut parts: Vec<String> = Vec::new();
-        for (i, m) in e.members.iter().enumerate() {
+        for m in &e.members {
             let mut x = self.into_member(&m.ident).read_expr(
                 &m.vtype,
                 f,
@@ -1062,13 +1057,6 @@ impl<'m> Cx<'m> {
             );
             if sizes.contains(&m.ident.as_str()) {
                 x = format!("({a}{} := {x})", m.ident);
-            }
-            if m.skip != 0 {
-                x = format!("(r.pad({}, {f}), {x})[1]", m.skip);
-            }
-            if i == 0 && e.size.is_some() {
-                // Where the copy starts, which its size counts from.
-                x = format!("(({a}start := r.pos), {x})[1]");
             }
             if let Some(fx) = &m.fixed {
                 let this = |_: &Shared<Local>| "_c".to_string();
@@ -1096,13 +1084,6 @@ impl<'m> Cx<'m> {
         if !pending.is_empty() {
             agg = format!("({agg}, {})[0]", pending.join(", "));
         }
-        if e.pad != 0 {
-            agg = format!("({agg}, r.pad({}, {f}))[0]", e.pad);
-        }
-        if let Some(s) = &e.size {
-            let n = self.amount(&Amount::count(s), inner, f, false);
-            agg = format!("({agg}, r.pad_to({a}start + {n}, {f}))[0]");
-        }
         let this = |_: &Shared<Local>| "_c".to_string();
         for c in &e.checks {
             // A repeated container's own criteria, on each copy.
@@ -1113,15 +1094,6 @@ impl<'m> Cx<'m> {
                 and(&t),
                 pstr(&c.container),
                 pstr(&c.text)
-            );
-        }
-        if let Some(x) = &e.transform {
-            // Read the members from what the transform makes of its bytes.
-            agg = format!(
-                "pk.within(r.binary_from({}, {}, {}, {f}), lambda r: {agg})",
-                transform_hook(x.decode.as_ref(), self.recs),
-                x.raw,
-                x.cap
             );
         }
         agg
@@ -1655,8 +1627,6 @@ pub(super) struct PythonEmitter<'m> {
     /// The automata of string alarms' patterns, each with the name of the
     /// constant the module ends with.
     dfas: Vec<(String, &'m Dfa)>,
-    /// Numbers the start of each transformed copy of an aggregate.
-    transforms: usize,
     /// The lines written.
     out: Vec<String>,
 }
@@ -2346,18 +2316,7 @@ impl<'m> PythonEmitter<'m> {
                 for c in &e.checks {
                     self.require(c, &this, depth);
                 }
-                let mut start = String::new();
-                if e.transform.is_some() || e.size.is_some() {
-                    // Write the members, then what the transform makes of
-                    // them, or pad them up to the size.
-                    self.transforms += 1;
-                    start = format!("_x{}", self.transforms);
-                    self.line(&format!("{start} = w.pos"), depth);
-                }
                 for m in &e.members {
-                    if m.skip != 0 {
-                        self.line(&format!("w.zeros({})", m.skip), depth);
-                    }
                     // What a copy is fixed at is written, not a field.
                     let v = match &m.fixed {
                         Some(fx) => literal(&m.vtype, &fx.value),
@@ -2367,26 +2326,6 @@ impl<'m> PythonEmitter<'m> {
                     self.cx = cx.into_member(&m.ident);
                     self.write_value(&m.vtype, &v, f, inner, depth);
                     self.cx = cx;
-                }
-                if e.pad != 0 {
-                    self.line(&format!("w.zeros({})", e.pad), depth);
-                }
-                if let Some(s) = &e.size {
-                    let n = cx.amount(&Amount::count(s), inner, f, false);
-                    self.line(
-                        &format!("w.zeros_to({start} + {n}, {f})"),
-                        depth,
-                    );
-                }
-                if let Some(t) = &e.transform {
-                    let raw = t.raw;
-                    self.line(
-                        &format!(
-                            "w.transform({start}, {}, {raw}, {raw}, {f})",
-                            transform_hook(t.encode.as_ref(), cx.recs)
-                        ),
-                        depth,
-                    );
                 }
             }
             Encoding::Array(e) => {
@@ -3838,7 +3777,6 @@ pub fn emit(mission: &Mission, source: &str) -> Result<String, Error> {
         },
         source,
         dfas: Vec::new(),
-        transforms: 0,
         out: Vec::new(),
     }
     .emit())

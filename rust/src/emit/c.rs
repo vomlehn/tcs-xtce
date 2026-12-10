@@ -2309,37 +2309,6 @@ impl<'m> CEmitter<'m> {
     ) {
         let cx = self.cx;
         match &vt.enc {
-            Encoding::Aggregate(e) if e.transform.is_some() => {
-                // Read the members from what the transform makes of its
-                // bytes.
-                let x = e.transform.as_ref().expect("a transform");
-                let d = depth + 1;
-                self.line("{", depth);
-                self.line(&format!("size_t k{d};"), d);
-                self.line(&format!("uint8_t t{d}[{}];", x.cap), d);
-                self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_read_binary_from(r, {}, true, {}, \
-                         t{d}, {}, {f}, &k{d}));",
-                        cx.transform_hook(x.decode.as_ref()),
-                        x.raw,
-                        x.cap
-                    ),
-                    d,
-                );
-                self.line(
-                    &format!(
-                        "xtce_pk_reader s{d} = xtce_pk_reader_init(t{d}, k{d}, \
-                         r->err);"
-                    ),
-                    d,
-                );
-                self.line(&format!("xtce_pk_reader* rr{d} = r;"), d);
-                self.line(&format!("r = &s{d};"), d);
-                self.read_value(&untransformed(vt), dst, f, d, r);
-                self.line(&format!("r = rr{d};"), d);
-                self.line("}", depth);
-            }
             Encoding::Aggregate(e) => {
                 self.read_aggregate(e, dst, f, depth, r);
             }
@@ -2588,25 +2557,7 @@ impl<'m> CEmitter<'m> {
             size: &size,
             place: r.place,
         };
-        let outer = depth;
-        let depth = if e.size.is_some() {
-            // Where the copy starts, which its size counts from.
-            self.line("{", outer);
-            self.line(&format!("size_t st{outer} = r->pos;"), outer + 1);
-            outer + 1
-        } else {
-            outer
-        };
         for m in &e.members {
-            if m.skip != 0 {
-                self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_read_pad(r, {}, {f}));",
-                        m.skip
-                    ),
-                    depth,
-                );
-            }
             let Some(fx) = &m.fixed else {
                 self.in_member(&m.ident, |me| {
                     me.read_value(
@@ -2629,33 +2580,9 @@ impl<'m> CEmitter<'m> {
             self.require(&fx.check, &|_| Acc::new(&v), "r->err", d);
             self.line("}", depth);
         }
-        if e.pad != 0 {
-            self.line(
-                &format!("XTCE_PK_TRY(xtce_pk_read_pad(r, {}, {f}));", e.pad),
-                depth,
-            );
-        }
-        if let Some(s) = &e.size {
-            let n = self.amount(
-                &Amount::count(s),
-                "r->err",
-                f,
-                inner,
-                depth,
-                false,
-                &mut 0,
-            );
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_pad_to(r, st{outer} + {n}, {f}));"
-                ),
-                depth,
-            );
-            self.line("}", outer);
-        }
         for c in &e.checks {
             // A repeated container's own criteria, on each copy.
-            self.require(c, &|_| Acc::new(dst), "r->err", outer);
+            self.require(c, &|_| Acc::new(dst), "r->err", depth);
         }
     }
 
@@ -3187,26 +3114,6 @@ impl<'m> CEmitter<'m> {
             )
         };
         match &vt.enc {
-            Encoding::Aggregate(e) if e.transform.is_some() => {
-                // Write the members, then what the transform makes of them.
-                let t = e.transform.as_ref().expect("a transform");
-                let d = depth + 1;
-                self.line("{", depth);
-                self.line(&format!("size_t t{d} = w->pos;"), d);
-                self.write_value(&untransformed(vt), x, f, d, r, None);
-                self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_transform(w, t{d}, {}, \
-                         true, {}, {}, {f}));",
-                        cx.transform_hook(t.encode.as_ref()),
-                        t.raw,
-                        t.raw
-                    ),
-                    d,
-                );
-                self.line("}", depth);
-                return;
-            }
             Encoding::Aggregate(e) => {
                 let size = |d: &DynSize| match &d.member {
                     Some(m) if !m.is_empty() => format!("{x}.{m}"),
@@ -3219,28 +3126,7 @@ impl<'m> CEmitter<'m> {
                 for c in &e.checks {
                     self.require(c, &|_| Acc::new(x), "w->err", depth);
                 }
-                let outer = depth;
-                let depth = if e.size.is_some() {
-                    // Where the copy starts, which its size counts from.
-                    self.line("{", outer);
-                    self.line(
-                        &format!("size_t st{outer} = w->pos;"),
-                        outer + 1,
-                    );
-                    outer + 1
-                } else {
-                    outer
-                };
                 for m in &e.members {
-                    if m.skip != 0 {
-                        self.line(
-                            &format!(
-                                "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
-                                m.skip
-                            ),
-                            depth,
-                        );
-                    }
                     // What a copy is fixed at is written, not a member.
                     match &m.fixed {
                         Some(fx) => self.write_value(
@@ -3262,34 +3148,6 @@ impl<'m> CEmitter<'m> {
                             )
                         }),
                     }
-                }
-                if e.pad != 0 {
-                    self.line(
-                        &format!(
-                            "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
-                            e.pad
-                        ),
-                        depth,
-                    );
-                }
-                if let Some(s) = &e.size {
-                    let n = self.amount(
-                        &Amount::count(s),
-                        "w->err",
-                        f,
-                        inner,
-                        depth,
-                        false,
-                        &mut 0,
-                    );
-                    self.line(
-                        &format!(
-                            "XTCE_PK_TRY(xtce_pk_write_zeros_to(w, st{outer} + \
-                             {n}, {f}));"
-                        ),
-                        depth,
-                    );
-                    self.line("}", outer);
                 }
                 return;
             }
@@ -7305,24 +7163,6 @@ impl<'m> CEmitter<'m> {
         self.used(n, depth);
         self.line("return 0;", depth);
     }
-}
-
-/// Copies an aggregate type without its transform, whose members are read
-/// and written from what the transform makes of its bytes.
-///
-/// # Arguments
-///
-/// * `vt` - The aggregate type.
-///
-/// # Returns
-///
-/// The copy, which shares the members' types.
-fn untransformed(vt: &VType) -> VType {
-    let mut c = vt.clone();
-    if let Encoding::Aggregate(e) = &mut c.enc {
-        e.transform = None;
-    }
-    c
 }
 
 /// Says whether an array has bits between its elements, as the Python's

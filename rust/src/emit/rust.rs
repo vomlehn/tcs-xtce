@@ -1543,19 +1543,14 @@ impl<'m> Cx<'m> {
                     inner,
                     depth + 1,
                 );
-                let x = if m.skip != 0 {
-                    format!("{{ r.pad({}, {f})?; {x} }}", m.skip)
-                } else {
-                    x
-                };
                 (m.ident.clone(), x)
             })
             .collect();
         let vi = ident(vt);
-        let mut agg = if e.size.is_some()
-            || e.members
-                .iter()
-                .any(|m| m.vtype.dyn_size().is_some() || m.fixed.is_some())
+        let mut agg = if e
+            .members
+            .iter()
+            .any(|m| m.vtype.dyn_size().is_some() || m.fixed.is_some())
         {
             // Read members into locals, in order, so later ones can use
             // them; one a copy is fixed at is checked, and no field.
@@ -1570,64 +1565,22 @@ impl<'m> Cx<'m> {
                     None => format!("let {a}{i} = {x};"),
                 })
                 .collect();
-            let mut pad = if e.pad != 0 {
-                format!(" r.pad({}, {f})?;", e.pad)
-            } else {
-                String::new()
-            };
-            let mut start = String::new();
-            if let Some(s) = &e.size {
-                // Padded up to the size, which may come from a member.
-                let n = self.amount(&Amount::count(s), inner, f, false);
-                start = format!("let {a}start = r.position(); ");
-                pad += &format!(" r.pad_to({a}start + {n}, {f})?;");
-            }
             let fields: Vec<String> = reads
                 .iter()
                 .zip(&e.members)
                 .filter(|(_, m)| m.fixed.is_none())
                 .map(|((i, _), _)| format!("{i}: {a}{i}"))
                 .collect();
-            format!(
-                "{{ {start}{}{pad} {vi} {{ {} }} }}",
-                lets.join(" "),
-                fields.join(", ")
-            )
+            format!("{{ {} {vi} {{ {} }} }}", lets.join(" "), fields.join(", "))
         } else {
             let fields: Vec<String> =
                 reads.iter().map(|(i, x)| format!("{i}: {x}")).collect();
-            let agg = format!("{vi} {{ {} }}", fields.join(", "));
-            if e.pad != 0 {
-                format!("{{ let a = {agg}; r.pad({}, {f})?; a }}", e.pad)
-            } else {
-                agg
-            }
+            format!("{vi} {{ {} }}", fields.join(", "))
         };
         if !e.checks.is_empty() {
             // A repeated container's own criteria, on each copy.
             let c = format!("c{depth}");
             agg = format!("{{ let {c} = {agg}; {} {c} }}", self.checks(e, &c));
-        }
-        if let Some(x) = &e.transform {
-            // Read the members from what the transform makes of its bytes.
-            let h = transform_hook(x.decode.as_ref(), self.recs);
-            let raw = opt_size(Some(x.raw));
-            let t = if self.alloc {
-                format!(
-                    "pk::read_binary_from(&mut r, {h}, {raw}, {}, {f})?",
-                    x.cap
-                )
-            } else {
-                format!(
-                    "pk::read_fixed_binary_from::<{}>(&mut r, {h}, {raw}, \
-                     {f})?",
-                    x.cap
-                )
-            };
-            agg = format!(
-                "{{ let t{depth} = {t}; let mut r = \
-                 BitReader::new(&t{depth}[..]); {agg} }}"
-            );
         }
         agg
     }
@@ -2016,15 +1969,7 @@ impl<'m> Cx<'m> {
                 if !e.checks.is_empty() {
                     parts.push(self.checks(e, x));
                 }
-                if e.transform.is_some() || e.size.is_some() {
-                    // Write the members, then what the transform makes of
-                    // them, or pad them up to the size.
-                    parts.push("let t = w.position();".into());
-                }
                 for m in &e.members {
-                    if m.skip != 0 {
-                        parts.push(format!("w.zeros({})?;", m.skip));
-                    }
                     // What a copy is fixed at is written, not a field.
                     let v = match &m.fixed {
                         Some(fx) => fixed_literal(&m.vtype, &fx.value),
@@ -2034,21 +1979,6 @@ impl<'m> Cx<'m> {
                         self.into_member(&m.ident)
                             .write_stmt(&m.vtype, &v, f, inner),
                     );
-                }
-                if e.pad != 0 {
-                    parts.push(format!("w.zeros({})?;", e.pad));
-                }
-                if let Some(s) = &e.size {
-                    let n = self.amount(&Amount::count(s), inner, f, false);
-                    parts.push(format!("w.zeros_to(t + {n}, {f})?;"));
-                }
-                if let Some(t) = &e.transform {
-                    parts.push(format!(
-                        "w.transform(t, {}, {}, {}, {f})?;",
-                        transform_hook(t.encode.as_ref(), self.recs),
-                        opt_size(Some(t.raw)),
-                        t.raw
-                    ));
                 }
                 format!("{{ {} }}", parts.join(" "))
             }

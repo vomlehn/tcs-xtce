@@ -18,10 +18,10 @@ use super::types::triggered_items;
 use super::{mistakes, qname, Compiler, TypeTable};
 use crate::dump::{Dict, Shared};
 use crate::model::{
-    invalid, unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef,
-    AlarmSite, Algorithm, Count, CustomAlarm, DynSize, Encoding, Expr, Hook,
-    Input, Item, Kind, Lit, Local, Mission, Node, Result, SiteStep, Spec, Term,
-    VType, ValueRef, Watched, MAX_ALARM_RANK,
+    copy_parts, invalid, unsupported, walk, walk_copies, Alarm, AlarmContext,
+    AlarmCriteria, AlarmDef, AlarmSite, Algorithm, Count, CustomAlarm, DynSize,
+    Encoding, Expr, Hook, Input, Item, Kind, Lit, Local, Mission, Node, Result,
+    SiteStep, Spec, Term, VType, ValueRef, Watched, MAX_ALARM_RANK,
 };
 use crate::model::{Error, MAX_FIELD_BITS};
 use crate::model::{Key, Member, PathStep, Records};
@@ -227,8 +227,15 @@ pub fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
     let mut terms: Vec<Term> = items.iter().flat_map(conds).collect();
     let mut checks = Vec::new();
     let mut transforms: Vec<Shared<Hook>> = Vec::new();
-    for it in walk(items, true, recs) {
+    // Copies of repeated containers too, whose entries have their own.
+    for it in walk_copies(items, recs) {
         let mut dyns: Vec<DynSize> = Vec::new();
+        if let Item::Value(v) = &it {
+            let vt = v.local.get(recs).vtype.as_deref();
+            if let Some((_, _, body)) = vt.and_then(copy_parts) {
+                terms.extend(body.items.iter().flat_map(conds));
+            }
+        }
         match &it {
             Item::Transform(t) => {
                 let t = t.get(recs);
@@ -259,12 +266,7 @@ pub fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
                     dyns.extend(t.dyn_size().cloned());
                 }
                 for t in tree(&vt) {
-                    let xf = match &t.enc {
-                        Encoding::Aggregate(a) => a.transform.as_ref(),
-                        Encoding::Xform(e) => Some(e),
-                        _ => None,
-                    };
-                    if let Some(e) = xf {
+                    if let Encoding::Xform(e) = &t.enc {
                         transforms.extend(
                             e.decode.iter().chain(e.encode.iter()).cloned(),
                         );

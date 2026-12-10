@@ -1398,9 +1398,6 @@ pub struct Bufs {
     pub wire: Vec<u8>,
     /// The text of a boolean encoded as a string.
     pub text: String,
-    /// Buffers for the transformed data of repeated containers, one for
-    /// each held inside another.
-    pub xforms: Vec<Vec<u8>>,
 }
 
 /// Reads one value into its storage, which keeps the room it has.
@@ -1525,23 +1522,7 @@ fn read_plain(
             if !matches!(dst, Val::Agg(_)) {
                 *dst = template(vt);
             }
-            let Some(x) = &e.transform else {
-                return read_members(r, e, dst, vals, bufs);
-            };
-            // The members are read from what the transform makes of its
-            // bytes.
-            let mut buf = bufs.xforms.pop().unwrap_or_default();
-            buf.clear();
-            buf.resize(x.cap.max(0) as usize, 0);
-            let got = (|| {
-                let f = binary_from(&x.decode, vals)?;
-                let raw = Some(x.raw as usize);
-                let n = r.binary_from(f.f, raw, &mut buf[..], F)?;
-                let mut t = BitReader::new(&buf[..n]);
-                read_members(&mut t, e, dst, vals, bufs)
-            })();
-            bufs.xforms.push(buf);
-            got
+            read_members(r, e, dst, vals, bufs)
         }
         Encoding::Array(e) => {
             let n = count_of(&e.count, vals, inner)? as usize;
@@ -1755,21 +1736,10 @@ fn read_members(
     let Val::Agg(ms) = dst else {
         unreachable!("an aggregate")
     };
-    let start = r.position();
     // Each member's size may come from those before it.
     for (i, m) in e.members.iter().enumerate() {
-        if m.skip != 0 {
-            r.pad(m.skip as usize, F)?;
-        }
         let (done, rest) = ms.split_at_mut(i);
         read_into(r, &m.vtype, &mut rest[0], vals, (&e.members, done), bufs)?;
-    }
-    if e.pad != 0 {
-        r.pad(e.pad as usize, F)?;
-    }
-    if let Some(s) = &e.size {
-        let n = count_of(s, vals, (&e.members, &ms[..]))?;
-        r.pad_to(start + n as usize, F)?;
     }
     copy_checks(e, dst, vals)
 }
@@ -3145,39 +3115,6 @@ pub struct Plan {
     /// The Mark each transformed container starts at, and the most bytes
     /// of its items.
     transforms: Vec<(usize, usize)>,
-    /// The most bytes of a repeated container's transformed data.
-    xform_cap: usize,
-    /// The most repeated containers with transforms inside each other.
-    xform_depth: usize,
-}
-
-/// Gives how many repeated containers with transforms a type holds
-/// inside each other, and the most bytes of their transformed data.
-///
-/// # Arguments
-///
-/// * `vt` - The type.
-///
-/// # Returns
-///
-/// The depth and the bytes.
-pub(crate) fn xform_nesting(vt: &VType) -> (usize, usize) {
-    match &vt.enc {
-        Encoding::Aggregate(e) => {
-            let (mut d, mut c) = (0, 0);
-            for m in &e.members {
-                let (md, mc) = xform_nesting(&m.vtype);
-                d = d.max(md);
-                c = c.max(mc);
-            }
-            match &e.transform {
-                Some(x) => (d + 1, c.max(x.cap.max(0) as usize)),
-                None => (d, c),
-            }
-        }
-        Encoding::Array(e) => xform_nesting(&e.elem),
-        _ => (0, 0),
-    }
 }
 
 /// What the interpreter knows of a node.
@@ -3296,8 +3233,6 @@ impl Plan {
                 model: None,
             },
             transforms: Vec::new(),
-            xform_cap: 0,
-            xform_depth: 0,
         };
         for h in hooks {
             p.register(&h.get(recs).name);
@@ -3380,9 +3315,6 @@ impl Plan {
                 self.register(&l.name);
                 let vt = l.vt();
                 let id = l.id as usize;
-                let (d, c) = xform_nesting(&vt);
-                self.xform_depth = self.xform_depth.max(d);
-                self.xform_cap = self.xform_cap.max(c);
                 self.templates[id] = template(&vt);
                 self.register_copy_checks(&vt);
                 // A repeated container's copies, decoded by their entries.
@@ -3961,9 +3893,6 @@ impl Workspace {
             bufs: Bufs {
                 wire: Vec::with_capacity(4 * wire + 8),
                 text: String::with_capacity(4 * wire + 8),
-                xforms: (0..p.xform_depth)
-                    .map(|_| Vec::with_capacity(p.xform_cap))
-                    .collect(),
             },
             tbufs: {
                 let mut t = vec![Vec::new(); p.size];
@@ -5276,25 +5205,8 @@ fn write_plain(
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             copy_checks(e, v, vals)?;
-            // A transform is of the members written.
-            let t = w.position();
             for (m, x) in e.members.iter().zip(ms) {
-                if m.skip != 0 {
-                    w.zeros(m.skip as usize)?;
-                }
                 write_val(w, &m.vtype, x, vals, (&e.members, ms))?;
-            }
-            if e.pad != 0 {
-                w.zeros(e.pad as usize)?;
-            }
-            if let Some(s) = &e.size {
-                let n = count_of(s, vals, (&e.members, ms))?;
-                w.zeros_to(t + n as usize, F)?;
-            }
-            if let Some(x) = &e.transform {
-                let f = binary_to(&x.encode, vals)?;
-                let raw = x.raw as usize;
-                w.transform(t, f.f, Some(raw), raw, F)?;
             }
             Ok(())
         }

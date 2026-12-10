@@ -120,17 +120,13 @@ pub(crate) fn most_bits(vt: &VType) -> Option<i64> {
         Encoding::Aggregate(e) if e.body.is_some() => {
             e.body.as_ref().map(|b| b.most)
         }
-        Encoding::Aggregate(e) => match (&e.transform, &e.size) {
-            (Some(t), _) => Some(t.bits()),
-            (None, Some(s)) => Some(s.max_total()),
-            (None, None) => {
-                let mut sum = e.pad;
-                for m in &e.members {
-                    sum += m.skip + most_bits(&m.vtype)?;
-                }
-                Some(sum)
+        Encoding::Aggregate(e) => {
+            let mut sum = 0;
+            for m in &e.members {
+                sum += most_bits(&m.vtype)?;
             }
-        },
+            Some(sum)
+        }
         Encoding::String(e) => (e.max_bits > 0).then_some(e.max_bits),
         Encoding::Binary(e) => (e.bits > 0).then_some(e.bits),
         e => Some(e.bits()),
@@ -165,7 +161,6 @@ impl ValueSpace {
         // they need, for a value with no largest size of its own in a
         // mission read with dynamic allocations.
         let work = plan.room(bytes);
-        let (depth, cap) = interp::xform_nesting(vt);
         let mut vals = Values::new(Vec::new());
         vals.prepare(plan.hooks(), plan.rules);
         ValueSpace {
@@ -177,7 +172,6 @@ impl ValueSpace {
             bufs: Bufs {
                 wire: Vec::with_capacity(4 * work + 8),
                 text: String::with_capacity(4 * work + 8),
-                xforms: (0..depth).map(|_| Vec::with_capacity(cap)).collect(),
             },
         }
     }
