@@ -589,7 +589,7 @@ impl<'a> Compiler<'a> {
                 continue;
             };
             let t = t.get(&self.recs);
-            if t.raw.is_some() {
+            if !t.rest() {
                 continue;
             }
             let last = items[i + 1..]

@@ -234,6 +234,7 @@ pub fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
                 let t = t.get(recs);
                 transforms
                     .extend(t.decode.iter().chain(t.encode.iter()).cloned());
+                dyns.extend(t.dyn_.iter().cloned());
             }
             Item::Require(r) => terms.extend(r.criteria.iter().cloned()),
             Item::Verify(v) => checks.push(v.check.clone()),
@@ -396,6 +397,13 @@ fn derived_sizes(
                     dyn_uses(&mut add, &d, None, true, recs);
                 }
             }
+            // Transformed data's length on the wire isn't known until it
+            // is transformed: its size stays a field the application sets.
+            Item::Transform(t) => {
+                if let Some(d) = &t.get(recs).dyn_ {
+                    dyn_uses(&mut add, d, None, true, recs);
+                }
+            }
             // A fixed value's repeats only read their count: there is no
             // data to compute it from.
             Item::Fixed(f) => {
@@ -408,8 +416,11 @@ fn derived_sizes(
                 let vt = lc.get(recs).vt().clone();
                 for t in tree(&vt) {
                     let Some(d) = t.dyn_size() else { continue };
+                    // Transformed data's length on the wire isn't known
+                    // until it is transformed: its size stays a field.
                     let top = Arc::ptr_eq(&t, &vt)
-                        && (t.kind == "array" || t.kind == "binary");
+                        && (t.kind == "array" || t.kind == "binary")
+                        && !matches!(t.enc, Encoding::Xform(_));
                     let consumer =
                         (top && !lc.get(recs).optional && !holds(&fixed, lc))
                             .then(|| lc.clone());

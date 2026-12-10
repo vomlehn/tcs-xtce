@@ -1170,7 +1170,10 @@ impl<'m> Cx<'m> {
             }
             Encoding::Xform(e) => {
                 let h = transform_hook(e.decode.as_ref(), self.recs);
-                let raw = opt_size(Some(e.raw));
+                let raw = match &e.dyn_ {
+                    Some(d) => format!("Some({})", self.size(d, &r.call(d), f)),
+                    None => opt_size(Some(e.raw)),
+                };
                 if e.time {
                     return format!("r.time_from({h}, {raw}, {f})?");
                 }
@@ -1822,7 +1825,10 @@ impl<'m> Cx<'m> {
             }
             Encoding::Xform(e) => {
                 let h = transform_hook(e.encode.as_ref(), self.recs);
-                let raw = opt_size(Some(e.raw));
+                let raw = match &e.dyn_ {
+                    Some(d) => format!("Some({})", self.size(d, &r.call(d), f)),
+                    None => opt_size(Some(e.raw)),
+                };
                 let cap = e.bits() / 8;
                 if e.time {
                     return format!("w.time_to({h}, {x}, {raw}, {cap}, {f})?;");
@@ -4855,11 +4861,20 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         let recs = cx.recs;
         let depth = at.depth;
         let (s, f) = (t.start, rstr(&t.name));
+        let raw = match &t.dyn_ {
+            Some(d) => {
+                let a = Amount::Dyn(d);
+                format!(
+                    "Some({})",
+                    cx.with_read(|r| cx.amount(&a, r, &f, false))
+                )
+            }
+            None => opt_size(t.raw),
+        };
         self.line(
             &format!(
-                "let n{s} = r.binary_from({}, {}, &mut t{s}, {f})?;",
+                "let n{s} = r.binary_from({}, {raw}, &mut t{s}, {f})?;",
                 transform_hook(t.decode.as_ref(), recs),
-                opt_size(t.raw)
             ),
             depth,
         );
@@ -5114,15 +5129,22 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
     }
 
     fn close_transform(&mut self, at: &At<'_>, t: &'m Transform) {
-        let recs = self.e.cx.recs;
+        let cx = self.e.cx;
+        let f = rstr(&t.name);
+        let raw = match &t.dyn_ {
+            Some(d) => {
+                let a = Amount::Dyn(d);
+                let n = self.with_write(|_, r| cx.amount(&a, r, &f, false));
+                format!("Some({n})")
+            }
+            None => opt_size(t.raw),
+        };
         self.e.line(
             &format!(
-                "w.transform(t{}, {}, {}, {}, {})?;",
+                "w.transform(t{}, {}, {raw}, {}, {f})?;",
                 t.start,
-                transform_hook(t.encode.as_ref(), recs),
-                opt_size(t.raw),
+                transform_hook(t.encode.as_ref(), cx.recs),
                 t.out_cap,
-                rstr(&t.name)
             ),
             at.depth,
         );

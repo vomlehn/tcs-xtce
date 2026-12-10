@@ -899,8 +899,10 @@ value_record!(
 /// the wire and back.
 #[derive(Debug, Clone)]
 pub struct XformEnc {
-    /// The bytes on the wire.
+    /// The bytes on the wire: the most, when `dyn_` gives them.
     pub raw: i64,
+    /// The bytes on the wire, when another value gives them.
+    pub dyn_: Option<DynSize>,
     /// The decoding algorithm.
     pub decode: Option<Shared<Hook>>,
     /// The encoding algorithm.
@@ -910,7 +912,7 @@ pub struct XformEnc {
     /// Whether the value is a time in seconds rather than bytes.
     pub time: bool,
 }
-value_record!(XformEnc, "XformEnc", [raw, decode, encode, cap, time]);
+value_record!(XformEnc, "XformEnc", [raw, dyn_, decode, encode, cap, time]);
 
 impl XformEnc {
     /// Gives the most bits it takes on the wire.
@@ -1008,11 +1010,12 @@ impl Encoding {
     ///
     /// # Returns
     ///
-    /// A string's or binary data's DynSize.
+    /// A string's, binary data's or transformed data's DynSize.
     pub fn dyn_size(&self) -> Option<&DynSize> {
         match self {
             Encoding::String(e) => e.dyn_.as_ref(),
             Encoding::Binary(e) => e.dyn_.as_ref(),
+            Encoding::Xform(e) => e.dyn_.as_ref(),
             _ => None,
         }
     }
@@ -2136,8 +2139,11 @@ pub struct Transform {
     pub decode: Option<Shared<Hook>>,
     /// The encoding algorithm.
     pub encode: Option<Shared<Hook>>,
-    /// The bytes on the wire, or `None` for the rest of the packet.
+    /// The bytes on the wire; `None` for the rest of the packet, or when
+    /// `dyn_` gives them.
     pub raw: Option<i64>,
+    /// The bytes on the wire, when a value before it gives them.
+    pub dyn_: Option<DynSize>,
     /// The most bytes of the items.
     pub cap: i64,
     /// The most bytes the encoding algorithm gives.
@@ -2154,7 +2160,10 @@ pub struct Transform {
 value_record!(
     Transform,
     "Transform",
-    [items, decode, encode, raw, cap, out_cap, name, start, patches, keeps]
+    [
+        items, decode, encode, raw, dyn_, cap, out_cap, name, start, patches,
+        keeps
+    ]
 );
 
 impl Transform {
@@ -2165,6 +2174,15 @@ impl Transform {
     /// 8 times `raw`, or `out_cap` when `raw` is not given.
     pub fn bits(&self) -> i64 {
         8 * self.raw.unwrap_or(self.out_cap)
+    }
+
+    /// Says whether it takes the rest of the packet.
+    ///
+    /// # Returns
+    ///
+    /// True if neither `raw` nor `dyn_` gives its size.
+    pub fn rest(&self) -> bool {
+        self.raw.is_none() && self.dyn_.is_none()
     }
 }
 

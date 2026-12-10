@@ -3241,14 +3241,25 @@ Transform algorithms
    transform makes of them, in seconds, as a double like any other
    time. Its ``SizeInBits`` is its size on the wire, and the decoding
    transform must take all of those bytes; a ``SizeInBits`` of ``-1`` is
-   refused, as for other binary data. Transformed values may be
-   optional, repeated, array elements or aggregate members.
+   refused, as for other binary data. The size may come from another
+   value, as the demo's ``XorVar``'s comes from ``XorLen``: that value
+   stays a field the application sets when encoding, since the length
+   of the data before the transform says nothing of its length on the
+   wire. Transformed values may be optional, repeated, array elements
+   or aggregate members.
 
    On a container's ``BinaryEncoding``, its own entries (not a base
    container's) are read from what the transform makes of its bytes,
    and its ``SizeInBits`` is their size on the wire; an included
    container needs one, while a packet's own container without one
-   takes the rest of the packet. A transformed container may have an
+   takes the rest of the packet. An included container's may come from
+   a value read before it, as the demo's ``ZipWire`` gives the bytes on
+   the wire of its ``ZipVarBox``; as for binary data, that value is a
+   field the application sets, and a size that isn't whole bytes fails
+   with ``BadSize``. ``ZipVarBox`` is marked ``abstract="true"``, as it
+   is only ever included: a container is otherwise also compiled as a
+   packet of its own, whose size can't come from another value. A
+   transformed container may have an
    ``IncludeCondition``, as the demo's ``OptZip`` does, and may be
    repeated, as in its ``ZipRepeat``: each copy is then transformed on
    its own, and is its ``SizeInBits`` on the wire. It may also be included
@@ -3608,8 +3619,6 @@ High priority
    None left.
 
 Medium priority
-   * Transformed binary data whose size another value gives, and an
-     included transformed container whose size varies.
    * An ``xs:dateTime`` value for a time counted from ``TAI``,
      ``J2000`` or ``GPS``, or from an ``OffsetFrom``, as tcs-xtce
      applies no leap seconds.

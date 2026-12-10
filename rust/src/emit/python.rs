@@ -807,10 +807,14 @@ impl<'m> Cx<'m> {
             }
             Encoding::Xform(e) => {
                 let h = transform_hook(e.decode.as_ref(), recs);
+                let raw = match &e.dyn_ {
+                    Some(d) => self.size(d, &r.call(d), f),
+                    None => e.raw.to_string(),
+                };
                 if e.time {
-                    return format!("r.time_from({h}, {}, {f})", e.raw);
+                    return format!("r.time_from({h}, {raw}, {f})");
                 }
-                format!("r.binary_from({h}, {}, {}, {f})", e.raw, e.cap)
+                format!("r.binary_from({h}, {raw}, {}, {f})", e.cap)
             }
             Encoding::Binary(e) => {
                 let b = match &e.dyn_ {
@@ -1143,7 +1147,11 @@ impl<'m> Cx<'m> {
             Encoding::Xform(e) => {
                 let h = transform_hook(e.encode.as_ref(), self.recs);
                 let way = if e.time { "time_to" } else { "binary_to" };
-                format!("w.{way}({h}, {x}, {}, {}, {f})", e.raw, e.bits() / 8)
+                let raw = match &e.dyn_ {
+                    Some(d) => self.size(d, &r.call(d), f),
+                    None => e.raw.to_string(),
+                };
+                format!("w.{way}({h}, {x}, {raw}, {}, {f})", e.bits() / 8)
             }
             Encoding::Binary(e) => {
                 let data = if vt.kind == "string" {
@@ -3605,14 +3613,19 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         let cx = self.cx;
         let recs = cx.recs;
         let depth = at.depth;
-        let s = t.start;
+        let (s, f) = (t.start, pstr(&t.name));
+        let raw = match &t.dyn_ {
+            Some(d) => {
+                let a = Amount::Dyn(d);
+                cx.with_read(|r| cx.amount(&a, r, &f, false))
+            }
+            None => py_opt(t.raw),
+        };
         self.line(
             &format!(
-                "_t{s} = r.binary_from({}, {}, {}, {})",
+                "_t{s} = r.binary_from({}, {raw}, {}, {f})",
                 transform_hook(t.decode.as_ref(), recs),
-                py_opt(t.raw),
                 t.cap,
-                pstr(&t.name)
             ),
             depth,
         );
@@ -3825,15 +3838,21 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
     }
 
     fn close_transform(&mut self, at: &At<'_>, t: &'m Transform) {
-        let recs = self.e.cx.recs;
+        let cx = self.e.cx;
+        let f = pstr(&t.name);
+        let raw = match &t.dyn_ {
+            Some(d) => {
+                let a = Amount::Dyn(d);
+                self.with_write(|_, r| cx.amount(&a, r, &f, false))
+            }
+            None => py_opt(t.raw),
+        };
         self.e.line(
             &format!(
-                "w.transform(_t{}, {}, {}, {}, {})",
+                "w.transform(_t{}, {}, {raw}, {}, {f})",
                 t.start,
-                transform_hook(t.encode.as_ref(), recs),
-                py_opt(t.raw),
+                transform_hook(t.encode.as_ref(), cx.recs),
                 t.out_cap,
-                pstr(&t.name)
             ),
             at.depth,
         );

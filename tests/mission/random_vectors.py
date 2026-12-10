@@ -756,10 +756,10 @@ def main() -> None:
                  400, 400, 410, 420, 420, 430, 430, 440, 450, 460, 470, 475,
                  475, 480, 490, 500, 510, 520, 530, 550, 550, 560, 560, 565,
                  567, 567, 568, 569, 570, 570, 573, 574, 575, 580, 581, 581,
-                 582, 583, 584, 590, 600, 600, 610, 610, 620, 620, 630, 630,
-                 640, 640, 650, 650, 655, 655, 661, 661, 663, 662, 662, 664,
-                 664, 665, 665, 666, 666, 667, 667, 668, 668, 669, 669, 670,
-                 670, 671, 671, 690, 690, rng.randrange(1 << 11)])
+                 582, 583, 584, 585, 586, 590, 600, 600, 610, 610, 620, 620,
+                 630, 630, 640, 640, 650, 650, 655, 655, 661, 661, 663, 662,
+                 662, 664, 664, 665, 665, 666, 666, 667, 667, 668, 668, 669,
+                 669, 670, 670, 671, 671, 690, 690, rng.randrange(1 << 11)])
             data = header(rng, 0, apid)
             if apid == 100 and rng.random() < 0.5:
                 data += bytes([2, rng.randrange(128)])  # science mode, cool
@@ -896,6 +896,17 @@ def main() -> None:
             elif apid == 580 and rng.random() < 0.9:
                 data += bytes([rng.choice([0, 1, 1, rng.randrange(256)])])
                 data += rng.randbytes(2)
+            elif apid == 586 and rng.random() < 0.9:
+                # ZipWire, then ZipN and its bytes, each doubled, then OptEnd.
+                n = rng.randrange(6)
+                box = bytes([n]) + rng.randbytes(n)
+                data += (bytes([2 * len(box)])
+                         + bytes(b for x in box for b in (x, x))
+                         + rng.randbytes(1))
+            elif apid == 585 and rng.random() < 0.9:
+                # XorLen, mostly as many masked bytes as it says, then a byte.
+                n = rng.choice([0, 1, 4, rng.randrange(256)])
+                data += bytes([n]) + rng.randbytes(min(n, 12) + 1)
             elif apid == 584 and rng.random() < 0.9:
                 # SizedRec copies of mostly 2 to 5 bytes, then two PadRec
                 # copies with PrLen mostly at most 5.

@@ -3655,13 +3655,24 @@ size. On an absolute or relative time type's, it is the time the
 transform makes of them, in seconds, as a double like any other
 time. Its <tt class="docutils literal">SizeInBits</tt> is its size on the wire, and the decoding
 transform must take all of those bytes; a <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> is
-refused, as for other binary data. Transformed values may be
-optional, repeated, array elements or aggregate members.</p>
+refused, as for other binary data. The size may come from another
+value, as the demo's <tt class="docutils literal">XorVar</tt>'s comes from <tt class="docutils literal">XorLen</tt>: that value
+stays a field the application sets when encoding, since the length
+of the data before the transform says nothing of its length on the
+wire. Transformed values may be optional, repeated, array elements
+or aggregate members.</p>
 <p>On a container's <tt class="docutils literal">BinaryEncoding</tt>, its own entries (not a base
 container's) are read from what the transform makes of its bytes,
 and its <tt class="docutils literal">SizeInBits</tt> is their size on the wire; an included
 container needs one, while a packet's own container without one
-takes the rest of the packet. A transformed container may have an
+takes the rest of the packet. An included container's may come from
+a value read before it, as the demo's <tt class="docutils literal">ZipWire</tt> gives the bytes on
+the wire of its <tt class="docutils literal">ZipVarBox</tt>; as for binary data, that value is a
+field the application sets, and a size that isn't whole bytes fails
+with <tt class="docutils literal">BadSize</tt>. <tt class="docutils literal">ZipVarBox</tt> is marked <tt class="docutils literal"><span class="pre">abstract=&quot;true&quot;</span></tt>, as it
+is only ever included: a container is otherwise also compiled as a
+packet of its own, whose size can't come from another value. A
+transformed container may have an
 <tt class="docutils literal">IncludeCondition</tt>, as the demo's <tt class="docutils literal">OptZip</tt> does, and may be
 repeated, as in its <tt class="docutils literal">ZipRepeat</tt>: each copy is then transformed on
 its own, and is its <tt class="docutils literal">SizeInBits</tt> on the wire. It may also be included
@@ -4017,8 +4028,6 @@ codec's work is listed last, not ranked.</p>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
 <dd><ul class="first last simple">
-<li>Transformed binary data whose size another value gives, and an
-included transformed container whose size varies.</li>
 <li>An <tt class="docutils literal">xs:dateTime</tt> value for a time counted from <tt class="docutils literal">TAI</tt>,
 <tt class="docutils literal">J2000</tt> or <tt class="docutils literal">GPS</tt>, or from an <tt class="docutils literal">OffsetFrom</tt>, as tcs-xtce
 applies no leap seconds.</li>
