@@ -109,21 +109,13 @@ NATIVE_LIB := lib_native.$(if $(filter Darwin,$(shell uname -s)),dylib,so)
 RT_NATIVE := python/tcsxtce/_native.abi3.so
 SAMPLES  := tests/samples/COVERAGE.txt
 
-# Where cargo puts a workspace's release build: the workspace's own
-# target, or CARGO_TARGET_DIR, which every workspace then shares, where
-# that is set, as portable-packages sets it for its container's build. A
-# path into a build is always made with this, so that what is run,
-# copied or installed is what the build at hand made, never an older one
-# left in target by a build on another system.
-release_dir = $(or $(CARGO_TARGET_DIR),$(1)/target)/release
+# The parser, tcs-xtce, built by cargo: TCS_XTCE, and release_dir, which
+# every path into a cargo build is made with, as rust/tcs-xtce.mk says.
+TOP      := .
+include rust/tcs-xtce.mk
 
 RUST_TOOL := $(call release_dir,rust)/examples/xtce_roundtrip
 CPP_TOOL  := cpp/build/xtce_roundtrip
-
-# The parser, tcs-xtce, built by cargo: TCS_XTCE, as rust/tcs-xtce.mk
-# says.
-TOP      := .
-include rust/tcs-xtce.mk
 
 # Packet codecs generated from a mission's XTCE document by tcs-xtce; the demo
 # mission exercises them in every language.
@@ -645,7 +637,8 @@ ccsds:
 .PHONY: ccsds-check
 ccsds-check: ccsds
 	$(MAKE) -C ccsds test
-	sh tests/ccsds_check.sh $(call release_dir,ccsds/rust)/examples/time_tool \
+	sh tests/ccsds_check.sh \
+		$(call release_dir,ccsds/rust)/examples/time_tool \
 		ccsds/build/time_tool ccsds/build/time_tool_cxx
 
 .PHONY: pyalign
