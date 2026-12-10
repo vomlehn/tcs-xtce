@@ -364,10 +364,11 @@ ul.auto-toc {
 <div class="document" id="examples">
 <h1 class="title">Examples</h1>
 
-<p>Every example supports all four languages <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> generates: C, C++,
-Rust and Python 3. The C and C++ versions share one source file.
-<tt class="docutils literal">make examples</tt> fails if an example is missing a version, or its
-<tt class="docutils literal">README.rst</tt>.</p>
+<p>Every example of the code <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> generates supports all four
+languages it generates: C, C++, Rust and Python 3. The C and C++ versions
+share one source file. <tt class="docutils literal">make examples</tt> fails if an example is missing a
+version, or its <tt class="docutils literal">README.rst</tt>. The two echo examples, which show the
+Rust library reading XTCE rather than generated code, are in Rust only.</p>
 <p>Each example is a self-contained directory holding:</p>
 <ul class="simple">
 <li>an XTCE file describing some data;</li>
@@ -394,6 +395,14 @@ file and every example's.</p>
 </tr>
 </thead>
 <tbody valign="top">
+<tr><td><a class="reference external" href="echo-callbacks/index.html">echo-callbacks</a></td>
+<td>An XTCE document written back as XML from the callbacks the
+reader calls for each element, and checked against the document</td>
+</tr>
+<tr><td><a class="reference external" href="echo-tree/index.html">echo-tree</a></td>
+<td>An XTCE document read into a tree, written back as XML by walking
+the tree, and checked against the document</td>
+</tr>
 <tr><td><a class="reference external" href="enum-labels/index.html">enum-labels</a></td>
 <td>A status whose mode is an enumeration that its include conditions,
 a derived packet and an alarm all compare by label, so that

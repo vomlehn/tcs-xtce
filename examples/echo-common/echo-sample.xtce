@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The document the echo examples read and write back: a small mission
+     with each kind of thing they echo (attributes, text, escaped
+     characters, nested and empty elements) and this comment, which the
+     library does not keep, so that they cannot echo it. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="EchoSat">
+  <LongDescription>Counts &amp; &lt;modes&gt; "as sent"</LongDescription>
+  <Header version="1.0" date="2026-12-09" validationStatus="Working"/>
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="CounterType" signed="false">
+        <UnitSet>
+          <Unit description="packets counted">count</Unit>
+        </UnitSet>
+        <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerParameterType>
+      <FloatParameterType name="TemperatureType" sizeInBits="32">
+        <UnitSet>
+          <Unit>degC</Unit>
+        </UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+      </FloatParameterType>
+      <EnumeratedParameterType name="ModeType">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="SAFE"/>
+          <Enumeration value="1" label="NOMINAL" shortDescription="In use"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="Counter" parameterTypeRef="CounterType"/>
+      <Parameter name="Temperature" parameterTypeRef="TemperatureType">
+        <ParameterProperties dataSource="telemetered" readOnly="true"/>
+      </Parameter>
+      <Parameter name="Mode" parameterTypeRef="ModeType"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Housekeeping">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Counter"/>
+          <ParameterRefEntry parameterRef="Temperature"/>
+          <ParameterRefEntry parameterRef="Mode"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

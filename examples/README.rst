@@ -2,10 +2,11 @@
 Examples
 ========
 
-Every example supports all four languages ``tcs-xtce`` generates: C, C++,
-Rust and Python 3. The C and C++ versions share one source file.
-``make examples`` fails if an example is missing a version, or its
-``README.rst``.
+Every example of the code ``tcs-xtce`` generates supports all four
+languages it generates: C, C++, Rust and Python 3. The C and C++ versions
+share one source file. ``make examples`` fails if an example is missing a
+version, or its ``README.rst``. The two echo examples, which show the
+Rust library reading XTCE rather than generated code, are in Rust only.
 
 Each example is a self-contained directory holding:
 
@@ -35,6 +36,12 @@ file and every example's.
 
    * - Example
      - Shows
+   * - `echo-callbacks <echo-callbacks/index.html>`__
+     - An XTCE document written back as XML from the callbacks the
+       reader calls for each element, and checked against the document
+   * - `echo-tree <echo-tree/index.html>`__
+     - An XTCE document read into a tree, written back as XML by walking
+       the tree, and checked against the document
    * - `enum-labels <enum-labels/index.html>`__
      - A status whose mode is an enumeration that its include conditions,
        a derived packet and an alarm all compare by label, so that

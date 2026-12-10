@@ -5556,6 +5556,11 @@ binding's structs, for any handler whose types are those structs.</td>
 for associated types; the generated <tt class="docutils literal">Tree</tt> implementation is a template
 to start from, and an element type a handler has no use for can be <tt class="docutils literal">()</tt>.
 An error a callback returns stops reading, and <tt class="docutils literal">parse</tt> returns it.</p>
+<p>Two examples read a document both ways and write it back as XML:
+<a class="reference external" href="../examples/echo-callbacks/index.html">echo-callbacks</a> from an
+<tt class="docutils literal">Observer</tt>'s callbacks, and <a class="reference external" href="../examples/echo-tree/index.html">echo-tree</a> by walking the tree
+<tt class="docutils literal"><span class="pre">Document::from_bytes</span></tt> makes. Each checks that what it writes matches
+the document, so they test the callbacks and the tree too.</p>
 <p>Python reads with an <tt class="docutils literal">Observer</tt>, through <tt class="docutils literal">tcsxtce_parse.handler</tt>:</p>
 <table border="1" class="docutils">
 <tbody valign="top">
