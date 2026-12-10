@@ -319,6 +319,9 @@ tm 0a4dc02a001d000000000000000000000000fe00000000000000000000000000000000ff  # w
 tm 0a4fc02a0010640301050702000901010500a1a2a3a4a5  # raw parts: raw RawPair.First 100, RawPair.Second 3 below RawList[1] 5, RawList[2] 7, RawVarList[1] 9 and RawNest[1].First 5, so every hit
 tm 0a4fc02a000b630901050602000801010400  # raw parts: raw RawPair.First 99, RawPair.Second 9 above RawList[1] 5, RawList[2] 6, RawVarList[1] 8, RawNest[1].First 4, so no hit
 tm 0a4fc02a000a6309010506010901010400  # raw parts: one RawVarList element, so RawVarList[1] is missing
+tm 0a50c02a000d01020304025b5b000003e8c1c2c3  # raw wire: RawBlob 01020304, XorVar 5B5B and RawStamp 000003E8 on the wire, so the three hits
+tm 0a50c02a000d010203040401020304000003e9c1  # raw wire: RawBlob 01020304, XorVar 01020304 and RawStamp 000003E9, so RawBlobHit alone
+tm 0a50c02a000900000000010000000000  # raw wire: nothing compared matches
 tm 0a6cc02a000b03aabbcc11000004d2ac0222  # stuffed: aabbcc framed by its length, then 1.234 s and a 300 ms varint
 tm 0a6cc02a000b02aabbcc11000004d2ac0222  # stuffed: a length of 2 leaves a byte Unstuff does not take, which fails
 tm 0a6cc02a000209aabb  # stuffed: truncated in Stuffed

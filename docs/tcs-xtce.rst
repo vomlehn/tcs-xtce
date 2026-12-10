@@ -2687,15 +2687,19 @@ Criteria
    compares the raw values of ``RawPair.First``, ``RawPair.Second``,
    ``RawList[1]``, ``RawList[2]``, ``RawVarList[1]`` (of an array whose
    count another value gives, so that a packet without it is refused as
-   one comparing its value would be) and ``RawNest[1].First``.
+   one comparing its value would be) and ``RawNest[1].First``. The raw
+   value of data a transform algorithm decodes, binary data or a time, is
+   the bytes on the wire that its BinaryDataEncoding holds, before the
+   transform, kept as decoding reads them and encoding writes them, and
+   compared with an ``xs:hexBinary``: the demo's ``RawWire`` compares
+   those of ``RawBlob``, ``XorVar`` and ``RawStamp``.
 
    A raw value exists only while a packet is decoded or encoded: the
    packet's record holds the values alone. So a raw comparison never
    fixes a field's value, and encoding checks one in a
    ``RestrictionCriteria`` after it writes the packet's values. Alarms and
    validity conditions, which read the record, refuse a raw comparison
-   of a value whose raw value differs from it, as does a comparison of a
-   value that a transform algorithm decodes (see Not implemented).
+   of a value whose raw value differs from it (see Not implemented).
 
    A label whose ``Enumeration`` has a ``maxValue`` stands for every
    raw value from ``value`` to ``maxValue``: ``==`` and ``!=`` against it
@@ -3660,8 +3664,7 @@ Medium priority
      count may be. Large.
    * ``useCalibratedValue="false"`` where the raw value differs from the
      value and is not kept: in an alarm or validity condition, which
-     reads the packet's record; and on a value that a transform
-     algorithm decodes. Weak evidence: the BogusSAT documents.
+     reads the packet's record. Weak evidence: the BogusSAT documents.
    * A ``CustomAlgorithm`` with more inputs than its hook takes, an
      input with an ``IncludeCondition`` or that is a string, binary
      data, a time, an array or an aggregate, an input that is the raw

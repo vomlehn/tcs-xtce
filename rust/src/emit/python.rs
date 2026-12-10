@@ -909,10 +909,19 @@ impl<'m> Cx<'m> {
                     Some(d) => self.size(d, &r.call(d), f),
                     None => e.raw.to_string(),
                 };
-                if e.time {
-                    return format!("r.time_from({h}, {raw}, {f})");
+                let x = if e.time {
+                    format!("r.time_from({h}, {raw}, {f})")
+                } else {
+                    format!("r.binary_from({h}, {raw}, {}, {f})", e.cap)
+                };
+                // The bytes on the wire, for a raw comparison.
+                match self.kept("") {
+                    Some((_, id)) => format!(
+                        "((t{id} := pk.read_wire(r, lambda: {x})), {})[0][0]",
+                        self.kept(&format!("t{id}[1]")).expect("kept").0
+                    ),
+                    None => x,
                 }
-                format!("r.binary_from({h}, {raw}, {}, {f})", e.cap)
             }
             Encoding::Binary(e) => {
                 let b = match &e.dyn_ {
@@ -1254,7 +1263,16 @@ impl<'m> Cx<'m> {
                     Some(d) => self.size(d, &r.call(d), f),
                     None => e.raw.to_string(),
                 };
-                format!("w.{way}({h}, {x}, {raw}, {}, {f})", e.bits() / 8)
+                let x =
+                    format!("w.{way}({h}, {x}, {raw}, {}, {f})", e.bits() / 8);
+                // The bytes on the wire, for a raw comparison.
+                match self.kept("") {
+                    Some((_, id)) => format!(
+                        "((t{id} := pk.write_wire(w, lambda: {x})), {})",
+                        self.kept(&format!("t{id}")).expect("kept").0
+                    ),
+                    None => x,
+                }
             }
             Encoding::Binary(e) => {
                 let data = if vt.kind == "string" {

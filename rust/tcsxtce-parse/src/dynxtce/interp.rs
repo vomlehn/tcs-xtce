@@ -2241,6 +2241,25 @@ impl Values {
         self.has_raw[id as usize] = true;
     }
 
+    /// Keeps the bytes on the wire of data a transform decodes beside it,
+    /// in the room [`Values::room_for_raws`] made for them.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    /// * `b`  - The bytes.
+    pub fn keep_bytes(&mut self, id: i64, b: &[u8]) {
+        let i = id as usize;
+        match &mut self.kept[i] {
+            Val::Bytes(room) => {
+                room.clear();
+                room.extend_from_slice(b);
+            }
+            slot => *slot = Val::Bytes(b.to_vec()),
+        }
+        self.has_raw[i] = true;
+    }
+
     /// Keeps a value's raw value of more than 64 bits beside it, in the
     /// room [`Values::room_for_raws`] made for it.
     ///
@@ -2267,7 +2286,8 @@ impl Values {
     ///         templates give it.
     pub fn room_for_raws(&mut self, t: &[Val]) {
         for (k, x) in self.kept.iter_mut().zip(t) {
-            if let Val::Big(_) | Val::Agg(_) | Val::Arr(..) = x {
+            if let Val::Big(_) | Val::Agg(_) | Val::Arr(..) | Val::Bytes(_) = x
+            {
                 *k = fresh(x);
             }
         }
@@ -3921,7 +3941,13 @@ impl Dec<'_, '_, '_> {
             ws.vals.restore(id, x);
             return Err(at(self.plan, &l.name)(e));
         }
-        if let Some(rt) = &self.plan.raw_types[id as usize] {
+        if let Encoding::Xform(_) = vt.enc {
+            if l.raw.is_some() {
+                // The bytes on the wire, which the transform decoded.
+                let (a, b) = (raw_r.position() / 8, self.r.position() / 8);
+                ws.vals.keep_bytes(id, &self.r.data()[a..b]);
+            }
+        } else if let Some(rt) = &self.plan.raw_types[id as usize] {
             let mut raw = ws.raws.take(id);
             let got = if assembled != 0 {
                 let mut b = [0u8; 8];
@@ -4686,6 +4712,10 @@ pub fn calibrated(vt: &VType) -> bool {
 ///
 /// The raw type.
 pub fn raw_type(vt: &VType) -> VType {
+    if let Encoding::Xform(_) = vt.enc {
+        // The bytes on the wire, which decoding keeps as it reads them.
+        return vt.raw_type().expect("data a transform decodes");
+    }
     let mut r = vt.clone();
     r.calibrator = None;
     r.valid.clear();
@@ -5167,16 +5197,23 @@ impl Enc<'_, '_> {
     ///
     /// # Arguments
     ///
-    /// * `l` - The value's Local.
+    /// * `l`     - The value's Local.
+    /// * `start` - Where it was written, in bits.
     ///
     /// # Errors
     ///
     /// As writing the value does.
-    fn keep(&mut self, l: &Local) -> CodecResult<()> {
+    fn keep(&mut self, l: &Local, start: usize) -> CodecResult<()> {
         if l.raw.is_none() && l.raw_members.is_empty() {
             return Ok(());
         }
         if self.ws.vals.val(l.id).is_none() {
+            return Ok(());
+        }
+        if let Encoding::Xform(_) = l.vt().enc {
+            // The bytes on the wire, which the transform made.
+            let (a, b) = (start / 8, self.w.position() / 8);
+            self.ws.vals.keep_bytes(l.id, &self.w.buf[a..b]);
             return Ok(());
         }
         if !l.raw_members.is_empty() {
@@ -5448,6 +5485,7 @@ impl Enc<'_, '_> {
                             return Err(at(self.plan, &l.name)(unset(&l)));
                         };
                         let t = self.w.stash(g.total as u32);
+                        let start = self.w.position();
                         // As a whole value is: a derived one unchecked.
                         let vt = l.vt();
                         let r = if self.ws.derived[i] {
@@ -5462,7 +5500,7 @@ impl Enc<'_, '_> {
                             write_val(self.w, &vt, x, &self.ws.vals, OUTER)
                         };
                         r.map_err(at(self.plan, &l.name))?;
-                        self.keep(&l)?;
+                        self.keep(&l, start)?;
                         self.ws.segs[i] =
                             self.w.unstash(t).map_err(at(self.plan, where_))?;
                     }
@@ -5493,13 +5531,14 @@ impl Enc<'_, '_> {
                     let Some(x) = self.ws.vals.val(l.id) else {
                         return Err(at(self.plan, &l.name)(unset(&l)));
                     };
+                    let start = self.w.position();
                     let r = if self.ws.derived[i] {
                         write_unchecked(self.w, &vt, x, &self.ws.vals, OUTER)
                     } else {
                         write_val(self.w, &vt, x, &self.ws.vals, OUTER)
                     };
                     r.map_err(at(self.plan, &l.name))?;
-                    self.keep(&l)?;
+                    self.keep(&l, start)?;
                 }
                 _ => unreachable!("a supported item"),
             }

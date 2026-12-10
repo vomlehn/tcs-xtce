@@ -669,6 +669,27 @@ fn write_wide_flag(vt: &VType, x: &str, f: &str) -> String {
     )
 }
 
+/// Gives the statement keeping the bytes on the wire of data a transform
+/// decodes or encodes, for a comparison of its raw value.
+///
+/// # Arguments
+///
+/// * `k`     - Where the raw value is kept.
+/// * `src`   - The expression for the bytes.
+/// * `f`     - The field's name, as a Rust string literal, for errors.
+/// * `alloc` - Whether the code may allocate.
+///
+/// # Returns
+///
+/// The statement.
+fn keep_bytes(k: &str, src: &str, f: &str, alloc: bool) -> String {
+    if alloc {
+        format!("{k}.clear(); {k}.extend_from_slice({src});")
+    } else {
+        format!("pk::keep_bytes(&mut {k}, {src}, {f})?;")
+    }
+}
+
 /// Gives the Rust type of a raw value and the expression for its zero.
 ///
 /// # Arguments
@@ -678,11 +699,11 @@ fn write_wide_flag(vt: &VType, x: &str, f: &str) -> String {
 ///
 /// # Returns
 ///
-/// The type and the zero: a bnum integer, of more than 128 bits, has no
-/// `as` cast, so its zero is its Default.
+/// The type and the zero: a bnum integer, of more than 128 bits, and
+/// bytes have no `as` cast, so their zero is their Default.
 fn raw_zero(rt: &VType, alloc: bool) -> (String, String) {
     let ty = field_type(rt, alloc, false);
-    let zero = if rt.width() > 128 {
+    let zero = if rt.width() > 128 || rt.kind == "binary" {
         "Default::default()".to_string()
     } else {
         format!("0 as {ty}")
@@ -1310,20 +1331,33 @@ impl<'m> Cx<'m> {
                     Some(d) => format!("Some({})", self.size(d, &r.call(d), f)),
                     None => opt_size(Some(e.raw)),
                 };
-                if e.time {
-                    return format!("r.time_from({h}, {raw}, {f})?");
-                }
-                if alloc {
-                    return format!(
+                let x = if e.time {
+                    format!("r.time_from({h}, {raw}, {f})?")
+                } else if alloc {
+                    format!(
                         "pk::read_binary_from(&mut r, {h}, {raw}, {}, {f})?",
                         e.cap
-                    );
+                    )
+                } else {
+                    format!(
+                        "pk::read_fixed_binary_from::<{}>(&mut r, {h}, \
+                         {raw}, {f})?",
+                        e.cap
+                    )
+                };
+                match self.kept() {
+                    // The bytes on the wire, for a raw comparison.
+                    Some((k, _)) => format!(
+                        "{{ let p = r.position(); let x = {x}; {} x }}",
+                        keep_bytes(
+                            &k,
+                            "&r.data()[p / 8..r.position() / 8]",
+                            f,
+                            alloc
+                        )
+                    ),
+                    None => x,
                 }
-                format!(
-                    "pk::read_fixed_binary_from::<{}>(&mut r, {h}, {raw}, \
-                     {f})?",
-                    e.cap
-                )
             }
             Encoding::Int(e) => self.read_int(vt, e, f, r),
             Encoding::Float(e) => {
@@ -1983,10 +2017,24 @@ impl<'m> Cx<'m> {
                     None => opt_size(Some(e.raw)),
                 };
                 let cap = e.bits() / 8;
-                if e.time {
-                    return format!("w.time_to({h}, {x}, {raw}, {cap}, {f})?;");
+                let s = if e.time {
+                    format!("w.time_to({h}, {x}, {raw}, {cap}, {f})?;")
+                } else {
+                    format!("w.binary_to({h}, &{x}, {raw}, {cap}, {f})?;")
+                };
+                match self.kept() {
+                    // The bytes on the wire, for a raw comparison.
+                    Some((k, _)) => format!(
+                        "{{ let p = w.position(); {s} {} }}",
+                        keep_bytes(
+                            &k,
+                            "&w.buf[p / 8..w.position() / 8]",
+                            f,
+                            self.alloc
+                        )
+                    ),
+                    None => s,
                 }
-                format!("w.binary_to({h}, &{x}, {raw}, {cap}, {f})?;")
             }
             Encoding::Binary(e) if e.dyn_.is_some() => {
                 let d = e.dyn_.as_ref().expect("checked");

@@ -1462,15 +1462,29 @@ impl VType {
     /// # Returns
     ///
     /// An `int` type with the integer encoding, of any size, or a `float`
-    /// type with the float encoding; `None` for any other encoding.
+    /// type with the float encoding; for data a transform algorithm
+    /// decodes, a `binary` type of the bytes on the wire, which the
+    /// BinaryDataEncoding holds (its encoding the transform's, with no
+    /// algorithms and room for those bytes); `None` for any other
+    /// encoding.
     pub fn raw_type(&self) -> Option<VType> {
-        let kind = match &self.enc {
-            Encoding::Int(_) => "int",
-            Encoding::Float(_) => "float",
+        let key = format!("{} (raw)", self.key);
+        let (kind, enc) = match &self.enc {
+            Encoding::Int(_) => ("int", self.enc.clone()),
+            Encoding::Float(_) => ("float", self.enc.clone()),
+            Encoding::Xform(e) => (
+                "binary",
+                Encoding::Xform(XformEnc {
+                    decode: None,
+                    encode: None,
+                    cap: e.raw,
+                    time: false,
+                    ..e.clone()
+                }),
+            ),
             _ => return None,
         };
-        let key = format!("{} (raw)", self.key);
-        Some(VType::new(&key, &self.name, kind, self.enc.clone()))
+        Some(VType::new(&key, &self.name, kind, enc))
     }
 }
 

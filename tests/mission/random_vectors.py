@@ -750,17 +750,17 @@ def main() -> None:
     for _ in range(int(sys.argv[2])):
         keep = False  # whether the packet length is right as it is
         if rng.random() < 0.6:
-            apid = rng.choice([100, 100, 150, 200, 200, 250, 250, 260, 260, 270,
-                               280, 290, 310, 320, 330, 340, 350, 360, 370, 380,
-                               380, 390, 395, 395, 400, 400, 410, 420, 420, 430,
-                               430, 440, 450, 460, 470, 475, 475, 480, 490, 500,
-                               510, 520, 530, 550, 550, 560, 560, 565, 567, 567,
-                               568, 569, 570, 570, 573, 574, 575, 580, 581, 581,
-                               582, 583, 584, 585, 586, 587, 588, 589, 590, 591,
-                               610, 620, 620, 630, 630, 640, 640, 650, 650, 655,
-                               655, 661, 661, 663, 662, 662, 664, 664, 665, 665,
-                               666, 666, 667, 667, 668, 668, 669, 669, 670, 670,
-                               671, 671, 690, 690, rng.randrange(1 << 11)])
+            apid = rng.choice(
+                [100, 100, 150, 200, 200, 250, 250, 260, 260, 270, 280, 290,
+                 310, 320, 330, 340, 350, 360, 370, 380, 380, 390, 395, 395,
+                 400, 400, 410, 420, 420, 430, 430, 440, 450, 460, 470, 475,
+                 475, 480, 490, 500, 510, 520, 530, 550, 550, 560, 560, 565,
+                 567, 567, 568, 569, 570, 570, 573, 574, 575, 580, 581, 581,
+                 582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592, 600,
+                 600, 610, 610, 620, 620, 630, 630, 640, 640, 650, 650, 655,
+                 655, 661, 661, 663, 662, 662, 664, 664, 665, 665, 666, 666,
+                 667, 667, 668, 668, 669, 669, 670, 670, 671, 671, 690, 690,
+                 rng.randrange(1 << 11)])
             data = header(rng, 0, apid)
             if apid == 100 and rng.random() < 0.5:
                 data += bytes([2, rng.randrange(128)])  # science mode, cool
@@ -897,6 +897,15 @@ def main() -> None:
             elif apid == 580 and rng.random() < 0.9:
                 data += bytes([rng.choice([0, 1, 1, rng.randrange(256)])])
                 data += rng.randbytes(2)
+            elif apid == 592 and rng.random() < 0.9:
+                # RawBlob, XorLen, XorVar and RawStamp, on the wire near
+                # what is compared, then the hits.
+                n = rng.choice([1, 2, 2, 4])
+                data += rng.choice([bytes([1, 2, 3, 4]), rng.randbytes(4)])
+                data += bytes([n])
+                data += rng.choice([bytes([0x5B] * n), rng.randbytes(n)])
+                data += rng.choice([bytes([0, 0, 3, 0xE8]), rng.randbytes(4)])
+                data += rng.randbytes(3)
             elif apid == 591 and rng.random() < 0.9:
                 # RawPair, RawList, RawVarN mostly at least 2, RawVarList,
                 # RawNest, then the hits, raw values near those compared.

@@ -971,7 +971,12 @@ impl<'m> Cx<'m> {
             ),
             "binary" => format!(
                 "xtce_pk_bytes_cmp({x}.data, {}, {}, {}) {op} 0",
-                vt.enc.bytes(),
+                // A variable size's bytes are those it holds.
+                if variable(vt) {
+                    format!("{x}.len")
+                } else {
+                    vt.enc.bytes().to_string()
+                },
                 cstr(lit_bytes(v)),
                 py_len(v)
             ),
@@ -2340,6 +2345,7 @@ impl<'m> CEmitter<'m> {
                     None => e.raw.to_string(),
                 };
                 let has = "true";
+                let kept = self.keep_wire_start("r", depth);
                 let text = if e.time {
                     format!(
                         "XTCE_PK_TRY(xtce_pk_read_time_from(r, {h}, {has}, \
@@ -2353,6 +2359,7 @@ impl<'m> CEmitter<'m> {
                     )
                 };
                 self.line(&text, depth);
+                self.keep_wire_end(kept, "r", "data", depth);
                 if e.dyn_.is_some() {
                     self.line("}", outer);
                 }
@@ -3316,6 +3323,7 @@ impl<'m> CEmitter<'m> {
                     None => e.raw.to_string(),
                 };
                 let has = "true";
+                let kept = self.keep_wire_start("w", depth);
                 if e.time {
                     self.line(
                         &format!(
@@ -3337,6 +3345,7 @@ impl<'m> CEmitter<'m> {
                         depth,
                     );
                 }
+                self.keep_wire_end(kept, "w", "buf", depth);
                 if e.dyn_.is_some() {
                     self.line("}", outer);
                 }
@@ -4527,6 +4536,49 @@ impl<'m> CEmitter<'m> {
             self.cx.ctype(rt),
             rt.width() / 8,
         ))
+    }
+
+    /// Starts keeping the bytes on the wire of data a transform decodes or
+    /// encodes, when its raw value is kept: notes where they start.
+    ///
+    /// # Arguments
+    ///
+    /// * `rw`    - The reader or writer, `r` or `w`.
+    /// * `depth` - The indentation level.
+    ///
+    /// # Returns
+    ///
+    /// Where the raw value is kept, if it is.
+    fn keep_wire_start(&mut self, rw: &str, depth: usize) -> Option<String> {
+        let (k, _, _) = self.keep_now()?;
+        self.line(&format!("size_t {k}_at = {rw}->pos / 8;"), depth);
+        Some(k)
+    }
+
+    /// Keeps the bytes on the wire of data a transform has decoded or
+    /// encoded, from where [`CEmitter::keep_wire_start`] noted.
+    ///
+    /// # Arguments
+    ///
+    /// * `kept`  - Where the raw value is kept, if it is.
+    /// * `rw`    - The reader or writer, `r` or `w`.
+    /// * `bytes` - Its field holding the packet's bytes.
+    /// * `depth` - The indentation level.
+    fn keep_wire_end(
+        &mut self,
+        kept: Option<String>,
+        rw: &str,
+        bytes: &str,
+        depth: usize,
+    ) {
+        let Some(k) = kept else {
+            return;
+        };
+        self.line(&format!("{k}.len = {rw}->pos / 8 - {k}_at;"), depth);
+        self.line(
+            &format!("memcpy({k}.data, {rw}->{bytes} + {k}_at, {k}.len);"),
+            depth,
+        );
     }
 
     /// Runs `f` for a member of the aggregate being read or written,

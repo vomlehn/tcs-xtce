@@ -2064,6 +2064,11 @@
       <Parameter name="WideLess" parameterTypeRef="U8"/>
       <Parameter name="WideAbove" parameterTypeRef="U8"/>
       <Parameter name="RawCount" parameterTypeRef="RawCountType"/>
+      <Parameter name="RawBlob" parameterTypeRef="XorBlobType"/>
+      <Parameter name="RawStamp" parameterTypeRef="MsStampType"/>
+      <Parameter name="RawBlobHit" parameterTypeRef="U8"/>
+      <Parameter name="RawXorHit" parameterTypeRef="U8"/>
+      <Parameter name="RawStampHit" parameterTypeRef="U8"/>
       <Parameter name="RawPair" parameterTypeRef="RawPairType"/>
       <Parameter name="RawList" parameterTypeRef="RawListType"/>
       <Parameter name="RawVarN" parameterTypeRef="U8"/>
@@ -4131,6 +4136,41 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="550"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Raw values of data a transform decodes, the bytes on the wire:
+           RawBlobHit is there when RawBlob's are 01020304, RawXorHit when
+           XorVar's are 5B5B, and RawStampHit when RawStamp's are
+           000003E8. -->
+      <SequenceContainer name="RawWire">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RawBlob"/>
+          <ParameterRefEntry parameterRef="XorLen"/>
+          <ParameterRefEntry parameterRef="XorVar"/>
+          <ParameterRefEntry parameterRef="RawStamp"/>
+          <ParameterRefEntry parameterRef="RawBlobHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawBlob" value="01020304"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawXorHit">
+            <IncludeCondition>
+              <Comparison parameterRef="XorVar" value="5B5B"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawStampHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawStamp" value="000003E8"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="592"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

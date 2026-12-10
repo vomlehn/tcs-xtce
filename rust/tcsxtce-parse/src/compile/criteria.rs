@@ -781,8 +781,8 @@ pub enum RawForm {
 ///
 /// # Errors
 ///
-/// Unsupported, for a raw value tcs-xtce doesn't keep: one a transform
-/// algorithm decodes.
+/// Unsupported, for a raw value tcs-xtce doesn't keep: one of an
+/// aggregate or array as a whole.
 pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
     let kind = vt.kind.as_str();
     let plain = vt.calibrator.is_none();
@@ -797,9 +797,12 @@ pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
         Encoding::String(_) if kind == "bool" => Ok(RawForm::Text),
         Encoding::Binary(_) if kind == "string" => Ok(RawForm::Bytes),
         Encoding::String(_) | Encoding::Binary(_) => Ok(RawForm::Held),
+        Encoding::Xform(_) => Ok(RawForm::Kept(Arc::new(
+            vt.raw_type().expect("data a transform decodes"),
+        ))),
         _ => unsupported(format!(
-            "{where_}: raw comparison on {kind} parameter {pkey}, which a \
-             transform algorithm decodes"
+            "{where_}: raw comparison on {kind} parameter {pkey}, whose raw \
+             value tcs-xtce doesn't keep"
         )),
     }
 }
