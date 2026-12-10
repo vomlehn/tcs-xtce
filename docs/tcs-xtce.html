@@ -1857,10 +1857,17 @@ bytes, so a copy may start in the middle of a byte; each
 bytes, <tt class="docutils literal">PmWord</tt> in halves around <tt class="docutils literal">PmMid</tt>, and <tt class="docutils literal">PmZip</tt>,
 transformed, <tt class="docutils literal">PmZipLen</tt> bytes. The entries can't have an
 <tt class="docutils literal">IncludeCondition</tt>. An entry can take its size or count from an
-earlier integer entry of the same copy, as the demo's
-<tt class="docutils literal">RecordElement</tt> takes <tt class="docutils literal">RecData</tt>'s from <tt class="docutils literal">RecLen</tt>, but not from a
-value outside the copy. Gaps that locations leave are written as zeros. A
-<tt class="docutils literal">containerStart</tt> location is relative to the start of each copy.</p>
+earlier entry of the same copy, as the demo's <tt class="docutils literal">RecordElement</tt> takes
+<tt class="docutils literal">RecData</tt>'s from <tt class="docutils literal">RecLen</tt>, or from a value the including container
+decodes before the copies; and the criteria of the container's bases can
+read such values too. In the demo, <tt class="docutils literal">OuterA</tt> and <tt class="docutils literal">OuterB</tt> both
+repeat <tt class="docutils literal">OutEntry</tt>, whose <tt class="docutils literal">OutVal</tt> is <tt class="docutils literal">OutScale</tt> bytes and whose
+base requires <tt class="docutils literal">OutTag</tt> to equal <tt class="docutils literal">OutScale</tt>; each reads its own
+packet's <tt class="docutils literal">OutScale</tt>, and both hold their copies in one struct. A copy
+that breaks a criterion other than a comparison of one of its values
+with a constant fails with <tt class="docutils literal">Mismatch</tt> without saying which copy. Gaps
+that locations leave are written as zeros. A <tt class="docutils literal">containerStart</tt>
+location is relative to the start of each copy.</p>
 <p><strong>Container sizes.</strong> A <tt class="docutils literal">BinaryEncoding</tt> with a fixed <tt class="docutils literal">SizeInBits</tt> on
 a container (other than one with a <tt class="docutils literal">BaseContainer</tt>) makes it take
 exactly that many bits. The bits its entries leave are padding:
@@ -4085,15 +4092,13 @@ codec's work is listed last, not ranked.</p>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
 <dd><ul class="first last simple">
-<li>In a repeated container: an <tt class="docutils literal">IncludeCondition</tt>, criteria and
-sizes from values outside it, a location relative to another
-container's start, and a location from the end of the packet
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">end-unsized-container:packet-end</span></tt>); and a size
+<li>In a repeated container: an <tt class="docutils literal">IncludeCondition</tt> and a location
+from the end of the packet (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">end-unsized-container:packet-end</span></tt>); and a size
 or count that an assignment in one fixes, where the value assigned
 isn't a whole, non-negative integer within the largest the size or
 count may be. Medium: each copy is decoded by its entries already,
-but the copy's struct holds only values every copy has, and the
-copy is compiled once for every container that includes it.</li>
+but the copy's struct holds only values every copy has.</li>
 <li>A <tt class="docutils literal">CustomAlgorithm</tt> with more inputs than its hook takes, an
 input with an <tt class="docutils literal">IncludeCondition</tt> or that is a string, binary
 data, a time, an array or an aggregate, an input that is the raw

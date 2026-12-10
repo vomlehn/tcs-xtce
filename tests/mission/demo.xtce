@@ -1627,6 +1627,18 @@
           </Variable>
         </StringDataEncoding>
       </StringParameterType>
+      <!-- OutScale bytes, OutScale decoded before the copies of OutEntry
+           that hold it. -->
+      <BinaryParameterType name="OutValType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="OutScale"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
       <IntegerParameterType name="RawAlValidType" signed="false">
         <IntegerDataEncoding sizeInBits="8"/>
         <DefaultAlarm>
@@ -2141,6 +2153,11 @@
       <Parameter name="PmMid" parameterTypeRef="U4"/>
       <Parameter name="PmLow" parameterTypeRef="U4"/>
       <Parameter name="PmZipVal" parameterTypeRef="U8"/>
+      <Parameter name="OutScale" parameterTypeRef="SampleCountType"/>
+      <Parameter name="OutCount" parameterTypeRef="SampleCountType"/>
+      <Parameter name="OutPad" parameterTypeRef="U8"/>
+      <Parameter name="OutTag" parameterTypeRef="U8"/>
+      <Parameter name="OutVal" parameterTypeRef="OutValType"/>
       <Parameter name="RawBlob" parameterTypeRef="XorBlobType"/>
       <Parameter name="RawStamp" parameterTypeRef="MsStampType"/>
       <Parameter name="RawBlobHit" parameterTypeRef="U8"/>
@@ -4370,6 +4387,72 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="595"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- A repeated container whose entries read a value outside it,
+           OutScale: OutVal is OutScale bytes, and its base's criterion
+           compares OutTag with OutScale. OuterA and OuterB both include
+           it, each with its own OutScale. -->
+      <SequenceContainer name="OutBase" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OutTag"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="OutEntry" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OutVal"/>
+        </EntryList>
+        <BaseContainer containerRef="OutBase">
+          <RestrictionCriteria>
+            <BooleanExpression>
+              <Condition>
+                <ParameterInstanceRef parameterRef="OutTag"/>
+                <ComparisonOperator>==</ComparisonOperator>
+                <ParameterInstanceRef parameterRef="OutScale"/>
+              </Condition>
+            </BooleanExpression>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="OuterA">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OutScale"/>
+          <ParameterRefEntry parameterRef="OutCount"/>
+          <ContainerRefEntry containerRef="OutEntry">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="OutCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="596"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="OuterB">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OutPad"/>
+          <ParameterRefEntry parameterRef="OutCount"/>
+          <ParameterRefEntry parameterRef="OutScale"/>
+          <ContainerRefEntry containerRef="OutEntry">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="OutCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="597"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

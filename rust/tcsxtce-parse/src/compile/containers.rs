@@ -1942,7 +1942,7 @@ impl<'a> Compiler<'a> {
             &self.containers
         };
         let name = table.get(ckey).unwrap().1.name.clone();
-        let vt = self.container_type(ckey, stack, where_, tc)?;
+        let vt = self.container_type(ckey, stack, where_, tc, values)?;
         let local = self.local(&name, &qname(ckey), vt);
         self.repeated(local, rp, path, where_, values, arg_key)
     }
@@ -1985,7 +1985,8 @@ impl<'a> Compiler<'a> {
     }
 
     /// Compiles the aggregate holding one copy of a repeated container's
-    /// entries, once.
+    /// entries: once, when its entries read no value outside it; else for
+    /// each container that includes it, with the values decoded before.
     ///
     /// # Arguments
     ///
@@ -1994,6 +1995,8 @@ impl<'a> Compiler<'a> {
     /// * `where_` - What repeats it, for error messages.
     /// * `tc`     - Whether the container is one a command may include, in
     ///              `tc_containers`, rather than telemetry's.
+    /// * `outer`  - The values decoded before it, which its entries may
+    ///              read.
     ///
     /// # Returns
     ///
@@ -2008,10 +2011,68 @@ impl<'a> Compiler<'a> {
         stack: &[Key],
         where_: &str,
         tc: bool,
+        outer: &[Shared<Local>],
     ) -> Result<Arc<VType>> {
         if let Some(t) = self.ctypes.get(ckey) {
             return Ok(t.clone());
         }
+        match self.copy_type(ckey, stack, where_, tc, Vec::new()) {
+            Ok(vt) => {
+                self.ctypes.insert(ckey.clone(), vt.clone());
+                Ok(vt)
+            }
+            // Entries that read values outside the copy, which are those
+            // of the container including it.
+            Err(_) if !outer.is_empty() => {
+                let vt =
+                    self.copy_type(ckey, stack, where_, tc, outer.to_vec())?;
+                let Some(first) = self.copy_origins.get(ckey).cloned() else {
+                    self.copy_origins.insert(ckey.clone(), vt.clone());
+                    return Ok(vt);
+                };
+                // One struct for every copy of the container.
+                let vt = Arc::new(VType {
+                    origin: Some(first),
+                    ..(*vt).clone()
+                });
+                if let Encoding::Aggregate(AggregateEnc {
+                    this: Some(t), ..
+                }) = &vt.enc
+                {
+                    t.get_mut(&mut self.recs).vtype = Some(vt.clone());
+                }
+                Ok(vt)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Compiles the aggregate holding one copy of a repeated container's
+    /// entries, for [`Self::container_type`].
+    ///
+    /// # Arguments
+    ///
+    /// * `ckey`   - The container's key.
+    /// * `stack`  - The keys of the containers being compiled.
+    /// * `where_` - What repeats it, for error messages.
+    /// * `tc`     - Whether the container is one a command may include.
+    /// * `scope`  - The values its entries may read besides their own.
+    ///
+    /// # Returns
+    ///
+    /// The aggregate type.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if its entries can't be the members of an aggregate.
+    fn copy_type(
+        &mut self,
+        ckey: &Key,
+        stack: &[Key],
+        where_: &str,
+        tc: bool,
+        mut scope: Vec<Shared<Local>>,
+    ) -> Result<Arc<VType>> {
         let table = if tc {
             &self.tc_containers
         } else {
@@ -2020,11 +2081,9 @@ impl<'a> Compiler<'a> {
         let (cpath, inc) = table.get(ckey).unwrap().clone();
         let what = format!("{where_}: repeated container {}", qname(ckey));
         let m = self.next_id();
-        // Its entries are values of each copy, so sizes can't come from
-        // values outside it. A derived container's copy is its bases'
-        // entries, then its own, and each base's RestrictionCriteria must
-        // hold of it, as for a container included once.
-        let mut scope = Vec::new();
+        // A derived container's copy is its bases' entries, then its own,
+        // and each base's RestrictionCriteria must hold of it, as for a
+        // container included once.
         let mut items = Vec::new();
         let chain = self.include_chain(ckey, stack, where_, tc)?;
         for (i, (kp, kc, kkey)) in chain.iter().enumerate() {
@@ -2080,7 +2139,6 @@ impl<'a> Compiler<'a> {
             xf,
             crate::model::CONTAINER_COPY_DOC,
         )?;
-        self.ctypes.insert(ckey.clone(), vt.clone());
         Ok(vt)
     }
 
@@ -2218,7 +2276,8 @@ impl<'a> Compiler<'a> {
                 }
                 Item::Fill(f) if f.start == m => {
                     // The copy's own size, which it is padded up to.
-                    size = Some(self.copy_size(&f.size, &idents, what)?);
+                    // One that other values give is the entries' alone.
+                    size = self.copy_size(&f.size, &idents, what).ok();
                 }
                 Item::Require(r) => {
                     let mut crit = Vec::new();
@@ -2229,15 +2288,13 @@ impl<'a> Compiler<'a> {
                             c.paths(&self.recs).iter().all(|(l, _)| {
                                 idents.iter().any(|i| i.0 == l.index())
                             });
+                        // Criteria on values outside the copy, or other
+                        // than a comparison with a value, are checked by
+                        // the copy's entries alone, and a copy that breaks
+                        // them is reported without the member it is about.
                         if !inside {
-                            return unsupported(format!(
-                                "{what} has criteria on values outside it"
-                            ));
+                            continue;
                         }
-                        // Criteria other than a comparison with a value
-                        // are checked by the copy's entries alone, and a
-                        // copy that breaks them is reported without the
-                        // member it is about.
                         let simple = match c {
                             Term::Criterion(cr) => {
                                 cr.get(&self.recs).other.is_none()
@@ -2383,10 +2440,8 @@ impl<'a> Compiler<'a> {
                     let delta = match s.from_start {
                         Some(f) => {
                             let Some(mk) = marks.get(&f) else {
-                                return unsupported(format!(
-                                    "{what} has a location relative to the \
-                                     start of another container"
-                                ));
+                                pos = None;
+                                continue;
                             };
                             let (Some(mk), Some(p)) = (mk, pos) else {
                                 pos = None;
@@ -2415,8 +2470,11 @@ impl<'a> Compiler<'a> {
                     let mut vt = local.get(&self.recs).vt().clone();
                     if vt.dyn_size().is_some() {
                         let name = local.get(&self.recs).name.clone();
+                        // One from a value outside the copy, or that only
+                        // the entries can work out, keeps its own.
                         vt = self
-                            .member_bound(&vt, &idents, items, what, &name)?;
+                            .member_bound(&vt, &idents, items, what, &name)
+                            .unwrap_or(vt);
                     }
                     if local.get(&self.recs).computed() {
                         return unsupported(format!(

@@ -477,15 +477,6 @@ fn containers_rejected() {
             String::new(),
             "entries take 12 bits, more than the container size 8",
         ),
-        // Sizes inside a copy can't come from values outside it.
-        (
-            entries(&[&(format!(
-                r#"<ParameterRefEntry parameterRef="B">{}"#,
-                repeat()
-            ) + "</ParameterRefEntry>")]),
-            repeat(),
-            "size or count from /Sat/N, which is not decoded before it",
-        ),
     ];
     for (record, entry, why) in cases {
         let wrong = why.starts_with("entries take");
@@ -545,11 +536,35 @@ fn repeated_container_whose_size_varies() {
     };
     assert_eq!((d.member.as_deref(), d.local.is_none()), (Some("b"), true));
     assert_eq!(d.max_total(), 255 * 8);
-    // Not from a value outside the copy.
+    // Not from a value never decoded before it.
     assert_unsupported(
-        &container_mission(&(dynamic + &entries(&[&plain("A")])), &repeat()),
+        &container_mission(
+            &(dynamic.clone() + &entries(&[&plain("A")])),
+            &repeat(),
+        ),
         "size or count from /Sat/B, which is not decoded before it",
     );
+    // From a value outside the copy, decoded before it: measured by the
+    // copy's entries alone.
+    let outside = format!(
+        "<BinaryEncoding><SizeInBits>{}</SizeInBits></BinaryEncoding>",
+        dynamic_with("N", "8", "0")
+    );
+    let m = compile(&container_mission(
+        &(outside + &entries(&[&plain("A")])),
+        &repeat(),
+    ));
+    let a = agg(field_vt(&m, 0).elem());
+    assert!(a.size.is_none(), "{:?}", a.size);
+    assert_eq!(a.body.as_deref().expect("entries").bits, None);
+    // A count inside a copy from a value outside it.
+    compile(&container_mission(
+        &entries(&[&(format!(
+            r#"<ParameterRefEntry parameterRef="B">{}"#,
+            repeat()
+        ) + "</ParameterRefEntry>")]),
+        &repeat(),
+    ));
 }
 
 // --- AggregateCalibratorTests -------------------------------------------

@@ -967,7 +967,13 @@ values of the plan's Locals (<tt class="docutils literal"><span class="pre">Dec:
 copy's entries can be placed as a container's are: by locations that
 vary or overlap, in containers whose size varies, in segments, and in
 transformed data of any size. <tt class="docutils literal">walk_copies</tt> flattens items as <tt class="docutils literal">walk</tt>
-does and goes on into copies' items, for what must see every value.</p>
+does and goes on into copies' items, for what must see every value.
+<tt class="docutils literal">container_type</tt> compiles a repeated container once, with nothing in
+scope, unless its entries read a value outside it; then it compiles it
+again for each container including it, with that container's values
+before it in scope, and gives each such copy type after the first the
+first as its <tt class="docutils literal">origin</tt> (<tt class="docutils literal">copy_origins</tt>), so that every language
+holds all of them in one struct.</p>
 <p><tt class="docutils literal">wrap_transform</tt> also places a transformed container's checks: its own
 <tt class="docutils literal">ErrorDetectCorrect</tt>, from its start mark to a mark at the end of its
 items, and those of the containers it includes, which it takes from

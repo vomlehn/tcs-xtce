@@ -788,6 +788,28 @@ def placed_more(rng) -> bytes:
     return out
 
 
+def outer(rng, b: bool) -> bytes:
+    """Makes the body of an OuterA or OuterB packet: OutScale and OutCount
+    (in OuterB, OutPad, OutCount, then OutScale), then OutCount copies of
+    OutEntry, each OutTag, mostly OutScale, and OutScale bytes of OutVal.
+
+    Args:
+        rng: The random number generator.
+        b:   Whether it is OuterB's.
+
+    Returns:
+        The bytes.
+    """
+    scale = rng.choice([1, 2, 6, rng.randrange(8)])
+    count = rng.choice([1, 2, 3, rng.randrange(8)])
+    out = (bytes([rng.randrange(256), count, scale]) if b
+           else bytes([scale, count]))
+    for _ in range(count):
+        tag = scale if rng.random() < 0.9 else rng.randrange(256)
+        out += bytes([tag]) + rng.randbytes(scale)
+    return out
+
+
 def main() -> None:
     """Prints COUNT random packets, seeded with SEED, each as a line of
     ``tm`` or ``tc`` and its bytes in hex.
@@ -809,10 +831,11 @@ def main() -> None:
                  475, 480, 490, 500, 510, 520, 530, 550, 550, 560, 560, 565,
                  567, 567, 568, 569, 570, 570, 573, 574, 575, 580, 581, 581,
                  582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592, 593,
-                 594, 594, 595, 595, 600, 600, 610, 610, 620, 620, 630, 630,
-                 640, 640, 650, 650, 655, 655, 661, 661, 663, 662, 662, 664,
-                 664, 665, 665, 666, 666, 667, 667, 668, 668, 669, 669, 670,
-                 670, 671, 671, 690, 690, rng.randrange(1 << 11)])
+                 594, 594, 595, 595, 596, 596, 597, 597, 600, 600, 610, 610,
+                 620, 620, 630, 630, 640, 640, 650, 650, 655, 655, 661, 661,
+                 663, 662, 662, 664, 664, 665, 665, 666, 666, 667, 667, 668,
+                 668, 669, 669, 670, 670, 671, 671, 690, 690,
+                 rng.randrange(1 << 11)])
             data = header(rng, 0, apid)
             if apid == 100 and rng.random() < 0.5:
                 data += bytes([2, rng.randrange(128)])  # science mode, cool
@@ -949,6 +972,8 @@ def main() -> None:
             elif apid == 580 and rng.random() < 0.9:
                 data += bytes([rng.choice([0, 1, 1, rng.randrange(256)])])
                 data += rng.randbytes(2)
+            elif apid in (596, 597) and rng.random() < 0.9:
+                data += outer(rng, apid == 597)
             elif apid == 595 and rng.random() < 0.9:
                 data += placed_more(rng)
             elif apid == 594 and rng.random() < 0.9:

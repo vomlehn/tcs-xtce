@@ -603,6 +603,12 @@ copy's entries can be placed as a container's are: by locations that
 vary or overlap, in containers whose size varies, in segments, and in
 transformed data of any size. ``walk_copies`` flattens items as ``walk``
 does and goes on into copies' items, for what must see every value.
+``container_type`` compiles a repeated container once, with nothing in
+scope, unless its entries read a value outside it; then it compiles it
+again for each container including it, with that container's values
+before it in scope, and gives each such copy type after the first the
+first as its ``origin`` (``copy_origins``), so that every language
+holds all of them in one struct.
 
 ``wrap_transform`` also places a transformed container's checks: its own
 ``ErrorDetectCorrect``, from its start mark to a mark at the end of its

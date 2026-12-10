@@ -1406,10 +1406,17 @@ bytes, so a copy may start in the middle of a byte; each
 bytes, ``PmWord`` in halves around ``PmMid``, and ``PmZip``,
 transformed, ``PmZipLen`` bytes. The entries can't have an
 ``IncludeCondition``. An entry can take its size or count from an
-earlier integer entry of the same copy, as the demo's
-``RecordElement`` takes ``RecData``'s from ``RecLen``, but not from a
-value outside the copy. Gaps that locations leave are written as zeros. A
-``containerStart`` location is relative to the start of each copy.
+earlier entry of the same copy, as the demo's ``RecordElement`` takes
+``RecData``'s from ``RecLen``, or from a value the including container
+decodes before the copies; and the criteria of the container's bases can
+read such values too. In the demo, ``OuterA`` and ``OuterB`` both
+repeat ``OutEntry``, whose ``OutVal`` is ``OutScale`` bytes and whose
+base requires ``OutTag`` to equal ``OutScale``; each reads its own
+packet's ``OutScale``, and both hold their copies in one struct. A copy
+that breaks a criterion other than a comparison of one of its values
+with a constant fails with ``Mismatch`` without saying which copy. Gaps
+that locations leave are written as zeros. A ``containerStart``
+location is relative to the start of each copy.
 
 **Container sizes.** A ``BinaryEncoding`` with a fixed ``SizeInBits`` on
 a container (other than one with a ``BaseContainer``) makes it take
@@ -3675,15 +3682,13 @@ High priority
    None left.
 
 Medium priority
-   * In a repeated container: an ``IncludeCondition``, criteria and
-     sizes from values outside it, a location relative to another
-     container's start, and a location from the end of the packet
-     (``--resolve-open end-unsized-container:packet-end``); and a size
+   * In a repeated container: an ``IncludeCondition`` and a location
+     from the end of the packet (``--resolve-open
+     end-unsized-container:packet-end``); and a size
      or count that an assignment in one fixes, where the value assigned
      isn't a whole, non-negative integer within the largest the size or
      count may be. Medium: each copy is decoded by its entries already,
-     but the copy's struct holds only values every copy has, and the
-     copy is compiled once for every container that includes it.
+     but the copy's struct holds only values every copy has.
    * A ``CustomAlgorithm`` with more inputs than its hook takes, an
      input with an ``IncludeCondition`` or that is a string, binary
      data, a time, an array or an aggregate, an input that is the raw

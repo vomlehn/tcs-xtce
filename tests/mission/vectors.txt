@@ -364,3 +364,6 @@ tm 0a53c02a000e02211100abcd424211225a3c0707  # placed more: two copies, the seco
 tm 0a53c02a000f02211100abcd424212225a3c07070808  # placed more: the second PmZip decodes to more than PmZipVal
 tm 0a53c02a0006010111abcd4242  # placed more: a PmBox of 0 bytes, too small for PmBoxVal
 tm 0a53c02a000701211100abcd4243  # placed more: PmZip's bytes not doubled
+tm 0a54c02a0007020202aabb02ccdd  # outer: OutScale 2 gives each OutVal's size, and each OutTag must equal it
+tm 0a54c02a0004020103aabb  # outer: an OutTag of 3, not OutScale's 2
+tm 0a55c02a000609010303112233  # outer B: the same copies after OutPad, with OutScale 3
