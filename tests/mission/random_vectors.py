@@ -756,10 +756,10 @@ def main() -> None:
                  400, 400, 410, 420, 420, 430, 430, 440, 450, 460, 470, 475,
                  475, 480, 490, 500, 510, 520, 530, 550, 550, 560, 560, 565,
                  567, 567, 568, 569, 570, 570, 573, 574, 575, 580, 581, 581,
-                 582, 583, 590, 600, 600, 610, 610, 620, 620, 630, 630, 640,
-                 640, 650, 650, 655, 655, 661, 661, 663, 662, 662, 664, 664,
-                 665, 665, 666, 666, 667, 667, 668, 668, 669, 669, 670, 670,
-                 671, 671, 690, 690, rng.randrange(1 << 11)])
+                 582, 583, 584, 590, 600, 600, 610, 610, 620, 620, 630, 630,
+                 640, 640, 650, 650, 655, 655, 661, 661, 663, 662, 662, 664,
+                 664, 665, 665, 666, 666, 667, 667, 668, 668, 669, 669, 670,
+                 670, 671, 671, 690, 690, rng.randrange(1 << 11)])
             data = header(rng, 0, apid)
             if apid == 100 and rng.random() < 0.5:
                 data += bytes([2, rng.randrange(128)])  # science mode, cool
@@ -896,6 +896,17 @@ def main() -> None:
             elif apid == 580 and rng.random() < 0.9:
                 data += bytes([rng.choice([0, 1, 1, rng.randrange(256)])])
                 data += rng.randbytes(2)
+            elif apid == 584 and rng.random() < 0.9:
+                # SizedRec copies of mostly 2 to 5 bytes, then two PadRec
+                # copies with PrLen mostly at most 5.
+                n = rng.choice([0, 1, 3, rng.randrange(6)])
+                data += bytes([n])
+                for _ in range(n):
+                    size = rng.choice([2, 3, 5, rng.randrange(8)])
+                    data += bytes([size]) + rng.randbytes(max(size - 1, 1))
+                for _ in range(2):
+                    k = rng.choice([0, 2, 5, rng.randrange(8)])
+                    data += bytes([k]) + bytes(5)
             elif apid == 583 and rng.random() < 0.9:
                 # Copies of TaggedTemp, whose RecKind is mostly 3.
                 n = rng.choice([0, 1, 3, rng.randrange(8)])

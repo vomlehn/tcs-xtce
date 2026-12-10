@@ -1198,6 +1198,16 @@
           <SizeInBits><FixedValue>100</FixedValue></SizeInBits>
         </BinaryDataEncoding>
       </BinaryParameterType>
+      <BinaryParameterType name="PrDataType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="PrLen"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
       <AggregateParameterType name="ScaledPairType">
         <MemberList>
           <Member name="Value" typeRef="ContextScaledType"/>
@@ -1862,6 +1872,11 @@
       <Parameter name="OuterSized" parameterTypeRef="OuterSizedType"/>
       <Parameter name="SegWide" parameterTypeRef="Wide100Type"/>
       <Parameter name="TagCount" parameterTypeRef="U8"/>
+      <Parameter name="SrCount" parameterTypeRef="U8"/>
+      <Parameter name="SrSize" parameterTypeRef="U8"/>
+      <Parameter name="SrValue" parameterTypeRef="U8"/>
+      <Parameter name="PrLen" parameterTypeRef="U8"/>
+      <Parameter name="PrData" parameterTypeRef="PrDataType"/>
       <Parameter name="RecKind" parameterTypeRef="U8"/>
       <Parameter name="RecTemp" parameterTypeRef="U8"/>
       <Parameter name="SegWideSep" parameterTypeRef="U8"/>
@@ -3610,6 +3625,55 @@
         <BaseContainer containerRef="TaggedRecord">
           <RestrictionCriteria>
             <Comparison parameterRef="RecKind" value="3"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Repeated containers whose size varies: each SizedRec is SrSize
+           bytes, and each PadRec 6 bytes whatever PrData's size. -->
+      <SequenceContainer name="SizedRec" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="SrSize"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="SrSize"/>
+          <ParameterRefEntry parameterRef="SrValue"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="PadRec" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits><FixedValue>48</FixedValue></SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="PrLen"/>
+          <ParameterRefEntry parameterRef="PrData"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SizedRecs">
+        <EntryList>
+          <ParameterRefEntry parameterRef="SrCount"/>
+          <ContainerRefEntry containerRef="SizedRec">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="SrCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+          <ContainerRefEntry containerRef="PadRec">
+            <RepeatEntry>
+              <Count><FixedValue>2</FixedValue></Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="584"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

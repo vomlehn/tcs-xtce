@@ -1306,10 +1306,10 @@ impl<'m> Cx<'m> {
             })
             .collect();
         let vi = ident(vt);
-        let mut agg = if e
-            .members
-            .iter()
-            .any(|m| m.vtype.dyn_size().is_some() || m.fixed.is_some())
+        let mut agg = if e.size.is_some()
+            || e.members
+                .iter()
+                .any(|m| m.vtype.dyn_size().is_some() || m.fixed.is_some())
         {
             // Read members into locals, in order, so later ones can use
             // them; one a copy is fixed at is checked, and no field.
@@ -1324,11 +1324,18 @@ impl<'m> Cx<'m> {
                     None => format!("let {a}{i} = {x};"),
                 })
                 .collect();
-            let pad = if e.pad != 0 {
+            let mut pad = if e.pad != 0 {
                 format!(" r.pad({}, {f})?;", e.pad)
             } else {
                 String::new()
             };
+            let mut start = String::new();
+            if let Some(s) = &e.size {
+                // Padded up to the size, which may come from a member.
+                let n = self.amount(&Amount::count(s), inner, f, false);
+                start = format!("let {a}start = r.position(); ");
+                pad += &format!(" r.pad_to({a}start + {n}, {f})?;");
+            }
             let fields: Vec<String> = reads
                 .iter()
                 .zip(&e.members)
@@ -1336,7 +1343,7 @@ impl<'m> Cx<'m> {
                 .map(|((i, _), _)| format!("{i}: {a}{i}"))
                 .collect();
             format!(
-                "{{ {}{pad} {vi} {{ {} }} }}",
+                "{{ {start}{}{pad} {vi} {{ {} }} }}",
                 lets.join(" "),
                 fields.join(", ")
             )
@@ -1762,9 +1769,9 @@ impl<'m> Cx<'m> {
                 if !e.checks.is_empty() {
                     parts.push(self.checks(e, x));
                 }
-                if e.transform.is_some() {
+                if e.transform.is_some() || e.size.is_some() {
                     // Write the members, then what the transform makes of
-                    // them.
+                    // them, or pad them up to the size.
                     parts.push("let t = w.position();".into());
                 }
                 for m in &e.members {
@@ -1780,6 +1787,10 @@ impl<'m> Cx<'m> {
                 }
                 if e.pad != 0 {
                     parts.push(format!("w.zeros({})?;", e.pad));
+                }
+                if let Some(s) = &e.size {
+                    let n = self.amount(&Amount::count(s), inner, f, false);
+                    parts.push(format!("w.zeros_to(t + {n}, {f})?;"));
                 }
                 if let Some(t) = &e.transform {
                     parts.push(format!(

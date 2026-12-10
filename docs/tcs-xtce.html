@@ -1853,8 +1853,14 @@ value outside the copy. Gaps that locations leave are written as zeros. A
 a container (other than one with a <tt class="docutils literal">BaseContainer</tt>) makes it take
 exactly that many bits. The bits its entries leave are padding:
 encoding writes zeros, and decoding ignores their value but fails with
-<tt class="docutils literal">Truncated</tt> if they are missing. Its entries must have a fixed size
-and position, and must fit.</p>
+<tt class="docutils literal">Truncated</tt> if they are missing. Its entries must fit. When their
+size varies, or the <tt class="docutils literal">SizeInBits</tt> is a <tt class="docutils literal">DynamicValue</tt>, it is padded
+up to its size at run time, and decoding and encoding fail with
+<tt class="docutils literal">BadSize</tt> if its entries take more. A repeated container's size may
+come only from an earlier entry of the same copy, and each copy is
+padded up to its own: in the demo, each <tt class="docutils literal">SizedRec</tt> in <tt class="docutils literal">SizedRecs</tt>
+is <tt class="docutils literal">SrSize</tt> bytes, and each <tt class="docutils literal">PadRec</tt> 6 bytes whatever the size of
+its <tt class="docutils literal">PrData</tt>.</p>
 <p><strong>Arrays and repeated entries.</strong> An <tt class="docutils literal">ArrayParameterType</tt> or
 <tt class="docutils literal">ArrayArgumentType</tt>, and a parameter or argument entry with a
 <tt class="docutils literal">RepeatEntry</tt>, is a list of its elements in the order they are
@@ -2619,8 +2625,9 @@ field gives. A command's <tt class="docutils literal">FixedValueEntry</tt> may b
 argument says: decoding reads past its repeats, and encoding writes
 its value that many times with zeros between, as the demo's
 <tt class="docutils literal">Beacon</tt> sends its 76-bit <tt class="docutils literal">Beat</tt> <tt class="docutils literal">Beats</tt> times, 4 bits apart.
-The argument stays one the application sets. XTCE says the count &quot;must be positive&quot;, so a
-count of 0 that another value gives fails decoding and encoding with
+The argument stays one the application sets. XTCE says the count
+&quot;must be positive&quot;, so a count of 0 that another value gives fails
+decoding and encoding with
 <tt class="docutils literal">BadSize</tt>, as does encoding an empty list for a count computed from
 it. A <tt class="docutils literal">Count</tt> is the number of entries, as XTCE 1.3 has it (&quot;A
 Count of 1 indicates no repetition&quot;); <tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -4024,7 +4031,6 @@ it tells (a terminated string, say), for an entry with an
 <tt class="docutils literal">IndirectParameterRefEntry</tt>, and for an included container
 without a <tt class="docutils literal">SizeInBits</tt> whose entries' sizes vary. Weak evidence:
 the BogusSAT documents locate entries from the container's end.</li>
-<li>A repeated container whose size another value gives.</li>
 <li>Repeated containers decoded as copies of the container rather than
 as an aggregate of its entries, which would allow in them an
 <tt class="docutils literal">IncludeCondition</tt>, criteria on values outside them, an included

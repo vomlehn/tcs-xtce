@@ -2513,6 +2513,15 @@ impl<'m> CEmitter<'m> {
             size: &size,
             place: r.place,
         };
+        let outer = depth;
+        let depth = if e.size.is_some() {
+            // Where the copy starts, which its size counts from.
+            self.line("{", outer);
+            self.line(&format!("size_t st{outer} = r->pos;"), outer + 1);
+            outer + 1
+        } else {
+            outer
+        };
         for m in &e.members {
             if m.skip != 0 {
                 self.line(
@@ -2549,9 +2558,27 @@ impl<'m> CEmitter<'m> {
                 depth,
             );
         }
+        if let Some(s) = &e.size {
+            let n = self.amount(
+                &Amount::count(s),
+                "r->err",
+                f,
+                inner,
+                depth,
+                false,
+                &mut 0,
+            );
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_read_pad_to(r, st{outer} + {n}, {f}));"
+                ),
+                depth,
+            );
+            self.line("}", outer);
+        }
         for c in &e.checks {
             // A repeated container's own criteria, on each copy.
-            self.require(c, &|_| Acc::new(dst), "r->err", depth);
+            self.require(c, &|_| Acc::new(dst), "r->err", outer);
         }
     }
 
@@ -3110,6 +3137,18 @@ impl<'m> CEmitter<'m> {
                 for c in &e.checks {
                     self.require(c, &|_| Acc::new(x), "w->err", depth);
                 }
+                let outer = depth;
+                let depth = if e.size.is_some() {
+                    // Where the copy starts, which its size counts from.
+                    self.line("{", outer);
+                    self.line(
+                        &format!("size_t st{outer} = w->pos;"),
+                        outer + 1,
+                    );
+                    outer + 1
+                } else {
+                    outer
+                };
                 for m in &e.members {
                     if m.skip != 0 {
                         self.line(
@@ -3148,6 +3187,25 @@ impl<'m> CEmitter<'m> {
                         ),
                         depth,
                     );
+                }
+                if let Some(s) = &e.size {
+                    let n = self.amount(
+                        &Amount::count(s),
+                        "w->err",
+                        f,
+                        inner,
+                        depth,
+                        false,
+                        &mut 0,
+                    );
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_write_zeros_to(w, st{outer} + \
+                             {n}, {f}));"
+                        ),
+                        depth,
+                    );
+                    self.line("}", outer);
                 }
                 return;
             }

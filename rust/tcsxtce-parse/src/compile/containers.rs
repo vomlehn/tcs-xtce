@@ -1822,8 +1822,10 @@ impl<'a> Compiler<'a> {
         let be = inc.binary_encoding.as_ref();
         let xf = self.copy_transform(be, &items, &what, &cpath)?;
         if xf.is_none() {
+            // A size that varies, or with entries whose size varies, is a
+            // Fill, which pads each copy up to it.
             let pad =
-                self.size_pad(be, &items, m, where_, None, &Key::new())?;
+                self.size_pad(be, &items, m, where_, Some(&scope), &cpath)?;
             items.extend(pad);
         }
         let vt = self.aggregate_of(
@@ -1959,12 +1961,17 @@ impl<'a> Compiler<'a> {
         let mut marks: HashMap<i64, Option<i64>> =
             HashMap::from([(m, Some(0))]);
         let mut skip = 0;
+        let mut size: Option<Count> = None;
         for it in items {
             match it {
                 Item::Cond(_) => {
                     return unsupported(format!(
                         "{what} has an IncludeCondition"
                     ))
+                }
+                Item::Fill(f) if f.start == m => {
+                    // The copy's own size, which it is padded up to.
+                    size = Some(self.copy_size(&f.size, &idents, what)?);
                 }
                 Item::Require(r) => {
                     let mut crit = Vec::new();
@@ -2221,6 +2228,7 @@ impl<'a> Compiler<'a> {
             Encoding::Aggregate(AggregateEnc {
                 members,
                 pad: skip,
+                size,
                 checks,
                 this: Some(this.clone()),
                 transform,
@@ -2281,6 +2289,58 @@ impl<'a> Compiler<'a> {
                 fixes: true,
             },
         }
+    }
+
+    /// Makes the size of a repeated container's copy, which the copy is
+    /// padded up to, one its members give.
+    ///
+    /// # Arguments
+    ///
+    /// * `size`   - The size, bound to the copy's values.
+    /// * `idents` - The member for each value so far, by its Local's address.
+    /// * `what`   - What the container is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The size, a number or one a member gives.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if a value outside the copy, or one that isn't an
+    /// integer member, gives it.
+    fn copy_size(
+        &self,
+        size: &Count,
+        idents: &[(usize, Member)],
+        what: &str,
+    ) -> Result<Count> {
+        let Count::Dyn(d) = size else {
+            return Ok(size.clone());
+        };
+        let mem = d
+            .local
+            .as_ref()
+            .and_then(|l| idents.iter().find(|i| i.0 == l.index()))
+            .map(|i| &i.1);
+        let (Some(mem), None) = (mem, &d.lookup) else {
+            return unsupported(format!(
+                "{what}: a size from {}, other than an earlier entry of the \
+                 container",
+                d.source(&self.recs)
+            ));
+        };
+        if mem.vtype.kind != "int" || !d.path.is_empty() {
+            return unsupported(format!(
+                "{what}: a size from {} entry {}",
+                mem.vtype.kind, mem.name
+            ));
+        }
+        Ok(Count::Dyn(DynSize {
+            member: Some(mem.ident.clone()),
+            local: None,
+            wide_type: mem.vtype.wide().then(|| mem.vtype.clone()),
+            ..d.clone()
+        }))
     }
 
     /// Binds a type whose size or count another value gives to the latest

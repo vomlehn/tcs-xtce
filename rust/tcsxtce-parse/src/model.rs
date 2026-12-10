@@ -871,13 +871,17 @@ pub struct MemberFix {
 value_record!(MemberFix, "MemberFix", [value, check]);
 
 /// The members of an aggregate, encoded one after another in order, then
-/// `pad` bits.
+/// `pad` bits, or else padding up to `size`.
 #[derive(Debug, Clone)]
 pub struct AggregateEnc {
     /// The members.
     pub members: Vec<Member>,
     /// The bits after them.
     pub pad: i64,
+    /// The bits of each value of a repeated container whose size a member
+    /// gives, or whose entries vary in size: the members are padded up to
+    /// them.
+    pub size: Option<Count>,
     /// Requires on the aggregate's own members, on `this`.
     pub checks: Vec<Require>,
     /// The aggregate value itself, which the checks are on.
@@ -888,7 +892,7 @@ pub struct AggregateEnc {
 value_record!(
     AggregateEnc,
     "AggregateEnc",
-    [members, pad, checks, this, transform]
+    [members, pad, size, checks, this, transform]
 );
 
 /// A value that algorithms the application supplies make from its bits on

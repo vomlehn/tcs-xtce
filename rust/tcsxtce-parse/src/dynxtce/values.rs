@@ -117,9 +117,10 @@ pub(crate) fn most_bits(vt: &VType) -> Option<i64> {
             let gaps = (n - 1).max(0) * e.gap.max_total();
             Some(n * most_bits(&e.elem)? + gaps)
         }
-        Encoding::Aggregate(e) => match &e.transform {
-            Some(t) => Some(t.bits()),
-            None => {
+        Encoding::Aggregate(e) => match (&e.transform, &e.size) {
+            (Some(t), _) => Some(t.bits()),
+            (None, Some(s)) => Some(s.max_total()),
+            (None, None) => {
                 let mut sum = e.pad;
                 for m in &e.members {
                     sum += m.skip + most_bits(&m.vtype)?;

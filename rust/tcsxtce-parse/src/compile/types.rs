@@ -499,9 +499,11 @@ pub fn item_bits(vt: &VType) -> i64 {
             let n = e.count.max_total();
             n * item_bits(&e.elem) + (n - 1).max(0) * e.gap.max_total()
         }
-        Encoding::Aggregate(e) => match &e.transform {
-            Some(t) => t.bits(),
-            None => {
+        Encoding::Aggregate(e) => match (&e.transform, &e.size) {
+            (Some(t), _) => t.bits(),
+            // Padded up to it, or failing: never more.
+            (None, Some(s)) => s.max_total(),
+            (None, None) => {
                 e.members
                     .iter()
                     .map(|m| m.skip + item_bits(&m.vtype))
@@ -1275,6 +1277,7 @@ impl Compiler<'_> {
             Encoding::Aggregate(AggregateEnc {
                 members,
                 pad: 0,
+                size: None,
                 checks: Vec::new(),
                 this: None,
                 transform: None,

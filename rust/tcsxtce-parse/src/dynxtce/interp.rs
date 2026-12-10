@@ -1712,6 +1712,7 @@ fn read_members(
     let Val::Agg(ms) = dst else {
         unreachable!("an aggregate")
     };
+    let start = r.position();
     // Each member's size may come from those before it.
     for (i, m) in e.members.iter().enumerate() {
         if m.skip != 0 {
@@ -1722,6 +1723,10 @@ fn read_members(
     }
     if e.pad != 0 {
         r.pad(e.pad as usize, F)?;
+    }
+    if let Some(s) = &e.size {
+        let n = count_of(s, vals, (&e.members, &ms[..]))?;
+        r.pad_to(start + n as usize, F)?;
     }
     copy_checks(e, dst, vals)
 }
@@ -4737,6 +4742,10 @@ fn write_plain(
             }
             if e.pad != 0 {
                 w.zeros(e.pad as usize)?;
+            }
+            if let Some(s) = &e.size {
+                let n = count_of(s, vals, (&e.members, ms))?;
+                w.zeros_to(t + n as usize, F)?;
             }
             if let Some(x) = &e.transform {
                 let f = binary_to(&x.encode, vals)?;

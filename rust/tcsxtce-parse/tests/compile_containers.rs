@@ -478,11 +478,6 @@ fn containers_rejected() {
             "entries take 12 bits, more than the container size 8",
         ),
         (
-            size(64) + &entries(&[&text]),
-            repeat(),
-            "entries whose size or position varies",
-        ),
-        (
             entries(&[&a, &entry("B", "previousEntry:-2")]),
             repeat(),
             "has entries that overlap",
@@ -506,6 +501,39 @@ fn containers_rejected() {
         let wrong = why.starts_with("entries take");
         assert_refused_as(&container_mission(&record, &entry), why, wrong);
     }
+}
+
+#[test]
+fn repeated_container_whose_size_varies() {
+    // A fixed size with entries whose size varies: each copy is padded up
+    // to it.
+    let m = compile(&container_mission(
+        &(size(64) + &entries(&[&plain("Text")])),
+        &repeat(),
+    ));
+    let a = agg(field_vt(&m, 0).elem());
+    assert!(matches!(a.size, Some(Count::Int(64))), "{:?}", a.size);
+    assert_eq!(item_bits(field_vt(&m, 0).elem()), 64);
+    // A size an entry of the copy gives: that member's.
+    let dynamic = format!(
+        "<BinaryEncoding><SizeInBits>{}</SizeInBits></BinaryEncoding>",
+        dynamic_with("B", "8", "0")
+    );
+    let m = compile(&container_mission(
+        &(dynamic.clone() + &entries(&[&plain("B"), &plain("A")])),
+        &repeat(),
+    ));
+    let a = agg(field_vt(&m, 0).elem());
+    let Some(Count::Dyn(d)) = &a.size else {
+        panic!("not a size from a member: {:?}", a.size);
+    };
+    assert_eq!((d.member.as_deref(), d.local.is_none()), (Some("b"), true));
+    assert_eq!(d.max_total(), 255 * 8);
+    // Not from a value outside the copy.
+    assert_unsupported(
+        &container_mission(&(dynamic + &entries(&[&plain("A")])), &repeat()),
+        "size or count from /Sat/B, which is not decoded before it",
+    );
 }
 
 // --- AggregateCalibratorTests -------------------------------------------

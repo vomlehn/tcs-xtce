@@ -30,9 +30,11 @@ pub fn fixed_bits(vt: &VType) -> Option<i64> {
             }
             Some(n * b + (n - 1).max(0) * e.gap.max_total())
         }
-        Encoding::Aggregate(e) => match &e.transform {
-            Some(t) => Some(t.bits()),
-            None => {
+        Encoding::Aggregate(e) => match (&e.transform, &e.size) {
+            (Some(t), _) => Some(t.bits()),
+            (None, Some(Count::Int(n))) => Some(*n),
+            (None, Some(Count::Dyn(_))) => None,
+            (None, None) => {
                 let mut sum = 0;
                 for m in &e.members {
                     sum += fixed_bits(&m.vtype)? + m.skip;
@@ -504,6 +506,7 @@ fn advance(
     };
     match &vt.enc {
         Encoding::Aggregate(e) => {
+            let start = pos;
             if e.transform.is_some() {
                 if pos != Some(0) {
                     return refuse();
@@ -517,7 +520,11 @@ fn advance(
             if e.transform.is_some() {
                 return Ok(Some(0));
             }
-            Ok(pos.map(|p| m8(p + e.pad)))
+            match &e.size {
+                Some(Count::Int(n)) => Ok(start.map(|p| m8(p + n))),
+                Some(Count::Dyn(_)) => Ok(None),
+                None => Ok(pos.map(|p| m8(p + e.pad))),
+            }
         }
         Encoding::Array(e) => {
             let gap = match e.gap {

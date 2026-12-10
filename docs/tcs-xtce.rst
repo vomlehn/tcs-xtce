@@ -1404,8 +1404,14 @@ value outside the copy. Gaps that locations leave are written as zeros. A
 a container (other than one with a ``BaseContainer``) makes it take
 exactly that many bits. The bits its entries leave are padding:
 encoding writes zeros, and decoding ignores their value but fails with
-``Truncated`` if they are missing. Its entries must have a fixed size
-and position, and must fit.
+``Truncated`` if they are missing. Its entries must fit. When their
+size varies, or the ``SizeInBits`` is a ``DynamicValue``, it is padded
+up to its size at run time, and decoding and encoding fail with
+``BadSize`` if its entries take more. A repeated container's size may
+come only from an earlier entry of the same copy, and each copy is
+padded up to its own: in the demo, each ``SizedRec`` in ``SizedRecs``
+is ``SrSize`` bytes, and each ``PadRec`` 6 bytes whatever the size of
+its ``PrData``.
 
 **Arrays and repeated entries.** An ``ArrayParameterType`` or
 ``ArrayArgumentType``, and a parameter or argument entry with a
@@ -2167,8 +2173,9 @@ Repeated entries
    argument says: decoding reads past its repeats, and encoding writes
    its value that many times with zeros between, as the demo's
    ``Beacon`` sends its 76-bit ``Beat`` ``Beats`` times, 4 bits apart.
-   The argument stays one the application sets. XTCE says the count "must be positive", so a
-   count of 0 that another value gives fails decoding and encoding with
+   The argument stays one the application sets. XTCE says the count
+   "must be positive", so a count of 0 that another value gives fails
+   decoding and encoding with
    ``BadSize``, as does encoding an empty list for a count computed from
    it. A ``Count`` is the number of entries, as XTCE 1.3 has it ("A
    Count of 1 indicates no repetition"); ``--resolve-open
@@ -3615,7 +3622,6 @@ Medium priority
      ``IndirectParameterRefEntry``, and for an included container
      without a ``SizeInBits`` whose entries' sizes vary. Weak evidence:
      the BogusSAT documents locate entries from the container's end.
-   * A repeated container whose size another value gives.
    * Repeated containers decoded as copies of the container rather than
      as an aggregate of its entries, which would allow in them an
      ``IncludeCondition``, criteria on values outside them, an included
