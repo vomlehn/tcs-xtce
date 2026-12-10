@@ -1387,6 +1387,12 @@ becomes one field: a list of a struct that holds one copy of the
 included container's entries, named like the container (or
 ``<Name>Item`` when a packet already has that name). In the demo,
 ``Log`` has ``log_record``, a list of ``LogRecord {channel, reading}``.
+A repeated container with a ``BaseContainer`` holds its bases' entries,
+then its own, and each base's ``RestrictionCriteria`` must hold of every
+copy: decoding and encoding fail with ``Mismatch`` otherwise. Its bases
+can't have transform algorithms or ``ErrorDetectCorrect``. In the demo,
+``Tagged`` repeats ``TaggedTemp``, whose base ``TaggedRecord`` gives each
+copy a ``RecKind`` that must be 3.
 The included container's entries can have locations, but can't have an
 ``IncludeCondition`` or overlap. An entry can take its size or count
 from an earlier integer entry of the same copy, as the demo's
@@ -2512,8 +2518,8 @@ Containers
    containers are flattened in, or with a ``RepeatEntry`` become a list.
    An included container with a ``BaseContainer`` is its bases' entries,
    then its own, and its ``RestrictionCriteria`` must hold: decoding and
-   encoding fail with ``Mismatch`` otherwise (a repeated one can't have a
-   ``BaseContainer``). ``BaseContainer`` inheritance uses
+   encoding fail with ``Mismatch`` otherwise; repeated, it is checked of
+   each copy. ``BaseContainer`` inheritance uses
    ``RestrictionCriteria``. One with a ``NextContainer`` also depends on
    the container that follows it in a stream, which a packet codec can't
    see: decoding its base never picks it, so decode it directly.
@@ -3606,8 +3612,8 @@ Medium priority
      ``IndirectParameterRefEntry``, and for an included container
      without a ``SizeInBits`` whose entries' sizes vary. Weak evidence:
      the BogusSAT documents locate entries from the container's end.
-   * A repeated ``FixedValueEntry``, and a repeated container that has a
-     ``BaseContainer`` or whose size another value gives.
+   * A repeated ``FixedValueEntry``, and a repeated container whose size
+     another value gives.
    * Repeated containers decoded as copies of the container rather than
      as an aggregate of its entries, which would allow in them an
      ``IncludeCondition``, criteria on values outside them, an included

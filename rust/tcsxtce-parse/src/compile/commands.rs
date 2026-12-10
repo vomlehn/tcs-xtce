@@ -536,7 +536,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if it names none; Unsupported, if the nearest container of
     /// the name is a meta-command's CommandContainer.
-    fn tc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
+    pub fn tc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
         let key = self.any_container_key(ref_, path)?;
         if !self.tc_containers.contains(&key) {
             return unsupported(format!(
@@ -1398,29 +1398,9 @@ impl<'a> Compiler<'a> {
         let m = self.next_id();
         let mut items = vec![Item::Mark(Mark { id: m })];
         let ak = |n: &str| arg_key_of(scope, n, where_);
-        let mut chain: Vec<(Key, &'a x::SequenceContainerType, Key)> =
-            Vec::new();
-        let mut key = ckey.clone();
-        loop {
-            let (kpath, c) = self.tc_containers.get(&key).unwrap().clone();
-            if stack.contains(&key) || chain.iter().any(|c| c.2 == key) {
-                return Err(self.cycle(
-                    &key,
-                    c.at,
-                    &format!(
-                        "{where_}: container {} includes itself, a loop",
-                        qname(&key)
-                    ),
-                ));
-            }
-            chain.push((kpath.clone(), c, key.clone()));
-            match &c.base_container {
-                None => break,
-                Some(b) => key = self.tc_key(&b.container_ref, &kpath)?,
-            }
-        }
+        let chain = self.include_chain(ckey, stack, where_, true)?;
         let mut inner: Vec<Item> = Vec::new();
-        for (kpath, c, key) in chain.iter().rev() {
+        for (kpath, c, key) in &chain {
             if !edc_items(c.binary_encoding.as_ref()).is_empty() {
                 return unsupported(format!(
                     "{where_}: ErrorDetectCorrect in container {}, which a \
@@ -1457,7 +1437,7 @@ impl<'a> Compiler<'a> {
             }
         }
         let (cpath, inc) = self.tc_containers.get(ckey).unwrap().clone();
-        for (_, c, key) in &chain[1..] {
+        for (_, c, key) in &chain[..chain.len() - 1] {
             if has_transform(c.binary_encoding.as_ref()) {
                 return unsupported(format!(
                     "{where_}: transform algorithms in base container {}",
@@ -1919,7 +1899,11 @@ impl<'a> Compiler<'a> {
 ///
 /// A Require that fixes the values, then one that checks the rest, each
 /// left out if it would have no criteria.
-fn asserted(terms: Vec<Term>, container: String, recs: &Records) -> Vec<Item> {
+pub fn asserted(
+    terms: Vec<Term>,
+    container: String,
+    recs: &Records,
+) -> Vec<Item> {
     let fixes = |t: &Term| match t {
         Term::Criterion(c) => {
             let c = c.get(recs);

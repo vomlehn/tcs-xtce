@@ -1837,6 +1837,12 @@ becomes one field: a list of a struct that holds one copy of the
 included container's entries, named like the container (or
 <tt class="docutils literal">&lt;Name&gt;Item</tt> when a packet already has that name). In the demo,
 <tt class="docutils literal">Log</tt> has <tt class="docutils literal">log_record</tt>, a list of <tt class="docutils literal">LogRecord {channel, reading}</tt>.
+A repeated container with a <tt class="docutils literal">BaseContainer</tt> holds its bases' entries,
+then its own, and each base's <tt class="docutils literal">RestrictionCriteria</tt> must hold of every
+copy: decoding and encoding fail with <tt class="docutils literal">Mismatch</tt> otherwise. Its bases
+can't have transform algorithms or <tt class="docutils literal">ErrorDetectCorrect</tt>. In the demo,
+<tt class="docutils literal">Tagged</tt> repeats <tt class="docutils literal">TaggedTemp</tt>, whose base <tt class="docutils literal">TaggedRecord</tt> gives each
+copy a <tt class="docutils literal">RecKind</tt> that must be 3.
 The included container's entries can have locations, but can't have an
 <tt class="docutils literal">IncludeCondition</tt> or overlap. An entry can take its size or count
 from an earlier integer entry of the same copy, as the demo's
@@ -2944,8 +2950,8 @@ a codec. An epoch that is none of those forms is reported. The demo's
 containers are flattened in, or with a <tt class="docutils literal">RepeatEntry</tt> become a list.
 An included container with a <tt class="docutils literal">BaseContainer</tt> is its bases' entries,
 then its own, and its <tt class="docutils literal">RestrictionCriteria</tt> must hold: decoding and
-encoding fail with <tt class="docutils literal">Mismatch</tt> otherwise (a repeated one can't have a
-<tt class="docutils literal">BaseContainer</tt>). <tt class="docutils literal">BaseContainer</tt> inheritance uses
+encoding fail with <tt class="docutils literal">Mismatch</tt> otherwise; repeated, it is checked of
+each copy. <tt class="docutils literal">BaseContainer</tt> inheritance uses
 <tt class="docutils literal">RestrictionCriteria</tt>. One with a <tt class="docutils literal">NextContainer</tt> also depends on
 the container that follows it in a stream, which a packet codec can't
 see: decoding its base never picks it, so decode it directly.
@@ -4015,8 +4021,8 @@ it tells (a terminated string, say), for an entry with an
 <tt class="docutils literal">IndirectParameterRefEntry</tt>, and for an included container
 without a <tt class="docutils literal">SizeInBits</tt> whose entries' sizes vary. Weak evidence:
 the BogusSAT documents locate entries from the container's end.</li>
-<li>A repeated <tt class="docutils literal">FixedValueEntry</tt>, and a repeated container that has a
-<tt class="docutils literal">BaseContainer</tt> or whose size another value gives.</li>
+<li>A repeated <tt class="docutils literal">FixedValueEntry</tt>, and a repeated container whose size
+another value gives.</li>
 <li>Repeated containers decoded as copies of the container rather than
 as an aggregate of its entries, which would allow in them an
 <tt class="docutils literal">IncludeCondition</tt>, criteria on values outside them, an included

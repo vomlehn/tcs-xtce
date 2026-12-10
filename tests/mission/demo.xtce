@@ -1861,6 +1861,9 @@
       <Parameter name="OuterKind" parameterTypeRef="U8"/>
       <Parameter name="OuterSized" parameterTypeRef="OuterSizedType"/>
       <Parameter name="SegWide" parameterTypeRef="Wide100Type"/>
+      <Parameter name="TagCount" parameterTypeRef="U8"/>
+      <Parameter name="RecKind" parameterTypeRef="U8"/>
+      <Parameter name="RecTemp" parameterTypeRef="U8"/>
       <Parameter name="SegWideSep" parameterTypeRef="U8"/>
       <Parameter name="TailCount" parameterTypeRef="RepCountType"/>
       <Parameter name="TailFlag" parameterTypeRef="U8"/>
@@ -3590,6 +3593,42 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="582"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- A repeated container with a BaseContainer: each copy is
+           RecKind, then RecTemp, and its RecKind must be 3. -->
+      <SequenceContainer name="TaggedRecord" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RecKind"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="TaggedTemp" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RecTemp"/>
+        </EntryList>
+        <BaseContainer containerRef="TaggedRecord">
+          <RestrictionCriteria>
+            <Comparison parameterRef="RecKind" value="3"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Tagged">
+        <EntryList>
+          <ParameterRefEntry parameterRef="TagCount"/>
+          <ContainerRefEntry containerRef="TaggedTemp">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="TagCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="583"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

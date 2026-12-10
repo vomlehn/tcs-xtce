@@ -1311,3 +1311,70 @@ fn elements_rejected() {
         assert_invalid(&condition(&dims, ref_), why);
     }
 }
+
+/// Builds telemetry where Status repeats Derived, a container whose base
+/// Base holds K and requires K to be 3.
+///
+/// # Arguments
+///
+/// * `base_enc` - XML put in Base before its entries, such as a
+///                BinaryEncoding.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn derived_mission(base_enc: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="N" parameterTypeRef="U8"/>
+          <Parameter name="K" parameterTypeRef="U8"/>
+          <Parameter name="V" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="Status"><EntryList>
+            <ParameterRefEntry parameterRef="N"/>
+            <ContainerRefEntry containerRef="Derived">{}</ContainerRefEntry>
+          </EntryList></SequenceContainer>
+          <SequenceContainer name="Base" abstract="true">{base_enc}
+            <EntryList><ParameterRefEntry parameterRef="K"/></EntryList>
+          </SequenceContainer>
+          <SequenceContainer name="Derived" abstract="true">
+            <EntryList><ParameterRefEntry parameterRef="V"/></EntryList>
+            <BaseContainer containerRef="Base"><RestrictionCriteria>
+              <Comparison parameterRef="K" value="3"/>
+            </RestrictionCriteria></BaseContainer>
+          </SequenceContainer>
+        </ContainerSet>"#,
+            repeat()
+        ),
+        "",
+    )
+}
+
+#[test]
+fn repeated_container_with_a_base() {
+    // Each copy is its base's entries, then its own, and the base's
+    // RestrictionCriteria is checked of each copy.
+    let m = compile(&derived_mission(""));
+    let a = agg(field_vt(&m, 0).elem());
+    let idents: Vec<&str> =
+        a.members.iter().map(|x| x.ident.as_str()).collect();
+    assert_eq!(idents, ["k", "v"]);
+    assert_eq!(a.checks.len(), 1);
+    assert_eq!(a.checks[0].container, "/Sat/Derived");
+    // A transform in a base would apply to part of each copy only.
+    let xf = "<BinaryEncoding><SizeInBits><FixedValue>8</FixedValue>\
+              </SizeInBits><FromBinaryTransformAlgorithm name=\"F\"/>\
+              </BinaryEncoding>";
+    assert_unsupported(
+        &derived_mission(xf),
+        "transform algorithms or ErrorDetectCorrect in its base container \
+         /Sat/Base",
+    );
+}
