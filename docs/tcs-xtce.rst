@@ -2881,12 +2881,15 @@ Segments
    entry list doesn't complete (or that varies in size, or has more than
    64 bits, or has an ``IncludeCondition``), and every container or stream
    segment, is a field of its own that holds the segment's bits as they
-   are: an unsigned integer of up to 64 bits, or else whole bytes. It is
+   are: an unsigned integer of up to 64 bits, or else binary data,
+   right-aligned when it isn't whole bytes (see Binary), and at most the
+   maximum field size, as any field is. It is
    named for what it is part of and its ``order``, or its place among
    that thing's segments in the entry list: ``SegPartSegment0``. The demo's
    ``Segmented`` packet splits a 16-bit word around another value and
    sends a float's halves low half first; ``Split`` sends a command
-   parameter's bytes the same way.
+   parameter's bytes the same way. ``WideSegs`` sends 100 bits of binary
+   data as a 70-bit segment and a 30-bit one around another value.
 
    A segment entry repeated a fixed number of times, one right after
    another, is that many segments, so they can still make up a value.
@@ -3594,9 +3597,6 @@ Medium priority
    * An ``xs:dateTime`` value for a time counted from ``TAI``,
      ``J2000`` or ``GPS``, or from an ``OffsetFrom``, as tcs-xtce
      applies no leap seconds.
-   * A value in ``ParameterSegmentRefEntry`` segments of which one is
-     more than 64 bits and not whole bytes, or larger than tcs-xtce's
-     largest field.
    * Locations (``LocationInContainerInBits``): from the container's
      end where other values give the distance; and from the end, for an
      included container, for an entry whose size varies or only decoding

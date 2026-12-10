@@ -966,13 +966,11 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// The Local: an integer of up to 64 bits, or binary data of whole
-    /// bytes.
+    /// The Local: an integer of up to 64 bits, or else binary data.
     ///
     /// # Errors
     ///
-    /// Unsupported, if it is over 64 bits and not whole bytes, or bigger
-    /// than a field may be.
+    /// Unsupported, if it is bigger than a field may be.
     pub fn raw_segment(
         &mut self,
         r: &str,
@@ -994,7 +992,8 @@ impl<'a> Compiler<'a> {
                     lsb: false,
                 }),
             )
-        } else if bits % 8 == 0 && bits <= MAX_FIELD_BITS {
+        } else if bits <= MAX_FIELD_BITS {
+            // Right-aligned when it isn't whole bytes (undefined 5).
             VType::new(
                 &key,
                 &name,

@@ -247,6 +247,7 @@ tm 0a44c02a0002011005  # scaled: mode 1 doubles the value
 tm 0a45c02a0007020211aabbccdd22  # outer sized: Body 2 bytes from OuterLen and Pick 16 bits from OuterKind 2, members sized from outside the aggregate
 tm 0a45c02a0005010133eeff44  # outer sized: Body 1 byte, Pick 8 bits from OuterKind 1
 tm 0a45c02a000300091122  # outer sized: no Body, and OuterKind 9 takes the lookup's default, no Pick
+tm 0a46c02a000dffeeddccbbaa9988776655443320  # wide segments: 70 bits of SegWide (binary, right-aligned), SegWideSep, then its last 30 bits
 tm 0a44c02a0002001005  # scaled: otherwise it is halved
 tm 0a4ec02a00070301020304050955  # two rows: three columns; TwoRows[1][2], element 1*3+2, is 9, so TwoRowNote
 tm 0a4ec02a000603010203040508  # two rows: TwoRows[1][2] is 8

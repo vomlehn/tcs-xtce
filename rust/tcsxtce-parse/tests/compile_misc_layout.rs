@@ -454,12 +454,25 @@ fn segments_rejected() {
             seg("W", 8, "", "", "") + &seg("W", 12, "", "", ""),
             "the segments of /Sat/W have 20 bits, and its encoding 16",
         ),
-        (seg("V", 70, "", "", ""), "a 70-bit segment of /Sat/V"),
     ];
     for (entries, why) in cases {
-        let wrong = !why.contains("-bit segment");
-        assert_refused_as(&segment_mission(&entries), why, wrong);
+        assert_refused_as(&segment_mission(&entries), why, true);
     }
+}
+
+#[test]
+fn wide_segment_not_whole_bytes() {
+    // A segment over 64 bits is binary data of its very bits,
+    // right-aligned when they aren't whole bytes.
+    let m = compile(&segment_mission(&seg("V", 70, "", "", "")));
+    let [v] = &first(&m).items[..] else {
+        panic!("not one item: {:?}", first(&m).items);
+    };
+    let vt = value(v).local.get(&m.recs).vt();
+    let Encoding::Binary(b) = &vt.enc else {
+        panic!("not binary data: {:?}", vt.enc);
+    };
+    assert_eq!((b.bits, b.bytes()), (70, 9));
 }
 
 // --- LsbFirstTests ------------------------------------------------------
