@@ -1157,6 +1157,40 @@
           </ContextCalibratorList>
         </IntegerDataEncoding>
       </FloatParameterType>
+      <!-- Members sized from outside the aggregate: Body by OuterLen
+           bytes, and Pick by a DiscreteLookupList on OuterKind. -->
+      <BinaryParameterType name="OuterBodyType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="OuterLen"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <BinaryParameterType name="OuterPickType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DiscreteLookupList defaultValue="0">
+              <DiscreteLookup value="8">
+                <Comparison parameterRef="OuterKind" value="1"/>
+              </DiscreteLookup>
+              <DiscreteLookup value="16">
+                <Comparison parameterRef="OuterKind" value="2"/>
+              </DiscreteLookup>
+            </DiscreteLookupList>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <AggregateParameterType name="OuterSizedType">
+        <MemberList>
+          <Member name="Head" typeRef="U8"/>
+          <Member name="Body" typeRef="OuterBodyType"/>
+          <Member name="Pick" typeRef="OuterPickType"/>
+          <Member name="Tag" typeRef="U8"/>
+        </MemberList>
+      </AggregateParameterType>
       <AggregateParameterType name="ScaledPairType">
         <MemberList>
           <Member name="Value" typeRef="ContextScaledType"/>
@@ -1816,6 +1850,9 @@
       <Parameter name="TwoRowNote" parameterTypeRef="U8"/>
       <Parameter name="ScaleMode" parameterTypeRef="U8"/>
       <Parameter name="ScaledPair" parameterTypeRef="ScaledPairType"/>
+      <Parameter name="OuterLen" parameterTypeRef="U8"/>
+      <Parameter name="OuterKind" parameterTypeRef="U8"/>
+      <Parameter name="OuterSized" parameterTypeRef="OuterSizedType"/>
       <Parameter name="TailCount" parameterTypeRef="RepCountType"/>
       <Parameter name="TailFlag" parameterTypeRef="U8"/>
       <Parameter name="TailData" parameterTypeRef="U16"/>
@@ -3520,6 +3557,18 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="580"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="OuterBlock">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OuterLen"/>
+          <ParameterRefEntry parameterRef="OuterKind"/>
+          <ParameterRefEntry parameterRef="OuterSized"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="581"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

@@ -1448,8 +1448,10 @@ Inside an aggregate type, a reference may instead name an earlier member
 of the aggregate, as Yamcs reads it. Each value of the aggregate then
 uses its own member: in the demo, each ``BatchType`` in ``Batches`` has
 a ``Size`` that counts its ``Values``. The member's name wins over a
-parameter or argument with the same name, and other references from
-inside an aggregate are not supported.
+parameter or argument with the same name. Any other reference from
+inside an aggregate type, and a ``DiscreteLookupList``, reads the values
+decoded before the aggregate where it is used, as for a value outside
+one: the demo's ``OuterSized`` has its ``Body`` sized by ``OuterLen``.
 
 When the referenced value counts an array or gives the size of a binary
 value, encoding computes it from that data's length, and it is not a
@@ -2091,9 +2093,15 @@ Ancillary data
    fails the run.
 
 Aggregates
-   Members of any supported type except the aggregate itself, arrays,
-   and values whose size another value gives, unless that value is an
-   earlier member of the same aggregate.
+   Members of any supported type except the aggregate itself and
+   arrays. A member's size may come from another value: a reference to
+   an earlier member's name means that member of the same aggregate
+   value, as Yamcs reads it; any other reference, and a
+   ``DiscreteLookupList``, is to the values of the packet decoded before
+   the aggregate, bound where the aggregate is used, as the demo's
+   ``OuterSized`` has its ``Body`` sized by ``OuterLen`` and its ``Pick``
+   by a lookup on ``OuterKind``. Each use of the aggregate holds such a
+   member in the room its type gives it.
    Criteria, lookups and sizes can refer to a member with XTCE's dot
    syntax (``parameterRef="RouteHdr.Count"``, also nested, as in
    ``P.a.b``, and in ``argumentRef``), but not to a whole aggregate. A
@@ -3583,9 +3591,6 @@ High priority
 Medium priority
    * Transformed binary data whose size another value gives, and an
      included transformed container whose size varies.
-   * An aggregate member whose size comes from a ``DiscreteLookupList``
-     or from a value other than an earlier member, and a reference from
-     inside an aggregate to anything else.
    * An ``xs:dateTime`` value for a time counted from ``TAI``,
      ``J2000`` or ``GPS``, or from an ``OffsetFrom``, as tcs-xtce
      applies no leap seconds.

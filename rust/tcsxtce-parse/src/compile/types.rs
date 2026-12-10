@@ -1242,8 +1242,8 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if it has no members, or a member is an array or has a
-    /// size that isn't from an earlier integer member; Cycle, if it contains
-    /// itself.
+    /// size from an earlier member that isn't an integer; Cycle, if it
+    /// contains itself.
     fn aggregate_type(
         &mut self,
         key: &Key,
@@ -1370,24 +1370,15 @@ impl Compiler<'_> {
                 ));
             }
             if let Some(d) = mt.dyn_size().cloned() {
-                if d.table.is_some() {
-                    return unsupported(format!(
-                        "{where_}: member {} has a size from a \
-                         DiscreteLookupList",
-                        m.name
-                    ));
-                }
                 // Like Yamcs, a reference to an earlier member's name means
-                // that member of the same aggregate value.
-                let Some(sib) = members.iter().find(|x| x.name == d.name)
-                else {
-                    return unsupported(format!(
-                        "{where_}: member {} has a size that another value \
-                         gives, and {} is not an earlier member",
-                        m.name, d.name
-                    ));
-                };
-                mt = self.member_sized(&mt, d, sib, "member", where_)?;
+                // that member of the same aggregate value. Any other size,
+                // from a value outside the aggregate or a
+                // DiscreteLookupList, is bound where the aggregate is
+                // used, to the values decoded before it.
+                let sib = members.iter().find(|x| x.name == d.name);
+                if let (None, Some(sib)) = (&d.table, sib) {
+                    mt = self.member_sized(&mt, d, sib, "member", where_)?;
+                }
             }
             // The member's initialValue takes precedence over its type's,
             // as a parameter's does.

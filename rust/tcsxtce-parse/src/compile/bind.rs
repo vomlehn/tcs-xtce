@@ -92,6 +92,44 @@ pub fn expr_refs(e: &Expr, out: &mut Vec<Shared<ValueRef>>) {
     }
 }
 
+/// Gives a member's type bound where its aggregate is used the room its
+/// type has, so that every use of the aggregate holds its values in the
+/// same storage: the bound size still says how much is read and
+/// written, at most that room.
+///
+/// # Arguments
+///
+/// * `bound` - The member's type, bound.
+/// * `orig`  - The member's type in the aggregate type.
+///
+/// # Returns
+///
+/// `bound`, with the most bytes of a string or binary value `orig` has.
+fn keep_storage(bound: Arc<VType>, orig: &Arc<VType>) -> Arc<VType> {
+    if Arc::ptr_eq(&bound, orig) {
+        return bound;
+    }
+    let enc = match (&bound.enc, &orig.enc) {
+        (Encoding::Binary(b), Encoding::Binary(o)) => {
+            Encoding::Binary(crate::model::BinaryEnc {
+                bits: o.bits,
+                ..b.clone()
+            })
+        }
+        (Encoding::String(b), Encoding::String(o)) => {
+            Encoding::String(crate::model::StringEnc {
+                max_bits: o.max_bits,
+                ..b.clone()
+            })
+        }
+        _ => return bound,
+    };
+    Arc::new(VType {
+        enc,
+        ..(*bound).clone()
+    })
+}
+
 /// A LocationInContainerInBits, of a parameter's entry.
 #[derive(Debug, Clone, Copy)]
 pub enum LocRef<'b> {
@@ -605,7 +643,8 @@ impl Compiler<'_> {
     }
 
     /// Binds the sizes, counts and gaps of a type that other values give,
-    /// its array elements' too, to the values in the scope.
+    /// its array elements' and aggregate members' too, to the values in
+    /// the scope.
     ///
     /// # Arguments
     ///
@@ -629,6 +668,12 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
     ) -> Result<Arc<VType>> {
         let mut vt = vt.clone();
+        if matches!(vt.enc, Encoding::Aggregate(_)) {
+            return self.map_members(&vt, |c, t| {
+                let b = c.bind_sizes(t, scope, where_, arg_key)?;
+                Ok(keep_storage(b, t))
+            });
+        }
         if let Encoding::Array(e) = &vt.enc {
             let elem = self.bind_sizes(&e.elem, scope, where_, arg_key)?;
             let mut gap = e.gap.clone();
@@ -662,6 +707,54 @@ impl Compiler<'_> {
             }
         }
         Ok(vt)
+    }
+
+    /// Makes an aggregate type whose members' types a function gives,
+    /// keeping the type itself where none changes.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The aggregate type.
+    /// * `f`  - Gives a member's new type from its type.
+    ///
+    /// # Returns
+    ///
+    /// `vt`, or the same type with the new members, which records `vt`'s
+    /// type as its origin.
+    ///
+    /// # Errors
+    ///
+    /// As `f`'s.
+    fn map_members(
+        &mut self,
+        vt: &Arc<VType>,
+        mut f: impl FnMut(&mut Self, &Arc<VType>) -> Result<Arc<VType>>,
+    ) -> Result<Arc<VType>> {
+        let Encoding::Aggregate(e) = &vt.enc else {
+            unreachable!("an aggregate type")
+        };
+        let mut members = Vec::new();
+        for m in &e.members {
+            members.push(crate::model::Member {
+                vtype: f(self, &m.vtype)?,
+                ..m.clone()
+            });
+        }
+        if members
+            .iter()
+            .zip(&e.members)
+            .all(|(a, b)| Arc::ptr_eq(&a.vtype, &b.vtype))
+        {
+            return Ok(vt.clone());
+        }
+        Ok(Arc::new(VType {
+            enc: Encoding::Aggregate(crate::model::AggregateEnc {
+                members,
+                ..e.clone()
+            }),
+            origin: Some(vt.origin.clone().unwrap_or_else(|| vt.clone())),
+            ..(**vt).clone()
+        }))
     }
 
     /// Binds the calibrators in a type that use other values of the
@@ -701,35 +794,9 @@ impl Compiler<'_> {
                     ..(**vt).clone()
                 }))
             }
-            Encoding::Aggregate(e) => {
-                // The same type, with its members' calibrators bound here.
-                let mut members = Vec::new();
-                for m in &e.members {
-                    let t = self
-                        .bind_calibrators(&m.vtype, scope, where_, arg_key)?;
-                    members.push(crate::model::Member {
-                        vtype: t,
-                        ..m.clone()
-                    });
-                }
-                if members
-                    .iter()
-                    .zip(&e.members)
-                    .all(|(a, b)| Arc::ptr_eq(&a.vtype, &b.vtype))
-                {
-                    return Ok(vt.clone());
-                }
-                Ok(Arc::new(VType {
-                    enc: Encoding::Aggregate(crate::model::AggregateEnc {
-                        members,
-                        ..e.clone()
-                    }),
-                    origin: Some(
-                        vt.origin.clone().unwrap_or_else(|| vt.clone()),
-                    ),
-                    ..(**vt).clone()
-                }))
-            }
+            Encoding::Aggregate(_) => self.map_members(vt, |c, t| {
+                c.bind_calibrators(t, scope, where_, arg_key)
+            }),
             _ => {
                 if !needs_binding(vt.calibrator.as_ref(), &self.recs) {
                     return Ok(vt.clone());
