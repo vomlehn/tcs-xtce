@@ -361,16 +361,16 @@ fn unchanged_files_are_not_rewritten() {
 
 #[test]
 fn unbounded_binary_is_warned_of() {
-    let demo = demo();
+    let doc = demo().replace("demo.xtce", "unbounded.xtce");
     let d = tempfile::tempdir().unwrap();
     let file = d.path().join("out.rs");
     let f = file.to_string_lossy();
-    let (status, _, err) = tcs_xtce(&[&demo, &f, "--lang", "rust"]);
+    let (status, _, err) = tcs_xtce(&[&doc, &f, "--lang", "rust"]);
     assert_eq!(status, 0);
     // The code is written all the same.
     assert!(file.exists());
     // Sized by a 32-bit value with no ValidRange.
-    assert!(err.contains("WideBlobType is binary data with no maximum size"));
+    assert!(err.contains("BlobType is binary data with no maximum size"));
     assert!(err.contains("give the size a ValidRange"));
     // Each once, however many packets use the type.
     let lines: Vec<&str> = err.lines().collect();

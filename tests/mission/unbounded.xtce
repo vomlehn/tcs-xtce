@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A mission with binary data that has no largest size of its own: its
+     size comes from BlobLen, which has no ValidRange, so the maximum field
+     size bounds it. tcs-xtce warns of it when generating code, and the
+     run-time codec lists its slot as unbounded; the tests that check both
+     read this document, so that the demo mission has no such value and
+     builds without warnings. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Unbounded">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="BlobLenType" signed="false">
+        <IntegerDataEncoding sizeInBits="32"/>
+      </IntegerParameterType>
+      <BinaryParameterType name="BlobType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="BlobLen"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="BlobLen" parameterTypeRef="BlobLenType"/>
+      <Parameter name="Blob" parameterTypeRef="BlobType"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Sized">
+        <EntryList>
+          <ParameterRefEntry parameterRef="BlobLen"/>
+          <ParameterRefEntry parameterRef="Blob"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

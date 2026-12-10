@@ -158,7 +158,7 @@ fn packets_unpack_and_pack_without_allocating() {
     assert!(failed > 20, "only {failed} packets failed");
     copies_a_program_sets_pack_without_allocating(&m);
     deframing_allocates_nothing(&m);
-    unbounded_values_grow_only_with_dynamic_allocations(&m);
+    unbounded_values_grow_only_with_dynamic_allocations();
 }
 
 /// Checks that a stream deframes the bytes pushed through it without
@@ -187,25 +187,24 @@ fn deframing_allocates_nothing(m: &Mission) {
 /// Checks that a binary value with no largest size of its own, which the
 /// maximum field size bounds, is set without allocating in a mission read
 /// without dynamic allocations, having that room from the start, and
-/// that with them its storage starts empty and grows. Called from the
-/// one test.
-///
-/// # Arguments
-///
-/// * `m` - The demo mission, read without dynamic allocations.
-fn unbounded_values_grow_only_with_dynamic_allocations(m: &Mission) {
+/// that with them its storage starts empty and grows. The value is
+/// unbounded.xtce's, as every value of the demo has a largest size.
+/// Called from the one test.
+fn unbounded_values_grow_only_with_dynamic_allocations() {
     let big = vec![0x5au8; 60_000];
-    let opts = Options {
-        dynamic_allocations: true,
-        ..Options::default()
+    let read = |dynamic_allocations| {
+        let opts = Options {
+            dynamic_allocations,
+            ..Options::default()
+        };
+        Mission::read_from_opts(
+            [File::open(mission_file("unbounded.xtce")).unwrap()],
+            &opts,
+        )
+        .unwrap()
     };
-    let dynamic = Mission::read_from_opts(
-        [File::open(mission_file("demo.xtce")).unwrap()],
-        &opts,
-    )
-    .unwrap();
-    for (m, grows) in [(m, false), (&dynamic, true)] {
-        let rest = m.parameter_slots(m.top(), "/Demo/WideBlob").unwrap();
+    for (m, grows) in [(&read(false), false), (&read(true), true)] {
+        let rest = m.parameter_slots(m.top(), "/Unbounded/Blob").unwrap();
         let slot = rest.get(0).unwrap();
         assert!(m.unbounded().contains(&slot));
         let mut store = m.store();
