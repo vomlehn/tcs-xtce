@@ -27,14 +27,34 @@ use super::common::{
     checksum_mask, doc_header, eng_bounds, fast_order, field_range, flt,
     header_lines, hook_doc, ident, inputs, int_role, invertible, items_hooks,
     le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
-    monitor_summary, notes, num_str, patched_at, py_opt, region, rounding,
-    seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
-    stream_doc, stream_fn, string_spec, terms_hooks, validity_inputs,
-    validity_of, Doc, IntRole, Lang, Place, RawEnc, Ref, Refusal, RegionSyntax,
-    Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    monitor_summary, notes, num_str, patched_at, py_opt, raw_what, raws_field,
+    raws_read, record_raws, region, rounding, seek_call, site_alarm_summary,
+    site_level_summary, site_state, size_args, stream_doc, stream_fn,
+    string_spec, terms_hooks, validity_inputs, validity_of, Doc, IntRole, Lang,
+    Place, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
+
+/// Gives the name decoding keeps a raw value of a packet's record in:
+/// `raw<id>`, or `raws<id>[<n>]` for a member's or element's.
+///
+/// # Arguments
+///
+/// * `r`  - The raw value.
+/// * `cx` - The emitter's context.
+///
+/// # Returns
+///
+/// The expression.
+fn py_raw_var(r: &RecordRaw, cx: &Cx<'_>) -> String {
+    let id = cx.local(&r.local).id;
+    match r.member {
+        Some(k) => format!("raws{id}[{k}]"),
+        None => format!("raw{id}"),
+    }
+}
 
 /// Quotes a string as a Python string literal.
 ///
@@ -2604,12 +2624,118 @@ impl<'m> PythonEmitter<'m> {
     ///
     /// The constructor call.
     fn construct(&self, n: &Node) -> String {
-        let fields: Vec<String> = n
+        let mut fields: Vec<String> = n
             .fields
             .iter()
             .map(|(name, lc)| format!("{name}={}", self.cx.v(lc)))
             .collect();
+        let raws = record_raws(n, self.cx.recs);
+        if !raws.is_empty() {
+            let kept: Vec<String> = raws
+                .iter()
+                .map(|r| {
+                    let x = py_raw_var(r, &self.cx);
+                    // An absent value's raw value was never read.
+                    let x = if self.cx.local(&r.local).optional {
+                        format!(
+                            "({x} if {} is not None else {})",
+                            self.cx.v(&r.local),
+                            default(&r.vt, None)
+                        )
+                    } else {
+                        x
+                    };
+                    format!("{}={x}", r.field)
+                })
+                .collect();
+            fields.push(format!(
+                "{}={}Raws({})",
+                raws_field(n),
+                n.ident,
+                kept.join(", ")
+            ));
+        }
         format!("{}({})", n.ident, fields.join(", "))
+    }
+
+    /// Writes the dataclass of the raw values a packet's record keeps,
+    /// `<packet>Raws`.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`    - The packet.
+    /// * `raws` - The raw values.
+    fn raws_class(&mut self, n: &Node, raws: &[RecordRaw]) {
+        let cx = self.cx;
+        self.blank();
+        self.blank();
+        self.line("@dataclass(slots=True)", 0);
+        self.line(&format!("class {}Raws:", n.ident), 0);
+        self.line(
+            &format!(
+                "\"\"\"The raw values of a decoded ``{}`` packet that its",
+                n.key
+            ),
+            1,
+        );
+        self.line("alarm and validity conditions compare.\"\"\"", 1);
+        self.blank();
+        for r in raws {
+            self.line(
+                &format!(
+                    "{}: {} = {}",
+                    r.field,
+                    field_type(&r.vt),
+                    default(&r.vt, None)
+                ),
+                1,
+            );
+            self.line(
+                &format!(
+                    "\"\"\"The raw value of ``{}``.\"\"\"",
+                    raw_what(cx.local(&r.local), &r.path)
+                ),
+                1,
+            );
+        }
+    }
+
+    /// Binds the raw values that some criteria of a packet's record read
+    /// to the names criteria read them from, returning None from the
+    /// method when the record has none.
+    ///
+    /// # Arguments
+    ///
+    /// * `raws`  - Those read.
+    /// * `name`  - The name of the record's field holding them.
+    /// * `depth` - The indentation level.
+    fn bind_raws(&mut self, raws: &[&RecordRaw], name: &str, depth: usize) {
+        if raws.is_empty() {
+            return;
+        }
+        self.line(&format!("kept = self.{name}"), depth);
+        self.line("if kept is None:", depth);
+        self.line("return None", depth + 1);
+        // A member's or element's are in `raws<id>`, by their numbers.
+        let mut members: Vec<(i64, Vec<String>)> = Vec::new();
+        for r in raws {
+            let id = self.cx.local(&r.local).id;
+            match r.member {
+                None => {
+                    self.line(&format!("raw{id} = kept.{}", r.field), depth)
+                }
+                Some(k) => {
+                    let x = format!("{k}: kept.{}", r.field);
+                    match members.iter_mut().find(|m| m.0 == id) {
+                        Some(m) => m.1.push(x),
+                        None => members.push((id, vec![x])),
+                    }
+                }
+            }
+        }
+        for (id, xs) in members {
+            self.line(&format!("raws{id} = {{{}}}", xs.join(", ")), depth);
+        }
     }
 
     /// Writes the dataclass of a packet, with its codec and its alarm,
@@ -2629,6 +2755,13 @@ impl<'m> PythonEmitter<'m> {
         };
         self.blank();
         self.blank();
+        let raws = record_raws(n, recs);
+        let raws_name = raws_field(n);
+        if !raws.is_empty() {
+            self.raws_class(n, &raws);
+            self.blank();
+            self.blank();
+        }
         self.line("@dataclass(slots=True)", 0);
         self.line(&format!("class {}(pk.Packet):", n.ident), 0);
         self.line(&format!("\"\"\"{what} ``{}``.", n.key), 1);
@@ -2698,6 +2831,23 @@ impl<'m> PythonEmitter<'m> {
                 &format!("\"\"\"``{}`` ({}{doc}{cond})\"\"\"", l.key, vt.key),
                 1,
             );
+        }
+        if !raws.is_empty() {
+            self.line(
+                &format!("{raws_name}: Optional[{}Raws] = None", n.ident),
+                1,
+            );
+            self.line(
+                "\"\"\"The raw values its alarm and validity conditions \
+                 compare, kept",
+                1,
+            );
+            self.line(
+                "when it is decoded: None when the application made it, \
+                 which leaves",
+                1,
+            );
+            self.line("those conditions without a result.\"\"\"", 1);
         }
         self.blank();
         self.line("@classmethod", 1);
@@ -2973,12 +3123,18 @@ impl<'m> PythonEmitter<'m> {
         }
         self.line("return out", 2);
         self.blank();
+        let raws = record_raws(n, cx.recs);
+        let rn = raws_field(n);
         for a in &n.alarms {
+            let mut paths = Vec::new();
+            a.raw_paths(cx.recs, &mut paths);
+            let read = raws_read(&raws, &paths);
+            let kept = (&read[..], rn.as_str());
             self.site_walk(n, a, place, false);
-            self.site_level(a, place, false);
+            self.site_level(a, place, false, kept);
             if site_state(cx.m, a).is_some() {
                 self.site_walk(n, a, place, true);
-                self.site_level(a, place, true);
+                self.site_level(a, place, true, kept);
             }
         }
     }
@@ -3124,7 +3280,15 @@ impl<'m> PythonEmitter<'m> {
     /// * `a`     - The value.
     /// * `place` - Gives the expression for a Local, for criteria.
     /// * `live`  - Whether to write `_watch_<site>`.
-    fn site_level(&mut self, a: &'m AlarmSite, place: Place<'_>, live: bool) {
+    /// * `raws`  - The record's raw values its criteria read, and the name
+    ///             of the record's field holding them.
+    fn site_level(
+        &mut self,
+        a: &'m AlarmSite,
+        place: Place<'_>,
+        live: bool,
+        raws: (&[&RecordRaw], &str),
+    ) {
         let cx = self.cx;
         let vt = site_plan(cx.local(&a.local).vt(), a).leaf;
         let kind = vt.kind.as_str();
@@ -3157,10 +3321,16 @@ impl<'m> PythonEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[..1] },
-                returns: Some("The level."),
+                returns: Some(if raws.0.is_empty() {
+                    "The level."
+                } else {
+                    "The level, or None when the packet's raw values weren't \
+                     kept."
+                }),
                 ..Doc::default()
             },
         );
+        self.bind_raws(raws.0, raws.1, 2);
         if live {
             self.line("mv = mc = 1", 2);
         }
@@ -3204,6 +3374,8 @@ impl<'m> PythonEmitter<'m> {
     /// * `place` - Gives the expression for a Local.
     fn validity(&mut self, n: &Node, place: Place<'_>) {
         let cx = self.cx;
+        let raws = record_raws(n, cx.recs);
+        let rn = raws_field(n);
         self.line("def validity(self) -> list:", 1);
         self.doc(
             2,
@@ -3262,6 +3434,11 @@ impl<'m> PythonEmitter<'m> {
                 self.line(&format!("if {}:", absent.join(" or ")), 2);
                 self.line("return None", 3);
             }
+            let mut paths = Vec::new();
+            for t in terms {
+                t.raw_paths(cx.recs, &mut paths);
+            }
+            self.bind_raws(&raws_read(&raws, &paths), &rn, 2);
             let t: Vec<String> =
                 terms.iter().map(|c| cx.term(c, place)).collect();
             let cond = if t.is_empty() { "True".into() } else { and(&t) };

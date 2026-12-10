@@ -1,8 +1,11 @@
 //! Tests of comparisons with `useCalibratedValue="false"`, which read a
 //! value's raw value: what compiles, what is refused, and what the
-//! run-time codec makes of the demo's `RawCompared` packet.
+//! run-time codec makes of the demo's `RawCompared` and `RawAlarmed`
+//! packets.
 
 mod xtce;
+
+mod common;
 
 use std::fs::File;
 use std::path::PathBuf;
@@ -162,15 +165,64 @@ fn a_kept_raw_value_of_a_member_compiles() {
 }
 
 #[test]
-fn an_alarm_on_a_kept_raw_value_is_refused() {
+fn an_alarm_on_a_raw_value_keeps_it_in_the_record() {
     let alarm = r#"<ContextAlarmList><ContextAlarm>
         <StaticAlarmRanges><WarningRange minInclusive="5"/>
         </StaticAlarmRanges>
         <ContextMatch><Comparison parameterRef="F" value="2"
           useCalibratedValue="false"/></ContextMatch>
       </ContextAlarm></ContextAlarmList>"#;
-    let msg = unsupported(&doc(&raw("X", "==", "3"), alarm));
-    assert!(msg.contains("raw value"), "{msg}");
+    let m = compile(&doc(&raw("X", "==", "3"), alarm));
+    let kept =
+        m.nodes.iter().map(|n| n.get(&m.recs)).any(|n| {
+            !n.alarms.is_empty() && !n.record_raws(&m.recs).is_empty()
+        });
+    assert!(kept, "no record keeps the raw value its alarm compares");
+}
+
+#[test]
+fn the_run_time_codec_alarms_on_raw_values() {
+    let mut m = demo();
+    common::set_algorithms(&mut m);
+    let top = m.top();
+    let root = m.container(top, "/Demo/CCSDSPacket").unwrap();
+    for (hex, level, valid) in [
+        (
+            "0a51c02a000865010203040705c832",
+            dynxtce::AlarmLevel::Critical,
+            Some(true),
+        ),
+        (
+            "0a51c02a0008650000000007059632",
+            dynxtce::AlarmLevel::Warning,
+            Some(true),
+        ),
+        (
+            "0a51c02a00083c0102030408053232",
+            dynxtce::AlarmLevel::Normal,
+            Some(false),
+        ),
+    ] {
+        let mut scratch = m.scratch();
+        let n = m.unpack(root, &bytes(hex), &mut scratch).unwrap();
+        assert_eq!(m.path_of_node(n), "/Demo/RawAlarmed");
+        let mut got = None;
+        m.alarms(&scratch, |name, _, lv| {
+            if name == "RawAlLevel" {
+                got = lv;
+            }
+        })
+        .unwrap();
+        assert_eq!(got, Some(level), "{hex}");
+        let mut holds = None;
+        m.validity(&scratch, |name, v| {
+            if name == "raw_al_valid" {
+                holds = v;
+            }
+        })
+        .unwrap();
+        assert_eq!(holds, valid, "{hex}");
+    }
 }
 
 /// Reads the demo mission into the run-time codec.

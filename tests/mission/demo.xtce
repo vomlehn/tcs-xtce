@@ -1585,6 +1585,44 @@
       <!-- Raw comparisons on members and elements: a pair of a
            calibrated integer and float, arrays of calibrated integers of a
            fixed and a varying count, and an array of pairs. -->
+      <!-- RawAlLevel's alarm: a warning when RawAlCount's raw value is
+           over 100, and critical then when RawAlBlob's bytes on the wire
+           are 01020304. -->
+      <IntegerParameterType name="RawAlLevelType" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <AlarmConditions>
+            <WarningAlarm>
+              <Comparison parameterRef="RawAlCount" value="100"
+                          comparisonOperator="&gt;"
+                          useCalibratedValue="false"/>
+            </WarningAlarm>
+          </AlarmConditions>
+        </DefaultAlarm>
+        <ContextAlarmList>
+          <ContextAlarm>
+            <AlarmConditions>
+              <CriticalAlarm>
+                <Comparison parameterRef="RawAlCount" value="100"
+                            comparisonOperator="&gt;"
+                            useCalibratedValue="false"/>
+              </CriticalAlarm>
+            </AlarmConditions>
+            <ContextMatch>
+              <Comparison parameterRef="RawAlBlob" value="01020304"
+                          useCalibratedValue="false"/>
+            </ContextMatch>
+          </ContextAlarm>
+        </ContextAlarmList>
+      </IntegerParameterType>
+      <IntegerParameterType name="RawAlValidType" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange maxInclusive="100"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </IntegerParameterType>
       <AggregateParameterType name="RawPairType">
         <MemberList>
           <Member name="First" typeRef="RawCountType"/>
@@ -2064,6 +2102,19 @@
       <Parameter name="WideLess" parameterTypeRef="U8"/>
       <Parameter name="WideAbove" parameterTypeRef="U8"/>
       <Parameter name="RawCount" parameterTypeRef="RawCountType"/>
+      <Parameter name="RawAlCount" parameterTypeRef="RawCountType"/>
+      <Parameter name="RawAlBlob" parameterTypeRef="XorBlobType"/>
+      <Parameter name="RawAlPair" parameterTypeRef="RawPairType"/>
+      <Parameter name="RawAlLevel" parameterTypeRef="RawAlLevelType"/>
+      <!-- Valid only when RawAlPair.First's raw value is 7. -->
+      <Parameter name="RawAlValid" parameterTypeRef="RawAlValidType">
+        <ParameterProperties>
+          <ValidityCondition>
+            <Comparison parameterRef="RawAlPair.First" value="7"
+                        useCalibratedValue="false"/>
+          </ValidityCondition>
+        </ParameterProperties>
+      </Parameter>
       <Parameter name="RawBlob" parameterTypeRef="XorBlobType"/>
       <Parameter name="RawStamp" parameterTypeRef="MsStampType"/>
       <Parameter name="RawBlobHit" parameterTypeRef="U8"/>
@@ -4136,6 +4187,22 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="550"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Alarm and validity conditions on raw values, which a decoded
+           packet's record keeps: see RawAlLevelType and RawAlValid. -->
+      <SequenceContainer name="RawAlarmed">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RawAlCount"/>
+          <ParameterRefEntry parameterRef="RawAlBlob"/>
+          <ParameterRefEntry parameterRef="RawAlPair"/>
+          <ParameterRefEntry parameterRef="RawAlLevel"/>
+          <ParameterRefEntry parameterRef="RawAlValid"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="593"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

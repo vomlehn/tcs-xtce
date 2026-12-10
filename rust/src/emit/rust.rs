@@ -29,11 +29,12 @@ use super::common::{
     int_encoding, int_role, int_width, invertible, items_hooks, lit_f64,
     lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_op,
     math_value, monitor_summary, notes, num_lit, num_str, patched_at, py_opt,
-    refusal, region, rounding, seek_call, site_alarm_summary,
-    site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
-    string_spec, terms_hooks, tf, validity_inputs, validity_of, wire_region,
-    Doc, IntRole, IntWidth, Lang, Place, RawEnc, Ref, Refusal, RegionSyntax,
-    Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    raw_what, raws_field, raws_read, record_raws, refusal, region, rounding,
+    seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
+    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
+    validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
+    Place, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -3239,7 +3240,7 @@ impl<'m> RustEmitter<'m> {
             );
         }
         self.line("}", 0);
-        self.default_impl(ident(vt), &fields);
+        self.default_impl(ident(vt), &fields, &[]);
     }
 
     /// Writes a struct's Default when a field has an initialValue, which
@@ -3250,10 +3251,12 @@ impl<'m> RustEmitter<'m> {
     /// * `id`     - The struct's name.
     /// * `fields` - Each field's name, type, initialValue and whether it is
     ///              optional.
+    /// * `extra`  - The initializers of fields not in `fields`.
     fn default_impl(
         &mut self,
         id: &str,
         fields: &[(String, &VType, Option<&Lit>, bool)],
+        extra: &[String],
     ) {
         let init: Vec<InitField<'_>> =
             fields.iter().map(|f| (f.1, f.2, f.3)).collect();
@@ -3287,6 +3290,9 @@ impl<'m> RustEmitter<'m> {
                 _ => "Default::default()".into(),
             };
             self.line(&format!("{name}: {init},"), 3);
+        }
+        for x in extra {
+            self.line(x, 3);
         }
         self.line("}", 2);
         self.line("}", 1);
@@ -3563,18 +3569,81 @@ impl<'m> RustEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `n` - The packet.
+    /// * `n`    - The packet.
+    /// * `raws` - The raw values its record keeps.
+    /// * `name` - The name of the record's field holding them.
     ///
     /// # Returns
     ///
     /// The struct expression.
-    fn construct(&self, n: &Node) -> String {
-        let fields: Vec<String> = n
+    fn construct(&self, n: &Node, raws: &[RecordRaw], name: &str) -> String {
+        let mut fields: Vec<String> = n
             .fields
             .iter()
             .map(|(name, lc)| format!("{name}: {}", self.cx.v(lc)))
             .collect();
+        if !raws.is_empty() {
+            let kept: Vec<String> = raws
+                .iter()
+                .map(|r| format!("{}: {}", r.field, r.var))
+                .collect();
+            fields.push(format!(
+                "{name}: Some({}Raws {{ {} }})",
+                n.ident,
+                kept.join(", ")
+            ));
+        }
         format!("{} {{ {} }}", n.ident, fields.join(", "))
+    }
+
+    /// Writes the struct of the raw values a packet's record keeps,
+    /// `<packet>Raws`.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`    - The packet.
+    /// * `raws` - The raw values.
+    fn raws_struct(&mut self, n: &Node, raws: &[RecordRaw]) {
+        let cx = self.cx;
+        self.line(
+            &format!(
+                "/// The raw values of a decoded `{}` packet that its alarm",
+                n.key
+            ),
+            0,
+        );
+        self.line("/// and validity conditions compare.", 0);
+        self.line("#[derive(Debug, Clone, PartialEq, Default)]", 0);
+        self.line(&format!("pub struct {}Raws {{", n.ident), 0);
+        for r in raws {
+            let what = raw_what(cx.local(&r.local), &r.path);
+            self.line(&format!("/// The raw value of `{what}`."), 1);
+            let (ty, _) = raw_zero(&r.vt, cx.alloc);
+            self.line(&format!("pub {}: {ty},", r.field), 1);
+        }
+        self.line("}", 0);
+        self.blank();
+    }
+
+    /// Binds the raw values that some criteria of a packet's record read
+    /// to the locals criteria read them from, returning `None` from the
+    /// method when the record has none.
+    ///
+    /// # Arguments
+    ///
+    /// * `raws`  - Those read.
+    /// * `name`  - The name of the record's field holding them.
+    /// * `depth` - The indentation level.
+    fn bind_raws(&mut self, raws: &[&RecordRaw], name: &str, depth: usize) {
+        if raws.is_empty() {
+            return;
+        }
+        self.line(&format!("let raws = self.{name}.as_ref()?;"), depth);
+        for r in raws {
+            // Bytes are compared where they are; numbers are copied.
+            let by = if r.vt.kind == "binary" { "&" } else { "" };
+            self.line(&format!("let {} = {by}raws.{};", r.var, r.field), depth);
+        }
     }
 
     /// Declares `raw<id>`, the local holding the raw value of a value that
@@ -3685,6 +3754,11 @@ impl<'m> RustEmitter<'m> {
             .collect();
         let init: Vec<InitField<'_>> =
             fields.iter().map(|f| (f.1, f.2, f.3)).collect();
+        let raws = record_raws(n, recs);
+        let raws_name = raws_field(n);
+        if !raws.is_empty() {
+            self.raws_struct(n, &raws);
+        }
         let derived = if has_initial(&init) { "" } else { ", Default" };
         self.line(&format!("#[derive(Debug, Clone, PartialEq{derived})]"), 0);
         self.line(&format!("pub struct {} {{", n.ident), 0);
@@ -3707,10 +3781,26 @@ impl<'m> RustEmitter<'m> {
                 1,
             );
         }
+        let mut extra = Vec::new();
+        if !raws.is_empty() {
+            self.line(
+                "/// The raw values its alarm and validity conditions \
+                 compare, kept",
+                1,
+            );
+            self.line(
+                "/// when it is decoded: `None` when the application made \
+                 it, which",
+                1,
+            );
+            self.line("/// leaves those conditions without a result.", 1);
+            self.line(&format!("pub {raws_name}: Option<{}Raws>,", n.ident), 1);
+            extra.push(format!("{raws_name}: None,"));
+        }
         self.line("}", 0);
-        self.default_impl(&n.ident, &fields);
+        self.default_impl(&n.ident, &fields, &extra);
         self.blank();
-        self.alarms(n);
+        self.alarms(n, &raws, &raws_name);
         self.blank();
         self.size_check(&n.key, n.max_bytes);
         self.line(&format!("impl Packet for {} {{", n.ident), 0);
@@ -3744,7 +3834,10 @@ impl<'m> RustEmitter<'m> {
         self.mismatch(&n.own_criteria, &n.key, &v_place, 2);
         self.finish(ns, 2);
         let used = if empty { "0".to_string() } else { self.used(n) };
-        self.line(&format!("Ok(({}, {used}))", self.construct(n)), 2);
+        self.line(
+            &format!("Ok(({}, {used}))", self.construct(n, &raws, &raws_name)),
+            2,
+        );
         self.line("}", 1);
         self.blank();
         self.line(
@@ -3907,8 +4000,10 @@ impl<'m> RustEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `n` - The packet.
-    fn alarms(&mut self, n: &'m Node) {
+    /// * `n`         - The packet.
+    /// * `raws`      - The raw values its record keeps.
+    /// * `raws_name` - The name of the record's field holding them.
+    fn alarms(&mut self, n: &'m Node, raws: &[RecordRaw], raws_name: &str) {
         let cx = self.cx;
         let names: HashMap<Shared<Local>, String> = n
             .fields
@@ -3981,13 +4076,17 @@ impl<'m> RustEmitter<'m> {
         }
         self.line("}", 1);
         self.algorithms(n, &place);
-        self.validity(n, &place);
+        self.validity(n, &place, raws, raws_name);
         for a in &n.alarms {
+            let mut paths = Vec::new();
+            a.raw_paths(cx.recs, &mut paths);
+            let read = raws_read(raws, &paths);
+            let kept = (&read[..], raws_name);
             self.site_walk(n, a, &place, false);
-            self.site_level(a, &place, false);
+            self.site_level(a, &place, false, kept);
             if site_state(cx.m, a).is_some() {
                 self.site_walk(n, a, &place, true);
-                self.site_level(a, &place, true);
+                self.site_level(a, &place, true, kept);
             }
         }
         self.line("}", 0);
@@ -4178,7 +4277,15 @@ impl<'m> RustEmitter<'m> {
     /// * `a`     - The value.
     /// * `place` - Gives the expression for a Local, for criteria.
     /// * `live`  - Whether to write `watch_<site>`.
-    fn site_level(&mut self, a: &'m AlarmSite, place: Place<'_>, live: bool) {
+    /// * `raws`  - The record's raw values its criteria read, and the name
+    ///             of the record's field holding them.
+    fn site_level(
+        &mut self,
+        a: &'m AlarmSite,
+        place: Place<'_>,
+        live: bool,
+        raws: (&[&RecordRaw], &str),
+    ) {
         let cx = self.cx;
         let vt = site_plan(cx.vt(&a.local), a).leaf;
         let ty = if vt.kind == "string" {
@@ -4225,6 +4332,7 @@ impl<'m> RustEmitter<'m> {
                 1,
             );
         }
+        self.bind_raws(raws.0, raws.1, 2);
         self.line("let mut lv = 0u8;", 2);
         let al = &a.alarm;
         let br = branches(al);
@@ -4267,9 +4375,17 @@ impl<'m> RustEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `n`     - The packet.
-    /// * `place` - Gives the expression for a Local.
-    fn validity(&mut self, n: &Node, place: Place<'_>) {
+    /// * `n`         - The packet.
+    /// * `place`     - Gives the expression for a Local.
+    /// * `raws`      - The raw values its record keeps.
+    /// * `raws_name` - The name of the record's field holding them.
+    fn validity(
+        &mut self,
+        n: &Node,
+        place: Place<'_>,
+        raws: &[RecordRaw],
+        raws_name: &str,
+    ) {
         let cx = self.cx;
         let count = n.validity.len();
         self.blank();
@@ -4325,6 +4441,11 @@ impl<'m> RustEmitter<'m> {
             for x in validity_inputs(lc, terms, cx.recs) {
                 self.line(&format!("{}.as_ref()?;", place(&x)), 2);
             }
+            let mut paths = Vec::new();
+            for t in terms {
+                t.raw_paths(cx.recs, &mut paths);
+            }
+            self.bind_raws(&raws_read(raws, &paths), raws_name, 2);
             let t: Vec<String> =
                 terms.iter().map(|c| cx.term(c, place)).collect();
             self.line(&format!("Some({})", conjunction(&t)), 2);
@@ -4922,7 +5043,7 @@ impl<'m> RustEmitter<'m> {
             &format!(
                 "return Ok((Self::{}({}), {}));",
                 n.ident,
-                self.construct(n),
+                self.construct(n, &record_raws(n, recs), &raws_field(n)),
                 self.used(n)
             ),
             depth,

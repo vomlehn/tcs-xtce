@@ -1789,6 +1789,39 @@ value_record!(
 );
 
 impl AlarmSite {
+    /// Finds every raw value its alarm's context and alarm conditions
+    /// compare.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    /// * `out`  - Given each value with the member and element steps into
+    ///            it whose raw value is compared, but for those it holds
+    ///            already.
+    pub fn raw_paths(
+        &self,
+        recs: &Records,
+        out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+    ) {
+        let a = &self.alarm;
+        for (c, _) in &a.contexts {
+            if let AlarmContext::Bound(ts) = c {
+                for t in ts {
+                    t.raw_paths(recs, out);
+                }
+            }
+        }
+        for d in a.defs() {
+            for (_, c) in &d.conditions {
+                if let AlarmCriteria::Bound(ts) = c {
+                    for t in ts {
+                        t.raw_paths(recs, out);
+                    }
+                }
+            }
+        }
+    }
+
     /// Says whether the value is in an array, so gives an entry for each
     /// element decoded rather than exactly one.
     ///
@@ -2913,6 +2946,48 @@ impl Term {
         }
     }
 
+    /// Finds every raw value the term compares.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    /// * `out`  - Given each value with the member and element steps into
+    ///            it whose raw value is compared, in the term's order, but
+    ///            for those it holds already.
+    pub fn raw_paths(
+        &self,
+        recs: &Records,
+        out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+    ) {
+        let mut add = |x: (Shared<Local>, Vec<PathStep>)| {
+            if !out.contains(&x) {
+                out.push(x);
+            }
+        };
+        match self {
+            Term::Criterion(t) => {
+                let c = t.get(recs);
+                if c.raw {
+                    add((c.local, c.path.clone()));
+                }
+                if let (Some(o), true) = (c.other, c.other_raw) {
+                    add((o, c.other_path.clone()));
+                }
+            }
+            Term::Custom(_) => {}
+            Term::AllOf(t) => {
+                for x in &t.get(recs).terms {
+                    x.raw_paths(recs, out);
+                }
+            }
+            Term::AnyOf(t) => {
+                for x in &t.get(recs).terms {
+                    x.raw_paths(recs, out);
+                }
+            }
+        }
+    }
+
     /// Finds the array elements the term reads, so that encoding can check
     /// those arrays' lengths before it indexes them.
     ///
@@ -2995,6 +3070,37 @@ impl Local {
     /// while it is made.
     pub fn vt(&self) -> &Arc<VType> {
         self.vtype.as_ref().expect("a value with a type")
+    }
+}
+
+impl Node {
+    /// Lists the raw values that the packet's alarm and validity
+    /// conditions compare, which its record keeps when it is decoded.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// Each value with the member and element steps into it whose raw
+    /// value is compared, once each: those of the alarms in order, then
+    /// those of the validity conditions.
+    pub fn record_raws(
+        &self,
+        recs: &Records,
+    ) -> Vec<(Shared<Local>, Vec<PathStep>)> {
+        let n = self;
+        let mut out = Vec::new();
+        for site in &n.alarms {
+            site.raw_paths(recs, &mut out);
+        }
+        for (_, _, ts) in &n.validity {
+            for t in ts {
+                t.raw_paths(recs, &mut out);
+            }
+        }
+        out
     }
 }
 

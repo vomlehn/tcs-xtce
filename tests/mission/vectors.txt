@@ -322,6 +322,9 @@ tm 0a4fc02a000a6309010506010901010400  # raw parts: one RawVarList element, so R
 tm 0a50c02a000d01020304025b5b000003e8c1c2c3  # raw wire: RawBlob 01020304, XorVar 5B5B and RawStamp 000003E8 on the wire, so the three hits
 tm 0a50c02a000d010203040401020304000003e9c1  # raw wire: RawBlob 01020304, XorVar 01020304 and RawStamp 000003E9, so RawBlobHit alone
 tm 0a50c02a000900000000010000000000  # raw wire: nothing compared matches
+tm 0a51c02a000865010203040705c832  # raw alarmed: RawAlCount raw 101 and RawAlBlob 01020304 on the wire: RawAlLevel critical; RawAlPair.First raw 7, so RawAlValid valid and normal
+tm 0a51c02a0008650000000007059632  # raw alarmed: RawAlCount raw 101, RawAlBlob other bytes: RawAlLevel warning; RawAlValid valid and normal
+tm 0a51c02a00083c0102030408053232  # raw alarmed: RawAlCount raw 60, so calibrated 130, over 100: RawAlLevel normal all the same; RawAlPair.First raw 8, so RawAlValid has no level
 tm 0a6cc02a000b03aabbcc11000004d2ac0222  # stuffed: aabbcc framed by its length, then 1.234 s and a 300 ms varint
 tm 0a6cc02a000b02aabbcc11000004d2ac0222  # stuffed: a length of 2 leaves a byte Unstuff does not take, which fails
 tm 0a6cc02a000209aabb  # stuffed: truncated in Stuffed

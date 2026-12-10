@@ -37,11 +37,11 @@ use super::common::{
     hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, int_role,
     int_width, invertible, items_hooks, leaf_calibrators, lit_f64, lit_int,
     lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
-    patched_at, py_opt, refusal, region, rounding, seek_call,
-    site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
-    string_spec, terms_hooks, tf, validity_inputs, validity_of, Doc, IntRole,
-    IntWidth, Lang, RawEnc, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN,
+    patched_at, py_opt, raw_what, raws_field, raws_read, record_raws, refusal,
+    region, rounding, seek_call, site_level_summary, site_state, size_args,
+    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
+    validity_inputs, validity_of, Doc, IntRole, IntWidth, Lang, RawEnc,
+    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -3848,6 +3848,30 @@ impl<'m> CEmitter<'m> {
         self.line(" */", 0);
         self.line(&format!("#define {t}_NAME {}", cs(&n.key)), 0);
         self.max_bytes(&t, &n.key, n.max_bytes);
+        let raws = record_raws(n, recs);
+        if !raws.is_empty() {
+            self.line(
+                &format!(
+                    "/* The raw values of a decoded {} packet that its alarm",
+                    n.key
+                ),
+                0,
+            );
+            self.line(" * and validity conditions compare. */", 0);
+            self.line(&format!("typedef struct {t}_raws {{"), 0);
+            for r in &raws {
+                self.line(
+                    &format!(
+                        "{} {}; /* the raw value of {} */",
+                        cx.ctype(&r.vt),
+                        r.field,
+                        raw_what(cx.local(&r.local), &r.path)
+                    ),
+                    1,
+                );
+            }
+            self.line(&format!("}} {t}_raws;"), 0);
+        }
         self.line(&format!("typedef struct {t} {{"), 0);
         for (name, lc) in &n.fields {
             let l = cx.local(lc);
@@ -3872,6 +3896,23 @@ impl<'m> CEmitter<'m> {
                     cx.ctype(vt),
                     l.key,
                     vt.key
+                ),
+                1,
+            );
+        }
+        if !raws.is_empty() {
+            let rn = raws_field(n);
+            self.line(
+                &format!(
+                    "bool has_{rn}; /* whether {rn} holds them: decoding \
+                     sets it */"
+                ),
+                1,
+            );
+            self.line(
+                &format!(
+                    "{t}_raws {rn}; /* the raw values its alarm and \
+                     validity conditions compare */"
                 ),
                 1,
             );
@@ -5165,6 +5206,46 @@ impl<'m> CEmitter<'m> {
             }
             self.line(&format!("{out}->{name} = v{};", l.id), depth);
         }
+        let raws = record_raws(n, self.cx.recs);
+        if !raws.is_empty() {
+            let rn = raws_field(n);
+            self.line(&format!("{out}->has_{rn} = true;"), depth);
+            for r in &raws {
+                self.line(
+                    &format!("{out}->{rn}.{} = {};", r.field, r.var),
+                    depth,
+                );
+            }
+        }
+    }
+
+    /// Copies the raw values that some criteria of a packet's struct read
+    /// into the locals criteria read them from, returning XTCE_PK_ABSENT
+    /// from the function when the struct has none.
+    ///
+    /// # Arguments
+    ///
+    /// * `raws`  - Those read.
+    /// * `name`  - The name of the struct's field holding them.
+    /// * `depth` - The indentation level.
+    fn bind_raws(&mut self, raws: &[&RecordRaw], name: &str, depth: usize) {
+        if raws.is_empty() {
+            return;
+        }
+        self.line(&format!("if (!p->has_{name}) {{"), depth);
+        self.line("return XTCE_PK_ABSENT;", depth + 1);
+        self.line("}", depth);
+        for r in raws {
+            self.line(
+                &format!(
+                    "{} {} = p->{name}.{};",
+                    self.cx.ctype(&r.vt),
+                    r.var,
+                    r.field
+                ),
+                depth,
+            );
+        }
     }
 
     /// Declares the reader `r` of a decoding function's `data`, `len`
@@ -5490,11 +5571,17 @@ impl<'m> CEmitter<'m> {
         self.line(&format!("return {};", n.algorithms.len()), 1);
         self.line("}", 0);
         self.validity(n, t, &place);
+        let raws = record_raws(n, cx.recs);
+        let rn = raws_field(n);
         for a in &n.alarms {
-            self.site_level(t, a, &place, false);
+            let mut paths = Vec::new();
+            a.raw_paths(cx.recs, &mut paths);
+            let read = raws_read(&raws, &paths);
+            let kept = (&read[..], rn.as_str());
+            self.site_level(t, a, &place, false, kept);
             self.site_walk(n, t, a, &place, false);
             if site_state(cx.m, a).is_some() {
-                self.site_level(t, a, &place, true);
+                self.site_level(t, a, &place, true, kept);
                 self.site_walk(n, t, a, &place, true);
             }
         }
@@ -5739,12 +5826,15 @@ impl<'m> CEmitter<'m> {
     /// * `a`     - The value.
     /// * `place` - Gives the Acc of a Local, for criteria.
     /// * `live`  - Whether to write `_watch_<site>`.
+    /// * `raws`  - The struct's raw values its criteria read, and the name
+    ///             of the struct's field holding them.
     fn site_level(
         &mut self,
         t: &str,
         a: &'m AlarmSite,
         place: Place<'_>,
         live: bool,
+        raws: (&[&RecordRaw], &str),
     ) {
         let cx = self.cx;
         let vt = site_plan(cx.local(&a.local).vt(), a).leaf;
@@ -5758,11 +5848,13 @@ impl<'m> CEmitter<'m> {
             params.push(("times", "Their times, or NULL."));
             params.push(("t", "This sample's time, in seconds."));
         }
-        self.doc(
-            &summary,
-            &params,
-            Some("The level, XTCE_PK_NORMAL to XTCE_PK_SEVERE."),
-        );
+        let returns = if raws.0.is_empty() {
+            "The level, XTCE_PK_NORMAL to XTCE_PK_SEVERE."
+        } else {
+            "The level, XTCE_PK_NORMAL to XTCE_PK_SEVERE, or XTCE_PK_ABSENT \
+             when the packet's raw values weren't kept."
+        };
+        self.doc(&summary, &params, Some(returns));
         let ty = cx.ctype(vt);
         if live {
             self.line(
@@ -5790,6 +5882,7 @@ impl<'m> CEmitter<'m> {
         self.line("int lv = 0;", 1);
         self.line("(void)p;", 1);
         self.line("(void)x;", 1);
+        self.bind_raws(raws.0, raws.1, 1);
         let history = live.then(|| al.history());
         let br = branches(al);
         let inner = if br.closed { 2 } else { 1 };
@@ -5839,6 +5932,8 @@ impl<'m> CEmitter<'m> {
     /// * `place` - Gives the Acc of a Local.
     fn validity(&mut self, n: &'m Node, t: &str, place: Place<'_>) {
         let cx = self.cx;
+        let raws = record_raws(n, cx.recs);
+        let rn = raws_field(n);
         for (name, lc, terms) in &n.validity {
             self.blank();
             self.doc(
@@ -5869,6 +5964,11 @@ impl<'m> CEmitter<'m> {
                 self.line("return XTCE_PK_ABSENT;", 2);
                 self.line("}", 1);
             }
+            let mut paths = Vec::new();
+            for t in terms {
+                t.raw_paths(cx.recs, &mut paths);
+            }
+            self.bind_raws(&raws_read(&raws, &paths), &rn, 1);
             self.line(
                 &format!("return ({}) ? 1 : 0;", cx.terms(terms, place)),
                 1,

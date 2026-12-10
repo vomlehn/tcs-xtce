@@ -3120,12 +3120,24 @@ the bytes on the wire that its BinaryDataEncoding holds, before the
 transform, kept as decoding reads them and encoding writes them, and
 compared with an <tt class="docutils literal">xs:hexBinary</tt>: the demo's <tt class="docutils literal">RawWire</tt> compares
 those of <tt class="docutils literal">RawBlob</tt>, <tt class="docutils literal">XorVar</tt> and <tt class="docutils literal">RawStamp</tt>.</p>
-<p>A raw value exists only while a packet is decoded or encoded: the
-packet's record holds the values alone. So a raw comparison never
-fixes a field's value, and encoding checks one in a
-<tt class="docutils literal">RestrictionCriteria</tt> after it writes the packet's values. Alarms and
-validity conditions, which read the record, refuse a raw comparison
-of a value whose raw value differs from it (see Not implemented).</p>
+<p>A raw value exists while a packet is decoded or encoded, so a raw
+comparison never fixes a field's value, and encoding checks one in a
+<tt class="docutils literal">RestrictionCriteria</tt> after it writes the packet's values. Alarms
+and validity conditions read the packet's record, which keeps the
+raw values they compare when it is decoded: a generated record has a
+field <tt class="docutils literal">raw_values</tt> (with <tt class="docutils literal">_</tt> after it while a field of the packet
+has that name), holding a <tt class="docutils literal">&lt;packet&gt;Raws</tt> struct, or dataclass, of
+them in Rust and Python, and <tt class="docutils literal">None</tt> when the application made the
+record; in C, a <tt class="docutils literal">&lt;packet&gt;_raws</tt> struct with <tt class="docutils literal">has_raw_values</tt>,
+which decoding sets. Encoding neither reads nor changes them.
+Without them, an alarm whose conditions
+compare one has no level, and a validity condition that does no
+result, as when a value it reads is absent. The run-time codec
+evaluates alarms on what it decodes, which keeps them. The demo's
+<tt class="docutils literal">RawAlarmed</tt> raises <tt class="docutils literal">RawAlLevel</tt> to a warning when
+<tt class="docutils literal">RawAlCount</tt>'s raw value is over 100, and to critical then when
+<tt class="docutils literal">RawAlBlob</tt>'s bytes on the wire are <tt class="docutils literal">01020304</tt>; <tt class="docutils literal">RawAlValid</tt> is
+valid when <tt class="docutils literal">RawAlPair.First</tt>'s raw value is 7.</p>
 <p>A label whose <tt class="docutils literal">Enumeration</tt> has a <tt class="docutils literal">maxValue</tt> stands for every
 raw value from <tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt>: <tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt> against it
 compare by membership of the range, as the demo's <tt class="docutils literal">RawModeError</tt>
@@ -4072,9 +4084,6 @@ in segments, and an entry an aggregate can't hold; and a size or
 count that an assignment in one fixes, where the value assigned
 isn't a whole, non-negative integer within the largest the size or
 count may be. Large.</li>
-<li><tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> where the raw value differs from the
-value and is not kept: in an alarm or validity condition, which
-reads the packet's record. Weak evidence: the BogusSAT documents.</li>
 <li>A <tt class="docutils literal">CustomAlgorithm</tt> with more inputs than its hook takes, an
 input with an <tt class="docutils literal">IncludeCondition</tt> or that is a string, binary
 data, a time, an array or an aggregate, an input that is the raw
