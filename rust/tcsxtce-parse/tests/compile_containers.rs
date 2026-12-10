@@ -464,7 +464,7 @@ fn containers_rejected() {
             size(64) + &entries(&[&a, &entry("Text", "containerEnd:0")]),
             String::new(),
             "a location from the container's end for Text, whose size \
-             varies",
+             only decoding it tells",
         ),
         (
             entries(&[&text, &entry("B", "containerEnd:0")]),

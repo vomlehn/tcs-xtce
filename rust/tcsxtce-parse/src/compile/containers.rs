@@ -131,6 +131,23 @@ pub fn included_sized(
     }
 }
 
+/// Puts what places an entry from its container's end in place of the
+/// EndSeek that ends a list of items, or removes the EndSeek when the
+/// entry is placed after the one before it.
+///
+/// # Arguments
+///
+/// * `out`   - The items, the last an EndSeek.
+/// * `place` - What places the entry, if anything does before it.
+pub fn put_place(out: &mut Vec<Item>, place: Option<Item>) {
+    match place {
+        Some(p) => *out.last_mut().expect("an EndSeek") = p,
+        None => {
+            out.pop();
+        }
+    }
+}
+
 /// Gives what a segment entry located from an end takes.
 ///
 /// # Arguments
@@ -470,8 +487,10 @@ impl<'a> Compiler<'a> {
         let where_ = format!("container {}", qname(stack.last().unwrap()));
         super::refuse_own_ancillary(sc.ancillary_data_set.as_ref(), &where_)?;
         let be = sc.binary_encoding.as_ref();
+        let pending = self.tail_fills.len();
         for ch in &sc.entry_list.items {
             let en = entry(ch);
+            let entry_fills = self.tail_fills.len();
             let cond = match en.cond {
                 Some(c) => Some(self.match_(
                     CritRef::match_criteria(c),
@@ -529,7 +548,7 @@ impl<'a> Compiler<'a> {
                             path,
                             None,
                         )?;
-                        *out.last_mut().unwrap() = s;
+                        put_place(&mut out, s);
                         after = a;
                     }
                     out.extend(got);
@@ -577,7 +596,7 @@ impl<'a> Compiler<'a> {
                             path,
                             None,
                         )?;
-                        *out.last_mut().unwrap() = s;
+                        put_place(&mut out, s);
                         after = a;
                     }
                     out.push(Item::Value(Value {
@@ -618,6 +637,11 @@ impl<'a> Compiler<'a> {
                             v.local.get_mut(&mut self.recs).optional = true;
                         }
                     }
+                    // An entry there only under its condition ends the
+                    // packet only when it is there.
+                    out.extend(
+                        self.tail_fills.drain(entry_fills..).map(Item::Fill),
+                    );
                     items.push(Item::Cond(Cond {
                         criteria: cond,
                         items: out,
@@ -626,6 +650,7 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
+        items.extend(self.tail_fills.drain(pending..).map(Item::Fill));
         Self::no_next(&items, &where_, &self.recs)?;
         self.raw_segments(&mut items, segs, scope)?;
         Ok(items)
@@ -1517,7 +1542,11 @@ impl<'a> Compiler<'a> {
         scope: Option<&[Shared<Local>]>,
         path: &Key,
         arg_key: ArgKey<'_>,
-    ) -> Result<(Item, Vec<Item>)> {
+    ) -> Result<(Option<Item>, Vec<Item>)> {
+        // Under end-self-sized:after-previous, an entry whose size only
+        // decoding it tells starts after the previous entry, and the place
+        // the location gives is where it must have ended by.
+        let mut after_previous = false;
         let (bits, span) = match sized {
             EndSized::Bits(n) => (n, None),
             EndSized::Span(sp) => (0, Some(sp)),
@@ -1526,10 +1555,20 @@ impl<'a> Compiler<'a> {
                 match (fixed_bits(&vt), span_of(&vt)) {
                     (Some(n), _) => (n, None),
                     (None, Some(sp)) => (0, Some(sp)),
+                    (None, None)
+                        if self.resolve.get("end-self-sized")
+                            == "after-previous" =>
+                    {
+                        after_previous = true;
+                        (0, None)
+                    }
                     (None, None) => {
                         return unsupported(format!(
                             "{where_}: a location from the container's end \
-                             for {}, whose size varies",
+                             for {}, whose size only decoding it tells, so \
+                             that its start can't be found from its end \
+                             (--resolve-open end-self-sized:after-previous \
+                             reads it after the entry before it)",
                             l.get(&self.recs).name
                         ))
                     }
@@ -1542,36 +1581,26 @@ impl<'a> Compiler<'a> {
             Count::Int(o) => (*o, None),
             Count::Dyn(d) => (0, Some(d.clone())),
         };
-        let tail = |span| {
-            Ok((
-                Item::TailSeek(TailSeek {
-                    back: fixed + bits,
-                    span,
-                    dist: dist.clone(),
-                }),
-                vec![Item::TailPad(TailPad {
-                    bits: es.offset.clone(),
-                })],
-            ))
-        };
-        if has_transform(be) {
+        let size = if has_transform(be) {
             // Its end is that of its bytes before the transform.
-            return tail(span);
-        }
-        let size = match be.and_then(|b| b.size_in_bits.as_ref()) {
-            Some(s) => Some(self.int_value(
-                IntValueRef::P(s),
-                path,
-                "container SizeInBits",
-                where_,
-            )?),
-            None => None,
+            None
+        } else {
+            match be.and_then(|b| b.size_in_bits.as_ref()) {
+                Some(s) => Some(self.int_value(
+                    IntValueRef::P(s),
+                    path,
+                    "container SizeInBits",
+                    where_,
+                )?),
+                None => None,
+            }
         };
-        let ahead = span.is_some()
+        let ahead = after_previous
+            || span.is_some()
             || dist.is_some()
             || self.resolve.get("overlap") == "refuse";
-        match size {
-            Some(IntValue::Int(size)) => Ok((
+        let (place, after) = match size {
+            Some(IntValue::Int(size)) => (
                 Item::Seek(Seek {
                     from_start: Some(es.start),
                     offset: Count::Int(size - fixed - bits),
@@ -1581,12 +1610,12 @@ impl<'a> Compiler<'a> {
                     dist,
                 }),
                 Vec::new(),
-            )),
+            ),
             Some(IntValue::Dyn(d)) if scope.is_some() => {
                 let (mut off, rng) =
                     self.bind_dyn(&d, scope.unwrap(), where_, arg_key)?;
                 off.max = dyn_units(&off, &rng, MAX_FIELD_BITS);
-                Ok((
+                (
                     Item::Seek(Seek {
                         from_start: Some(es.start),
                         offset: Count::Dyn(off),
@@ -1596,18 +1625,70 @@ impl<'a> Compiler<'a> {
                         dist,
                     }),
                     Vec::new(),
+                )
+            }
+            Some(_) => {
+                return unsupported(format!(
+                    "{where_}: a location from the end of a repeated \
+                     container whose size another value gives"
                 ))
             }
-            size => {
-                if es.start != 0 || size.is_some() {
+            None => {
+                if es.start != 0
+                    && !has_transform(be)
+                    && self.resolve.get("end-unsized-container") != "packet-end"
+                {
                     return unsupported(format!(
                         "{where_}: a location from the end of an included \
-                         container whose size varies"
+                         container whose size varies, which has no end but \
+                         its entries' (--resolve-open \
+                         end-unsized-container:packet-end takes the \
+                         packet's end)"
                     ));
                 }
-                tail(span)
+                let place = Item::TailSeek(TailSeek {
+                    back: fixed + bits,
+                    span,
+                    dist,
+                });
+                (place, self.tail_after(es, where_))
             }
+        };
+        Ok(if after_previous {
+            // Placed after the entry: it must end by then.
+            (None, [vec![place], after].concat())
+        } else {
+            (Some(place), after)
+        })
+    }
+
+    /// Gives the items after an entry located from the end of a packet
+    /// whose size varies: its distance from the end, as zeros; or, under
+    /// `--resolve-open end-not-last:fit`, a Mark, and a Fill to that
+    /// distance after it at the end of the entry list, which the entries
+    /// that follow must fit before.
+    ///
+    /// # Arguments
+    ///
+    /// * `es`     - The entry's EndSeek.
+    /// * `where_` - What the container is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The items.
+    fn tail_after(&mut self, es: &EndSeek, where_: &str) -> Vec<Item> {
+        if self.resolve.get("end-not-last") != "fit" {
+            return vec![Item::TailPad(TailPad {
+                bits: es.offset.clone(),
+            })];
         }
+        let id = self.next_id();
+        self.tail_fills.push(Fill {
+            start: id,
+            size: es.offset.clone(),
+            container: where_.into(),
+        });
+        vec![Item::Mark(Mark { id })]
     }
 
     /// Adds an entry's items to a container's, placing them from the
@@ -1649,7 +1730,7 @@ impl<'a> Compiler<'a> {
         let sized = sized(self, &got)?;
         let (s, after) =
             self.end_seek(&es, be, sized, where_, Some(scope), path, arg_key)?;
-        *out.last_mut().unwrap() = s;
+        put_place(out, s);
         out.extend(got);
         out.extend(after);
         Ok(())
@@ -1707,7 +1788,7 @@ impl<'a> Compiler<'a> {
                     path,
                     arg_key,
                 )?;
-                c.items.insert(0, s);
+                c.items.splice(0..0, s);
                 c.items.extend(after);
             }
             out.push(Item::Cond(c));
@@ -3022,11 +3103,24 @@ pub fn check_tail(
                         return not_last();
                     }
                     placed = Some(0);
-                    // The entry is everything up to its TailPad.
-                    i = (i..items.len())
-                        .find(|&k| matches!(items[k], Item::TailPad(_)))
-                        .expect("a TailPad after a TailSeek")
-                        + 1;
+                    // The entry is everything up to its TailPad; or, under
+                    // end-not-last:fit, up to the Fill from the Mark after
+                    // it, the entries between fitted before the Fill.
+                    let end = (i + 1..items.len())
+                        .find(|&k| {
+                            match &items[k] {
+                            Item::TailPad(_) => true,
+                            Item::Fill(f) => items[i..k].iter().any(|m| {
+                                matches!(m, Item::Mark(m) if m.id == f.start)
+                            }),
+                            _ => false,
+                        }
+                        })
+                        .expect("a TailPad or Fill after a TailSeek");
+                    if items[i + 1..end].iter().any(tailed) {
+                        return not_last();
+                    }
+                    i = end + 1;
                 }
                 Item::Cond(c) if tailed(&items[i]) => {
                     if placed.is_some_and(|g| g == 0 || g != c.group) {

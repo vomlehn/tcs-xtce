@@ -2780,7 +2780,12 @@ Locations
    ``BoxLast`` in the last byte of ``SizedBox``, which is ``BoxLen``
    bytes. The end of an included container without a ``SizeInBits``,
    whose entries' sizes vary, would depend on where those entries are,
-   so an entry there can't be located from it (`undefined 28`_).
+   so an entry there can't be located from it (`undefined 28`_), unless
+   ``--resolve-open end-unsized-container:packet-end`` takes the packet's
+   end for it. Likewise ``end-self-sized:after-previous`` reads an entry
+   whose size only decoding it tells after the one before it, and
+   ``end-not-last:fit`` lets entries follow one located from the end of
+   a packet whose size varies.
 
    An entry whose size other values give, located from an end, ends
    there all the same: decoding and encoding work out its size from those
@@ -3706,8 +3711,10 @@ Medium priority
      entries' sizes vary, which has no end but its entries'; and in a
      packet whose size varies, for an entry that ordinary entries
      follow, as XTCE doesn't say where such a packet ends when it is
-     encoded. Weak evidence: the BogusSAT documents locate entries from
-     the container's end.
+     encoded. Each is refused by default and has a ``--resolve-open``
+     reading (``end-self-sized``, ``end-unsized-container``,
+     ``end-not-last``). Weak evidence: the BogusSAT documents locate
+     entries from the container's end.
 
 Low priority
    * An ``xs:dateTime`` value for a time whose ``ReferenceTime`` is an
@@ -3934,6 +3941,17 @@ Where a packet whose size varies ends, with an entry located from its end
    boundary, then the distance's bits as zeros. Such an entry must be the
    packet's last; when it is absent under its ``IncludeCondition``, the
    packet ends after the entries before it.
+
+Readings of locations from an end, chosen with ``--resolve-open``
+   Where XTCE gives a ``containerEnd`` location no meaning
+   (`undefined 28`_), tcs-xtce refuses it by default, and offers readings
+   of its own: ``end-self-sized:after-previous`` reads an entry whose size
+   only decoding it tells after the entry before it, requiring it to end
+   by its location; ``end-unsized-container:packet-end`` takes the end of
+   an included container without a size of its own as the packet's; and
+   ``end-not-last:fit`` lets entries follow one located from the end of a
+   packet whose size varies, inside its distance from the end (see
+   `Resolving open issues: --resolve-open`_).
 
 
 Possible Future Extensions
@@ -4317,7 +4335,10 @@ Containers and streams
     terminated string, is refused from either kind of end, as the Green
     Book makes ``containerEnd`` depend on "a known fixed size or range"
     and nothing gives its start; so is an entry located from the end of an
-    included container whose size only its entries give. Though
+    included container whose size only its entries give. ``--resolve-open
+    end-not-last:fit``, ``end-self-sized:after-previous`` and
+    ``end-unsized-container:packet-end`` read each of these instead (see
+    `Resolving open issues: --resolve-open`_). Though
     ``nextEntry`` is proposed for deprecation, tcs-xtce still reads one
     where the size of the entry and the place of the next are fixed, and
     refuses it where they vary, or with no entry after it, which is a
@@ -5388,6 +5409,41 @@ The issues, each with its resolutions, the default first:
      - ``refuse``
      - Placing an entry before the end of the one before it fails with
        ``BadPosition``.
+   * - ``end-self-sized``
+     - ``refuse``
+     - An entry whose size only decoding it tells, such as a terminated
+       string, located from its container's end is refused, as nothing
+       gives its start (`undefined 28`_).
+   * -
+     - ``after-previous``
+     - It starts after the entry before it, as with no location, and must
+       have ended by the place its location gives: decoding then moves
+       there, failing with ``BadPosition`` if it ended after it, and
+       encoding writes zeros up to it (in a packet whose size varies, the
+       fewest that end the packet on a byte boundary, then the location's
+       distance).
+   * - ``end-unsized-container``
+     - ``refuse``
+     - An entry located from the end of an included container without a
+       ``SizeInBits`` whose entries' sizes vary is refused, as that
+       container has no end but its entries' (`undefined 28`_).
+   * -
+     - ``packet-end``
+     - Its container's end is taken as the end of the packet, which then
+       follows the rules for an entry located from a packet's end: the
+       entry must be the packet's last.
+   * - ``end-not-last``
+     - ``refuse``
+     - In a packet whose size varies, an entry located from its end must
+       be its last (`undefined 28`_).
+   * -
+     - ``fit``
+     - Entries after it in the same entry list may follow it: the packet
+       ends the location's distance after it, and they must fit in that
+       distance, or decoding and encoding fail with ``BadSize``; bits
+       they leave are zeros. Entries of a container derived from that
+       one still may not follow it. Under an ``IncludeCondition`` it
+       must still be last.
 
 Documents written for other implementations
 -------------------------------------------

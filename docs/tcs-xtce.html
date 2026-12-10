@@ -3201,7 +3201,12 @@ than a read of their bits again. The demo's <tt class="docutils literal">BoxedEn
 <tt class="docutils literal">BoxLast</tt> in the last byte of <tt class="docutils literal">SizedBox</tt>, which is <tt class="docutils literal">BoxLen</tt>
 bytes. The end of an included container without a <tt class="docutils literal">SizeInBits</tt>,
 whose entries' sizes vary, would depend on where those entries are,
-so an entry there can't be located from it (<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>).</p>
+so an entry there can't be located from it (<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>), unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">end-unsized-container:packet-end</span></tt> takes the packet's
+end for it. Likewise <tt class="docutils literal"><span class="pre">end-self-sized:after-previous</span></tt> reads an entry
+whose size only decoding it tells after the one before it, and
+<tt class="docutils literal"><span class="pre">end-not-last:fit</span></tt> lets entries follow one located from the end of
+a packet whose size varies.</p>
 <p>An entry whose size other values give, located from an end, ends
 there all the same: decoding and encoding work out its size from those
 values first, and fail with <tt class="docutils literal">BadPosition</tt> if it would start before
@@ -4124,8 +4129,10 @@ end; in an included container without a <tt class="docutils literal">SizeInBits<
 entries' sizes vary, which has no end but its entries'; and in a
 packet whose size varies, for an entry that ordinary entries
 follow, as XTCE doesn't say where such a packet ends when it is
-encoded. Weak evidence: the BogusSAT documents locate entries from
-the container's end.</li>
+encoded. Each is refused by default and has a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+reading (<tt class="docutils literal"><span class="pre">end-self-sized</span></tt>, <tt class="docutils literal"><span class="pre">end-unsized-container</span></tt>,
+<tt class="docutils literal"><span class="pre">end-not-last</span></tt>). Weak evidence: the BogusSAT documents locate
+entries from the container's end.</li>
 </ul>
 </dd>
 <dt>Low priority</dt>
@@ -4355,6 +4362,16 @@ moved on by the fewest zero bits that end the packet on a byte
 boundary, then the distance's bits as zeros. Such an entry must be the
 packet's last; when it is absent under its <tt class="docutils literal">IncludeCondition</tt>, the
 packet ends after the entries before it.</dd>
+<dt>Readings of locations from an end, chosen with <tt class="docutils literal"><span class="pre">--resolve-open</span></tt></dt>
+<dd>Where XTCE gives a <tt class="docutils literal">containerEnd</tt> location no meaning
+(<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>), tcs-xtce refuses it by default, and offers readings
+of its own: <tt class="docutils literal"><span class="pre">end-self-sized:after-previous</span></tt> reads an entry whose size
+only decoding it tells after the entry before it, requiring it to end
+by its location; <tt class="docutils literal"><span class="pre">end-unsized-container:packet-end</span></tt> takes the end of
+an included container without a size of its own as the packet's; and
+<tt class="docutils literal"><span class="pre">end-not-last:fit</span></tt> lets entries follow one located from the end of a
+packet whose size varies, inside its distance from the end (see
+<a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>).</dd>
 </dl>
 </div>
 <div class="section" id="possible-future-extensions">
@@ -4702,7 +4719,10 @@ follow. An entry whose size only decoding it tells, such as a
 terminated string, is refused from either kind of end, as the Green
 Book makes <tt class="docutils literal">containerEnd</tt> depend on &quot;a known fixed size or range&quot;
 and nothing gives its start; so is an entry located from the end of an
-included container whose size only its entries give. Though
+included container whose size only its entries give. <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">end-not-last:fit</span></tt>, <tt class="docutils literal"><span class="pre">end-self-sized:after-previous</span></tt> and
+<tt class="docutils literal"><span class="pre">end-unsized-container:packet-end</span></tt> read each of these instead (see
+<a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>). Though
 <tt class="docutils literal">nextEntry</tt> is proposed for deprecation, tcs-xtce still reads one
 where the size of the entry and the place of the next are fixed, and
 refuses it where they vary, or with no entry after it, which is a
@@ -5590,6 +5610,47 @@ encoding, and reads them again when decoding (<a class="reference external" href
 <td><tt class="docutils literal">refuse</tt></td>
 <td>Placing an entry before the end of the one before it fails with
 <tt class="docutils literal">BadPosition</tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">end-self-sized</span></tt></td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>An entry whose size only decoding it tells, such as a terminated
+string, located from its container's end is refused, as nothing
+gives its start (<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">after-previous</span></tt></td>
+<td>It starts after the entry before it, as with no location, and must
+have ended by the place its location gives: decoding then moves
+there, failing with <tt class="docutils literal">BadPosition</tt> if it ended after it, and
+encoding writes zeros up to it (in a packet whose size varies, the
+fewest that end the packet on a byte boundary, then the location's
+distance).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">end-unsized-container</span></tt></td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>An entry located from the end of an included container without a
+<tt class="docutils literal">SizeInBits</tt> whose entries' sizes vary is refused, as that
+container has no end but its entries' (<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">packet-end</span></tt></td>
+<td>Its container's end is taken as the end of the packet, which then
+follows the rules for an entry located from a packet's end: the
+entry must be the packet's last.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">end-not-last</span></tt></td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>In a packet whose size varies, an entry located from its end must
+be its last (<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">fit</tt></td>
+<td>Entries after it in the same entry list may follow it: the packet
+ends the location's distance after it, and they must fit in that
+distance, or decoding and encoding fail with <tt class="docutils literal">BadSize</tt>; bits
+they leave are zeros. Entries of a container derived from that
+one still may not follow it. Under an <tt class="docutils literal">IncludeCondition</tt> it
+must still be last.</td>
 </tr>
 </tbody>
 </table>

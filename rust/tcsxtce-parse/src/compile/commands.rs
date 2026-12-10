@@ -1224,7 +1224,9 @@ impl<'a> Compiler<'a> {
         let mut segs = Segs::default();
         // How many times each meta-command's container is included so far.
         let mut included: HashMap<String, i64> = HashMap::new();
+        let pending = self.tail_fills.len();
         for en in entries {
+            let entry_fills = self.tail_fills.len();
             let cond = match en.cond {
                 Some(c) => Some(self.match_(c, path, values, where_, arg_key)?),
                 None => None,
@@ -1274,7 +1276,7 @@ impl<'a> Compiler<'a> {
                             path,
                             arg_key,
                         )?;
-                        *out.last_mut().unwrap() = s;
+                        super::containers::put_place(&mut out, s);
                         after = a;
                     }
                     out.extend(got);
@@ -1370,7 +1372,7 @@ impl<'a> Compiler<'a> {
                             path,
                             arg_key,
                         )?;
-                        *out.last_mut().unwrap() = s;
+                        super::containers::put_place(&mut out, s);
                         after = a;
                     }
                     out.push(Item::Value(Value {
@@ -1403,6 +1405,11 @@ impl<'a> Compiler<'a> {
                             v.local.get_mut(&mut self.recs).optional = true;
                         }
                     }
+                    // An entry there only under its condition ends the
+                    // packet only when it is there.
+                    out.extend(
+                        self.tail_fills.drain(entry_fills..).map(Item::Fill),
+                    );
                     items.push(Item::Cond(Cond {
                         criteria: cond,
                         items: out,
@@ -1411,6 +1418,7 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
+        items.extend(self.tail_fills.drain(pending..).map(Item::Fill));
         Self::no_next(&items, where_, &self.recs)?;
         self.raw_segments(&mut items, segs, values)?;
         Ok(items)
