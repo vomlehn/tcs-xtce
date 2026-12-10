@@ -121,6 +121,10 @@ What the generated code needs:
 
 ## Documentation
 
+* [Getting started](https://vomlehn.github.io/tcs-xtce/docs/getting-started.html):
+  installing tcs-xtce and a first program, step by step.
+* [Troubleshooting](https://vomlehn.github.io/tcs-xtce/docs/troubleshooting.html):
+  what goes wrong most often, and what to do about it.
 * [The manual](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html):
   the command line, the generated code in each language, and every XTCE
   construct the parser supports.

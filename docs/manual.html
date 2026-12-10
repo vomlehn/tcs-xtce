@@ -380,6 +380,16 @@ Group (OMG), at <a class="reference external" href="https://www.omg.org/spec/XTC
 CCSDS 660.0-B-2. An XTCE document is a mission database: each message's
 parameters, their types, units and encodings, and how they are laid out
 in packets.</p>
+<p>New to tcs-xtce? Start with these two:</p>
+<dl class="docutils">
+<dt><a class="reference external" href="getting-started.html">Getting started</a></dt>
+<dd>Installing tcs-xtce and a first program, step by step: describing a
+packet in XTCE, generating code for it, and encoding and decoding it
+in Python, C, C++ and Rust, with what to expect at each step.</dd>
+<dt><a class="reference external" href="troubleshooting.html">Troubleshooting</a></dt>
+<dd>What goes wrong most often, from installing to exchanging data with
+other programs, each entry headed by the message you see.</dd>
+</dl>
 <p>tcs-xtce works with those documents. It has two programs, each with a
 manual of its own:</p>
 <dl class="docutils">
@@ -389,10 +399,11 @@ generates data structures for every packet, with methods that encode
 them to the bytes on the wire and decode them again, in C/C++, Rust
 and Python 3, all writing the same bit-packed bytes. Its code can be
 written without dynamic memory allocation, for flight software. The
-manual also covers installing tcs-xtce, its runtimes, the integers of
-any size, the CCSDS time codes of tcsccsds, <tt class="docutils literal"><span class="pre">xtce-digest</span></tt>, which
-tells whether two programs use the same document, the examples and the
-tests.</dd>
+manual is laid out in the order you use it: installing, generating
+code, using the generated code and its runtimes (with the integers of
+any size, the CCSDS time codes of tcsccsds and <tt class="docutils literal"><span class="pre">xtce-digest</span></tt>, which
+tells whether two programs use the same document), the examples, what
+it supports, and last building and testing it yourself.</dd>
 <dt><a class="reference external" href="tcs-xtcee.html">The tcs-xtcee manual</a></dt>
 <dd>The XTCE editor. <tt class="docutils literal"><span class="pre">tcs-xtcee</span></tt> is a graphical editor for XTCE 1.1, 1.2
 and 1.3 documents, holding each to the schema OMG published for its

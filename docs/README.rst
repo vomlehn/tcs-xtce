@@ -12,6 +12,10 @@ The manuals
 How to use each program: `tcs-xtce Manuals <manual.html>`__ says what
 each covers.
 
+- `Getting started <getting-started.html>`__: installing tcs-xtce and a
+  first program, step by step.
+- `Troubleshooting <troubleshooting.html>`__: what goes wrong most often,
+  and what to do about it.
 - `tcs-xtce <tcs-xtce.html>`__: the XTCE code generator.
 - `tcs-xtcee <tcs-xtcee.html>`__: the XTCE editor.
 - `Issues in the XTCE specifications <xtce-issues.html>`__: where XTCE's

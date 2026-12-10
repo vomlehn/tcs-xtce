@@ -19,6 +19,17 @@ CCSDS 660.0-B-2. An XTCE document is a mission database: each message's
 parameters, their types, units and encodings, and how they are laid out
 in packets.
 
+New to tcs-xtce? Start with these two:
+
+`Getting started <getting-started.html>`__
+    Installing tcs-xtce and a first program, step by step: describing a
+    packet in XTCE, generating code for it, and encoding and decoding it
+    in Python, C, C++ and Rust, with what to expect at each step.
+
+`Troubleshooting <troubleshooting.html>`__
+    What goes wrong most often, from installing to exchanging data with
+    other programs, each entry headed by the message you see.
+
 tcs-xtce works with those documents. It has two programs, each with a
 manual of its own:
 
@@ -28,10 +39,11 @@ manual of its own:
     them to the bytes on the wire and decode them again, in C/C++, Rust
     and Python 3, all writing the same bit-packed bytes. Its code can be
     written without dynamic memory allocation, for flight software. The
-    manual also covers installing tcs-xtce, its runtimes, the integers of
-    any size, the CCSDS time codes of tcsccsds, ``xtce-digest``, which
-    tells whether two programs use the same document, the examples and the
-    tests.
+    manual is laid out in the order you use it: installing, generating
+    code, using the generated code and its runtimes (with the integers of
+    any size, the CCSDS time codes of tcsccsds and ``xtce-digest``, which
+    tells whether two programs use the same document), the examples, what
+    it supports, and last building and testing it yourself.
 
 `The tcs-xtcee manual <tcs-xtcee.html>`__
     The XTCE editor. ``tcs-xtcee`` is a graphical editor for XTCE 1.1, 1.2

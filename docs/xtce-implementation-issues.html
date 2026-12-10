@@ -417,9 +417,7 @@ with:</p>
 --resolve-open=alarm-bounds:yamcs,command-base:yamcs
 </pre>
 <p>Where Yamcs departs from a clear statement of XTCE, tcs-xtce doesn't copy
-it: the resolutions that did were removed (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future
-Extensions</a>), so tcs-xtce's
-values differ from Yamcs's for <tt class="docutils literal">leastSignificantBitFirst</tt> fields and
+it, so tcs-xtce's values differ from Yamcs's for <tt class="docutils literal">leastSignificantBitFirst</tt> fields and
 for little-endian ones off a byte boundary (see <a class="reference external" href="tcs-xtce.html#how-the-implementations-compare">How the implementations
 compare</a>). Nor does it
 copy the errors listed below as such, or refuse what Yamcs refuses that
@@ -432,8 +430,7 @@ tcs-xtce supports.</p>
 encoding a <tt class="docutils literal">bitOrder</tt> and the Element Description says which bit it sends
 first (<a class="reference external" href="xtce-issues.html#ambiguous-1">ambiguous 1</a> is only about whether
 that is each byte's or the whole value's). tcs-xtce follows the Element
-Description; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bit-order:ignore</span></tt>, which copied this, was
-removed, as it departs from XTCE (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future Extensions</a>).</dd>
+Description, and doesn't copy this, as it departs from XTCE.</dd>
 <dt><tt class="docutils literal">byteOrder</tt> only on integers and floats, and no byte order list</dt>
 <dd><tt class="docutils literal">byteOrder</tt> is read only on integer and float encodings, and only as
 <tt class="docutils literal">mostSignificantByteFirst</tt> or <tt class="docutils literal">leastSignificantByteFirst</tt>; a byte
@@ -449,9 +446,8 @@ Only whole bytes starting on a byte boundary come out as the Element
 Description's byte order gives, and <tt class="docutils literal">bitOrder</tt> is ignored. A value
 that isn't whole bytes, which XTCE leaves open (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>), is moved off the bits its location
 gives: a 12-bit value at bit 3 occupies bits 3 to 14, but Yamcs reads
-bits 0 to 4 and 9 to 15. So tcs-xtce offers no part of this layout;
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">little-endian:yamcs</span></tt>, which copied it, was removed,
-as it departs from XTCE (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future Extensions</a>).</dd>
+bits 0 to 4 and 9 to 15. So tcs-xtce offers no part of this layout,
+as it departs from XTCE.</dd>
 <dt>Fields of both byte orders in one byte overwrite each other</dt>
 <dd>A big-endian and a little-endian field that share a byte overwrite
 each other's bits (<a class="reference external" href="xtce-issues.html#undefined-2">undefined 2</a>).
@@ -474,17 +470,14 @@ which of the mark and <tt class="docutils literal">byteOrder</tt> wins (<a class
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">byte-order-mark:big-endian</span></tt>, which writes <tt class="docutils literal"><span class="pre">UTF-32</span></tt>
 so too, with its mark. tcs-xtce always writes the mark and refuses a
 string without one, and refuses a character set the schema doesn't
-list; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">byte-order-mark:yamcs</span></tt>, which copied Java's
-marks, was removed, as it departs from XTCE (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future
-Extensions</a>).</dd>
+list. It doesn't copy Java's marks, as they depart from XTCE.</dd>
 <dt>A container's <tt class="docutils literal">BinaryEncoding</tt></dt>
 <dd>&quot;BinaryEncoding not supported in the container definitions&quot; (Yamcs's manual):
 a command is written into a zeroed buffer and isn't padded to its container's
 <tt class="docutils literal">SizeInBits</tt>, which the schema gives as the container's size
 (<a class="reference external" href="xtce-issues.html#contradictory-2">contradictory 2</a>, <a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a>, which are only about what else it may hold
-and which entries it counts). tcs-xtce pads the command; <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">container-size:none</span></tt>, which didn't, was removed, as it departs from XTCE
-(see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future Extensions</a>).</dd>
+and which entries it counts). tcs-xtce pads the command, and doesn't
+copy this, as it departs from XTCE.</dd>
 <dt><tt class="docutils literal">FixedValueEntry</tt></dt>
 <dd>It keeps the low <tt class="docutils literal">sizeInBits</tt> bits of its value, and refuses a
 value with fewer bits than its size (<a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous 3</a>). It is never checked when decoding,
@@ -546,8 +539,8 @@ Description (3.3.1 b) says &quot;a qualified NameReference refers to an
 item specifically pointed to by the path&quot; (<a class="reference external" href="xtce-issues.html#contradictory-29">contradictory 29</a> is only about unqualified
 names). tcs-xtce follows the Element Description, so a document
 written for Yamcs needs an absolute path or one from the SpaceSystem
-the reference is in; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-path:yamcs</span></tt>, which copied
-Yamcs, was removed, as it departs from XTCE (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future Extensions</a>).</dd>
+the reference is in. tcs-xtce doesn't copy this, as it departs from
+XTCE.</dd>
 <dt>A meta-command always extends its base's container</dt>
 <dd>A meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> always extends its base's
 container, and a <tt class="docutils literal">BaseContainer</tt> of its <tt class="docutils literal">CommandContainer</tt> isn't
@@ -591,12 +584,11 @@ readings with <tt class="docutils literal"><span class="pre">--resolve-open</spa
 (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>); with them it
 gives the values space_packet_parser gave for every most significant
 bit first packet of <tt class="docutils literal">tests/interop</tt>. Where it departs from a clear
-statement of XTCE, below, tcs-xtce doesn't copy it: the resolutions that
-did were removed (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future Extensions</a>).</p>
+statement of XTCE, below, tcs-xtce doesn't copy it.</p>
 <dl class="docutils">
 <dt><tt class="docutils literal">bitOrder</tt> is ignored</dt>
-<dd>As in Yamcs, above; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bit-order:ignore</span></tt>, which copied
-this, was removed, as it departs from XTCE (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future Extensions</a>).</dd>
+<dd>As in Yamcs, above; tcs-xtce doesn't copy this, as it departs from
+XTCE.</dd>
 <dt>Little-endian values reversed as bit strings</dt>
 <dd>A <tt class="docutils literal">leastSignificantByteFirst</tt> integer is read from its own bits, at
 its location, as a big-endian bit string, and its bytes, padded to
@@ -612,8 +604,7 @@ values only, since space_packet_parser ignores <tt class="docutils literal">bitO
 character set's name, and a byte order mark isn't detected, where the
 Element Description says the encoded bits &quot;must be prepended with a
 Byte Order Mark&quot; (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a> is only about which byte order
-wins). <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">byte-order-mark:none</span></tt>, which copied this,
-was removed, as it departs from XTCE (see <a class="reference external" href="tcs-xtce.html#possible-future-extensions">Possible Future Extensions</a>).</dd>
+wins). tcs-xtce doesn't copy this, as it departs from XTCE.</dd>
 </dl>
 </div>
 <div class="section" id="public-documents">

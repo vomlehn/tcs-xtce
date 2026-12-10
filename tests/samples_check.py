@@ -18,8 +18,8 @@ which for each document checks that
 5. the Rust, C, C++ and Python runtimes give it the same XTCE digest;
 
 Documents from Yamcs projects are compiled as standard XTCE, with the
-default resolutions: what they use of the Yamcs dialect tcs-xtce no longer
-has (a binary size of -1, _yamcs_ignore, P/member references) is reported
+default resolutions: what they use of Yamcs's extensions to XTCE (a
+binary size of -1, _yamcs_ignore, P/member references) is reported
 unsupported, and a relative path names exactly what it points to, not
 what Yamcs finds searching upward.  A document that a mission in
 tests/external/missions.txt builds on others is compiled with the
