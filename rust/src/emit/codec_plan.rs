@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    copy_parts, walk, AggregateEnc, ArrayEnc, Check, Cond, CopyBody, Count,
-    Fill, Fixed, Index, Item, Lit, Local, Node, PathStep, Records, Require,
-    Seek, Segment, TailSeek, Term, Transform, VType, Value,
+    copy_parts, walk, AggregateEnc, ArrayEnc, Check, Cond, CopyBody, CopyField,
+    Count, Encoding, Fill, Fixed, Index, Item, Lit, Local, Member, Node,
+    PathStep, Records, Require, Seek, Segment, TailSeek, Term, Transform,
+    VType, Value,
 };
 
 use super::common::written;
@@ -830,6 +831,111 @@ pub trait WriteItems<'m>: sealed::Sealed {
     /// * `at` - Where the walk stands.
     /// * `t`  - The transform.
     fn close_transform(&mut self, at: &At<'_>, t: &'m Transform);
+
+    /// Gives how many levels deeper than a list of copies of a repeated
+    /// container the statements writing one copy's entries are.
+    ///
+    /// # Returns
+    ///
+    /// The levels: two, a block and the loop, unless the language's
+    /// loops need no block around them.
+    fn copy_levels(&self) -> usize {
+        2
+    }
+
+    /// Starts writing a list of copies of a repeated container: checks
+    /// its count, and starts the loop whose body writes one copy's
+    /// entries, which are [`walk_write`]'s, at [`At::copy`], each taking
+    /// its value from the copy.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `c`  - The list.
+    fn open_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>);
+
+    /// Ends writing a list of copies of a repeated container.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands, outside the loop.
+    /// * `c`  - The list.
+    fn close_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>);
+}
+
+/// How an encoder writes a list of copies of a repeated container.
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct WriteCopies<'m> {
+    /// The list and how it is encoded.
+    pub copies: Copies<'m>,
+    /// Where the list comes from.
+    pub source: WriteSource<'m>,
+    /// Where in a copy each of its entries' values is.
+    pub entries: Vec<CopyEntry<'m>>,
+}
+
+/// One of the values of a copy of a repeated container's entries, and
+/// the member of the copy holding it.
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct CopyEntry<'m> {
+    /// The value.
+    pub local: Shared<Local>,
+    /// The members leading from the copy to the one holding it; the last
+    /// may be one the copy is fixed at, which holds no field.
+    pub path: Vec<&'m Member>,
+}
+
+/// Lists where in a copy of a repeated container each of its entries'
+/// values is.
+///
+/// # Arguments
+///
+/// * `vt`     - The copy's aggregate type.
+/// * `fields` - Where each of its members is among the values.
+///
+/// # Returns
+///
+/// The values, each with the members leading to it.
+pub fn copy_entries<'m>(
+    vt: &'m VType,
+    fields: &'m [CopyField],
+) -> Vec<CopyEntry<'m>> {
+    let mut out = Vec::new();
+    add_entries(vt, fields, &mut Vec::new(), &mut out);
+    out
+}
+
+/// Adds the values of a copy's members to a list, as [`copy_entries`]
+/// gives them.
+///
+/// # Arguments
+///
+/// * `vt`     - The aggregate type holding the members.
+/// * `fields` - Where each of its members is among the values.
+/// * `path`   - The members leading to the aggregate.
+/// * `out`    - The list.
+fn add_entries<'m>(
+    vt: &'m VType,
+    fields: &'m [CopyField],
+    path: &mut Vec<&'m Member>,
+    out: &mut Vec<CopyEntry<'m>>,
+) {
+    let Encoding::Aggregate(a) = &vt.enc else {
+        unreachable!("a copy is an aggregate")
+    };
+    for (m, f) in a.members.iter().zip(fields) {
+        path.push(m);
+        match f {
+            CopyField::Value(lc) => out.push(CopyEntry {
+                local: *lc,
+                path: path.clone(),
+            }),
+            CopyField::Members(fs) => add_entries(&m.vtype, fs, path, out),
+        }
+        path.pop();
+    }
 }
 
 /// Writes the statements encoding items, each as the generator renders
@@ -902,6 +1008,19 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
             }
             // Written by its segments.
             Item::Value(v) if v.assembled != 0 => {}
+            Item::Value(v) if copies(recs, v, at.nested).is_some() => {
+                let c = copies(recs, v, at.nested).expect("copies");
+                let wc = WriteCopies {
+                    copies: c,
+                    source: write_source(n, &v.local, recs),
+                    entries: copy_entries(&c.array.elem, &c.body.fields),
+                };
+                w.open_write_copies(at, &wc);
+                let key = c.array.elem.key.as_str();
+                let inner = at.copy(key, w.copy_levels());
+                walk_write(w, n, recs, &c.body.items, &inner);
+                w.close_write_copies(at, &wc);
+            }
             Item::Value(v) => {
                 let lc = v.local.get(recs);
                 let plan = if lc.computed() {

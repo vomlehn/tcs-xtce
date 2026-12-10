@@ -19,8 +19,8 @@ use tcsxtce_parse::pyfmt;
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
     element_is, guarded, may_be_missing, walk_read, walk_write, At, Copies,
-    KeepAt, ReadCond, ReadItems, ReadValue, Source, WriteCond, WriteItems,
-    WriteSegment, WriteSource, WriteValue,
+    KeepAt, ReadCond, ReadItems, ReadValue, Source, WriteCond, WriteCopies,
+    WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     self, alarms_summary, algorithms_summary, check_unused, checks_hooks,
@@ -2276,7 +2276,12 @@ impl<'m> PythonEmitter<'m> {
             where_,
             nested: false,
         };
-        let mut w = PythonWrite { e: self, n, names };
+        let mut w = PythonWrite {
+            e: self,
+            n,
+            names,
+            copied: HashMap::new(),
+        };
         walk_write(&mut w, n, recs, items, &at);
     }
 
@@ -4057,6 +4062,10 @@ pub(super) struct PythonWrite<'e, 'm> {
     n: &'m Node,
     /// The name of each Local's field in the packet.
     names: &'e HashMap<Shared<Local>, String>,
+    /// The expression for each value of the entries of the copy of a
+    /// repeated container being written: its member of the copy, or what
+    /// the copy is fixed at.
+    copied: HashMap<Shared<Local>, String>,
 }
 
 impl<'m> PythonWrite<'_, 'm> {
@@ -4075,7 +4084,11 @@ impl<'m> PythonWrite<'_, 'm> {
         f: impl FnOnce(&mut PythonEmitter<'m>, Ref<'_>) -> T,
     ) -> T {
         let (cx, n, names) = (self.e.cx, self.n, self.names);
-        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let copied = &self.copied;
+        let place = |lc: &Shared<Local>| match copied.get(lc) {
+            Some(x) => x.clone(),
+            None => cx.place(n, lc, names),
+        };
         let size = |d: &DynSize| cx.source(d, &place);
         f(
             self.e,
@@ -4101,6 +4114,10 @@ impl<'m> PythonWrite<'_, 'm> {
     /// literal a copy is fixed at.
     fn source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
         let cx = self.e.cx;
+        if let Some(x) = self.copied.get(src.local) {
+            // An entry of a copy, which is never absent.
+            return x.clone();
+        }
         let x = cx.place(self.n, src.local, self.names);
         if let Source::Field { present: true } = src.source {
             self.e.line(&format!("if {x} is None:"), depth);
@@ -4177,7 +4194,11 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
 
     fn write_require(&mut self, at: &At<'_>, r: &'m Require) {
         let (cx, n, names) = (self.e.cx, self.n, self.names);
-        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let copied = &self.copied;
+        let place = |lc: &Shared<Local>| match copied.get(lc) {
+            Some(x) => x.clone(),
+            None => cx.place(n, lc, names),
+        };
         self.e.require(r, &place, at.depth);
     }
 
@@ -4242,7 +4263,11 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
         for lc in &c.positions {
             self.e.line(&format!("l{} = None", lc.id), at.depth);
         }
-        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let copied = &self.copied;
+        let place = |lc: &Shared<Local>| match copied.get(lc) {
+            Some(x) => x.clone(),
+            None => cx.place(n, lc, names),
+        };
         let t: Vec<String> =
             c.criteria.iter().map(|t| cx.term(t, &place)).collect();
         self.e.line(&format!("if {}:", and(&t)), at.depth);
@@ -4279,5 +4304,49 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
             ),
             at.depth,
         );
+    }
+
+    fn copy_levels(&self) -> usize {
+        // The loop's body holds the copy's entries.
+        1
+    }
+
+    fn open_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>) {
+        let cx = self.e.cx;
+        let (l, e, d) = (c.copies.local, c.copies.array, at.depth);
+        let (id, f) = (l.id, pstr(&l.name));
+        let x = self.source(&c.source, d);
+        let (n, gap) = self.with_write(|_, r| {
+            let gap = (!matches!(e.gap, Count::Int(0)))
+                .then(|| cx.amount(&Amount::count(&e.gap), r, &f, true));
+            (cx.count(e, r, &f), gap)
+        });
+        self.e.line(&format!("pk.check_size({x}, {n}, {f})"), d);
+        self.e
+            .line(&format!("for _i{id}, _c{id} in enumerate({x}):"), d);
+        if let Some(g) = gap {
+            self.e.line(&format!("if _i{id}:"), d + 1);
+            self.e.line(&format!("w.skip({g}, {f})"), d + 2);
+        }
+        for en in &c.entries {
+            let last = en.path.last().expect("a member");
+            let x = match &last.fixed {
+                Some(fx) => literal(&last.vtype, &fx.value),
+                None => {
+                    let mut x = format!("_c{id}");
+                    for m in &en.path {
+                        x = format!("{x}.{}", m.ident);
+                    }
+                    x
+                }
+            };
+            self.copied.insert(en.local, x);
+        }
+    }
+
+    fn close_write_copies(&mut self, _: &At<'_>, c: &WriteCopies<'m>) {
+        for en in &c.entries {
+            self.copied.remove(&en.local);
+        }
     }
 }

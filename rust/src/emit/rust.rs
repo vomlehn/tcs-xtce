@@ -20,7 +20,8 @@ use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
     all_transforms, element_is, guarded, kept_raws, may_be_missing, walk_read,
     walk_write, At, Copies, KeepAt, ReadCond, ReadItems, ReadValue, Source,
-    Store, WriteCond, WriteItems, WriteSegment, WriteSource, WriteValue,
+    Store, WriteCond, WriteCopies, WriteItems, WriteSegment, WriteSource,
+    WriteValue,
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
@@ -668,6 +669,34 @@ fn write_wide_flag(vt: &VType, x: &str, f: &str) -> String {
         tf(e.lsb),
         byte_order(e)
     )
+}
+
+/// Gives the expression for a value that encoding reaches: an entry of
+/// the copy of a repeated container being written, or else as
+/// [`Cx::place`] gives it.
+///
+/// # Arguments
+///
+/// * `cx`     - The generator's context.
+/// * `n`      - The packet being encoded.
+/// * `lc`     - The value's Local.
+/// * `names`  - The field name of each of the packet's Locals.
+/// * `copied` - The expression for each value of the copy's entries.
+///
+/// # Returns
+///
+/// The expression.
+fn written_place(
+    cx: Cx<'_>,
+    n: &Node,
+    lc: &Shared<Local>,
+    names: &HashMap<Shared<Local>, String>,
+    copied: &HashMap<Shared<Local>, String>,
+) -> String {
+    match copied.get(lc) {
+        Some(x) => x.clone(),
+        None => cx.place(n, lc, names),
+    }
 }
 
 /// Gives the expression building a copy of a repeated container from the
@@ -3381,7 +3410,13 @@ impl<'m> RustEmitter<'m> {
             where_,
             nested: false,
         };
-        walk_write(&mut RustWrite { e: self, n, names }, n, recs, items, &at);
+        let mut w = RustWrite {
+            e: self,
+            n,
+            names,
+            copied: HashMap::new(),
+        };
+        walk_write(&mut w, n, recs, items, &at);
     }
 
     /// Writes statements padding to the end of a container with a size;
@@ -5337,6 +5372,10 @@ pub(super) struct RustWrite<'e, 'm> {
     n: &'m Node,
     /// The field name of each of the packet's Locals.
     names: &'e HashMap<Shared<Local>, String>,
+    /// The expression for each value of the entries of the copy of a
+    /// repeated container being written: its member of the copy, or what
+    /// the copy is fixed at.
+    copied: HashMap<Shared<Local>, String>,
 }
 
 impl<'m> RustWrite<'_, 'm> {
@@ -5355,7 +5394,9 @@ impl<'m> RustWrite<'_, 'm> {
         f: impl FnOnce(&mut RustEmitter<'m>, Ref<'_>) -> T,
     ) -> T {
         let (cx, n, names) = (self.e.cx, self.n, self.names);
-        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let copied = &self.copied;
+        let place =
+            |lc: &Shared<Local>| written_place(cx, n, lc, names, copied);
         let size = |d: &DynSize| cx.source(d, &place);
         f(
             self.e,
@@ -5385,6 +5426,10 @@ impl<'m> RustWrite<'_, 'm> {
         let lc = cx.local(src.local);
         let id = lc.id;
         match src.source {
+            // An entry of a copy, which is never absent.
+            _ if self.copied.contains_key(src.local) => {
+                self.copied[src.local].clone()
+            }
             Source::Field { present: true } => {
                 self.e.line(
                     &format!(
@@ -5406,7 +5451,7 @@ impl<'m> RustWrite<'_, 'm> {
             }
             Source::Fixed(v) => fixed_literal(lc.vt(), v),
             Source::Field { .. } | Source::Derived => {
-                cx.place(self.n, src.local, self.names)
+                written_place(cx, self.n, src.local, self.names, &self.copied)
             }
         }
     }
@@ -5477,7 +5522,9 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
 
     fn write_require(&mut self, at: &At<'_>, r: &'m Require) {
         let (cx, n, names) = (self.e.cx, self.n, self.names);
-        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let copied = &self.copied;
+        let place =
+            |lc: &Shared<Local>| written_place(cx, n, lc, names, copied);
         self.e.require(r, &place, at.depth);
     }
 
@@ -5545,7 +5592,9 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
             self.e
                 .line(&format!("let mut l{} = None;", lc.id), at.depth);
         }
-        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let copied = &self.copied;
+        let place =
+            |lc: &Shared<Local>| written_place(cx, n, lc, names, copied);
         let t: Vec<String> =
             c.criteria.iter().map(|t| cx.term(t, &place)).collect();
         self.e.line(&format!("if {} {{", conjunction(&t)), at.depth);
@@ -5594,5 +5643,56 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
             ),
             at.depth,
         );
+    }
+
+    fn open_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>) {
+        let cx = self.e.cx;
+        let (l, e, d) = (c.copies.local, c.copies.array, at.depth);
+        let (id, f) = (l.id, rstr(&l.name));
+        let x = self.source(&c.source, d);
+        let (n, gap) = self.with_write(|_, r| {
+            let gap = (!matches!(e.gap, Count::Int(0)))
+                .then(|| cx.amount(&Amount::count(&e.gap), r, &f, true));
+            (cx.count(e, r, &f), gap)
+        });
+        self.e.line("{", d);
+        self.e.line(&format!("let n = {n};"), d + 1);
+        self.e.line(&format!("if {x}.len() != n {{"), d + 1);
+        self.e.line(
+            &format!("return Err(PacketError::BadSize {{ field: {f} }});"),
+            d + 2,
+        );
+        self.e.line("}", d + 1);
+        self.e.line(
+            &format!("for (i, c{id}) in {x}.iter().enumerate() {{"),
+            d + 1,
+        );
+        if let Some(g) = gap {
+            self.e
+                .line(&format!("if i > 0 {{ w.skip({g}, {f})?; }}"), d + 2);
+        }
+        self.e.line("let _ = i;", d + 2);
+        for en in &c.entries {
+            let last = en.path.last().expect("a member");
+            let x = match &last.fixed {
+                Some(fx) => fixed_literal(&last.vtype, &fx.value),
+                None => {
+                    let mut x = format!("c{id}");
+                    for m in &en.path {
+                        x = format!("{x}.{}", m.ident);
+                    }
+                    x
+                }
+            };
+            self.copied.insert(en.local, x);
+        }
+    }
+
+    fn close_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>) {
+        for en in &c.entries {
+            self.copied.remove(&en.local);
+        }
+        self.e.line("}", at.depth + 1);
+        self.e.line("}", at.depth);
     }
 }

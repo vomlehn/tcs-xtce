@@ -10,6 +10,7 @@
 //!
 //! The text is written before layout: the command line wraps it.
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -29,8 +30,8 @@ use tcsxtce_parse::names::snake;
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
     element_is, guarded, kept_raws, walk_read, walk_write, At, Copies, KeepAt,
-    ReadCond, ReadItems, ReadValue, Source, Store, WriteCond, WriteItems,
-    WriteSegment, WriteSource, WriteValue,
+    ReadCond, ReadItems, ReadValue, Source, Store, WriteCond, WriteCopies,
+    WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     binary_cap, check_unused, checks_hooks, checksum_mask, doc_header, empty,
@@ -4857,7 +4858,12 @@ impl<'m> CEmitter<'m> {
             where_,
             nested: false,
         };
-        walk_write(&mut CWrite { e: self, n, names }, n, recs, items, &at);
+        let mut w = CWrite {
+            e: self,
+            n,
+            names: Cow::Borrowed(names),
+        };
+        walk_write(&mut w, n, recs, items, &at);
     }
 
     /// Writes the statements writing a value: a field, a computed size or
@@ -7659,8 +7665,10 @@ pub(super) struct CWrite<'e, 'm> {
     e: &'e mut CEmitter<'m>,
     /// The packet being encoded.
     n: &'m Node,
-    /// The Acc of each of the packet's fields, by Local.
-    names: &'e HashMap<Shared<Local>, Acc>,
+    /// The Acc of each of the packet's fields, by Local, and, while a copy
+    /// of a repeated container is written, of each value of its entries:
+    /// its member of the copy, or what the copy is fixed at.
+    names: Cow<'e, HashMap<Shared<Local>, Acc>>,
 }
 
 impl<'m> CWrite<'_, 'm> {
@@ -7678,7 +7686,7 @@ impl<'m> CWrite<'_, 'm> {
         &mut self,
         f: impl FnOnce(&mut CEmitter<'m>, CRef<'_>) -> T,
     ) -> T {
-        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let (cx, n, names) = (self.e.cx, self.n, &*self.names);
         let place = |lc: &Shared<Local>| cx.place(n, lc, names);
         let size = |d: &DynSize| cx.size_source(d, &place);
         f(
@@ -7773,7 +7781,7 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
     }
 
     fn write_require(&mut self, at: &At<'_>, q: &'m Require) {
-        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let (cx, n, names) = (self.e.cx, self.n, &*self.names);
         let place = |lc: &Shared<Local>| cx.place(n, lc, names);
         self.e.require(q, &place, "w->err", at.depth);
     }
@@ -7801,7 +7809,7 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
             );
             self.e.line("{", d);
             self.e.line("xtce_pk_writer* w = &sub;", d + 1);
-            self.e.write_place(self.n, src, self.names, d + 1);
+            self.e.write_place(self.n, src, &self.names, d + 1);
             self.e.line("}", d);
             self.e
                 .line(&format!("s{id} = xtce_pk_segment_bits(b, {total});"), d);
@@ -7835,13 +7843,13 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
                 );
             }
             WriteValue::Whole(src) => {
-                self.e.write_place(self.n, src, self.names, at.depth)
+                self.e.write_place(self.n, src, &self.names, at.depth)
             }
         }
     }
 
     fn open_write_cond(&mut self, at: &At<'_>, c: &WriteCond<'m>) {
-        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let (cx, n, names) = (self.e.cx, self.n, &*self.names);
         let recs = cx.recs;
         for lc in &c.positions {
             self.e
@@ -7909,5 +7917,72 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
             ),
             depth,
         );
+    }
+
+    fn open_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>) {
+        let cx = self.e.cx;
+        let (l, e, d) = (c.copies.local, c.copies.array, at.depth);
+        let (id, f) = (l.id, cs(&l.name));
+        let acc = cx.place(self.n, c.source.local, &self.names);
+        if let (Source::Field { present: true }, Some(p)) =
+            (&c.source.source, &acc.present)
+        {
+            self.e.line(
+                &format!(
+                    "if (!{p}) return xtce_pk_fail(w->err, \
+                     XTCE_PK_MISSING, {f}, NULL);"
+                ),
+                d,
+            );
+        }
+        let x = acc.expr;
+        self.e.line("{", d);
+        let n = match &e.count {
+            Count::Int(k) => k.to_string(),
+            Count::Dyn(dy) => {
+                let n = format!("n{id}");
+                self.with_write(|me, r| {
+                    me.size_dyn(dy, "w->err", &f, r, d + 1, &n)
+                });
+                n
+            }
+        };
+        self.e.line(
+            &format!(
+                "if ({x}.len != {n}) return xtce_pk_fail(w->err, \
+                 XTCE_PK_BAD_SIZE, {f}, NULL);"
+            ),
+            d + 1,
+        );
+        let i = format!("i{id}");
+        self.e
+            .line(&format!("for (size_t {i} = 0; {i} < {n}; ++{i}) {{"), d + 1);
+        if has_gap(e) {
+            self.with_write(|me, r| me.gap(e, "write", &f, r, &i, d + 2));
+        }
+        let names = self.names.to_mut();
+        for en in &c.entries {
+            let last = en.path.last().expect("a member");
+            let x = match &last.fixed {
+                Some(fx) => cx.literal(&last.vtype, &fx.value),
+                None => {
+                    let mut x = format!("{x}.data[{i}]");
+                    for m in &en.path {
+                        x = format!("{x}.{}", m.ident);
+                    }
+                    x
+                }
+            };
+            names.insert(en.local, Acc::new(x));
+        }
+    }
+
+    fn close_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>) {
+        let names = self.names.to_mut();
+        for en in &c.entries {
+            names.remove(&en.local);
+        }
+        self.e.line("}", at.depth + 1);
+        self.e.line("}", at.depth);
     }
 }
