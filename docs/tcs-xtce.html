@@ -567,6 +567,7 @@ to find what the message holds. With a shared, verified XTCE document,
 none of that is needed: the 7 bytes are the whole message, and decoding
 reads each field from where the document says it is.</p>
 <table border="1" class="docutils">
+<caption>The repository's directories</caption>
 <thead valign="bottom">
 <tr><th class="head">Directory</th>
 <th class="head">Contents</th>
@@ -712,6 +713,7 @@ callbacks; <tt class="docutils literal">tcsxtce_parse.dynxtce</tt>, the run-time
 <p>Everything installs under <tt class="docutils literal">/opt/tcs</tt>, the tree the TCS packages share
 (FHS 3.0's <tt class="docutils literal"><span class="pre">/opt/&lt;package&gt;</span></tt>):</p>
 <table border="1" class="docutils">
+<caption>What is installed where</caption>
 <thead valign="bottom">
 <tr><th class="head">Under <tt class="docutils literal">/opt/tcs</tt></th>
 <th class="head">What</th>
@@ -818,6 +820,7 @@ tcs-xtce<span class="whitespace"> </span>INPUT...<span class="whitespace"> </spa
 checkout, <tt class="docutils literal">make</tt> builds it as <tt class="docutils literal"><span class="pre">rust/target/release/tcs-xtce</span></tt>, as
 does <tt class="docutils literal">cd rust &amp;&amp; cargo build <span class="pre">--release</span> <span class="pre">--bin</span> <span class="pre">tcs-xtce</span></tt>.</p>
 <table border="1" class="docutils">
+<caption>tcs-xtce's arguments and options</caption>
 <tbody valign="top">
 <tr><td><tt class="docutils literal"><span class="pre">INPUT...</span></tt></td>
 <td>The mission's XTCE documents: usually one, or several when the
@@ -1195,6 +1198,7 @@ parameters the command container includes. <tt class="docutils literal">FixedVal
 written automatically and ignored when decoding.</p>
 <p>Field types:</p>
 <table border="1" class="docutils">
+<caption>Field types in each language</caption>
 <thead valign="bottom">
 <tr><th class="head">Engineering type</th>
 <th class="head">Rust</th>
@@ -1449,6 +1453,7 @@ returns an instance of the matching member class.</li>
 In C/C++ they are macros and <tt class="docutils literal">static inline</tt> functions named after the
 type, shown here for <tt class="docutils literal">T</tt> = <tt class="docutils literal">demo_Housekeeping</tt>.</p>
 <table border="1" class="docutils">
+<caption>A packet type's methods</caption>
 <thead valign="bottom">
 <tr><th class="head">Rust</th>
 <th class="head">C/C++</th>
@@ -1624,6 +1629,7 @@ caller gives; each packet type <tt class="docutils literal">T</tt> has <tt class
 <tt class="docutils literal">T_batch_next</tt>. The C/C++ functions return <tt class="docutils literal">0</tt> or an <tt class="docutils literal">XTCE_PK_*</tt>
 error code, filling in <tt class="docutils literal">err</tt>, the last argument, which may be <tt class="docutils literal">NULL</tt>.</p>
 <table border="1" class="docutils">
+<caption>The batch functions</caption>
 <thead valign="bottom">
 <tr><th class="head">Rust</th>
 <th class="head">C/C++</th>
@@ -1727,6 +1733,7 @@ every language: <tt class="docutils literal">kind()</tt> in Rust, <tt class="doc
 <tt class="docutils literal">xtce_pk_error_kind(code)</tt> in C/C++. <tt class="docutils literal">xtce_pk_error_message()</tt>
 formats the message.</p>
 <table border="1" class="docutils">
+<caption>The kinds of error</caption>
 <thead valign="bottom">
 <tr><th class="head">Kind</th>
 <th class="head">Meaning</th>
@@ -1905,6 +1912,7 @@ the octets, rounding to the layout's unit, halves up, and gives nothing
 for a negative time or one the layout can't hold. A CDS time's
 milliseconds may reach a leap second's.</p>
 <table border="1" class="docutils">
+<caption>The time code libraries</caption>
 <thead valign="bottom">
 <tr><th class="head">Language</th>
 <th class="head">Library</th>
@@ -1935,6 +1943,7 @@ today's times, which is coarser than a CUC time of more than three fine
 octets or a CDS time of microseconds or picoseconds. So each code also has
 an exact form, in integers, that holds every time its layouts can:</p>
 <table border="1" class="docutils">
+<caption>The time codes' exact forms</caption>
 <thead valign="bottom">
 <tr><th class="head">Code</th>
 <th class="head">Rust and Python</th>
@@ -2071,6 +2080,7 @@ the digest it receives. Each has functions that give the digest of a
 document in memory or in a file, as 16 bytes (to send) or as 32 lowercase
 hex digits (to print):</p>
 <table border="1" class="docutils">
+<caption>The digest functions</caption>
 <thead valign="bottom">
 <tr><th class="head">Language</th>
 <th class="head">Functions</th>
@@ -3552,6 +3562,7 @@ their XTCE names, as its slots are (<tt class="docutils literal">Attitude.Roll</
 code as in the codec, though a generated array's elements are a flat
 list from 0.</p>
 <table border="1" class="docutils">
+<caption>An alarm entry in each language</caption>
 <colgroup>
 <col width="30%" />
 <col width="70%" />
@@ -3850,6 +3861,7 @@ enumerations and booleans, which must be present, but for a
 <tt class="docutils literal">CustomAlarm</tt>'s own value, see Alarms) and <tt class="docutils literal">Constant</tt>s, in
 order, as doubles. The generated code has a place for each hook:</p>
 <table border="1" class="docutils">
+<caption>The algorithm hooks</caption>
 <thead valign="bottom">
 <tr><th class="head">Hook</th>
 <th class="head">Rust (<tt class="docutils literal"><span class="pre">hooks::IS_EVEN.set(f)</span></tt>)</th>
@@ -3983,6 +3995,7 @@ each bit instead.</p>
 <p>A stream type whose chain needs functions takes them when it is made,
 named for their streams (<tt class="docutils literal">scrambled_decode</tt>, <tt class="docutils literal">clear_invert</tt>):</p>
 <table border="1" class="docutils">
+<caption>A stream type's functions</caption>
 <thead valign="bottom">
 <tr><th class="head">Language</th>
 <th class="head">Decoding function</th>
@@ -5187,6 +5200,7 @@ resolution copies another implementation's departure from a clear
 statement of XTCE: each reads a point XTCE leaves open.</p>
 <p>The issues, each with its resolutions, the default first:</p>
 <table border="1" class="docutils">
+<caption>The open issues and their resolutions</caption>
 <colgroup>
 <col width="18%" />
 <col width="18%" />
@@ -5475,6 +5489,7 @@ for every most significant bit first packet.</p>
 buffer and an output buffer.</p>
 <p>Rust (<tt class="docutils literal"><span class="pre">tcsxtce_parse::Document</span></tt>):</p>
 <table border="1" class="docutils">
+<caption>Rust's Document</caption>
 <tbody valign="top">
 <tr><td><tt class="docutils literal">root: SpaceSystemType</tt></td>
 <td>The document's data (public field)</td>
@@ -5522,6 +5537,7 @@ against the schema, and calls the handler <tt class="docutils literal">h</tt> on
 reads, bottom-up: it reads an element's attributes and children, calling
 the handler for each child first, then calls the handler for the element.</p>
 <table border="1" class="docutils">
+<caption>Rust's Handler and parse</caption>
 <tbody valign="top">
 <tr><td><tt class="docutils literal">trait Handler</tt></td>
 <td>One associated type and one callback for each element type a
@@ -5558,6 +5574,7 @@ to start from, and an element type a handler has no use for can be <tt class="do
 An error a callback returns stops reading, and <tt class="docutils literal">parse</tt> returns it.</p>
 <p>Python reads with an <tt class="docutils literal">Observer</tt>, through <tt class="docutils literal">tcsxtce_parse.handler</tt>:</p>
 <table border="1" class="docutils">
+<caption>Python's parse functions</caption>
 <tbody valign="top">
 <tr><td><tt class="docutils literal">parse(data, handler)</tt>, <tt class="docutils literal">parse_file(path, handler)</tt></td>
 <td>Read a document, given as <tt class="docutils literal">str</tt> or bytes-like UTF-8, or the one
@@ -5592,6 +5609,7 @@ a document is read into a tree of C structs, generated from the schema
 (see <a class="reference internal" href="#generated-data-structures">Generated data structures</a>), which the library owns and frees, or
 by typed callbacks. Both read with the Rust reader, so errors are Rust's.</p>
 <table border="1" class="docutils">
+<caption>The C reading functions</caption>
 <tbody valign="top">
 <tr><td><tt class="docutils literal">xtce_space_system_type* xtce_read(xml, len, obs, ctx, &amp;err)</tt></td>
 <td>Read a document into a tree; NULL on failure. <tt class="docutils literal">obs</tt>, an
@@ -5658,6 +5676,7 @@ or frees it.</p>
 error is a <tt class="docutils literal"><span class="pre">tcsxtce::Error</span></tt>, with <tt class="docutils literal">message()</tt>, <tt class="docutils literal">line()</tt> and
 <tt class="docutils literal">column()</tt> (<tt class="docutils literal">status()</tt> is <tt class="docutils literal">XTCE_DYN_STATUS_READ</tt>):</p>
 <table border="1" class="docutils">
+<caption>The C++ reading classes</caption>
 <tbody valign="top">
 <tr><td><tt class="docutils literal"><span class="pre">tcsxtce::Tree</span></tt></td>
 <td>A tree the library made, which frees it; <tt class="docutils literal">*t</tt> and <tt class="docutils literal"><span class="pre">t-&gt;</span></tt> give
@@ -5674,6 +5693,7 @@ its root <tt class="docutils literal">xtce_space_system_type</tt></td>
 </table>
 <p>Python (<tt class="docutils literal">tcsxtce_parse.Document</tt>):</p>
 <table border="1" class="docutils">
+<caption>Python's Document</caption>
 <tbody valign="top">
 <tr><td><tt class="docutils literal">Document(root=None, *, <span class="pre">input_capacity=...,</span> <span class="pre">output_capacity=...,</span> indent=True)</tt></td>
 <td>Wrap <tt class="docutils literal">root</tt> (an empty <tt class="docutils literal">SpaceSystemType</tt> by default) and preallocate both buffers</td>
@@ -5714,6 +5734,7 @@ match the schema (<tt class="docutils literal">SpaceSystemType</tt>, <tt class="
 Field names are the snake_case form of the XML names. Inherited content
 (<tt class="docutils literal">complexContent</tt> extensions) is copied into the derived record.</p>
 <table border="1" class="docutils">
+<caption>XSD types in each language</caption>
 <thead valign="bottom">
 <tr><th class="head">XSD</th>
 <th class="head">Rust</th>
@@ -5835,6 +5856,7 @@ object.</li>
 <div class="section" id="rust-tcsxtce-parse-buffer">
 <h3>Rust: <tt class="docutils literal"><span class="pre">tcsxtce_parse::Buffer</span></tt></h3>
 <table border="1" class="docutils">
+<caption>Rust's Buffer</caption>
 <tbody valign="top">
 <tr><td><tt class="docutils literal"><span class="pre">Buffer::new()</span></tt></td>
 <td>Preallocate <tt class="docutils literal">DEFAULT_CAPACITY</tt> (65536) bytes</td>
@@ -5875,6 +5897,7 @@ object.</li>
 <div class="section" id="python-tcsxtce-parse-managedbuffer">
 <h3>Python: <tt class="docutils literal">tcsxtce_parse.ManagedBuffer</tt></h3>
 <table border="1" class="docutils">
+<caption>Python's ManagedBuffer</caption>
 <tbody valign="top">
 <tr><td><tt class="docutils literal">ManagedBuffer(capacity=DEFAULT_CAPACITY)</tt></td>
 <td>Preallocate the Rust runtime's <tt class="docutils literal">Buffer</tt>, which it holds</td>

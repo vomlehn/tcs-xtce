@@ -106,6 +106,8 @@ The plan, shared with [tcspecial](https://github.com/vomlehn/tcspecial) and
 | `bin/`        | `install-tools`, which `make install-tools` runs: it installs what building, testing and packaging need, with apt-get or dnf |
 | `examples/`   | Example XTCE files and a program per language that uses the code generated from them (start with `simple-string`) |
 
+Table: The repository's directories
+
 ## Installing
 
 [Installing](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#installing)
@@ -365,6 +367,8 @@ The tests check that:
 | recursive field                       | `Box<T>`         | `T*`                    | (plain reference) |
 | `string`, dates, durations, `hexBinary`, unions | `String` | `char*`, NUL-terminated UTF-8 | `str`            |
 | `boolean` / `long`, `integer` / `int` / `unsignedShort` / `double` | `bool` / `i64` / `i32` / `u16` / `f64` | `bool` / `int64_t` / `int32_t` / `uint16_t` / `double` | `bool` / `int` / `float` |
+
+Table: XSD types in each language
 
 Type names match the schema (`SpaceSystemType`, `IntegerParameterType`, ...),
 in C `xtce_` and the snake_case name (`xtce_space_system_type`), and field

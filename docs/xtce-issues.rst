@@ -36,7 +36,7 @@ The documents
 The issues were found in these documents, each called here by the short
 name in the first column:
 
-.. list-table::
+.. list-table:: The documents the issues were found in
    :header-rows: 1
    :widths: 22 50 28
 
