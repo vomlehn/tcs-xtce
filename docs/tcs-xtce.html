@@ -4618,13 +4618,15 @@ transformed binary data (<a class="reference external" href="xtce-issues.html#un
 <li><p id="reading-undefined-6"><strong>The value of bits no entry occupies</strong> (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>): gaps,
 padding to a container's <tt class="docutils literal">SizeInBits</tt>, and the bits that round a
 packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
-Yamcs does, and doesn't check them when decoding.</p>
+Yamcs does, and doesn't check them when decoding; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">unused-bits:check</span></tt> checks that they are zero.</p>
 </li>
 <li><p id="reading-undefined-7"><strong>Containers that don't end on an octet boundary</strong> (<a class="reference external" href="xtce-issues.html#undefined-7">undefined 7</a>).
 tcs-xtce pads at the end with zeros, as CCSDS's whole octets need.</p>
 </li>
 <li><p id="reading-undefined-8"><strong>Overlapping entries</strong> (<a class="reference external" href="xtce-issues.html#undefined-8">undefined 8</a>). tcs-xtce writes entries in
-order, so a later one overwrites.</p>
+order, so a later one overwrites; <tt class="docutils literal"><span class="pre">--resolve-open</span> overlap:refuse</tt>
+refuses them.</p>
 </li>
 <li><p id="reading-undefined-9"><strong>A value outside any container</strong> (<a class="reference external" href="xtce-issues.html#undefined-9">undefined 9</a>). The run-time codec
 encodes one as a container holding only it, from bit 0, padded with
@@ -4745,7 +4747,7 @@ container's start to the field; with <tt class="docutils literal"><span class="p
 container's start to <tt class="docutils literal">bitsFromReference</tt> bits before its end (see
 Error detection under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
-<li><p id="reading-undefined-26"><strong>A check value of another size than its field</strong> (<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>).
+<li><p id="reading-undefined-26"><strong>A check value of another size than its field</strong> (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).
 tcs-xtce: the field holds the value's low bits, with zeros above them.</p>
 </li>
 <li><p id="reading-undefined-27"><strong>Checks on a transformed container</strong> (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>). tcs-xtce: the
@@ -4920,7 +4922,8 @@ example shows: the bit order applies within each byte.</p>
 <li><p id="reading-ambiguous-3"><tt class="docutils literal">FixedValueEntry</tt> <strong>values</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous 3</a>). tcs-xtce reads the
 value as a big-endian number and keeps its low <tt class="docutils literal">sizeInBits</tt> bits, so
 <tt class="docutils literal">A5</tt> in 4 bits is <tt class="docutils literal">5</tt>; a value with fewer bits than its size gets
-leading zeros.</p>
+leading zeros, or with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-value-short:refuse</span></tt> is
+refused.</p>
 </li>
 <li><p id="reading-ambiguous-4"><strong>Array and aggregate layout</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-4">ambiguous 4</a>). tcs-xtce packs array
 elements and aggregate members with no padding between them, as every
@@ -5006,7 +5009,9 @@ the one chosen, as an empty definition.</p>
 <ol class="arabic simple">
 <li><p id="reading-contradictory-1"><strong>A character set's own byte order and</strong> <tt class="docutils literal">byteOrder</tt>
 (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). tcs-xtce: a contrary <tt class="docutils literal">byteOrder</tt> draws a
-warning and the character set's order is used; <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and
+warning and the character set's order is used (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">charset-byte-order:byte-order</span></tt> uses <tt class="docutils literal">byteOrder</tt>'s instead, and
+<tt class="docutils literal"><span class="pre">charset-byte-order:refuse</span></tt> refuses the document); <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and
 <tt class="docutils literal"><span class="pre">UTF-32</span></tt> are written with their mark, in the order <tt class="docutils literal">byteOrder</tt>
 gives (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">byte-order-mark:big-endian</span></tt> writes them big
 endian), read in the order the mark gives, and refused without one.</p>
@@ -5373,6 +5378,12 @@ reference with <tt class="docutils literal">:</tt> names nothing, which is a mis
 72</a>). tcs-xtce follows the XTCE 1.3 schema: an argument type and a
 parameter type may share a name.</p>
 </li>
+<li><p id="reading-contradictory-73"><strong>A fixed string with neither a terminator nor a size tag</strong>
+(<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>). tcs-xtce follows the Element Description: the
+string is its whole field, zeros too, and a shorter one is written
+followed by zeros; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:zero</span></tt> ends it at its
+first zero byte, as the schema's default <tt class="docutils literal">TerminationChar</tt> would.</p>
+</li>
 </ol>
 </div>
 </div>
@@ -5497,7 +5508,7 @@ checked.</td>
 <tt class="docutils literal">LeadingSize</tt> is its whole field, zeros too, as the Element
 Description (4.3.2.2.5.5.4) says, as Yamcs and space_packet_parser
 read it; a shorter string is written followed by zeros, as Yamcs
-writes it.</td>
+writes it (<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">zero</tt></td>

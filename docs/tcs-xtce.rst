@@ -4214,7 +4214,8 @@ Bit layout
    **The value of bits no entry occupies** (`undefined 6`_): gaps,
    padding to a container's ``SizeInBits``, and the bits that round a
    packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
-   Yamcs does, and doesn't check them when decoding.
+   Yamcs does, and doesn't check them when decoding; ``--resolve-open
+   unused-bits:check`` checks that they are zero.
 7. .. _reading-undefined-7:
 
    **Containers that don't end on an octet boundary** (`undefined 7`_).
@@ -4222,7 +4223,8 @@ Bit layout
 8. .. _reading-undefined-8:
 
    **Overlapping entries** (`undefined 8`_). tcs-xtce writes entries in
-   order, so a later one overwrites.
+   order, so a later one overwrites; ``--resolve-open overlap:refuse``
+   refuses them.
 9. .. _reading-undefined-9:
 
    **A value outside any container** (`undefined 9`_). The run-time codec
@@ -4359,7 +4361,7 @@ Containers and streams
     Error detection under `Supported XTCE`_).
 26. .. _reading-undefined-26:
 
-    **A check value of another size than its field** (`undefined 28`_).
+    **A check value of another size than its field** (`undefined 26`_).
     tcs-xtce: the field holds the value's low bits, with zeros above them.
 27. .. _reading-undefined-27:
 
@@ -4560,7 +4562,8 @@ Bit layout
    ``FixedValueEntry`` **values** (`ambiguous 3`_). tcs-xtce reads the
    value as a big-endian number and keeps its low ``sizeInBits`` bits, so
    ``A5`` in 4 bits is ``5``; a value with fewer bits than its size gets
-   leading zeros.
+   leading zeros, or with ``--resolve-open fixed-value-short:refuse`` is
+   refused.
 4. .. _reading-ambiguous-4:
 
    **Array and aggregate layout** (`ambiguous 4`_). tcs-xtce packs array
@@ -4654,7 +4657,9 @@ Bit layout
 
    **A character set's own byte order and** ``byteOrder``
    (`contradictory 1`_). tcs-xtce: a contrary ``byteOrder`` draws a
-   warning and the character set's order is used; ``UTF-16`` and
+   warning and the character set's order is used (``--resolve-open
+   charset-byte-order:byte-order`` uses ``byteOrder``'s instead, and
+   ``charset-byte-order:refuse`` refuses the document); ``UTF-16`` and
    ``UTF-32`` are written with their mark, in the order ``byteOrder``
    gives (``--resolve-open byte-order-mark:big-endian`` writes them big
    endian), read in the order the mark gives, and refused without one.
@@ -5075,6 +5080,13 @@ Alarms, algorithms and names
     **Argument types and command parameter types of one name** (`contradictory
     72`_). tcs-xtce follows the XTCE 1.3 schema: an argument type and a
     parameter type may share a name.
+73. .. _reading-contradictory-73:
+
+    **A fixed string with neither a terminator nor a size tag**
+    (`contradictory 73`_). tcs-xtce follows the Element Description: the
+    string is its whole field, zeros too, and a shorter one is written
+    followed by zeros; ``--resolve-open fixed-string:zero`` ends it at its
+    first zero byte, as the schema's default ``TerminationChar`` would.
 
 .. _undefined 1: xtce-issues.html#undefined-1
 .. _undefined 2: xtce-issues.html#undefined-2
@@ -5213,6 +5225,7 @@ Alarms, algorithms and names
 .. _contradictory 70: xtce-issues.html#contradictory-70
 .. _contradictory 71: xtce-issues.html#contradictory-71
 .. _contradictory 72: xtce-issues.html#contradictory-72
+.. _contradictory 73: xtce-issues.html#contradictory-73
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -5324,7 +5337,7 @@ The issues, each with its resolutions, the default first:
        ``LeadingSize`` is its whole field, zeros too, as the Element
        Description (4.3.2.2.5.5.4) says, as Yamcs and space_packet_parser
        read it; a shorter string is written followed by zeros, as Yamcs
-       writes it.
+       writes it (`contradictory 73`_).
    * -
      - ``zero``
      - It ends at its first zero byte, as the schema's default
