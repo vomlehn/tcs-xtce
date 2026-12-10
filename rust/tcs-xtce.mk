@@ -12,12 +12,12 @@
 # before the include is kept, and if there was none, make takes the next
 # rule's target, as though this file weren't there.
 
-# release_dir gives where cargo puts a workspace's release build, given
-# the workspace's directory: its own target, or CARGO_TARGET_DIR, which
-# every workspace then shares, where that is set, as portable-packages
-# sets it for its container's build. A path into a build is always made
-# with it, so that what is run, copied or installed is what the build at
-# hand made, never an older one left in target by a build elsewhere.
+# Where cargo puts the release build of the workspace in directory $(1):
+# the workspace's own target, or CARGO_TARGET_DIR, which every workspace
+# then shares, where that is set, as portable-packages sets it for its
+# container's build. A path into a build is always made with this, so
+# that what is run, copied or installed is what the build at hand made,
+# never an older one left in target by a build on another system.
 release_dir = $(or $(CARGO_TARGET_DIR),$(1)/target)/release
 
 TCS_XTCE     := $(call release_dir,$(TOP)/rust)/tcs-xtce

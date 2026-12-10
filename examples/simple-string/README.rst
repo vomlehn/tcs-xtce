@@ -53,25 +53,35 @@ so that the C program uses ``c/simple_string.h`` and the C++ program uses
 Each language gets a ``SimpleString`` structure with a ``text`` string field. In
 C/C++ every name starts with ``simple_string_``, the mission's prefix.
 
-+----------------+----------------------------------------------+------------------------------------------+----------------------------------------------+
-|                | Rust                                         | C/C++                                    | Python                                       |
-+================+==============================================+==========================================+==============================================+
-| Structure      | ``struct SimpleString { pub text: String }`` | ``simple_string_SimpleString``, with     | ``@dataclass class SimpleString: text: str`` |
-|                |                                              | ``simple_string_str8 text``              |                                              |
-|                |                                              | (``size_t len; char data[9];``)          |                                              |
-+----------------+----------------------------------------------+------------------------------------------+----------------------------------------------+
-| Serialize into | ``encode(&mut Buffer)``,                     | ``_encode(p, buf, cap, &len, &err)``,    | ``encode(ManagedBuffer)``,                   |
-| a buffer       | ``encode_into(&mut BitWriter)``,             | ``_encode_into(p, &writer)``             | ``encode_into(BitWriter)``, ``to_bytes()``   |
-|                | ``to_bytes()``                               |                                          |                                              |
-+----------------+----------------------------------------------+------------------------------------------+----------------------------------------------+
-| Deserialize    | ``SimpleString::decode(&[u8])``              | ``_decode(&out, data, len, &err)``       | ``SimpleString.decode(data)``                |
-| from a buffer  |                                              |                                          |                                              |
-+----------------+----------------------------------------------+------------------------------------------+----------------------------------------------+
-| Size           | ``MAX_BYTES`` = 8                            | ``simple_string_SimpleString_MAX_BYTES`` | ``MAX_BYTES`` = 8                            |
-|                |                                              | = 8                                      |                                              |
-+----------------+----------------------------------------------+------------------------------------------+----------------------------------------------+
-| Text form      | ``Display``                                  | ``_describe(p, buf, cap)``               | ``describe()``                               |
-+----------------+----------------------------------------------+------------------------------------------+----------------------------------------------+
+.. list-table:: The generated code in each language
+   :header-rows: 1
+   :widths: auto
+
+   * -
+     - Rust
+     - C/C++
+     - Python
+   * - Structure
+     - ``struct SimpleString { pub text: String }``
+     - ``simple_string_SimpleString``, with ``simple_string_str8 text``
+       (``size_t len; char data[9];``)
+     - ``@dataclass class SimpleString: text: str``
+   * - Serialize into a buffer
+     - ``encode(&mut Buffer)``, ``encode_into(&mut BitWriter)``, ``to_bytes()``
+     - ``_encode(p, buf, cap, &len, &err)``, ``_encode_into(p, &writer)``
+     - ``encode(ManagedBuffer)``, ``encode_into(BitWriter)``, ``to_bytes()``
+   * - Deserialize from a buffer
+     - ``SimpleString::decode(&[u8])``
+     - ``_decode(&out, data, len, &err)``
+     - ``SimpleString.decode(data)``
+   * - Size
+     - ``MAX_BYTES`` = 8
+     - ``simple_string_SimpleString_MAX_BYTES`` = 8
+     - ``MAX_BYTES`` = 8
+   * - Text form
+     - ``Display``
+     - ``_describe(p, buf, cap)``
+     - ``describe()``
 
 On the wire:
 
@@ -193,7 +203,7 @@ Files
 
 The generated files aren't kept in git; building generates them.
 
-.. list-table::
+.. list-table:: The example's files
    :widths: auto
 
    * - ``simple_string.xtce``

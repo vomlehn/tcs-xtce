@@ -109,8 +109,8 @@ NATIVE_LIB := lib_native.$(if $(filter Darwin,$(shell uname -s)),dylib,so)
 RT_NATIVE := python/tcsxtce/_native.abi3.so
 SAMPLES  := tests/samples/COVERAGE.txt
 
-# The parser, tcs-xtce, built by cargo: TCS_XTCE, and release_dir, where
-# cargo puts a workspace's release build, as rust/tcs-xtce.mk says.
+# The parser, tcs-xtce, built by cargo: TCS_XTCE, and release_dir, which
+# every path into a cargo build is made with, as rust/tcs-xtce.mk says.
 TOP      := .
 include rust/tcs-xtce.mk
 
@@ -873,7 +873,9 @@ DOCS    := README.md CONTRIBUTING.md LICENSE-APACHE LICENSE-MIT \
            docs/manual.html docs/tcs-xtce.html docs/tcs-xtcee.html \
            docs/design.html docs/tcs-xtce-design.html \
            docs/tcs-xtcee-design.html docs/tcs-xtcee-change.svg \
-           docs/xtce-issues.html docs/xtce-implementation-issues.html
+           docs/xtce-issues.html docs/xtce-implementation-issues.html \
+           docs/xtce-extensions.html docs/getting-started.html \
+           docs/troubleshooting.html
 # The editor manual's screenshots, which it finds in shots/ beside it.
 SHOTS   := $(wildcard docs/shots/*.png)
 # The editor is the one command built rather than copied; `make editor`
@@ -992,7 +994,8 @@ rust-current: tcs-helpers
 # packages and make lint-packages need.
 .PHONY: install-tools
 install-tools:
-	bin/install-tools $(if $(filter 1,$(DRY_RUN)),--dry-run) \
+	TCS_HELPERS=$(TCS_HELPERS) bin/install-tools \
+		$(if $(filter 1,$(DRY_RUN)),--dry-run) \
 		$(if $(filter 0,$(PACKAGING)),--no-packaging)
 
 # Copy everything into place under $(DESTDIR)$(PREFIX): what `make
