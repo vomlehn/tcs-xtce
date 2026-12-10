@@ -781,25 +781,19 @@ pub enum RawForm {
 ///
 /// # Errors
 ///
-/// Unsupported, for a raw value tcs-xtce doesn't keep: one from an
-/// integer encoding of more than 64 bits that differs from the value
-/// held, and one a transform algorithm decodes.
+/// Unsupported, for a raw value tcs-xtce doesn't keep: one a transform
+/// algorithm decodes.
 pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
     let kind = vt.kind.as_str();
     let plain = vt.calibrator.is_none();
-    let kept = || match vt.raw_type() {
-        Some(t) => Ok(RawForm::Kept(Arc::new(t))),
-        None => unsupported(format!(
-            "{where_}: raw comparison on {kind} parameter {pkey}, whose raw \
-             value has more than 64 bits"
-        )),
-    };
     match &vt.enc {
         Encoding::Int(_) if plain && matches!(kind, "int" | "enum") => {
             Ok(RawForm::Held)
         }
         Encoding::Float(_) if plain && kind == "float" => Ok(RawForm::Held),
-        Encoding::Int(_) | Encoding::Float(_) => kept(),
+        Encoding::Int(_) | Encoding::Float(_) => Ok(RawForm::Kept(Arc::new(
+            vt.raw_type().expect("an integer or float encoding"),
+        ))),
         Encoding::String(_) if kind == "bool" => Ok(RawForm::Text),
         Encoding::Binary(_) if kind == "string" => Ok(RawForm::Bytes),
         Encoding::String(_) | Encoding::Binary(_) => Ok(RawForm::Held),

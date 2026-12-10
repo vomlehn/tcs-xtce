@@ -695,6 +695,24 @@ fn read_wide(vt: &VType, f: &str) -> String {
             tf(e.packed())
         );
     }
+    wide_value(vt, &x)
+}
+
+/// Converts the bnum integer that an integer of more than 64 bits is read
+/// into to the value its generated field holds.
+///
+/// # Arguments
+///
+/// * `vt` - The integer's type, whose encoding is an IntEnc.
+/// * `x`  - The expression for the bnum integer of the bits it holds,
+///          after any BCD decoding.
+///
+/// # Returns
+///
+/// The expression: a `u128` or `i128` for 128 bits, else the bnum integer.
+fn wide_value(vt: &VType, x: &str) -> String {
+    let e = int_encoding(vt);
+    let mut x = x.to_string();
     if vt.signed() {
         x = format!(
             "pk::wide_to_signed({x}, {}, IntEncoding::{})",
@@ -702,7 +720,7 @@ fn read_wide(vt: &VType, f: &str) -> String {
             int_enc(vt)
         );
     }
-    if n == 16 {
+    if vt.width() == 128 {
         let s = if vt.signed() { 'i' } else { 'u' };
         x = format!("{s}128::from_le_bytes({x}.to_le_bytes())");
     }
@@ -968,6 +986,28 @@ impl<'m> Cx<'m> {
             "b".into()
         };
         format!("{{ let b = {bits}; {k} = {x} as {ty}; b }}")
+    }
+
+    /// Wraps the expression for the bnum integer of the bits an integer
+    /// encoding of more than 64 bits holds, before any BCD encoding, so
+    /// that it also puts the raw value they hold where the value being read
+    /// or written keeps it.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The expression for the bits.
+    ///
+    /// # Returns
+    ///
+    /// The expression, the bits.
+    fn keep_wide(&self, bits: String) -> String {
+        let (Some((k, _)), Some(rt)) =
+            (self.kept(), self.keep.and_then(|l| l.raw.as_ref()))
+        else {
+            return bits;
+        };
+        let x = wide_value(rt, "b");
+        format!("{{ let b = {bits}; {k} = {x}; b }}")
     }
 
     /// Wraps the expression for the raw value of a float encoding so that
@@ -1510,6 +1550,7 @@ impl<'m> Cx<'m> {
                 e.bits
             );
         }
+        let raw = self.keep_wide(raw);
         format!("pk::wide_int_to_f64({raw}, {}, {enc})", e.bits)
     }
 
@@ -1563,11 +1604,11 @@ impl<'m> Cx<'m> {
             }
             return raw_write(e, &raw, f);
         }
-        let mut raw = format!(
+        let mut raw = self.keep_wide(format!(
             "pk::f64_to_wide::<{}>({y}, {}, {enc}, {f}, {mode})?",
             wide_bytes(e.bits),
             e.bits
-        );
+        ));
         if e.bcd() {
             raw = format!(
                 "pk::wide_bcd_encode({raw}, {}, {packed}, {f})?",
@@ -3362,10 +3403,13 @@ impl<'m> RustEmitter<'m> {
     fn declare_raw(&mut self, l: &Local, depth: usize) {
         if let Some(rt) = &l.raw {
             let ty = field_type(rt, self.cx.alloc, false);
-            self.line(
-                &format!("let mut raw{}: {ty} = 0 as {ty};", l.id),
-                depth,
-            );
+            // A bnum integer, of more than 128 bits, has no `as` cast.
+            let zero = if rt.width() > 128 {
+                "Default::default()".to_string()
+            } else {
+                format!("0 as {ty}")
+            };
+            self.line(&format!("let mut raw{}: {ty} = {zero};", l.id), depth);
         }
     }
 

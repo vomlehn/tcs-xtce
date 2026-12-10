@@ -2017,9 +2017,12 @@ pub struct Values {
     /// Whether each Local has a value in this packet.
     here: Vec<bool>,
     /// The raw value each Local keeps beside its value, when a comparison
-    /// reads it, or `None`: an integer or a float, which take no storage
-    /// of their own.
-    kept: Vec<Option<Val>>,
+    /// reads it, or what it last kept: an integer or a float, an integer
+    /// of more than 64 bits keeping the room [`Values::room_for_raws`]
+    /// made for it.
+    kept: Vec<Val>,
+    /// Whether each Local keeps a raw value in this packet.
+    has_raw: Vec<bool>,
     /// The functions the application has supplied, which criteria,
     /// checksums and transforms call.
     hooks: HookTable,
@@ -2083,11 +2086,13 @@ impl Values {
     /// The storage, every value absent.
     pub fn new(v: Vec<Val>) -> Self {
         let here = vec![false; v.len()];
-        let kept = vec![None; v.len()];
+        let kept = vec![Val::Int(0); v.len()];
+        let has_raw = here.clone();
         Values {
             v,
             here,
             kept,
+            has_raw,
             hooks: HookTable::default(),
             rules: Rules::default(),
         }
@@ -2141,7 +2146,7 @@ impl Values {
     pub fn restore(&mut self, id: i64, x: Val) {
         self.v[id as usize] = x;
         self.here[id as usize] = false;
-        self.kept[id as usize] = None;
+        self.has_raw[id as usize] = false;
     }
 
     /// Makes a value absent, keeping its storage.
@@ -2151,13 +2156,13 @@ impl Values {
     /// * `id` - The number of its Local.
     pub fn absent(&mut self, id: i64) {
         self.here[id as usize] = false;
-        self.kept[id as usize] = None;
+        self.has_raw[id as usize] = false;
     }
 
     /// Makes every value absent, keeping their storage.
     pub fn clear(&mut self) {
         self.here.fill(false);
-        self.kept.fill(None);
+        self.has_raw.fill(false);
     }
 
     /// Keeps a value's raw value beside it, for a comparison with
@@ -2166,9 +2171,47 @@ impl Values {
     /// # Arguments
     ///
     /// * `id` - The number of its Local.
-    /// * `x`  - The raw value: an integer or a float.
-    pub fn keep(&mut self, id: i64, x: Val) {
-        self.kept[id as usize] = Some(x);
+    /// * `x`  - The raw value: an integer or a float. One of more than 64
+    ///          bits is copied into the room kept for it, which
+    ///          [`Values::room_for_raws`] makes.
+    pub fn keep(&mut self, id: i64, x: &Val) {
+        let i = id as usize;
+        match (&mut self.kept[i], x) {
+            (Val::Big(room), Val::Big(b)) => **room = **b,
+            (slot, x) => *slot = x.clone(),
+        }
+        self.has_raw[i] = true;
+    }
+
+    /// Keeps a value's raw value of more than 64 bits beside it, in the
+    /// room [`Values::room_for_raws`] made for it.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    /// * `x`  - The raw value.
+    pub fn keep_wide(&mut self, id: i64, x: &crate::dynxtce::wide::WideInt) {
+        let i = id as usize;
+        match &mut self.kept[i] {
+            Val::Big(room) => **room = *x,
+            slot => *slot = Val::Big(Box::new(*x)),
+        }
+        self.has_raw[i] = true;
+    }
+
+    /// Makes room beforehand for the raw values Locals keep, so that
+    /// keeping one of more than 64 bits doesn't allocate.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - Each Local's raw value as it starts, as [`Plan`]'s raw
+    ///         templates give it.
+    pub fn room_for_raws(&mut self, t: &[Val]) {
+        for (k, x) in self.kept.iter_mut().zip(t) {
+            if let Val::Big(_) = x {
+                *k = x.clone();
+            }
+        }
     }
 
     /// Gives a value's storage, whether it is present or not.
@@ -2192,8 +2235,8 @@ impl Look for Values {
 
     fn raw(&self, id: i64) -> Option<&Val> {
         let i = id as usize;
-        if self.here[i] {
-            self.kept[i].as_ref()
+        if self.here[i] && self.has_raw[i] {
+            Some(&self.kept[i])
         } else {
             None
         }
@@ -3617,6 +3660,7 @@ impl Workspace {
         Workspace {
             vals: {
                 let mut v = Values::like(&p.templates);
+                v.room_for_raws(&p.raw_templates);
                 v.hooks = p.hooks.clone();
                 v
             },
@@ -3806,7 +3850,7 @@ impl Dec<'_, '_, '_> {
                 Ok(()) => {
                     if l.raw.is_some() {
                         // For a comparison of the raw value.
-                        ws.vals.keep(id, raw.clone());
+                        ws.vals.keep(id, &raw);
                     }
                     ws.raws.put(id, raw)
                 }
@@ -4685,40 +4729,75 @@ fn float_value(e: &crate::model::FloatEnc, raw: u128) -> pk::Result<f64> {
     pk::float_decode(float_format(&e.fmt), e.bits as u32, raw, F)
 }
 
+/// A raw value that encoding a value writes, as [`kept_raw`] gives it.
+enum KeptRaw {
+    /// An integer of 64 bits or fewer, or a float.
+    Val(Val),
+    /// An integer of more than 64 bits.
+    Wide(crate::dynxtce::wide::WideInt),
+}
+
 /// Gives the raw value that encoding a value writes, which a comparison
 /// with `useCalibratedValue` false reads: what its integer or float
 /// encoding holds, before any calibrator.
 ///
 /// # Arguments
 ///
-/// * `vt`   - The value's type, with an integer encoding of 64 bits or
-///            fewer or a float encoding.
+/// * `vt`   - The value's type, with an integer or a float encoding.
 /// * `v`    - The value, or the raw value the application gave.
 /// * `vals` - The values of the packet so far, which calibrators read.
 ///
 /// # Returns
 ///
-/// The raw value: an integer or a float.
+/// The raw value: an integer or a float, or one of more than 64 bits
+/// unboxed, so that keeping it doesn't allocate.
 ///
 /// # Errors
 ///
 /// As writing the value fails.
-fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<Val> {
+fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
+    let wide = |e: &crate::model::IntEnc, y: f64| {
+        let mut ob = [0u8; crate::dynxtce::wide::MAX_BYTES];
+        let w = crate::dynxtce::wide::Wide {
+            bits: e.bits as u32,
+            lsb: e.lsb,
+            order: byte_order(&e.order, &mut ob),
+            enc: int_enc(vt),
+            bcd: bcd(&e.encoding),
+            signed: int_enc(vt) != IntEncoding::Unsigned,
+        };
+        let x = crate::dynxtce::wide::raw_of_f64(w, y, round_mode(vt, vals))?;
+        Ok(KeptRaw::Wide(x))
+    };
     match (&vt.enc, v) {
-        (_, Val::RawInt(x)) => Ok(Val::Int(*x)),
-        (_, Val::RawFloat(x)) => Ok(Val::Float(*x)),
+        (_, Val::RawInt(x)) => Ok(KeptRaw::Val(Val::Int(*x))),
+        (_, Val::RawFloat(x)) => Ok(KeptRaw::Val(Val::Float(*x))),
+        (Encoding::Int(e), Val::Big(x)) if e.bits > 64 => {
+            Ok(KeptRaw::Wide(**x))
+        }
+        (Encoding::Int(e), Val::Bool(b)) if e.bits > 64 => {
+            Ok(KeptRaw::Val(Val::Int(*b as i128)))
+        }
+        (Encoding::Int(e), Val::Float(x)) if e.bits > 64 => {
+            wide(e, uncalibrate(vt, *x, vals)?)
+        }
+        (Encoding::Int(e), Val::Int(x)) if e.bits > 64 => {
+            wide(e, uncalibrate(vt, *x as f64, vals)?)
+        }
         (Encoding::Int(e), _) => {
             let b = int_bits(vt, e, v, vals)?;
             let x = pk::to_signed(b, e.bits as u32, int_enc(vt));
-            Ok(Val::Int(if int_enc(vt) == IntEncoding::Unsigned {
-                b as i128
-            } else {
-                x as i128
-            }))
+            Ok(KeptRaw::Val(Val::Int(
+                if int_enc(vt) == IntEncoding::Unsigned {
+                    b as i128
+                } else {
+                    x as i128
+                },
+            )))
         }
         (Encoding::Float(e), Val::Float(x)) => {
             let raw = float_bits(e, uncalibrate(vt, *x, vals)?)?;
-            Ok(Val::Float(float_value(e, raw)?))
+            Ok(KeptRaw::Val(Val::Float(float_value(e, raw)?)))
         }
         _ => Err(PacketError::OutOfRange { field: F }),
     }
@@ -4950,7 +5029,10 @@ impl Enc<'_, '_> {
         };
         let k = kept_raw(l.vt(), x, &self.ws.vals)
             .map_err(at(self.plan, &l.name))?;
-        self.ws.vals.keep(l.id, k);
+        match k {
+            KeptRaw::Val(v) => self.ws.vals.keep(l.id, &v),
+            KeptRaw::Wide(x) => self.ws.vals.keep_wide(l.id, &x),
+        }
         Ok(())
     }
 

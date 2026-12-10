@@ -1461,12 +1461,11 @@ impl VType {
     ///
     /// # Returns
     ///
-    /// An `int` type with the integer encoding, or a `float` type with the
-    /// float encoding; `None` for any other encoding, and for an integer
-    /// encoding of more than 64 bits.
+    /// An `int` type with the integer encoding, of any size, or a `float`
+    /// type with the float encoding; `None` for any other encoding.
     pub fn raw_type(&self) -> Option<VType> {
         let kind = match &self.enc {
-            Encoding::Int(e) if e.bits <= 64 => "int",
+            Encoding::Int(_) => "int",
             Encoding::Float(_) => "float",
             _ => return None,
         };

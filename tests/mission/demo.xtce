@@ -1394,6 +1394,26 @@
           </DefaultCalibrator>
         </IntegerDataEncoding>
       </FloatParameterType>
+      <!-- Half its raw value, from a 96-bit integer encoding. -->
+      <FloatParameterType name="WideRawCalType" sizeInBits="64">
+        <IntegerDataEncoding sizeInBits="96">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="0.5" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
+      <!-- Half its raw value, from a signed 136-bit integer encoding. -->
+      <FloatParameterType name="WideRawSignedType" sizeInBits="64">
+        <IntegerDataEncoding sizeInBits="136" encoding="twosComplement">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="0.5" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
       <IntegerParameterType name="WideRealCalType" sizeInBits="32"
         signed="true">
         <IntegerDataEncoding sizeInBits="96">
@@ -1959,6 +1979,10 @@
       <Parameter name="VaryText" parameterTypeRef="VaryTextType"/>
       <Parameter name="WideRealFloat" parameterTypeRef="WideRealFloatType"/>
       <Parameter name="WideRealCal" parameterTypeRef="WideRealCalType"/>
+      <Parameter name="WideRawCal" parameterTypeRef="WideRawCalType"/>
+      <Parameter name="WideRawHigh" parameterTypeRef="U8"/>
+      <Parameter name="WideRawSigned" parameterTypeRef="WideRawSignedType"/>
+      <Parameter name="WideRawLow" parameterTypeRef="U8"/>
       <Parameter name="WideRealTime" parameterTypeRef="WideRealTimeType"/>
       <Parameter name="WideRealBcd" parameterTypeRef="WideRealBcdType"/>
       <Parameter name="WideRealInt" parameterTypeRef="WideRealIntType"/>
@@ -3887,6 +3911,37 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="568"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- WideRawHigh is there when the 96-bit raw value of WideRawCal is
+           at least 2^64, and WideRawLow when the signed 136-bit raw value
+           of WideRawSigned is at most -2^128: raw comparisons of more
+           than 64 and 128 bits. -->
+      <SequenceContainer name="WideRaw">
+        <EntryList>
+          <ParameterRefEntry parameterRef="WideRawCal"/>
+          <ParameterRefEntry parameterRef="WideRawHigh">
+            <IncludeCondition>
+              <Comparison parameterRef="WideRawCal"
+                          comparisonOperator="&gt;="
+                          value="18446744073709551616"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="WideRawSigned"/>
+          <ParameterRefEntry parameterRef="WideRawLow">
+            <IncludeCondition>
+              <Comparison parameterRef="WideRawSigned"
+                          comparisonOperator="&lt;="
+                          value="-340282366920938463463374607431768211456"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="589"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

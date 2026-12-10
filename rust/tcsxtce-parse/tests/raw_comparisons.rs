@@ -123,6 +123,31 @@ fn a_raw_constant_must_fit_the_encoding() {
     assert!(msg.contains("raw value"), "{msg}");
 }
 
+/// Builds the mission of [`doc`] with `X`'s encoding 96 bits wide.
+///
+/// # Arguments
+///
+/// * `cond` - The XML inside `Y`'s IncludeCondition.
+///
+/// # Returns
+///
+/// The document.
+fn wide_doc(cond: &str) -> String {
+    doc(cond, "").replacen(
+        r#"<IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>"#,
+        r#"<IntegerDataEncoding sizeInBits="96"><DefaultCalibrator>"#,
+        1,
+    )
+}
+
+#[test]
+fn a_raw_value_of_more_than_64_bits_is_kept() {
+    compile(&wide_doc(&raw("X", "&gt;=", "18446744073709551616")));
+    let msg =
+        invalid(&wide_doc(&raw("X", "==", "79228162514264337593543950336")));
+    assert!(msg.contains("encoding"), "{msg}");
+}
+
 #[test]
 fn a_text_boolean_compares_its_strings_exactly() {
     let msg = invalid(&doc(&raw("T", "==", "true"), ""));

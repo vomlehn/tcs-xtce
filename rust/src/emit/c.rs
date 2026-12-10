@@ -1308,8 +1308,8 @@ pub(super) struct CEmitter<'m> {
     out: Vec<String>,
     /// Where the value being read or written puts its raw value, when a
     /// comparison with `useCalibratedValue` false reads it: `raw<id>`,
-    /// with its C type.
-    keep: Option<(String, String)>,
+    /// with its C type and the bytes of its type's width.
+    keep: Option<(String, String, i64)>,
 }
 
 impl<'m> CEmitter<'m> {
@@ -1396,6 +1396,25 @@ impl<'m> CEmitter<'m> {
         out
     }
 
+    /// Lists the types of the raw values the mission's packets keep, for
+    /// comparisons with `useCalibratedValue` false.
+    ///
+    /// # Returns
+    ///
+    /// Each such type.
+    fn raw_vtypes(&self) -> Vec<Arc<VType>> {
+        let recs = self.cx.recs;
+        let mut out = Vec::new();
+        for n in &self.cx.m.nodes {
+            for it in walk(&n.all_items(recs), true, recs) {
+                if let Item::Value(v) = it {
+                    out.extend(v.local.get(recs).raw.clone());
+                }
+            }
+        }
+        out
+    }
+
     /// Writes the typedefs of the wide integers, strings and binary
     /// buffers that the packets' fields use, one for each size.
     fn declare_buffers(&mut self) {
@@ -1418,6 +1437,7 @@ impl<'m> CEmitter<'m> {
             .collect();
         let wides: BTreeSet<(i64, bool)> = vts
             .iter()
+            .chain(self.raw_vtypes().iter())
             .filter(|vt| vt.wide())
             .map(|vt| (vt.width(), vt.signed()))
             .collect();
@@ -2801,6 +2821,7 @@ impl<'m> CEmitter<'m> {
         if e.bcd() {
             self.wide_bcd(e, n, f, "r", "decode", d);
         }
+        self.keep_wide(e, vt, n, d);
         let x =
             format!("xtce_pk_wide_to_double(raw, {n}, {}, {enc}, s)", e.bits);
         if int_role(vt) == IntRole::Rounded {
@@ -2853,6 +2874,7 @@ impl<'m> CEmitter<'m> {
             ),
             d,
         );
+        self.keep_wide(e, vt, n, d);
         if e.bcd() {
             self.wide_bcd(e, n, f, "w", "encode", d);
         }
@@ -3362,7 +3384,7 @@ impl<'m> CEmitter<'m> {
                         ),
                         d,
                     );
-                    if let Some((k, _)) = self.keep.clone() {
+                    if let Some((k, _, _)) = self.keep.clone() {
                         // The raw value as the bits written hold it.
                         self.line(
                             &format!(
@@ -4435,10 +4457,11 @@ impl<'m> CEmitter<'m> {
     ///
     /// # Returns
     ///
-    /// `raw<id>` and its C type, or `None` if it keeps none.
-    fn kept(&self, l: &Local) -> Option<(String, String)> {
+    /// `raw<id>`, its C type and the bytes of its type's width, or `None`
+    /// if it keeps none.
+    fn kept(&self, l: &Local) -> Option<(String, String, i64)> {
         let rt = l.raw.as_ref()?;
-        Some((format!("raw{}", l.id), self.cx.ctype(rt)))
+        Some((format!("raw{}", l.id), self.cx.ctype(rt), rt.width() / 8))
     }
 
     /// Writes the statement putting the raw value of an integer encoding,
@@ -4455,7 +4478,7 @@ impl<'m> CEmitter<'m> {
         vt: &VType,
         depth: usize,
     ) {
-        let Some((k, ct)) = self.keep.clone() else {
+        let Some((k, ct, _)) = self.keep.clone() else {
             return;
         };
         let x = if e.signed() {
@@ -4466,6 +4489,46 @@ impl<'m> CEmitter<'m> {
         self.line(&format!("{k} = ({ct})({x});"), depth);
     }
 
+    /// Writes the statements putting the raw value of an integer encoding
+    /// of more than 64 bits, in the `n` bytes `raw` (after any BCD
+    /// decoding, before any BCD encoding), where the value being read or
+    /// written keeps it: a tcsxtce.h integer, sign-extended when signed.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`     - The encoding.
+    /// * `vt`    - The value's type.
+    /// * `n`     - The bytes in `raw`.
+    /// * `depth` - The indentation level.
+    fn keep_wide(
+        &mut self,
+        e: &tcsxtce_parse::model::IntEnc,
+        vt: &VType,
+        n: i64,
+        depth: usize,
+    ) {
+        let Some((k, _, m)) = self.keep.clone() else {
+            return;
+        };
+        let d = depth + 1;
+        self.line("{", depth);
+        self.line(&format!("uint8_t kb[{m}];"), d);
+        self.line(&format!("memset(kb, 0, {m});"), d);
+        self.line(&format!("memcpy(kb, raw, {});", n.min(m)), d);
+        if e.signed() {
+            self.line(
+                &format!(
+                    "xtce_pk_wide_to_signed(kb, {m}, {}, {});",
+                    e.bits,
+                    enc_of(vt)
+                ),
+                d,
+            );
+        }
+        self.line(&format!("memcpy({k}.bytes, kb, {m});"), d);
+        self.line("}", depth);
+    }
+
     /// Writes the statement putting the raw value of a float encoding
     /// where the value being read or written keeps it.
     ///
@@ -4474,7 +4537,7 @@ impl<'m> CEmitter<'m> {
     /// * `x`     - The expression for the raw value, a double.
     /// * `depth` - The indentation level.
     fn keep_float(&mut self, x: &str, depth: usize) {
-        if let Some((k, _)) = self.keep.clone() {
+        if let Some((k, _, _)) = self.keep.clone() {
             self.line(&format!("{k} = {x};"), depth);
         }
     }
