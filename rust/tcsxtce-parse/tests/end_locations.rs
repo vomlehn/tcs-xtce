@@ -80,7 +80,12 @@ fn from_end(name: &str, bits: i64) -> String {
 ///
 /// # Returns
 ///
-/// The mission, or why it can't be read.
+/// The mission.
+///
+/// # Errors
+///
+/// The error's text, or the unsupported constructs joined, when the
+/// mission can't be read.
 fn read(text: &str, resolve: &str) -> Result<Mission, String> {
     let opts = Options {
         resolve: Resolutions::parse([resolve]).unwrap(),
@@ -104,7 +109,11 @@ fn read(text: &str, resolve: &str) -> Result<Mission, String> {
 ///
 /// # Returns
 ///
-/// The parameter's value and the encoded packet, or the decoding error.
+/// The parameter's value and the encoded packet.
+///
+/// # Errors
+///
+/// The decoding error, when P doesn't decode.
 fn round_trip(
     m: &Mission,
     data: &[u8],
