@@ -1290,6 +1290,7 @@ impl Compiler<'_> {
                 checks: Vec::new(),
                 this: None,
                 transform: None,
+                body: None,
             }),
         ))
     }

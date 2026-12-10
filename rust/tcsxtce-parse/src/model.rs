@@ -888,12 +888,71 @@ pub struct AggregateEnc {
     pub this: Option<Shared<Local>>,
     /// A repeated container's transform algorithms.
     pub transform: Option<XformEnc>,
+    /// For one copy of a repeated container: its entries, which codecs
+    /// decode and encode the copy by.
+    pub body: Option<Arc<CopyBody>>,
 }
 value_record!(
     AggregateEnc,
     "AggregateEnc",
-    [members, pad, size, checks, this, transform]
+    [members, pad, size, checks, this, transform, body]
 );
+
+/// The entries of one copy of a repeated container, which codecs decode
+/// and encode each copy by, as they do a container's, and where each of
+/// its aggregate's members is among their values.
+#[derive(Debug, Clone)]
+pub struct CopyBody {
+    /// The entries.
+    pub items: Vec<Item>,
+    /// Where each member of the aggregate is, in order.
+    pub fields: Vec<CopyField>,
+    /// The id of the Mark at the start of each copy, which its entries'
+    /// locations and size may be relative to.
+    pub start: i64,
+}
+value_record!(CopyBody, "CopyBody", [items, fields, start]);
+
+/// Gives the parts of a list of copies of a repeated container that
+/// codecs decode and encode by the copy's entries.
+///
+/// # Arguments
+///
+/// * `vt` - The list's type.
+///
+/// # Returns
+///
+/// Its array encoding, its element's aggregate encoding and the copy's
+/// entries, or `None` if it is no such list.
+pub fn copy_parts(vt: &VType) -> Option<(&ArrayEnc, &AggregateEnc, &CopyBody)> {
+    let Encoding::Array(e) = &vt.enc else {
+        return None;
+    };
+    let Encoding::Aggregate(a) = &e.elem.enc else {
+        return None;
+    };
+    Some((e, a, a.body.as_deref()?))
+}
+
+/// Where a member of a repeated container's copy is among the values its
+/// entries decode.
+#[derive(Debug, Clone)]
+pub enum CopyField {
+    /// A value of the entries.
+    Value(Shared<Local>),
+    /// An aggregate of them: an included container's entries,
+    /// transformed on the wire, its members in order.
+    Members(Vec<CopyField>),
+}
+
+impl ToTree for CopyField {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
+        match self {
+            CopyField::Value(l) => l.tree(cx),
+            CopyField::Members(m) => m.tree(cx),
+        }
+    }
+}
 
 /// A value that algorithms the application supplies make from its bits on
 /// the wire and back.

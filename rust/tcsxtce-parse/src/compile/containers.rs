@@ -22,10 +22,10 @@ use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, walk, AggregateEnc, AnyOf, ArrayEnc, BinaryEnc, Cond,
-    Count, Criterion, DynSize, Encoding, EndSeek, Error, Fill, IntEnc, Item,
-    Key, Local, Mark, Member, MemberFix, Node, Pad, PathStep, Require, Result,
-    Seek, Segment, Span, StringEnc, TailPad, TailSeek, Term, Transform, VType,
-    Value, Verify, XformEnc,
+    CopyBody, CopyField, Count, Criterion, DynSize, Encoding, EndSeek, Error,
+    Fill, IntEnc, Item, Key, Local, Mark, Member, MemberFix, Node, Pad,
+    PathStep, Require, Result, Seek, Segment, Span, StringEnc, TailPad,
+    TailSeek, Term, Transform, VType, Value, Verify, XformEnc,
 };
 use crate::names::{snake, Namer};
 
@@ -2198,6 +2198,8 @@ impl<'a> Compiler<'a> {
         let mut idents: Vec<(usize, Member)> = Vec::new();
         let mut checks: Vec<Require> = Vec::new();
         let mut members: Vec<Member> = Vec::new();
+        // Where each member is among the items' values.
+        let mut fields: Vec<CopyField> = Vec::new();
         let mut names = Namer::default();
         let mut pos: Option<i64> = Some(0);
         let mut marks: HashMap<i64, Option<i64>> =
@@ -2334,6 +2336,11 @@ impl<'a> Compiler<'a> {
                         }),
                         "an included container, transformed on the wire",
                     )?;
+                    let Encoding::Aggregate(ie) = &inner.enc else {
+                        unreachable!("an aggregate");
+                    };
+                    let body = ie.body.as_ref().expect("a copy's entries");
+                    fields.push(CopyField::Members(body.fields.clone()));
                     members.push(Member {
                         name: inner.name.clone(),
                         ident: names.take(&[&snake(&inner.name)]),
@@ -2419,6 +2426,7 @@ impl<'a> Compiler<'a> {
                         key: local.get(&self.recs).key.clone(),
                     };
                     members.push(mem.clone());
+                    fields.push(CopyField::Value(local.clone()));
                     match idents.iter_mut().find(|i| i.0 == local.index()) {
                         Some(i) => i.1 = mem,
                         None => idents.push((local.index(), mem)),
@@ -2464,6 +2472,29 @@ impl<'a> Compiler<'a> {
                 members[i].vtype = Arc::new(vt);
             }
         }
+        // The copy's entries as codecs decode and encode them: from its
+        // start, inside its transform if it has one, as a transformed
+        // container's are.
+        let mut body = vec![Item::Mark(Mark { id: m })];
+        body.extend(items.iter().cloned());
+        if let Some(x) = &transform {
+            body = vec![Item::Transform(Mut::new(
+                &mut self.recs,
+                Transform {
+                    items: body,
+                    decode: x.decode.clone(),
+                    encode: x.encode.clone(),
+                    raw: Some(x.raw),
+                    dyn_: x.dyn_.clone(),
+                    cap: x.cap,
+                    out_cap: x.raw,
+                    name: key.into(),
+                    start: m,
+                    patches: Vec::new(),
+                    keeps: false,
+                },
+            ))];
+        }
         let mut vt = VType::new(
             key,
             name,
@@ -2475,6 +2506,11 @@ impl<'a> Compiler<'a> {
                 checks,
                 this: Some(this.clone()),
                 transform,
+                body: Some(Arc::new(CopyBody {
+                    items: body,
+                    fields,
+                    start: m,
+                })),
             }),
         );
         vt.doc = doc.into();
