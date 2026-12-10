@@ -1596,7 +1596,11 @@ fn read_plain(
                 let Val::Bytes(b) = dst else {
                     unreachable!("binary")
                 };
-                r.bytes_reuse(n, b, F)?;
+                if e.partial() {
+                    r.binary_reuse(e.bits as usize, b, F)?;
+                } else {
+                    r.bytes_reuse(n, b, F)?;
+                }
             }
             Ok(())
         }
@@ -1875,7 +1879,7 @@ pub fn template(vt: &VType) -> Val {
 /// The bytes.
 pub fn bytes_cap(vt: &VType) -> usize {
     match &vt.enc {
-        Encoding::Binary(e) => (e.bits / 8).max(0) as usize,
+        Encoding::Binary(e) => e.bytes() as usize,
         Encoding::Xform(e) => e.cap.max(0) as usize,
         _ => 0,
     }
@@ -4815,7 +4819,7 @@ fn write_plain(
                     }
                     w.bytes(data)
                 }
-                None => pk::write_binary(w, data, (e.bits / 8) as usize, F),
+                None => pk::write_binary_bits(w, data, e.bits as usize, F),
             }
         }
         (Encoding::String(e), Val::Bool(_) | Val::Str(_)) => {

@@ -812,11 +812,14 @@ impl<'m> Cx<'m> {
                 format!("r.binary_from({h}, {}, {}, {f})", e.raw, e.cap)
             }
             Encoding::Binary(e) => {
-                let n = match &e.dyn_ {
-                    Some(d) => self.size(d, &r.call(d), f),
-                    None => (e.bits / 8).to_string(),
+                let b = match &e.dyn_ {
+                    Some(d) => {
+                        format!("r.bytes({}, {f})", self.size(d, &r.call(d), f))
+                    }
+                    // A value that isn't whole bytes is read by its bits.
+                    None if e.partial() => format!("r.binary({}, {f})", e.bits),
+                    None => format!("r.bytes({}, {f})", e.bits / 8),
                 };
-                let b = format!("r.bytes({n}, {f})");
                 if vt.kind == "string" {
                     format!("pk.string_from_bytes({b}, {f})")
                 } else {
@@ -1134,6 +1137,12 @@ impl<'m> Cx<'m> {
                 } else {
                     x.to_string()
                 };
+                if e.partial() {
+                    return format!(
+                        "pk.write_binary_bits(w, {data}, {}, {f})",
+                        e.bits
+                    );
+                }
                 format!("pk.write_binary(w, {data}, {}, {f})", e.bits / 8)
             }
             _ if vt.kind == "bool" => {

@@ -1534,6 +1534,141 @@ impl<'a> BitReader<'a> {
         Ok(s)
     }
 
+    /// Reads a binary value of `bits` bits into a slice of
+    /// `bits.div_ceil(8)` bytes, as [`BitReader::binary`] reads one.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The value's size in bits.
+    /// * `out`   - Filled in with the value; it must be
+    ///             `bits.div_ceil(8)` bytes.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first, and `TooLong` if `out` is
+    /// the wrong size.
+    pub fn binary_to(
+        &mut self,
+        bits: usize,
+        out: &mut [u8],
+        field: &'static str,
+    ) -> Result<()> {
+        if out.len() != bits.div_ceil(8) {
+            return Err(PacketError::TooLong { field });
+        }
+        let mut sink = SliceSink { buf: out, len: 0 };
+        self.binary_into(bits, &mut sink, field)
+    }
+
+    #[cfg(feature = "alloc")]
+    /// Reads a binary value of any number of bits, which need not be byte
+    /// aligned, in the string and binary bit order (see
+    /// [`BitReader::set_lsb`]). A value that isn't whole bytes is held
+    /// right-aligned, as a number is: its first byte has zeros above the
+    /// bits that don't make a whole byte (tcs-xtce's reading of
+    /// undefined 5).
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The value's size in bits.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The value, in `bits.div_ceil(8)` bytes.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first.
+    pub fn binary(
+        &mut self,
+        bits: usize,
+        field: &'static str,
+    ) -> Result<Vec<u8>> {
+        let mut out = Vec::new();
+        self.binary_into(bits, &mut out, field)?;
+        Ok(out)
+    }
+
+    #[cfg(feature = "alloc")]
+    /// Reads a binary value as [`BitReader::binary`] does, into storage
+    /// the caller keeps: nothing is allocated when it has room.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The value's size in bits.
+    /// * `out`   - Where it goes; what it held is replaced.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first.
+    pub fn binary_reuse(
+        &mut self,
+        bits: usize,
+        out: &mut Vec<u8>,
+        field: &'static str,
+    ) -> Result<()> {
+        out.clear();
+        self.binary_into(bits, out, field)
+    }
+
+    /// Reads a binary value as [`BitReader::binary`] does, into a
+    /// fixed-capacity vector.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The value's size in bits.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The value.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first, and `TooLong` if the value
+    /// does not fit in `N` bytes.
+    pub fn fixed_binary<const N: usize>(
+        &mut self,
+        bits: usize,
+        field: &'static str,
+    ) -> Result<FixedBytes<N>> {
+        let mut out = FixedBytes::new();
+        self.binary_into(bits, &mut out, field)?;
+        Ok(out)
+    }
+
+    /// Reads a binary value as [`BitReader::binary`] does, appending it
+    /// to a sink.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The value's size in bits.
+    /// * `out`   - Where to append it.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first, and `TooLong` if `out` cannot
+    /// hold it.
+    fn binary_into<S: ByteSink>(
+        &mut self,
+        bits: usize,
+        out: &mut S,
+        field: &'static str,
+    ) -> Result<()> {
+        let lead = bits % 8;
+        if lead != 0 {
+            self.need(bits, field)?;
+            // Fewer than 8 bits, in the bit order of a byte's.
+            let b = self.tag(lead as u32, field)? as u8;
+            out.append(&[b], field)?;
+        }
+        self.bytes_into(bits / 8, out, field)
+    }
+
     /// Reads whole bytes, which need not be byte aligned, into a slice,
     /// in the string and binary bit order (see [`BitReader::set_lsb`]).
     ///
@@ -5713,7 +5848,7 @@ pub fn fixed_string_from_bytes<const N: usize>(
     FixedString::from_utf8(b).map_err(|_| PacketError::InvalidString { field })
 }
 
-/// Writes a fixed-size binary field.
+/// Writes a fixed-size binary field of whole bytes.
 ///
 /// # Arguments
 ///
@@ -5732,6 +5867,31 @@ pub fn write_binary<S: Sink>(
     n: usize,
     field: &'static str,
 ) -> Result<()> {
+    write_binary_bits(w, b, n.saturating_mul(8), field)
+}
+
+/// Writes a fixed-size binary field of any number of bits, held
+/// right-aligned as [`BitReader::binary`] reads it: the bits above the
+/// field's in its first byte must be zero.
+///
+/// # Arguments
+///
+/// * `w`     - The writer, at the field.
+/// * `b`     - The field's value, in `bits.div_ceil(8)` bytes.
+/// * `bits`  - The field's size in bits.
+/// * `field` - The field's name, for errors.
+///
+/// # Errors
+///
+/// `TooLong` if `b` is longer than the field's bytes, and `OutOfRange` if
+/// it is shorter or its first byte has a bit set above the field's bits.
+pub fn write_binary_bits<S: Sink>(
+    w: &mut Writer<S>,
+    b: &[u8],
+    bits: usize,
+    field: &'static str,
+) -> Result<()> {
+    let n = bits.div_ceil(8);
     if b.len() != n {
         return Err(if b.len() > n {
             PacketError::TooLong { field }
@@ -5739,7 +5899,15 @@ pub fn write_binary<S: Sink>(
             PacketError::OutOfRange { field }
         });
     }
-    w.bytes(b)
+    let lead = bits % 8;
+    if lead == 0 {
+        return w.bytes(b);
+    }
+    if b[0] >> lead != 0 {
+        return Err(PacketError::OutOfRange { field });
+    }
+    w.tag(lead as u32, u64::from(b[0]))?;
+    w.bytes(&b[1..])
 }
 
 // --- canonical text ----------------------------------------------------------
@@ -7232,6 +7400,42 @@ mod tests {
         }
         assert_eq!(from_signed(-128, 8, TwosComplement, "x"), Ok(0x80));
         assert_eq!(to_signed(u64::MAX, 64, TwosComplement), -1);
+    }
+
+    #[test]
+    fn binary_not_whole_bytes() {
+        // 12 bits ABC after 3 bits 101: held right-aligned as 0A BC.
+        let data = [0b1011_0101, 0b0111_1000, 0b0000_0000];
+        let mut r = BitReader::new(&data);
+        assert_eq!(r.be(3, "x"), Ok(0b101));
+        assert_eq!(r.binary(12, "b").unwrap(), [0x0a, 0xbc]);
+        assert_eq!(r.position(), 15);
+        let mut r = BitReader::new(&data);
+        r.be(3, "x").unwrap();
+        let mut out = [0u8; 2];
+        r.binary_to(12, &mut out, "b").unwrap();
+        assert_eq!(out, [0x0a, 0xbc]);
+        let mut buf = Buffer::with_capacity(3);
+        let mut w = BitWriter::new(&mut buf);
+        w.be(3, 0b101).unwrap();
+        write_binary_bits(&mut w, &[0x0a, 0xbc], 12, "b").unwrap();
+        assert_eq!(buf.as_bytes(), &data[..2]);
+        // A bit above the field's 12 is set: not a 12-bit value.
+        let mut w = BitWriter::new(&mut buf);
+        assert_eq!(
+            write_binary_bits(&mut w, &[0x1a, 0xbc], 12, "b"),
+            Err(PacketError::OutOfRange { field: "b" })
+        );
+        // Least significant bit first: 3 bits sent 1, 1, 0 are 0b011.
+        let mut r = BitReader::new(&[0b1100_0000]);
+        r.set_lsb(true);
+        assert_eq!(r.binary(3, "b").unwrap(), [0b011]);
+        // The packet ends first.
+        let mut r = BitReader::new(&[0]);
+        assert_eq!(
+            r.binary(12, "b"),
+            Err(PacketError::Truncated { field: "b" })
+        );
     }
 
     #[test]

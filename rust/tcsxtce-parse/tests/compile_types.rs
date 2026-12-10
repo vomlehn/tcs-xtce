@@ -375,6 +375,36 @@ fn negative_sizes() {
 }
 
 #[test]
+fn binary_data_not_whole_bytes() {
+    // Held right-aligned (undefined 5), so a plain binary value of any
+    // size is supported, but not where bytes are needed.
+    let bin = |attrs: &str, bits: &str, kind: &str| {
+        format!(
+            "<{kind}ParameterType name='T'><BinaryDataEncoding{attrs}>\
+             <SizeInBits><FixedValue>{bits}</FixedValue></SizeInBits>\
+             </BinaryDataEncoding></{kind}ParameterType>"
+        )
+    };
+    let lsb = " bitOrder='leastSignificantBitFirst'";
+    for (attrs, bits) in [("", "12"), ("", "1"), (lsb, "3"), (lsb, "16")] {
+        compile(&one_param(&bin(attrs, bits, "Binary"), "T"));
+    }
+    for (ptype, why) in [
+        (
+            bin(lsb, "12", "Binary"),
+            "binary data of 12 bits, more than a byte but not whole bytes, \
+             with bitOrder leastSignificantBitFirst",
+        ),
+        (
+            bin("", "12", "String"),
+            "a string held as binary data of 12 bits, not whole bytes",
+        ),
+    ] {
+        refused(&one_param(&ptype, "T"), why, &ptype);
+    }
+}
+
+#[test]
 fn duplicate_enumeration_values_are_refused() {
     // XTCE: "label/value pairs where values cannot be duplicated".
     let enum_type = |labels: &str| {
@@ -789,6 +819,12 @@ fn initial_values() {
     assert_eq!(
         initial(&with(BINARY_T, r#" initialValue="0A""#), ""),
         Some(Lit::Bytes(vec![0x00, 0x0a]))
+    );
+    // Not whole bytes: right-aligned, truncated to the field's 12 bits.
+    let bits12 = BINARY_T.replace(">16<", ">12<");
+    assert_eq!(
+        initial(&with(&bits12, r#" initialValue="ABCDEF""#), ""),
+        Some(Lit::Bytes(vec![0x0d, 0xef]))
     );
     for (atype, arg, why) in [
         (

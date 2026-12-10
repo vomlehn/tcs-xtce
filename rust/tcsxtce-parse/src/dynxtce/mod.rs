@@ -1055,7 +1055,7 @@ pub(crate) fn enum_label(vt: &VType, value: i128) -> Option<&str> {
 fn wire_room(vt: &VType) -> Option<usize> {
     let bits = match &vt.enc {
         Encoding::String(e) => e.fixed_bits.unwrap_or(e.max_bits),
-        Encoding::Binary(e) => e.bits,
+        Encoding::Binary(e) => 8 * e.bytes(),
         Encoding::Xform(e) if !e.time => 8 * e.raw,
         _ => return None,
     };

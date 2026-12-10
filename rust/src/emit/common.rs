@@ -732,7 +732,7 @@ pub fn wire_region(vt: &VType) -> i64 {
 pub fn binary_cap(vt: &VType) -> i64 {
     match &vt.enc {
         Encoding::Xform(e) => e.cap,
-        e => e.bits() / 8,
+        e => e.bytes(),
     }
 }
 

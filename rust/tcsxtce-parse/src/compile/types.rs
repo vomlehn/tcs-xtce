@@ -858,6 +858,13 @@ impl Compiler<'_> {
             "String" => {
                 // A string encoded as binary is its UTF-8 bytes.
                 match &vt.enc {
+                    Encoding::Binary(b) if b.partial() => {
+                        return unsupported(format!(
+                            "{where_}: a string held as binary data of {} \
+                             bits, not whole bytes: its UTF-8 is bytes",
+                            b.bits
+                        ))
+                    }
                     Encoding::String(_) | Encoding::Binary(_) => {}
                     _ => {
                         return unsupported(format!(
@@ -1602,7 +1609,18 @@ impl Compiler<'_> {
                         ));
                     }
                 }
-                Encoding::Binary(b) => b.lsb = true,
+                Encoding::Binary(b) => {
+                    b.lsb = true;
+                    if b.partial() && b.bits > 8 {
+                        return unsupported(format!(
+                            "{where_}: binary data of {} bits, more than a \
+                             byte but not whole bytes, with bitOrder \
+                             leastSignificantBitFirst: XTCE doesn't say how \
+                             that order lays it out",
+                            b.bits
+                        ));
+                    }
+                }
                 _ => {}
             }
         }
@@ -2023,6 +2041,14 @@ impl Compiler<'_> {
                  leastSignificantBitFirst"
             ));
         }
+        if e.partial() {
+            return unsupported(format!(
+                "{where_}: transformed binary data of {} bits, not whole \
+                 bytes: a transform algorithm works on bytes (undefined \
+                 30)",
+                e.bits
+            ));
+        }
         let (fa, ta) = e.transform.clone().expect("transform algorithms");
         let k = if time { "time" } else { "binary" };
         let decode = fa.map(|n| self.hook(&format!("{k}_from"), &n, 0));
@@ -2051,7 +2077,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if its size is -1 (the rest of the packet, a removed
-    /// tcs-xtce extension), negative or not whole bytes.
+    /// tcs-xtce extension); invalid if it is otherwise negative.
     fn binary_encoding(
         &mut self,
         e: EncRef<'_>,
@@ -2075,13 +2101,9 @@ impl Compiler<'_> {
                  {REMOVED}"
             )),
             IntValue::Int(n) => {
-                let bits = size(n, "binary", where_)?;
-                if bits % 8 != 0 {
-                    return unsupported(format!(
-                        "{where_}: binary size {bits} is not whole bytes"
-                    ));
-                }
-                Ok(BinaryEnc::new(bits))
+                // A size that isn't whole bytes is held right-aligned
+                // (tcs-xtce's reading of undefined 5).
+                Ok(BinaryEnc::new(size(n, "binary", where_)?))
             }
         }
     }

@@ -846,6 +846,31 @@ pub fn xtce_pk_read_bytes<'a>(
     r.run(f, |b| b.bytes_to(out, FIELD))
 }
 
+/// Reads a binary value of any number of bits, right-aligned: its first
+/// byte has zeros above the bits that don't make a whole byte.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `bits` - The value's size in bits.
+/// * `f`    - The field, for the error.
+/// * `out`  - Filled in with the value; `(bits + 7) / 8` bytes.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_TRUNCATED` if the packet ends first, or
+/// `XTCE_PK_TOO_LONG` if `out` isn't `(bits + 7) / 8` bytes.
+#[ffi_export]
+pub fn xtce_pk_read_binary<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: usize,
+    f: Name,
+    out: c_slice::Mut<'_, u8>,
+) -> c_int {
+    let out = out.as_slice();
+    r.run(f, |b| b.binary_to(bits, out, FIELD))
+}
+
 /// Puts a value's encoding, which its segments gathered into one integer,
 /// at the start of 8 bytes, first bit first.
 ///

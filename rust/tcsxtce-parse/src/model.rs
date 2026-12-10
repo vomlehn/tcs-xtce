@@ -570,6 +570,26 @@ impl BinaryEnc {
     pub fn variable(&self) -> bool {
         self.dyn_.is_some()
     }
+
+    /// Gives the bytes that hold the value, or the most it may take: a
+    /// value that isn't whole bytes is held right-aligned in one more
+    /// byte (tcs-xtce's reading of undefined 5).
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    pub fn bytes(&self) -> i64 {
+        (self.bits.max(0) + 7) / 8
+    }
+
+    /// Says whether the value isn't whole bytes.
+    ///
+    /// # Returns
+    ///
+    /// True when its fixed size isn't a multiple of 8 bits.
+    pub fn partial(&self) -> bool {
+        self.dyn_.is_none() && self.bits % 8 != 0
+    }
 }
 
 /// A count or gap: a number, or a size another value gives.
@@ -943,6 +963,23 @@ impl ToTree for Encoding {
 }
 
 impl Encoding {
+    /// Gives the bytes that hold a binary value, as
+    /// [`BinaryEnc::bytes`] does, or a transformed one's raw bytes.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Panics
+    ///
+    /// As [`Encoding::bits`] does.
+    pub fn bytes(&self) -> i64 {
+        match self {
+            Encoding::Binary(e) => e.bytes(),
+            e => e.bits() / 8,
+        }
+    }
+
     /// Gives the bits of the encoding, as the Python's `enc.bits` does.
     ///
     /// # Returns

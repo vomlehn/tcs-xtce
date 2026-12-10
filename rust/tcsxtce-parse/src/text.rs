@@ -183,7 +183,7 @@ pub fn wire_cap(vt: &VType) -> i64 {
         }
     }
     let e: &StringEnc = match &vt.enc {
-        Encoding::Binary(b) => return b.bits / 8,
+        Encoding::Binary(b) => return b.bytes(),
         Encoding::String(s) => s,
         _ => panic!("wire_cap of a type that is not a string"),
     };
