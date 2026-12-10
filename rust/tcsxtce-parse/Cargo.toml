@@ -26,6 +26,11 @@ include = ["src/**/*.rs", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
 # The packet runtime, whose buffers, values and packet types this crate
 # reads and writes with.
 tcsxtce = { path = "../tcsxtce", version = "=0.8.1" }
+# The leap seconds that turn a date and time of UTC into TAI, for times
+# written in a document and counted from the TAI, GPS or J2000 epochs.
+tcsccsds = { path = "../../ccsds/rust", version = "=0.3.1" }
+# The hash that a leap-seconds.list carries, checked when one is read.
+sha1 = "0.10"
 # The model's integers of any size, as Python's are.
 num-bigint = "0.4"
 num-traits = "0.2"

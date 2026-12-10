@@ -49,6 +49,7 @@ use tcsxtce_parse::dynxtce::{
 
 use crate::error::xtce_parse_error;
 use crate::text::{put, put_chars};
+use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::VType;
 
 /// It succeeded.
@@ -455,6 +456,9 @@ pub const XTCE_DYN_ERROR_MODEL_INVALID: i32 = 34;
 /// An error of a kind this interface doesn't know, from a newer codec
 /// library than the interface was built for.
 pub const XTCE_DYN_ERROR_UNKNOWN: i32 = 35;
+/// The leap-seconds.list given to `xtce_dyn_mission_read_leap` isn't
+/// usable: not in the published form, or its hash doesn't match.
+pub const XTCE_DYN_ERROR_LEAP: i32 = 36;
 
 /// A flag of `xtce_dyn_mission_read_opts`: values whose size has no
 /// largest value may allocate while the mission runs. Strings and binary
@@ -486,7 +490,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 20] = [
+const MESSAGES: [(i32, &str); 21] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -533,6 +537,7 @@ const MESSAGES: [(i32, &str); 20] = [
         "a wide integer larger than the store has room for",
     ),
     (XTCE_DYN_ERROR_PANIC, "the codec panicked"),
+    (XTCE_DYN_ERROR_LEAP, "a leap-seconds.list that isn't usable"),
     (
         XTCE_DYN_ERROR_UNKNOWN,
         "an error of a kind this interface doesn't know (a newer library)",
@@ -1239,39 +1244,92 @@ pub fn xtce_dyn_mission_read_opts(
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
     why: Option<&mut xtce_parse_error>,
 ) -> xtce_dyn_result {
+    xtce_dyn_mission_read_leap(docs, resolve, flags, None, out, why)
+}
+
+/// Gives a C string argument's text.
+///
+/// # Arguments
+///
+/// * `s` - The string, or NULL.
+///
+/// # Returns
+///
+/// Its text, empty for NULL; `None` if it isn't UTF-8.
+fn c_text<'s>(s: Option<char_p::Ref<'s>>) -> Option<&'s str> {
+    match s {
+        None => Some(""),
+        Some(r) => std::str::from_utf8(r.to_bytes()).ok(),
+    }
+}
+
+/// Reads and resolves a mission from documents in memory, with the
+/// designations its setup makes and the leap seconds that a date and
+/// time written for a time counted from the TAI, GPS or J2000 epochs is
+/// converted with.
+///
+/// # Arguments
+///
+/// * `docs`    - The documents, in the order they build on one another.
+/// * `resolve` - A `--resolve-open` value: a comma-separated list of
+///               `issue:resolution`, or NULL for the defaults.
+/// * `flags`   - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
+/// * `leap`    - The text of a leap-seconds.list, as the IERS, NIST and
+///               IANA publish it, or NULL for the table built in.
+/// * `out`     - Where the mission goes, to free with
+///               `xtce_dyn_mission_free`; NULL on failure.
+/// * `why`     - Where the reader's whole message goes on failure, which
+///               the result's codes can't hold, or NULL.
+///
+/// # Returns
+///
+/// Success, `XTCE_DYN_STATUS_ARGUMENT` for a resolution or flag that
+/// isn't known or a leap-seconds.list that isn't usable, or
+/// `XTCE_DYN_STATUS_READ`.
+#[ffi_export]
+pub fn xtce_dyn_mission_read_leap(
+    docs: c_slice::Ref<'_, c_slice::Ref<'_, u8>>,
+    resolve: Option<char_p::Ref<'_>>,
+    flags: u32,
+    leap: Option<char_p::Ref<'_>>,
+    out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
+    why: Option<&mut xtce_parse_error>,
+) -> xtce_dyn_result {
     guard(move || {
         if flags & !XTCE_DYN_DYNAMIC_ALLOCATIONS != 0 {
             out.write(None);
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_FLAGS);
         }
-        let spec = match resolve {
-            None => "",
-            Some(r) => match std::str::from_utf8(r.to_bytes()) {
-                Ok(t) => t,
-                Err(_) => {
-                    out.write(None);
-                    return fail(
-                        XTCE_DYN_STATUS_ARGUMENT,
-                        XTCE_DYN_ERROR_NOT_UTF8,
-                    );
-                }
-            },
+        let (Some(spec), Some(list)) = (c_text(resolve), c_text(leap)) else {
+            out.write(None);
+            return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NOT_UTF8);
         };
-        match Resolutions::parse([spec]) {
-            Ok(resolve) => {
-                let opts = Options {
-                    resolve,
-                    dynamic_allocations: flags & XTCE_DYN_DYNAMIC_ALLOCATIONS
-                        != 0,
-                };
-                read(docs, &opts, out, why)
-            }
+        let resolve = match Resolutions::parse([spec]) {
+            Ok(r) => r,
             Err(e) => {
                 out.write(None);
                 explain(why, &e);
-                fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_RESOLVE)
+                return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_RESOLVE);
             }
-        }
+        };
+        let leap_seconds = if leap.is_none() {
+            LeapTable::default()
+        } else {
+            match LeapTable::from_list(list) {
+                Ok(t) => t,
+                Err(e) => {
+                    out.write(None);
+                    explain(why, &e);
+                    return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_LEAP);
+                }
+            }
+        };
+        let opts = Options {
+            resolve,
+            dynamic_allocations: flags & XTCE_DYN_DYNAMIC_ALLOCATIONS != 0,
+            leap_seconds,
+        };
+        read(docs, &opts, out, why)
     })
 }
 

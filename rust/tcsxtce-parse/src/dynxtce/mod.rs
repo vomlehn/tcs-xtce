@@ -109,6 +109,10 @@ pub struct Options {
     /// without it, that is refused. Packets need nothing of it: every
     /// array in a packet has a largest count.
     pub dynamic_allocations: bool,
+    /// The leap seconds that a date and time written for a time counted
+    /// from the TAI, GPS or J2000 epochs is converted with, as
+    /// `--leap-seconds` gives them: the table built in by default.
+    pub leap_seconds: crate::leap::LeapTable,
 }
 
 impl From<ModelError> for Error {
@@ -1277,6 +1281,8 @@ fn expand(
 /// * `vt`     - Its type.
 /// * `own`    - Its own initialValue, if it has one.
 /// * `where_` - Names it, for the message.
+/// * `leap`   - The leap seconds, for a time counted from the TAI, GPS or
+///              J2000 epochs.
 ///
 /// # Returns
 ///
@@ -1289,12 +1295,14 @@ fn starting(
     vt: &VType,
     own: Option<&str>,
     where_: impl Fn() -> String,
+    leap: &crate::leap::LeapTable,
 ) -> crate::model::Result<Option<Lit>> {
     match own {
         Some(v) => Ok(Some(crate::compile::criteria::initial(
             vt,
             crate::compile::xtype::InitialValue::Text(v),
             &where_(),
+            leap,
         )?)),
         None => Ok(vt.initial.clone()),
     }
@@ -1479,6 +1487,7 @@ impl Mission {
             .collect();
         let mut c = Compiler::with_sources(roots, false, sources)?;
         c.resolve = resolve.clone();
+        c.leap = opts.leap_seconds.clone();
         let mut model = c.compile()?;
         // The parser keeps the model's records while the mission is
         // made, as finding the parameters' types may add to them.
@@ -1500,10 +1509,12 @@ impl Mission {
                 )
                 .and_then(|t| c.vtype(&t, TypeTable::Param))
                 .and_then(|vt| {
-                    let init =
-                        starting(&vt, p.initial_value.as_deref(), || {
-                            format!("parameter {pkey}")
-                        })?;
+                    let init = starting(
+                        &vt,
+                        p.initial_value.as_deref(),
+                        || format!("parameter {pkey}"),
+                        &c.leap,
+                    )?;
                     Ok((vt, init))
                 })
                 .map_err(|e| c.locate(e, &key, p.at).message().to_string())
@@ -1598,6 +1609,7 @@ impl Mission {
                                 &vt,
                                 a.initial_value.as_deref(),
                                 || format!("argument {akey}"),
+                                &c.leap,
                             )?;
                             Ok((vt, init))
                         })

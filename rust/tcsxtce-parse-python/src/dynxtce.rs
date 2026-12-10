@@ -706,6 +706,12 @@ impl Mission {
     /// * `dynamic_allocations` - Whether values whose size has no largest
     ///                           value may make the core codec allocate
     ///                           while it runs; keyword-only.
+    /// * `leap_seconds`        - The text of a leap-seconds.list, as the
+    ///                           IERS, NIST and IANA publish it, to convert
+    ///                           dates and times written for times counted
+    ///                           from the TAI, GPS or J2000 epochs with, or
+    ///                           `None` for the table built in;
+    ///                           keyword-only.
     ///
     /// # Returns
     ///
@@ -715,14 +721,15 @@ impl Mission {
     ///
     /// `InvalidError`, a `ValueError`, if the documents have a mistake in
     /// them; `ValueError`, if a document can't be read or resolved
-    /// otherwise.
+    /// otherwise, or the leap-seconds.list isn't usable.
     #[new]
     #[pyo3(signature = (docs, resolve_open = None, *,
-                        dynamic_allocations = false))]
+                        dynamic_allocations = false, leap_seconds = None))]
     fn new(
         docs: Vec<Bound<'_, PyAny>>,
         resolve_open: Option<Vec<String>>,
         dynamic_allocations: bool,
+        leap_seconds: Option<String>,
     ) -> PyResult<Self> {
         let resolve = xd::Resolutions::parse(
             resolve_open.iter().flatten().map(String::as_str),
@@ -736,9 +743,20 @@ impl Mission {
                 texts.push(d.extract::<Vec<u8>>()?);
             }
         }
+        let leap_seconds = match leap_seconds {
+            None => tcsxtce_parse::leap::LeapTable::default(),
+            Some(t) => {
+                tcsxtce_parse::leap::LeapTable::from_list(&t).map_err(|e| {
+                    PyValueError::new_err(format!(
+                        "not a usable leap-seconds.list: {e}"
+                    ))
+                })?
+            }
+        };
         let opts = xd::Options {
             resolve,
             dynamic_allocations,
+            leap_seconds,
         };
         let m =
             xd::Mission::read_from_opts(texts.iter().map(|t| &t[..]), &opts)

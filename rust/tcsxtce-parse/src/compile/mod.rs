@@ -431,6 +431,9 @@ pub struct Compiler<'a> {
     pub skip_unsupported: bool,
     /// How what XTCE leaves open is resolved.
     pub resolve: crate::resolve::Resolutions,
+    /// The leap seconds that a date and time written for a time counted
+    /// from the TAI, GPS or J2000 epochs is converted with.
+    pub leap: crate::leap::LeapTable,
     /// The parameter types: each one's SpaceSystem and definition.
     pub ptypes: Table<(Key, XType)>,
     /// The parameters.
@@ -604,6 +607,7 @@ impl<'a> Compiler<'a> {
             roots,
             skip_unsupported,
             resolve: crate::resolve::Resolutions::default(),
+            leap: crate::leap::LeapTable::default(),
             ptypes: Table::default(),
             params: Table::default(),
             atypes: Table::default(),

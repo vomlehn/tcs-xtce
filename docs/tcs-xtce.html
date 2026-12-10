@@ -406,33 +406,34 @@ ul.auto-toc {
 <li><a class="reference internal" href="#supported-xtce" id="toc-entry-29">Supported XTCE</a></li>
 <li><a class="reference internal" href="#not-implemented" id="toc-entry-30">Not implemented</a></li>
 <li><a class="reference internal" href="#known-limitations" id="toc-entry-31">Known limitations</a></li>
-<li><a class="reference internal" href="#possible-future-extensions" id="toc-entry-32">Possible Future Extensions</a></li>
+<li><a class="reference internal" href="#xtce-extensions" id="toc-entry-32">XTCE extensions</a></li>
+<li><a class="reference internal" href="#possible-future-extensions" id="toc-entry-33">Possible Future Extensions</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#where-xtce-is-undefined-ambiguous-or-contradictory" id="toc-entry-33">Where XTCE is undefined, ambiguous or contradictory</a><ul>
-<li><a class="reference internal" href="#undefined" id="toc-entry-34">Undefined</a></li>
-<li><a class="reference internal" href="#ambiguous" id="toc-entry-35">Ambiguous</a></li>
-<li><a class="reference internal" href="#contradictory" id="toc-entry-36">Contradictory</a></li>
-<li><a class="reference internal" href="#resolving-open-issues-resolve-open" id="toc-entry-37">Resolving open issues: --resolve-open</a></li>
-<li><a class="reference internal" href="#documents-written-for-other-implementations" id="toc-entry-38">Documents written for other implementations</a></li>
-<li><a class="reference internal" href="#how-the-implementations-compare" id="toc-entry-39">How the implementations compare</a></li>
+<li><a class="reference internal" href="#where-xtce-is-undefined-ambiguous-or-contradictory" id="toc-entry-34">Where XTCE is undefined, ambiguous or contradictory</a><ul>
+<li><a class="reference internal" href="#undefined" id="toc-entry-35">Undefined</a></li>
+<li><a class="reference internal" href="#ambiguous" id="toc-entry-36">Ambiguous</a></li>
+<li><a class="reference internal" href="#contradictory" id="toc-entry-37">Contradictory</a></li>
+<li><a class="reference internal" href="#resolving-open-issues-resolve-open" id="toc-entry-38">Resolving open issues: --resolve-open</a></li>
+<li><a class="reference internal" href="#documents-written-for-other-implementations" id="toc-entry-39">Documents written for other implementations</a></li>
+<li><a class="reference internal" href="#how-the-implementations-compare" id="toc-entry-40">How the implementations compare</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#integers-of-any-size" id="toc-entry-40">Integers of any size</a></li>
-<li><a class="reference internal" href="#ccsds-time-codes-tcsccsds" id="toc-entry-41">CCSDS time codes (tcsccsds)</a></li>
-<li><a class="reference internal" href="#xtce-digest" id="toc-entry-42">xtce-digest</a></li>
-<li><a class="reference internal" href="#examples" id="toc-entry-43">Examples</a><ul>
-<li><a class="reference internal" href="#housekeeping" id="toc-entry-44"><tt class="docutils literal">housekeeping</tt></a></li>
-<li><a class="reference internal" href="#simple-string" id="toc-entry-45"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></li>
-<li><a class="reference internal" href="#to-from" id="toc-entry-46"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></li>
-<li><a class="reference internal" href="#variable-array" id="toc-entry-47"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></li>
-<li><a class="reference internal" href="#enum-labels" id="toc-entry-48"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></li>
-<li><a class="reference internal" href="#split-mission" id="toc-entry-49"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></li>
+<li><a class="reference internal" href="#integers-of-any-size" id="toc-entry-41">Integers of any size</a></li>
+<li><a class="reference internal" href="#ccsds-time-codes-tcsccsds" id="toc-entry-42">CCSDS time codes (tcsccsds)</a></li>
+<li><a class="reference internal" href="#xtce-digest" id="toc-entry-43">xtce-digest</a></li>
+<li><a class="reference internal" href="#examples" id="toc-entry-44">Examples</a><ul>
+<li><a class="reference internal" href="#housekeeping" id="toc-entry-45"><tt class="docutils literal">housekeeping</tt></a></li>
+<li><a class="reference internal" href="#simple-string" id="toc-entry-46"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></li>
+<li><a class="reference internal" href="#to-from" id="toc-entry-47"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></li>
+<li><a class="reference internal" href="#variable-array" id="toc-entry-48"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></li>
+<li><a class="reference internal" href="#enum-labels" id="toc-entry-49"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></li>
+<li><a class="reference internal" href="#split-mission" id="toc-entry-50"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#testing" id="toc-entry-50">Testing</a></li>
-<li><a class="reference internal" href="#license" id="toc-entry-51">License</a></li>
-<li><a class="reference internal" href="#see-also" id="toc-entry-52">See Also</a></li>
+<li><a class="reference internal" href="#testing" id="toc-entry-51">Testing</a></li>
+<li><a class="reference internal" href="#license" id="toc-entry-52">License</a></li>
+<li><a class="reference internal" href="#see-also" id="toc-entry-53">See Also</a></li>
 </ul>
 </div>
 <div class="section" id="summary">
@@ -2951,8 +2952,10 @@ Transform algorithms). Neither may have <tt class="docutils literal">units</tt>,
 parameter) is recorded in the generated documentation and not applied:
 a value is the seconds from its reference, and converting between time
 scales such as TAI and UTC needs leap-second tables, which are outside
-a codec. An epoch that is none of those forms is reported. The demo's
-<tt class="docutils literal">Times</tt> packet has one time of each kind.</p>
+a codec. Only a date and time written in the document, such as a
+comparison's value, is converted, when the document is read (see
+Criteria, below). An epoch that is none of those forms is reported.
+The demo's <tt class="docutils literal">Times</tt> packet has one time of each kind.</p>
 </dd>
 <dt>Containers</dt>
 <dd><p class="first"><tt class="docutils literal">SequenceContainer</tt> entry lists with <tt class="docutils literal">ParameterRefEntry</tt>,
@@ -3129,12 +3132,16 @@ its values (any other number is refused); a boolean <tt class="docutils literal"
 <tt class="docutils literal">zeroStringValue</tt>, the form XTCE's initial values take; a relative
 time an <tt class="docutils literal">xs:duration</tt> (<tt class="docutils literal">PT1M30.5S</tt>, with XTCE's mean month and
 year, as for time units); and an absolute time an <tt class="docutils literal">xs:dateTime</tt>,
-counted from its <tt class="docutils literal">Epoch</tt> in the calendar, without leap seconds (one
-without a time zone is UTC). An <tt class="docutils literal">xs:dateTime</tt> is refused for a time
-with no <tt class="docutils literal">Epoch</tt>, an <tt class="docutils literal">OffsetFrom</tt> or an epoch of <tt class="docutils literal">TAI</tt>,
-<tt class="docutils literal">J2000</tt> or <tt class="docutils literal">GPS</tt>, which are time scales that leap seconds
-separate from a date's. A plain number for a time, which is neither
-form, is refused as a mistake. A value outside what
+counted from its <tt class="docutils literal">Epoch</tt>. From <tt class="docutils literal">UNIX</tt> or an epoch given as a date,
+it is counted in the calendar, without leap seconds (one without a
+time zone is UTC). From <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">GPS</tt> or <tt class="docutils literal">J2000</tt> it is a time of
+UTC, counted with the leap seconds between, as the demo's
+<tt class="docutils literal">GpsCheck</tt> compares <tt class="docutils literal">GpsTime</tt> with 2026-01-01T00:00:00Z, 1451260818
+seconds of GPS time; it must have a time zone, and be from 1972 on and
+before the leap-second table expires (see <a class="reference internal" href="#xtce-extensions">XTCE extensions</a>). An
+<tt class="docutils literal">xs:dateTime</tt> is refused for a time with no <tt class="docutils literal">Epoch</tt> or an
+<tt class="docutils literal">OffsetFrom</tt>. A plain number for a time, which is neither form, is
+refused as a mistake. A value outside what
 its encoding holds, or outside its type's <tt class="docutils literal">ValidRange</tt> (or every
 range of an argument type's <tt class="docutils literal">ValidRangeSet</tt>), is refused too: XTCE
 says the value &quot;must be within the ValidRange specified for the
@@ -4028,9 +4035,6 @@ codec's work is listed last, not ranked.</p>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
 <dd><ul class="first last simple">
-<li>An <tt class="docutils literal">xs:dateTime</tt> value for a time counted from <tt class="docutils literal">TAI</tt>,
-<tt class="docutils literal">J2000</tt> or <tt class="docutils literal">GPS</tt>, or from an <tt class="docutils literal">OffsetFrom</tt>, as tcs-xtce
-applies no leap seconds.</li>
 <li>Locations (<tt class="docutils literal">LocationInContainerInBits</tt>): from the container's
 end where other values give the distance; and from the end, for an
 included container, for an entry whose size varies or only decoding
@@ -4115,6 +4119,9 @@ Yamcs gives it a reading of its own.</li>
 <dd>None yet.</dd>
 <dt>Low priority</dt>
 <dd><ul class="first last simple">
+<li>An <tt class="docutils literal">xs:dateTime</tt> value for a time whose <tt class="docutils literal">ReferenceTime</tt> is an
+<tt class="docutils literal">OffsetFrom</tt>, whose seconds depend on the other time's value at
+run time; XTCE doesn't say how the two combine (<a class="reference external" href="xtce-issues.html#undefined-15">undefined 15</a>).</li>
 <li>A string type's <tt class="docutils literal">restrictionPattern</tt> (<a class="reference external" href="xtce-issues.html#undefined-18">undefined 18</a>), and in a
 <tt class="docutils literal">StringAlarmList</tt>'s <tt class="docutils literal">matchPattern</tt>: backreferences, lookarounds
 and other assertions, POSIX and Unicode classes, a class inside a
@@ -4295,8 +4302,43 @@ container's copies, as <tt class="docutils literal">BatchValues</tt> is in <tt c
 through the copies' slots (<tt class="docutils literal"><span class="pre">Batch[0].BatchValues[1]</span></tt>).</li>
 </ul>
 </div>
+<div class="section" id="xtce-extensions">
+<h2><a class="toc-backref" href="#toc-entry-32">XTCE extensions</a></h2>
+<p>Where tcs-xtce goes beyond what the XTCE documents state -- requiring
+what they leave optional, or giving a meaning they don't give -- it is
+listed here. Each is also the reading of an open point in <a class="reference internal" href="#where-xtce-is-undefined-ambiguous-or-contradictory">Where XTCE is
+undefined, ambiguous or contradictory</a>, where the sources are cited.</p>
+<dl class="docutils">
+<dt>A time zone on a date and time counted from <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">GPS</tt> or <tt class="docutils literal">J2000</tt></dt>
+<dd>XTCE only recommends a time zone on an <tt class="docutils literal">xs:dateTime</tt> (Element
+Description, 3.4.3.2.6: &quot;Specifying the time zone is recommended&quot;).
+tcs-xtce requires one where its type's <tt class="docutils literal">Epoch</tt> is <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">GPS</tt>
+or <tt class="docutils literal">J2000</tt>, as the leap seconds between it and the epoch depend on
+the zone, and refuses the value without one (<a class="reference external" href="xtce-issues.html#undefined-17">undefined 17</a>). One
+without a zone for a <tt class="docutils literal">UNIX</tt> epoch, or an epoch given as a date, is
+still taken as UTC.</dd>
+<dt>The instants and time scales of the <tt class="docutils literal">GPS</tt> and <tt class="docutils literal">J2000</tt> epochs</dt>
+<dd>XTCE gives only <tt class="docutils literal">TAI</tt>'s instant, 1 January 1958, and no epoch's time
+scale (<a class="reference external" href="xtce-issues.html#undefined-15">undefined 15</a>). tcs-xtce takes <tt class="docutils literal">TAI</tt> as
+1958-01-01T00:00:00 TAI, counting seconds of TAI; <tt class="docutils literal">GPS</tt> as
+1980-01-06T00:00:00 UTC, counting seconds of GPS time (TAI less 19
+seconds); and <tt class="docutils literal">J2000</tt> as 2000-01-01T12:00:00 TT, counting seconds
+of TT (TAI plus 32.184 seconds).</dd>
+<dt>Leap seconds (<tt class="docutils literal"><span class="pre">--leap-seconds</span> FILE</tt>)</dt>
+<dd>Turning a date and time of UTC into seconds of one of those epochs
+takes a table of leap seconds, which XTCE doesn't provide for.
+tcs-xtce uses the table of the IERS's <tt class="docutils literal"><span class="pre">leap-seconds.list</span></tt> as of its
+release, or one a <tt class="docutils literal"><span class="pre">leap-seconds.list</span></tt> gives with <tt class="docutils literal"><span class="pre">--leap-seconds</span></tt>
+(<tt class="docutils literal">leap_seconds</tt> in Python, <tt class="docutils literal">xtce_dyn_mission_read_leap</tt> in C). A
+list whose <tt class="docutils literal">#h</tt> hash doesn't match its data is refused; a date and
+time before 1972-01-01, when UTC took its present form, or from the
+table's expiry is refused; and converting one with a table past its
+expiry gives a warning, as a leap second announced since may be
+missing.</dd>
+</dl>
+</div>
 <div class="section" id="possible-future-extensions">
-<h2><a class="toc-backref" href="#toc-entry-32">Possible Future Extensions</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-33">Possible Future Extensions</a></h2>
 <p>tcs-xtce once read some constructs that standard XTCE doesn't define,
 and once had resolutions of open points that went against what XTCE
 states, and has dropped them, so that it reads only what XTCE states. Each could
@@ -4430,7 +4472,7 @@ of the packet, as XTCE reads it.</dd>
 </div>
 </div>
 <div class="section" id="where-xtce-is-undefined-ambiguous-or-contradictory">
-<h1><a class="toc-backref" href="#toc-entry-33">Where XTCE is undefined, ambiguous or contradictory</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-34">Where XTCE is undefined, ambiguous or contradictory</a></h1>
 <p>XTCE's documents fall short in places in three ways:</p>
 <ul class="simple">
 <li><strong>undefined</strong>: XTCE says nothing, so a tool must choose;</li>
@@ -4464,7 +4506,7 @@ alarms, algorithms and names. <a class="reference internal" href="#resolving-ope
 says which readings can be changed, and the section after it how to
 read documents written for other implementations.</p>
 <div class="section" id="undefined">
-<h2><a class="toc-backref" href="#toc-entry-34">Undefined</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-35">Undefined</a></h2>
 <div class="section" id="bit-layout">
 <h3>Bit layout</h3>
 <ol class="arabic simple">
@@ -4552,19 +4594,24 @@ zero.</p>
 (<a class="reference external" href="xtce-issues.html#undefined-15">undefined 15</a>). tcs-xtce: the calibrator, then <tt class="docutils literal">scale</tt> and
 <tt class="docutils literal">offset</tt>; the reference time is recorded in the generated
 documentation and never applied, so a time is the seconds from its
-reference.</p>
+reference. The epochs are <tt class="docutils literal">TAI</tt>, 1958-01-01T00:00:00 TAI, counting
+seconds of TAI; <tt class="docutils literal">GPS</tt>, 1980-01-06T00:00:00 UTC, counting seconds of
+GPS time; and <tt class="docutils literal">J2000</tt>, 2000-01-01T12:00:00 TT, counting seconds of
+TT (see <a class="reference internal" href="#xtce-extensions">XTCE extensions</a>).</p>
 </li>
 <li><p id="reading-undefined-16"><strong>A calibrator on an enumeration or boolean</strong> (<a class="reference external" href="xtce-issues.html#undefined-16">undefined 16</a>).
 tcs-xtce refuses it.</p>
 </li>
 <li><p id="reading-undefined-17"><strong>What a time written in a document means</strong> (<a class="reference external" href="xtce-issues.html#undefined-17">undefined 17</a>).
 tcs-xtce reads an <tt class="docutils literal">xs:duration</tt> as its seconds, and an
-<tt class="docutils literal">xs:dateTime</tt> as the seconds from its type's <tt class="docutils literal">Epoch</tt> in the
-calendar, without leap seconds; it refuses an <tt class="docutils literal">xs:dateTime</tt> for a
-time with no <tt class="docutils literal">Epoch</tt>, an <tt class="docutils literal">OffsetFrom</tt> or an epoch of <tt class="docutils literal">TAI</tt>,
-<tt class="docutils literal">J2000</tt> or <tt class="docutils literal">GPS</tt>, whose time scales leap seconds separate from a
-date's, and refuses a plain number, which is neither form (see
-Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+<tt class="docutils literal">xs:dateTime</tt> as the seconds from its type's <tt class="docutils literal">Epoch</tt>: for
+<tt class="docutils literal">UNIX</tt> or an epoch given as a date, in the calendar, without leap
+seconds, one without a time zone being UTC; for <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">GPS</tt> or
+<tt class="docutils literal">J2000</tt>, as a time of UTC with the leap seconds between, and only
+with a time zone (see <a class="reference internal" href="#xtce-extensions">XTCE extensions</a>). It refuses an
+<tt class="docutils literal">xs:dateTime</tt> for a time with no <tt class="docutils literal">Epoch</tt> or an <tt class="docutils literal">OffsetFrom</tt>,
+and a plain number, which is neither form (see Criteria under
+<a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
 <li><p id="reading-undefined-18"><strong>The regular expressions of string types</strong> (<a class="reference external" href="xtce-issues.html#undefined-18">undefined 18</a>).
 tcs-xtce refuses <tt class="docutils literal">restrictionPattern</tt>.</p>
@@ -4772,7 +4819,7 @@ one raw value by that value, and refuses <tt class="docutils literal">&lt;</tt>,
 </div>
 </div>
 <div class="section" id="ambiguous">
-<h2><a class="toc-backref" href="#toc-entry-35">Ambiguous</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-36">Ambiguous</a></h2>
 <div class="section" id="bit-layout-1">
 <h3>Bit layout</h3>
 <ol class="arabic simple">
@@ -4867,7 +4914,7 @@ the one chosen, as an empty definition.</p>
 </div>
 </div>
 <div class="section" id="contradictory">
-<h2><a class="toc-backref" href="#toc-entry-36">Contradictory</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-37">Contradictory</a></h2>
 <div class="section" id="bit-layout-2">
 <h3>Bit layout</h3>
 <ol class="arabic simple">
@@ -5244,7 +5291,7 @@ parameter type may share a name.</p>
 </div>
 </div>
 <div class="section" id="resolving-open-issues-resolve-open">
-<h2><a class="toc-backref" href="#toc-entry-37">Resolving open issues: --resolve-open</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-38">Resolving open issues: --resolve-open</a></h2>
 <p>Each point above has a default resolution, the one its entry describes,
 which follows the order at the start of this section. What tcs-xtce
 doesn't implement at all is no open point and has no resolution; it is
@@ -5522,7 +5569,7 @@ encoding, and reads them again when decoding (<a class="reference external" href
 </table>
 </div>
 <div class="section" id="documents-written-for-other-implementations">
-<h2><a class="toc-backref" href="#toc-entry-38">Documents written for other implementations</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-39">Documents written for other implementations</a></h2>
 <p>Yamcs and space_packet_parser read some of XTCE otherwise than XTCE and
 the Element Description say, and documents written for them rely on it.
 <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a> lists each departure, the XTCE
@@ -5544,7 +5591,7 @@ refuse that tcs-xtce supports, such as integers of more than 64 bits,
 compared with them.</p>
 </div>
 <div class="section" id="how-the-implementations-compare">
-<h2><a class="toc-backref" href="#toc-entry-39">How the implementations compare</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-40">How the implementations compare</a></h2>
 <p>A test document with every byte and bit order, at sizes of 1 to 32 bits
 starting on and off byte boundaries, decoded with all three, gives for
 the values tcs-xtce accepts:</p>
@@ -5568,7 +5615,7 @@ Extensions</a>).</p>
 </div>
 </div>
 <div class="section" id="integers-of-any-size">
-<h1><a class="toc-backref" href="#toc-entry-40">Integers of any size</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-41">Integers of any size</a></h1>
 <p>Rust has integers of up to 128 bits, and C and C++ of up to 64. For
 wider ones, the Rust runtime uses the <a class="reference external" href="https://docs.rs/bnum">bnum</a>
 crate, and the C and C++ runtime the <tt class="docutils literal">xtce_bn_</tt> functions of
@@ -5618,7 +5665,7 @@ value doesn't fit (<tt class="docutils literal"><span class="pre">I8::from_le_sl
 though the bytes are -251), where the library gives none.</p>
 </div>
 <div class="section" id="ccsds-time-codes-tcsccsds">
-<h1><a class="toc-backref" href="#toc-entry-41">CCSDS time codes (tcsccsds)</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-42">CCSDS time codes (tcsccsds)</a></h1>
 <div class="admonition warning">
 <p class="first admonition-title">Warning</p>
 <p class="last">tcsccsds is an alpha release. It is not fully tested, it is not
@@ -5768,7 +5815,7 @@ on random cases from <tt class="docutils literal">tests/ccsds_cases.py</tt> they
 other.</p>
 </div>
 <div class="section" id="xtce-digest">
-<h1><a class="toc-backref" href="#toc-entry-42">xtce-digest</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-43">xtce-digest</a></h1>
 <p><tt class="docutils literal"><span class="pre">xtce-digest</span></tt> prints an MD5 digest of what each XTCE document given to
 it means, so that a change to a mission database that would change the
 generated data structures and methods can be noticed, and an edit that
@@ -5911,7 +5958,7 @@ tcs-xtce ignores them. An attribute given its default value explicitly
 also changes the digest, though the meaning is the same.</p>
 </div>
 <div class="section" id="examples">
-<h1><a class="toc-backref" href="#toc-entry-43">Examples</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-44">Examples</a></h1>
 <p><tt class="docutils literal">examples/</tt> holds self-contained examples. Every example supports all
 four languages <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> generates: C, C++, Rust and Python 3, one for
 each <tt class="docutils literal"><span class="pre">--lang</span></tt> value. <tt class="docutils literal">make examples</tt> fails if an example is missing
@@ -5963,7 +6010,7 @@ thread to another, each after its length.</li>
 </ul>
 <p>Each is summarized below; its README has the details.</p>
 <div class="section" id="housekeeping">
-<h2><a class="toc-backref" href="#toc-entry-44"><tt class="docutils literal">housekeeping</tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-45"><tt class="docutils literal">housekeeping</tt></a></h2>
 <p><tt class="docutils literal">examples/housekeeping/housekeeping.xtce</tt> describes a container,
 <tt class="docutils literal">Status</tt>:</p>
 <pre class="literal-block">
@@ -5999,7 +6046,7 @@ encode Status{packet_length=5, heater_on=true, temperature=20.0, bus_voltage=28.
 more.</p>
 </div>
 <div class="section" id="simple-string">
-<h2><a class="toc-backref" href="#toc-entry-45"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-46"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/simple-string/simple_string.xtce</span></tt> describes a container,
 <tt class="docutils literal">SimpleString</tt>, holding one parameter, <tt class="docutils literal">Text</tt>. <tt class="docutils literal">Text</tt> is a string
 that always occupies 64 bits and ends at a NUL byte, so it holds up to
@@ -6041,7 +6088,7 @@ buffers reused without reallocation: true
 for more.</p>
 </div>
 <div class="section" id="to-from">
-<h2><a class="toc-backref" href="#toc-entry-46"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-47"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/to-from/to_from.xtce</span></tt> describes a container, <tt class="docutils literal">Word</tt>,
 holding one parameter, <tt class="docutils literal">Text</tt>. <tt class="docutils literal">Text</tt> is a string of varying length
 with a 32-bit size tag before it. The tag and the string together occupy
@@ -6081,7 +6128,7 @@ same bytes, and runs all 16 pairs of reader and writer.</p>
 <p>See the <a class="reference external" href="../examples/to-from/index.html">to-from README</a> for more.</p>
 </div>
 <div class="section" id="variable-array">
-<h2><a class="toc-backref" href="#toc-entry-47"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-48"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/variable-array/variable_array.xtce</span></tt> describes a container,
 <tt class="docutils literal">Paragraph</tt>, holding two dimensions that both vary: copies of a
 repeated container, <tt class="docutils literal">Line</tt>, each an array of words. A count before each
@@ -6148,7 +6195,7 @@ cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est la
 for more.</p>
 </div>
 <div class="section" id="enum-labels">
-<h2><a class="toc-backref" href="#toc-entry-48"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-49"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/enum-labels/modes.xtce</span></tt> describes a probe's <tt class="docutils literal">Status</tt>, whose
 <tt class="docutils literal">Mode</tt> is an enumeration (<tt class="docutils literal">SAFE</tt>, <tt class="docutils literal">IDLE</tt>, <tt class="docutils literal">SCIENCE</tt>,
 <tt class="docutils literal">DOWNLINK</tt>, and <tt class="docutils literal">TEST</tt> for the values 16 to 31). Everything that
@@ -6182,7 +6229,7 @@ decode 2850 -&gt; Status{mode=40, battery=80, target=none, station=none} | alarm
 more.</p>
 </div>
 <div class="section" id="split-mission">
-<h2><a class="toc-backref" href="#toc-entry-49"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-50"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/split-mission</span></tt> describes a rover's PUS telemetry in three
 documents, as Yamcs's PUS example lays them out: <tt class="docutils literal">dt.xtce</tt> holds data
 types, <tt class="docutils literal">pus.xtce</tt> the CCSDS primary header and PUS telemetry secondary
@@ -6213,7 +6260,7 @@ for more.</p>
 </div>
 </div>
 <div class="section" id="testing">
-<h1><a class="toc-backref" href="#toc-entry-50">Testing</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-51">Testing</a></h1>
 <p><tt class="docutils literal">make test</tt> runs:</p>
 <ul class="simple">
 <li>the unit tests of every language (<tt class="docutils literal">cargo test</tt>, <tt class="docutils literal">cpp/tests</tt>,
@@ -6321,7 +6368,7 @@ tests/samples_check.py <span class="pre">rust/target/release/tcs-xtce</span> <sp
 <a class="reference external" href="tcs-xtcee.html#testing">tcs-xtcee manual</a>.</p>
 </div>
 <div class="section" id="license">
-<h1><a class="toc-backref" href="#toc-entry-51">License</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-52">License</a></h1>
 <p>tcs-xtce -- the parser, the Rust crate, the C/C++ library and the Python
 package -- is licensed under either of the Apache License, Version 2.0
 (<tt class="docutils literal"><span class="pre">LICENSE-APACHE</span></tt>, or <a class="reference external" href="http://www.apache.org/licenses/LICENSE-2.0">http://www.apache.org/licenses/LICENSE-2.0</a>) or the MIT
@@ -6333,7 +6380,7 @@ for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
 dual licensed as above, without any additional terms or conditions.</p>
 </div>
 <div class="section" id="see-also">
-<h1><a class="toc-backref" href="#toc-entry-52">See Also</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-53">See Also</a></h1>
 <dl class="docutils">
 <dt><a class="reference external" href="https://www.omg.org/spec/XTCE/">XTCE, the OMG specification</a></dt>
 <dd>The Object Management Group's XML Telemetric and Command Exchange

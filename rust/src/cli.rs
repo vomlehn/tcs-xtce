@@ -15,6 +15,7 @@ use std::path::Path;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use tcsxtce_parse::compile::{Compiler, SourceDocument, REMOVED};
+use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::Mission;
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::{dump, pyfmt, stages, Document};
@@ -30,6 +31,7 @@ usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
                 [--dump-model] [--dump-types] [--dump-containers]
                 [--dump-commands] [--dynamic-allocations {true,false}]
                 [--fatal-warnings] [--source-name SOURCE_NAME]
+                [--leap-seconds FILE]
                 INPUT... OUTPUT [INPUT... OUTPUT ...]
 ";
 
@@ -41,6 +43,7 @@ usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
                 [--dump-model] [--dump-types] [--dump-containers]
                 [--dump-commands] [--dynamic-allocations {true,false}]
                 [--fatal-warnings] [--source-name SOURCE_NAME]
+                [--leap-seconds FILE]
                 INPUT... OUTPUT [INPUT... OUTPUT ...]
 
 Command line: ``tcs-xtce INPUT... OUTPUT --lang {c,c++,rust,python}``.
@@ -128,18 +131,23 @@ options:
   --source-name SOURCE_NAME
                         name of the input recorded in the generated header
                         comment (default: the INPUT file names)
+  --leap-seconds FILE   a leap-seconds.list, as the IERS, NIST and IANA
+                        publish it, to convert dates and times written for
+                        times counted from the TAI, GPS or J2000 epochs with,
+                        instead of the table built in
 ";
 
 /// The options that take a value, with the choices of those that have
 /// them. `--dialect`, which only the removed Yamcs dialect had, is still
 /// read, to be refused with a message saying so; help doesn't list it.
-const VALUED: [(&str, Option<&[&str]>); 6] = [
+const VALUED: [(&str, Option<&[&str]>); 7] = [
     ("lang", Some(&LANGS)),
     ("prefix", None),
     ("dialect", None),
     ("resolve-open", None),
     ("dynamic-allocations", Some(&["true", "false"])),
     ("source-name", None),
+    ("leap-seconds", None),
 ];
 
 /// The options that take no value.
@@ -233,7 +241,7 @@ fn matching(prefix: &str) -> Vec<String> {
     // argparse lists them in the order they were added: --help, --lang,
     // --prefix, --skip-unsupported, --dialect, --resolve-open,
     // --size-report, the dumps, --dynamic-allocations, --fatal-warnings,
-    // --source-name.
+    // --source-name, --leap-seconds.
     let order = [
         "--help",
         "--lang",
@@ -249,6 +257,7 @@ fn matching(prefix: &str) -> Vec<String> {
         "--dynamic-allocations",
         "--fatal-warnings",
         "--source-name",
+        "--leap-seconds",
     ];
     out.sort_by_key(|o| order.iter().position(|x| x == o));
     out
@@ -622,6 +631,22 @@ fn main(
         Ok(r) => r,
         Err(e) => return usage(e.to_string()),
     };
+    let leap = match text("leap-seconds") {
+        None => LeapTable::default(),
+        Some(name) => {
+            let read = std::fs::read_to_string(name)
+                .map_err(|e| os_error(&e, name))
+                .and_then(|t| {
+                    LeapTable::from_list(&t).map_err(|e| {
+                        format!("{name}: not a usable leap-seconds.list: {e}")
+                    })
+                });
+            match read {
+                Ok(l) => l,
+                Err(e) => return Err(fail(err, &e)),
+            }
+        }
+    };
     let mut docs = Vec::with_capacity(inputs.len());
     let mut sources = Vec::with_capacity(inputs.len());
     for name in inputs {
@@ -653,6 +678,7 @@ fn main(
             Err(e) => return Err(fail(err, &format!("{where_}{e}"))),
         };
         c.resolve = resolve;
+        c.leap = leap;
         let text = if flag("dump-types") {
             stages::dump_types(&mut c)
         } else if flag("dump-containers") {
@@ -666,6 +692,7 @@ fn main(
     let compiled = Compiler::with_sources(roots, skip || size_report, sources)
         .and_then(|mut c| {
             c.resolve = resolve;
+            c.leap = leap;
             c.compile()
         });
     let mission: Mission = match compiled {

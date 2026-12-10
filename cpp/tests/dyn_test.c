@@ -1379,6 +1379,27 @@ int main(int argc, char **argv)
                       && strstr(why.message, "no resolution") != NULL,
                       "an unknown resolution");
         }
+        {
+                /* A leap-seconds.list: the published one reads; one whose
+                 * hash doesn't match is refused, saying why. */
+                static const char damaged[] = "#$\t1\n#@\t2\n"
+                                              "2272060800\t10\n"
+                                              "#h\t0 0 0 0 0\n";
+                xtce_dyn_mission *lm = NULL;
+
+                check(ok(xtce_dyn_mission_read_leap(docs, 1, NULL, 0, NULL,
+                                                    &lm, NULL),
+                         NULL, "read with the table built in")
+                      && lm != NULL, "a mission");
+                xtce_dyn_mission_free(lm);
+                lm = NULL;
+                r = xtce_dyn_mission_read_leap(docs, 1, NULL, 0, damaged,
+                                               &lm, &why);
+                check(r.status == XTCE_DYN_STATUS_ARGUMENT
+                      && r.error == XTCE_DYN_ERROR_LEAP && lm == NULL
+                      && strstr(why.message, "hash doesn't match") != NULL,
+                      "a damaged leap-seconds.list");
+        }
         run_unlisted(docs);
         run_mistake();
         free(doc);
