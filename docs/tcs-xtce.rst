@@ -3057,7 +3057,11 @@ Alarms
      ``--skip-unsupported``, and the message names the type and the
      range.
    * ``AlarmMultiRanges``: each ``Range`` raises its own ``level``, by its
-     own ``rangeForm``.
+     own ``rangeForm``. A value in no range is at watch, as the schema
+     says such values are "non-normal" without saying at which level
+     (`undefined 43`_); ``--resolve-open multi-range-outside`` chooses
+     another. A range at ``normal`` covers its values, so they are
+     normal.
    * ``EnumerationAlarmList``: the level of the value's label, else
      ``defaultAlarmLevel``. An ``enumerationLabel`` that is none of the
      type's labels is an error in the documents, as XTCE asks for that
@@ -4502,8 +4506,10 @@ Alarms, algorithms and names
 43. .. _reading-undefined-43:
 
     **The level of a value outside every range of** ``AlarmMultiRanges``
-    (`undefined 43`_). tcs-xtce: such a value, and a range without a
-    level, are normal.
+    (`undefined 43`_). tcs-xtce: such a value is at watch, the lowest
+    level that isn't normal, as the schema says it is "non-normal";
+    ``--resolve-open multi-range-outside`` chooses another level. A range
+    without a level is normal.
 44. .. _reading-undefined-44:
 
     ``minViolations`` **and** ``minConformance`` **with several levels**
@@ -5497,6 +5503,14 @@ The issues, each with its resolutions, the default first:
        they leave are zeros. Entries of a container derived from that
        one still may not follow it. Under an ``IncludeCondition`` it
        must still be last.
+   * - ``multi-range-outside``
+     - ``watch``
+     - A value in no range of an ``AlarmMultiRanges``, which the schema
+       says is "non-normal", is at watch (`undefined 43`_).
+   * -
+     - ``warning``, ``distress``, ``critical``, ``severe``
+     - It is at that level. Normal isn't offered, as the schema says
+       such a value isn't normal.
 
 Documents written for other implementations
 -------------------------------------------

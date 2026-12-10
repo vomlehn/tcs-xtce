@@ -3468,7 +3468,11 @@ would &quot;not make sense&quot;: the run fails, even with
 <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, and the message names the type and the
 range.</li>
 <li><tt class="docutils literal">AlarmMultiRanges</tt>: each <tt class="docutils literal">Range</tt> raises its own <tt class="docutils literal">level</tt>, by its
-own <tt class="docutils literal">rangeForm</tt>.</li>
+own <tt class="docutils literal">rangeForm</tt>. A value in no range is at watch, as the schema
+says such values are &quot;non-normal&quot; without saying at which level
+(<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">multi-range-outside</span></tt> chooses
+another. A range at <tt class="docutils literal">normal</tt> covers its values, so they are
+normal.</li>
 <li><tt class="docutils literal">EnumerationAlarmList</tt>: the level of the value's label, else
 <tt class="docutils literal">defaultAlarmLevel</tt>. An <tt class="docutils literal">enumerationLabel</tt> that is none of the
 type's labels is an error in the documents, as XTCE asks for that
@@ -4872,8 +4876,10 @@ most severe level any of them gives.</p>
 tcs-xtce's hook returns a level, 0 (normal) to 5 (severe).</p>
 </li>
 <li><p id="reading-undefined-43"><strong>The level of a value outside every range of</strong> <tt class="docutils literal">AlarmMultiRanges</tt>
-(<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>). tcs-xtce: such a value, and a range without a
-level, are normal.</p>
+(<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>). tcs-xtce: such a value is at watch, the lowest
+level that isn't normal, as the schema says it is &quot;non-normal&quot;;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">multi-range-outside</span></tt> chooses another level. A range
+without a level is normal.</p>
 </li>
 <li><p id="reading-undefined-44"><tt class="docutils literal">minViolations</tt> <strong>and</strong> <tt class="docutils literal">minConformance</tt> <strong>with several levels</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-44">undefined 44</a>). tcs-xtce: once an alarm is raised, every sample in
@@ -5702,6 +5708,16 @@ distance, or decoding and encoding fail with <tt class="docutils literal">BadSiz
 they leave are zeros. Entries of a container derived from that
 one still may not follow it. Under an <tt class="docutils literal">IncludeCondition</tt> it
 must still be last.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">multi-range-outside</span></tt></td>
+<td><tt class="docutils literal">watch</tt></td>
+<td>A value in no range of an <tt class="docutils literal">AlarmMultiRanges</tt>, which the schema
+says is &quot;non-normal&quot;, is at watch (<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt>, <tt class="docutils literal">critical</tt>, <tt class="docutils literal">severe</tt></td>
+<td>It is at that level. Normal isn't offered, as the schema says
+such a value isn't normal.</td>
 </tr>
 </tbody>
 </table>

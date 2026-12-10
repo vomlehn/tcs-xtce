@@ -425,6 +425,74 @@ fn alarms_are_bound() {
     );
 }
 
+/// Gives the bands of A's default alarm, compiled with `--resolve-open`
+/// choices.
+///
+/// # Arguments
+///
+/// * `alarm`   - The XML that follows the encoding in A's type.
+/// * `resolve` - The choices, as `--resolve-open` takes them.
+///
+/// # Returns
+///
+/// The bands.
+fn default_bands(alarm: &str, resolve: &'static str) -> Vec<Band> {
+    let text = alarm_mission(alarm, "A");
+    let opts = Options::resolving(resolve);
+    let m = compile_with(&[&text], &opts);
+    let n = m.nodes[0].get(&m.recs);
+    let a = &n.alarms[0].alarm;
+    a.default.as_ref().expect("a default alarm").bands.clone()
+}
+
+/// Ranges below 10 at watch, a normal one from 50 to 60, and from 200 at
+/// severe, all inside.
+const MULTI: &str = r#"<DefaultAlarm><AlarmMultiRanges>
+    <Range maxExclusive="10" level="watch" rangeForm="inside"/>
+    <Range minInclusive="50" maxInclusive="60" level="normal"
+      rangeForm="inside"/>
+    <Range minInclusive="200" level="severe" rangeForm="inside"/>
+    </AlarmMultiRanges></DefaultAlarm>"#;
+
+#[test]
+fn values_in_no_multi_range_are_not_normal() {
+    // The schema: "Ranges within the value spectrum non-specified are
+    // non-normal" (undefined 43). 10 to 50 and 60 to 200 are in no
+    // range, so at watch; a range at normal covers its values. A's
+    // type is an integer, so each band's bounds are whole numbers.
+    let bands = default_bands(MULTI, "");
+    let ranges = &bands[..3];
+    let gaps = &bands[3..];
+    assert_eq!(ranges.len(), 3);
+    assert_bands(
+        gaps,
+        &[
+            band(1, Some(10.0), true, Some(49.0), true, true),
+            band(1, Some(61.0), true, Some(199.0), true, true),
+        ],
+        "gaps",
+    );
+    // multi-range-outside chooses their level.
+    let bands = default_bands(MULTI, "multi-range-outside:critical");
+    assert!(bands[3..].iter().all(|b| b.level == 4), "{bands:?}");
+}
+
+#[test]
+fn an_outside_multi_range_covers_what_is_outside_it() {
+    // A range outside 20 to 30 covers all but 21 to 29 (its normal
+    // values, its inclusive bounds being in alarm), which is in no range.
+    let alarm = r#"<DefaultAlarm><AlarmMultiRanges>
+        <Range minInclusive="20" maxInclusive="30" level="warning"
+          rangeForm="outside"/>
+        </AlarmMultiRanges></DefaultAlarm>"#;
+    let bands = default_bands(alarm, "");
+    assert_bands(
+        &bands[1..],
+        &[band(1, Some(21.0), true, Some(29.0), true, true)],
+        "gap",
+    );
+}
+
 #[test]
 fn change_alarms_are_monitored() {
     let change = r#"<DefaultAlarm minViolations="3"><ChangeAlarmRanges
