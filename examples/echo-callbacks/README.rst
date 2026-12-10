@@ -48,11 +48,14 @@ Running it
    is built with clang and with link-time optimization too (see
    ``../lto.mk``). ``make examples`` at the top level runs this.
 
-``rust/target/release/echo-callbacks FILE.xtce``, ``build/echo-callbacks_c FILE.xtce``, ``build/echo-callbacks_cxx FILE.xtce``
-   Echo another document, with the Rust, C or C++ program.
+``rust/target/release/echo-callbacks FILE.xtce``
+   Echo another document, with the Rust program; ``build/echo-callbacks_c
+   FILE.xtce`` and ``build/echo-callbacks_cxx FILE.xtce`` do the same with the
+   C and C++ programs.
 
-``PYTHONPATH=../../python:../echo-common/python python3 python/main.py FILE.xtce``
-   The same, with the Python program.
+``python3 python/main.py FILE.xtce``
+   The same, with the Python program, with ``PYTHONPATH`` set to
+   ``../../python:../echo-common/python``.
 
 ``make html``
    Turn this file into ``index.html``.

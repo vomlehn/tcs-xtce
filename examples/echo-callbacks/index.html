@@ -404,10 +404,13 @@ comments, so they are taken out of the document before it is compared.</p>
 the four echoes are the same. Where clang is installed, the C program
 is built with clang and with link-time optimization too (see
 <tt class="docutils literal"><span class="pre">../lto.mk</span></tt>). <tt class="docutils literal">make examples</tt> at the top level runs this.</dd>
-<dt><tt class="docutils literal"><span class="pre">rust/target/release/echo-callbacks</span> FILE.xtce</tt>, <tt class="docutils literal"><span class="pre">build/echo-callbacks_c</span> FILE.xtce</tt>, <tt class="docutils literal"><span class="pre">build/echo-callbacks_cxx</span> FILE.xtce</tt></dt>
-<dd>Echo another document, with the Rust, C or C++ program.</dd>
-<dt><tt class="docutils literal"><span class="pre">PYTHONPATH=../../python:../echo-common/python</span> python3 python/main.py FILE.xtce</tt></dt>
-<dd>The same, with the Python program.</dd>
+<dt><tt class="docutils literal"><span class="pre">rust/target/release/echo-callbacks</span> FILE.xtce</tt></dt>
+<dd>Echo another document, with the Rust program; <tt class="docutils literal"><span class="pre">build/echo-callbacks_c</span>
+FILE.xtce</tt> and <tt class="docutils literal"><span class="pre">build/echo-callbacks_cxx</span> FILE.xtce</tt> do the same with the
+C and C++ programs.</dd>
+<dt><tt class="docutils literal">python3 python/main.py FILE.xtce</tt></dt>
+<dd>The same, with the Python program, with <tt class="docutils literal">PYTHONPATH</tt> set to
+<tt class="docutils literal"><span class="pre">../../python:../echo-common/python</span></tt>.</dd>
 <dt><tt class="docutils literal">make html</tt></dt>
 <dd>Turn this file into <tt class="docutils literal">index.html</tt>.</dd>
 <dt><tt class="docutils literal">make clean</tt></dt>
