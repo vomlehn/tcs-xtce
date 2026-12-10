@@ -4087,7 +4087,8 @@ codec's work is listed last, not ranked.</p>
 <dd><ul class="first last simple">
 <li>In a repeated container: an <tt class="docutils literal">IncludeCondition</tt>, criteria and
 sizes from values outside it, a location relative to another
-container's start, and an entry an aggregate can't hold; and a size
+container's start, and a location from the end of the packet
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">end-unsized-container:packet-end</span></tt>); and a size
 or count that an assignment in one fixes, where the value assigned
 isn't a whole, non-negative integer within the largest the size or
 count may be. Medium: each copy is decoded by its entries already,

@@ -3677,7 +3677,8 @@ High priority
 Medium priority
    * In a repeated container: an ``IncludeCondition``, criteria and
      sizes from values outside it, a location relative to another
-     container's start, and an entry an aggregate can't hold; and a size
+     container's start, and a location from the end of the packet
+     (``--resolve-open end-unsized-container:packet-end``); and a size
      or count that an assignment in one fixes, where the value assigned
      isn't a whole, non-negative integer within the largest the size or
      count may be. Medium: each copy is decoded by its entries already,

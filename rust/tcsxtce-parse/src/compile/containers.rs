@@ -2225,10 +2225,27 @@ impl<'a> Compiler<'a> {
                     let fixing = r.fixes
                         && self.resolve.get("included-assignment") == "fixed";
                     for c in &r.criteria {
-                        let Term::Criterion(cr) = c else {
+                        let inside =
+                            c.paths(&self.recs).iter().all(|(l, _)| {
+                                idents.iter().any(|i| i.0 == l.index())
+                            });
+                        if !inside {
                             return unsupported(format!(
                                 "{what} has criteria on values outside it"
                             ));
+                        }
+                        // Criteria other than a comparison with a value
+                        // are checked by the copy's entries alone, and a
+                        // copy that breaks them is reported without the
+                        // member it is about.
+                        let simple = match c {
+                            Term::Criterion(cr) => {
+                                cr.get(&self.recs).other.is_none()
+                            }
+                            _ => false,
+                        };
+                        let Term::Criterion(cr) = c else {
+                            continue;
                         };
                         let cr = cr.get(&self.recs);
                         if cr.raw {
@@ -2241,10 +2258,8 @@ impl<'a> Compiler<'a> {
                         }
                         let mem =
                             idents.iter().find(|i| i.0 == cr.local.index());
-                        let (Some((_, mem)), None) = (mem, &cr.other) else {
-                            return unsupported(format!(
-                                "{what} has criteria on values outside it"
-                            ));
+                        let (Some((_, mem)), true) = (mem, simple) else {
+                            continue;
                         };
                         if fixing && cr.path.is_empty() {
                             // With included-assignment:fixed, a value an
@@ -2432,9 +2447,12 @@ impl<'a> Compiler<'a> {
                         _ => None,
                     };
                 }
+                // What --resolve-open end-unsized-container:packet-end
+                // places from the end of the packet, which each copy
+                // would place again.
                 _ => {
                     return unsupported(format!(
-                        "{what} has an entry an aggregate can't hold"
+                        "{what} has a location from the end of the packet"
                     ))
                 }
             }
@@ -2465,6 +2483,12 @@ impl<'a> Compiler<'a> {
                         )
                     })?;
                 members[i].vtype = Arc::new(vt);
+                // The entry's value has the size too, so that it and the
+                // member are of one type.
+                if let CopyField::Value(lc) = &fields[i] {
+                    lc.get_mut(&mut self.recs).vtype =
+                        Some(members[i].vtype.clone());
+                }
             }
         }
         // The copy's entries as codecs decode and encode them: from its
