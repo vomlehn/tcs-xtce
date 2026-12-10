@@ -130,8 +130,9 @@ walks through it. In short:
   cargo add tcsxtce@=<version>    # the runtime, at tcs-xtce's version
   ```
 
-The Python packages come with the `tcsxtce` package; they aren't on PyPI
-yet.
+The Python packages come with the `tcsxtce` package. `pip install
+tcsxtce-parse` and `pip install tcsxtce` will install them once they are
+on PyPI; PyPI publication is pending.
 
 ## Generating code: packet codecs
 

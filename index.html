@@ -473,8 +473,10 @@ class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#c
 class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> install tcs-xtce          <span class="co"># the tcs-xtce and xtce-digest commands</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> add tcsxtce@=<span class="op">&lt;</span>version<span class="op">&gt;</span>    <span class="co"># the runtime, at tcs-xtce&#39;s version</span></span></code></pre></div></li>
 </ul>
-<p>The Python packages come with the <code>tcsxtce</code> package; they
-aren’t on PyPI yet.</p>
+<p>The Python packages come with the <code>tcsxtce</code> package.
+<code>pip install tcsxtce-parse</code> and
+<code>pip install tcsxtce</code> will install them once they are on
+PyPI; PyPI publication is pending.</p>
 <h1 id="generating-code-packet-codecs">Generating code: packet
 codecs</h1>
 <div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.rs <span class="at">--lang</span> rust</span>

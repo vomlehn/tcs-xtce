@@ -87,7 +87,9 @@ or, in a virtual environment, once:
    echo /opt/tcs/lib/python3/site-packages \
        > "$(python -c 'import site; print(site.getsitepackages()[0])')/tcsxtce.pth"
 
-``pip install tcsxtce`` doesn't work yet: tcs-xtce isn't on PyPI.
+``pip install tcsxtce`` answers ``No matching distribution found``: PyPI
+publication is pending. Until it is done, the Python packages come with
+the packages above.
 
 Generating code
 ===============

@@ -40,6 +40,11 @@ language computes the same way.
 pip install tcsxtce-parse
 ```
 
+**PyPI publication is pending.** Until tcsxtce-parse is on PyPI, pip
+answers `No matching distribution found`; the Python packages come with
+tcs-xtce's `.deb` and RPM packages, from its
+[GitHub releases](https://github.com/vomlehn/tcs-xtce/releases).
+
 This installs the library, `tcsxtce_parse`, and
 [tcsxtce](https://pypi.org/project/tcsxtce/), the packet runtime that the
 generated Python code imports. It installs no commands. It needs Python

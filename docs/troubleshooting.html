@@ -473,7 +473,9 @@ system's <tt class="docutils literal">python3</tt>, or tell the other Python whe
 <span class="name builtin">echo</span><span class="whitespace"> </span>/opt/tcs/lib/python3/site-packages<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>&gt;<span class="whitespace"> </span><span class="literal string double">&quot;</span><span class="keyword">$(</span>python<span class="whitespace"> </span>-c<span class="whitespace"> </span><span class="literal string single">'import site; print(site.getsitepackages()[0])'</span><span class="keyword">)</span><span class="literal string double">/tcsxtce.pth&quot;</span>
 </pre>
-<p><tt class="docutils literal">pip install tcsxtce</tt> doesn't work yet: tcs-xtce isn't on PyPI.</p>
+<p><tt class="docutils literal">pip install tcsxtce</tt> answers <tt class="docutils literal">No matching distribution found</tt>: PyPI
+publication is pending. Until it is done, the Python packages come with
+the packages above.</p>
 </div>
 </div>
 <div class="section" id="generating-code">
