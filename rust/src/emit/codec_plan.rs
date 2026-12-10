@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    walk, Check, Cond, Count, Fill, Fixed, Index, Item, Lit, Local, Node,
-    PathStep, Records, Require, Seek, Segment, TailSeek, Term, Transform,
-    VType, Value,
+    copy_parts, walk, AggregateEnc, ArrayEnc, Check, Cond, CopyBody, Count,
+    Fill, Fixed, Index, Item, Lit, Local, Node, PathStep, Records, Require,
+    Seek, Segment, TailSeek, Term, Transform, VType, Value,
 };
 
 use super::common::written;
@@ -157,6 +157,105 @@ pub fn read_value<'m>(
     }
 }
 
+/// A list of copies of a repeated container, which codecs decode and
+/// encode each copy of by its entries.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy)]
+pub struct Copies<'m> {
+    /// The list.
+    pub local: &'m Local,
+    /// The list's encoding: its count, and the bits between copies.
+    pub array: &'m ArrayEnc,
+    /// The copy's aggregate encoding, whose members the copy holds.
+    pub agg: &'m AggregateEnc,
+    /// The copy's entries.
+    pub body: &'m CopyBody,
+    /// Where decoding puts the list.
+    pub store: Store,
+}
+
+/// Lists the transforms among items, those of the copies of repeated
+/// containers among them too, each once: those whose buffers a decoding
+/// or encoding function begins with.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The transforms, in order, one for each Mark they start at.
+pub fn all_transforms<'m>(
+    items: &[Item],
+    recs: &'m Records,
+) -> Vec<&'m Transform> {
+    let mut out: Vec<&'m Transform> = Vec::new();
+    add_transforms(items, recs, &mut out);
+    out
+}
+
+/// Adds the transforms among items to a list, as [`all_transforms`]
+/// gives them.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `recs`  - The records of the model.
+/// * `out`   - The list.
+fn add_transforms<'m>(
+    items: &[Item],
+    recs: &'m Records,
+    out: &mut Vec<&'m Transform>,
+) {
+    for it in walk(items, true, recs) {
+        match it {
+            Item::Transform(t) => {
+                let t = t.get(recs);
+                if !out.iter().any(|o| o.start == t.start) {
+                    out.push(t);
+                }
+            }
+            Item::Value(v) => {
+                let l = v.local.get(recs);
+                if let Some((_, _, b)) = l.vtype.as_deref().and_then(copy_parts)
+                {
+                    add_transforms(&b.items, recs, out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Plans the decoding or encoding of a list of copies of a repeated
+/// container, if a value is one.
+///
+/// # Arguments
+///
+/// * `recs`   - The records of the model.
+/// * `v`      - The value.
+/// * `nested` - Whether it is inside an include condition.
+///
+/// # Returns
+///
+/// The plan, or `None` if the value is no such list.
+pub fn copies<'m>(
+    recs: &'m Records,
+    v: &'m Value,
+    nested: bool,
+) -> Option<Copies<'m>> {
+    let local = v.local.get(recs);
+    let (array, agg, body) = copy_parts(local.vtype.as_deref()?)?;
+    Some(Copies {
+        local,
+        array,
+        agg,
+        body,
+        store: store(nested),
+    })
+}
+
 /// How a decoder reads the items an include condition holds.
 #[non_exhaustive]
 #[derive(Debug, Clone)]
@@ -266,6 +365,26 @@ impl<'a> At<'a> {
             depth: self.depth + 1,
             nested: true,
             ..*self
+        }
+    }
+
+    /// Gives where the entries of a copy of a repeated container stand:
+    /// inside its loop, which is a scope of its own, as a container's
+    /// entries are.
+    ///
+    /// # Arguments
+    ///
+    /// * `where_` - The repeated container's qualified name, for errors.
+    /// * `levels` - How many levels deeper the loop's body is.
+    ///
+    /// # Returns
+    ///
+    /// Where they stand, not nested.
+    pub fn copy(&self, where_: &'a str, levels: usize) -> At<'a> {
+        At {
+            depth: self.depth + levels,
+            where_,
+            nested: false,
         }
     }
 }
@@ -386,6 +505,36 @@ pub trait ReadItems<'m>: sealed::Sealed {
     /// * `at` - Where the walk stands.
     /// * `t`  - The transform.
     fn read_transform(&mut self, at: &At<'_>, t: &'m Transform);
+
+    /// Gives how many levels deeper than a list of copies of a repeated
+    /// container the statements of one copy's entries are.
+    ///
+    /// # Returns
+    ///
+    /// The levels: two, the loop and a block of the copy's own, unless
+    /// the language's loops are scopes of their own.
+    fn copy_levels(&self) -> usize {
+        2
+    }
+
+    /// Starts reading a list of copies of a repeated container: its
+    /// storage, and the loop whose body reads one copy's entries, which
+    /// are [`walk_read`]'s, at [`At::copy`].
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `c`  - The list.
+    fn open_copies(&mut self, at: &At<'_>, c: &Copies<'m>);
+
+    /// Ends reading a list of copies of a repeated container: puts the
+    /// copy whose entries were read in the list, and ends the loop.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands, outside the loop.
+    /// * `c`  - The list.
+    fn close_copies(&mut self, at: &At<'_>, c: &Copies<'m>);
 }
 
 /// Writes the statements decoding items, each as the generator renders
@@ -419,7 +568,16 @@ pub fn walk_read<'m, R: ReadItems<'m>>(
             Item::Verify(v) => r.read_verify(at, v.check.get(recs)),
             Item::Fill(f) => r.read_fill(at, f),
             Item::Segment(s) => r.read_segment(at, s.get(recs)),
-            Item::Value(v) => r.read_value(at, &read_value(recs, v, at.nested)),
+            Item::Value(v) => match copies(recs, v, at.nested) {
+                Some(c) => {
+                    r.open_copies(at, &c);
+                    let key = c.array.elem.key.as_str();
+                    let inner = at.copy(key, r.copy_levels());
+                    walk_read(r, recs, &c.body.items, &inner);
+                    r.close_copies(at, &c);
+                }
+                None => r.read_value(at, &read_value(recs, v, at.nested)),
+            },
             Item::Cond(c) => {
                 let c = read_cond(recs, c, at.nested);
                 r.open_cond(at, &c);

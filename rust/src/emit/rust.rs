@@ -9,18 +9,18 @@ use std::collections::HashMap;
 use num_bigint::BigInt;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, Band, Check,
-    Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Input,
-    IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
-    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
-    VType, Watched, NARROW_MAX_BYTES,
+    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check,
+    CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed,
+    Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order,
+    PathStep, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
+    Transform, VType, Watched, NARROW_MAX_BYTES,
 };
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    element_is, guarded, kept_raws, may_be_missing, walk_read, walk_write, At,
-    KeepAt, ReadCond, ReadItems, ReadValue, Source, Store, WriteCond,
-    WriteItems, WriteSegment, WriteSource, WriteValue,
+    all_transforms, element_is, guarded, kept_raws, may_be_missing, walk_read,
+    walk_write, At, Copies, KeepAt, ReadCond, ReadItems, ReadValue, Source,
+    Store, WriteCond, WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
@@ -668,6 +668,36 @@ fn write_wide_flag(vt: &VType, x: &str, f: &str) -> String {
         tf(e.lsb),
         byte_order(e)
     )
+}
+
+/// Gives the expression building a copy of a repeated container from the
+/// values its entries decoded.
+///
+/// # Arguments
+///
+/// * `cx`     - The generator's context.
+/// * `vt`     - The copy's aggregate type.
+/// * `fields` - Where each of its members is among the values.
+///
+/// # Returns
+///
+/// The struct expression; a member the copy is fixed at is no field.
+fn copy_struct(cx: Cx<'_>, vt: &VType, fields: &[CopyField]) -> String {
+    let Encoding::Aggregate(a) = &vt.enc else {
+        unreachable!("a copy is an aggregate")
+    };
+    let mut parts = Vec::new();
+    for (m, f) in a.members.iter().zip(fields) {
+        if m.fixed.is_some() {
+            continue;
+        }
+        let x = match f {
+            CopyField::Value(lc) => format!("v{}", cx.local(lc).id),
+            CopyField::Members(fs) => copy_struct(cx, &m.vtype, fs),
+        };
+        parts.push(format!("{}: {x}", m.ident));
+    }
+    format!("{} {{ {} }}", ident(vt), parts.join(", "))
 }
 
 /// Gives the statement keeping the bytes on the wire of data a transform
@@ -2961,16 +2991,15 @@ impl<'m> RustEmitter<'m> {
     /// * `depth` - The indentation of the declarations.
     fn transform_buffers(&mut self, nodes: &[Shared<Node>], depth: usize) {
         let recs = self.cx.recs;
-        for node in nodes {
-            for it in walk(&node.get(recs).items, true, recs) {
-                if let Item::Transform(t) = it {
-                    let t = t.get(recs);
-                    self.line(
-                        &format!("let mut t{} = [0u8; {}];", t.start, t.cap),
-                        depth,
-                    );
-                }
-            }
+        let items: Vec<Item> = nodes
+            .iter()
+            .flat_map(|n| n.get(recs).items.iter().cloned())
+            .collect();
+        for t in all_transforms(&items, recs) {
+            self.line(
+                &format!("let mut t{} = [0u8; {}];", t.start, t.cap),
+                depth,
+            );
         }
     }
 
@@ -3820,7 +3849,10 @@ impl<'m> RustEmitter<'m> {
             self.line("let _ = data;", 2);
         } else {
             self.transform_buffers(&chain, 2);
-            self.line("let mut r = BitReader::new(data);", 2);
+            // A reference, which a transform's reader shadows while it
+            // reads what the transform gives.
+            self.line("let mut r_ = BitReader::new(data);", 2);
+            self.line("let mut r = &mut r_;", 2);
             if check_unused(cx.m) {
                 self.line("r.set_check_unused(true);", 2);
             }
@@ -4760,7 +4792,8 @@ impl<'m> RustEmitter<'m> {
         let mut all = vec![k.root];
         all.extend(k.root.descendants(recs));
         self.transform_buffers(&all, 2);
-        self.line("let mut r = BitReader::new(data);", 2);
+        self.line("let mut r_ = BitReader::new(data);", 2);
+        self.line("let mut r = &mut r_;", 2);
         if check_unused(cx.m) {
             self.line("r.set_check_unused(true);", 2);
         }
@@ -5231,15 +5264,67 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
             ),
             depth,
         );
+        // A reader of their own, which shadows the packet's while it is
+        // in use, so that the buffer is borrowed only as long: a copy of
+        // a repeated container reuses it.
         self.line(
-            &format!(
-                "let r{s} = std::mem::replace(&mut r, \
-                 BitReader::new(&t{s}[..n{s}]));"
-            ),
+            &format!("let mut b{s} = BitReader::new(&t{s}[..n{s}]);"),
             depth,
         );
+        self.line(&format!("let r{s} = &mut *r;"), depth);
+        self.line(&format!("let mut r = &mut b{s};"), depth);
         walk_read(self, recs, &t.items, at);
-        self.line(&format!("r = r{s};"), depth);
+        self.line(&format!("let mut r = r{s};"), depth);
+    }
+
+    fn open_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
+        let cx = self.cx;
+        let (l, e) = (c.local, c.array);
+        let f = rstr(&l.name);
+        let ty = field_type(&e.elem, cx.alloc, false);
+        let list = if cx.alloc {
+            "Vec::new()".to_string()
+        } else {
+            format!("pk::FixedVec::<{ty}, {}>::new()", e.max_count())
+        };
+        let n = cx.with_read(|r| cx.count(e, r, &f));
+        self.line(&format!("let mut l{} = {list};", l.id), at.depth);
+        self.line(&format!("for i in 0..{n} {{"), at.depth);
+        if !matches!(e.gap, Count::Int(0)) {
+            let gap = cx
+                .with_read(|r| cx.amount(&Amount::count(&e.gap), r, &f, true));
+            self.line(
+                &format!("if i > 0 {{ r.skip({gap}, {f})?; }}"),
+                at.depth + 1,
+            );
+        }
+        self.line("let _ = i;", at.depth + 1);
+        // The copy's own values are in a scope of their own.
+        self.line("{", at.depth + 1);
+    }
+
+    fn close_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
+        let cx = self.cx;
+        let (l, e) = (c.local, c.array);
+        let x = copy_struct(cx, &e.elem, &c.body.fields);
+        let push = if cx.alloc {
+            format!("l{}.push({x});", l.id)
+        } else {
+            format!(
+                "if l{}.push({x}).is_err() {{ return Err(PacketError::BadSize \
+                 {{ field: {} }}); }}",
+                l.id,
+                rstr(&l.name)
+            )
+        };
+        self.line(&push, at.depth + 2);
+        self.line("}", at.depth + 1);
+        self.line("}", at.depth);
+        let put = match c.store {
+            Store::Declare => format!("let v{0} = l{0};", l.id),
+            Store::Assign => format!("v{0} = Some(l{0});", l.id),
+        };
+        self.line(&put, at.depth);
     }
 }
 

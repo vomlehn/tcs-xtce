@@ -2475,8 +2475,10 @@ impl<'a> Compiler<'a> {
         // The copy's entries as codecs decode and encode them: from its
         // start, inside its transform if it has one, as a transformed
         // container's are.
-        let mut body = vec![Item::Mark(Mark { id: m })];
-        body.extend(items.iter().cloned());
+        let mut body = items.to_vec();
+        if !matches!(body.first(), Some(Item::Mark(k)) if k.id == m) {
+            body.insert(0, Item::Mark(Mark { id: m }));
+        }
         if let Some(x) = &transform {
             body = vec![Item::Transform(Mut::new(
                 &mut self.recs,

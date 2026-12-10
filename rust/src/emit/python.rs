@@ -8,18 +8,18 @@ use std::collections::HashMap;
 
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check, Count,
-    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Input,
-    IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
-    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
-    VType,
+    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check,
+    CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed,
+    Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order,
+    PathStep, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
+    Transform, VType,
 };
 use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    element_is, guarded, may_be_missing, walk_read, walk_write, At, KeepAt,
-    ReadCond, ReadItems, ReadValue, Source, WriteCond, WriteItems,
+    element_is, guarded, may_be_missing, walk_read, walk_write, At, Copies,
+    KeepAt, ReadCond, ReadItems, ReadValue, Source, WriteCond, WriteItems,
     WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
@@ -54,6 +54,36 @@ fn py_raw_var(r: &RecordRaw, cx: &Cx<'_>) -> String {
         Some(k) => format!("raws{id}[{k}]"),
         None => format!("raw{id}"),
     }
+}
+
+/// Gives the expression building a copy of a repeated container from the
+/// values its entries decoded.
+///
+/// # Arguments
+///
+/// * `cx`     - The generator's context.
+/// * `vt`     - The copy's aggregate type.
+/// * `fields` - Where each of its members is among the values.
+///
+/// # Returns
+///
+/// The constructor call; a member the copy is fixed at is no field.
+fn copy_struct(cx: Cx<'_>, vt: &VType, fields: &[CopyField]) -> String {
+    let Encoding::Aggregate(a) = &vt.enc else {
+        unreachable!("a copy is an aggregate")
+    };
+    let mut parts = Vec::new();
+    for (m, f) in a.members.iter().zip(fields) {
+        if m.fixed.is_some() {
+            continue;
+        }
+        let x = match f {
+            CopyField::Value(lc) => format!("v{}", cx.local(lc).id),
+            CopyField::Members(fs) => copy_struct(cx, &m.vtype, fs),
+        };
+        parts.push(format!("{}={x}", m.ident));
+    }
+    format!("{}({})", ident(vt), parts.join(", "))
 }
 
 /// Quotes a string as a Python string literal.
@@ -3962,6 +3992,34 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
     }
 
     fn close_cond(&mut self, _at: &At<'_>) {}
+
+    fn open_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
+        let cx = self.cx;
+        let (l, e, depth) = (c.local, c.array, at.depth);
+        let f = pstr(&l.name);
+        let n = cx.with_read(|r| cx.count(e, r, &f));
+        self.line(&format!("l{} = []", l.id), depth);
+        self.line(&format!("for i in range({n}):"), depth);
+        if !matches!(e.gap, Count::Int(0)) {
+            let gap = cx
+                .with_read(|r| cx.amount(&Amount::count(&e.gap), r, &f, true));
+            self.line("if i > 0:", depth + 1);
+            self.line(&format!("r.skip({gap}, {f})"), depth + 2);
+        }
+    }
+
+    fn copy_levels(&self) -> usize {
+        // The loop's body holds the copy's entries.
+        1
+    }
+
+    fn close_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
+        let cx = self.cx;
+        let (l, depth) = (c.local, at.depth);
+        let x = copy_struct(cx, &c.array.elem, &c.body.fields);
+        self.line(&format!("l{}.append({x})", l.id), depth + 1);
+        self.line(&format!("v{0} = l{0}", l.id), depth);
+    }
 
     fn read_transform(&mut self, at: &At<'_>, t: &'m Transform) {
         // Read its items from what the transform makes of its bytes.

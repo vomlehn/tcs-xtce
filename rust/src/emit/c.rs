@@ -18,16 +18,17 @@ use tcsxtce_parse::compile::layout::tree;
 use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc, Band,
-    CalCase, Calibrator, Check, ContextCal, Count, Criterion, Custom, Dfa,
-    DynSize, Encoding, Fill, Fixed, Hook, Index, Input, Item, Kind, Lit, Local,
-    Mission, Node, Num, Order, PathStep, Records, Require, Seek, Segment, Spec,
-    Stream, TailSeek, Term, Transform, VType, NARROW_MAX_BYTES,
+    CalCase, Calibrator, Check, ContextCal, CopyField, Count, Criterion,
+    Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Index, Input, Item,
+    Kind, Lit, Local, Mission, Node, Num, Order, PathStep, Records, Require,
+    Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType,
+    NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    element_is, guarded, kept_raws, walk_read, walk_write, At, KeepAt,
+    element_is, guarded, kept_raws, walk_read, walk_write, At, Copies, KeepAt,
     ReadCond, ReadItems, ReadValue, Source, Store, WriteCond, WriteItems,
     WriteSegment, WriteSource, WriteValue,
 };
@@ -4525,6 +4526,43 @@ impl<'m> CEmitter<'m> {
         }
     }
 
+    /// Writes the statements putting the values a copy of a repeated
+    /// container's entries decoded in the copy.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`     - The copy's aggregate type.
+    /// * `fields` - Where each of its members is among the values.
+    /// * `dst`    - The C expression for the copy.
+    /// * `depth`  - The indentation level.
+    fn copy_members(
+        &mut self,
+        vt: &VType,
+        fields: &[CopyField],
+        dst: &str,
+        depth: usize,
+    ) {
+        let Encoding::Aggregate(a) = &vt.enc else {
+            unreachable!("a copy is an aggregate")
+        };
+        for (m, f) in a.members.iter().zip(fields) {
+            // A member the copy is fixed at is no field.
+            if m.fixed.is_some() {
+                continue;
+            }
+            let at = format!("{dst}.{}", m.ident);
+            match f {
+                CopyField::Value(lc) => {
+                    let id = self.cx.local(lc).id;
+                    self.line(&format!("{at} = v{id};"), depth);
+                }
+                CopyField::Members(fs) => {
+                    self.copy_members(&m.vtype, fs, &at, depth)
+                }
+            }
+        }
+    }
+
     /// Gives where a value puts its raw value, when it keeps one.
     ///
     /// # Arguments
@@ -7528,6 +7566,42 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
 
     fn close_cond(&mut self, at: &At<'_>) {
         self.line("}", at.depth);
+    }
+
+    fn open_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
+        let cx = self.cx;
+        let (l, e, depth) = (c.local, c.array, at.depth);
+        let (id, f) = (l.id, cs(&l.name));
+        if c.store == Store::Declare {
+            self.declare_local(l.vt(), &format!("v{id}"), depth);
+        }
+        let n = match &e.count {
+            Count::Int(k) => k.to_string(),
+            Count::Dyn(d) => {
+                let n = format!("n{id}");
+                cx.with_read(|r| self.size_dyn(d, "r->err", &f, r, depth, &n));
+                n
+            }
+        };
+        self.line(&format!("v{id}.len = {n};"), depth);
+        let i = format!("i{id}");
+        self.line(&format!("for (size_t {i} = 0; {i} < {n}; ++{i}) {{"), depth);
+        if has_gap(e) {
+            cx.with_read(|r| self.gap(e, "read", &f, r, &i, depth + 1));
+        }
+        // The copy's own values are in a scope of their own.
+        self.line("{", depth + 1);
+    }
+
+    fn close_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
+        let (l, depth) = (c.local, at.depth);
+        let dst = format!("v{0}.data[i{0}]", l.id);
+        self.copy_members(&c.array.elem, &c.body.fields, &dst, depth + 2);
+        self.line("}", depth + 1);
+        self.line("}", depth);
+        if c.store == Store::Assign {
+            self.line(&format!("h{} = true;", l.id), depth);
+        }
     }
 
     fn read_transform(&mut self, at: &At<'_>, t: &'m Transform) {
