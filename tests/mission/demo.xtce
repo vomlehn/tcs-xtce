@@ -1582,6 +1582,54 @@
            and as 2 raw from a float one, booleans as text and as an
            integer, and an integer whose calibrator a raw value
            chooses. -->
+      <!-- Raw comparisons on members and elements: a pair of a
+           calibrated integer and float, arrays of calibrated integers of a
+           fixed and a varying count, and an array of pairs. -->
+      <AggregateParameterType name="RawPairType">
+        <MemberList>
+          <Member name="First" typeRef="RawCountType"/>
+          <Member name="Second" typeRef="RawLevelType"/>
+        </MemberList>
+      </AggregateParameterType>
+      <ArrayParameterType name="RawListType" arrayTypeRef="RawCountType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <FixedValue>2</FixedValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
+      <ArrayParameterType name="RawVarListType" arrayTypeRef="RawCountType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <DynamicValue>
+                <ParameterInstanceRef parameterRef="RawVarN"/>
+                <LinearAdjustment intercept="-1"/>
+              </DynamicValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
+      <ArrayParameterType name="RawNestType" arrayTypeRef="RawPairType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <FixedValue>1</FixedValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
       <IntegerParameterType name="RawCountType" sizeInBits="16">
         <IntegerDataEncoding sizeInBits="8">
           <DefaultCalibrator>
@@ -2016,6 +2064,16 @@
       <Parameter name="WideLess" parameterTypeRef="U8"/>
       <Parameter name="WideAbove" parameterTypeRef="U8"/>
       <Parameter name="RawCount" parameterTypeRef="RawCountType"/>
+      <Parameter name="RawPair" parameterTypeRef="RawPairType"/>
+      <Parameter name="RawList" parameterTypeRef="RawListType"/>
+      <Parameter name="RawVarN" parameterTypeRef="U8"/>
+      <Parameter name="RawVarList" parameterTypeRef="RawVarListType"/>
+      <Parameter name="RawNest" parameterTypeRef="RawNestType"/>
+      <Parameter name="RawPairHit" parameterTypeRef="U8"/>
+      <Parameter name="RawPairLow" parameterTypeRef="U8"/>
+      <Parameter name="RawListHit" parameterTypeRef="U8"/>
+      <Parameter name="RawVarHit" parameterTypeRef="U8"/>
+      <Parameter name="RawNestHit" parameterTypeRef="U8"/>
       <Parameter name="RawLevel" parameterTypeRef="RawLevelType"/>
       <Parameter name="RawGain" parameterTypeRef="RawGainType"/>
       <Parameter name="RawOn" parameterTypeRef="RawOnType"/>
@@ -4073,6 +4131,64 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="550"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Raw values of members and elements: RawPairHit is there when
+           RawPair.First's raw value is at least 100, RawPairLow when the
+           raw RawPair.Second is below the raw RawList[1], RawListHit when
+           the raw RawList[2] is 7, RawVarHit when the raw RawVarList[1]
+           is 9 (a packet with fewer than two can't be decoded), and
+           RawNestHit when the raw RawNest[1].First is 5. -->
+      <SequenceContainer name="RawParts">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RawPair"/>
+          <ParameterRefEntry parameterRef="RawList"/>
+          <ParameterRefEntry parameterRef="RawVarN"/>
+          <ParameterRefEntry parameterRef="RawVarList"/>
+          <ParameterRefEntry parameterRef="RawNest"/>
+          <ParameterRefEntry parameterRef="RawPairHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawPair.First" value="100"
+                          comparisonOperator="&gt;="
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawPairLow">
+            <IncludeCondition>
+              <BooleanExpression>
+                <Condition>
+                  <ParameterInstanceRef parameterRef="RawPair.Second"
+                                        useCalibratedValue="false"/>
+                  <ComparisonOperator>&lt;</ComparisonOperator>
+                  <ParameterInstanceRef parameterRef="RawList[1]"
+                                        useCalibratedValue="false"/>
+                </Condition>
+              </BooleanExpression>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawListHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawList[2]" value="7"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawVarHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawVarList[1]" value="9"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawNestHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawNest[1].First" value="5"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="591"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

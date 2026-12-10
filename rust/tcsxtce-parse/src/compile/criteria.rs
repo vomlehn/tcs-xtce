@@ -17,7 +17,7 @@ use crate::model::Records;
 use crate::model::{
     invalid, ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom,
     Encoding, Index, Input, Key, Lit, Local, Num, PathStep, Result, Step, Term,
-    VType,
+    VType, RAW_MEMBERS,
 };
 use crate::pyfmt::repr;
 
@@ -2298,9 +2298,9 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the value isn't decoded before, is an array or
-    /// aggregate, or is a raw value tcs-xtce doesn't keep: one of a member
-    /// or element that differs from the value held, or one [`raw_form`]
-    /// refuses.
+    /// aggregate, or is a raw value tcs-xtce doesn't keep: one [`raw_form`]
+    /// refuses, or one past the [`RAW_MEMBERS`] members and elements of
+    /// one value whose raw values it keeps.
     fn side(
         &mut self,
         r: &XRef,
@@ -2317,15 +2317,20 @@ impl Compiler<'_> {
             None
         };
         if let Some(RawForm::Kept(t)) = &raw {
-            if !member.is_empty() {
-                return unsupported(format!(
-                    "{where_}: raw comparison on {name}, a member or \
-                     element, whose raw value tcs-xtce doesn't keep"
-                ));
-            }
             let l = local.get_mut(&mut self.recs);
-            if l.raw.is_none() {
-                l.raw = Some(t.clone());
+            if member.is_empty() {
+                if l.raw.is_none() {
+                    l.raw = Some(t.clone());
+                }
+            } else if l.raw_member(&member).is_none() {
+                if l.raw_members.len() == RAW_MEMBERS {
+                    return unsupported(format!(
+                        "{where_}: raw comparison on {name}, past the \
+                         {RAW_MEMBERS} members and elements of one value \
+                         whose raw values tcs-xtce keeps"
+                    ));
+                }
+                l.raw_members.push((member.clone(), t.clone()));
             }
         }
         Ok(Side {

@@ -233,6 +233,43 @@ def not_invertible(field: str):
     raise PacketError("NotInvertible", field)
 
 
+def read_list_at(r: BitReader, n: int, gap: int, field: str, read) -> list:
+    """Reads ``n`` values, with ``gap`` bits between them, each read
+    knowing its place.
+
+    Args:
+        r:     The reader.
+        n:     How many values.
+        gap:   The bits to skip between values.
+        field: The array's name, for errors.
+        read:  Reads one value, called with its index and ``n``.
+
+    Returns:
+        The values.
+    """
+    out = []
+    for i in range(n):
+        if i and gap:
+            r.skip(gap, field)
+        out.append(read(i, n))
+    return out
+
+
+def keep(raws: list, i: int, x):
+    """Keeps a raw value in a list, for a comparison that reads it.
+
+    Args:
+        raws: The list of a value's kept raw values.
+        i:    The place of this one.
+        x:    The raw value.
+
+    Returns:
+        ``x``.
+    """
+    raws[i] = x
+    return x
+
+
 def read_list(r: BitReader, n: int, gap: int, field: str, read) -> list:
     """Reads ``n`` values, with ``gap`` bits between them.
 
@@ -246,12 +283,7 @@ def read_list(r: BitReader, n: int, gap: int, field: str, read) -> list:
     Returns:
         The values.
     """
-    out = []
-    for i in range(n):
-        if i and gap:
-            r.skip(gap, field)
-        out.append(read())
-    return out
+    return read_list_at(r, n, gap, field, lambda i, n: read())
 
 
 def enum_value(cls, v: int):

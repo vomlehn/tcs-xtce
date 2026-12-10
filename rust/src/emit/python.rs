@@ -18,8 +18,9 @@ use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    guarded, walk_read, walk_write, At, ReadCond, ReadItems, ReadValue, Source,
-    WriteCond, WriteItems, WriteSegment, WriteSource, WriteValue,
+    element_is, guarded, may_be_missing, walk_read, walk_write, At, KeepAt,
+    ReadCond, ReadItems, ReadValue, Source, WriteCond, WriteItems,
+    WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     self, alarms_summary, algorithms_summary, check_unused, checks_hooks,
@@ -583,8 +584,13 @@ struct Cx<'m> {
     /// Its records, which its handles are indices into.
     recs: &'m Records,
     /// The value whose raw value the expressions being written also put
-    /// in `raw<id>`, for a comparison with `useCalibratedValue` false.
+    /// in `raw<id>`, for a comparison with `useCalibratedValue` false, or
+    /// whose members' and elements' raw values they put in the list
+    /// `raws<id>`.
     keep: Option<&'m Local>,
+    /// Where the expressions being written stand among the members and
+    /// elements whose raw values `keep` keeps.
+    keep_at: Option<KeepAt>,
 }
 
 impl<'m> Cx<'m> {
@@ -600,9 +606,88 @@ impl<'m> Cx<'m> {
     /// The Cx.
     fn keeping(self, l: &'m Local) -> Self {
         Cx {
-            keep: l.raw.is_some().then_some(l),
+            keep: (l.raw.is_some() || !l.raw_members.is_empty()).then_some(l),
+            keep_at: KeepAt::all(l),
             ..self
         }
+    }
+
+    /// Gives a Cx for a member of the aggregate being read or written,
+    /// which keeps the raw values of the member's own members and
+    /// elements that the aggregate keeps.
+    ///
+    /// # Arguments
+    ///
+    /// * `ident` - The member's field name.
+    ///
+    /// # Returns
+    ///
+    /// The Cx.
+    fn into_member(self, ident: &str) -> Self {
+        let keep_at = match (self.keep, self.keep_at) {
+            (Some(l), Some(k)) => k.member(l, ident),
+            _ => None,
+        };
+        Cx { keep_at, ..self }
+    }
+
+    /// Gives the Cxs for the elements of the array being read or written:
+    /// one for every element that keeps raw values, with the condition on
+    /// the index `i` (and the elements `n`) that the loop is at it, and
+    /// one for the rest.
+    ///
+    /// # Arguments
+    ///
+    /// * `i` - The expression for the loop's index.
+    /// * `n` - The expression for the array's elements.
+    ///
+    /// # Returns
+    ///
+    /// The conditions and their Cxs, and the Cx for the other elements.
+    fn elements(self, i: &str, n: &str) -> (Vec<(String, Self)>, Self) {
+        let rest = Cx {
+            keep_at: None,
+            ..self
+        };
+        let (Some(l), Some(k)) = (self.keep, self.keep_at) else {
+            return (Vec::new(), rest);
+        };
+        let each = k
+            .elements(l)
+            .into_iter()
+            .map(|(ix, k)| {
+                (
+                    element_is(ix, i, n, "//"),
+                    Cx {
+                        keep_at: Some(k),
+                        ..self
+                    },
+                )
+            })
+            .collect();
+        (each, rest)
+    }
+
+    /// Gives the expression that puts a raw value where the scalar being
+    /// read or written keeps it, and gives it.
+    ///
+    /// # Arguments
+    ///
+    /// * `x` - The expression for the raw value.
+    ///
+    /// # Returns
+    ///
+    /// The expression, and the Local's number for temporaries, or `None`
+    /// when the scalar keeps no raw value.
+    fn kept(&self, x: &str) -> Option<(String, i64)> {
+        let l = self.keep?;
+        if l.raw.is_some() {
+            return Some((format!("(raw{} := {x})", l.id), l.id));
+        }
+        // A list, as an array's elements are read in a lambda, where an
+        // assignment would stay.
+        let n = self.keep_at?.leaf(l)?;
+        Some((format!("pk.keep(raws{}, {n}, {x})", l.id), l.id))
     }
 
     /// Wraps the expression for the bits an integer encoding of 64 bits or
@@ -619,18 +704,21 @@ impl<'m> Cx<'m> {
     ///
     /// The expression, the bits.
     fn keep_int(&self, e: &IntEnc, bits: String) -> String {
-        let Some(l) = self.keep.filter(|l| l.raw.is_some()) else {
+        let Some((_, id)) = self.kept("") else {
             return bits;
         };
-        let id = l.id;
         if !e.signed() {
-            return format!("(raw{id} := {bits})");
+            return self.kept(&bits).expect("kept").0;
         }
-        format!(
-            "((b{id} := {bits}), (raw{id} := pk.to_signed(b{id}, {}, {})))[0]",
-            e.bits,
-            int_encoding(e)
-        )
+        let k = self
+            .kept(&format!(
+                "pk.to_signed(b{id}, {}, {})",
+                e.bits,
+                int_encoding(e)
+            ))
+            .expect("kept")
+            .0;
+        format!("((b{id} := {bits}), {k})[0]")
     }
 
     /// Wraps the expression for the raw value of a float encoding so that
@@ -644,8 +732,8 @@ impl<'m> Cx<'m> {
     ///
     /// The expression, the raw value.
     fn keep_float(&self, x: String) -> String {
-        match self.keep.filter(|l| l.raw.is_some()) {
-            Some(l) => format!("(raw{} := {x})", l.id),
+        match self.kept(&x) {
+            Some((k, _)) => k,
             None => x,
         }
     }
@@ -667,16 +755,11 @@ impl<'m> Cx<'m> {
         bits: String,
         decode: impl Fn(&str) -> String,
     ) -> String {
-        match self.keep.filter(|l| l.raw.is_some()) {
-            Some(l) => {
-                let id = l.id;
-                format!(
-                    "((b{id} := {bits}), (raw{id} := {}))[0]",
-                    decode(&format!("b{id}"))
-                )
-            }
-            None => bits,
-        }
+        let Some((_, id)) = self.kept("") else {
+            return bits;
+        };
+        let k = self.kept(&decode(&format!("b{id}"))).expect("kept").0;
+        format!("((b{id} := {bits}), {k})[0]")
     }
 
     /// Runs `f` with how decoding reaches values: the locals it read.
@@ -784,12 +867,27 @@ impl<'m> Cx<'m> {
         let recs = self.recs;
         match &vt.enc {
             Encoding::Aggregate(e) => self.read_aggregate(vt, e, f, r, depth),
-            Encoding::Array(e) => format!(
-                "pk.read_list(r, {}, {}, {f}, lambda: {})",
-                self.count(e, r, f),
-                self.amount(&Amount::count(&e.gap), r, f, true),
-                self.read_expr(&e.elem, f, r, depth + 1)
-            ),
+            Encoding::Array(e) => {
+                let (each, rest) = self.elements("i", "n");
+                let elem = rest.read_expr(&e.elem, f, r, depth + 1);
+                let count = self.count(e, r, f);
+                let gap = self.amount(&Amount::count(&e.gap), r, f, true);
+                if each.is_empty() {
+                    return format!(
+                        "pk.read_list(r, {count}, {gap}, {f}, lambda: {elem})"
+                    );
+                }
+                // The elements that keep raw values, read apart.
+                let mut x = elem;
+                for (cond, cx) in each.iter().rev() {
+                    let y = cx.read_expr(&e.elem, f, r, depth + 1);
+                    x = format!("({y} if {cond} else {x})");
+                }
+                format!(
+                    "pk.read_list_at(r, {count}, {gap}, {f}, \
+                     lambda i, n: {x})"
+                )
+            }
             Encoding::Int(e) => self.read_int(vt, e, f, r),
             Encoding::Float(e) => {
                 let raw = raw_read(e, f);
@@ -896,7 +994,12 @@ impl<'m> Cx<'m> {
         let mut pending: Vec<String> = Vec::new();
         let mut parts: Vec<String> = Vec::new();
         for (i, m) in e.members.iter().enumerate() {
-            let mut x = self.read_expr(&m.vtype, f, inner, depth + 1);
+            let mut x = self.into_member(&m.ident).read_expr(
+                &m.vtype,
+                f,
+                inner,
+                depth + 1,
+            );
             if sizes.contains(&m.ident.as_str()) {
                 x = format!("({a}{} := {x})", m.ident);
             }
@@ -1216,10 +1319,19 @@ impl<'m> Cx<'m> {
     /// The expression, a bool.
     fn condition(&self, c: &Criterion, x: &str, y: Option<&str>) -> String {
         let vt: &VType = c.vtype(self.recs);
-        let x = reach(x, &c.path, &self.name(&c.local));
+        // A raw value compared is already the member's or element's.
+        let x = if c.raw {
+            x.to_string()
+        } else {
+            reach(x, &c.path, &self.name(&c.local))
+        };
         if let Some(y) = y {
             let other = c.other.expect("a comparison of two values");
-            let y = reach(y, &c.other_path, &self.name(&other));
+            let y = if c.other_raw {
+                y.to_string()
+            } else {
+                reach(y, &c.other_path, &self.name(&other))
+            };
             return format!("{x} {} {y}", c.op);
         }
         let v = match &c.value {
@@ -1361,12 +1473,23 @@ impl Exprs for Cx<'_> {
     }
 
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
-        // A raw value is in `raw<id>`, there when its value is.
-        let at = |lc: &Shared<Local>, raw: bool| {
-            if raw {
-                format!("raw{}", self.local(lc).id)
+        // A raw value is in `raw<id>`, there when its value is; a
+        // member's or element's in `raws<id>`, there when the element is,
+        // which reaching it in the value checks.
+        let at = |lc: &Shared<Local>, raw: bool, path: &[PathStep]| {
+            if !raw {
+                return place(lc);
+            }
+            let l = self.local(lc);
+            let Some(n) = l.raw_member(path) else {
+                return format!("raw{}", l.id);
+            };
+            let k = format!("raws{}[{n}]", l.id);
+            if may_be_missing(path) {
+                let x = reach(&place(lc), path, &self.name(lc));
+                format!("({x}, {k})[1]")
             } else {
-                place(lc)
+                k
             }
         };
         let x = place(&c.local);
@@ -1377,11 +1500,11 @@ impl Exprs for Cx<'_> {
             return format!(
                 "({} if {x} is None else {})",
                 empty(&c.op),
-                self.condition(c, &at(&c.local, c.raw), None)
+                self.condition(c, &at(&c.local, c.raw, &c.path), None)
             );
         }
-        let y = c.other.map(|o| at(&o, c.other_raw));
-        self.condition(c, &at(&c.local, c.raw), y.as_deref())
+        let y = c.other.map(|o| at(&o, c.other_raw, &c.other_path));
+        self.condition(c, &at(&c.local, c.raw, &c.path), y.as_deref())
     }
 }
 
@@ -1470,6 +1593,21 @@ pub(super) struct PythonEmitter<'m> {
 }
 
 impl<'m> PythonEmitter<'m> {
+    /// Declares `raws<id>`, the list holding the raw values of a value's
+    /// members and elements that comparisons with `useCalibratedValue`
+    /// false read, when it keeps any.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`     - The value's Local.
+    /// * `depth` - The indentation level.
+    fn declare_raws(&mut self, l: &Local, depth: usize) {
+        let n = l.raw_members.len();
+        if n > 0 {
+            self.line(&format!("raws{} = [0] * {n}", l.id), depth);
+        }
+    }
+
     /// Writes a line.
     ///
     /// # Arguments
@@ -2153,7 +2291,10 @@ impl<'m> PythonEmitter<'m> {
                         Some(fx) => literal(&m.vtype, &fx.value),
                         None => format!("{x}.{}", m.ident),
                     };
+                    let cx = self.cx;
+                    self.cx = cx.into_member(&m.ident);
                     self.write_value(&m.vtype, &v, f, inner, depth);
+                    self.cx = cx;
                 }
                 if e.pad != 0 {
                     self.line(&format!("w.zeros({})", e.pad), depth);
@@ -2198,7 +2339,22 @@ impl<'m> PythonEmitter<'m> {
                         depth + 2,
                     );
                 }
-                self.write_value(&e.elem, &el, f, r, depth + 1);
+                let cx = self.cx;
+                let (each, rest) = cx.elements(&i, &format!("len({x})"));
+                for (j, (cond, ecx)) in each.iter().enumerate() {
+                    let open = if j == 0 { "if" } else { "elif" };
+                    self.line(&format!("{open} {cond}:"), depth + 1);
+                    self.cx = *ecx;
+                    self.write_value(&e.elem, &el, f, r, depth + 2);
+                }
+                self.cx = rest;
+                if each.is_empty() {
+                    self.write_value(&e.elem, &el, f, r, depth + 1);
+                } else {
+                    self.line("else:", depth + 1);
+                    self.write_value(&e.elem, &el, f, r, depth + 2);
+                }
+                self.cx = cx;
             }
             Encoding::Binary(e) if e.dyn_.is_some() => {
                 let d = e.dyn_.as_ref().expect("checked");
@@ -3449,6 +3605,7 @@ pub fn emit(mission: &Mission, source: &str) -> Result<String, Error> {
             m: mission,
             recs: &mission.recs,
             keep: None,
+            keep_at: None,
         },
         source,
         dfas: Vec::new(),
@@ -3586,6 +3743,7 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
                 depth,
             );
         }
+        self.declare_raws(lc, depth);
         let kcx = cx.keeping(lc);
         let expr = kcx.with_read(|r| kcx.read_expr(lc.vt(), &f, r, 0));
         self.line(&format!("v{id} = {expr}"), depth);
@@ -3788,6 +3946,7 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
                 .line(&format!("w, w{id} = pk.segment_writer(), w"), depth);
             let f = pstr(&s.local.name);
             let cx = self.e.cx;
+            self.e.declare_raws(s.local, depth);
             self.e.cx = cx.keeping(s.local);
             self.with_write(|e, r| e.write_value(&src.vt, &x, &f, r, depth));
             self.e.cx = cx;
@@ -3815,6 +3974,7 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
                 let x = self.source(src, depth);
                 let cx = self.e.cx;
                 let f = pstr(&cx.local(src.local).name);
+                self.e.declare_raws(cx.local(src.local), depth);
                 self.e.cx = cx.keeping(cx.local(src.local));
                 self.with_write(|e, r| {
                     e.write_value(&src.vt, &x, &f, r, depth)

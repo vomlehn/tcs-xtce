@@ -157,9 +157,8 @@ fn a_text_boolean_compares_its_strings_exactly() {
 }
 
 #[test]
-fn a_kept_raw_value_of_a_member_is_refused() {
-    let msg = unsupported(&doc(&raw("A.M", "==", "3"), ""));
-    assert!(msg.contains("raw value"), "{msg}");
+fn a_kept_raw_value_of_a_member_compiles() {
+    compile(&doc(&raw("A.M", "==", "3"), ""));
 }
 
 #[test]

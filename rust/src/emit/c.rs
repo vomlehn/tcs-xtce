@@ -27,9 +27,9 @@ use tcsxtce_parse::names::snake;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    guarded, kept_raws, walk_read, walk_write, At, ReadCond, ReadItems,
-    ReadValue, Source, Store, WriteCond, WriteItems, WriteSegment, WriteSource,
-    WriteValue,
+    element_is, guarded, kept_raws, walk_read, walk_write, At, KeepAt,
+    ReadCond, ReadItems, ReadValue, Source, Store, WriteCond, WriteItems,
+    WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     binary_cap, check_unused, checks_hooks, checksum_mask, doc_header, empty,
@@ -875,12 +875,21 @@ impl<'m> Cx<'m> {
         other: Option<&Acc>,
     ) -> String {
         let vt: &VType = c.vtype(self.recs);
-        let x = access(&acc.expr, &c.path);
+        // A raw value compared is already the member's or element's.
+        let x = if c.raw {
+            acc.expr.clone()
+        } else {
+            access(&acc.expr, &c.path)
+        };
         let op = &c.op;
         let k = vt.kind.as_str();
         if let Some(other) = other {
             // Both values are present: the compiler rejects optional ones.
-            let y = access(&other.expr, &c.other_path);
+            let y = if c.other_raw {
+                other.expr.clone()
+            } else {
+                access(&other.expr, &c.other_path)
+            };
             let ovt: &VType = match &c.other_target {
                 Some(t) => t,
                 None => self
@@ -1256,19 +1265,25 @@ impl Exprs for Cx<'_> {
 
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
         // A raw value is in `raw<id>`, there when its value is.
-        let reach = |lc: &Shared<Local>, raw: bool| {
+        // A member's or element's in `raw<id>_<n>`.
+        let reach = |lc: &Shared<Local>, raw: bool, path: &[PathStep]| {
             let a = place(lc);
             if raw {
+                let l = self.local(lc);
+                let expr = match l.raw_member(path) {
+                    Some(n) => format!("raw{}_{n}", l.id),
+                    None => format!("raw{}", l.id),
+                };
                 Acc {
-                    expr: format!("raw{}", self.local(lc).id),
+                    expr,
                     present: a.present,
                 }
             } else {
                 a
             }
         };
-        let other = c.other.map(|o| reach(&o, c.other_raw));
-        self.condition(c, &reach(&c.local, c.raw), other.as_ref())
+        let other = c.other.map(|o| reach(&o, c.other_raw, &c.other_path));
+        self.condition(c, &reach(&c.local, c.raw, &c.path), other.as_ref())
     }
 }
 
@@ -1310,6 +1325,12 @@ pub(super) struct CEmitter<'m> {
     /// comparison with `useCalibratedValue` false reads it: `raw<id>`,
     /// with its C type and the bytes of its type's width.
     keep: Option<(String, String, i64)>,
+    /// The value being read or written, when it keeps the raw values of
+    /// members or elements, in `raw<id>_<n>`.
+    keep_local: Option<Local>,
+    /// Where the statements being written stand among those members and
+    /// elements.
+    keep_at: Option<KeepAt>,
 }
 
 impl<'m> CEmitter<'m> {
@@ -1408,7 +1429,9 @@ impl<'m> CEmitter<'m> {
         for n in &self.cx.m.nodes {
             for it in walk(&n.all_items(recs), true, recs) {
                 if let Item::Value(v) = it {
-                    out.extend(v.local.get(recs).raw.clone());
+                    let l = v.local.get(recs);
+                    out.extend(l.raw.clone());
+                    out.extend(l.raw_members.iter().map(|(_, t)| t.clone()));
                 }
             }
         }
@@ -2566,13 +2589,15 @@ impl<'m> CEmitter<'m> {
                 );
             }
             let Some(fx) = &m.fixed else {
-                self.read_value(
-                    &m.vtype,
-                    &format!("{dst}.{}", m.ident),
-                    f,
-                    depth,
-                    inner,
-                );
+                self.in_member(&m.ident, |me| {
+                    me.read_value(
+                        &m.vtype,
+                        &format!("{dst}.{}", m.ident),
+                        f,
+                        depth,
+                        inner,
+                    )
+                });
                 continue;
             };
             // A member the copy is fixed at: read into a value of its
@@ -2650,7 +2675,10 @@ impl<'m> CEmitter<'m> {
         if has_gap(e) {
             self.gap(e, "read", f, r, &i, d + 1);
         }
-        self.read_value(&e.elem, &format!("{dst}.data[{i}]"), f, d + 1, r);
+        let at = format!("{dst}.data[{i}]");
+        self.each_element(&i, &n, d + 1, |me, d| {
+            me.read_value(&e.elem, &at, f, d, r)
+        });
         self.line("}", d);
         if d != depth {
             self.line("}", depth);
@@ -3204,14 +3232,16 @@ impl<'m> CEmitter<'m> {
                             inner,
                             Some(&fx.value),
                         ),
-                        None => self.write_value(
-                            &m.vtype,
-                            &format!("{x}.{}", m.ident),
-                            f,
-                            depth,
-                            inner,
-                            None,
-                        ),
+                        None => self.in_member(&m.ident, |me| {
+                            me.write_value(
+                                &m.vtype,
+                                &format!("{x}.{}", m.ident),
+                                f,
+                                depth,
+                                inner,
+                                None,
+                            )
+                        }),
                     }
                 }
                 if e.pad != 0 {
@@ -3263,14 +3293,10 @@ impl<'m> CEmitter<'m> {
                 if has_gap(e) {
                     self.gap(e, "write", f, r, &i, d + 1);
                 }
-                self.write_value(
-                    &e.elem,
-                    &format!("{x}.data[{i}]"),
-                    f,
-                    d + 1,
-                    r,
-                    None,
-                );
+                let at = format!("{x}.data[{i}]");
+                self.each_element(&i, &n, d + 1, |me, d| {
+                    me.write_value(&e.elem, &at, f, d, r, None)
+                });
                 self.line("}", d);
                 if d != depth {
                     self.line("}", depth);
@@ -3384,7 +3410,7 @@ impl<'m> CEmitter<'m> {
                         ),
                         d,
                     );
-                    if let Some((k, _, _)) = self.keep.clone() {
+                    if let Some((k, _, _)) = self.keep_now() {
                         // The raw value as the bits written hold it.
                         self.line(
                             &format!(
@@ -4426,7 +4452,7 @@ impl<'m> CEmitter<'m> {
             self.declare_local(lc.vt(), &format!("v{id}"), depth);
             self.declare_raw(lc, depth);
         }
-        self.keep = self.kept(lc);
+        self.keep_value(lc);
         if let Some(bits) = p.assembled {
             // Decode the value from its segments' bits.
             self.line("{", depth);
@@ -4443,7 +4469,7 @@ impl<'m> CEmitter<'m> {
         } else {
             self.read_value(lc.vt(), &format!("v{id}"), &name, depth, read_ref);
         }
-        self.keep = None;
+        self.keep_value_end();
         if p.store == Store::Assign {
             self.line(&format!("h{id} = true;"), depth);
         }
@@ -4464,6 +4490,108 @@ impl<'m> CEmitter<'m> {
         Some((format!("raw{}", l.id), self.cx.ctype(rt), rt.width() / 8))
     }
 
+    /// Starts keeping the raw values of a value about to be read or
+    /// written: its own, or its members' and elements'.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The value's Local.
+    fn keep_value(&mut self, l: &Local) {
+        self.keep = self.kept(l);
+        self.keep_at = KeepAt::all(l);
+        self.keep_local = self.keep_at.map(|_| l.clone());
+    }
+
+    /// Stops keeping raw values, once a value is read or written.
+    fn keep_value_end(&mut self) {
+        self.keep = None;
+        self.keep_at = None;
+        self.keep_local = None;
+    }
+
+    /// Gives where the scalar being read or written keeps its raw value.
+    ///
+    /// # Returns
+    ///
+    /// `raw<id>` or `raw<id>_<n>`, its C type and the bytes of its type's
+    /// width, or `None` if it keeps none.
+    fn keep_now(&self) -> Option<(String, String, i64)> {
+        if self.keep.is_some() {
+            return self.keep.clone();
+        }
+        let l = self.keep_local.as_ref()?;
+        let n = self.keep_at?.leaf(l)?;
+        let rt = &l.raw_members[n].1;
+        Some((
+            format!("raw{}_{n}", l.id),
+            self.cx.ctype(rt),
+            rt.width() / 8,
+        ))
+    }
+
+    /// Runs `f` for a member of the aggregate being read or written,
+    /// keeping the raw values of its own members and elements that the
+    /// aggregate keeps.
+    ///
+    /// # Arguments
+    ///
+    /// * `ident` - The member's field name.
+    /// * `f`     - What writes the member's statements.
+    fn in_member(&mut self, ident: &str, f: impl FnOnce(&mut Self)) {
+        let at = self.keep_at;
+        self.keep_at = match (&self.keep_local, at) {
+            (Some(l), Some(k)) => k.member(l, ident),
+            _ => None,
+        };
+        f(self);
+        self.keep_at = at;
+    }
+
+    /// Writes the statements for an element of the array being read or
+    /// written, in its loop: those for an element that keeps raw values
+    /// apart, each under the condition that the loop is at it.
+    ///
+    /// # Arguments
+    ///
+    /// * `i`     - The loop's index.
+    /// * `n`     - The expression for the array's elements.
+    /// * `depth` - The indentation level.
+    /// * `f`     - What writes an element's statements, at a depth.
+    fn each_element(
+        &mut self,
+        i: &str,
+        n: &str,
+        depth: usize,
+        mut f: impl FnMut(&mut Self, usize),
+    ) {
+        let at = self.keep_at;
+        let each = match (&self.keep_local, at) {
+            (Some(l), Some(k)) => k
+                .elements(l)
+                .into_iter()
+                .map(|(ix, k)| (element_is(ix, i, n, "/"), k))
+                .collect(),
+            _ => Vec::new(),
+        };
+        if each.is_empty() {
+            self.keep_at = None;
+            f(self, depth);
+            self.keep_at = at;
+            return;
+        }
+        for (j, (cond, k)) in each.into_iter().enumerate() {
+            let open = if j == 0 { "if" } else { "} else if" };
+            self.line(&format!("{open} ({cond}) {{"), depth);
+            self.keep_at = Some(k);
+            f(self, depth + 1);
+        }
+        self.line("} else {", depth);
+        self.keep_at = None;
+        f(self, depth + 1);
+        self.line("}", depth);
+        self.keep_at = at;
+    }
+
     /// Writes the statement putting the raw value of an integer encoding,
     /// in `raw`, where the value being read or written keeps it.
     ///
@@ -4478,7 +4606,7 @@ impl<'m> CEmitter<'m> {
         vt: &VType,
         depth: usize,
     ) {
-        let Some((k, ct, _)) = self.keep.clone() else {
+        let Some((k, ct, _)) = self.keep_now() else {
             return;
         };
         let x = if e.signed() {
@@ -4507,7 +4635,7 @@ impl<'m> CEmitter<'m> {
         n: i64,
         depth: usize,
     ) {
-        let Some((k, _, m)) = self.keep.clone() else {
+        let Some((k, _, m)) = self.keep_now() else {
             return;
         };
         let d = depth + 1;
@@ -4537,7 +4665,7 @@ impl<'m> CEmitter<'m> {
     /// * `x`     - The expression for the raw value, a double.
     /// * `depth` - The indentation level.
     fn keep_float(&mut self, x: &str, depth: usize) {
-        if let Some((k, _, _)) = self.keep.clone() {
+        if let Some((k, _, _)) = self.keep_now() {
             self.line(&format!("{k} = {x};"), depth);
         }
     }
@@ -4552,6 +4680,9 @@ impl<'m> CEmitter<'m> {
     fn declare_raw(&mut self, l: &Local, depth: usize) {
         if let Some(rt) = &l.raw {
             self.declare_local(rt, &format!("raw{}", l.id), depth);
+        }
+        for (n, (_, rt)) in l.raw_members.iter().enumerate() {
+            self.declare_local(rt, &format!("raw{}_{n}", l.id), depth);
         }
     }
 
@@ -4624,7 +4755,7 @@ impl<'m> CEmitter<'m> {
             size: &size,
             place: &place,
         };
-        self.keep = self.kept(l);
+        self.keep_value(l);
         if let Source::Field { present } = src.source {
             let acc = &names[src.local];
             if present {
@@ -4666,7 +4797,7 @@ impl<'m> CEmitter<'m> {
             let x = cx.literal(&src.vt, v);
             self.write_value(&src.vt, &x, &f, depth, r, Some(v));
         }
-        self.keep = None;
+        self.keep_value_end();
     }
 
     /// Writes the statements padding to the end of a container with a size,
@@ -7045,6 +7176,8 @@ pub fn emit(
         dfas: Vec::new(),
         out: Vec::new(),
         keep: None,
+        keep_local: None,
+        keep_at: None,
     };
     e.vtypes = e.list_vtypes();
     Ok(e.emit())

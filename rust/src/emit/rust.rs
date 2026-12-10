@@ -18,9 +18,9 @@ use tcsxtce_parse::model::{
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    guarded, kept_raws, walk_read, walk_write, At, ReadCond, ReadItems,
-    ReadValue, Source, Store, WriteCond, WriteItems, WriteSegment, WriteSource,
-    WriteValue,
+    element_is, guarded, kept_raws, may_be_missing, walk_read, walk_write, At,
+    KeepAt, ReadCond, ReadItems, ReadValue, Source, Store, WriteCond,
+    WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
@@ -669,6 +669,27 @@ fn write_wide_flag(vt: &VType, x: &str, f: &str) -> String {
     )
 }
 
+/// Gives the Rust type of a raw value and the expression for its zero.
+///
+/// # Arguments
+///
+/// * `rt`    - The raw value's type.
+/// * `alloc` - Whether the code may allocate.
+///
+/// # Returns
+///
+/// The type and the zero: a bnum integer, of more than 128 bits, has no
+/// `as` cast, so its zero is its Default.
+fn raw_zero(rt: &VType, alloc: bool) -> (String, String) {
+    let ty = field_type(rt, alloc, false);
+    let zero = if rt.width() > 128 {
+        "Default::default()".to_string()
+    } else {
+        format!("0 as {ty}")
+    };
+    (ty, zero)
+}
+
 /// Writes the expression reading an integer of more than 64 bits.
 ///
 /// # Arguments
@@ -925,8 +946,13 @@ struct Cx<'m> {
     /// Whether the code may allocate.
     alloc: bool,
     /// The value whose raw value the expressions being written also put
-    /// in `raw<id>`, for a comparison with `useCalibratedValue` false.
+    /// in `raw<id>`, for a comparison with `useCalibratedValue` false, or
+    /// whose members' and elements' raw values they put in
+    /// `raw<id>_<n>`.
     keep: Option<&'m Local>,
+    /// Where the expressions being written stand among the members and
+    /// elements whose raw values `keep` keeps.
+    keep_at: Option<KeepAt>,
 }
 
 impl<'m> Cx<'m> {
@@ -942,9 +968,76 @@ impl<'m> Cx<'m> {
     /// The Cx.
     fn keeping(self, l: &'m Local) -> Self {
         Cx {
-            keep: l.raw.is_some().then_some(l),
+            keep: (l.raw.is_some() || !l.raw_members.is_empty()).then_some(l),
+            keep_at: KeepAt::all(l),
             ..self
         }
+    }
+
+    /// Gives a Cx for a member of the aggregate being read or written,
+    /// which keeps the raw values of the member's own members and
+    /// elements that the aggregate keeps.
+    ///
+    /// # Arguments
+    ///
+    /// * `ident` - The member's field name.
+    ///
+    /// # Returns
+    ///
+    /// The Cx.
+    fn into_member(self, ident: &str) -> Self {
+        let keep_at = match (self.keep, self.keep_at) {
+            (Some(l), Some(k)) => k.member(l, ident),
+            _ => None,
+        };
+        Cx { keep_at, ..self }
+    }
+
+    /// Gives the Cxs for the elements of the array being read or written:
+    /// one for every element that keeps raw values, with the condition on
+    /// `i` (and `n`) that the loop is at it, and one for the rest.
+    ///
+    /// # Returns
+    ///
+    /// The conditions and their Cxs, and the Cx for the other elements.
+    fn elements(self) -> (Vec<(String, Self)>, Self) {
+        let rest = Cx {
+            keep_at: None,
+            ..self
+        };
+        let (Some(l), Some(k)) = (self.keep, self.keep_at) else {
+            return (Vec::new(), rest);
+        };
+        let each = k
+            .elements(l)
+            .into_iter()
+            .map(|(ix, k)| {
+                (
+                    element_is(ix, "i", "n", "/"),
+                    Cx {
+                        keep_at: Some(k),
+                        ..self
+                    },
+                )
+            })
+            .collect();
+        (each, rest)
+    }
+
+    /// Gives where the scalar being read or written keeps its raw value,
+    /// and that raw value's type.
+    ///
+    /// # Returns
+    ///
+    /// `raw<id>` or `raw<id>_<n>`, and the type, or `None` when it keeps
+    /// none.
+    fn kept_at(&self) -> Option<(String, &'m std::sync::Arc<VType>)> {
+        let l = self.keep?;
+        if let Some(rt) = &l.raw {
+            return Some((format!("raw{}", l.id), rt));
+        }
+        let n = self.keep_at?.leaf(l)?;
+        Some((format!("raw{}_{n}", l.id), &l.raw_members[n].1))
     }
 
     /// Gives `raw<id>`, where the value being read or written keeps its
@@ -954,9 +1047,8 @@ impl<'m> Cx<'m> {
     ///
     /// The name and the type, or `None` when it keeps none.
     fn kept(&self) -> Option<(String, String)> {
-        let l = self.keep?;
-        let rt = l.raw.as_ref()?;
-        Some((format!("raw{}", l.id), field_type(rt, self.alloc, false)))
+        let (k, rt) = self.kept_at()?;
+        Some((k, field_type(rt, self.alloc, false)))
     }
 
     /// Wraps the expression for the bits an integer encoding of 64 bits or
@@ -1001,9 +1093,7 @@ impl<'m> Cx<'m> {
     ///
     /// The expression, the bits.
     fn keep_wide(&self, bits: String) -> String {
-        let (Some((k, _)), Some(rt)) =
-            (self.kept(), self.keep.and_then(|l| l.raw.as_ref()))
-        else {
+        let Some((k, rt)) = self.kept_at() else {
             return bits;
         };
         let x = wide_value(rt, "b");
@@ -1188,7 +1278,13 @@ impl<'m> Cx<'m> {
                         self.amount(&Amount::count(&e.gap), r, f, true)
                     )
                 };
-                let elem = self.read_expr(&e.elem, f, r, depth + 1);
+                let (each, rest) = self.elements();
+                let mut elem = rest.read_expr(&e.elem, f, r, depth + 1);
+                // The elements that keep raw values, read apart.
+                for (cond, cx) in each.iter().rev() {
+                    let x = cx.read_expr(&e.elem, f, r, depth + 1);
+                    elem = format!("if {cond} {{ {x} }} else {{ {elem} }}");
+                }
                 let n = self.count(e, r, f);
                 if alloc {
                     return format!(
@@ -1339,7 +1435,12 @@ impl<'m> Cx<'m> {
             .members
             .iter()
             .map(|m| {
-                let x = self.read_expr(&m.vtype, f, inner, depth + 1);
+                let x = self.into_member(&m.ident).read_expr(
+                    &m.vtype,
+                    f,
+                    inner,
+                    depth + 1,
+                );
                 let x = if m.skip != 0 {
                     format!("{{ r.pad({}, {f})?; {x} }}", m.skip)
                 } else {
@@ -1827,7 +1928,10 @@ impl<'m> Cx<'m> {
                         Some(fx) => fixed_literal(&m.vtype, &fx.value),
                         None => format!("{x}.{}", m.ident),
                     };
-                    parts.push(self.write_stmt(&m.vtype, &v, f, inner));
+                    parts.push(
+                        self.into_member(&m.ident)
+                            .write_stmt(&m.vtype, &v, f, inner),
+                    );
                 }
                 if e.pad != 0 {
                     parts.push(format!("w.zeros({})?;", e.pad));
@@ -1861,7 +1965,15 @@ impl<'m> Cx<'m> {
                      {x}.iter().enumerate() {{ {gap} {} }} }}",
                     self.count(e, r, f),
                     elem_pattern(&e.elem),
-                    self.write_stmt(&e.elem, "e", f, r)
+                    {
+                        let (each, rest) = self.elements();
+                        let mut w = rest.write_stmt(&e.elem, "e", f, r);
+                        for (cond, cx) in each.iter().rev() {
+                            let x = cx.write_stmt(&e.elem, "e", f, r);
+                            w = format!("if {cond} {{ {x} }} else {{ {w} }}");
+                        }
+                        w
+                    }
                 )
             }
             Encoding::Xform(e) => {
@@ -2052,10 +2164,19 @@ impl<'m> Cx<'m> {
     ) -> String {
         let vt: &VType = c.vtype(self.recs);
         let op = &c.op;
-        let x = reach(x, &c.path, &rstr(&self.local(&c.local).name));
+        // A raw value compared is already the member's or element's.
+        let x = if c.raw {
+            x.to_string()
+        } else {
+            reach(x, &c.path, &rstr(&self.local(&c.local).name))
+        };
         if let Some(y) = y {
             let other = c.other.expect("a comparison of two values");
-            let y = reach(y, &c.other_path, &rstr(&self.local(&other).name));
+            let y = if c.other_raw {
+                y.to_string()
+            } else {
+                reach(y, &c.other_path, &rstr(&self.local(&other).name))
+            };
             let ovt: &VType =
                 c.other_target.as_deref().unwrap_or_else(|| self.vt(&other));
             if vt.kind == "int" && (vt.wide() || ovt.wide()) {
@@ -2207,10 +2328,25 @@ impl Exprs for Cx<'_> {
     }
 
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
-        // A raw value is in `raw<id>`, there when its value is.
-        let at = |lc: &Shared<Local>, raw: bool| {
+        // A raw value is in `raw<id>`, there when its value is; a
+        // member's or element's in `raw<id>_<n>`, there when the element
+        // is, which reaching it in the value checks.
+        let raw_at = |lc: &Shared<Local>, path: &[PathStep], base: &str| {
+            let l = self.local(lc);
+            let Some(n) = l.raw_member(path) else {
+                return format!("raw{}", l.id);
+            };
+            let k = format!("raw{}_{n}", l.id);
+            if may_be_missing(path) {
+                let x = reach(base, path, &rstr(&l.name));
+                format!("{{ let _ = &{x}; {k} }}")
+            } else {
+                k
+            }
+        };
+        let at = |lc: &Shared<Local>, raw: bool, path: &[PathStep]| {
             if raw {
-                format!("raw{}", self.local(lc).id)
+                raw_at(lc, path, &place(lc))
             } else {
                 place(lc)
             }
@@ -2219,7 +2355,7 @@ impl Exprs for Cx<'_> {
             // An absent value compares as std::optional's does: less than
             // any.
             let (o, x) = if c.raw {
-                ("_", at(&c.local, true))
+                ("o", raw_at(&c.local, &c.path, "(*o)"))
             } else {
                 ("o", "(*o)".to_string())
             };
@@ -2230,8 +2366,8 @@ impl Exprs for Cx<'_> {
                 self.condition(c, &x, None)
             );
         }
-        let y = c.other.map(|o| at(&o, c.other_raw));
-        self.condition(c, &at(&c.local, c.raw), y.as_deref())
+        let y = c.other.map(|o| at(&o, c.other_raw, &c.other_path));
+        self.condition(c, &at(&c.local, c.raw, &c.path), y.as_deref())
     }
 }
 
@@ -3402,14 +3538,15 @@ impl<'m> RustEmitter<'m> {
     /// * `depth` - The indentation level.
     fn declare_raw(&mut self, l: &Local, depth: usize) {
         if let Some(rt) = &l.raw {
-            let ty = field_type(rt, self.cx.alloc, false);
-            // A bnum integer, of more than 128 bits, has no `as` cast.
-            let zero = if rt.width() > 128 {
-                "Default::default()".to_string()
-            } else {
-                format!("0 as {ty}")
-            };
+            let (ty, zero) = raw_zero(rt, self.cx.alloc);
             self.line(&format!("let mut raw{}: {ty} = {zero};", l.id), depth);
+        }
+        for (n, (_, rt)) in l.raw_members.iter().enumerate() {
+            let (ty, zero) = raw_zero(rt, self.cx.alloc);
+            self.line(
+                &format!("let mut raw{}_{n}: {ty} = {zero};", l.id),
+                depth,
+            );
         }
     }
 
@@ -4763,6 +4900,7 @@ pub fn emit(mission: &Mission, source: &str, alloc: bool) -> String {
             recs: &mission.recs,
             alloc,
             keep: None,
+            keep_at: None,
         },
         source,
         dfas: Vec::new(),

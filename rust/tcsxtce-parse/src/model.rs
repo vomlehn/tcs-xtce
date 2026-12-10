@@ -1848,12 +1848,30 @@ pub struct Local {
     /// false reads it (see [`VType::raw_type`]); `None` when nothing
     /// does.
     pub raw: Option<Arc<VType>>,
+    /// For an aggregate or array, the members and elements whose raw
+    /// values decoding and encoding keep, each by its path into the value
+    /// and with the type of its raw value, because a comparison with
+    /// `useCalibratedValue` false reads it; at most [`RAW_MEMBERS`].
+    pub raw_members: Vec<(Vec<PathStep>, Arc<VType>)>,
 }
 shared_record!(
     Local,
     "Local",
-    [id, name, key, vtype, optional, checksum, initial, raw]
+    [
+        id,
+        name,
+        key,
+        vtype,
+        optional,
+        checksum,
+        initial,
+        raw,
+        raw_members
+    ]
 );
+
+/// The most members and elements of one value whose raw values are kept.
+pub const RAW_MEMBERS: usize = 64;
 
 /// A literal value of the document, as the Python holds it.
 #[derive(Debug, Clone, PartialEq)]
@@ -2928,6 +2946,19 @@ fn input_paths(inputs: &[Input]) -> Vec<(Shared<Local>, Vec<PathStep>)> {
 }
 
 impl Local {
+    /// Finds a member or element whose raw value the value keeps.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - Its path into the value.
+    ///
+    /// # Returns
+    ///
+    /// Its place in [`Local::raw_members`], if the value keeps it.
+    pub fn raw_member(&self, path: &[PathStep]) -> Option<usize> {
+        self.raw_members.iter().position(|(p, _)| p == path)
+    }
+
     /// Says whether generated code computes the value: it is not a field
     /// of the generated struct.
     ///

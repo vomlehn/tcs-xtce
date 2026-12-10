@@ -2017,9 +2017,9 @@ pub struct Values {
     /// Whether each Local has a value in this packet.
     here: Vec<bool>,
     /// The raw value each Local keeps beside its value, when a comparison
-    /// reads it, or what it last kept: an integer or a float, an integer
-    /// of more than 64 bits keeping the room [`Values::room_for_raws`]
-    /// made for it.
+    /// reads it, or what it last kept: an integer or a float, or an
+    /// integer of more than 64 bits or an aggregate or array of raw values
+    /// keeping the room [`Values::room_for_raws`] made for it.
     kept: Vec<Val>,
     /// Whether each Local keeps a raw value in this packet.
     has_raw: Vec<bool>,
@@ -2057,6 +2057,42 @@ pub fn fresh(v: &Val) -> Val {
         Val::Agg(ms) => Val::Agg(ms.iter().map(fresh).collect()),
         Val::Arr(es, n) => Val::Arr(es.iter().map(fresh).collect(), *n),
         x => x.clone(),
+    }
+}
+
+/// Copies a value into storage, keeping the room the storage has, so that
+/// copying into room made beforehand doesn't allocate.
+///
+/// # Arguments
+///
+/// * `dst` - The storage.
+/// * `src` - The value.
+pub fn assign(dst: &mut Val, src: &Val) {
+    match (dst, src) {
+        (Val::Big(d), Val::Big(s)) => **d = **s,
+        (Val::Str(d), Val::Str(s)) => {
+            d.clear();
+            d.push_str(s);
+        }
+        (Val::Bytes(d), Val::Bytes(s)) => {
+            d.clear();
+            d.extend_from_slice(s);
+        }
+        (Val::Agg(d), Val::Agg(s)) if d.len() == s.len() => {
+            for (d, s) in d.iter_mut().zip(s) {
+                assign(d, s);
+            }
+        }
+        (Val::Arr(d, dn), Val::Arr(s, sn)) => {
+            for (i, s) in s[..*sn].iter().enumerate() {
+                match d.get_mut(i) {
+                    Some(d) => assign(d, s),
+                    None => d.push(s.clone()),
+                }
+            }
+            *dn = *sn;
+        }
+        (d, s) => *d = s.clone(),
     }
 }
 
@@ -2176,11 +2212,33 @@ impl Values {
     ///          [`Values::room_for_raws`] makes.
     pub fn keep(&mut self, id: i64, x: &Val) {
         let i = id as usize;
-        match (&mut self.kept[i], x) {
-            (Val::Big(room), Val::Big(b)) => **room = **b,
-            (slot, x) => *slot = x.clone(),
-        }
+        assign(&mut self.kept[i], x);
         self.has_raw[i] = true;
+    }
+
+    /// Takes the room a value's raw value is kept in out, to fill it in
+    /// place.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    ///
+    /// # Returns
+    ///
+    /// The room, which [`Values::put_kept`] puts back.
+    pub fn take_kept(&mut self, id: i64) -> Val {
+        std::mem::replace(&mut self.kept[id as usize], Val::Bool(false))
+    }
+
+    /// Puts the room a value's raw value is kept in back, holding it.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    /// * `x`  - The room, holding the raw value.
+    pub fn put_kept(&mut self, id: i64, x: Val) {
+        self.kept[id as usize] = x;
+        self.has_raw[id as usize] = true;
     }
 
     /// Keeps a value's raw value of more than 64 bits beside it, in the
@@ -2200,7 +2258,8 @@ impl Values {
     }
 
     /// Makes room beforehand for the raw values Locals keep, so that
-    /// keeping one of more than 64 bits doesn't allocate.
+    /// keeping one of more than 64 bits, or an aggregate's or array's,
+    /// doesn't allocate.
     ///
     /// # Arguments
     ///
@@ -2208,8 +2267,8 @@ impl Values {
     ///         templates give it.
     pub fn room_for_raws(&mut self, t: &[Val]) {
         for (k, x) in self.kept.iter_mut().zip(t) {
-            if let Val::Big(_) = x {
-                *k = x.clone();
+            if let Val::Big(_) | Val::Agg(_) | Val::Arr(..) = x {
+                *k = fresh(x);
             }
         }
     }
@@ -2502,6 +2561,41 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
     }
 }
 
+/// Finds what one side of a criterion compares: the value, or the raw
+/// value it keeps, at the criterion's path into it.
+///
+/// # Arguments
+///
+/// * `v`    - The value, or the raw value it keeps.
+/// * `nav`  - The value's type, whose shape an aggregate's or array's raw
+///            values have too.
+/// * `vt`   - The type of `v`, or of the raw value compared when `raw`.
+/// * `raw`  - Whether the raw value is compared.
+/// * `path` - The path into the value.
+///
+/// # Returns
+///
+/// What is compared and its type.
+///
+/// # Errors
+///
+/// BadSize, if the path reaches an element that isn't there.
+fn compared<'v, 't>(
+    v: &'v Val,
+    nav: &'t VType,
+    vt: &'t VType,
+    raw: bool,
+    path: &[PathStep],
+) -> pk::Result<(&'v Val, &'t VType)> {
+    if raw && !path.is_empty() {
+        Ok((reach(v, nav, path)?.0, vt))
+    } else if raw {
+        Ok((v, vt))
+    } else {
+        reach(v, vt, path)
+    }
+}
+
 /// Evaluates one criterion.
 ///
 /// # Arguments
@@ -2533,16 +2627,14 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
         // Absent: less than any value.
         return Ok(matches!(c.op.as_str(), "!=" | "<" | "<="));
     };
-    let path: &[PathStep] = if c.raw { &[] } else { &c.path };
-    let (x, xvt) = reach(v, &vt, path)?;
+    let (x, xvt) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
     if let Some(o) = &c.other {
         let o = o.get(fz);
         let (w, ovt) = side(&o, c.other_raw, &c.other_target);
         let Some(w) = w else {
             return Ok(false);
         };
-        let opath: &[PathStep] = if c.other_raw { &[] } else { &c.other_path };
-        let (y, _) = reach(w, &ovt, opath)?;
+        let (y, _) = compared(w, o.vt(), &ovt, c.other_raw, &c.other_path)?;
         return Ok(holds(&c.op, cmp_vals(x, y)));
     }
     let lit = c.value.as_ref().expect("a literal");
@@ -3106,7 +3198,10 @@ impl Plan {
                     p.templates[id] = template(&vt);
                     p.register_copy_checks(&vt);
                     // A raw value a comparison reads is read too.
-                    if calibrated(&vt) || l.raw.is_some() {
+                    if calibrated(&vt)
+                        || l.raw.is_some()
+                        || !l.raw_members.is_empty()
+                    {
                         let rt = Arc::new(raw_type(&vt));
                         p.raw_templates[id] = template(&rt);
                         p.raw_types[id] = Some(rt);
@@ -3848,7 +3943,7 @@ impl Dec<'_, '_, '_> {
             };
             match got {
                 Ok(()) => {
-                    if l.raw.is_some() {
+                    if l.raw.is_some() || !l.raw_members.is_empty() {
                         // For a comparison of the raw value.
                         ws.vals.keep(id, &raw);
                     }
@@ -4729,6 +4824,63 @@ fn float_value(e: &crate::model::FloatEnc, raw: u128) -> pk::Result<f64> {
     pk::float_decode(float_format(&e.fmt), e.bits as u32, raw, F)
 }
 
+/// Puts the raw values that encoding an aggregate or array writes, or a
+/// value of one, in the room kept for them: what [`kept_raw`] gives for
+/// each integer or float encoding inside it, and the value itself for
+/// any other.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `v`    - The value.
+/// * `dst`  - The room, which [`Values::room_for_raws`] made.
+/// * `vals` - The values of the packet so far, which calibrators read.
+///
+/// # Errors
+///
+/// As writing the value fails.
+fn raw_into(
+    vt: &VType,
+    v: &Val,
+    dst: &mut Val,
+    vals: &dyn Look,
+) -> pk::Result<()> {
+    match (&vt.enc, v, &mut *dst) {
+        (Encoding::Aggregate(e), Val::Agg(ms), Val::Agg(ds))
+            if ds.len() == ms.len() =>
+        {
+            for ((m, x), d) in e.members.iter().zip(ms).zip(ds.iter_mut()) {
+                raw_into(&m.vtype, x, d, vals)?;
+            }
+            Ok(())
+        }
+        (Encoding::Array(e), Val::Arr(es, n), Val::Arr(ds, dn)) => {
+            for (i, x) in es[..*n].iter().enumerate() {
+                if i == ds.len() {
+                    ds.push(Val::Int(0));
+                }
+                raw_into(&e.elem, x, &mut ds[i], vals)?;
+            }
+            *dn = *n;
+            Ok(())
+        }
+        (Encoding::Int(_) | Encoding::Float(_), _, _) => {
+            match kept_raw(vt, v, vals)? {
+                KeptRaw::Val(x) => assign(dst, &x),
+                KeptRaw::Wide(x) => match dst {
+                    Val::Big(d) => **d = x,
+                    d => *d = Val::Big(Box::new(x)),
+                },
+            }
+            Ok(())
+        }
+        _ => {
+            assign(dst, v);
+            Ok(())
+        }
+    }
+}
+
 /// A raw value that encoding a value writes, as [`kept_raw`] gives it.
 enum KeptRaw {
     /// An integer of 64 bits or fewer, or a float.
@@ -5021,12 +5173,22 @@ impl Enc<'_, '_> {
     ///
     /// As writing the value does.
     fn keep(&mut self, l: &Local) -> CodecResult<()> {
-        if l.raw.is_none() {
+        if l.raw.is_none() && l.raw_members.is_empty() {
             return Ok(());
         }
-        let Some(x) = self.ws.vals.val(l.id) else {
+        if self.ws.vals.val(l.id).is_none() {
             return Ok(());
-        };
+        }
+        if !l.raw_members.is_empty() {
+            // An aggregate's or array's raw values, in the room kept for
+            // them.
+            let mut k = self.ws.vals.take_kept(l.id);
+            let x = self.ws.vals.val(l.id).expect("a value");
+            let got = raw_into(l.vt(), x, &mut k, &self.ws.vals);
+            self.ws.vals.put_kept(l.id, k);
+            return got.map_err(at(self.plan, &l.name));
+        }
+        let x = self.ws.vals.val(l.id).expect("a value");
         let k = kept_raw(l.vt(), x, &self.ws.vals)
             .map_err(at(self.plan, &l.name))?;
         match k {

@@ -2681,17 +2681,21 @@ Criteria
    demo's ``WideRaw`` includes ``WideRawHigh`` when the 96-bit raw value
    of ``WideRawCal`` is at least 2\ :sup:`64`, and ``WideRawLow`` when
    the signed 136-bit raw value of ``WideRawSigned`` is at most
-   -2\ :sup:`128`.
+   -2\ :sup:`128`. A raw value of an aggregate's member or an array's
+   element is kept in the same way, each one a comparison reads in a
+   local of its own (at most 64 for one value): the demo's ``RawParts``
+   compares the raw values of ``RawPair.First``, ``RawPair.Second``,
+   ``RawList[1]``, ``RawList[2]``, ``RawVarList[1]`` (of an array whose
+   count another value gives, so that a packet without it is refused as
+   one comparing its value would be) and ``RawNest[1].First``.
 
    A raw value exists only while a packet is decoded or encoded: the
    packet's record holds the values alone. So a raw comparison never
    fixes a field's value, and encoding checks one in a
    ``RestrictionCriteria`` after it writes the packet's values. Alarms and
    validity conditions, which read the record, refuse a raw comparison
-   of a value whose raw value differs from it, as do comparisons of an
-   aggregate's member or an array's element whose raw value differs,
-   and a value that a transform algorithm decodes (see Not
-   implemented).
+   of a value whose raw value differs from it, as does a comparison of a
+   value that a transform algorithm decodes (see Not implemented).
 
    A label whose ``Enumeration`` has a ``maxValue`` stands for every
    raw value from ``value`` to ``maxValue``: ``==`` and ``!=`` against it
@@ -3656,9 +3660,8 @@ Medium priority
      count may be. Large.
    * ``useCalibratedValue="false"`` where the raw value differs from the
      value and is not kept: in an alarm or validity condition, which
-     reads the packet's record; on an aggregate's member or an array's
-     element; and on a value that a transform algorithm decodes. Weak
-     evidence: the BogusSAT documents.
+     reads the packet's record; and on a value that a transform
+     algorithm decodes. Weak evidence: the BogusSAT documents.
    * A ``CustomAlgorithm`` with more inputs than its hook takes, an
      input with an ``IncludeCondition`` or that is a string, binary
      data, a time, an array or an aggregate, an input that is the raw

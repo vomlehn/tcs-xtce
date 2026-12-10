@@ -316,6 +316,9 @@ tm 0a4cc02a000402ff220000  # end gap: GapFirst 255, so no GapLast
 tm 0a4dc02a001e00000001000000000000000007ff0000000000000000000000000000000009  # wide raw: WideRawCal raw 2^64 and WideRawSigned raw -2^128, so WideRawHigh and WideRawLow
 tm 0a4dc02a001c000000008000000000000000ff00000000000100000000000000000000  # wide raw: WideRawCal raw 2^63 and WideRawSigned raw -2^128 + 2^80, so neither
 tm 0a4dc02a001d000000000000000000000000fe00000000000000000000000000000000ff  # wide raw: WideRawSigned raw -2^129, so WideRawLow
+tm 0a4fc02a0010640301050702000901010500a1a2a3a4a5  # raw parts: raw RawPair.First 100, RawPair.Second 3 below RawList[1] 5, RawList[2] 7, RawVarList[1] 9 and RawNest[1].First 5, so every hit
+tm 0a4fc02a000b630901050602000801010400  # raw parts: raw RawPair.First 99, RawPair.Second 9 above RawList[1] 5, RawList[2] 6, RawVarList[1] 8, RawNest[1].First 4, so no hit
+tm 0a4fc02a000a6309010506010901010400  # raw parts: one RawVarList element, so RawVarList[1] is missing
 tm 0a6cc02a000b03aabbcc11000004d2ac0222  # stuffed: aabbcc framed by its length, then 1.234 s and a 300 ms varint
 tm 0a6cc02a000b02aabbcc11000004d2ac0222  # stuffed: a length of 2 leaves a byte Unstuff does not take, which fails
 tm 0a6cc02a000209aabb  # stuffed: truncated in Stuffed

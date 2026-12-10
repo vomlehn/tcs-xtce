@@ -756,7 +756,7 @@ def main() -> None:
                                430, 440, 450, 460, 470, 475, 475, 480, 490, 500,
                                510, 520, 530, 550, 550, 560, 560, 565, 567, 567,
                                568, 569, 570, 570, 573, 574, 575, 580, 581, 581,
-                               582, 583, 584, 585, 586, 587, 588, 589, 590, 600,
+                               582, 583, 584, 585, 586, 587, 588, 589, 590, 591,
                                610, 620, 620, 630, 630, 640, 640, 650, 650, 655,
                                655, 661, 661, 663, 662, 662, 664, 664, 665, 665,
                                666, 666, 667, 667, 668, 668, 669, 669, 670, 670,
@@ -897,6 +897,15 @@ def main() -> None:
             elif apid == 580 and rng.random() < 0.9:
                 data += bytes([rng.choice([0, 1, 1, rng.randrange(256)])])
                 data += rng.randbytes(2)
+            elif apid == 591 and rng.random() < 0.9:
+                # RawPair, RawList, RawVarN mostly at least 2, RawVarList,
+                # RawNest, then the hits, raw values near those compared.
+                near = [3, 5, 7, 9, 99, 100, rng.randrange(256)]
+                k = rng.choice([1, 2, 2, 3])
+                data += bytes(rng.choice(near) for _ in range(5))
+                data += bytes([k])
+                data += bytes(rng.choice(near) for _ in range(k + 4))
+                data += rng.randbytes(5)
             elif apid == 589 and rng.random() < 0.9:
                 # WideRawCal's 96-bit raw value about 2^64, then WideRawHigh.
                 raw = rng.choice([1 << 64, 1 << 63, (1 << 64) - 1,
