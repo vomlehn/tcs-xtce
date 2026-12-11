@@ -1007,14 +1007,21 @@ a command, where there are no arguments;</li>
 range with two minimums or two maximums, an encoding and a
 <tt class="docutils literal">byteOrder</tt> that disagree, entries that take more than the
 container's <tt class="docutils literal">SizeInBits</tt>, a transformed container that takes the
-rest of the packet with entries after it, an <tt class="docutils literal">InvertAlgorithm</tt> on a
+rest of the packet with entries after it, an entry of a repeated
+container located from the end of the packet (under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">end-unsized-container:packet-end</span></tt>), which every copy would place on
+the same bits, an <tt class="docutils literal">InvertAlgorithm</tt> on a
 <tt class="docutils literal">VariableFrameStream</tt>, which can't be inverted, or a sync pattern
 that lies outside its frame;</li>
 <li>a value that is wrong in itself: text that isn't hexBinary, a size,
 count or offset that is negative or zero where it must be positive
 (a string <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> among them), two enumeration labels
 of one value or whose <tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt> ranges overlap
-(<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>), a <tt class="docutils literal">LinearAdjustment</tt> that isn't finite, a value a
+(<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>), a size or count that an assignment in a repeated
+container fixes (under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment:fixed</span></tt>)
+at a value no copy could have -- not a whole, non-negative number of
+its units, or more than its largest -- a <tt class="docutils literal">LinearAdjustment</tt> that
+isn't finite, a value a
 type or its encoding
 can't hold, a malformed spline or <tt class="docutils literal">MathOperation</tt>, or a
 <tt class="docutils literal">matchPattern</tt> whose syntax is wrong (one that uses what isn't
@@ -3433,7 +3440,9 @@ bytes. The end of an included container without a <tt class="docutils literal">S
 whose entries' sizes vary, would depend on where those entries are,
 so an entry there can't be located from it (<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>), unless
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">end-unsized-container:packet-end</span></tt> takes the packet's
-end for it. Likewise <tt class="docutils literal"><span class="pre">end-self-sized:after-previous</span></tt> reads an entry
+end for it; in a repeated container it is refused even so, as every
+copy would place the entry on the same bits. Likewise
+<tt class="docutils literal"><span class="pre">end-self-sized:after-previous</span></tt> reads an entry
 whose size only decoding it tells after the one before it, and
 <tt class="docutils literal"><span class="pre">end-not-last:fit</span></tt> lets entries follow one located from the end of
 a packet whose size varies.</p>
@@ -4289,13 +4298,10 @@ codec's work is listed last, not ranked.</p>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
 <dd><ul class="first last simple">
-<li>In a repeated container: a location from the end of the packet
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">end-unsized-container:packet-end</span></tt>); transformed
-data that an <tt class="docutils literal">IncludeCondition</tt> holds; and a size or count that
-an assignment in one fixes, where the value assigned isn't a whole,
-non-negative integer within the largest the size or count may be.
-Medium: each copy is decoded by its entries already; these need
-only how the entries are placed and checked to change.</li>
+<li>In a repeated container, transformed data that an
+<tt class="docutils literal">IncludeCondition</tt> holds. Medium: each copy is decoded by its
+entries already; this needs only how the entries are placed and
+checked to change.</li>
 <li>A <tt class="docutils literal">CustomAlgorithm</tt> with more inputs than its hook takes, an
 input with an <tt class="docutils literal">IncludeCondition</tt> or that is a string, binary
 data, a time, an array or an aggregate, an input that is the raw
@@ -4912,7 +4918,8 @@ or count a fixed value gives has the size that value gives, the same
 in every copy: an array a fixed count, a string or binary value a
 fixed size. A fixed value that gives no size the value allows -- not
 a whole, non-negative number of its units, or more than its largest
--- is refused, naming both values.</p>
+-- is refused, naming both values, with or without
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> (see <a class="reference internal" href="#mistakes-in-the-documents">Mistakes in the documents</a>).</p>
 </li>
 </ol>
 <ol class="arabic simple" start="51">

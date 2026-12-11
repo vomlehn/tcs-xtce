@@ -104,6 +104,29 @@ fn refused(text: &str, flags: &'static str) -> String {
     }
 }
 
+/// Compiles a document with resolutions under which it is refused as
+/// invalid, rather than as unsupported.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - A `--resolve-open` value.
+///
+/// # Returns
+///
+/// Why it is refused.
+///
+/// # Panics
+///
+/// If the document compiles, or fails other than as invalid.
+fn invalid_under(text: &str, flags: &'static str) -> String {
+    match try_compile_with(&[text], &options(flags)) {
+        Err(Error::Invalid(m)) => m.into(),
+        Err(e) => panic!("{flags}: {}, not Invalid: {e}", e.class()),
+        Ok(_) => panic!("{flags}: compiled, but should be invalid"),
+    }
+}
+
 /// Generates Python for a document with resolutions and runs a script on
 /// it, after [`PRELUDE`].
 ///
@@ -1311,7 +1334,7 @@ fn a_fixed_size_must_be_whole() {
         r#"<LinearAdjustment slope="8"/>"#,
         r#"<LinearAdjustment slope="4"/>"#,
     );
-    let e = refused(&text, "included-assignment:fixed");
+    let e = invalid_under(&text, "included-assignment:fixed");
     assert!(
         e.contains("Len, fixed by Len = 3, gives the size or count of Blob"),
         "{e}"
@@ -1347,7 +1370,7 @@ fn a_fixed_size_must_not_be_negative() {
         r#"<LinearAdjustment intercept="-1"/>"#,
         r#"<LinearAdjustment intercept="-5"/>"#,
     );
-    let e = refused(&text, "included-assignment:fixed");
+    let e = invalid_under(&text, "included-assignment:fixed");
     assert!(
         e.contains("Len, fixed by Len = 3, gives the size or count of Values"),
         "{e}"
@@ -1382,7 +1405,7 @@ fn a_fixed_size_must_not_pass_the_largest() {
         </StringDataEncoding>
       </StringArgumentType>"#,
     );
-    let e = refused(&text, "included-assignment:fixed");
+    let e = invalid_under(&text, "included-assignment:fixed");
     assert!(
         e.contains("Len, fixed by Len = 3, gives the size or count of Blob"),
         "{e}"

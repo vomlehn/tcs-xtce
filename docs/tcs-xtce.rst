@@ -579,14 +579,21 @@ loop does. Mistakes are
   range with two minimums or two maximums, an encoding and a
   ``byteOrder`` that disagree, entries that take more than the
   container's ``SizeInBits``, a transformed container that takes the
-  rest of the packet with entries after it, an ``InvertAlgorithm`` on a
+  rest of the packet with entries after it, an entry of a repeated
+  container located from the end of the packet (under ``--resolve-open
+  end-unsized-container:packet-end``), which every copy would place on
+  the same bits, an ``InvertAlgorithm`` on a
   ``VariableFrameStream``, which can't be inverted, or a sync pattern
   that lies outside its frame;
 * a value that is wrong in itself: text that isn't hexBinary, a size,
   count or offset that is negative or zero where it must be positive
   (a string ``SizeInBits`` of ``-1`` among them), two enumeration labels
   of one value or whose ``value`` to ``maxValue`` ranges overlap
-  (`undefined 20`_), a ``LinearAdjustment`` that isn't finite, a value a
+  (`undefined 20`_), a size or count that an assignment in a repeated
+  container fixes (under ``--resolve-open included-assignment:fixed``)
+  at a value no copy could have -- not a whole, non-negative number of
+  its units, or more than its largest -- a ``LinearAdjustment`` that
+  isn't finite, a value a
   type or its encoding
   can't hold, a malformed spline or ``MathOperation``, or a
   ``matchPattern`` whose syntax is wrong (one that uses what isn't
@@ -3111,7 +3118,9 @@ Locations
    whose entries' sizes vary, would depend on where those entries are,
    so an entry there can't be located from it (`undefined 28`_), unless
    ``--resolve-open end-unsized-container:packet-end`` takes the packet's
-   end for it. Likewise ``end-self-sized:after-previous`` reads an entry
+   end for it; in a repeated container it is refused even so, as every
+   copy would place the entry on the same bits. Likewise
+   ``end-self-sized:after-previous`` reads an entry
    whose size only decoding it tells after the one before it, and
    ``end-not-last:fit`` lets entries follow one located from the end of
    a packet whose size varies.
@@ -3978,13 +3987,10 @@ High priority
    None left.
 
 Medium priority
-   * In a repeated container: a location from the end of the packet
-     (``--resolve-open end-unsized-container:packet-end``); transformed
-     data that an ``IncludeCondition`` holds; and a size or count that
-     an assignment in one fixes, where the value assigned isn't a whole,
-     non-negative integer within the largest the size or count may be.
-     Medium: each copy is decoded by its entries already; these need
-     only how the entries are placed and checked to change.
+   * In a repeated container, transformed data that an
+     ``IncludeCondition`` holds. Medium: each copy is decoded by its
+     entries already; this needs only how the entries are placed and
+     checked to change.
    * A ``CustomAlgorithm`` with more inputs than its hook takes, an
      input with an ``IncludeCondition`` or that is a string, binary
      data, a time, an array or an aggregate, an input that is the raw
@@ -4638,7 +4644,8 @@ Containers and streams
     in every copy: an array a fixed count, a string or binary value a
     fixed size. A fixed value that gives no size the value allows -- not
     a whole, non-negative number of its units, or more than its largest
-    -- is refused, naming both values.
+    -- is refused, naming both values, with or without
+    ``--skip-unsupported`` (see `Mistakes in the documents`_).
 
 51. .. _reading-undefined-51:
 
