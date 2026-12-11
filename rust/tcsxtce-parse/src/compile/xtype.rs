@@ -574,6 +574,15 @@ impl XType {
         each!(self, t => &t.name)
     }
 
+    /// Gives the type's AliasSet.
+    ///
+    /// # Returns
+    ///
+    /// It, if the type has one.
+    pub fn aliases(&self) -> Option<&x::AliasSetType> {
+        each!(self, t => t.alias_set.as_ref())
+    }
+
     /// Gives the type's baseType.
     ///
     /// # Returns

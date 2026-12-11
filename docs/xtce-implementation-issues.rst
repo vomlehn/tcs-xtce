@@ -142,10 +142,18 @@ Containers, commands and names
 ------------------------------
 
 Instance 0
-   A ``ParameterInstanceRef``'s instance 0 is the first value in the
-   packet in a ``DynamicValue`` or condition, and the last in a
-   ``Comparison`` (`contradictory 28
-   <xtce-issues.html#contradictory-28>`__).
+   Since Yamcs 5.10.4 each reference counts its instance from where its
+   ``relativeTo`` says, and the reader sets it by the element: a
+   ``ParameterInstanceRef``, as in a ``DynamicValue`` or a condition's
+   ``ParameterInstanceRef``, counts from the start of the packet, so
+   instance 0 is the first value in the packet and a negative instance
+   finds no value; a ``Comparison``'s ``parameterRef`` takes the value
+   inserted last; a ``MathOperation``'s input counts from the start of
+   the packet, and negative instances reach earlier packets; an
+   ``IndirectParameterRefEntry``'s counts back from the entry. The
+   Element Description and the schema each give instance 0 one meaning
+   everywhere (`contradictory 28 <xtce-issues.html#contradictory-28>`__).
+   tcs-xtce offers no resolution that mixes them as Yamcs does.
 
 Relative paths searched upward
    A relative path that doesn't start with ``.`` or ``..`` is looked up

@@ -1383,3 +1383,39 @@ fn an_enumerations_number_is_read_as_enum_number_says() {
     let got = read("enum-number:label", "5").unwrap_err();
     assert!(got.contains("is not a label of type"), "{got}");
 }
+
+#[test]
+fn all_of_cs_escapes_are_read_on_request() {
+    // XTCE's "etc." leaves open which escapes a string value may have
+    // (undefined 23); string-escapes:c reads all of C's, an octal or
+    // hexadecimal one a code unit of the string's character set.
+    let opts = Options::resolving("string-escapes:c");
+    let got = |value: &str, charset: &str| {
+        let t = STRING_T
+            .replace(
+                "<StringDataEncoding>",
+                &format!(r#"<StringDataEncoding encoding="{charset}">"#),
+            )
+            .replace("32<", "64<");
+        let text = go(&with(&t, &format!(r#" initialValue="{value}""#)), "");
+        try_compile_with(&[&text], &opts)
+            .map(|m| {
+                let n = m.nodes[0].get(&m.recs);
+                n.fields[0].1.get(&m.recs).initial.clone()
+            })
+            .map_err(|e| e.to_string())
+    };
+    let s = |v: &str| Ok(Some(Lit::Str(v.into())));
+    // Code units: UTF-8 bytes C3 A9 are é; in ISO-8859-1 each is a
+    // character.
+    assert_eq!(got(r"\xC3\xA9", "UTF-8"), s("é"));
+    assert_eq!(got(r"\303\251", "UTF-8"), s("é"));
+    assert_eq!(got(r"\xC3\xA9", "ISO-8859-1"), s("Ã©"));
+    assert_eq!(got(r"\101\x42", "UTF-8"), s("AB"));
+    assert_eq!(got(r"é\U0001F600", "UTF-8"), s("é😀"));
+    // Half a UTF-8 sequence, and a unit too big, are refused.
+    let e = got(r"\xC3!", "UTF-8").unwrap_err();
+    assert!(e.contains("aren't UTF-8 text"), "{e}");
+    let e = got(r"\x141", "UTF-8").unwrap_err();
+    assert!(e.contains("isn't one 8-bit UTF-8 code unit"), "{e}");
+}

@@ -495,9 +495,18 @@ but not the Element Description's Tables 4-1 and 4-2 for elements
 <h2><a class="toc-backref" href="#toc-entry-5">Containers, commands and names</a></h2>
 <dl class="docutils">
 <dt>Instance 0</dt>
-<dd>A <tt class="docutils literal">ParameterInstanceRef</tt>'s instance 0 is the first value in the
-packet in a <tt class="docutils literal">DynamicValue</tt> or condition, and the last in a
-<tt class="docutils literal">Comparison</tt> (<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>).</dd>
+<dd>Since Yamcs 5.10.4 each reference counts its instance from where its
+<tt class="docutils literal">relativeTo</tt> says, and the reader sets it by the element: a
+<tt class="docutils literal">ParameterInstanceRef</tt>, as in a <tt class="docutils literal">DynamicValue</tt> or a condition's
+<tt class="docutils literal">ParameterInstanceRef</tt>, counts from the start of the packet, so
+instance 0 is the first value in the packet and a negative instance
+finds no value; a <tt class="docutils literal">Comparison</tt>'s <tt class="docutils literal">parameterRef</tt> takes the value
+inserted last; a <tt class="docutils literal">MathOperation</tt>'s input counts from the start of
+the packet, and negative instances reach earlier packets; an
+<tt class="docutils literal">IndirectParameterRefEntry</tt>'s counts back from the entry. The
+Element Description and the schema each give instance 0 one meaning
+everywhere (<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>).
+tcs-xtce offers no resolution that mixes them as Yamcs does.</dd>
 <dt>Relative paths searched upward</dt>
 <dd>A relative path that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> is looked up
 from the SpaceSystem it is in, then from each enclosing one, as an

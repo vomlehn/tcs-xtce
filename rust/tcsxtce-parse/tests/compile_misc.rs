@@ -1363,3 +1363,40 @@ fn a_check_smaller_than_its_field_is_refused_on_request() {
     );
     compile_with(&[&same], &opts);
 }
+
+#[test]
+fn a_reference_names_an_alias_on_request() {
+    // XTCE 1.3 reserves ':' for alias namespaces; the Element Description
+    // says no reference names an alias (contradictory 70).
+    let text = mission(
+        r#"
+        <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="Temp" parameterTypeRef="U8">
+            <AliasSet><Alias nameSpace="ops:v2" alias="T1"/></AliasSet>
+          </Parameter>
+          <Parameter name="Other" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet><SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="ops:v2:T1"/>
+        </EntryList></SequenceContainer></ContainerSet>"#,
+        "",
+    );
+    let got = invalid(&text);
+    assert!(got.contains("alias-refs:namespace"), "{got}");
+    let opts = Options::resolving("alias-refs:namespace");
+    let m = compile_with(&[&text], &opts);
+    let n = m.nodes[0].get(&m.recs);
+    assert_eq!(n.fields.len(), 1);
+    assert_eq!(n.fields[0].1.get(&m.recs).name, "Temp");
+    // Two parameters with one alias are ambiguous.
+    let twice = text.replace(
+        r#"<Parameter name="Other" parameterTypeRef="U8"/>"#,
+        r#"<Parameter name="Other" parameterTypeRef="U8"><AliasSet>
+           <Alias nameSpace="ops:v2" alias="T1"/></AliasSet></Parameter>"#,
+    );
+    let got = try_compile_with(&[&twice], &opts).unwrap_err().to_string();
+    assert!(got.contains("name one of them"), "{got}");
+}
