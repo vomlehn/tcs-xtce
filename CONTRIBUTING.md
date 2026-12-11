@@ -23,11 +23,9 @@ useful.
 
 ## Building and testing
 
-You need `curl`, `xmllint`, Python 3.11 or later, a Rust toolchain with
-`rustfmt`, a C11 compiler, a C++23 compiler, fontconfig's headers,
-`rst2html` (from docutils), which `make test` rebuilds the pages with, and
-a checkout of tcs-helpers beside this one. `make install-tools` installs all
-but the checkout; see the README's Building.
+[Building and testing](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#building-and-testing)
+in the manual lists what building needs; `make install-tools` installs
+all of it but the tcs-helpers checkout beside this one.
 
 ```sh
 make          # fetch the XTCE references if missing, generate, build, test
