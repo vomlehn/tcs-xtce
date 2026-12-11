@@ -1191,6 +1191,13 @@
           <Member name="Tag" typeRef="U8"/>
         </MemberList>
       </AggregateParameterType>
+      <!-- 100 bits sent as segments of 70 and 30 bits: each is a field of
+           its own, the 70 bits binary data, right-aligned. -->
+      <BinaryParameterType name="Wide100Type">
+        <BinaryDataEncoding>
+          <SizeInBits><FixedValue>100</FixedValue></SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
       <AggregateParameterType name="ScaledPairType">
         <MemberList>
           <Member name="Value" typeRef="ContextScaledType"/>
@@ -1853,6 +1860,8 @@
       <Parameter name="OuterLen" parameterTypeRef="U8"/>
       <Parameter name="OuterKind" parameterTypeRef="U8"/>
       <Parameter name="OuterSized" parameterTypeRef="OuterSizedType"/>
+      <Parameter name="SegWide" parameterTypeRef="Wide100Type"/>
+      <Parameter name="SegWideSep" parameterTypeRef="U8"/>
       <Parameter name="TailCount" parameterTypeRef="RepCountType"/>
       <Parameter name="TailFlag" parameterTypeRef="U8"/>
       <Parameter name="TailData" parameterTypeRef="U16"/>
@@ -3569,6 +3578,18 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="581"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="WideSegs">
+        <EntryList>
+          <ParameterSegmentRefEntry parameterRef="SegWide" sizeInBits="70"/>
+          <ParameterRefEntry parameterRef="SegWideSep"/>
+          <ParameterSegmentRefEntry parameterRef="SegWide" sizeInBits="30"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="582"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

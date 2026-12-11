@@ -3463,12 +3463,15 @@ packet codec can't put together. So a segment of a parameter that the
 entry list doesn't complete (or that varies in size, or has more than
 64 bits, or has an <tt class="docutils literal">IncludeCondition</tt>), and every container or stream
 segment, is a field of its own that holds the segment's bits as they
-are: an unsigned integer of up to 64 bits, or else whole bytes. It is
+are: an unsigned integer of up to 64 bits, or else binary data,
+right-aligned when it isn't whole bytes (see Binary), and at most the
+maximum field size, as any field is. It is
 named for what it is part of and its <tt class="docutils literal">order</tt>, or its place among
 that thing's segments in the entry list: <tt class="docutils literal">SegPartSegment0</tt>. The demo's
 <tt class="docutils literal">Segmented</tt> packet splits a 16-bit word around another value and
 sends a float's halves low half first; <tt class="docutils literal">Split</tt> sends a command
-parameter's bytes the same way.</p>
+parameter's bytes the same way. <tt class="docutils literal">WideSegs</tt> sends 100 bits of binary
+data as a 70-bit segment and a 30-bit one around another value.</p>
 <p class="last">A segment entry repeated a fixed number of times, one right after
 another, is that many segments, so they can still make up a value.
 One whose <tt class="docutils literal">RepeatEntry</tt> count another value gives, or with an
@@ -4175,9 +4178,6 @@ included transformed container whose size varies.</li>
 <li>An <tt class="docutils literal">xs:dateTime</tt> value for a time counted from <tt class="docutils literal">TAI</tt>,
 <tt class="docutils literal">J2000</tt> or <tt class="docutils literal">GPS</tt>, or from an <tt class="docutils literal">OffsetFrom</tt>, as tcs-xtce
 applies no leap seconds.</li>
-<li>A value in <tt class="docutils literal">ParameterSegmentRefEntry</tt> segments of which one is
-more than 64 bits and not whole bytes, or larger than tcs-xtce's
-largest field.</li>
 <li>Locations (<tt class="docutils literal">LocationInContainerInBits</tt>): from the container's
 end where other values give the distance; and from the end, for an
 included container, for an entry whose size varies or only decoding
