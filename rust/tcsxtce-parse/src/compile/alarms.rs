@@ -421,14 +421,24 @@ impl Compiler<'_> {
         path: &Key,
         where_: &str,
     ) -> Result<AlarmDef> {
+        let min_violations = a.min_violations.filter(|n| *n != 0).unwrap_or(1);
+        // Without minConformance, the XTCE 1.3 schema's default is 1 and
+        // its annotation says minViolations (contradictory 26).
+        let conform = match self.resolve.get("min-conformance") {
+            "min-violations" => min_violations,
+            _ => 1,
+        };
         let mut d = AlarmDef {
             bands: Vec::new(),
             labels: Vec::new(),
             patterns: Vec::new(),
             default: 0,
             conditions: Vec::new(),
-            min_violations: a.min_violations.filter(|n| *n != 0).unwrap_or(1),
-            min_conformance: a.min_conformance.filter(|n| *n != 0).unwrap_or(1),
+            min_violations,
+            min_conformance: a
+                .min_conformance
+                .filter(|n| *n != 0)
+                .unwrap_or(conform),
             change: None,
             custom: None,
         };

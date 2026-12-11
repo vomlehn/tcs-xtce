@@ -5131,7 +5131,9 @@ Alarms, algorithms and names
 26. .. _reading-contradictory-26:
 
     **The default of** ``minConformance`` (`contradictory 26`_). tcs-xtce:
-    1.
+    1, the XTCE 1.3 schema's default; ``--resolve-open
+    min-conformance:min-violations`` takes ``minViolations``, as the
+    annotation says and XTCE 1.2 alone does.
 27. .. _reading-contradictory-27:
 
     **Change alarms: absolute or signed** (`contradictory 27`_). tcs-xtce
@@ -5641,6 +5643,16 @@ The issues, each with its resolutions, the default first:
      - ``warning``, ``distress``, ``critical``, ``severe``
      - It is at that level. Normal isn't offered, as the schema says
        such a value isn't normal.
+   * - ``min-conformance``
+     - ``one``
+     - An alarm without a ``minConformance`` leaves its alarm state after
+       1 sample out of alarm, the XTCE 1.3 schema's default
+       (`contradictory 26`_).
+   * -
+     - ``min-violations``
+     - It leaves it after as many as its ``minViolations``, as the
+       schema's annotation says, and as XTCE 1.2, which has no default,
+       has it.
 
 Documents written for other implementations
 -------------------------------------------

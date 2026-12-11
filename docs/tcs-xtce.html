@@ -5341,7 +5341,9 @@ implemented</a>).</p>
 <h3>Alarms, algorithms and names</h3>
 <ol class="arabic simple" start="26">
 <li><p id="reading-contradictory-26"><strong>The default of</strong> <tt class="docutils literal">minConformance</tt> (<a class="reference external" href="xtce-issues.html#contradictory-26">contradictory 26</a>). tcs-xtce:
-1.</p>
+1, the XTCE 1.3 schema's default; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">min-conformance:min-violations</span></tt> takes <tt class="docutils literal">minViolations</tt>, as the
+annotation says and XTCE 1.2 alone does.</p>
 </li>
 <li><p id="reading-contradictory-27"><strong>Change alarms: absolute or signed</strong> (<a class="reference external" href="xtce-issues.html#contradictory-27">contradictory 27</a>). tcs-xtce
 compares the signed change with the ranges as given, as the Element
@@ -5750,6 +5752,18 @@ says is &quot;non-normal&quot;, is at watch (<a class="reference external" href=
 <td><tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt>, <tt class="docutils literal">critical</tt>, <tt class="docutils literal">severe</tt></td>
 <td>It is at that level. Normal isn't offered, as the schema says
 such a value isn't normal.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">min-conformance</span></tt></td>
+<td><tt class="docutils literal">one</tt></td>
+<td>An alarm without a <tt class="docutils literal">minConformance</tt> leaves its alarm state after
+1 sample out of alarm, the XTCE 1.3 schema's default
+(<a class="reference external" href="xtce-issues.html#contradictory-26">contradictory 26</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">min-violations</span></tt></td>
+<td>It leaves it after as many as its <tt class="docutils literal">minViolations</tt>, as the
+schema's annotation says, and as XTCE 1.2, which has no default,
+has it.</td>
 </tr>
 </tbody>
 </table>

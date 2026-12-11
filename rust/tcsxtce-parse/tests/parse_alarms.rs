@@ -7,7 +7,8 @@ mod xtce;
 
 use tcsxtce_parse::compile::types::int_band;
 use tcsxtce_parse::model::{
-    AlarmContext, Band, Dfa, Encoding, IntEnc, Num, Order, Term, VType,
+    AlarmContext, AlarmDef, Band, Dfa, Encoding, IntEnc, Num, Order, Term,
+    VType,
 };
 use tcsxtce_parse::regex::compile_pattern;
 use xtce::{
@@ -1125,4 +1126,42 @@ fn alarms_in_more_than_8_dimensions_are_refused() {
     );
     let e = unsupported(&text);
     assert!(e.contains("in arrays of more than 8 dimensions"), "{e}");
+}
+
+/// The alarm of A, with `alarm` as its default alarm, read with
+/// `--resolve-open resolve`.
+///
+/// # Arguments
+///
+/// * `alarm`   - The DefaultAlarm element.
+/// * `resolve` - The resolutions, as `--resolve-open` takes them.
+///
+/// # Returns
+///
+/// The default alarm's definition.
+fn default_alarm(alarm: &str, resolve: &'static str) -> AlarmDef {
+    let text = alarm_mission(alarm, "A");
+    let m = compile_with(&[&text], &Options::resolving(resolve));
+    let n = m.nodes[0].get(&m.recs);
+    n.alarms[0].alarm.default.clone().expect("a default alarm")
+}
+
+#[test]
+fn min_conformance_defaults_to_one_or_to_min_violations() {
+    // The XTCE 1.3 schema's default is 1; its annotation says
+    // minViolations (contradictory 26). Given, it is what it says.
+    let alarm = |attrs: &str| {
+        format!(
+            r#"<DefaultAlarm minViolations="3"{attrs}><StaticAlarmRanges>
+            <WarningRange minInclusive="0" maxInclusive="10"/>
+            </StaticAlarmRanges></DefaultAlarm>"#
+        )
+    };
+    let bare = alarm("");
+    assert_eq!(default_alarm(&bare, "").min_conformance, 1);
+    let by = default_alarm(&bare, "min-conformance:min-violations");
+    assert_eq!(by.min_conformance, 3);
+    let given = alarm(r#" minConformance="2""#);
+    let by = default_alarm(&given, "min-conformance:min-violations");
+    assert_eq!(by.min_conformance, 2);
 }
