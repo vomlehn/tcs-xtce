@@ -9,11 +9,11 @@ use std::collections::HashMap;
 use num_bigint::BigInt;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check,
-    CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed,
-    Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order,
-    PathStep, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
-    Transform, VType, Watched, NARROW_MAX_BYTES,
+    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check, Count,
+    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Input,
+    IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
+    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
+    VType, Watched, NARROW_MAX_BYTES,
 };
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
@@ -25,16 +25,16 @@ use super::codec_plan::{
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
-    checksum_mask, doc_header, empty, eng_bounds, fast_order, field_range, flt,
-    header_lines, hex_items, hook_doc, ident, inputs, int_bytes, int_enc,
+    checksum_mask, copy_struct, doc_header, empty, eng_bounds, field_range,
+    flt, header_lines, hex_items, hook_doc, ident, inputs, int_bytes, int_enc,
     int_encoding, int_role, int_width, invertible, items_hooks, lit_f64,
     lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_op,
     math_value, monitor_summary, notes, num_lit, num_str, patched_at, py_opt,
-    raw_what, raws_field, raws_read, record_raws, refusal, region, rounding,
-    seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
-    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refusal, region,
+    rounding, seek_call, site_alarm_summary, site_level_summary, site_state,
+    size_args, str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
     validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
-    Place, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
     ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
@@ -541,12 +541,14 @@ fn byte_order(e: &impl RawEnc) -> String {
 /// A u64 expression, or a u128 one for more than 64 bits.
 fn raw_read(e: &impl RawEnc, f: &str) -> String {
     let bits = e.bits();
-    if fast_order(e) {
-        let order = if e.little_endian() { "le" } else { "be" };
-        return format!("r.{order}({bits}, {f})?");
-    }
-    if let Order::LeSpp = e.order() {
-        return format!("r.le_spp({bits}, {f})?");
+    match raw_call(e) {
+        RawCall::Fast(order) => {
+            return format!("r.{order}({bits}, {f})?");
+        }
+        RawCall::LeSpp => {
+            return format!("r.le_spp({bits}, {f})?");
+        }
+        RawCall::Ordered => {}
     }
     let x = format!(
         "r.ordered({bits}, {}, {}, {f})?",
@@ -575,12 +577,14 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
 /// The statement.
 fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
     let bits = e.bits();
-    if fast_order(e) {
-        let order = if e.little_endian() { "le" } else { "be" };
-        return format!("w.{order}({bits}, {raw})?;");
-    }
-    if let Order::LeSpp = e.order() {
-        return format!("w.le_spp({bits}, {raw}, {f})?;");
+    match raw_call(e) {
+        RawCall::Fast(order) => {
+            return format!("w.{order}({bits}, {raw})?;");
+        }
+        RawCall::LeSpp => {
+            return format!("w.le_spp({bits}, {raw}, {f})?;");
+        }
+        RawCall::Ordered => {}
     }
     let wide = if bits > 64 {
         raw.to_string()
@@ -697,36 +701,6 @@ fn written_place(
         Some(x) => x.clone(),
         None => cx.place(n, lc, names),
     }
-}
-
-/// Gives the expression building a copy of a repeated container from the
-/// values its entries decoded.
-///
-/// # Arguments
-///
-/// * `cx`     - The generator's context.
-/// * `vt`     - The copy's aggregate type.
-/// * `fields` - Where each of its members is among the values.
-///
-/// # Returns
-///
-/// The struct expression; a member the copy is fixed at is no field.
-fn copy_struct(cx: Cx<'_>, vt: &VType, fields: &[CopyField]) -> String {
-    let Encoding::Aggregate(a) = &vt.enc else {
-        unreachable!("a copy is an aggregate")
-    };
-    let mut parts = Vec::new();
-    for (m, f) in a.members.iter().zip(fields) {
-        if m.fixed.is_some() {
-            continue;
-        }
-        let x = match f {
-            CopyField::Value(lc) => format!("v{}", cx.local(lc).id),
-            CopyField::Members(fs) => copy_struct(cx, &m.vtype, fs),
-        };
-        parts.push(format!("{}: {x}", m.ident));
-    }
-    format!("{} {{ {} }}", ident(vt), parts.join(", "))
 }
 
 /// Gives the statement keeping the bytes on the wire of data a transform
@@ -1547,42 +1521,27 @@ impl<'m> Cx<'m> {
             })
             .collect();
         let vi = ident(vt);
-        let mut agg = if e
-            .members
-            .iter()
-            .any(|m| m.vtype.dyn_size().is_some() || m.fixed.is_some())
-        {
+        // A copy of a repeated container, the one aggregate with members it
+        // is fixed at or criteria of its own, is built from its entries'
+        // values instead.
+        debug_assert!(
+            e.checks.is_empty() && e.members.iter().all(|m| m.fixed.is_none())
+        );
+        if e.members.iter().any(|m| m.vtype.dyn_size().is_some()) {
             // Read members into locals, in order, so later ones can use
-            // them; one a copy is fixed at is checked, and no field.
+            // them.
             let lets: Vec<String> = reads
                 .iter()
-                .zip(&e.members)
-                .map(|((i, x), m)| match &m.fixed {
-                    Some(fx) => format!(
-                        "let {a}{i} = {x}; {}",
-                        self.require(&fx.check, &format!("{a}{i}"))
-                    ),
-                    None => format!("let {a}{i} = {x};"),
-                })
+                .map(|(i, x)| format!("let {a}{i} = {x};"))
                 .collect();
-            let fields: Vec<String> = reads
-                .iter()
-                .zip(&e.members)
-                .filter(|(_, m)| m.fixed.is_none())
-                .map(|((i, _), _)| format!("{i}: {a}{i}"))
-                .collect();
+            let fields: Vec<String> =
+                reads.iter().map(|(i, _)| format!("{i}: {a}{i}")).collect();
             format!("{{ {} {vi} {{ {} }} }}", lets.join(" "), fields.join(", "))
         } else {
             let fields: Vec<String> =
                 reads.iter().map(|(i, x)| format!("{i}: {x}")).collect();
             format!("{vi} {{ {} }}", fields.join(", "))
-        };
-        if !e.checks.is_empty() {
-            // A repeated container's own criteria, on each copy.
-            let c = format!("c{depth}");
-            agg = format!("{{ let {c} = {agg}; {} {c} }}", self.checks(e, &c));
         }
-        agg
     }
 
     /// Writes the expression reading a value with an integer encoding.
@@ -1779,48 +1738,6 @@ impl<'m> Cx<'m> {
         )
     }
 
-    /// Writes the checks of a repeated container's criteria on one copy of
-    /// it.
-    ///
-    /// # Arguments
-    ///
-    /// * `e` - The aggregate encoding of the copy, which holds the criteria.
-    /// * `x` - The expression for the copy.
-    ///
-    /// # Returns
-    ///
-    /// Statements failing with Mismatch unless the copy meets each
-    /// criterion.
-    fn checks(&self, e: &AggregateEnc, x: &str) -> String {
-        let out: Vec<String> =
-            e.checks.iter().map(|r| self.require(r, x)).collect();
-        out.join(" ")
-    }
-
-    /// Writes the check of a Require on one value.
-    ///
-    /// # Arguments
-    ///
-    /// * `r` - The Require, whose criteria are on the value.
-    /// * `x` - The expression for the value.
-    ///
-    /// # Returns
-    ///
-    /// A statement failing with Mismatch unless the value meets each
-    /// criterion.
-    fn require(&self, r: &Require, x: &str) -> String {
-        let place = |_: &Shared<Local>| x.to_string();
-        let t: Vec<String> =
-            r.criteria.iter().map(|t| self.term(t, &place)).collect();
-        format!(
-            "if !({}) {{ return Err(PacketError::Mismatch {{ container: \
-             {}, criterion: {} }}); }}",
-            conjunction(&t),
-            rstr(&r.container),
-            rstr(&r.text)
-        )
-    }
-
     /// Writes the statement writing a value with BitWriter `w`.
     ///
     /// # Arguments
@@ -1965,16 +1882,16 @@ impl<'m> Cx<'m> {
                     size: &size,
                     place: r.place,
                 };
+                // A copy of a repeated container, the one aggregate with
+                // members it is fixed at or criteria of its own, is written
+                // by its entries instead.
+                debug_assert!(
+                    e.checks.is_empty()
+                        && e.members.iter().all(|m| m.fixed.is_none())
+                );
                 let mut parts = Vec::new();
-                if !e.checks.is_empty() {
-                    parts.push(self.checks(e, x));
-                }
                 for m in &e.members {
-                    // What a copy is fixed at is written, not a field.
-                    let v = match &m.fixed {
-                        Some(fx) => fixed_literal(&m.vtype, &fx.value),
-                        None => format!("{x}.{}", m.ident),
-                    };
+                    let v = format!("{x}.{}", m.ident);
                     parts.push(
                         self.into_member(&m.ident)
                             .write_stmt(&m.vtype, &v, f, inner),
@@ -5281,7 +5198,9 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
     fn close_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
         let cx = self.cx;
         let (l, e) = (c.local, c.array);
-        let x = copy_struct(cx, &e.elem, &c.body.fields);
+        let x = copy_struct(&e.elem, &c.body.fields, Lang::Rust, &|lc| {
+            format!("v{}", cx.local(lc).id)
+        });
         let push = if cx.alloc {
             format!("l{}.push({x});", l.id)
         } else {

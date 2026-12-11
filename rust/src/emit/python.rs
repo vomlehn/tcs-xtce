@@ -8,11 +8,11 @@ use std::collections::HashMap;
 
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check,
-    CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed,
-    Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order,
-    PathStep, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
-    Transform, VType,
+    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check, Count,
+    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Input,
+    IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
+    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
+    VType,
 };
 use tcsxtce_parse::pyfmt;
 
@@ -24,15 +24,15 @@ use super::codec_plan::{
 };
 use super::common::{
     self, alarms_summary, algorithms_summary, check_unused, checks_hooks,
-    checksum_mask, doc_header, eng_bounds, fast_order, field_range, flt,
+    checksum_mask, copy_struct, doc_header, eng_bounds, field_range, flt,
     header_lines, hook_doc, ident, inputs, int_role, invertible, items_hooks,
     le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
-    monitor_summary, notes, num_str, patched_at, py_opt, raw_what, raws_field,
-    raws_read, record_raws, region, rounding, seek_call, site_alarm_summary,
-    site_level_summary, site_state, size_args, stream_doc, stream_fn,
-    string_spec, terms_hooks, validity_inputs, validity_of, Doc, IntRole, Lang,
-    Place, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN, MONITOR_PARAMS,
+    monitor_summary, notes, num_str, patched_at, py_opt, raw_call, raw_what,
+    raws_field, raws_read, record_raws, region, rounding, seek_call,
+    site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
+    stream_fn, string_spec, terms_hooks, validity_inputs, validity_of, Doc,
+    IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -54,36 +54,6 @@ fn py_raw_var(r: &RecordRaw, cx: &Cx<'_>) -> String {
         Some(k) => format!("raws{id}[{k}]"),
         None => format!("raw{id}"),
     }
-}
-
-/// Gives the expression building a copy of a repeated container from the
-/// values its entries decoded.
-///
-/// # Arguments
-///
-/// * `cx`     - The generator's context.
-/// * `vt`     - The copy's aggregate type.
-/// * `fields` - Where each of its members is among the values.
-///
-/// # Returns
-///
-/// The constructor call; a member the copy is fixed at is no field.
-fn copy_struct(cx: Cx<'_>, vt: &VType, fields: &[CopyField]) -> String {
-    let Encoding::Aggregate(a) = &vt.enc else {
-        unreachable!("a copy is an aggregate")
-    };
-    let mut parts = Vec::new();
-    for (m, f) in a.members.iter().zip(fields) {
-        if m.fixed.is_some() {
-            continue;
-        }
-        let x = match f {
-            CopyField::Value(lc) => format!("v{}", cx.local(lc).id),
-            CopyField::Members(fs) => copy_struct(cx, &m.vtype, fs),
-        };
-        parts.push(format!("{}={x}", m.ident));
-    }
-    format!("{}({})", ident(vt), parts.join(", "))
 }
 
 /// Quotes a string as a Python string literal.
@@ -296,13 +266,14 @@ fn order(e: &impl RawEnc) -> String {
 /// The expression.
 fn raw_read(e: &impl RawEnc, f: &str) -> String {
     let bits = e.bits();
-    if fast_order(e) {
-        let order = if e.little_endian() { "le" } else { "be" };
-        return format!("r.{order}({bits}, {f})");
-    }
-    match e.order() {
-        Order::LeSpp => format!("r.le_spp({bits}, {f})"),
-        _ => format!("r.ordered({bits}, {}, {}, {f})", pb(e.lsb()), order(e)),
+    match raw_call(e) {
+        RawCall::Fast(order) => {
+            format!("r.{order}({bits}, {f})")
+        }
+        RawCall::LeSpp => format!("r.le_spp({bits}, {f})"),
+        RawCall::Ordered => {
+            format!("r.ordered({bits}, {}, {}, {f})", pb(e.lsb()), order(e))
+        }
     }
 }
 
@@ -320,13 +291,12 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
 /// The statement.
 fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
     let bits = e.bits();
-    if fast_order(e) {
-        let order = if e.little_endian() { "le" } else { "be" };
-        return format!("w.{order}({bits}, {raw})");
-    }
-    match e.order() {
-        Order::LeSpp => format!("w.le_spp({bits}, {raw}, {f})"),
-        _ => {
+    match raw_call(e) {
+        RawCall::Fast(order) => {
+            format!("w.{order}({bits}, {raw})")
+        }
+        RawCall::LeSpp => format!("w.le_spp({bits}, {raw}, {f})"),
+        RawCall::Ordered => {
             format!("w.ordered({bits}, {}, {}, {raw})", pb(e.lsb()), order(e))
         }
     }
@@ -1043,10 +1013,12 @@ impl<'m> Cx<'m> {
             size: &size,
             place: r.place,
         };
-        // What the members a copy is fixed at read, which are checked and
-        // no arguments: evaluated before the next member's, or after the
-        // last's.
-        let mut pending: Vec<String> = Vec::new();
+        // A copy of a repeated container, the one aggregate with members it
+        // is fixed at or criteria of its own, is built from its entries'
+        // values instead.
+        debug_assert!(
+            e.checks.is_empty() && e.members.iter().all(|m| m.fixed.is_none())
+        );
         let mut parts: Vec<String> = Vec::new();
         for m in &e.members {
             let mut x = self.into_member(&m.ident).read_expr(
@@ -1058,45 +1030,9 @@ impl<'m> Cx<'m> {
             if sizes.contains(&m.ident.as_str()) {
                 x = format!("({a}{} := {x})", m.ident);
             }
-            if let Some(fx) = &m.fixed {
-                let this = |_: &Shared<Local>| "_c".to_string();
-                let t: Vec<String> = fx
-                    .check
-                    .criteria
-                    .iter()
-                    .map(|t| self.term(t, &this))
-                    .collect();
-                pending.push(format!(
-                    "pk.checked({x}, lambda _c: {}, {}, {})",
-                    and(&t),
-                    pstr(&fx.check.container),
-                    pstr(&fx.check.text)
-                ));
-                continue;
-            }
-            if !pending.is_empty() {
-                x = format!("({}, {x})[-1]", pending.join(", "));
-                pending.clear();
-            }
             parts.push(format!("{}={x}", m.ident));
         }
-        let mut agg = format!("{}({})", ident(vt), parts.join(", "));
-        if !pending.is_empty() {
-            agg = format!("({agg}, {})[0]", pending.join(", "));
-        }
-        let this = |_: &Shared<Local>| "_c".to_string();
-        for c in &e.checks {
-            // A repeated container's own criteria, on each copy.
-            let t: Vec<String> =
-                c.criteria.iter().map(|t| self.term(t, &this)).collect();
-            agg = format!(
-                "pk.checked({agg}, lambda _c: {}, {}, {})",
-                and(&t),
-                pstr(&c.container),
-                pstr(&c.text)
-            );
-        }
-        agg
+        format!("{}({})", ident(vt), parts.join(", "))
     }
 
     /// Gives the expression reading a value with an integer encoding.
@@ -2312,16 +2248,15 @@ impl<'m> PythonEmitter<'m> {
                     size: &size,
                     place: r.place,
                 };
-                let this = |_: &Shared<Local>| x.to_string();
-                for c in &e.checks {
-                    self.require(c, &this, depth);
-                }
+                // A copy of a repeated container, the one aggregate with
+                // members it is fixed at or criteria of its own, is written
+                // by its entries instead.
+                debug_assert!(
+                    e.checks.is_empty()
+                        && e.members.iter().all(|m| m.fixed.is_none())
+                );
                 for m in &e.members {
-                    // What a copy is fixed at is written, not a field.
-                    let v = match &m.fixed {
-                        Some(fx) => literal(&m.vtype, &fx.value),
-                        None => format!("{x}.{}", m.ident),
-                    };
+                    let v = format!("{x}.{}", m.ident);
                     let cx = self.cx;
                     self.cx = cx.into_member(&m.ident);
                     self.write_value(&m.vtype, &v, f, inner, depth);
@@ -3958,7 +3893,10 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
     fn close_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
         let cx = self.cx;
         let (l, depth) = (c.local, at.depth);
-        let x = copy_struct(cx, &c.array.elem, &c.body.fields);
+        let x =
+            copy_struct(&c.array.elem, &c.body.fields, Lang::Python, &|lc| {
+                format!("v{}", cx.local(lc).id)
+            });
         self.line(&format!("l{}.append({x})", l.id), depth + 1);
         self.line(&format!("v{0} = l{0}", l.id), depth);
     }

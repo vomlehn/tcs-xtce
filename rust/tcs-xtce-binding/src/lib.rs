@@ -37,7 +37,7 @@ pub mod xsd;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use tcs_xtce_format::wrap::{wrap, Lang, WIDTH};
+use tcs_xtce_format::wrap::{tabify, wrap, Lang, WIDTH};
 
 /// The project's repository.
 pub const REPOSITORY: &str = "https://github.com/vomlehn/tcs-xtce";
@@ -219,7 +219,11 @@ pub fn generate(
     if let Some(p) = &req.c_header {
         let old = std::fs::read_to_string(p)
             .map_err(|e| Error::Io(p.to_path_buf(), e))?;
-        out.push((p.clone(), emit_c::splice(&old, &emit_c::emit_header(&b)?)?));
+        // Written and wrapped in spaces, as the wrapper measures a line
+        // column for column, then indented with tabs as all C here is.
+        let decls: Vec<String> =
+            emit_c::emit_header(&b)?.iter().map(|l| tabify(l)).collect();
+        out.push((p.clone(), emit_c::splice(&old, &decls)?));
     }
     if let Some(dir) = &req.sample {
         for (name, text) in sample::generate(&b) {

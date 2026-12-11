@@ -35,15 +35,15 @@ use super::codec_plan::{
 };
 use super::common::{
     binary_cap, check_unused, checks_hooks, checksum_mask, doc_header, empty,
-    eng_bounds, fast_order, field_range, flt, header_lines, hex_items,
-    hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, int_role,
-    int_width, invertible, items_hooks, leaf_calibrators, lit_f64, lit_int,
-    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
-    patched_at, py_opt, raw_what, raws_field, raws_read, record_raws, refusal,
-    region, rounding, seek_call, site_level_summary, site_state, size_args,
-    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
-    validity_inputs, validity_of, Doc, IntRole, IntWidth, Lang, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    eng_bounds, field_range, flt, header_lines, hex_items, hook_doc, ident,
+    inputs, int_bytes, int_enc, int_encoding, int_role, int_width, invertible,
+    items_hooks, leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth,
+    lsb_bytes, mark, mask_hex, math_value, notes, num_lit, patched_at, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refusal, region,
+    rounding, seek_call, site_level_summary, site_state, size_args, str_cap,
+    stream_doc, stream_fn, string_spec, terms_hooks, tf, validity_inputs,
+    validity_of, Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -2567,32 +2567,22 @@ impl<'m> CEmitter<'m> {
             size: &size,
             place: r.place,
         };
+        // A copy of a repeated container, the one aggregate with members it
+        // is fixed at or criteria of its own, is read by its entries
+        // instead.
+        debug_assert!(
+            e.checks.is_empty() && e.members.iter().all(|m| m.fixed.is_none())
+        );
         for m in &e.members {
-            let Some(fx) = &m.fixed else {
-                self.in_member(&m.ident, |me| {
-                    me.read_value(
-                        &m.vtype,
-                        &format!("{dst}.{}", m.ident),
-                        f,
-                        depth,
-                        inner,
-                    )
-                });
-                continue;
-            };
-            // A member the copy is fixed at: read into a value of its
-            // own, which must be what it is fixed at.
-            let d = depth + 1;
-            let v = format!("fx{d}");
-            self.line("{", depth);
-            self.line(&format!("{} {v};", self.cx.ctype(&m.vtype)), d);
-            self.read_value(&m.vtype, &v, f, d, inner);
-            self.require(&fx.check, &|_| Acc::new(&v), "r->err", d);
-            self.line("}", depth);
-        }
-        for c in &e.checks {
-            // A repeated container's own criteria, on each copy.
-            self.require(c, &|_| Acc::new(dst), "r->err", depth);
+            self.in_member(&m.ident, |me| {
+                me.read_value(
+                    &m.vtype,
+                    &format!("{dst}.{}", m.ident),
+                    f,
+                    depth,
+                    inner,
+                )
+            });
         }
     }
 
@@ -2977,24 +2967,28 @@ impl<'m> CEmitter<'m> {
         } else {
             self.line("uint64_t raw;", depth);
         }
-        if fast_order(e) {
-            let order = if e.little_endian() { "le" } else { "be" };
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_{order}(r, {bits}, {f}, &raw));"
-                ),
-                depth,
-            );
-            return;
-        }
-        if let Order::LeSpp = e.order() {
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_le_spp(r, {bits}, {f}, &raw));"
-                ),
-                depth,
-            );
-            return;
+        match raw_call(e) {
+            RawCall::Fast(order) => {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_read_{order}(r, {bits}, {f}, \
+                         &raw));"
+                    ),
+                    depth,
+                );
+                return;
+            }
+            RawCall::LeSpp => {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_read_le_spp(r, {bits}, {f}, \
+                         &raw));"
+                    ),
+                    depth,
+                );
+                return;
+            }
+            RawCall::Ordered => {}
         }
         let args = self.order_args(e, depth);
         let text = if float {
@@ -3023,22 +3017,27 @@ impl<'m> CEmitter<'m> {
     /// * `f`     - The C string literal naming the field, for errors.
     fn write_raw(&mut self, e: &impl RawEnc, depth: usize, hi: &str, f: &str) {
         let bits = e.bits();
-        if fast_order(e) {
-            let order = if e.little_endian() { "le" } else { "be" };
-            self.line(
-                &format!("XTCE_PK_TRY(xtce_pk_write_{order}(w, {bits}, raw));"),
-                depth,
-            );
-            return;
-        }
-        if let Order::LeSpp = e.order() {
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_write_le_spp(w, {bits}, raw, {f}));"
-                ),
-                depth,
-            );
-            return;
+        match raw_call(e) {
+            RawCall::Fast(order) => {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_{order}(w, {bits}, raw));"
+                    ),
+                    depth,
+                );
+                return;
+            }
+            RawCall::LeSpp => {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_le_spp(w, {bits}, raw, \
+                         {f}));"
+                    ),
+                    depth,
+                );
+                return;
+            }
+            RawCall::Ordered => {}
         }
         let args = self.order_args(e, depth);
         self.line(
@@ -3133,31 +3132,24 @@ impl<'m> CEmitter<'m> {
                     size: &size,
                     place: r.place,
                 };
-                for c in &e.checks {
-                    self.require(c, &|_| Acc::new(x), "w->err", depth);
-                }
+                // A copy of a repeated container, the one aggregate with
+                // members it is fixed at or criteria of its own, is written
+                // by its entries instead.
+                debug_assert!(
+                    e.checks.is_empty()
+                        && e.members.iter().all(|m| m.fixed.is_none())
+                );
                 for m in &e.members {
-                    // What a copy is fixed at is written, not a member.
-                    match &m.fixed {
-                        Some(fx) => self.write_value(
+                    self.in_member(&m.ident, |me| {
+                        me.write_value(
                             &m.vtype,
-                            &self.cx.literal(&m.vtype, &fx.value),
+                            &format!("{x}.{}", m.ident),
                             f,
                             depth,
                             inner,
-                            Some(&fx.value),
-                        ),
-                        None => self.in_member(&m.ident, |me| {
-                            me.write_value(
-                                &m.vtype,
-                                &format!("{x}.{}", m.ident),
-                                f,
-                                depth,
-                                inner,
-                                None,
-                            )
-                        }),
-                    }
+                            None,
+                        )
+                    });
                 }
                 return;
             }
