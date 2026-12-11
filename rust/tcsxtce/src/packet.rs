@@ -1326,6 +1326,25 @@ impl<'a> BitReader<'a> {
         Ok(())
     }
 
+    /// Skips padding up to a position, as a container whose size varies
+    /// ends.
+    ///
+    /// # Arguments
+    ///
+    /// * `end`   - The position, in bits from the packet's start.
+    /// * `field` - The container's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `BadSize` if the reader is already past `end`, and as
+    /// [`BitReader::pad`] says.
+    pub fn pad_to(&mut self, end: usize, field: &'static str) -> Result<()> {
+        if self.pos > end {
+            return Err(PacketError::BadSize { field });
+        }
+        self.pad(end - self.pos, field)
+    }
+
     /// Gives the next whole bytes without reading them.  They must start
     /// on a byte boundary.
     ///

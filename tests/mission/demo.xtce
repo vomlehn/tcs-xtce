@@ -1198,6 +1198,16 @@
           <SizeInBits><FixedValue>100</FixedValue></SizeInBits>
         </BinaryDataEncoding>
       </BinaryParameterType>
+      <BinaryParameterType name="PrDataType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="PrLen"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
       <AggregateParameterType name="ScaledPairType">
         <MemberList>
           <Member name="Value" typeRef="ContextScaledType"/>
@@ -1861,6 +1871,14 @@
       <Parameter name="OuterKind" parameterTypeRef="U8"/>
       <Parameter name="OuterSized" parameterTypeRef="OuterSizedType"/>
       <Parameter name="SegWide" parameterTypeRef="Wide100Type"/>
+      <Parameter name="TagCount" parameterTypeRef="U8"/>
+      <Parameter name="SrCount" parameterTypeRef="U8"/>
+      <Parameter name="SrSize" parameterTypeRef="U8"/>
+      <Parameter name="SrValue" parameterTypeRef="U8"/>
+      <Parameter name="PrLen" parameterTypeRef="U8"/>
+      <Parameter name="PrData" parameterTypeRef="PrDataType"/>
+      <Parameter name="RecKind" parameterTypeRef="U8"/>
+      <Parameter name="RecTemp" parameterTypeRef="U8"/>
       <Parameter name="SegWideSep" parameterTypeRef="U8"/>
       <Parameter name="TailCount" parameterTypeRef="RepCountType"/>
       <Parameter name="TailFlag" parameterTypeRef="U8"/>
@@ -3593,6 +3611,91 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
+      <!-- A repeated container with a BaseContainer: each copy is
+           RecKind, then RecTemp, and its RecKind must be 3. -->
+      <SequenceContainer name="TaggedRecord" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RecKind"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="TaggedTemp" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RecTemp"/>
+        </EntryList>
+        <BaseContainer containerRef="TaggedRecord">
+          <RestrictionCriteria>
+            <Comparison parameterRef="RecKind" value="3"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Repeated containers whose size varies: each SizedRec is SrSize
+           bytes, and each PadRec 6 bytes whatever PrData's size. -->
+      <SequenceContainer name="SizedRec" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="SrSize"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="SrSize"/>
+          <ParameterRefEntry parameterRef="SrValue"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="PadRec" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits><FixedValue>48</FixedValue></SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="PrLen"/>
+          <ParameterRefEntry parameterRef="PrData"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SizedRecs">
+        <EntryList>
+          <ParameterRefEntry parameterRef="SrCount"/>
+          <ContainerRefEntry containerRef="SizedRec">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="SrCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+          <ContainerRefEntry containerRef="PadRec">
+            <RepeatEntry>
+              <Count><FixedValue>2</FixedValue></Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="584"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Tagged">
+        <EntryList>
+          <ParameterRefEntry parameterRef="TagCount"/>
+          <ContainerRefEntry containerRef="TaggedTemp">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="TagCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="583"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
       <SequenceContainer name="Tail">
         <EntryList>
           <ParameterRefEntry parameterRef="TailCount"/>
@@ -4023,6 +4126,9 @@
       </IntegerArgumentType>
       <IntegerArgumentType name="U16Arg" signed="false">
         <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="BeatsArgType" signed="false">
+        <IntegerDataEncoding sizeInBits="4"/>
       </IntegerArgumentType>
       <IntegerArgumentType name="OpcodeType" signed="false">
         <IntegerDataEncoding sizeInBits="8"/>
@@ -4608,6 +4714,37 @@
                 <Offset><FixedValue>4</FixedValue></Offset>
               </RepeatEntry>
             </FixedValueEntry>
+          </EntryList>
+          <BaseContainer containerRef="CCSDSCommandContainer"/>
+        </CommandContainer>
+      </MetaCommand>
+      <!-- A 76-bit FixedValueEntry repeated Beats times, 4 bits apart. -->
+      <MetaCommand name="Beacon">
+        <BaseMetaCommand metaCommandRef="CCSDSCommand">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="APID" argumentValue="302"/>
+            <ArgumentAssignment argumentName="Opcode" argumentValue="24"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <ArgumentList>
+          <Argument name="Beats" argumentTypeRef="BeatsArgType"/>
+          <Argument name="BeaconTail" argumentTypeRef="OpcodeType"/>
+        </ArgumentList>
+        <CommandContainer name="BeaconContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Beats"/>
+            <FixedValueEntry name="Beat" binaryValue="0123456789ABCDEF0123"
+              sizeInBits="76">
+              <RepeatEntry>
+                <Count>
+                  <DynamicValue>
+                    <ArgumentInstanceRef argumentRef="Beats"/>
+                  </DynamicValue>
+                </Count>
+                <Offset><FixedValue>4</FixedValue></Offset>
+              </RepeatEntry>
+            </FixedValueEntry>
+            <ArgumentRefEntry argumentRef="BeaconTail"/>
           </EntryList>
           <BaseContainer containerRef="CCSDSCommandContainer"/>
         </CommandContainer>

@@ -243,6 +243,10 @@ pub fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
             }
             Item::TailSeek(s) => dyns.extend(span_dyns(&s.span)),
             Item::Fill(f) => dyns.extend(count_dyn(&f.size)),
+            Item::Fixed(f) => {
+                dyns.extend(count_dyn(&f.count));
+                dyns.extend(count_dyn(&f.gap));
+            }
             Item::Value(v) => {
                 let vt = v.local.get(recs).vt().clone();
                 for t in tree(&vt) {
@@ -390,6 +394,13 @@ fn derived_sizes(
             Item::TailSeek(s) => {
                 for d in span_dyns(&s.span) {
                     dyn_uses(&mut add, &d, None, true, recs);
+                }
+            }
+            // A fixed value's repeats only read their count: there is no
+            // data to compute it from.
+            Item::Fixed(f) => {
+                for d in count_dyn(&f.count).iter().chain(&count_dyn(&f.gap)) {
+                    dyn_uses(&mut add, d, None, true, recs);
                 }
             }
             Item::Value(v) => {

@@ -871,13 +871,17 @@ pub struct MemberFix {
 value_record!(MemberFix, "MemberFix", [value, check]);
 
 /// The members of an aggregate, encoded one after another in order, then
-/// `pad` bits.
+/// `pad` bits, or else padding up to `size`.
 #[derive(Debug, Clone)]
 pub struct AggregateEnc {
     /// The members.
     pub members: Vec<Member>,
     /// The bits after them.
     pub pad: i64,
+    /// The bits of each value of a repeated container whose size a member
+    /// gives, or whose entries vary in size: the members are padded up to
+    /// them.
+    pub size: Option<Count>,
     /// Requires on the aggregate's own members, on `this`.
     pub checks: Vec<Require>,
     /// The aggregate value itself, which the checks are on.
@@ -888,7 +892,7 @@ pub struct AggregateEnc {
 value_record!(
     AggregateEnc,
     "AggregateEnc",
-    [members, pad, checks, this, transform]
+    [members, pad, size, checks, this, transform]
 );
 
 /// A value that algorithms the application supplies make from its bits on
@@ -2215,15 +2219,107 @@ pub struct Pad {
 }
 value_record!(Pad, "Pad", [bits]);
 
-/// A constant bit pattern (a FixedValueEntry).
+/// A constant bit pattern (a FixedValueEntry), repeated as many times
+/// as another value says when its RepeatEntry varies; a fixed repeat is
+/// one Fixed for each.
 #[derive(Debug, Clone)]
 pub struct Fixed {
-    /// Its bits.
+    /// Its bits: at most 64 unless it is repeated as another value says.
     pub bits: i64,
     /// Its value.
     pub value: Int,
+    /// How many times it is there, one after another: 1 unless another
+    /// value gives it.
+    pub count: Count,
+    /// The bits between one time and the next.
+    pub gap: Count,
 }
-value_record!(Fixed, "Fixed", [bits, value]);
+value_record!(Fixed, "Fixed", [bits, value, count, gap]);
+
+impl Fixed {
+    /// Makes a Fixed that is there once.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - Its bits, at most 64.
+    /// * `value` - Its value.
+    ///
+    /// # Returns
+    ///
+    /// The Fixed.
+    pub fn once(bits: i64, value: Int) -> Fixed {
+        Fixed {
+            bits,
+            value,
+            count: Count::Int(1),
+            gap: Count::Int(0),
+        }
+    }
+
+    /// Gives whether another value says how many times it is there, or the
+    /// bits between them.
+    ///
+    /// # Returns
+    ///
+    /// True if so.
+    pub fn varies(&self) -> bool {
+        matches!(self.count, Count::Dyn(_)) || matches!(self.gap, Count::Dyn(_))
+    }
+
+    /// Gives its value in parts of at most 64 bits, without allocating.
+    ///
+    /// # Returns
+    ///
+    /// (bits, value) of each part, most significant first: a short first
+    /// part, then 64 bits each.
+    pub fn parts(&self) -> impl Iterator<Item = (i64, u64)> + '_ {
+        let first = if self.bits % 64 == 0 {
+            64
+        } else {
+            self.bits % 64
+        };
+        let n = (self.bits - first) / 64 + 1;
+        (0..n).map(move |k| {
+            let width = if k == 0 { first } else { 64 };
+            (width, self.bits_at(self.bits - first - 64 * k, width))
+        })
+    }
+
+    /// Gives some bits of its value.
+    ///
+    /// # Arguments
+    ///
+    /// * `lo`    - The place of the lowest of them, from 0.
+    /// * `width` - How many, at most 64.
+    ///
+    /// # Returns
+    ///
+    /// Them.
+    fn bits_at(&self, lo: i64, width: i64) -> u64 {
+        let digit = |i: i64| -> u64 {
+            self.value.iter_u64_digits().nth(i as usize).unwrap_or(0)
+        };
+        let (i, s) = (lo / 64, lo % 64);
+        let mut v = digit(i) >> s;
+        if s != 0 && width > 64 - s {
+            v |= digit(i + 1) << (64 - s);
+        }
+        if width < 64 {
+            v &= (1u64 << width) - 1;
+        }
+        v
+    }
+
+    /// Gives the most bits it can take.
+    ///
+    /// # Returns
+    ///
+    /// Its bits times the most times it can be there, and the gaps between.
+    pub fn max_bits(&self) -> i64 {
+        let n = self.count.max_total();
+        n * self.bits + (n - 1).max(0) * self.gap.max_total()
+    }
+}
 
 /// Entries present only when all of some criteria hold.
 #[derive(Debug, Clone)]

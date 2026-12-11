@@ -1667,6 +1667,15 @@ size_t xtce_pk_read_packet_end(const xtce_pk_reader* r);
  *              xtce_pk_read_set_check_unused asks. */
 int xtce_pk_read_pad(xtce_pk_reader* r, size_t bits, const char* f);
 
+/** Skips padding up to a position, as a container whose size varies ends.
+ *
+ * @param r    The reader.
+ * @param end  The position, in bits from the packet's start.
+ * @param f    The container, for the error.
+ * @return     0; XTCE_PK_BAD_SIZE if the reader is already past `end`;
+ *             XTCE_PK_TRUNCATED; or XTCE_PK_UNUSED. */
+int xtce_pk_read_pad_to(xtce_pk_reader* r, size_t end, const char* f);
+
 /* A FromBinaryTransformAlgorithm that makes bytes: puts what it makes of
  * the first of the `n` bytes at `in` into the `cap` bytes at `out`, sets
  * *consumed to how many it took, and returns how many bytes it made (more
@@ -2111,6 +2120,16 @@ int xtce_pk_write_time_to(xtce_pk_writer* w, xtce_pk_time_to_fn fn, double s,
  * @param bits  How many zero bits to write.
  * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold them. */
 int xtce_pk_write_zeros(xtce_pk_writer* w, size_t bits);
+
+/** Writes zero bits up to a position, as a container whose size varies
+ * ends.
+ *
+ * @param w    The writer.
+ * @param end  The position, in bits from the packet's start.
+ * @param f    The container, for the error.
+ * @return     0; XTCE_PK_BAD_SIZE if the writer is already past `end`; or
+ *             XTCE_PK_NO_SPACE. */
+int xtce_pk_write_zeros_to(xtce_pk_writer* w, size_t end, const char* f);
 
 /** Gives the end of the packet written so far, in bits.
  *

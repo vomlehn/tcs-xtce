@@ -30,9 +30,11 @@ pub fn fixed_bits(vt: &VType) -> Option<i64> {
             }
             Some(n * b + (n - 1).max(0) * e.gap.max_total())
         }
-        Encoding::Aggregate(e) => match &e.transform {
-            Some(t) => Some(t.bits()),
-            None => {
+        Encoding::Aggregate(e) => match (&e.transform, &e.size) {
+            (Some(t), _) => Some(t.bits()),
+            (None, Some(Count::Int(n))) => Some(*n),
+            (None, Some(Count::Dyn(_))) => None,
+            (None, None) => {
                 let mut sum = 0;
                 for m in &e.members {
                     sum += fixed_bits(&m.vtype)? + m.skip;
@@ -68,12 +70,13 @@ pub fn fixed_bits(vt: &VType) -> Option<i64> {
 ///
 /// # Returns
 ///
-/// Its bits: a Pad's, a Fixed's, a Segment's, a TailPad's, a
+/// Its bits: a Pad's, a Fixed's (the most it may take), a Segment's, a
+/// TailPad's, a
 /// Transform's, a TailSeek's 7, and 0 for those that take none.
 pub fn own_bits(it: &Item, recs: &Records) -> i64 {
     match it {
         Item::Pad(p) => p.bits,
-        Item::Fixed(f) => f.bits,
+        Item::Fixed(f) => f.max_bits(),
         Item::Segment(s) => s.get(recs).bits,
         Item::TailPad(t) => t.bits,
         Item::TailSeek(_) => 7,
@@ -106,6 +109,7 @@ pub fn static_end(
     for it in items {
         match it {
             Item::Cond(_) | Item::TailSeek(_) => return None,
+            Item::Fixed(f) if f.varies() => return None,
             Item::Transform(t) if t.get(recs).raw.is_none() => return None,
             Item::Fill(f) => {
                 let Count::Int(size) = f.size else {
@@ -450,6 +454,7 @@ fn walk_aligned(
                 }
             }
             Item::EndSeek(_) | Item::TailSeek(_) => pos = None,
+            Item::Fixed(f) if f.varies() => pos = None,
             Item::Transform(t) => {
                 let t = t.get(recs);
                 if pos != Some(0) {
@@ -501,6 +506,7 @@ fn advance(
     };
     match &vt.enc {
         Encoding::Aggregate(e) => {
+            let start = pos;
             if e.transform.is_some() {
                 if pos != Some(0) {
                     return refuse();
@@ -514,7 +520,11 @@ fn advance(
             if e.transform.is_some() {
                 return Ok(Some(0));
             }
-            Ok(pos.map(|p| m8(p + e.pad)))
+            match &e.size {
+                Some(Count::Int(n)) => Ok(start.map(|p| m8(p + n))),
+                Some(Count::Dyn(_)) => Ok(None),
+                None => Ok(pos.map(|p| m8(p + e.pad))),
+            }
         }
         Encoding::Array(e) => {
             let gap = match e.gap {

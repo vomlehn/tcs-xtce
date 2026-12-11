@@ -15,8 +15,8 @@ use crate::buffer::Buffer;
 use crate::dump::Shared;
 use crate::model::{
     walk, CalCase, Calibrator, Check, Count, Criterion, DynSize, Encoding,
-    Expr, Hook, Input, Item, Lit, Local, Member, Mission, Node, Num, Order,
-    PathStep, Records, Require, Spec, Term, Transform, VType,
+    Expr, Fixed, Hook, Input, Item, Lit, Local, Member, Mission, Node, Num,
+    Order, PathStep, Records, Require, Spec, Term, Transform, VType,
 };
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
@@ -1166,6 +1166,30 @@ fn count_of(c: &Count, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<i64> {
     }
 }
 
+/// Gives how many times a fixed value is there, and the bits between.
+///
+/// # Arguments
+///
+/// * `f`    - The fixed value.
+/// * `vals` - The values of the packet so far.
+///
+/// # Returns
+///
+/// (times, bits between).
+///
+/// # Errors
+///
+/// As [`size_of`]'s; BadSize, if it is there fewer than once, as XTCE
+/// says a RepeatEntry Count "must be positive".
+fn fixed_run(f: &Fixed, vals: &dyn Look) -> pk::Result<(usize, usize)> {
+    let n = count_of(&f.count, vals, OUTER)?;
+    let gap = count_of(&f.gap, vals, OUTER)?;
+    if n < 1 || gap < 0 {
+        return Err(PacketError::BadSize { field: F });
+    }
+    Ok((n as usize, gap as usize))
+}
+
 /// Gives a count, fixed or from a value of the packet outside any
 /// aggregate, as encoding works it out.
 ///
@@ -1688,6 +1712,7 @@ fn read_members(
     let Val::Agg(ms) = dst else {
         unreachable!("an aggregate")
     };
+    let start = r.position();
     // Each member's size may come from those before it.
     for (i, m) in e.members.iter().enumerate() {
         if m.skip != 0 {
@@ -1698,6 +1723,10 @@ fn read_members(
     }
     if e.pad != 0 {
         r.pad(e.pad as usize, F)?;
+    }
+    if let Some(s) = &e.size {
+        let n = count_of(s, vals, (&e.members, &ms[..]))?;
+        r.pad_to(start + n as usize, F)?;
     }
     copy_checks(e, dst, vals)
 }
@@ -3823,6 +3852,12 @@ impl Dec<'_, '_, '_> {
                     .r
                     .pad(p.bits as usize, F)
                     .map_err(at(self.plan, where_))?,
+                Item::Fixed(f) if f.varies() => {
+                    let (n, gap) = fixed_run(f, &self.ws.vals)
+                        .map_err(at(self.plan, where_))?;
+                    let bits = n * f.bits as usize + (n - 1) * gap;
+                    self.r.pad(bits, F).map_err(at(self.plan, where_))?;
+                }
                 Item::Fixed(f) => {
                     self.r
                         .be(f.bits as u32, F)
@@ -4708,6 +4743,10 @@ fn write_plain(
             if e.pad != 0 {
                 w.zeros(e.pad as usize)?;
             }
+            if let Some(s) = &e.size {
+                let n = count_of(s, vals, (&e.members, ms))?;
+                w.zeros_to(t + n as usize, F)?;
+            }
             if let Some(x) = &e.transform {
                 let f = binary_to(&x.encode, vals)?;
                 let raw = x.raw as usize;
@@ -5054,10 +5093,18 @@ impl Enc<'_, '_> {
                     self.ws.marks[m.id as usize] = self.w.position()
                 }
                 Item::Fixed(f) => {
-                    let v = f.value.to_u64().unwrap_or(0);
-                    self.w
-                        .be(f.bits as u32, v)
+                    let (n, gap) = fixed_run(f, &self.ws.vals)
                         .map_err(at(self.plan, where_))?;
+                    for i in 0..n {
+                        if i != 0 {
+                            self.w.zeros(gap).map_err(at(self.plan, where_))?;
+                        }
+                        for (b, v) in f.parts() {
+                            self.w
+                                .be(b as u32, v)
+                                .map_err(at(self.plan, where_))?;
+                        }
+                    }
                 }
                 Item::Pad(p) => self
                     .w

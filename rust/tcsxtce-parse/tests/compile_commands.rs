@@ -141,6 +141,32 @@ fn includes_shared() {
 }
 
 #[test]
+fn repeats_shared_with_a_base() {
+    // Each copy of Body is Head's K, then Body's T; Body's K == 3 is an
+    // assertion, checked of each copy as Frag's assignment is.
+    let m = compile(&shared_mission(
+        "",
+        r#"<ContainerRefEntry containerRef="Body">
+        <RepeatEntry><Count><FixedValue>2</FixedValue></Count>
+        </RepeatEntry></ContainerRefEntry>"#,
+        "",
+    ));
+    let n = node(&m, "C");
+    let vt = n.fields.last().expect("a field").1.get(&m.recs).vt();
+    assert_eq!(vt.kind, "array");
+    let Encoding::Aggregate(agg) = &vt.elem().enc else {
+        panic!("not an array of aggregates: {:?}", vt.enc);
+    };
+    let idents: Vec<&str> =
+        agg.members.iter().map(|m| m.ident.as_str()).collect();
+    assert_eq!(idents, ["k", "t"]);
+    let [check] = &agg.checks[..] else {
+        panic!("not one check: {:?}", agg.checks);
+    };
+    assert_eq!(check.container, "/Sat/Body");
+}
+
+#[test]
 fn includes_meta_command() {
     let m = compile(&fragment_mission(
         r#"<ContainerRefEntry containerRef="FragC"/>"#,

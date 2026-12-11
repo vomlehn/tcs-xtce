@@ -19,7 +19,7 @@ use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc, Band,
     CalCase, Calibrator, Check, ContextCal, Count, Criterion, Custom, Dfa,
-    DynSize, Encoding, Fill, Hook, Index, Input, Item, Kind, Lit, Local,
+    DynSize, Encoding, Fill, Fixed, Hook, Index, Input, Item, Kind, Lit, Local,
     Mission, Node, Num, Order, PathStep, Records, Require, Seek, Segment, Spec,
     Stream, TailSeek, Term, Transform, VType, NARROW_MAX_BYTES,
 };
@@ -2513,6 +2513,15 @@ impl<'m> CEmitter<'m> {
             size: &size,
             place: r.place,
         };
+        let outer = depth;
+        let depth = if e.size.is_some() {
+            // Where the copy starts, which its size counts from.
+            self.line("{", outer);
+            self.line(&format!("size_t st{outer} = r->pos;"), outer + 1);
+            outer + 1
+        } else {
+            outer
+        };
         for m in &e.members {
             if m.skip != 0 {
                 self.line(
@@ -2549,9 +2558,27 @@ impl<'m> CEmitter<'m> {
                 depth,
             );
         }
+        if let Some(s) = &e.size {
+            let n = self.amount(
+                &Amount::count(s),
+                "r->err",
+                f,
+                inner,
+                depth,
+                false,
+                &mut 0,
+            );
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_read_pad_to(r, st{outer} + {n}, {f}));"
+                ),
+                depth,
+            );
+            self.line("}", outer);
+        }
         for c in &e.checks {
             // A repeated container's own criteria, on each copy.
-            self.require(c, &|_| Acc::new(dst), "r->err", depth);
+            self.require(c, &|_| Acc::new(dst), "r->err", outer);
         }
     }
 
@@ -3110,6 +3137,18 @@ impl<'m> CEmitter<'m> {
                 for c in &e.checks {
                     self.require(c, &|_| Acc::new(x), "w->err", depth);
                 }
+                let outer = depth;
+                let depth = if e.size.is_some() {
+                    // Where the copy starts, which its size counts from.
+                    self.line("{", outer);
+                    self.line(
+                        &format!("size_t st{outer} = w->pos;"),
+                        outer + 1,
+                    );
+                    outer + 1
+                } else {
+                    outer
+                };
                 for m in &e.members {
                     if m.skip != 0 {
                         self.line(
@@ -3148,6 +3187,25 @@ impl<'m> CEmitter<'m> {
                         ),
                         depth,
                     );
+                }
+                if let Some(s) = &e.size {
+                    let n = self.amount(
+                        &Amount::count(s),
+                        "w->err",
+                        f,
+                        inner,
+                        depth,
+                        false,
+                        &mut 0,
+                    );
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_write_zeros_to(w, st{outer} + \
+                             {n}, {f}));"
+                        ),
+                        depth,
+                    );
+                    self.line("}", outer);
                 }
                 return;
             }
@@ -6991,8 +7049,31 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
         );
     }
 
-    fn read_fixed(&mut self, at: &At<'_>, bits: i64) {
+    fn read_fixed(&mut self, at: &At<'_>, f: &'m Fixed) {
         let w = cs(at.where_);
+        let bits = f.bits;
+        if f.varies() {
+            let d = at.depth;
+            self.line("{", d);
+            let cx = self.cx;
+            let n = cx.with_read(|r| {
+                self.amount(
+                    &Amount::fixed(f),
+                    "r->err",
+                    &w,
+                    r,
+                    d + 1,
+                    false,
+                    &mut 0,
+                )
+            });
+            self.line(
+                &format!("XTCE_PK_TRY(xtce_pk_read_skip(r, {n}, {w}));"),
+                d + 1,
+            );
+            self.line("}", d);
+            return;
+        }
         self.line("{", at.depth);
         self.line("uint64_t pad;", at.depth + 1);
         self.line(
@@ -7150,14 +7231,55 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
         self.e.line(&format!("(void)m{id};"), at.depth);
     }
 
-    fn write_fixed(&mut self, at: &At<'_>, bits: i64, value: &BigInt) {
+    fn write_fixed(&mut self, at: &At<'_>, f: &'m Fixed) {
+        let be = |b: i64, v: u64| {
+            format!("XTCE_PK_TRY(xtce_pk_write_be(w, {b}, UINT64_C(0x{v:x})));")
+        };
+        let parts: Vec<(i64, u64)> = f.parts().collect();
+        if !f.varies() {
+            for (b, v) in parts {
+                self.e.line(&be(b, v), at.depth);
+            }
+            return;
+        }
+        let w = cs(at.where_);
+        let d = at.depth;
+        self.e.line("{", d);
+        let mut k = 0;
+        let (n, g) = self.with_write(|e, r| {
+            let n = e.amount(
+                &Amount::count(&f.count),
+                "w->err",
+                &w,
+                r,
+                d + 1,
+                false,
+                &mut k,
+            );
+            let g = e.amount(
+                &Amount::count(&f.gap),
+                "w->err",
+                &w,
+                r,
+                d + 1,
+                false,
+                &mut k,
+            );
+            (n, g)
+        });
         self.e.line(
-            &format!(
-                "XTCE_PK_TRY(xtce_pk_write_be(w, {bits}, \
-                 UINT64_C(0x{value:x})));"
-            ),
-            at.depth,
+            &format!("for (size_t fixed_i = 0; fixed_i < {n}; fixed_i++) {{"),
+            d + 1,
         );
+        self.e.line(
+            &format!("if (fixed_i) XTCE_PK_TRY(xtce_pk_write_zeros(w, {g}));"),
+            d + 2,
+        );
+        for (b, v) in parts {
+            self.e.line(&be(b, v), d + 2);
+        }
+        self.e.line("}", d + 1);
+        self.e.line("}", d);
     }
 
     fn write_zeros(&mut self, at: &At<'_>, bits: i64) {

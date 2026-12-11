@@ -203,6 +203,9 @@ tm 0a1cc02a0002ff1426  # hooked: 255 is odd; Bands 5; min 10, max 255
 tm 0a1cc02a0002ff1427  # hooked, a checksum that Twice doesn't give
 tc 112ec00500150d0107a5a5a5a5a5a5a5a5a50a5a5a5a5a5a5a5a5a50  # arm: forced, level 7
 tc 112ec00500140d00a5a5a5a5a5a5a5a5a50a5a5a5a5a5a5a5a5a50  # arm: not forced, so no level
+tc 112ec0050015182123456789abcdef01230123456789abcdef012377  # beacon: a 76-bit FixedValueEntry repeated Beats (2) times, 4 bits apart
+tc 112ec005000b181123456789abcdef012342  # beacon: once
+tc 112ec00500021800  # beacon: Beats 0, but a RepeatEntry Count must be positive: BadSize
 tm 0a26c000009402c9ffffffffffffffffff00000000000000000080800000000000000040fffffffffffffffffffffffff000000000000000008b33e96617959ce3014303855106087889793350508080200070603040600050401000900281d478c82b12e9c9c21ea95cc9dde11800000000000000000000000000000000000000000000000008000000000000000007fffffffffffffffff11220  # wide: each integer its type's extreme
 tm 0a26c0010094eb3df53729c619c60a3cab0cba9e2a5de70f4a9620d017ed50d6c326227a68a0a8c9632ea6928f6236bf300000000000000000b0cde91f7f35634361212764933032621392178050200050209050500020007060301060453916a3718802a7c1b93ef90b864254c1e10e6d8e6568068b9b52a43abad8d194a9892139600ddb74d1cd18a669a5af84e6b21b24891917b121dc511330  # wide: integers of 65 to 200 bits in every encoding
 tm 0a26c0010094eb3df53729c619c60a3cab0cba9e2a5de70f4a9620d017ed50d6c326227a68a0a8c9632ea6928f6236bf300000000000000000b0cde91f7f35634a61212764933032621392178050200050209050500020007060301060453916a3718802a7c1b93ef90b864254c1e10e6d8e6568068b9b52a43abad8d194a9892139600ddb74d1cd18a669a5af84e6b21b24891917b121dc511330  # wide: a packed BCD digit of 10
@@ -248,6 +251,11 @@ tm 0a45c02a0007020211aabbccdd22  # outer sized: Body 2 bytes from OuterLen and P
 tm 0a45c02a0005010133eeff44  # outer sized: Body 1 byte, Pick 8 bits from OuterKind 1
 tm 0a45c02a000300091122  # outer sized: no Body, and OuterKind 9 takes the lookup's default, no Pick
 tm 0a46c02a000dffeeddccbbaa9988776655443320  # wide segments: 70 bits of SegWide (binary, right-aligned), SegWideSep, then its last 30 bits
+tm 0a47c02a0004020314030a  # tagged: two copies of TaggedTemp, a container with a BaseContainer, each RecKind 3
+tm 0a47c02a0004020314040a  # tagged: the second copy's RecKind is 4, not 3: Mismatch
+tm 0a48c02a00110203aa0002bb021122000000000000000000  # sized records: SizedRec copies of 3 and 2 bytes, as SrSize says, then two 6-byte PadRec copies whose PrData is 2 bytes and none
+tm 0a48c02a000e0101aa000000000000000000000000  # sized records: SrSize 1 is less than the copy's entries: BadSize
+tm 0a48c02a000d0006010203040506000000000000  # sized records: PrData's 6 bytes are more than PadRec's 6 bytes hold: BadSize
 tm 0a44c02a0002001005  # scaled: otherwise it is halved
 tm 0a4ec02a00070301020304050955  # two rows: three columns; TwoRows[1][2], element 1*3+2, is 9, so TwoRowNote
 tm 0a4ec02a000603010203040508  # two rows: TwoRows[1][2] is 8

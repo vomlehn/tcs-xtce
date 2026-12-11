@@ -317,9 +317,16 @@ pub fn rows(n: &Shared<Node>, recs: &Records) -> Vec<Row> {
             Item::Fixed(f) => out.push(Row {
                 name: "(FixedValueEntry)".into(),
                 vtype: String::new(),
-                bits: f.bits,
+                bits: f.max_bits(),
                 need: Some(f.bits),
-                note: format!("0x{:x}", f.value),
+                note: match &f.count {
+                    Count::Dyn(d) => format!(
+                        "0x{:x}, as many times as {} says",
+                        f.value,
+                        d.source(recs)
+                    ),
+                    Count::Int(_) => format!("0x{:x}", f.value),
+                },
                 fixed: true,
             }),
             _ => {}

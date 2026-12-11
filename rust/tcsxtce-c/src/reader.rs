@@ -608,6 +608,27 @@ pub fn xtce_pk_read_pad<'a>(
     r.run(f, |b| b.pad(bits, FIELD))
 }
 
+/// Skips padding up to a position, as a container whose size varies ends.
+///
+/// # Arguments
+///
+/// * `r`   - The reader.
+/// * `end` - The position, in bits from the packet's start.
+/// * `f`   - The container, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_BAD_SIZE` if the reader is already past `end`,
+/// `XTCE_PK_TRUNCATED` or `XTCE_PK_UNUSED`.
+#[ffi_export]
+pub fn xtce_pk_read_pad_to<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    end: usize,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.pad_to(end, FIELD))
+}
+
 /// Finds the next `raw` whole bytes (the rest of the packet unless
 /// `has_raw`), which must start on a byte boundary, without reading them.
 ///

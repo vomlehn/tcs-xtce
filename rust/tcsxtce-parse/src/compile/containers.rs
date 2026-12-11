@@ -11,7 +11,7 @@ use crate::pyfmt::repr;
 
 use super::bind::{dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
-use super::commands::and_text;
+use super::commands::{and_text, asserted};
 use super::criteria::{ArgKey, CritRef, XRef};
 use super::layout::{check_aligned, fixed_bits, max_bits, span_of, static_end};
 use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
@@ -647,7 +647,7 @@ impl<'a> Compiler<'a> {
         let m = self.next_id();
         let mut inner = vec![Item::Mark(Mark { id: m })];
         // A derived container is its bases' entries, then its own.
-        for (kp, kc, kkey) in self.include_chain(&ckey, stack, where_)? {
+        for (kp, kc, kkey) in self.include_chain(&ckey, stack, where_, false)? {
             let mut st = stack.to_vec();
             st.push(kkey.clone());
             inner.extend(self.tm_items(kc, &kp, &st, m, scope, conditional)?);
@@ -1390,6 +1390,8 @@ impl<'a> Compiler<'a> {
     /// * `ckey`   - The included container's key.
     /// * `stack`  - The keys of the containers being compiled.
     /// * `where_` - What includes it, for error messages.
+    /// * `tc`     - Whether the container is one a command may include, in
+    ///              `tc_containers`, rather than telemetry's.
     ///
     /// # Returns
     ///
@@ -1404,17 +1406,26 @@ impl<'a> Compiler<'a> {
         ckey: &Key,
         stack: &[Key],
         where_: &str,
+        tc: bool,
     ) -> Result<Vec<(Key, &'a x::SequenceContainerType, Key)>> {
+        let table = if tc {
+            &self.tc_containers
+        } else {
+            &self.containers
+        };
         let mut chain: Vec<(Key, &'a x::SequenceContainerType, Key)> =
             Vec::new();
         let mut key = ckey.clone();
         loop {
-            let (path, c) = self.containers.get(&key).unwrap().clone();
+            let (path, c) = table.get(&key).unwrap().clone();
             if stack.contains(&key) || chain.iter().any(|c| c.2 == key) {
                 return Err(self.cycle(
                     &key,
                     c.at,
-                    &format!("{where_}: container includes itself, a loop"),
+                    &format!(
+                        "{where_}: container {} includes itself, a loop",
+                        qname(&key)
+                    ),
                 ));
             }
             chain.push((path.clone(), c, key.clone()));
@@ -1423,6 +1434,7 @@ impl<'a> Compiler<'a> {
                     chain.reverse();
                     return Ok(chain);
                 }
+                Some(b) if tc => key = self.tc_key(&b.container_ref, &path)?,
                 Some(b) => key = self.container_key(&b.container_ref, &path)?,
             }
         }
@@ -1668,8 +1680,7 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if the container has a BaseContainer, or its entries
-    /// can't be the members of an aggregate.
+    /// Unsupported, if its entries can't be the members of an aggregate.
     #[allow(clippy::too_many_arguments)]
     pub fn repeated_container(
         &mut self,
@@ -1687,15 +1698,9 @@ impl<'a> Compiler<'a> {
         } else {
             &self.containers
         };
-        let inc = table.get(ckey).unwrap().1.clone();
-        if inc.base_container.is_some() {
-            return unsupported(format!(
-                "{where_}: repeated container {} has a BaseContainer",
-                qname(ckey)
-            ));
-        }
+        let name = table.get(ckey).unwrap().1.name.clone();
         let vt = self.container_type(ckey, stack, where_, tc)?;
-        let local = self.local(&inc.name, &qname(ckey), vt);
+        let local = self.local(&name, &qname(ckey), vt);
         self.repeated(local, rp, path, where_, values, arg_key)
     }
 
@@ -1773,17 +1778,54 @@ impl<'a> Compiler<'a> {
         let what = format!("{where_}: repeated container {}", qname(ckey));
         let m = self.next_id();
         // Its entries are values of each copy, so sizes can't come from
-        // values outside it.
-        let mut st = stack.to_vec();
-        st.push(ckey.clone());
+        // values outside it. A derived container's copy is its bases'
+        // entries, then its own, and each base's RestrictionCriteria must
+        // hold of it, as for a container included once.
         let mut scope = Vec::new();
-        let mut items =
-            self.tm_items(inc, &cpath, &st, m, &mut scope, false)?;
+        let mut items = Vec::new();
+        let chain = self.include_chain(ckey, stack, where_, tc)?;
+        for (i, (kp, kc, kkey)) in chain.iter().enumerate() {
+            let kbe = kc.binary_encoding.as_ref();
+            if i + 1 < chain.len()
+                && (has_transform(kbe) || !edc_items(kbe).is_empty())
+            {
+                return unsupported(format!(
+                    "{what}: transform algorithms or ErrorDetectCorrect in \
+                     its base container {}",
+                    qname(kkey)
+                ));
+            }
+            let mut st = stack.to_vec();
+            st.push(kkey.clone());
+            items.extend(self.tm_items(kc, kp, &st, m, &mut scope, false)?);
+            let Some(rc) = kc
+                .base_container
+                .as_ref()
+                .and_then(|b| b.restriction_criteria.as_ref())
+            else {
+                continue;
+            };
+            let terms =
+                self.match_(CritRef::restriction(rc), kp, &scope, &what, None)?;
+            if tc {
+                items.extend(asserted(terms, qname(kkey), &self.recs));
+            } else {
+                let text = and_text(&terms, &self.recs);
+                items.push(Item::Require(Require {
+                    criteria: terms,
+                    container: qname(kkey),
+                    text,
+                    fixes: false,
+                }));
+            }
+        }
         let be = inc.binary_encoding.as_ref();
         let xf = self.copy_transform(be, &items, &what, &cpath)?;
         if xf.is_none() {
+            // A size that varies, or with entries whose size varies, is a
+            // Fill, which pads each copy up to it.
             let pad =
-                self.size_pad(be, &items, m, where_, None, &Key::new())?;
+                self.size_pad(be, &items, m, where_, Some(&scope), &cpath)?;
             items.extend(pad);
         }
         let vt = self.aggregate_of(
@@ -1919,12 +1961,17 @@ impl<'a> Compiler<'a> {
         let mut marks: HashMap<i64, Option<i64>> =
             HashMap::from([(m, Some(0))]);
         let mut skip = 0;
+        let mut size: Option<Count> = None;
         for it in items {
             match it {
                 Item::Cond(_) => {
                     return unsupported(format!(
                         "{what} has an IncludeCondition"
                     ))
+                }
+                Item::Fill(f) if f.start == m => {
+                    // The copy's own size, which it is padded up to.
+                    size = Some(self.copy_size(&f.size, &idents, what)?);
                 }
                 Item::Require(r) => {
                     let mut crit = Vec::new();
@@ -2181,6 +2228,7 @@ impl<'a> Compiler<'a> {
             Encoding::Aggregate(AggregateEnc {
                 members,
                 pad: skip,
+                size,
                 checks,
                 this: Some(this.clone()),
                 transform,
@@ -2241,6 +2289,58 @@ impl<'a> Compiler<'a> {
                 fixes: true,
             },
         }
+    }
+
+    /// Makes the size of a repeated container's copy, which the copy is
+    /// padded up to, one its members give.
+    ///
+    /// # Arguments
+    ///
+    /// * `size`   - The size, bound to the copy's values.
+    /// * `idents` - The member for each value so far, by its Local's address.
+    /// * `what`   - What the container is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The size, a number or one a member gives.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if a value outside the copy, or one that isn't an
+    /// integer member, gives it.
+    fn copy_size(
+        &self,
+        size: &Count,
+        idents: &[(usize, Member)],
+        what: &str,
+    ) -> Result<Count> {
+        let Count::Dyn(d) = size else {
+            return Ok(size.clone());
+        };
+        let mem = d
+            .local
+            .as_ref()
+            .and_then(|l| idents.iter().find(|i| i.0 == l.index()))
+            .map(|i| &i.1);
+        let (Some(mem), None) = (mem, &d.lookup) else {
+            return unsupported(format!(
+                "{what}: a size from {}, other than an earlier entry of the \
+                 container",
+                d.source(&self.recs)
+            ));
+        };
+        if mem.vtype.kind != "int" || !d.path.is_empty() {
+            return unsupported(format!(
+                "{what}: a size from {} entry {}",
+                mem.vtype.kind, mem.name
+            ));
+        }
+        Ok(Count::Dyn(DynSize {
+            member: Some(mem.ident.clone()),
+            local: None,
+            wide_type: mem.vtype.wide().then(|| mem.vtype.clone()),
+            ..d.clone()
+        }))
     }
 
     /// Binds a type whose size or count another value gives to the latest

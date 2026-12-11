@@ -567,6 +567,28 @@ pub fn xtce_pk_write_zeros<'a>(
     w.run(None, |x| x.zeros(bits))
 }
 
+/// Writes zero bits up to a position, as a container whose size varies
+/// ends.
+///
+/// # Arguments
+///
+/// * `w`   - The writer.
+/// * `end` - The position, in bits from the packet's start.
+/// * `f`   - The container, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_BAD_SIZE` if the writer is already past `end`, or
+/// `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_zeros_to<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    end: usize,
+    f: Name,
+) -> c_int {
+    w.run(f, |x| x.zeros_to(end, FIELD))
+}
+
 /// Gives the end of the packet written so far, in bits.
 ///
 /// # Arguments

@@ -756,10 +756,10 @@ def main() -> None:
                  400, 400, 410, 420, 420, 430, 430, 440, 450, 460, 470, 475,
                  475, 480, 490, 500, 510, 520, 530, 550, 550, 560, 560, 565,
                  567, 567, 568, 569, 570, 570, 573, 574, 575, 580, 581, 581,
-                 582, 590, 600, 600, 610, 610, 620, 620, 630, 630, 640, 640,
-                 650, 650, 655, 655, 661, 661, 663, 662, 662, 664, 664, 665,
-                 665, 666, 666, 667, 667, 668, 668, 669, 669, 670, 670, 671,
-                 671, 690, 690, rng.randrange(1 << 11)])
+                 582, 583, 584, 590, 600, 600, 610, 610, 620, 620, 630, 630,
+                 640, 640, 650, 650, 655, 655, 661, 661, 663, 662, 662, 664,
+                 664, 665, 665, 666, 666, 667, 667, 668, 668, 669, 669, 670,
+                 670, 671, 671, 690, 690, rng.randrange(1 << 11)])
             data = header(rng, 0, apid)
             if apid == 100 and rng.random() < 0.5:
                 data += bytes([2, rng.randrange(128)])  # science mode, cool
@@ -896,6 +896,23 @@ def main() -> None:
             elif apid == 580 and rng.random() < 0.9:
                 data += bytes([rng.choice([0, 1, 1, rng.randrange(256)])])
                 data += rng.randbytes(2)
+            elif apid == 584 and rng.random() < 0.9:
+                # SizedRec copies of mostly 2 to 5 bytes, then two PadRec
+                # copies with PrLen mostly at most 5.
+                n = rng.choice([0, 1, 3, rng.randrange(6)])
+                data += bytes([n])
+                for _ in range(n):
+                    size = rng.choice([2, 3, 5, rng.randrange(8)])
+                    data += bytes([size]) + rng.randbytes(max(size - 1, 1))
+                for _ in range(2):
+                    k = rng.choice([0, 2, 5, rng.randrange(8)])
+                    data += bytes([k]) + bytes(5)
+            elif apid == 583 and rng.random() < 0.9:
+                # Copies of TaggedTemp, whose RecKind is mostly 3.
+                n = rng.choice([0, 1, 3, rng.randrange(8)])
+                for _ in range(n):
+                    data += bytes([rng.choice([3, 3, 3, rng.randrange(256)]),
+                                   rng.randrange(256)])
             elif apid == 581 and rng.random() < 0.9:
                 # OuterSized's members sized from outside it: OuterLen
                 # bytes of Body, and Pick as OuterKind looks it up.
@@ -917,9 +934,23 @@ def main() -> None:
             data = header(rng, 1, rng.choice([300, 301, 302]))
             opcode = rng.choice([1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 11, 12,
                                  12, 13, 13, 14, 15, 16, 17, 17, 18, 18, 19, 19,
-                                 20, 20, 21, 21, 22, 22, rng.randrange(256)])
+                                 20, 20, 21, 21, 22, 22, 24, 24,
+                                 rng.randrange(256)])
             data += bytes([opcode])
-            if opcode == 2 and rng.random() < 0.7:
+            if opcode == 24 and rng.random() < 0.8:
+                # Beacon: Beats, then a 76-bit pattern Beats times, 4 bits
+                # apart, mostly the right one, then a byte.
+                n = rng.choice([0, 1, 2, 3, rng.randrange(16)])
+                val, nbits = n, 4
+                for i in range(n):
+                    if i:
+                        val, nbits = val << 4, nbits + 4
+                    beat = rng.choice([0x123456789ABCDEF0123,
+                                       rng.getrandbits(76)])
+                    val, nbits = (val << 76) | beat, nbits + 76
+                val, nbits = (val << 8) | rng.randrange(256), nbits + 8
+                data += val.to_bytes((nbits + 7) // 8, "big")
+            elif opcode == 2 and rng.random() < 0.7:
                 n = rng.randrange(16)
                 data += (rng.randbytes(3) + n.to_bytes(2, "big")
                          + bytes(rng.choice(b"ab\xc3\xa9") for _ in range(n)))

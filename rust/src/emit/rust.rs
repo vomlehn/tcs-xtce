@@ -10,7 +10,7 @@ use num_bigint::BigInt;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, Band, Check,
-    Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Hook, Input,
+    Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Input,
     IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
     Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
     VType, Watched, NARROW_MAX_BYTES,
@@ -1306,10 +1306,10 @@ impl<'m> Cx<'m> {
             })
             .collect();
         let vi = ident(vt);
-        let mut agg = if e
-            .members
-            .iter()
-            .any(|m| m.vtype.dyn_size().is_some() || m.fixed.is_some())
+        let mut agg = if e.size.is_some()
+            || e.members
+                .iter()
+                .any(|m| m.vtype.dyn_size().is_some() || m.fixed.is_some())
         {
             // Read members into locals, in order, so later ones can use
             // them; one a copy is fixed at is checked, and no field.
@@ -1324,11 +1324,18 @@ impl<'m> Cx<'m> {
                     None => format!("let {a}{i} = {x};"),
                 })
                 .collect();
-            let pad = if e.pad != 0 {
+            let mut pad = if e.pad != 0 {
                 format!(" r.pad({}, {f})?;", e.pad)
             } else {
                 String::new()
             };
+            let mut start = String::new();
+            if let Some(s) = &e.size {
+                // Padded up to the size, which may come from a member.
+                let n = self.amount(&Amount::count(s), inner, f, false);
+                start = format!("let {a}start = r.position(); ");
+                pad += &format!(" r.pad_to({a}start + {n}, {f})?;");
+            }
             let fields: Vec<String> = reads
                 .iter()
                 .zip(&e.members)
@@ -1336,7 +1343,7 @@ impl<'m> Cx<'m> {
                 .map(|((i, _), _)| format!("{i}: {a}{i}"))
                 .collect();
             format!(
-                "{{ {}{pad} {vi} {{ {} }} }}",
+                "{{ {start}{}{pad} {vi} {{ {} }} }}",
                 lets.join(" "),
                 fields.join(", ")
             )
@@ -1762,9 +1769,9 @@ impl<'m> Cx<'m> {
                 if !e.checks.is_empty() {
                     parts.push(self.checks(e, x));
                 }
-                if e.transform.is_some() {
+                if e.transform.is_some() || e.size.is_some() {
                     // Write the members, then what the transform makes of
-                    // them.
+                    // them, or pad them up to the size.
                     parts.push("let t = w.position();".into());
                 }
                 for m in &e.members {
@@ -1780,6 +1787,10 @@ impl<'m> Cx<'m> {
                 }
                 if e.pad != 0 {
                     parts.push(format!("w.zeros({})?;", e.pad));
+                }
+                if let Some(s) = &e.size {
+                    let n = self.amount(&Amount::count(s), inner, f, false);
+                    parts.push(format!("w.zeros_to(t + {n}, {f})?;"));
                 }
                 if let Some(t) = &e.transform {
                     parts.push(format!(
@@ -4740,9 +4751,15 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         self.line(&format!("r.skip({bits}, {w})?;"), at.depth);
     }
 
-    fn read_fixed(&mut self, at: &At<'_>, bits: i64) {
+    fn read_fixed(&mut self, at: &At<'_>, f: &'m Fixed) {
         let w = rstr(at.where_);
-        self.line(&format!("r.be({bits}, {w})?;"), at.depth);
+        if !f.varies() {
+            self.line(&format!("r.be({}, {w})?;", f.bits), at.depth);
+            return;
+        }
+        let cx = self.cx;
+        let n = cx.with_read(|r| cx.amount(&Amount::fixed(f), r, &w, false));
+        self.line(&format!("r.pad({n}, {w})?;"), at.depth);
     }
 
     fn read_require(&mut self, at: &At<'_>, r: &'m Require) {
@@ -4955,9 +4972,34 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
         self.e.line(&format!("let m{id} = w.position();"), at.depth);
     }
 
-    fn write_fixed(&mut self, at: &At<'_>, bits: i64, value: &BigInt) {
-        self.e
-            .line(&format!("w.be({bits}, 0x{value:x})?;"), at.depth);
+    fn write_fixed(&mut self, at: &At<'_>, f: &'m Fixed) {
+        let parts: Vec<(i64, u64)> = f.parts().collect();
+        if !f.varies() {
+            for (b, v) in parts {
+                self.e.line(&format!("w.be({b}, 0x{v:x})?;"), at.depth);
+            }
+            return;
+        }
+        let w = rstr(at.where_);
+        let cx = self.e.cx;
+        let (n, g) = self.with_write(|_, r| {
+            (
+                cx.amount(&Amount::count(&f.count), r, &w, false),
+                cx.amount(&Amount::count(&f.gap), r, &w, false),
+            )
+        });
+        let d = at.depth;
+        self.e.line("{", d);
+        self.e.line(&format!("let gap = {g};"), d + 1);
+        self.e.line(&format!("for i in 0..{n} {{"), d + 1);
+        self.e.line("if i != 0 {", d + 2);
+        self.e.line("w.zeros(gap)?;", d + 3);
+        self.e.line("}", d + 2);
+        for (b, v) in parts {
+            self.e.line(&format!("w.be({b}, 0x{v:x})?;"), d + 2);
+        }
+        self.e.line("}", d + 1);
+        self.e.line("}", d);
     }
 
     fn write_zeros(&mut self, at: &At<'_>, bits: i64) {

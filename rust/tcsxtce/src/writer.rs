@@ -557,6 +557,25 @@ impl<S: Sink> Writer<S> {
         Ok(())
     }
 
+    /// Writes zero bits up to a position, as a container whose size
+    /// varies ends.
+    ///
+    /// # Arguments
+    ///
+    /// * `end`   - The position, in bits from the packet's start.
+    /// * `field` - The container's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `BadSize` if the writer is already past `end`; `NoSpace` if the
+    /// buffer can't hold them.
+    pub fn zeros_to(&mut self, end: usize, field: &'static str) -> Result<()> {
+        if self.pos > end {
+            return Err(PacketError::BadSize { field });
+        }
+        self.zeros(end - self.pos)
+    }
+
     /// Writes zero bits, overwriting whatever a seek left there.
     ///
     /// # Arguments
