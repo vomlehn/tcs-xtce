@@ -5400,7 +5400,9 @@ checked (for a type with no calibrator, the two are the same).</p>
 <li><p id="reading-contradictory-38"><tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> <strong>for parameters and commands</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>). tcs-xtce takes command arguments as it takes
 parameters: with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, a comparison reads
-the raw value (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+the raw value (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:green-book</span></tt> reverses it for
+arguments, as the Element Description does.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="46">
@@ -5827,6 +5829,19 @@ says: <tt class="docutils literal">300</tt> against an 8-bit unsigned field is <
 against an 8-bit two's complement one <tt class="docutils literal"><span class="pre">-56</span></tt>. The cut value must
 still be in the <tt class="docutils literal">ValidRange</tt>. Values of BCD fields, and
 calibrated values compared as calibrated, aren't cut.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">argument-calibrated</span></tt></td>
+<td><tt class="docutils literal">schema</tt></td>
+<td>A comparison reads an argument's raw value with
+<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its calibrated value otherwise,
+as for a parameter, as the schema says (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td>A comparison reads an argument's calibrated value with
+<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its raw value otherwise, as the
+Element Description (3.4.3.2.6) says of command parameters.
+Parameters, and an algorithm's inputs, are read as before.</td>
 </tr>
 </tbody>
 </table>

@@ -5199,7 +5199,9 @@ Alarms, algorithms and names
     ``useCalibratedValue="false"`` **for parameters and commands**
     (`contradictory 38`_). tcs-xtce takes command arguments as it takes
     parameters: with ``useCalibratedValue="false"``, a comparison reads
-    the raw value (see Criteria under `Supported XTCE`_).
+    the raw value (see Criteria under `Supported XTCE`_);
+    ``--resolve-open argument-calibrated:green-book`` reverses it for
+    arguments, as the Element Description does.
 
 46. .. _reading-contradictory-46:
 
@@ -5707,6 +5709,17 @@ The issues, each with its resolutions, the default first:
        against an 8-bit two's complement one ``-56``. The cut value must
        still be in the ``ValidRange``. Values of BCD fields, and
        calibrated values compared as calibrated, aren't cut.
+   * - ``argument-calibrated``
+     - ``schema``
+     - A comparison reads an argument's raw value with
+       ``useCalibratedValue="false"`` and its calibrated value otherwise,
+       as for a parameter, as the schema says (`contradictory 38`_).
+   * -
+     - ``green-book``
+     - A comparison reads an argument's calibrated value with
+       ``useCalibratedValue="false"`` and its raw value otherwise, as the
+       Element Description (3.4.3.2.6) says of command parameters.
+       Parameters, and an algorithm's inputs, are read as before.
 
 Documents written for other implementations
 -------------------------------------------

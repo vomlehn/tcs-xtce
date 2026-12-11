@@ -885,3 +885,61 @@ fn a_value_too_large_is_cut_on_request() {
         assert_eq!(store.get(y), want, "X = {x}");
     }
 }
+
+#[test]
+fn an_argument_compares_raw_by_default_on_request() {
+    // The schema reads useCalibratedValue alike for parameters and
+    // arguments; the Element Description reverses it for command
+    // arguments (contradictory 38). X is engineering 10 * raw; Y is
+    // sent when X equals 50.
+    let text = mission(
+        "",
+        r#"<ArgumentTypeSet>
+             <IntegerArgumentType name="T" signed="false">
+               <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
+                 <PolynomialCalibrator>
+                   <Term coefficient="10" exponent="1"/>
+                 </PolynomialCalibrator>
+               </DefaultCalibrator></IntegerDataEncoding>
+             </IntegerArgumentType>
+             <IntegerArgumentType name="U" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/>
+             </IntegerArgumentType>
+           </ArgumentTypeSet>
+           <MetaCommandSet><MetaCommand name="Go">
+             <ArgumentList>
+               <Argument name="X" argumentTypeRef="T"/>
+               <Argument name="Y" argumentTypeRef="U"/>
+             </ArgumentList>
+             <CommandContainer name="GoC"><EntryList>
+               <ArgumentRefEntry argumentRef="X"/>
+               <ArgumentRefEntry argumentRef="Y"><IncludeCondition>
+                 <Comparison value="50">
+                   <ArgumentInstanceRef argumentRef="X"/>
+                 </Comparison></IncludeCondition></ArgumentRefEntry>
+             </EntryList></CommandContainer>
+           </MetaCommand></MetaCommandSet>"#,
+    );
+    let sent = |rule: &str, x: i128| {
+        let resolve =
+            tcsxtce_parse::dynxtce::Resolutions::parse([rule]).unwrap();
+        let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+        assert_eq!(m.unsupported(), Vec::<String>::new());
+        let go = m.meta_command(m.top(), "/Sat/Go").unwrap();
+        let mut store = m.store();
+        store
+            .set(m.argument(go, "X").unwrap(), Datum::Int(x))
+            .unwrap();
+        store
+            .set(m.argument(go, "Y").unwrap(), Datum::Int(7))
+            .unwrap();
+        let mut out = Buffer::with_capacity(4);
+        m.pack(go, &store, &mut out).unwrap().to_vec()
+    };
+    // Calibrated by default: engineering 50 is raw 5.
+    assert_eq!(sent("argument-calibrated:schema", 50), [5, 7]);
+    assert_eq!(sent("argument-calibrated:schema", 500), [50]);
+    // Raw by default: raw 50 is engineering 500.
+    assert_eq!(sent("argument-calibrated:green-book", 500), [50, 7]);
+    assert_eq!(sent("argument-calibrated:green-book", 50), [5]);
+}

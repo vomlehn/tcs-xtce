@@ -6,7 +6,7 @@
 use crate::model::Error;
 
 /// Each issue: its tag, then its resolutions, the default first.
-pub const ISSUES: [(&str, &[&str]); 28] = [
+pub const ISSUES: [(&str, &[&str]); 29] = [
     ("little-endian", &["xtce", "spp"]),
     ("byte-order-mark", &["xtce", "big-endian"]),
     ("charset-byte-order", &["charset", "byte-order", "refuse"]),
@@ -41,6 +41,7 @@ pub const ISSUES: [(&str, &[&str]); 28] = [
     ("string-sizes", &["schema", "refuse"]),
     ("enum-number", &["label-first", "label", "value-first"]),
     ("compare-range", &["refuse", "truncate"]),
+    ("argument-calibrated", &["schema", "green-book"]),
 ];
 
 /// How each issue XTCE leaves open is resolved.

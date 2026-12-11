@@ -2383,7 +2383,12 @@ impl Compiler<'_> {
     ) -> Result<Side> {
         let (local, member, vt, name) =
             self.value_ref(r, path, scope, where_, arg_key)?;
-        let raw = if r.calibrated == Some(false) {
+        // The schema reads useCalibratedValue alike for parameters and
+        // arguments; the Element Description reverses it for command
+        // arguments, raw unless it is false (contradictory 38).
+        let reversed =
+            r.arg && self.resolve.get("argument-calibrated") == "green-book";
+        let raw = if (r.calibrated == Some(false)) != reversed {
             Some(raw_form(&vt, &name, where_)?)
         } else {
             None
