@@ -80,7 +80,7 @@ python: $(GEN)
 
 .PHONY: run
 run: rust c python | $(BUILD)
-	$(or $(CARGO_TARGET_DIR),rust/target)/release/enum-labels >$(BUILD)/rust.txt
+	$(call release_dir,rust)/enum-labels >$(BUILD)/rust.txt
 	$(BUILD)/enum_labels_c >$(BUILD)/c.txt
 	$(BUILD)/enum_labels_cxx >$(BUILD)/cxx.txt
 	PYTHONPATH=$(TOP)/python:python $(PYTHON) python/main.py \

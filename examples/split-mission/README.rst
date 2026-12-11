@@ -46,7 +46,7 @@ The XTCE documents
 The three documents, each validating on its own against the XTCE 1.3
 schema:
 
-.. list-table::
+.. list-table:: The three XTCE documents
    :header-rows: 1
    :widths: auto
 
@@ -156,7 +156,7 @@ Each language gets a structure for ``hk`` (``Hk``) and ``event``
 (``Event``), and a type for either, named for the root of their tree,
 ``ccsds``:
 
-.. list-table::
+.. list-table:: The generated code in each language
    :header-rows: 1
    :widths: auto
 
@@ -183,7 +183,7 @@ Each language gets a structure for ``hk`` (``Hk``) and ``event``
 
 and every runtime computes the digest of a set of documents the same way:
 
-.. list-table::
+.. list-table:: The digest function in each language
    :header-rows: 1
    :widths: auto
 
@@ -305,7 +305,7 @@ Files
 
 The generated files aren't kept in git; building generates them.
 
-.. list-table::
+.. list-table:: The example's files
    :widths: auto
 
    * - ``dt.xtce``, ``pus.xtce``, ``rover.xtce``

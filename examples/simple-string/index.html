@@ -408,12 +408,7 @@ so that the C program uses <tt class="docutils literal">c/simple_string.h</tt> a
 <p>Each language gets a <tt class="docutils literal">SimpleString</tt> structure with a <tt class="docutils literal">text</tt> string field. In
 C/C++ every name starts with <tt class="docutils literal">simple_string_</tt>, the mission's prefix.</p>
 <table border="1" class="docutils">
-<colgroup>
-<col width="11%" />
-<col width="31%" />
-<col width="28%" />
-<col width="31%" />
-</colgroup>
+<caption>The generated code in each language</caption>
 <thead valign="bottom">
 <tr><th class="head">&nbsp;</th>
 <th class="head">Rust</th>
@@ -424,31 +419,23 @@ C/C++ every name starts with <tt class="docutils literal">simple_string_</tt>, t
 <tbody valign="top">
 <tr><td>Structure</td>
 <td><tt class="docutils literal">struct SimpleString { pub text: String }</tt></td>
-<td><tt class="docutils literal">simple_string_SimpleString</tt>, with
-<tt class="docutils literal">simple_string_str8 text</tt>
+<td><tt class="docutils literal">simple_string_SimpleString</tt>, with <tt class="docutils literal">simple_string_str8 text</tt>
 (<tt class="docutils literal">size_t len; char data[9];</tt>)</td>
 <td><tt class="docutils literal">&#64;dataclass class SimpleString: text: str</tt></td>
 </tr>
-<tr><td>Serialize into
-a buffer</td>
-<td><tt class="docutils literal"><span class="pre">encode(&amp;mut</span> Buffer)</tt>,
-<tt class="docutils literal"><span class="pre">encode_into(&amp;mut</span> BitWriter)</tt>,
-<tt class="docutils literal">to_bytes()</tt></td>
-<td><tt class="docutils literal">_encode(p, buf, cap, &amp;len, &amp;err)</tt>,
-<tt class="docutils literal">_encode_into(p, &amp;writer)</tt></td>
-<td><tt class="docutils literal">encode(ManagedBuffer)</tt>,
-<tt class="docutils literal">encode_into(BitWriter)</tt>, <tt class="docutils literal">to_bytes()</tt></td>
+<tr><td>Serialize into a buffer</td>
+<td><tt class="docutils literal"><span class="pre">encode(&amp;mut</span> Buffer)</tt>, <tt class="docutils literal"><span class="pre">encode_into(&amp;mut</span> BitWriter)</tt>, <tt class="docutils literal">to_bytes()</tt></td>
+<td><tt class="docutils literal">_encode(p, buf, cap, &amp;len, &amp;err)</tt>, <tt class="docutils literal">_encode_into(p, &amp;writer)</tt></td>
+<td><tt class="docutils literal">encode(ManagedBuffer)</tt>, <tt class="docutils literal">encode_into(BitWriter)</tt>, <tt class="docutils literal">to_bytes()</tt></td>
 </tr>
-<tr><td>Deserialize
-from a buffer</td>
+<tr><td>Deserialize from a buffer</td>
 <td><tt class="docutils literal"><span class="pre">SimpleString::decode(&amp;[u8])</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">_decode(&amp;out,</span> data, len, &amp;err)</tt></td>
 <td><tt class="docutils literal">SimpleString.decode(data)</tt></td>
 </tr>
 <tr><td>Size</td>
 <td><tt class="docutils literal">MAX_BYTES</tt> = 8</td>
-<td><tt class="docutils literal">simple_string_SimpleString_MAX_BYTES</tt>
-= 8</td>
+<td><tt class="docutils literal">simple_string_SimpleString_MAX_BYTES</tt> = 8</td>
 <td><tt class="docutils literal">MAX_BYTES</tt> = 8</td>
 </tr>
 <tr><td>Text form</td>
@@ -566,6 +553,7 @@ file or the parser changed since the code was last generated.</dd>
 <h1>Files</h1>
 <p>The generated files aren't kept in git; building generates them.</p>
 <table border="1" class="docutils">
+<caption>The example's files</caption>
 <tbody valign="top">
 <tr><td><tt class="docutils literal">simple_string.xtce</tt></td>
 <td>The XTCE description</td>

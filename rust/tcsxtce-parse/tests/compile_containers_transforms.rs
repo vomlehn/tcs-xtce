@@ -340,11 +340,11 @@ fn transformed_binary_in_whole_bytes() {
 
 #[test]
 fn rest_of_packet() {
-    // A size of -1, the rest of the packet, was a tcs-xtce extension.
+    // A size of -1, the rest of the packet, is a Yamcs extension.
     assert_unsupported(
         &transform_mission("", r#"<ParameterRefEntry parameterRef="B"/>"#, -1),
         "a binary SizeInBits of -1, the rest of the packet, is not supported \
-         (a tcs-xtce extension that was removed",
+         (a Yamcs extension to XTCE",
     );
 }
 

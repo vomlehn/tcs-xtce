@@ -861,11 +861,6 @@ that the Element Description's byte order gives;</li>
 <li><tt class="docutils literal">leastSignificantBitFirst</tt>: tcs-xtce alone follows the Element
 Description, as the other two ignore <tt class="docutils literal">bitOrder</tt>.</li>
 </ul>
-<p>Before 0.8.0 tcs-xtce numbered each octet's bits from the least
-significant for <tt class="docutils literal">leastSignificantBitFirst</tt> fields, Yamcs's layout for
-little-endian ones, which made such fields with
-<tt class="docutils literal">leastSignificantByteFirst</tt> C bit fields. The Element Description's
-&quot;first bit in the stream&quot; rules that out.</p>
 <p>The runtimes keep the plain <tt class="docutils literal">be</tt> and <tt class="docutils literal">le</tt> for the common cases and
 call the general <tt class="docutils literal">ordered</tt> only for the others, so ordinary packets
 pay nothing for it.</p>
@@ -996,8 +991,8 @@ inside an array or aggregate like any value. The runtimes' readers
 <em>offer</em> the transform the bytes on the wire (a fixed number, or the
 rest of a packet's own transformed container) without reading them,
 and then move past as many as it says it took. A transformed value's
-<tt class="docutils literal">SizeInBits</tt> of -1, which tcs-xtce once read as Yamcs does when a
-<tt class="docutils literal"><span class="pre">tcs-xtce.dialect</span></tt> asked, is refused, as is <tt class="docutils literal">_yamcs_ignore</tt> that
+<tt class="docutils literal">SizeInBits</tt> of -1, which Yamcs reads as the size the transform
+finds, is refused, as is <tt class="docutils literal">_yamcs_ignore</tt> that
 names no parameter, a reference such as <tt class="docutils literal">P/m</tt>, and binary data of
 size -1, with or without <tt class="docutils literal">Yamcs:EmbeddedTc</tt>. A repeated container's
 copy is an aggregate, so a size from an earlier entry of the copy binds
@@ -1296,9 +1291,7 @@ its calibrator, for a calibrated integer);</li>
 </ul>
 <p><tt class="docutils literal">max_field_bits</tt> is <tt class="docutils literal">MAX_FIELD_BITS</tt> (64 KiB), one value for the
 whole mission, because a type's bound is cached with the type and a type
-can be used from any document. (tcs-xtce once let a
-<tt class="docutils literal"><span class="pre">tcs-xtce.max-field-bytes</span></tt> <tt class="docutils literal">AncillaryData</tt> change it; the manual's
-Possible Future Extensions says why it no longer does.) A size in bytes
+can be used from any document. A size in bytes
 is limited to 32 bits. The runtimes count positions in
 bits in a <tt class="docutils literal">size_t</tt> or <tt class="docutils literal">usize</tt>, so for a packet whose <tt class="docutils literal">MAX_BYTES</tt>
 is over <tt class="docutils literal">NARROW_MAX_BYTES</tt> (512 MiB) the C emitter adds a
@@ -1505,12 +1498,12 @@ not repeated.</p>
 that a value is the size of its packet. Its algorithms could compute
 one, but have no operand for the packet's size, and tools such as Yamcs
 fill in the CCSDS length with code written for that header. tcs-xtce
-once read an <tt class="docutils literal">AncillaryData</tt> named <tt class="docutils literal"><span class="pre">tcs-xtce.length</span></tt> for it; it now
 reads only what XTCE states, so a length field is an ordinary field
 that the application sets, and decoding stops after the packet's last
 entry without reading it. <tt class="docutils literal">refuse_own_ancillary</tt> refuses any
-<tt class="docutils literal">AncillaryData</tt> whose name starts <tt class="docutils literal"><span class="pre">tcs-xtce.</span></tt>, so a document written
-for the extension fails instead of meaning something else. Where a
+<tt class="docutils literal">AncillaryData</tt> whose name starts <tt class="docutils literal"><span class="pre">tcs-xtce.</span></tt>, names kept for
+tcs-xtce's own use, of which it defines none, so a document that uses
+one fails instead of meaning something else. Where a
 <tt class="docutils literal">DynamicValue</tt> sizes an entry from the length field, it is a size
 field like any other, computed from that entry when encoding.</p>
 </div>
