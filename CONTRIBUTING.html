@@ -287,7 +287,8 @@ do Makefiles and scripts. <code>make test</code> checks this
 (<code>make line-width</code> checks it alone), counting a tab as 8
 columns, and names each line that is too wide.</p>
 <ul>
-<li><p>C and C++ indent with 8 spaces, never tabs.
+<li><p>C and C++ indent with hard tabs, 8 columns wide, and spaces only
+for alignment within a line, as the Linux kernel does.
 <code>.clang-format</code> at the top level sets this, so format
 hand-written C and C++ with <code>clang-format -i</code>.</p></li>
 <li><p>Rust is formatted by <code>make fmt</code>

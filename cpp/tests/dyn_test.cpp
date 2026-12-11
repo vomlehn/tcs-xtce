@@ -33,10 +33,10 @@ int failures;
  * @param ok    Whether it held.
  * @param what  What it checked. */
 void check(bool ok, const std::string& what) {
-        if (!ok) {
-                std::cerr << "FAIL: " << what << '\n';
-                failures++;
-        }
+	if (!ok) {
+		std::cerr << "FAIL: " << what << '\n';
+		failures++;
+	}
 }
 
 /** Records a check that a call succeeded, with its message if not.
@@ -48,12 +48,12 @@ void check(bool ok, const std::string& what) {
  * @return      Whether it succeeded. */
 template <class T>
 bool expect(const tcsxtce::Result<T>& r, const std::string& what,
-            const tcsxtce::Mission* m = nullptr) {
-        if (r) return true;
-        std::cerr << "FAIL: " << what << ": " << r.error().message(m)
-                  << '\n';
-        failures++;
-        return false;
+	    const tcsxtce::Mission* m = nullptr) {
+	if (r) return true;
+	std::cerr << "FAIL: " << what << ": " << r.error().message(m)
+		  << '\n';
+	failures++;
+	return false;
 }
 
 /** Reads a whole file.
@@ -61,10 +61,10 @@ bool expect(const tcsxtce::Result<T>& r, const std::string& what,
  * @param path  Its path.
  * @return      Its text. */
 std::string slurp(const std::string& path) {
-        std::ifstream f(path, std::ios::binary);
-        std::ostringstream s;
-        s << f.rdbuf();
-        return s.str();
+	std::ifstream f(path, std::ios::binary);
+	std::ostringstream s;
+	s << f.rdbuf();
+	return s.str();
 }
 
 /** Reads hexadecimal.
@@ -72,11 +72,11 @@ std::string slurp(const std::string& path) {
  * @param h  The digits.
  * @return   The bytes. */
 std::vector<std::uint8_t> unhex(const std::string& h) {
-        std::vector<std::uint8_t> b;
-        for (std::size_t i = 0; i + 1 < h.size(); i += 2)
-                b.push_back(
-                        std::uint8_t(std::stoi(h.substr(i, 2), nullptr, 16)));
-        return b;
+	std::vector<std::uint8_t> b;
+	for (std::size_t i = 0; i + 1 < h.size(); i += 2)
+		b.push_back(
+			std::uint8_t(std::stoi(h.substr(i, 2), nullptr, 16)));
+	return b;
 }
 
 /** Gives seconds as whole milliseconds.
@@ -85,10 +85,10 @@ std::vector<std::uint8_t> unhex(const std::string& h) {
  * @param ms  Where the milliseconds go.
  * @return    Whether they lie in 0 to 2^32 - 1. */
 bool to_ms(double s, std::uint32_t& ms) {
-        double v = std::floor(s * 1000.0 + 0.5);
-        if (!(v >= 0.0 && v < 4294967296.0)) return false;
-        ms = std::uint32_t(v);
-        return true;
+	double v = std::floor(s * 1000.0 + 0.5);
+	if (!(v >= 0.0 && v < 4294967296.0)) return false;
+	ms = std::uint32_t(v);
+	return true;
 }
 
 /** Supplies the demo mission's custom algorithms, as lambdas.
@@ -96,208 +96,208 @@ bool to_ms(double s, std::uint32_t& ms) {
  * @param m      The mission.
  * @param calls  Counts the calls of Unmask, given to it as its context. */
 void set_algorithms(tcsxtce::Mission& m, int& calls) {
-        auto none = m.set_criterion(
-                "/Demo/Nothing",
-                [](void*, const double*, std::size_t) { return true; });
-        check(!none && none.error().message().find("/Demo/Nothing") !=
-                                std::string::npos,
-              "an algorithm the mission lacks, named in its message");
-        expect(m.set_criterion(
-                      "/Demo/IsEven",
-                      [](void*, const double* v, std::size_t) {
-                              return std::fmod(v[0], 2.0) == 0.0;
-                      },
-                      nullptr, nullptr),
-              "IsEven", &m);
-        expect(m.set_outputs(
-                      "/Demo/MinMax",
-                      [](void*, const double* v, std::size_t n, double* o,
-                         std::size_t) {
-                              o[0] = *std::min_element(v, v + n);
-                              o[1] = *std::max_element(v, v + n);
-                              return true;
-                      },
-                      nullptr, nullptr),
-              "MinMax", &m);
-        expect(m.set_alarm(
-                      "/Demo/Bands",
-                      [](void*, const double* v, std::size_t) {
-                              return std::uint8_t(v[0] / 50.0);
-                      },
-                      nullptr, nullptr),
-              "Bands", &m);
-        expect(m.set_checksum(
-                      "/Demo/Twice",
-                      [](void*, const std::uint8_t* d, std::size_t,
-                         std::size_t s, std::size_t e) {
-                              std::uint64_t t = 0;
-                              for (std::size_t i = s / 8; i < e / 8; i++)
-                                      t += d[i];
-                              return 2 * t;
-                      },
-                      nullptr, nullptr),
-              "Twice", &m);
-        expect(m.set_binary_to(
-                      "Expand",
-                      [](void*, const std::uint8_t* b, std::size_t n,
-                         std::uint8_t* o, std::size_t cap, std::size_t* made) {
-                              *made = 2 * n;
-                              if (2 * n <= cap)
-                                      for (std::size_t i = 0; i < n; i++)
-                                              o[2 * i] = o[2 * i + 1] = b[i];
-                              return true;
-                      },
-                      nullptr, nullptr),
-              "Expand", &m);
-        expect(m.set_binary_from(
-                      "Shrink",
-                      [](void*, const std::uint8_t* b, std::size_t n,
-                         std::uint8_t* o, std::size_t cap, std::size_t* took,
-                         std::size_t* made) {
-                              if (n % 2 != 0) return false;
-                              for (std::size_t i = 0; i < n; i += 2)
-                                      if (b[i] != b[i + 1]) return false;
-                              *took = n;
-                              *made = n / 2;
-                              if (n / 2 <= cap)
-                                      for (std::size_t i = 0; i < n / 2; i++)
-                                              o[i] = b[2 * i];
-                              return true;
-                      },
-                      nullptr, nullptr),
-              "Shrink", &m);
-        expect(m.set_binary_to(
-                      "Mask",
-                      [](void*, const std::uint8_t* b, std::size_t n,
-                         std::uint8_t* o, std::size_t cap, std::size_t* made) {
-                              for (std::size_t i = 0; i < n && i < cap; i++)
-                                      o[i] = b[i] ^ 0x5A;
-                              *made = n;
-                              return true;
-                      },
-                      nullptr, nullptr),
-              "Mask", &m);
-        expect(m.set_binary_from(
-                      "Unmask",
-                      [](void* ctx, const std::uint8_t* b, std::size_t n,
-                         std::uint8_t* o, std::size_t cap, std::size_t* took,
-                         std::size_t* made) {
-                              (*static_cast<int*>(ctx))++;
-                              for (std::size_t i = 0; i < n && i < cap; i++)
-                                      o[i] = b[i] ^ 0x5A;
-                              *took = n;
-                              *made = n;
-                              return true;
-                      },
-                      &calls, nullptr),
-              "Unmask", &m);
-        expect(m.set_binary_to(
-                      "Stuff",
-                      [](void*, const std::uint8_t* b, std::size_t n,
-                         std::uint8_t* o, std::size_t cap, std::size_t* made) {
-                              if (n > 255) return false;
-                              *made = n + 1;
-                              if (n + 1 <= cap) {
-                                      o[0] = std::uint8_t(n);
-                                      std::memcpy(o + 1, b, n);
-                              }
-                              return true;
-                      },
-                      nullptr, nullptr),
-              "Stuff", &m);
-        expect(m.set_binary_from(
-                      "Unstuff",
-                      [](void*, const std::uint8_t* b, std::size_t n,
-                         std::uint8_t* o, std::size_t cap, std::size_t* took,
-                         std::size_t* made) {
-                              if (n == 0 || n <= b[0]) return false;
-                              std::size_t k = b[0];
-                              *took = k + 1;
-                              *made = k;
-                              if (k <= cap) std::memcpy(o, b + 1, k);
-                              return true;
-                      },
-                      nullptr, nullptr),
-              "Unstuff", &m);
-        expect(m.set_time_from(
-                      "MsFrom",
-                      [](void*, const std::uint8_t* b, std::size_t n,
-                         std::size_t* took, double* s) {
-                              if (n < 4) return false;
-                              *took = 4;
-                              *s = double(std::uint32_t(b[0]) << 24 |
-                                          std::uint32_t(b[1]) << 16 |
-                                          std::uint32_t(b[2]) << 8 | b[3]) /
-                                   1000.0;
-                              return true;
-                      },
-                      nullptr, nullptr),
-              "MsFrom", &m);
-        expect(m.set_time_to(
-                      "MsTo",
-                      [](void*, double s, std::uint8_t* o, std::size_t cap,
-                         std::size_t* made) {
-                              std::uint32_t v;
-                              if (!to_ms(s, v)) return false;
-                              *made = 4;
-                              if (cap >= 4)
-                                      for (int i = 0; i < 4; i++)
-                                              o[i] = std::uint8_t(
-                                                      v >> (24 - 8 * i));
-                              return true;
-                      },
-                      nullptr, nullptr),
-              "MsTo", &m);
-        expect(m.set_time_from(
-                      "VarFrom",
-                      [](void*, const std::uint8_t* b, std::size_t n,
-                         std::size_t* took, double* s) {
-                              std::uint64_t v = 0;
-                              for (std::size_t i = 0; i < n && i < 5; i++) {
-                                      v |= std::uint64_t(b[i] & 0x7F)
-                                           << (7 * i);
-                                      if ((b[i] & 0x80) == 0) {
-                                              *took = i + 1;
-                                              *s = double(v) / 1000.0;
-                                              return true;
-                                      }
-                              }
-                              return false;
-                      },
-                      nullptr, nullptr),
-              "VarFrom", &m);
-        expect(m.set_time_to(
-                      "VarTo",
-                      [](void*, double s, std::uint8_t* o, std::size_t cap,
-                         std::size_t* made) {
-                              std::uint32_t v;
-                              std::uint8_t buf[5];
-                              std::size_t n = 0;
-                              if (!to_ms(s, v)) return false;
-                              for (; v >= 0x80; v >>= 7)
-                                      buf[n++] =
-                                              std::uint8_t((v & 0x7F) | 0x80);
-                              buf[n++] = std::uint8_t(v);
-                              *made = n;
-                              if (n <= cap) std::memcpy(o, buf, n);
-                              return true;
-                      },
-                      nullptr, nullptr),
-              "VarTo", &m);
-        expect(m.set_stream_decode(
-                      "Descramble",
-                      [](void*, const std::uint8_t* b, std::size_t n) {
-                              std::vector<std::uint8_t> out(b, b + n);
-                              for (auto& x : out) x ^= 0x55;
-                              xtce_dyn_emit(out.data(), out.size());
-                      },
-                      nullptr, nullptr),
-              "Descramble", &m);
-        expect(m.set_bit_invert(
-                      "Invert",
-                      [](void*, std::uint8_t b) { return std::uint8_t(b ^ 1); },
-                      nullptr, nullptr),
-              "Invert", &m);
+	auto none = m.set_criterion(
+		"/Demo/Nothing",
+		[](void*, const double*, std::size_t) { return true; });
+	check(!none && none.error().message().find("/Demo/Nothing") !=
+				std::string::npos,
+	      "an algorithm the mission lacks, named in its message");
+	expect(m.set_criterion(
+		      "/Demo/IsEven",
+		      [](void*, const double* v, std::size_t) {
+			      return std::fmod(v[0], 2.0) == 0.0;
+		      },
+		      nullptr, nullptr),
+	      "IsEven", &m);
+	expect(m.set_outputs(
+		      "/Demo/MinMax",
+		      [](void*, const double* v, std::size_t n, double* o,
+			 std::size_t) {
+			      o[0] = *std::min_element(v, v + n);
+			      o[1] = *std::max_element(v, v + n);
+			      return true;
+		      },
+		      nullptr, nullptr),
+	      "MinMax", &m);
+	expect(m.set_alarm(
+		      "/Demo/Bands",
+		      [](void*, const double* v, std::size_t) {
+			      return std::uint8_t(v[0] / 50.0);
+		      },
+		      nullptr, nullptr),
+	      "Bands", &m);
+	expect(m.set_checksum(
+		      "/Demo/Twice",
+		      [](void*, const std::uint8_t* d, std::size_t,
+			 std::size_t s, std::size_t e) {
+			      std::uint64_t t = 0;
+			      for (std::size_t i = s / 8; i < e / 8; i++)
+				      t += d[i];
+			      return 2 * t;
+		      },
+		      nullptr, nullptr),
+	      "Twice", &m);
+	expect(m.set_binary_to(
+		      "Expand",
+		      [](void*, const std::uint8_t* b, std::size_t n,
+			 std::uint8_t* o, std::size_t cap, std::size_t* made) {
+			      *made = 2 * n;
+			      if (2 * n <= cap)
+				      for (std::size_t i = 0; i < n; i++)
+					      o[2 * i] = o[2 * i + 1] = b[i];
+			      return true;
+		      },
+		      nullptr, nullptr),
+	      "Expand", &m);
+	expect(m.set_binary_from(
+		      "Shrink",
+		      [](void*, const std::uint8_t* b, std::size_t n,
+			 std::uint8_t* o, std::size_t cap, std::size_t* took,
+			 std::size_t* made) {
+			      if (n % 2 != 0) return false;
+			      for (std::size_t i = 0; i < n; i += 2)
+				      if (b[i] != b[i + 1]) return false;
+			      *took = n;
+			      *made = n / 2;
+			      if (n / 2 <= cap)
+				      for (std::size_t i = 0; i < n / 2; i++)
+					      o[i] = b[2 * i];
+			      return true;
+		      },
+		      nullptr, nullptr),
+	      "Shrink", &m);
+	expect(m.set_binary_to(
+		      "Mask",
+		      [](void*, const std::uint8_t* b, std::size_t n,
+			 std::uint8_t* o, std::size_t cap, std::size_t* made) {
+			      for (std::size_t i = 0; i < n && i < cap; i++)
+				      o[i] = b[i] ^ 0x5A;
+			      *made = n;
+			      return true;
+		      },
+		      nullptr, nullptr),
+	      "Mask", &m);
+	expect(m.set_binary_from(
+		      "Unmask",
+		      [](void* ctx, const std::uint8_t* b, std::size_t n,
+			 std::uint8_t* o, std::size_t cap, std::size_t* took,
+			 std::size_t* made) {
+			      (*static_cast<int*>(ctx))++;
+			      for (std::size_t i = 0; i < n && i < cap; i++)
+				      o[i] = b[i] ^ 0x5A;
+			      *took = n;
+			      *made = n;
+			      return true;
+		      },
+		      &calls, nullptr),
+	      "Unmask", &m);
+	expect(m.set_binary_to(
+		      "Stuff",
+		      [](void*, const std::uint8_t* b, std::size_t n,
+			 std::uint8_t* o, std::size_t cap, std::size_t* made) {
+			      if (n > 255) return false;
+			      *made = n + 1;
+			      if (n + 1 <= cap) {
+				      o[0] = std::uint8_t(n);
+				      std::memcpy(o + 1, b, n);
+			      }
+			      return true;
+		      },
+		      nullptr, nullptr),
+	      "Stuff", &m);
+	expect(m.set_binary_from(
+		      "Unstuff",
+		      [](void*, const std::uint8_t* b, std::size_t n,
+			 std::uint8_t* o, std::size_t cap, std::size_t* took,
+			 std::size_t* made) {
+			      if (n == 0 || n <= b[0]) return false;
+			      std::size_t k = b[0];
+			      *took = k + 1;
+			      *made = k;
+			      if (k <= cap) std::memcpy(o, b + 1, k);
+			      return true;
+		      },
+		      nullptr, nullptr),
+	      "Unstuff", &m);
+	expect(m.set_time_from(
+		      "MsFrom",
+		      [](void*, const std::uint8_t* b, std::size_t n,
+			 std::size_t* took, double* s) {
+			      if (n < 4) return false;
+			      *took = 4;
+			      *s = double(std::uint32_t(b[0]) << 24 |
+					  std::uint32_t(b[1]) << 16 |
+					  std::uint32_t(b[2]) << 8 | b[3]) /
+				   1000.0;
+			      return true;
+		      },
+		      nullptr, nullptr),
+	      "MsFrom", &m);
+	expect(m.set_time_to(
+		      "MsTo",
+		      [](void*, double s, std::uint8_t* o, std::size_t cap,
+			 std::size_t* made) {
+			      std::uint32_t v;
+			      if (!to_ms(s, v)) return false;
+			      *made = 4;
+			      if (cap >= 4)
+				      for (int i = 0; i < 4; i++)
+					      o[i] = std::uint8_t(
+						      v >> (24 - 8 * i));
+			      return true;
+		      },
+		      nullptr, nullptr),
+	      "MsTo", &m);
+	expect(m.set_time_from(
+		      "VarFrom",
+		      [](void*, const std::uint8_t* b, std::size_t n,
+			 std::size_t* took, double* s) {
+			      std::uint64_t v = 0;
+			      for (std::size_t i = 0; i < n && i < 5; i++) {
+				      v |= std::uint64_t(b[i] & 0x7F)
+					   << (7 * i);
+				      if ((b[i] & 0x80) == 0) {
+					      *took = i + 1;
+					      *s = double(v) / 1000.0;
+					      return true;
+				      }
+			      }
+			      return false;
+		      },
+		      nullptr, nullptr),
+	      "VarFrom", &m);
+	expect(m.set_time_to(
+		      "VarTo",
+		      [](void*, double s, std::uint8_t* o, std::size_t cap,
+			 std::size_t* made) {
+			      std::uint32_t v;
+			      std::uint8_t buf[5];
+			      std::size_t n = 0;
+			      if (!to_ms(s, v)) return false;
+			      for (; v >= 0x80; v >>= 7)
+				      buf[n++] =
+					      std::uint8_t((v & 0x7F) | 0x80);
+			      buf[n++] = std::uint8_t(v);
+			      *made = n;
+			      if (n <= cap) std::memcpy(o, buf, n);
+			      return true;
+		      },
+		      nullptr, nullptr),
+	      "VarTo", &m);
+	expect(m.set_stream_decode(
+		      "Descramble",
+		      [](void*, const std::uint8_t* b, std::size_t n) {
+			      std::vector<std::uint8_t> out(b, b + n);
+			      for (auto& x : out) x ^= 0x55;
+			      xtce_dyn_emit(out.data(), out.size());
+		      },
+		      nullptr, nullptr),
+	      "Descramble", &m);
+	expect(m.set_bit_invert(
+		      "Invert",
+		      [](void*, std::uint8_t b) { return std::uint8_t(b ^ 1); },
+		      nullptr, nullptr),
+	      "Invert", &m);
 }
 
 /** Runs every vector: unpacks it, and packs it again to the bytes the
@@ -307,52 +307,52 @@ void set_algorithms(tcsxtce::Mission& m, int& calls) {
  * @param dir  The directory of the demo mission's files.
  * @return     How many vectors gave what they should. */
 int run_vectors(const tcsxtce::Mission& m, const std::string& dir) {
-        xtce_dyn_space top = m.top();
-        auto tm = m.container(top, "/Demo/CCSDSPacket");
-        auto tc = m.meta_command(top, "/Demo/CCSDSCommand");
-        auto hk = m.container(top, "/Demo/Housekeeping");
-        auto scratch = tcsxtce::Scratch::make(m);
-        if (!expect(tm, "the telemetry root", &m) ||
-            !expect(tc, "the command root", &m) ||
-            !expect(hk, "Housekeeping", &m) || !expect(scratch, "a scratch"))
-                return 0;
-        std::istringstream vs(slurp(dir + "/vectors.txt"));
-        std::istringstream es(slurp(dir + "/vectors.expected"));
-        std::string v, e;
-        int matched = 0;
+	xtce_dyn_space top = m.top();
+	auto tm = m.container(top, "/Demo/CCSDSPacket");
+	auto tc = m.meta_command(top, "/Demo/CCSDSCommand");
+	auto hk = m.container(top, "/Demo/Housekeeping");
+	auto scratch = tcsxtce::Scratch::make(m);
+	if (!expect(tm, "the telemetry root", &m) ||
+	    !expect(tc, "the command root", &m) ||
+	    !expect(hk, "Housekeeping", &m) || !expect(scratch, "a scratch"))
+		return 0;
+	std::istringstream vs(slurp(dir + "/vectors.txt"));
+	std::istringstream es(slurp(dir + "/vectors.expected"));
+	std::string v, e;
+	int matched = 0;
 
-        while (std::getline(vs, v) && std::getline(es, e)) {
-                std::istringstream w(v.substr(0, v.find('#')));
-                std::string kind, h;
-                if (!(w >> kind >> h)) continue;
-                xtce_dyn_node root = kind == "tm"   ? *tm
-                                     : kind == "tc" ? *tc
-                                                    : *hk;
-                auto data = unhex(h);
-                auto bar = e.find(" | ");
-                std::string again =
-                        bar == std::string::npos ? "" : e.substr(bar + 3);
-                again = again.substr(0, again.find(' '));
-                bool err = e.rfind("error:", 0) == 0;
-                auto got = tcsxtce::unpack(m, root, data, *scratch);
-                if (!got) {
-                        check(err, v + ": " + m.message(got.error()));
-                        matched += err;
-                        continue;
-                }
-                // A store of its own, so that nothing an earlier packet
-                // set is packed.
-                auto store = tcsxtce::Store::make(m);
-                if (!expect(store, "a store") ||
-                    !expect(store->commit(*scratch), "commit", &m))
-                        continue;
-                auto out = tcsxtce::pack(m, *got, *store);
-                bool ok = out ? std::ranges::equal(*out, unhex(again))
-                              : again.rfind("error:", 0) == 0;
-                check(ok, v);
-                matched += ok;
-        }
-        return matched;
+	while (std::getline(vs, v) && std::getline(es, e)) {
+		std::istringstream w(v.substr(0, v.find('#')));
+		std::string kind, h;
+		if (!(w >> kind >> h)) continue;
+		xtce_dyn_node root = kind == "tm"   ? *tm
+				     : kind == "tc" ? *tc
+						    : *hk;
+		auto data = unhex(h);
+		auto bar = e.find(" | ");
+		std::string again =
+			bar == std::string::npos ? "" : e.substr(bar + 3);
+		again = again.substr(0, again.find(' '));
+		bool err = e.rfind("error:", 0) == 0;
+		auto got = tcsxtce::unpack(m, root, data, *scratch);
+		if (!got) {
+			check(err, v + ": " + m.message(got.error()));
+			matched += err;
+			continue;
+		}
+		// A store of its own, so that nothing an earlier packet
+		// set is packed.
+		auto store = tcsxtce::Store::make(m);
+		if (!expect(store, "a store") ||
+		    !expect(store->commit(*scratch), "commit", &m))
+			continue;
+		auto out = tcsxtce::pack(m, *got, *store);
+		bool ok = out ? std::ranges::equal(*out, unhex(again))
+			      : again.rfind("error:", 0) == 0;
+		check(ok, v);
+		matched += ok;
+	}
+	return matched;
 }
 
 /** Checks lookups, types, values in a store and the errors that calls
@@ -360,173 +360,173 @@ int run_vectors(const tcsxtce::Mission& m, const std::string& dir) {
  *
  * @param m  The mission. */
 void run_interface(const tcsxtce::Mission& m) {
-        xtce_dyn_space top = m.top();
-        auto none = m.parameter(top, "/Demo/NoSuch");
-        // The result's codes say what wasn't found; the whole message
-        // names the path too.
-        char said[64];
-        check(!none && none.error().status() == XTCE_DYN_STATUS_LOOKUP &&
-                      none.error().error() == XTCE_DYN_ERROR_NOT_FOUND &&
-                      none.error().describe(said, sizeof said, &m) > 0 &&
-                      std::string(said) == "no such parameter" &&
-                      none.error().message().find("/Demo/NoSuch") !=
-                              std::string::npos,
-              "a missing parameter: " +
-                      (none ? std::string() : none.error().message()));
-        // A message longer than the room look() first gives is asked for
-        // again, whole.
-        std::string longer = "/Demo/" + std::string(300, 'x');
-        auto far = m.parameter(top, longer.c_str());
-        check(!far && far.error().message().find(longer) != std::string::npos,
-              "a long lookup message is whole");
-        auto seq = m.parameter(top, "/Demo/SeqCount");
-        auto mode_slot = m.parameter(top, "/Demo/Mode");
-        if (!expect(seq, "SeqCount", &m) || !expect(mode_slot, "Mode", &m))
-                return;
-        check(m.path_of(*seq) == "/Demo/SeqCount", "a slot's path");
-        check(m.kind(*seq) == "int", "a slot's kind");
-        auto mode = m.slot_type(*mode_slot);
-        if (!expect(mode, "Mode's type", &m)) return;
-        check(m.kind(*mode) == "enum", "a type's kind");
-        bool safe = false;
-        for (std::size_t i = 0; i < m.label_count(*mode); i++) {
-                auto l = m.label(*mode, i);
-                safe = safe || (l && l->label == "Safe" && l->value == 0);
-        }
-        check(safe, "Mode's label Safe is 0");
-        check(!m.label(*mode, m.label_count(*mode)), "past the last label");
-        check(!m.calibrated(*mode), "Mode isn't calibrated");
-        auto seq_type = m.slot_type(*seq);
-        check(seq_type && seq_type->index != mode->index,
-              "two types, two handles");
+	xtce_dyn_space top = m.top();
+	auto none = m.parameter(top, "/Demo/NoSuch");
+	// The result's codes say what wasn't found; the whole message
+	// names the path too.
+	char said[64];
+	check(!none && none.error().status() == XTCE_DYN_STATUS_LOOKUP &&
+		      none.error().error() == XTCE_DYN_ERROR_NOT_FOUND &&
+		      none.error().describe(said, sizeof said, &m) > 0 &&
+		      std::string(said) == "no such parameter" &&
+		      none.error().message().find("/Demo/NoSuch") !=
+			      std::string::npos,
+	      "a missing parameter: " +
+		      (none ? std::string() : none.error().message()));
+	// A message longer than the room look() first gives is asked for
+	// again, whole.
+	std::string longer = "/Demo/" + std::string(300, 'x');
+	auto far = m.parameter(top, longer.c_str());
+	check(!far && far.error().message().find(longer) != std::string::npos,
+	      "a long lookup message is whole");
+	auto seq = m.parameter(top, "/Demo/SeqCount");
+	auto mode_slot = m.parameter(top, "/Demo/Mode");
+	if (!expect(seq, "SeqCount", &m) || !expect(mode_slot, "Mode", &m))
+		return;
+	check(m.path_of(*seq) == "/Demo/SeqCount", "a slot's path");
+	check(m.kind(*seq) == "int", "a slot's kind");
+	auto mode = m.slot_type(*mode_slot);
+	if (!expect(mode, "Mode's type", &m)) return;
+	check(m.kind(*mode) == "enum", "a type's kind");
+	bool safe = false;
+	for (std::size_t i = 0; i < m.label_count(*mode); i++) {
+		auto l = m.label(*mode, i);
+		safe = safe || (l && l->label == "Safe" && l->value == 0);
+	}
+	check(safe, "Mode's label Safe is 0");
+	check(!m.label(*mode, m.label_count(*mode)), "past the last label");
+	check(!m.calibrated(*mode), "Mode isn't calibrated");
+	auto seq_type = m.slot_type(*seq);
+	check(seq_type && seq_type->index != mode->index,
+	      "two types, two handles");
 
-        // A store's values, and the errors setting one gives.
-        auto store = tcsxtce::Store::make(m);
-        auto scratch = tcsxtce::Scratch::make(m);
-        auto root = m.container(top, "/Demo/CCSDSPacket");
-        if (!expect(store, "a store") || !expect(scratch, "a scratch") ||
-            !expect(root, "root", &m))
-                return;
-        auto d = store->get(m, *seq);
-        check(d && !*d, "nothing yet");
-        auto data = unhex("0864c02a001201a04e2805dc040302013fc00000fffe8050fc");
-        auto head = tcsxtce::measure(
-                m, *root, std::span(data).first(6), *scratch);
-        // PacketLength is an ordinary field, so it doesn't say how many
-        // more bytes there are; decoding runs out of them.
-        check(head && head->what == XTCE_DYN_MEASURED_NEED &&
-                      head->count > 0,
-              "measure a header");
-        auto got = tcsxtce::unpack(m, *root, data, *scratch);
-        if (!expect(got, "unpack", &m) ||
-            !expect(store->commit(*scratch), "commit", &m))
-                return;
-        check(m.path_of(*got) == "/Demo/Housekeeping", "Housekeeping");
-        d = store->get(m, *seq);
-        check(d && *d && (*d)->kind == XTCE_DYN_KIND_INT && (*d)->i == 42,
-              "SeqCount is 42");
-        auto bad = store->set(m, *mode_slot, xtce_dyn_enum_datum(99));
-        check(!bad && bad.error().status() == XTCE_DYN_STATUS_SET &&
-                      m.message(bad.error()) == "the value is out of range",
-              "Mode 99 is refused");
-        expect(store->set(m, *seq, xtce_dyn_int_datum(7)), "SeqCount 7",
-               &m);
-        auto out = tcsxtce::pack(m, *got, *store);
-        if (!expect(out, "pack", &m)) return;
-        std::vector<std::uint8_t> packed(out->begin(), out->end());
-        check(tcsxtce::unpack(m, *root, packed, *scratch) &&
-                      store->commit(*scratch) &&
-                      (d = store->get(m, *seq)) && *d && (*d)->i == 7,
-              "SeqCount 7 packed");
-        auto cut = tcsxtce::unpack(m, *root,
-                                   std::span(data).first(data.size() - 1),
-                                   *scratch);
-        check(!cut && cut.error().error() == XTCE_DYN_ERROR_PACKET &&
-                      cut.error().result().packet == XTCE_PK_TRUNCATED &&
-                      m.message(cut.error()).find("packet too short") !=
-                              std::string::npos,
-              "a packet cut short");
-        {
-                // Error::describe writes into a buffer, allocating nothing,
-                // cutting the message short to fit.
-                char buf[8];
-                std::size_t n = none.error().describe(buf, sizeof buf, &m);
-                check(n == std::strlen("no such parameter") &&
-                              std::string(buf) == "no such",
-                      "a message cut short");
-        }
-        expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack", &m);
-        int count = 0;
-        expect(tcsxtce::alarms(m, *scratch,
-                               [&](std::string_view, std::span<const unsigned>,
-                                   int) { count++; }),
-               "alarms", &m);
-        check(count == 0, "Housekeeping has no alarms of its own");
-        {
-                // Alarmed with AlOpt 5: AlTemp's ValidityCondition, AlOpt
-                // over 6, doesn't hold, so its alarm has no level.
-                auto alarmed = unhex(
-                        "09fec02a0010007fc000000a4f4b000001000000050000");
-                expect(tcsxtce::unpack(m, *root, alarmed, *scratch),
-                       "unpack Alarmed", &m);
-                std::optional<bool> valid = true;
-                int level = 99;
-                expect(tcsxtce::validity(m, *scratch,
-                                         [&](std::string_view n,
-                                             std::optional<bool> v) {
-                                                 if (n == "al_temp") valid = v;
-                                         }),
-                       "validity", &m);
-                int second = 99;
-                expect(tcsxtce::alarms(
-                               m, *scratch,
-                               [&](std::string_view n,
-                                   std::span<const unsigned> ix, int l) {
-                                       if (n == "AlTemp") level = l;
-                                       if (n == "AlSamples[]" &&
-                                           ix.size() == 1 && ix[0] == 1)
-                                               second = l;
-                               }),
-                       "alarms", &m);
-                check(valid == false, "AlTemp isn't valid");
-                check(level == -1, "AlTemp has no alarm level");
-                check(second == XTCE_PK_NORMAL, "AlSamples[1] is normal");
-                expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack",
-                       &m);
-        }
-        auto mon = tcsxtce::Monitor::make(m);
-        check(mon && tcsxtce::monitor_alarms(
-                             m, *scratch, *mon, 0.0,
-                             [&](std::string_view, std::span<const unsigned>,
-                                 int) { count++; }),
-              "monitored alarms");
+	// A store's values, and the errors setting one gives.
+	auto store = tcsxtce::Store::make(m);
+	auto scratch = tcsxtce::Scratch::make(m);
+	auto root = m.container(top, "/Demo/CCSDSPacket");
+	if (!expect(store, "a store") || !expect(scratch, "a scratch") ||
+	    !expect(root, "root", &m))
+		return;
+	auto d = store->get(m, *seq);
+	check(d && !*d, "nothing yet");
+	auto data = unhex("0864c02a001201a04e2805dc040302013fc00000fffe8050fc");
+	auto head = tcsxtce::measure(
+		m, *root, std::span(data).first(6), *scratch);
+	// PacketLength is an ordinary field, so it doesn't say how many
+	// more bytes there are; decoding runs out of them.
+	check(head && head->what == XTCE_DYN_MEASURED_NEED &&
+		      head->count > 0,
+	      "measure a header");
+	auto got = tcsxtce::unpack(m, *root, data, *scratch);
+	if (!expect(got, "unpack", &m) ||
+	    !expect(store->commit(*scratch), "commit", &m))
+		return;
+	check(m.path_of(*got) == "/Demo/Housekeeping", "Housekeeping");
+	d = store->get(m, *seq);
+	check(d && *d && (*d)->kind == XTCE_DYN_KIND_INT && (*d)->i == 42,
+	      "SeqCount is 42");
+	auto bad = store->set(m, *mode_slot, xtce_dyn_enum_datum(99));
+	check(!bad && bad.error().status() == XTCE_DYN_STATUS_SET &&
+		      m.message(bad.error()) == "the value is out of range",
+	      "Mode 99 is refused");
+	expect(store->set(m, *seq, xtce_dyn_int_datum(7)), "SeqCount 7",
+	       &m);
+	auto out = tcsxtce::pack(m, *got, *store);
+	if (!expect(out, "pack", &m)) return;
+	std::vector<std::uint8_t> packed(out->begin(), out->end());
+	check(tcsxtce::unpack(m, *root, packed, *scratch) &&
+		      store->commit(*scratch) &&
+		      (d = store->get(m, *seq)) && *d && (*d)->i == 7,
+	      "SeqCount 7 packed");
+	auto cut = tcsxtce::unpack(m, *root,
+				   std::span(data).first(data.size() - 1),
+				   *scratch);
+	check(!cut && cut.error().error() == XTCE_DYN_ERROR_PACKET &&
+		      cut.error().result().packet == XTCE_PK_TRUNCATED &&
+		      m.message(cut.error()).find("packet too short") !=
+			      std::string::npos,
+	      "a packet cut short");
+	{
+		// Error::describe writes into a buffer, allocating nothing,
+		// cutting the message short to fit.
+		char buf[8];
+		std::size_t n = none.error().describe(buf, sizeof buf, &m);
+		check(n == std::strlen("no such parameter") &&
+			      std::string(buf) == "no such",
+		      "a message cut short");
+	}
+	expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack", &m);
+	int count = 0;
+	expect(tcsxtce::alarms(m, *scratch,
+			       [&](std::string_view, std::span<const unsigned>,
+				   int) { count++; }),
+	       "alarms", &m);
+	check(count == 0, "Housekeeping has no alarms of its own");
+	{
+		// Alarmed with AlOpt 5: AlTemp's ValidityCondition, AlOpt
+		// over 6, doesn't hold, so its alarm has no level.
+		auto alarmed = unhex(
+			"09fec02a0010007fc000000a4f4b000001000000050000");
+		expect(tcsxtce::unpack(m, *root, alarmed, *scratch),
+		       "unpack Alarmed", &m);
+		std::optional<bool> valid = true;
+		int level = 99;
+		expect(tcsxtce::validity(m, *scratch,
+					 [&](std::string_view n,
+					     std::optional<bool> v) {
+						 if (n == "al_temp") valid = v;
+					 }),
+		       "validity", &m);
+		int second = 99;
+		expect(tcsxtce::alarms(
+			       m, *scratch,
+			       [&](std::string_view n,
+				   std::span<const unsigned> ix, int l) {
+				       if (n == "AlTemp") level = l;
+				       if (n == "AlSamples[]" &&
+					   ix.size() == 1 && ix[0] == 1)
+					       second = l;
+			       }),
+		       "alarms", &m);
+		check(valid == false, "AlTemp isn't valid");
+		check(level == -1, "AlTemp has no alarm level");
+		check(second == XTCE_PK_NORMAL, "AlSamples[1] is normal");
+		expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack",
+		       &m);
+	}
+	auto mon = tcsxtce::Monitor::make(m);
+	check(mon && tcsxtce::monitor_alarms(
+			     m, *scratch, *mon, 0.0,
+			     [&](std::string_view, std::span<const unsigned>,
+				 int) { count++; }),
+	      "monitored alarms");
 
-        // Lone values.
-        auto probes = m.parameter_type(top, "/Demo/ProbesType");
-        if (!expect(probes, "ProbesType", &m)) return;
-        check(m.value_count(*probes) == 6, "6 scalars");
-        check(m.max_encoded_bytes(*probes) == 3, "3 bytes");
-        auto scalar = m.value_type(*probes, 4);
-        check(scalar && scalar->path == "[1].Gain0",
-              "the scalars' paths");
-        check(!m.value_type(*probes, 6), "past the last scalar");
-        auto space = tcsxtce::ValueSpace::make(m, *probes);
-        if (!expect(space, "storage", &m)) return;
-        std::array<xtce_dyn_datum, 6> vals;
-        for (int i = 0; i < 6; i++) vals[i] = xtce_dyn_int_datum(i + 1);
-        std::array<std::uint8_t, 8> bytes{};
-        auto n = tcsxtce::encode(m, *probes, *space, vals, bytes);
-        check(n && *n == 3 && bytes[0] == 0x12 && bytes[2] == 0x56,
-              "the probes encode");
-        std::array<xtce_dyn_datum, 6> back;
-        auto used = tcsxtce::decode(m, *probes, *space,
-                                    std::span(bytes).first(3), back);
-        check(used && *used == 3 && back[5].i == 6, "the probes decode");
-        auto shy = tcsxtce::encode(m, *probes, *space, vals,
-                                   std::span(bytes).first(2));
-        check(!shy && shy.error().error() == XTCE_DYN_ERROR_SET_SHORT &&
-                      m.message(shy.error()) == "the value needs 3 bytes",
-              "too little room");
+	// Lone values.
+	auto probes = m.parameter_type(top, "/Demo/ProbesType");
+	if (!expect(probes, "ProbesType", &m)) return;
+	check(m.value_count(*probes) == 6, "6 scalars");
+	check(m.max_encoded_bytes(*probes) == 3, "3 bytes");
+	auto scalar = m.value_type(*probes, 4);
+	check(scalar && scalar->path == "[1].Gain0",
+	      "the scalars' paths");
+	check(!m.value_type(*probes, 6), "past the last scalar");
+	auto space = tcsxtce::ValueSpace::make(m, *probes);
+	if (!expect(space, "storage", &m)) return;
+	std::array<xtce_dyn_datum, 6> vals;
+	for (int i = 0; i < 6; i++) vals[i] = xtce_dyn_int_datum(i + 1);
+	std::array<std::uint8_t, 8> bytes{};
+	auto n = tcsxtce::encode(m, *probes, *space, vals, bytes);
+	check(n && *n == 3 && bytes[0] == 0x12 && bytes[2] == 0x56,
+	      "the probes encode");
+	std::array<xtce_dyn_datum, 6> back;
+	auto used = tcsxtce::decode(m, *probes, *space,
+				    std::span(bytes).first(3), back);
+	check(used && *used == 3 && back[5].i == 6, "the probes decode");
+	auto shy = tcsxtce::encode(m, *probes, *space, vals,
+				   std::span(bytes).first(2));
+	check(!shy && shy.error().error() == XTCE_DYN_ERROR_SET_SHORT &&
+		      m.message(shy.error()) == "the value needs 3 bytes",
+	      "too little room");
 }
 
 }  // namespace
@@ -537,67 +537,67 @@ void run_interface(const tcsxtce::Mission& m) {
  * @param argv  The arguments: the demo mission's directory.
  * @return      0 if every check held, 1 if not. */
 int main(int argc, char** argv) {
-        if (argc != 2) {
-                std::cerr << "usage: dyn_test_cxx MISSION_DIR\n";
-                return 2;
-        }
-        std::string dir = argv[1];
-        std::string doc = slurp(dir + "/demo.xtce");
-        int calls = 0;
-        std::optional<tcsxtce::Deframer> dl;
-        {
-                std::array<std::string_view, 1> docs{doc};
-                auto unknown = tcsxtce::Mission::make(docs, "overlap:maybe");
-                check(!unknown &&
-                              unknown.error().error() ==
-                                      XTCE_DYN_ERROR_RESOLVE &&
-                              unknown.error().message().find(
-                                      "no resolution") != std::string::npos,
-                      "an unknown resolution");
-                std::array<std::string_view, 1> junk{"<not-xtce/>"};
-                auto bad = tcsxtce::Mission::make(junk);
-                check(!bad && bad.error().error() == XTCE_DYN_ERROR_READ,
-                      "a document that isn't XTCE");
-                auto dynamic = tcsxtce::Mission::make(
-                        docs, nullptr, tcsxtce::DynamicAllocations::On);
-                check(dynamic.has_value(), "a dynamic mission");
-                auto m = tcsxtce::Mission::make(docs);
-                if (!expect(m, "read")) return 1;
-                // Moved, the mission is the new owner's; freed once.
-                tcsxtce::Mission mission = std::move(*m);
-                set_algorithms(mission, calls);
-                int matched = run_vectors(mission, dir);
-                std::cout << "dyn_test_cxx: " << matched
-                          << " vectors unpack and pack as expected\n";
-                check(matched > 290, "the vectors");
-                check(calls > 0, "Unmask, a lambda with state, is called");
-                for (std::size_t i = 0; i < mission.algorithm_count(); i++) {
-                        auto a = mission.algorithm(i);
-                        check(a && a->set, (a ? a->name : "?") + " is set");
-                }
-                check(!mission.algorithm(mission.algorithm_count()),
-                      "past the last algorithm");
-                run_interface(mission);
-                auto d = tcsxtce::Deframer::make(mission, "/Demo/Downlink");
-                if (expect(d, "Downlink", &mission)) dl = std::move(*d);
-        }
-        // The stream keeps its mission alive.
-        static const std::uint8_t frame[] = {
-                0x1a, 0xcf, 0xfc, 0x1d, 0x01, 0x11, 0x11, 0x11,
-                0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
-        };
-        int frames = 0;
-        if (dl)
-                for (int i = 0; i < 3; i++)
-                        dl->push(frame, [&](std::span<const std::uint8_t>) {
-                                frames++;
-                        });
-        check(frames > 0, "frames from Downlink");
-        if (failures != 0) {
-                std::cerr << "dyn_test_cxx: " << failures
-                          << " checks failed\n";
-                return 1;
-        }
-        std::cout << "dyn_test_cxx: all checks hold\n";
-        return 0;
+	if (argc != 2) {
+		std::cerr << "usage: dyn_test_cxx MISSION_DIR\n";
+		return 2;
+	}
+	std::string dir = argv[1];
+	std::string doc = slurp(dir + "/demo.xtce");
+	int calls = 0;
+	std::optional<tcsxtce::Deframer> dl;
+	{
+		std::array<std::string_view, 1> docs{doc};
+		auto unknown = tcsxtce::Mission::make(docs, "overlap:maybe");
+		check(!unknown &&
+			      unknown.error().error() ==
+				      XTCE_DYN_ERROR_RESOLVE &&
+			      unknown.error().message().find(
+				      "no resolution") != std::string::npos,
+		      "an unknown resolution");
+		std::array<std::string_view, 1> junk{"<not-xtce/>"};
+		auto bad = tcsxtce::Mission::make(junk);
+		check(!bad && bad.error().error() == XTCE_DYN_ERROR_READ,
+		      "a document that isn't XTCE");
+		auto dynamic = tcsxtce::Mission::make(
+			docs, nullptr, tcsxtce::DynamicAllocations::On);
+		check(dynamic.has_value(), "a dynamic mission");
+		auto m = tcsxtce::Mission::make(docs);
+		if (!expect(m, "read")) return 1;
+		// Moved, the mission is the new owner's; freed once.
+		tcsxtce::Mission mission = std::move(*m);
+		set_algorithms(mission, calls);
+		int matched = run_vectors(mission, dir);
+		std::cout << "dyn_test_cxx: " << matched
+			  << " vectors unpack and pack as expected\n";
+		check(matched > 290, "the vectors");
+		check(calls > 0, "Unmask, a lambda with state, is called");
+		for (std::size_t i = 0; i < mission.algorithm_count(); i++) {
+			auto a = mission.algorithm(i);
+			check(a && a->set, (a ? a->name : "?") + " is set");
+		}
+		check(!mission.algorithm(mission.algorithm_count()),
+		      "past the last algorithm");
+		run_interface(mission);
+		auto d = tcsxtce::Deframer::make(mission, "/Demo/Downlink");
+		if (expect(d, "Downlink", &mission)) dl = std::move(*d);
+	}
+	// The stream keeps its mission alive.
+	static const std::uint8_t frame[] = {
+		0x1a, 0xcf, 0xfc, 0x1d, 0x01, 0x11, 0x11, 0x11,
+		0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+	};
+	int frames = 0;
+	if (dl)
+		for (int i = 0; i < 3; i++)
+			dl->push(frame, [&](std::span<const std::uint8_t>) {
+				frames++;
+			});
+	check(frames > 0, "frames from Downlink");
+	if (failures != 0) {
+		std::cerr << "dyn_test_cxx: " << failures
+			  << " checks failed\n";
+		return 1;
+	}
+	std::cout << "dyn_test_cxx: all checks hold\n";
+	return 0;
 }

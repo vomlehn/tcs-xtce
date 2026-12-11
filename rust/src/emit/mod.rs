@@ -39,7 +39,8 @@ impl From<tcs_xtce_format::Error> for Error {
 pub const LANGS: [&str; 4] = ["c", "c++", "rust", "python"];
 
 /// Writes a mission's packet codecs in one language, laid out as the
-/// project's style asks: Rust through rustfmt, C and Python wrapped.
+/// project's style asks: Rust through rustfmt, C and Python wrapped, and C
+/// indented with tabs.
 ///
 /// # Arguments
 ///
@@ -77,9 +78,13 @@ pub fn generate(
         "python" => {
             Ok(wrap(&python::emit(mission, source)?, Lang::Python, WIDTH))
         }
-        "c" | "c++" => {
-            Ok(wrap(&c::emit(mission, source, prefix)?, Lang::C, WIDTH))
-        }
+        // C is wrapped in spaces and then indented with tabs, as the Linux
+        // kernel indents: see `.clang-format`.
+        "c" | "c++" => Ok(tcs_xtce_format::wrap::tabify(&wrap(
+            &c::emit(mission, source, prefix)?,
+            Lang::C,
+            WIDTH,
+        ))),
         l => panic!("unknown language {l}"),
     }
 }

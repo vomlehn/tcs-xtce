@@ -61,18 +61,18 @@ extern "C" {
 
 /* Bytes the library reads: `len` of them at `ptr`, which is never NULL. */
 typedef struct xtce_bytes_ref {
-        /* The first byte. */
-        const uint8_t* ptr;
-        /* How many bytes there are. */
-        size_t len;
+	/* The first byte. */
+	const uint8_t* ptr;
+	/* How many bytes there are. */
+	size_t len;
 } xtce_bytes_ref;
 
 /* Bytes the library writes: `len` of them at `ptr`, which is never NULL. */
 typedef struct xtce_bytes_mut {
-        /* The first byte. */
-        uint8_t* ptr;
-        /* How many bytes there are. */
-        size_t len;
+	/* The first byte. */
+	uint8_t* ptr;
+	/* How many bytes there are. */
+	size_t len;
 } xtce_bytes_mut;
 
 /* An expression of struct type `T` from its members, in C (a compound
@@ -85,22 +85,22 @@ typedef struct xtce_bytes_mut {
 
 /* The `n` bytes at `p`, which isn't NULL, for the library to read. */
 #define XTCE_REF(p, n) \
-        XTCE_LIT_(xtce_bytes_ref, (const uint8_t*)(p), (size_t)(n))
+	XTCE_LIT_(xtce_bytes_ref, (const uint8_t*)(p), (size_t)(n))
 /* The `n` bytes at `p`, which isn't NULL, for the library to write. */
 #define XTCE_MUT(p, n) XTCE_LIT_(xtce_bytes_mut, (uint8_t*)(p), (size_t)(n))
 /* As XTCE_REF, but `p` may be NULL, which gives no bytes.  Comparing with
  * NULL, after a cast, keeps compilers from warning when `p` is an array. */
 #define XTCE_REF0(p, n)                                                \
-        XTCE_LIT_(xtce_bytes_ref,                                      \
-                  ((const void*)(p) != NULL) ? (const uint8_t*)(p)     \
-                                             : (const uint8_t*)"",     \
-                  ((const void*)(p) != NULL) ? (size_t)(n) : (size_t)0)
+	XTCE_LIT_(xtce_bytes_ref,                                      \
+		  ((const void*)(p) != NULL) ? (const uint8_t*)(p)     \
+					     : (const uint8_t*)"",     \
+		  ((const void*)(p) != NULL) ? (size_t)(n) : (size_t)0)
 /* As XTCE_MUT, but `p` may be NULL, which gives no bytes. */
 #define XTCE_MUT0(p, n)                                                \
-        XTCE_LIT_(xtce_bytes_mut,                                      \
-                  ((const void*)(p) != NULL) ? (uint8_t*)(p)           \
-                                             : (uint8_t*)"",           \
-                  ((const void*)(p) != NULL) ? (size_t)(n) : (size_t)0)
+	XTCE_LIT_(xtce_bytes_mut,                                      \
+		  ((const void*)(p) != NULL) ? (uint8_t*)(p)           \
+					     : (uint8_t*)"",           \
+		  ((const void*)(p) != NULL) ? (size_t)(n) : (size_t)0)
 
 /* --- integers of any number of bytes ---------------------------------- */
 
@@ -133,9 +133,9 @@ typedef struct xtce_bytes_mut {
 /* Declares `name`, an integer of `n` bytes: a struct, so that it can be
  * assigned and returned, holding them in `bytes`. */
 #define XTCE_BN_TYPEDEF(name, n)    \
-        typedef struct name {       \
-                uint8_t bytes[n];   \
-        } name
+	typedef struct name {       \
+		uint8_t bytes[n];   \
+	} name
 
 /* An expression of struct type `T` from a brace-enclosed initializer, in C
  * (a compound literal) and in C++. */
@@ -147,16 +147,16 @@ typedef struct xtce_bytes_mut {
 
 /* Why xtce_bn_from_str_radix failed, as Rust's IntErrorKind gives it. */
 enum {
-        /* It parsed the text. */
-        XTCE_BN_OK = 0,
-        /* There was no text. */
-        XTCE_BN_EMPTY,
-        /* A character is no digit of the radix. */
-        XTCE_BN_INVALID_DIGIT,
-        /* The value is above the type's largest. */
-        XTCE_BN_POS_OVERFLOW,
-        /* The value is below the type's smallest. */
-        XTCE_BN_NEG_OVERFLOW,
+	/* It parsed the text. */
+	XTCE_BN_OK = 0,
+	/* There was no text. */
+	XTCE_BN_EMPTY,
+	/* A character is no digit of the radix. */
+	XTCE_BN_INVALID_DIGIT,
+	/* The value is above the type's largest. */
+	XTCE_BN_POS_OVERFLOW,
+	/* The value is below the type's smallest. */
+	XTCE_BN_NEG_OVERFLOW,
 };
 
 /* Whether `p` and `q` point at the same byte. */
@@ -164,24 +164,24 @@ enum {
 /* The `n` bytes at `p`, an operand of a function that writes `out`: none
  * if `p` is `out`, which the library then reads in its place. */
 #define XTCE_BN_IN_(p, out, n)                                           \
-        XTCE_LIT_(xtce_bytes_ref,                                        \
-                  XTCE_BN_SAME_(p, out) ? (const uint8_t*)""             \
-                                        : (const uint8_t*)(p),           \
-                  XTCE_BN_SAME_(p, out) ? (size_t)0 : (size_t)(n))
+	XTCE_LIT_(xtce_bytes_ref,                                        \
+		  XTCE_BN_SAME_(p, out) ? (const uint8_t*)""             \
+					: (const uint8_t*)(p),           \
+		  XTCE_BN_SAME_(p, out) ? (size_t)0 : (size_t)(n))
 /* Whether `p` is `x`, `y` or `z`. */
 #define XTCE_BN_CLASH_(p, x, y, z) \
-        (XTCE_BN_SAME_(p, x) || XTCE_BN_SAME_(p, y) || XTCE_BN_SAME_(p, z))
+	(XTCE_BN_SAME_(p, x) || XTCE_BN_SAME_(p, y) || XTCE_BN_SAME_(p, z))
 /* The `n` bytes at `p`, which a function writes besides its output: none
  * if `p` is `x`, `y` or `z`, which the function refuses. */
 #define XTCE_BN_ROOM_(p, n, x, y, z)                                     \
-        XTCE_LIT_(xtce_bytes_mut,                                        \
-                  XTCE_BN_CLASH_(p, x, y, z) ? (uint8_t*)""              \
-                                             : (uint8_t*)(p),            \
-                  XTCE_BN_CLASH_(p, x, y, z) ? (size_t)0 : (size_t)(n))
+	XTCE_LIT_(xtce_bytes_mut,                                        \
+		  XTCE_BN_CLASH_(p, x, y, z) ? (uint8_t*)""              \
+					     : (uint8_t*)(p),            \
+		  XTCE_BN_CLASH_(p, x, y, z) ? (size_t)0 : (size_t)(n))
 /* The output `out` of `n` bytes, which holds `a` of `na` bytes too when it
  * is `a`. */
 #define XTCE_BN_OUT_(out, n, a, na)                                      \
-        XTCE_MUT(out, XTCE_BN_SAME_(out, a) && (na) > (n) ? (na) : (n))
+	XTCE_MUT(out, XTCE_BN_SAME_(out, a) && (na) > (n) ? (na) : (n))
 
 /* --- bits and constants --- */
 
@@ -239,7 +239,7 @@ bool xtce_bn_bit(xtce_bytes_ref a, unsigned k);
  * @param value  Whether to set it. */
 void xtce_bn_set_bit(xtce_bytes_mut a, unsigned k, bool value);
 #define xtce_bn_set_bit(a, n, k, value) \
-        xtce_bn_set_bit(XTCE_MUT(a, n), (k), (value))
+	xtce_bn_set_bit(XTCE_MUT(a, n), (k), (value))
 
 /** Sets an integer to zero; called as (out, n).
  *
@@ -282,10 +282,10 @@ void xtce_bn_max(xtce_bytes_mut out, bool s);
  * @param na   Its size in bytes, at least 1.
  * @param sa   Whether it is signed. */
 void xtce_bn_cast(xtce_bytes_mut out, size_t n, xtce_bytes_ref a, size_t na,
-                  bool sa);
+		  bool sa);
 #define xtce_bn_cast(out, n, a, na, sa)                                    \
-        xtce_bn_cast(XTCE_BN_OUT_(out, n, a, na), (n),                     \
-                     XTCE_BN_IN_(a, out, na), (na), (sa))
+	xtce_bn_cast(XTCE_BN_OUT_(out, n, a, na), (n),                     \
+		     XTCE_BN_IN_(a, out, na), (na), (sa))
 
 /** Whether an integer has the same value as an integer of another size
  * and signedness: whether xtce_bn_cast keeps it; called as (a, na, sa, n,
@@ -298,7 +298,7 @@ void xtce_bn_cast(xtce_bytes_mut out, size_t n, xtce_bytes_ref a, size_t na,
  * @return    True if `a`'s value is in the other integer's range. */
 bool xtce_bn_fits(xtce_bytes_ref a, bool sa, size_t n, bool s);
 #define xtce_bn_fits(a, na, sa, n, s) \
-        xtce_bn_fits(XTCE_REF(a, na), (sa), (n), (s))
+	xtce_bn_fits(XTCE_REF(a, na), (sa), (n), (s))
 
 /** Sets an integer to an unsigned 64-bit value, truncated; called as
  * (out, n, v).
@@ -325,7 +325,7 @@ void xtce_bn_from_i64(xtce_bytes_mut out, int64_t v);
  * @return     Whether `a` fits a uint64_t. */
 bool xtce_bn_to_u64(xtce_bytes_ref a, bool s, uint64_t* out);
 #define xtce_bn_to_u64(a, n, s, out) \
-        xtce_bn_to_u64(XTCE_REF(a, n), (s), (out))
+	xtce_bn_to_u64(XTCE_REF(a, n), (s), (out))
 
 /** Converts an integer to an int64_t, if it fits one; called as (a, n, s,
  * out).
@@ -336,7 +336,7 @@ bool xtce_bn_to_u64(xtce_bytes_ref a, bool s, uint64_t* out);
  * @return     Whether `a` fits an int64_t. */
 bool xtce_bn_to_i64(xtce_bytes_ref a, bool s, int64_t* out);
 #define xtce_bn_to_i64(a, n, s, out) \
-        xtce_bn_to_i64(XTCE_REF(a, n), (s), (out))
+	xtce_bn_to_i64(XTCE_REF(a, n), (s), (out))
 
 /** Reads an integer from bytes least significant first; a signed integer
  * takes the slice's top bit as its sign, as bnum does; called as (out, n,
@@ -351,10 +351,10 @@ bool xtce_bn_to_i64(xtce_bytes_ref a, bool s, int64_t* out);
  * @param len  How many there are; none is zero.
  * @return     False if the slice's value doesn't fit the integer. */
 bool xtce_bn_from_le_slice(xtce_bytes_mut out, size_t n, bool s,
-                           xtce_bytes_ref src, size_t len);
+			   xtce_bytes_ref src, size_t len);
 #define xtce_bn_from_le_slice(out, n, s, src, len)                         \
-        xtce_bn_from_le_slice(XTCE_BN_OUT_(out, n, src, len), (n), (s),    \
-                              XTCE_BN_IN_(src, out, len), (len))
+	xtce_bn_from_le_slice(XTCE_BN_OUT_(out, n, src, len), (n), (s),    \
+			      XTCE_BN_IN_(src, out, len), (len))
 
 /** Reads an integer from bytes most significant first, as
  * xtce_bn_from_le_slice does from bytes least significant first; called as
@@ -369,10 +369,10 @@ bool xtce_bn_from_le_slice(xtce_bytes_mut out, size_t n, bool s,
  * @param len  How many there are; none is zero.
  * @return     False if the slice's value doesn't fit the integer. */
 bool xtce_bn_from_be_slice(xtce_bytes_mut out, size_t n, bool s,
-                           xtce_bytes_ref src, size_t len);
+			   xtce_bytes_ref src, size_t len);
 #define xtce_bn_from_be_slice(out, n, s, src, len)                         \
-        xtce_bn_from_be_slice(XTCE_BN_OUT_(out, n, src, len), (n), (s),    \
-                              XTCE_BN_IN_(src, out, len), (len))
+	xtce_bn_from_be_slice(XTCE_BN_OUT_(out, n, src, len), (n), (s),    \
+			      XTCE_BN_IN_(src, out, len), (len))
 
 /** Reverses the order of an integer's bytes: little to big endian, or
  * back; called as (out, a, n).
@@ -381,7 +381,7 @@ bool xtce_bn_from_be_slice(xtce_bytes_mut out, size_t n, bool s,
  * @param a    The integer, or no bytes for the output. */
 void xtce_bn_swap_bytes(xtce_bytes_mut out, xtce_bytes_ref a);
 #define xtce_bn_swap_bytes(out, a, n) \
-        xtce_bn_swap_bytes(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
+	xtce_bn_swap_bytes(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
 
 /** The bytes of an integer most significant first; called as (out, a, n).
  *
@@ -389,7 +389,7 @@ void xtce_bn_swap_bytes(xtce_bytes_mut out, xtce_bytes_ref a);
  * @param a    The integer, or no bytes for the output. */
 void xtce_bn_to_be_bytes(xtce_bytes_mut out, xtce_bytes_ref a);
 #define xtce_bn_to_be_bytes(out, a, n) \
-        xtce_bn_to_be_bytes(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
+	xtce_bn_to_be_bytes(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
 
 /** Reverses the order of an integer's bits; called as (out, a, n).
  *
@@ -397,7 +397,7 @@ void xtce_bn_to_be_bytes(xtce_bytes_mut out, xtce_bytes_ref a);
  * @param a    The integer, or no bytes for the output. */
 void xtce_bn_reverse_bits(xtce_bytes_mut out, xtce_bytes_ref a);
 #define xtce_bn_reverse_bits(out, a, n) \
-        xtce_bn_reverse_bits(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
+	xtce_bn_reverse_bits(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
 
 /* --- comparison --- */
 
@@ -410,7 +410,7 @@ void xtce_bn_reverse_bits(xtce_bytes_mut out, xtce_bytes_ref a);
  *           `b`. */
 int xtce_bn_cmp(xtce_bytes_ref a, xtce_bytes_ref b, bool s);
 #define xtce_bn_cmp(a, b, n, s) \
-        xtce_bn_cmp(XTCE_REF(a, n), XTCE_REF(b, n), (s))
+	xtce_bn_cmp(XTCE_REF(a, n), XTCE_REF(b, n), (s))
 
 /** Compares two integers of any sizes and signedness as their values
  * compare; called as (a, na, sa, b, nb, sb).
@@ -423,7 +423,7 @@ int xtce_bn_cmp(xtce_bytes_ref a, xtce_bytes_ref b, bool s);
  *            `b`. */
 int xtce_bn_cmp_mixed(xtce_bytes_ref a, bool sa, xtce_bytes_ref b, bool sb);
 #define xtce_bn_cmp_mixed(a, na, sa, b, nb, sb) \
-        xtce_bn_cmp_mixed(XTCE_REF(a, na), (sa), XTCE_REF(b, nb), (sb))
+	xtce_bn_cmp_mixed(XTCE_REF(a, na), (sa), XTCE_REF(b, nb), (sb))
 
 /** Sets `out` to the smaller of two integers; called as (out, a, b, n, s).
  *
@@ -432,10 +432,10 @@ int xtce_bn_cmp_mixed(xtce_bytes_ref a, bool sa, xtce_bytes_ref b, bool sb);
  * @param b    The second operand, or no bytes for the output.
  * @param s    Whether they are signed. */
 void xtce_bn_min_of(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b,
-                    bool s);
+		    bool s);
 #define xtce_bn_min_of(out, a, b, n, s)                                    \
-        xtce_bn_min_of(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),           \
-                       XTCE_BN_IN_(b, out, n), (s))
+	xtce_bn_min_of(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),           \
+		       XTCE_BN_IN_(b, out, n), (s))
 
 /** Sets `out` to the larger of two integers; called as (out, a, b, n, s).
  *
@@ -444,10 +444,10 @@ void xtce_bn_min_of(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b,
  * @param b    The second operand, or no bytes for the output.
  * @param s    Whether they are signed. */
 void xtce_bn_max_of(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b,
-                    bool s);
+		    bool s);
 #define xtce_bn_max_of(out, a, b, n, s)                                    \
-        xtce_bn_max_of(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),           \
-                       XTCE_BN_IN_(b, out, n), (s))
+	xtce_bn_max_of(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),           \
+		       XTCE_BN_IN_(b, out, n), (s))
 
 /* --- bitwise operations --- */
 
@@ -457,7 +457,7 @@ void xtce_bn_max_of(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b,
  * @param a    The integer, or no bytes for the output. */
 void xtce_bn_not(xtce_bytes_mut out, xtce_bytes_ref a);
 #define xtce_bn_not(out, a, n) \
-        xtce_bn_not(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
+	xtce_bn_not(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
 
 /** The bitwise AND of two integers; called as (out, a, b, n).
  *
@@ -466,8 +466,8 @@ void xtce_bn_not(xtce_bytes_mut out, xtce_bytes_ref a);
  * @param b    The second operand, or no bytes for the output. */
 void xtce_bn_bitand(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b);
 #define xtce_bn_bitand(out, a, b, n)                                       \
-        xtce_bn_bitand(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),           \
-                       XTCE_BN_IN_(b, out, n))
+	xtce_bn_bitand(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),           \
+		       XTCE_BN_IN_(b, out, n))
 
 /** The bitwise OR of two integers; called as (out, a, b, n).
  *
@@ -476,8 +476,8 @@ void xtce_bn_bitand(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b);
  * @param b    The second operand, or no bytes for the output. */
 void xtce_bn_bitor(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b);
 #define xtce_bn_bitor(out, a, b, n)                                        \
-        xtce_bn_bitor(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),            \
-                      XTCE_BN_IN_(b, out, n))
+	xtce_bn_bitor(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),            \
+		      XTCE_BN_IN_(b, out, n))
 
 /** The bitwise exclusive OR of two integers; called as (out, a, b, n).
  *
@@ -486,8 +486,8 @@ void xtce_bn_bitor(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b);
  * @param b    The second operand, or no bytes for the output. */
 void xtce_bn_bitxor(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b);
 #define xtce_bn_bitxor(out, a, b, n)                                       \
-        xtce_bn_bitxor(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),           \
-                       XTCE_BN_IN_(b, out, n))
+	xtce_bn_bitxor(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),           \
+		       XTCE_BN_IN_(b, out, n))
 
 /** Counts the bits of an integer that are set; called as (a, n).
  *
@@ -574,7 +574,7 @@ bool xtce_bn_is_power_of_two(xtce_bytes_ref a);
  * @param k    The number of bits; 8 * `n` or more gives zero. */
 void xtce_bn_shl_bits_(xtce_bytes_mut out, xtce_bytes_ref a, size_t k);
 #define xtce_bn_shl_bits_(out, a, n, k) \
-        xtce_bn_shl_bits_(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
+	xtce_bn_shl_bits_(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
 
 /** Shifts an integer right by any number of bits, copies of `fill` coming
  * in; called as (out, a, n, k, fill).
@@ -584,10 +584,10 @@ void xtce_bn_shl_bits_(xtce_bytes_mut out, xtce_bytes_ref a, size_t k);
  * @param k     The number of bits; 8 * `n` or more leaves only `fill`.
  * @param fill  The byte shifted in: 0, or 0xff to extend a sign. */
 void xtce_bn_shr_bits_(xtce_bytes_mut out, xtce_bytes_ref a, size_t k,
-                       uint8_t fill);
+		       uint8_t fill);
 #define xtce_bn_shr_bits_(out, a, n, k, fill)                              \
-        xtce_bn_shr_bits_(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k),   \
-                          (fill))
+	xtce_bn_shr_bits_(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k),   \
+			  (fill))
 
 /** bnum's overflowing_shl: the shift is taken modulo the number of bits;
  * called as (out, a, n, k).
@@ -597,9 +597,9 @@ void xtce_bn_shr_bits_(xtce_bytes_mut out, xtce_bytes_ref a, size_t k,
  * @param k    The number of bits.
  * @return     Whether `k` was the number of bits or more. */
 bool xtce_bn_overflowing_shl(xtce_bytes_mut out, xtce_bytes_ref a,
-                             unsigned k);
+			     unsigned k);
 #define xtce_bn_overflowing_shl(out, a, n, k) \
-        xtce_bn_overflowing_shl(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
+	xtce_bn_overflowing_shl(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
 
 /** bnum's overflowing_shr: the shift is taken modulo the number of bits,
  * and a signed integer shifts in copies of its sign; called as (out, a,
@@ -611,10 +611,10 @@ bool xtce_bn_overflowing_shl(xtce_bytes_mut out, xtce_bytes_ref a,
  * @param k    The number of bits.
  * @return     Whether `k` was the number of bits or more. */
 bool xtce_bn_overflowing_shr(xtce_bytes_mut out, xtce_bytes_ref a, bool s,
-                             unsigned k);
+			     unsigned k);
 #define xtce_bn_overflowing_shr(out, a, n, s, k)                           \
-        xtce_bn_overflowing_shr(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
-                                (s), (k))
+	xtce_bn_overflowing_shr(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
+				(s), (k))
 
 /** bnum's wrapping_shl; called as (out, a, n, k).
  *
@@ -623,7 +623,7 @@ bool xtce_bn_overflowing_shr(xtce_bytes_mut out, xtce_bytes_ref a, bool s,
  * @param k    The number of bits, taken modulo 8 * `n`. */
 void xtce_bn_wrapping_shl(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
 #define xtce_bn_wrapping_shl(out, a, n, k) \
-        xtce_bn_wrapping_shl(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
+	xtce_bn_wrapping_shl(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
 
 /** bnum's wrapping_shr; called as (out, a, n, s, k).
  *
@@ -632,10 +632,10 @@ void xtce_bn_wrapping_shl(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
  * @param s    Whether it is signed.
  * @param k    The number of bits, taken modulo 8 * `n`. */
 void xtce_bn_wrapping_shr(xtce_bytes_mut out, xtce_bytes_ref a, bool s,
-                          unsigned k);
+			  unsigned k);
 #define xtce_bn_wrapping_shr(out, a, n, s, k)                              \
-        xtce_bn_wrapping_shr(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),     \
-                             (s), (k))
+	xtce_bn_wrapping_shr(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),     \
+			     (s), (k))
 
 /** bnum's checked_shl; called as (out, a, n, k).
  *
@@ -645,7 +645,7 @@ void xtce_bn_wrapping_shr(xtce_bytes_mut out, xtce_bytes_ref a, bool s,
  * @return     False if `k` is the number of bits or more. */
 bool xtce_bn_checked_shl(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
 #define xtce_bn_checked_shl(out, a, n, k) \
-        xtce_bn_checked_shl(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
+	xtce_bn_checked_shl(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
 
 /** bnum's checked_shr; called as (out, a, n, s, k).
  *
@@ -655,10 +655,10 @@ bool xtce_bn_checked_shl(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
  * @param k    The number of bits.
  * @return     False if `k` is the number of bits or more. */
 bool xtce_bn_checked_shr(xtce_bytes_mut out, xtce_bytes_ref a, bool s,
-                         unsigned k);
+			 unsigned k);
 #define xtce_bn_checked_shr(out, a, n, s, k)                               \
-        xtce_bn_checked_shr(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s), \
-                            (k))
+	xtce_bn_checked_shr(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s), \
+			    (k))
 
 /** Shifts left by any number of bits, every bit shifted out for that many
  * or more; called as (out, a, n, k).
@@ -668,7 +668,7 @@ bool xtce_bn_checked_shr(xtce_bytes_mut out, xtce_bytes_ref a, bool s,
  * @param k    The number of bits. */
 void xtce_bn_unbounded_shl(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
 #define xtce_bn_unbounded_shl(out, a, n, k) \
-        xtce_bn_unbounded_shl(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
+	xtce_bn_unbounded_shl(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
 
 /** Shifts right by any number of bits, only copies of the sign left for
  * that many or more; called as (out, a, n, s, k).
@@ -678,10 +678,10 @@ void xtce_bn_unbounded_shl(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
  * @param s    Whether it is signed.
  * @param k    The number of bits. */
 void xtce_bn_unbounded_shr(xtce_bytes_mut out, xtce_bytes_ref a, bool s,
-                           unsigned k);
+			   unsigned k);
 #define xtce_bn_unbounded_shr(out, a, n, s, k)                             \
-        xtce_bn_unbounded_shr(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),    \
-                              (s), (k))
+	xtce_bn_unbounded_shr(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),    \
+			      (s), (k))
 
 /** Rotates an integer's bits left (toward the most significant); called
  * as (out, a, n, k).
@@ -691,7 +691,7 @@ void xtce_bn_unbounded_shr(xtce_bytes_mut out, xtce_bytes_ref a, bool s,
  * @param k    The number of bits, taken modulo 8 * `n`. */
 void xtce_bn_rotate_left(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
 #define xtce_bn_rotate_left(out, a, n, k) \
-        xtce_bn_rotate_left(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
+	xtce_bn_rotate_left(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
 
 /** Rotates an integer's bits right (toward the least significant); called
  * as (out, a, n, k).
@@ -701,7 +701,7 @@ void xtce_bn_rotate_left(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
  * @param k    The number of bits, taken modulo 8 * `n`. */
 void xtce_bn_rotate_right(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
 #define xtce_bn_rotate_right(out, a, n, k) \
-        xtce_bn_rotate_right(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
+	xtce_bn_rotate_right(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
 
 /* --- addition and subtraction --- */
 
@@ -714,10 +714,10 @@ void xtce_bn_rotate_right(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
  * @param carry  The carry in, 0 or 1.
  * @return       The carry out, 0 or 1. */
 unsigned xtce_bn_add_(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b,
-                      unsigned carry);
+		      unsigned carry);
 #define xtce_bn_add_(out, a, b, n, carry)                                  \
-        xtce_bn_add_(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),             \
-                     XTCE_BN_IN_(b, out, n), (carry))
+	xtce_bn_add_(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),             \
+		     XTCE_BN_IN_(b, out, n), (carry))
 
 /** Subtracts one integer from another, as unsigned; called as (out, a, b,
  * n).
@@ -728,8 +728,8 @@ unsigned xtce_bn_add_(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b,
  * @return     The borrow out, 0 or 1. */
 unsigned xtce_bn_sub_(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b);
 #define xtce_bn_sub_(out, a, b, n)                                         \
-        xtce_bn_sub_(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),             \
-                     XTCE_BN_IN_(b, out, n))
+	xtce_bn_sub_(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),             \
+		     XTCE_BN_IN_(b, out, n))
 
 /** Adds two integers, wrapping on overflow; called as (out, a, b, n, s).
  *
@@ -739,10 +739,10 @@ unsigned xtce_bn_sub_(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b);
  * @param s    Whether they are signed.
  * @return     Whether the sum overflowed. */
 bool xtce_bn_overflowing_add(xtce_bytes_mut out, xtce_bytes_ref a,
-                             xtce_bytes_ref b, bool s);
+			     xtce_bytes_ref b, bool s);
 #define xtce_bn_overflowing_add(out, a, b, n, s)                           \
-        xtce_bn_overflowing_add(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
-                                XTCE_BN_IN_(b, out, n), (s))
+	xtce_bn_overflowing_add(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
+				XTCE_BN_IN_(b, out, n), (s))
 
 /** Subtracts one integer from another, wrapping on overflow; called as
  * (out, a, b, n, s).
@@ -753,10 +753,10 @@ bool xtce_bn_overflowing_add(xtce_bytes_mut out, xtce_bytes_ref a,
  * @param s    Whether they are signed.
  * @return     Whether the difference overflowed. */
 bool xtce_bn_overflowing_sub(xtce_bytes_mut out, xtce_bytes_ref a,
-                             xtce_bytes_ref b, bool s);
+			     xtce_bytes_ref b, bool s);
 #define xtce_bn_overflowing_sub(out, a, b, n, s)                           \
-        xtce_bn_overflowing_sub(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
-                                XTCE_BN_IN_(b, out, n), (s))
+	xtce_bn_overflowing_sub(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
+				XTCE_BN_IN_(b, out, n), (s))
 
 /** Negates an integer, wrapping on overflow: an unsigned integer
  * overflows unless it is zero, and a signed one only if it is MIN; called
@@ -768,7 +768,7 @@ bool xtce_bn_overflowing_sub(xtce_bytes_mut out, xtce_bytes_ref a,
  * @return     Whether the negation overflowed. */
 bool xtce_bn_overflowing_neg(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
 #define xtce_bn_overflowing_neg(out, a, n, s) \
-        xtce_bn_overflowing_neg(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
+	xtce_bn_overflowing_neg(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
 
 /** Takes an integer's absolute value, wrapping on overflow (MIN stays
  * MIN); called as (out, a, n, s).
@@ -779,7 +779,7 @@ bool xtce_bn_overflowing_neg(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
  * @return     Whether it overflowed, which only MIN does. */
 bool xtce_bn_overflowing_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
 #define xtce_bn_overflowing_abs(out, a, n, s) \
-        xtce_bn_overflowing_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
+	xtce_bn_overflowing_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
 
 /** An integer's absolute value as unsigned, which always fits; called as
  * (out, a, n, s).
@@ -789,7 +789,7 @@ bool xtce_bn_overflowing_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
  * @param s    Whether it is signed. */
 void xtce_bn_unsigned_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
 #define xtce_bn_unsigned_abs(out, a, n, s) \
-        xtce_bn_unsigned_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
+	xtce_bn_unsigned_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
 
 /** The absolute difference |a - b| of two integers, as unsigned, which
  * always fits; called as (out, a, b, n, s).
@@ -799,10 +799,10 @@ void xtce_bn_unsigned_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
  * @param b    The second operand.
  * @param s    Whether they are signed. */
 void xtce_bn_abs_diff(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b,
-                      bool s);
+		      bool s);
 #define xtce_bn_abs_diff(out, a, b, n, s)                                  \
-        xtce_bn_abs_diff(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),         \
-                         XTCE_BN_IN_(b, out, n), (s))
+	xtce_bn_abs_diff(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),         \
+			 XTCE_BN_IN_(b, out, n), (s))
 
 /* --- multiplication and division --- */
 
@@ -831,10 +831,10 @@ void xtce_bn_negate_(xtce_bytes_mut a);
  * @param s    Whether they are signed.
  * @return     Whether the product overflowed. */
 bool xtce_bn_overflowing_mul(xtce_bytes_mut out, xtce_bytes_ref a,
-                             xtce_bytes_ref b, bool s);
+			     xtce_bytes_ref b, bool s);
 #define xtce_bn_overflowing_mul(out, a, b, n, s)                           \
-        xtce_bn_overflowing_mul(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
-                                XTCE_BN_IN_(b, out, n), (s))
+	xtce_bn_overflowing_mul(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
+				XTCE_BN_IN_(b, out, n), (s))
 
 /** Divides one integer by another, rounding toward zero as Rust does, so
  * that the remainder has the sign of the dividend; MIN / -1 overflows to
@@ -851,11 +851,11 @@ bool xtce_bn_overflowing_mul(xtce_bytes_mut out, xtce_bytes_ref a,
  * @return          False, leaving `q` and `r` unspecified, if `b` is zero
  *                  or `r` has no bytes. */
 bool xtce_bn_div_rem_(xtce_bytes_mut q, xtce_bytes_mut r, xtce_bytes_ref a,
-                      xtce_bytes_ref b, bool s, bool* overflow);
+		      xtce_bytes_ref b, bool s, bool* overflow);
 #define xtce_bn_div_rem_(q, r, a, b, n, s, overflow)                       \
-        xtce_bn_div_rem_(XTCE_MUT(q, n), XTCE_BN_ROOM_(r, n, q, a, b),     \
-                         XTCE_BN_IN_(a, q, n), XTCE_BN_IN_(b, q, n), (s),  \
-                         (overflow))
+	xtce_bn_div_rem_(XTCE_MUT(q, n), XTCE_BN_ROOM_(r, n, q, a, b),     \
+			 XTCE_BN_IN_(a, q, n), XTCE_BN_IN_(b, q, n), (s),  \
+			 (overflow))
 
 /** Divides one integer by another, rounding toward zero; called as (out,
  * a, b, n, s, scratch).
@@ -868,11 +868,11 @@ bool xtce_bn_div_rem_(xtce_bytes_mut q, xtce_bytes_mut r, xtce_bytes_ref a,
  * @return         False, leaving `out` unspecified, if `b` is zero or the
  *                 quotient overflows (MIN / -1). */
 bool xtce_bn_checked_div(xtce_bytes_mut out, xtce_bytes_ref a,
-                         xtce_bytes_ref b, bool s, xtce_bytes_mut scratch);
+			 xtce_bytes_ref b, bool s, xtce_bytes_mut scratch);
 #define xtce_bn_checked_div(out, a, b, n, s, scratch)                      \
-        xtce_bn_checked_div(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
-                            XTCE_BN_IN_(b, out, n), (s),                   \
-                            XTCE_BN_ROOM_(scratch, n, out, a, b))
+	xtce_bn_checked_div(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
+			    XTCE_BN_IN_(b, out, n), (s),                   \
+			    XTCE_BN_ROOM_(scratch, n, out, a, b))
 
 /** Takes the remainder of dividing one integer by another, rounding
  * toward zero, so that it has the sign of `a`; called as (out, a, b, n, s,
@@ -886,11 +886,11 @@ bool xtce_bn_checked_div(xtce_bytes_mut out, xtce_bytes_ref a,
  * @return         False, leaving `out` unspecified, if `b` is zero or the
  *                 quotient overflows (MIN % -1). */
 bool xtce_bn_checked_rem(xtce_bytes_mut out, xtce_bytes_ref a,
-                         xtce_bytes_ref b, bool s, xtce_bytes_mut scratch);
+			 xtce_bytes_ref b, bool s, xtce_bytes_mut scratch);
 #define xtce_bn_checked_rem(out, a, b, n, s, scratch)                      \
-        xtce_bn_checked_rem(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
-                            XTCE_BN_IN_(b, out, n), (s),                   \
-                            XTCE_BN_ROOM_(scratch, n, out, a, b))
+	xtce_bn_checked_rem(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
+			    XTCE_BN_IN_(b, out, n), (s),                   \
+			    XTCE_BN_ROOM_(scratch, n, out, a, b))
 
 /** bnum's overflowing_div: divides one integer by another, rounding
  * toward zero and wrapping on overflow (MIN / -1 is MIN); called as (out,
@@ -905,12 +905,12 @@ bool xtce_bn_checked_rem(xtce_bytes_mut out, xtce_bytes_ref a,
  *                 `out` unspecified; to true otherwise.
  * @return         Whether the quotient overflowed. */
 bool xtce_bn_overflowing_div(xtce_bytes_mut out, xtce_bytes_ref a,
-                             xtce_bytes_ref b, bool s,
-                             xtce_bytes_mut scratch, bool* ok);
+			     xtce_bytes_ref b, bool s,
+			     xtce_bytes_mut scratch, bool* ok);
 #define xtce_bn_overflowing_div(out, a, b, n, s, scratch, ok)              \
-        xtce_bn_overflowing_div(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
-                                XTCE_BN_IN_(b, out, n), (s),               \
-                                XTCE_BN_ROOM_(scratch, n, out, a, b), (ok))
+	xtce_bn_overflowing_div(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
+				XTCE_BN_IN_(b, out, n), (s),               \
+				XTCE_BN_ROOM_(scratch, n, out, a, b), (ok))
 
 /** bnum's overflowing_rem: takes the remainder of dividing one integer by
  * another, rounding toward zero (MIN % -1 is 0, and overflowed); called as
@@ -925,12 +925,12 @@ bool xtce_bn_overflowing_div(xtce_bytes_mut out, xtce_bytes_ref a,
  *                 `out` unspecified; to true otherwise.
  * @return         Whether the quotient overflowed. */
 bool xtce_bn_overflowing_rem(xtce_bytes_mut out, xtce_bytes_ref a,
-                             xtce_bytes_ref b, bool s,
-                             xtce_bytes_mut scratch, bool* ok);
+			     xtce_bytes_ref b, bool s,
+			     xtce_bytes_mut scratch, bool* ok);
 #define xtce_bn_overflowing_rem(out, a, b, n, s, scratch, ok)              \
-        xtce_bn_overflowing_rem(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
-                                XTCE_BN_IN_(b, out, n), (s),               \
-                                XTCE_BN_ROOM_(scratch, n, out, a, b), (ok))
+	xtce_bn_overflowing_rem(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
+				XTCE_BN_IN_(b, out, n), (s),               \
+				XTCE_BN_ROOM_(scratch, n, out, a, b), (ok))
 
 /** Divides one integer by another, Euclidean style: the remainder is
  * never negative, and a = b * q + r.  Apart from `q` and `a`, none of the
@@ -946,13 +946,13 @@ bool xtce_bn_overflowing_rem(xtce_bytes_mut out, xtce_bytes_ref a,
  * @return          False, leaving `q` and `r` unspecified, if `b` is zero
  *                  or `r` has no bytes. */
 bool xtce_bn_div_rem_euclid_(xtce_bytes_mut q, xtce_bytes_mut r,
-                             xtce_bytes_ref a, xtce_bytes_ref b, bool s,
-                             bool* overflow);
+			     xtce_bytes_ref a, xtce_bytes_ref b, bool s,
+			     bool* overflow);
 #define xtce_bn_div_rem_euclid_(q, r, a, b, n, s, overflow)                \
-        xtce_bn_div_rem_euclid_(XTCE_MUT(q, n),                            \
-                                XTCE_BN_ROOM_(r, n, q, a, b),              \
-                                XTCE_BN_IN_(a, q, n), XTCE_BN_IN_(b, q, n),\
-                                (s), (overflow))
+	xtce_bn_div_rem_euclid_(XTCE_MUT(q, n),                            \
+				XTCE_BN_ROOM_(r, n, q, a, b),              \
+				XTCE_BN_IN_(a, q, n), XTCE_BN_IN_(b, q, n),\
+				(s), (overflow))
 
 /** Divides one integer by another, Euclidean style; called as (out, a, b,
  * n, s, scratch).
@@ -965,13 +965,13 @@ bool xtce_bn_div_rem_euclid_(xtce_bytes_mut q, xtce_bytes_mut r,
  * @return         False, leaving `out` unspecified, if `b` is zero or the
  *                 quotient overflows (MIN / -1). */
 bool xtce_bn_checked_div_euclid(xtce_bytes_mut out, xtce_bytes_ref a,
-                                xtce_bytes_ref b, bool s,
-                                xtce_bytes_mut scratch);
+				xtce_bytes_ref b, bool s,
+				xtce_bytes_mut scratch);
 #define xtce_bn_checked_div_euclid(out, a, b, n, s, scratch)               \
-        xtce_bn_checked_div_euclid(XTCE_MUT(out, n),                       \
-                                   XTCE_BN_IN_(a, out, n),                 \
-                                   XTCE_BN_IN_(b, out, n), (s),            \
-                                   XTCE_BN_ROOM_(scratch, n, out, a, b))
+	xtce_bn_checked_div_euclid(XTCE_MUT(out, n),                       \
+				   XTCE_BN_IN_(a, out, n),                 \
+				   XTCE_BN_IN_(b, out, n), (s),            \
+				   XTCE_BN_ROOM_(scratch, n, out, a, b))
 
 /** Takes the Euclidean remainder, never negative, of dividing one integer
  * by another; called as (out, a, b, n, s, scratch).
@@ -984,13 +984,13 @@ bool xtce_bn_checked_div_euclid(xtce_bytes_mut out, xtce_bytes_ref a,
  * @return         False, leaving `out` unspecified, if `b` is zero or the
  *                 quotient overflows (MIN % -1). */
 bool xtce_bn_checked_rem_euclid(xtce_bytes_mut out, xtce_bytes_ref a,
-                                xtce_bytes_ref b, bool s,
-                                xtce_bytes_mut scratch);
+				xtce_bytes_ref b, bool s,
+				xtce_bytes_mut scratch);
 #define xtce_bn_checked_rem_euclid(out, a, b, n, s, scratch)               \
-        xtce_bn_checked_rem_euclid(XTCE_MUT(out, n),                       \
-                                   XTCE_BN_IN_(a, out, n),                 \
-                                   XTCE_BN_IN_(b, out, n), (s),            \
-                                   XTCE_BN_ROOM_(scratch, n, out, a, b))
+	xtce_bn_checked_rem_euclid(XTCE_MUT(out, n),                       \
+				   XTCE_BN_IN_(a, out, n),                 \
+				   XTCE_BN_IN_(b, out, n), (s),            \
+				   XTCE_BN_ROOM_(scratch, n, out, a, b))
 
 /* --- wrapping, checked and saturating forms --- */
 
@@ -1000,10 +1000,10 @@ bool xtce_bn_checked_rem_euclid(xtce_bytes_mut out, xtce_bytes_ref a,
  * @param a    The first operand, or no bytes for the output.
  * @param b    The second operand, or no bytes for the output. */
 void xtce_bn_wrapping_add(xtce_bytes_mut out, xtce_bytes_ref a,
-                          xtce_bytes_ref b);
+			  xtce_bytes_ref b);
 #define xtce_bn_wrapping_add(out, a, b, n)                                 \
-        xtce_bn_wrapping_add(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),     \
-                             XTCE_BN_IN_(b, out, n))
+	xtce_bn_wrapping_add(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),     \
+			     XTCE_BN_IN_(b, out, n))
 
 /** Subtracts, wrapping on overflow; called as (out, a, b, n).
  *
@@ -1011,10 +1011,10 @@ void xtce_bn_wrapping_add(xtce_bytes_mut out, xtce_bytes_ref a,
  * @param a    The integer subtracted from, or no bytes for the output.
  * @param b    The integer subtracted, or no bytes for the output. */
 void xtce_bn_wrapping_sub(xtce_bytes_mut out, xtce_bytes_ref a,
-                          xtce_bytes_ref b);
+			  xtce_bytes_ref b);
 #define xtce_bn_wrapping_sub(out, a, b, n)                                 \
-        xtce_bn_wrapping_sub(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),     \
-                             XTCE_BN_IN_(b, out, n))
+	xtce_bn_wrapping_sub(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),     \
+			     XTCE_BN_IN_(b, out, n))
 
 /** Multiplies, wrapping on overflow; called as (out, a, b, n, s).
  *
@@ -1023,10 +1023,10 @@ void xtce_bn_wrapping_sub(xtce_bytes_mut out, xtce_bytes_ref a,
  * @param b    The second operand.
  * @param s    Whether they are signed. */
 void xtce_bn_wrapping_mul(xtce_bytes_mut out, xtce_bytes_ref a,
-                          xtce_bytes_ref b, bool s);
+			  xtce_bytes_ref b, bool s);
 #define xtce_bn_wrapping_mul(out, a, b, n, s)                              \
-        xtce_bn_wrapping_mul(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),     \
-                             XTCE_BN_IN_(b, out, n), (s))
+	xtce_bn_wrapping_mul(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),     \
+			     XTCE_BN_IN_(b, out, n), (s))
 
 /** Negates, wrapping on overflow; called as (out, a, n).
  *
@@ -1034,7 +1034,7 @@ void xtce_bn_wrapping_mul(xtce_bytes_mut out, xtce_bytes_ref a,
  * @param a    The integer, or no bytes for the output. */
 void xtce_bn_wrapping_neg(xtce_bytes_mut out, xtce_bytes_ref a);
 #define xtce_bn_wrapping_neg(out, a, n) \
-        xtce_bn_wrapping_neg(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
+	xtce_bn_wrapping_neg(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
 
 /** Takes the absolute value, MIN staying MIN; called as (out, a, n, s).
  *
@@ -1043,7 +1043,7 @@ void xtce_bn_wrapping_neg(xtce_bytes_mut out, xtce_bytes_ref a);
  * @param s    Whether it is signed. */
 void xtce_bn_wrapping_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
 #define xtce_bn_wrapping_abs(out, a, n, s) \
-        xtce_bn_wrapping_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
+	xtce_bn_wrapping_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
 
 /** Adds, failing on overflow; called as (out, a, b, n, s).
  *
@@ -1053,10 +1053,10 @@ void xtce_bn_wrapping_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
  * @param s    Whether they are signed.
  * @return     False if the sum overflowed. */
 bool xtce_bn_checked_add(xtce_bytes_mut out, xtce_bytes_ref a,
-                         xtce_bytes_ref b, bool s);
+			 xtce_bytes_ref b, bool s);
 #define xtce_bn_checked_add(out, a, b, n, s)                               \
-        xtce_bn_checked_add(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
-                            XTCE_BN_IN_(b, out, n), (s))
+	xtce_bn_checked_add(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
+			    XTCE_BN_IN_(b, out, n), (s))
 
 /** Subtracts, failing on overflow; called as (out, a, b, n, s).
  *
@@ -1066,10 +1066,10 @@ bool xtce_bn_checked_add(xtce_bytes_mut out, xtce_bytes_ref a,
  * @param s    Whether they are signed.
  * @return     False if the difference overflowed. */
 bool xtce_bn_checked_sub(xtce_bytes_mut out, xtce_bytes_ref a,
-                         xtce_bytes_ref b, bool s);
+			 xtce_bytes_ref b, bool s);
 #define xtce_bn_checked_sub(out, a, b, n, s)                               \
-        xtce_bn_checked_sub(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
-                            XTCE_BN_IN_(b, out, n), (s))
+	xtce_bn_checked_sub(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
+			    XTCE_BN_IN_(b, out, n), (s))
 
 /** Multiplies, failing on overflow; called as (out, a, b, n, s).
  *
@@ -1079,10 +1079,10 @@ bool xtce_bn_checked_sub(xtce_bytes_mut out, xtce_bytes_ref a,
  * @param s    Whether they are signed.
  * @return     False if the product overflowed. */
 bool xtce_bn_checked_mul(xtce_bytes_mut out, xtce_bytes_ref a,
-                         xtce_bytes_ref b, bool s);
+			 xtce_bytes_ref b, bool s);
 #define xtce_bn_checked_mul(out, a, b, n, s)                               \
-        xtce_bn_checked_mul(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
-                            XTCE_BN_IN_(b, out, n), (s))
+	xtce_bn_checked_mul(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
+			    XTCE_BN_IN_(b, out, n), (s))
 
 /** Negates, failing on overflow; called as (out, a, n, s).
  *
@@ -1092,7 +1092,7 @@ bool xtce_bn_checked_mul(xtce_bytes_mut out, xtce_bytes_ref a,
  * @return     False if the negation overflowed. */
 bool xtce_bn_checked_neg(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
 #define xtce_bn_checked_neg(out, a, n, s) \
-        xtce_bn_checked_neg(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
+	xtce_bn_checked_neg(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
 
 /** Takes the absolute value, failing for MIN; called as (out, a, n, s).
  *
@@ -1102,7 +1102,7 @@ bool xtce_bn_checked_neg(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
  * @return     False if `a` is MIN. */
 bool xtce_bn_checked_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
 #define xtce_bn_checked_abs(out, a, n, s) \
-        xtce_bn_checked_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
+	xtce_bn_checked_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
 
 /** Sets an integer to the value an overflowing operation saturates to;
  * called as (out, n, s, negative).
@@ -1113,7 +1113,7 @@ bool xtce_bn_checked_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
  *                  MAX. */
 void xtce_bn_saturate_(xtce_bytes_mut out, bool s, bool negative);
 #define xtce_bn_saturate_(out, n, s, negative) \
-        xtce_bn_saturate_(XTCE_MUT(out, n), (s), (negative))
+	xtce_bn_saturate_(XTCE_MUT(out, n), (s), (negative))
 
 /** Adds, saturating at MIN or MAX on overflow; called as (out, a, b, n,
  * s).
@@ -1123,10 +1123,10 @@ void xtce_bn_saturate_(xtce_bytes_mut out, bool s, bool negative);
  * @param b    The second operand, or no bytes for the output.
  * @param s    Whether they are signed. */
 void xtce_bn_saturating_add(xtce_bytes_mut out, xtce_bytes_ref a,
-                            xtce_bytes_ref b, bool s);
+			    xtce_bytes_ref b, bool s);
 #define xtce_bn_saturating_add(out, a, b, n, s)                            \
-        xtce_bn_saturating_add(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),   \
-                               XTCE_BN_IN_(b, out, n), (s))
+	xtce_bn_saturating_add(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),   \
+			       XTCE_BN_IN_(b, out, n), (s))
 
 /** Subtracts, saturating at MIN or MAX on overflow; called as (out, a, b,
  * n, s).
@@ -1136,10 +1136,10 @@ void xtce_bn_saturating_add(xtce_bytes_mut out, xtce_bytes_ref a,
  * @param b    The integer subtracted, or no bytes for the output.
  * @param s    Whether they are signed. */
 void xtce_bn_saturating_sub(xtce_bytes_mut out, xtce_bytes_ref a,
-                            xtce_bytes_ref b, bool s);
+			    xtce_bytes_ref b, bool s);
 #define xtce_bn_saturating_sub(out, a, b, n, s)                            \
-        xtce_bn_saturating_sub(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),   \
-                               XTCE_BN_IN_(b, out, n), (s))
+	xtce_bn_saturating_sub(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),   \
+			       XTCE_BN_IN_(b, out, n), (s))
 
 /** Multiplies, saturating at MIN or MAX on overflow; called as (out, a, b,
  * n, s).
@@ -1149,10 +1149,10 @@ void xtce_bn_saturating_sub(xtce_bytes_mut out, xtce_bytes_ref a,
  * @param b    The second operand.
  * @param s    Whether they are signed. */
 void xtce_bn_saturating_mul(xtce_bytes_mut out, xtce_bytes_ref a,
-                            xtce_bytes_ref b, bool s);
+			    xtce_bytes_ref b, bool s);
 #define xtce_bn_saturating_mul(out, a, b, n, s)                            \
-        xtce_bn_saturating_mul(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),   \
-                               XTCE_BN_IN_(b, out, n), (s))
+	xtce_bn_saturating_mul(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),   \
+			       XTCE_BN_IN_(b, out, n), (s))
 
 /** Negates, saturating at MIN or MAX on overflow; called as (out, a, n,
  * s).
@@ -1162,7 +1162,7 @@ void xtce_bn_saturating_mul(xtce_bytes_mut out, xtce_bytes_ref a,
  * @param s    Whether it is signed. */
 void xtce_bn_saturating_neg(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
 #define xtce_bn_saturating_neg(out, a, n, s) \
-        xtce_bn_saturating_neg(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
+	xtce_bn_saturating_neg(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
 
 /** Takes the absolute value, MIN giving MAX; called as (out, a, n, s).
  *
@@ -1171,7 +1171,7 @@ void xtce_bn_saturating_neg(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
  * @param s    Whether it is signed. */
 void xtce_bn_saturating_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
 #define xtce_bn_saturating_abs(out, a, n, s) \
-        xtce_bn_saturating_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
+	xtce_bn_saturating_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
 
 /* --- small operands --- */
 
@@ -1183,10 +1183,10 @@ void xtce_bn_saturating_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
  * @param add  The addend, below 2^24.
  * @return     The carry out: what is left above the `n` bytes. */
 uint32_t xtce_bn_mul_small(xtce_bytes_mut out, xtce_bytes_ref a, uint32_t m,
-                           uint32_t add);
+			   uint32_t add);
 #define xtce_bn_mul_small(out, a, n, m, add)                               \
-        xtce_bn_mul_small(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (m),   \
-                          (add))
+	xtce_bn_mul_small(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (m),   \
+			  (add))
 
 /** Computes out = a / d, as unsigned; called as (out, a, n, d).
  *
@@ -1196,7 +1196,7 @@ uint32_t xtce_bn_mul_small(xtce_bytes_mut out, xtce_bytes_ref a, uint32_t m,
  * @return     The remainder. */
 uint32_t xtce_bn_div_small(xtce_bytes_mut out, xtce_bytes_ref a, uint32_t d);
 #define xtce_bn_div_small(out, a, n, d) \
-        xtce_bn_div_small(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (d))
+	xtce_bn_div_small(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (d))
 
 /* --- text --- */
 
@@ -1215,11 +1215,11 @@ uint32_t xtce_bn_div_small(xtce_bytes_mut out, xtce_bytes_ref a, uint32_t d);
  * @return         The text's length without the NUL; if that is `cap` or
  *                 more, `buf` was too small and holds only part of it. */
 size_t xtce_bn_to_str_radix(xtce_bytes_ref a, bool s, unsigned radix,
-                            xtce_bytes_mut scratch, xtce_bytes_mut buf);
+			    xtce_bytes_mut scratch, xtce_bytes_mut buf);
 #define xtce_bn_to_str_radix(a, n, s, radix, scratch, buf, cap)            \
-        xtce_bn_to_str_radix(XTCE_BN_IN_(a, scratch, n), (s), (radix),     \
-                             XTCE_MUT(scratch, n),                         \
-                             XTCE_BN_ROOM_(buf, cap, a, scratch, a))
+	xtce_bn_to_str_radix(XTCE_BN_IN_(a, scratch, n), (s), (radix),     \
+			     XTCE_MUT(scratch, n),                         \
+			     XTCE_BN_ROOM_(buf, cap, a, scratch, a))
 
 /** Parses an integer: an optional '+' (or, if signed, '-'), then digits
  * in a radix of either case, as bnum's from_str_radix does; called as
@@ -1233,12 +1233,12 @@ size_t xtce_bn_to_str_radix(xtce_bytes_ref a, bool s, unsigned radix,
  *               XTCE_BN_INVALID_DIGIT, XTCE_BN_POS_OVERFLOW or
  *               XTCE_BN_NEG_OVERFLOW. */
 int xtce_bn_from_str_radix(xtce_bytes_mut out, bool s, xtce_bytes_ref str,
-                           unsigned radix);
+			   unsigned radix);
 #define xtce_bn_from_str_radix(out, n, s, str, len, radix)                 \
-        xtce_bn_from_str_radix(XTCE_MUT(out, n), (s),                      \
-                               XTCE_BN_SAME_(str, out) ? XTCE_REF("!", 1)  \
-                                                       : XTCE_REF(str, len),\
-                               (radix))
+	xtce_bn_from_str_radix(XTCE_MUT(out, n), (s),                      \
+			       XTCE_BN_SAME_(str, out) ? XTCE_REF("!", 1)  \
+						       : XTCE_REF(str, len),\
+			       (radix))
 
 /* --- floats --- */
 
@@ -1252,7 +1252,7 @@ int xtce_bn_from_str_radix(xtce_bytes_mut out, bool s, xtce_bytes_ref str,
  * @return     The magnitude's bit. */
 bool xtce_bn_mag_bit_(xtce_bytes_ref a, bool neg, unsigned low, unsigned k);
 #define xtce_bn_mag_bit_(a, n, neg, low, k) \
-        xtce_bn_mag_bit_(XTCE_REF(a, n), (neg), (low), (k))
+	xtce_bn_mag_bit_(XTCE_REF(a, n), (neg), (low), (k))
 
 /** Converts an integer to a double, as bnum's `as` converts: to the
  * nearest, ties to even, and infinite past the largest double; a negative
@@ -1272,7 +1272,7 @@ double xtce_bn_to_f64(xtce_bytes_ref a, bool s);
  * @param x    The double. */
 void xtce_bn_uint_from_f64_(xtce_bytes_mut out, double x);
 #define xtce_bn_uint_from_f64_(out, n, x) \
-        xtce_bn_uint_from_f64_(XTCE_MUT(out, n), (x))
+	xtce_bn_uint_from_f64_(XTCE_MUT(out, n), (x))
 
 /** Converts a double to an integer, as bnum's `as` converts: toward zero
  * (see xtce_bn_uint_from_f64_), saturating at MIN and MAX, and a NaN as
@@ -1283,7 +1283,7 @@ void xtce_bn_uint_from_f64_(xtce_bytes_mut out, double x);
  * @param x    The double. */
 void xtce_bn_from_f64(xtce_bytes_mut out, bool s, double x);
 #define xtce_bn_from_f64(out, n, s, x) \
-        xtce_bn_from_f64(XTCE_MUT(out, n), (s), (x))
+	xtce_bn_from_f64(XTCE_MUT(out, n), (s), (x))
 
 /* --- errors ------------------------------------------------------------ */
 
@@ -1291,52 +1291,52 @@ void xtce_bn_from_f64(xtce_bytes_mut out, bool s, double x);
  * xtce_pk_error_kind() are the same in every runtime, except NoSpace, which
  * only the C runtime has (the output buffer is smaller than the packet). */
 enum {
-        /* No error. */
-        XTCE_PK_OK = 0,
-        /* The packet ends before a field does. */
-        XTCE_PK_TRUNCATED,
-        /* A field is placed before the start of the packet. */
-        XTCE_PK_BAD_POSITION,
-        /* No container derived from one matches. */
-        XTCE_PK_NO_MATCH,
-        /* A restriction criterion isn't met. */
-        XTCE_PK_MISMATCH,
-        /* A value is outside its range or encoding. */
-        XTCE_PK_OUT_OF_RANGE,
-        /* A string is invalid. */
-        XTCE_PK_INVALID_STRING,
-        /* A string or binary value is too long for its encoding. */
-        XTCE_PK_TOO_LONG,
-        /* A value is outside its calibration range. */
-        XTCE_PK_CALIBRATION,
-        /* A calibrator can't be inverted for encoding. */
-        XTCE_PK_NOT_INVERTIBLE,
-        /* A value its include condition needs is missing. */
-        XTCE_PK_MISSING,
-        /* A size or count is invalid. */
-        XTCE_PK_BAD_SIZE,
-        /* A length field doesn't match the packet. */
-        XTCE_PK_BAD_LENGTH,
-        /* The bits of a field are no value of its encoding. */
-        XTCE_PK_INVALID_VALUE,
-        /* A checksum doesn't match the data it checks. */
-        XTCE_PK_BAD_CHECKSUM,
-        /* No function is registered for a custom algorithm. */
-        XTCE_PK_NO_ALGORITHM,
-        /* Bits no entry occupies aren't zero. */
-        XTCE_PK_UNUSED,
-        /* The output buffer is too small for the packet. */
-        XTCE_PK_NO_SPACE,
+	/* No error. */
+	XTCE_PK_OK = 0,
+	/* The packet ends before a field does. */
+	XTCE_PK_TRUNCATED,
+	/* A field is placed before the start of the packet. */
+	XTCE_PK_BAD_POSITION,
+	/* No container derived from one matches. */
+	XTCE_PK_NO_MATCH,
+	/* A restriction criterion isn't met. */
+	XTCE_PK_MISMATCH,
+	/* A value is outside its range or encoding. */
+	XTCE_PK_OUT_OF_RANGE,
+	/* A string is invalid. */
+	XTCE_PK_INVALID_STRING,
+	/* A string or binary value is too long for its encoding. */
+	XTCE_PK_TOO_LONG,
+	/* A value is outside its calibration range. */
+	XTCE_PK_CALIBRATION,
+	/* A calibrator can't be inverted for encoding. */
+	XTCE_PK_NOT_INVERTIBLE,
+	/* A value its include condition needs is missing. */
+	XTCE_PK_MISSING,
+	/* A size or count is invalid. */
+	XTCE_PK_BAD_SIZE,
+	/* A length field doesn't match the packet. */
+	XTCE_PK_BAD_LENGTH,
+	/* The bits of a field are no value of its encoding. */
+	XTCE_PK_INVALID_VALUE,
+	/* A checksum doesn't match the data it checks. */
+	XTCE_PK_BAD_CHECKSUM,
+	/* No function is registered for a custom algorithm. */
+	XTCE_PK_NO_ALGORITHM,
+	/* Bits no entry occupies aren't zero. */
+	XTCE_PK_UNUSED,
+	/* The output buffer is too small for the packet. */
+	XTCE_PK_NO_SPACE,
 };
 
 /* An error: what went wrong, and where. */
 typedef struct xtce_pk_error {
-        /* An XTCE_PK_* code. */
-        int code;
-        /* The field or container involved, a string constant. */
-        const char* field;
-        /* The criterion of a Mismatch, a string constant. */
-        const char* detail;
+	/* An XTCE_PK_* code. */
+	int code;
+	/* The field or container involved, a string constant. */
+	const char* field;
+	/* The criterion of a Mismatch, a string constant. */
+	const char* detail;
 } xtce_pk_error;
 
 /** Names an error code as every runtime names it.
@@ -1355,7 +1355,7 @@ const char* xtce_pk_error_kind(int code);
  *             the buffer's size less one if it was cut short. */
 int xtce_pk_error_message(const xtce_pk_error* e, xtce_bytes_mut buf);
 #define xtce_pk_error_message(e, buf, cap) \
-        xtce_pk_error_message((e), XTCE_MUT0((buf), (cap)))
+	xtce_pk_error_message((e), XTCE_MUT0((buf), (cap)))
 
 /** Records an error and returns its code, for `return xtce_pk_fail(...)`.
  *
@@ -1365,21 +1365,21 @@ int xtce_pk_error_message(const xtce_pk_error* e, xtce_bytes_mut buf);
  * @param detail  The criterion of a Mismatch, a string constant, or NULL.
  * @return        `code`. */
 int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
-                 const char* detail);
+		 const char* detail);
 
 /* Returns from the enclosing function if `expr` reports an error. */
 #define XTCE_PK_TRY(expr)                            \
-        do {                                         \
-                int xtce_pk_rc_ = (expr);            \
-                if (xtce_pk_rc_) return xtce_pk_rc_; \
-        } while (0)
+	do {                                         \
+		int xtce_pk_rc_ = (expr);            \
+		if (xtce_pk_rc_) return xtce_pk_rc_; \
+	} while (0)
 
 /* Zero initializer for any struct; `{0}` draws warnings in C++ and `{}`
  * needs C23. */
 #ifdef __cplusplus
 #define XTCE_PK_ZERO \
-        {            \
-        }
+	{            \
+	}
 #else
 #define XTCE_PK_ZERO {0}
 #endif
@@ -1392,22 +1392,22 @@ int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
  * that record an error through `err` take a reader that isn't const, even
  * where they don't move it. */
 typedef struct xtce_pk_reader {
-        /* The packet's bytes. */
-        const uint8_t* data;
-        /* How many bytes the packet has. */
-        size_t len;
-        /* The position, in bits from the start of the packet. */
-        size_t pos;
-        /* The furthest bit read. */
-        size_t end;
-        /* Where the reader records errors, or NULL. */
-        xtce_pk_error* err;
-        /* Whether strings and binary data are least significant bit
-         * first. */
-        bool lsb;
-        /* Whether bits no entry occupies must be zero (see
-         * xtce_pk_read_set_check_unused). */
-        bool check_unused;
+	/* The packet's bytes. */
+	const uint8_t* data;
+	/* How many bytes the packet has. */
+	size_t len;
+	/* The position, in bits from the start of the packet. */
+	size_t pos;
+	/* The furthest bit read. */
+	size_t end;
+	/* Where the reader records errors, or NULL. */
+	xtce_pk_error* err;
+	/* Whether strings and binary data are least significant bit
+	 * first. */
+	bool lsb;
+	/* Whether bits no entry occupies must be zero (see
+	 * xtce_pk_read_set_check_unused). */
+	bool check_unused;
 } xtce_pk_reader;
 
 /** Gives a mask of the low `bits` bits.
@@ -1426,7 +1426,7 @@ uint64_t xtce_pk_mask(unsigned bits);
  * @return        0, or XTCE_PK_BAD_POSITION if the position is before the
  *                start of the packet. */
 int xtce_pk_position(size_t base, int64_t offset, const char* f,
-                     xtce_pk_error* err, size_t* out);
+		     xtce_pk_error* err, size_t* out);
 
 /** Reverses the order of the bytes of a field.
  *
@@ -1443,7 +1443,7 @@ uint64_t xtce_pk_swap_bytes(uint64_t v, unsigned bits);
  * @return      The reader. */
 xtce_pk_reader xtce_pk_reader_init(xtce_bytes_ref data, xtce_pk_error* err);
 #define xtce_pk_reader_init(data, len, err) \
-        xtce_pk_reader_init(XTCE_REF0((data), (len)), (err))
+	xtce_pk_reader_init(XTCE_REF0((data), (len)), (err))
 
 /** Makes the reader's position the furthest bit read if it is past it.
  *
@@ -1466,7 +1466,7 @@ void xtce_pk_read_set_check_unused(xtce_pk_reader* r, bool check);
  * @param f     What they are before, for the error.
  * @return      0, or XTCE_PK_UNUSED if one is not zero. */
 int xtce_pk_read_unused(xtce_pk_reader* r, size_t from, size_t to,
-                        const char* f);
+			const char* f);
 
 /** Moves to `offset` bits from `start`.  Bits skipped over count as part
  * of the packet, as the writer fills them.
@@ -1479,7 +1479,7 @@ int xtce_pk_read_unused(xtce_pk_reader* r, size_t from, size_t to,
  *                start; or XTCE_PK_UNUSED if bits skipped over aren't
  *                zero when xtce_pk_read_set_check_unused asks. */
 int xtce_pk_read_seek(xtce_pk_reader* r, size_t start, int64_t offset,
-                      const char* f);
+		      const char* f);
 
 /** Moves `offset` bits from the position, as xtce_pk_read_seek does.
  *
@@ -1499,7 +1499,7 @@ int xtce_pk_read_skip(xtce_pk_reader* r, int64_t offset, const char* f);
  * @param f       The entry being located, for the error.
  * @return        0, XTCE_PK_BAD_POSITION or XTCE_PK_UNUSED. */
 int xtce_pk_read_seek_ahead(xtce_pk_reader* r, size_t start, int64_t offset,
-                            const char* f);
+			    const char* f);
 
 /** Moves to `back` bits before the end of the packet, which must not be
  * before the current position.
@@ -1527,7 +1527,7 @@ int xtce_pk_read_need(xtce_pk_reader* r, size_t bits, const char* f);
  * @param out   Filled in with the field's value.
  * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
 int xtce_pk_read_be(xtce_pk_reader* r, unsigned bits, const char* f,
-                    uint64_t* out);
+		    uint64_t* out);
 
 /** Reads an unsigned little-endian field of whole bytes at the current
  * position.
@@ -1538,7 +1538,7 @@ int xtce_pk_read_be(xtce_pk_reader* r, unsigned bits, const char* f,
  * @param out   Filled in with the field's value.
  * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
 int xtce_pk_read_le(xtce_pk_reader* r, unsigned bits, const char* f,
-                    uint64_t* out);
+		    uint64_t* out);
 
 /** Reads an unsigned field as xtce_pk_read_be does, or as xtce_pk_read_le
  * does when `le`.
@@ -1550,19 +1550,19 @@ int xtce_pk_read_le(xtce_pk_reader* r, unsigned bits, const char* f,
  * @param out   Filled in with the field's value.
  * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
 int xtce_pk_read_be_or_le(xtce_pk_reader* r, unsigned bits, bool le,
-                          const char* f, uint64_t* out);
+			  const char* f, uint64_t* out);
 
 /* How the groups of 8 bits of a field combine (see xtce_pk_read_ordered):
  * the first group most significant (big endian), least significant (little
  * endian), or each (whole) byte's significance from a list, as an XTCE byte
  * order list gives it. */
 enum {
-        /* The first group is the most significant. */
-        XTCE_PK_BIG = 0,
-        /* The first group is the least significant. */
-        XTCE_PK_LITTLE,
-        /* A list gives each group's significance. */
-        XTCE_PK_LIST
+	/* The first group is the most significant. */
+	XTCE_PK_BIG = 0,
+	/* The first group is the least significant. */
+	XTCE_PK_LITTLE,
+	/* A list gives each group's significance. */
+	XTCE_PK_LIST
 };
 
 /** ORs `v` << `shift` into a 128-bit value; bits shifted past bit 127 are
@@ -1604,12 +1604,12 @@ uint64_t xtce_pk_shr128(uint64_t hi, uint64_t lo, unsigned shift);
  * @param lo     Filled in with the value's low 64 bits.
  * @return       0, or XTCE_PK_TRUNCATED if the packet ends first. */
 int xtce_pk_read_ordered(xtce_pk_reader* r, unsigned bits, bool lsb,
-                         int order, xtce_bytes_ref list, const char* f,
-                         uint64_t* hi, uint64_t* lo);
+			 int order, xtce_bytes_ref list, const char* f,
+			 uint64_t* hi, uint64_t* lo);
 #define xtce_pk_read_ordered(r, bits, lsb, order, list, f, hi, lo)          \
-        xtce_pk_read_ordered((r), (bits), (lsb), (order),                   \
-                             XTCE_REF0((list), ((bits) + 7) / 8), (f), (hi), \
-                             (lo))
+	xtce_pk_read_ordered((r), (bits), (lsb), (order),                   \
+			     XTCE_REF0((list), ((bits) + 7) / 8), (f), (hi), \
+			     (lo))
 
 /** xtce_pk_read_ordered for fields of at most 64 bits.
  *
@@ -1623,12 +1623,12 @@ int xtce_pk_read_ordered(xtce_pk_reader* r, unsigned bits, bool lsb,
  * @param out    Filled in with the value.
  * @return       0, or XTCE_PK_TRUNCATED if the packet ends first. */
 int xtce_pk_read_ordered64(xtce_pk_reader* r, unsigned bits, bool lsb,
-                           int order, xtce_bytes_ref list, const char* f,
-                           uint64_t* out);
+			   int order, xtce_bytes_ref list, const char* f,
+			   uint64_t* out);
 #define xtce_pk_read_ordered64(r, bits, lsb, order, list, f, out)         \
-        xtce_pk_read_ordered64((r), (bits), (lsb), (order),               \
-                               XTCE_REF0((list), ((bits) + 7) / 8), (f), \
-                               (out))
+	xtce_pk_read_ordered64((r), (bits), (lsb), (order),               \
+			       XTCE_REF0((list), ((bits) + 7) / 8), (f), \
+			       (out))
 
 /** Reverses the bytes of a value of `bits` bits, padded to whole bytes,
  * as space_packet_parser does to read a little-endian value.
@@ -1649,7 +1649,7 @@ uint64_t xtce_pk_swap_padded(uint64_t v, unsigned bits);
  *              bits.
  * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
 int xtce_pk_read_le_spp(xtce_pk_reader* r, unsigned bits, const char* f,
-                     uint64_t* out);
+		     uint64_t* out);
 
 /** Gives the end of the packet in bits: the end of the last byte read.
  *
@@ -1682,19 +1682,19 @@ int xtce_pk_read_pad_to(xtce_pk_reader* r, size_t end, const char* f);
  * than `cap` when they don't fit, having written nothing), or
  * XTCE_PK_NO_TRANSFORM if it can't. */
 typedef size_t (*xtce_pk_binary_from_fn)(const uint8_t* in, size_t n,
-                                         size_t* consumed, uint8_t* out,
-                                         size_t cap);
+					 size_t* consumed, uint8_t* out,
+					 size_t cap);
 /* A ToBinaryTransformAlgorithm that makes bytes of bytes: puts what it
  * makes of the `n` bytes at `in` into the `cap` bytes at `out`, and
  * returns how many bytes that is (more than `cap` when it doesn't fit,
  * having written nothing), or XTCE_PK_NO_TRANSFORM if it can't. */
 typedef size_t (*xtce_pk_binary_to_fn)(const uint8_t* in, size_t n,
-                                       uint8_t* out, size_t cap);
+				       uint8_t* out, size_t cap);
 /* A FromBinaryTransformAlgorithm that makes a time: sets *consumed to how
  * many of the `n` bytes at `in` it took and *s to the time they hold, in
  * seconds, and returns true, or false if it can't. */
 typedef bool (*xtce_pk_time_from_fn)(const uint8_t* in, size_t n,
-                                     size_t* consumed, double* s);
+				     size_t* consumed, double* s);
 /* A ToBinaryTransformAlgorithm that encodes the time `s`, in seconds:
  * puts its bytes into the `cap` bytes at `out` and returns how many it
  * wrote (more than `cap` when they don't fit, having written nothing), or
@@ -1716,7 +1716,7 @@ typedef size_t (*xtce_pk_time_to_fn)(double s, uint8_t* out, size_t cap);
  *                 boundary, or XTCE_PK_TRUNCATED if the packet is shorter
  *                 than `raw` bytes. */
 int xtce_pk_read_offer(xtce_pk_reader* r, bool has_raw, size_t raw,
-                       const char* f, const uint8_t** out, size_t* n);
+		       const char* f, const uint8_t** out, size_t* n);
 
 /** Moves past the bytes a transform took of those xtce_pk_read_offer gave.
  *
@@ -1730,7 +1730,7 @@ int xtce_pk_read_offer(xtce_pk_reader* r, bool has_raw, size_t raw,
  * @return         0, or XTCE_PK_BAD_SIZE if `k` is more than `n` or, when
  *                 `has_raw`, isn't `raw`. */
 int xtce_pk_read_took(xtce_pk_reader* r, size_t k, size_t n, bool has_raw,
-                      size_t raw, const char* f);
+		      size_t raw, const char* f);
 
 /** Reads data that a transform decodes: offers it the next `raw` bytes
  * (the rest of the packet unless `has_raw`) and moves past those it says
@@ -1751,11 +1751,11 @@ int xtce_pk_read_took(xtce_pk_reader* r, size_t k, size_t n, bool has_raw,
  *                 `out`; or an error from xtce_pk_read_offer or
  *                 xtce_pk_read_took. */
 int xtce_pk_read_binary_from(xtce_pk_reader* r, xtce_pk_binary_from_fn fn,
-                             bool has_raw, size_t raw, xtce_bytes_mut out,
-                             const char* f, size_t* len);
+			     bool has_raw, size_t raw, xtce_bytes_mut out,
+			     const char* f, size_t* len);
 #define xtce_pk_read_binary_from(r, fn, has_raw, raw, out, cap, f, len) \
-        xtce_pk_read_binary_from((r), (fn), (has_raw), (raw),           \
-                                 XTCE_MUT0((out), (cap)), (f), (len))
+	xtce_pk_read_binary_from((r), (fn), (has_raw), (raw),           \
+				 XTCE_MUT0((out), (cap)), (f), (len))
 
 /** Reads a time that a transform decodes, as xtce_pk_read_binary_from
  * reads bytes.
@@ -1772,8 +1772,8 @@ int xtce_pk_read_binary_from(xtce_pk_reader* r, xtce_pk_binary_from_fn fn,
  *                 data; or an error from xtce_pk_read_offer or
  *                 xtce_pk_read_took. */
 int xtce_pk_read_time_from(xtce_pk_reader* r, xtce_pk_time_from_fn fn,
-                           bool has_raw, size_t raw, const char* f,
-                           double* s);
+			   bool has_raw, size_t raw, const char* f,
+			   double* s);
 
 /** Gives the bytes of the packet read so far, up to the furthest bit read.
  *
@@ -1790,7 +1790,7 @@ size_t xtce_pk_read_used(const xtce_pk_reader* r);
  * @param used  Filled in with the bytes.
  * @return      0, or XTCE_PK_UNUSED if one of those bits is not zero. */
 int xtce_pk_read_used_checked(xtce_pk_reader* r, const char* f,
-                              size_t* used);
+			      size_t* used);
 
 /** Reads the bytes of strings and binary data, and their size tags, least
  * significant bit first when `lsb`: each byte is a group of 8 bits read as
@@ -1811,7 +1811,7 @@ void xtce_pk_read_set_lsb(xtce_pk_reader* r, bool lsb);
  * @return      0, XTCE_PK_TRUNCATED if the packet ends first, or
  *              XTCE_PK_TOO_LONG if the bits above 64 aren't zero. */
 int xtce_pk_read_tag(xtce_pk_reader* r, unsigned bits, const char* f,
-                     uint64_t* out);
+		     uint64_t* out);
 
 /** Reads bytes of a string or binary data in the reader's bit order (see
  * xtce_pk_read_set_lsb); called as (r, n, f, out).
@@ -1822,7 +1822,7 @@ int xtce_pk_read_tag(xtce_pk_reader* r, unsigned bits, const char* f,
  * @return     0, or XTCE_PK_TRUNCATED if the packet ends first. */
 int xtce_pk_read_bytes(xtce_pk_reader* r, const char* f, xtce_bytes_mut out);
 #define xtce_pk_read_bytes(r, n, f, out) \
-        xtce_pk_read_bytes((r), (f), XTCE_MUT0((out), (n)))
+	xtce_pk_read_bytes((r), (f), XTCE_MUT0((out), (n)))
 
 /** Reads a binary value of any number of bits, right-aligned: its first
  * byte has zeros above the bits that don't make a whole byte; called as
@@ -1849,7 +1849,7 @@ int xtce_pk_read_binary(xtce_pk_reader* r, size_t bits, const char* f,
  * @param total  The encoding's size in bits, 1 to 64. */
 void xtce_pk_segment_bytes(xtce_bytes_mut b, uint64_t raw, unsigned total);
 #define xtce_pk_segment_bytes(b, raw, total) \
-        xtce_pk_segment_bytes(XTCE_MUT((b), 8), (raw), (total))
+	xtce_pk_segment_bytes(XTCE_MUT((b), 8), (raw), (total))
 
 /** Gets the encoding at the start of a buffer, as xtce_pk_segment_bytes
  * puts it there.
@@ -1859,7 +1859,7 @@ void xtce_pk_segment_bytes(xtce_bytes_mut b, uint64_t raw, unsigned total);
  * @return       The encoding, its last bit least significant. */
 uint64_t xtce_pk_segment_bits(xtce_bytes_ref b, unsigned total);
 #define xtce_pk_segment_bits(b, total) \
-        xtce_pk_segment_bits(XTCE_REF((b), 8), (total))
+	xtce_pk_segment_bits(XTCE_REF((b), 8), (total))
 
 /* --- writing ----------------------------------------------------------- */
 
@@ -1867,19 +1867,19 @@ uint64_t xtce_pk_segment_bits(xtce_bytes_ref b, unsigned total);
  * filled) to cover the furthest bit written.  `lsb` writes strings and
  * binary data least significant bit first (see xtce_pk_write_set_lsb). */
 typedef struct xtce_pk_writer {
-        /* The buffer. */
-        uint8_t* buf;
-        /* Its size in bytes: the most the packet may have. */
-        size_t cap;
-        /* The bytes of the packet written so far. */
-        size_t len;
-        /* The position, in bits from the start of the packet. */
-        size_t pos;
-        /* Where the writer records errors, or NULL. */
-        xtce_pk_error* err;
-        /* Whether strings and binary data are least significant bit
-         * first. */
-        bool lsb;
+	/* The buffer. */
+	uint8_t* buf;
+	/* Its size in bytes: the most the packet may have. */
+	size_t cap;
+	/* The bytes of the packet written so far. */
+	size_t len;
+	/* The position, in bits from the start of the packet. */
+	size_t pos;
+	/* Where the writer records errors, or NULL. */
+	xtce_pk_error* err;
+	/* Whether strings and binary data are least significant bit
+	 * first. */
+	bool lsb;
 } xtce_pk_writer;
 
 /** Makes a writer into a buffer the caller owns, positioned at its first
@@ -1890,7 +1890,7 @@ typedef struct xtce_pk_writer {
  * @return     The writer. */
 xtce_pk_writer xtce_pk_writer_init(xtce_bytes_mut buf, xtce_pk_error* err);
 #define xtce_pk_writer_init(buf, cap, err) \
-        xtce_pk_writer_init(XTCE_MUT0((buf), (cap)), (err))
+	xtce_pk_writer_init(XTCE_MUT0((buf), (cap)), (err))
 
 /** Moves to `offset` bits from `start`.
  *
@@ -1901,7 +1901,7 @@ xtce_pk_writer xtce_pk_writer_init(xtce_bytes_mut buf, xtce_pk_error* err);
  * @return        0, or XTCE_PK_BAD_POSITION if that is before the start
  *                of the packet. */
 int xtce_pk_write_seek(xtce_pk_writer* w, size_t start, int64_t offset,
-                       const char* f);
+		       const char* f);
 
 /** Moves `offset` bits from the position.
  *
@@ -1920,7 +1920,7 @@ int xtce_pk_write_skip(xtce_pk_writer* w, int64_t offset, const char* f);
  * @param f       The entry being located, for the error.
  * @return        0, or XTCE_PK_BAD_POSITION. */
 int xtce_pk_write_seek_ahead(xtce_pk_writer* w, size_t start,
-                             int64_t offset, const char* f);
+			     int64_t offset, const char* f);
 
 /** Moves forward the fewest bits (zeros) that put the end of the packet,
  * `back` bits on, on a byte boundary: where decoding finds an entry
@@ -1961,7 +1961,7 @@ int xtce_pk_write_le(xtce_pk_writer* w, unsigned bits, uint64_t v);
  * @return      0; XTCE_PK_OUT_OF_RANGE if no `bits` bits read as `v`; or
  *              XTCE_PK_NO_SPACE when the buffer can't hold it. */
 int xtce_pk_write_le_spp(xtce_pk_writer* w, unsigned bits, uint64_t v,
-                         const char* f);
+			 const char* f);
 
 /** Writes the low `bits` bits of `v` as xtce_pk_write_be does, or as
  * xtce_pk_write_le does when `le`.
@@ -1973,7 +1973,7 @@ int xtce_pk_write_le_spp(xtce_pk_writer* w, unsigned bits, uint64_t v,
  * @param v     The value.
  * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
 int xtce_pk_write_be_or_le(xtce_pk_writer* w, unsigned bits, bool le,
-                          uint64_t v);
+			  uint64_t v);
 
 /** Writes the low `bits` bits of a 128-bit value in the bit and byte order
  * that xtce_pk_read_ordered reads.  Called as (w, bits, lsb, order, list,
@@ -1990,12 +1990,12 @@ int xtce_pk_write_be_or_le(xtce_pk_writer* w, unsigned bits, bool le,
  * @param lo     The value's low 64 bits.
  * @return       0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
 int xtce_pk_write_ordered(xtce_pk_writer* w, unsigned bits, bool lsb,
-                          int order, xtce_bytes_ref list, uint64_t hi,
-                          uint64_t lo);
+			  int order, xtce_bytes_ref list, uint64_t hi,
+			  uint64_t lo);
 #define xtce_pk_write_ordered(w, bits, lsb, order, list, hi, lo)         \
-        xtce_pk_write_ordered((w), (bits), (lsb), (order),               \
-                              XTCE_REF0((list), ((bits) + 7) / 8), (hi), \
-                              (lo))
+	xtce_pk_write_ordered((w), (bits), (lsb), (order),               \
+			      XTCE_REF0((list), ((bits) + 7) / 8), (hi), \
+			      (lo))
 
 /** Gets bytes of the buffer to fill in directly, extending the packet's
  * length (zero filled) to cover them.
@@ -2032,7 +2032,7 @@ int xtce_pk_write_tag(xtce_pk_writer* w, unsigned bits, uint64_t v);
  * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold them. */
 int xtce_pk_write_bytes(xtce_pk_writer* w, xtce_bytes_ref data);
 #define xtce_pk_write_bytes(w, data, n) \
-        xtce_pk_write_bytes((w), XTCE_REF0((data), (n)))
+	xtce_pk_write_bytes((w), XTCE_REF0((data), (n)))
 
 /** Writes a binary value of any number of bits, held right-aligned as
  * xtce_pk_read_binary reads it; called as (w, data, n, bits, f).
@@ -2068,8 +2068,8 @@ int xtce_pk_write_binary(xtce_pk_writer* w, xtce_bytes_ref data,
  *                 XTCE_PK_BAD_SIZE if it makes other than `raw` bytes when
  *                 `has_raw`. */
 int xtce_pk_write_transform(xtce_pk_writer* w, size_t start,
-                            xtce_pk_binary_to_fn fn, bool has_raw, size_t raw,
-                            size_t cap, const char* f);
+			    xtce_pk_binary_to_fn fn, bool has_raw, size_t raw,
+			    size_t cap, const char* f);
 
 /** Writes what a transform makes of some bytes, as xtce_pk_write_transform
  * does, on a byte boundary; called as (w, fn, data, n, has_raw, raw, cap,
@@ -2087,11 +2087,11 @@ int xtce_pk_write_transform(xtce_pk_writer* w, size_t start,
  *                 boundary, or an error from xtce_pk_write_bytes or
  *                 xtce_pk_write_transform. */
 int xtce_pk_write_binary_to(xtce_pk_writer* w, xtce_pk_binary_to_fn fn,
-                            xtce_bytes_ref data, bool has_raw, size_t raw,
-                            size_t cap, const char* f);
+			    xtce_bytes_ref data, bool has_raw, size_t raw,
+			    size_t cap, const char* f);
 #define xtce_pk_write_binary_to(w, fn, data, n, has_raw, raw, cap, f)      \
-        xtce_pk_write_binary_to((w), (fn), XTCE_REF0((data), (n)),         \
-                                (has_raw), (raw), (cap), (f))
+	xtce_pk_write_binary_to((w), (fn), XTCE_REF0((data), (n)),         \
+				(has_raw), (raw), (cap), (f))
 
 /** Writes what a transform makes of a time, on a byte boundary.
  *
@@ -2111,8 +2111,8 @@ int xtce_pk_write_binary_to(xtce_pk_writer* w, xtce_pk_binary_to_fn fn,
  *                 than `cap` bytes; or XTCE_PK_BAD_SIZE if it makes other
  *                 than `raw` when `has_raw`. */
 int xtce_pk_write_time_to(xtce_pk_writer* w, xtce_pk_time_to_fn fn, double s,
-                          bool has_raw, size_t raw, size_t cap,
-                          const char* f);
+			  bool has_raw, size_t raw, size_t cap,
+			  const char* f);
 
 /** Writes zero bits, overwriting whatever a seek left there.
  *
@@ -2150,63 +2150,63 @@ size_t xtce_pk_write_packet_end(const xtce_pk_writer* w);
  * @return       0, or XTCE_PK_TOO_LONG if there are more than `out`
  *               holds. */
 int xtce_pk_write_copy_out(xtce_pk_writer* w, size_t start,
-                           xtce_bytes_mut out, size_t* n, const char* f);
+			   xtce_bytes_mut out, size_t* n, const char* f);
 #define xtce_pk_write_copy_out(w, start, out, cap, n, f) \
-        xtce_pk_write_copy_out((w), (start), XTCE_MUT0((out), (cap)), (n), (f))
+	xtce_pk_write_copy_out((w), (start), XTCE_MUT0((out), (cap)), (n), (f))
 
 /* --- error detection --------------------------------------------------- */
 
 /* XTCE ErrorDetectCorrect algorithms; the manual describes each. */
 enum {
-        /* A cyclic redundancy check. */
-        XTCE_PK_CRC = 0,
-        /* Bytes summed, modulo 2^bits. */
-        XTCE_PK_SUM,
-        /* The BSD sum checksum. */
-        XTCE_PK_UNIX_SUM,
-        /* Fletcher's checksum of `bits` bits. */
-        XTCE_PK_FLETCHER,
-        /* Adler-32. */
-        XTCE_PK_ADLER32,
-        /* Luhn's check digit of decimal digits, one per 4 bits. */
-        XTCE_PK_LUHN,
-        /* Verhoeff's check digit. */
-        XTCE_PK_VERHOEFF,
-        /* Damm's check digit. */
-        XTCE_PK_DAMM,
-        /* The exclusive or of `bits`-bit words. */
-        XTCE_PK_XOR,
-        /* The parity bit; `odd` for odd parity. */
-        XTCE_PK_PARITY,
-        /* The application's function `custom`. */
-        XTCE_PK_CUSTOM,
+	/* A cyclic redundancy check. */
+	XTCE_PK_CRC = 0,
+	/* Bytes summed, modulo 2^bits. */
+	XTCE_PK_SUM,
+	/* The BSD sum checksum. */
+	XTCE_PK_UNIX_SUM,
+	/* Fletcher's checksum of `bits` bits. */
+	XTCE_PK_FLETCHER,
+	/* Adler-32. */
+	XTCE_PK_ADLER32,
+	/* Luhn's check digit of decimal digits, one per 4 bits. */
+	XTCE_PK_LUHN,
+	/* Verhoeff's check digit. */
+	XTCE_PK_VERHOEFF,
+	/* Damm's check digit. */
+	XTCE_PK_DAMM,
+	/* The exclusive or of `bits`-bit words. */
+	XTCE_PK_XOR,
+	/* The parity bit; `odd` for odd parity. */
+	XTCE_PK_PARITY,
+	/* The application's function `custom`. */
+	XTCE_PK_CUSTOM,
 };
 
 /* A custom checksum: the value of the bits from `start` to `end` of the
  * packet at `data`. */
 typedef uint64_t (*xtce_pk_checksum_fn)(const uint8_t* data, size_t start,
-                                        size_t end);
+					size_t end);
 
 /* An XTCE ErrorDetectCorrect algorithm and its parameters. */
 typedef struct xtce_pk_checksum_spec {
-        /* The algorithm, an XTCE_PK_* kind. */
-        int kind;
-        /* The CRC's width, or the bits of a sum, Fletcher or XOR. */
-        unsigned bits;
-        /* The CRC's polynomial. */
-        uint64_t poly;
-        /* The CRC's initial value. */
-        uint64_t init;
-        /* What the CRC's remainder is XORed with. */
-        uint64_t final_xor;
-        /* Whether the CRC reflects each byte of data. */
-        bool reflect_data;
-        /* Whether the CRC reflects its remainder. */
-        bool reflect_remainder;
-        /* Whether the parity is odd. */
-        bool odd;
-        /* The application's function, for XTCE_PK_CUSTOM. */
-        xtce_pk_checksum_fn custom;
+	/* The algorithm, an XTCE_PK_* kind. */
+	int kind;
+	/* The CRC's width, or the bits of a sum, Fletcher or XOR. */
+	unsigned bits;
+	/* The CRC's polynomial. */
+	uint64_t poly;
+	/* The CRC's initial value. */
+	uint64_t init;
+	/* What the CRC's remainder is XORed with. */
+	uint64_t final_xor;
+	/* Whether the CRC reflects each byte of data. */
+	bool reflect_data;
+	/* Whether the CRC reflects its remainder. */
+	bool reflect_remainder;
+	/* Whether the parity is odd. */
+	bool odd;
+	/* The application's function, for XTCE_PK_CUSTOM. */
+	xtce_pk_checksum_fn custom;
 } xtce_pk_checksum_spec;
 
 /** Gets a word of data for a checksum, stopping at bit `end` and padding
@@ -2219,10 +2219,10 @@ typedef struct xtce_pk_checksum_spec {
  * @param n      Filled in with the number of data bits in the word.
  * @return       The word, its first bit most significant. */
 uint64_t xtce_pk_word_at(xtce_bytes_ref data, size_t q, size_t end,
-                         unsigned width, unsigned* n);
+			 unsigned width, unsigned* n);
 #define xtce_pk_word_at(data, q, end, width, n)                         \
-        xtce_pk_word_at(XTCE_REF((data), ((end) + 7) / 8), (q), (end), \
-                        (width), (n))
+	xtce_pk_word_at(XTCE_REF((data), ((end) + 7) / 8), (q), (end), \
+			(width), (n))
 
 /** Reverses the order of the low bits of a value, as reflected CRCs need.
  *
@@ -2235,7 +2235,7 @@ uint64_t xtce_pk_reflect(uint64_t v, unsigned bits);
 /* The bytes that hold bits `start` up to `end`, or up to `start` if `end`
  * is before it. */
 #define XTCE_PK_SPAN_BYTES_(start, end) \
-        ((((end) > (start) ? (end) : (start)) + 7) / 8)
+	((((end) > (start) ? (end) : (start)) + 7) / 8)
 
 /** Computes an XTCE ErrorDetectCorrect algorithm over bits of a packet;
  * called as (s, data, start, end, f, err, out).
@@ -2252,12 +2252,12 @@ uint64_t xtce_pk_reflect(uint64_t v, unsigned bits);
  *               XTCE_PK_CUSTOM has no function or `s->kind` is no kind
  *               this runtime has. */
 int xtce_pk_checksum(const xtce_pk_checksum_spec* s, xtce_bytes_ref data,
-                     size_t start, size_t end, const char* f,
-                     xtce_pk_error* err, uint64_t* out);
+		     size_t start, size_t end, const char* f,
+		     xtce_pk_error* err, uint64_t* out);
 #define xtce_pk_checksum(s, data, start, end, f, err, out)               \
-        xtce_pk_checksum((s),                                            \
-                         XTCE_REF((data), XTCE_PK_SPAN_BYTES_(start, end)), \
-                         (start), (end), (f), (err), (out))
+	xtce_pk_checksum((s),                                            \
+			 XTCE_REF((data), XTCE_PK_SPAN_BYTES_(start, end)), \
+			 (start), (end), (f), (err), (out))
 
 /** Computes the checksum `spec` of the bits from `start` to `end` of the
  * packet read.
@@ -2270,8 +2270,8 @@ int xtce_pk_checksum(const xtce_pk_checksum_spec* s, xtce_bytes_ref data,
  * @param out    Filled in with the checksum.
  * @return       0, or an error from xtce_pk_checksum. */
 int xtce_pk_read_checksum(xtce_pk_reader* r, const xtce_pk_checksum_spec* spec,
-                          size_t start, size_t end, const char* f,
-                          uint64_t* out);
+			  size_t start, size_t end, const char* f,
+			  uint64_t* out);
 
 /** Fills in a checksum field: the checksum of the bits from `start` to
  * `end`, its low `bits` bits.  The position is kept.
@@ -2287,9 +2287,9 @@ int xtce_pk_read_checksum(xtce_pk_reader* r, const xtce_pk_checksum_spec* spec,
  * @return       0, or an error from xtce_pk_checksum or
  *               xtce_pk_write_be_or_le. */
 int xtce_pk_patch_checksum(xtce_pk_writer* w,
-                           const xtce_pk_checksum_spec* spec, size_t start,
-                           size_t end, size_t at, unsigned bits, bool le,
-                           const char* f);
+			   const xtce_pk_checksum_spec* spec, size_t start,
+			   size_t end, size_t at, unsigned bits, bool le,
+			   const char* f);
 
 /** Fills in a checksum field in transformed data with the checksum of bits
  * after that data: puts it in the data's bytes before the transform,
@@ -2318,28 +2318,28 @@ int xtce_pk_patch_checksum(xtce_pk_writer* w,
  *               XTCE_PK_INVALID_VALUE, XTCE_PK_TOO_LONG or XTCE_PK_BAD_SIZE
  *               as for xtce_pk_write_transform. */
 int xtce_pk_patch_transformed_checksum(
-        xtce_pk_writer* w, const xtce_pk_checksum_spec* spec, size_t start,
-        size_t end, xtce_bytes_ref plain, size_t at, unsigned bits, bool le,
-        size_t t, xtce_pk_binary_to_fn fn, size_t raw, size_t cap,
-        const char* f);
+	xtce_pk_writer* w, const xtce_pk_checksum_spec* spec, size_t start,
+	size_t end, xtce_bytes_ref plain, size_t at, unsigned bits, bool le,
+	size_t t, xtce_pk_binary_to_fn fn, size_t raw, size_t cap,
+	const char* f);
 #define xtce_pk_patch_transformed_checksum(w, spec, start, end, plain, n, at, \
-                                           bits, le, t, fn, raw, cap, f)      \
-        xtce_pk_patch_transformed_checksum(                                   \
-                (w), (spec), (start), (end), XTCE_REF0((plain), (n)), (at),   \
-                (bits), (le), (t), (fn), (raw), (cap), (f))
+					   bits, le, t, fn, raw, cap, f)      \
+	xtce_pk_patch_transformed_checksum(                                   \
+		(w), (spec), (start), (end), XTCE_REF0((plain), (n)), (at),   \
+		(bits), (le), (t), (fn), (raw), (cap), (f))
 
 /* --- integers ---------------------------------------------------------- */
 
 /* Integer encodings. */
 enum {
-        /* Unsigned. */
-        XTCE_PK_UNSIGNED,
-        /* Two's complement. */
-        XTCE_PK_TWOS_COMPLEMENT,
-        /* Sign and magnitude. */
-        XTCE_PK_SIGN_MAGNITUDE,
-        /* Ones' complement. */
-        XTCE_PK_ONES_COMPLEMENT
+	/* Unsigned. */
+	XTCE_PK_UNSIGNED,
+	/* Two's complement. */
+	XTCE_PK_TWOS_COMPLEMENT,
+	/* Sign and magnitude. */
+	XTCE_PK_SIGN_MAGNITUDE,
+	/* Ones' complement. */
+	XTCE_PK_ONES_COMPLEMENT
 };
 
 /** Gets the value of a raw integer field.
@@ -2360,7 +2360,7 @@ int64_t xtce_pk_to_signed(uint64_t raw, unsigned bits, int enc);
  * @return      0, or XTCE_PK_OUT_OF_RANGE if `v` doesn't fit in `bits`
  *              bits. */
 int xtce_pk_from_unsigned(uint64_t v, unsigned bits, const char* f,
-                          xtce_pk_error* err, uint64_t* out);
+			  xtce_pk_error* err, uint64_t* out);
 
 /** Makes the raw field of a signed value in an integer encoding.
  *
@@ -2373,7 +2373,7 @@ int xtce_pk_from_unsigned(uint64_t v, unsigned bits, const char* f,
  * @return      0, or XTCE_PK_OUT_OF_RANGE if the encoding can't hold `v`
  *              in `bits` bits. */
 int xtce_pk_from_signed(int64_t v, unsigned bits, int enc, const char* f,
-                        xtce_pk_error* err, uint64_t* out);
+			xtce_pk_error* err, uint64_t* out);
 
 /** Gets the value of a raw integer field as a double.
  *
@@ -2414,7 +2414,7 @@ double xtce_pk_rounded(double x, int mode, bool unsigned_);
  * @return      0, or XTCE_PK_OUT_OF_RANGE unless the field holds the
  *              rounded value. */
 int xtce_pk_double_to_int(double x, unsigned bits, int enc, int mode,
-                          const char* f, xtce_pk_error* err, uint64_t* out);
+			  const char* f, xtce_pk_error* err, uint64_t* out);
 
 /** Gets the value of a BCD field.  Packed BCD has a decimal digit in every
  * 4 bits, and (unpacked) BCD one in the low 4 bits of every byte, whose
@@ -2429,7 +2429,7 @@ int xtce_pk_double_to_int(double x, unsigned bits, int enc, int mode,
  * @return        0, or XTCE_PK_INVALID_VALUE for any bits that are not
  *                BCD. */
 int xtce_pk_bcd_decode(uint64_t raw, unsigned bits, bool packed,
-                       const char* f, xtce_pk_error* err, uint64_t* out);
+		       const char* f, xtce_pk_error* err, uint64_t* out);
 
 /** Makes the BCD field holding a value, as xtce_pk_bcd_decode reads it.
  *
@@ -2442,7 +2442,7 @@ int xtce_pk_bcd_decode(uint64_t raw, unsigned bits, bool packed,
  * @return        0, or XTCE_PK_OUT_OF_RANGE unless the field's digits
  *                hold `v`. */
 int xtce_pk_bcd_encode(uint64_t v, unsigned bits, bool packed, const char* f,
-                       xtce_pk_error* err, uint64_t* out);
+		       xtce_pk_error* err, uint64_t* out);
 
 /** Rounds a calibrated value to an integer in a range.
  *
@@ -2456,7 +2456,7 @@ int xtce_pk_bcd_encode(uint64_t v, unsigned bits, bool packed, const char* f,
  * @return      0, or XTCE_PK_OUT_OF_RANGE unless it is from `lo` up to but
  *              not including `lim`. */
 int xtce_pk_round_to_int(double y, double lo, double lim, int mode,
-                         const char* f, xtce_pk_error* err, double* out);
+			 const char* f, xtce_pk_error* err, double* out);
 
 /** Compares two unsigned integers.
  *
@@ -2504,11 +2504,11 @@ int xtce_pk_cmp_ui(uint64_t a, int64_t b);
  * @param out    Filled in with the field, least significant byte first.
  * @return       0, or XTCE_PK_TRUNCATED if the packet ends first. */
 int xtce_pk_read_wide(xtce_pk_reader* r, unsigned bits, bool lsb, int order,
-                      xtce_bytes_ref list, const char* f, xtce_bytes_mut out);
+		      xtce_bytes_ref list, const char* f, xtce_bytes_mut out);
 #define xtce_pk_read_wide(r, bits, lsb, order, list, f, out, n)             \
-        xtce_pk_read_wide((r), (bits), (lsb), (order),                      \
-                          XTCE_REF0((list), ((bits) + 7) / 8), (f),         \
-                          XTCE_MUT((out), (n)))
+	xtce_pk_read_wide((r), (bits), (lsb), (order),                      \
+			  XTCE_REF0((list), ((bits) + 7) / 8), (f),         \
+			  XTCE_MUT((out), (n)))
 
 /** Writes the low bits of a wide integer in the order xtce_pk_read_wide
  * reads.  Called as (w, bits, lsb, order, list, v), `list` may be NULL
@@ -2524,11 +2524,11 @@ int xtce_pk_read_wide(xtce_pk_reader* r, unsigned bits, bool lsb, int order,
  *               `bits` bits.
  * @return       0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
 int xtce_pk_write_wide(xtce_pk_writer* w, unsigned bits, bool lsb, int order,
-                       xtce_bytes_ref list, xtce_bytes_ref v);
+		       xtce_bytes_ref list, xtce_bytes_ref v);
 #define xtce_pk_write_wide(w, bits, lsb, order, list, v)                    \
-        xtce_pk_write_wide((w), (bits), (lsb), (order),                     \
-                           XTCE_REF0((list), ((bits) + 7) / 8),             \
-                           XTCE_REF((v), ((bits) + 7) / 8))
+	xtce_pk_write_wide((w), (bits), (lsb), (order),                     \
+			   XTCE_REF0((list), ((bits) + 7) / 8),             \
+			   XTCE_REF((v), ((bits) + 7) / 8))
 
 /* --- floats ------------------------------------------------------------ */
 
@@ -2552,16 +2552,16 @@ uint64_t xtce_pk_float_to_raw(double x, unsigned bits);
  * D_floating), IBM hexadecimal (32, 64 or 128) and TI TMS320C3x (16, 32 or
  * 40).  Raw values of more than 64 bits are passed as (hi, lo). */
 enum {
-        /* IEEE 754 binary formats. */
-        XTCE_PK_IEEE = 0,
-        /* MIL-STD-1750A. */
-        XTCE_PK_MIL1750A,
-        /* DEC (VAX) F_floating and D_floating. */
-        XTCE_PK_DEC,
-        /* IBM hexadecimal. */
-        XTCE_PK_IBM,
-        /* TI TMS320C3x. */
-        XTCE_PK_TI,
+	/* IEEE 754 binary formats. */
+	XTCE_PK_IEEE = 0,
+	/* MIL-STD-1750A. */
+	XTCE_PK_MIL1750A,
+	/* DEC (VAX) F_floating and D_floating. */
+	XTCE_PK_DEC,
+	/* IBM hexadecimal. */
+	XTCE_PK_IBM,
+	/* TI TMS320C3x. */
+	XTCE_PK_TI,
 };
 
 /** Counts the leading zero bits of a value.
@@ -2654,7 +2654,7 @@ double xtce_pk_mil1750a_decode(uint64_t raw, unsigned bits);
  * @param out   Filled in with the field.
  * @return      0, or XTCE_PK_OUT_OF_RANGE if `x` is too large. */
 int xtce_pk_mil1750a_encode(double x, unsigned bits, const char* f,
-                            xtce_pk_error* err, uint64_t* out);
+			    xtce_pk_error* err, uint64_t* out);
 
 /** Gets the value of a DEC float field (F_floating or D_floating).
  *
@@ -2665,7 +2665,7 @@ int xtce_pk_mil1750a_encode(double x, unsigned bits, const char* f,
  * @param out   Filled in with the value, rounded to the nearest double.
  * @return      0, or XTCE_PK_INVALID_VALUE for a reserved operand. */
 int xtce_pk_dec_decode(uint64_t raw, unsigned bits, const char* f,
-                       xtce_pk_error* err, double* out);
+		       xtce_pk_error* err, double* out);
 
 /** Makes the DEC float field nearest a value; values too small for it
  * are zero.
@@ -2677,7 +2677,7 @@ int xtce_pk_dec_decode(uint64_t raw, unsigned bits, const char* f,
  * @param out   Filled in with the field.
  * @return      0, or XTCE_PK_OUT_OF_RANGE if `x` is too large. */
 int xtce_pk_dec_encode(double x, unsigned bits, const char* f,
-                       xtce_pk_error* err, uint64_t* out);
+		       xtce_pk_error* err, uint64_t* out);
 
 /** Gets the value of an IBM hexadecimal float field.
  *
@@ -2698,7 +2698,7 @@ double xtce_pk_ibm_decode(uint64_t hi, uint64_t lo, unsigned bits);
  * @param lo    Filled in with the field's low 64 bits.
  * @return      0, or XTCE_PK_OUT_OF_RANGE if `x` is too large. */
 int xtce_pk_ibm_encode(double x, unsigned bits, const char* f,
-                       xtce_pk_error* err, uint64_t* hi, uint64_t* lo);
+		       xtce_pk_error* err, uint64_t* hi, uint64_t* lo);
 
 /** Gets the value of a TI TMS320C3x float field.
  *
@@ -2717,7 +2717,7 @@ double xtce_pk_ti_decode(uint64_t raw, unsigned bits);
  * @param out   Filled in with the field.
  * @return      0, or XTCE_PK_OUT_OF_RANGE if `x` is too large. */
 int xtce_pk_ti_encode(double x, unsigned bits, const char* f,
-                      xtce_pk_error* err, uint64_t* out);
+		      xtce_pk_error* err, uint64_t* out);
 
 /** Gets the value of a float field, rounded to the nearest double.
  *
@@ -2731,7 +2731,7 @@ int xtce_pk_ti_encode(double x, unsigned bits, const char* f,
  * @param out   Filled in with the value.
  * @return      0, or XTCE_PK_INVALID_VALUE for a DEC reserved operand. */
 int xtce_pk_float_decode(int fmt, unsigned bits, uint64_t hi, uint64_t lo,
-                         const char* f, xtce_pk_error* err, double* out);
+			 const char* f, xtce_pk_error* err, double* out);
 
 /** Makes the float field nearest `x` (ties to even), as
  * xtce_pk_float_decode reads it.  IEEE formats overflow to infinity; the
@@ -2749,7 +2749,7 @@ int xtce_pk_float_decode(int fmt, unsigned bits, uint64_t hi, uint64_t lo,
  *              IEEE, for values too large for them and for infinities and
  *              NaN. */
 int xtce_pk_float_encode(int fmt, unsigned bits, double x, const char* f,
-                         xtce_pk_error* err, uint64_t* hi, uint64_t* lo);
+			 xtce_pk_error* err, uint64_t* hi, uint64_t* lo);
 
 /* --- integers of more than 64 bits ------------------------------------ */
 
@@ -2762,8 +2762,8 @@ int xtce_pk_float_encode(int fmt, unsigned bits, double x, const char* f,
 
 /* The bytes of a 64-bit integer, to compare it with a wider one. */
 typedef struct xtce_pk_le64 {
-        /* The bytes, least significant first. */
-        uint8_t bytes[8];
+	/* The bytes, least significant first. */
+	uint8_t bytes[8];
 } xtce_pk_le64;
 
 /** The bytes of an unsigned 64-bit integer.
@@ -2793,10 +2793,10 @@ xtce_pk_le64 xtce_pk_le64_i(int64_t v);
  * @return       The bit number, 0 for least significant, of the group's
  *               lowest bit. */
 unsigned xtce_pk_group_shift(unsigned bits, unsigned done, unsigned len,
-                             unsigned j, int order, xtce_bytes_ref list);
+			     unsigned j, int order, xtce_bytes_ref list);
 #define xtce_pk_group_shift(bits, done, len, j, order, list)               \
-        xtce_pk_group_shift((bits), (done), (len), (j), (order),           \
-                            XTCE_REF0((list), (j) + 1))
+	xtce_pk_group_shift((bits), (done), (len), (j), (order),           \
+			    XTCE_REF0((list), (j) + 1))
 
 /** Clears the bits of an integer from bit `k` up; called as (v, n, k).
  *
@@ -2814,7 +2814,7 @@ void xtce_pk_wide_keep(xtce_bytes_mut v, unsigned k);
  * @param enc   Its integer encoding (XTCE_PK_UNSIGNED and so on). */
 void xtce_pk_wide_to_signed(xtce_bytes_mut v, unsigned bits, int enc);
 #define xtce_pk_wide_to_signed(v, n, bits, enc) \
-        xtce_pk_wide_to_signed(XTCE_MUT(v, n), (bits), (enc))
+	xtce_pk_wide_to_signed(XTCE_MUT(v, n), (bits), (enc))
 
 /** Checks that an unsigned integer fits in `bits` bits; called as (v, n,
  * bits, f, err).
@@ -2825,9 +2825,9 @@ void xtce_pk_wide_to_signed(xtce_bytes_mut v, unsigned bits, int enc);
  * @param err   The error to fill in, or NULL.
  * @return      0, or XTCE_PK_OUT_OF_RANGE if it doesn't fit. */
 int xtce_pk_wide_from_unsigned(xtce_bytes_ref v, unsigned bits,
-                               const char* f, xtce_pk_error* err);
+			       const char* f, xtce_pk_error* err);
 #define xtce_pk_wide_from_unsigned(v, n, bits, f, err) \
-        xtce_pk_wide_from_unsigned(XTCE_REF(v, n), (bits), (f), (err))
+	xtce_pk_wide_from_unsigned(XTCE_REF(v, n), (bits), (f), (err))
 
 /** Converts a wide signed value to its raw field in place, as
  * xtce_pk_from_signed does; called as (v, n, bits, enc, f, err).
@@ -2841,9 +2841,9 @@ int xtce_pk_wide_from_unsigned(xtce_bytes_ref v, unsigned bits,
  * @return      0, or XTCE_PK_OUT_OF_RANGE if the encoding can't hold the
  *              value in `bits` bits. */
 int xtce_pk_wide_from_signed(xtce_bytes_mut v, unsigned bits, int enc,
-                             const char* f, xtce_pk_error* err);
+			     const char* f, xtce_pk_error* err);
 #define xtce_pk_wide_from_signed(v, n, bits, enc, f, err) \
-        xtce_pk_wide_from_signed(XTCE_MUT(v, n), (bits), (enc), (f), (err))
+	xtce_pk_wide_from_signed(XTCE_MUT(v, n), (bits), (enc), (f), (err))
 
 /** xtce_pk_int_to_double for a raw field of more than 64 bits: rounded to
  * the nearest double, ties to even, as bnum converts; called as (raw, n,
@@ -2856,10 +2856,10 @@ int xtce_pk_wide_from_signed(xtce_bytes_mut v, unsigned bits, int enc,
  * @param scratch  Room for the field's value, `n` bytes.
  * @return         The value as a double. */
 double xtce_pk_wide_to_double(xtce_bytes_ref raw, unsigned bits, int enc,
-                              xtce_bytes_mut scratch);
+			      xtce_bytes_mut scratch);
 #define xtce_pk_wide_to_double(raw, n, bits, enc, scratch)                 \
-        xtce_pk_wide_to_double(XTCE_BN_IN_(raw, scratch, n), (bits), (enc),\
-                               XTCE_MUT(scratch, n))
+	xtce_pk_wide_to_double(XTCE_BN_IN_(raw, scratch, n), (bits), (enc),\
+			       XTCE_MUT(scratch, n))
 
 /** xtce_pk_double_to_int for a raw field of more than 64 bits: rounds an
  * engineering value to the field; called as (x, bits, enc, mode, f, err,
@@ -2875,11 +2875,11 @@ double xtce_pk_wide_to_double(xtce_bytes_ref raw, unsigned bits, int enc,
  * @return      0, or XTCE_PK_OUT_OF_RANGE (after filling in `err`) unless
  *              the field holds the rounded value. */
 int xtce_pk_double_to_wide(double x, unsigned bits, int enc, int mode,
-                           const char* f, xtce_pk_error* err,
-                           xtce_bytes_mut out);
+			   const char* f, xtce_pk_error* err,
+			   xtce_bytes_mut out);
 #define xtce_pk_double_to_wide(x, bits, enc, mode, f, err, out, n)         \
-        xtce_pk_double_to_wide((x), (bits), (enc), (mode), (f), (err),     \
-                               XTCE_MUT(out, n))
+	xtce_pk_double_to_wide((x), (bits), (enc), (mode), (f), (err),     \
+			       XTCE_MUT(out, n))
 
 /** xtce_pk_bcd_decode for a raw field of more than 64 bits, in place;
  * called as (v, n, bits, packed, f, err, scratch).  A `scratch` that is
@@ -2895,11 +2895,11 @@ int xtce_pk_double_to_wide(double x, unsigned bits, int enc, int mode,
  * @return         0, or XTCE_PK_INVALID_VALUE for any bits that are not
  *                 BCD. */
 int xtce_pk_wide_bcd_decode(xtce_bytes_mut v, unsigned bits, bool packed,
-                            const char* f, xtce_pk_error* err,
-                            xtce_bytes_mut scratch);
+			    const char* f, xtce_pk_error* err,
+			    xtce_bytes_mut scratch);
 #define xtce_pk_wide_bcd_decode(v, n, bits, packed, f, err, scratch)       \
-        xtce_pk_wide_bcd_decode(XTCE_MUT(v, n), (bits), (packed), (f),     \
-                                (err), XTCE_BN_ROOM_(scratch, n, v, v, v))
+	xtce_pk_wide_bcd_decode(XTCE_MUT(v, n), (bits), (packed), (f),     \
+				(err), XTCE_BN_ROOM_(scratch, n, v, v, v))
 
 /** xtce_pk_bcd_encode for an unsigned value of more than 64 bits, in
  * place; called as (v, n, bits, packed, f, err, scratch).  A `scratch`
@@ -2915,53 +2915,53 @@ int xtce_pk_wide_bcd_decode(xtce_bytes_mut v, unsigned bits, bool packed,
  * @return         0, or XTCE_PK_OUT_OF_RANGE unless the field's digits
  *                 hold the value. */
 int xtce_pk_wide_bcd_encode(xtce_bytes_mut v, unsigned bits, bool packed,
-                            const char* f, xtce_pk_error* err,
-                            xtce_bytes_mut scratch);
+			    const char* f, xtce_pk_error* err,
+			    xtce_bytes_mut scratch);
 #define xtce_pk_wide_bcd_encode(v, n, bits, packed, f, err, scratch)       \
-        xtce_pk_wide_bcd_encode(XTCE_MUT(v, n), (bits), (packed), (f),     \
-                                (err), XTCE_BN_ROOM_(scratch, n, v, v, v))
+	xtce_pk_wide_bcd_encode(XTCE_MUT(v, n), (bits), (packed), (f),     \
+				(err), XTCE_BN_ROOM_(scratch, n, v, v, v))
 
 /* --- calibrators ------------------------------------------------------- */
 
 /* A term of a polynomial calibrator. */
 typedef struct xtce_pk_term {
-        /* The term's coefficient. */
-        double coefficient;
-        /* The power of the raw value it multiplies. */
-        int exponent;
+	/* The term's coefficient. */
+	double coefficient;
+	/* The power of the raw value it multiplies. */
+	int exponent;
 } xtce_pk_term;
 
 /* A point of a spline calibrator. */
 typedef struct xtce_pk_point {
-        /* The raw value. */
-        double raw;
-        /* The calibrated value. */
-        double calibrated;
+	/* The raw value. */
+	double raw;
+	/* The calibrated value. */
+	double calibrated;
 } xtce_pk_point;
 
 /* Terms the library reads: `len` of them at `ptr`, which is never NULL. */
 typedef struct xtce_pk_terms_ref {
-        /* The first term. */
-        const xtce_pk_term* ptr;
-        /* How many terms there are. */
-        size_t len;
+	/* The first term. */
+	const xtce_pk_term* ptr;
+	/* How many terms there are. */
+	size_t len;
 } xtce_pk_terms_ref;
 
 /* Points the library reads: `len` of them at `ptr`, which is never NULL. */
 typedef struct xtce_pk_points_ref {
-        /* The first point. */
-        const xtce_pk_point* ptr;
-        /* How many points there are. */
-        size_t len;
+	/* The first point. */
+	const xtce_pk_point* ptr;
+	/* How many points there are. */
+	size_t len;
 } xtce_pk_points_ref;
 
 /* Unsigned ints the library reads: `len` of them at `ptr`, which is never
  * NULL. */
 typedef struct xtce_uints_ref {
-        /* The first. */
-        const unsigned* ptr;
-        /* How many there are. */
-        size_t len;
+	/* The first. */
+	const unsigned* ptr;
+	/* How many there are. */
+	size_t len;
 } xtce_uints_ref;
 
 /** Evaluates a polynomial calibrator; called as (x, terms, n).
@@ -2971,8 +2971,8 @@ typedef struct xtce_uints_ref {
  * @return       The calibrated value. */
 double xtce_pk_polynomial(double x, xtce_pk_terms_ref terms);
 #define xtce_pk_polynomial(x, terms, n) \
-        xtce_pk_polynomial(                 \
-                (x), XTCE_LIT_(xtce_pk_terms_ref, (terms), (size_t)(n)))
+	xtce_pk_polynomial(                 \
+		(x), XTCE_LIT_(xtce_pk_terms_ref, (terms), (size_t)(n)))
 
 /** Evaluates a polynomial calibrator, as xtce_pk_polynomial does, but with
  * CORE-MATH's powers, correctly rounded; called as (x, terms, n). Only in a
@@ -2985,8 +2985,8 @@ double xtce_pk_polynomial(double x, xtce_pk_terms_ref terms);
  * @return       The calibrated value. */
 double xtce_pk_correctly_rounded_polynomial(double x, xtce_pk_terms_ref terms);
 #define xtce_pk_correctly_rounded_polynomial(x, terms, n) \
-        xtce_pk_correctly_rounded_polynomial(                 \
-                (x), XTCE_LIT_(xtce_pk_terms_ref, (terms), (size_t)(n)))
+	xtce_pk_correctly_rounded_polynomial(                 \
+		(x), XTCE_LIT_(xtce_pk_terms_ref, (terms), (size_t)(n)))
 
 /** Inverts a linear polynomial calibrator.
  *
@@ -3019,12 +3019,12 @@ double xtce_pk_lerp(double x, double x0, double y0, double x1, double y1);
  * @return             0, or XTCE_PK_CALIBRATION if `x` is outside the
  *                     points and `extrapolate` is false. */
 int xtce_pk_spline(double x, xtce_pk_points_ref p, unsigned order,
-                   bool extrapolate, const char* f, xtce_pk_error* err,
-                   double* out);
+		   bool extrapolate, const char* f, xtce_pk_error* err,
+		   double* out);
 #define xtce_pk_spline(x, p, n, order, extrapolate, f, err, out)      \
-        xtce_pk_spline((x),                                           \
-                       XTCE_LIT_(xtce_pk_points_ref, (p), (size_t)(n)), \
-                       (order), (extrapolate), (f), (err), (out))
+	xtce_pk_spline((x),                                           \
+		       XTCE_LIT_(xtce_pk_points_ref, (p), (size_t)(n)), \
+		       (order), (extrapolate), (f), (err), (out))
 
 /** Evaluates a spline calibrator whose segments have their own orders:
  * the segment from point i has order `orders[i]`, and one of order k
@@ -3041,101 +3041,101 @@ int xtce_pk_spline(double x, xtce_pk_points_ref p, unsigned order,
  * @return             0, or XTCE_PK_CALIBRATION if `x` is outside the
  *                     points and `extrapolate` is false. */
 int xtce_pk_spline_orders(double x, xtce_pk_points_ref p,
-                          xtce_uints_ref orders, bool extrapolate,
-                          const char* f, xtce_pk_error* err, double* out);
+			  xtce_uints_ref orders, bool extrapolate,
+			  const char* f, xtce_pk_error* err, double* out);
 #define xtce_pk_spline_orders(x, p, n, orders, extrapolate, f, err, out) \
-        xtce_pk_spline_orders(                                           \
-                (x), XTCE_LIT_(xtce_pk_points_ref, (p), (size_t)(n)),    \
-                XTCE_LIT_(xtce_uints_ref, (orders), (size_t)(n) - 1),    \
-                (extrapolate), (f), (err), (out))
+	xtce_pk_spline_orders(                                           \
+		(x), XTCE_LIT_(xtce_pk_points_ref, (p), (size_t)(n)),    \
+		XTCE_LIT_(xtce_uints_ref, (orders), (size_t)(n) - 1),    \
+		(extrapolate), (f), (err), (out))
 
 /* Operators of a MathOperationCalibrator, for xtce_pk_math; +, - and * are
  * written as plain arithmetic. */
 enum {
-        /* a / b */
-        XTCE_PK_OP_DIV = 0,
-        /* a modulo b, with the sign of b */
-        XTCE_PK_OP_MOD,
-        /* a to the power b */
-        XTCE_PK_OP_POW,
-        /* b to the power a */
-        XTCE_PK_OP_REV_POW,
-        /* the natural logarithm of a */
-        XTCE_PK_OP_LN,
-        /* the base-10 logarithm of a */
-        XTCE_PK_OP_LOG10,
-        /* e to the power a */
-        XTCE_PK_OP_EXP,
-        /* 1 / a */
-        XTCE_PK_OP_INV,
-        /* a! */
-        XTCE_PK_OP_FACTORIAL,
-        /* tan a */
-        XTCE_PK_OP_TAN,
-        /* cos a */
-        XTCE_PK_OP_COS,
-        /* sin a */
-        XTCE_PK_OP_SIN,
-        /* atan a */
-        XTCE_PK_OP_ATAN,
-        /* atan2(b, a) */
-        XTCE_PK_OP_ATAN2,
-        /* acos a */
-        XTCE_PK_OP_ACOS,
-        /* asin a */
-        XTCE_PK_OP_ASIN,
-        /* tanh a */
-        XTCE_PK_OP_TANH,
-        /* cosh a */
-        XTCE_PK_OP_COSH,
-        /* sinh a */
-        XTCE_PK_OP_SINH,
-        /* atanh a */
-        XTCE_PK_OP_ATANH,
-        /* acosh a */
-        XTCE_PK_OP_ACOSH,
-        /* asinh a */
-        XTCE_PK_OP_ASINH,
-        /* a << b */
-        XTCE_PK_OP_SHL,
-        /* a >> b, arithmetic */
-        XTCE_PK_OP_SHR,
-        /* a & b */
-        XTCE_PK_OP_BIT_AND,
-        /* a | b */
-        XTCE_PK_OP_BIT_OR,
-        /* a ^ b */
-        XTCE_PK_OP_BIT_XOR,
-        /* ~a */
-        XTCE_PK_OP_BIT_NOT,
-        /* a && b */
-        XTCE_PK_OP_AND,
-        /* a || b */
-        XTCE_PK_OP_OR,
-        /* !a */
-        XTCE_PK_OP_NOT,
-        /* |a| */
-        XTCE_PK_OP_ABS,
-        /* the Euclidean quotient of a and b */
-        XTCE_PK_OP_EUCLID_DIV,
-        /* a truncated */
-        XTCE_PK_OP_TRUNC,
-        /* a > b */
-        XTCE_PK_OP_GT,
-        /* a >= b */
-        XTCE_PK_OP_GE,
-        /* a < b */
-        XTCE_PK_OP_LT,
-        /* a <= b */
-        XTCE_PK_OP_LE,
-        /* a == b */
-        XTCE_PK_OP_EQ,
-        /* a != b */
-        XTCE_PK_OP_NE,
-        /* the smaller of a and b */
-        XTCE_PK_OP_MIN,
-        /* the larger of a and b */
-        XTCE_PK_OP_MAX,
+	/* a / b */
+	XTCE_PK_OP_DIV = 0,
+	/* a modulo b, with the sign of b */
+	XTCE_PK_OP_MOD,
+	/* a to the power b */
+	XTCE_PK_OP_POW,
+	/* b to the power a */
+	XTCE_PK_OP_REV_POW,
+	/* the natural logarithm of a */
+	XTCE_PK_OP_LN,
+	/* the base-10 logarithm of a */
+	XTCE_PK_OP_LOG10,
+	/* e to the power a */
+	XTCE_PK_OP_EXP,
+	/* 1 / a */
+	XTCE_PK_OP_INV,
+	/* a! */
+	XTCE_PK_OP_FACTORIAL,
+	/* tan a */
+	XTCE_PK_OP_TAN,
+	/* cos a */
+	XTCE_PK_OP_COS,
+	/* sin a */
+	XTCE_PK_OP_SIN,
+	/* atan a */
+	XTCE_PK_OP_ATAN,
+	/* atan2(b, a) */
+	XTCE_PK_OP_ATAN2,
+	/* acos a */
+	XTCE_PK_OP_ACOS,
+	/* asin a */
+	XTCE_PK_OP_ASIN,
+	/* tanh a */
+	XTCE_PK_OP_TANH,
+	/* cosh a */
+	XTCE_PK_OP_COSH,
+	/* sinh a */
+	XTCE_PK_OP_SINH,
+	/* atanh a */
+	XTCE_PK_OP_ATANH,
+	/* acosh a */
+	XTCE_PK_OP_ACOSH,
+	/* asinh a */
+	XTCE_PK_OP_ASINH,
+	/* a << b */
+	XTCE_PK_OP_SHL,
+	/* a >> b, arithmetic */
+	XTCE_PK_OP_SHR,
+	/* a & b */
+	XTCE_PK_OP_BIT_AND,
+	/* a | b */
+	XTCE_PK_OP_BIT_OR,
+	/* a ^ b */
+	XTCE_PK_OP_BIT_XOR,
+	/* ~a */
+	XTCE_PK_OP_BIT_NOT,
+	/* a && b */
+	XTCE_PK_OP_AND,
+	/* a || b */
+	XTCE_PK_OP_OR,
+	/* !a */
+	XTCE_PK_OP_NOT,
+	/* |a| */
+	XTCE_PK_OP_ABS,
+	/* the Euclidean quotient of a and b */
+	XTCE_PK_OP_EUCLID_DIV,
+	/* a truncated */
+	XTCE_PK_OP_TRUNC,
+	/* a > b */
+	XTCE_PK_OP_GT,
+	/* a >= b */
+	XTCE_PK_OP_GE,
+	/* a < b */
+	XTCE_PK_OP_LT,
+	/* a <= b */
+	XTCE_PK_OP_LE,
+	/* a == b */
+	XTCE_PK_OP_EQ,
+	/* a != b */
+	XTCE_PK_OP_NE,
+	/* the smaller of a and b */
+	XTCE_PK_OP_MIN,
+	/* the larger of a and b */
+	XTCE_PK_OP_MAX,
 };
 
 /** Truncates a double to a 64-bit integer.
@@ -3179,11 +3179,11 @@ double xtce_pk_correctly_rounded(int op, double a, double b);
  * @return             0, or XTCE_PK_CALIBRATION if `y` is outside the
  *                     points and `extrapolate` is false. */
 int xtce_pk_spline_inverse(double y, xtce_pk_points_ref p, bool extrapolate,
-                           const char* f, xtce_pk_error* err, double* out);
+			   const char* f, xtce_pk_error* err, double* out);
 #define xtce_pk_spline_inverse(y, p, n, extrapolate, f, err, out)       \
-        xtce_pk_spline_inverse(                                          \
-                (y), XTCE_LIT_(xtce_pk_points_ref, (p), (size_t)(n)),    \
-                (extrapolate), (f), (err), (out))
+	xtce_pk_spline_inverse(                                          \
+		(y), XTCE_LIT_(xtce_pk_points_ref, (p), (size_t)(n)),    \
+		(extrapolate), (f), (err), (out))
 
 /* --- sizes from other fields ------------------------------------------- */
 
@@ -3208,7 +3208,7 @@ int xtce_pk_element(size_t len, size_t i, const char* f, xtce_pk_error* err);
  * @param err   The error to fill in, or NULL.
  * @return      0, or XTCE_PK_BAD_SIZE. */
 int xtce_pk_element_at(size_t len, size_t per, size_t need, const char* f,
-                       xtce_pk_error* err);
+		       xtce_pk_error* err);
 
 /** Measures an entry of `count` pieces, for a location from an end.
  *
@@ -3231,8 +3231,8 @@ size_t xtce_pk_span_bits(size_t count, size_t each, size_t gap);
  * @return           0, or XTCE_PK_BAD_SIZE unless the size is a whole
  *                   number of units from 0 to `max`. */
 int xtce_pk_dynamic_size(double x, double slope, double intercept,
-                         unsigned unit, size_t max, const char* f,
-                         xtce_pk_error* err, size_t* out);
+			 unsigned unit, size_t max, const char* f,
+			 xtce_pk_error* err, size_t* out);
 
 /** Checks that a count is not zero.
  *
@@ -3256,8 +3256,8 @@ int xtce_pk_positive(size_t n, const char* f, xtce_pk_error* err);
  * @return           0, or XTCE_PK_BAD_SIZE if no field value gives the
  *                   size exactly. */
 int xtce_pk_size_source(size_t n, double slope, double intercept,
-                        unsigned unit, size_t factor, const char* f,
-                        xtce_pk_error* err, int64_t* out);
+			unsigned unit, size_t factor, const char* f,
+			xtce_pk_error* err, int64_t* out);
 
 /* --- strings ------------------------------------------------------------ */
 
@@ -3266,32 +3266,32 @@ int xtce_pk_size_source(size_t n, double slope, double intercept,
  * they are written big endian, or little endian for the _BOM_LE ones (a
  * leastSignificantByteFirst byte order). */
 enum {
-        /* UTF-8. */
-        XTCE_PK_UTF8 = 0,
-        /* US-ASCII. */
-        XTCE_PK_ASCII,
-        /* ISO-8859-1. */
-        XTCE_PK_LATIN1,
-        /* Windows-1252. */
-        XTCE_PK_WINDOWS1252,
-        /* UTF-16 with a byte order mark, written big endian. */
-        XTCE_PK_UTF16,
-        /* UTF-16BE. */
-        XTCE_PK_UTF16BE,
-        /* UTF-16LE. */
-        XTCE_PK_UTF16LE,
-        /* UTF-16 with a byte order mark, written little endian. */
-        XTCE_PK_UTF16_BOM_LE,
-        /* 8: reserved (the removed Java-style UTF-16). */
-        /* UTF-32 with a byte order mark, written big endian. */
-        XTCE_PK_UTF32 = 9,
-        /* UTF-32BE. */
-        XTCE_PK_UTF32BE,
-        /* UTF-32LE. */
-        XTCE_PK_UTF32LE,
-        /* UTF-32 with a byte order mark, written little endian. */
-        XTCE_PK_UTF32_BOM_LE,
-        /* 13: reserved (the removed Java-style UTF-32). */
+	/* UTF-8. */
+	XTCE_PK_UTF8 = 0,
+	/* US-ASCII. */
+	XTCE_PK_ASCII,
+	/* ISO-8859-1. */
+	XTCE_PK_LATIN1,
+	/* Windows-1252. */
+	XTCE_PK_WINDOWS1252,
+	/* UTF-16 with a byte order mark, written big endian. */
+	XTCE_PK_UTF16,
+	/* UTF-16BE. */
+	XTCE_PK_UTF16BE,
+	/* UTF-16LE. */
+	XTCE_PK_UTF16LE,
+	/* UTF-16 with a byte order mark, written little endian. */
+	XTCE_PK_UTF16_BOM_LE,
+	/* 8: reserved (the removed Java-style UTF-16). */
+	/* UTF-32 with a byte order mark, written big endian. */
+	XTCE_PK_UTF32 = 9,
+	/* UTF-32BE. */
+	XTCE_PK_UTF32BE,
+	/* UTF-32LE. */
+	XTCE_PK_UTF32LE,
+	/* UTF-32 with a byte order mark, written little endian. */
+	XTCE_PK_UTF32_BOM_LE,
+	/* 13: reserved (the removed Java-style UTF-32). */
 };
 
 /** Gives the bytes in one code unit of a charset.
@@ -3317,24 +3317,24 @@ bool xtce_pk_little(int cs);
  * most 16 bytes.  A fixed size with neither (size_tag_bits 0) is the
  * string's own: all of its bytes, zeros too. */
 typedef struct xtce_pk_string_spec {
-        /* Whether the field always occupies fixed_bits. */
-        bool has_fixed;
-        /* The bits the field always occupies, if has_fixed. */
-        size_t fixed_bits;
-        /* Upper bound on the field's bits. */
-        size_t max_bits;
-        /* Whether a terminator ends the string. */
-        bool has_terminator;
-        /* The terminator's bytes; NULL unless has_terminator. */
-        const uint8_t* terminator;
-        /* How many bytes the terminator has. */
-        size_t term_len;
-        /* The size of the size tag in bits, or 0 for none. */
-        unsigned size_tag_bits;
-        /* The charset, XTCE_PK_UTF8 and so on; reading or writing a
-         * string with any other number fails with
-         * XTCE_PK_INVALID_STRING. */
-        int charset;
+	/* Whether the field always occupies fixed_bits. */
+	bool has_fixed;
+	/* The bits the field always occupies, if has_fixed. */
+	size_t fixed_bits;
+	/* Upper bound on the field's bits. */
+	size_t max_bits;
+	/* Whether a terminator ends the string. */
+	bool has_terminator;
+	/* The terminator's bytes; NULL unless has_terminator. */
+	const uint8_t* terminator;
+	/* How many bytes the terminator has. */
+	size_t term_len;
+	/* The size of the size tag in bits, or 0 for none. */
+	unsigned size_tag_bits;
+	/* The charset, XTCE_PK_UTF8 and so on; reading or writing a
+	 * string with any other number fails with
+	 * XTCE_PK_INVALID_STRING. */
+	int charset;
 } xtce_pk_string_spec;
 
 /** Makes the spec of a string whose size another field gives.
@@ -3344,7 +3344,7 @@ typedef struct xtce_pk_string_spec {
  * @return       `spec`, with the field exactly `bytes` bytes; a string
  *               with no terminator gets an empty one, not NULL. */
 xtce_pk_string_spec xtce_pk_string_spec_sized(const xtce_pk_string_spec* spec,
-                                              size_t bytes);
+					      size_t bytes);
 
 /** Checks that bytes are well-formed UTF-8 (no overlongs, surrogates or
  * values beyond U+10FFFF), matching the Rust and Python decoders; called
@@ -3366,7 +3366,7 @@ bool xtce_pk_valid_utf8(xtce_bytes_ref s);
  *              none. */
 size_t xtce_pk_find_unit(xtce_bytes_ref b, xtce_bytes_ref term, size_t unit);
 #define xtce_pk_find_unit(b, n, term, t, unit) \
-        xtce_pk_find_unit(XTCE_REF(b, n), XTCE_REF(term, t), (unit))
+	xtce_pk_find_unit(XTCE_REF(b, n), XTCE_REF(term, t), (unit))
 
 /** Reads the bytes of a string's content, before its terminator, as they
  * are in the packet; called as (r, spec, f, b, cap, n).
@@ -3381,9 +3381,9 @@ size_t xtce_pk_find_unit(xtce_bytes_ref b, xtce_bytes_ref term, size_t unit);
  *              packet ends first; or XTCE_PK_BAD_SIZE for a terminator of
  *              more than 16 bytes. */
 int xtce_pk_read_wire(xtce_pk_reader* r, const xtce_pk_string_spec* spec,
-                      const char* f, xtce_bytes_mut b, size_t* n);
+		      const char* f, xtce_bytes_mut b, size_t* n);
 #define xtce_pk_read_wire(r, spec, f, b, cap, n) \
-        xtce_pk_read_wire((r), (spec), (f), XTCE_MUT(b, cap), (n))
+	xtce_pk_read_wire((r), (spec), (f), XTCE_MUT(b, cap), (n))
 
 /** Appends a code point to a string as UTF-8; called as (c, out, cap,
  * len).
@@ -3396,15 +3396,15 @@ int xtce_pk_read_wire(xtce_pk_reader* r, const xtce_pk_string_spec* spec,
  *             scalar value or doesn't fit. */
 bool xtce_pk_put_utf8(uint32_t c, xtce_bytes_mut out, size_t* len);
 #define xtce_pk_put_utf8(c, out, cap, len) \
-        xtce_pk_put_utf8((c), XTCE_MUT(out, cap), (len))
+	xtce_pk_put_utf8((c), XTCE_MUT(out, cap), (len))
 
 /* How many bytes of UTF-8 there are up to the end of the sequence at
  * byte `i` of `s`. */
 #define XTCE_PK_UTF8_END_(s, i)                           \
-        ((i) + (((const uint8_t*)(s))[i] < 0x80   ? 1      \
-                : ((const uint8_t*)(s))[i] < 0xe0 ? 2      \
-                : ((const uint8_t*)(s))[i] < 0xf0 ? 3      \
-                                                  : 4))
+	((i) + (((const uint8_t*)(s))[i] < 0x80   ? 1      \
+		: ((const uint8_t*)(s))[i] < 0xe0 ? 2      \
+		: ((const uint8_t*)(s))[i] < 0xf0 ? 3      \
+						  : 4))
 
 /** Decodes one UTF-8 sequence; called as (s, i).
  *
@@ -3413,7 +3413,7 @@ bool xtce_pk_put_utf8(uint32_t c, xtce_bytes_mut out, size_t* len);
  * @return   The sequence's code point. */
 uint32_t xtce_pk_next_utf8(xtce_bytes_ref s, size_t* i);
 #define xtce_pk_next_utf8(s, i) \
-        xtce_pk_next_utf8(XTCE_REF(s, XTCE_PK_UTF8_END_(s, *(i))), (i))
+	xtce_pk_next_utf8(XTCE_REF(s, XTCE_PK_UTF8_END_(s, *(i))), (i))
 
 /** Converts a string in a charset to UTF-8; called as (cs, b, n, out, cap,
  * len, f, err).  The input must not overlap the output.
@@ -3428,10 +3428,10 @@ uint32_t xtce_pk_next_utf8(xtce_bytes_ref s, size_t* i);
  *             bytes are not a string in it; or XTCE_PK_TOO_LONG if the
  *             UTF-8 doesn't fit. */
 int xtce_pk_decode_text(int cs, xtce_bytes_ref b, xtce_bytes_mut out,
-                        size_t* len, const char* f, xtce_pk_error* err);
+			size_t* len, const char* f, xtce_pk_error* err);
 #define xtce_pk_decode_text(cs, b, n, out, cap, len, f, err)                \
-        xtce_pk_decode_text((cs), XTCE_REF(b, n), XTCE_MUT(out, cap), (len), \
-                            (f), (err))
+	xtce_pk_decode_text((cs), XTCE_REF(b, n), XTCE_MUT(out, cap), (len), \
+			    (f), (err))
 
 /** Reads a string as UTF-8; called as (r, spec, f, out, cap, len), where
  * `out` holds `cap` bytes plus a terminating NUL that is always written.
@@ -3448,10 +3448,10 @@ int xtce_pk_decode_text(int cs, xtce_bytes_ref b, xtce_bytes_mut out,
  * @return      0, or an error from xtce_pk_read_wire or
  *              xtce_pk_decode_text. */
 int xtce_pk_read_string(xtce_pk_reader* r, const xtce_pk_string_spec* spec,
-                        const char* f, xtce_bytes_mut out, size_t* len);
+			const char* f, xtce_bytes_mut out, size_t* len);
 #define xtce_pk_read_string(r, spec, f, out, cap, len) \
-        xtce_pk_read_string((r), (spec), (f),          \
-                            XTCE_MUT(out, (size_t)(cap) + 1), (len))
+	xtce_pk_read_string((r), (spec), (f),          \
+			    XTCE_MUT(out, (size_t)(cap) + 1), (len))
 
 /** Reads a string field encoded as binary: bytes that must be UTF-8;
  * called as (r, n, f, out, len), where `out` has room for `n` + 1 bytes.
@@ -3463,9 +3463,9 @@ int xtce_pk_read_string(xtce_pk_reader* r, const xtce_pk_string_spec* spec,
  * @return     0; XTCE_PK_TRUNCATED if the packet ends first; or
  *             XTCE_PK_INVALID_STRING if the bytes are not UTF-8. */
 int xtce_pk_read_utf8(xtce_pk_reader* r, const char* f, xtce_bytes_mut out,
-                      size_t* len);
+		      size_t* len);
 #define xtce_pk_read_utf8(r, n, f, out, len) \
-        xtce_pk_read_utf8((r), (f), XTCE_MUT(out, (size_t)(n) + 1), (len))
+	xtce_pk_read_utf8((r), (f), XTCE_MUT(out, (size_t)(n) + 1), (len))
 
 /** Writes a string field encoded as binary: bytes of UTF-8; called as (w,
  * s, n, f).
@@ -3477,7 +3477,7 @@ int xtce_pk_read_utf8(xtce_pk_reader* r, const char* f, xtce_bytes_mut out,
  *           XTCE_PK_NO_SPACE when the buffer can't hold it. */
 int xtce_pk_write_utf8(xtce_pk_writer* w, xtce_bytes_ref s, const char* f);
 #define xtce_pk_write_utf8(w, s, n, f) \
-        xtce_pk_write_utf8((w), XTCE_REF(s, n), (f))
+	xtce_pk_write_utf8((w), XTCE_REF(s, n), (f))
 
 /** Encodes a code point in an 8-bit charset.
  *
@@ -3497,7 +3497,7 @@ int xtce_pk_byte_of(int cs, uint32_t c);
  *             is no charset. */
 size_t xtce_pk_char_bytes(int cs, uint32_t c, xtce_bytes_mut out);
 #define xtce_pk_char_bytes(cs, c, out) \
-        xtce_pk_char_bytes((cs), (c), XTCE_MUT(out, 4))
+	xtce_pk_char_bytes((cs), (c), XTCE_MUT(out, 4))
 
 /** Converts a UTF-8 string to its bytes in a charset, measuring them and
  * writing them if asked; called as (cs, s, n, spec, w, f, err, len,
@@ -3519,12 +3519,12 @@ size_t xtce_pk_char_bytes(int cs, uint32_t c, xtce_bytes_mut out);
  *                  more than 16 bytes; or XTCE_PK_NO_SPACE when the buffer
  *                  can't hold the bytes. */
 int xtce_pk_wire_bytes(int cs, xtce_bytes_ref s,
-                       const xtce_pk_string_spec* spec, xtce_pk_writer* w,
-                       const char* f, xtce_pk_error* err, size_t* len,
-                       bool* has_term);
+		       const xtce_pk_string_spec* spec, xtce_pk_writer* w,
+		       const char* f, xtce_pk_error* err, size_t* len,
+		       bool* has_term);
 #define xtce_pk_wire_bytes(cs, s, n, spec, w, f, err, len, has_term)       \
-        xtce_pk_wire_bytes((cs), XTCE_REF(s, n), (spec), (w), (f), (err), \
-                           (len), (has_term))
+	xtce_pk_wire_bytes((cs), XTCE_REF(s, n), (spec), (w), (f), (err), \
+			   (len), (has_term))
 
 /** Writes a string in its field's charset and layout: with its terminator
  * (unless a fixed-size field is full) and zero padding, or after its size
@@ -3543,9 +3543,9 @@ int xtce_pk_wire_bytes(int cs, xtce_bytes_ref s,
  *              16 bytes; or XTCE_PK_NO_SPACE when the buffer can't hold
  *              it. */
 int xtce_pk_write_string(xtce_pk_writer* w, const xtce_pk_string_spec* spec,
-                         xtce_bytes_ref s, const char* f);
+			 xtce_bytes_ref s, const char* f);
 #define xtce_pk_write_string(w, spec, s, n, f) \
-        xtce_pk_write_string((w), (spec), XTCE_REF(s, n), (f))
+	xtce_pk_write_string((w), (spec), XTCE_REF(s, n), (f))
 
 /** Compares byte strings, shorter first on a common prefix; called as (a,
  * na, b, nb).
@@ -3555,25 +3555,25 @@ int xtce_pk_write_string(xtce_pk_writer* w, const xtce_pk_string_spec* spec,
  * @return   -1, 0 or 1 as `a` sorts before, with or after `b`. */
 int xtce_pk_bytes_cmp(xtce_bytes_ref a, xtce_bytes_ref b);
 #define xtce_pk_bytes_cmp(a, na, b, nb) \
-        xtce_pk_bytes_cmp(XTCE_REF(a, na), XTCE_REF(b, nb))
+	xtce_pk_bytes_cmp(XTCE_REF(a, na), XTCE_REF(b, nb))
 
 /* --- custom algorithms -------------------------------------------------- */
 
 /* Doubles the library reads: `len` of them at `ptr`, which is never NULL. */
 typedef struct xtce_doubles_ref {
-        /* The first. */
-        const double* ptr;
-        /* How many there are. */
-        size_t len;
+	/* The first. */
+	const double* ptr;
+	/* How many there are. */
+	size_t len;
 } xtce_doubles_ref;
 
 /* Doubles the library writes: `len` of them at `ptr`, which is never
  * NULL. */
 typedef struct xtce_doubles_mut {
-        /* The first. */
-        double* ptr;
-        /* How many there are. */
-        size_t len;
+	/* The first. */
+	double* ptr;
+	/* How many there are. */
+	size_t len;
 } xtce_doubles_mut;
 
 /* An array of doubles whose size its initializer gives, for
@@ -3583,15 +3583,15 @@ typedef double xtce_doubles_[];
 /* The doubles given, as an xtce_doubles_ref; each is evaluated once. */
 #ifdef __cplusplus
 #define XTCE_DOUBLES_(...)                                          \
-        (xtce_doubles_ref{std::initializer_list<double>{__VA_ARGS__} \
-                                  .begin(),                         \
-                          sizeof(xtce_doubles_{__VA_ARGS__}) /      \
-                                  sizeof(double)})
+	(xtce_doubles_ref{std::initializer_list<double>{__VA_ARGS__} \
+				  .begin(),                         \
+			  sizeof(xtce_doubles_{__VA_ARGS__}) /      \
+				  sizeof(double)})
 #else
 #define XTCE_DOUBLES_(...)                                   \
-        ((xtce_doubles_ref){(xtce_doubles_){__VA_ARGS__},    \
-                            sizeof((xtce_doubles_){__VA_ARGS__}) / \
-                                    sizeof(double)})
+	((xtce_doubles_ref){(xtce_doubles_){__VA_ARGS__},    \
+			    sizeof((xtce_doubles_){__VA_ARGS__}) / \
+				    sizeof(double)})
 #endif
 
 /* The most inputs of a custom algorithm that xtce_pk_inputs keeps. */
@@ -3600,11 +3600,11 @@ typedef double xtce_doubles_[];
 /* The inputs of a custom algorithm, for the functions the application
  * supplies (see the generated header's hooks). */
 typedef struct xtce_pk_inputs {
-        /* How many inputs there are; only the first XTCE_PK_MAX_INPUTS are
-         * kept. */
-        size_t n;
-        /* The inputs, zeros after them. */
-        double v[XTCE_PK_MAX_INPUTS];
+	/* How many inputs there are; only the first XTCE_PK_MAX_INPUTS are
+	 * kept. */
+	size_t n;
+	/* The inputs, zeros after them. */
+	double v[XTCE_PK_MAX_INPUTS];
 } xtce_pk_inputs;
 
 /** Makes the inputs of a custom algorithm; called as (n, ...), with `n`
@@ -3630,20 +3630,20 @@ typedef int (*xtce_pk_alarm_fn)(xtce_pk_inputs in);
 /* XTCE's concern levels, least to most, and XTCE_PK_ABSENT for a field that
  * is absent. */
 enum {
-        /* The field is absent. */
-        XTCE_PK_ABSENT = -1,
-        /* No concern. */
-        XTCE_PK_NORMAL,
-        /* Watch. */
-        XTCE_PK_WATCH,
-        /* Warning. */
-        XTCE_PK_WARNING,
-        /* Distress. */
-        XTCE_PK_DISTRESS,
-        /* Critical. */
-        XTCE_PK_CRITICAL,
-        /* Severe. */
-        XTCE_PK_SEVERE
+	/* The field is absent. */
+	XTCE_PK_ABSENT = -1,
+	/* No concern. */
+	XTCE_PK_NORMAL,
+	/* Watch. */
+	XTCE_PK_WATCH,
+	/* Warning. */
+	XTCE_PK_WARNING,
+	/* Distress. */
+	XTCE_PK_DISTRESS,
+	/* Critical. */
+	XTCE_PK_CRITICAL,
+	/* Severe. */
+	XTCE_PK_SEVERE
 };
 
 /* The most indices an alarm has, one for each dimension of the arrays its
@@ -3655,16 +3655,16 @@ enum {
  * (xtce_pk_alarm_text writes the name); its level, or XTCE_PK_ABSENT when
  * the value is absent or its parameter's ValidityCondition doesn't hold. */
 typedef struct xtce_pk_alarm {
-        /* The value's name, `[]` where each index goes, such as "grid[][]"
-         * or "recs[].temp": a string constant. */
-        const char* pattern;
-        /* Its indices, as XTCE numbers them (each dimension from its
-         * StartingIndex), the first `rank` of them used. */
-        unsigned index[XTCE_PK_MAX_RANK];
-        /* How many indices it has. */
-        uint8_t rank;
-        /* Its level. */
-        int level;
+	/* The value's name, `[]` where each index goes, such as "grid[][]"
+	 * or "recs[].temp": a string constant. */
+	const char* pattern;
+	/* Its indices, as XTCE numbers them (each dimension from its
+	 * StartingIndex), the first `rank` of them used. */
+	unsigned index[XTCE_PK_MAX_RANK];
+	/* How many indices it has. */
+	uint8_t rank;
+	/* Its level. */
+	int level;
 } xtce_pk_alarm;
 
 /** Writes an alarm's name, its pattern with each `[]` holding the next of
@@ -3677,15 +3677,15 @@ typedef struct xtce_pk_alarm {
  *             cut short. */
 size_t xtce_pk_alarm_text(const xtce_pk_alarm* a, xtce_bytes_mut buf);
 #define xtce_pk_alarm_text(a, buf, cap) \
-        xtce_pk_alarm_text((a), XTCE_MUTN_(buf, cap))
+	xtce_pk_alarm_text((a), XTCE_MUTN_(buf, cap))
 
 /* Unsigned ints the library writes: `len` of them at `ptr`, which is never
  * NULL. */
 typedef struct xtce_uints_mut {
-        /* The first. */
-        unsigned* ptr;
-        /* How many there are. */
-        size_t len;
+	/* The first. */
+	unsigned* ptr;
+	/* How many there are. */
+	size_t len;
 } xtce_uints_mut;
 
 /** Gives the indices of an element of an array, as XTCE numbers them:
@@ -3700,13 +3700,13 @@ typedef struct xtce_uints_mut {
  * @param starts  Each dimension's StartingIndex.
  * @param out     Gets the indices. */
 void xtce_pk_alarm_index(size_t i, size_t len, xtce_uints_ref sizes,
-                         xtce_uints_ref starts, xtce_uints_mut out);
+			 xtce_uints_ref starts, xtce_uints_mut out);
 #define xtce_pk_alarm_index(i, len, sizes, starts, out, dims)            \
-        xtce_pk_alarm_index(                                              \
-                (i), (len),                                               \
-                XTCE_LIT_(xtce_uints_ref, (sizes), (size_t)(dims)),       \
-                XTCE_LIT_(xtce_uints_ref, (starts), (size_t)(dims)),      \
-                XTCE_LIT_(xtce_uints_mut, (out), (size_t)(dims)))
+	xtce_pk_alarm_index(                                              \
+		(i), (len),                                               \
+		XTCE_LIT_(xtce_uints_ref, (sizes), (size_t)(dims)),       \
+		XTCE_LIT_(xtce_uints_ref, (starts), (size_t)(dims)),      \
+		XTCE_LIT_(xtce_uints_mut, (out), (size_t)(dims)))
 
 /** Names a concern level as XTCE does.
  *
@@ -3720,16 +3720,16 @@ const char* xtce_pk_alarm_name(int level);
  * its runs of samples in and out of alarm, and how many of its last values
  * (kept in arrays beside it, `cap` of them) it holds. */
 typedef struct xtce_pk_alarm_state {
-        /* How many samples in a row have been in alarm. */
-        uint32_t violations;
-        /* How many samples in a row have not been in alarm. */
-        uint32_t conformances;
-        /* The level last reported. */
-        int level;
-        /* How many samples the arrays hold. */
-        size_t len;
-        /* The slot the next sample goes in. */
-        size_t next;
+	/* How many samples in a row have been in alarm. */
+	uint32_t violations;
+	/* How many samples in a row have not been in alarm. */
+	uint32_t conformances;
+	/* The level last reported. */
+	int level;
+	/* How many samples the arrays hold. */
+	size_t len;
+	/* The slot the next sample goes in. */
+	size_t next;
 } xtce_pk_alarm_state;
 
 /** Finds the level to report for a sample: an alarm is raised after
@@ -3744,7 +3744,7 @@ typedef struct xtce_pk_alarm_state {
  * @param min_conformance  How many in a row must not be to clear it.
  * @return                 The level to report. */
 int xtce_pk_alarm_update(xtce_pk_alarm_state* s, int level,
-                         uint32_t min_violations, uint32_t min_conformance);
+			 uint32_t min_violations, uint32_t min_conformance);
 
 /** Works out how much a value changed since an earlier sample: as a
  * percentage of that sample when `percent`, then per second when
@@ -3764,15 +3764,15 @@ int xtce_pk_alarm_update(xtce_pk_alarm_state* s, int level,
  *                    change can be worked out (no time between them, or a
  *                    percentage of 0). */
 bool xtce_pk_alarm_change(const xtce_pk_alarm_state* s,
-                          xtce_doubles_ref values, xtce_doubles_ref times,
-                          double x, double t, size_t k, bool per_second,
-                          bool percent, double* out);
+			  xtce_doubles_ref values, xtce_doubles_ref times,
+			  double x, double t, size_t k, bool per_second,
+			  bool percent, double* out);
 #define xtce_pk_alarm_change(s, values, times, cap, x, t, k, per_second, \
-                             percent, out)                               \
-        xtce_pk_alarm_change(                                            \
-                (s), XTCE_LIT_(xtce_doubles_ref, (values), (size_t)(cap)), \
-                XTCE_LIT_(xtce_doubles_ref, (times), (size_t)(cap)), (x), \
-                (t), (k), (per_second), (percent), (out))
+			     percent, out)                               \
+	xtce_pk_alarm_change(                                            \
+		(s), XTCE_LIT_(xtce_doubles_ref, (values), (size_t)(cap)), \
+		XTCE_LIT_(xtce_doubles_ref, (times), (size_t)(cap)), (x), \
+		(t), (k), (per_second), (percent), (out))
 
 /** Remembers a sample, replacing the oldest when all slots are full;
  * called as (s, values, times, cap, x, t), where `values` and `times` have
@@ -3784,12 +3784,12 @@ bool xtce_pk_alarm_change(const xtce_pk_alarm_state* s,
  * @param x       The sample's value.
  * @param t       Its time, in seconds. */
 void xtce_pk_alarm_push(xtce_pk_alarm_state* s, xtce_doubles_mut values,
-                        xtce_doubles_mut times, double x, double t);
+			xtce_doubles_mut times, double x, double t);
 #define xtce_pk_alarm_push(s, values, times, cap, x, t)                   \
-        xtce_pk_alarm_push(                                               \
-                (s), XTCE_LIT_(xtce_doubles_mut, (values), (size_t)(cap)), \
-                XTCE_LIT_(xtce_doubles_mut, (times), (size_t)(cap)), (x),  \
-                (t))
+	xtce_pk_alarm_push(                                               \
+		(s), XTCE_LIT_(xtce_doubles_mut, (values), (size_t)(cap)), \
+		XTCE_LIT_(xtce_doubles_mut, (times), (size_t)(cap)), (x),  \
+		(t))
 
 /** Tells whether a value lies in an alarm range; a missing bound is
  * infinite.
@@ -3803,25 +3803,25 @@ void xtce_pk_alarm_push(xtce_pk_alarm_state* s, xtce_doubles_mut values,
  * @param hi_incl  Whether the high bound is in the range.
  * @return         Whether `x` lies in the range. */
 bool xtce_pk_in_band(double x, bool has_lo, double lo, bool lo_incl,
-                     bool has_hi, double hi, bool hi_incl);
+		     bool has_hi, double hi, bool hi_incl);
 
 /* An enumeration alarm: the values `lo` to `hi` raise `level`. */
 typedef struct xtce_pk_label_alarm {
-        /* The first value. */
-        int64_t lo;
-        /* The last value. */
-        int64_t hi;
-        /* The level they raise. */
-        int level;
+	/* The first value. */
+	int64_t lo;
+	/* The last value. */
+	int64_t hi;
+	/* The level they raise. */
+	int level;
 } xtce_pk_label_alarm;
 
 /* Enumeration alarms the library reads: `len` of them at `ptr`, which is
  * never NULL. */
 typedef struct xtce_pk_label_alarms_ref {
-        /* The first. */
-        const xtce_pk_label_alarm* ptr;
-        /* How many there are. */
-        size_t len;
+	/* The first. */
+	const xtce_pk_label_alarm* ptr;
+	/* How many there are. */
+	size_t len;
 } xtce_pk_label_alarms_ref;
 
 /** Finds the alarm level of an enumeration value; called as (x, labels, n,
@@ -3834,20 +3834,20 @@ typedef struct xtce_pk_label_alarms_ref {
  *                `def`. */
 int xtce_pk_enum_alarm(int64_t x, xtce_pk_label_alarms_ref labels, int def);
 #define xtce_pk_enum_alarm(x, labels, n, def)                              \
-        xtce_pk_enum_alarm((x),                                            \
-                           XTCE_LIT_(xtce_pk_label_alarms_ref, (labels),   \
-                                     (size_t)(n)),                         \
-                           (def))
+	xtce_pk_enum_alarm((x),                                            \
+			   XTCE_LIT_(xtce_pk_label_alarms_ref, (labels),   \
+				     (size_t)(n)),                         \
+			   (def))
 
 /* A transition of a string alarm's automaton: it takes the bytes `lo` to
  * `hi` to state `next`. */
 typedef struct xtce_pk_dfa_trans {
-        /* The first byte. */
-        uint8_t lo;
-        /* The last byte. */
-        uint8_t hi;
-        /* The state they lead to. */
-        uint16_t next;
+	/* The first byte. */
+	uint8_t lo;
+	/* The last byte. */
+	uint8_t hi;
+	/* The state they lead to. */
+	uint16_t next;
 } xtce_pk_dfa_trans;
 
 /* An automaton over UTF-8 bytes that a string alarm's pattern compiles to:
@@ -3855,18 +3855,18 @@ typedef struct xtce_pk_dfa_trans {
  * It starts in state 0.  Generated code lays out its tables and gives
  * each one's size; no pointer is NULL, even to a table of none. */
 typedef struct xtce_pk_dfa {
-        /* Where each state's transitions start, and where the last ends. */
-        const uint16_t* starts;
-        /* How many there are: one more than the states. */
-        size_t n_starts;
-        /* The transitions. */
-        const xtce_pk_dfa_trans* trans;
-        /* How many there are. */
-        size_t n_trans;
-        /* Whether each state accepts. */
-        const bool* accept;
-        /* How many there are: one for each state. */
-        size_t n_accept;
+	/* Where each state's transitions start, and where the last ends. */
+	const uint16_t* starts;
+	/* How many there are: one more than the states. */
+	size_t n_starts;
+	/* The transitions. */
+	const xtce_pk_dfa_trans* trans;
+	/* How many there are. */
+	size_t n_trans;
+	/* Whether each state accepts. */
+	const bool* accept;
+	/* How many there are: one for each state. */
+	size_t n_accept;
 } xtce_pk_dfa;
 
 /** Runs a string alarm's automaton over a string; called as (dfa, s, n).
@@ -3880,19 +3880,19 @@ bool xtce_pk_dfa_match(const xtce_pk_dfa* dfa, xtce_bytes_ref s);
 
 /* A string alarm: strings that `dfa` accepts raise `level`. */
 typedef struct xtce_pk_pattern {
-        /* The automaton. */
-        const xtce_pk_dfa* dfa;
-        /* The level the strings it accepts raise. */
-        int level;
+	/* The automaton. */
+	const xtce_pk_dfa* dfa;
+	/* The level the strings it accepts raise. */
+	int level;
 } xtce_pk_pattern;
 
 /* String alarms the library reads: `len` of them at `ptr`, which is never
  * NULL. */
 typedef struct xtce_pk_patterns_ref {
-        /* The first. */
-        const xtce_pk_pattern* ptr;
-        /* How many there are. */
-        size_t len;
+	/* The first. */
+	const xtce_pk_pattern* ptr;
+	/* How many there are. */
+	size_t len;
 } xtce_pk_patterns_ref;
 
 /** Finds the alarm level of a string; called as (s, len, patterns, n,
@@ -3905,12 +3905,12 @@ typedef struct xtce_pk_patterns_ref {
  * @return          The level of the first of `patterns` the string
  *                  matches, else `def`. */
 int xtce_pk_pattern_alarm(xtce_bytes_ref s, xtce_pk_patterns_ref patterns,
-                          int def);
+			  int def);
 #define xtce_pk_pattern_alarm(s, len, patterns, n, def)                     \
-        xtce_pk_pattern_alarm(XTCE_REF(s, len),                             \
-                              XTCE_LIT_(xtce_pk_patterns_ref, (patterns),   \
-                                        (size_t)(n)),                       \
-                              (def))
+	xtce_pk_pattern_alarm(XTCE_REF(s, len),                             \
+			      XTCE_LIT_(xtce_pk_patterns_ref, (patterns),   \
+					(size_t)(n)),                       \
+			      (def))
 
 /* --- canonical text (identical in every runtime) ------------------------ */
 
@@ -3918,19 +3918,19 @@ int xtce_pk_pattern_alarm(xtce_bytes_ref s, xtce_pk_patterns_ref patterns,
  * but counting it in `len`, like snprintf.  Make one with
  * xtce_pk_text_init, which never leaves `buf` NULL. */
 typedef struct xtce_pk_text {
-        /* Where the text goes, NUL-terminated. */
-        uint8_t* buf;
-        /* The size of `buf` in bytes. */
-        size_t cap;
-        /* The text's whole length so far, which may be `cap` or more. */
-        size_t len;
+	/* Where the text goes, NUL-terminated. */
+	uint8_t* buf;
+	/* The size of `buf` in bytes. */
+	size_t cap;
+	/* The text's whole length so far, which may be `cap` or more. */
+	size_t len;
 } xtce_pk_text;
 
 /* As XTCE_MUT, but `p` may be NULL when `n` is 0, which gives no bytes.
  * Unlike XTCE_MUT0 it tests `n`, not `p`, so an array draws no warning. */
 #define XTCE_MUTN_(p, n)                                                \
-        XTCE_LIT_(xtce_bytes_mut, (n) ? (uint8_t*)(p) : (uint8_t*)"", \
-                  (size_t)(n))
+	XTCE_LIT_(xtce_bytes_mut, (n) ? (uint8_t*)(p) : (uint8_t*)"", \
+		  (size_t)(n))
 
 /** Makes an empty text accumulator; called as (buf, cap), where `buf` may
  * be NULL when `cap` is 0.
@@ -4000,10 +4000,10 @@ void xtce_pk_text_bytes(xtce_pk_text* t, xtce_bytes_ref b);
 /* Alarms the library reads: `len` of them at `ptr`, which is never
  * NULL. */
 typedef struct xtce_pk_alarms_ref {
-        /* The first. */
-        const xtce_pk_alarm* ptr;
-        /* How many there are. */
-        size_t len;
+	/* The first. */
+	const xtce_pk_alarm* ptr;
+	/* How many there are. */
+	size_t len;
 } xtce_pk_alarms_ref;
 
 /** Writes `name=level` for each alarm, `none` for a value that is absent,
@@ -4016,27 +4016,27 @@ typedef struct xtce_pk_alarms_ref {
  *             cut short. */
 size_t xtce_pk_describe_alarms(xtce_pk_alarms_ref a, xtce_bytes_mut buf);
 #define xtce_pk_describe_alarms(a, n, buf, cap)                            \
-        xtce_pk_describe_alarms(                                           \
-                XTCE_LIT_(xtce_pk_alarms_ref, (a), (size_t)(n)),           \
-                XTCE_MUTN_(buf, cap))
+	xtce_pk_describe_alarms(                                           \
+		XTCE_LIT_(xtce_pk_alarms_ref, (a), (size_t)(n)),           \
+		XTCE_MUTN_(buf, cap))
 
 /* The validity of one field: 1 if its ValidityCondition holds, 0 if it
  * doesn't, or XTCE_PK_ABSENT when the field or a value the condition reads
  * is absent. */
 typedef struct xtce_pk_validity {
-        /* The field's name, a string constant. */
-        const char* field;
-        /* 1, 0 or XTCE_PK_ABSENT. */
-        int valid;
+	/* The field's name, a string constant. */
+	const char* field;
+	/* 1, 0 or XTCE_PK_ABSENT. */
+	int valid;
 } xtce_pk_validity;
 
 /* Fields' validity the library reads: `len` of them at `ptr`, which is
  * never NULL. */
 typedef struct xtce_pk_validity_ref {
-        /* The first. */
-        const xtce_pk_validity* ptr;
-        /* How many there are. */
-        size_t len;
+	/* The first. */
+	const xtce_pk_validity* ptr;
+	/* How many there are. */
+	size_t len;
 } xtce_pk_validity_ref;
 
 /** Writes `field=valid`, `field=invalid` or `field=none` for each field
@@ -4050,28 +4050,28 @@ typedef struct xtce_pk_validity_ref {
  *             cut short. */
 size_t xtce_pk_describe_validity(xtce_pk_validity_ref v, xtce_bytes_mut buf);
 #define xtce_pk_describe_validity(v, n, buf, cap)                          \
-        xtce_pk_describe_validity(                                         \
-                XTCE_LIT_(xtce_pk_validity_ref, (v), (size_t)(n)),         \
-                XTCE_MUTN_(buf, cap))
+	xtce_pk_describe_validity(                                         \
+		XTCE_LIT_(xtce_pk_validity_ref, (v), (size_t)(n)),         \
+		XTCE_MUTN_(buf, cap))
 
 /* The output of one MathAlgorithm: its value, unless an input is
  * absent. */
 typedef struct xtce_pk_output {
-        /* The output's name, a string constant. */
-        const char* name;
-        /* Whether it has a value. */
-        bool present;
-        /* Its value, if `present`. */
-        double value;
+	/* The output's name, a string constant. */
+	const char* name;
+	/* Whether it has a value. */
+	bool present;
+	/* Its value, if `present`. */
+	double value;
 } xtce_pk_output;
 
 /* Outputs the library reads: `len` of them at `ptr`, which is never
  * NULL. */
 typedef struct xtce_pk_outputs_ref {
-        /* The first. */
-        const xtce_pk_output* ptr;
-        /* How many there are. */
-        size_t len;
+	/* The first. */
+	const xtce_pk_output* ptr;
+	/* How many there are. */
+	size_t len;
 } xtce_pk_outputs_ref;
 
 /** Writes `name=value` for each output, `none` for one that is absent,
@@ -4084,9 +4084,9 @@ typedef struct xtce_pk_outputs_ref {
  *             cut short. */
 size_t xtce_pk_describe_outputs(xtce_pk_outputs_ref o, xtce_bytes_mut buf);
 #define xtce_pk_describe_outputs(o, n, buf, cap)                           \
-        xtce_pk_describe_outputs(                                          \
-                XTCE_LIT_(xtce_pk_outputs_ref, (o), (size_t)(n)),          \
-                XTCE_MUTN_(buf, cap))
+	xtce_pk_describe_outputs(                                          \
+		XTCE_LIT_(xtce_pk_outputs_ref, (o), (size_t)(n)),          \
+		XTCE_MUTN_(buf, cap))
 
 /* --- streams ----------------------------------------------------------- */
 
@@ -4097,18 +4097,18 @@ size_t xtce_pk_describe_outputs(xtce_pk_outputs_ref o, xtce_bytes_mut buf);
  * bit; in BIPHASE_M a one has a change of level in mid bit, and in
  * BIPHASE_S a zero does. */
 enum {
-        /* The level is the bit. */
-        XTCE_PK_NRZL,
-        /* A one is a change of level. */
-        XTCE_PK_NRZM,
-        /* A zero is a change of level. */
-        XTCE_PK_NRZS,
-        /* Manchester: a one is high then low, a zero low then high. */
-        XTCE_PK_BIPHASE_L,
-        /* A one has a change of level in mid bit. */
-        XTCE_PK_BIPHASE_M,
-        /* A zero has a change of level in mid bit. */
-        XTCE_PK_BIPHASE_S
+	/* The level is the bit. */
+	XTCE_PK_NRZL,
+	/* A one is a change of level. */
+	XTCE_PK_NRZM,
+	/* A zero is a change of level. */
+	XTCE_PK_NRZS,
+	/* Manchester: a one is high then low, a zero low then high. */
+	XTCE_PK_BIPHASE_L,
+	/* A one has a change of level in mid bit. */
+	XTCE_PK_BIPHASE_M,
+	/* A zero has a change of level in mid bit. */
+	XTCE_PK_BIPHASE_S
 };
 
 /* What xtce_pk_line_decode gives for the first half of a bi-phase bit. */
@@ -4117,14 +4117,14 @@ enum {
 /* Decodes the levels of a PCM stream into data bits: its line code and
  * state. */
 typedef struct xtce_pk_line {
-        /* The line code, XTCE_PK_NRZL to XTCE_PK_BIPHASE_S. */
-        int pcm;
-        /* Whether the levels are inverted first. */
-        bool inverted;
-        /* The level before, for NRZM and NRZS. */
-        uint8_t prev;
-        /* A bi-phase bit's first half, or XTCE_PK_NO_BIT. */
-        uint8_t half;
+	/* The line code, XTCE_PK_NRZL to XTCE_PK_BIPHASE_S. */
+	int pcm;
+	/* Whether the levels are inverted first. */
+	bool inverted;
+	/* The level before, for NRZM and NRZS. */
+	uint8_t prev;
+	/* A bi-phase bit's first half, or XTCE_PK_NO_BIT. */
+	uint8_t half;
 } xtce_pk_line;
 
 /** Decodes one level of a PCM stream: a bi-phase bit takes two levels,
@@ -4141,32 +4141,32 @@ typedef void (*xtce_pk_frame_fn)(void* ctx, const uint8_t* frame, size_t len);
 
 /* The parameters of a FixedFrameStream; see xtce_pk_frame_sync. */
 typedef struct xtce_pk_frame_spec {
-        /* The frame's size in bits. */
-        size_t frame_bits;
-        /* The sync pattern's `pattern_bits` bits, right-aligned in
-         * (pattern_bits + 7) / 8 bytes, most significant first. */
-        const uint8_t* pattern;
-        /* The mask of the pattern's bits compared, laid out as `pattern`. */
-        const uint8_t* mask;
-        /* The pattern's size in bits. */
-        unsigned pattern_bits;
-        /* Where the pattern is in the frame, in bits from its start. */
-        size_t location;
-        /* How many of the pattern's bits may be wrong. */
-        unsigned max_errors;
-        /* How many bits from where it should be a pattern may be found. */
-        size_t aperture;
-        /* How many frames in a row Verify needs. */
-        unsigned verify;
-        /* How many frames in a row Check needs. */
-        unsigned check;
-        /* How many bits Search passes before it inverts the stream; 0
-         * never. */
-        uint64_t invert_after;
-        /* The line code, XTCE_PK_NRZL to XTCE_PK_BIPHASE_S. */
-        int pcm;
-        /* Whether the levels are inverted first. */
-        bool inverted;
+	/* The frame's size in bits. */
+	size_t frame_bits;
+	/* The sync pattern's `pattern_bits` bits, right-aligned in
+	 * (pattern_bits + 7) / 8 bytes, most significant first. */
+	const uint8_t* pattern;
+	/* The mask of the pattern's bits compared, laid out as `pattern`. */
+	const uint8_t* mask;
+	/* The pattern's size in bits. */
+	unsigned pattern_bits;
+	/* Where the pattern is in the frame, in bits from its start. */
+	size_t location;
+	/* How many of the pattern's bits may be wrong. */
+	unsigned max_errors;
+	/* How many bits from where it should be a pattern may be found. */
+	size_t aperture;
+	/* How many frames in a row Verify needs. */
+	unsigned verify;
+	/* How many frames in a row Check needs. */
+	unsigned check;
+	/* How many bits Search passes before it inverts the stream; 0
+	 * never. */
+	uint64_t invert_after;
+	/* The line code, XTCE_PK_NRZL to XTCE_PK_BIPHASE_S. */
+	int pcm;
+	/* Whether the levels are inverted first. */
+	bool inverted;
 } xtce_pk_frame_spec;
 
 /* Finds the frames of a FixedFrameStream in a stream of bytes, by the state
@@ -4181,66 +4181,66 @@ typedef struct xtce_pk_frame_spec {
  * hold both.  Only `invert` is set by the application, after
  * xtce_pk_frame_sync_init; the other fields are the library's. */
 typedef struct xtce_pk_frame_sync {
-        /* The stream's parameters. */
-        const xtce_pk_frame_spec* spec;
-        /* The spec's pattern, with its length. */
-        xtce_bytes_ref pattern;
-        /* The spec's mask, with its length. */
-        xtce_bytes_ref mask;
-        /* The line decoder. */
-        xtce_pk_line line;
-        /* The bits kept, one per byte, and the most it keeps (`cap`). */
-        xtce_bytes_mut bits;
-        /* How many bits are kept. */
-        size_t len;
-        /* The first kept bit's position in the whole stream. */
-        size_t base;
-        /* XTCE_PK_SEARCH, XTCE_PK_VERIFY, XTCE_PK_LOCK or XTCE_PK_CHECK. */
-        int state;
-        /* Where Search looks next, in bits of the stream. */
-        size_t pos;
-        /* Where the frame that started Verify starts. */
-        size_t first;
-        /* Where the current frame starts. */
-        size_t cur;
-        /* Whether the current frame's pattern was found. */
-        bool cur_good;
-        /* Where the last frame whose pattern was found starts. */
-        size_t last;
-        /* How many patterns in a row have been found, in Verify or
-         * Check. */
-        unsigned good;
-        /* How many bits Search has passed since it inverted the stream. */
-        uint64_t searched;
-        /* 1 if AutoInvert has inverted the stream, else 0. */
-        uint8_t flip;
-        /* An InvertAlgorithm: what a bit is once AutoInvert has inverted
-         * the stream, in place of its complement (NULL for that). */
-        uint8_t (*invert)(uint8_t bit);
-        /* Where a frame's bytes are built. */
-        xtce_bytes_mut frame;
+	/* The stream's parameters. */
+	const xtce_pk_frame_spec* spec;
+	/* The spec's pattern, with its length. */
+	xtce_bytes_ref pattern;
+	/* The spec's mask, with its length. */
+	xtce_bytes_ref mask;
+	/* The line decoder. */
+	xtce_pk_line line;
+	/* The bits kept, one per byte, and the most it keeps (`cap`). */
+	xtce_bytes_mut bits;
+	/* How many bits are kept. */
+	size_t len;
+	/* The first kept bit's position in the whole stream. */
+	size_t base;
+	/* XTCE_PK_SEARCH, XTCE_PK_VERIFY, XTCE_PK_LOCK or XTCE_PK_CHECK. */
+	int state;
+	/* Where Search looks next, in bits of the stream. */
+	size_t pos;
+	/* Where the frame that started Verify starts. */
+	size_t first;
+	/* Where the current frame starts. */
+	size_t cur;
+	/* Whether the current frame's pattern was found. */
+	bool cur_good;
+	/* Where the last frame whose pattern was found starts. */
+	size_t last;
+	/* How many patterns in a row have been found, in Verify or
+	 * Check. */
+	unsigned good;
+	/* How many bits Search has passed since it inverted the stream. */
+	uint64_t searched;
+	/* 1 if AutoInvert has inverted the stream, else 0. */
+	uint8_t flip;
+	/* An InvertAlgorithm: what a bit is once AutoInvert has inverted
+	 * the stream, in place of its complement (NULL for that). */
+	uint8_t (*invert)(uint8_t bit);
+	/* Where a frame's bytes are built. */
+	xtce_bytes_mut frame;
 } xtce_pk_frame_sync;
 
 /* A CustomStream's DecodingAlgorithm: gives `out` (with `out_ctx`) the
  * decoded bytes of the next `len` bytes of the encoded stream, in pieces of
  * any size; `ctx` is what the application gave the stream. */
 typedef void (*xtce_pk_stream_decode_fn)(void* ctx, const uint8_t* data,
-                                         size_t len,
-                                         void (*out)(void* out_ctx,
-                                                     const uint8_t* bytes,
-                                                     size_t n),
-                                         void* out_ctx);
+					 size_t len,
+					 void (*out)(void* out_ctx,
+						     const uint8_t* bytes,
+						     size_t n),
+					 void* out_ctx);
 
 /* The states of xtce_pk_frame_sync. */
 enum {
-        /* Looking for the sync pattern at every bit. */
-        XTCE_PK_SEARCH,
-        /* Checking the frames after a pattern found in Search. */
-        XTCE_PK_VERIFY,
-        /* Giving each frame whose pattern is found. */
-        XTCE_PK_LOCK,
-        /* Checking the frames after a pattern missed in Lock. */
-        XTCE_PK_CHECK
+	/* Looking for the sync pattern at every bit. */
+	XTCE_PK_SEARCH,
+	/* Checking the frames after a pattern found in Search. */
+	XTCE_PK_VERIFY,
+	/* Giving each frame whose pattern is found. */
+	XTCE_PK_LOCK,
+	/* Checking the frames after a pattern missed in Lock. */
+	XTCE_PK_CHECK
 };
 
 /** Starts finding the frames of a FixedFrameStream, in Search; called as
@@ -4255,17 +4255,17 @@ enum {
  * @param frame    Room for one frame's bytes, (frame_bits + 7) / 8, which
  *                 must outlive `s`. */
 void xtce_pk_frame_sync_init(xtce_pk_frame_sync* s,
-                             const xtce_pk_frame_spec* spec,
-                             xtce_bytes_ref pattern, xtce_bytes_ref mask,
-                             xtce_bytes_mut bits, xtce_bytes_mut frame);
+			     const xtce_pk_frame_spec* spec,
+			     xtce_bytes_ref pattern, xtce_bytes_ref mask,
+			     xtce_bytes_mut bits, xtce_bytes_mut frame);
 #define xtce_pk_frame_sync_init(s, spec, bits, cap, frame)                 \
-        xtce_pk_frame_sync_init(                                           \
-                (s), (spec),                                               \
-                XTCE_REF0((spec)->pattern,                                 \
-                          ((spec)->pattern_bits + 7) / 8),                 \
-                XTCE_REF0((spec)->mask, ((spec)->pattern_bits + 7) / 8),   \
-                XTCE_MUT((bits), (cap)),                                   \
-                XTCE_MUT((frame), ((spec)->frame_bits + 7) / 8))
+	xtce_pk_frame_sync_init(                                           \
+		(s), (spec),                                               \
+		XTCE_REF0((spec)->pattern,                                 \
+			  ((spec)->pattern_bits + 7) / 8),                 \
+		XTCE_REF0((spec)->mask, ((spec)->pattern_bits + 7) / 8),   \
+		XTCE_MUT((bits), (cap)),                                   \
+		XTCE_MUT((frame), ((spec)->frame_bits + 7) / 8))
 
 /** Gives a kept bit, inverted if AutoInvert has inverted the stream.
  *
@@ -4290,7 +4290,7 @@ bool xtce_pk_frame_matches(const xtce_pk_frame_sync* s, size_t at);
  * @param f    The callback.
  * @param ctx  What to pass `f`. */
 void xtce_pk_frame_emit(xtce_pk_frame_sync* s, size_t at, xtce_pk_frame_fn f,
-                        void* ctx);
+			void* ctx);
 
 /** Runs the state machine of xtce_pk_frame_sync over the bits it holds,
  * then drops the bits it no longer needs.
@@ -4308,22 +4308,22 @@ void xtce_pk_frame_run(xtce_pk_frame_sync* s, xtce_pk_frame_fn f, void* ctx);
  * @param f     Given each frame found.
  * @param ctx   What to pass `f`. */
 void xtce_pk_frame_sync_push(xtce_pk_frame_sync* s, xtce_bytes_ref data,
-                             xtce_pk_frame_fn f, void* ctx);
+			     xtce_pk_frame_fn f, void* ctx);
 #define xtce_pk_frame_sync_push(s, data, len, f, ctx) \
-        xtce_pk_frame_sync_push((s), XTCE_REF0((data), (len)), (f), (ctx))
+	xtce_pk_frame_sync_push((s), XTCE_REF0((data), (len)), (f), (ctx))
 
 /* The parameters of a VariableFrameStream; see xtce_pk_flag_sync. */
 typedef struct xtce_pk_flag_spec {
-        /* How many flag bits in a row make a flag. */
-        unsigned flag_bits;
-        /* Whether the flag's bits are ones, not zeros. */
-        bool flag_ones;
-        /* The most bits a frame has. */
-        size_t max_bits;
-        /* The line code, XTCE_PK_NRZL to XTCE_PK_BIPHASE_S. */
-        int pcm;
-        /* Whether the levels are inverted first. */
-        bool inverted;
+	/* How many flag bits in a row make a flag. */
+	unsigned flag_bits;
+	/* Whether the flag's bits are ones, not zeros. */
+	bool flag_ones;
+	/* The most bits a frame has. */
+	size_t max_bits;
+	/* The line code, XTCE_PK_NRZL to XTCE_PK_BIPHASE_S. */
+	int pcm;
+	/* Whether the levels are inverted first. */
+	bool inverted;
 } xtce_pk_flag_spec;
 
 /* Finds the frames of a VariableFrameStream in a stream of bytes: frames lie
@@ -4335,21 +4335,21 @@ typedef struct xtce_pk_flag_spec {
  * to `cap` bits (max_bits + flag_bits + 2) in `bits` and builds frames in
  * `frame`.  Its fields are the library's. */
 typedef struct xtce_pk_flag_sync {
-        /* The stream's parameters. */
-        const xtce_pk_flag_spec* spec;
-        /* The line decoder. */
-        xtce_pk_line line;
-        /* The bits kept, one per byte, and the most it keeps (`cap`). */
-        xtce_bytes_mut bits;
-        /* How many bits of the frame have been taken, counting any not
-         * kept. */
-        size_t len;
-        /* How many flag bits in a row have been taken. */
-        unsigned run;
-        /* Whether it is looking for a flag, not in a frame. */
-        bool hunting;
-        /* Where a frame's bytes are built. */
-        xtce_bytes_mut frame;
+	/* The stream's parameters. */
+	const xtce_pk_flag_spec* spec;
+	/* The line decoder. */
+	xtce_pk_line line;
+	/* The bits kept, one per byte, and the most it keeps (`cap`). */
+	xtce_bytes_mut bits;
+	/* How many bits of the frame have been taken, counting any not
+	 * kept. */
+	size_t len;
+	/* How many flag bits in a row have been taken. */
+	unsigned run;
+	/* Whether it is looking for a flag, not in a frame. */
+	bool hunting;
+	/* Where a frame's bytes are built. */
+	xtce_bytes_mut frame;
 } xtce_pk_flag_sync;
 
 /** Starts finding the frames of a VariableFrameStream, hunting for a flag;
@@ -4362,12 +4362,12 @@ typedef struct xtce_pk_flag_sync {
  * @param frame  Room for one frame's bytes, (max_bits + 8) / 8, which must
  *               outlive `s`. */
 void xtce_pk_flag_sync_init(xtce_pk_flag_sync* s,
-                            const xtce_pk_flag_spec* spec, xtce_bytes_mut bits,
-                            xtce_bytes_mut frame);
+			    const xtce_pk_flag_spec* spec, xtce_bytes_mut bits,
+			    xtce_bytes_mut frame);
 #define xtce_pk_flag_sync_init(s, spec, bits, cap, frame)              \
-        xtce_pk_flag_sync_init((s), (spec), XTCE_MUT((bits), (cap)),   \
-                               XTCE_MUT((frame),                       \
-                                        ((spec)->max_bits + 8) / 8))
+	xtce_pk_flag_sync_init((s), (spec), XTCE_MUT((bits), (cap)),   \
+			       XTCE_MUT((frame),                       \
+					((spec)->max_bits + 8) / 8))
 
 /** Takes one data bit of a VariableFrameStream: drops stuffed bits, ends
  * a frame at a flag and aborts one that is too long or has more than
@@ -4378,7 +4378,7 @@ void xtce_pk_flag_sync_init(xtce_pk_flag_sync* s,
  * @param f    Given each frame found.
  * @param ctx  What to pass `f`. */
 void xtce_pk_flag_bit(xtce_pk_flag_sync* s, uint8_t b, xtce_pk_frame_fn f,
-                      void* ctx);
+		      void* ctx);
 
 /** Takes the next bytes of a VariableFrameStream, and gives `f` each frame
  * they complete; called as (s, data, len, f, ctx).
@@ -4388,9 +4388,9 @@ void xtce_pk_flag_bit(xtce_pk_flag_sync* s, uint8_t b, xtce_pk_frame_fn f,
  * @param f     Given each frame found.
  * @param ctx   What to pass `f`. */
 void xtce_pk_flag_sync_push(xtce_pk_flag_sync* s, xtce_bytes_ref data,
-                            xtce_pk_frame_fn f, void* ctx);
+			    xtce_pk_frame_fn f, void* ctx);
 #define xtce_pk_flag_sync_push(s, data, len, f, ctx) \
-        xtce_pk_flag_sync_push((s), XTCE_REF0((data), (len)), (f), (ctx))
+	xtce_pk_flag_sync_push((s), XTCE_REF0((data), (len)), (f), (ctx))
 
 /* --- batches ----------------------------------------------------------- */
 
@@ -4412,14 +4412,14 @@ void xtce_pk_flag_sync_push(xtce_pk_flag_sync* s, xtce_bytes_ref data,
  * Each packet's _batch_add encodes it at the end of a batch, failing with
  * XTCE_PK_NO_SPACE if it doesn't fit, which leaves the batch as it was. */
 typedef struct xtce_pk_batch {
-        /* The buffer: the length, then the packets. */
-        uint8_t* buf;
-        /* The bytes at `buf`. */
-        size_t cap;
-        /* The size of the whole batch, length included. */
-        size_t len;
-        /* Where the next packet to decode starts, in bytes from `buf`. */
-        size_t pos;
+	/* The buffer: the length, then the packets. */
+	uint8_t* buf;
+	/* The bytes at `buf`. */
+	size_t cap;
+	/* The size of the whole batch, length included. */
+	size_t len;
+	/* Where the next packet to decode starts, in bytes from `buf`. */
+	size_t pos;
 } xtce_pk_batch;
 
 /** Removes every packet.
@@ -4438,9 +4438,9 @@ void xtce_pk_batch_clear(xtce_pk_batch* b);
  * @return     0, or XTCE_PK_NO_SPACE, leaving `b` as it was, if `buf` is
  *             NULL or too small to hold the length. */
 int xtce_pk_batch_init(xtce_pk_batch* b, xtce_bytes_mut buf,
-                       xtce_pk_error* err);
+		       xtce_pk_error* err);
 #define xtce_pk_batch_init(b, buf, cap, err) \
-        xtce_pk_batch_init((b), XTCE_MUT0((uint8_t*)(buf), (cap)), (err))
+	xtce_pk_batch_init((b), XTCE_MUT0((uint8_t*)(buf), (cap)), (err))
 
 /** Finds where the next packet goes.
  *
@@ -4475,7 +4475,7 @@ size_t xtce_pk_batch_remaining(const xtce_pk_batch* b);
  * @param err  The error to fill in, or NULL.
  * @return     0, or XTCE_PK_BAD_LENGTH if they don't fit in the buffer. */
 int xtce_pk_batch_length(const xtce_pk_batch* b, size_t* n,
-                         xtce_pk_error* err);
+			 xtce_pk_error* err);
 
 /* Reads exactly `n` bytes into `buf`, returning 0, or nonzero if it can't;
  * `ctx` is whatever the caller gave. */
@@ -4492,7 +4492,7 @@ typedef int (*xtce_pk_read_fn)(void* ctx, uint8_t* buf, size_t n);
  *             length is more than the buffer holds; or XTCE_PK_TRUNCATED
  *             if `fn` fails. */
 int xtce_pk_batch_read(xtce_pk_batch* b, xtce_pk_read_fn fn, void* ctx,
-                       xtce_pk_error* err);
+		       xtce_pk_error* err);
 
 /** Takes the bytes the caller put at the start of the buffer as a whole
  * batch received at once (a datagram, say).
@@ -4516,9 +4516,9 @@ int xtce_pk_batch_received(xtce_pk_batch* b, size_t n, xtce_pk_error* err);
  *              unless its length is the number of bytes after it and they
  *              fit in the buffer. */
 int xtce_pk_batch_load(xtce_pk_batch* b, xtce_bytes_ref data,
-                       xtce_pk_error* err);
+		       xtce_pk_error* err);
 #define xtce_pk_batch_load(b, data, n, err) \
-        xtce_pk_batch_load((b), XTCE_REF0((const void*)(data), (n)), (err))
+	xtce_pk_batch_load((b), XTCE_REF0((const void*)(data), (n)), (err))
 
 /** Checks that every packet has been decoded.
  *
@@ -4550,12 +4550,12 @@ int xtce_pk_batch_finish(const xtce_pk_batch* b, xtce_pk_error* err);
  * Each function that takes one fills it in when it fails, if it isn't
  * NULL.  The message is the Rust library's, which every language gives. */
 typedef struct xtce_parse_error {
-        /* What is wrong, NUL-terminated, cut short if need be. */
-        char message[XTCE_PARSE_MESSAGE_SIZE];
-        /* The 1-based line in the document, or 0 when not tied to one. */
-        size_t line;
-        /* The 1-based column in the document, or 0 when not tied to one. */
-        size_t column;
+	/* What is wrong, NUL-terminated, cut short if need be. */
+	char message[XTCE_PARSE_MESSAGE_SIZE];
+	/* The 1-based line in the document, or 0 when not tied to one. */
+	size_t line;
+	/* The 1-based column in the document, or 0 when not tied to one. */
+	size_t column;
 } xtce_parse_error;
 
 /* --- digests ----------------------------------------------------------- */
@@ -4594,19 +4594,19 @@ typedef struct xtce_parse_error {
 /* Documents the library reads: `len` of them at `ptr`, which is never
  * NULL. */
 typedef struct xtce_bytes_refs {
-        /* The first document. */
-        const xtce_bytes_ref* ptr;
-        /* How many documents there are. */
-        size_t len;
+	/* The first document. */
+	const xtce_bytes_ref* ptr;
+	/* How many documents there are. */
+	size_t len;
 } xtce_bytes_refs;
 
 /* NUL-terminated strings the library reads: `len` of them at `ptr`, which
  * is never NULL. */
 typedef struct xtce_strings_ref {
-        /* The first string. */
-        const char* const* ptr;
-        /* How many strings there are. */
-        size_t len;
+	/* The first string. */
+	const char* const* ptr;
+	/* How many strings there are. */
+	size_t len;
 } xtce_strings_ref;
 
 /** Computes the MD5 digest of bytes; called as (data, len, out), where
@@ -4616,8 +4616,8 @@ typedef struct xtce_strings_ref {
  * @param out   Filled in with the 16 bytes of the digest. */
 void xtce_md5(xtce_bytes_ref data, xtce_bytes_mut out);
 #define xtce_md5(data, len, out)                                          \
-        xtce_md5(XTCE_REF0((const void*)(data), (len)),                  \
-                 XTCE_MUT((out), XTCE_DIGEST_SIZE))
+	xtce_md5(XTCE_REF0((const void*)(data), (len)),                  \
+		 XTCE_MUT((out), XTCE_DIGEST_SIZE))
 
 /** Writes a digest as lowercase hex; called as (d, hex).
  *
@@ -4625,8 +4625,8 @@ void xtce_md5(xtce_bytes_ref data, xtce_bytes_mut out);
  * @param hex  Filled in with 32 hex digits and a NUL. */
 void xtce_digest_hex(xtce_bytes_ref d, xtce_bytes_mut hex);
 #define xtce_digest_hex(d, hex)                                           \
-        xtce_digest_hex(XTCE_REF((d), XTCE_DIGEST_SIZE),                 \
-                        XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE))
+	xtce_digest_hex(XTCE_REF((d), XTCE_DIGEST_SIZE),                 \
+			XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE))
 
 /** Computes the digest of an XTCE document, as 16 bytes: what programs
  * send each other to compare; called as (data, len, out, err).
@@ -4637,10 +4637,10 @@ void xtce_digest_hex(xtce_bytes_ref d, xtce_bytes_mut hex);
  * @return      XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *              *err. */
 int xtce_digest_bytes(xtce_bytes_ref data, xtce_bytes_mut out,
-                      xtce_parse_error* err);
+		      xtce_parse_error* err);
 #define xtce_digest_bytes(data, len, out, err)                            \
-        xtce_digest_bytes(XTCE_REF0((const void*)(data), (len)),         \
-                          XTCE_MUT((out), XTCE_DIGEST_SIZE), (err))
+	xtce_digest_bytes(XTCE_REF0((const void*)(data), (len)),         \
+			  XTCE_MUT((out), XTCE_DIGEST_SIZE), (err))
 
 /** Computes the digest of an XTCE document, as lowercase hex; called as
  * (data, len, hex, err).
@@ -4651,10 +4651,10 @@ int xtce_digest_bytes(xtce_bytes_ref data, xtce_bytes_mut out,
  * @return      XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *              *err. */
 int xtce_digest(xtce_bytes_ref data, xtce_bytes_mut hex,
-                xtce_parse_error* err);
+		xtce_parse_error* err);
 #define xtce_digest(data, len, hex, err)                                  \
-        xtce_digest(XTCE_REF0((const void*)(data), (len)),               \
-                    XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE), (err))
+	xtce_digest(XTCE_REF0((const void*)(data), (len)),               \
+		    XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE), (err))
 
 /** Computes the digest of an XTCE document held as a C string, as
  * lowercase hex; called as (text, hex, err).
@@ -4665,10 +4665,10 @@ int xtce_digest(xtce_bytes_ref data, xtce_bytes_mut hex,
  * @return      XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *              *err. */
 int xtce_digest_string(const char* text, xtce_bytes_mut hex,
-                       xtce_parse_error* err);
+		       xtce_parse_error* err);
 #define xtce_digest_string(text, hex, err)                                \
-        xtce_digest_string((text), XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE),\
-                           (err))
+	xtce_digest_string((text), XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE),\
+			   (err))
 
 /** Computes the digest of the XTCE document in a file, as 16 bytes;
  * called as (path, out, err).
@@ -4679,10 +4679,10 @@ int xtce_digest_string(const char* text, xtce_bytes_mut hex,
  * @return      XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *              *err. */
 int xtce_digest_file_bytes(const char* path, xtce_bytes_mut out,
-                           xtce_parse_error* err);
+			   xtce_parse_error* err);
 #define xtce_digest_file_bytes(path, out, err)                            \
-        xtce_digest_file_bytes((path), XTCE_MUT((out), XTCE_DIGEST_SIZE),\
-                               (err))
+	xtce_digest_file_bytes((path), XTCE_MUT((out), XTCE_DIGEST_SIZE),\
+			       (err))
 
 /** Computes the digest of the XTCE document in a file, as lowercase hex;
  * called as (path, hex, err).
@@ -4693,10 +4693,10 @@ int xtce_digest_file_bytes(const char* path, xtce_bytes_mut out,
  * @return      XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *              *err. */
 int xtce_digest_file(const char* path, xtce_bytes_mut hex,
-                     xtce_parse_error* err);
+		     xtce_parse_error* err);
 #define xtce_digest_file(path, hex, err)                                  \
-        xtce_digest_file((path), XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE),  \
-                         (err))
+	xtce_digest_file((path), XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE),  \
+			 (err))
 
 /** Computes the digest of a set of XTCE documents, as 16 bytes; called as
  * (docs, n, out, err), where `docs` points to `n` xtce_bytes_ref, which
@@ -4708,11 +4708,11 @@ int xtce_digest_file(const char* path, xtce_bytes_mut hex,
  * @return      XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *              *err. */
 int xtce_digest_set_bytes(xtce_bytes_refs docs, xtce_bytes_mut out,
-                          xtce_parse_error* err);
+			  xtce_parse_error* err);
 #define xtce_digest_set_bytes(docs, n, out, err)                          \
-        xtce_digest_set_bytes(                                            \
-                XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),          \
-                XTCE_MUT((out), XTCE_DIGEST_SIZE), (err))
+	xtce_digest_set_bytes(                                            \
+		XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),          \
+		XTCE_MUT((out), XTCE_DIGEST_SIZE), (err))
 
 /** Computes the digest of a set of XTCE documents, as lowercase hex;
  * called as (docs, n, hex, err), as xtce_digest_set_bytes is.
@@ -4723,10 +4723,10 @@ int xtce_digest_set_bytes(xtce_bytes_refs docs, xtce_bytes_mut out,
  * @return      XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *              *err. */
 int xtce_digest_set(xtce_bytes_refs docs, xtce_bytes_mut hex,
-                    xtce_parse_error* err);
+		    xtce_parse_error* err);
 #define xtce_digest_set(docs, n, hex, err)                                \
-        xtce_digest_set(XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),  \
-                        XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE), (err))
+	xtce_digest_set(XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),  \
+			XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE), (err))
 
 /** Computes the digest of the set of XTCE documents in some files, as 16
  * bytes; called as (paths, n, out, err).
@@ -4737,11 +4737,11 @@ int xtce_digest_set(xtce_bytes_refs docs, xtce_bytes_mut hex,
  * @return       XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *               *err. */
 int xtce_digest_files_bytes(xtce_strings_ref paths, xtce_bytes_mut out,
-                            xtce_parse_error* err);
+			    xtce_parse_error* err);
 #define xtce_digest_files_bytes(paths, n, out, err)                       \
-        xtce_digest_files_bytes(                                          \
-                XTCE_LIT_(xtce_strings_ref, (paths), (size_t)(n)),        \
-                XTCE_MUT((out), XTCE_DIGEST_SIZE), (err))
+	xtce_digest_files_bytes(                                          \
+		XTCE_LIT_(xtce_strings_ref, (paths), (size_t)(n)),        \
+		XTCE_MUT((out), XTCE_DIGEST_SIZE), (err))
 
 /** Computes the digest of the set of XTCE documents in some files, as
  * lowercase hex; called as (paths, n, hex, err).
@@ -4752,10 +4752,10 @@ int xtce_digest_files_bytes(xtce_strings_ref paths, xtce_bytes_mut out,
  * @return       XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *               *err. */
 int xtce_digest_files(xtce_strings_ref paths, xtce_bytes_mut hex,
-                      xtce_parse_error* err);
+		      xtce_parse_error* err);
 #define xtce_digest_files(paths, n, hex, err)                             \
-        xtce_digest_files(XTCE_LIT_(xtce_strings_ref, (paths), (size_t)(n)),\
-                          XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE), (err))
+	xtce_digest_files(XTCE_LIT_(xtce_strings_ref, (paths), (size_t)(n)),\
+			  XTCE_MUT((hex), XTCE_DIGEST_HEX_SIZE), (err))
 
 /** Computes the canonical encoding of an XTCE document, whose MD5 digest
  * is its digest, copying as much of it as fits; called as (data, len, out,
@@ -4769,10 +4769,10 @@ int xtce_digest_files(xtce_strings_ref paths, xtce_bytes_mut hex,
  * @return       XTCE_PARSE_OK, or XTCE_PARSE_FAILED after filling in
  *               *err. */
 int xtce_digest_encoding(xtce_bytes_ref data, xtce_bytes_mut out,
-                         size_t* total, xtce_parse_error* err);
+			 size_t* total, xtce_parse_error* err);
 #define xtce_digest_encoding(data, len, out, cap, total, err)             \
-        xtce_digest_encoding(XTCE_REF0((const void*)(data), (len)),      \
-                             XTCE_MUTN_((out), (cap)), (total), (err))
+	xtce_digest_encoding(XTCE_REF0((const void*)(data), (len)),      \
+			     XTCE_MUTN_((out), (cap)), (total), (err))
 
 /** Gives the name of an element whose children may come in any order
  * without changing what a document means, as every runtime lists them.
@@ -12434,11 +12434,11 @@ void xtce_string_free(char* s);
  *             in *err, if the document couldn't be read or a callback
  *             stopped reading. */
 xtce_space_system_type* xtce_read(xtce_bytes_ref xml,
-                                  const xtce_observer* obs, void* ctx,
-                                  xtce_parse_error* err);
+				  const xtce_observer* obs, void* ctx,
+				  xtce_parse_error* err);
 #define xtce_read(xml, len, obs, ctx, err)                                \
-        xtce_read(XTCE_REF0((const void*)(xml), (len)), (obs), (ctx),    \
-                  (err))
+	xtce_read(XTCE_REF0((const void*)(xml), (len)), (obs), (ctx),    \
+		  (err))
 
 /** Reads the XTCE document in a file into a tree, as xtce_read does.
  *
@@ -12450,8 +12450,8 @@ xtce_space_system_type* xtce_read(xtce_bytes_ref xml,
  *              filling in *err, if the file or the document couldn't be
  *              read or a callback stopped reading. */
 xtce_space_system_type* xtce_read_file(const char* path,
-                                       const xtce_observer* obs, void* ctx,
-                                       xtce_parse_error* err);
+				       const xtce_observer* obs, void* ctx,
+				       xtce_parse_error* err);
 
 /** Reads an XTCE document by its callbacks alone, each element freed
  * once its parent has been seen; called as (xml, len, obs, ctx, err).
@@ -12464,10 +12464,10 @@ xtce_space_system_type* xtce_read_file(const char* path,
  *             reading, after filling in *err; or XTCE_PARSE_FAILED, after
  *             filling in *err, if the document couldn't be read. */
 int xtce_observe(xtce_bytes_ref xml, const xtce_observer* obs, void* ctx,
-                 xtce_parse_error* err);
+		 xtce_parse_error* err);
 #define xtce_observe(xml, len, obs, ctx, err)                             \
-        xtce_observe(XTCE_REF0((const void*)(xml), (len)), (obs), (ctx), \
-                     (err))
+	xtce_observe(XTCE_REF0((const void*)(xml), (len)), (obs), (ctx), \
+		     (err))
 
 /** Frees a tree that xtce_read or xtce_read_file made, and every struct
  * and string it holds.
@@ -12477,10 +12477,10 @@ void xtce_tree_free(xtce_space_system_type* tree);
 
 /* XML that the library wrote, which xtce_xml_free frees. */
 typedef struct xtce_xml {
-        /* The XML's first byte; it isn't NUL-terminated. */
-        uint8_t* bytes;
-        /* How many bytes there are. */
-        size_t len;
+	/* The XML's first byte; it isn't NUL-terminated. */
+	uint8_t* bytes;
+	/* How many bytes there are. */
+	size_t len;
 } xtce_xml;
 
 /** Writes a tree as an XTCE document.
@@ -12494,7 +12494,7 @@ typedef struct xtce_xml {
  *                enumeration's, or a choice whose kind doesn't match its
  *                pointers. */
 xtce_xml* xtce_write(const xtce_space_system_type* tree, bool indent,
-                     xtce_parse_error* err);
+		     xtce_parse_error* err);
 
 /** Frees XML that xtce_write wrote.
  *
@@ -12510,7 +12510,7 @@ void xtce_xml_free(xtce_xml* xml);
  *             in *err, if either holds what it may not (see
  *             xtce_write). */
 int xtce_tree_equal(const xtce_space_system_type* a,
-                    const xtce_space_system_type* b, xtce_parse_error* err);
+		    const xtce_space_system_type* b, xtce_parse_error* err);
 
 
 /* --- the run-time codec ------------------------------------------------ */
@@ -12624,45 +12624,45 @@ typedef struct xtce_dyn_value_space xtce_dyn_value_space;
 
 /* A SpaceSystem of a mission. */
 typedef struct xtce_dyn_space {
-        /* The mission's number. */
-        uint64_t mission;
-        /* Its place in the mission's list. */
-        size_t index;
+	/* The mission's number. */
+	uint64_t mission;
+	/* Its place in the mission's list. */
+	size_t index;
 } xtce_dyn_space;
 
 /* A container or meta-command of a mission. */
 typedef struct xtce_dyn_node {
-        /* The mission's number. */
-        uint64_t mission;
-        /* Its place in the mission's list. */
-        size_t index;
+	/* The mission's number. */
+	uint64_t mission;
+	/* Its place in the mission's list. */
+	size_t index;
 } xtce_dyn_node;
 
 /* One scalar value of a mission. */
 typedef struct xtce_dyn_slot {
-        /* The mission's number. */
-        uint64_t mission;
-        /* Its place in the mission's list. */
-        size_t index;
+	/* The mission's number. */
+	uint64_t mission;
+	/* Its place in the mission's list. */
+	size_t index;
 } xtce_dyn_slot;
 
 /* A type of a mission: one of the types its slots have. */
 typedef struct xtce_dyn_type {
-        /* The mission's number. */
-        uint64_t mission;
-        /* Its place in the mission's list. */
-        size_t index;
+	/* The mission's number. */
+	uint64_t mission;
+	/* Its place in the mission's list. */
+	size_t index;
 } xtce_dyn_type;
 
 /* The slots of a whole value: an aggregate's members, an array's
  * elements, or a scalar's one. */
 typedef struct xtce_dyn_slots {
-        /* The mission's number. */
-        uint64_t mission;
-        /* The first slot's place. */
-        size_t first;
-        /* How many. */
-        size_t count;
+	/* The mission's number. */
+	uint64_t mission;
+	/* The first slot's place. */
+	size_t first;
+	/* How many. */
+	size_t count;
 } xtce_dyn_slots;
 
 /* A value of a slot.  The bytes it gives back are the store's or the
@@ -12670,35 +12670,35 @@ typedef struct xtce_dyn_slots {
  * empty for a value that has none: make a datum with the xtce_dyn_*_datum
  * functions, or take one the codec gave, rather than zeroing one. */
 typedef struct xtce_dyn_datum {
-        /* Which of the others holds the value: an XTCE_DYN_KIND_
-         * constant. */
-        xtce_dyn_kind kind;
-        /* An integer or enumeration's value. */
-        int64_t i;
-        /* A float or time. */
-        double f;
-        /* A boolean. */
-        bool b;
-        /* A wide integer's, string's or binary value's bytes. */
-        const uint8_t* bytes;
-        /* How many bytes. */
-        size_t len;
+	/* Which of the others holds the value: an XTCE_DYN_KIND_
+	 * constant. */
+	xtce_dyn_kind kind;
+	/* An integer or enumeration's value. */
+	int64_t i;
+	/* A float or time. */
+	double f;
+	/* A boolean. */
+	bool b;
+	/* A wide integer's, string's or binary value's bytes. */
+	const uint8_t* bytes;
+	/* How many bytes. */
+	size_t len;
 } xtce_dyn_datum;
 
 /* Datums the codec reads: `len` of them at `ptr`. */
 typedef struct xtce_dyn_datums_ref {
-        /* The first datum. */
-        const xtce_dyn_datum* ptr;
-        /* How many there are. */
-        size_t len;
+	/* The first datum. */
+	const xtce_dyn_datum* ptr;
+	/* How many there are. */
+	size_t len;
 } xtce_dyn_datums_ref;
 
 /* Datums the codec writes: `len` of them at `ptr`. */
 typedef struct xtce_dyn_datums_mut {
-        /* The first datum. */
-        xtce_dyn_datum* ptr;
-        /* How many there are. */
-        size_t len;
+	/* The first datum. */
+	xtce_dyn_datum* ptr;
+	/* How many there are. */
+	size_t len;
 } xtce_dyn_datums_mut;
 
 /* What a call that can fail gives back, by value, as Rust's Result does:
@@ -12706,54 +12706,54 @@ typedef struct xtce_dyn_datums_mut {
  * of a fixed size, which nothing needs to free and any thread may copy;
  * xtce_dyn_describe writes its message. */
 typedef struct xtce_dyn_result {
-        /* 0 (XTCE_DYN_STATUS_OK) for success, else a negative
-         * XTCE_DYN_STATUS_ code: the kind of failure. */
-        int32_t status;
-        /* Which error: an XTCE_DYN_ERROR_ code, 0 for success. */
-        int32_t error;
-        /* For XTCE_DYN_ERROR_PACKET and XTCE_DYN_ERROR_SET_ENCODE, what
-         * the runtime found: an XTCE_PK_ code, or XTCE_DYN_PACKET_UNSET;
-         * for XTCE_DYN_ERROR_COPIES, an XTCE_DYN_COPIES_ code; 0 for the
-         * others. */
-        int32_t packet;
-        /* The number the error carries, 0 if it carries none: the bytes a
-         * value needs (SET_SHORT), the scalars a type has (SET_COUNT), the
-         * document, from 0 (READ), the reason, as the mission numbers
-         * names (UNSUPPORTED), the place of a name in the codec's list
-         * (SET_KIND, NOT_FOUND, UNUSABLE), which xtce_dyn_describe names,
-         * the other slot named, as its xtce_dyn_slot's `index`
-         * (COPIES), or the criterion, as the mission numbers names
-         * (REQUIRES). */
-        size_t n;
-        /* The number of the mission `at` is of, 0 for none. */
-        uint64_t mission;
-        /* The field or container the error is about, as the mission
-         * numbers them (PACKET), the node, as its xtce_dyn_node's
-         * `index` (UNSUPPORTED; SIZE_MAX for a value of a type), or the
-         * slot, as its xtce_dyn_slot's
-         * `index` (COPIES, COMPUTED, REQUIRES); SIZE_MAX for none. */
-        size_t at;
-        /* For XTCE_DYN_ERROR_REQUIRES, what the value is: an
-         * XTCE_DYN_GOT_ code; XTCE_DYN_GOT_NONE for the others. */
-        int32_t got_kind;
-        /* The value, for XTCE_DYN_GOT_INT and XTCE_DYN_GOT_BOOL (0 or 1);
-         * 0 for the others. */
-        int64_t got_i;
-        /* The value, for XTCE_DYN_GOT_FLOAT; 0 for the others. */
-        double got_f;
-        /* For XTCE_DYN_ERROR_REQUIRES about a value with no slot, `at`
-         * being SIZE_MAX: the node, as its xtce_dyn_node's `index`;
-         * SIZE_MAX for the others. */
-        size_t node;
-        /* For such a value, the number the codec gives the field holding
-         * it; 0 for the others. */
-        int64_t field;
-        /* For such a value, the copy holding it, of a field holding the
-         * copies of a repeated container; SIZE_MAX for the others. */
-        size_t copy;
-        /* For such a value, its place among the scalars of the field, or
-         * of the copy; 0 for the others. */
-        size_t member;
+	/* 0 (XTCE_DYN_STATUS_OK) for success, else a negative
+	 * XTCE_DYN_STATUS_ code: the kind of failure. */
+	int32_t status;
+	/* Which error: an XTCE_DYN_ERROR_ code, 0 for success. */
+	int32_t error;
+	/* For XTCE_DYN_ERROR_PACKET and XTCE_DYN_ERROR_SET_ENCODE, what
+	 * the runtime found: an XTCE_PK_ code, or XTCE_DYN_PACKET_UNSET;
+	 * for XTCE_DYN_ERROR_COPIES, an XTCE_DYN_COPIES_ code; 0 for the
+	 * others. */
+	int32_t packet;
+	/* The number the error carries, 0 if it carries none: the bytes a
+	 * value needs (SET_SHORT), the scalars a type has (SET_COUNT), the
+	 * document, from 0 (READ), the reason, as the mission numbers
+	 * names (UNSUPPORTED), the place of a name in the codec's list
+	 * (SET_KIND, NOT_FOUND, UNUSABLE), which xtce_dyn_describe names,
+	 * the other slot named, as its xtce_dyn_slot's `index`
+	 * (COPIES), or the criterion, as the mission numbers names
+	 * (REQUIRES). */
+	size_t n;
+	/* The number of the mission `at` is of, 0 for none. */
+	uint64_t mission;
+	/* The field or container the error is about, as the mission
+	 * numbers them (PACKET), the node, as its xtce_dyn_node's
+	 * `index` (UNSUPPORTED; SIZE_MAX for a value of a type), or the
+	 * slot, as its xtce_dyn_slot's
+	 * `index` (COPIES, COMPUTED, REQUIRES); SIZE_MAX for none. */
+	size_t at;
+	/* For XTCE_DYN_ERROR_REQUIRES, what the value is: an
+	 * XTCE_DYN_GOT_ code; XTCE_DYN_GOT_NONE for the others. */
+	int32_t got_kind;
+	/* The value, for XTCE_DYN_GOT_INT and XTCE_DYN_GOT_BOOL (0 or 1);
+	 * 0 for the others. */
+	int64_t got_i;
+	/* The value, for XTCE_DYN_GOT_FLOAT; 0 for the others. */
+	double got_f;
+	/* For XTCE_DYN_ERROR_REQUIRES about a value with no slot, `at`
+	 * being SIZE_MAX: the node, as its xtce_dyn_node's `index`;
+	 * SIZE_MAX for the others. */
+	size_t node;
+	/* For such a value, the number the codec gives the field holding
+	 * it; 0 for the others. */
+	int64_t field;
+	/* For such a value, the copy holding it, of a field holding the
+	 * copies of a repeated container; SIZE_MAX for the others. */
+	size_t copy;
+	/* For such a value, its place among the scalars of the field, or
+	 * of the copy; 0 for the others. */
+	size_t member;
 } xtce_dyn_result;
 
 /* What an xtce_dyn_result's value is: its `got_kind`. */
@@ -12892,9 +12892,9 @@ typedef struct xtce_dyn_result {
  * @param buf  Where the message goes.
  * @return     The bytes the message takes, without its NUL. */
 size_t xtce_dyn_describe(const xtce_dyn_result* r, const xtce_dyn_mission* m,
-                         xtce_bytes_mut buf);
+			 xtce_bytes_mut buf);
 #define xtce_dyn_describe(r, m, buf, len) \
-        xtce_dyn_describe((r), (m), XTCE_MUTN_(buf, len))
+	xtce_dyn_describe((r), (m), XTCE_MUTN_(buf, len))
 
 /** Writes the message of a call's result into a buffer, as
  * xtce_dyn_describe does, with a string or binary value it is about read
@@ -12910,13 +12910,13 @@ size_t xtce_dyn_describe(const xtce_dyn_result* r, const xtce_dyn_mission* m,
  * @param buf      Where the message goes.
  * @return         The bytes the message takes, without its NUL. */
 size_t xtce_dyn_describe_in(const xtce_dyn_result* r,
-                            const xtce_dyn_mission* m,
-                            const xtce_dyn_store* store,
-                            const xtce_dyn_scratch* scratch,
-                            xtce_bytes_mut buf);
+			    const xtce_dyn_mission* m,
+			    const xtce_dyn_store* store,
+			    const xtce_dyn_scratch* scratch,
+			    xtce_bytes_mut buf);
 #define xtce_dyn_describe_in(r, m, store, scratch, buf, len) \
-        xtce_dyn_describe_in((r), (m), (store), (scratch), \
-                             XTCE_MUTN_(buf, len))
+	xtce_dyn_describe_in((r), (m), (store), (scratch), \
+			     XTCE_MUTN_(buf, len))
 
 /* --- missions --- */
 
@@ -12930,12 +12930,12 @@ size_t xtce_dyn_describe_in(const xtce_dyn_result* r,
  *              the result's codes can't hold, or NULL.
  * @return      Success, or XTCE_DYN_STATUS_READ. */
 xtce_dyn_result xtce_dyn_mission_read(xtce_bytes_refs docs,
-                                      xtce_dyn_mission** out,
-                                      xtce_parse_error* why);
+				      xtce_dyn_mission** out,
+				      xtce_parse_error* why);
 #define xtce_dyn_mission_read(docs, n, out, why)                          \
-        xtce_dyn_mission_read(                                            \
-                XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)), (out),  \
-                (why))
+	xtce_dyn_mission_read(                                            \
+		XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)), (out),  \
+		(why))
 
 /** Reads and resolves a mission from documents in memory, resolving what
  * XTCE leaves open as --resolve-open does; called as (docs, n, resolve,
@@ -12951,13 +12951,13 @@ xtce_dyn_result xtce_dyn_mission_read(xtce_bytes_refs docs,
  * @return         Success, XTCE_DYN_STATUS_ARGUMENT for a resolution that
  *                 isn't known, or XTCE_DYN_STATUS_READ. */
 xtce_dyn_result xtce_dyn_mission_read_resolved(xtce_bytes_refs docs,
-                                               const char* resolve,
-                                               xtce_dyn_mission** out,
-                                               xtce_parse_error* why);
+					       const char* resolve,
+					       xtce_dyn_mission** out,
+					       xtce_parse_error* why);
 #define xtce_dyn_mission_read_resolved(docs, n, resolve, out, why)        \
-        xtce_dyn_mission_read_resolved(                                   \
-                XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
-                (resolve), (out), (why))
+	xtce_dyn_mission_read_resolved(                                   \
+		XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
+		(resolve), (out), (why))
 
 /** Reads and resolves a mission from documents in memory, with the
  * designations its setup makes; called as (docs, n, resolve, flags, out,
@@ -12974,14 +12974,14 @@ xtce_dyn_result xtce_dyn_mission_read_resolved(xtce_bytes_refs docs,
  * @return         Success, XTCE_DYN_STATUS_ARGUMENT for a resolution or
  *                 flag that isn't known, or XTCE_DYN_STATUS_READ. */
 xtce_dyn_result xtce_dyn_mission_read_opts(xtce_bytes_refs docs,
-                                           const char* resolve,
-                                           uint32_t flags,
-                                           xtce_dyn_mission** out,
-                                           xtce_parse_error* why);
+					   const char* resolve,
+					   uint32_t flags,
+					   xtce_dyn_mission** out,
+					   xtce_parse_error* why);
 #define xtce_dyn_mission_read_opts(docs, n, resolve, flags, out, why)     \
-        xtce_dyn_mission_read_opts(                                       \
-                XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
-                (resolve), (flags), (out), (why))
+	xtce_dyn_mission_read_opts(                                       \
+		XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
+		(resolve), (flags), (out), (why))
 
 /** Reads and resolves a mission from documents in memory, with the
  * designations its setup makes and the leap seconds that a date and time
@@ -13025,7 +13025,7 @@ void xtce_dyn_mission_free(xtce_dyn_mission* m);
  * @param out  Where its 16 bytes go. */
 void xtce_dyn_mission_digest(const xtce_dyn_mission* m, xtce_bytes_mut out);
 #define xtce_dyn_mission_digest(m, out) \
-        xtce_dyn_mission_digest((m), XTCE_MUT(out, 16))
+	xtce_dyn_mission_digest((m), XTCE_MUT(out, 16))
 
 /** Gives the mission's top SpaceSystem.
  *
@@ -13046,12 +13046,12 @@ xtce_dyn_space xtce_dyn_top(const xtce_dyn_mission* m);
  *                 or NULL.
  * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_space_system(const xtce_dyn_mission* m,
-                                      xtce_dyn_space base, const char* path,
-                                      xtce_dyn_space* out, xtce_bytes_mut why,
-                                      size_t* why_len);
+				      xtce_dyn_space base, const char* path,
+				      xtce_dyn_space* out, xtce_bytes_mut why,
+				      size_t* why_len);
 #define xtce_dyn_space_system(m, base, path, out, why, why_cap, why_len) \
-        xtce_dyn_space_system((m), (base), (path), (out),                \
-                              XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_space_system((m), (base), (path), (out),                \
+			      XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Looks a container up from a base; called as (m, base, path, out, why,
  * why_cap, why_len).
@@ -13066,12 +13066,12 @@ xtce_dyn_result xtce_dyn_space_system(const xtce_dyn_mission* m,
  *                 or NULL.
  * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_container(const xtce_dyn_mission* m,
-                                   xtce_dyn_space base, const char* path,
-                                   xtce_dyn_node* out, xtce_bytes_mut why,
-                                   size_t* why_len);
+				   xtce_dyn_space base, const char* path,
+				   xtce_dyn_node* out, xtce_bytes_mut why,
+				   size_t* why_len);
 #define xtce_dyn_container(m, base, path, out, why, why_cap, why_len) \
-        xtce_dyn_container((m), (base), (path), (out),                \
-                           XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_container((m), (base), (path), (out),                \
+			   XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Looks a meta-command up from a base; called as (m, base, path, out, why,
  * why_cap, why_len).
@@ -13086,12 +13086,12 @@ xtce_dyn_result xtce_dyn_container(const xtce_dyn_mission* m,
  *                 or NULL.
  * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_meta_command(const xtce_dyn_mission* m,
-                                      xtce_dyn_space base, const char* path,
-                                      xtce_dyn_node* out, xtce_bytes_mut why,
-                                      size_t* why_len);
+				      xtce_dyn_space base, const char* path,
+				      xtce_dyn_node* out, xtce_bytes_mut why,
+				      size_t* why_len);
 #define xtce_dyn_meta_command(m, base, path, out, why, why_cap, why_len) \
-        xtce_dyn_meta_command((m), (base), (path), (out),                \
-                              XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_meta_command((m), (base), (path), (out),                \
+			      XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Looks a parameter's slot up from a base; called as (m, base, path, out, why,
  * why_cap, why_len).
@@ -13106,12 +13106,12 @@ xtce_dyn_result xtce_dyn_meta_command(const xtce_dyn_mission* m,
  *                 or NULL.
  * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_parameter(const xtce_dyn_mission* m,
-                                   xtce_dyn_space base, const char* path,
-                                   xtce_dyn_slot* out, xtce_bytes_mut why,
-                                   size_t* why_len);
+				   xtce_dyn_space base, const char* path,
+				   xtce_dyn_slot* out, xtce_bytes_mut why,
+				   size_t* why_len);
 #define xtce_dyn_parameter(m, base, path, out, why, why_cap, why_len) \
-        xtce_dyn_parameter((m), (base), (path), (out),                \
-                           XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_parameter((m), (base), (path), (out),                \
+			   XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Looks the slots of a parameter's whole value up from a base; called as (m,
  * base, path, out, why, why_cap, why_len).
@@ -13126,12 +13126,12 @@ xtce_dyn_result xtce_dyn_parameter(const xtce_dyn_mission* m,
  *                 or NULL.
  * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_parameter_slots(const xtce_dyn_mission* m,
-                                         xtce_dyn_space base, const char* path,
-                                         xtce_dyn_slots* out,
-                                         xtce_bytes_mut why, size_t* why_len);
+					 xtce_dyn_space base, const char* path,
+					 xtce_dyn_slots* out,
+					 xtce_bytes_mut why, size_t* why_len);
 #define xtce_dyn_parameter_slots(m, base, path, out, why, why_cap, why_len) \
-        xtce_dyn_parameter_slots((m), (base), (path), (out),                \
-                                 XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_parameter_slots((m), (base), (path), (out),                \
+				 XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Looks an argument's slot of a meta-command up; called as (m, n, name, out,
  * why, why_cap, why_len).
@@ -13146,11 +13146,11 @@ xtce_dyn_result xtce_dyn_parameter_slots(const xtce_dyn_mission* m,
  *                 or NULL.
  * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_argument(const xtce_dyn_mission* m, xtce_dyn_node n,
-                                  const char* name, xtce_dyn_slot* out,
-                                  xtce_bytes_mut why, size_t* why_len);
+				  const char* name, xtce_dyn_slot* out,
+				  xtce_bytes_mut why, size_t* why_len);
 #define xtce_dyn_argument(m, n, name, out, why, why_cap, why_len)            \
-        xtce_dyn_argument((m), (n), (name), (out), XTCE_MUTN_(why, why_cap), \
-                          (why_len))
+	xtce_dyn_argument((m), (n), (name), (out), XTCE_MUTN_(why, why_cap), \
+			  (why_len))
 
 /** Looks the slots of an argument's whole value of a meta-command up; called as
  * (m, n, name, out, why, why_cap, why_len).
@@ -13165,12 +13165,12 @@ xtce_dyn_result xtce_dyn_argument(const xtce_dyn_mission* m, xtce_dyn_node n,
  *                 or NULL.
  * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_argument_slots(const xtce_dyn_mission* m,
-                                        xtce_dyn_node n, const char* name,
-                                        xtce_dyn_slots* out, xtce_bytes_mut why,
-                                        size_t* why_len);
+					xtce_dyn_node n, const char* name,
+					xtce_dyn_slots* out, xtce_bytes_mut why,
+					size_t* why_len);
 #define xtce_dyn_argument_slots(m, n, name, out, why, why_cap, why_len) \
-        xtce_dyn_argument_slots((m), (n), (name), (out),                \
-                                XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_argument_slots((m), (n), (name), (out),                \
+				XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Looks the slot of a fixed value or an argument of a container or
  * meta-command up by its name in the node; called as (m, n, name, out, why,
@@ -13186,11 +13186,11 @@ xtce_dyn_result xtce_dyn_argument_slots(const xtce_dyn_mission* m,
  *                 or NULL.
  * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_entry(const xtce_dyn_mission* m, xtce_dyn_node n,
-                               const char* name, xtce_dyn_slot* out,
-                               xtce_bytes_mut why, size_t* why_len);
+			       const char* name, xtce_dyn_slot* out,
+			       xtce_bytes_mut why, size_t* why_len);
 #define xtce_dyn_entry(m, n, name, out, why, why_cap, why_len)            \
-        xtce_dyn_entry((m), (n), (name), (out), XTCE_MUTN_(why, why_cap), \
-                       (why_len))
+	xtce_dyn_entry((m), (n), (name), (out), XTCE_MUTN_(why, why_cap), \
+		       (why_len))
 
 /** Looks the slots of an entry's whole value up by its name in the node; called
  * as (m, n, name, out, why, why_cap, why_len).
@@ -13205,11 +13205,11 @@ xtce_dyn_result xtce_dyn_entry(const xtce_dyn_mission* m, xtce_dyn_node n,
  *                 or NULL.
  * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_entry_slots(const xtce_dyn_mission* m, xtce_dyn_node n,
-                                     const char* name, xtce_dyn_slots* out,
-                                     xtce_bytes_mut why, size_t* why_len);
+				     const char* name, xtce_dyn_slots* out,
+				     xtce_bytes_mut why, size_t* why_len);
 #define xtce_dyn_entry_slots(m, n, name, out, why, why_cap, why_len) \
-        xtce_dyn_entry_slots((m), (n), (name), (out),                \
-                             XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_entry_slots((m), (n), (name), (out),                \
+			     XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Gives one slot of a run.
  *
@@ -13227,9 +13227,9 @@ xtce_dyn_slot xtce_dyn_slots_get(xtce_dyn_slots s, size_t i);
  * @return     The bytes the path takes, without its NUL; 0 for a handle
  *             that isn't the mission's. */
 size_t xtce_dyn_path_of_space(const xtce_dyn_mission* m, xtce_dyn_space h,
-                              xtce_bytes_mut buf);
+			      xtce_bytes_mut buf);
 #define xtce_dyn_path_of_space(m, h, buf, len) \
-        xtce_dyn_path_of_space((m), (h), XTCE_MUTN_(buf, len))
+	xtce_dyn_path_of_space((m), (h), XTCE_MUTN_(buf, len))
 
 /** Writes a container's or meta-command's path; called as (m, h, buf,
  * len).
@@ -13240,9 +13240,9 @@ size_t xtce_dyn_path_of_space(const xtce_dyn_mission* m, xtce_dyn_space h,
  * @return     The bytes the path takes, without its NUL; 0 for a handle
  *             that isn't the mission's. */
 size_t xtce_dyn_path_of_node(const xtce_dyn_mission* m, xtce_dyn_node h,
-                             xtce_bytes_mut buf);
+			     xtce_bytes_mut buf);
 #define xtce_dyn_path_of_node(m, h, buf, len) \
-        xtce_dyn_path_of_node((m), (h), XTCE_MUTN_(buf, len))
+	xtce_dyn_path_of_node((m), (h), XTCE_MUTN_(buf, len))
 
 /** Writes a slot's path; called as (m, h, buf, len).
  *
@@ -13252,9 +13252,9 @@ size_t xtce_dyn_path_of_node(const xtce_dyn_mission* m, xtce_dyn_node h,
  * @return     The bytes the path takes, without its NUL; 0 for a handle
  *             that isn't the mission's. */
 size_t xtce_dyn_path_of_slot(const xtce_dyn_mission* m, xtce_dyn_slot h,
-                             xtce_bytes_mut buf);
+			     xtce_bytes_mut buf);
 #define xtce_dyn_path_of_slot(m, h, buf, len) \
-        xtce_dyn_path_of_slot((m), (h), XTCE_MUTN_(buf, len))
+	xtce_dyn_path_of_slot((m), (h), XTCE_MUTN_(buf, len))
 
 /** Writes the kind of a slot's type: int, float, enum, bool, string,
  * binary or time; called as (m, h, buf, len).
@@ -13265,9 +13265,9 @@ size_t xtce_dyn_path_of_slot(const xtce_dyn_mission* m, xtce_dyn_slot h,
  * @return     The bytes the kind takes, without its NUL; 0 for a handle
  *             that isn't the mission's. */
 size_t xtce_dyn_slot_kind(const xtce_dyn_mission* m, xtce_dyn_slot h,
-                          xtce_bytes_mut buf);
+			  xtce_bytes_mut buf);
 #define xtce_dyn_slot_kind(m, h, buf, len) \
-        xtce_dyn_slot_kind((m), (h), XTCE_MUTN_(buf, len))
+	xtce_dyn_slot_kind((m), (h), XTCE_MUTN_(buf, len))
 
 /** Says whether a slot holds a time.
  *
@@ -13285,7 +13285,7 @@ int xtce_dyn_slot_time(const xtce_dyn_mission* m, xtce_dyn_slot h);
  * @return     Success, or XTCE_DYN_STATUS_LOOKUP for a handle that isn't
  *             the mission's. */
 xtce_dyn_result xtce_dyn_slot_type(const xtce_dyn_mission* m, xtce_dyn_slot h,
-                                   xtce_dyn_type* out);
+				   xtce_dyn_type* out);
 
 /** Writes a type's kind, as xtce_dyn_slot_kind does; called as (m, h,
  * buf, len).
@@ -13296,9 +13296,9 @@ xtce_dyn_result xtce_dyn_slot_type(const xtce_dyn_mission* m, xtce_dyn_slot h,
  * @return     The bytes the kind takes, without its NUL; 0 for a handle
  *             that isn't the mission's. */
 size_t xtce_dyn_type_kind(const xtce_dyn_mission* m, xtce_dyn_type h,
-                          xtce_bytes_mut buf);
+			  xtce_bytes_mut buf);
 #define xtce_dyn_type_kind(m, h, buf, len) \
-        xtce_dyn_type_kind((m), (h), XTCE_MUTN_(buf, len))
+	xtce_dyn_type_kind((m), (h), XTCE_MUTN_(buf, len))
 
 /** Says whether a type is a time, as xtce_dyn_slot_time does.
  *
@@ -13324,7 +13324,7 @@ bool xtce_dyn_type_calibrated(const xtce_dyn_mission* m, xtce_dyn_type h);
  * @param max  Where the greatest goes, or NULL.
  * @return     Whether the type has one. */
 bool xtce_dyn_type_valid_range(const xtce_dyn_mission* m, xtce_dyn_type h,
-                               int64_t* min, int64_t* max);
+			       int64_t* min, int64_t* max);
 
 /** Gives how many labels an enumerated type has.
  *
@@ -13345,9 +13345,9 @@ size_t xtce_dyn_type_label_count(const xtce_dyn_mission* m, xtce_dyn_type h);
  * @return       The bytes the label takes, without its NUL; 0 if there is
  *               no such label. */
 size_t xtce_dyn_type_label(const xtce_dyn_mission* m, xtce_dyn_type h,
-                           size_t i, xtce_bytes_mut buf, int64_t* value);
+			   size_t i, xtce_bytes_mut buf, int64_t* value);
 #define xtce_dyn_type_label(m, h, i, buf, len, value) \
-        xtce_dyn_type_label((m), (h), (i), XTCE_MUTN_(buf, len), (value))
+	xtce_dyn_type_label((m), (h), (i), XTCE_MUTN_(buf, len), (value))
 
 /** Says whether a container is abstract: one that no packet is, but that
  * others extend.
@@ -13387,7 +13387,7 @@ xtce_dyn_slot xtce_dyn_unbounded(const xtce_dyn_mission* m, size_t i);
  * @return     The bytes the lines take, without their NUL. */
 size_t xtce_dyn_unsupported(const xtce_dyn_mission* m, xtce_bytes_mut buf);
 #define xtce_dyn_unsupported(m, buf, len) \
-        xtce_dyn_unsupported((m), XTCE_MUTN_(buf, len))
+	xtce_dyn_unsupported((m), XTCE_MUTN_(buf, len))
 
 /* --- the application's algorithms --- */
 
@@ -13403,7 +13403,7 @@ typedef void (*xtce_dyn_free_fn)(void* ctx);
  * @param n       How many.
  * @return        Whether they meet it. */
 typedef bool (*xtce_dyn_criterion_fn)(void* ctx, const double* inputs,
-                                      size_t n);
+				      size_t n);
 
 /** A MathAlgorithm of several outputs.
  *
@@ -13414,7 +13414,7 @@ typedef bool (*xtce_dyn_criterion_fn)(void* ctx, const double* inputs,
  * @param m        How many.
  * @return         Whether it could make them. */
 typedef bool (*xtce_dyn_outputs_fn)(void* ctx, const double* inputs,
-                                    size_t n, double* outputs, size_t m);
+				    size_t n, double* outputs, size_t m);
 
 /** An alarm's algorithm.
  *
@@ -13423,7 +13423,7 @@ typedef bool (*xtce_dyn_outputs_fn)(void* ctx, const double* inputs,
  * @param n       How many.
  * @return        Their xtce_pk_level. */
 typedef uint8_t (*xtce_dyn_alarm_fn)(void* ctx, const double* inputs,
-                                     size_t n);
+				     size_t n);
 
 /** A custom checksum.
  *
@@ -13434,8 +13434,8 @@ typedef uint8_t (*xtce_dyn_alarm_fn)(void* ctx, const double* inputs,
  * @param end    The bit after the last.
  * @return       The checksum. */
 typedef uint64_t (*xtce_dyn_checksum_fn)(void* ctx, const uint8_t* data,
-                                         size_t len, size_t start,
-                                         size_t end);
+					 size_t len, size_t start,
+					 size_t end);
 
 /** Decodes binary data.
  *
@@ -13449,8 +13449,8 @@ typedef uint64_t (*xtce_dyn_checksum_fn)(void* ctx, const uint8_t* data,
  *              `cap`.
  * @return      Whether they decode. */
 typedef bool (*xtce_dyn_binary_from_fn)(void* ctx, const uint8_t* data,
-                                        size_t n, uint8_t* out, size_t cap,
-                                        size_t* took, size_t* made);
+					size_t n, uint8_t* out, size_t cap,
+					size_t* took, size_t* made);
 
 /** Encodes binary data.
  *
@@ -13463,8 +13463,8 @@ typedef bool (*xtce_dyn_binary_from_fn)(void* ctx, const uint8_t* data,
  *              `cap`.
  * @return      Whether they encode. */
 typedef bool (*xtce_dyn_binary_to_fn)(void* ctx, const uint8_t* data,
-                                      size_t n, uint8_t* out, size_t cap,
-                                      size_t* made);
+				      size_t n, uint8_t* out, size_t cap,
+				      size_t* made);
 
 /** Decodes a time of a custom encoding.
  *
@@ -13475,8 +13475,8 @@ typedef bool (*xtce_dyn_binary_to_fn)(void* ctx, const uint8_t* data,
  * @param seconds  Where the time goes.
  * @return         Whether they decode. */
 typedef bool (*xtce_dyn_time_from_fn)(void* ctx, const uint8_t* data,
-                                      size_t n, size_t* took,
-                                      double* seconds);
+				      size_t n, size_t* took,
+				      double* seconds);
 
 /** Encodes a time of a custom encoding.
  *
@@ -13488,7 +13488,7 @@ typedef bool (*xtce_dyn_time_from_fn)(void* ctx, const uint8_t* data,
  *                 than `cap`.
  * @return         Whether the time encodes. */
 typedef bool (*xtce_dyn_time_to_fn)(void* ctx, double seconds, uint8_t* out,
-                                    size_t cap, size_t* made);
+				    size_t cap, size_t* made);
 
 /** A CustomStream's DecodingAlgorithm, which gives what it decodes to
  * xtce_dyn_emit, in pieces, before it returns.
@@ -13497,7 +13497,7 @@ typedef bool (*xtce_dyn_time_to_fn)(void* ctx, double seconds, uint8_t* out,
  * @param data  The bytes.
  * @param n     How many. */
 typedef void (*xtce_dyn_stream_decode_fn)(void* ctx, const uint8_t* data,
-                                          size_t n);
+					  size_t n);
 
 /** An InvertAlgorithm.
  *
@@ -13528,13 +13528,13 @@ size_t xtce_dyn_algorithm_count(const xtce_dyn_mission* m);
  * @return          Success, or XTCE_DYN_STATUS_ARGUMENT past the end of the
  *                  list. */
 xtce_dyn_result xtce_dyn_algorithm(const xtce_dyn_mission* m, size_t i,
-                                   xtce_bytes_mut name, size_t* name_len,
-                                   xtce_bytes_mut kind, size_t* kind_len,
-                                   bool* set);
+				   xtce_bytes_mut name, size_t* name_len,
+				   xtce_bytes_mut kind, size_t* kind_len,
+				   bool* set);
 #define xtce_dyn_algorithm(m, i, name, name_cap, name_len, kind, kind_cap,   \
-                           kind_len, set)                                    \
-        xtce_dyn_algorithm((m), (i), XTCE_MUTN_(name, name_cap), (name_len), \
-                           XTCE_MUTN_(kind, kind_cap), (kind_len), (set))
+			   kind_len, set)                                    \
+	xtce_dyn_algorithm((m), (i), XTCE_MUTN_(name, name_cap), (name_len), \
+			   XTCE_MUTN_(kind, kind_cap), (kind_len), (set))
 
 /* Each xtce_dyn_set_ function sets the function of an algorithm of the
  * mission, which no other thread and no stream may be using.  It takes
@@ -13559,12 +13559,12 @@ xtce_dyn_result xtce_dyn_algorithm(const xtce_dyn_mission* m, size_t i,
  *                 NUL, or NULL.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_criterion(xtce_dyn_mission* m, const char* name,
-                                       xtce_dyn_criterion_fn f, void* ctx,
-                                       xtce_dyn_free_fn free,
-                                       xtce_bytes_mut why, size_t* why_len);
+				       xtce_dyn_criterion_fn f, void* ctx,
+				       xtce_dyn_free_fn free,
+				       xtce_bytes_mut why, size_t* why_len);
 #define xtce_dyn_set_criterion(m, name, f, ctx, free, why, why_cap, why_len) \
-        xtce_dyn_set_criterion((m), (name), (f), (ctx), (free),              \
-                               XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_set_criterion((m), (name), (f), (ctx), (free),              \
+			       XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function of a MathAlgorithm of several outputs.
  *
@@ -13579,12 +13579,12 @@ xtce_dyn_result xtce_dyn_set_criterion(xtce_dyn_mission* m, const char* name,
  *                 NUL, or NULL.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_outputs(xtce_dyn_mission* m, const char* name,
-                                     xtce_dyn_outputs_fn f, void* ctx,
-                                     xtce_dyn_free_fn free,
-                                     xtce_bytes_mut why, size_t* why_len);
+				     xtce_dyn_outputs_fn f, void* ctx,
+				     xtce_dyn_free_fn free,
+				     xtce_bytes_mut why, size_t* why_len);
 #define xtce_dyn_set_outputs(m, name, f, ctx, free, why, why_cap, why_len) \
-        xtce_dyn_set_outputs((m), (name), (f), (ctx), (free),              \
-                             XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_set_outputs((m), (name), (f), (ctx), (free),              \
+			     XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function of an alarm's algorithm.
  *
@@ -13599,12 +13599,12 @@ xtce_dyn_result xtce_dyn_set_outputs(xtce_dyn_mission* m, const char* name,
  *                 NUL, or NULL.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_alarm(xtce_dyn_mission* m, const char* name,
-                                   xtce_dyn_alarm_fn f, void* ctx,
-                                   xtce_dyn_free_fn free,
-                                   xtce_bytes_mut why, size_t* why_len);
+				   xtce_dyn_alarm_fn f, void* ctx,
+				   xtce_dyn_free_fn free,
+				   xtce_bytes_mut why, size_t* why_len);
 #define xtce_dyn_set_alarm(m, name, f, ctx, free, why, why_cap, why_len) \
-        xtce_dyn_set_alarm((m), (name), (f), (ctx), (free),              \
-                           XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_set_alarm((m), (name), (f), (ctx), (free),              \
+			   XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function of a custom checksum.
  *
@@ -13619,12 +13619,12 @@ xtce_dyn_result xtce_dyn_set_alarm(xtce_dyn_mission* m, const char* name,
  *                 NUL, or NULL.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_checksum(xtce_dyn_mission* m, const char* name,
-                                      xtce_dyn_checksum_fn f, void* ctx,
-                                      xtce_dyn_free_fn free,
-                                      xtce_bytes_mut why, size_t* why_len);
+				      xtce_dyn_checksum_fn f, void* ctx,
+				      xtce_dyn_free_fn free,
+				      xtce_bytes_mut why, size_t* why_len);
 #define xtce_dyn_set_checksum(m, name, f, ctx, free, why, why_cap, why_len) \
-        xtce_dyn_set_checksum((m), (name), (f), (ctx), (free),              \
-                              XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_set_checksum((m), (name), (f), (ctx), (free),              \
+			      XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function of a binary data's FromBinaryTransformAlgorithm.
  *
@@ -13639,12 +13639,12 @@ xtce_dyn_result xtce_dyn_set_checksum(xtce_dyn_mission* m, const char* name,
  *                 NUL, or NULL.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_binary_from(xtce_dyn_mission* m, const char* name,
-                                         xtce_dyn_binary_from_fn f, void* ctx,
-                                         xtce_dyn_free_fn free,
-                                         xtce_bytes_mut why, size_t* why_len);
+					 xtce_dyn_binary_from_fn f, void* ctx,
+					 xtce_dyn_free_fn free,
+					 xtce_bytes_mut why, size_t* why_len);
 #define xtce_dyn_set_binary_from(m, name, f, ctx, free, why, why_cap, why_len) \
-        xtce_dyn_set_binary_from((m), (name), (f), (ctx), (free),              \
-                                 XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_set_binary_from((m), (name), (f), (ctx), (free),              \
+				 XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function of a binary data's ToBinaryTransformAlgorithm.
  *
@@ -13659,12 +13659,12 @@ xtce_dyn_result xtce_dyn_set_binary_from(xtce_dyn_mission* m, const char* name,
  *                 NUL, or NULL.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_binary_to(xtce_dyn_mission* m, const char* name,
-                                       xtce_dyn_binary_to_fn f, void* ctx,
-                                       xtce_dyn_free_fn free,
-                                       xtce_bytes_mut why, size_t* why_len);
+				       xtce_dyn_binary_to_fn f, void* ctx,
+				       xtce_dyn_free_fn free,
+				       xtce_bytes_mut why, size_t* why_len);
 #define xtce_dyn_set_binary_to(m, name, f, ctx, free, why, why_cap, why_len) \
-        xtce_dyn_set_binary_to((m), (name), (f), (ctx), (free),              \
-                               XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_set_binary_to((m), (name), (f), (ctx), (free),              \
+			       XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function that decodes a time of a custom encoding.
  *
@@ -13679,12 +13679,12 @@ xtce_dyn_result xtce_dyn_set_binary_to(xtce_dyn_mission* m, const char* name,
  *                 NUL, or NULL.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_time_from(xtce_dyn_mission* m, const char* name,
-                                       xtce_dyn_time_from_fn f, void* ctx,
-                                       xtce_dyn_free_fn free,
-                                       xtce_bytes_mut why, size_t* why_len);
+				       xtce_dyn_time_from_fn f, void* ctx,
+				       xtce_dyn_free_fn free,
+				       xtce_bytes_mut why, size_t* why_len);
 #define xtce_dyn_set_time_from(m, name, f, ctx, free, why, why_cap, why_len) \
-        xtce_dyn_set_time_from((m), (name), (f), (ctx), (free),              \
-                               XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_set_time_from((m), (name), (f), (ctx), (free),              \
+			       XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function that encodes a time of a custom encoding.
  *
@@ -13699,12 +13699,12 @@ xtce_dyn_result xtce_dyn_set_time_from(xtce_dyn_mission* m, const char* name,
  *                 NUL, or NULL.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_time_to(xtce_dyn_mission* m, const char* name,
-                                     xtce_dyn_time_to_fn f, void* ctx,
-                                     xtce_dyn_free_fn free,
-                                     xtce_bytes_mut why, size_t* why_len);
+				     xtce_dyn_time_to_fn f, void* ctx,
+				     xtce_dyn_free_fn free,
+				     xtce_bytes_mut why, size_t* why_len);
 #define xtce_dyn_set_time_to(m, name, f, ctx, free, why, why_cap, why_len) \
-        xtce_dyn_set_time_to((m), (name), (f), (ctx), (free),              \
-                             XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_set_time_to((m), (name), (f), (ctx), (free),              \
+			     XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function of a CustomStream's DecodingAlgorithm.
  *
@@ -13719,14 +13719,14 @@ xtce_dyn_result xtce_dyn_set_time_to(xtce_dyn_mission* m, const char* name,
  *                 NUL, or NULL.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_stream_decode(xtce_dyn_mission* m,
-                                           const char* name,
-                                           xtce_dyn_stream_decode_fn f,
-                                           void* ctx, xtce_dyn_free_fn free,
-                                           xtce_bytes_mut why, size_t* why_len);
+					   const char* name,
+					   xtce_dyn_stream_decode_fn f,
+					   void* ctx, xtce_dyn_free_fn free,
+					   xtce_bytes_mut why, size_t* why_len);
 #define xtce_dyn_set_stream_decode(m, name, f, ctx, free, why,      \
-                                   why_cap, why_len)                \
-        xtce_dyn_set_stream_decode((m), (name), (f), (ctx), (free), \
-                                   XTCE_MUTN_(why, why_cap), (why_len))
+				   why_cap, why_len)                \
+	xtce_dyn_set_stream_decode((m), (name), (f), (ctx), (free), \
+				   XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Sets the function of a stream's InvertAlgorithm.
  *
@@ -13741,12 +13741,12 @@ xtce_dyn_result xtce_dyn_set_stream_decode(xtce_dyn_mission* m,
  *                 NUL, or NULL.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_set_bit_invert(xtce_dyn_mission* m, const char* name,
-                                        xtce_dyn_bit_invert_fn f, void* ctx,
-                                        xtce_dyn_free_fn free,
-                                        xtce_bytes_mut why, size_t* why_len);
+					xtce_dyn_bit_invert_fn f, void* ctx,
+					xtce_dyn_free_fn free,
+					xtce_bytes_mut why, size_t* why_len);
 #define xtce_dyn_set_bit_invert(m, name, f, ctx, free, why, why_cap, why_len) \
-        xtce_dyn_set_bit_invert((m), (name), (f), (ctx), (free),              \
-                                XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_set_bit_invert((m), (name), (f), (ctx), (free),              \
+				XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Gives bytes a CustomStream's DecodingAlgorithm decodes: called by the
  * function given to xtce_dyn_set_stream_decode, before it returns and on
@@ -13770,7 +13770,7 @@ bool xtce_dyn_emit(xtce_bytes_ref data);
  *             NULL on failure.
  * @return     Success, or XTCE_DYN_STATUS_INTERNAL. */
 xtce_dyn_result xtce_dyn_store_new(const xtce_dyn_mission* m,
-                                   xtce_dyn_store** out);
+				   xtce_dyn_store** out);
 
 /** Frees a store.
  *
@@ -13784,7 +13784,7 @@ void xtce_dyn_store_free(xtce_dyn_store* s);
  *             NULL on failure.
  * @return     Success, or XTCE_DYN_STATUS_INTERNAL. */
 xtce_dyn_result xtce_dyn_scratch_new(const xtce_dyn_mission* m,
-                                     xtce_dyn_scratch** out);
+				     xtce_dyn_scratch** out);
 
 /** Frees a scratch.
  *
@@ -13803,10 +13803,10 @@ void xtce_dyn_scratch_free(xtce_dyn_scratch* s);
  * @return         Success, XTCE_DYN_STATUS_PACKET,
  *                 XTCE_DYN_STATUS_UNSUPPORTED or XTCE_DYN_STATUS_ARGUMENT. */
 xtce_dyn_result xtce_dyn_unpack(const xtce_dyn_mission* m, xtce_dyn_node n,
-                                xtce_bytes_ref data, xtce_dyn_scratch* scratch,
-                                xtce_dyn_node* out);
+				xtce_bytes_ref data, xtce_dyn_scratch* scratch,
+				xtce_dyn_node* out);
 #define xtce_dyn_unpack(m, n, data, len, scratch, out) \
-        xtce_dyn_unpack((m), (n), XTCE_REF0(data, len), (scratch), (out))
+	xtce_dyn_unpack((m), (n), XTCE_REF0(data, len), (scratch), (out))
 
 /** Measures a packet of a container from its first bytes; called as (m,
  * n, data, len, scratch, what, count).
@@ -13820,11 +13820,11 @@ xtce_dyn_result xtce_dyn_unpack(const xtce_dyn_mission* m, xtce_dyn_node n,
  * @param count    Where its count goes.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_measure(const xtce_dyn_mission* m, xtce_dyn_node n,
-                                 xtce_bytes_ref data, xtce_dyn_scratch* scratch,
-                                 xtce_dyn_measured* what, size_t* count);
+				 xtce_bytes_ref data, xtce_dyn_scratch* scratch,
+				 xtce_dyn_measured* what, size_t* count);
 #define xtce_dyn_measure(m, n, data, len, scratch, what, count)          \
-        xtce_dyn_measure((m), (n), XTCE_REF0(data, len), (scratch),      \
-                         (what), (count))
+	xtce_dyn_measure((m), (n), XTCE_REF0(data, len), (scratch),      \
+			 (what), (count))
 
 /** Commits a scratch's values to a store.
  *
@@ -13833,7 +13833,7 @@ xtce_dyn_result xtce_dyn_measure(const xtce_dyn_mission* m, xtce_dyn_node n,
  * @return         Success, or XTCE_DYN_STATUS_ARGUMENT for a scratch of
  *                 another mission. */
 xtce_dyn_result xtce_dyn_commit(xtce_dyn_store* s,
-                                const xtce_dyn_scratch* scratch);
+				const xtce_dyn_scratch* scratch);
 
 /** Packs a packet of a container or meta-command from a store's values.
  *
@@ -13847,7 +13847,7 @@ xtce_dyn_result xtce_dyn_commit(xtce_dyn_store* s,
  *             packet may take more bytes than the store has room for,
  *             which its mission's largest packet never does. */
 xtce_dyn_result xtce_dyn_pack(const xtce_dyn_mission* m, xtce_dyn_node n,
-                              xtce_dyn_store* s, xtce_bytes_ref* out);
+			      xtce_dyn_store* s, xtce_bytes_ref* out);
 
 /** Gives a slot's engineering value.
  *
@@ -13859,8 +13859,8 @@ xtce_dyn_result xtce_dyn_pack(const xtce_dyn_mission* m, xtce_dyn_node n,
  * @param has  Where whether the slot has a value goes, or NULL.
  * @return     Success, or XTCE_DYN_STATUS_ARGUMENT. */
 xtce_dyn_result xtce_dyn_store_get(const xtce_dyn_mission* m,
-                                   xtce_dyn_store* s, xtce_dyn_slot h,
-                                   xtce_dyn_datum* out, bool* has);
+				   xtce_dyn_store* s, xtce_dyn_slot h,
+				   xtce_dyn_datum* out, bool* has);
 
 /** Gives a slot's raw value: what its encoding holds, before calibration;
  * its engineering value if it has no other.
@@ -13873,8 +13873,8 @@ xtce_dyn_result xtce_dyn_store_get(const xtce_dyn_mission* m,
  * @param has  Where whether the slot has a value goes, or NULL.
  * @return     Success, or XTCE_DYN_STATUS_ARGUMENT. */
 xtce_dyn_result xtce_dyn_store_get_raw(const xtce_dyn_mission* m,
-                                       xtce_dyn_store* s, xtce_dyn_slot h,
-                                       xtce_dyn_datum* out, bool* has);
+				       xtce_dyn_store* s, xtce_dyn_slot h,
+				       xtce_dyn_datum* out, bool* has);
 
 /** Gives the value a slot of a node must hold: the constant an argument
  * assignment or an == restriction criterion gives it, whether packing
@@ -13889,8 +13889,8 @@ xtce_dyn_result xtce_dyn_store_get_raw(const xtce_dyn_mission* m,
  * @return      Success, or XTCE_DYN_STATUS_ARGUMENT for a handle that
  *              isn't the mission's. */
 xtce_dyn_result xtce_dyn_required(const xtce_dyn_mission* m,
-                                  xtce_dyn_node node, xtce_dyn_slot h,
-                                  xtce_dyn_datum* out, bool* has);
+				  xtce_dyn_node node, xtce_dyn_slot h,
+				  xtce_dyn_datum* out, bool* has);
 
 /** Sets a slot's engineering value.
  *
@@ -13901,8 +13901,8 @@ xtce_dyn_result xtce_dyn_required(const xtce_dyn_mission* m,
  * @return   Success, XTCE_DYN_STATUS_SET if the value can't be the
  *           slot's, or XTCE_DYN_STATUS_ARGUMENT. */
 xtce_dyn_result xtce_dyn_store_set(const xtce_dyn_mission* m,
-                                   xtce_dyn_store* s, xtce_dyn_slot h,
-                                   const xtce_dyn_datum* d);
+				   xtce_dyn_store* s, xtce_dyn_slot h,
+				   const xtce_dyn_datum* d);
 
 /** Sets a slot's raw value, from which its engineering value is
  * calibrated.
@@ -13914,8 +13914,8 @@ xtce_dyn_result xtce_dyn_store_set(const xtce_dyn_mission* m,
  * @return   Success, XTCE_DYN_STATUS_SET if the value can't be the
  *           slot's, or XTCE_DYN_STATUS_ARGUMENT. */
 xtce_dyn_result xtce_dyn_store_set_raw(const xtce_dyn_mission* m,
-                                       xtce_dyn_store* s, xtce_dyn_slot h,
-                                       const xtce_dyn_datum* d);
+				       xtce_dyn_store* s, xtce_dyn_slot h,
+				       const xtce_dyn_datum* d);
 
 /** Clears a slot's value.
  *
@@ -13923,7 +13923,7 @@ xtce_dyn_result xtce_dyn_store_set_raw(const xtce_dyn_mission* m,
  * @param s  The store.
  * @param h  The slot; one that isn't the mission's does nothing. */
 void xtce_dyn_store_clear(const xtce_dyn_mission* m, xtce_dyn_store* s,
-                          xtce_dyn_slot h);
+			  xtce_dyn_slot h);
 
 /** Makes a datum of an integer.
  *
@@ -13964,7 +13964,7 @@ xtce_dyn_datum xtce_dyn_bool_datum(bool b);
  * @return       The datum. */
 xtce_dyn_datum xtce_dyn_bytes_datum(xtce_dyn_kind kind, xtce_bytes_ref bytes);
 #define xtce_dyn_bytes_datum(kind, bytes, n) \
-        xtce_dyn_bytes_datum((kind), XTCE_REF0(bytes, n))
+	xtce_dyn_bytes_datum((kind), XTCE_REF0(bytes, n))
 
 /* --- alarms and algorithms' outputs --- */
 
@@ -13980,8 +13980,8 @@ xtce_dyn_datum xtce_dyn_bytes_datum(xtce_dyn_kind kind, xtce_bytes_ref bytes);
  * @param rank     How many there are, at most XTCE_PK_MAX_RANK.
  * @param level    Its xtce_pk_level, or -1 if it has no value. */
 typedef void (*xtce_dyn_level_fn)(void* ctx, const char* pattern,
-                                  size_t len, const unsigned* index,
-                                  size_t rank, int level);
+				  size_t len, const unsigned* index,
+				  size_t rank, int level);
 
 /** Called with each output of an algorithm.
  *
@@ -13991,7 +13991,7 @@ typedef void (*xtce_dyn_level_fn)(void* ctx, const char* pattern,
  * @param present  Whether it has a value.
  * @param value    The value. */
 typedef void (*xtce_dyn_output_fn)(void* ctx, const char* name, size_t len,
-                                   bool present, double value);
+				   bool present, double value);
 
 /** Called with each field's validity.
  *
@@ -14001,7 +14001,7 @@ typedef void (*xtce_dyn_output_fn)(void* ctx, const char* name, size_t len,
  * @param valid  1 if its ValidityCondition holds, 0 if it doesn't, or -1
  *               when the field or a value the condition reads is absent. */
 typedef void (*xtce_dyn_valid_fn)(void* ctx, const char* name, size_t len,
-                                  int valid);
+				  int valid);
 
 /** Gives the alarm level of each value with an alarm of the packet last
  * unpacked into a scratch: one for each such value in no array, -1 when it
@@ -14015,8 +14015,8 @@ typedef void (*xtce_dyn_valid_fn)(void* ctx, const char* name, size_t len,
  * @param ctx      What `f` is given first.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_alarms(const xtce_dyn_mission* m,
-                                const xtce_dyn_scratch* scratch,
-                                xtce_dyn_level_fn f, void* ctx);
+				const xtce_dyn_scratch* scratch,
+				xtce_dyn_level_fn f, void* ctx);
 
 /** Gives whether the ValidityCondition of each field of the packet last
  * unpacked into a scratch holds, for each field whose parameter has one.
@@ -14027,8 +14027,8 @@ xtce_dyn_result xtce_dyn_alarms(const xtce_dyn_mission* m,
  * @param ctx      What `f` is given first.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_validity(const xtce_dyn_mission* m,
-                                  const xtce_dyn_scratch* scratch,
-                                  xtce_dyn_valid_fn f, void* ctx);
+				  const xtce_dyn_scratch* scratch,
+				  xtce_dyn_valid_fn f, void* ctx);
 
 /** Makes a monitor, the alarm state that change ranges and minimum
  * violations count from one packet to the next.
@@ -14038,7 +14038,7 @@ xtce_dyn_result xtce_dyn_validity(const xtce_dyn_mission* m,
  *             NULL on failure.
  * @return     Success, or XTCE_DYN_STATUS_INTERNAL. */
 xtce_dyn_result xtce_dyn_monitor_new(const xtce_dyn_mission* m,
-                                     xtce_dyn_monitor** out);
+				     xtce_dyn_monitor** out);
 
 /** Frees a monitor.
  *
@@ -14059,9 +14059,9 @@ void xtce_dyn_monitor_free(xtce_dyn_monitor* mon);
  * @param ctx      What `f` is given first.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
-                                        const xtce_dyn_scratch* scratch,
-                                        xtce_dyn_monitor* mon, double t,
-                                        xtce_dyn_level_fn f, void* ctx);
+					const xtce_dyn_scratch* scratch,
+					xtce_dyn_monitor* mon, double t,
+					xtce_dyn_level_fn f, void* ctx);
 
 /** Gives each output of the MathAlgorithms of the packet last unpacked
  * into a scratch.
@@ -14072,8 +14072,8 @@ xtce_dyn_result xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
  * @param ctx      What `f` is given first.
  * @return         Success, or a failure's result. */
 xtce_dyn_result xtce_dyn_derived(const xtce_dyn_mission* m,
-                                 const xtce_dyn_scratch* scratch,
-                                 xtce_dyn_output_fn f, void* ctx);
+				 const xtce_dyn_scratch* scratch,
+				 xtce_dyn_output_fn f, void* ctx);
 
 /* --- streams --- */
 
@@ -14091,9 +14091,9 @@ size_t xtce_dyn_stream_count(const xtce_dyn_mission* m);
  * @return     The bytes the name takes, without its NUL; 0 past the
  *             end. */
 size_t xtce_dyn_stream_name(const xtce_dyn_mission* m, size_t i,
-                            xtce_bytes_mut buf);
+			    xtce_bytes_mut buf);
 #define xtce_dyn_stream_name(m, i, buf, len) \
-        xtce_dyn_stream_name((m), (i), XTCE_MUTN_(buf, len))
+	xtce_dyn_stream_name((m), (i), XTCE_MUTN_(buf, len))
 
 /** Makes a stream's frame synchronizer, which keeps the mission alive until it
  * is freed; the functions of the stream's algorithms must be set first; called
@@ -14110,11 +14110,11 @@ size_t xtce_dyn_stream_name(const xtce_dyn_mission* m, size_t i,
  * @return         Success, XTCE_DYN_STATUS_LOOKUP or
  *                 XTCE_DYN_STATUS_ARGUMENT. */
 xtce_dyn_result xtce_dyn_stream(const xtce_dyn_mission* m, const char* path,
-                                xtce_dyn_deframer** out, xtce_bytes_mut why,
-                                size_t* why_len);
+				xtce_dyn_deframer** out, xtce_bytes_mut why,
+				size_t* why_len);
 #define xtce_dyn_stream(m, path, out, why, why_cap, why_len)          \
-        xtce_dyn_stream((m), (path), (out), XTCE_MUTN_(why, why_cap), \
-                        (why_len))
+	xtce_dyn_stream((m), (path), (out), XTCE_MUTN_(why, why_cap), \
+			(why_len))
 
 /** Frees a stream's frame synchronizer.
  *
@@ -14127,7 +14127,7 @@ void xtce_dyn_deframer_free(xtce_dyn_deframer* d);
  * @param frame  The frame.
  * @param len    Its bytes. */
 typedef void (*xtce_dyn_frame_fn)(void* ctx, const uint8_t* frame,
-                                  size_t len);
+				  size_t len);
 
 /** Takes a stream's next bytes, calling a function with each frame they
  * complete; called as (d, data, len, f, ctx).
@@ -14137,9 +14137,9 @@ typedef void (*xtce_dyn_frame_fn)(void* ctx, const uint8_t* frame,
  * @param f     Called with each frame.
  * @param ctx   What `f` is given first. */
 void xtce_dyn_deframer_push(xtce_dyn_deframer* d, xtce_bytes_ref data,
-                            xtce_dyn_frame_fn f, void* ctx);
+			    xtce_dyn_frame_fn f, void* ctx);
 #define xtce_dyn_deframer_push(d, data, len, f, ctx) \
-        xtce_dyn_deframer_push((d), XTCE_REF0(data, len), (f), (ctx))
+	xtce_dyn_deframer_push((d), XTCE_REF0(data, len), (f), (ctx))
 
 /** Gives the container each frame of a stream is; called as (m, path, out, is,
  * why, why_cap, why_len).
@@ -14156,12 +14156,12 @@ void xtce_dyn_deframer_push(xtce_dyn_deframer* d, xtce_bytes_ref data,
  * @return         Success, XTCE_DYN_STATUS_LOOKUP or
  *                 XTCE_DYN_STATUS_ARGUMENT. */
 xtce_dyn_result xtce_dyn_stream_container(const xtce_dyn_mission* m,
-                                          const char* path, xtce_dyn_node* out,
-                                          bool* is, xtce_bytes_mut why,
-                                          size_t* why_len);
+					  const char* path, xtce_dyn_node* out,
+					  bool* is, xtce_bytes_mut why,
+					  size_t* why_len);
 #define xtce_dyn_stream_container(m, path, out, is, why, why_cap, why_len) \
-        xtce_dyn_stream_container((m), (path), (out), (is),                \
-                                  XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_stream_container((m), (path), (out), (is),                \
+				  XTCE_MUTN_(why, why_cap), (why_len))
 
 /* --- lone values --- */
 
@@ -14178,12 +14178,12 @@ xtce_dyn_result xtce_dyn_stream_container(const xtce_dyn_mission* m,
  *                 or NULL.
  * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
 xtce_dyn_result xtce_dyn_parameter_type(const xtce_dyn_mission* m,
-                                        xtce_dyn_space base, const char* path,
-                                        xtce_dyn_type* out, xtce_bytes_mut why,
-                                        size_t* why_len);
+					xtce_dyn_space base, const char* path,
+					xtce_dyn_type* out, xtce_bytes_mut why,
+					size_t* why_len);
 #define xtce_dyn_parameter_type(m, base, path, out, why, why_cap, why_len) \
-        xtce_dyn_parameter_type((m), (base), (path), (out),                \
-                                XTCE_MUTN_(why, why_cap), (why_len))
+	xtce_dyn_parameter_type((m), (base), (path), (out),                \
+				XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Gives how many scalars a value of a type has.
  *
@@ -14192,7 +14192,7 @@ xtce_dyn_result xtce_dyn_parameter_type(const xtce_dyn_mission* m,
  * @param n  Where the count goes.
  * @return   Whether the count is fixed and `n` isn't NULL. */
 bool xtce_dyn_value_count(const xtce_dyn_mission* m, xtce_dyn_type h,
-                          size_t* n);
+			  size_t* n);
 
 /** Gives one scalar of a value of a type: its path within the value, and
  * its type; called as (m, h, i, ty_out, buf, len, path_len).
@@ -14206,12 +14206,12 @@ bool xtce_dyn_value_count(const xtce_dyn_mission* m, xtce_dyn_type h,
  * @return          Success, or XTCE_DYN_STATUS_ARGUMENT if there is no
  *                  such scalar. */
 xtce_dyn_result xtce_dyn_value_type(const xtce_dyn_mission* m,
-                                    xtce_dyn_type h, size_t i,
-                                    xtce_dyn_type* ty_out, xtce_bytes_mut buf,
-                                    size_t* path_len);
+				    xtce_dyn_type h, size_t i,
+				    xtce_dyn_type* ty_out, xtce_bytes_mut buf,
+				    size_t* path_len);
 #define xtce_dyn_value_type(m, h, i, ty_out, buf, len, path_len)         \
-        xtce_dyn_value_type((m), (h), (i), (ty_out), XTCE_MUTN_(buf, len), \
-                            (path_len))
+	xtce_dyn_value_type((m), (h), (i), (ty_out), XTCE_MUTN_(buf, len), \
+			    (path_len))
 
 /** Gives the most bytes a value of a type takes.
  *
@@ -14220,7 +14220,7 @@ xtce_dyn_result xtce_dyn_value_type(const xtce_dyn_mission* m,
  * @param n  Where the bytes go.
  * @return   Whether there is a bound and `n` isn't NULL. */
 bool xtce_dyn_max_encoded_bytes(const xtce_dyn_mission* m, xtce_dyn_type h,
-                                size_t* n);
+				size_t* n);
 
 /** Makes storage for encoding and decoding values of a type.
  *
@@ -14231,8 +14231,8 @@ bool xtce_dyn_max_encoded_bytes(const xtce_dyn_mission* m, xtce_dyn_type h,
  * @return     Success, or XTCE_DYN_STATUS_ARGUMENT for a handle that isn't
  *             the mission's. */
 xtce_dyn_result xtce_dyn_value_space_new(const xtce_dyn_mission* m,
-                                         xtce_dyn_type h,
-                                         xtce_dyn_value_space** out);
+					 xtce_dyn_type h,
+					 xtce_dyn_value_space** out);
 
 /** Frees storage for values.
  *
@@ -14252,14 +14252,14 @@ void xtce_dyn_value_space_free(xtce_dyn_value_space* s);
  * @return         Success, XTCE_DYN_STATUS_SET if the scalars don't
  *                 encode or don't fit, or XTCE_DYN_STATUS_ARGUMENT. */
 xtce_dyn_result xtce_dyn_encode(const xtce_dyn_mission* m, xtce_dyn_type h,
-                                xtce_dyn_value_space* s,
-                                xtce_dyn_datums_ref values, xtce_bytes_mut out,
-                                size_t* written);
+				xtce_dyn_value_space* s,
+				xtce_dyn_datums_ref values, xtce_bytes_mut out,
+				size_t* written);
 #define xtce_dyn_encode(m, h, s, values, count, out, len, written)        \
-        xtce_dyn_encode((m), (h), (s),                                    \
-                        XTCE_LIT_(xtce_dyn_datums_ref, (values),          \
-                                  (size_t)(count)),                       \
-                        XTCE_MUTN_(out, len), (written))
+	xtce_dyn_encode((m), (h), (s),                                    \
+			XTCE_LIT_(xtce_dyn_datums_ref, (values),          \
+				  (size_t)(count)),                       \
+			XTCE_MUTN_(out, len), (written))
 
 /** Decodes a value of a type into its scalars; called as (m, h, s, data,
  * len, out, count, used).
@@ -14278,13 +14278,13 @@ xtce_dyn_result xtce_dyn_encode(const xtce_dyn_mission* m, xtce_dyn_type h,
  *              `out` has room for another number of scalars, or
  *              XTCE_DYN_STATUS_ARGUMENT. */
 xtce_dyn_result xtce_dyn_decode(const xtce_dyn_mission* m, xtce_dyn_type h,
-                                xtce_dyn_value_space* s, xtce_bytes_ref data,
-                                xtce_dyn_datums_mut out, size_t* used);
+				xtce_dyn_value_space* s, xtce_bytes_ref data,
+				xtce_dyn_datums_mut out, size_t* used);
 #define xtce_dyn_decode(m, h, s, data, len, out, count, used)             \
-        xtce_dyn_decode((m), (h), (s), XTCE_REF0(data, len),              \
-                        XTCE_LIT_(xtce_dyn_datums_mut, (out),             \
-                                  (size_t)(count)),                       \
-                        (used))
+	xtce_dyn_decode((m), (h), (s), XTCE_REF0(data, len),              \
+			XTCE_LIT_(xtce_dyn_datums_mut, (out),             \
+				  (size_t)(count)),                       \
+			(used))
 
 #ifdef __cplusplus
 } /* extern "C" */
@@ -14343,9 +14343,9 @@ class Mission;
  * @return   The text. */
 template <class F>
 std::string text(F f) {
-        std::string s(f(static_cast<char*>(nullptr), std::size_t{0}), '\0');
-        f(s.data(), s.size() + 1);
-        return s;
+	std::string s(f(static_cast<char*>(nullptr), std::size_t{0}), '\0');
+	f(s.data(), s.size() + 1);
+	return s;
 }
 
 /* Why a call failed: the C call's xtce_dyn_result, and, for a lookup
@@ -14357,94 +14357,94 @@ std::string text(F f) {
  * XTCE_DYN_ERROR_READ, as reading a mission does. */
 class Error {
 public:
-        /** Wraps a result.
-         *
-         * @param r       The C call's result.
-         * @param detail  The whole message the call gave, if it gave
-         *                one. */
-        explicit Error(const xtce_dyn_result& r, std::string detail = {})
-                : r_(r), detail_(std::move(detail)) {}
+	/** Wraps a result.
+	 *
+	 * @param r       The C call's result.
+	 * @param detail  The whole message the call gave, if it gave
+	 *                one. */
+	explicit Error(const xtce_dyn_result& r, std::string detail = {})
+		: r_(r), detail_(std::move(detail)) {}
 
-        /** Wraps a failure to read or write XTCE.
-         *
-         * @param e  The failure, as the library filled it in.
-         * @param r  The C call's result, if it gave one besides. */
-        explicit Error(const xtce_parse_error& e,
-                       const xtce_dyn_result& r = read_failure())
-                : r_(r), detail_(e.message), line_(e.line),
-                  column_(e.column) {}
+	/** Wraps a failure to read or write XTCE.
+	 *
+	 * @param e  The failure, as the library filled it in.
+	 * @param r  The C call's result, if it gave one besides. */
+	explicit Error(const xtce_parse_error& e,
+		       const xtce_dyn_result& r = read_failure())
+		: r_(r), detail_(e.message), line_(e.line),
+		  column_(e.column) {}
 
-        /** Gives the C call's result.
-         *
-         * @return  The result. */
-        const xtce_dyn_result& result() const noexcept { return r_; }
+	/** Gives the C call's result.
+	 *
+	 * @return  The result. */
+	const xtce_dyn_result& result() const noexcept { return r_; }
 
-        /** Gives the kind of failure.
-         *
-         * @return  An XTCE_DYN_STATUS_ code. */
-        int status() const noexcept { return r_.status; }
+	/** Gives the kind of failure.
+	 *
+	 * @return  An XTCE_DYN_STATUS_ code. */
+	int status() const noexcept { return r_.status; }
 
-        /** Gives which error it is.
-         *
-         * @return  An XTCE_DYN_ERROR_ code. */
-        int error() const noexcept { return r_.error; }
+	/** Gives which error it is.
+	 *
+	 * @return  An XTCE_DYN_ERROR_ code. */
+	int error() const noexcept { return r_.error; }
 
-        /** Gives the line of the document the failure is on.
-         *
-         * @return  The 1-based line, or 0 when not tied to one. */
-        std::size_t line() const noexcept { return line_; }
+	/** Gives the line of the document the failure is on.
+	 *
+	 * @return  The 1-based line, or 0 when not tied to one. */
+	std::size_t line() const noexcept { return line_; }
 
-        /** Gives the column of the document the failure is on.
-         *
-         * @return  The 1-based column, or 0 when not tied to one. */
-        std::size_t column() const noexcept { return column_; }
+	/** Gives the column of the document the failure is on.
+	 *
+	 * @return  The 1-based column, or 0 when not tied to one. */
+	std::size_t column() const noexcept { return column_; }
 
-        /** Writes the message the result's codes hold into a buffer, as
-         * snprintf does, without allocating: without the path of a
-         * lookup or the reader's words, which message() gives.
-         *
-         * @param buf  Where it goes; may be nullptr when `len` is 0.
-         * @param len  The room there.
-         * @param m    The mission the call was given, to name the field
-         *             or node the error is about, or nullptr.
-         * @return     The bytes the message takes, without its NUL. */
-        std::size_t describe(char* buf, std::size_t len,
-                             const Mission* m = nullptr) const noexcept;
+	/** Writes the message the result's codes hold into a buffer, as
+	 * snprintf does, without allocating: without the path of a
+	 * lookup or the reader's words, which message() gives.
+	 *
+	 * @param buf  Where it goes; may be nullptr when `len` is 0.
+	 * @param len  The room there.
+	 * @param m    The mission the call was given, to name the field
+	 *             or node the error is about, or nullptr.
+	 * @return     The bytes the message takes, without its NUL. */
+	std::size_t describe(char* buf, std::size_t len,
+			     const Mission* m = nullptr) const noexcept;
 
-        /** Gives the whole message: the one the call gave, or else the
-         * one the result's codes hold.
-         *
-         * @param m  The mission the call was given, or nullptr.
-         * @return   The message. */
-        std::string message(const Mission* m = nullptr) const {
-                if (!detail_.empty()) return detail_;
-                return text([&](char* b, std::size_t n) {
-                        return describe(b, n, m);
-                });
-        }
+	/** Gives the whole message: the one the call gave, or else the
+	 * one the result's codes hold.
+	 *
+	 * @param m  The mission the call was given, or nullptr.
+	 * @return   The message. */
+	std::string message(const Mission* m = nullptr) const {
+		if (!detail_.empty()) return detail_;
+		return text([&](char* b, std::size_t n) {
+			return describe(b, n, m);
+		});
+	}
 
 private:
-        /** Gives the result of a call that gives only an
-         * xtce_parse_error.
-         *
-         * @return  XTCE_DYN_STATUS_READ and XTCE_DYN_ERROR_READ, about
-         *          nothing. */
-        static xtce_dyn_result read_failure() noexcept {
-                xtce_dyn_result r{};
-                r.status = XTCE_DYN_STATUS_READ;
-                r.error = XTCE_DYN_ERROR_READ;
-                r.at = SIZE_MAX;
-                return r;
-        }
+	/** Gives the result of a call that gives only an
+	 * xtce_parse_error.
+	 *
+	 * @return  XTCE_DYN_STATUS_READ and XTCE_DYN_ERROR_READ, about
+	 *          nothing. */
+	static xtce_dyn_result read_failure() noexcept {
+		xtce_dyn_result r{};
+		r.status = XTCE_DYN_STATUS_READ;
+		r.error = XTCE_DYN_ERROR_READ;
+		r.at = SIZE_MAX;
+		return r;
+	}
 
-        /* The C call's result. */
-        xtce_dyn_result r_;
-        /* The whole message the call gave, or nothing. */
-        std::string detail_;
-        /* The 1-based line of the document, or 0. */
-        std::size_t line_ = 0;
-        /* The 1-based column of the document, or 0. */
-        std::size_t column_ = 0;
+	/* The C call's result. */
+	xtce_dyn_result r_;
+	/* The whole message the call gave, or nothing. */
+	std::string detail_;
+	/* The 1-based line of the document, or 0. */
+	std::size_t line_ = 0;
+	/* The 1-based column of the document, or 0. */
+	std::size_t column_ = 0;
 };
 
 /* What a call that can fail gives: a value, or why there is none. */
@@ -14456,8 +14456,8 @@ using Result = std::expected<T, Error>;
  * @param r  The result.
  * @return   Nothing, or the error. */
 inline Result<void> check(const xtce_dyn_result& r) {
-        if (r.status == XTCE_DYN_STATUS_OK) return {};
-        return std::unexpected(Error(r));
+	if (r.status == XTCE_DYN_STATUS_OK) return {};
+	return std::unexpected(Error(r));
 }
 
 /** Gives a C call's result, and the value it made, as a Result.
@@ -14467,8 +14467,8 @@ inline Result<void> check(const xtce_dyn_result& r) {
  * @return   The value, or the error. */
 template <class T>
 Result<T> check(const xtce_dyn_result& r, T&& v) {
-        if (r.status == XTCE_DYN_STATUS_OK) return std::forward<T>(v);
-        return std::unexpected(Error(r));
+	if (r.status == XTCE_DYN_STATUS_OK) return std::forward<T>(v);
+	return std::unexpected(Error(r));
 }
 
 
@@ -14482,48 +14482,48 @@ Result<T> check(const xtce_dyn_result& r, T&& v) {
  * @return   The value, or the error with the whole message. */
 template <class T, class F>
 Result<T> look(F f) {
-        T v{};
-        char why[256];
-        std::size_t len = 0;
-        xtce_dyn_result r = f(&v, why, sizeof why, &len);
-        if (r.status == XTCE_DYN_STATUS_OK) return v;
-        std::string s(why, len < sizeof why ? len : sizeof why - 1);
-        if (len >= sizeof why) {
-                s.assign(len, '\0');
-                f(&v, s.data(), len + 1, &len);
-        }
-        return std::unexpected(Error(r, std::move(s)));
+	T v{};
+	char why[256];
+	std::size_t len = 0;
+	xtce_dyn_result r = f(&v, why, sizeof why, &len);
+	if (r.status == XTCE_DYN_STATUS_OK) return v;
+	std::string s(why, len < sizeof why ? len : sizeof why - 1);
+	if (len >= sizeof why) {
+		s.assign(len, '\0');
+		f(&v, s.data(), len + 1, &len);
+	}
+	return std::unexpected(Error(r, std::move(s)));
 }
 
 /* Documents as the library's slices, which point somewhere even when
  * there are none. */
 class Docs {
 public:
-        /** Makes the slices of some documents.
-         *
-         * @param docs  The documents, which must outlive this. */
-        explicit Docs(std::span<const std::string_view> docs) {
-                for (std::string_view d : docs)
-                        refs_.push_back(XTCE_REF0(d.data(), d.size()));
-        }
+	/** Makes the slices of some documents.
+	 *
+	 * @param docs  The documents, which must outlive this. */
+	explicit Docs(std::span<const std::string_view> docs) {
+		for (std::string_view d : docs)
+			refs_.push_back(XTCE_REF0(d.data(), d.size()));
+	}
 
-        /** Gives the first slice, for the C functions.
-         *
-         * @return  It, or an empty slice's when there are none. */
-        const xtce_bytes_ref* data() const noexcept {
-                return refs_.empty() ? &none_ : refs_.data();
-        }
+	/** Gives the first slice, for the C functions.
+	 *
+	 * @return  It, or an empty slice's when there are none. */
+	const xtce_bytes_ref* data() const noexcept {
+		return refs_.empty() ? &none_ : refs_.data();
+	}
 
-        /** Gives how many documents there are.
-         *
-         * @return  The count. */
-        std::size_t size() const noexcept { return refs_.size(); }
+	/** Gives how many documents there are.
+	 *
+	 * @return  The count. */
+	std::size_t size() const noexcept { return refs_.size(); }
 
 private:
-        /* The documents' slices. */
-        std::vector<xtce_bytes_ref> refs_;
-        /* What data() gives when there are none. */
-        xtce_bytes_ref none_ = XTCE_REF("", 0);
+	/* The documents' slices. */
+	std::vector<xtce_bytes_ref> refs_;
+	/* What data() gives when there are none. */
+	xtce_bytes_ref none_ = XTCE_REF("", 0);
 };
 
 /** Runs a C call that sets an algorithm's function and, on failure,
@@ -14536,12 +14536,12 @@ private:
  * @return   Nothing, or the error with the whole message. */
 template <class F>
 Result<void> said(F f) {
-        char why[1024];
-        std::size_t len = 0;
-        xtce_dyn_result r = f(why, sizeof why, &len);
-        if (r.status == XTCE_DYN_STATUS_OK) return {};
-        std::size_t n = len < sizeof why ? len : sizeof why - 1;
-        return std::unexpected(Error(r, std::string(why, n)));
+	char why[1024];
+	std::size_t len = 0;
+	xtce_dyn_result r = f(why, sizeof why, &len);
+	if (r.status == XTCE_DYN_STATUS_OK) return {};
+	std::size_t n = len < sizeof why ? len : sizeof why - 1;
+	return std::unexpected(Error(r, std::string(why, n)));
 }
 
 /* An object the C library made, which this frees when it goes: the base
@@ -14549,43 +14549,43 @@ Result<void> said(F f) {
 template <class T, void (*Free)(T*)>
 class Owned {
 public:
-        Owned(const Owned&) = delete;
-        Owned& operator=(const Owned&) = delete;
+	Owned(const Owned&) = delete;
+	Owned& operator=(const Owned&) = delete;
 
-        /** Takes another's object.
-         *
-         * @param o  The other, left holding nothing. */
-        Owned(Owned&& o) noexcept : p_(std::exchange(o.p_, nullptr)) {}
+	/** Takes another's object.
+	 *
+	 * @param o  The other, left holding nothing. */
+	Owned(Owned&& o) noexcept : p_(std::exchange(o.p_, nullptr)) {}
 
-        /** Frees the object held, and takes another's.
-         *
-         * @param o  The other, left holding nothing.
-         * @return   This. */
-        Owned& operator=(Owned&& o) noexcept {
-                if (this != &o) {
-                        Free(p_);
-                        p_ = std::exchange(o.p_, nullptr);
-                }
-                return *this;
-        }
+	/** Frees the object held, and takes another's.
+	 *
+	 * @param o  The other, left holding nothing.
+	 * @return   This. */
+	Owned& operator=(Owned&& o) noexcept {
+		if (this != &o) {
+			Free(p_);
+			p_ = std::exchange(o.p_, nullptr);
+		}
+		return *this;
+	}
 
-        /** Frees the object. */
-        ~Owned() { Free(p_); }
+	/** Frees the object. */
+	~Owned() { Free(p_); }
 
-        /** Gives the C object, for the C functions.
-         *
-         * @return  It; nullptr once moved from. */
-        T* get() const noexcept { return p_; }
+	/** Gives the C object, for the C functions.
+	 *
+	 * @return  It; nullptr once moved from. */
+	T* get() const noexcept { return p_; }
 
 protected:
-        /** Holds an object.
-         *
-         * @param p  The object, which this frees. */
-        explicit Owned(T* p) noexcept : p_(p) {}
+	/** Holds an object.
+	 *
+	 * @param p  The object, which this frees. */
+	explicit Owned(T* p) noexcept : p_(p) {}
 
 private:
-        /* The object, or nullptr. */
-        T* p_;
+	/* The object, or nullptr. */
+	T* p_;
 };
 
 /* --- reading and writing XTCE, and digests ---------------------------- */
@@ -14593,59 +14593,59 @@ private:
 /* A tree that the library made, which frees it when it goes. */
 class Tree : public Owned<xtce_space_system_type, xtce_tree_free> {
 public:
-        /** Reads an XTCE document into a tree.
-         *
-         * @param xml  The document.
-         * @param obs  The callbacks to call with each element, or nullptr.
-         * @param ctx  What to pass to each callback.
-         * @return     The tree, or why the document couldn't be read or
-         *             a callback stopped reading. */
-        static Result<Tree> read(std::string_view xml,
-                                 const xtce_observer* obs = nullptr,
-                                 void* ctx = nullptr) {
-                xtce_parse_error err{};
-                xtce_space_system_type* t =
-                        ::xtce_read(xml.data(), xml.size(), obs, ctx, &err);
-                if (t == nullptr) return std::unexpected(Error(err));
-                return Tree(t);
-        }
+	/** Reads an XTCE document into a tree.
+	 *
+	 * @param xml  The document.
+	 * @param obs  The callbacks to call with each element, or nullptr.
+	 * @param ctx  What to pass to each callback.
+	 * @return     The tree, or why the document couldn't be read or
+	 *             a callback stopped reading. */
+	static Result<Tree> read(std::string_view xml,
+				 const xtce_observer* obs = nullptr,
+				 void* ctx = nullptr) {
+		xtce_parse_error err{};
+		xtce_space_system_type* t =
+			::xtce_read(xml.data(), xml.size(), obs, ctx, &err);
+		if (t == nullptr) return std::unexpected(Error(err));
+		return Tree(t);
+	}
 
-        /** Reads the XTCE document in a file into a tree.
-         *
-         * @param path  The file's name.
-         * @param obs   The callbacks to call with each element, or nullptr.
-         * @param ctx   What to pass to each callback.
-         * @return      The tree, or why the file or the document couldn't
-         *              be read or a callback stopped reading. */
-        static Result<Tree> read_file(const std::string& path,
-                                      const xtce_observer* obs = nullptr,
-                                      void* ctx = nullptr) {
-                xtce_parse_error err{};
-                xtce_space_system_type* t =
-                        ::xtce_read_file(path.c_str(), obs, ctx, &err);
-                if (t == nullptr) return std::unexpected(Error(err));
-                return Tree(t);
-        }
+	/** Reads the XTCE document in a file into a tree.
+	 *
+	 * @param path  The file's name.
+	 * @param obs   The callbacks to call with each element, or nullptr.
+	 * @param ctx   What to pass to each callback.
+	 * @return      The tree, or why the file or the document couldn't
+	 *              be read or a callback stopped reading. */
+	static Result<Tree> read_file(const std::string& path,
+				      const xtce_observer* obs = nullptr,
+				      void* ctx = nullptr) {
+		xtce_parse_error err{};
+		xtce_space_system_type* t =
+			::xtce_read_file(path.c_str(), obs, ctx, &err);
+		if (t == nullptr) return std::unexpected(Error(err));
+		return Tree(t);
+	}
 
-        /** Gives the root SpaceSystem.
-         *
-         * @return  It. */
-        xtce_space_system_type& operator*() const noexcept {
-                return *get();
-        }
+	/** Gives the root SpaceSystem.
+	 *
+	 * @return  It. */
+	xtce_space_system_type& operator*() const noexcept {
+		return *get();
+	}
 
-        /** Gives the root SpaceSystem's members.
-         *
-         * @return  It. */
-        xtce_space_system_type* operator->() const noexcept {
-                return get();
-        }
+	/** Gives the root SpaceSystem's members.
+	 *
+	 * @return  It. */
+	xtce_space_system_type* operator->() const noexcept {
+		return get();
+	}
 
 private:
-        /** Holds a tree.
-         *
-         * @param t  The tree, which this frees. */
-        explicit Tree(xtce_space_system_type* t) noexcept : Owned(t) {}
+	/** Holds a tree.
+	 *
+	 * @param t  The tree, which this frees. */
+	explicit Tree(xtce_space_system_type* t) noexcept : Owned(t) {}
 };
 
 /** Writes a tree as an XTCE document.
@@ -14655,13 +14655,13 @@ private:
  * @return        The XML, or why the tree holds what it may not (see
  *                xtce_write). */
 inline Result<std::string> write(const xtce_space_system_type& t,
-                                 bool indent = true) {
-        xtce_parse_error err{};
-        xtce_xml* x = ::xtce_write(&t, indent, &err);
-        if (x == nullptr) return std::unexpected(Error(err));
-        std::string out(reinterpret_cast<const char*>(x->bytes), x->len);
-        ::xtce_xml_free(x);
-        return out;
+				 bool indent = true) {
+	xtce_parse_error err{};
+	xtce_xml* x = ::xtce_write(&t, indent, &err);
+	if (x == nullptr) return std::unexpected(Error(err));
+	std::string out(reinterpret_cast<const char*>(x->bytes), x->len);
+	::xtce_xml_free(x);
+	return out;
 }
 
 /** Runs one of the C digest functions.
@@ -14670,11 +14670,11 @@ inline Result<std::string> write(const xtce_space_system_type& t,
  * @return   The digest as lowercase hex, or why it couldn't be computed. */
 template <class F>
 Result<std::string> hex_digest(F f) {
-        char hex[XTCE_DIGEST_HEX_SIZE];
-        xtce_parse_error err{};
-        if (f(hex, &err) != XTCE_PARSE_OK)
-                return std::unexpected(Error(err));
-        return std::string(hex);
+	char hex[XTCE_DIGEST_HEX_SIZE];
+	xtce_parse_error err{};
+	if (f(hex, &err) != XTCE_PARSE_OK)
+		return std::unexpected(Error(err));
+	return std::string(hex);
 }
 
 /** Computes the digest of an XTCE document.
@@ -14683,9 +14683,9 @@ Result<std::string> hex_digest(F f) {
  * @return      The digest as lowercase hex, or why the document couldn't
  *              be read. */
 inline Result<std::string> digest(std::string_view text) {
-        return hex_digest([&](char* hex, xtce_parse_error* err) {
-                return ::xtce_digest(text.data(), text.size(), hex, err);
-        });
+	return hex_digest([&](char* hex, xtce_parse_error* err) {
+		return ::xtce_digest(text.data(), text.size(), hex, err);
+	});
 }
 
 /** Computes the digest of the XTCE document in a file.
@@ -14694,9 +14694,9 @@ inline Result<std::string> digest(std::string_view text) {
  * @return      The digest as lowercase hex, or why the file or document
  *              couldn't be read. */
 inline Result<std::string> digest_file(const std::string& path) {
-        return hex_digest([&](char* hex, xtce_parse_error* err) {
-                return ::xtce_digest_file(path.c_str(), hex, err);
-        });
+	return hex_digest([&](char* hex, xtce_parse_error* err) {
+		return ::xtce_digest_file(path.c_str(), hex, err);
+	});
 }
 
 /** Computes the digest of a set of XTCE documents.
@@ -14705,11 +14705,11 @@ inline Result<std::string> digest_file(const std::string& path) {
  * @return       The digest as lowercase hex, or why a document couldn't
  *               be read. */
 inline Result<std::string> digest_set(
-        std::span<const std::string_view> texts) {
-        Docs d(texts);
-        return hex_digest([&](char* hex, xtce_parse_error* err) {
-                return ::xtce_digest_set(d.data(), d.size(), hex, err);
-        });
+	std::span<const std::string_view> texts) {
+	Docs d(texts);
+	return hex_digest([&](char* hex, xtce_parse_error* err) {
+		return ::xtce_digest_set(d.data(), d.size(), hex, err);
+	});
 }
 
 /** Computes the digest of the set of XTCE documents in some files.
@@ -14718,16 +14718,16 @@ inline Result<std::string> digest_set(
  * @return       The digest as lowercase hex, or why a file or document
  *               couldn't be read. */
 inline Result<std::string> digest_files(
-        std::span<const std::string> paths) {
-        std::vector<const char*> names;
-        for (const std::string& p : paths) names.push_back(p.c_str());
-        /* The library's slices point somewhere, even when empty. */
-        const char* none = "";
-        return hex_digest([&](char* hex, xtce_parse_error* err) {
-                return ::xtce_digest_files(names.empty() ? &none
-                                                         : names.data(),
-                                           names.size(), hex, err);
-        });
+	std::span<const std::string> paths) {
+	std::vector<const char*> names;
+	for (const std::string& p : paths) names.push_back(p.c_str());
+	/* The library's slices point somewhere, even when empty. */
+	const char* none = "";
+	return hex_digest([&](char* hex, xtce_parse_error* err) {
+		return ::xtce_digest_files(names.empty() ? &none
+							 : names.data(),
+					   names.size(), hex, err);
+	});
 }
 
 /* --- the run-time codec ------------------------------------------------ */
@@ -14735,869 +14735,869 @@ inline Result<std::string> digest_files(
 /* Whether values whose size has no largest value may allocate while a
  * mission runs: the XTCE_DYN_DYNAMIC_ALLOCATIONS flag. */
 enum class DynamicAllocations : bool {
-        /* No: nothing allocates once the mission is read. */
-        Off = false,
-        /* Yes: such values grow as they need. */
-        On = true,
+	/* No: nothing allocates once the mission is read. */
+	Off = false,
+	/* Yes: such values grow as they need. */
+	On = true,
 };
 
 /* A mission: its XTCE documents read and resolved, which its streams
  * keep alive while they exist. */
 class Mission : public Owned<xtce_dyn_mission, xtce_dyn_mission_free> {
 public:
-        /** Reads and resolves a mission from documents in memory.
-         *
-         * @param docs     The documents, in the order they build on one
-         *                 another.
-         * @param resolve  A --resolve-open value, or nullptr for the
-         *                 defaults.
-         * @param dynamic  Whether values whose size has no largest value
-         *                 may allocate while it runs.
-         * @return         The mission, or why it couldn't be read. */
-        static Result<Mission>
-        make(std::span<const std::string_view> docs,
-             const char* resolve = nullptr,
-             DynamicAllocations dynamic = DynamicAllocations::Off) {
-                Docs d(docs);
-                xtce_dyn_mission* m = nullptr;
-                xtce_parse_error why{};
-                std::uint32_t flags =
-                        dynamic == DynamicAllocations::On
-                                ? XTCE_DYN_DYNAMIC_ALLOCATIONS
-                                : 0;
-                xtce_dyn_result r = xtce_dyn_mission_read_opts(
-                        d.data(), d.size(), resolve, flags, &m, &why);
-                if (r.status != XTCE_DYN_STATUS_OK)
-                        return std::unexpected(Error(why, r));
-                return Mission(m);
-        }
+	/** Reads and resolves a mission from documents in memory.
+	 *
+	 * @param docs     The documents, in the order they build on one
+	 *                 another.
+	 * @param resolve  A --resolve-open value, or nullptr for the
+	 *                 defaults.
+	 * @param dynamic  Whether values whose size has no largest value
+	 *                 may allocate while it runs.
+	 * @return         The mission, or why it couldn't be read. */
+	static Result<Mission>
+	make(std::span<const std::string_view> docs,
+	     const char* resolve = nullptr,
+	     DynamicAllocations dynamic = DynamicAllocations::Off) {
+		Docs d(docs);
+		xtce_dyn_mission* m = nullptr;
+		xtce_parse_error why{};
+		std::uint32_t flags =
+			dynamic == DynamicAllocations::On
+				? XTCE_DYN_DYNAMIC_ALLOCATIONS
+				: 0;
+		xtce_dyn_result r = xtce_dyn_mission_read_opts(
+			d.data(), d.size(), resolve, flags, &m, &why);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(why, r));
+		return Mission(m);
+	}
 
-        /** Gives the mission's top SpaceSystem.
-         *
-         * @return  Its handle. */
-        xtce_dyn_space top() const noexcept { return xtce_dyn_top(get()); }
+	/** Gives the mission's top SpaceSystem.
+	 *
+	 * @return  Its handle. */
+	xtce_dyn_space top() const noexcept { return xtce_dyn_top(get()); }
 
-        /** Gives the mission's digest, as xtce-digest computes it.
-         *
-         * @return  Its 16 bytes. */
-        std::array<std::uint8_t, 16> digest() const noexcept {
-                std::array<std::uint8_t, 16> d{};
-                xtce_dyn_mission_digest(get(), d.data());
-                return d;
-        }
+	/** Gives the mission's digest, as xtce-digest computes it.
+	 *
+	 * @return  Its 16 bytes. */
+	std::array<std::uint8_t, 16> digest() const noexcept {
+		std::array<std::uint8_t, 16> d{};
+		xtce_dyn_mission_digest(get(), d.data());
+		return d;
+	}
 
-        /** Looks a SpaceSystem up from a base.
-         *
-         * @param base  The SpaceSystem the path is relative to.
-         * @param path  The path.
-         * @return      Its handle, or why there is none. */
-        Result<xtce_dyn_space> space_system(xtce_dyn_space base,
-                                            const char* path) const {
-                return look<xtce_dyn_space>(
-                        [&](xtce_dyn_space* o, char* w, std::size_t room,
-                            std::size_t* l) {
-                                return xtce_dyn_space_system(
-                                        get(), base, path, o, w, room, l);
-                        });
-        }
+	/** Looks a SpaceSystem up from a base.
+	 *
+	 * @param base  The SpaceSystem the path is relative to.
+	 * @param path  The path.
+	 * @return      Its handle, or why there is none. */
+	Result<xtce_dyn_space> space_system(xtce_dyn_space base,
+					    const char* path) const {
+		return look<xtce_dyn_space>(
+			[&](xtce_dyn_space* o, char* w, std::size_t room,
+			    std::size_t* l) {
+				return xtce_dyn_space_system(
+					get(), base, path, o, w, room, l);
+			});
+	}
 
-        /** Looks a container up from a base.
-         *
-         * @param base  The SpaceSystem the path is relative to.
-         * @param path  The path.
-         * @return      Its handle, or why there is none. */
-        Result<xtce_dyn_node> container(xtce_dyn_space base,
-                                        const char* path) const {
-                return look<xtce_dyn_node>(
-                        [&](xtce_dyn_node* o, char* w, std::size_t room,
-                            std::size_t* l) {
-                                return xtce_dyn_container(
-                                        get(), base, path, o, w, room, l);
-                        });
-        }
+	/** Looks a container up from a base.
+	 *
+	 * @param base  The SpaceSystem the path is relative to.
+	 * @param path  The path.
+	 * @return      Its handle, or why there is none. */
+	Result<xtce_dyn_node> container(xtce_dyn_space base,
+					const char* path) const {
+		return look<xtce_dyn_node>(
+			[&](xtce_dyn_node* o, char* w, std::size_t room,
+			    std::size_t* l) {
+				return xtce_dyn_container(
+					get(), base, path, o, w, room, l);
+			});
+	}
 
-        /** Looks a meta-command up from a base.
-         *
-         * @param base  The SpaceSystem the path is relative to.
-         * @param path  The path.
-         * @return      Its handle, or why there is none. */
-        Result<xtce_dyn_node> meta_command(xtce_dyn_space base,
-                                           const char* path) const {
-                return look<xtce_dyn_node>(
-                        [&](xtce_dyn_node* o, char* w, std::size_t room,
-                            std::size_t* l) {
-                                return xtce_dyn_meta_command(
-                                        get(), base, path, o, w, room, l);
-                        });
-        }
+	/** Looks a meta-command up from a base.
+	 *
+	 * @param base  The SpaceSystem the path is relative to.
+	 * @param path  The path.
+	 * @return      Its handle, or why there is none. */
+	Result<xtce_dyn_node> meta_command(xtce_dyn_space base,
+					   const char* path) const {
+		return look<xtce_dyn_node>(
+			[&](xtce_dyn_node* o, char* w, std::size_t room,
+			    std::size_t* l) {
+				return xtce_dyn_meta_command(
+					get(), base, path, o, w, room, l);
+			});
+	}
 
-        /** Looks a parameter's slot up from a base.
-         *
-         * @param base  The SpaceSystem the path is relative to.
-         * @param path  The path, to a scalar.
-         * @return      Its slot, or why there is none. */
-        Result<xtce_dyn_slot> parameter(xtce_dyn_space base,
-                                        const char* path) const {
-                return look<xtce_dyn_slot>(
-                        [&](xtce_dyn_slot* o, char* w, std::size_t room,
-                            std::size_t* l) {
-                                return xtce_dyn_parameter(
-                                        get(), base, path, o, w, room, l);
-                        });
-        }
+	/** Looks a parameter's slot up from a base.
+	 *
+	 * @param base  The SpaceSystem the path is relative to.
+	 * @param path  The path, to a scalar.
+	 * @return      Its slot, or why there is none. */
+	Result<xtce_dyn_slot> parameter(xtce_dyn_space base,
+					const char* path) const {
+		return look<xtce_dyn_slot>(
+			[&](xtce_dyn_slot* o, char* w, std::size_t room,
+			    std::size_t* l) {
+				return xtce_dyn_parameter(
+					get(), base, path, o, w, room, l);
+			});
+	}
 
-        /** Looks the slots of a parameter's whole value up from a base.
-         *
-         * @param base  The SpaceSystem the path is relative to.
-         * @param path  The path.
-         * @return      Its slots, or why there are none. */
-        Result<xtce_dyn_slots> parameter_slots(xtce_dyn_space base,
-                                               const char* path) const {
-                return look<xtce_dyn_slots>(
-                        [&](xtce_dyn_slots* o, char* w, std::size_t room,
-                            std::size_t* l) {
-                                return xtce_dyn_parameter_slots(
-                                        get(), base, path, o, w, room, l);
-                        });
-        }
+	/** Looks the slots of a parameter's whole value up from a base.
+	 *
+	 * @param base  The SpaceSystem the path is relative to.
+	 * @param path  The path.
+	 * @return      Its slots, or why there are none. */
+	Result<xtce_dyn_slots> parameter_slots(xtce_dyn_space base,
+					       const char* path) const {
+		return look<xtce_dyn_slots>(
+			[&](xtce_dyn_slots* o, char* w, std::size_t room,
+			    std::size_t* l) {
+				return xtce_dyn_parameter_slots(
+					get(), base, path, o, w, room, l);
+			});
+	}
 
-        /** Looks an argument's slot of a meta-command up.
-         *
-         * @param n     The meta-command.
-         * @param name  The argument's name, to a scalar.
-         * @return      Its slot, or why there is none. */
-        Result<xtce_dyn_slot> argument(xtce_dyn_node n,
-                                       const char* name) const {
-                return look<xtce_dyn_slot>(
-                        [&](xtce_dyn_slot* o, char* w, std::size_t room,
-                            std::size_t* l) {
-                                return xtce_dyn_argument(
-                                        get(), n, name, o, w, room, l);
-                        });
-        }
+	/** Looks an argument's slot of a meta-command up.
+	 *
+	 * @param n     The meta-command.
+	 * @param name  The argument's name, to a scalar.
+	 * @return      Its slot, or why there is none. */
+	Result<xtce_dyn_slot> argument(xtce_dyn_node n,
+				       const char* name) const {
+		return look<xtce_dyn_slot>(
+			[&](xtce_dyn_slot* o, char* w, std::size_t room,
+			    std::size_t* l) {
+				return xtce_dyn_argument(
+					get(), n, name, o, w, room, l);
+			});
+	}
 
-        /** Looks the slots of an argument's whole value up.
-         *
-         * @param n     The meta-command.
-         * @param name  The argument's name.
-         * @return      Its slots, or why there are none. */
-        Result<xtce_dyn_slots> argument_slots(xtce_dyn_node n,
-                                              const char* name) const {
-                return look<xtce_dyn_slots>(
-                        [&](xtce_dyn_slots* o, char* w, std::size_t room,
-                            std::size_t* l) {
-                                return xtce_dyn_argument_slots(
-                                        get(), n, name, o, w, room, l);
-                        });
-        }
+	/** Looks the slots of an argument's whole value up.
+	 *
+	 * @param n     The meta-command.
+	 * @param name  The argument's name.
+	 * @return      Its slots, or why there are none. */
+	Result<xtce_dyn_slots> argument_slots(xtce_dyn_node n,
+					      const char* name) const {
+		return look<xtce_dyn_slots>(
+			[&](xtce_dyn_slots* o, char* w, std::size_t room,
+			    std::size_t* l) {
+				return xtce_dyn_argument_slots(
+					get(), n, name, o, w, room, l);
+			});
+	}
 
-        /** Looks the slot of an entry of a node up by its name.
-         *
-         * @param n     The container or meta-command.
-         * @param name  The entry's name, to a scalar.
-         * @return      Its slot, or why there is none. */
-        Result<xtce_dyn_slot> entry(xtce_dyn_node n, const char* name) const {
-                return look<xtce_dyn_slot>(
-                        [&](xtce_dyn_slot* o, char* w, std::size_t room,
-                            std::size_t* l) {
-                                return xtce_dyn_entry(
-                                        get(), n, name, o, w, room, l);
-                        });
-        }
+	/** Looks the slot of an entry of a node up by its name.
+	 *
+	 * @param n     The container or meta-command.
+	 * @param name  The entry's name, to a scalar.
+	 * @return      Its slot, or why there is none. */
+	Result<xtce_dyn_slot> entry(xtce_dyn_node n, const char* name) const {
+		return look<xtce_dyn_slot>(
+			[&](xtce_dyn_slot* o, char* w, std::size_t room,
+			    std::size_t* l) {
+				return xtce_dyn_entry(
+					get(), n, name, o, w, room, l);
+			});
+	}
 
-        /** Looks the slots of an entry's whole value up by its name.
-         *
-         * @param n     The container or meta-command.
-         * @param name  The entry's name.
-         * @return      Its slots, or why there are none. */
-        Result<xtce_dyn_slots> entry_slots(xtce_dyn_node n,
-                                           const char* name) const {
-                return look<xtce_dyn_slots>(
-                        [&](xtce_dyn_slots* o, char* w, std::size_t room,
-                            std::size_t* l) {
-                                return xtce_dyn_entry_slots(
-                                        get(), n, name, o, w, room, l);
-                        });
-        }
+	/** Looks the slots of an entry's whole value up by its name.
+	 *
+	 * @param n     The container or meta-command.
+	 * @param name  The entry's name.
+	 * @return      Its slots, or why there are none. */
+	Result<xtce_dyn_slots> entry_slots(xtce_dyn_node n,
+					   const char* name) const {
+		return look<xtce_dyn_slots>(
+			[&](xtce_dyn_slots* o, char* w, std::size_t room,
+			    std::size_t* l) {
+				return xtce_dyn_entry_slots(
+					get(), n, name, o, w, room, l);
+			});
+	}
 
-        /** Looks a parameter type up from a base.
-         *
-         * @param base  The SpaceSystem the path is relative to.
-         * @param path  The type's path.
-         * @return      The type, or why there is none. */
-        Result<xtce_dyn_type> parameter_type(xtce_dyn_space base,
-                                             const char* path) const {
-                return look<xtce_dyn_type>(
-                        [&](xtce_dyn_type* o, char* w, std::size_t room,
-                            std::size_t* l) {
-                                return xtce_dyn_parameter_type(
-                                        get(), base, path, o, w, room, l);
-                        });
-        }
+	/** Looks a parameter type up from a base.
+	 *
+	 * @param base  The SpaceSystem the path is relative to.
+	 * @param path  The type's path.
+	 * @return      The type, or why there is none. */
+	Result<xtce_dyn_type> parameter_type(xtce_dyn_space base,
+					     const char* path) const {
+		return look<xtce_dyn_type>(
+			[&](xtce_dyn_type* o, char* w, std::size_t room,
+			    std::size_t* l) {
+				return xtce_dyn_parameter_type(
+					get(), base, path, o, w, room, l);
+			});
+	}
 
-        /** Gives a slot's type.
-         *
-         * @param s  The slot.
-         * @return   Its type, or why there is none. */
-        Result<xtce_dyn_type> slot_type(xtce_dyn_slot s) const {
-                xtce_dyn_type h{};
-                return check(xtce_dyn_slot_type(get(), s, &h), std::move(h));
-        }
+	/** Gives a slot's type.
+	 *
+	 * @param s  The slot.
+	 * @return   Its type, or why there is none. */
+	Result<xtce_dyn_type> slot_type(xtce_dyn_slot s) const {
+		xtce_dyn_type h{};
+		return check(xtce_dyn_slot_type(get(), s, &h), std::move(h));
+	}
 
-        /** Gives a SpaceSystem's path.
-         *
-         * @param h  The SpaceSystem.
-         * @return   Its path; empty for a handle that isn't the mission's. */
-        std::string path_of(xtce_dyn_space h) const {
-                return text([&](char* b, std::size_t n) {
-                        return xtce_dyn_path_of_space(get(), h, b, n);
-                });
-        }
+	/** Gives a SpaceSystem's path.
+	 *
+	 * @param h  The SpaceSystem.
+	 * @return   Its path; empty for a handle that isn't the mission's. */
+	std::string path_of(xtce_dyn_space h) const {
+		return text([&](char* b, std::size_t n) {
+			return xtce_dyn_path_of_space(get(), h, b, n);
+		});
+	}
 
-        /** Gives a container's or meta-command's path.
-         *
-         * @param h  The node.
-         * @return   Its path; empty for a handle that isn't the mission's. */
-        std::string path_of(xtce_dyn_node h) const {
-                return text([&](char* b, std::size_t n) {
-                        return xtce_dyn_path_of_node(get(), h, b, n);
-                });
-        }
+	/** Gives a container's or meta-command's path.
+	 *
+	 * @param h  The node.
+	 * @return   Its path; empty for a handle that isn't the mission's. */
+	std::string path_of(xtce_dyn_node h) const {
+		return text([&](char* b, std::size_t n) {
+			return xtce_dyn_path_of_node(get(), h, b, n);
+		});
+	}
 
-        /** Gives a slot's path.
-         *
-         * @param h  The slot.
-         * @return   Its path; empty for a handle that isn't the mission's. */
-        std::string path_of(xtce_dyn_slot h) const {
-                return text([&](char* b, std::size_t n) {
-                        return xtce_dyn_path_of_slot(get(), h, b, n);
-                });
-        }
+	/** Gives a slot's path.
+	 *
+	 * @param h  The slot.
+	 * @return   Its path; empty for a handle that isn't the mission's. */
+	std::string path_of(xtce_dyn_slot h) const {
+		return text([&](char* b, std::size_t n) {
+			return xtce_dyn_path_of_slot(get(), h, b, n);
+		});
+	}
 
-        /** Gives the kind of a slot's type: int, float, enum, bool,
-         * string, binary or time.
-         *
-         * @param h  The slot.
-         * @return   The kind; empty for a handle that isn't the mission's. */
-        std::string kind(xtce_dyn_slot h) const {
-                return text([&](char* b, std::size_t n) {
-                        return xtce_dyn_slot_kind(get(), h, b, n);
-                });
-        }
+	/** Gives the kind of a slot's type: int, float, enum, bool,
+	 * string, binary or time.
+	 *
+	 * @param h  The slot.
+	 * @return   The kind; empty for a handle that isn't the mission's. */
+	std::string kind(xtce_dyn_slot h) const {
+		return text([&](char* b, std::size_t n) {
+			return xtce_dyn_slot_kind(get(), h, b, n);
+		});
+	}
 
-        /** Gives a type's kind, as kind() of a slot does.
-         *
-         * @param h  The type.
-         * @return   The kind; empty for a handle that isn't the mission's. */
-        std::string kind(xtce_dyn_type h) const {
-                return text([&](char* b, std::size_t n) {
-                        return xtce_dyn_type_kind(get(), h, b, n);
-                });
-        }
+	/** Gives a type's kind, as kind() of a slot does.
+	 *
+	 * @param h  The type.
+	 * @return   The kind; empty for a handle that isn't the mission's. */
+	std::string kind(xtce_dyn_type h) const {
+		return text([&](char* b, std::size_t n) {
+			return xtce_dyn_type_kind(get(), h, b, n);
+		});
+	}
 
-        /** Says whether a type is calibrated.
-         *
-         * @param h  The type.
-         * @return   Whether it is. */
-        bool calibrated(xtce_dyn_type h) const noexcept {
-                return xtce_dyn_type_calibrated(get(), h);
-        }
+	/** Says whether a type is calibrated.
+	 *
+	 * @param h  The type.
+	 * @return   Whether it is. */
+	bool calibrated(xtce_dyn_type h) const noexcept {
+		return xtce_dyn_type_calibrated(get(), h);
+	}
 
-        /** Gives how many labels an enumerated type has.
-         *
-         * @param h  The type.
-         * @return   The count; 0 for another type. */
-        std::size_t label_count(xtce_dyn_type h) const noexcept {
-                return xtce_dyn_type_label_count(get(), h);
-        }
+	/** Gives how many labels an enumerated type has.
+	 *
+	 * @param h  The type.
+	 * @return   The count; 0 for another type. */
+	std::size_t label_count(xtce_dyn_type h) const noexcept {
+		return xtce_dyn_type_label_count(get(), h);
+	}
 
-        /* One label of an enumerated type. */
-        struct Label {
-                /* The label. */
-                std::string label;
-                /* Its value. */
-                std::int64_t value;
-        };
+	/* One label of an enumerated type. */
+	struct Label {
+		/* The label. */
+		std::string label;
+		/* Its value. */
+		std::int64_t value;
+	};
 
-        /** Gives one label of an enumerated type.
-         *
-         * @param h  The type.
-         * @param i  The label's place.
-         * @return   The label, or nothing if there is no such label. */
-        std::optional<Label> label(xtce_dyn_type h, std::size_t i) const {
-                if (i >= label_count(h)) return std::nullopt;
-                Label l{{}, 0};
-                l.label = text([&](char* b, std::size_t n) {
-                        return xtce_dyn_type_label(get(), h, i, b, n,
-                                                   &l.value);
-                });
-                return l;
-        }
+	/** Gives one label of an enumerated type.
+	 *
+	 * @param h  The type.
+	 * @param i  The label's place.
+	 * @return   The label, or nothing if there is no such label. */
+	std::optional<Label> label(xtce_dyn_type h, std::size_t i) const {
+		if (i >= label_count(h)) return std::nullopt;
+		Label l{{}, 0};
+		l.label = text([&](char* b, std::size_t n) {
+			return xtce_dyn_type_label(get(), h, i, b, n,
+						   &l.value);
+		});
+		return l;
+	}
 
-        /** Says whether a container is abstract.
-         *
-         * @param h  The container or meta-command.
-         * @return   Whether it is. */
-        bool is_abstract(xtce_dyn_node h) const noexcept {
-                return xtce_dyn_is_abstract(get(), h);
-        }
+	/** Says whether a container is abstract.
+	 *
+	 * @param h  The container or meta-command.
+	 * @return   Whether it is. */
+	bool is_abstract(xtce_dyn_node h) const noexcept {
+		return xtce_dyn_is_abstract(get(), h);
+	}
 
-        /** Gives the most bytes a packet of a node takes.
-         *
-         * @param h  The container or meta-command.
-         * @return   The bytes, or 0 if there is no bound. */
-        std::size_t max_bytes(xtce_dyn_node h) const noexcept {
-                return xtce_dyn_max_bytes(get(), h);
-        }
+	/** Gives the most bytes a packet of a node takes.
+	 *
+	 * @param h  The container or meta-command.
+	 * @return   The bytes, or 0 if there is no bound. */
+	std::size_t max_bytes(xtce_dyn_node h) const noexcept {
+		return xtce_dyn_max_bytes(get(), h);
+	}
 
-        /** Gives the value a slot of a node must hold: the constant an
-         * argument assignment or an == restriction criterion gives it.
-         *
-         * @param node  The container or meta-command.
-         * @param h     The slot.
-         * @return      The value, nothing if nothing fixes the slot, or
-         *              why it can't be given. */
-        Result<std::optional<xtce_dyn_datum>> required(xtce_dyn_node node,
-                                                       xtce_dyn_slot h) const {
-                xtce_dyn_datum d = xtce_dyn_int_datum(0);
-                bool has = false;
-                xtce_dyn_result r =
-                        xtce_dyn_required(get(), node, h, &d, &has);
-                std::optional<xtce_dyn_datum> o;
-                if (has) o = d;
-                return check(r, std::move(o));
-        }
+	/** Gives the value a slot of a node must hold: the constant an
+	 * argument assignment or an == restriction criterion gives it.
+	 *
+	 * @param node  The container or meta-command.
+	 * @param h     The slot.
+	 * @return      The value, nothing if nothing fixes the slot, or
+	 *              why it can't be given. */
+	Result<std::optional<xtce_dyn_datum>> required(xtce_dyn_node node,
+						       xtce_dyn_slot h) const {
+		xtce_dyn_datum d = xtce_dyn_int_datum(0);
+		bool has = false;
+		xtce_dyn_result r =
+			xtce_dyn_required(get(), node, h, &d, &has);
+		std::optional<xtce_dyn_datum> o;
+		if (has) o = d;
+		return check(r, std::move(o));
+	}
 
-        /** Gives how many scalars a value of a type has.
-         *
-         * @param h  The type.
-         * @return   The count, or nothing if it isn't fixed. */
-        std::optional<std::size_t> value_count(xtce_dyn_type h) const {
-                std::size_t n = 0;
-                if (!xtce_dyn_value_count(get(), h, &n)) return std::nullopt;
-                return n;
-        }
+	/** Gives how many scalars a value of a type has.
+	 *
+	 * @param h  The type.
+	 * @return   The count, or nothing if it isn't fixed. */
+	std::optional<std::size_t> value_count(xtce_dyn_type h) const {
+		std::size_t n = 0;
+		if (!xtce_dyn_value_count(get(), h, &n)) return std::nullopt;
+		return n;
+	}
 
-        /** Gives the most bytes a value of a type takes.
-         *
-         * @param h  The type.
-         * @return   The bytes, or nothing if there is no bound. */
-        std::optional<std::size_t> max_encoded_bytes(xtce_dyn_type h) const {
-                std::size_t n = 0;
-                if (!xtce_dyn_max_encoded_bytes(get(), h, &n))
-                        return std::nullopt;
-                return n;
-        }
+	/** Gives the most bytes a value of a type takes.
+	 *
+	 * @param h  The type.
+	 * @return   The bytes, or nothing if there is no bound. */
+	std::optional<std::size_t> max_encoded_bytes(xtce_dyn_type h) const {
+		std::size_t n = 0;
+		if (!xtce_dyn_max_encoded_bytes(get(), h, &n))
+			return std::nullopt;
+		return n;
+	}
 
-        /* One scalar of a value of a type. */
-        struct Scalar {
-                /* Its path within the value. */
-                std::string path;
-                /* Its type. */
-                xtce_dyn_type type;
-        };
+	/* One scalar of a value of a type. */
+	struct Scalar {
+		/* Its path within the value. */
+		std::string path;
+		/* Its type. */
+		xtce_dyn_type type;
+	};
 
-        /** Gives one scalar of a value of a type.
-         *
-         * @param h  The type.
-         * @param i  The scalar's place.
-         * @return   The scalar, or why there is none. */
-        Result<Scalar> value_type(xtce_dyn_type h, std::size_t i) const {
-                Scalar s{{}, {}};
-                std::size_t len = 0;
-                xtce_dyn_result r = xtce_dyn_value_type(get(), h, i, &s.type,
-                                                        nullptr, 0, &len);
-                if (r.status != XTCE_DYN_STATUS_OK)
-                        return std::unexpected(Error(r));
-                s.path.resize(len);
-                r = xtce_dyn_value_type(get(), h, i, nullptr, s.path.data(),
-                                        len + 1, nullptr);
-                return check(r, std::move(s));
-        }
+	/** Gives one scalar of a value of a type.
+	 *
+	 * @param h  The type.
+	 * @param i  The scalar's place.
+	 * @return   The scalar, or why there is none. */
+	Result<Scalar> value_type(xtce_dyn_type h, std::size_t i) const {
+		Scalar s{{}, {}};
+		std::size_t len = 0;
+		xtce_dyn_result r = xtce_dyn_value_type(get(), h, i, &s.type,
+							nullptr, 0, &len);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		s.path.resize(len);
+		r = xtce_dyn_value_type(get(), h, i, nullptr, s.path.data(),
+					len + 1, nullptr);
+		return check(r, std::move(s));
+	}
 
-        /** Gives how many algorithms the mission's packets need functions
-         * for.
-         *
-         * @return  The count. */
-        std::size_t algorithm_count() const noexcept {
-                return xtce_dyn_algorithm_count(get());
-        }
+	/** Gives how many algorithms the mission's packets need functions
+	 * for.
+	 *
+	 * @return  The count. */
+	std::size_t algorithm_count() const noexcept {
+		return xtce_dyn_algorithm_count(get());
+	}
 
-        /* One algorithm the mission's packets need a function for. */
-        struct Algorithm {
-                /* Its name. */
-                std::string name;
-                /* The kind of function it needs, such as criterion. */
-                std::string kind;
-                /* Whether its function is set. */
-                bool set;
-        };
+	/* One algorithm the mission's packets need a function for. */
+	struct Algorithm {
+		/* Its name. */
+		std::string name;
+		/* The kind of function it needs, such as criterion. */
+		std::string kind;
+		/* Whether its function is set. */
+		bool set;
+	};
 
-        /** Gives one algorithm the mission's packets need a function for.
-         *
-         * @param i  Its place in the list.
-         * @return   The algorithm, or why there is none. */
-        Result<Algorithm> algorithm(std::size_t i) const {
-                Algorithm a{{}, {}, false};
-                std::size_t nl = 0, kl = 0;
-                // Measured first, as snprintf does, then written.
-                xtce_dyn_result r = xtce_dyn_algorithm(
-                        get(), i, nullptr, 0, &nl, nullptr, 0, &kl, nullptr);
-                if (r.status != XTCE_DYN_STATUS_OK)
-                        return std::unexpected(Error(r));
-                a.name.resize(nl);
-                a.kind.resize(kl);
-                r = xtce_dyn_algorithm(get(), i, a.name.data(), nl + 1,
-                                       nullptr, a.kind.data(), kl + 1,
-                                       nullptr, &a.set);
-                return check(r, std::move(a));
-        }
+	/** Gives one algorithm the mission's packets need a function for.
+	 *
+	 * @param i  Its place in the list.
+	 * @return   The algorithm, or why there is none. */
+	Result<Algorithm> algorithm(std::size_t i) const {
+		Algorithm a{{}, {}, false};
+		std::size_t nl = 0, kl = 0;
+		// Measured first, as snprintf does, then written.
+		xtce_dyn_result r = xtce_dyn_algorithm(
+			get(), i, nullptr, 0, &nl, nullptr, 0, &kl, nullptr);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		a.name.resize(nl);
+		a.kind.resize(kl);
+		r = xtce_dyn_algorithm(get(), i, a.name.data(), nl + 1,
+				       nullptr, a.kind.data(), kl + 1,
+				       nullptr, &a.set);
+		return check(r, std::move(a));
+	}
 
-        /** Sets the function of a boolean MathAlgorithm of a criterion.
-         *
-         * @param name  The algorithm's qualified name.
-         * @param f     The function.
-         * @param ctx   What `f` is given first.
-         * @param free  What frees `ctx` once the mission no longer needs
-         *              it, or nullptr.
-         * @return      Nothing, or why it couldn't be set. */
-        Result<void> set_criterion(const char* name, xtce_dyn_criterion_fn f,
-                                   void* ctx = nullptr,
-                                   xtce_dyn_free_fn free = nullptr) {
-                return said([&](char* w, std::size_t c, std::size_t* l) {
-                        return xtce_dyn_set_criterion(get(), name, f, ctx,
-                                free, w, c, l);
-                });
-        }
+	/** Sets the function of a boolean MathAlgorithm of a criterion.
+	 *
+	 * @param name  The algorithm's qualified name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx` once the mission no longer needs
+	 *              it, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_criterion(const char* name, xtce_dyn_criterion_fn f,
+				   void* ctx = nullptr,
+				   xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_criterion(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
 
-        /** Sets the function of a MathAlgorithm of several outputs.
-         *
-         * @param name  The algorithm's qualified name.
-         * @param f     The function.
-         * @param ctx   What `f` is given first.
-         * @param free  What frees `ctx`, or nullptr.
-         * @return      Nothing, or why it couldn't be set. */
-        Result<void> set_outputs(const char* name, xtce_dyn_outputs_fn f,
-                                 void* ctx = nullptr,
-                                 xtce_dyn_free_fn free = nullptr) {
-                return said([&](char* w, std::size_t c, std::size_t* l) {
-                        return xtce_dyn_set_outputs(get(), name, f, ctx,
-                                free, w, c, l);
-                });
-        }
+	/** Sets the function of a MathAlgorithm of several outputs.
+	 *
+	 * @param name  The algorithm's qualified name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_outputs(const char* name, xtce_dyn_outputs_fn f,
+				 void* ctx = nullptr,
+				 xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_outputs(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
 
-        /** Sets the function of an alarm's algorithm.
-         *
-         * @param name  The algorithm's qualified name.
-         * @param f     The function.
-         * @param ctx   What `f` is given first.
-         * @param free  What frees `ctx`, or nullptr.
-         * @return      Nothing, or why it couldn't be set. */
-        Result<void> set_alarm(const char* name, xtce_dyn_alarm_fn f,
-                               void* ctx = nullptr,
-                               xtce_dyn_free_fn free = nullptr) {
-                return said([&](char* w, std::size_t c, std::size_t* l) {
-                        return xtce_dyn_set_alarm(get(), name, f, ctx,
-                                free, w, c, l);
-                });
-        }
+	/** Sets the function of an alarm's algorithm.
+	 *
+	 * @param name  The algorithm's qualified name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_alarm(const char* name, xtce_dyn_alarm_fn f,
+			       void* ctx = nullptr,
+			       xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_alarm(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
 
-        /** Sets the function of a custom checksum.
-         *
-         * @param name  The algorithm's qualified name.
-         * @param f     The function.
-         * @param ctx   What `f` is given first.
-         * @param free  What frees `ctx`, or nullptr.
-         * @return      Nothing, or why it couldn't be set. */
-        Result<void> set_checksum(const char* name, xtce_dyn_checksum_fn f,
-                                  void* ctx = nullptr,
-                                  xtce_dyn_free_fn free = nullptr) {
-                return said([&](char* w, std::size_t c, std::size_t* l) {
-                        return xtce_dyn_set_checksum(get(), name, f, ctx,
-                                free, w, c, l);
-                });
-        }
+	/** Sets the function of a custom checksum.
+	 *
+	 * @param name  The algorithm's qualified name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_checksum(const char* name, xtce_dyn_checksum_fn f,
+				  void* ctx = nullptr,
+				  xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_checksum(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
 
-        /** Sets the function of a FromBinaryTransformAlgorithm.
-         *
-         * @param name  The algorithm's name.
-         * @param f     The function.
-         * @param ctx   What `f` is given first.
-         * @param free  What frees `ctx`, or nullptr.
-         * @return      Nothing, or why it couldn't be set. */
-        Result<void> set_binary_from(const char* name,
-                                     xtce_dyn_binary_from_fn f,
-                                     void* ctx = nullptr,
-                                     xtce_dyn_free_fn free = nullptr) {
-                return said([&](char* w, std::size_t c, std::size_t* l) {
-                        return xtce_dyn_set_binary_from(get(), name, f, ctx,
-                                free, w, c, l);
-                });
-        }
+	/** Sets the function of a FromBinaryTransformAlgorithm.
+	 *
+	 * @param name  The algorithm's name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_binary_from(const char* name,
+				     xtce_dyn_binary_from_fn f,
+				     void* ctx = nullptr,
+				     xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_binary_from(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
 
-        /** Sets the function of a ToBinaryTransformAlgorithm.
-         *
-         * @param name  The algorithm's name.
-         * @param f     The function.
-         * @param ctx   What `f` is given first.
-         * @param free  What frees `ctx`, or nullptr.
-         * @return      Nothing, or why it couldn't be set. */
-        Result<void> set_binary_to(const char* name, xtce_dyn_binary_to_fn f,
-                                   void* ctx = nullptr,
-                                   xtce_dyn_free_fn free = nullptr) {
-                return said([&](char* w, std::size_t c, std::size_t* l) {
-                        return xtce_dyn_set_binary_to(get(), name, f, ctx,
-                                free, w, c, l);
-                });
-        }
+	/** Sets the function of a ToBinaryTransformAlgorithm.
+	 *
+	 * @param name  The algorithm's name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_binary_to(const char* name, xtce_dyn_binary_to_fn f,
+				   void* ctx = nullptr,
+				   xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_binary_to(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
 
-        /** Sets the function that decodes a time of a custom encoding.
-         *
-         * @param name  The algorithm's name.
-         * @param f     The function.
-         * @param ctx   What `f` is given first.
-         * @param free  What frees `ctx`, or nullptr.
-         * @return      Nothing, or why it couldn't be set. */
-        Result<void> set_time_from(const char* name, xtce_dyn_time_from_fn f,
-                                   void* ctx = nullptr,
-                                   xtce_dyn_free_fn free = nullptr) {
-                return said([&](char* w, std::size_t c, std::size_t* l) {
-                        return xtce_dyn_set_time_from(get(), name, f, ctx,
-                                free, w, c, l);
-                });
-        }
+	/** Sets the function that decodes a time of a custom encoding.
+	 *
+	 * @param name  The algorithm's name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_time_from(const char* name, xtce_dyn_time_from_fn f,
+				   void* ctx = nullptr,
+				   xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_time_from(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
 
-        /** Sets the function that encodes a time of a custom encoding.
-         *
-         * @param name  The algorithm's name.
-         * @param f     The function.
-         * @param ctx   What `f` is given first.
-         * @param free  What frees `ctx`, or nullptr.
-         * @return      Nothing, or why it couldn't be set. */
-        Result<void> set_time_to(const char* name, xtce_dyn_time_to_fn f,
-                                 void* ctx = nullptr,
-                                 xtce_dyn_free_fn free = nullptr) {
-                return said([&](char* w, std::size_t c, std::size_t* l) {
-                        return xtce_dyn_set_time_to(get(), name, f, ctx,
-                                free, w, c, l);
-                });
-        }
+	/** Sets the function that encodes a time of a custom encoding.
+	 *
+	 * @param name  The algorithm's name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_time_to(const char* name, xtce_dyn_time_to_fn f,
+				 void* ctx = nullptr,
+				 xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_time_to(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
 
-        /** Sets the function of a CustomStream's DecodingAlgorithm, which
-         * gives what it decodes to xtce_dyn_emit.
-         *
-         * @param name  The algorithm's name.
-         * @param f     The function.
-         * @param ctx   What `f` is given first.
-         * @param free  What frees `ctx`, or nullptr.
-         * @return      Nothing, or why it couldn't be set. */
-        Result<void> set_stream_decode(const char* name,
-                                       xtce_dyn_stream_decode_fn f,
-                                       void* ctx = nullptr,
-                                       xtce_dyn_free_fn free = nullptr) {
-                return said([&](char* w, std::size_t c, std::size_t* l) {
-                        return xtce_dyn_set_stream_decode(get(), name, f, ctx,
-                                free, w, c, l);
-                });
-        }
+	/** Sets the function of a CustomStream's DecodingAlgorithm, which
+	 * gives what it decodes to xtce_dyn_emit.
+	 *
+	 * @param name  The algorithm's name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_stream_decode(const char* name,
+				       xtce_dyn_stream_decode_fn f,
+				       void* ctx = nullptr,
+				       xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_stream_decode(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
 
-        /** Sets the function of a stream's InvertAlgorithm.
-         *
-         * @param name  The algorithm's name.
-         * @param f     The function.
-         * @param ctx   What `f` is given first.
-         * @param free  What frees `ctx`, or nullptr.
-         * @return      Nothing, or why it couldn't be set. */
-        Result<void> set_bit_invert(const char* name,
-                                    xtce_dyn_bit_invert_fn f,
-                                    void* ctx = nullptr,
-                                    xtce_dyn_free_fn free = nullptr) {
-                return said([&](char* w, std::size_t c, std::size_t* l) {
-                        return xtce_dyn_set_bit_invert(get(), name, f, ctx,
-                                free, w, c, l);
-                });
-        }
+	/** Sets the function of a stream's InvertAlgorithm.
+	 *
+	 * @param name  The algorithm's name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_bit_invert(const char* name,
+				    xtce_dyn_bit_invert_fn f,
+				    void* ctx = nullptr,
+				    xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_bit_invert(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
 
-        /** Gives how many streams the mission has.
-         *
-         * @return  The count. */
-        std::size_t stream_count() const noexcept {
-                return xtce_dyn_stream_count(get());
-        }
+	/** Gives how many streams the mission has.
+	 *
+	 * @return  The count. */
+	std::size_t stream_count() const noexcept {
+		return xtce_dyn_stream_count(get());
+	}
 
-        /** Gives one stream's qualified name.
-         *
-         * @param i  Its place in the list.
-         * @return   The name; empty past the end. */
-        std::string stream_name(std::size_t i) const {
-                return text([&](char* b, std::size_t n) {
-                        return xtce_dyn_stream_name(get(), i, b, n);
-                });
-        }
+	/** Gives one stream's qualified name.
+	 *
+	 * @param i  Its place in the list.
+	 * @return   The name; empty past the end. */
+	std::string stream_name(std::size_t i) const {
+		return text([&](char* b, std::size_t n) {
+			return xtce_dyn_stream_name(get(), i, b, n);
+		});
+	}
 
-        /** Gives the container each frame of a stream is.
-         *
-         * @param path  The stream's qualified name.
-         * @return      The container, nothing for a CustomStream, or why
-         *              there is no such stream. */
-        Result<std::optional<xtce_dyn_node>> stream_container(
-                const char* path) const {
-                return look<std::optional<xtce_dyn_node>>(
-                        [&](std::optional<xtce_dyn_node>* o, char* w,
-                            std::size_t room, std::size_t* l) {
-                                xtce_dyn_node c{};
-                                bool is = false;
-                                xtce_dyn_result r = xtce_dyn_stream_container(
-                                        get(), path, &c, &is, w, room, l);
-                                if (is) *o = c;
-                                return r;
-                        });
-        }
+	/** Gives the container each frame of a stream is.
+	 *
+	 * @param path  The stream's qualified name.
+	 * @return      The container, nothing for a CustomStream, or why
+	 *              there is no such stream. */
+	Result<std::optional<xtce_dyn_node>> stream_container(
+		const char* path) const {
+		return look<std::optional<xtce_dyn_node>>(
+			[&](std::optional<xtce_dyn_node>* o, char* w,
+			    std::size_t room, std::size_t* l) {
+				xtce_dyn_node c{};
+				bool is = false;
+				xtce_dyn_result r = xtce_dyn_stream_container(
+					get(), path, &c, &is, w, room, l);
+				if (is) *o = c;
+				return r;
+			});
+	}
 
-        /** Writes why a call given this mission failed, as Error::describe
-         * does, naming the field or node it is about.
-         *
-         * @param e  The error.
-         * @return   The message. */
-        std::string message(const Error& e) const { return e.message(this); }
+	/** Writes why a call given this mission failed, as Error::describe
+	 * does, naming the field or node it is about.
+	 *
+	 * @param e  The error.
+	 * @return   The message. */
+	std::string message(const Error& e) const { return e.message(this); }
 
 private:
-        /** Holds a mission.
-         *
-         * @param m  The mission, which this frees. */
-        explicit Mission(xtce_dyn_mission* m) noexcept : Owned(m) {}
+	/** Holds a mission.
+	 *
+	 * @param m  The mission, which this frees. */
+	explicit Mission(xtce_dyn_mission* m) noexcept : Owned(m) {}
 
 };
 
 inline std::size_t Error::describe(char* buf, std::size_t len,
-                                   const Mission* m) const noexcept {
-        return xtce_dyn_describe(&r_, m == nullptr ? nullptr : m->get(), buf,
-                                 len);
+				   const Mission* m) const noexcept {
+	return xtce_dyn_describe(&r_, m == nullptr ? nullptr : m->get(), buf,
+				 len);
 }
 
 /* A packet decoded and not yet committed. */
 class Scratch : public Owned<xtce_dyn_scratch, xtce_dyn_scratch_free> {
 public:
-        /** Makes a scratch, which unpacking decodes a packet into.
-         *
-         * @param m  The mission.
-         * @return   The scratch, or why it couldn't be made. */
-        static Result<Scratch> make(const Mission& m) {
-                xtce_dyn_scratch* s = nullptr;
-                xtce_dyn_result r = xtce_dyn_scratch_new(m.get(), &s);
-                if (r.status != XTCE_DYN_STATUS_OK)
-                        return std::unexpected(Error(r));
-                return Scratch(s);
-        }
+	/** Makes a scratch, which unpacking decodes a packet into.
+	 *
+	 * @param m  The mission.
+	 * @return   The scratch, or why it couldn't be made. */
+	static Result<Scratch> make(const Mission& m) {
+		xtce_dyn_scratch* s = nullptr;
+		xtce_dyn_result r = xtce_dyn_scratch_new(m.get(), &s);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		return Scratch(s);
+	}
 
 private:
-        /** Holds a scratch.
-         *
-         * @param s  The scratch, which this frees. */
-        explicit Scratch(xtce_dyn_scratch* s) noexcept : Owned(s) {}
+	/** Holds a scratch.
+	 *
+	 * @param s  The scratch, which this frees. */
+	explicit Scratch(xtce_dyn_scratch* s) noexcept : Owned(s) {}
 };
 
 /* The current value of every slot of a mission. */
 class Store : public Owned<xtce_dyn_store, xtce_dyn_store_free> {
 public:
-        /** Makes a store of a mission's values, with no value set, with the
-         * room packing and getting values need, so that neither allocates.
-         *
-         * @param m  The mission.
-         * @return   The store, or why it couldn't be made. */
-        static Result<Store> make(const Mission& m) {
-                xtce_dyn_store* s = nullptr;
-                xtce_dyn_result r = xtce_dyn_store_new(m.get(), &s);
-                if (r.status != XTCE_DYN_STATUS_OK)
-                        return std::unexpected(Error(r));
-                return Store(s);
-        }
+	/** Makes a store of a mission's values, with no value set, with the
+	 * room packing and getting values need, so that neither allocates.
+	 *
+	 * @param m  The mission.
+	 * @return   The store, or why it couldn't be made. */
+	static Result<Store> make(const Mission& m) {
+		xtce_dyn_store* s = nullptr;
+		xtce_dyn_result r = xtce_dyn_store_new(m.get(), &s);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		return Store(s);
+	}
 
-        /** Commits a scratch's values.
-         *
-         * @param s  The scratch, unpacked into.
-         * @return   Nothing, or why they couldn't be. */
-        Result<void> commit(const Scratch& s) {
-                return check(xtce_dyn_commit(get(), s.get()));
-        }
+	/** Commits a scratch's values.
+	 *
+	 * @param s  The scratch, unpacked into.
+	 * @return   Nothing, or why they couldn't be. */
+	Result<void> commit(const Scratch& s) {
+		return check(xtce_dyn_commit(get(), s.get()));
+	}
 
-        /** Gives a slot's engineering value.
-         *
-         * @param m  The mission.
-         * @param h  The slot.
-         * @return   The value, whose bytes are the store's until it next
-         *           changes; nothing if it has none; or why it can't be
-         *           given. */
-        Result<std::optional<xtce_dyn_datum>> get(const Mission& m,
-                                                  xtce_dyn_slot h) {
-                return value(m, h, false);
-        }
+	/** Gives a slot's engineering value.
+	 *
+	 * @param m  The mission.
+	 * @param h  The slot.
+	 * @return   The value, whose bytes are the store's until it next
+	 *           changes; nothing if it has none; or why it can't be
+	 *           given. */
+	Result<std::optional<xtce_dyn_datum>> get(const Mission& m,
+						  xtce_dyn_slot h) {
+		return value(m, h, false);
+	}
 
-        /** Gives a slot's raw value, as get() gives its engineering one.
-         *
-         * @param m  The mission.
-         * @param h  The slot.
-         * @return   The value, nothing, or why it can't be given. */
-        Result<std::optional<xtce_dyn_datum>> get_raw(const Mission& m,
-                                                      xtce_dyn_slot h) {
-                return value(m, h, true);
-        }
+	/** Gives a slot's raw value, as get() gives its engineering one.
+	 *
+	 * @param m  The mission.
+	 * @param h  The slot.
+	 * @return   The value, nothing, or why it can't be given. */
+	Result<std::optional<xtce_dyn_datum>> get_raw(const Mission& m,
+						      xtce_dyn_slot h) {
+		return value(m, h, true);
+	}
 
-        /** Sets a slot's engineering value.
-         *
-         * @param m  The mission.
-         * @param h  The slot.
-         * @param d  The value.
-         * @return   Nothing, or why it can't be the slot's. */
-        Result<void> set(const Mission& m, xtce_dyn_slot h,
-                         const xtce_dyn_datum& d) {
-                return check(xtce_dyn_store_set(m.get(), get(), h, &d));
-        }
+	/** Sets a slot's engineering value.
+	 *
+	 * @param m  The mission.
+	 * @param h  The slot.
+	 * @param d  The value.
+	 * @return   Nothing, or why it can't be the slot's. */
+	Result<void> set(const Mission& m, xtce_dyn_slot h,
+			 const xtce_dyn_datum& d) {
+		return check(xtce_dyn_store_set(m.get(), get(), h, &d));
+	}
 
-        /** Sets a slot's raw value.
-         *
-         * @param m  The mission.
-         * @param h  The slot.
-         * @param d  The value.
-         * @return   Nothing, or why it can't be the slot's. */
-        Result<void> set_raw(const Mission& m, xtce_dyn_slot h,
-                             const xtce_dyn_datum& d) {
-                return check(xtce_dyn_store_set_raw(m.get(), get(), h, &d));
-        }
+	/** Sets a slot's raw value.
+	 *
+	 * @param m  The mission.
+	 * @param h  The slot.
+	 * @param d  The value.
+	 * @return   Nothing, or why it can't be the slot's. */
+	Result<void> set_raw(const Mission& m, xtce_dyn_slot h,
+			     const xtce_dyn_datum& d) {
+		return check(xtce_dyn_store_set_raw(m.get(), get(), h, &d));
+	}
 
-        /** Clears a slot's value.
-         *
-         * @param m  The mission.
-         * @param h  The slot. */
-        void clear(const Mission& m, xtce_dyn_slot h) {
-                xtce_dyn_store_clear(m.get(), get(), h);
-        }
+	/** Clears a slot's value.
+	 *
+	 * @param m  The mission.
+	 * @param h  The slot. */
+	void clear(const Mission& m, xtce_dyn_slot h) {
+		xtce_dyn_store_clear(m.get(), get(), h);
+	}
 
-        using Owned::get;
+	using Owned::get;
 
 private:
-        /** Holds a store.
-         *
-         * @param s  The store, which this frees. */
-        explicit Store(xtce_dyn_store* s) noexcept : Owned(s) {}
+	/** Holds a store.
+	 *
+	 * @param s  The store, which this frees. */
+	explicit Store(xtce_dyn_store* s) noexcept : Owned(s) {}
 
-        /** Gives a slot's value.
-         *
-         * @param m    The mission.
-         * @param h    The slot.
-         * @param raw  Whether to give its raw value.
-         * @return     The value, nothing, or why it can't be given. */
-        Result<std::optional<xtce_dyn_datum>> value(const Mission& m,
-                                                    xtce_dyn_slot h,
-                                                    bool raw) {
-                xtce_dyn_datum d = xtce_dyn_int_datum(0);
-                bool has = false;
-                xtce_dyn_result r =
-                        raw ? xtce_dyn_store_get_raw(m.get(), get(), h, &d,
-                                                     &has)
-                            : xtce_dyn_store_get(m.get(), get(), h, &d, &has);
-                std::optional<xtce_dyn_datum> o;
-                if (has) o = d;
-                return check(r, std::move(o));
-        }
+	/** Gives a slot's value.
+	 *
+	 * @param m    The mission.
+	 * @param h    The slot.
+	 * @param raw  Whether to give its raw value.
+	 * @return     The value, nothing, or why it can't be given. */
+	Result<std::optional<xtce_dyn_datum>> value(const Mission& m,
+						    xtce_dyn_slot h,
+						    bool raw) {
+		xtce_dyn_datum d = xtce_dyn_int_datum(0);
+		bool has = false;
+		xtce_dyn_result r =
+			raw ? xtce_dyn_store_get_raw(m.get(), get(), h, &d,
+						     &has)
+			    : xtce_dyn_store_get(m.get(), get(), h, &d, &has);
+		std::optional<xtce_dyn_datum> o;
+		if (has) o = d;
+		return check(r, std::move(o));
+	}
 };
 
 /* The alarm state that change ranges and minimum violations count. */
 class Monitor : public Owned<xtce_dyn_monitor, xtce_dyn_monitor_free> {
 public:
-        /** Makes a monitor.
-         *
-         * @param m  The mission.
-         * @return   The monitor, or why it couldn't be made. */
-        static Result<Monitor> make(const Mission& m) {
-                xtce_dyn_monitor* p = nullptr;
-                xtce_dyn_result r = xtce_dyn_monitor_new(m.get(), &p);
-                if (r.status != XTCE_DYN_STATUS_OK)
-                        return std::unexpected(Error(r));
-                return Monitor(p);
-        }
+	/** Makes a monitor.
+	 *
+	 * @param m  The mission.
+	 * @return   The monitor, or why it couldn't be made. */
+	static Result<Monitor> make(const Mission& m) {
+		xtce_dyn_monitor* p = nullptr;
+		xtce_dyn_result r = xtce_dyn_monitor_new(m.get(), &p);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		return Monitor(p);
+	}
 
 private:
-        /** Holds a monitor.
-         *
-         * @param p  The monitor, which this frees. */
-        explicit Monitor(xtce_dyn_monitor* p) noexcept : Owned(p) {}
+	/** Holds a monitor.
+	 *
+	 * @param p  The monitor, which this frees. */
+	explicit Monitor(xtce_dyn_monitor* p) noexcept : Owned(p) {}
 };
 
 /* A stream's frame synchronizer, which keeps its mission alive. */
 class Deframer : public Owned<xtce_dyn_deframer, xtce_dyn_deframer_free> {
 public:
-        /** Makes a stream's frame synchronizer; the functions of the
-         * stream's algorithms must be set first.
-         *
-         * @param m     The mission.
-         * @param path  The stream's qualified name.
-         * @return      The stream, or why it couldn't be made. */
-        static Result<Deframer> make(const Mission& m, const char* path) {
-                auto d = look<xtce_dyn_deframer*>(
-                        [&](xtce_dyn_deframer** o, char* w,
-                            std::size_t room, std::size_t* l) {
-                                return xtce_dyn_stream(m.get(), path, o, w,
-                                                       room, l);
-                        });
-                if (!d) return std::unexpected(std::move(d.error()));
-                return Deframer(*d);
-        }
+	/** Makes a stream's frame synchronizer; the functions of the
+	 * stream's algorithms must be set first.
+	 *
+	 * @param m     The mission.
+	 * @param path  The stream's qualified name.
+	 * @return      The stream, or why it couldn't be made. */
+	static Result<Deframer> make(const Mission& m, const char* path) {
+		auto d = look<xtce_dyn_deframer*>(
+			[&](xtce_dyn_deframer** o, char* w,
+			    std::size_t room, std::size_t* l) {
+				return xtce_dyn_stream(m.get(), path, o, w,
+						       room, l);
+			});
+		if (!d) return std::unexpected(std::move(d.error()));
+		return Deframer(*d);
+	}
 
-        /** Takes the stream's next bytes, calling a function with each
-         * frame they complete, without allocating.
-         *
-         * @param data  The bytes, in the order they arrive.
-         * @param f     Called with each frame, a std::span of its bytes. */
-        template <class F>
-        void push(std::span<const std::uint8_t> data, F&& f) {
-                using Fn = std::remove_reference_t<F>;
-                xtce_dyn_deframer_push(
-                        get(), data.data(), data.size(),
-                        [](void* ctx, const std::uint8_t* fr, std::size_t n) {
-                                (*static_cast<Fn*>(ctx))(
-                                        std::span<const std::uint8_t>(fr, n));
-                        },
-                        const_cast<void*>(static_cast<const void*>(&f)));
-        }
+	/** Takes the stream's next bytes, calling a function with each
+	 * frame they complete, without allocating.
+	 *
+	 * @param data  The bytes, in the order they arrive.
+	 * @param f     Called with each frame, a std::span of its bytes. */
+	template <class F>
+	void push(std::span<const std::uint8_t> data, F&& f) {
+		using Fn = std::remove_reference_t<F>;
+		xtce_dyn_deframer_push(
+			get(), data.data(), data.size(),
+			[](void* ctx, const std::uint8_t* fr, std::size_t n) {
+				(*static_cast<Fn*>(ctx))(
+					std::span<const std::uint8_t>(fr, n));
+			},
+			const_cast<void*>(static_cast<const void*>(&f)));
+	}
 
 private:
-        /** Holds a stream.
-         *
-         * @param d  The stream, which this frees. */
-        explicit Deframer(xtce_dyn_deframer* d) noexcept : Owned(d) {}
+	/** Holds a stream.
+	 *
+	 * @param d  The stream, which this frees. */
+	explicit Deframer(xtce_dyn_deframer* d) noexcept : Owned(d) {}
 };
 
 /* Storage for encoding and decoding lone values of one type. */
 class ValueSpace
-        : public Owned<xtce_dyn_value_space, xtce_dyn_value_space_free> {
+	: public Owned<xtce_dyn_value_space, xtce_dyn_value_space_free> {
 public:
-        /** Makes storage for encoding and decoding values of a type.
-         *
-         * @param m  The mission.
-         * @param h  The type.
-         * @return   The storage, or why it couldn't be made. */
-        static Result<ValueSpace> make(const Mission& m, xtce_dyn_type h) {
-                xtce_dyn_value_space* s = nullptr;
-                xtce_dyn_result r = xtce_dyn_value_space_new(m.get(), h, &s);
-                if (r.status != XTCE_DYN_STATUS_OK)
-                        return std::unexpected(Error(r));
-                return ValueSpace(s);
-        }
+	/** Makes storage for encoding and decoding values of a type.
+	 *
+	 * @param m  The mission.
+	 * @param h  The type.
+	 * @return   The storage, or why it couldn't be made. */
+	static Result<ValueSpace> make(const Mission& m, xtce_dyn_type h) {
+		xtce_dyn_value_space* s = nullptr;
+		xtce_dyn_result r = xtce_dyn_value_space_new(m.get(), h, &s);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		return ValueSpace(s);
+	}
 
 private:
-        /** Holds storage.
-         *
-         * @param s  The storage, which this frees. */
-        explicit ValueSpace(xtce_dyn_value_space* s) noexcept : Owned(s) {}
+	/** Holds storage.
+	 *
+	 * @param s  The storage, which this frees. */
+	explicit ValueSpace(xtce_dyn_value_space* s) noexcept : Owned(s) {}
 };
 
 /* What measure() makes of a packet's first bytes. */
 struct Measured {
-        /* An XTCE_DYN_MEASURED_ constant. */
-        xtce_dyn_measured what;
-        /* The bytes more needed (NEED) or the packet's length (LENGTH). */
-        std::size_t count;
+	/* An XTCE_DYN_MEASURED_ constant. */
+	xtce_dyn_measured what;
+	/* The bytes more needed (NEED) or the packet's length (LENGTH). */
+	std::size_t count;
 };
 
 /** Unpacks a packet of a container or meta-command into a scratch.
@@ -15608,12 +15608,12 @@ struct Measured {
  * @param scratch  Where its values go.
  * @return         The node it turned out to be, or why it didn't unpack. */
 inline Result<xtce_dyn_node> unpack(const Mission& m, xtce_dyn_node n,
-                                    std::span<const std::uint8_t> data,
-                                    Scratch& scratch) {
-        xtce_dyn_node got{};
-        return check(xtce_dyn_unpack(m.get(), n, data.data(), data.size(),
-                                     scratch.get(), &got),
-                     std::move(got));
+				    std::span<const std::uint8_t> data,
+				    Scratch& scratch) {
+	xtce_dyn_node got{};
+	return check(xtce_dyn_unpack(m.get(), n, data.data(), data.size(),
+				     scratch.get(), &got),
+		     std::move(got));
 }
 
 /** Measures a packet of a container from its first bytes.
@@ -15624,12 +15624,12 @@ inline Result<xtce_dyn_node> unpack(const Mission& m, xtce_dyn_node n,
  * @param scratch  Working space.
  * @return         What they make, or why they couldn't be measured. */
 inline Result<Measured> measure(const Mission& m, xtce_dyn_node n,
-                                std::span<const std::uint8_t> data,
-                                Scratch& scratch) {
-        Measured got{XTCE_DYN_MEASURED_NOT, 0};
-        return check(xtce_dyn_measure(m.get(), n, data.data(), data.size(),
-                                      scratch.get(), &got.what, &got.count),
-                     std::move(got));
+				std::span<const std::uint8_t> data,
+				Scratch& scratch) {
+	Measured got{XTCE_DYN_MEASURED_NOT, 0};
+	return check(xtce_dyn_measure(m.get(), n, data.data(), data.size(),
+				      scratch.get(), &got.what, &got.count),
+		     std::move(got));
 }
 
 /** Packs a packet of a container or meta-command from a store's values.
@@ -15640,10 +15640,10 @@ inline Result<Measured> measure(const Mission& m, xtce_dyn_node n,
  * @return   The packet's bytes, the store's until it is next packed with,
  *           or why it didn't pack. */
 inline Result<std::span<const std::uint8_t>> pack(const Mission& m,
-                                                  xtce_dyn_node n, Store& s) {
-        xtce_bytes_ref out;
-        xtce_dyn_result r = xtce_dyn_pack(m.get(), n, s.get(), &out);
-        return check(r, std::span<const std::uint8_t>(out.ptr, out.len));
+						  xtce_dyn_node n, Store& s) {
+	xtce_bytes_ref out;
+	xtce_dyn_result r = xtce_dyn_pack(m.get(), n, s.get(), &out);
+	return check(r, std::span<const std::uint8_t>(out.ptr, out.len));
 }
 
 /** Gives the alarm level of each value with an alarm of the packet last
@@ -15658,17 +15658,17 @@ inline Result<std::span<const std::uint8_t>> pack(const Mission& m,
  * @return         Nothing, or why they couldn't be given. */
 template <class F>
 Result<void> alarms(const Mission& m, const Scratch& scratch, F&& f) {
-        using Fn = std::remove_reference_t<F>;
-        return check(xtce_dyn_alarms(
-                m.get(), scratch.get(),
-                [](void* ctx, const char* pattern, std::size_t len,
-                   const unsigned* index, std::size_t rank, int level) {
-                        (*static_cast<Fn*>(ctx))(
-                                std::string_view(pattern, len),
-                                std::span<const unsigned>(index, rank),
-                                level);
-                },
-                const_cast<void*>(static_cast<const void*>(&f))));
+	using Fn = std::remove_reference_t<F>;
+	return check(xtce_dyn_alarms(
+		m.get(), scratch.get(),
+		[](void* ctx, const char* pattern, std::size_t len,
+		   const unsigned* index, std::size_t rank, int level) {
+			(*static_cast<Fn*>(ctx))(
+				std::string_view(pattern, len),
+				std::span<const unsigned>(index, rank),
+				level);
+		},
+		const_cast<void*>(static_cast<const void*>(&f))));
 }
 
 /** Gives the alarm level of each value with an alarm of the packet last
@@ -15685,18 +15685,18 @@ Result<void> alarms(const Mission& m, const Scratch& scratch, F&& f) {
  * @return         Nothing, or why they couldn't be given. */
 template <class F>
 Result<void> monitor_alarms(const Mission& m, const Scratch& scratch,
-                            Monitor& mon, double t, F&& f) {
-        using Fn = std::remove_reference_t<F>;
-        return check(xtce_dyn_monitor_alarms(
-                m.get(), scratch.get(), mon.get(), t,
-                [](void* ctx, const char* pattern, std::size_t len,
-                   const unsigned* index, std::size_t rank, int level) {
-                        (*static_cast<Fn*>(ctx))(
-                                std::string_view(pattern, len),
-                                std::span<const unsigned>(index, rank),
-                                level);
-                },
-                const_cast<void*>(static_cast<const void*>(&f))));
+			    Monitor& mon, double t, F&& f) {
+	using Fn = std::remove_reference_t<F>;
+	return check(xtce_dyn_monitor_alarms(
+		m.get(), scratch.get(), mon.get(), t,
+		[](void* ctx, const char* pattern, std::size_t len,
+		   const unsigned* index, std::size_t rank, int level) {
+			(*static_cast<Fn*>(ctx))(
+				std::string_view(pattern, len),
+				std::span<const unsigned>(index, rank),
+				level);
+		},
+		const_cast<void*>(static_cast<const void*>(&f))));
 }
 
 /** Gives whether the ValidityCondition of each field of the packet last
@@ -15710,16 +15710,16 @@ Result<void> monitor_alarms(const Mission& m, const Scratch& scratch,
  * @return         Nothing, or why they couldn't be given. */
 template <class F>
 Result<void> validity(const Mission& m, const Scratch& scratch, F&& f) {
-        using Fn = std::remove_reference_t<F>;
-        return check(xtce_dyn_validity(
-                m.get(), scratch.get(),
-                [](void* ctx, const char* name, std::size_t len, int valid) {
-                        std::optional<bool> v;
-                        if (valid >= 0) v = valid != 0;
-                        (*static_cast<Fn*>(ctx))(std::string_view(name, len),
-                                                 v);
-                },
-                const_cast<void*>(static_cast<const void*>(&f))));
+	using Fn = std::remove_reference_t<F>;
+	return check(xtce_dyn_validity(
+		m.get(), scratch.get(),
+		[](void* ctx, const char* name, std::size_t len, int valid) {
+			std::optional<bool> v;
+			if (valid >= 0) v = valid != 0;
+			(*static_cast<Fn*>(ctx))(std::string_view(name, len),
+						 v);
+		},
+		const_cast<void*>(static_cast<const void*>(&f))));
 }
 
 /** Gives each output of the MathAlgorithms of the packet last unpacked
@@ -15732,17 +15732,17 @@ Result<void> validity(const Mission& m, const Scratch& scratch, F&& f) {
  * @return         Nothing, or why they couldn't be given. */
 template <class F>
 Result<void> derived(const Mission& m, const Scratch& scratch, F&& f) {
-        using Fn = std::remove_reference_t<F>;
-        return check(xtce_dyn_derived(
-                m.get(), scratch.get(),
-                [](void* ctx, const char* name, std::size_t len, bool present,
-                   double value) {
-                        std::optional<double> v;
-                        if (present) v = value;
-                        (*static_cast<Fn*>(ctx))(std::string_view(name, len),
-                                                 v);
-                },
-                const_cast<void*>(static_cast<const void*>(&f))));
+	using Fn = std::remove_reference_t<F>;
+	return check(xtce_dyn_derived(
+		m.get(), scratch.get(),
+		[](void* ctx, const char* name, std::size_t len, bool present,
+		   double value) {
+			std::optional<double> v;
+			if (present) v = value;
+			(*static_cast<Fn*>(ctx))(std::string_view(name, len),
+						 v);
+		},
+		const_cast<void*>(static_cast<const void*>(&f))));
 }
 
 /** Encodes a value of a type from its scalars.
@@ -15754,14 +15754,14 @@ Result<void> derived(const Mission& m, const Scratch& scratch, F&& f) {
  * @param out     Where the bytes go.
  * @return        The bytes written, or why the value didn't encode. */
 inline Result<std::size_t> encode(const Mission& m, xtce_dyn_type h,
-                                  ValueSpace& s,
-                                  std::span<const xtce_dyn_datum> values,
-                                  std::span<std::uint8_t> out) {
-        std::size_t n = 0;
-        return check(xtce_dyn_encode(m.get(), h, s.get(), values.data(),
-                                     values.size(), out.data(), out.size(),
-                                     &n),
-                     std::move(n));
+				  ValueSpace& s,
+				  std::span<const xtce_dyn_datum> values,
+				  std::span<std::uint8_t> out) {
+	std::size_t n = 0;
+	return check(xtce_dyn_encode(m.get(), h, s.get(), values.data(),
+				     values.size(), out.data(), out.size(),
+				     &n),
+		     std::move(n));
 }
 
 /** Decodes a value of a type into its scalars.
@@ -15774,13 +15774,13 @@ inline Result<std::size_t> encode(const Mission& m, xtce_dyn_type h,
  * @param out   Where the scalars go, as many as the type has.
  * @return      The bytes the value took, or why it didn't decode. */
 inline Result<std::size_t> decode(const Mission& m, xtce_dyn_type h,
-                                  ValueSpace& s,
-                                  std::span<const std::uint8_t> data,
-                                  std::span<xtce_dyn_datum> out) {
-        std::size_t n = 0;
-        return check(xtce_dyn_decode(m.get(), h, s.get(), data.data(),
-                                     data.size(), out.data(), out.size(), &n),
-                     std::move(n));
+				  ValueSpace& s,
+				  std::span<const std::uint8_t> data,
+				  std::span<xtce_dyn_datum> out) {
+	std::size_t n = 0;
+	return check(xtce_dyn_decode(m.get(), h, s.get(), data.data(),
+				     data.size(), out.data(), out.size(), &n),
+		     std::move(n));
 }
 
 }  // namespace tcsxtce

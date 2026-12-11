@@ -18,6 +18,9 @@ Each example is a self-contained directory holding:
   ``index.html``.
 
 The generated code isn't kept in git; building an example generates it.
+The two echo examples generate no code: they read XTCE with the library
+itself, and share their sample and the code that echoes it in
+``echo-common``.
 
 Run ``make`` in an example's directory, or ``make examples`` at the top
 level. This generates the code, or regenerates it if the XTCE file or
@@ -35,6 +38,12 @@ file and every example's.
 
    * - Example
      - Shows
+   * - `echo-callbacks <echo-callbacks/index.html>`__
+     - An XTCE document written back as XML from the callbacks the
+       reader calls for each element, and checked against the document
+   * - `echo-tree <echo-tree/index.html>`__
+     - An XTCE document read into a tree, written back as XML by walking
+       the tree, and checked against the document
    * - `enum-labels <enum-labels/index.html>`__
      - A status whose mode is an enumeration that its include conditions,
        a derived packet and an alarm all compare by label, so that

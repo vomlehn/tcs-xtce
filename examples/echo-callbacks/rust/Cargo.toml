@@ -1,0 +1,16 @@
+[package]
+name = "echo-callbacks"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = """\
+    Echoes an XTCE document from the callbacks the reader calls for each \
+    element, and checks that the echo matches the document\
+"""
+
+[dependencies]
+# The XTCE reader, whose typed callbacks do the echoing.
+tcsxtce-parse = { path = "../../../rust/tcsxtce-parse" }
+
+# A stand-alone crate, not part of any enclosing workspace.
+[workspace]
