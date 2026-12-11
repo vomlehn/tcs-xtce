@@ -232,7 +232,9 @@ these differences:
   scratch, so that packing and unpacking them allocates nothing either;
   a program that must stay small can refuse the mission before it
   starts. An array whose size another value gives has slots up to the
-  largest size a packet allows it (see above).
+  largest size a packet allows it (see above), and a string or binary
+  value whose size another value gives has the room the largest that
+  value allows in the packets that hold it.
 
 
 
@@ -450,8 +452,12 @@ system's table of current values does:
 ``Mission::store`` allocates it, once. Every array in a packet has a
 largest count: binding its count to the value that gives it bounds it
 by that value's range, and at most by what the maximum field size holds.
-A string or binary value whose document gives it no maximum size is
-bounded by the maximum field size, 65,536 bytes;
+A string or binary value whose size another value gives has, in a
+packet, the room that value's range allows; its slot has the most room
+the packets holding it give it (``widest_bound``, ``sized``), compared
+slot by slot, and its own type's room when no packet holds it or the
+packets disagree. One whose document gives it no maximum size even
+there is bounded by the maximum field size, 65,536 bytes;
 ``Mission::unbounded`` lists those
 slots, so that a program that must stay small can refuse the mission
 before it starts. Without dynamic allocations each gets all that room
