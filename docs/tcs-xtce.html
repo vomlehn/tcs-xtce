@@ -2874,7 +2874,8 @@ whose alarm warns past 10<sup>30</sup>.</p>
 other sizes do: one past the size's bound fails with <tt class="docutils literal">BadSize</tt>. Such a
 field is never computed when encoding; the application sets it, and
 encoding checks it against what it sizes. The demo's <tt class="docutils literal">WideSized</tt> has
-a 72-bit <tt class="docutils literal">WideLen</tt>. An enumeration or a boolean may have an integer
+a 72-bit <tt class="docutils literal">WideLen</tt>, whose <tt class="docutils literal">ValidRange</tt> gives <tt class="docutils literal">WideBlob</tt> its
+largest size. An enumeration or a boolean may have an integer
 encoding of more than 64 bits. The enumeration holds its value in the
 type a wide integer of that encoding has (see <strong>Enumeration types</strong>
 under <a class="reference internal" href="#generated-packet-types">Generated packet types</a>), so

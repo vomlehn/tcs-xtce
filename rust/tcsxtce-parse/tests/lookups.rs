@@ -149,15 +149,18 @@ fn whole_values_are_runs_of_slots() {
 
 #[test]
 fn slots_of_no_maximum_size_are_listed() {
-    let m = demo();
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/mission/unbounded.xtce");
+    let m = Mission::read_from([File::open(path).unwrap()]).unwrap();
     let left: Vec<&str> =
         m.unbounded().iter().map(|&s| m.path_of_slot(s)).collect();
     // Binary data sized by a value with no ValidRange.
-    assert!(left.contains(&"/Demo/WideBlob"), "{left:?}");
+    assert_eq!(left, ["/Unbounded/Blob"]);
     // A string or binary value, each with the room the maximum field
     // size gives.
-    for &s in m.unbounded() {
-        let k = m.slot_type(s).kind().to_string();
+    let d = demo();
+    for &s in d.unbounded() {
+        let k = d.slot_type(s).kind().to_string();
         assert!(k == "string" || k == "binary", "{k}");
     }
 }

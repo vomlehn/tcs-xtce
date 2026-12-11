@@ -1475,6 +1475,12 @@
       <IntegerParameterType name="WideLenType" signed="false">
         <IntegerDataEncoding sizeInBits="72"/>
       </IntegerParameterType>
+      <!-- WideBlob's 72-bit size, whose ValidRange gives WideBlob its
+           largest size, 4096 bytes. -->
+      <IntegerParameterType name="WideSizeType" signed="false">
+        <IntegerDataEncoding sizeInBits="72"/>
+        <ValidRange minInclusive="0" maxInclusive="4096"/>
+      </IntegerParameterType>
       <BinaryParameterType name="WideBlobType">
         <BinaryDataEncoding>
           <SizeInBits>
@@ -2096,7 +2102,7 @@
       <Parameter name="WideRealTime" parameterTypeRef="WideRealTimeType"/>
       <Parameter name="WideRealBcd" parameterTypeRef="WideRealBcdType"/>
       <Parameter name="WideRealInt" parameterTypeRef="WideRealIntType"/>
-      <Parameter name="WideLen" parameterTypeRef="WideLenType"/>
+      <Parameter name="WideLen" parameterTypeRef="WideSizeType"/>
       <Parameter name="WideBlob" parameterTypeRef="WideBlobType"/>
       <Parameter name="WideAfter" parameterTypeRef="U8"/>
       <Parameter name="WideEnum" parameterTypeRef="WideEnumType"/>

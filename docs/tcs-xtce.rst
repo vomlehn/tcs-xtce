@@ -2527,7 +2527,8 @@ Integer encoding
    other sizes do: one past the size's bound fails with ``BadSize``. Such a
    field is never computed when encoding; the application sets it, and
    encoding checks it against what it sizes. The demo's ``WideSized`` has
-   a 72-bit ``WideLen``. An enumeration or a boolean may have an integer
+   a 72-bit ``WideLen``, whose ``ValidRange`` gives ``WideBlob`` its
+   largest size. An enumeration or a boolean may have an integer
    encoding of more than 64 bits. The enumeration holds its value in the
    type a wide integer of that encoding has (see **Enumeration types**
    under `Generated packet types`_), so
