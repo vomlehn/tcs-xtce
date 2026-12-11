@@ -81,7 +81,7 @@ python: $(GEN)
 
 .PHONY: run
 run: rust c python | $(BUILD)
-	$(or $(CARGO_TARGET_DIR),rust/target)/release/simple-string >$(BUILD)/rust.txt
+	$(call release_dir,rust)/simple-string >$(BUILD)/rust.txt
 	$(BUILD)/simple_string_c >$(BUILD)/c.txt
 	$(BUILD)/simple_string_cxx >$(BUILD)/cxx.txt
 	PYTHONPATH=$(TOP)/python:python $(PYTHON) python/main.py \

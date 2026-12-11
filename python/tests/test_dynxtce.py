@@ -613,17 +613,21 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(failures, [])
 
 
-#: What every refusal of a removed tcs-xtce extension says.
-REMOVED = ("is not supported (a tcs-xtce extension that was removed; see "
-           "Possible Future Extensions in the manual)")
+#: What every refusal of AncillaryData kept for tcs-xtce says.
+OWN = ("is not supported (names starting tcs-xtce. are kept for tcs-xtce, "
+       "which defines none)")
+
+#: What every refusal of a Yamcs extension says.
+YAMCS = ("is not supported (a Yamcs extension to XTCE; see Extensions to XTCE "
+         "in other implementations)")
 
 #: A U8 parameter type.
 U8 = ('<IntegerParameterType name="U8" signed="false"><IntegerDataEncoding '
       'sizeInBits="8"/></IntegerParameterType>')
 
 
-def removed_doc(root_ads: str = "", types: str = "", l_ads: str = "",
-                l_type: str = "U8") -> bytes:
+def one_packet_doc(root_ads: str = "", types: str = "", l_ads: str = "",
+                   l_type: str = "U8") -> bytes:
     """Builds a document of one packet, P, holding parameter L.
 
     Args:
@@ -658,40 +662,42 @@ def ancillary(name: str) -> str:
             '</AncillaryDataSet>')
 
 
-class RemovedExtensionsTest(unittest.TestCase):
-    """The tcs-xtce extensions that were removed are refused through
-    Python too, each naming the construct."""
+class RefusedExtensionsTest(unittest.TestCase):
+    """AncillaryData kept for tcs-xtce, and Yamcs's extensions to XTCE,
+    are refused through Python too, each naming the construct."""
 
-    def refused(self, doc: bytes, what: str):
-        """Checks that reading a document is refused for a removed extension.
+    def refused(self, doc: bytes, what: str, why: str = YAMCS):
+        """Checks that reading a document is refused for an extension.
 
         Args:
             doc:  The document.
-            what: Text the refusal must contain, before REMOVED.
+            what: Text the refusal must contain, naming the construct.
+            why:  Text it must contain after that, saying why.
         """
         with self.assertRaises(ValueError) as cm:
             Mission([doc])
         self.assertIn(what, str(cm.exception))
-        self.assertIn(REMOVED, str(cm.exception))
+        self.assertIn(why, str(cm.exception))
 
-    def test_length(self):
-        self.refused(removed_doc(l_ads=ancillary("tcs-xtce.length")),
-                     "AncillaryData tcs-xtce.length")
+    def test_own_ancillary_on_a_parameter(self):
+        self.refused(one_packet_doc(l_ads=ancillary("tcs-xtce.size")),
+                     "AncillaryData tcs-xtce.size", OWN)
 
-    def test_max_field_bytes_and_dialect(self):
-        for name in ["tcs-xtce.max-field-bytes", "tcs-xtce.dialect"]:
-            self.refused(removed_doc(root_ads=ancillary(name)),
-                         f"AncillaryData {name}")
+    def test_own_ancillary_on_a_space_system(self):
+        for name in ["tcs-xtce.limit", "tcs-xtce.mode"]:
+            self.refused(one_packet_doc(root_ads=ancillary(name)),
+                         f"AncillaryData {name}", OWN)
 
     def test_other_ancillary_data_is_ignored(self):
         self.assertIsNotNone(
-            Mission([removed_doc(l_ads=ancillary("Yamcs:Anything"))]).top)
+            Mission([one_packet_doc(l_ads=ancillary("Yamcs:Anything"))]).top)
 
     def test_binary_size_of_minus_one(self):
         blob = ('<BinaryParameterType name="Blob"><BinaryDataEncoding>'
                 '<SizeInBits><FixedValue>-1</FixedValue></SizeInBits>'
                 '</BinaryDataEncoding></BinaryParameterType>')
-        self.refused(removed_doc(types=blob, l_type="Blob"), "SizeInBits of -1")
+        self.refused(one_packet_doc(types=blob, l_type="Blob"),
+                     "SizeInBits of -1")
 
     def test_array_member(self):
         types = ('<ArrayParameterType name="Pair" arrayTypeRef="U8">'
@@ -701,7 +707,7 @@ class RemovedExtensionsTest(unittest.TestCase):
                  '</ArrayParameterType><AggregateParameterType name="H">'
                  '<MemberList><Member name="V" typeRef="Pair"/></MemberList>'
                  '</AggregateParameterType>')
-        self.refused(removed_doc(types=types, l_type="H"),
+        self.refused(one_packet_doc(types=types, l_type="H"),
                      "member V of array type")
 
 

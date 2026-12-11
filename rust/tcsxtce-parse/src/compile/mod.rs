@@ -33,23 +33,23 @@ use crate::pyfmt::repr;
 use crate::xml::{Lines, Pos};
 use xtype::XType;
 
-/// The start of the names of the AncillaryData that tcs-xtce once read
-/// as extensions of XTCE (`tcs-xtce.length`, `tcs-xtce.max-field-bytes`
-/// and `tcs-xtce.dialect`), which it now refuses.
+/// The start of the names of the AncillaryData kept for tcs-xtce's own
+/// use. It defines none, so a document that uses one was written for
+/// something tcs-xtce can't do, and is refused rather than read as if
+/// the name were absent.
 pub const OWN_ANCILLARY: &str = "tcs-xtce.";
-/// What the refusal of a construct that only a removed tcs-xtce extension
-/// gave a meaning says after naming it.
-pub const REMOVED: &str = "is not supported (a tcs-xtce extension that \
-                           was removed; see Possible Future Extensions in \
-                           the manual)";
-/// The parameter that, in the Yamcs dialect tcs-xtce once had, a string's
-/// Variable size named when its LeadingSize or TerminationChar alone gave
-/// the size.
+/// What the refusal of a Yamcs extension to XTCE says after naming it.
+pub const YAMCS_EXTENSION: &str = "is not supported (a Yamcs extension \
+                                   to XTCE; see Extensions to XTCE in \
+                                   other implementations)";
+/// The parameter a document written for Yamcs names as a string's
+/// Variable size when its LeadingSize or TerminationChar alone gives the
+/// size, a name for no parameter.
 pub const YAMCS_IGNORE: &str = "_yamcs_ignore";
 
-/// Refuses the AncillaryData that tcs-xtce once read as extensions of
-/// XTCE: any whose name starts with `tcs-xtce.`. Other AncillaryData is
-/// ignored, as XTCE says.
+/// Refuses the AncillaryData kept for tcs-xtce's own use: any whose name
+/// starts with `tcs-xtce.`. Other AncillaryData is ignored, as XTCE
+/// says.
 ///
 /// # Arguments
 ///
@@ -69,9 +69,12 @@ pub fn refuse_own_ancillary(
             .find(|d| d.name.starts_with(OWN_ANCILLARY))
     });
     match own {
-        Some(d) => {
-            unsupported(format!("{where_}: AncillaryData {} {REMOVED}", d.name))
-        }
+        Some(d) => unsupported(format!(
+            "{where_}: AncillaryData {} is not supported (names \
+                 starting {OWN_ANCILLARY} are kept for tcs-xtce, which \
+                 defines none)",
+            d.name
+        )),
         None => Ok(()),
     }
 }
@@ -664,9 +667,9 @@ impl<'a> Compiler<'a> {
         Ok(c)
     }
 
-    /// Refuses AncillaryData of a removed tcs-xtce extension on any
-    /// SpaceSystem, saying where the SpaceSystem is. It would change every
-    /// packet, so `skip_unsupported` doesn't skip it.
+    /// Refuses AncillaryData kept for tcs-xtce on any SpaceSystem, saying
+    /// where the SpaceSystem is. It would change every packet, so
+    /// `skip_unsupported` doesn't skip it.
     ///
     /// # Errors
     ///
@@ -1261,8 +1264,8 @@ impl<'a> Compiler<'a> {
 
     /// Resolves a reference to a parameter, or to a member or element of
     /// one. A path that names no parameter but would name a member of one
-    /// with `/` before its name, as Yamcs allows, is refused as a removed
-    /// tcs-xtce extension.
+    /// with `/` before its name, as Yamcs allows, is refused as a Yamcs
+    /// extension.
     ///
     /// # Arguments
     ///
@@ -1295,8 +1298,7 @@ impl<'a> Compiler<'a> {
 
     /// Refuses a parameter reference that names no parameter but would
     /// name a member of one with `/` before the member's name, such as
-    /// `CCSDS_Packet_ID/Version`, as the Yamcs dialect tcs-xtce once had
-    /// read it.
+    /// `CCSDS_Packet_ID/Version`, as Yamcs reads it.
     ///
     /// # Arguments
     ///
@@ -1329,7 +1331,7 @@ impl<'a> Compiler<'a> {
             if self.resolve(&head, cur, &params, "parameter").is_ok() {
                 return unsupported(format!(
                     "parameter reference {} in {}, a member named after /, \
-                     {REMOVED}; name it as {}",
+                     {YAMCS_EXTENSION}; name it as {}",
                     repr(ref_.trim()),
                     qname(cur),
                     repr(&format!("{head}.{}", steps.join(".")))
