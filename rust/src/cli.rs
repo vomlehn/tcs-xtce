@@ -14,7 +14,7 @@ use std::path::Path;
 
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use tcsxtce_parse::compile::{Compiler, SourceDocument, REMOVED};
+use tcsxtce_parse::compile::{Compiler, SourceDocument};
 use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::Mission;
 use tcsxtce_parse::resolve::Resolutions;
@@ -138,12 +138,10 @@ options:
 ";
 
 /// The options that take a value, with the choices of those that have
-/// them. `--dialect`, which only the removed Yamcs dialect had, is still
-/// read, to be refused with a message saying so; help doesn't list it.
-const VALUED: [(&str, Option<&[&str]>); 7] = [
+/// them.
+const VALUED: [(&str, Option<&[&str]>); 6] = [
     ("lang", Some(&LANGS)),
     ("prefix", None),
-    ("dialect", None),
     ("resolve-open", None),
     ("dynamic-allocations", Some(&["true", "false"])),
     ("source-name", None),
@@ -239,7 +237,7 @@ fn matching(prefix: &str) -> Vec<String> {
         .map(|o| format!("--{o}"));
     let mut out: Vec<String> = all.filter(|o| o.starts_with(prefix)).collect();
     // argparse lists them in the order they were added: --help, --lang,
-    // --prefix, --skip-unsupported, --dialect, --resolve-open,
+    // --prefix, --skip-unsupported, --resolve-open,
     // --size-report, the dumps, --dynamic-allocations, --fatal-warnings,
     // --source-name, --leap-seconds.
     let order = [
@@ -247,7 +245,6 @@ fn matching(prefix: &str) -> Vec<String> {
         "--lang",
         "--prefix",
         "--skip-unsupported",
-        "--dialect",
         "--resolve-open",
         "--size-report",
         "--dump-model",
@@ -559,9 +556,6 @@ fn main(
     }
     let flag = |n: &str| m.get_flag(n);
     let text = |n: &str| m.get_one::<String>(n).map(String::as_str);
-    if text("dialect").is_some() {
-        return usage(format!("argument --dialect: --dialect {REMOVED}"));
-    }
     let chosen: Vec<String> = NO_CODE
         .iter()
         .filter(|o| flag(o))

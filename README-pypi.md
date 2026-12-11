@@ -40,6 +40,11 @@ language computes the same way.
 pip install tcsxtce-parse
 ```
 
+**PyPI publication is pending.** Until tcsxtce-parse is on PyPI, pip
+answers `No matching distribution found`; the Python packages come with
+tcs-xtce's `.deb` and RPM packages, from its
+[GitHub releases](https://github.com/vomlehn/tcs-xtce/releases).
+
 This installs the library, `tcsxtce_parse`, and
 [tcsxtce](https://pypi.org/project/tcsxtce/), the packet runtime that the
 generated Python code imports. It installs no commands. It needs Python
@@ -121,6 +126,10 @@ What the generated code needs:
 
 ## Documentation
 
+* [Getting started](https://vomlehn.github.io/tcs-xtce/docs/getting-started.html):
+  installing tcs-xtce and a first program, step by step.
+* [Troubleshooting](https://vomlehn.github.io/tcs-xtce/docs/troubleshooting.html):
+  what goes wrong most often, and what to do about it.
 * [The manual](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html):
   the command line, the generated code in each language, and every XTCE
   construct the parser supports.
@@ -132,6 +141,9 @@ What the generated code needs:
 * [Issues with other XTCE implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html):
   where other tools that read XTCE depart from those documents, and how
   tcs-xtce reads a document written for one of them.
+* [Extensions to XTCE in other implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-extensions.html):
+  what other tools that read XTCE add to it, and what tcs-xtce does with
+  each.
 * [The design](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce-design.html).
 * [The repository](https://github.com/vomlehn/tcs-xtce), which also has
   tcs-xtcee, an XTCE editor, and tcsccsds, the CCSDS time codes.

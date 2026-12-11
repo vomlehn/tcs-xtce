@@ -371,27 +371,28 @@ ul.auto-toc {
 <li><a class="reference internal" href="#the-documents" id="toc-entry-2">The documents</a></li>
 <li><a class="reference internal" href="#kinds-of-issue" id="toc-entry-3">Kinds of issue</a></li>
 <li><a class="reference internal" href="#how-locations-are-given" id="toc-entry-4">How locations are given</a></li>
-<li><a class="reference internal" href="#undefined" id="toc-entry-5">Undefined</a><ul>
-<li><a class="reference internal" href="#bit-layout" id="toc-entry-6">Bit layout</a></li>
-<li><a class="reference internal" href="#types-and-encodings" id="toc-entry-7">Types and encodings</a></li>
-<li><a class="reference internal" href="#containers-and-streams" id="toc-entry-8">Containers and streams</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names" id="toc-entry-9">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#every-issue-at-a-glance" id="toc-entry-5">Every issue at a glance</a></li>
+<li><a class="reference internal" href="#undefined" id="toc-entry-6">Undefined</a><ul>
+<li><a class="reference internal" href="#bit-layout" id="toc-entry-7">Bit layout</a></li>
+<li><a class="reference internal" href="#types-and-encodings" id="toc-entry-8">Types and encodings</a></li>
+<li><a class="reference internal" href="#containers-and-streams" id="toc-entry-9">Containers and streams</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names" id="toc-entry-10">Alarms, algorithms and names</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#ambiguous" id="toc-entry-10">Ambiguous</a><ul>
-<li><a class="reference internal" href="#bit-layout-1" id="toc-entry-11">Bit layout</a></li>
-<li><a class="reference internal" href="#types-and-encodings-1" id="toc-entry-12">Types and encodings</a></li>
-<li><a class="reference internal" href="#containers-and-streams-1" id="toc-entry-13">Containers and streams</a></li>
-<li><a class="reference internal" href="#commands" id="toc-entry-14">Commands</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names-1" id="toc-entry-15">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#ambiguous" id="toc-entry-11">Ambiguous</a><ul>
+<li><a class="reference internal" href="#bit-layout-1" id="toc-entry-12">Bit layout</a></li>
+<li><a class="reference internal" href="#types-and-encodings-1" id="toc-entry-13">Types and encodings</a></li>
+<li><a class="reference internal" href="#containers-and-streams-1" id="toc-entry-14">Containers and streams</a></li>
+<li><a class="reference internal" href="#commands" id="toc-entry-15">Commands</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names-1" id="toc-entry-16">Alarms, algorithms and names</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#contradictory" id="toc-entry-16">Contradictory</a><ul>
-<li><a class="reference internal" href="#bit-layout-2" id="toc-entry-17">Bit layout</a></li>
-<li><a class="reference internal" href="#types-and-encodings-2" id="toc-entry-18">Types and encodings</a></li>
-<li><a class="reference internal" href="#containers-and-streams-2" id="toc-entry-19">Containers and streams</a></li>
-<li><a class="reference internal" href="#commands-1" id="toc-entry-20">Commands</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names-2" id="toc-entry-21">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#contradictory" id="toc-entry-17">Contradictory</a><ul>
+<li><a class="reference internal" href="#bit-layout-2" id="toc-entry-18">Bit layout</a></li>
+<li><a class="reference internal" href="#types-and-encodings-2" id="toc-entry-19">Types and encodings</a></li>
+<li><a class="reference internal" href="#containers-and-streams-2" id="toc-entry-20">Containers and streams</a></li>
+<li><a class="reference internal" href="#commands-1" id="toc-entry-21">Commands</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names-2" id="toc-entry-22">Alarms, algorithms and names</a></li>
 </ul>
 </li>
 </ul>
@@ -420,6 +421,7 @@ XTCE, and isn't listed here.</p>
 <p>The issues were found in these documents, each called here by the short
 name in the first column:</p>
 <table border="1" class="docutils">
+<caption>The documents the issues were found in</caption>
 <colgroup>
 <col width="22%" />
 <col width="50%" />
@@ -509,6 +511,8 @@ the schema and a specification's text, or XTCE and the Element
 Description), say different things. An example that the schema
 refuses, or whose text and figures disagree, is counted here too.</li>
 </ul>
+<p>Together they are the <strong>UAC issues</strong>, for undefined, ambiguous and
+contradictory.</p>
 <p>The issues are numbered through each kind, and grouped by area within
 it: how bits are laid out; types and encodings; containers and streams;
 commands; and alarms, algorithms and names. The numbers don't change
@@ -534,10 +538,755 @@ Much of XTCE's normative text is in the schema's annotations
 with typographic quotation marks and dashes made plain.</li>
 </ul>
 </div>
+<div class="section" id="every-issue-at-a-glance">
+<h1><a class="toc-backref" href="#toc-entry-5">Every issue at a glance</a></h1>
+<p>Each kind's issues in order of number, each with its area and a link to
+what tcs-xtce does about it, the reading the tcs-xtce manual gives. The
+number leads to the issue itself.</p>
+<table border="1" class="docutils">
+<caption>The undefined issues</caption>
+<colgroup>
+<col width="8%" />
+<col width="56%" />
+<col width="22%" />
+<col width="14%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">No.</th>
+<th class="head">Issue</th>
+<th class="head">Area</th>
+<th class="head">tcs-xtce's reading</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td><a class="reference internal" href="#undefined-1">1</a></td>
+<td>Where bit 0 is</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-1">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-2">2</a></td>
+<td>Fields of different bit order in one octet</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-2">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-3">3</a></td>
+<td><tt class="docutils literal">byteOrder</tt> for sizes that aren't whole bytes</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-3">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-4">4</a></td>
+<td>Bit and byte order on strings and binary</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-4">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-5">5</a></td>
+<td>Binary values that aren't whole bytes</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-5">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-6">6</a></td>
+<td>The value of bits no entry occupies</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-6">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-7">7</a></td>
+<td>Containers that don't end on an octet boundary</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-7">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-8">8</a></td>
+<td>Overlapping entries</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-8">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-9">9</a></td>
+<td>A value outside any container</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-9">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-10">10</a></td>
+<td>How a <tt class="docutils literal">FixedValueEntry</tt> is ordered</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-10">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-11">11</a></td>
+<td>BCD</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-11">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-12">12</a></td>
+<td>What a string's size tag counts, and what its sizes include</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-12">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-13">13</a></td>
+<td>Values that a boolean or enumeration doesn't list</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-13">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-14">14</a></td>
+<td>Rounding to an integer</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-14">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-15">15</a></td>
+<td>Time types: calibrators, epochs and <tt class="docutils literal">OffsetFrom</tt></td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-15">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-16">16</a></td>
+<td>A calibrator on an enumeration or boolean</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-16">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-17">17</a></td>
+<td>What a time written in a document means</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-17">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-18">18</a></td>
+<td>The regular expressions of string types</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-18">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-19">19</a></td>
+<td>Numbers and times held as text</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-19">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-20">20</a></td>
+<td>Enumeration ranges that overlap</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-20">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-21">21</a></td>
+<td>A 1-bit signed integer</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-21">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-22">22</a></td>
+<td>The precision of calibration</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-22">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-23">23</a></td>
+<td>Escapes in a string value</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-23">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-24">24</a></td>
+<td>Which derived container a packet is</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-24">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-25">25</a></td>
+<td>What an error check covers</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-25">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-26">26</a></td>
+<td>A check value of another size than its field</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-26">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-27">27</a></td>
+<td>Checks on a transformed container</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-27">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-28">28</a></td>
+<td><tt class="docutils literal">containerEnd</tt> in a container whose size varies</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-28">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-29">29</a></td>
+<td>What a stream's settings mean</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-29">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-30">30</a></td>
+<td>Transforms on data that isn't whole bytes</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-30">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-31">31</a></td>
+<td>Checksums repeated, compared or assigned</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-31">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-32">32</a></td>
+<td>A check in a transformed container that covers bytes after it</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-32">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-33">33</a></td>
+<td>An enumeration or integer that chooses an indirect entry</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-33">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-34">34</a></td>
+<td>Comparing a value that may be absent</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-34">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-35">35</a></td>
+<td>A condition on a value that comes later</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-35">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-36">36</a></td>
+<td>How a received command is recognised</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-36">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-37">37</a></td>
+<td>What an argument with no value is sent as</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-37">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-38">38</a></td>
+<td>Criteria other than <tt class="docutils literal">==</tt> on a command</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-38">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-39">39</a></td>
+<td>Assignments in an included container</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-39">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-40">40</a></td>
+<td>The regular expressions of string alarms</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-40">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-41">41</a></td>
+<td>How kinds of alarm combine</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-41">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-42">42</a></td>
+<td>Which level a <tt class="docutils literal">CustomAlarm</tt> raises</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-42">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-43">43</a></td>
+<td>The level of a value outside every <tt class="docutils literal">AlarmMultiRanges</tt> range</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-43">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-44">44</a></td>
+<td><tt class="docutils literal">minViolations</tt> and <tt class="docutils literal">minConformance</tt> with several levels</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-44">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-45">45</a></td>
+<td>Static alarm ranges that don't nest</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-45">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-46">46</a></td>
+<td>Raw values no label lists, in an alarm</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-46">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-47">47</a></td>
+<td>Undefined operations</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-47">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-48">48</a></td>
+<td>A computed value for an integer or enumeration</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-48">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-49">49</a></td>
+<td>Comparing floats</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-49">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-50">50</a></td>
+<td>Ordering enumerations</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-50">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-51">51</a></td>
+<td>The CRC's <tt class="docutils literal">direction</tt></td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-51">reading</a></td>
+</tr>
+</tbody>
+</table>
+<table border="1" class="docutils">
+<caption>The ambiguous issues</caption>
+<colgroup>
+<col width="8%" />
+<col width="56%" />
+<col width="22%" />
+<col width="14%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">No.</th>
+<th class="head">Issue</th>
+<th class="head">Area</th>
+<th class="head">tcs-xtce's reading</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td><a class="reference internal" href="#ambiguous-1">1</a></td>
+<td>What <tt class="docutils literal">bitOrder</tt> means</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-1">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-2">2</a></td>
+<td><tt class="docutils literal">bitOrder</tt> and <tt class="docutils literal">byteOrder</tt> together</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-2">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-3">3</a></td>
+<td><tt class="docutils literal">FixedValueEntry</tt> values</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-3">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-4">4</a></td>
+<td>Array and aggregate layout</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-4">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-5">5</a></td>
+<td><tt class="docutils literal">ThisParameterOperand</tt> in a calibrator</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-5">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-6">6</a></td>
+<td>Spline orders above 1</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-6">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-7">7</a></td>
+<td>An array's <tt class="docutils literal">StartingIndex</tt></td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-7">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-8">8</a></td>
+<td>Boolean values written in a document</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-8">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-9">9</a></td>
+<td>A container's <tt class="docutils literal">SizeInBits</tt></td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-9">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-10">10</a></td>
+<td>The Check state</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-10">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-11">11</a></td>
+<td>What <tt class="docutils literal">reflectData</tt> reflects</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-11">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-12">12</a></td>
+<td>Which names share a namespace</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-12">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-13">13</a></td>
+<td>Inclusive bounds of alarm ranges</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-13">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-14">14</a></td>
+<td>What <tt class="docutils literal">disabled</tt> cuts short</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-14">reading</a></td>
+</tr>
+</tbody>
+</table>
+<table border="1" class="docutils">
+<caption>The contradictory issues</caption>
+<colgroup>
+<col width="8%" />
+<col width="56%" />
+<col width="22%" />
+<col width="14%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">No.</th>
+<th class="head">Issue</th>
+<th class="head">Area</th>
+<th class="head">tcs-xtce's reading</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td><a class="reference internal" href="#contradictory-1">1</a></td>
+<td>A character set's own byte order and <tt class="docutils literal">byteOrder</tt></td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-1">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-2">2</a></td>
+<td>A container's <tt class="docutils literal">BinaryEncoding</tt></td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-2">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-3">3</a></td>
+<td>The form of a byte order list</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-3">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-4">4</a></td>
+<td>The character sets</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-4">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-5">5</a></td>
+<td>A location example</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-5">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-6">6</a></td>
+<td>Float formats and sizes</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-6">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-7">7</a></td>
+<td>More than one size on a string</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-7">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-8">8</a></td>
+<td>What <tt class="docutils literal">SizeRangeInCharacters</tt> restricts</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-8">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-9">9</a></td>
+<td>Inheriting a type through <tt class="docutils literal">baseType</tt></td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-9">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-10">10</a></td>
+<td>An enumeration's value written as a number</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-10">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-11">11</a></td>
+<td>A value too large for what it is compared with</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-11">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-12">12</a></td>
+<td>Whether a time type needs an encoding</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-12">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-13">13</a></td>
+<td>A context with no calibrator</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-13">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-14">14</a></td>
+<td><tt class="docutils literal">ErrorDetectCorrect</tt> in a data encoding</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-14">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-15">15</a></td>
+<td><tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt></td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-15">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-16">16</a></td>
+<td><tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Offset</tt></td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-16">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-17">17</a></td>
+<td>Criteria on a derived container's own entries</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-17">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-18">18</a></td>
+<td><tt class="docutils literal">NextContainer</tt></td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-18">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-19">19</a></td>
+<td><tt class="docutils literal">IndirectParameterRefEntry</tt></td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-19">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-20">20</a></td>
+<td>Segment <tt class="docutils literal">order</tt></td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-20">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-21">21</a></td>
+<td><tt class="docutils literal">idlePattern</tt></td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-21">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-22">22</a></td>
+<td>Including an abstract container that others derive from</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-22">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-23">23</a></td>
+<td>Referring to a meta-command's <tt class="docutils literal">CommandContainer</tt></td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-23">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-24">24</a></td>
+<td>Whether <tt class="docutils literal">ArgumentAssignmentList</tt> is required</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-24">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-25">25</a></td>
+<td>Inheriting a <tt class="docutils literal">CommandContainer</tt></td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-25">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-26">26</a></td>
+<td>The default of <tt class="docutils literal">minConformance</tt></td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-26">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-27">27</a></td>
+<td>Change alarms: absolute or signed</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-27">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-28">28</a></td>
+<td>Instance 0</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-28">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-29">29</a></td>
+<td>Unqualified names and relative paths</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-29">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-30">30</a></td>
+<td>The math operators</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-30">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-31">31</a></td>
+<td>What a math algorithm is</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-31">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-32">32</a></td>
+<td>What a name may hold</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-32">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-33">33</a></td>
+<td>The default <tt class="docutils literal">rangeForm</tt></td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-33">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-34">34</a></td>
+<td>A received value outside its <tt class="docutils literal">ValidRange</tt></td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-34">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-35">35</a></td>
+<td>Whether <tt class="docutils literal">ValidRange</tt> applies to raw or calibrated values</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-35">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-36">36</a></td>
+<td>Table 4-6's title says unsigned, its rows signed</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-36">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-37">37</a></td>
+<td>Table 4-1's <tt class="docutils literal">&#64;initialValue</tt> row</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-37">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-38">38</a></td>
+<td><tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> for parameters and commands</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-38">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-39">39</a></td>
+<td>The default <tt class="docutils literal">oneStringValue</tt> and <tt class="docutils literal">zeroStringValue</tt></td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-39">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-40">40</a></td>
+<td>What an <tt class="docutils literal">Epoch</tt> may be</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-40">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-41">41</a></td>
+<td>Escapes in a string <tt class="docutils literal">initialValue</tt></td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-41">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-42">42</a></td>
+<td>Element Description examples the schema refuses</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-42">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-43">43</a></td>
+<td>The stream example's sync pattern</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-43">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-44">44</a></td>
+<td>An <tt class="docutils literal">IncludeCondition</tt> the 5.5 example doesn't have</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-44">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-45">45</a></td>
+<td>&quot;Otherwise it is always included&quot;</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-45">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-46">46</a></td>
+<td>Integer constants in a comparison</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-46">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-47">47</a></td>
+<td>The names of the integer encodings</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-47">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-48">48</a></td>
+<td>Slips in the Element Description</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-48">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-49">49</a></td>
+<td>Who maps an enumeration's values to labels</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-49">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-50">50</a></td>
+<td>The order of an array's elements</td>
+<td>Bit layout</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-50">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-51">51</a></td>
+<td>Which types may have a <tt class="docutils literal">baseType</tt></td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-51">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-52">52</a></td>
+<td>Calibrators as named and aliased items</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-52">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-53">53</a></td>
+<td><tt class="docutils literal">changeThreshold</tt> called a flag</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-53">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-54">54</a></td>
+<td>What <tt class="docutils literal">signed</tt> means, and its values</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-54">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-55">55</a></td>
+<td>A <tt class="docutils literal"><span class="pre">UTF-16</span></tt> example without room for its mark</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-55">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-56">56</a></td>
+<td>A parameter without a <tt class="docutils literal">dataSource</tt></td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-56">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-57">57</a></td>
+<td>Which way a command's calibrator runs</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-57">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-58">58</a></td>
+<td>Where an array's dimensions are sized</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-58">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-59">59</a></td>
+<td>The form of a CRC's polynomial</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-59">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-60">60</a></td>
+<td>A message's container and its <tt class="docutils literal">BaseContainer</tt></td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-60">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-61">61</a></td>
+<td>The inheritance example's abstract packet</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-61">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-62">62</a></td>
+<td><tt class="docutils literal">SystemName</tt> on an argument</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-62">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-63">63</a></td>
+<td>The significance levels, and what they mean</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-63">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-64">64</a></td>
+<td>Which way a transmission constraint works</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-64">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-65">65</a></td>
+<td>A transmission constraint's <tt class="docutils literal">timeOut</tt></td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-65">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-66">66</a></td>
+<td>Inheriting constraints, verifiers and parameters to set</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-66">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-67">67</a></td>
+<td><tt class="docutils literal">verificationProgressPercentage</tt> at other stages</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-67">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-68">68</a></td>
+<td>What a verifier's <tt class="docutils literal">ContainerRef</tt> means</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-68">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-69">69</a></td>
+<td>The Header's <tt class="docutils literal">validationStatus</tt></td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-69">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-70">70</a></td>
+<td>Aliases in references</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-70">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-71">71</a></td>
+<td><tt class="docutils literal">spanOfInterestInSamples</tt> for a change per second</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-71">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-72">72</a></td>
+<td>Argument types and command parameter types of one name</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-72">reading</a></td>
+</tr>
+</tbody>
+</table>
+</div>
 <div class="section" id="undefined">
-<h1><a class="toc-backref" href="#toc-entry-5">Undefined</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-6">Undefined</a></h1>
 <div class="section" id="bit-layout">
-<h2><a class="toc-backref" href="#toc-entry-6">Bit layout</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-7">Bit layout</a></h2>
 <div class="section" id="undefined-1-where-bit-0-is">
 <span id="undefined-1"></span><h3>Undefined 1: Where bit 0 is</h3>
 <p>&quot;Each container starts at bit 0&quot;, but XTCE doesn't say which bit of the
@@ -875,7 +1624,7 @@ fixed value that specifies with a specific sizeInBits&quot;, with the example
 </div>
 </div>
 <div class="section" id="types-and-encodings">
-<h2><a class="toc-backref" href="#toc-entry-7">Types and encodings</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-8">Types and encodings</a></h2>
 <div class="section" id="undefined-11-bcd">
 <span id="undefined-11"></span><h3>Undefined 11: BCD</h3>
 <p>The schema only lists <tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt> (<tt class="docutils literal">IntegerEncodingType</tt>),
@@ -1319,7 +2068,7 @@ initialValue attribute uses \u for Unicode escapes characters.&quot;</li>
 </div>
 </div>
 <div class="section" id="containers-and-streams">
-<h2><a class="toc-backref" href="#toc-entry-8">Containers and streams</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-9">Containers and streams</a></h2>
 <div class="section" id="undefined-24-which-derived-container-a-packet-is">
 <span id="undefined-24"></span><h3>Undefined 24: Which derived container a packet is</h3>
 <p>The containers are an unordered set, and a container's restriction criteria
@@ -1875,7 +2624,7 @@ details may need to be stored in AncillaryData.&quot;</li>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names">
-<h2><a class="toc-backref" href="#toc-entry-9">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-10">Alarms, algorithms and names</a></h2>
 <div class="section" id="undefined-40-the-regular-expressions-of-string-alarms">
 <span id="undefined-40"></span><h3>Undefined 40: The regular expressions of string alarms</h3>
 <p>The syntax of a string alarm's regular expression is not specified, nor
@@ -2174,9 +2923,9 @@ with the label&quot;.</li>
 </div>
 </div>
 <div class="section" id="ambiguous">
-<h1><a class="toc-backref" href="#toc-entry-10">Ambiguous</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-11">Ambiguous</a></h1>
 <div class="section" id="bit-layout-1">
-<h2><a class="toc-backref" href="#toc-entry-11">Bit layout</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-12">Bit layout</a></h2>
 <div class="section" id="ambiguous-1-what-bitorder-means">
 <span id="ambiguous-1"></span><h3>Ambiguous 1: What <tt class="docutils literal">bitOrder</tt> means</h3>
 <p>Every data encoding has a <tt class="docutils literal">bitOrder</tt>, <tt class="docutils literal">mostSignificantBitFirst</tt> or
@@ -2322,7 +3071,7 @@ p. 4-148: &quot;placed 'back to back' without gap&quot;.</li>
 </div>
 </div>
 <div class="section" id="types-and-encodings-1">
-<h2><a class="toc-backref" href="#toc-entry-12">Types and encodings</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-13">Types and encodings</a></h2>
 <div class="section" id="ambiguous-5-thisparameteroperand-in-a-calibrator">
 <span id="ambiguous-5"></span><h3>Ambiguous 5: <tt class="docutils literal">ThisParameterOperand</tt> in a calibrator</h3>
 <p>In a <tt class="docutils literal">MathOperationCalibrator</tt>, <tt class="docutils literal">ThisParameterOperand</tt> is &quot;the
@@ -2476,7 +3225,7 @@ xsd:boolean is used&quot;; 4.3.2.4.7.2, &quot;oneStringValue Attribute&quot;, p.
 </div>
 </div>
 <div class="section" id="containers-and-streams-1">
-<h2><a class="toc-backref" href="#toc-entry-13">Containers and streams</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-14">Containers and streams</a></h2>
 <div class="section" id="ambiguous-9-a-container-s-sizeinbits">
 <span id="ambiguous-9"></span><h3>Ambiguous 9: A container's <tt class="docutils literal">SizeInBits</tt></h3>
 <p>A container's <tt class="docutils literal">BinaryEncoding</tt>/<tt class="docutils literal">SizeInBits</tt> &quot;is only needed to &quot;force&quot;
@@ -2585,7 +3334,7 @@ unannotated.</li>
 </div>
 </div>
 <div class="section" id="commands">
-<h2><a class="toc-backref" href="#toc-entry-14">Commands</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-15">Commands</a></h2>
 <div class="section" id="ambiguous-12-which-names-share-a-namespace">
 <span id="ambiguous-12"></span><h3>Ambiguous 12: Which names share a namespace</h3>
 <p>The two <tt class="docutils literal">ParameterSet</tt>s are &quot;built independently but from a single
@@ -2638,7 +3387,7 @@ CommandMetaData/CommandContainerSet, and MetaCommand/CommandContainer.&quot;</li
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-1">
-<h2><a class="toc-backref" href="#toc-entry-15">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-16">Alarms, algorithms and names</a></h2>
 <div class="section" id="ambiguous-13-inclusive-bounds-of-alarm-ranges">
 <span id="ambiguous-13"></span><h3>Ambiguous 13: Inclusive bounds of alarm ranges</h3>
 <p>For <tt class="docutils literal"><span class="pre">rangeForm=&quot;outside&quot;</span></tt>, &quot;each min, max pair are a range: (-inf, min)
@@ -2706,9 +3455,9 @@ matches and the default&quot;.</li>
 </div>
 </div>
 <div class="section" id="contradictory">
-<h1><a class="toc-backref" href="#toc-entry-16">Contradictory</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-17">Contradictory</a></h1>
 <div class="section" id="bit-layout-2">
-<h2><a class="toc-backref" href="#toc-entry-17">Bit layout</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-18">Bit layout</a></h2>
 <div class="section" id="contradictory-1-a-character-set-s-own-byte-order-and-byteorder">
 <span id="contradictory-1"></span><h3>Contradictory 1: A character set's own byte order and <tt class="docutils literal">byteOrder</tt></h3>
 <p><tt class="docutils literal"><span class="pre">UTF-16LE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16BE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt> fix a byte order,
@@ -2911,7 +3660,7 @@ major order.&quot;</li>
 </div>
 </div>
 <div class="section" id="types-and-encodings-2">
-<h2><a class="toc-backref" href="#toc-entry-18">Types and encodings</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-19">Types and encodings</a></h2>
 <div class="section" id="contradictory-6-float-formats-and-sizes">
 <span id="contradictory-6"></span><h3>Contradictory 6: Float formats and sizes</h3>
 <p>The schema allows 16 bits &quot;only valid in cases of IEEE754 and vendor
@@ -3904,7 +4653,7 @@ its third bullet, as quoted.</li>
 </div>
 </div>
 <div class="section" id="containers-and-streams-2">
-<h2><a class="toc-backref" href="#toc-entry-19">Containers and streams</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-20">Containers and streams</a></h2>
 <div class="section" id="contradictory-15-repeatentry-count">
 <span id="contradictory-15"></span><h3>Contradictory 15: <tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt></h3>
 <p>XTCE 1.3's schema says the count is the number of appearances, 1 being
@@ -4492,7 +5241,7 @@ container. Read by the schema, the example makes no packet.</p>
 </div>
 </div>
 <div class="section" id="commands-1">
-<h2><a class="toc-backref" href="#toc-entry-20">Commands</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-21">Commands</a></h2>
 <div class="section" id="contradictory-23-referring-to-a-meta-command-s-commandcontainer">
 <span id="contradictory-23"></span><h3>Contradictory 23: Referring to a meta-command's <tt class="docutils literal">CommandContainer</tt></h3>
 <p>The schema calls a meta-command's <tt class="docutils literal">CommandContainer</tt> private: other
@@ -4806,7 +5555,7 @@ telecommand&quot;.</li>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-2">
-<h2><a class="toc-backref" href="#toc-entry-21">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-22">Alarms, algorithms and names</a></h2>
 <div class="section" id="contradictory-26-the-default-of-minconformance">
 <span id="contradictory-26"></span><h3>Contradictory 26: The default of <tt class="docutils literal">minConformance</tt></h3>
 <p>In XTCE 1.3 the schema gives <tt class="docutils literal">minConformance</tt> <tt class="docutils literal"><span class="pre">default=&quot;1&quot;</span></tt>, while its
