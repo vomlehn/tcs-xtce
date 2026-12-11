@@ -72,6 +72,8 @@ refused rather than guessed at.
 | C and C++ | `#include "tcsccsds-time.h"`; header only | `ccsds/include/` |
 | Python | the `tcsccsds` package | `ccsds/python/` |
 
+Table: Getting tcsccsds in each language
+
 tcs-xtce's packages and `make install` install the header (with
 `tcsccsds.pc` for `pkg-config`) and the Python package. The Rust crate
 comes from [crates.io](https://crates.io/crates/tcsccsds).

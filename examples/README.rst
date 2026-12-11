@@ -32,7 +32,7 @@ Run ``make html`` in an example's directory to turn its ``README.rst``
 into ``index.html``. Run ``make`` in this directory to do that for this
 file and every example's.
 
-.. list-table::
+.. list-table:: The examples
    :header-rows: 1
    :widths: auto
 

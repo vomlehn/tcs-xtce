@@ -142,7 +142,7 @@ to find what the message holds. With a shared, verified XTCE document,
 none of that is needed: the 7 bytes are the whole message, and decoding
 reads each field from where the document says it is.
 
-.. list-table::
+.. list-table:: The repository's directories
    :header-rows: 1
    :widths: auto
 
@@ -293,7 +293,7 @@ What is installed where
 Everything installs under ``/opt/tcs``, the tree the TCS packages share
 (FHS 3.0's ``/opt/<package>``):
 
-.. list-table::
+.. list-table:: What is installed where
    :header-rows: 1
    :widths: auto
 
@@ -400,7 +400,7 @@ The parser, ``tcs-xtce``, is a Rust program, from the ``tcs-xtce`` crate
 checkout, ``make`` builds it as ``rust/target/release/tcs-xtce``, as
 does ``cd rust && cargo build --release --bin tcs-xtce``.
 
-.. list-table::
+.. list-table:: tcs-xtce's arguments and options
    :widths: auto
 
    * - ``INPUT...``
@@ -787,7 +787,7 @@ written automatically and ignored when decoding.
 
 Field types:
 
-.. list-table::
+.. list-table:: Field types in each language
    :header-rows: 1
    :widths: auto
 
@@ -1049,7 +1049,7 @@ Every packet struct and kind has the members below. Rust implements the
 In C/C++ they are macros and ``static inline`` functions named after the
 type, shown here for ``T`` = ``demo_Housekeeping``.
 
-.. list-table::
+.. list-table:: A packet type's methods
    :header-rows: 1
    :widths: auto
 
@@ -1226,7 +1226,7 @@ caller gives; each packet type ``T`` has ``T_batch_add`` and
 ``T_batch_next``. The C/C++ functions return ``0`` or an ``XTCE_PK_*``
 error code, filling in ``err``, the last argument, which may be ``NULL``.
 
-.. list-table::
+.. list-table:: The batch functions
    :header-rows: 1
    :widths: auto
 
@@ -1317,7 +1317,7 @@ every language: ``kind()`` in Rust, ``.kind`` in Python, and
 ``xtce_pk_error_kind(code)`` in C/C++. ``xtce_pk_error_message()``
 formats the message.
 
-.. list-table::
+.. list-table:: The kinds of error
    :header-rows: 1
    :widths: auto
 
@@ -1487,7 +1487,7 @@ the octets, rounding to the layout's unit, halves up, and gives nothing
 for a negative time or one the layout can't hold. A CDS time's
 milliseconds may reach a leap second's.
 
-.. list-table::
+.. list-table:: The time code libraries
    :header-rows: 1
    :widths: auto
 
@@ -1514,7 +1514,7 @@ today's times, which is coarser than a CUC time of more than three fine
 octets or a CDS time of microseconds or picoseconds. So each code also has
 an exact form, in integers, that holds every time its layouts can:
 
-.. list-table::
+.. list-table:: The time codes' exact forms
    :header-rows: 1
    :widths: auto
 
@@ -1661,7 +1661,7 @@ the digest it receives. Each has functions that give the digest of a
 document in memory or in a file, as 16 bytes (to send) or as 32 lowercase
 hex digits (to print):
 
-.. list-table::
+.. list-table:: The digest functions
    :header-rows: 1
    :widths: auto
 
@@ -3252,18 +3252,20 @@ Alarms
    code as in the codec, though a generated array's elements are a flat
    list from 0.
 
-   ====================  ==============================================
-   Language              An entry
-   ====================  ==============================================
-   Rust                  ``pk::Alarm``: ``pattern``, ``index`` and
-                         ``rank`` (``indices()``), ``level``;
-                         ``name()`` formats as the name
-   C/C++                 ``xtce_pk_alarm``: ``pattern``,
-                         ``index[XTCE_PK_MAX_RANK]``, ``rank``,
-                         ``level``; ``xtce_pk_alarm_text(a, buf, cap)``
-                         writes the name like ``snprintf``
-   Python                ``(name, level)``, the name written out
-   ====================  ==============================================
+   .. table:: An alarm entry in each language
+
+      ====================  ==============================================
+      Language              An entry
+      ====================  ==============================================
+      Rust                  ``pk::Alarm``: ``pattern``, ``index`` and
+                            ``rank`` (``indices()``), ``level``;
+                            ``name()`` formats as the name
+      C/C++                 ``xtce_pk_alarm``: ``pattern``,
+                            ``index[XTCE_PK_MAX_RANK]``, ``rank``,
+                            ``level``; ``xtce_pk_alarm_text(a, buf, cap)``
+                            writes the name like ``snprintf``
+      Python                ``(name, level)``, the name written out
+      ====================  ==============================================
 
    The caller owns the list, made once at setup: in Rust
    ``pk::Alarms<N>`` with ``N`` at least the packet's ``ALARMS``, which
@@ -3550,7 +3552,7 @@ Custom algorithms
    ``CustomAlarm``'s own value, see Alarms) and ``Constant``\ s, in
    order, as doubles. The generated code has a place for each hook:
 
-   .. list-table::
+   .. list-table:: The algorithm hooks
       :header-rows: 1
       :widths: auto
 
@@ -3680,7 +3682,7 @@ Streams
    A stream type whose chain needs functions takes them when it is made,
    named for their streams (``scrambled_decode``, ``clear_invert``):
 
-   .. list-table::
+   .. list-table:: A stream type's functions
       :header-rows: 1
       :widths: auto
 
@@ -4043,6 +4045,9 @@ XTCE's documents fall short in places in three ways:
   and the readings give different bits or values;
 * **contradictory**: two statements, or the schema and the text, say
   different things.
+
+Together these are the **UAC issues**, for undefined, ambiguous and
+contradictory.
 
 `Issues in the XTCE specifications <xtce-issues.html>`__ lists each of
 these points, numbered through each kind (as in "undefined 33" or
@@ -5132,7 +5137,7 @@ statement of XTCE: each reads a point XTCE leaves open.
 
 The issues, each with its resolutions, the default first:
 
-.. list-table::
+.. list-table:: The open issues and their resolutions
    :header-rows: 1
    :widths: 18 18 64
 
@@ -5379,7 +5384,7 @@ buffer and an output buffer.
 
 Rust (``tcsxtce_parse::Document``):
 
-.. list-table::
+.. list-table:: Rust's Document
    :widths: auto
 
    * - ``root: SpaceSystemType``
@@ -5420,7 +5425,7 @@ against the schema, and calls the handler ``h`` once for each element it
 reads, bottom-up: it reads an element's attributes and children, calling
 the handler for each child first, then calls the handler for the element.
 
-.. list-table::
+.. list-table:: Rust's Handler and parse
    :widths: auto
 
    * - ``trait Handler``
@@ -5460,7 +5465,7 @@ test the callbacks and the tree too.
 
 Python reads with an ``Observer``, through ``tcsxtce_parse.handler``:
 
-.. list-table::
+.. list-table:: Python's parse functions
    :widths: auto
 
    * - ``parse(data, handler)``, ``parse_file(path, handler)``
@@ -5495,7 +5500,7 @@ a document is read into a tree of C structs, generated from the schema
 (see `Generated data structures`_), which the library owns and frees, or
 by typed callbacks. Both read with the Rust reader, so errors are Rust's.
 
-.. list-table::
+.. list-table:: The C reading functions
    :widths: auto
 
    * - ``xtce_space_system_type* xtce_read(xml, len, obs, ctx, &err)``
@@ -5559,7 +5564,7 @@ C++23 uses the same functions through the same header, in namespace
 error is a ``tcsxtce::Error``, with ``message()``, ``line()`` and
 ``column()`` (``status()`` is ``XTCE_DYN_STATUS_READ``):
 
-.. list-table::
+.. list-table:: The C++ reading classes
    :widths: auto
 
    * - ``tcsxtce::Tree``
@@ -5573,7 +5578,7 @@ error is a ``tcsxtce::Error``, with ``message()``, ``line()`` and
 
 Python (``tcsxtce_parse.Document``):
 
-.. list-table::
+.. list-table:: Python's Document
    :widths: auto
 
    * - ``Document(root=None, *, input_capacity=..., output_capacity=..., indent=True)``
@@ -5606,7 +5611,7 @@ match the schema (``SpaceSystemType``, ``IntegerParameterType``, ...).
 Field names are the snake_case form of the XML names. Inherited content
 (``complexContent`` extensions) is copied into the derived record.
 
-.. list-table::
+.. list-table:: XSD types in each language
    :header-rows: 1
    :widths: auto
 
@@ -5719,7 +5724,7 @@ buffer:
 Rust: ``tcsxtce_parse::Buffer``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. list-table::
+.. list-table:: Rust's Buffer
    :widths: auto
 
    * - ``Buffer::new()``
@@ -5748,7 +5753,7 @@ Rust: ``tcsxtce_parse::Buffer``
 Python: ``tcsxtce_parse.ManagedBuffer``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. list-table::
+.. list-table:: Python's ManagedBuffer
    :widths: auto
 
    * - ``ManagedBuffer(capacity=DEFAULT_CAPACITY)``
@@ -5813,7 +5818,9 @@ Requirements
 ``make install-tools`` installs all but the checkout, podman and gh with
 apt-get or dnf, and says what it cannot install; ``DRY_RUN=1`` shows the
 commands and runs none, and ``PACKAGING=0`` leaves out the packaging
-tools. It is ``bin/install-tools``, which a container can run as root too.
+tools. It is ``bin/install-tools``, which a container can run as root too,
+and which says only what tcs-xtce needs: how that is installed is the same
+for every TCS project, and is tcs-helpers', so clone tcs-helpers first.
 tcs-xtce needs nothing of TCSpecial's, and is used with it or on its own.
 
 tcs-helpers holds the packaging scripts and make rules the TCS projects

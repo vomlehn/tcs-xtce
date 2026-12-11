@@ -12,10 +12,15 @@
 # before the include is kept, and if there was none, make takes the next
 # rule's target, as though this file weren't there.
 
-# cargo puts it under rust/target, or under CARGO_TARGET_DIR where that
-# is set, as portable-packages sets it: what is run is then what the
-# build at hand made, never an older one left by a build elsewhere.
-TCS_XTCE     := $(or $(CARGO_TARGET_DIR),$(TOP)/rust/target)/release/tcs-xtce
+# Where cargo puts the release build of the workspace in directory $(1):
+# the workspace's own target, or CARGO_TARGET_DIR, which every workspace
+# then shares, where that is set, as portable-packages sets it for its
+# container's build. A path into a build is always made with this, so
+# that what is run, copied or installed is what the build at hand made,
+# never an older one left in target by a build on another system.
+release_dir = $(or $(CARGO_TARGET_DIR),$(1)/target)/release
+
+TCS_XTCE     := $(call release_dir,$(TOP)/rust)/tcs-xtce
 TCS_XTCE_SRC := $(wildcard $(TOP)/rust/Cargo.toml \
                            $(TOP)/rust/src/*.rs $(TOP)/rust/src/*/*.rs \
                            $(TOP)/rust/tcsxtce-parse/src/*.rs \
