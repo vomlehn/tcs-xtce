@@ -10,8 +10,54 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use sha1::{Digest, Sha1};
-use tcsccsds::calendar::{civil_from_days, days_from_civil};
 use tcsccsds::utc::{LeapSecond, LeapSeconds, LEAP_SECONDS};
+
+/// Counts the days from 1970-01-01 to a date of the proleptic Gregorian
+/// calendar.
+///
+/// # Arguments
+///
+/// * `y` - The year.
+/// * `m` - The month, 1 to 12.
+/// * `d` - The day of the month.
+///
+/// # Returns
+///
+/// The days; negative before 1970.
+pub(crate) fn days_from_civil(y: i128, m: i128, d: i128) -> i128 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+/// Gives the date a count of days from 1970-01-01 falls on, in the
+/// proleptic Gregorian calendar: the inverse of [`days_from_civil`].
+///
+/// # Arguments
+///
+/// * `days` - The days, negative before 1970.
+///
+/// # Returns
+///
+/// The year, month and day; `None` outside years 1 to 9999.
+pub(crate) fn civil_from_days(days: i64) -> Option<(u16, u8, u8)> {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    if !(1..=9999).contains(&year) {
+        return None;
+    }
+    Some((year as u16, month as u8, day as u8))
+}
 
 /// Days from 1900-01-01, where a `leap-seconds.list` counts its seconds
 /// from (the NTP epoch), to 1970-01-01.
@@ -286,7 +332,8 @@ impl LeapTable {
     /// Whether it was used and has expired.
     pub fn used_expired(&self, today: i64) -> bool {
         let (y, m, d) = self.expires();
-        self.used.load(Ordering::Relaxed) && today >= days_from_civil(y, m, d)
+        let end = days_from_civil(y.into(), m.into(), d.into());
+        self.used.load(Ordering::Relaxed) && i128::from(today) >= end
     }
 
     /// Gives the warning for a table that was used after it expired.
@@ -350,7 +397,7 @@ mod tests {
         assert_eq!(t.expires(), (2027, 6, 28));
         assert!(!t.used_expired(i64::MAX / 2));
         assert_eq!(t.table(), LEAP_SECONDS);
-        assert!(t.used_expired(days_from_civil(2027, 6, 28)));
-        assert!(!t.used_expired(days_from_civil(2027, 6, 27)));
+        assert!(t.used_expired(days_from_civil(2027, 6, 28) as i64));
+        assert!(!t.used_expired(days_from_civil(2027, 6, 27) as i64));
     }
 }

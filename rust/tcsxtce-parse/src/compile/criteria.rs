@@ -12,7 +12,7 @@ use super::types::{int_range, member_path, value_range};
 use super::xtype::InitialValue;
 use super::{child, qname, Compiler};
 use crate::dump::Shared;
-use crate::leap::LeapTable;
+use crate::leap::{civil_from_days, days_from_civil, LeapTable};
 use crate::model::Records;
 use crate::model::{
     invalid, ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom,
@@ -1174,27 +1174,6 @@ fn xs_duration(s: &str) -> Option<(bool, [Option<&str>; 5], Option<&str>)> {
     Some((neg, parts, secs))
 }
 
-/// Counts the days from 1970-01-01 to a date of the proleptic Gregorian
-/// calendar.
-///
-/// # Arguments
-///
-/// * `y` - The year.
-/// * `m` - The month, 1 to 12.
-/// * `d` - The day of the month.
-///
-/// # Returns
-///
-/// The days; negative before 1970.
-fn days_from_civil(y: i128, m: i128, d: i128) -> i128 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146097 + doe - 719468
-}
-
 /// Reads an xs:dateTime, or an xs:date (midnight), as seconds from
 /// 1970-01-01T00:00:00 in its time scale, without leap seconds; one
 /// without a time zone is taken as UTC.
@@ -1463,9 +1442,7 @@ fn tai_seconds(
     let table = leap.table();
     let days = utc.div_euclid(86_400);
     let of_day = utc.rem_euclid(86_400) as u32;
-    let date = i64::try_from(days)
-        .ok()
-        .and_then(tcsccsds::calendar::civil_from_days);
+    let date = i64::try_from(days).ok().and_then(civil_from_days);
     let tai = date.and_then(|(year, month, day)| {
         let t = tcsccsds::calendar::CalendarTime {
             year,
