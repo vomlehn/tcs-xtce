@@ -199,6 +199,11 @@ pub enum Order {
     Le,
     /// Each whole byte's significance, from an XTCE byte order list.
     List(Vec<i64>),
+    /// Little endian as Yamcs lays it out, for `--match-implementation
+    /// little-endian:yamcs`: bit `i` of the value is bit `p + i` of the
+    /// packet, counted from the least significant end of each byte, as C
+    /// bit fields are on a little-endian machine: `"le-yamcs"`.
+    LeYamcs,
     /// Little endian, for a value of more than a byte that isn't whole
     /// bytes, as space_packet_parser reads it, for `--resolve-open
     /// little-endian:spp`: the field read as a big-endian bit string, then
@@ -212,6 +217,7 @@ impl ToTree for Order {
             Order::Be => Tree::Str("be".into()),
             Order::Le => Tree::Str("le".into()),
             Order::List(v) => v.tree(cx),
+            Order::LeYamcs => Tree::Str("le-yamcs".into()),
             Order::LeSpp => Tree::Str("le-spp".into()),
         }
     }
@@ -3569,6 +3575,10 @@ pub struct Mission {
     /// differ from the defaults and those a `tcsxtce-<major>` chose, each
     /// as `issue:resolution` or `issue:tcsxtce-<major> (resolution)`.
     pub resolve_named: Vec<String>,
+    /// The departures from XTCE that `--match-implementation` copies, as
+    /// `departure:implementation`, which the generated code's header
+    /// names.
+    pub match_named: Vec<String>,
 }
 value_record!(
     Mission,

@@ -40,6 +40,20 @@ pub fn code_unit(cs: i32) -> usize {
     Charset::from_code(cs).map_or(0, Charset::unit)
 }
 
+/// Tells whether a character set may start with a byte order mark, which
+/// then gives its byte order, though it need not.
+///
+/// # Arguments
+///
+/// * `cs` - The character set's number.
+///
+/// # Returns
+///
+/// Whether it may: Java's UTF-16 and UTF-32.
+pub fn optional_bom(cs: i32) -> bool {
+    Charset::from_code(cs).is_some_and(Charset::optional_bom)
+}
+
 /// Tells whether a character set must start with a byte order mark.
 ///
 /// # Arguments
@@ -445,8 +459,12 @@ mod tests {
         pub const UTF16: i32 = 4;
         /// UTF-16LE.
         pub const UTF16LE: i32 = 6;
+        /// Java's UTF-16.
+        pub const UTF16_JAVA: i32 = 8;
         /// UTF-32, with a byte order mark, written little endian.
         pub const UTF32_BOM_LE: i32 = 12;
+        /// Java's UTF-32.
+        pub const UTF32_JAVA: i32 = 13;
     }
 
     /// Makes a spec with nothing but a character set and a size tag.
@@ -497,14 +515,12 @@ mod tests {
     #[test]
     fn charsets() {
         assert_eq!(code_unit(-1), 0);
-        assert_eq!(code_unit(cs::UTF16LE), 2);
-        assert_eq!(code_unit(cs::UTF32_BOM_LE), 4);
+        assert_eq!(code_unit(cs::UTF16_JAVA), 2);
+        assert_eq!(code_unit(cs::UTF32_JAVA), 4);
         assert_eq!(code_unit(99), 0);
-        // The numbers of the removed Java charsets stay reserved.
-        assert_eq!(code_unit(8), 0);
-        assert_eq!(code_unit(13), 0);
         assert_eq!(byte_of(99, 0x41), -1);
-        assert!(has_bom(cs::UTF32_BOM_LE) && !has_bom(cs::UTF16LE));
+        assert!(has_bom(cs::UTF32_BOM_LE) && !has_bom(cs::UTF32_JAVA));
+        assert!(optional_bom(cs::UTF32_JAVA));
         assert!(little(cs::UTF16LE) && !little(cs::UTF16));
     }
 
@@ -564,8 +580,11 @@ mod tests {
         assert_eq!(&out[..len], b"A");
         let e = decode_text(cs::UTF16, &[0, 0x41], &mut out, &mut len, "f");
         assert_eq!(e, Err(PacketError::InvalidString { field: "f" }));
+        decode_text(cs::UTF16_JAVA, &[0, 0x41], &mut out, &mut len, "f")
+            .unwrap();
+        assert_eq!(&out[..len], b"A");
         decode_text(
-            cs::UTF32_BOM_LE,
+            cs::UTF32_JAVA,
             &[0xff, 0xfe, 0, 0, 0x41, 0, 0, 0],
             &mut out,
             &mut len,

@@ -774,7 +774,7 @@ fn python_round_trips_the_demo_mission() {
 
 /// The start tag of a test document's root SpaceSystem, named Sat.
 const SAT: &str =
-    r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20180204" name="Sat">"#;
+    r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">"#;
 
 /// Runs the command line on documents it can't compile.
 ///

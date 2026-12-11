@@ -407,6 +407,23 @@ fn names_and_paths() {
     assert_eq!(refusal(&nested("../X"), ""), "");
     assert!(refusal(&nested("Sat/X"), "")
         .contains("unresolved parameter reference 'Sat/X'"));
+    // Yamcs looks for Sat/X from /Sat and from the top too, which finds
+    // /Sat/X; --match-implementation name-path:yamcs copies it.
+    let mut r = Resolutions::default();
+    r.match_implementations(["name-path:yamcs"]).unwrap();
+    let m = Mission::read_from_with([nested("Sat/X").as_bytes()], &r);
+    assert_eq!(m.map(|m| m.unsupported().join("\n")).unwrap(), "");
+    // At run time too, a relative path is looked for upward with it.
+    let m = Mission::read_from_with([nested("X").as_bytes()], &r).unwrap();
+    let sub = m.space_system(m.top(), "Sat/Sub").unwrap();
+    assert!(m.parameter(sub, "Sat/X").is_ok());
+    let plain = Mission::read_from_with(
+        [nested("X").as_bytes()],
+        &Resolutions::default(),
+    )
+    .unwrap();
+    let sub = plain.space_system(plain.top(), "Sat/Sub").unwrap();
+    assert!(plain.parameter(sub, "Sat/X").is_err());
 }
 
 /// An 8-bit unsigned parameter type, U8.

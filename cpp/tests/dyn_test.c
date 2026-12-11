@@ -577,7 +577,7 @@ static void run_unlisted(xtce_bytes_ref *docs)
 static void run_mistake(void)
 {
 	static const char doc[] =
-		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20180204\""
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
 		" name=\"Sat\">\n"
 		"<TelemetryMetaData><ContainerSet>\n"
 		"  <SequenceContainer name=\"P\"><EntryList>\n"
@@ -1399,6 +1399,26 @@ int main(int argc, char **argv)
 		      && r.error == XTCE_DYN_ERROR_LEAP && lm == NULL
 		      && strstr(why.message, "hash doesn't match") != NULL,
 		      "a damaged leap-seconds.list");
+	}
+	{
+		/* A --match-implementation value is read, and one that
+		 * isn't known is refused, saying why. */
+		xtce_dyn_mission *mm = NULL;
+
+		check(ok(xtce_dyn_mission_read_match(docs, 1, NULL,
+						     "name-path:yamcs", 0,
+						     NULL, &mm, NULL),
+			 NULL, "read matching Yamcs")
+		      && mm != NULL, "a mission");
+		xtce_dyn_mission_free(mm);
+		mm = NULL;
+		r = xtce_dyn_mission_read_match(docs, 1, NULL, "name-path:spp",
+						0, NULL, &mm, &why);
+		check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_MATCH && mm == NULL
+		      && strstr(why.message, "no implementation 'spp'")
+				 != NULL,
+		      "an unknown implementation");
 	}
 	run_unlisted(docs);
 	run_mistake();

@@ -2009,7 +2009,9 @@ impl Compiler<'_> {
         where_: &str,
     ) -> Result<(Encoding, Option<Calibrator>)> {
         let (mut enc, cal) = self.encoding_inner(e, path, where_)?;
-        if e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst) {
+        if e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst)
+            && self.resolve.departs("bit-order").is_none()
+        {
             // Each byte is a group of 8 bits read in that order.
             match &mut enc {
                 Encoding::String(s) => {
@@ -2204,7 +2206,10 @@ impl Compiler<'_> {
     /// The character set: XTCE's, or for UTF-16 and UTF-32 without a byte
     /// order of their own and a little-endian byteOrder, `UTF-16/LE` and
     /// `UTF-32/LE` (little endian after the byte order mark), unless
-    /// `--resolve-open byte-order-mark:big-endian` writes them big endian.
+    /// `--resolve-open byte-order-mark:big-endian` writes them big endian;
+    /// or, as `--match-implementation byte-order-mark` copies, `UTF-16/J`
+    /// (as Java reads and writes `UTF-16`) or `UTF-16BE` and the like
+    /// (with no mark).
     ///
     /// # Errors
     ///
@@ -2246,6 +2251,15 @@ impl Compiler<'_> {
         }
         if cs != "UTF-16" && cs != "UTF-32" {
             return Ok(cs.to_string());
+        }
+        // `--match-implementation byte-order-mark` copies Java's UTF-16
+        // and UTF-32 (Yamcs's), or no mark at all (space_packet_parser's).
+        match self.resolve.departs("byte-order-mark") {
+            Some("java") => return Ok(format!("{cs}/J")),
+            Some(_) => {
+                return Ok(format!("{cs}{}", if le { "LE" } else { "BE" }))
+            }
+            None => {}
         }
         // Which of byteOrder and the mark wins is open (contradictory 1):
         // `--resolve-open byte-order-mark:big-endian` writes big endian
@@ -2975,8 +2989,23 @@ pub fn byte_order(
     resolve: &crate::resolve::Resolutions,
     where_: &str,
 ) -> Result<(bool, Order)> {
-    let lsb = e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst);
+    let lsb = e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst)
+        && resolve.departs("bit-order").is_none();
     let bo = e.byte_order().unwrap_or("mostSignificantByteFirst").trim();
+    if bo == "leastSignificantByteFirst"
+        && resolve.departs("little-endian").is_some()
+    {
+        // Yamcs's layout, as C bit fields are on a little-endian machine,
+        // which ignores bitOrder.
+        if bits > 64 {
+            return unsupported(format!(
+                "{where_}: a {bits}-bit little-endian value with \
+                 --match-implementation little-endian:yamcs, which takes at \
+                 most 64 bits"
+            ));
+        }
+        return Ok((false, Order::LeYamcs));
+    }
     let open = bits > 8 && bits % 8 != 0;
     if open
         && bo == "leastSignificantByteFirst"

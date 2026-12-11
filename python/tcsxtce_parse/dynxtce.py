@@ -22,7 +22,10 @@ raises ``PacketError``.
 
 ``Mission(docs, resolve_open=["overlap:runtime-error"])`` resolves what XTCE
 leaves undefined, ambiguous or contradictory as the parser's
-``--resolve-open`` does.
+``--resolve-open`` does, and ``Mission(docs,
+match_implementation=["element-namespace:yamcs"])`` copies another
+implementation's departures from XTCE as its ``--match-implementation``
+does.
 
 ``Mission(docs, leap_seconds=text)`` converts the dates and times
 written for times counted from the TAI, GPS or J2000 epochs with the

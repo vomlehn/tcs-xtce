@@ -56,6 +56,7 @@ pub mod generated;
 pub mod leap;
 pub mod model;
 pub mod names;
+pub mod namespace;
 pub mod pyfmt;
 pub mod pyparse;
 pub mod regex;

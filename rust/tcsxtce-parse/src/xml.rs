@@ -597,11 +597,24 @@ pub enum Event<'a> {
 
 /// Pull reader over a complete UTF-8 document held in memory.
 pub struct Reader<'a> {
+    /// The document's text.
     src: &'a str,
+    /// Where the next token starts, in bytes from the start.
     pos: usize,
+    /// The next token, with where it starts, if it has been read ahead.
     peeked: Option<(usize, Token<'a>)>,
+    /// The names of the open elements, the innermost last.
     stack: Vec<&'a str>,
+    /// Each child element opened within the open elements, as the depth
+    /// of the stack it was opened at and its name, in document order:
+    /// the children of an element go when it ends.
+    children: Vec<(usize, &'a str)>,
+    /// The name of the element opened last, which is the current one
+    /// while an empty element's end is pending.
+    last_opened: &'a str,
+    /// Whether an empty element's end is still to be consumed.
     pending_end: bool,
+    /// A buffer for text content, reused.
     text: String,
 }
 
@@ -649,6 +662,8 @@ impl<'a> Reader<'a> {
             pos: 0,
             peeked: None,
             stack: Vec::with_capacity(32),
+            children: Vec::with_capacity(64),
+            last_opened: "",
             pending_end: false,
             text: String::with_capacity(256),
         }
@@ -897,6 +912,8 @@ impl<'a> Reader<'a> {
     ///
     /// * `tag` - The start tag.
     fn opened(&mut self, tag: &Tag<'a>) {
+        self.children.push((self.stack.len(), tag.name));
+        self.last_opened = tag.name;
         if tag.empty {
             self.pending_end = true;
         } else {
@@ -1008,9 +1025,7 @@ impl<'a> Reader<'a> {
             return Ok(());
         }
         match self.peek_child()? {
-            Some(name) => {
-                Err(self.error(format!("unexpected element <{name}>")))
-            }
+            Some(name) => Err(self.unexpected(name)),
             None => self.consume_end(),
         }
     }
@@ -1025,7 +1040,13 @@ impl<'a> Reader<'a> {
         let at = self.peeked.as_ref().map_or(self.pos, |(o, _)| *o);
         match self.take_token()? {
             Token::End(name) => match self.stack.pop() {
-                Some(open) if open == name => Ok(()),
+                Some(open) if open == name => {
+                    let depth = self.stack.len() + 1;
+                    while self.children.last().is_some_and(|c| c.0 >= depth) {
+                        self.children.pop();
+                    }
+                    Ok(())
+                }
                 Some(open) => Err(self.error_at(
                     at,
                     format!("</{name}> does not match <{open}>"),
@@ -1180,6 +1201,47 @@ impl<'a> Reader<'a> {
         )
     }
 
+    /// Gives the element whose content is being read.
+    ///
+    /// # Returns
+    ///
+    /// Its name, or "" before the root.
+    fn current(&self) -> &'a str {
+        if self.pending_end {
+            self.last_opened
+        } else {
+            self.stack.last().copied().unwrap_or("")
+        }
+    }
+
+    /// Builds the error for a child element where none may be.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The child's name.
+    ///
+    /// # Returns
+    ///
+    /// The error, saying to merge it with an earlier one of its name in
+    /// the same element, if there is one.
+    fn unexpected(&self, name: &str) -> Error {
+        let depth = self.stack.len();
+        let again = self
+            .children
+            .iter()
+            .rev()
+            .take_while(|c| c.0 >= depth)
+            .any(|c| c.0 == depth && c.1 == name);
+        if again {
+            return self.error(format!(
+                "<{name}> appears more than once in <{}>, where XTCE \
+                 allows one: merge them",
+                self.current()
+            ));
+        }
+        self.error(format!("unexpected element <{name}>"))
+    }
+
     /// Builds the error for a missing or unexpected child element.
     ///
     /// # Arguments
@@ -1191,17 +1253,68 @@ impl<'a> Reader<'a> {
     /// The error, naming the element found instead, if any, or the error
     /// from reading the next token.
     pub fn expected(&mut self, what: &str) -> Error {
+        let parent = self.current();
         match self.peek_child() {
+            Ok(Some(found))
+                if what == "Fixed"
+                    && parent == "SizeInBits"
+                    && matches!(found, "TerminationChar" | "LeadingSize") =>
+            {
+                self.error(format!(
+                    "<SizeInBits> holding <{found}> is XTCE 1.1's form of a \
+                     string whose size varies; XTCE 1.2 and 1.3 write it \
+                     as <Variable maxSizeInBits=\"N\"> holding <{found}>, \
+                     in place of <SizeInBits>, N being the most bits the \
+                     string may take: rewrite it so"
+                ))
+            }
             Ok(Some(found)) => {
                 self.error(format!("expected <{what}>, found <{found}>"))
+            }
+            Ok(None)
+                if parent == "Variable"
+                    && what == "LeadingSize|TerminationChar" =>
+            {
+                self.error(
+                    "<Variable> in a string encoding needs <LeadingSize> or \
+                     <TerminationChar> to indicate the string end; XTCE 1.2 \
+                     allowed neither, XTCE 1.3 requires one",
+                )
             }
             Ok(None) => self.error(format!("expected <{what}>")),
             Err(e) => e,
         }
     }
 
-    /// Error for too few occurrences of a repeated element.
+    /// Builds the error for too few occurrences of a repeated element.
+    ///
+    /// # Arguments
+    ///
+    /// * `what`  - The element's name, or its choices separated by `|`.
+    /// * `min`   - The fewest there may be.
+    /// * `found` - How many there are.
+    ///
+    /// # Returns
+    ///
+    /// The error; for an element with none, saying it is empty.
     pub fn too_few(&mut self, what: &str, min: usize, found: usize) -> Error {
+        if found == 0 && min == 1 {
+            let choices: Vec<&str> = what.split('|').collect();
+            let need = match choices.as_slice() {
+                [one] => format!("<{one}>"),
+                // Too many to list: name what is empty instead.
+                many if many.len() > 4 => "element".to_string(),
+                [head @ .., last] => {
+                    format!("<{}> or <{last}>", head.join(">, <"))
+                }
+                [] => "element".to_string(),
+            };
+            return self.error(format!(
+                "<{}> is empty; XTCE requires at least one {need} in it: \
+                 remove it or add one",
+                self.current()
+            ));
+        }
         self.error(format!(
             "expected at least {min} <{what}> elements, found {found}"
         ))

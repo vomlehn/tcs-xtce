@@ -448,6 +448,8 @@ pub enum RawCall {
     Fast(&'static str),
     /// With the calls for SPP's little-endian order.
     LeSpp,
+    /// With the calls for Yamcs's little-endian layout.
+    LeYamcs,
     /// Bit by bit, in the encoding's bit and byte order.
     Ordered,
 }
@@ -467,6 +469,8 @@ pub fn raw_call(e: &impl RawEnc) -> RawCall {
         RawCall::Fast(if e.little_endian() { "le" } else { "be" })
     } else if let Order::LeSpp = e.order() {
         RawCall::LeSpp
+    } else if let Order::LeYamcs = e.order() {
+        RawCall::LeYamcs
     } else {
         RawCall::Ordered
     }
@@ -683,17 +687,17 @@ pub fn codec(charset: &str) -> &'static str {
         "US-ASCII" => "ascii",
         "ISO-8859-1" => "latin-1",
         "Windows-1252" => "cp1252",
-        "UTF-16" | "UTF-16BE" => "utf-16-be",
+        "UTF-16" | "UTF-16BE" | "UTF-16/J" => "utf-16-be",
         "UTF-16/LE" | "UTF-16LE" => "utf-16-le",
-        "UTF-32" | "UTF-32BE" => "utf-32-be",
+        "UTF-32" | "UTF-32BE" | "UTF-32/J" => "utf-32-be",
         "UTF-32/LE" | "UTF-32LE" => "utf-32-le",
         c => panic!("unknown character set {c}"),
     }
 }
 
 /// The encodings that start with a byte order mark.
-pub const BOM_CHARSETS: [&str; 4] =
-    ["UTF-16", "UTF-16/LE", "UTF-32", "UTF-32/LE"];
+pub const BOM_CHARSETS: [&str; 5] =
+    ["UTF-16", "UTF-16/LE", "UTF-16/J", "UTF-32", "UTF-32/LE"];
 
 /// The parts of a string encoding that the runtimes' string specs hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1321,6 +1325,17 @@ pub fn header_lines(mission: &Mission, source: &str) -> Vec<String> {
             &format!(
                 "Open XTCE issues resolved with --resolve-open={}",
                 mission.resolve_named.join(",")
+            ),
+            76,
+            "",
+            "",
+        ));
+    }
+    if !mission.match_named.is_empty() {
+        out.extend(wrap_words(
+            &format!(
+                "Departures from XTCE copied with --match-implementation={}",
+                mission.match_named.join(",")
             ),
             76,
             "",

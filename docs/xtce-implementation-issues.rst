@@ -36,6 +36,16 @@ Yamcs's XTCE loader and packet processing, read in its source and run on
 the test documents in ``tests/interop`` (Yamcs 5.14.1, November 2026);
 ``tests/interop/tools/YamcsHarness.java`` is the program that ran it.
 
+Elements
+--------
+
+Elements are matched by their names alone
+   An element is read by its local name, whatever namespace it is in or
+   none (``AbstractStaxReader.isStartElementWithName`` compares only
+   ``getLocalPart()``), though the schema puts every element in XTCE's
+   namespace, so documents in XTCE 1.1's or 1.2's namespace, or in none,
+   are read as XTCE 1.3.
+
 Bit and byte layout
 -------------------
 

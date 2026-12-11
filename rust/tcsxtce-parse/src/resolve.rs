@@ -147,6 +147,79 @@ pub const ISSUES: [Issue; 41] = [
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.
 const PIN: &str = "tcsxtce-";
 
+/// A departure from a clear statement of XTCE or the Element Description
+/// that another implementation makes, which `--match-implementation`
+/// copies on request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Departure {
+    /// Its tag.
+    pub tag: &'static str,
+    /// The implementations that depart so, each with what it does: a
+    /// tag may be given several implementations that do the same.
+    pub implementations: &'static [(&'static str, &'static str)],
+    /// The statement it departs from.
+    pub statement: &'static str,
+}
+
+/// Each departure `--match-implementation` can copy, in the order the
+/// manual lists them.
+pub const DEPARTURES: [Departure; 6] = [
+    Departure {
+        tag: "element-namespace",
+        implementations: &[("yamcs", "any")],
+        statement: "every element is in XTCE 1.3's namespace",
+    },
+    Departure {
+        tag: "bit-order",
+        implementations: &[("yamcs", "ignore"), ("spp", "ignore")],
+        statement: "every encoding's bitOrder says which bit is sent first",
+    },
+    Departure {
+        tag: "little-endian",
+        implementations: &[("yamcs", "c-bit-field")],
+        statement: "byteOrder orders a value's bytes, and bitOrder its bits",
+    },
+    Departure {
+        tag: "byte-order-mark",
+        implementations: &[("yamcs", "java"), ("spp", "none")],
+        statement: "UTF-16 and UTF-32 are prepended with a byte order mark",
+    },
+    Departure {
+        tag: "container-size",
+        implementations: &[("yamcs", "unpadded")],
+        statement: "a command container's SizeInBits forces its size",
+    },
+    Departure {
+        tag: "name-path",
+        implementations: &[("yamcs", "upward")],
+        statement: "a relative path names exactly what it points to",
+    },
+];
+
+/// The `--resolve-open` choices of tcs-xtce 0.8 that copied a departure,
+/// each with the `--match-implementation` value that does so now.
+const MOVED: [(&str, &str); 6] = [
+    ("bit-order:ignore", "bit-order:yamcs or bit-order:spp"),
+    ("little-endian:yamcs", "little-endian:yamcs"),
+    ("byte-order-mark:yamcs", "byte-order-mark:yamcs"),
+    ("byte-order-mark:none", "byte-order-mark:spp"),
+    ("container-size:none", "container-size:yamcs"),
+    ("name-path:yamcs", "name-path:yamcs"),
+];
+
+/// Makes a `--match-implementation` error.
+///
+/// # Arguments
+///
+/// * `text` - What is wrong, and how to put it right.
+///
+/// # Returns
+///
+/// The error.
+fn invalid_match(text: String) -> Error {
+    Error::Invalid(format!("--match-implementation: {text}").into())
+}
+
 /// The major version of this tcs-xtce, the newest a pin may name.
 ///
 /// # Returns
@@ -226,6 +299,12 @@ pub struct Resolutions {
     /// `tcsxtce-<major>` chose its resolution, in the order of
     /// [`ISSUES`].
     pinned: [Option<u32>; ISSUES.len()],
+    /// Whether `--resolve-open` named each issue, in the order of
+    /// [`ISSUES`].
+    given: [bool; ISSUES.len()],
+    /// The implementations `--match-implementation` named for each
+    /// departure, in the order of [`DEPARTURES`], as given.
+    matched: [Vec<&'static str>; DEPARTURES.len()],
 }
 
 impl Default for Resolutions {
@@ -238,6 +317,8 @@ impl Default for Resolutions {
         Resolutions {
             chosen,
             pinned: [None; ISSUES.len()],
+            given: [false; ISSUES.len()],
+            matched: Default::default(),
         }
     }
 }
@@ -373,6 +454,22 @@ impl Resolutions {
     /// one [`Resolutions::parse`] refuses.
     pub fn set(&mut self, issue: &str, resolution: &str) -> Result<(), Error> {
         let item = format!("{issue}:{resolution}");
+        if let Some((_, now)) = MOVED.iter().find(|(old, _)| *old == item) {
+            return Err(invalid(format!(
+                "{item} departs from XTCE, so it is no longer a resolution \
+                 of something XTCE leaves open: give \
+                 --match-implementation {now} instead"
+            )));
+        }
+        if let Some(d) = DEPARTURES.iter().find(|d| d.tag == issue) {
+            if !ISSUES.iter().any(|is| is.tag == issue) {
+                return Err(invalid(format!(
+                    "{issue} is a departure from XTCE ({}), not something \
+                     XTCE leaves open: give it to --match-implementation",
+                    d.statement
+                )));
+            }
+        }
         let pinned = resolution.strip_prefix(PIN);
         if issue == "all" {
             let Some(v) = pinned else {
@@ -397,6 +494,7 @@ impl Resolutions {
                 all.join(", ")
             )));
         };
+        self.given[i] = true;
         if let Some(v) = pinned {
             let major = Self::version(&item, v)?;
             return self.pin(i, major, &item);
@@ -419,6 +517,141 @@ impl Resolutions {
         self.chosen[i] = r;
         self.pinned[i] = None;
         Ok(())
+    }
+
+    /// Adds `--match-implementation` values: each a comma-separated list
+    /// of `departure:implementation`.
+    ///
+    /// # Arguments
+    ///
+    /// * `texts` - The values, in the order given.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if an item isn't `departure:implementation`, names an
+    /// unknown departure or implementation, gives one departure two
+    /// implementations that depart differently, or names a departure
+    /// `--resolve-open` also names.
+    pub fn match_implementations<'s, I>(
+        &mut self,
+        texts: I,
+    ) -> Result<(), Error>
+    where
+        I: IntoIterator<Item = &'s str>,
+    {
+        for text in texts {
+            for item in text.split(',').map(str::trim) {
+                if item.is_empty() {
+                    continue;
+                }
+                let Some((tag, imp)) = item.split_once(':') else {
+                    return Err(invalid_match(format!(
+                        "'{item}' is not departure:implementation"
+                    )));
+                };
+                self.match_one(tag.trim(), imp.trim())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Adds one `--match-implementation` item.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag` - The departure's tag.
+    /// * `imp` - The implementation.
+    ///
+    /// # Errors
+    ///
+    /// As [`Resolutions::match_implementations`]'s.
+    fn match_one(&mut self, tag: &str, imp: &str) -> Result<(), Error> {
+        let Some(i) = DEPARTURES.iter().position(|d| d.tag == tag) else {
+            let all: Vec<&str> = DEPARTURES.iter().map(|d| d.tag).collect();
+            let hint = if ISSUES.iter().any(|is| is.tag == tag) {
+                ": it is something XTCE leaves open, which \
+                 --resolve-open resolves"
+            } else {
+                ""
+            };
+            return Err(invalid_match(format!(
+                "no departure '{tag}'{hint}; the departures are {}",
+                all.join(", ")
+            )));
+        };
+        let d = &DEPARTURES[i];
+        let Some((name, does)) =
+            d.implementations.iter().find(|(n, _)| *n == imp)
+        else {
+            let all: Vec<&str> =
+                d.implementations.iter().map(|(n, _)| *n).collect();
+            return Err(invalid_match(format!(
+                "{tag} has no implementation '{imp}'; its implementations \
+                 are {}",
+                all.join(", ")
+            )));
+        };
+        if let Some(j) = ISSUES.iter().position(|is| is.tag == tag) {
+            if self.given[j] {
+                return Err(invalid_match(format!(
+                    "{tag} is given to --resolve-open too: give it to one \
+                     of them"
+                )));
+            }
+        }
+        if let Some(other) = self.matched[i].iter().find(|o| {
+            d.implementations.iter().any(|(n, x)| n == *o && x != does)
+        }) {
+            return Err(invalid_match(format!(
+                "{tag}:{other} and {tag}:{imp} depart differently: give \
+                 one of them"
+            )));
+        }
+        if !self.matched[i].contains(name) {
+            self.matched[i].push(name);
+        }
+        Ok(())
+    }
+
+    /// Says whether `--match-implementation` copies a departure.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag` - The departure's tag, one of [`DEPARTURES`].
+    ///
+    /// # Returns
+    ///
+    /// What it does, as [`DEPARTURES`] names it, if it is copied.
+    ///
+    /// # Panics
+    ///
+    /// If the departure is unknown.
+    pub fn departs(&self, tag: &str) -> Option<&'static str> {
+        let i = DEPARTURES
+            .iter()
+            .position(|d| d.tag == tag)
+            .unwrap_or_else(|| panic!("no departure {tag}"));
+        let first = self.matched[i].first()?;
+        DEPARTURES[i]
+            .implementations
+            .iter()
+            .find(|(n, _)| n == first)
+            .map(|(_, does)| *does)
+    }
+
+    /// Lists, for a generated file's header, the departures
+    /// `--match-implementation` copies.
+    ///
+    /// # Returns
+    ///
+    /// `departure:implementation` for each, in the order of
+    /// [`DEPARTURES`].
+    pub fn matched(&self) -> Vec<String> {
+        DEPARTURES
+            .iter()
+            .zip(self.matched.iter())
+            .flat_map(|(d, m)| m.iter().map(move |n| format!("{}:{n}", d.tag)))
+            .collect()
     }
 
     /// Finds an issue.
@@ -599,5 +832,79 @@ mod tests {
         for bad in ["rounding:tcsxtce-", "rounding:tcsxtce-x", "all:reject"] {
             refused(bad);
         }
+    }
+
+    /// Adds a `--match-implementation` value expected to be refused, and
+    /// gives the message.
+    ///
+    /// # Arguments
+    ///
+    /// * `resolve` - The `--resolve-open` value given with it.
+    /// * `bad`     - The `--match-implementation` value.
+    ///
+    /// # Returns
+    ///
+    /// The error's text.
+    fn unmatched(resolve: &str, bad: &str) -> String {
+        let mut r = Resolutions::parse([resolve]).unwrap();
+        match r.match_implementations([bad]) {
+            Err(Error::Invalid(m)) => m.to_string(),
+            other => panic!("{bad}: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn departures_are_matched() {
+        let mut r = Resolutions::default();
+        assert_eq!(r.departs("bit-order"), None);
+        r.match_implementations(["bit-order:yamcs,bit-order:spp"])
+            .unwrap();
+        r.match_implementations(["name-path:yamcs"]).unwrap();
+        assert_eq!(r.departs("bit-order"), Some("ignore"));
+        assert_eq!(r.departs("name-path"), Some("upward"));
+        assert_eq!(r.departs("container-size"), None);
+        assert_eq!(
+            r.matched(),
+            ["bit-order:yamcs", "bit-order:spp", "name-path:yamcs"]
+        );
+        // A departure doesn't change the resolutions.
+        assert!(r.changed().is_empty());
+    }
+
+    #[test]
+    fn match_errors_say_what_is_wrong() {
+        for (resolve, bad, says) in [
+            ("", "bit-order", "is not departure:implementation"),
+            ("", "rounding:yamcs", "something XTCE leaves open"),
+            ("", "nothing:yamcs", "no departure 'nothing'"),
+            ("", "name-path:spp", "its implementations are yamcs"),
+            (
+                "",
+                "byte-order-mark:yamcs,byte-order-mark:spp",
+                "depart differently",
+            ),
+            (
+                "little-endian:spp",
+                "little-endian:yamcs",
+                "given to --resolve-open too",
+            ),
+        ] {
+            let m = unmatched(resolve, bad);
+            assert!(m.contains(says), "{bad}: {m}");
+            assert!(m.starts_with("--match-implementation: "), "{m}");
+        }
+    }
+
+    #[test]
+    fn moved_resolutions_point_to_the_new_flag() {
+        for (old, now) in MOVED {
+            let m = refused(old);
+            assert!(
+                m.contains(&format!("give --match-implementation {now}")),
+                "{old}: {m}"
+            );
+        }
+        let m = refused("bit-order:yamcs");
+        assert!(m.contains("give it to --match-implementation"), "{m}");
     }
 }

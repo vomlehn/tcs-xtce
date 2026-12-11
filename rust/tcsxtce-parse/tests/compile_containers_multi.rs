@@ -109,7 +109,10 @@ fn one_document_is_the_same_as_before() {
 fn paths_name_exactly_what_they_point_to() {
     // "a qualified NameReference refers to an item specifically pointed to
     // by the path" (Element Description, 3.3.1 b): from /app, hdr/Packet
-    // is /app/hdr/Packet, not /hdr/Packet, as Yamcs would find it.
+    // is /app/hdr/Packet, not /hdr/Packet. Yamcs looks for it from each
+    // enclosing SpaceSystem too, as yamcs-cfs's cfs-ccsds/cfs-cmd is, and
+    // so finds /hdr/Packet, which --match-implementation name-path:yamcs
+    // copies.
     let app = app_doc().replace(
         r#"containerRef="../hdr/Packet""#,
         r#"containerRef="hdr/Packet""#,
@@ -118,6 +121,12 @@ fn paths_name_exactly_what_they_point_to() {
         &[&types_doc(), &header_doc(), &app],
         "unresolved container reference 'hdr/Packet'",
     );
+    let m = compile_with(
+        &[&types_doc(), &header_doc(), &app],
+        &Options::matching("name-path:yamcs"),
+    );
+    let status = keyed(&m, "/app/Status");
+    assert_eq!(status.base.unwrap().get(&m.recs).key, "/hdr/Packet");
 }
 
 #[test]

@@ -24,6 +24,10 @@ unsupported, and a relative path names exactly what it points to, not
 what Yamcs finds searching upward.  A document that a mission in
 tests/external/missions.txt builds on others is compiled with the
 documents listed before it there, which it refers to, rather than alone.
+Few of the documents are in XTCE 1.3's namespace, which the parser
+requires by default; each is parsed with ``--match-implementation
+element-namespace:yamcs``, which reads elements by their names alone, so
+that the rest of the parser is checked on it.
 It also compiles the missions in tests/external/missions.txt, each split
 across several of the documents, together as one, and checks 3 to 5 for
 each (5 for the set's one digest).
@@ -412,7 +416,9 @@ def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str,
         The packet and unsupported counts, then each unsupported construct
         and each build failure; or only that it wasn't compiled.
     """
-    cmd = [tcs_xtce_bin] + [str(p) for p in paths] + ["--skip-unsupported"]
+    cmd = ([tcs_xtce_bin] + [str(p) for p in paths]
+           + ["--skip-unsupported", "--match-implementation",
+              "element-namespace:yamcs"])
     try:
         text = parse(cmd, ["-", "--size-report"])
     except Unsupported as e:

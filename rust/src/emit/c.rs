@@ -153,6 +153,8 @@ fn charset(cs: &str) -> &'static str {
         "UTF-32/LE" => "XTCE_PK_UTF32_BOM_LE",
         "UTF-32BE" => "XTCE_PK_UTF32BE",
         "UTF-32LE" => "XTCE_PK_UTF32LE",
+        "UTF-16/J" => "XTCE_PK_UTF16_JAVA",
+        "UTF-32/J" => "XTCE_PK_UTF32_JAVA",
         c => panic!("unknown character set {c}"),
     }
 }
@@ -3003,6 +3005,16 @@ impl<'m> CEmitter<'m> {
                 );
                 return;
             }
+            RawCall::LeYamcs => {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_read_le_yamcs(r, {bits}, {f}, \
+                         &raw));"
+                    ),
+                    depth,
+                );
+                return;
+            }
             RawCall::Ordered => {}
         }
         let args = self.order_args(e, depth);
@@ -3047,6 +3059,15 @@ impl<'m> CEmitter<'m> {
                     &format!(
                         "XTCE_PK_TRY(xtce_pk_write_le_spp(w, {bits}, raw, \
                          {f}));"
+                    ),
+                    depth,
+                );
+                return;
+            }
+            RawCall::LeYamcs => {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_le_yamcs(w, {bits}, raw));"
                     ),
                     depth,
                 );

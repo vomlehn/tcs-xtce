@@ -27,8 +27,10 @@ use crate::report::report;
 pub const USAGE: &str = "\
 usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
                 [--skip-unsupported]
-                [--resolve-open ISSUE:RESOLUTION[,...]] [--size-report]
-                [--dump-model] [--dump-types] [--dump-containers]
+                [--resolve-open ISSUE:RESOLUTION[,...]]
+                [--match-implementation DEPARTURE:IMPLEMENTATION[,...]]
+                [--size-report] [--dump-model] [--dump-types]
+                [--dump-containers]
                 [--dump-commands] [--dynamic-allocations {true,false}]
                 [--fatal-warnings] [--source-name SOURCE_NAME]
                 [--leap-seconds FILE]
@@ -39,8 +41,10 @@ usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
 pub const HELP: &str = "\
 usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
                 [--skip-unsupported]
-                [--resolve-open ISSUE:RESOLUTION[,...]] [--size-report]
-                [--dump-model] [--dump-types] [--dump-containers]
+                [--resolve-open ISSUE:RESOLUTION[,...]]
+                [--match-implementation DEPARTURE:IMPLEMENTATION[,...]]
+                [--size-report] [--dump-model] [--dump-types]
+                [--dump-containers]
                 [--dump-commands] [--dynamic-allocations {true,false}]
                 [--fatal-warnings] [--source-name SOURCE_NAME]
                 [--leap-seconds FILE]
@@ -112,6 +116,11 @@ options:
                         given more than once, a later one winning (see
                         'Resolving open issues: --resolve-open' in the
                         manual)
+  --match-implementation DEPARTURE:IMPLEMENTATION[,...]
+                        copy another implementation's departure from XTCE,
+                        such as element-namespace:yamcs; may be given more
+                        than once (see 'Matching other implementations:
+                        --match-implementation' in the manual)
   --size-report         instead of code, report the bits each packet field
                         uses and the bits the document says it needs
   --dump-model          instead of code, write the resolved model as canonical
@@ -139,10 +148,11 @@ options:
 
 /// The options that take a value, with the choices of those that have
 /// them.
-const VALUED: [(&str, Option<&[&str]>); 6] = [
+const VALUED: [(&str, Option<&[&str]>); 7] = [
     ("lang", Some(&LANGS)),
     ("prefix", None),
     ("resolve-open", None),
+    ("match-implementation", None),
     ("dynamic-allocations", Some(&["true", "false"])),
     ("source-name", None),
     ("leap-seconds", None),
@@ -200,7 +210,8 @@ fn command() -> Command {
                 .action(ArgAction::Append),
         );
     for (name, _) in VALUED {
-        let action = if name == "resolve-open" {
+        let action = if matches!(name, "resolve-open" | "match-implementation")
+        {
             ArgAction::Append
         } else {
             ArgAction::Set
@@ -238,14 +249,16 @@ fn matching(prefix: &str) -> Vec<String> {
     let mut out: Vec<String> = all.filter(|o| o.starts_with(prefix)).collect();
     // argparse lists them in the order they were added: --help, --lang,
     // --prefix, --skip-unsupported, --resolve-open,
-    // --size-report, the dumps, --dynamic-allocations, --fatal-warnings,
-    // --source-name, --leap-seconds.
+    // --match-implementation, --size-report, the dumps,
+    // --dynamic-allocations, --fatal-warnings, --source-name,
+    // --leap-seconds.
     let order = [
         "--help",
         "--lang",
         "--prefix",
         "--skip-unsupported",
         "--resolve-open",
+        "--match-implementation",
         "--size-report",
         "--dump-model",
         "--dump-types",
@@ -621,10 +634,17 @@ fn main(
         .get_many::<String>("resolve-open")
         .map(|v| v.map(String::as_str).collect())
         .unwrap_or_default();
-    let resolve = match Resolutions::parse(resolve_open) {
+    let mut resolve = match Resolutions::parse(resolve_open) {
         Ok(r) => r,
         Err(e) => return usage(e.to_string()),
     };
+    let matched: Vec<&str> = m
+        .get_many::<String>("match-implementation")
+        .map(|v| v.map(String::as_str).collect())
+        .unwrap_or_default();
+    if let Err(e) = resolve.match_implementations(matched) {
+        return usage(e.to_string());
+    }
     let leap = match text("leap-seconds") {
         None => LeapTable::default(),
         Some(name) => {
