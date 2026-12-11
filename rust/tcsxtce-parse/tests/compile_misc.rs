@@ -17,8 +17,8 @@ use tcsxtce_parse::model::{
 };
 use xtce::{
     assert_invalid, assert_refused_as, command, command_with, compile,
-    compile_with, field_vt, invalid, last_vt, mission, node, param_refs, typed,
-    unsupported, Options, U8_ARG,
+    compile_with, field_vt, invalid, last_vt, mission, node, param_refs,
+    try_compile_with, typed, unsupported, Options, U8_ARG,
 };
 
 /// Writes a literal as the Python writes the value it holds.
@@ -1337,4 +1337,29 @@ fn crc_direction_and_reflect_data_combine_as_crc_direction_says() {
         assert_eq!(reflects(attrs, "crc-direction:same"), same, "{attrs}");
         assert_eq!(reflects(attrs, "crc-direction:override"), over, "{attrs}");
     }
+}
+
+#[test]
+fn a_check_smaller_than_its_field_is_refused_on_request() {
+    // Nothing says how a smaller value fills its field (undefined 26).
+    let text = checked_mission(
+        r#"<CRC width="8" parameterRef="K">
+        <Polynomial>07</Polynomial></CRC>"#,
+        "",
+        "U16",
+    );
+    compile(&text);
+    let opts = Options::resolving("check-size:refuse");
+    let got = try_compile_with(&[&text], &opts).unwrap_err().to_string();
+    assert!(
+        got.contains("the 8-bit value of its CRC is smaller than its 16-bit"),
+        "{got}"
+    );
+    let same = checked_mission(
+        r#"<CRC width="8" parameterRef="K">
+        <Polynomial>07</Polynomial></CRC>"#,
+        "",
+        "U8",
+    );
+    compile_with(&[&same], &opts);
 }

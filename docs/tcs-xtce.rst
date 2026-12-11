@@ -4505,7 +4505,8 @@ Containers and streams
 26. .. _reading-undefined-26:
 
     **A check value of another size than its field** (`undefined 26`_).
-    tcs-xtce: the field holds the value's low bits, with zeros above them.
+    tcs-xtce: the field holds the value's low bits, with zeros above them;
+    ``--resolve-open check-size:refuse`` refuses such a field.
 27. .. _reading-undefined-27:
 
     **Checks on a transformed container** (`undefined 27`_). tcs-xtce: the
@@ -5777,6 +5778,13 @@ The issues, each with its resolutions, the default first:
        with ``rangeForm="outside"`` each less severe range within each
        more severe one, with ``inside`` each more severe range within each
        less severe one. Ranges that don't are refused as a mistake.
+   * - ``check-size``
+     - ``low-bits``
+     - A CRC's or checksum's value smaller than its field is held in the
+       field's low bits, with zeros above them (`undefined 26`_).
+   * -
+     - ``refuse``
+     - Such a field is refused as a mistake.
 
 Documents written for other implementations
 -------------------------------------------

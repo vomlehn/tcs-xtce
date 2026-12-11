@@ -4792,7 +4792,8 @@ container's start to <tt class="docutils literal">bitsFromReference</tt> bits be
 Error detection under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
 <li><p id="reading-undefined-26"><strong>A check value of another size than its field</strong> (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).
-tcs-xtce: the field holds the value's low bits, with zeros above them.</p>
+tcs-xtce: the field holds the value's low bits, with zeros above them;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-size:refuse</span></tt> refuses such a field.</p>
 </li>
 <li><p id="reading-undefined-27"><strong>Checks on a transformed container</strong> (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>). tcs-xtce: the
 bytes before the transform, its entries.</p>
@@ -5910,6 +5911,15 @@ severe level whose range it violates, as XTCE 1.1 says
 with <tt class="docutils literal"><span class="pre">rangeForm=&quot;outside&quot;</span></tt> each less severe range within each
 more severe one, with <tt class="docutils literal">inside</tt> each more severe range within each
 less severe one. Ranges that don't are refused as a mistake.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-size</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">low-bits</span></tt></td>
+<td>A CRC's or checksum's value smaller than its field is held in the
+field's low bits, with zeros above them (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>Such a field is refused as a mistake.</td>
 </tr>
 </tbody>
 </table>
