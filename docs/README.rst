@@ -22,8 +22,7 @@ each covers.
   documents are undefined, ambiguous or contradictory, and where.
 - `Issues with other XTCE implementations
   <xtce-implementation-issues.html>`__: where other tools that read XTCE
-  depart from XTCE's documents, and how tcs-xtce reads documents written
-  for them.
+  depart from XTCE's documents.
 - `Extensions to XTCE in other implementations <xtce-extensions.html>`__:
   what other tools that read XTCE add to it, and what tcs-xtce does with
   each.

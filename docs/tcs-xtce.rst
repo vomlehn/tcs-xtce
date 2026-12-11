@@ -4292,8 +4292,7 @@ the documents say and every place in the OMG specifications, their
 schemas and the CCSDS documents where the point appears. This section
 says what tcs-xtce does about each. Where another implementation of XTCE
 departs from these documents, `Issues with other XTCE implementations
-<xtce-implementation-issues.html>`__ says how, and how tcs-xtce reads
-documents written for it.
+<xtce-implementation-issues.html>`__ says how.
 
 The tools that read XTCE differ in all three. tcs-xtce follows, in order:
 
@@ -5649,8 +5648,8 @@ Documents written for other implementations
 Yamcs and space_packet_parser read some of XTCE otherwise than XTCE and
 the Element Description say, and documents written for them rely on it.
 `Issues with other XTCE implementations
-<xtce-implementation-issues.html>`__ lists each departure, the XTCE
-statement or issue it bears on, and how tcs-xtce reads such a document.
+<xtce-implementation-issues.html>`__ lists each departure, and the XTCE
+statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
 
    --resolve-open=fixed-value-short:refuse,base-type:yamcs

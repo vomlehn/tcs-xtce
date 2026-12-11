@@ -139,8 +139,7 @@ What the generated code needs:
   documents that define XTCE say nothing, can be read more than one way or
   contradict each other, and how tcs-xtce reads each.
 * [Issues with other XTCE implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html):
-  where other tools that read XTCE depart from those documents, and how
-  tcs-xtce reads a document written for one of them.
+  where other tools that read XTCE depart from those documents.
 * [Extensions to XTCE in other implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-extensions.html):
   what other tools that read XTCE add to it, and what tcs-xtce does with
   each.
